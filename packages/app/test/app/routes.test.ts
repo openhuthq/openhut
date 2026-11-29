@@ -13,6 +13,7 @@ test('every screen has one path and the dialog lives in it', () => {
   assert.deepEqual(routeOf('/agents/ag_1/setup/memory'), { page: 'agent', agentId: 'ag_1', dialog: 'setup', detail: 'memory' })
   assert.deepEqual(routeOf('/agents/ag_1/browser'), { page: 'agent', agentId: 'ag_1', dialog: 'browser', detail: undefined })
   assert.deepEqual(routeOf('/connections/new/postgres'), { page: 'connections' })
+  assert.deepEqual(routeOf('/issues'), { page: 'issues' })
   assert.deepEqual(routeOf('/settings'), { page: 'settings', tab: 'people' })
   assert.deepEqual(routeOf('/settings/computers'), { page: 'settings', tab: 'computers' })
   assert.deepEqual(routeOf('/agents/ag_1/does/x'), { page: 'missing' })

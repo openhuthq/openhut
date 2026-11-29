@@ -25,7 +25,7 @@ export function App() {
 function SignedIn({ path }: { path: string }) {
   const route = routeOf(path)
   const background = useRef<Background>({ path: '/', route: { page: 'home', adding: false } })
-  if (route.page === 'home' || route.page === 'agent') background.current = { path, route }
+  if (route.page === 'home' || route.page === 'agent' || route.page === 'issues') background.current = { path, route }
   const me = useMe()
   const close = () => navigate(background.current.path)
   // One SettingsView for /settings/* and /connections, so moving to Apps swaps content instead of closing and reopening.
