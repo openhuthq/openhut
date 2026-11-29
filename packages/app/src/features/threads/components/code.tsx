@@ -2,20 +2,21 @@ import { Fragment, useEffect, useState } from 'react'
 import type { ExtraProps } from 'react-markdown'
 import type { HighlighterCore, ThemedToken } from 'shiki/core'
 import { CopyButton } from '@/components/copy-button'
+import { useLook, type Look } from '@/lib/theme'
 
-type Lit = { code: string; lines: ThemedToken[][] }
+type Lit = { code: string; look: Look; lines: ThemedToken[][] }
 
 let shiki: Promise<HighlighterCore> | undefined
 
-const highlighter = () => shiki ??= Promise.all([import('shiki/core'), import('shiki/engine/javascript'), import('shiki/themes/github-light.mjs')])
-  .then(([core, engine, theme]) => core.createHighlighterCore({ themes: [theme.default], langs: [], engine: engine.createJavaScriptRegexEngine() }))
+const highlighter = () => shiki ??= Promise.all([import('shiki/core'), import('shiki/engine/javascript'), import('shiki/themes/github-light.mjs'), import('shiki/themes/github-dark.mjs')])
+  .then(([core, engine, light, dark]) => core.createHighlighterCore({ themes: [light.default, dark.default], langs: [], engine: engine.createJavaScriptRegexEngine() }))
 
-async function tokens({ code, lang }: { code: string; lang: string }): Promise<ThemedToken[][] | undefined> {
+async function tokens({ code, lang, look }: { code: string; lang: string; look: Look }): Promise<ThemedToken[][] | undefined> {
   const [found, { bundledLanguages }] = await Promise.all([highlighter(), import('shiki/langs')])
   const grammar = bundledLanguages[lang as keyof typeof bundledLanguages]
   if (!grammar) return undefined
   await found.loadLanguage(grammar)
-  return found.codeToTokensBase(code, { lang, theme: 'github-light' })
+  return found.codeToTokensBase(code, { lang, theme: `github-${look}` })
 }
 
 function fenceOf(node: ExtraProps['node']) {
@@ -29,14 +30,15 @@ function fenceOf(node: ExtraProps['node']) {
 
 export function CodeBlock({ node }: ExtraProps) {
   const { code, lang } = fenceOf(node)
+  const look = useLook()
   const [lit, setLit] = useState<Lit>()
   useEffect(() => {
     if (!lang) return
     let current = true
-    tokens({ code, lang }).then((lines) => { if (current && lines) setLit({ code, lines }) }, () => {})
+    tokens({ code, lang, look }).then((lines) => { if (current && lines) setLit({ code, look, lines }) }, () => {})
     return () => { current = false }
-  }, [code, lang])
-  const ready = lit && code.startsWith(lit.code) ? lit : undefined
+  }, [code, lang, look])
+  const ready = lit && lit.look === look && code.startsWith(lit.code) ? lit : undefined
   return <div className="code-block">
     <div className="code-head">
       <span>{lang}</span>

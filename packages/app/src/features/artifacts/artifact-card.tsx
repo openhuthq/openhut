@@ -13,11 +13,11 @@ import { cn } from '@/lib/utils'
 import { ArtifactCard, ArtifactView, metaOf, type ArtifactAccess, type ArtifactKind } from '@/features/artifacts/artifact'
 
 const KIND: Record<ArtifactKind, { icon: IconSvgElement; tone: string }> = {
-  page: { icon: BrowserIcon, tone: 'text-[oklch(57%_.14_255)] bg-[color-mix(in_oklch,oklch(57%_.14_255)_13%,#fff)]' },
-  pdf: { icon: File02Icon, tone: 'text-[oklch(58%_.17_27)] bg-[color-mix(in_oklch,oklch(58%_.17_27)_13%,#fff)]' },
-  image: { icon: Image01Icon, tone: 'text-[oklch(55%_.15_295)] bg-[color-mix(in_oklch,oklch(55%_.15_295)_13%,#fff)]' },
-  md: { icon: TextAlignLeftIcon, tone: 'text-[oklch(50%_.03_255)] bg-[color-mix(in_oklch,oklch(50%_.03_255)_13%,#fff)]' },
-  file: { icon: File01Icon, tone: 'text-[oklch(56%_.13_150)] bg-[color-mix(in_oklch,oklch(56%_.13_150)_13%,#fff)]' },
+  page: { icon: BrowserIcon, tone: 'text-[oklch(57%_.14_255)] bg-[color-mix(in_oklch,oklch(57%_.14_255)_13%,var(--card))]' },
+  pdf: { icon: File02Icon, tone: 'text-[oklch(58%_.17_27)] bg-[color-mix(in_oklch,oklch(58%_.17_27)_13%,var(--card))]' },
+  image: { icon: Image01Icon, tone: 'text-[oklch(55%_.15_295)] bg-[color-mix(in_oklch,oklch(55%_.15_295)_13%,var(--card))]' },
+  md: { icon: TextAlignLeftIcon, tone: 'text-[oklch(50%_.03_255)] bg-[color-mix(in_oklch,oklch(50%_.03_255)_13%,var(--card))]' },
+  file: { icon: File01Icon, tone: 'text-[oklch(56%_.13_150)] bg-[color-mix(in_oklch,oklch(56%_.13_150)_13%,var(--card))]' },
 }
 
 export const ACCESS_ICON: Record<ArtifactAccess, IconSvgElement> = { private: SquareLock02Icon, team: UserMultipleIcon, link: Link01Icon }

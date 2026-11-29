@@ -6,7 +6,7 @@ export function Tooltip({ label, children }: { label: string; children: ReactEle
     <TooltipPrimitive.Trigger delay={300} render={children} />
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Positioner className="z-50" side="bottom" sideOffset={6}>
-        <TooltipPrimitive.Popup className="rounded-md bg-ink px-2 py-1 text-[12px] text-white shadow-menu">{label}</TooltipPrimitive.Popup>
+        <TooltipPrimitive.Popup className="rounded-md bg-ink px-2 py-1 text-[12px] text-card shadow-menu">{label}</TooltipPrimitive.Popup>
       </TooltipPrimitive.Positioner>
     </TooltipPrimitive.Portal>
   </TooltipPrimitive.Root>

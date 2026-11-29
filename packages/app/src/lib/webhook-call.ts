@@ -65,7 +65,7 @@ export function brandColor(hex: string): string | undefined {
 export function tileOf(color: string): string {
   const [r, g, b] = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16) / 255)
   const light = 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0)
-  return light < 0.15 ? '#f3f3f4' : `color-mix(in srgb, ${color} 10%, white)`
+  return light < 0.15 ? '#f3f3f4' : `color-mix(in srgb, ${color} 10%, var(--card))`
 }
 
 export function clockOf(at: string): string {

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import { AiBrain01Icon, Analytics01Icon, ArrowRight01Icon, BookOpen01Icon, Cancel01Icon, Delete02Icon, Globe02Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, SourceCodeIcon, StopIcon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { AiBrain01Icon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, Cancel01Icon, Delete02Icon, Globe02Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, SourceCodeIcon, StopIcon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { ChannelKind } from '@openhut/common/channels/channel.ts'
 import { Button } from '@/components/ui/button'
@@ -9,7 +9,8 @@ import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog, useConfirming } from '@/components/confirm-button'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
-import { I, PILL, ROW, Status } from '@/components/kit'
+import { Choice, I, MenuCard, PILL, ROW, ROW_VALUE, Status } from '@/components/kit'
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { agentPath } from '@/config/paths'
 import { AccessPicker } from '@/features/agents/components/access'
 import { Face } from '@/components/agent-face'
@@ -135,6 +136,7 @@ function GeneralPane({ agent }: { agent: Agent }) {
         <div className={REUSED}>
           <ModelRows agent={agent} />
           <RunsOnRow agent={agent} />
+          <ArchiveRow agent={agent} disabled={!agent.canEdit} onPick={(autoArchiveDays) => change({ autoArchiveDays })} />
           <AccessPicker owner={agent.owner ?? agent.ownerId} value={{ shared: agent.shared, people: agent.people }} title="Who can use it" className={cn(ROW, 'data-disabled:hover:bg-transparent')} disabled={!agent.canManage}
             onChange={(access) => updateAgent.mutate(access, { onError: toastError })} />
         </div>
@@ -151,6 +153,26 @@ function GeneralPane({ agent }: { agent: Agent }) {
       </Section>}
     </Body>
   </>
+}
+
+const ARCHIVE_AFTER = [1, 3, 7, null] as const
+
+function archiveWord(days: number | null) {
+  if (days === null) return 'Never'
+  return days === 1 ? 'After 1 day' : `After ${days} days`
+}
+
+function ArchiveRow({ agent, disabled, onPick }: { agent: Agent; disabled: boolean; onPick: (days: number | null) => void }) {
+  return <DropdownMenu>
+    <DropdownMenuTrigger className={ROW} disabled={disabled}>
+      <I icon={ArchiveIcon} size={15} className="shrink-0 text-mute" /><span className="shrink-0">Archive idle threads</span>
+      <span className={ROW_VALUE}><span className="truncate">{archiveWord(agent.autoArchiveDays)}</span><I icon={UnfoldMoreIcon} size={12} className="text-mute" /></span>
+    </DropdownMenuTrigger>
+    <MenuCard title="Archive idle threads" align="end">
+      {ARCHIVE_AFTER.map((days) => <Choice key={days ?? 'never'} icon={<I icon={days === null ? ArchiveOffIcon : ArchiveIcon} size={15} />} name={archiveWord(days)}
+        selected={agent.autoArchiveDays === days} onClick={() => onPick(days)} />)}
+    </MenuCard>
+  </DropdownMenu>
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -234,6 +256,7 @@ function ChannelsPane({ agent }: { agent: Agent }) {
             ? <Button type="button" variant="bare" aria-label={`${KINDS[kind]} details`} className="flex min-w-0 flex-1 items-center gap-1.5 text-left" onClick={() => open(kind)}><span className="shrink-0">{KINDS[kind]}</span>{channel.account && <span className="truncate text-mute">· {channel.account}{kind === 'discord' ? ` · ${countOf(channel.allowed.length, 'channel', 'channels')}` : ''}</span>}</Button>
             : <span className="min-w-0 flex-1 truncate">{KINDS[kind]}</span>}
           {channel?.offline && <span title={channel.offline}><Status tone="bad">Offline</Status></span>}
+          {channel?.outOfSync && <span title={channel.outOfSync}><Status tone="bad">Name out of sync</Status></span>}
           {channel?.status === 'connected' && <Switch checked aria-label={`Disconnect ${KINDS[kind]}`} disabled={!agent.canEdit} onCheckedChange={() => setLeaving(kind)} />}
           {channel?.status !== 'connected' && kind === 'whatsapp' && !features.whatsapp && <span className="text-[12.5px] text-mute" title="This computer can’t run the WhatsApp bridge.">Not on this computer</span>}
           {channel?.status !== 'connected' && (kind !== 'whatsapp' || features.whatsapp) && <Button type="button" variant="ghost" size="sm" disabled={!agent.canEdit} onClick={() => open(kind)}>{channel ? 'Finish' : 'Connect'}</Button>}

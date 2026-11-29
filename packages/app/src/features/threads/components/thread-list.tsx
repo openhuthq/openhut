@@ -1,13 +1,13 @@
-import { useEffect, type MouseEvent, type ReactElement } from 'react'
-import { ArchiveIcon, Cancel01Icon, GlobalIcon, HistoryIcon, PlusSignIcon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { useEffect, useState, type MouseEvent, type ReactElement, type ReactNode } from 'react'
+import { ArchiveIcon, ArrowRight01Icon, Cancel01Icon, Unarchive03Icon, GlobalIcon, HistoryIcon, PlusSignIcon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button } from '@/components/ui/button'
 import { Glyph } from '@/components/glyph'
 import { ErrorNote } from '@/components/error-note'
 import { HOVER, I, PICKED } from '@/components/kit'
 import { agentPath, threadRoute } from '@/config/paths'
-import { useArchiveThread, useCreateThread, useThreads } from '@/features/threads/api/threads'
-import { sourceOf, startedIn, threadsOf, type SourcedThread } from '@/lib/places'
+import { useArchivedThreads, useArchiveThread, useCreateThread, useThreads, useUnarchiveThread } from '@/features/threads/api/threads'
+import { byDay, sourceOf, startedIn, threadsOf, type SourcedThread } from '@/lib/places'
 import { ago } from '@/lib/format'
 import { navigate } from '@/lib/router'
 import { useWorking } from '@/lib/thread-live'
@@ -32,8 +32,10 @@ export function ThreadMark({ status, size = 16 }: { status: ThreadStatus; size?:
 
 const SOURCE_ICON = { app: GlobalIcon, webhook: WebhookIcon, routine: HistoryIcon }
 
-export function ThreadRow({ agentId, thread, active }: { agentId: string; thread: SourcedThread; active: boolean }) {
+export function ThreadRow({ agentId, thread, active, archived = false }: { agentId: string; thread: SourcedThread; active: boolean; archived?: boolean }) {
   const archive = useArchiveThread(thread)
+  const unarchive = useUnarchiveThread(thread)
+  const toggle = archived ? unarchive : archive
   const main = thread.id === agentId
   const where = startedIn(thread)
   const title = titleOf({ agentId, thread })
@@ -41,7 +43,8 @@ export function ThreadRow({ agentId, thread, active }: { agentId: string; thread
   const onArchive = (event: MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
-    archive.mutate(undefined, { onSuccess: () => active && navigate(agentPath({ agentId })), onError: toastError })
+    if (archived) unarchive.mutate(undefined, { onError: toastError })
+    else archive.mutate(undefined, { onSuccess: () => active && navigate(agentPath({ agentId })), onError: toastError })
   }
   return <div className="group/thread relative">
     <a href={threadRoute({ agentId, threadId: thread.id })} aria-current={active ? 'page' : undefined} className={cn('flex h-[38px] items-center gap-2.5 rounded-md px-2.5 text-[13px] text-ink no-underline', HOVER, active && PICKED)}>
@@ -52,9 +55,9 @@ export function ThreadRow({ agentId, thread, active }: { agentId: string; thread
         <span className="min-w-6 text-right">{ago(thread.updatedAt)}</span>
       </span>
     </a>
-    {!main && <Button type="button" variant="bare" aria-label={`Archive ${thread.title}`} title="Archive" disabled={archive.isPending} onClick={onArchive}
+    {!main && <Button type="button" variant="bare" aria-label={`${archived ? 'Unarchive' : 'Archive'} ${thread.title}`} title={archived ? 'Unarchive' : 'Archive'} disabled={toggle.isPending} onClick={onArchive}
       className={cn('absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded-md text-mute opacity-0 transition-opacity group-hover/thread:opacity-100 group-focus-within/thread:opacity-100', HOVER)}>
-      <I icon={ArchiveIcon} size={14} />
+      <I icon={archived ? Unarchive03Icon : ArchiveIcon} size={14} />
     </Button>}
   </div>
 }
@@ -78,7 +81,8 @@ export function SourceIcon({ thread, size, label }: { thread: SourcedThread; siz
 export function PanelThreads({ agent, threadId, onClose }: { agent: Agent; threadId: string | undefined; onClose?: () => void }) {
   const threads = useThreads()
   const create = useCreateThread(agent.id)
-  const mine = threadsOf({ threads: threads.data ?? [], agent })
+  const [main, ...rest] = threadsOf({ threads: threads.data ?? [], agent })
+  const { today, earlier } = byDay({ threads: rest })
   const open = threadId ?? agent.id
   const list = useMoreBelow<HTMLDivElement>()
   return <div className="flex min-h-0 flex-1 flex-col gap-2.5">
@@ -89,9 +93,31 @@ export function PanelThreads({ agent, threadId, onClose }: { agent: Agent; threa
     </span></div>
     <ErrorNote message={threads.error?.message} />
     <div ref={list.ref} className={cn('no-scrollbar -mx-2.5 flex min-h-0 flex-1 flex-col gap-px overflow-y-auto', list.more && '[mask-image:linear-gradient(to_bottom,#000_calc(100%-56px),transparent)]')}>
-      {mine.map((thread) => <ThreadRow key={thread.id} agentId={agent.id} thread={thread} active={thread.id === open} />)}
+      {main && <Group label="Pinned"><ThreadRow agentId={agent.id} thread={main} active={main.id === open} /></Group>}
+      {today.length > 0 && <Group label="Today">{today.map((thread) => <ThreadRow key={thread.id} agentId={agent.id} thread={thread} active={thread.id === open} />)}</Group>}
+      {earlier.length > 0 && <Group label="Earlier">{earlier.map((thread) => <ThreadRow key={thread.id} agentId={agent.id} thread={thread} active={thread.id === open} />)}</Group>}
+      <Archived agentId={agent.id} open={open} />
     </div>
   </div>
+}
+
+function Group({ label, children }: { label: string; children: ReactNode }) {
+  return <section aria-label={label} className="flex flex-col gap-px [&+&]:mt-2.5">
+    <h3 className="m-0 flex h-6 items-center px-2.5 text-[12px] font-normal text-mute">{label}</h3>
+    {children}
+  </section>
+}
+
+function Archived({ agentId, open }: { agentId: string; open: string }) {
+  const archived = useArchivedThreads(agentId)
+  const [shown, setShown] = useState(false)
+  if (!archived.data?.length) return null
+  return <section aria-label="Archived" className="mt-2.5 flex flex-col gap-px">
+    <Button type="button" variant="bare" aria-expanded={shown} onClick={() => setShown(!shown)} className={cn('flex h-[30px] items-center gap-1.5 rounded-md px-2.5 text-left text-[12px] text-mute', HOVER)}>
+      <I icon={ArrowRight01Icon} size={12} className={cn('transition-transform', shown && 'rotate-90')} />Archived<span className="ml-auto tabular-nums">{archived.data.length}</span>
+    </Button>
+    {shown && archived.data.map((thread) => <ThreadRow key={thread.id} agentId={agentId} thread={thread} active={thread.id === open} archived />)}
+  </section>
 }
 
 export function FloatingThreads({ agent, threadId, onClose }: { agent: Agent; threadId: string | undefined; onClose: () => void }) {

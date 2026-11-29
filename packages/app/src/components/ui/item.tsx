@@ -28,7 +28,7 @@ export const itemVariants = cva('flex min-w-0 items-center', {
     },
     interactive: { true: '', false: '' },
   },
-  compoundVariants: [{ size: 'lg', interactive: true, class: 'hover:bg-[oklch(0%_0_0/.02)] focus-visible:bg-[oklch(0%_0_0/.02)] focus-visible:outline-none' }],
+  compoundVariants: [{ size: 'lg', interactive: true, class: 'hover:bg-[color-mix(in_oklch,var(--ink)_2%,transparent)] focus-visible:bg-[color-mix(in_oklch,var(--ink)_2%,transparent)] focus-visible:outline-none' }],
   defaultVariants: { size: 'default', interactive: false },
 })
 

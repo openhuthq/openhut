@@ -5,6 +5,7 @@ import { DEV_LABEL } from '@/components/dev-pill'
 import hutDev from '@/hut-dev.svg'
 import { openhut } from '@/lib/openhut'
 import { followEvents } from '@/lib/live'
+import { followTheme } from '@/lib/theme'
 import sprite from '@/logos.svg?raw'
 import '@fontsource-variable/inter/wght.css'
 import '@fontsource/geist-mono/400.css'
@@ -17,6 +18,7 @@ import '@/index.css'
 addEventListener('pointerdown', () => { document.documentElement.dataset.pointer = '' }, true)
 addEventListener('keydown', (event) => { if (event.key === 'Tab') delete document.documentElement.dataset.pointer }, true)
 followEvents(queryClient)
+followTheme()
 document.body.insertAdjacentHTML('afterbegin', sprite)
 if (DEV_LABEL) {
   Reflect.set(globalThis, 'openhutFetch', (path: string, init?: RequestInit) => openhut.fetch({ path, init }))
