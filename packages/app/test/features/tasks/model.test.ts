@@ -67,6 +67,7 @@ test('activity lines name who did it, except a move to In review, which only a P
   const base: TaskActivity = { id: 'e', kind: 'state', at: hoursAgo(1), by: { kind: 'agent', id: null, name: 'Dev' }, text: null, state: 'doing', pr: null }
   assert.equal(activityLine(base), 'Dev moved it to In progress')
   assert.equal(activityLine({ ...base, state: 'review' }), 'Moved to In review')
+  assert.equal(activityLine({ ...base, state: 'done', by: { kind: 'github', id: null, name: 'GitHub' } }), 'Moved to Done')
   assert.equal(activityLine({ ...base, kind: 'pr', state: null, pr: { number: 812, event: 'opened' } }), 'Dev opened #812')
   assert.equal(activityLine({ ...base, kind: 'pr', state: null, by: { kind: 'github', id: null, name: 'GitHub' }, pr: { number: 812, event: 'merged' } }), '#812 merged')
   assert.equal(activityLine({ ...base, kind: 'note', state: null, text: 'Found the cause.' }), 'Found the cause.')
