@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ToolCall } from '@openhut/common/threads/thread.ts'
-import { attachCalls, durationOf, errorUnder, kindOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf } from '../../../src/features/threads/steps.ts'
+import { attachCalls, durationOf, hintOf, inputShown, errorUnder, kindOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf } from '../../../src/features/threads/steps.ts'
 
 test('pairs Hermes start and finish events, merges repeats and names call_tool by its app tool', () => {
   const steps = stepsOf([
@@ -109,4 +109,14 @@ test('a turn with nothing to say shows no "No reply" line; a failed turn shows i
   assert.equal(errorUnder({ work: { ms: 1, calls: [ran], error: 'Overloaded' }, answered: false }), 'Overloaded')
   assert.equal(errorUnder({ work: { ms: 1, calls: [ran], error: 'Overloaded' }, answered: true }), undefined)
   assert.equal(errorUnder({ work: { ms: 1, calls: [], error: 'Overloaded' }, answered: true }), 'Overloaded')
+})
+
+test('a call\'s input folds away when it only repeats the hint beside its label', () => {
+  assert.equal(hintOf('Fix the Safari login redirect'), 'Fix the Safari login redirect')
+  assert.equal(inputShown('Fix the Safari login redirect'), undefined)
+  assert.equal(inputShown('{}'), undefined)
+  assert.equal(hintOf('{}'), undefined)
+  const json = '{\n  "title": "Fix the Safari login redirect",\n  "state": "doing"\n}'
+  assert.equal(hintOf(json), 'Fix the Safari login redirect')
+  assert.equal(inputShown(json), json)
 })

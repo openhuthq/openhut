@@ -25,8 +25,8 @@ export function needsYou(tasks: Task[]) {
 }
 
 export function stepOrder(tasks: Task[]) {
-  const { groups } = groupTasks({ tasks })
-  return groups.flatMap((group) => group.tasks.map((task) => task.id))
+  const { groups, older } = groupTasks({ tasks })
+  return [...groups.flatMap((group) => group.tasks), ...older].map((task) => task.id)
 }
 
 export const PR_WORD: Record<TaskPrState, string> = { open: 'Open', merged: 'Merged', closed: 'Closed', gone: 'Deleted' }
