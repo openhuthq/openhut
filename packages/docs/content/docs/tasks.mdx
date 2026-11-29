@@ -29,7 +29,7 @@ When the agent has GitHub, every pull request it opens belongs to a task, the wa
 
 When the agent opens a pull request through GitHub while it has exactly one task in progress, OpenHut links the pull request to that task by itself; otherwise it reminds the agent to link it.
 
-Pull requests move a task on their own. OpenHut checks each open one every 2 minutes, or every 15 minutes once it's a day old:
+Pull requests move a task on their own. OpenHut checks each open one every 2 minutes, or every 15 minutes once it's a day old, and at once when the agent merges a pull request or looks at one through GitHub:
 
 - Any pull request still open moves the task to **In review**.
 - Once one has merged and none is still open, the task is **Done**.
