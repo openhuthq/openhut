@@ -26,6 +26,22 @@ pull() {
   rm -rf "$c"
 }
 
+# After a good update: remove every OpenHut image (main, runtime, updater) no container uses, except this release's pins
+prune() {
+  used=" $($D ps -aq | xargs -r $D inspect -f '{{.Image}}' | tr '\n' ' ') $($D image inspect -f '{{.Id}}' "$IMAGE" "$RUNTIME" 2>/dev/null | tr '\n' ' ') "
+  before=$($D system df --format '{{if eq .Type "Images"}}{{.Size}}{{end}}' | tr -d '\n') gone=''
+  for id in $($D image ls -q --no-trunc | sort -u); do
+    case "$used" in *" $id "*) continue ;; esac
+    for ref in $($D image inspect -f '{{join .RepoTags " "}} {{join .RepoDigests " "}}' "$id" 2>/dev/null); do
+      repo=${ref%@*}; [ "$repo" != "$ref" ] || repo=${ref%:*}
+      case "$repo" in ghcr.io/openhuthq/openhut|ghcr.io/openhuthq/openhut-runtime) $D image rm "$ref" >/dev/null 2>&1 && gone="$gone $ref" ;; esac
+    done
+  done
+  [ -n "$gone" ] || return 0
+  echo "Removed old OpenHut images:$gone"
+  echo "Docker images now take $($D system df --format '{{if eq .Type "Images"}}{{.Size}}{{end}}' | tr -d '\n') (were $before)"
+}
+
 if [ "${1:-}" = join ]; then
   rdata() { $D run --rm -v openhut-runtime-data:/data --entrypoint sh "$RUNTIME" -c "$@"; }
   NAME="${OPENHUT_NAME:-$(uname -n | tr -cd 'A-Za-z0-9._-' | cut -c1-64)}"
@@ -60,7 +76,8 @@ if [ "${1:-}" = join ]; then
     die "the new version didn't connect, so this computer went back to the previous one"
   fi
   printf '\n'
-  if [ -n "$PREVIOUS" ]; then OLD=$($D container inspect -f '{{.Image}}' openhut-runtime-previous); $D rm -f openhut-runtime-previous >/dev/null; $D image rm "$OLD" >/dev/null 2>&1 || true; fi
+  [ -z "$PREVIOUS" ] || $D rm -f openhut-runtime-previous >/dev/null
+  prune || true
   echo "This computer runs agents for $(rdata 'cut -d" " -f1 /data/link'). Manage it in Settings › Computers there."
   exit 0
 fi
@@ -133,12 +150,9 @@ if ! up; then
   die "the new version didn't start, so OpenHut went back to ${FROM:-the previous one}"
 fi
 printf '\n'
-if [ -n "$PREVIOUS" ]; then
-  OLD=$($D container inspect -f '{{.Image}}' openhut-previous)
-  $D rm -f openhut-previous >/dev/null
-  $D image rm "$OLD" >/dev/null 2>&1 || true
-fi
+[ -z "$PREVIOUS" ] || $D rm -f openhut-previous >/dev/null
 [ -z "${OPENHUT_UPDATER:-}" ] || echo 0 > /data/update.log.exit
+prune || true
 updater
 echo "OpenHut is running."
 ADDRESS=$($D exec openhut openhut address 2>/dev/null || true)
