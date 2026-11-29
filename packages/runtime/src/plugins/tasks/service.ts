@@ -273,7 +273,10 @@ export const taskService = {
     const row = await viewable({ actor, id })
     if (state === 'todo' && !CLOSED.includes(row.state)) throw new HttpError(409, 'This task is still open. Only a done or canceled task can be reopened.', { param: 'state' })
     if (state === 'canceled' && row.state === 'canceled') return detailOf(row)
-    const next = await move({ row, state, by: await userBy(actor), told: false })
+    const by = await userBy(actor)
+    const reopened = await move({ row, state, by, told: false })
+    const open = state === 'todo' && settle((await prsOf([id])).get(id) ?? [])?.state === 'review'
+    const next = open ? await move({ row: reopened, state: 'review', by }) : reopened
     changed({ agentId: row.agent_id, id })
     return detailOf(next)
   },
