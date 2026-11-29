@@ -79,7 +79,7 @@ test('a signature expires and can\'t be moved to another artifact or changed', (
   assert.ok(!verify({ id: 'art_two', sig, now }))
   const [exp, mac] = sig.split('.')
   assert.ok(!verify({ id: 'art_one', sig: `${Number(exp) + 3600}.${mac}`, now }))
-  assert.ok(!verify({ id: 'art_one', sig: `${exp}.${mac!.slice(0, -1)}A`, now }))
+  assert.ok(!verify({ id: 'art_one', sig: `${exp}.${mac![0] === 'A' ? 'B' : 'A'}${mac!.slice(1)}`, now }))
   assert.ok(!verify({ id: 'art_one', sig: 'nope', now }))
 })
 

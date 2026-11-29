@@ -27,6 +27,8 @@ import { liveThreads, type LiveTurnHandle } from './live.ts'
 import { statusChunk, turns, type TurnEnd, type TurnRun } from './turns.ts'
 
 const TURN_MS = 2 * 60 * 60_000
+const DAY_MS = 24 * 60 * 60_000
+const ARCHIVE_SWEEP_MS = 15 * 60_000
 const SEED = 20
 const SEED_CHARS = 2000
 const SpecPatch = z.object({ type: z.literal('patch'), patch: z.looseObject({ op: z.string(), path: z.string() }) })
@@ -184,10 +186,32 @@ export const threadService = {
     const chat = await chatOf(id)
     await runner({ actor, id: chat.agent.id })
     if (!chat.row) throw new HttpError(400, 'The agent\'s main chat can\'t be archived.')
-    await db.updateTable('chat_thread').set({ archived_at: archived ? new Date() : null }).where('id', '=', id).execute()
-    emit({ name: 'thread.updated', actor, target: { type: 'thread', id, agentId: chat.agent.id } })
+    await setArchived({ actor, chat, archived })
     const fresh = await chatOf(id)
     return threadOf({ chat: fresh, said: await saidOf(fresh), waiting: await waitingOn() })
+  },
+
+  async archiveIdle({ now = Date.now() }: { now?: number } = {}): Promise<string[]> {
+    const rows = await db.selectFrom('chat_thread').select('id').where('archived_at', 'is', null).execute()
+    const limits = new Map<string, Promise<number | null>>()
+    const archived: string[] = []
+    for (const { id } of rows) {
+      const chat = await chatOf(id).catch(() => undefined)
+      if (!chat) continue
+      if (!limits.has(chat.agent.id)) limits.set(chat.agent.id, agentService.find({ id: chat.agent.id }).then((facts) => facts.value.autoArchiveDays, () => null))
+      const days = await limits.get(chat.agent.id)
+      if (!days || turns.current(id)) continue
+      if (now - activeAt({ chat, said: await saidOf(chat) }).getTime() < days * DAY_MS) continue
+      await setArchived({ chat, archived: true })
+      archived.push(id)
+    }
+    return archived
+  },
+
+  startArchiving(): void {
+    const sweep = () => void threadService.archiveIdle().catch((err: unknown) => log.warn({ event: 'thread.archive_sweep_failed', error: messageOf(err) }))
+    sweep()
+    setInterval(sweep, ARCHIVE_SWEEP_MS).unref()
   },
 
   async threadOfOrigin({ agentId, origin }: { agentId: string; origin: { platform: string; chat_id: string } }): Promise<string | undefined> {
@@ -417,6 +441,11 @@ async function write({ chat, message, session }: { chat: Chat; message: ChatMess
   cache.delete(chat.id)
   if (chat.row) await db.updateTable('chat_thread').set({ archived_at: null }).where('id', '=', chat.id).where('archived_at', 'is not', null).execute()
   emit({ name: 'thread.updated', target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
+}
+
+async function setArchived({ actor, chat, archived }: { actor?: Caller; chat: Chat; archived: boolean }): Promise<void> {
+  await db.updateTable('chat_thread').set({ archived_at: archived ? new Date() : null }).where('id', '=', chat.id).execute()
+  emit({ name: 'thread.updated', actor, target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
 }
 
 async function chatOf(id: string): Promise<Chat> {
@@ -742,8 +771,13 @@ function threadOf({ chat: { id, agent, row }, said, waiting }: { chat: Chat; sai
   const at = (each: string | undefined) => new Date(each ? timeOf(each) : row?.created_at ?? agent.created_at).toISOString()
   return {
     id, object: 'thread', agentId: agent.id, title: row?.title ?? agent.name, origin: row ? JSON.parse(row.origin) as ThreadOrigin : APP_ORIGIN, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, said, waiting }), activeTurn: turns.current(id), preview: previewOf(said), archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
-    createdAt: at(said[0]?.id), updatedAt: at(said.findLast((each) => !isWake(each.message))?.id),
+    createdAt: at(said[0]?.id), updatedAt: activeAt({ chat: { id, agent, row }, said }).toISOString(),
   }
+}
+
+function activeAt({ chat: { agent, row }, said }: { chat: Chat; said: Said[] }): Date {
+  const last = said.findLast((each) => !isWake(each.message))
+  return new Date(last ? timeOf(last.id) : row?.created_at ?? agent.created_at)
 }
 
 function placeOf(stored: string | null | undefined): Place | null {

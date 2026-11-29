@@ -91,7 +91,7 @@ export const agentService = {
     const health = await requireComputer(runsOn)
     const access = await teamOnly({ owner: actor.email, people, sidebars })
     const id = newId('ag')
-    const value: AgentRecord = { name: clean, instructions: (instructions || starterInstructions(clean)).slice(0, 20_000), face: face ?? null, wanted: 'stopped', createdAt: new Date().toISOString() }
+    const value: AgentRecord = { name: clean, instructions: (instructions || starterInstructions(clean)).slice(0, 20_000), face: face ?? null, wanted: 'stopped', autoArchiveDays: 1, createdAt: new Date().toISOString() }
     await recordsService.put({ collection: 'agent', id, workspace: ws, parent: actor.email, personal: !shared, value })
     const control: ControlRecord = { runsOn, model: model ?? DEFAULT_MODEL, codeExecution: true, browser: !!health.features?.browser, grants: [], ...access }
     await recordsService.put({ collection: 'control', parent: id, workspace: ws, personal: !shared, value: control })
@@ -420,7 +420,7 @@ async function agentOf({ facts, actor, states }: { facts: AgentFacts; actor: Cal
     instructions: value.instructions, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, face: value.face, canEdit: mayEdit({ facts, actor }),
     runsHere: here, runsNowhere: !here, runsOn: control?.runsOn ?? null, runsOnName: null, runsOnServer: false,
     changedBy: null, workspace: null, shared: !facts.personal, people: facts.control?.people ?? [], sidebars: facts.control?.sidebars ?? [], inSidebar: inSidebar(accessOf(facts), actor.email), owner: facts.owner,
-    canManage: mayEdit({ facts, actor }), ...apply.state(facts.id), createdAt: value.createdAt,
+    canManage: mayEdit({ facts, actor }), ...apply.state(facts.id), autoArchiveDays: value.autoArchiveDays, createdAt: value.createdAt,
   }
 }
 

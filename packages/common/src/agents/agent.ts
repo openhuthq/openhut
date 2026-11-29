@@ -47,12 +47,14 @@ export const Agent = z.object({
   canManage: z._default(z.boolean(), true),
   applying: z._default(z.boolean(), false),
   applyError: z._default(z.nullable(z.string()), null),
+  autoArchiveDays: z._default(z.nullable(z.number()), 1),
   createdAt: Timestamp,
 })
 export type Agent = z.infer<typeof Agent>
 
 const AgentName = z.string().check(z.minLength(1), z.maxLength(40))
 const Face = z.string().check(z.maxLength(60_000))
+const AutoArchiveDays = z.nullable(z.int().check(z.minimum(1), z.maximum(365)))
 const Emails = z.array(z.email().check(z.maxLength(320), z.toLowerCase())).check(z.maxLength(200))
 
 export const CreateAgent = z.object({
@@ -81,6 +83,7 @@ export const UpdateAgentFields = {
   shared: z.optional(z.boolean()),
   people: z.optional(Emails),
   sidebars: z.optional(Emails),
+  autoArchiveDays: z.optional(AutoArchiveDays),
 }
 export const UpdateAgent = z.object(UpdateAgentFields).check(atLeastOneField)
 export type UpdateAgent = z.infer<typeof UpdateAgent>
@@ -106,6 +109,7 @@ export const AgentRecord = z.object({
   instructions: z.string().check(z.maxLength(20_000)),
   face: z._default(z.nullable(Face), null),
   wanted: Wanted,
+  autoArchiveDays: z._default(AutoArchiveDays, 1),
   createdAt: z.string(),
 })
 export type AgentRecord = z.infer<typeof AgentRecord>
