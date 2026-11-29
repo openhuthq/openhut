@@ -7,6 +7,7 @@ import { config } from '../../server/platform/config.ts'
 import { WHATSAPP_PORT_BASE } from '../../agentd/network/ports.ts'
 import { slack } from '../../server/integrations/slack/slack.ts'
 import { telegram } from '../../server/integrations/telegram/telegram.ts'
+import { discordProfile } from '../../server/integrations/discord/profile.ts'
 import { whatsapp } from '../../server/integrations/whatsapp/whatsapp.ts'
 import { channelService } from '../../server/channels/channel-service.ts'
 import { channelController } from '../../server/channels/channel-controller.ts'
@@ -27,7 +28,10 @@ export const channels = definePlugin({
   name: 'channels',
   migrate: createTables,
   routes: () => ({ '/api/channels': channelController, '/api/agents/:id/places': placeController }),
-  start: () => void channelService.resumeTelegramClaims().catch((err: unknown) => log.warn({ event: 'telegram.claim_resume_failed', error: messageOf(err) })),
+  start: () => {
+    void channelService.resumeTelegramClaims().catch((err: unknown) => log.warn({ event: 'telegram.claim_resume_failed', error: messageOf(err) }))
+    discordProfile.start()
+  },
   agent: ({ agent, channels: list, gateway, token }) => {
     const parts = list.map((channel) => partOf({ channel, gateway, token, net: agent.net }))
     return {
