@@ -336,6 +336,34 @@ test('X-Fingerprint decides which calls are the same event, over the agent\'s fi
   await settle()
 })
 
+test('a top-level "x-group-key" in a JSON body picks the thread like the header, even in each mode, and the header wins', async () => {
+  const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'HyperDX', threads: 'each' })
+  const first = told.length
+  await doPost({ hook, body: '{"x-group-key":"svc-api","n":1}' })
+  await settle()
+  await doPost({ hook, body: '{"x-group-key":"svc-api","n":2}' })
+  await settle()
+  await doPost({ hook, body: '{"x-group-key":"svc-api","n":3}', headers: { 'x-group-key': 'svc-web' } })
+  await settle()
+  await doPost({ hook, body: '{"x-group-key":7,"n":4}' })
+  await settle()
+  assert.equal(told.length - first, 4)
+  assert.equal(told[first].threadId, told[first + 1].threadId)
+  assert.notEqual(told[first + 2].threadId, told[first].threadId)
+  assert.notEqual(told[first + 3].threadId, told[first].threadId)
+})
+
+test('a top-level "x-fingerprint" in a JSON body names the event over the agent\'s function, and the header wins', async () => {
+  const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'HyperDX alerts' })
+  await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, fingerprint: 'p => p.n' })
+  assert.equal((await doPost({ hook, body: '{"x-fingerprint":"error-rate","n":1}' })).json().repeat, false)
+  assert.equal((await doPost({ hook, body: '{"x-fingerprint":"error-rate","n":2}' })).json().repeat, true)
+  assert.equal((await doPost({ hook, body: '{"x-fingerprint":"error-rate","n":3}', headers: { 'x-fingerprint': 'latency' } })).json().repeat, false)
+  assert.equal((await doPost({ hook, body: '{"x-fingerprint":["x"],"n":4}' })).json().repeat, false)
+  assert.equal((await doPost({ hook, body: '{"x-fingerprint":["y"],"n":4}' })).json().repeat, true)
+  await settle()
+})
+
 test('changing thread mid-conversation keeps each thread: its last call\'s new key maps to it, other groups still get their own', async () => {
   const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'Regrouped' })
   const first = told.length

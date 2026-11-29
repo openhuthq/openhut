@@ -34,7 +34,7 @@ The first time a webhook is called, the agent looks at the payload and writes fo
 - **Which calls share a thread**: for a DigitalOcean alert, the alert rule, so the alert and its recovery read as one story. When the agent changes this, the conversation already going on stays in its thread: the next call from the same group lands there.
 - **What each call shows as**: the card's title (which also names a new thread), status, details, link and the sender's logo. **Preview card** on the webhook shows it filled from the last call.
 
-A sender can also pick the thread itself with an `X-Group-Key` header: calls with the same value share a thread, whatever the webhook's own setting, even when it starts a new thread per call. A different value on every call gives each its own thread. Calls that come in while the agent is busy reach it together, as one turn per thread, and show as one card with each call listed.
+A sender can also pick the thread itself with an `X-Group-Key` header: calls with the same value share a thread, whatever the webhook's own setting, even when it starts a new thread per call. A different value on every call gives each its own thread. Both headers, `X-Group-Key` and `X-Fingerprint`, also work as top-level `"x-group-key"` / `"x-fingerprint"` fields in a JSON body, for senders that can't template headers, like HyperDX. The header wins if both are set. Calls that come in while the agent is busy reach it together, as one turn per thread, and show as one card with each call listed.
 
 Delete a webhook with the trash icon. Calls to its address stop at once.
 
