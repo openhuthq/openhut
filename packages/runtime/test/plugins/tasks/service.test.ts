@@ -111,6 +111,13 @@ test('every change emits task.changed for the live socket', async () => {
   assert.deepEqual(seen.map((event) => event.target), Array(4).fill({ type: 'task', id, agentId: 'ag_tkone' }))
 })
 
+test('reopening a task whose pull request is still open puts it back in review', async () => {
+  const id = idIn(await tasks.tools.create_task.run({ title: 'Ship the export', pr: 'https://github.com/acme/app/pull/77' }, agent()) as string)
+  await taskService.setState({ actor: mo, id, state: 'canceled' })
+  const back = await taskService.setState({ actor: mo, id, state: 'todo' })
+  assert.deepEqual([back.state, back.closedAt, back.activity.slice(-2).map((each) => each.state)], ['review', null, ['todo', 'review']])
+})
+
 test('notes wake the agent once per task with every unread note, in the chat the task came from', async () => {
   for (const wake of await taskService.due({ agentId: 'ag_tkone', now: later() })) await taskService.picked({ agentId: 'ag_tkone', id: wake.id })
   const slack = { platform: 'slack', chat_id: 'C1', chat_type: 'group', chat_name: 'general' }
