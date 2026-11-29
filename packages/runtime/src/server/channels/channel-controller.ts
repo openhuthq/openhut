@@ -21,6 +21,8 @@ export const channelController: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/:id/telegram-invites', { schema: { params: IdParams } }, async (req) => channelService.telegramInvite({ actor: await who(req), id: req.params.id }))
 
+  app.post('/:id/profile-syncs', { schema: { params: IdParams } }, async (req) => channelService.syncProfile({ actor: await who(req), id: req.params.id }))
+
   app.delete('/:id', { schema: { params: IdParams } }, async (req) => channelService.delete({ actor: await who(req), id: req.params.id }))
 }
 
