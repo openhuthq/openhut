@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CheckListIcon, Globe02Icon, InformationCircleIcon, MessageMultiple01Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button } from '@/components/ui/button'
@@ -14,7 +14,9 @@ import { AGENT_DIALOGS, agentPath, goneAgentPath, threadRoute, type AgentDialog 
 import { ArtifactDock, NotesMarkdown, SplitDock } from '@/features/artifacts/artifact-pane'
 import { TaskCards, TaskPane, TasksList } from '@/features/tasks/components'
 import { useTasks } from '@/features/tasks/api'
-import { needsYou, stepOrder } from '@/features/tasks/model'
+import { moveTasks, needsYou, stepOrder, type TasksMove } from '@/features/tasks/model'
+import { FloatingCard } from '@/components/floating-card'
+import { useLast, usePresence } from '@/lib/motion'
 import { ArtifactCardLink } from '@/features/artifacts/artifact-card'
 import { useAgent, useAgents } from '@/lib/queries/agents'
 import { BrowserCard, BrowserDialog } from '@/features/agents/components/browser'
@@ -64,10 +66,21 @@ export function AgentView({ agentId, threadId, artifactId, dialog, detail }: { a
   const [enlarged, setEnlarged] = useState(false)
   useEffect(() => setEnlarged(false), [artifactId])
   const leave = () => navigate(threadRoute({ agentId, threadId: threadId ?? agentId }), true)
-  const tasksAt = new URLSearchParams(useSearch()).get('tasks')
-  const showTasks = (value: string | null) => navigate(`${threadRoute({ agentId, threadId: threadId ?? agentId })}${value === null ? '' : `?${new URLSearchParams({ tasks: value })}`}`, true)
-  const tasks = useTasks({ agentId, live: tasksAt !== null })
-  const parts = useMemo(() => ({ Artifact: ArtifactCardLink, Task: ({ data }: { data: unknown }) => <TaskCards data={data} onOpen={(id) => showTasks(id)} /> }), [agentId, threadId])
+  const taskId = new URLSearchParams(useSearch()).get('task')
+  const shownTask = useLast(taskId)
+  const taskPane = usePresence(!!taskId && !artifactId)
+  const artifactPane = usePresence(!!artifactId)
+  const shownArtifact = useLast(artifactId)
+  const tasks = useTasks({ agentId, live: side === 'tasks' || !!taskId })
+  const go = (move: TasksMove) => {
+    const next = moveTasks({ view: { popup: side === 'tasks', task: taskId }, move })
+    if (next.popup && artifactId) leave()
+    if (next.popup !== (side === 'tasks')) setSide(next.popup ? 'tasks' : null)
+    if (next.task !== taskId) navigate(`${threadRoute({ agentId, threadId: threadId ?? agentId })}${next.task ? `?${new URLSearchParams({ task: next.task })}` : ''}`, true)
+  }
+  const goRef = useRef(go)
+  goRef.current = go
+  const parts = useMemo(() => ({ Artifact: ArtifactCardLink, Task: ({ data }: { data: unknown }) => <TaskCards data={data} onOpen={(id) => goRef.current({ type: 'open', id })} /> }), [])
   const [details, setDetails] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   useEffect(() => { if (browsing) setSide((open) => open ?? 'browser') }, [browsing])
@@ -82,23 +95,23 @@ export function AgentView({ agentId, threadId, artifactId, dialog, detail }: { a
   const hasBrowser = !phone && agent.data.browser && agent.data.canEdit
   const browserToggle = hasBrowser && <Tooltip label="Browser"><Button type="button" variant="bare" aria-label="Browser" aria-pressed={side === 'browser'} onClick={() => flip('browser')} className={cn(TINY_ICON, 'relative aria-pressed:bg-picked')}><I icon={Globe02Icon} size={16} />{browsing && <i aria-label="Live" className="absolute top-[5px] right-[5px] size-1.5 rounded-full bg-pass shadow-[0_0_0_2px_var(--card)]" />}</Button></Tooltip>
   const needs = needsYou(tasks.data ?? [])
-  const tasksToggle = !phone && <Tooltip label={needs ? `Tasks · ${needs} needs you` : 'Tasks'}><Button type="button" variant="bare" aria-label="Tasks" aria-pressed={tasksAt !== null && !artifactId} onClick={() => showTasks(tasksAt === null || artifactId ? '' : null)} className={cn(TINY_ICON, 'relative aria-pressed:bg-picked')}><I icon={CheckListIcon} size={16} />
+  const tasksToggle = !phone && <Tooltip label={needs ? `Tasks · ${needs} needs you` : 'Tasks'}><Button type="button" variant="bare" aria-label="Tasks" aria-pressed={!phone && side === 'tasks'} onClick={() => go({ type: 'icon' })} className={cn(TINY_ICON, 'relative aria-pressed:bg-picked')}><I icon={CheckListIcon} size={16} />
     {needs > 0 && <i aria-label="Needs you" className="absolute top-[5px] right-[5px] size-1.5 rounded-full bg-fail shadow-[0_0_0_2px_var(--card)]" />}</Button></Tooltip>
   const actions = <AgentActions agent={agent.data} threads={<>{browserToggle}{tasksToggle}{threadsToggle}</>} />
   return <>
     <SyncFace agent={agent.data} />
     <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={setRow} className="relative flex min-w-0 flex-1">
-    <div hidden={!!artifactId && enlarged} className="group/chat relative flex min-w-0 flex-1" data-threads={!phone && (side === 'threads' || side === 'browser') ? '' : undefined}>
+    <div hidden={!!artifactId && enlarged} className="group/chat relative flex min-w-0 flex-1" data-threads={!phone && (side === 'threads' || side === 'browser' || side === 'tasks') ? '' : undefined}>
       <ErrorBoundary key={threadId}><Chat agent={agent.data} threadId={threadId ?? agent.data.id} asks={ASKS} actions={actions}
         tools={phone && <Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Details" title="Details" onClick={() => setDetails(true)}><I icon={InformationCircleIcon} size={20} /></Button>}
         onTitle={phone ? () => setDetails(true) : undefined} /></ErrorBoundary>
+      {!phone && side === 'tasks' && <FloatingCard label="Tasks" onClose={() => go({ type: 'closePopup' })}><TasksList agent={agent.data} tasks={tasks.data} error={tasks.error?.message} onOpen={(id) => go({ type: 'open', id })} onClose={() => go({ type: 'closePopup' })} /></FloatingCard>}
       {!phone && side === 'threads' && <FloatingThreads agent={agent.data} threadId={threadId} onClose={() => setSide(null)} />}
       {hasBrowser && dialog !== 'browser' && <BrowserCard agent={agent.data} open={side === 'browser'} onClose={() => setSide(null)} onBrowsing={setBrowsing} />}
     </div>
-    {!artifactId && tasksAt !== null && <SplitDock row={row} label="Tasks" onClose={() => showTasks(null)}>{() => tasksAt
-      ? <TaskPane agent={agent.data} taskId={tasksAt} order={stepOrder(tasks.data ?? [])} onStep={showTasks} onList={() => showTasks('')} onClose={() => showTasks(null)} />
-      : <TasksList agent={agent.data} tasks={tasks.data} error={tasks.error?.message} onOpen={showTasks} onClose={() => showTasks(null)} />}</SplitDock>}
-    {artifactId && <ArtifactDock key={artifactId} agent={agent.data} artifactId={artifactId} row={row} enlarged={enlarged} onEnlarge={setEnlarged} onClose={leave} />}
+    {taskPane.mounted && shownTask && <SplitDock row={row} label="Task" closing={taskPane.closing} onClose={() => go({ type: 'closeTask' })}>{() =>
+      <TaskPane agent={agent.data} taskId={shownTask} order={stepOrder(tasks.data ?? [])} onStep={(id) => go({ type: 'open', id })} onList={() => go({ type: 'crumb' })} onClose={() => go({ type: 'closeTask' })} />}</SplitDock>}
+    {artifactPane.mounted && shownArtifact && <ArtifactDock key={shownArtifact} agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} onEnlarge={setEnlarged} onClose={leave} />}
     </div></ChatParts></NotesMarkdown>
     {phone && details && <Dialog size="window" label={agent.data.name} className="phone:bg-sidebar" onClose={() => setDetails(false)}>
       <div className={cn('flex flex-1 flex-col p-6', GLASS)}><PanelThreads agent={agent.data} threadId={threadId} /></div>
@@ -140,7 +153,7 @@ function SetupChild({ agent }: { agent: Agent }) {
   return dialog ? <Dialogs agent={agent} dialog={dialog} detail={detail} onClose={back} /> : null
 }
 
-type Side = 'threads' | 'browser' | 'artifact' | null
+type Side = 'threads' | 'browser' | 'tasks' | 'artifact' | null
 const SIDE_KEY = 'openhut.side'
 
 function savedSide(): Side {
