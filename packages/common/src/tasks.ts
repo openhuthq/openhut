@@ -15,18 +15,21 @@ export const TaskPr = z.object({
 })
 export type TaskPr = z.infer<typeof TaskPr>
 
+export const TaskIssue = z.object({ url: z.string(), key: z.string(), title: z.nullable(z.string()), state: z.nullable(z.string()) })
+export type TaskIssue = z.infer<typeof TaskIssue>
+
 export const TaskOrigin = z.object({ threadId: z.nullable(z.string()), label: z.string() })
 export type TaskOrigin = z.infer<typeof TaskOrigin>
 
 export const Task = z.object({
   id: z.string(), agentId: z.string(), title: z.string(), details: z.nullable(z.string()),
-  state: TaskState, blockedOn: z.nullable(z.string()), origin: TaskOrigin, prs: z.array(TaskPr),
+  state: TaskState, blockedOn: z.nullable(z.string()), origin: TaskOrigin, prs: z.array(TaskPr), issues: z.array(TaskIssue),
   createdAt: z.string(), updatedAt: z.string(), closedAt: z.nullable(z.string()),
 })
 export type Task = z.infer<typeof Task>
 
 export const TaskActivity = z.object({
-  id: z.string(), kind: z.enum(['note', 'state', 'pr']), at: z.string(),
+  id: z.string(), kind: z.enum(['note', 'state', 'pr', 'issue']), at: z.string(),
   by: z.object({ kind: z.enum(['agent', 'user', 'github']), id: z.nullable(z.string()), name: z.string() }),
   text: z.nullable(z.string()),
   state: z.nullable(TaskState),
