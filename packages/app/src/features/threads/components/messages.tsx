@@ -38,7 +38,7 @@ import { CallCardMessage } from '@/components/call-card'
 import { FileChip } from '@/features/threads/components/file-drop'
 import { ImageViewer, ZoomImage } from '@/features/threads/components/image-viewer'
 
-export type AgentMessage = UIMessage<unknown, { tool: ToolProgress; calls: ChatCall[]; work: Work; spec: SpecDataPart; asks: string[]; notified: Notified; 'webhook-setup': WebhookSetup; artifact: unknown; task: unknown; step: Record<string, never>; status: TurnStatus }>
+export type AgentMessage = UIMessage<unknown, { tool: ToolProgress; calls: ChatCall[]; work: Work; spec: SpecDataPart; asks: string[]; notified: Notified; 'webhook-setup': WebhookSetup; artifact: unknown; tasks: unknown; step: Record<string, never>; status: TurnStatus }>
 type AgentPart = AgentMessage['parts'][number]
 
 export const ChatFiles = createContext<{ agentId: string; threadId: string; save: (path: string) => void }>({ agentId: '', threadId: '', save: () => undefined })
@@ -94,7 +94,7 @@ export function AgentReply({ agent, threadId: liveThread, step, message, said, l
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} agentId={agentId} card={part.data} done={said?.(doneText(part.data)) ?? false} />)}
       {message.parts.map((part, index) => part.type === 'data-artifact' && <parts.Artifact key={index} agentId={agentId} threadId={threadId} data={part.data} />)}
-      {message.parts.map((part, index) => part.type === 'data-task' && <parts.Task key={index} data={part.data} />)}
+      {message.parts.map((part, index) => part.type === 'data-tasks' && <parts.Task key={index} data={part.data} />)}
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
       {live && !blocks.length && !step && !work?.calls.some((call) => call.status === 'running') && (liveThread ? <WorkStatus threadId={liveThread} /> : <span className="pt-1.5" aria-label={`${agent.name} is thinking`}><Dots /></span>)}
       {!live && error !== undefined && <span className="flex flex-wrap items-center gap-2 text-[13.5px] text-mute-2 italic">{error}{onRetry && <RetryButton onRetry={onRetry} />}</span>}
@@ -235,7 +235,7 @@ export function uiMessageOf(message: ChatMessage): AgentMessage {
     if (part.type === 'data-asks' || part.type === 'data-changes') return [{ type: 'data-asks', data: z.safeParse(z.array(z.string()), part.data).data ?? [] }]
     if (part.type === 'data-webhook-setup') return z.safeParse(WebhookSetup, part.data).data ? [{ type: 'data-webhook-setup', data: z.parse(WebhookSetup, part.data) }] : []
     if (part.type === 'data-artifact') return [{ type: 'data-artifact', data: part.data }]
-    if (part.type === 'data-task') return [{ type: 'data-task', data: part.data }]
+    if (part.type === 'data-tasks') return [{ type: 'data-tasks', data: part.data }]
     if (part.type === 'data-notified') return z.safeParse(Notified, part.data).data ? [{ type: 'data-notified', data: z.parse(Notified, part.data) }] : []
     if (part.type === 'data-spec') return [{ type: 'data-spec', data: part.data as SpecDataPart }]
     if (part.type === 'data-step') return [{ type: 'data-step', data: {} }]

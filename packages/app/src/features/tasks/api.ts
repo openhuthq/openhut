@@ -1,8 +1,7 @@
-import * as z from 'zod/mini'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { List } from '@openhut/common/api.ts'
 import { request } from '@/lib/api-client'
-import { taskKey, tasksKey, TASKS_KEY } from '@/lib/query-keys'
+import { taskKey, tasksKey } from '@/lib/query-keys'
 import { Task, TaskDetail } from '@/features/tasks/model'
 
 const TASK_LIST = List(Task)
@@ -23,16 +22,19 @@ export function useTask(taskId: string) {
 export function useMoveTask(taskId: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (state: 'canceled' | 'todo') => request({ schema: Task, path: taskPath(taskId), method: 'PATCH', body: { state } }),
-    onSuccess: () => client.invalidateQueries({ queryKey: TASKS_KEY }),
+    mutationFn: (state: 'canceled' | 'todo') => request({ schema: TaskDetail, path: taskPath(taskId), method: 'PATCH', body: { state } }),
+    onSuccess: (detail) => {
+      client.setQueryData(taskKey(taskId), detail)
+      void client.invalidateQueries({ queryKey: tasksKey(detail.agentId) })
+    },
   })
 }
 
 export function useAddNote(taskId: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (text: string) => request({ schema: z.unknown(), path: `${taskPath(taskId)}/notes`, method: 'POST', body: { text } }),
-    onSuccess: () => client.invalidateQueries({ queryKey: taskKey(taskId) }),
+    mutationFn: (text: string) => request({ schema: TaskDetail, path: `${taskPath(taskId)}/notes`, method: 'POST', body: { text } }),
+    onSuccess: (detail) => client.setQueryData(taskKey(taskId), detail),
   })
 }
 
