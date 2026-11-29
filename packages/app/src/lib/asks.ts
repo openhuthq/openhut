@@ -15,6 +15,13 @@ export function lineDiff({ before, after }: { before: string; after: string }): 
   return [...gone, ...next.map((text): DiffLine => ({ kind: !old.includes(text) && text.trim() ? 'added' : 'same', text }))]
 }
 
+export function changedLines({ before, after }: { before: string; after: string }): { lines: DiffLine[]; removed: number; added: number; unchanged: number } {
+  const all = lineDiff({ before, after })
+  const lines = all.filter((line) => line.kind !== 'same')
+  const removed = lines.filter((line) => line.kind === 'gone').length
+  return { lines, removed, added: lines.length - removed, unchanged: all.filter((line) => line.kind === 'same' && line.text.trim()).length }
+}
+
 export function undoable(ask: Pick<Ask, 'input'>): boolean {
   return ask.input.destructive === true
 }
