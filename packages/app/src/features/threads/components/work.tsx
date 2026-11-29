@@ -13,7 +13,7 @@ import { toast, toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useAgentTools, useConnections, useSetToolPermission } from '@/lib/queries/connections'
 import { connectionBrand } from '@/config/catalog'
-import { durationOf, kindOf, splitLive, summaryOf, troubleOf } from '@/features/threads/steps'
+import { durationOf, hintOf, inputShown, kindOf, splitLive, summaryOf, troubleOf } from '@/features/threads/steps'
 
 const LIVE = 'text-mute'
 
@@ -65,7 +65,8 @@ const STATUS = { failed: ['Failed', Alert02Icon, 'text-fail'], blocked: ['Blocke
 
 function Row({ call, ms }: { call: ToolCall; ms?: number }) {
   const status = call.status === 'failed' || call.status === 'blocked' ? STATUS[call.status] : undefined
-  const hint = call.input && call.input.trim() !== '{}' && hintOf(call.input)
+  const hint = call.input && hintOf(call.input)
+  const input = call.input && inputShown(call.input)
   const head = <span className="flex min-w-0 items-center gap-2">
     <Mark call={call} />
     <span className={cn('shrink-0', status ? 'text-ink' : 'text-body')}>{labelOf(call)}</span>
@@ -75,12 +76,12 @@ function Row({ call, ms }: { call: ToolCall; ms?: number }) {
     {status && <span className={cn('inline-flex shrink-0 items-center gap-1', status[2])}><I icon={status[1]} size={12} />{status[0]}</span>}
   </span>
   const error = call.status === 'failed' && call.error && <p className="m-0 pt-1 pl-[22px] text-body">{call.error}</p>
-  if (!call.input && !call.output) return <li className="py-1">{head}{error}</li>
+  if (!input && !call.output) return <li className="py-1">{head}{error}</li>
   return <li className="py-0.5"><Collapsible>
     <CollapsibleTrigger className="group/row -ml-1 flex w-full min-w-0 cursor-pointer items-center rounded-md border-0 bg-transparent px-1 py-0.5 text-left text-inherit hover:bg-tint">{head}<I icon={ArrowRight01Icon} size={11} className="ml-1.5 shrink-0 text-mute-2 opacity-0 group-hover/row:opacity-100 group-data-panel-open/row:rotate-90 group-data-panel-open/row:opacity-100" /></CollapsibleTrigger>
     {error}
     <CollapsibleContent><div className="mt-1.5 mb-1 ml-[22px] flex flex-col gap-1.5">
-      {call.input && <Detail title="Input" text={call.input} />}
+      {input && <Detail title="Input" text={input} />}
       {call.output && <Detail title="Output" text={call.output} />}
     </div></CollapsibleContent>
   </Collapsible></li>
@@ -93,11 +94,6 @@ export function RetryButton({ onRetry }: { onRetry: () => void }) {
 function labelOf(call: ToolCall) {
   if (call.status === 'running') return `${call.label}…`
   return call.status === 'done' ? call.past : call.label
-}
-
-function hintOf(input: string) {
-  const value = /^\s*\{\s*"[^"]+":\s*"((?:[^"\\]|\\.)*)"/.exec(input)?.[1]
-  return (value ?? input).split('\n').find((line) => line.trim())?.trim()
 }
 
 function Detail({ title, text }: { title: string; text: string }) {

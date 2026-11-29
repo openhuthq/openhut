@@ -88,3 +88,8 @@ test('chat cards parse what the runtime sends and drop anything else', () => {
   assert.equal(cardLine(good[0]), 'In review · #812')
   assert.equal(cardLine({ ...good[0], state: 'doing', change: 'added', pr: null }), 'Added a task · In progress')
 })
+
+test('canceled and older done tasks keep their place in the step order', () => {
+  const tasks = [task('open'), task('dropped', { state: 'canceled', closedAt: hoursAgo(2), updatedAt: hoursAgo(2) }), task('old', { state: 'done', closedAt: hoursAgo(24 * 9), updatedAt: hoursAgo(24 * 9) })]
+  assert.deepEqual(stepOrder(tasks), ['open', 'dropped', 'old'])
+})

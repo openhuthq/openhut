@@ -139,3 +139,14 @@ function lower(text: string) {
 function capital(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
+
+export function hintOf(input: string) {
+  if (input.trim() === '{}') return undefined
+  const value = /^\s*\{\s*"[^"]+":\s*"((?:[^"\\]|\\.)*)"/.exec(input)?.[1]
+  return (value ?? input).split('\n').find((line) => line.trim())?.trim()
+}
+
+export function inputShown(input: string) {
+  const text = input.trim()
+  return text && text !== '{}' && text !== hintOf(input) ? input : undefined
+}
