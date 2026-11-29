@@ -1,40 +1,5 @@
 import * as z from 'zod/mini'
-
-export const TaskState = z.enum(['todo', 'doing', 'blocked', 'review', 'done', 'canceled'])
-export type TaskState = z.infer<typeof TaskState>
-export const TaskPrState = z.enum(['open', 'merged', 'closed', 'gone'])
-export type TaskPrState = z.infer<typeof TaskPrState>
-export const TaskChecks = z.nullable(z.enum(['passing', 'failing', 'pending']))
-export type TaskChecks = z.infer<typeof TaskChecks>
-
-export const TaskPr = z.object({
-  url: z.string(), repo: z.string(), number: z.number(), title: z.nullable(z.string()),
-  state: TaskPrState, checks: TaskChecks, mergedAt: z.nullable(z.string()),
-})
-export type TaskPr = z.infer<typeof TaskPr>
-
-const TASK = {
-  id: z.string(), agentId: z.string(), title: z.string(), details: z.nullable(z.string()),
-  state: TaskState, blockedOn: z.nullable(z.string()), origin: z.object({ threadId: z.nullable(z.string()), label: z.string() }), prs: z.array(TaskPr),
-  createdAt: z.string(), updatedAt: z.string(), closedAt: z.nullable(z.string()),
-}
-export const Task = z.object(TASK)
-export type Task = z.infer<typeof Task>
-
-export const TaskActivity = z.object({
-  id: z.string(), kind: z.enum(['note', 'state', 'pr']), at: z.string(),
-  by: z.object({ kind: z.enum(['agent', 'user', 'github']), id: z.nullable(z.string()), name: z.string() }),
-  text: z.nullable(z.string()),
-  state: z.nullable(TaskState),
-  pr: z.nullable(z.object({ number: z.number(), event: z.enum(['opened', 'merged', 'closed']) })),
-})
-export type TaskActivity = z.infer<typeof TaskActivity>
-
-export const TaskDetail = z.object({ ...TASK, activity: z.array(TaskActivity) })
-export type TaskDetail = z.infer<typeof TaskDetail>
-
-export const TaskCardItem = z.object({ id: z.string(), title: z.string(), state: TaskState, change: z.enum(['added', 'updated', 'linked']), pr: z.nullable(z.number()) })
-export type TaskCardItem = z.infer<typeof TaskCardItem>
+import { TaskCardItem, type Task, type TaskActivity, type TaskPr, type TaskPrState, type TaskState } from '@openhut/common/tasks.ts'
 
 export const STATE_LABEL: Record<TaskState, string> = { blocked: 'Needs you', review: 'In review', doing: 'In progress', todo: 'To do', done: 'Done', canceled: 'Canceled' }
 export const OPEN_STATES: TaskState[] = ['blocked', 'review', 'doing', 'todo']

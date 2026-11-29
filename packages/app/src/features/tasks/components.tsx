@@ -15,7 +15,8 @@ import { useMoreBelow } from '@/lib/more-below'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useAddNote, useMoveTask, useTask } from '@/features/tasks/api'
-import { activityLine, canReopen, cardItems, cardLine, CHECKS_WORD, groupTasks, noteText, openCount, PR_WORD, prTip, savedCollapsed, STATE_LABEL, toggleCollapsed, when, type Task, type TaskActivity, type TaskDetail, type TaskPr, type TaskPrState, type TaskState } from '@/features/tasks/model'
+import { activityLine, canReopen, cardItems, cardLine, CHECKS_WORD, groupTasks, noteText, openCount, PR_WORD, prTip, savedCollapsed, STATE_LABEL, toggleCollapsed, when } from '@/features/tasks/model'
+import type { Task, TaskActivity, TaskDetail, TaskPr, TaskPrState, TaskState } from '@openhut/common/tasks.ts'
 
 const STATE_ICON: Record<TaskState, { icon: IconSvgElement; tone: string }> = {
   blocked: { icon: AlertCircleIcon, tone: 'text-fail' },

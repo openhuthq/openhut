@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { List } from '@openhut/common/api.ts'
 import { request } from '@/lib/api-client'
 import { taskKey, tasksKey } from '@/lib/query-keys'
-import { Task, TaskDetail } from '@/features/tasks/model'
+import { Task, TaskDetail } from '@openhut/common/tasks.ts'
 
 const TASK_LIST = List(Task)
 const LIVE_MS = 30_000

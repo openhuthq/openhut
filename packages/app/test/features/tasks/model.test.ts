@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { activityLine, canReopen, cardItems, cardLine, groupTasks, needsYou, noteText, openCount, prTip, savedCollapsed, stepOrder, toggleCollapsed, when, type Task, type TaskActivity } from '../../../src/features/tasks/model.ts'
+import { activityLine, canReopen, cardItems, cardLine, groupTasks, needsYou, noteText, openCount, prTip, savedCollapsed, stepOrder, toggleCollapsed, when } from '../../../src/features/tasks/model.ts'
+import type { Task, TaskActivity } from '@openhut/common/tasks.ts'
 
 const NOW = Date.parse('2026-11-29T12:00:00Z')
 const hoursAgo = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString()
