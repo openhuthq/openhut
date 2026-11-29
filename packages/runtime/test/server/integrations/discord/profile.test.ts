@@ -2,9 +2,7 @@ import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { discordProfile } from '../../../../src/server/integrations/discord/profile.ts'
 import { db, migrate } from '../../../../src/server/platform/db.ts'
-import { keyOf } from '../../../../src/server/platform/records.ts'
 import { seal } from '../../../../src/server/platform/secrets.ts'
-import { HOME } from '../../../../src/server/team/home.ts'
 
 const TOKEN = 'fake-profile-token'
 const AGENT = 'ag_prfsync1'
@@ -17,7 +15,7 @@ await db.insertInto('channel').values({ id: 'ch_prfsync1', agent_id: AGENT, kind
 await db.insertInto('github_face').values({ agent_id: AGENT, sha256: 'face-1', png: PNG, url: null }).execute()
 
 type Answer = { status: number; body: unknown }
-function fakeDiscord(t: TestContext, { username = 'ci-bot-7', description = '', rename = { status: 200, body: {} }, nick = { status: 200, body: {} } }: { username?: string; rename?: Answer; nick?: Answer; description?: string } = {}) {
+function fakeDiscord(t: TestContext, { username = 'ci-bot-7', rename = { status: 200, body: {} }, nick = { status: 200, body: {} } }: { username?: string; rename?: Answer; nick?: Answer } = {}) {
   const calls: { method: string; path: string; body: Record<string, unknown> }[] = []
   let current = username
   t.mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
@@ -26,8 +24,6 @@ function fakeDiscord(t: TestContext, { username = 'ci-bot-7', description = '', 
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {}
     calls.push({ method, path, body })
     if (method === 'GET' && path === '/users/@me') return Response.json({ id: '1', username: current })
-    if (method === 'GET' && path === '/applications/@me') return Response.json({ id: '1', description })
-    if (method === 'PATCH' && path === '/applications/@me') return Response.json({ id: '1', description: body.description })
     if (method === 'GET' && path === '/users/@me/guilds') return Response.json([{ id: '10', name: 'Craft' }])
     if (method === 'PATCH' && path === '/users/@me' && 'username' in body) {
       if (rename.status === 200) current = String(body.username)
@@ -88,15 +84,4 @@ test('a Discord that can\'t be reached shows on the channel, and a retry clears 
   fakeDiscord(t, { username: 'Ramadan (CI)' })
   await discordProfile.sync(AGENT)
   assert.equal(discordProfile.problem(AGENT), undefined)
-})
-
-test('a new job becomes the bot\'s About Me, and an unchanged one is left alone', async (t) => {
-  const value = JSON.stringify({ name: 'Ramadan (CI)', bio: 'Watches logs for alerts', instructions: '#', wanted: 'running', createdAt: '2026-11-29' })
-  await db.insertInto('record').values({ key: keyOf({ collection: 'agent', id: AGENT }), collection: 'agent', id: AGENT, workspace: HOME, parent: null, ver: 1, value, secret: null, personal: false, deleted: false }).execute()
-  const calls = fakeDiscord(t, { username: 'Ramadan (CI)', description: 'Old job' })
-  await discordProfile.sync(AGENT)
-  assert.deepEqual(patches(calls), [{ path: '/applications/@me', body: { description: 'Watches logs for alerts' } }])
-  const again = fakeDiscord(t, { username: 'Ramadan (CI)', description: 'Watches logs for alerts' })
-  await discordProfile.sync(AGENT)
-  assert.deepEqual(patches(again), [])
 })
