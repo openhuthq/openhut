@@ -17,6 +17,7 @@ export const Agent = z.object({
   id: z.string(),
   object: z.literal('agent'),
   name: z.string(),
+  bio: z._default(z.string(), ''),
   ownerId: z.string(),
   ownerName: z.string(),
   model: ModelKey,
@@ -53,6 +54,7 @@ export const Agent = z.object({
 export type Agent = z.infer<typeof Agent>
 
 const AgentName = z.string().check(z.minLength(1), z.maxLength(40))
+export const Bio = z.string().check(z.trim(), z.maxLength(120), z.regex(/^[^\p{Cc}\p{Cf}]*$/u, 'A job is one line.'))
 const Face = z.string().check(z.maxLength(60_000))
 const AutoArchiveDays = z.nullable(z.int().check(z.minimum(1), z.maximum(365)))
 const Emails = z.array(z.email().check(z.maxLength(320), z.toLowerCase())).check(z.maxLength(200))
@@ -72,6 +74,7 @@ export type CreateAgent = z.infer<typeof CreateAgent>
 
 export const UpdateAgentFields = {
   name: z.optional(AgentName),
+  bio: z.optional(Bio),
   instructions: z.optional(z.string().check(z.maxLength(20_000))),
   model: z.optional(ModelKey),
   wanted: z.optional(Wanted),
@@ -106,6 +109,7 @@ export type ListGrants = z.infer<typeof ListGrants>
 
 export const AgentRecord = z.object({
   name: AgentName,
+  bio: z._default(Bio, ''),
   instructions: z.string().check(z.maxLength(20_000)),
   face: z._default(z.nullable(Face), null),
   wanted: Wanted,
