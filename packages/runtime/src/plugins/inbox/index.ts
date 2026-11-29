@@ -33,7 +33,7 @@ export const inbox = definePlugin({
       run: (input, { agent, origin }) => routineService.schedule({ agentId: agent.id, input: { ...input, origin } }),
     }),
     set_webhook_threads: defineTool({
-      description: 'Set how one of your webhooks handles its calls, with plain JavaScript functions of the payload (p => …) written from what its payloads look like. threads: group keeps related calls in one thread (alerts and their recovery, CI runs, pull requests); each starts a new thread per call (forms, orders, signups). An empty string clears a function. A call\'s own X-Group-Key and X-Fingerprint headers win over thread and fingerprint. The reply tries all four on the last call.',
+      description: 'Set how one of your webhooks handles its calls, with plain JavaScript functions of the payload (p => …) written from what its payloads look like. threads: group keeps related calls in one thread (alerts and their recovery, CI runs, pull requests); each starts a new thread per call (forms, orders, signups). An empty string clears a function. A call\'s own X-Group-Key and X-Fingerprint headers (or top-level "x-group-key" and "x-fingerprint" fields in its JSON body) win over thread and fingerprint. The reply tries all four on the last call.',
       input: {
         id: z.string().max(40).describe('The webhook\'s id, like wh_ab12cd34.'),
         threads: THREADS.optional(),

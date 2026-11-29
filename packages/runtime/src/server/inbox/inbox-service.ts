@@ -68,8 +68,8 @@ export const inboxService = {
       await db.updateTable('inbox_source').set((eb) => ({ skipped: eb('skipped', '+', 1) })).where('id', '=', source.id).execute()
       return { object: 'inbox_item', id: null, repeat: false, skipped: true }
     }
-    const fingerprint = keyOf(header(headers, 'x-fingerprint')) ?? (source.fingerprint ? keyOf(await evaluate(source.fingerprint, payload)) : undefined) ?? deliveryIdOf({ headers, payload })
-    const groupKey = keyOf(header(headers, 'x-group-key')) ?? (source.threads === 'each' ? undefined : await groupOf({ thread: source.thread, payload }))
+    const fingerprint = keyOf(header(headers, 'x-fingerprint')) ?? bodyKey({ payload, name: 'x-fingerprint' }) ?? (source.fingerprint ? keyOf(await evaluate(source.fingerprint, payload)) : undefined) ?? deliveryIdOf({ headers, payload })
+    const groupKey = keyOf(header(headers, 'x-group-key')) ?? bodyKey({ payload, name: 'x-group-key' }) ?? (source.threads === 'each' ? undefined : await groupOf({ thread: source.thread, payload }))
     const delivered = await inboxService.deliver({ agentId: source.agent_id, sourceId: source.id, kind: 'webhook', body: text, receivedAt: now, fingerprint, groupKey })
     return { object: 'inbox_item', ...delivered }
   },
@@ -339,6 +339,11 @@ async function groupOf({ thread, payload }: { thread: string | null; payload: un
 async function callRow({ source, item }: { source: string | null; item: Pending }): Promise<WebhookCallRow> {
   const card = await cardOf({ source, payload: payloadOf(latestOf(item)) })
   return { ...card?.status && { status: card.status }, ...card?.details && { details: card.details }, at: isoOf(item.created_at), ...item.seen > 1 && { seen: item.seen } }
+}
+
+function bodyKey({ payload, name }: { payload: unknown; name: string }): string | undefined {
+  const value = payload && typeof payload === 'object' && !Array.isArray(payload) ? (payload as Record<string, unknown>)[name] : undefined
+  return typeof value === 'string' ? keyOf(value) : undefined
 }
 
 function keyOf(value: unknown): string | undefined {
