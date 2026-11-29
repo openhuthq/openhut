@@ -84,6 +84,11 @@ const iso = (value: Date | string | null): string | null => value === null ? nul
 const missing = (): HttpError => new HttpError(404, 'That task doesn’t exist, or you can’t open it.')
 const notYours = (id: string): HttpError => new HttpError(404, `You have no task ${id}. Check list_tasks.`, { param: 'task' })
 const quoted = (text: string): string => JSON.stringify(text)
+let lastActivity = 0
+const activityId = (): string => {
+  lastActivity = Math.max(lastActivity + 1, Date.now() * 1000)
+  return `ta_${lastActivity.toString(36)}`
+}
 
 async function agentBy(agentId: string): Promise<By> {
   const row = await db.selectFrom('agent').select('name').where('id', '=', agentId).executeTakeFirst()
@@ -101,7 +106,7 @@ const GITHUB: By = { kind: 'github', id: null, name: 'GitHub' }
 
 async function addActivity({ taskId, by, told = true, ...fields }: { taskId: string; by: By; told?: boolean; kind: ActivityRow['kind']; text?: string | null; state?: TaskState | null; prNumber?: number | null; prEvent?: ActivityRow['pr_event'] }): Promise<void> {
   await db.insertInto('task_activity').values({
-    id: newId('ta'), task_id: taskId, kind: fields.kind, by_kind: by.kind, by_id: by.id, by_name: by.name,
+    id: activityId(), task_id: taskId, kind: fields.kind, by_kind: by.kind, by_id: by.id, by_name: by.name,
     text: fields.text ?? null, state: fields.state ?? null, pr_number: fields.prNumber ?? null, pr_event: fields.prEvent ?? null, told,
   }).execute()
 }
