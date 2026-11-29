@@ -29,8 +29,10 @@ export const tasks = definePlugin({
   start: () => prWatch.start(),
   agent: ({ connections }) => ({ instructions: [TASKS_PROMPT, connections.some(({ kind }) => kind === 'github') && PR_NOTE, connections.some(({ kind }) => kind === 'linear') && ISSUE_NOTE].filter(Boolean).join('\n\n') }),
   afterTurn: async (input) => taskService.card(input),
-  connectorResult: async ({ agentId, kind, tool, text }) => {
+  connectorResult: async ({ agentId, kind, tool, args, text }) => {
     if (kind === 'github' && /create_pull_request/.test(tool)) return taskService.opened({ agentId, text })
+    if (kind === 'github' && /merge_pull_request/.test(tool)) return taskService.merged({ agentId, args })
+    if (kind === 'github' && /pull_request/.test(tool)) return taskService.prRead({ agentId, text })
     if (kind === 'linear' && /issue/.test(tool)) return taskService.issued({ agentId, tool, text })
     return undefined
   },

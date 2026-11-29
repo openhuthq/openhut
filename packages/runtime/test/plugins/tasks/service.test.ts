@@ -119,8 +119,8 @@ test('reopening a task whose pull request is still open puts it back in review',
 })
 
 test('a pull request opened through GitHub links to the one task in progress, or tells the agent to link it', async () => {
-  const github = (text: string) => tasks.connectorResult!({ agentId: 'ag_tktwo', kind: 'github', tool: 'create_pull_request', text })
-  assert.equal(await tasks.connectorResult!({ agentId: 'ag_tktwo', kind: 'postgres', tool: 'query', text: 'https://github.com/acme/app/pull/5' }), undefined)
+  const github = (text: string) => tasks.connectorResult!({ agentId: 'ag_tktwo', kind: 'github', tool: 'create_pull_request', args: {}, text })
+  assert.equal(await tasks.connectorResult!({ agentId: 'ag_tktwo', kind: 'postgres', tool: 'query', args: {}, text: 'https://github.com/acme/app/pull/5' }), undefined)
   assert.match(await github('{"html_url":"https://github.com/acme/app/pull/5"}') ?? '', /#5 isn't on a task yet\. Pass https:\/\/github\.com\/acme\/app\/pull\/5 as pr to update_task/)
   const id = idIn(await tasks.tools.create_task.run({ title: 'Fix the flaky e2e job', state: 'doing' }, agent('ag_tktwo')) as string)
   assert.equal(await github('{"html_url":"https://github.com/acme/app/pull/6","title":"Fix flaky e2e"}'), `OpenHut linked #6 to your task ${id} "Fix the flaky e2e job", now In review.`)
@@ -133,7 +133,7 @@ test('Linear issues link to a task by hand or when the agent makes one, and read
   assert.throws(() => parseIssue('https://linear.app/activepieces/project/ci'), /isn't a Linear issue link/)
   assert.deepEqual(issueIn('{"identifier":"AP-7","title":"Ticket for Ziyad","status":{"name":"Todo"},"url":"https://linear.app/ap/issue/AP-7/ticket"}'), { url: 'https://linear.app/ap/issue/AP-7', key: 'AP-7', title: 'Ticket for Ziyad', state: 'Todo' })
   const id = idIn(await tasks.tools.create_task.run({ title: 'Hand Ziyad the onboarding fix', state: 'doing', issue: 'https://linear.app/ap/issue/AP-5' }, agent('ag_tktwo')) as string)
-  const linear = (tool: string, text: string) => tasks.connectorResult!({ agentId: 'ag_tktwo', kind: 'linear', tool, text })
+  const linear = (tool: string, text: string) => tasks.connectorResult!({ agentId: 'ag_tktwo', kind: 'linear', tool, args: {}, text })
   assert.equal(await linear('save_issue', '{"url":"https://linear.app/ap/issue/AP-7/ticket","title":"Ticket for Ziyad","status":"Todo"}'), `OpenHut linked AP-7 to your task ${id} "Hand Ziyad the onboarding fix".`)
   assert.equal(await linear('get_issue', '{"url":"https://linear.app/ap/issue/AP-7","title":"Ticket for Ziyad","status":"In Progress"}'), undefined)
   assert.equal(await linear('get_issue', 'https://linear.app/ap/issue/AP-99'), undefined)
@@ -144,6 +144,19 @@ test('Linear issues link to a task by hand or when the agent makes one, and read
   await tasks.tools.update_task.run({ task: id, state: 'done' }, agent('ag_tktwo'))
   assert.match(await linear('create_issue', '{"url":"https://linear.app/ap/issue/AP-8"}') ?? '', /AP-8 isn't on a task yet/)
   assert.match(await tasks.tools.update_task.run({ task: id, issue: 'https://linear.app/ap/issue/AP-8' }, agent('ag_tktwo')) as string, /^Linked AP-8\./)
+})
+
+test('the agent merging or reading its pull request closes the task at once, without waiting for the poller', async () => {
+  const github = (tool: string, args: Record<string, unknown>, text: string) => tasks.connectorResult!({ agentId: 'ag_tkone', kind: 'github', tool, args, text })
+  const id = idIn(await tasks.tools.create_task.run({ title: 'Add Tasks to the changelog', pr: 'https://github.com/openhuthq/openhut/pull/782' }, agent()) as string)
+  assert.equal(await github('merge_pull_request', { owner: 'openhuthq', repo: 'other', pullNumber: 782 }, '{"merged":true}'), undefined)
+  assert.equal(await github('merge_pull_request', { owner: 'OpenHutHQ', repo: 'openhut', pullNumber: 782 }, '{"merged":true,"message":"Pull Request successfully merged"}'), `OpenHut moved your task ${id} "Add Tasks to the changelog" to Done.`)
+  const done = await taskService.detail({ actor: mo, id })
+  assert.deepEqual([done.state, done.prs[0]!.state, done.activity.at(-1)!.state], ['done', 'merged', 'done'])
+  const other = idIn(await tasks.tools.create_task.run({ title: 'Fix the docs link', pr: 'https://github.com/openhuthq/openhut/pull/783' }, agent()) as string)
+  assert.equal(await github('pull_request_read', { method: 'get' }, '{"html_url":"https://github.com/openhuthq/openhut/pull/783","state":"open","merged":false,"title":"Fix the docs link"}'), undefined)
+  assert.equal(await github('pull_request_read', { method: 'get' }, '{"html_url":"https://github.com/openhuthq/openhut/pull/783","state":"closed","merged":true,"merged_at":"2026-11-29T22:24:58Z"}'), `OpenHut moved your task ${other} "Fix the docs link" to Done.`)
+  assert.equal((await taskService.detail({ actor: mo, id: other })).prs[0]!.mergedAt, '2026-11-29T22:24:58.000Z')
 })
 
 test('notes wake the agent once per task with every unread note, in the chat the task came from', async () => {

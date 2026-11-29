@@ -290,6 +290,22 @@ export const taskService = {
     return `OpenHut linked #${pr.number} to your task ${linked.row.id} "${linked.row.title}", now ${STATE_NAMES[linked.row.state]}.`
   },
 
+  async merged({ agentId, args }: { agentId: string; args: Record<string, unknown> }): Promise<string | undefined> {
+    const number = Number(args.pullNumber ?? args.pull_number)
+    if (typeof args.owner !== 'string' || typeof args.repo !== 'string' || !Number.isInteger(number)) return undefined
+    return seen({ agentId, url: `https://github.com/${args.owner}/${args.repo}/pull/${number}`, next: { state: 'merged', mergedAt: new Date().toISOString() } })
+  },
+
+  async prRead({ agentId, text }: { agentId: string; text: string }): Promise<string | undefined> {
+    const body = (() => { try { return JSON.parse(text) as unknown } catch { return undefined } })()
+    const pull = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
+    if (typeof pull.html_url !== 'string' || !PR_URL.test(pull.html_url)) return undefined
+    const mergedAt = typeof pull.merged_at === 'string' ? pull.merged_at : null
+    const state = pull.merged === true || mergedAt ? 'merged' : pull.state === 'closed' ? 'closed' : pull.state === 'open' ? 'open' : undefined
+    if (!state) return undefined
+    return seen({ agentId, url: pull.html_url, next: { state, ...typeof pull.title === 'string' && { title: pull.title.slice(0, 300) }, ...mergedAt && { mergedAt } } })
+  },
+
   async issued({ agentId, tool, text }: { agentId: string; tool: string; text: string }): Promise<string | undefined> {
     const found = issueIn(text)
     if (!found) return undefined
@@ -460,6 +476,18 @@ export const taskService = {
 export const PR_FAILS = 30
 export const FRESH_POLL_MS = 2 * 60_000
 export const OLD_POLL_MS = 15 * 60_000
+
+async function seen({ agentId, url, next }: { agentId: string; url: string; next: PrCheck }): Promise<string | undefined> {
+  const pr = parsePr(url)
+  const rows = await db.selectFrom('task_pr').innerJoin('task', 'task.id', 'task_pr.task_id').select(['task.id', 'task.title', 'task_pr.state'])
+    .where('task.agent_id', '=', agentId).where('task_pr.url', '=', pr.url).execute()
+  const moved: string[] = []
+  for (const row of rows.filter((each) => each.state !== next.state)) {
+    const outcome = await taskService.checked({ taskId: row.id, url: pr.url, next })
+    if (outcome) moved.push(`${row.id} "${row.title}" to ${STATE_NAMES[outcome.to]}`)
+  }
+  return moved.length ? `OpenHut moved your task ${moved.join(', ')}.` : undefined
+}
 
 async function detailOf(row: TaskRow): Promise<TaskDetail> {
   const prs = (await prsOf([row.id])).get(row.id) ?? []
