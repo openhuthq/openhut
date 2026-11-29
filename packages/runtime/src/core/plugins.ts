@@ -13,6 +13,7 @@ import { cards } from '../plugins/cards/index.ts'
 import { subagents } from '../plugins/subagents/index.ts'
 import { github } from '../plugins/github/index.ts'
 import { artifacts } from '../plugins/artifacts/index.ts'
+import { tasks } from '../plugins/tasks/index.ts'
 import { HttpError } from '../server/platform/http-error.ts'
 import type { Plugin } from './plugin.ts'
 import { asksPlugin } from './asks.ts'
@@ -25,7 +26,7 @@ export const startPlugins = (): void => { for (const plugin of plugins()) plugin
 
 function ordered(): Plugin[] {
   const before = [base, models, chat, channels, self, connections, keys, browser, onboarding]
-  const after = [inbox, post, cards, subagents, github, artifacts]
+  const after = [inbox, post, cards, subagents, github, artifacts, tasks]
   return checked([...before, asksPlugin([...before, ...after]), ...after])
 }
 

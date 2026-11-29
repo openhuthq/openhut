@@ -3,6 +3,7 @@ import { connectionService, type AgentTool, type AppCall } from '../connections/
 import type { ToolSpec } from '../integrations/connector.ts'
 import { permissions } from '../permissions/permissions.ts'
 import { redact } from '../connections/redact.ts'
+import { db } from '../platform/db.ts'
 
 const MAX_CALLS = 50
 const MAX_INPUT = 1000
@@ -40,7 +41,13 @@ const BUILT_IN: Record<string, [string, string, Kind]> = {
   list_routines: ['List follow-ups', 'Listed follow-ups', 'read'],
   cancel_routine: ['Cancel a follow-up', 'Canceled a follow-up', 'delete'],
   run_routine: ['Run a follow-up now', 'Ran a follow-up', 'other'],
+  create_task: ['Add a task', 'Added a task', 'change'],
+  update_task: ['Update a task', 'Updated a task', 'change'],
+  list_tasks: ['Check tasks', 'Checked tasks', 'read'],
+  get_task: ['Read a task', 'Read a task', 'read'],
 }
+const TASK_TOOLS = new Set(['create_task', 'update_task', 'get_task', 'list_tasks'])
+const TASK_CHANGES = new Set(['create_task', 'update_task'])
 const VERBS: Record<string, string> = {
   query: 'Queried', list: 'Listed', get: 'Read', read: 'Read', search: 'Searched', find: 'Found', fetch: 'Fetched', check: 'Checked', describe: 'Described',
   create: 'Created', add: 'Added', update: 'Updated', edit: 'Edited', set: 'Set', write: 'Wrote', save: 'Saved', comment: 'Commented on', reply: 'Replied to',
@@ -116,7 +123,7 @@ export function turnWork({ agent, started }: { agent: { id: string; owner_id: st
       const known = chips.find((chip) => chip.call.id === id)
       const done = progress.status === 'completed'
       if (known) {
-        if (done) known.call = { ...known.call, status: ASKS.has(short) ? 'asked' : 'done', ms: Date.now() - known.start }
+        if (done) known.call = { ...known.call, status: ASKS.has(short) ? 'asked' : 'done', ms: Date.now() - known.start, ...TASK_CHANGES.has(short) && await taskChip({ agentId: agent.id, since: known.start }) }
         return view()
       }
       const label = progress.label?.trim()
@@ -125,6 +132,9 @@ export function turnWork({ agent, started }: { agent: { id: string; owner_id: st
         const found = (await tools).find((each) => each.name === label)
         const base = found ? { tool: found.spec.name, app: found.connection.name, connectionId: found.connection.id, kind: kindOf(found.spec), ...labelOf({ name: found.spec.name, app: found.connection.name, title: found.spec.annotations?.title }) } : builtIn({ name: label })
         chips.push({ start: Date.now(), name: label, app: true, call: { ...base, id, ms: 0, status: done ? 'done' : 'running' } })
+      } else if (TASK_TOOLS.has(short)) {
+        const call = { ...builtIn({ name: short }), ...done && TASK_CHANGES.has(short) && await taskChip({ agentId: agent.id, since: Date.now() - 5_000 }), id, ms: 0, status: done ? 'done' as const : 'running' as const }
+        chips.push({ start: Date.now(), name: short, app: false, call })
       } else chips.push({ start: Date.now(), name: short, app: false, call: { ...builtIn({ name: short, input: label }), id, ms: 0, status: done ? 'done' : 'running' } })
       return view()
     },
@@ -134,6 +144,16 @@ export function turnWork({ agent, started }: { agent: { id: string; owner_id: st
       return work.calls.length ? work : undefined
     },
   }
+}
+
+export async function taskChip({ agentId, since }: { agentId: string; since: number }): Promise<{ label?: string; past?: string; input?: string }> {
+  const rows = await db.selectFrom('task_activity').innerJoin('task', 'task.id', 'task_activity.task_id').select(['task.title', 'task_activity.pr_number', 'task_activity.pr_event'])
+    .where('task.agent_id', '=', agentId).where('task_activity.by_kind', '=', 'agent').where('task_activity.created_at', '>=', new Date(since - 1000))
+    .orderBy('task_activity.created_at', 'desc').limit(5).execute().catch(() => [])
+  const [last] = rows
+  if (!last) return {}
+  const linked = rows.find((row) => row.title === last.title && row.pr_event === 'opened')
+  return { ...linked && { label: 'Link a pull request', past: `Linked #${linked.pr_number}` }, input: clip(last.title, MAX_INPUT) }
 }
 
 function clip(text: string, max: number): string {
