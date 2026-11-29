@@ -1,5 +1,5 @@
 import * as z from 'zod/mini'
-import { TaskCardItem, type Task, type TaskActivity, type TaskPr, type TaskPrState, type TaskState } from '@openhut/common/tasks.ts'
+import { TaskCardItem, type Task, type TaskActivity, type TaskIssue, type TaskPr, type TaskPrState, type TaskState } from '@openhut/common/tasks.ts'
 
 export const STATE_LABEL: Record<TaskState, string> = { blocked: 'Needs you', review: 'In review', doing: 'In progress', todo: 'To do', done: 'Done', canceled: 'Canceled' }
 export const OPEN_STATES: TaskState[] = ['blocked', 'review', 'doing', 'todo']
@@ -36,6 +36,10 @@ export function prTip(pr: Pick<TaskPr, 'number' | 'state' | 'checks'>) {
   return pr.state === 'open' && pr.checks ? `#${pr.number} · Open · ${CHECKS_WORD[pr.checks]}` : `#${pr.number} · ${PR_WORD[pr.state]}`
 }
 
+export function issueTip(issue: Pick<TaskIssue, 'key' | 'title' | 'state'>) {
+  return [issue.key, issue.title, issue.state].filter(Boolean).join(' · ')
+}
+
 export function canReopen(state: TaskState) {
   return state === 'done' || state === 'canceled'
 }
@@ -61,6 +65,7 @@ export function activityLine(item: TaskActivity) {
     if (item.pr.event === 'opened') return `${item.by.name} opened #${item.pr.number}`
     return `#${item.pr.number} ${item.pr.event}`
   }
+  if (item.kind === 'issue' && item.text) return `${item.by.name} linked ${item.text}`
   if (item.kind === 'state' && item.state) return item.state === 'review' || item.by.kind === 'github' ? `Moved to ${STATE_LABEL[item.state]}` : `${item.by.name} moved it to ${STATE_LABEL[item.state]}`
   return item.text ?? ''
 }
