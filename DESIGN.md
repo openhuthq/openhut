@@ -171,6 +171,19 @@ Status: in the code since 2026-11-14.
 - Memory is one row in the facts box ("5 entries · Manage") that opens a sheet with one list of everything the agent saved, people first.
 - Detail that belongs to one thing on a page (an agent's memory) opens in a `Sheet` (`components/ui/sheet.tsx`): the same Base UI dialog as `Dialog`, pinned to the right edge, full height, 560px, sliding in 2.5rem with a fade over 200ms and a light blurred backdrop, like shadcn's Sheet. Which sheet is open lives in the URL.
 
+## Tasks
+
+Status: in the code since 2026-11-29 (owner). Screens: the "OpenHut Tasks" artifact.
+
+The agent keeps its own task list through its tools; people look, leave notes, and cancel or reopen. A pull request is part of its task, the way GitHub links pull requests to issues.
+
+- **Where.** A checklist icon in the chat header, beside Browser and Threads, toggles the split pane (`SplitDock`, the artifact viewer's split, width shared and remembered, the window dialog under 820px). A red dot and "Tasks · 1 needs you" when a task waits on someone; nothing otherwise. The pane is in the URL (`?tasks` for the list, `?tasks=<id>` for one task).
+- **List.** Top bar "Tasks  7 open" and ×. Groups are full-width `--soft` bands (32px, 8px corners, 13px medium name, muted count, chevron on the right), all open by default, folded ones remembered per agent: Needs you, In review, In progress, To do, Done this week; older done and canceled tasks behind one "Show N older" row. Rows sort by last change, newest first: the state circle, the title, a chip per pull request (GitHub's icon coloured by state, `#812`; no checks dot), the age. A task that needs you shows its one-line reason under the title.
+- **Detail.** Swaps in, in the same pane. Breadcrumb "Tasks › title", "2 / 9" with ↓ ↑, ⋯ with Cancel task or Reopen, ×. One column: the title (22px), state · "Added by Dev yesterday · from #general", the description, Pull requests (state chip, a 16px checks slot, ↗ on hover), then Activity: compact event rows ("Dev opened #812 · 4h ago", "Moved to In review" with no actor, since only a pull request moves a task there) between note cards, and "Leave a note…" whose send button stays faded until there is text. Over 760px wide, Pull requests and State move to a right column.
+- **Chat.** One card per reply lists the tasks it changed ("Added a task · In progress", "In review · #812"); a click opens that task in the pane.
+- **Setup.** General › Abilities has "Tasks · 4 tools", a view with Back listing them in plain words.
+- **Empty.** "No tasks yet" and "Dev adds tasks as it works." with the calm hut.
+
 ## Routines
 
 Status: in the code since 2026-11-20 (owner). Screens: the "OpenHut Routines" artifact. Reviewed by UI, product, SRE, over-engineering and security reviewers to zero comments.

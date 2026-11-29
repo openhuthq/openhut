@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Globe02Icon, InformationCircleIcon, MessageMultiple01Icon } from '@hugeicons/core-free-icons'
+import { useEffect, useMemo, useState } from 'react'
+import { CheckListIcon, Globe02Icon, InformationCircleIcon, MessageMultiple01Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -11,7 +11,10 @@ import { ErrorNote } from '@/components/error-note'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { useQueryClient } from '@tanstack/react-query'
 import { AGENT_DIALOGS, agentPath, goneAgentPath, threadRoute, type AgentDialog } from '@/config/paths'
-import { ArtifactDock, NotesMarkdown } from '@/features/artifacts/artifact-pane'
+import { ArtifactDock, NotesMarkdown, SplitDock } from '@/features/artifacts/artifact-pane'
+import { TaskCards, TaskPane, TasksList } from '@/features/tasks/components'
+import { useTasks } from '@/features/tasks/api'
+import { needsYou, stepOrder } from '@/features/tasks/model'
 import { ArtifactCardLink } from '@/features/artifacts/artifact-card'
 import { useAgent, useAgents } from '@/lib/queries/agents'
 import { BrowserCard, BrowserDialog } from '@/features/agents/components/browser'
@@ -32,11 +35,9 @@ import { ASK_KINDS } from '@/app/asks'
 import { RequestError } from '@/lib/api-client'
 import { AGENTS_KEY } from '@/lib/query-keys'
 import { PHONE, useMedia } from '@/lib/media'
-import { navigate, open, Redirect, useOpen } from '@/lib/router'
+import { navigate, open, Redirect, useOpen, useSearch } from '@/lib/router'
 import { SetupDialog } from '@/features/agents/components/setup-dialog'
 import { AddAppDialog } from '@/features/connections/components/add-app'
-
-const PARTS = { Artifact: ArtifactCardLink }
 
 const ASKS: AskSlots = {
   Cards: (props) => <AskCards kinds={ASK_KINDS} {...props} />,
@@ -63,6 +64,10 @@ export function AgentView({ agentId, threadId, artifactId, dialog, detail }: { a
   const [enlarged, setEnlarged] = useState(false)
   useEffect(() => setEnlarged(false), [artifactId])
   const leave = () => navigate(threadRoute({ agentId, threadId: threadId ?? agentId }), true)
+  const tasksAt = new URLSearchParams(useSearch()).get('tasks')
+  const showTasks = (value: string | null) => navigate(`${threadRoute({ agentId, threadId: threadId ?? agentId })}${value === null ? '' : `?${new URLSearchParams({ tasks: value })}`}`, true)
+  const tasks = useTasks({ agentId, live: tasksAt !== null })
+  const parts = useMemo(() => ({ Artifact: ArtifactCardLink, Task: ({ data }: { data: unknown }) => <TaskCards data={data} onOpen={(id) => showTasks(id)} /> }), [agentId, threadId])
   const [details, setDetails] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   useEffect(() => { if (browsing) setSide((open) => open ?? 'browser') }, [browsing])
@@ -76,10 +81,13 @@ export function AgentView({ agentId, threadId, artifactId, dialog, detail }: { a
   const dialogs = dialog || !linked ? <Dialogs agent={agent.data} dialog={dialog} detail={detail} /> : <Dialogs agent={agent.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
   const hasBrowser = !phone && agent.data.browser && agent.data.canEdit
   const browserToggle = hasBrowser && <Tooltip label="Browser"><Button type="button" variant="bare" aria-label="Browser" aria-pressed={side === 'browser'} onClick={() => flip('browser')} className={cn(TINY_ICON, 'relative aria-pressed:bg-picked')}><I icon={Globe02Icon} size={16} />{browsing && <i aria-label="Live" className="absolute top-[5px] right-[5px] size-1.5 rounded-full bg-pass shadow-[0_0_0_2px_var(--card)]" />}</Button></Tooltip>
-  const actions = <AgentActions agent={agent.data} threads={<>{browserToggle}{threadsToggle}</>} />
+  const needs = needsYou(tasks.data ?? [])
+  const tasksToggle = !phone && <Tooltip label={needs ? `Tasks · ${needs} needs you` : 'Tasks'}><Button type="button" variant="bare" aria-label="Tasks" aria-pressed={tasksAt !== null && !artifactId} onClick={() => showTasks(tasksAt === null || artifactId ? '' : null)} className={cn(TINY_ICON, 'relative aria-pressed:bg-picked')}><I icon={CheckListIcon} size={16} />
+    {needs > 0 && <i aria-label="Needs you" className="absolute top-[5px] right-[5px] size-1.5 rounded-full bg-fail shadow-[0_0_0_2px_var(--card)]" />}</Button></Tooltip>
+  const actions = <AgentActions agent={agent.data} threads={<>{browserToggle}{tasksToggle}{threadsToggle}</>} />
   return <>
     <SyncFace agent={agent.data} />
-    <NotesMarkdown value={ChatMarkdown}><ChatParts value={PARTS}><div ref={setRow} className="relative flex min-w-0 flex-1">
+    <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={setRow} className="relative flex min-w-0 flex-1">
     <div hidden={!!artifactId && enlarged} className="group/chat relative flex min-w-0 flex-1" data-threads={!phone && (side === 'threads' || side === 'browser') ? '' : undefined}>
       <ErrorBoundary key={threadId}><Chat agent={agent.data} threadId={threadId ?? agent.data.id} asks={ASKS} actions={actions}
         tools={phone && <Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Details" title="Details" onClick={() => setDetails(true)}><I icon={InformationCircleIcon} size={20} /></Button>}
@@ -87,6 +95,9 @@ export function AgentView({ agentId, threadId, artifactId, dialog, detail }: { a
       {!phone && side === 'threads' && <FloatingThreads agent={agent.data} threadId={threadId} onClose={() => setSide(null)} />}
       {hasBrowser && dialog !== 'browser' && <BrowserCard agent={agent.data} open={side === 'browser'} onClose={() => setSide(null)} onBrowsing={setBrowsing} />}
     </div>
+    {!artifactId && tasksAt !== null && <SplitDock row={row} label="Tasks" onClose={() => showTasks(null)}>{() => tasksAt
+      ? <TaskPane agent={agent.data} taskId={tasksAt} order={stepOrder(tasks.data ?? [])} onStep={showTasks} onList={() => showTasks('')} onClose={() => showTasks(null)} />
+      : <TasksList agent={agent.data} tasks={tasks.data} error={tasks.error?.message} onOpen={showTasks} onClose={() => showTasks(null)} />}</SplitDock>}
     {artifactId && <ArtifactDock key={artifactId} agent={agent.data} artifactId={artifactId} row={row} enlarged={enlarged} onEnlarge={setEnlarged} onClose={leave} />}
     </div></ChatParts></NotesMarkdown>
     {phone && details && <Dialog size="window" label={agent.data.name} className="phone:bg-sidebar" onClose={() => setDetails(false)}>

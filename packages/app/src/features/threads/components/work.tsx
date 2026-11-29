@@ -65,7 +65,7 @@ const STATUS = { failed: ['Failed', Alert02Icon, 'text-fail'], blocked: ['Blocke
 
 function Row({ call, ms }: { call: ToolCall; ms?: number }) {
   const status = call.status === 'failed' || call.status === 'blocked' ? STATUS[call.status] : undefined
-  const hint = call.input && hintOf(call.input)
+  const hint = call.input && call.input.trim() !== '{}' && hintOf(call.input)
   const head = <span className="flex min-w-0 items-center gap-2">
     <Mark call={call} />
     <span className={cn('shrink-0', status ? 'text-ink' : 'text-body')}>{labelOf(call)}</span>
