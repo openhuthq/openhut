@@ -25,6 +25,32 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: install.sh removes only OpenHut images no container uses, keeps this release's pins, and leaves other projects' images alone
+        run: |
+          t=$(mktemp -d); mkdir "$t/bin"
+          sed 's/^          //' > "$t/bin/docker" <<'FAKE'
+          #!/bin/sh
+          refs() { case $1 in
+            sha256:run1) echo "ghcr.io/openhuthq/openhut-runtime@sha256:r1" ;; sha256:run0) echo "ghcr.io/openhuthq/openhut-runtime@sha256:r0" ;;
+            sha256:run9) echo "ghcr.io/openhuthq/openhut-runtime:pr-9 ghcr.io/openhuthq/openhut-runtime@sha256:r9" ;; sha256:main1) echo "ghcr.io/openhuthq/openhut@sha256:m1" ;;
+            sha256:main0) echo "ghcr.io/openhuthq/openhut@sha256:m0" ;; sha256:main8) echo "ghcr.io/openhuthq/openhut@sha256:m8" ;;
+            sha256:cloud) echo "ghcr.io/openhuthq/openhut-cloud@sha256:c0" ;; sha256:craft) echo "craftblocks:latest" ;; esac; }
+          case "$*" in
+            "ps -aq") echo c1; echo c2; echo c3 ;;
+            "inspect -f {{.Image}} c1 c2 c3") echo sha256:run1; echo sha256:main8; echo sha256:craft ;;
+            "image inspect -f {{.Id}} ghcr.io/openhuthq/openhut@sha256:m1 ghcr.io/openhuthq/openhut-runtime@sha256:r1") echo sha256:main1; echo sha256:run1 ;;
+            "system df --format"*) [ -f "$T/removed" ] && echo 4GB || echo 15GB ;;
+            "image ls -q --no-trunc") printf '%s\n' sha256:run1 sha256:run0 sha256:run9 sha256:main1 sha256:main0 sha256:main8 sha256:cloud sha256:craft ;;
+            "image inspect -f"*) refs "$5" ;;
+            "image rm "*) echo "$3" >> "$T/removed" ;;
+            *) echo "unexpected: docker $*" >&2; exit 1 ;;
+          esac
+          FAKE
+          chmod +x "$t/bin/docker"
+          out=$(T=$t PATH="$t/bin:$PATH" D=docker IMAGE=ghcr.io/openhuthq/openhut@sha256:m1 RUNTIME=ghcr.io/openhuthq/openhut-runtime@sha256:r1 sh -c "set -eu; $(sed -n '/^prune() {$/,/^}$/p' install/install.sh); prune")
+          echo "$out"
+          [ "$(sort "$t/removed" | tr '\n' ' ')" = "ghcr.io/openhuthq/openhut-runtime:pr-9 ghcr.io/openhuthq/openhut-runtime@sha256:r0 ghcr.io/openhuthq/openhut-runtime@sha256:r9 ghcr.io/openhuthq/openhut@sha256:m0 " ] || { echo "::error::prune removed: $(cat "$t/removed")"; exit 1; }
+          echo "$out" | grep -q 'Docker images now take 4GB (were 15GB)' || { echo "::error::prune didn't say what it freed"; exit 1; }
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         id: modules
         with:

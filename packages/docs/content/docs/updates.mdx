@@ -10,4 +10,6 @@ OpenHut restarts once. Agents keep running unless the update changes the part th
 
 If the new version doesn't start, OpenHut goes back to the previous one with your data as it was, and shows **Try again**.
 
+Once the new version is up, OpenHut removes the old versions it downloaded before, so they don't fill the disk. It never touches your data or anything else on the server.
+
 Only owners and admins can update. If an update doesn't start and the reason says the update request couldn't be cleared, run `chmod 666 /var/lib/docker/volumes/openhut-data/_data/update/request` on the server and press **Update now** again.
