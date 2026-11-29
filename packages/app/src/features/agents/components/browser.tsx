@@ -8,7 +8,7 @@ import { ErrorNote } from '@/components/error-note'
 import { ICONS } from '@/components/icons'
 import { I, TINY_ICON } from '@/components/kit'
 import { agentPath } from '@/config/paths'
-import { useLive } from '@/features/agents/browser-live'
+import { isPaste, useLive } from '@/features/agents/browser-live'
 import { Face } from '@/components/agent-face'
 import { cn } from '@/lib/utils'
 
@@ -89,7 +89,7 @@ export function BrowserDialog({ agent, onClose }: { agent: Agent; onClose: () =>
     touched()
   }
   const key = (action: 'down' | 'up') => (event: KeyboardEvent<HTMLElement>) => {
-    if (!mine) return
+    if (!mine || isPaste(event)) return
     event.preventDefault()
     live.key({ action, key: event.key, code: event.code, modifiers: modifiersOf(event) })
     touched()

@@ -37,6 +37,10 @@ Pull requests move a task on their own. OpenHut checks each open one every 2 min
 
 A pull request OpenHut can't read anymore (deleted, or the agent lost access to the repository) stops being checked. Checks use the agent's GitHub app and leave most of its hourly allowance for the agents' own work.
 
+## Linear issues
+
+When the agent has Linear, a ticket it makes for a task is linked to that task, like a pull request: the task lists each issue with its key (like AP-123), title and status. When the agent files the ticket while it has exactly one task in progress, OpenHut links it by itself; otherwise the agent links it. The title and status refresh whenever the agent reads the issue again. Issues don't change the task's state.
+
 ## Notes, cancel and reopen
 
 Only the agent adds tasks: to give it new work, ask in the chat. On a task you can:

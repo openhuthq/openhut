@@ -67,8 +67,9 @@ export interface Database {
     task_id: string; url: string; repo: string; number: number; title: string | null; state: Generated<'open' | 'merged' | 'closed' | 'gone'>; checks: 'passing' | 'failing' | 'pending' | null
     head: string | null; etag: string | null; fails: Generated<number>; checked_at: Timestamp | null; merged_at: Timestamp | null; created_at: Generated<Date>
   }
+  task_issue: { task_id: string; url: string; key: string; title: string | null; state: string | null; created_at: Generated<Date> }
   task_activity: {
-    id: string; task_id: string; kind: 'note' | 'state' | 'pr'; by_kind: 'agent' | 'user' | 'github'; by_id: string | null; by_name: string; text: string | null
+    id: string; task_id: string; kind: 'note' | 'state' | 'pr' | 'issue'; by_kind: 'agent' | 'user' | 'github'; by_id: string | null; by_name: string; text: string | null
     state: 'todo' | 'doing' | 'blocked' | 'review' | 'done' | 'canceled' | null; pr_number: number | null; pr_event: 'opened' | 'merged' | 'closed' | null; told: Generated<boolean>; created_at: Generated<Date>
   }
   ask: {

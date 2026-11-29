@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import Fastify from 'fastify'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
 import { checked, plugins } from '../../../src/core/plugins.ts'
-import { tasks, PR_NOTE, TASKS_PROMPT } from '../../../src/plugins/tasks/index.ts'
+import { tasks, ISSUE_NOTE, PR_NOTE, TASKS_PROMPT } from '../../../src/plugins/tasks/index.ts'
 import { taskController } from '../../../src/plugins/tasks/routes.ts'
-import { parsePr, settle, similar, taskService } from '../../../src/plugins/tasks/service.ts'
+import { issueIn, parseIssue, parsePr, settle, similar, taskService } from '../../../src/plugins/tasks/service.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { listen, type AppEvent } from '../../../src/server/platform/events.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
@@ -128,6 +128,24 @@ test('a pull request opened through GitHub links to the one task in progress, or
   assert.equal(await github('{"message":"Validation Failed"}'), undefined)
 })
 
+test('Linear issues link to a task by hand or when the agent makes one, and reads refresh their title and state', async () => {
+  assert.deepEqual(parseIssue('https://linear.app/Activepieces/issue/ap-123/fix-the-flaky-job'), { url: 'https://linear.app/activepieces/issue/AP-123', key: 'AP-123' })
+  assert.throws(() => parseIssue('https://linear.app/activepieces/project/ci'), /isn't a Linear issue link/)
+  assert.deepEqual(issueIn('{"identifier":"AP-7","title":"Ticket for Ziyad","status":{"name":"Todo"},"url":"https://linear.app/ap/issue/AP-7/ticket"}'), { url: 'https://linear.app/ap/issue/AP-7', key: 'AP-7', title: 'Ticket for Ziyad', state: 'Todo' })
+  const id = idIn(await tasks.tools.create_task.run({ title: 'Hand Ziyad the onboarding fix', state: 'doing', issue: 'https://linear.app/ap/issue/AP-5' }, agent('ag_tktwo')) as string)
+  const linear = (tool: string, text: string) => tasks.connectorResult!({ agentId: 'ag_tktwo', kind: 'linear', tool, text })
+  assert.equal(await linear('save_issue', '{"url":"https://linear.app/ap/issue/AP-7/ticket","title":"Ticket for Ziyad","status":"Todo"}'), `OpenHut linked AP-7 to your task ${id} "Hand Ziyad the onboarding fix".`)
+  assert.equal(await linear('get_issue', '{"url":"https://linear.app/ap/issue/AP-7","title":"Ticket for Ziyad","status":"In Progress"}'), undefined)
+  assert.equal(await linear('get_issue', 'https://linear.app/ap/issue/AP-99'), undefined)
+  const detail = await taskService.detail({ actor: mo, id })
+  assert.deepEqual(detail.issues, [{ url: 'https://linear.app/ap/issue/AP-5', key: 'AP-5', title: null, state: null }, { url: 'https://linear.app/ap/issue/AP-7', key: 'AP-7', title: 'Ticket for Ziyad', state: 'In Progress' }])
+  assert.deepEqual(detail.activity.filter((each) => each.kind === 'issue').map((each) => each.text), ['AP-5', 'AP-7'])
+  assert.match(await tasks.tools.list_tasks.run({}, agent('ag_tktwo')) as string, /AP-5, AP-7/)
+  await tasks.tools.update_task.run({ task: id, state: 'done' }, agent('ag_tktwo'))
+  assert.match(await linear('create_issue', '{"url":"https://linear.app/ap/issue/AP-8"}') ?? '', /AP-8 isn't on a task yet/)
+  assert.match(await tasks.tools.update_task.run({ task: id, issue: 'https://linear.app/ap/issue/AP-8' }, agent('ag_tktwo')) as string, /^Linked AP-8\./)
+})
+
 test('notes wake the agent once per task with every unread note, in the chat the task came from', async () => {
   for (const wake of await taskService.due({ agentId: 'ag_tkone', now: later() })) await taskService.picked({ agentId: 'ag_tkone', id: wake.id })
   const slack = { platform: 'slack', chat_id: 'C1', chat_type: 'group', chat_name: 'general' }
@@ -151,6 +169,7 @@ test('the plugin is on, its tools clash with none, the PR line needs GitHub, and
   const ctx = (kinds: string[]) => ({ agent: { id: 'ag_tkone', name: 'Ops', instructions: '', slots: {}, net: 1, code_execution: false, web_browser: false }, gateway: '', token: '', channelKey: '', channels: [], connections: kinds.map((kind) => ({ name: kind, kind })), secrets: [] }) as unknown as Parameters<NonNullable<typeof tasks.agent>>[0]
   assert.equal(tasks.agent(ctx([])).instructions, TASKS_PROMPT)
   assert.equal(tasks.agent(ctx(['github'])).instructions, `${TASKS_PROMPT}\n\n${PR_NOTE}`)
+  assert.equal(tasks.agent(ctx(['github', 'linear'])).instructions, `${TASKS_PROMPT}\n\n${PR_NOTE}\n\n${ISSUE_NOTE}`)
   const since = Date.now()
   const id = idIn(await tasks.tools.create_task.run({ title: 'Rename the billing page' }, agent()) as string)
   assert.deepEqual(await taskChip({ agentId: 'ag_tkone', since }), { input: 'Rename the billing page' })
