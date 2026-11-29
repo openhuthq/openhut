@@ -38,7 +38,7 @@ export type TaskCardItem = z.infer<typeof TaskCardItem>
 
 export const STATE_LABEL: Record<TaskState, string> = { blocked: 'Needs you', review: 'In review', doing: 'In progress', todo: 'To do', done: 'Done', canceled: 'Canceled' }
 export const OPEN_STATES: TaskState[] = ['blocked', 'review', 'doing', 'todo']
-export const NOTE_MAX = 2000
+export const NOTE_MAX = 4000
 const WEEK = 7 * 86_400_000
 
 export type Group = { id: TaskState | 'week'; label: string; tasks: Task[] }
@@ -112,15 +112,15 @@ export function cardItems(data: unknown): TaskCardItem[] {
 
 const COLLAPSED = (agentId: string) => `openhut.tasks.collapsed.${agentId}`
 
-export function savedCollapsed({ agentId, storage }: { agentId: string; storage: Pick<Storage, 'getItem'> }): string[] {
+export function savedCollapsed({ agentId, storage }: { agentId: string; storage: () => Pick<Storage, 'getItem'> }): string[] {
   try {
-    const value: unknown = JSON.parse(storage.getItem(COLLAPSED(agentId)) ?? '[]')
+    const value: unknown = JSON.parse(storage().getItem(COLLAPSED(agentId)) ?? '[]')
     return Array.isArray(value) ? value.filter((each) => typeof each === 'string') : []
   } catch { return [] }
 }
 
-export function toggleCollapsed({ agentId, collapsed, id, storage }: { agentId: string; collapsed: string[]; id: string; storage: Pick<Storage, 'setItem'> }) {
+export function toggleCollapsed({ agentId, collapsed, id, storage }: { agentId: string; collapsed: string[]; id: string; storage: () => Pick<Storage, 'setItem'> }) {
   const next = collapsed.includes(id) ? collapsed.filter((each) => each !== id) : [...collapsed, id]
-  try { storage.setItem(COLLAPSED(agentId), JSON.stringify(next)) } catch { return next }
+  try { storage().setItem(COLLAPSED(agentId), JSON.stringify(next)) } catch { return next }
   return next
 }

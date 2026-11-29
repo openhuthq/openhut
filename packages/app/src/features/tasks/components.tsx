@@ -51,10 +51,10 @@ function PrChip({ pr }: { pr: Pick<TaskPr, 'number' | 'state' | 'checks'> }) {
 }
 
 export function TasksList({ agent, tasks, error, onOpen, onClose }: { agent: Agent; tasks: Task[] | undefined; error: string | undefined; onOpen: (taskId: string) => void; onClose: () => void }) {
-  const [collapsed, setCollapsed] = useState(() => savedCollapsed({ agentId: agent.id, storage: localStorage }))
+  const [collapsed, setCollapsed] = useState(() => savedCollapsed({ agentId: agent.id, storage: () => localStorage }))
   const [showOlder, setShowOlder] = useState(false)
   const list = useMoreBelow<HTMLDivElement>()
-  const toggle = (id: string) => setCollapsed(toggleCollapsed({ agentId: agent.id, collapsed, id, storage: localStorage }))
+  const toggle = (id: string) => setCollapsed(toggleCollapsed({ agentId: agent.id, collapsed, id, storage: () => localStorage }))
   const open = tasks ? openCount(tasks) : 0
   const { groups, older } = groupTasks({ tasks: tasks ?? [] })
   return <div className="flex min-h-0 flex-1 flex-col">

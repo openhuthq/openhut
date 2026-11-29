@@ -33,13 +33,13 @@ test('counts and step order follow the list', () => {
 test('folded groups are remembered per agent and survive bad storage', () => {
   const store = new Map<string, string>()
   const storage = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => void store.set(key, value) }
-  const folded = toggleCollapsed({ agentId: 'ag_1', collapsed: [], id: 'todo', storage })
+  const folded = toggleCollapsed({ agentId: 'ag_1', collapsed: [], id: 'todo', storage: () => storage })
   assert.deepEqual(folded, ['todo'])
-  assert.deepEqual(savedCollapsed({ agentId: 'ag_1', storage }), ['todo'])
-  assert.deepEqual(savedCollapsed({ agentId: 'ag_2', storage }), [])
-  assert.deepEqual(toggleCollapsed({ agentId: 'ag_1', collapsed: folded, id: 'todo', storage }), [])
+  assert.deepEqual(savedCollapsed({ agentId: 'ag_1', storage: () => storage }), ['todo'])
+  assert.deepEqual(savedCollapsed({ agentId: 'ag_2', storage: () => storage }), [])
+  assert.deepEqual(toggleCollapsed({ agentId: 'ag_1', collapsed: folded, id: 'todo', storage: () => storage }), [])
   store.set('openhut.tasks.collapsed.ag_3', 'not json')
-  assert.deepEqual(savedCollapsed({ agentId: 'ag_3', storage }), [])
+  assert.deepEqual(savedCollapsed({ agentId: 'ag_3', storage: () => storage }), [])
 })
 
 test('a PR chip says its state, and checks only while it is open', () => {
@@ -60,7 +60,7 @@ test('only done or canceled tasks reopen; everything else can be canceled', () =
 test('a note is trimmed, and empty or overlong notes are not sent', () => {
   assert.equal(noteText('  Check it on iPhone  '), 'Check it on iPhone')
   assert.equal(noteText('   '), undefined)
-  assert.equal(noteText('x'.repeat(2001)), undefined)
+  assert.equal(noteText('x'.repeat(4001)), undefined)
 })
 
 test('activity lines name who did it, except a move to In review, which only a PR makes', () => {
