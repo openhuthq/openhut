@@ -9,6 +9,7 @@ import { taskService } from './service.ts'
 const ID = z.string().max(40).describe('The task\'s id, like tk_ab12cd34.')
 const TITLE = z.string().trim().min(1).max(120).describe('Plain words people understand, like "Fix the Safari login redirect".')
 const DETAILS = z.string().max(4000).describe('What done looks like, and anything worth knowing.')
+const ISSUE = z.string().max(300).describe('A Linear issue\'s URL, like https://linear.app/acme/issue/AP-123.')
 const PR = z.string().max(300).describe('The pull request\'s URL, like https://github.com/acme/app/pull/42.')
 
 export const TASKS_PROMPT = `## Tasks
@@ -19,26 +20,32 @@ Steps inside this turn go in your todo tool. A check at a set time is a routine.
 
 export const PR_NOTE = 'Every pull request you open belongs to a task: add the task when you start the work, and right after you open the pull request pass its URL as pr to update_task (or to create_task if there\'s no task yet). The task moves to review, and to done when it merges; if it closes without merging, you hear about it. So don\'t set up a routine to watch a pull request.'
 
+export const ISSUE_NOTE = 'A Linear issue you make for a task belongs to it: pass its URL as issue to update_task (OpenHut links it by itself when that task is the one in progress).'
+
 export const tasks = definePlugin({
   name: 'tasks',
   migrate: createTables,
   routes: () => ({ '/api/tasks': taskController }),
   start: () => prWatch.start(),
-  agent: ({ connections }) => ({ instructions: connections.some(({ kind }) => kind === 'github') ? `${TASKS_PROMPT}\n\n${PR_NOTE}` : TASKS_PROMPT }),
+  agent: ({ connections }) => ({ instructions: [TASKS_PROMPT, connections.some(({ kind }) => kind === 'github') && PR_NOTE, connections.some(({ kind }) => kind === 'linear') && ISSUE_NOTE].filter(Boolean).join('\n\n') }),
   afterTurn: async (input) => taskService.card(input),
-  connectorResult: async ({ agentId, kind, tool, text }) => kind === 'github' && /create_pull_request/.test(tool) ? taskService.opened({ agentId, text }) : undefined,
+  connectorResult: async ({ agentId, kind, tool, text }) => {
+    if (kind === 'github' && /create_pull_request/.test(tool)) return taskService.opened({ agentId, text })
+    if (kind === 'linear' && /issue/.test(tool)) return taskService.issued({ agentId, tool, text })
+    return undefined
+  },
   tools: {
     create_task: defineTool({
       description: 'Call this before you start work someone asked for that takes more than a quick answer: a fix, a change, an investigation, a pull request. Use state doing when you start now. Check list_tasks first so the same work never shows twice. Not for questions you answer right away.',
-      input: { title: TITLE, details: DETAILS.optional(), state: z.enum(['todo', 'doing']).optional(), pr: PR.optional() },
+      input: { title: TITLE, details: DETAILS.optional(), state: z.enum(['todo', 'doing']).optional(), pr: PR.optional(), issue: ISSUE.optional() },
       run: (input, { agent, origin }) => taskService.create({ agentId: agent.id, origin, ...input }),
     }),
     update_task: defineTool({
-      description: 'Change one of your tasks: its state, title, details, a progress note, or a pull request you opened for it. blocked needs blocked_on. Only a pull request moves a task to review.',
+      description: 'Change one of your tasks: its state, title, details, a progress note, a pull request you opened for it, or a Linear issue that belongs to it. blocked needs blocked_on. Only a pull request moves a task to review.',
       input: {
         task: ID, state: z.enum(['todo', 'doing', 'blocked', 'done', 'canceled']).optional(), title: TITLE.optional(), details: DETAILS.optional(),
         blocked_on: z.string().max(300).optional().describe('Who or what you wait on, like "Mo to approve the Postgres key".'),
-        note: z.string().max(4000).optional().describe('A short progress note people see in the task.'), pr: PR.optional(),
+        note: z.string().max(4000).optional().describe('A short progress note people see in the task.'), pr: PR.optional(), issue: ISSUE.optional(),
       },
       run: (input, { agent, origin }) => taskService.update({ agentId: agent.id, origin, ...input }),
     }),

@@ -19,6 +19,8 @@ const MAX_PRS = 20
 const SETTLE_MS = 5_000
 const DAY_MS = 86_400_000
 const CARD_MS = 60 * 60_000
+const ISSUE_URL = /^https:\/\/linear\.app\/([\w-]+)\/issue\/([a-z][a-z0-9]*-\d+)(?:[/?#].*)?$/i
+const ISSUE_IN = /https:\/\/linear\.app\/[\w-]+\/issue\/[a-z][a-z0-9]*-\d+/i
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)\/?(?:[?#].*)?$/i
 const CLOSED: TaskState[] = ['done', 'canceled']
 const shown = new Map<string, Map<string, { at: number; item: TaskCardItem }>>()
@@ -27,9 +29,10 @@ export const STATE_NAMES: Record<TaskState, string> = { todo: 'To do', doing: 'I
 
 type TaskRow = Selectable<Database['task']>
 type PrRow = Selectable<Database['task_pr']>
+type IssueRow = Selectable<Database['task_issue']>
 type ActivityRow = Selectable<Database['task_activity']>
 type By = { kind: 'agent' | 'user' | 'github'; id: string | null; name: string }
-type Change = { state?: TaskState; title?: string; details?: string; blocked_on?: string; note?: string; pr?: string }
+type Change = { state?: TaskState; title?: string; details?: string; blocked_on?: string; note?: string; pr?: string; issue?: string }
 export type PrCheck = { state: TaskPrState; title?: string | null; checks?: TaskChecks; head?: string | null; etag?: string | null; mergedAt?: string | null }
 
 export function parsePr(url: string): { url: string; repo: string; number: number } {
@@ -38,6 +41,27 @@ export function parsePr(url: string): { url: string; repo: string; number: numbe
   const repo = match[1]!.toLowerCase()
   const number = Number(match[2])
   return { url: `https://github.com/${repo}/pull/${number}`, repo, number }
+}
+
+export function parseIssue(url: string): { url: string; key: string } {
+  const match = ISSUE_URL.exec(url.trim())
+  if (!match) throw new HttpError(400, `${url} isn't a Linear issue link. Send one like https://linear.app/acme/issue/AP-123.`, { param: 'issue' })
+  const key = match[2]!.toUpperCase()
+  return { url: `https://linear.app/${match[1]!.toLowerCase()}/issue/${key}`, key }
+}
+
+export function issueIn(text: string): { url: string; key: string; title?: string; state?: string } | undefined {
+  const found = ISSUE_IN.exec(text)?.[0]
+  if (!found) return undefined
+  const body = (() => { try { return JSON.parse(text) as unknown } catch { return undefined } })()
+  const fields = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
+  const named = (value: unknown): string | undefined => {
+    if (typeof value === 'string') return value.trim().slice(0, 300) || undefined
+    return value && typeof value === 'object' && 'name' in value ? named((value as { name: unknown }).name) : undefined
+  }
+  const title = named(fields.title)
+  const state = named(fields.status) ?? named(fields.state)
+  return { ...parseIssue(found), ...title && { title }, ...state && { state } }
 }
 
 export function settle(prs: Pick<PrRow, 'number' | 'state'>[]): { state: TaskState; blockedOn: string | null } | undefined {
@@ -99,11 +123,19 @@ async function prsOf(ids: string[]): Promise<Map<string, PrRow[]>> {
   return byTask
 }
 
-function taskOf({ row, prs }: { row: TaskRow; prs: PrRow[] }): Task {
+async function issuesOf(ids: string[]): Promise<Map<string, IssueRow[]>> {
+  const rows = ids.length ? await db.selectFrom('task_issue').selectAll().where('task_id', 'in', ids).orderBy('created_at').execute() : []
+  const byTask = new Map<string, IssueRow[]>()
+  for (const row of rows) byTask.set(row.task_id, [...byTask.get(row.task_id) ?? [], row])
+  return byTask
+}
+
+function taskOf({ row, prs, issues }: { row: TaskRow; prs: PrRow[]; issues: IssueRow[] }): Task {
   return {
     id: row.id, agentId: row.agent_id, title: row.title, details: row.details, state: row.state, blockedOn: row.blocked_on,
     origin: { threadId: row.thread_id, label: row.origin_label },
     prs: prs.map((pr) => ({ url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, state: pr.state, checks: pr.checks, mergedAt: iso(pr.merged_at) })),
+    issues: issues.map((issue) => ({ url: issue.url, key: issue.key, title: issue.title, state: issue.state })),
     createdAt: iso(row.created_at)!, updatedAt: iso(row.updated_at)!, closedAt: iso(row.closed_at),
   }
 }
@@ -163,6 +195,23 @@ async function link({ row, url, by }: { row: TaskRow; url: string; by: By }): Pr
   return { row: outcome ? await move({ row, state: outcome.state, blockedOn: outcome.blockedOn, by }) : row, number: pr.number }
 }
 
+async function linkIssue({ row, url, by, title, state }: { row: TaskRow; url: string; by: By; title?: string; state?: string }): Promise<string> {
+  const issue = parseIssue(url)
+  const count = await db.selectFrom('task_issue').select((eb) => eb.fn.countAll<number>().as('n')).where('task_id', '=', row.id).executeTakeFirstOrThrow()
+  const fields = { ...title && { title }, ...state && { state } }
+  const added = Number(count.n) < MAX_PRS
+    ? await db.insertInto('task_issue').values({ task_id: row.id, ...issue, ...fields }).onConflict((conflict) => conflict.columns(['task_id', 'url']).doNothing()).returning('url').executeTakeFirst()
+    : undefined
+  if (!added) {
+    const known = await db.updateTable('task_issue').set(fields.title || fields.state ? fields : { key: issue.key }).where('task_id', '=', row.id).where('url', '=', issue.url).returning('url').executeTakeFirst()
+    if (!known) throw new HttpError(400, `A task holds at most ${MAX_PRS} issues. Add a new task for this one.`, { param: 'issue' })
+    return issue.key
+  }
+  await addActivity({ taskId: row.id, by, kind: 'issue', text: issue.key })
+  await db.updateTable('task').set({ updated_at: new Date() }).where('id', '=', row.id).execute()
+  return issue.key
+}
+
 function prLine(prs: PrRow[]): string {
   return prs.map((pr) => `#${pr.number} ${pr.state}${pr.checks ? `, checks ${pr.checks}` : ''}`).join(', ')
 }
@@ -181,8 +230,9 @@ function wakeText({ task, rows }: { task: Pick<TaskRow, 'id' | 'title'>; rows: A
 }
 
 export const taskService = {
-  async create({ agentId, origin, title, details, state = 'todo', pr }: { agentId: string; origin: unknown; title: string; details?: string; state?: 'todo' | 'doing'; pr?: string }): Promise<string> {
+  async create({ agentId, origin, title, details, state = 'todo', pr, issue }: { agentId: string; origin: unknown; title: string; details?: string; state?: 'todo' | 'doing'; pr?: string; issue?: string }): Promise<string> {
     if (pr) parsePr(pr)
+    if (issue) parseIssue(issue)
     const open = await db.selectFrom('task').select(['id', 'title', 'state']).where('agent_id', '=', agentId).where('state', 'not in', CLOSED).execute()
     if (open.length >= MAX_OPEN) throw new HttpError(409, `You have ${MAX_OPEN} open tasks. Finish or cancel some with update_task first.`)
     const place = await placeOf({ agentId, origin })
@@ -194,18 +244,20 @@ export const taskService = {
     await addActivity({ taskId: row.id, by, kind: 'state', state })
     const linked = pr ? await link({ row, url: pr, by }) : undefined
     row = linked?.row ?? row
+    const key = issue ? await linkIssue({ row, url: issue, by }) : undefined
     remember({ agentId, threadId: await threadOfCall({ agentId, origin }), item: { id: row.id, title: row.title, state: row.state, change: 'added', pr: linked?.number ?? null } })
     changed({ agentId, id: row.id })
     const twins = open.filter((each) => similar(each.title, row.title))
     const twin = twins.length ? ` You already have ${twins.slice(0, 3).map((each) => `${each.id} "${each.title}" (${STATE_NAMES[each.state]})`).join(', ')} open; if it's the same work, cancel this one and keep that.` : ''
-    return `Added ${row.id} "${row.title}" (${STATE_NAMES[row.state]}).${linked ? ` Linked #${linked.number}.` : ''}${twin}`
+    return `Added ${row.id} "${row.title}" (${STATE_NAMES[row.state]}).${linked ? ` Linked #${linked.number}.` : ''}${key ? ` Linked ${key}.` : ''}${twin}`
   },
 
-  async update({ agentId, origin, task, state, title, details, blocked_on, note, pr }: { agentId: string; origin: unknown; task: string } & Change): Promise<string> {
+  async update({ agentId, origin, task, state, title, details, blocked_on, note, pr, issue }: { agentId: string; origin: unknown; task: string } & Change): Promise<string> {
     let row = await ownTask({ agentId, id: task })
     if (state === 'review') throw new HttpError(400, 'Only a pull request moves a task to review. Pass its URL as pr.', { param: 'state' })
     if (state === 'blocked' && !blocked_on?.trim()) throw new HttpError(400, 'Say what you wait on in blocked_on, like "Mo to pick a launch date".', { param: 'blocked_on' })
     if (pr) parsePr(pr)
+    if (issue) parseIssue(issue)
     const by = await agentBy(agentId)
     if (title?.trim() || details !== undefined) {
       row = await db.updateTable('task').set({ ...title?.trim() && { title: title.trim() }, ...details !== undefined && { details: details.trim() || null }, updated_at: new Date() })
@@ -218,10 +270,11 @@ export const taskService = {
     if (state) row = await move({ row, state, blockedOn: blocked_on?.trim() ?? null, by })
     const linked = pr ? await link({ row, url: pr, by }) : undefined
     row = linked?.row ?? row
+    const key = issue ? await linkIssue({ row, url: issue, by }) : undefined
     remember({ agentId, threadId: await threadOfCall({ agentId, origin }), item: { id: row.id, title: row.title, state: row.state, change: linked ? 'linked' : 'updated', pr: linked?.number ?? null } })
     changed({ agentId, id: row.id })
     const where = row.state === 'blocked' ? `needs you: ${row.blocked_on}` : `is ${STATE_NAMES[row.state]}`
-    return `${linked ? `Linked #${linked.number}. ` : ''}${row.id} "${row.title}" ${where}.`
+    return `${linked ? `Linked #${linked.number}. ` : ''}${key ? `Linked ${key}. ` : ''}${row.id} "${row.title}" ${where}.`
   },
 
   async opened({ agentId, text }: { agentId: string; text: string }): Promise<string | undefined> {
@@ -237,15 +290,37 @@ export const taskService = {
     return `OpenHut linked #${pr.number} to your task ${linked.row.id} "${linked.row.title}", now ${STATE_NAMES[linked.row.state]}.`
   },
 
+  async issued({ agentId, tool, text }: { agentId: string; tool: string; text: string }): Promise<string | undefined> {
+    const found = issueIn(text)
+    if (!found) return undefined
+    const known = await db.selectFrom('task_issue').innerJoin('task', 'task.id', 'task_issue.task_id').select(['task.id', 'task_issue.title', 'task_issue.state'])
+      .where('task.agent_id', '=', agentId).where('task_issue.url', '=', found.url).execute()
+    if (known.length) {
+      const fresh = { ...found.title && { title: found.title }, ...found.state && { state: found.state } }
+      const stale = known.filter((each) => (fresh.title && fresh.title !== each.title) || (fresh.state && fresh.state !== each.state))
+      if (stale.length) await db.updateTable('task_issue').set(fresh).where('url', '=', found.url).where('task_id', 'in', stale.map((each) => each.id)).execute()
+      for (const each of stale) changed({ agentId, id: each.id })
+      return undefined
+    }
+    if (!/^(create|update|save)_issue$/.test(tool)) return undefined
+    const doing = await db.selectFrom('task').selectAll().where('agent_id', '=', agentId).where('state', '=', 'doing').execute()
+    if (doing.length !== 1) return `OpenHut: ${found.key} isn't on a task yet. If it belongs to one, pass ${found.url} as issue to update_task.`
+    await linkIssue({ row: doing[0]!, url: found.url, by: await agentBy(agentId), title: found.title, state: found.state })
+    changed({ agentId, id: doing[0]!.id })
+    return `OpenHut linked ${found.key} to your task ${doing[0]!.id} "${doing[0]!.title}".`
+  },
+
   async listForAgent({ agentId, state }: { agentId: string; state?: TaskState }): Promise<string> {
     let query = db.selectFrom('task').selectAll().where('agent_id', '=', agentId)
     query = state ? query.where('state', '=', state) : query.where('state', 'not in', CLOSED)
     const rows = await query.orderBy('updated_at', 'desc').limit(MAX_LISTED + 1).execute()
     if (!rows.length) return state ? `You have no tasks in ${STATE_NAMES[state]}.` : 'You have no open tasks.'
     const prs = await prsOf(rows.map((row) => row.id))
+    const issues = await issuesOf(rows.map((row) => row.id))
     const lines = rows.slice(0, MAX_LISTED).map((row) => {
       const linked = prs.get(row.id) ?? []
-      return [row.id, STATE_NAMES[row.state], row.title, row.blocked_on && `waits on ${row.blocked_on}`, linked.length && prLine(linked)].filter(Boolean).join(' · ')
+      const tickets = (issues.get(row.id) ?? []).map((each) => each.key).join(', ')
+      return [row.id, STATE_NAMES[row.state], row.title, row.blocked_on && `waits on ${row.blocked_on}`, linked.length && prLine(linked), tickets].filter(Boolean).join(' · ')
     })
     return rows.length > MAX_LISTED ? [...lines, `Only the ${MAX_LISTED} most recently changed are shown.`].join('\n') : lines.join('\n')
   },
@@ -253,11 +328,13 @@ export const taskService = {
   async read({ agentId, task }: { agentId: string; task: string }): Promise<string> {
     const row = await ownTask({ agentId, id: task })
     const prs = (await prsOf([row.id])).get(row.id) ?? []
+    const issues = (await issuesOf([row.id])).get(row.id) ?? []
     const activity = await db.selectFrom('task_activity').selectAll().where('task_id', '=', row.id).orderBy('created_at').orderBy('id').execute()
     const lines = activity.map((each) => {
       const when = iso(each.created_at)!.slice(0, 16).replace('T', ' ')
       if (each.kind === 'note') return `${when} ${each.by_name}: ${quoted(each.text ?? '')}`
       if (each.kind === 'pr') return `${when} #${each.pr_number} ${each.pr_event}`
+      if (each.kind === 'issue') return `${when} linked ${each.text}`
       return `${when} ${each.by_name} moved it to ${STATE_NAMES[each.state ?? 'todo']}${each.text ? ` (${each.text})` : ''}`
     })
     return [
@@ -265,6 +342,7 @@ export const taskService = {
       row.details && `Details: ${row.details}`,
       row.blocked_on && `Waits on: ${row.blocked_on}`,
       prs.length ? `Pull requests: ${prs.map((pr) => `${pr.url} (${pr.state}${pr.checks ? `, checks ${pr.checks}` : ''})`).join(', ')}` : '',
+      issues.length ? `Issues: ${issues.map((issue) => `${issue.url}${issue.state ? ` (${issue.state})` : ''}`).join(', ')}` : '',
       'Activity:', ...lines,
     ].filter(Boolean).join('\n')
   },
@@ -275,7 +353,8 @@ export const taskService = {
       .where((eb) => eb.or([eb('closed_at', 'is', null), eb('closed_at', '>', new Date(Date.now() - KEPT_DAYS * DAY_MS))]))
       .orderBy('updated_at', 'desc').execute()
     const prs = await prsOf(rows.map((row) => row.id))
-    return rows.map((row) => taskOf({ row, prs: prs.get(row.id) ?? [] }))
+    const issues = await issuesOf(rows.map((row) => row.id))
+    return rows.map((row) => taskOf({ row, prs: prs.get(row.id) ?? [], issues: issues.get(row.id) ?? [] }))
   },
 
   async detail({ actor, id }: { actor: Caller; id: string }): Promise<TaskDetail> {
@@ -385,6 +464,7 @@ export const OLD_POLL_MS = 15 * 60_000
 async function detailOf(row: TaskRow): Promise<TaskDetail> {
   const prs = (await prsOf([row.id])).get(row.id) ?? []
   const activity = await db.selectFrom('task_activity').selectAll().where('task_id', '=', row.id).orderBy('created_at').orderBy('id').execute()
-  return { ...taskOf({ row, prs }), activity: activity.map(activityOf) }
+  const issues = (await issuesOf([row.id])).get(row.id) ?? []
+  return { ...taskOf({ row, prs, issues }), activity: activity.map(activityOf) }
 }
 
