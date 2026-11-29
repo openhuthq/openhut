@@ -1,13 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { activityLine, canReopen, moveTasks, cardItems, cardLine, groupTasks, needsYou, noteText, openCount, prTip, savedCollapsed, stepOrder, toggleCollapsed, when } from '../../../src/features/tasks/model.ts'
+import { activityLine, canReopen, issueTip, moveTasks, cardItems, cardLine, groupTasks, needsYou, noteText, openCount, prTip, savedCollapsed, stepOrder, toggleCollapsed, when } from '../../../src/features/tasks/model.ts'
 import type { Task, TaskActivity } from '@openhut/common/tasks.ts'
 
 const NOW = Date.parse('2026-11-29T12:00:00Z')
 const hoursAgo = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString()
 
 function task(id: string, patch: Partial<Task> = {}): Task {
-  return { id, agentId: 'ag_1', title: id, details: null, state: 'todo', blockedOn: null, origin: { threadId: null, label: 'this chat' }, prs: [], createdAt: hoursAgo(48), updatedAt: hoursAgo(1), closedAt: null, ...patch }
+  return { id, agentId: 'ag_1', title: id, details: null, state: 'todo', blockedOn: null, origin: { threadId: null, label: 'this chat' }, prs: [], issues: [], createdAt: hoursAgo(48), updatedAt: hoursAgo(1), closedAt: null, ...patch }
 }
 
 test('open tasks group by state, needs-you first, newest change first within a group', () => {
@@ -105,4 +105,11 @@ test('the icon toggles the popup; a row or chat card closes it and opens the tas
   assert.deepEqual(moveTasks({ view: closed, move: { type: 'open', id: 'tk_2' } }), { popup: false, task: 'tk_2' })
   assert.deepEqual(moveTasks({ view: opened, move: { type: 'crumb' } }), listed)
   assert.deepEqual(moveTasks({ view: opened, move: { type: 'closeTask' } }), closed)
+})
+
+test('a linked Linear issue reads as its key, with title and state in the tip when known', () => {
+  const linked: TaskActivity = { id: 'e', kind: 'issue', at: hoursAgo(1), by: { kind: 'agent', id: null, name: 'Dev' }, text: 'AP-123', state: null, pr: null }
+  assert.equal(activityLine(linked), 'Dev linked AP-123')
+  assert.equal(issueTip({ key: 'AP-123', title: 'Safari login loops', state: 'In Progress' }), 'AP-123 · Safari login loops · In Progress')
+  assert.equal(issueTip({ key: 'AP-124', title: null, state: null }), 'AP-124')
 })

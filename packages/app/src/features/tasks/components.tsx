@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { EmptyScene, SceneLoading } from '@/components/empty-art'
 import { ErrorNote } from '@/components/error-note'
 import { HOVER, I } from '@/components/kit'
+import { Glyph } from '@/components/glyph'
 import { Face } from '@/components/agent-face'
 import { PersonFace } from '@/components/custom/person-face'
 import { ago } from '@/lib/format'
@@ -15,8 +16,8 @@ import { useMoreBelow } from '@/lib/more-below'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useAddNote, useMoveTask, useTask } from '@/features/tasks/api'
-import { activityLine, canReopen, cardItems, cardLine, CHECKS_WORD, groupTasks, noteText, openCount, PR_WORD, prTip, savedCollapsed, STATE_LABEL, toggleCollapsed, when } from '@/features/tasks/model'
-import type { Task, TaskActivity, TaskDetail, TaskPr, TaskPrState, TaskState } from '@openhut/common/tasks.ts'
+import { activityLine, canReopen, issueTip, cardItems, cardLine, CHECKS_WORD, groupTasks, noteText, openCount, PR_WORD, prTip, savedCollapsed, STATE_LABEL, toggleCollapsed, when } from '@/features/tasks/model'
+import type { Task, TaskActivity, TaskDetail, TaskIssue, TaskPr, TaskPrState, TaskState } from '@openhut/common/tasks.ts'
 
 const STATE_ICON: Record<TaskState, { icon: IconSvgElement; tone: string }> = {
   blocked: { icon: AlertCircleIcon, tone: 'text-fail' },
@@ -43,6 +44,12 @@ export function StateIcon({ state, size = 16 }: { state: TaskState; size?: numbe
 
 function Close({ onClose }: { onClose: () => void }) {
   return <Button type="button" variant="bare" aria-label="Close" title="Close" onClick={onClose} className={BAR_ICON}><I icon={Cancel01Icon} size={15} /></Button>
+}
+
+function IssueChip({ issue }: { issue: TaskIssue }) {
+  return <span title={issueTip(issue)} className="inline-flex h-[18px] shrink-0 items-center gap-1 rounded-[5px] bg-soft px-1 font-mono text-[11px] text-body">
+    <Glyph name="linear" size={10} />{issue.key}
+  </span>
 }
 
 function PrChip({ pr }: { pr: Pick<TaskPr, 'number' | 'state' | 'checks'> }) {
@@ -90,7 +97,7 @@ function TaskRow({ task, faded, onOpen }: { task: Task; faded?: boolean; onOpen:
     className={cn('flex w-full shrink-0 gap-2.5 rounded-lg px-2.5 text-left text-[13px] text-ink', HOVER, blocked ? 'min-h-[52px] items-start py-2' : 'h-[38px] items-center')}>
     <span className={cn('flex', blocked && 'pt-px')}><StateIcon state={task.state} /></span>
     <span className="grid min-w-0 flex-1">
-      <span className="flex min-w-0 items-center gap-1.5"><span className={cn('truncate', faded && 'text-mute')}>{task.title}</span>{task.prs.map((pr) => <PrChip key={pr.url} pr={pr} />)}</span>
+      <span className="flex min-w-0 items-center gap-1.5"><span className={cn('truncate', faded && 'text-mute')}>{task.title}</span>{task.prs.map((pr) => <PrChip key={pr.url} pr={pr} />)}{task.issues.map((issue) => <IssueChip key={issue.url} issue={issue} />)}</span>
       {blocked && <span className="truncate text-[12px]/[17px] text-body">{task.blockedOn}</span>}
     </span>
     <span className="ml-auto shrink-0 text-[12px] text-mute tabular-nums">{ago(task.updatedAt)}</span>
@@ -150,6 +157,7 @@ function Detail({ agent, task, wide }: { agent: Agent; task: TaskDetail; wide: b
       {task.state === 'blocked' && task.blockedOn && <p className="m-0 mt-3 flex items-center gap-2 text-[14px] text-ink"><StateIcon state="blocked" size={15} />{task.blockedOn}</p>}
       {task.details && <p className="m-0 mt-5 text-[14px]/[1.6] whitespace-pre-wrap text-ink">{task.details}</p>}
       {!wide && task.prs.length > 0 && <Section title="Pull requests"><PrRows prs={task.prs} /></Section>}
+      {!wide && task.issues.length > 0 && <Section title="Issues"><IssueRows issues={task.issues} /></Section>}
       <section aria-label="Activity" className="mt-8 flex flex-col border-t border-hair pt-5">
         <h2 className="m-0 mb-3 text-[14px]/[20px] font-medium text-ink">Activity</h2>
         <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
@@ -161,7 +169,8 @@ function Detail({ agent, task, wide }: { agent: Agent; task: TaskDetail; wide: b
     </article>
     {wide && <aside className="flex w-[240px] shrink-0 flex-col pt-1">
       {task.prs.length > 0 && <Section title="Pull requests" first><PrRows prs={task.prs} side /></Section>}
-      <Section title="Properties" first={!task.prs.length}>
+      {task.issues.length > 0 && <Section title="Issues" first={!task.prs.length}><IssueRows issues={task.issues} side /></Section>}
+      <Section title="Properties" first={!task.prs.length && !task.issues.length}>
         <span className="flex h-7 items-center gap-2 text-[13px] text-ink"><StateIcon state={task.state} size={14} />{STATE_LABEL[task.state]}</span>
       </Section>
     </aside>}
@@ -199,6 +208,26 @@ function PrRows({ prs, side }: { prs: TaskPr[]; side?: boolean }) {
   </ul>
 }
 
+function IssueRows({ issues, side }: { issues: TaskIssue[]; side?: boolean }) {
+  return <ul className="m-0 flex list-none flex-col p-0">
+    {issues.map((issue) => <li key={issue.url}><a href={issue.url} target="_blank" rel="noreferrer" title={`Open ${issue.key} in Linear`}
+      className={cn('group -mx-2 flex min-w-0 gap-2 rounded-md px-2 text-[13px] text-ink no-underline hover:bg-hover', side ? 'items-start py-1.5' : 'h-8 items-center')}>
+      <span className={cn('grid size-[15px] shrink-0 place-items-center', side && 'mt-0.5')}><Glyph name="linear" size={13} /></span>
+      {side
+        ? <span className="flex min-w-0 flex-col gap-0.5"><span className="line-clamp-2">{issue.title ?? issue.key}</span><span className="text-[12px] text-mute"><span className="font-mono text-[11.5px]">{issue.key}</span>{issue.state && ` · ${issue.state}`}</span></span>
+        : <>
+          <span className="shrink-0 font-mono text-[12px] text-mute">{issue.key}</span>
+          {issue.title && <span className="min-w-0 truncate">{issue.title}</span>}
+          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[12px] text-mute">
+            {issue.state && <span className="inline-flex h-[18px] items-center rounded-[5px] bg-soft px-1.5 text-[11.5px] text-body">{issue.state}</span>}
+            <span className="size-4" />
+            <I icon={ArrowUpRight01Icon} size={12} className="opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
+          </span>
+        </>}
+    </a></li>)}
+  </ul>
+}
+
 function EventRow({ icon, text, at }: { icon: ReactNode; text: string; at: string }) {
   return <li className="flex min-h-6 items-center gap-2.5 pl-3 text-[13px] text-mute">
     <span className="grid w-5 shrink-0 place-items-center">{icon}</span>
@@ -211,6 +240,7 @@ function ActivityRow({ agent, item }: { agent: Agent; item: TaskActivity }) {
     const kind = PR_ICON[item.pr.event === 'opened' ? 'open' : item.pr.event]
     return <EventRow icon={<span className={cn('flex', kind.tone)}><I icon={kind.icon} size={14} /></span>} text={activityLine(item)} at={item.at} />
   }
+  if (item.kind === 'issue') return <EventRow icon={<Glyph name="linear" size={12} />} text={activityLine(item)} at={item.at} />
   if (item.kind === 'state' && item.state) return <EventRow icon={<StateIcon state={item.state} size={14} />} text={activityLine(item)} at={item.at} />
   return <li className="my-1 flex flex-col gap-1.5 rounded-xl border border-hair px-3 py-2.5">
     <span className="flex items-center gap-2 text-[13px] text-mute">
