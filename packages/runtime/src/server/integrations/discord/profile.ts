@@ -12,7 +12,7 @@ const NAME_LIMIT_MS = 30 * 60_000
 const MAX_WAIT_MS = 2 ** 31 - 1
 const NICK_MAX = 32
 const Me = z.object({ username: z.string() })
-const App = z.object({ description: z._default(z.string(), '') })
+const App = z.object({ description: z.nullish(z.string()) })
 const AgentBio = z.object({ bio: z._default(z.string(), '') })
 const Guilds = z.array(z.object({ id: z.string(), name: z.string() }))
 const FieldErrors = z.optional(z.object({ _errors: z.optional(z.array(z.object({ code: z.optional(z.string()), message: z.optional(z.string()) }))) }))
@@ -91,9 +91,9 @@ async function syncBio({ agentId, botToken }: { agentId: string; botToken: strin
   const record = await recordsService.get({ collection: 'agent', workspace: HOME, id: agentId })
   const bio = z.safeParse(AgentBio, record?.value).data?.bio ?? ''
   const app = await request({ method: 'GET', path: '/applications/@me', botToken })
-  const description = z.safeParse(App, app.body).data?.description
-  if (!app.ok || description === undefined) throw new Error(`Discord answered ${app.status}`)
-  if (description === bio) return []
+  const parsed = z.safeParse(App, app.body)
+  if (!app.ok || !parsed.success) throw new Error(`Discord answered ${app.status}`)
+  if ((parsed.data.description ?? '') === bio) return []
   const res = await request({ method: 'PATCH', path: '/applications/@me', botToken, body: { description: bio } })
   return res.ok ? [] : [`Discord didn't take the new job (${reasonOf(res.body, 'description')}).`]
 }

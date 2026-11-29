@@ -54,7 +54,7 @@ export const Agent = z.object({
 export type Agent = z.infer<typeof Agent>
 
 const AgentName = z.string().check(z.minLength(1), z.maxLength(40))
-export const Bio = z.string().check(z.trim(), z.maxLength(120), z.regex(/^[^\p{Cc}\p{Cf}]*$/u, 'A job is one line.'))
+const Bio = z.string().check(z.trim(), z.maxLength(120), z.regex(/^[^\p{Cc}\p{Cf}]*$/u, 'A job is one line.'))
 const Face = z.string().check(z.maxLength(60_000))
 const AutoArchiveDays = z.nullable(z.int().check(z.minimum(1), z.maximum(365)))
 const Emails = z.array(z.email().check(z.maxLength(320), z.toLowerCase())).check(z.maxLength(200))
