@@ -15,6 +15,7 @@ export const typing: string[] = []
 export const renamed: { id: string; name: string }[] = []
 export const identified: string[] = []
 export const deleted = new Set<string>()
+export const before = new Map<string, string>()
 const threads = new Map<string, string>()
 export const refused = new Set<string>()
 const sockets = new Set<WebSocket>()
@@ -58,7 +59,11 @@ const server = createServer(async (req, res) => {
     sent.push({ channel: m[1], content: String(body.content ?? '') })
     return json(200, { id: nextId(), channel_id: m[1], content: body.content, author: { id: BOT, username: 'pulse', bot: true }, timestamp: new Date().toISOString() })
   }
-  if (m) return json(200, [])
+  if (m) {
+    const query = new URL(req.url ?? '/', 'http://x').searchParams
+    const author = before.get(query.get('before') ?? query.get('after') ?? '')
+    return json(200, author ? [{ id: nextId(), channel_id: m[1], content: 'still there?', author: { id: author, username: author === BOT ? 'pulse' : 'ana', bot: author === BOT }, timestamp: new Date().toISOString() }] : [])
+  }
   m = /^\/channels\/(\d+)$/.exec(path)
   if (m && req.method === 'PATCH') renamed.push({ id: m[1], name: String(body.name) })
   if (m) return json(200, channelOf(m[1]))

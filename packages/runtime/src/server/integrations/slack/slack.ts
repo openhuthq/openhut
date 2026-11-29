@@ -79,7 +79,7 @@ export const slack = {
     return { SLACK_BOT_TOKEN: `${STAND_IN.bot}${token}`, SLACK_APP_TOKEN: `${STAND_IN.app}${token}`, OPENHUT_SLACK_API: `${gateway}/u/slack/api/`, OPENHUT_SLACK_FILES: `${gateway}/u/slackfiles`, SLACK_ALLOW_ALL_USERS: 'true', SLACK_ALLOWED_CHANNELS: channels.join(','), SLACK_HOME_CHANNEL: channels[0] }
   },
 
-  config: { slack: { require_mention: true, unauthorized_dm_behavior: 'ignore', gateway_restart_notification: false } },
+  config: { slack: { require_mention: true, ignore_other_user_mentions: true, unauthorized_dm_behavior: 'ignore', gateway_restart_notification: false } },
 }
 
 async function listConversations({ botToken, types }: { botToken: string; types: string }): Promise<unknown[]> {

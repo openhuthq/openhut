@@ -48,7 +48,7 @@ export const telegram = {
   config({ gateway }: { gateway: string }): Record<string, unknown> {
     return {
       telegram: { require_mention: true, unauthorized_dm_behavior: 'decline', gateway_restart_notification: false },
-      platforms: { telegram: { extra: { base_url: `${gateway}/u/telegram/bot`, base_file_url: `${gateway}/u/telegram/file/bot` } } },
+      platforms: { telegram: { extra: { base_url: `${gateway}/u/telegram/bot`, base_file_url: `${gateway}/u/telegram/file/bot`, drop_pending_on_cold_boot: true } } },
     }
   },
 }

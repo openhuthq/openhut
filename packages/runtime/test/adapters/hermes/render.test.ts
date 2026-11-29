@@ -67,7 +67,7 @@ test('Slack in picked channels: stand-in tokens through the gateway, everyone in
   assert.equal(env.SLACK_ALLOWED_CHANNELS, 'C012ABCDEF,G034GHIJKL')
   assert.equal(env.SLACK_HOME_CHANNEL, 'C012ABCDEF')
   assert.equal(env.SLACK_ALLOWED_USERS, undefined)
-  assert.deepEqual(yaml.slack, { require_mention: true, unauthorized_dm_behavior: 'ignore', gateway_restart_notification: false })
+  assert.deepEqual(yaml.slack, { require_mention: true, ignore_other_user_mentions: true, unauthorized_dm_behavior: 'ignore', gateway_restart_notification: false })
 })
 
 test('Slack before any channel is picked: no Slack settings, so it answers nowhere', () => {
@@ -173,7 +173,7 @@ test('with the browser switched on, the agent is told how to use agent-browser a
 test('Telegram for listed people: the agent token stands in for the bot token, the gateway is the Bot API, numeric IDs with the owner, strangers reach pre_gateway_dispatch so an invite can land', () => {
   const { config: yaml, env } = withChannels([{ kind: 'telegram', audience: { ownerAddress: '111222333', open: false, allowed: ['444555666'] } }])
   assert.equal(env.TELEGRAM_BOT_TOKEN, 'ag_chantest.token')
-  assert.deepEqual(yaml.platforms, { telegram: { extra: { base_url: 'http://10.200.3.1:8081/u/telegram/bot', base_file_url: 'http://10.200.3.1:8081/u/telegram/file/bot' } } })
+  assert.deepEqual(yaml.platforms, { telegram: { extra: { base_url: 'http://10.200.3.1:8081/u/telegram/bot', base_file_url: 'http://10.200.3.1:8081/u/telegram/file/bot', drop_pending_on_cold_boot: true } } })
   assert.equal(env.TELEGRAM_ALLOWED_USERS, '111222333,444555666')
   assert.equal(env.TELEGRAM_HOME_CHANNEL, '111222333')
   assert.equal(env.TELEGRAM_ALLOW_ALL_USERS, undefined)
