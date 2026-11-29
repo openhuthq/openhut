@@ -15,10 +15,10 @@ import { chat } from './index.ts'
 const SYNC_MS = 10_000
 const TYPING_MS = 8_000
 const FOREVER_MS = 2 ** 31 - 1
-const CATCH_UP_MS = 24 * 60 * 60_000
 const quiet = new ConsoleLogger('warn')
 const CONNECTING = 'Connecting to Discord…'
 const MENTION = /<@!?(\d+)>/g
+const OTHERS = /<@&\d+>|@everyone\b|@here\b/
 const THREAD_EXISTS = /code\\*":\s*160004\b/
 const THREAD_TRIES_MS = [0, 1_000, 3_000]
 const running = new Map<string, Bot>()
@@ -46,6 +46,11 @@ class Discord extends DiscordAdapter {
       if (thread && (!('parent_id' in thread) || thread.parent_id === channelId)) return thread.id
     }
     return undefined
+  }
+
+  async lastAuthor({ threadId, before }: { threadId: string; before: string }): Promise<string | undefined> {
+    const res = await this.discordFetch(`/channels/${threadId}/messages?before=${before}&limit=1`, 'GET')
+    return ((await res.json()) as { author?: { id?: string } }[])[0]?.author?.id
   }
 }
 
@@ -100,8 +105,9 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
     const { guildId, channelId, threadId: inThread } = adapter.decodeThreadId(id)
     if (adapter.isDM(id) || !adapter.allowed.has(channelId) || message.author.isBot === true) return
     const lookUp = (userId: string) => personOf({ key: `${guildId}:${userId}`, find: () => discord.person({ botToken: token, guildId, userId }) })
-    const { text, forOthers } = await heard({ text: message.text, me: adapter.botUserId ?? '', mentioned: message.isMention === true, lookUp })
-    if (forOthers) return
+    const me = adapter.botUserId ?? ''
+    const { text, toMe, others } = await heard({ text: message.text, me, mentioned: message.isMention === true, lookUp })
+    if (!await addressed({ toMe, others, inThread: !!inThread, lastIsMine: async () => !!inThread && await adapter.lastAuthor({ threadId: inThread, before: message.id }).catch(() => undefined) === me })) return
     const threadId = inThread ?? await adapter.threadOn({ channelId, messageId: message.id })
     if (!threadId) log.warn({ event: 'chat.discord_no_thread', agent: agentId, channel: channelId })
     const place: ThreadPlace = { platform: 'discord', chat_id: channelId, ...threadId && { thread_id: threadId }, chat_name: '', url: `https://discord.com/channels/${guildId}/${threadId ?? channelId}` }
@@ -118,19 +124,22 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
   running.set(agentId, bot)
   // ponytail: one Discord gateway per bot in the API process, no sharding; move to a worker if a bot outgrows one shard
   await adapter.startGatewayListener({ waitUntil: (task) => void task.finally(() => { if (running.get(agentId) === bot) running.delete(agentId) }) }, FOREVER_MS, halt.signal)
-  void catchUp({ agentId, adapter, hear }).catch((err: unknown) => log.warn({ event: 'chat.catch_up_failed', agent: agentId, error: messageOf(err) }))
   return bot
 }
 
-export async function heard({ text, me, mentioned, lookUp }: { text: string; me: string; mentioned: boolean; lookUp: (userId: string) => Promise<Person | undefined> }): Promise<{ text: string; forOthers: boolean }> {
+export async function heard({ text, me, mentioned, lookUp }: { text: string; me: string; mentioned: boolean; lookUp: (userId: string) => Promise<Person | undefined> }): Promise<{ text: string; toMe: boolean; others: boolean }> {
   const ids = [...new Set([...text.matchAll(MENTION)].map((match) => match[1]))]
   const found = new Map(await Promise.all(ids.map(async (id) => [id, await lookUp(id)] as const)))
   const named = text.replace(MENTION, (raw, id: string) => {
     const person = found.get(id)
     return person ? `@${person.name}` : raw
   })
-  const toMe = mentioned || found.has(me)
-  return { text: named, forOthers: !toMe && [...found.entries()].some(([id, person]) => id !== me && person?.bot) }
+  return { text: named, toMe: mentioned || found.has(me), others: ids.some((id) => id !== me) || OTHERS.test(text) }
+}
+
+export async function addressed({ toMe, others, inThread, lastIsMine }: { toMe: boolean; others: boolean; inThread: boolean; lastIsMine: () => Promise<boolean> }): Promise<boolean> {
+  if (toMe) return true
+  return inThread && !others && await lastIsMine()
 }
 
 function personOf({ key, find }: { key: string; find: () => Promise<Person | undefined> }): Promise<Person | undefined> {
@@ -145,21 +154,6 @@ function personOf({ key, find }: { key: string; find: () => Promise<Person | und
 function stop(agentId: string): void {
   running.get(agentId)?.halt.abort()
   running.delete(agentId)
-}
-
-// ponytail: catch-up reads threads heard from in the last day; widen CATCH_UP_MS if bots stay down longer
-async function catchUp({ agentId, adapter, hear }: { agentId: string; adapter: Discord; hear: (id: string, message: Message) => Promise<void> }): Promise<void> {
-  for (const { place, ref } of await threadService.lastHeard({ agentId, channel: 'discord', since: Date.now() - CATCH_UP_MS })) {
-    const id = sdkId(place)
-    try {
-      for (const message of (await adapter.fetchMessages(id, { cursor: ref, direction: 'forward' })).messages) {
-        if (!message.author.isMe) await hear(id, message)
-      }
-    } catch (err) {
-      if (!gone(err)) throw err
-      log.info({ event: 'chat.discord_gone', agent: agentId, place: place.url })
-    }
-  }
 }
 
 function watch({ agentId, bot }: { agentId: string; bot: Bot }): Logger {

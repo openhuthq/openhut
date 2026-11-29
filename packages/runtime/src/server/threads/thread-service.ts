@@ -142,16 +142,6 @@ export const threadService = {
 
   known: async ({ agentId, place }: { agentId: string; place: ThreadPlace }): Promise<boolean> => !!(await db.selectFrom('chat_thread').select('id').where('agent_id', '=', agentId).where('key', '=', keyOf(place)).executeTakeFirst()),
 
-  async lastHeard({ agentId, channel, since }: { agentId: string; channel: string; since: number }): Promise<{ place: ThreadPlace; ref: string }[]> {
-    const rows = await db.selectFrom('chat_thread').select('id').where('agent_id', '=', agentId).where('channel', '=', channel).execute()
-    const found = await Promise.all(rows.map(async ({ id }) => {
-      const chat = await chatOf(id)
-      const ref = (await saidOf(chat)).findLast((each) => timeOf(each.id) > since && typeof (each.message.metadata as { ref?: unknown } | undefined)?.ref === 'string')
-      return ref && chat.row?.place ? [{ place: JSON.parse(chat.row.place) as ThreadPlace, ref: String((ref.message.metadata as { ref: string }).ref) }] : []
-    }))
-    return found.flat()
-  },
-
   async moved({ id, place }: { id: string; place: ThreadPlace }): Promise<void> {
     await db.updateTable('chat_thread').set({ key: keyOf(place), place: JSON.stringify(place) }).where('id', '=', id).execute()
     emit({ name: 'thread.updated', target: { type: 'thread', id, agentId: await threadService.agentIdOf(id) } })
