@@ -2,6 +2,7 @@ import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { startPlugins } from '../../../src/core/plugins.ts'
 import { bots, heard } from '../../../src/server/chat/bots.ts'
+import { chat } from '../../../src/server/chat/index.ts'
 import { channelService } from '../../../src/server/channels/channel-service.ts'
 import { config } from '../../../src/server/platform/config.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
@@ -37,6 +38,17 @@ test('the boot that app.ts runs connects each running agent\'s Discord bot to th
   await until('the bot on the gateway', () => discord.identified.includes(discord.TOKEN))
   await until('the bot ready', async () => !bots.offline('ag_botpolce'))
   assert.equal((await row())?.offline, undefined)
+})
+
+test('a mention whose thread this bot can\'t start is heard in the thread another agent started on that message, never in the channel', async () => {
+  const receive = mock.method(chat, 'receive', async () => 'th_x')
+  const id = discord.nextId()
+  discord.refused.add(id)
+  setTimeout(() => discord.threadOn({ message: id }), 500)
+  discord.say({ id, text: 'stop answering the other agents', mention: true })
+  await until('the mention', () => receive.mock.callCount() === 1)
+  assert.equal(receive.mock.calls[0]?.arguments[0]?.place.thread_id, id)
+  receive.mock.restore()
 })
 
 test('a new token restarts only that bot; one Discord refuses shows on the channel instead of Connected', async () => {

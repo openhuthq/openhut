@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 import { Chat, ConsoleLogger, type Logger, type Message } from 'chat'
 import { DiscordAdapter } from '@chat-adapter/discord'
 import { createPostgresState } from '@chat-adapter/state-pg'
@@ -19,6 +20,7 @@ const quiet = new ConsoleLogger('warn')
 const CONNECTING = 'Connecting to Discord…'
 const MENTION = /<@!?(\d+)>/g
 const THREAD_EXISTS = /code\\*":\s*160004\b/
+const THREAD_TRIES_MS = [0, 1_000, 3_000]
 const running = new Map<string, Bot>()
 const PEOPLE_MS = 10 * 60_000
 const people = new Map<string, { at: number; person: Promise<Person | undefined> }>()
@@ -35,6 +37,15 @@ class Discord extends DiscordAdapter {
     const thread = await super.createDiscordThread(channelId, messageId)
     if ('owner_id' in thread) this.created.add(thread.id)
     return thread
+  }
+
+  async threadOn({ channelId, messageId }: { channelId: string; messageId: string }): Promise<string | undefined> {
+    for (const wait of THREAD_TRIES_MS) {
+      await sleep(wait)
+      const thread = await this.createDiscordThread(channelId, messageId).catch(() => this.discordFetch(`/channels/${messageId}`, 'GET').then((res) => res.json() as Promise<{ id: string; parent_id?: string }>).catch(() => undefined))
+      if (thread && (!('parent_id' in thread) || thread.parent_id === channelId)) return thread.id
+    }
+    return undefined
   }
 }
 
@@ -86,14 +97,16 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
   const state = createPostgresState({ client: { query: (text: string, params?: unknown[]) => pglite.query(text, params), end: async () => undefined } as unknown as pg.Pool, keyPrefix: agentId, logger: quiet })
   const sdk = new Chat({ userName: agentId, adapters: { discord: adapter }, state, concurrency: 'concurrent', logger: quiet })
   const hear = async (id: string, message: Message) => {
-    const { guildId, channelId, threadId } = adapter.decodeThreadId(id)
+    const { guildId, channelId, threadId: inThread } = adapter.decodeThreadId(id)
     if (adapter.isDM(id) || !adapter.allowed.has(channelId) || message.author.isBot === true) return
     const lookUp = (userId: string) => personOf({ key: `${guildId}:${userId}`, find: () => discord.person({ botToken: token, guildId, userId }) })
     const { text, forOthers } = await heard({ text: message.text, me: adapter.botUserId ?? '', mentioned: message.isMention === true, lookUp })
     if (forOthers) return
+    const threadId = inThread ?? await adapter.threadOn({ channelId, messageId: message.id })
+    if (!threadId) log.warn({ event: 'chat.discord_no_thread', agent: agentId, channel: channelId })
     const place: ThreadPlace = { platform: 'discord', chat_id: channelId, ...threadId && { thread_id: threadId }, chat_name: '', url: `https://discord.com/channels/${guildId}/${threadId ?? channelId}` }
     const title = text.slice(0, 100) || 'Discord'
-    if (threadId && adapter.created.delete(threadId)) void adapter.setThreadTitle(id, title).catch(() => undefined)
+    if (threadId && adapter.created.delete(threadId)) void adapter.setThreadTitle(adapter.encodeThreadId({ guildId, channelId, threadId }), title).catch(() => undefined)
     await chat.receive({ agentId, place, title, said: [{ ref: message.id, at: message.metadata.dateSent, author: message.author.fullName || message.author.userName, text }] })
   }
   sdk.onNewMention((thread, message) => hear(thread.id, message))
