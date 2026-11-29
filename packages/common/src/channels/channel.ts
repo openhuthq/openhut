@@ -29,6 +29,7 @@ export const Channel = z.object({
   qr: z.nullable(z.string()),
   link: z.optional(z.string()),
   offline: z.optional(z.string()),
+  outOfSync: z.optional(z.string()),
   createdAt: Timestamp,
 })
 export type Channel = z.infer<typeof Channel>

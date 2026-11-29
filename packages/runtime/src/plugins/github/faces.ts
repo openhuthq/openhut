@@ -5,7 +5,7 @@ import { isFacePng, SaveAgentFace, type AgentFace } from '@openhut/common/agents
 import { agentService } from '../../server/agents/agent-service.ts'
 import { config } from '../../server/platform/config.ts'
 import { db } from '../../server/platform/db.ts'
-import { log } from '../../server/platform/events.ts'
+import { emit, log } from '../../server/platform/events.ts'
 import { HttpError, messageOf } from '../../server/platform/http-error.ts'
 import { who, type Caller } from '../../server/team/identity.ts'
 
@@ -23,8 +23,9 @@ export const faceService = {
     const bytes = Buffer.from(png, 'base64')
     if (!isFacePng(bytes)) throw new HttpError(400, 'Send a 64×64 PNG under 20 KB.', { param: 'png' })
     const sha256 = createHash('sha256').update(bytes).digest('hex')
-    await db.insertInto('github_face').values({ agent_id: agentId, sha256, png, url: null })
-      .onConflict((conflict) => conflict.column('agent_id').doUpdateSet({ sha256, png, url: null }).where('github_face.sha256', '!=', sha256)).execute()
+    const saved = await db.insertInto('github_face').values({ agent_id: agentId, sha256, png, url: null })
+      .onConflict((conflict) => conflict.column('agent_id').doUpdateSet({ sha256, png, url: null }).where('github_face.sha256', '!=', sha256)).executeTakeFirst()
+    if (saved.numInsertedOrUpdatedRows) emit({ name: 'agent.face_saved', actor, target: { type: 'agent', id: agentId, sha256 } })
     return { object: 'agent_face', agentId, sha256 }
   },
 

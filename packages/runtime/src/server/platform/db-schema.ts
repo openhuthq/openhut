@@ -32,6 +32,7 @@ export interface Database {
   thread_turn: { id: string; thread_id: string; created_at: Generated<Date> }
   thread_chunk: { turn_id: string; seq: number; chunk: ColumnType<unknown, string, string> }
   github_face: { agent_id: string; sha256: string; png: string; url: string | null }
+  discord_profile: { agent_id: string; face: string | null; nick: boolean }
   github_thread: { agent_id: string; thread: string }
   github_install_wait: { ask_id: string; actor: string; permissions: string; known: string; created_at: Generated<Date> }
   agent_secret: { id: string; agent_id: string; name: string; hosts: string; header: string; value: string; created_at: Generated<Date>; used_at: Timestamp | null }

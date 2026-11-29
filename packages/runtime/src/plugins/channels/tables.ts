@@ -12,5 +12,6 @@ export async function createTables(db: Kysely<Database>): Promise<void> {
   await sql`create table if not exists telegram_code (
     hash text primary key, channel_id text not null, agent_id text not null, kind text not null check (kind in ('claim', 'invite')),
     sealed text, expires_at timestamptz not null)`.execute(db)
+  await sql`create table if not exists discord_profile (agent_id text primary key references agent(id) on delete cascade, face text, nick boolean not null default false)`.execute(db)
   await allowOnly({ table: 'channel', column: 'kind', values: ChannelKind.options })
 }
