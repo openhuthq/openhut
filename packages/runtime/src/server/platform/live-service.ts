@@ -10,7 +10,7 @@ import { db } from './db.ts'
 import { listen, log, type AppEvent } from './events.ts'
 import { HttpError, messageOf } from './http-error.ts'
 
-const PUSHED = new Set(['computer', 'agent', 'thread', 'channel', 'connection', 'grant', 'skill', 'memory', 'provider', 'admin', 'routine', 'ask'])
+const PUSHED = new Set(['computer', 'agent', 'thread', 'channel', 'connection', 'grant', 'skill', 'memory', 'provider', 'admin', 'routine', 'ask', 'task'])
 const MAX_BUFFERED = 1 << 20
 const MAX_REASON = 120
 const CANT_SEE = 'That chat doesn\'t exist, or you can\'t see it.'

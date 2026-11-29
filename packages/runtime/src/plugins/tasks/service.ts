@@ -1,0 +1,374 @@
+import type { Selectable } from 'kysely'
+import type { Task, TaskActivity, TaskCardItem, TaskChecks, TaskDetail, TaskPrState, TaskState } from '@openhut/common/tasks.ts'
+import { APP_PLATFORM, type Wake } from '../../core/plugin.ts'
+import { agentService } from '../../server/agents/agent-service.ts'
+import { Origin } from '../../server/inbox/routines.ts'
+import { db } from '../../server/platform/db.ts'
+import type { Database } from '../../server/platform/db-schema.ts'
+import { emit, log } from '../../server/platform/events.ts'
+import { HttpError } from '../../server/platform/http-error.ts'
+import { newId } from '../../server/platform/secrets.ts'
+import { threadService } from '../../server/threads/thread-service.ts'
+import type { Caller } from '../../server/team/identity.ts'
+
+export const KEPT_DAYS = 90
+export const MAX_NOTES = 200
+const MAX_LISTED = 50
+const MAX_OPEN = 200
+const MAX_PRS = 20
+const SETTLE_MS = 5_000
+const DAY_MS = 86_400_000
+const CARD_MS = 60 * 60_000
+const PR_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)\/?(?:[?#].*)?$/i
+const CLOSED: TaskState[] = ['done', 'canceled']
+const shown = new Map<string, Map<string, { at: number; item: TaskCardItem }>>()
+
+export const STATE_NAMES: Record<TaskState, string> = { todo: 'To do', doing: 'In progress', blocked: 'Needs you', review: 'In review', done: 'Done', canceled: 'Canceled' }
+
+type TaskRow = Selectable<Database['task']>
+type PrRow = Selectable<Database['task_pr']>
+type ActivityRow = Selectable<Database['task_activity']>
+type By = { kind: 'agent' | 'user' | 'github'; id: string | null; name: string }
+type Change = { state?: TaskState; title?: string; details?: string; blocked_on?: string; note?: string; pr?: string }
+export type PrCheck = { state: TaskPrState; title?: string | null; checks?: TaskChecks; head?: string | null; etag?: string | null; mergedAt?: string | null }
+
+export function parsePr(url: string): { url: string; repo: string; number: number } {
+  const match = PR_URL.exec(url.trim())
+  if (!match) throw new HttpError(400, `${url} isn't a pull request link. Send one like https://github.com/acme/app/pull/42.`, { param: 'pr' })
+  const repo = match[1]!.toLowerCase()
+  const number = Number(match[2])
+  return { url: `https://github.com/${repo}/pull/${number}`, repo, number }
+}
+
+export function settle(prs: Pick<PrRow, 'number' | 'state'>[]): { state: TaskState; blockedOn: string | null } | undefined {
+  if (!prs.length) return undefined
+  if (prs.some((pr) => pr.state === 'open')) return { state: 'review', blockedOn: null }
+  if (prs.some((pr) => pr.state === 'merged')) return { state: 'done', blockedOn: null }
+  const last = [...prs].sort((a, b) => b.number - a.number)[0]!
+  return { state: 'blocked', blockedOn: last.state === 'gone' ? `#${last.number} can't be found on GitHub anymore` : `#${last.number} was closed without merging` }
+}
+
+export function similar(a: string, b: string): boolean {
+  const words = (text: string) => new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2))
+  const [x, y] = [words(a), words(b)]
+  if (!x.size || !y.size) return a.trim().toLowerCase() === b.trim().toLowerCase()
+  const shared = [...x].filter((word) => y.has(word)).length
+  return shared / new Set([...x, ...y]).size >= 0.5
+}
+
+const iso = (value: Date | string | null): string | null => value === null ? null : new Date(value).toISOString()
+const missing = (): HttpError => new HttpError(404, 'That task doesn’t exist, or you can’t open it.')
+const notYours = (id: string): HttpError => new HttpError(404, `You have no task ${id}. Check list_tasks.`, { param: 'task' })
+const quoted = (text: string): string => JSON.stringify(text)
+
+async function agentBy(agentId: string): Promise<By> {
+  const row = await db.selectFrom('agent').select('name').where('id', '=', agentId).executeTakeFirst()
+  return { kind: 'agent', id: agentId, name: row?.name ?? 'The agent' }
+}
+
+async function userBy(actor: Caller): Promise<By> {
+  const row = await db.selectFrom('person').select(['name', 'email']).where('id', '=', actor.id).executeTakeFirst()
+  return { kind: 'user', id: actor.id, name: row?.name || row?.email.split('@')[0] || actor.email || 'Someone' }
+}
+
+const changed = ({ agentId, id }: { agentId: string; id: string }): void => emit({ name: 'task.changed', target: { type: 'task', id, agentId } })
+
+const GITHUB: By = { kind: 'github', id: null, name: 'GitHub' }
+
+async function addActivity({ taskId, by, told = true, ...fields }: { taskId: string; by: By; told?: boolean; kind: ActivityRow['kind']; text?: string | null; state?: TaskState | null; prNumber?: number | null; prEvent?: ActivityRow['pr_event'] }): Promise<void> {
+  await db.insertInto('task_activity').values({
+    id: newId('ta'), task_id: taskId, kind: fields.kind, by_kind: by.kind, by_id: by.id, by_name: by.name,
+    text: fields.text ?? null, state: fields.state ?? null, pr_number: fields.prNumber ?? null, pr_event: fields.prEvent ?? null, told,
+  }).execute()
+}
+
+async function move({ row, state, blockedOn = null, by, told = true }: { row: TaskRow; state: TaskState; blockedOn?: string | null; by: By; told?: boolean }): Promise<TaskRow> {
+  const reason = state === 'blocked' ? blockedOn : null
+  if (row.state === state && row.blocked_on === reason) return row
+  const closed = CLOSED.includes(state)
+  const next = await db.updateTable('task').set({ state, blocked_on: reason, closed_at: closed ? row.closed_at ?? new Date() : null, updated_at: new Date() })
+    .where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
+  if (row.state !== state || reason) await addActivity({ taskId: row.id, by, told, kind: 'state', state, text: reason })
+  return next
+}
+
+async function prsOf(ids: string[]): Promise<Map<string, PrRow[]>> {
+  const rows = ids.length ? await db.selectFrom('task_pr').selectAll().where('task_id', 'in', ids).orderBy('created_at').execute() : []
+  const byTask = new Map<string, PrRow[]>()
+  for (const row of rows) byTask.set(row.task_id, [...byTask.get(row.task_id) ?? [], row])
+  return byTask
+}
+
+function taskOf({ row, prs }: { row: TaskRow; prs: PrRow[] }): Task {
+  return {
+    id: row.id, agentId: row.agent_id, title: row.title, details: row.details, state: row.state, blockedOn: row.blocked_on,
+    origin: { threadId: row.thread_id, label: row.origin_label },
+    prs: prs.map((pr) => ({ url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, state: pr.state, checks: pr.checks, mergedAt: iso(pr.merged_at) })),
+    createdAt: iso(row.created_at)!, updatedAt: iso(row.updated_at)!, closedAt: iso(row.closed_at),
+  }
+}
+
+function activityOf(row: ActivityRow): TaskActivity {
+  return {
+    id: row.id, kind: row.kind, at: iso(row.created_at)!, by: { kind: row.by_kind, id: row.by_id, name: row.by_name },
+    text: row.text, state: row.state, pr: row.pr_number !== null && row.pr_event ? { number: row.pr_number, event: row.pr_event } : null,
+  }
+}
+
+async function ownTask({ agentId, id }: { agentId: string; id: string }): Promise<TaskRow> {
+  const row = await db.selectFrom('task').selectAll().where('id', '=', id).where('agent_id', '=', agentId).executeTakeFirst()
+  if (!row) throw notYours(id)
+  return row
+}
+
+async function viewable({ actor, id }: { actor: Caller; id: string }): Promise<TaskRow> {
+  const row = await db.selectFrom('task').selectAll().where('id', '=', id).executeTakeFirst()
+  if (!row) throw missing()
+  await agentService.requireUse({ actor, id: row.agent_id }).catch(() => { throw missing() })
+  return row
+}
+
+async function placeOf({ agentId, origin }: { agentId: string; origin: unknown }): Promise<{ origin: string | null; threadId: string | null; label: string }> {
+  const parsed = Origin.safeParse(origin).data
+  if (!parsed) return { origin: null, threadId: agentId, label: 'this chat' }
+  const threadId = await threadService.threadOfOrigin({ agentId, origin: parsed }) ?? null
+  const label = parsed.platform === APP_PLATFORM ? 'this chat' : parsed.chat_name ? `#${parsed.chat_name.replace(/^#/, '')}` : parsed.platform.charAt(0).toUpperCase() + parsed.platform.slice(1)
+  return { origin: JSON.stringify(parsed), threadId, label }
+}
+
+function remember({ agentId, threadId, item }: { agentId: string; threadId: string | null; item: TaskCardItem }): void {
+  if (!threadId) return
+  const key = `${agentId}:${threadId}`
+  const held = shown.get(key) ?? new Map()
+  const before = held.get(item.id)?.item
+  held.set(item.id, { at: Date.now(), item: { ...item, change: before?.change === 'added' ? 'added' : item.change, pr: item.pr ?? before?.pr ?? null } })
+  shown.set(key, held)
+}
+
+async function threadOfCall({ agentId, origin }: { agentId: string; origin: unknown }): Promise<string | null> {
+  const parsed = Origin.safeParse(origin).data
+  return parsed ? await threadService.threadOfOrigin({ agentId, origin: parsed }) ?? null : null
+}
+
+async function link({ row, url, by }: { row: TaskRow; url: string; by: By }): Promise<{ row: TaskRow; number: number }> {
+  const pr = parsePr(url)
+  const count = await db.selectFrom('task_pr').select((eb) => eb.fn.countAll<number>().as('n')).where('task_id', '=', row.id).executeTakeFirstOrThrow()
+  const added = Number(count.n) < MAX_PRS
+    ? await db.insertInto('task_pr').values({ task_id: row.id, ...pr }).onConflict((conflict) => conflict.columns(['task_id', 'url']).doNothing()).returning('url').executeTakeFirst()
+    : undefined
+  const known = added ?? await db.selectFrom('task_pr').select('url').where('task_id', '=', row.id).where('url', '=', pr.url).executeTakeFirst()
+  if (!known) throw new HttpError(400, `A task holds at most ${MAX_PRS} pull requests. Add a new task for this one.`, { param: 'pr' })
+  if (added) await addActivity({ taskId: row.id, by, kind: 'pr', prNumber: pr.number, prEvent: 'opened' })
+  const outcome = settle((await prsOf([row.id])).get(row.id) ?? [])
+  return { row: outcome ? await move({ row, state: outcome.state, blockedOn: outcome.blockedOn, by }) : row, number: pr.number }
+}
+
+function prLine(prs: PrRow[]): string {
+  return prs.map((pr) => `#${pr.number} ${pr.state}${pr.checks ? `, checks ${pr.checks}` : ''}`).join(', ')
+}
+
+function wakeText({ task, rows }: { task: Pick<TaskRow, 'id' | 'title'>; rows: ActivityRow[] }): string {
+  const notes = new Map<string, string[]>()
+  const said: string[] = []
+  for (const row of rows) {
+    if (row.kind === 'note' && row.text) notes.set(row.by_name, [...notes.get(row.by_name) ?? [], quoted(row.text)])
+    else if (row.kind === 'state' && row.by_kind === 'github' && row.text) said.push(`${row.text}, so it needs you now.`)
+    else if (row.kind === 'state' && row.state === 'canceled') said.push(`${row.by_name} canceled it.`)
+    else if (row.kind === 'state' && row.state === 'todo') said.push(`${row.by_name} reopened it.`)
+  }
+  const added = [...notes].map(([name, texts]) => `${name} added ${texts.length === 1 ? 'a note' : `${texts.length} notes`}: ${texts.join(' ')}`)
+  return `On your task "${task.title}" (${task.id}): ${[...added, ...said].join(' ')} Answer here and update the task.`
+}
+
+export const taskService = {
+  async create({ agentId, origin, title, details, state = 'todo', pr }: { agentId: string; origin: unknown; title: string; details?: string; state?: 'todo' | 'doing'; pr?: string }): Promise<string> {
+    if (pr) parsePr(pr)
+    const open = await db.selectFrom('task').select(['id', 'title', 'state']).where('agent_id', '=', agentId).where('state', 'not in', CLOSED).execute()
+    if (open.length >= MAX_OPEN) throw new HttpError(409, `You have ${MAX_OPEN} open tasks. Finish or cancel some with update_task first.`)
+    const place = await placeOf({ agentId, origin })
+    const by = await agentBy(agentId)
+    let row = await db.insertInto('task').values({
+      id: newId('tk'), agent_id: agentId, title: title.trim(), details: details?.trim() || null, state,
+      origin: place.origin, thread_id: place.threadId, origin_label: place.label,
+    }).returningAll().executeTakeFirstOrThrow()
+    await addActivity({ taskId: row.id, by, kind: 'state', state })
+    const linked = pr ? await link({ row, url: pr, by }) : undefined
+    row = linked?.row ?? row
+    remember({ agentId, threadId: await threadOfCall({ agentId, origin }), item: { id: row.id, title: row.title, state: row.state, change: 'added', pr: linked?.number ?? null } })
+    changed({ agentId, id: row.id })
+    const twins = open.filter((each) => similar(each.title, row.title))
+    const twin = twins.length ? ` You already have ${twins.slice(0, 3).map((each) => `${each.id} "${each.title}" (${STATE_NAMES[each.state]})`).join(', ')} open; if it's the same work, cancel this one and keep that.` : ''
+    return `Added ${row.id} "${row.title}" (${STATE_NAMES[row.state]}).${linked ? ` Linked #${linked.number}.` : ''}${twin}`
+  },
+
+  async update({ agentId, origin, task, state, title, details, blocked_on, note, pr }: { agentId: string; origin: unknown; task: string } & Change): Promise<string> {
+    let row = await ownTask({ agentId, id: task })
+    if (state === 'review') throw new HttpError(400, 'Only a pull request moves a task to review. Pass its URL as pr.', { param: 'state' })
+    if (state === 'blocked' && !blocked_on?.trim()) throw new HttpError(400, 'Say what you wait on in blocked_on, like "Mo to pick a launch date".', { param: 'blocked_on' })
+    if (pr) parsePr(pr)
+    const by = await agentBy(agentId)
+    if (title?.trim() || details !== undefined) {
+      row = await db.updateTable('task').set({ ...title?.trim() && { title: title.trim() }, ...details !== undefined && { details: details.trim() || null }, updated_at: new Date() })
+        .where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
+    }
+    if (note?.trim()) {
+      await addActivity({ taskId: row.id, by, kind: 'note', text: note.trim() })
+      row = await db.updateTable('task').set({ updated_at: new Date() }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
+    }
+    if (state) row = await move({ row, state, blockedOn: blocked_on?.trim() ?? null, by })
+    const linked = pr ? await link({ row, url: pr, by }) : undefined
+    row = linked?.row ?? row
+    remember({ agentId, threadId: await threadOfCall({ agentId, origin }), item: { id: row.id, title: row.title, state: row.state, change: linked ? 'linked' : 'updated', pr: linked?.number ?? null } })
+    changed({ agentId, id: row.id })
+    const where = row.state === 'blocked' ? `needs you: ${row.blocked_on}` : `is ${STATE_NAMES[row.state]}`
+    return `${linked ? `Linked #${linked.number}. ` : ''}${row.id} "${row.title}" ${where}.`
+  },
+
+  async listForAgent({ agentId, state }: { agentId: string; state?: TaskState }): Promise<string> {
+    let query = db.selectFrom('task').selectAll().where('agent_id', '=', agentId)
+    query = state ? query.where('state', '=', state) : query.where('state', 'not in', CLOSED)
+    const rows = await query.orderBy('updated_at', 'desc').limit(MAX_LISTED + 1).execute()
+    if (!rows.length) return state ? `You have no tasks in ${STATE_NAMES[state]}.` : 'You have no open tasks.'
+    const prs = await prsOf(rows.map((row) => row.id))
+    const lines = rows.slice(0, MAX_LISTED).map((row) => {
+      const linked = prs.get(row.id) ?? []
+      return [row.id, STATE_NAMES[row.state], row.title, row.blocked_on && `waits on ${row.blocked_on}`, linked.length && prLine(linked)].filter(Boolean).join(' · ')
+    })
+    return rows.length > MAX_LISTED ? [...lines, `Only the ${MAX_LISTED} most recently changed are shown.`].join('\n') : lines.join('\n')
+  },
+
+  async read({ agentId, task }: { agentId: string; task: string }): Promise<string> {
+    const row = await ownTask({ agentId, id: task })
+    const prs = (await prsOf([row.id])).get(row.id) ?? []
+    const activity = await db.selectFrom('task_activity').selectAll().where('task_id', '=', row.id).orderBy('created_at').orderBy('id').execute()
+    const lines = activity.map((each) => {
+      const when = iso(each.created_at)!.slice(0, 16).replace('T', ' ')
+      if (each.kind === 'note') return `${when} ${each.by_name}: ${quoted(each.text ?? '')}`
+      if (each.kind === 'pr') return `${when} #${each.pr_number} ${each.pr_event}`
+      return `${when} ${each.by_name} moved it to ${STATE_NAMES[each.state ?? 'todo']}${each.text ? ` (${each.text})` : ''}`
+    })
+    return [
+      `${row.id} "${row.title}" · ${STATE_NAMES[row.state]}`,
+      row.details && `Details: ${row.details}`,
+      row.blocked_on && `Waits on: ${row.blocked_on}`,
+      prs.length ? `Pull requests: ${prs.map((pr) => `${pr.url} (${pr.state}${pr.checks ? `, checks ${pr.checks}` : ''})`).join(', ')}` : '',
+      'Activity:', ...lines,
+    ].filter(Boolean).join('\n')
+  },
+
+  async list({ actor, agentId }: { actor: Caller; agentId: string }): Promise<Task[]> {
+    await agentService.requireUse({ actor, id: agentId }).catch(() => { throw new HttpError(404, 'That agent doesn’t exist, or you can’t use it.') })
+    const rows = await db.selectFrom('task').selectAll().where('agent_id', '=', agentId)
+      .where((eb) => eb.or([eb('closed_at', 'is', null), eb('closed_at', '>', new Date(Date.now() - KEPT_DAYS * DAY_MS))]))
+      .orderBy('updated_at', 'desc').execute()
+    const prs = await prsOf(rows.map((row) => row.id))
+    return rows.map((row) => taskOf({ row, prs: prs.get(row.id) ?? [] }))
+  },
+
+  async detail({ actor, id }: { actor: Caller; id: string }): Promise<TaskDetail> {
+    return detailOf(await viewable({ actor, id }))
+  },
+
+  async setState({ actor, id, state }: { actor: Caller; id: string; state: 'canceled' | 'todo' }): Promise<TaskDetail> {
+    const row = await viewable({ actor, id })
+    if (state === 'todo' && !CLOSED.includes(row.state)) throw new HttpError(409, 'This task is still open. Only a done or canceled task can be reopened.', { param: 'state' })
+    if (state === 'canceled' && row.state === 'canceled') return detailOf(row)
+    const next = await move({ row, state, by: await userBy(actor), told: false })
+    changed({ agentId: row.agent_id, id })
+    return detailOf(next)
+  },
+
+  async addNote({ actor, id, text }: { actor: Caller; id: string; text: string }): Promise<TaskDetail> {
+    const row = await viewable({ actor, id })
+    const count = await db.selectFrom('task_activity').select((eb) => eb.fn.countAll<number>().as('n')).where('task_id', '=', id).where('kind', '=', 'note').executeTakeFirstOrThrow()
+    if (Number(count.n) >= MAX_NOTES) throw new HttpError(409, `A task holds at most ${MAX_NOTES} notes. Ask the agent in the chat instead.`, { param: 'text' })
+    await addActivity({ taskId: id, by: await userBy(actor), kind: 'note', text: text.trim(), told: false })
+    changed({ agentId: row.agent_id, id })
+    return detailOf(await db.updateTable('task').set({ updated_at: new Date() }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow())
+  },
+
+  async due({ agentId, now = Date.now() }: { agentId: string; now?: number }): Promise<Wake[]> {
+    const rows = await db.selectFrom('task_activity').innerJoin('task', 'task.id', 'task_activity.task_id').selectAll('task_activity')
+      .select(['task.title', 'task.origin', 'task.agent_id']).where('task.agent_id', '=', agentId).where('task_activity.told', '=', false)
+      .orderBy('task_activity.created_at').orderBy('task_activity.id').execute()
+    const batches = new Map<string, typeof rows>()
+    for (const row of rows) batches.set(row.task_id, [...batches.get(row.task_id) ?? [], row])
+    return [...batches.values()].flatMap((batch) => {
+      const newest = batch.at(-1)!
+      if (now - new Date(newest.created_at).getTime() < SETTLE_MS) return []
+      const origin = newest.origin ? Origin.parse(JSON.parse(newest.origin)) : { platform: APP_PLATFORM, chat_id: agentId }
+      return [{ id: newest.id, text: wakeText({ task: { id: newest.task_id, title: newest.title }, rows: batch }), origin }]
+    })
+  },
+
+  async picked({ agentId, id }: { agentId: string; id: string }): Promise<void> {
+    const row = await db.selectFrom('task_activity').innerJoin('task', 'task.id', 'task_activity.task_id').select(['task_activity.task_id', 'task_activity.created_at'])
+      .where('task_activity.id', '=', id).where('task.agent_id', '=', agentId).executeTakeFirst()
+    if (!row) throw new HttpError(404, `No task wake ${id}.`)
+    await db.updateTable('task_activity').set({ told: true }).where('task_id', '=', row.task_id).where('told', '=', false).where('created_at', '<=', row.created_at).execute()
+  },
+
+  card({ agentId, threadId, since }: { agentId: string; threadId: string; since: Date }): { type: 'data-tasks'; data: TaskCardItem[] } | undefined {
+    const key = `${agentId}:${threadId}`
+    const held = shown.get(key)
+    shown.delete(key)
+    const items = [...held?.values() ?? []].filter((each) => each.at >= since.getTime() && Date.now() - each.at < CARD_MS).map((each) => each.item)
+    return items.length ? { type: 'data-tasks', data: items } : undefined
+  },
+
+  async title({ agentId, id }: { agentId: string; id: string }): Promise<string | undefined> {
+    return (await db.selectFrom('task').select('title').where('id', '=', id).where('agent_id', '=', agentId).executeTakeFirst())?.title
+  },
+
+  async watched({ now = Date.now() }: { now?: number } = {}): Promise<(PrRow & { agent_id: string })[]> {
+    return db.selectFrom('task_pr').innerJoin('task', 'task.id', 'task_pr.task_id').selectAll('task_pr').select('task.agent_id')
+      .where('task_pr.state', '=', 'open').where('task_pr.fails', '<', PR_FAILS).where('task.state', 'not in', CLOSED)
+      .where((eb) => eb.or([
+        eb('task_pr.checked_at', 'is', null),
+        eb.and([eb('task_pr.created_at', '>', new Date(now - DAY_MS)), eb('task_pr.checked_at', '<=', new Date(now - FRESH_POLL_MS))]),
+        eb('task_pr.checked_at', '<=', new Date(now - OLD_POLL_MS)),
+      ]))
+      .orderBy('task_pr.checked_at', (ob) => ob.asc().nullsFirst()).execute()
+  },
+
+  async failed({ taskId, url, terminal }: { taskId: string; url: string; terminal: boolean }): Promise<number> {
+    const row = await db.updateTable('task_pr').set((eb) => ({ fails: terminal ? PR_FAILS : eb('fails', '+', 1), checked_at: new Date() }))
+      .where('task_id', '=', taskId).where('url', '=', url).returning('fails').executeTakeFirst()
+    return row?.fails ?? 0
+  },
+
+  async checked({ taskId, url, next }: { taskId: string; url: string; next: PrCheck }): Promise<{ from: TaskState; to: TaskState } | undefined> {
+    const before = await db.selectFrom('task_pr').selectAll().where('task_id', '=', taskId).where('url', '=', url).executeTakeFirst()
+    if (!before) return undefined
+    await db.updateTable('task_pr').set({
+      state: next.state, fails: 0, checked_at: new Date(),
+      ...next.title !== undefined && { title: next.title }, ...next.checks !== undefined && { checks: next.checks },
+      ...next.head !== undefined && { head: next.head }, ...next.etag !== undefined && { etag: next.etag }, ...next.mergedAt !== undefined && { merged_at: next.mergedAt },
+    }).where('task_id', '=', taskId).where('url', '=', url).execute()
+    const row = await db.selectFrom('task').selectAll().where('id', '=', taskId).executeTakeFirstOrThrow()
+    if (before.state !== next.state || (next.checks !== undefined && next.checks !== before.checks) || (next.title !== undefined && next.title !== before.title)) changed({ agentId: row.agent_id, id: taskId })
+    if (before.state === next.state) return undefined
+    if (next.state === 'merged' || next.state === 'closed') await addActivity({ taskId, by: GITHUB, kind: 'pr', prNumber: before.number, prEvent: next.state })
+    if (row.state !== 'review') return undefined
+    const outcome = settle((await prsOf([taskId])).get(taskId) ?? [])
+    if (!outcome || outcome.state === row.state) return undefined
+    await move({ row, state: outcome.state, blockedOn: outcome.blockedOn, by: GITHUB, told: outcome.state !== 'blocked' })
+    log.info({ event: 'tasks.pr_moved', agent: row.agent_id, task: taskId, repo: before.repo, from: row.state, to: outcome.state })
+    return { from: row.state, to: outcome.state }
+  },
+
+  async sweep({ now = Date.now() }: { now?: number } = {}): Promise<void> {
+    await db.deleteFrom('task').where('closed_at', '<', new Date(now - KEPT_DAYS * DAY_MS)).execute()
+  },
+}
+
+export const PR_FAILS = 30
+export const FRESH_POLL_MS = 2 * 60_000
+export const OLD_POLL_MS = 15 * 60_000
+
+async function detailOf(row: TaskRow): Promise<TaskDetail> {
+  const prs = (await prsOf([row.id])).get(row.id) ?? []
+  const activity = await db.selectFrom('task_activity').selectAll().where('task_id', '=', row.id).orderBy('created_at').orderBy('id').execute()
+  return { ...taskOf({ row, prs }), activity: activity.map(activityOf) }
+}
+

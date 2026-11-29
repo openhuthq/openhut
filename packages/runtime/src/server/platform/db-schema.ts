@@ -59,6 +59,18 @@ export interface Database {
     share_token: string | null; ver: Generated<number>; created_at: Generated<Date>; updated_at: Generated<Date>
   }
   artifact_file: { artifact_id: string; path: string; type: string; body: Uint8Array }
+  task: {
+    id: string; agent_id: string; title: string; details: string | null; state: Generated<'todo' | 'doing' | 'blocked' | 'review' | 'done' | 'canceled'>; blocked_on: string | null
+    origin: string | null; thread_id: string | null; origin_label: string; created_at: Generated<Date>; updated_at: Generated<Date>; closed_at: Timestamp | null
+  }
+  task_pr: {
+    task_id: string; url: string; repo: string; number: number; title: string | null; state: Generated<'open' | 'merged' | 'closed' | 'gone'>; checks: 'passing' | 'failing' | 'pending' | null
+    head: string | null; etag: string | null; fails: Generated<number>; checked_at: Timestamp | null; merged_at: Timestamp | null; created_at: Generated<Date>
+  }
+  task_activity: {
+    id: string; task_id: string; kind: 'note' | 'state' | 'pr'; by_kind: 'agent' | 'user' | 'github'; by_id: string | null; by_name: string; text: string | null
+    state: 'todo' | 'doing' | 'blocked' | 'review' | 'done' | 'canceled' | null; pr_number: number | null; pr_event: 'opened' | 'merged' | 'closed' | null; told: Generated<boolean>; created_at: Generated<Date>
+  }
   ask: {
     id: string; agent_id: string; kind: string; input: string; title: string; why: string; origin: string
     status: Generated<'open' | 'done' | 'declined' | 'expired' | 'undone'>; note: string | null; reply: string | null; told: Generated<boolean>; created_at: Generated<Date>
