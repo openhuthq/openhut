@@ -9,6 +9,9 @@ const KEY_CODES: Record<string, number> = {
   Backspace: 8, Tab: 9, Enter: 13, Escape: 27, ' ': 32, PageUp: 33, PageDown: 34, End: 35, Home: 36,
   ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46,
 }
+const OEM_CODES: Record<string, number> = {
+  Semicolon: 186, Equal: 187, Comma: 188, Minus: 189, Period: 190, Slash: 191, Backquote: 192, BracketLeft: 219, Backslash: 220, BracketRight: 221, Quote: 222,
+}
 const CTRL_OR_META = 2 | 4
 
 export type Mouse = { action: keyof typeof MOUSE_EVENTS; x: number; y: number; button?: 'left' | 'middle' | 'right'; deltaX?: number; deltaY?: number; modifiers?: number }
@@ -111,11 +114,15 @@ export function mouseInput(event: Mouse) {
 export function keyInput(event: Key) {
   const printable = [...event.key].length === 1 && !((event.modifiers ?? 0) & CTRL_OR_META)
   const text = event.action === 'down' ? (event.key === 'Enter' ? '\r' : printable ? event.key : undefined) : undefined
-  const code = KEY_CODES[event.key] ?? ([...event.key].length === 1 ? event.key.toUpperCase().charCodeAt(0) : 0)
+  const code = KEY_CODES[event.key] ?? OEM_CODES[event.code ?? ''] ?? (/^[a-z0-9]$/i.test(event.key) ? event.key.toUpperCase().charCodeAt(0) : 0)
   return {
     type: 'input_keyboard', eventType: event.action === 'down' ? 'keyDown' : 'keyUp', key: event.key, code: event.code ?? '', text,
     windowsVirtualKeyCode: code, modifiers: event.modifiers ?? 0,
   }
+}
+
+export function isPaste(event: { key: string; metaKey: boolean; ctrlKey: boolean }) {
+  return (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'v'
 }
 
 export function viewWidthOf(metadata: unknown): number | undefined {
