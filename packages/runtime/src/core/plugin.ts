@@ -53,6 +53,7 @@ export type Plugin = {
   migrate?: (db: Kysely<Database>) => Promise<void>
   routes?: () => Record<string, FastifyPluginAsyncZod>
   connectorCall?: (x: { agentId: string; kind: string; tool: string; args: Record<string, unknown> }) => Promise<Record<string, unknown>>
+  connectorResult?: (x: { agentId: string; kind: string; tool: string; text: string }) => Promise<string | undefined>
   afterTurn?: (x: { agentId: string; threadId: string; since: Date }) => Promise<{ type: `data-${string}`; data: unknown } | undefined>
   slackAction?: { prefix: string; run: (x: { agent: GatewayAgent; body: unknown; action: { action_id: string; value?: string } }) => Promise<{ text: string; origin: Origin } | undefined> }
 }

@@ -300,7 +300,7 @@ test('calls that pile up for one thread become one wake with the newest as its i
   await inboxService.picked({ agentId: 'ag_hookpuls', id: 'hd_btchothr' })
 })
 
-test('X-Group-Key picks the thread, and each mode starts a new thread per call', async () => {
+test('X-Group-Key picks the thread even in each mode, where a call without it starts a new thread', async () => {
   const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'Keys' })
   const first = told.length
   await doPost({ hook, body: '{"n":1}', headers: { 'x-group-key': 'order-9' } })
@@ -310,12 +310,30 @@ test('X-Group-Key picks the thread, and each mode starts a new thread per call',
   assert.match(await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, threads: 'each' }), /Each call starts a new thread/)
   assert.equal((await inboxService.webhooks({ actor: owner, agentId: 'ag_hookpuls' })).find((each) => each.id === hook.id)?.threads, 'each')
   assert.equal((await inboxService.updateWebhook({ actor: owner, id: hook.id, threads: 'each' })).threads, 'each')
-  await doPost({ hook, body: '{"n":3}', headers: { 'x-group-key': 'order-9' } })
-  await doPost({ hook, body: '{"n":4}', headers: { 'x-group-key': 'order-9' } })
+  await doPost({ hook, body: '{"n":3}' })
+  await doPost({ hook, body: '{"n":4}' })
   await settle()
-  assert.equal(told.length - first, 4)
+  await doPost({ hook, body: '{"n":5}', headers: { 'x-group-key': 'order-9' } })
+  await settle()
+  await doPost({ hook, body: '{"n":6}', headers: { 'x-group-key': 'order-9' } })
+  await settle()
+  assert.equal(told.length - first, 6)
   assert.notEqual(told[first + 2].threadId, told[first + 3].threadId)
   assert.notEqual(told[first + 2].threadId, told[first].threadId)
+  assert.equal(told[first + 4].threadId, told[first].threadId)
+  assert.equal(told[first + 5].threadId, told[first].threadId)
+})
+
+test('X-Fingerprint decides which calls are the same event, over the agent\'s fingerprint function and the delivery id', async () => {
+  const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'ClickHouse alerts' })
+  await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, fingerprint: 'p => p.n' })
+  assert.equal((await doPost({ hook, body: '{"n":1}', headers: { 'x-fingerprint': 'slow-queries', 'idempotency-key': 'k1' } })).json().repeat, false)
+  assert.equal((await doPost({ hook, body: '{"n":2}', headers: { 'x-fingerprint': 'slow-queries', 'idempotency-key': 'k2' } })).json().repeat, true)
+  assert.equal((await doPost({ hook, body: '{"n":2}', headers: { 'x-fingerprint': 'disk-full' } })).json().repeat, false)
+  assert.equal((await doPost({ hook, body: '{"n":2}' })).json().repeat, false)
+  assert.equal((await doPost({ hook, body: '{"n":3}' })).json().repeat, false)
+  assert.equal((await doPost({ hook, body: '{"n":3,"again":true}' })).json().repeat, true)
+  await settle()
 })
 
 test('changing thread mid-conversation keeps each thread: its last call\'s new key maps to it, other groups still get their own', async () => {

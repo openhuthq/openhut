@@ -1,4 +1,5 @@
 import { ARTIFACTS_PROMPT } from '../../../src/plugins/artifacts/index.ts'
+import { plugins } from '../../../src/core/plugins.ts'
 import { TASKS_PROMPT } from '../../../src/plugins/tasks/index.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -260,4 +261,12 @@ test('the restart key moves only for what Hermes reads at boot: the token, the p
     { channels: [telegram([])] },
   ]) assert.notEqual(key(restart), base, JSON.stringify(restart))
   assert.equal(key({ channels: [{ kind: 'discord', audience: { open: false, ownerAddress: '', allowed: ['1'] } }] }), base, 'Discord runs on the server, so it never restarts Hermes')
+  const tool = plugins().flatMap((plugin) => Object.values(plugin.tools ?? {})).find((each) => !each.local)!
+  const before = tool.description
+  tool.description = `${before} Changed.`
+  try {
+    assert.notEqual(key(), base, 'Hermes lists the MCP tools once at boot, so a changed tool restarts it')
+  } finally {
+    tool.description = before
+  }
 })

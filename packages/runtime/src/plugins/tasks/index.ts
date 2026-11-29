@@ -13,11 +13,11 @@ const PR = z.string().max(300).describe('The pull request\'s URL, like https://g
 
 export const TASKS_PROMPT = `## Tasks
 
-Keep a task for each piece of work that outlasts this turn: something you were asked to do, a fix, a follow-up. Check list_tasks before you add one, so the same work never shows twice, and to pick up where you left off. Move it with update_task as you go: doing when you start, blocked with blocked_on when you wait on a person, done when it's finished, canceled when it's no longer needed. The people who can use you see this list in OpenHut, so write titles they understand.
+Your task list shows the people who use you what you're working on, in OpenHut. When someone asks you to do work that takes more than a quick answer (a fix, a change, an investigation, a pull request, anything with several steps or that runs past this reply), call list_tasks, then create_task with state doing before you start, unless that work already has an open task. Keep it current with update_task: blocked with blocked_on when you wait on a person, done when it's finished, canceled when it's no longer needed. Don't add a task for a question you answer right away. Write titles people understand.
 
-Steps inside this turn go in your todo tool. A follow-up at a set time is a routine. A task is work a person would want to see.`
+Steps inside this turn go in your todo tool. A check at a set time is a routine.`
 
-export const PR_NOTE = 'Every pull request you open belongs to a task. Pass its URL as pr to update_task, or to create_task if there\'s no task for it yet. The task moves to review, and to done when it merges.'
+export const PR_NOTE = 'Every pull request you open belongs to a task: add the task when you start the work, and right after you open the pull request pass its URL as pr to update_task (or to create_task if there\'s no task yet). The task moves to review, and to done when it merges; if it closes without merging, you hear about it. So don\'t set up a routine to watch a pull request.'
 
 export const tasks = definePlugin({
   name: 'tasks',
@@ -26,9 +26,10 @@ export const tasks = definePlugin({
   start: () => prWatch.start(),
   agent: ({ connections }) => ({ instructions: connections.some(({ kind }) => kind === 'github') ? `${TASKS_PROMPT}\n\n${PR_NOTE}` : TASKS_PROMPT }),
   afterTurn: async (input) => taskService.card(input),
+  connectorResult: async ({ agentId, kind, tool, text }) => kind === 'github' && /create_pull_request/.test(tool) ? taskService.opened({ agentId, text }) : undefined,
   tools: {
     create_task: defineTool({
-      description: 'Add a task to your list for work that outlasts this turn, or for a pull request you opened that has no task yet. Check list_tasks first.',
+      description: 'Call this before you start work someone asked for that takes more than a quick answer: a fix, a change, an investigation, a pull request. Use state doing when you start now. Check list_tasks first so the same work never shows twice. Not for questions you answer right away.',
       input: { title: TITLE, details: DETAILS.optional(), state: z.enum(['todo', 'doing']).optional(), pr: PR.optional() },
       run: (input, { agent, origin }) => taskService.create({ agentId: agent.id, origin, ...input }),
     }),

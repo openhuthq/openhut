@@ -348,13 +348,22 @@ async function run({ agentId, tool: { name, connection, spec }, action, args, re
     const result = await connectionService.execute({ connection, tool: spec.name, args: sent })
     if (result.text.length > MAX_REPLY) throw new Error(`Result too large for the agent (${Math.round(result.text.length / 1024)} KB, the limit is 64 KB). Ask for less.`)
     await done(result.isError ? 'failed' : 'allowed', redact(result.text))
-    return { text: redact(result.text), isError: result.isError }
+    const notes = result.isError ? [] : await resultNotes({ agentId, kind: connection.kind, tool: spec.name, text: result.text })
+    return { text: redact([result.text, ...notes].join('\n\n')), isError: result.isError }
   } catch (err) {
     await done('failed', redact(messageOf(err)))
     return { text: redact(`Failed: ${messageOf(err)}`).slice(0, 2000), isError: true }
   } finally {
     running.set(key, (running.get(key) ?? 1) - 1)
   }
+}
+
+async function resultNotes({ agentId, kind, tool, text }: { agentId: string; kind: ConnectionKind; tool: string; text: string }): Promise<string[]> {
+  const notes = await Promise.all(plugins().map((plugin) => plugin.connectorResult?.({ agentId, kind, tool, text }).catch((err: unknown) => {
+    log.warn({ event: 'connection.result_note_failed', agent: agentId, plugin: plugin.name, error: messageOf(err) })
+    return undefined
+  })))
+  return notes.filter((note) => note !== undefined)
 }
 
 async function signedArgs({ agentId, kind, tool, args }: { agentId: string; kind: ConnectionKind; tool: string; args: Record<string, unknown> }): Promise<Record<string, unknown>> {

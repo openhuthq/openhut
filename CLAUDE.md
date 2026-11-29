@@ -45,7 +45,7 @@ An npm-workspaces monorepo run with Turborepo, laid out like Skyfleet.
   started for an ask carries its id, and the callback calls `asks.approve` with the new connection.
   Changes reach a running agent live: Hermes re-reads `config.yaml` and `.env` every turn, and agentd runs `hermes sessions refresh-prompts` when `SOUL.md` changes.
   An `agent()` part may set `restart` to what in it needs a restart (default: its config, env and auth; a prompt never does), and `render.ts` hashes
-  that with the version, gateway and token into `restart.key`. agentd restarts only when that file changes or a key left `.env` (Hermes never unsets one), and
+  that with the version, gateway, token and the MCP tool list (names, descriptions, inputs: Hermes lists them once at boot) into `restart.key`. agentd restarts only when that file changes or a key left `.env` (Hermes never unsets one), and
   with `restart: false` answers `pending` instead; `agentService` then restarts once the agent's gateway has been quiet for `config.quietMs` (10 s; tests
   shorten it), the one path every restart takes (moves and the browser toggle too), and `wakes.due` holds that agent's wakes until it has.
   `connectorCall` may rewrite an app call's arguments just before the connector runs it (`connection-service` `run()`): `plugins/github` signs PR, issue and first-comment bodies with the agent's face there. Git through the gateway's `/u/github` follows two GitHub permissions, `git_read` (Read code, Always allow) and `git_push` (Push branches, Ask first); with Ask first a push needs an approved `call_tool github_git_push` ask for that repo in the last 10 minutes, and a refused git call joins the chat's work line as blocked.

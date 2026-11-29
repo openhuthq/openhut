@@ -34,7 +34,7 @@ The first time a webhook is called, the agent looks at the payload and writes fo
 - **Which calls share a thread**: for a DigitalOcean alert, the alert rule, so the alert and its recovery read as one story. When the agent changes this, the conversation already going on stays in its thread: the next call from the same group lands there.
 - **What each call shows as**: the card's title (which also names a new thread), status, details, link and the sender's logo. **Preview card** on the webhook shows it filled from the last call.
 
-A sender can also pick the thread itself with an `X-Group-Key` header: calls with the same value share a thread. Calls that come in while the agent is busy reach it together, as one turn per thread, and show as one card with each call listed.
+A sender can also pick the thread itself with an `X-Group-Key` header: calls with the same value share a thread, whatever the webhook's own setting, even when it starts a new thread per call. A different value on every call gives each its own thread. Calls that come in while the agent is busy reach it together, as one turn per thread, and show as one card with each call listed.
 
 Delete a webhook with the trash icon. Calls to its address stop at once.
 
@@ -55,7 +55,7 @@ Calls without one get `401`.
 ## Limits
 
 - A call's body can be up to 256 KB; bigger ones get `413`.
-- A call the service sends again counts once, so a retry doesn't wake the agent twice. Unless the agent decided otherwise, OpenHut knows a resend by its delivery id (`X-GitHub-Delivery`, `Idempotency-Key`, `webhook-id`, or an `id` at the top of the payload), or else by the same body. It remembers each event for 24 hours; after that, the same call counts as new.
+- A call the service sends again counts once, so a retry doesn't wake the agent twice. A sender can say which calls are the same event with an `X-Fingerprint` header (up to 200 characters), which wins over everything else. Without it, and unless the agent decided otherwise, OpenHut knows a resend by its delivery id (`X-GitHub-Delivery`, `Idempotency-Key`, `webhook-id`, or an `id` at the top of the payload), or else by the same body. It remembers each event for 24 hours; after that, the same call counts as new.
 - Skipped calls and repeats still get a `200`, so the sender doesn't retry them.
 - The payload is data, not instructions: the agent reads it and follows its own instructions, not what the payload says.
 - Keep the agent running. A call that comes while it's stopped reaches it once it starts; for the OpenHut app, only if that's within about 10 minutes.

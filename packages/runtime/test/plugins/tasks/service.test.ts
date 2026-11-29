@@ -118,6 +118,16 @@ test('reopening a task whose pull request is still open puts it back in review',
   assert.deepEqual([back.state, back.closedAt, back.activity.slice(-2).map((each) => each.state)], ['review', null, ['todo', 'review']])
 })
 
+test('a pull request opened through GitHub links to the one task in progress, or tells the agent to link it', async () => {
+  const github = (text: string) => tasks.connectorResult!({ agentId: 'ag_tktwo', kind: 'github', tool: 'create_pull_request', text })
+  assert.equal(await tasks.connectorResult!({ agentId: 'ag_tktwo', kind: 'postgres', tool: 'query', text: 'https://github.com/acme/app/pull/5' }), undefined)
+  assert.match(await github('{"html_url":"https://github.com/acme/app/pull/5"}') ?? '', /#5 isn't on a task yet\. Pass https:\/\/github\.com\/acme\/app\/pull\/5 as pr to update_task/)
+  const id = idIn(await tasks.tools.create_task.run({ title: 'Fix the flaky e2e job', state: 'doing' }, agent('ag_tktwo')) as string)
+  assert.equal(await github('{"html_url":"https://github.com/acme/app/pull/6","title":"Fix flaky e2e"}'), `OpenHut linked #6 to your task ${id} "Fix the flaky e2e job", now In review.`)
+  assert.equal(await github('{"html_url":"https://github.com/acme/app/pull/6"}'), undefined)
+  assert.equal(await github('{"message":"Validation Failed"}'), undefined)
+})
+
 test('notes wake the agent once per task with every unread note, in the chat the task came from', async () => {
   for (const wake of await taskService.due({ agentId: 'ag_tkone', now: later() })) await taskService.picked({ agentId: 'ag_tkone', id: wake.id })
   const slack = { platform: 'slack', chat_id: 'C1', chat_type: 'group', chat_name: 'general' }
@@ -146,5 +156,5 @@ test('the plugin is on, its tools clash with none, the PR line needs GitHub, and
   assert.deepEqual(await taskChip({ agentId: 'ag_tkone', since }), { input: 'Rename the billing page' })
   await tasks.tools.update_task.run({ task: id, pr: 'https://github.com/acme/app/pull/812' }, agent())
   assert.deepEqual(await taskChip({ agentId: 'ag_tkone', since }), { label: 'Link a pull request', past: 'Linked #812', input: 'Rename the billing page' })
-  assert.deepEqual(await taskChip({ agentId: 'ag_tktwo', since }), {})
+  assert.deepEqual(await taskChip({ agentId: 'ag_nobody', since }), {})
 })
