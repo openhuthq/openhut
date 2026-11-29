@@ -12,6 +12,7 @@ import { agent } from '../../core/agent.ts'
 import { slack, SlackSecrets } from '../integrations/slack/slack.ts'
 import { telegram, TelegramSecrets } from '../integrations/telegram/telegram.ts'
 import { discord } from '../integrations/discord/discord.ts'
+import { discordProfile } from '../integrations/discord/profile.ts'
 import { bots } from '../chat/bots.ts'
 import { agentService, mayEdit, placeOf, type AgentFacts } from '../agents/agent-service.ts'
 import { recordsService, type Held } from '../platform/records.ts'
@@ -191,6 +192,13 @@ export const channelService = {
     return kind === 'slack' ? slack.conversations({ botToken }) : discord.conversations({ botToken })
   },
 
+  async syncProfile({ actor, id }: { actor: Caller; id: string }): Promise<Channel> {
+    const held = await recordOf(id)
+    if (ChannelRecord.parse(held.value).kind !== 'discord') throw new HttpError(404, 'Only Discord bots take the agent\'s name and picture.')
+    await discordProfile.sync((await owned({ actor, agentId: held.parent ?? '' })).id)
+    return channelService.get({ actor, id })
+  },
+
   async delete({ actor, id }: { actor: Caller; id: string }): Promise<Deleted<'channel'>> {
     const held = await recordOf(id)
     const facts = await owned({ actor, agentId: held.parent ?? '' })
@@ -346,7 +354,8 @@ function channelOf({ held, qr }: { held: Held; qr: string | null }): Channel {
   const value = ChannelRecord.parse(held.value)
   const botToken = value.kind === 'discord' ? ChannelSecrets.safeParse(held.secret).data?.botToken : undefined
   const offline = value.kind === 'discord' ? bots.offline(held.parent ?? '') : undefined
-  return { id: held.id, object: 'channel', agentId: held.parent ?? '', kind: value.kind, status: value.status, account: value.account, ownerAddress: value.ownerAddress, open: value.open, allowed: value.allowed, names: value.names, qr, ...botToken && { link: discord.invite(botToken) }, ...offline && { offline }, createdAt: value.createdAt }
+  const outOfSync = value.kind === 'discord' ? discordProfile.problem(held.parent ?? '') : undefined
+  return { id: held.id, object: 'channel', agentId: held.parent ?? '', kind: value.kind, status: value.status, account: value.account, ownerAddress: value.ownerAddress, open: value.open, allowed: value.allowed, names: value.names, qr, ...botToken && { link: discord.invite(botToken) }, ...offline && { offline }, ...outOfSync && { outOfSync }, createdAt: value.createdAt }
 }
 
 function rowChannel({ row, qr }: { row: Row; qr: string | null }): Channel {

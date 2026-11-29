@@ -38,6 +38,14 @@ export function useUpdateChannel() {
   })
 }
 
+export function useSyncProfile() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (channel: Channel) => request({ schema: Channel, of: channel.agentId, path: `${channelPath(channel.id)}/profile-syncs`, method: 'POST' }),
+    onSuccess: (channel) => writeChannel(client, channel),
+  })
+}
+
 export function useTelegramInvite() {
   return useMutation({
     mutationFn: (channel: Channel) => request({ schema: TelegramInvite, of: channel.agentId, path: `${channelPath(channel.id)}/telegram-invites`, method: 'POST' }),
