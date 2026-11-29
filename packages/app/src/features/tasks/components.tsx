@@ -58,15 +58,14 @@ export function TasksList({ agent, tasks, error, onOpen, onClose }: { agent: Age
   const toggle = (id: string) => setCollapsed(toggleCollapsed({ agentId: agent.id, collapsed, id, storage: () => localStorage }))
   const open = tasks ? openCount(tasks) : 0
   const { groups, older } = groupTasks({ tasks: tasks ?? [] })
-  return <div className="flex min-h-0 flex-1 flex-col">
-    <header className={BAR}>
-      <h2 className="m-0 flex min-w-0 flex-1 items-center gap-2 px-1.5 text-[13px] font-normal text-ink">Tasks{open > 0 && <span className="text-mute tabular-nums">{open} open</span>}</h2>
-      <Close onClose={onClose} />
-    </header>
+  return <div className="flex min-h-0 flex-1 flex-col gap-2.5">
+    <div className="flex items-center gap-1.5 text-[12px]/[16px] text-mute">Tasks{open > 0 && <span className="text-mute-2 tabular-nums">· {open} open</span>}
+      <Button type="button" variant="bare" aria-label="Close" title="Close" onClick={onClose} className={cn('-my-1 -mr-1.5 ml-auto grid size-6 place-items-center rounded-md text-mute hover:text-ink', HOVER)}><I icon={Cancel01Icon} size={14} /></Button>
+    </div>
     <ErrorNote message={error} />
     {!tasks && !error && <SceneLoading />}
     {tasks && !tasks.length && <EmptyScene kind="activity" title="No tasks yet" line={`${agent.name} adds tasks as it works.`} />}
-    {tasks && tasks.length > 0 && <div ref={list.ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-4 pt-3 pb-4', list.more && 'fade-b')}>
+    {tasks && tasks.length > 0 && <div ref={list.ref} className={cn('no-scrollbar -mx-2.5 flex min-h-0 flex-1 flex-col gap-px overflow-y-auto', list.more && '[mask-image:linear-gradient(to_bottom,#000_calc(100%-56px),transparent)]')}>
       {groups.map((group) => <section key={group.id} aria-label={group.label} className="flex flex-col gap-px [&+&]:mt-2.5">
         <Button type="button" variant="bare" aria-expanded={!collapsed.includes(group.id)} onClick={() => toggle(group.id)}
           className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-soft px-2.5 text-left text-[13px] font-medium text-ink hover:bg-picked">

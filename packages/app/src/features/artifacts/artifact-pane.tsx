@@ -22,6 +22,7 @@ import { copyText } from '@/lib/clipboard'
 import { personName } from '@/lib/format'
 import { toast, toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { EASE_OUT, motionMs, reducedMotion } from '@/lib/motion'
 import { ACCESS_WORD, ArtifactView, DOCK_FROM, keptSrc, paneWidth, sizeOf, type ArtifactAccess, type ShownSrc } from '@/features/artifacts/artifact'
 import { ACCESS_ICON, artifactKey, fetchArtifact, KindTile, retryUnlessGone } from '@/features/artifacts/artifact-card'
 
@@ -36,7 +37,7 @@ const NOTE: Record<ArtifactAccess, string> = {
   link: 'Anyone with the link can view it. No sign-in.',
 }
 
-export function ArtifactDock({ agent, artifactId, row, enlarged, onEnlarge, onClose }: { agent: Agent; artifactId: string; row: HTMLElement | null; enlarged: boolean; onEnlarge: (enlarged: boolean) => void; onClose: () => void }) {
+export function ArtifactDock({ agent, artifactId, row, enlarged, closing = false, onEnlarge, onClose }: { agent: Agent; artifactId: string; row: HTMLElement | null; enlarged: boolean; closing?: boolean; onEnlarge: (enlarged: boolean) => void; onClose: () => void }) {
   const split = useSplit(row)
   const sheet = split.total > 0 && split.total < DOCK_FROM
   useEffect(() => { if (sheet) onEnlarge(false) }, [sheet, onEnlarge])
@@ -57,26 +58,38 @@ export function ArtifactDock({ agent, artifactId, row, enlarged, onEnlarge, onCl
   if (sheet) return <Dialog size="window" label="Artifact" onClose={onClose}>
     <ArtifactPane agent={agent} artifactId={artifactId} sheet onClose={onClose} />
   </Dialog>
-  return <SplitPane split={split} label="Artifact">{(still) => <ArtifactPane agent={agent} artifactId={artifactId} still={still} enlarged={false} onEnlarge={onEnlarge} onClose={onClose} />}</SplitPane>
+  return <SplitPane split={split} label="Artifact" closing={closing}>{(still) => <ArtifactPane agent={agent} artifactId={artifactId} still={still} enlarged={false} onEnlarge={onEnlarge} onClose={onClose} />}</SplitPane>
 }
 
-export function SplitDock({ row, label, onClose, children }: { row: HTMLElement | null; label: string; onClose: () => void; children: (still: boolean) => ReactNode }) {
+export function SplitDock({ row, label, closing = false, onClose, children }: { row: HTMLElement | null; label: string; closing?: boolean; onClose: () => void; children: (still: boolean) => ReactNode }) {
   const split = useSplit(row)
   if (!split.total) return null
-  if (split.total < DOCK_FROM) return <Dialog size="window" label={label} onClose={onClose}>{children(false)}</Dialog>
-  return <SplitPane split={split} label={label}>{children}</SplitPane>
+  if (split.total < DOCK_FROM) return closing ? null : <Dialog size="window" label={label} onClose={onClose}>{children(false)}</Dialog>
+  return <SplitPane split={split} label={label} closing={closing}>{children}</SplitPane>
 }
 
-function SplitPane({ split, label, children }: { split: ReturnType<typeof useSplit>; label: string; children: (still: boolean) => ReactNode }) {
+function SplitPane({ split, label, closing, children }: { split: ReturnType<typeof useSplit>; label: string; closing: boolean; children: (still: boolean) => ReactNode }) {
   const width = paneWidth({ total: split.total, fraction: split.fraction })
+  const pane = useRef<HTMLElement>(null)
+  const opened = useRef(false)
+  useLayoutEffect(() => {
+    const node = pane.current
+    if (!node || (opened.current && !closing)) return
+    opened.current = true
+    const phase = closing ? 'close' : 'open'
+    const duration = motionMs({ phase, reduced: reducedMotion() })
+    if (!duration) return
+    const full = `${node.getBoundingClientRect().width}px`
+    node.animate(closing ? [{ width: full }, { width: '0px' }] : [{ width: '0px' }, { width: full }], { duration, easing: EASE_OUT, fill: closing ? 'forwards' : 'none' })
+  }, [closing])
   return <>
     <div role="separator" aria-orientation="vertical" aria-label="Resize" aria-valuenow={Math.round(width / split.total * 100)} tabIndex={0} data-dragging={split.dragging || undefined}
       className="group/divider relative z-10 -mx-1 w-[9px] shrink-0 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1 after:w-px after:bg-hair after:transition-[background,width,left] hover:after:left-[3.5px] hover:after:w-0.5 hover:after:bg-mid focus-visible:after:left-[3.5px] focus-visible:after:w-0.5 focus-visible:after:bg-ink data-dragging:after:left-[3.5px] data-dragging:after:w-0.5 data-dragging:after:bg-ink"
       {...split.handlers(width)}>
       {split.dragging && <span className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-1/2 rounded-md bg-ink px-1.5 py-0.5 font-mono text-[11px] whitespace-nowrap text-card">{width} px</span>}
     </div>
-    <section aria-label={label} className="flex w-(--pw) shrink-0 flex-col bg-card" style={{ '--pw': `${width}px` } as CSSProperties}>
-      {children(split.dragging)}
+    <section ref={pane} aria-label={label} className="flex w-(--pw) shrink-0 overflow-hidden bg-card" style={{ '--pw': `${width}px` } as CSSProperties}>
+      <div className="flex w-(--pw) shrink-0 flex-col">{children(split.dragging)}</div>
     </section>
   </>
 }

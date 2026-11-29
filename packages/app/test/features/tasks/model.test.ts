@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { activityLine, canReopen, cardItems, cardLine, groupTasks, needsYou, noteText, openCount, prTip, savedCollapsed, stepOrder, toggleCollapsed, when } from '../../../src/features/tasks/model.ts'
+import { activityLine, canReopen, moveTasks, cardItems, cardLine, groupTasks, needsYou, noteText, openCount, prTip, savedCollapsed, stepOrder, toggleCollapsed, when } from '../../../src/features/tasks/model.ts'
 import type { Task, TaskActivity } from '@openhut/common/tasks.ts'
 
 const NOW = Date.parse('2026-11-29T12:00:00Z')
@@ -92,4 +92,17 @@ test('chat cards parse what the runtime sends and drop anything else', () => {
 test('canceled and older done tasks keep their place in the step order', () => {
   const tasks = [task('open'), task('dropped', { state: 'canceled', closedAt: hoursAgo(2), updatedAt: hoursAgo(2) }), task('old', { state: 'done', closedAt: hoursAgo(24 * 9), updatedAt: hoursAgo(24 * 9) })]
   assert.deepEqual(stepOrder(tasks), ['open', 'dropped', 'old'])
+})
+
+test('the icon toggles the popup; a row or chat card closes it and opens the task; the breadcrumb goes back to the popup and closes the split', () => {
+  const closed = { popup: false, task: null }
+  const listed = moveTasks({ view: closed, move: { type: 'icon' } })
+  assert.deepEqual(listed, { popup: true, task: null })
+  assert.deepEqual(moveTasks({ view: listed, move: { type: 'icon' } }), closed)
+  assert.deepEqual(moveTasks({ view: listed, move: { type: 'closePopup' } }), closed)
+  const opened = moveTasks({ view: listed, move: { type: 'open', id: 'tk_1' } })
+  assert.deepEqual(opened, { popup: false, task: 'tk_1' })
+  assert.deepEqual(moveTasks({ view: closed, move: { type: 'open', id: 'tk_2' } }), { popup: false, task: 'tk_2' })
+  assert.deepEqual(moveTasks({ view: opened, move: { type: 'crumb' } }), listed)
+  assert.deepEqual(moveTasks({ view: opened, move: { type: 'closeTask' } }), closed)
 })

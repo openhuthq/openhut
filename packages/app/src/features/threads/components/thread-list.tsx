@@ -1,7 +1,8 @@
-import { useEffect, useState, type MouseEvent, type ReactElement, type ReactNode } from 'react'
+import { useState, type MouseEvent, type ReactElement, type ReactNode } from 'react'
 import { ArchiveIcon, ArrowRight01Icon, Cancel01Icon, Unarchive03Icon, GlobalIcon, HistoryIcon, PlusSignIcon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button } from '@/components/ui/button'
+import { FloatingCard } from '@/components/floating-card'
 import { Glyph } from '@/components/glyph'
 import { ErrorNote } from '@/components/error-note'
 import { HOVER, I, PICKED } from '@/components/kit'
@@ -121,12 +122,5 @@ function Archived({ agentId, open }: { agentId: string; open: string }) {
 }
 
 export function FloatingThreads({ agent, threadId, onClose }: { agent: Agent; threadId: string | undefined; onClose: () => void }) {
-  useEffect(() => {
-    const esc = (event: KeyboardEvent) => { if (event.key === 'Escape' && !document.querySelector('[role=dialog]')) onClose() }
-    document.addEventListener('keydown', esc)
-    return () => document.removeEventListener('keydown', esc)
-  }, [onClose])
-  return <section aria-label="Threads" className="absolute top-[56px] right-3 z-20 flex h-[min(520px,calc(100%-196px))] w-[360px] flex-col rounded-2xl border border-hair bg-card p-4 pb-3 shadow-pop">
-    <PanelThreads agent={agent} threadId={threadId} onClose={onClose} />
-  </section>
+  return <FloatingCard label="Threads" onClose={onClose}><PanelThreads agent={agent} threadId={threadId} onClose={onClose} /></FloatingCard>
 }

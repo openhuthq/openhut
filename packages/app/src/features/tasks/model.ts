@@ -89,3 +89,14 @@ export function toggleCollapsed({ agentId, collapsed, id, storage }: { agentId: 
   try { storage().setItem(COLLAPSED(agentId), JSON.stringify(next)) } catch { return next }
   return next
 }
+
+export type TasksView = { popup: boolean; task: string | null }
+export type TasksMove = { type: 'icon' } | { type: 'open'; id: string } | { type: 'crumb' } | { type: 'closePopup' } | { type: 'closeTask' }
+
+export function moveTasks({ view, move }: { view: TasksView; move: TasksMove }): TasksView {
+  if (move.type === 'icon') return { ...view, popup: !view.popup }
+  if (move.type === 'open') return { popup: false, task: move.id }
+  if (move.type === 'crumb') return { popup: true, task: null }
+  if (move.type === 'closePopup') return { ...view, popup: false }
+  return { ...view, task: null }
+}
