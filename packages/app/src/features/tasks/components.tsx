@@ -1,0 +1,252 @@
+import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import type { IconSvgElement } from '@hugeicons/react'
+import { AlertCircleIcon, ArrowDown01Icon, ArrowRight01Icon, ArrowUp01Icon, ArrowUp02Icon, ArrowUpRight01Icon, Cancel01Icon, CancelCircleIcon, CheckmarkCircle02Icon, CircleDotIcon, CircleIcon, GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestIcon, Loading02Icon, MoreHorizontalIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import type { Agent } from '@openhut/common/agents/agent.ts'
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { EmptyScene, SceneLoading } from '@/components/empty-art'
+import { ErrorNote } from '@/components/error-note'
+import { HOVER, I } from '@/components/kit'
+import { Face } from '@/components/agent-face'
+import { PersonFace } from '@/components/custom/person-face'
+import { ago } from '@/lib/format'
+import { useMoreBelow } from '@/lib/more-below'
+import { toastError } from '@/lib/toast'
+import { cn } from '@/lib/utils'
+import { useAddNote, useMoveTask, useTask } from '@/features/tasks/api'
+import { activityLine, canReopen, cardItems, cardLine, CHECKS_WORD, groupTasks, noteText, openCount, PR_WORD, prTip, savedCollapsed, STATE_LABEL, toggleCollapsed, when } from '@/features/tasks/model'
+import type { Task, TaskActivity, TaskDetail, TaskPr, TaskPrState, TaskState } from '@openhut/common/tasks.ts'
+
+const STATE_ICON: Record<TaskState, { icon: IconSvgElement; tone: string }> = {
+  blocked: { icon: AlertCircleIcon, tone: 'text-fail' },
+  review: { icon: CircleDotIcon, tone: 'text-hue-blue' },
+  doing: { icon: Loading02Icon, tone: 'text-hue-amber' },
+  todo: { icon: CircleIcon, tone: 'text-mute' },
+  done: { icon: CheckmarkCircle02Icon, tone: 'text-hue-green' },
+  canceled: { icon: CancelCircleIcon, tone: 'text-mute' },
+}
+const PR_ICON: Record<TaskPrState, { icon: IconSvgElement; tone: string }> = {
+  open: { icon: GitPullRequestIcon, tone: 'text-hue-green' },
+  merged: { icon: GitMergeIcon, tone: 'text-hue-violet' },
+  closed: { icon: GitPullRequestClosedIcon, tone: 'text-fail' },
+  gone: { icon: GitPullRequestClosedIcon, tone: 'text-mute' },
+}
+const CHECK_ICON = { passing: { icon: Tick02Icon, tone: 'text-hue-green' }, failing: { icon: Cancel01Icon, tone: 'text-fail' }, pending: { icon: Loading02Icon, tone: 'text-mute' } }
+const BAR = 'flex h-[52px] shrink-0 items-center gap-1 border-b border-hair px-4'
+const BAR_ICON = cn('grid size-7 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-mute hover:text-ink disabled:opacity-40 data-popup-open:bg-soft', HOVER)
+const WIDE = 760
+
+export function StateIcon({ state, size = 16 }: { state: TaskState; size?: number }) {
+  return <span className={cn('inline-flex shrink-0', STATE_ICON[state].tone)}><I icon={STATE_ICON[state].icon} size={size} /></span>
+}
+
+function Close({ onClose }: { onClose: () => void }) {
+  return <Button type="button" variant="bare" aria-label="Close" title="Close" onClick={onClose} className={BAR_ICON}><I icon={Cancel01Icon} size={15} /></Button>
+}
+
+function PrChip({ pr }: { pr: Pick<TaskPr, 'number' | 'state' | 'checks'> }) {
+  return <span title={prTip(pr)} className="inline-flex h-[18px] shrink-0 items-center gap-1 rounded-[5px] bg-soft px-1 text-[11.5px] text-body tabular-nums">
+    <span className={cn('flex', PR_ICON[pr.state].tone)}><I icon={PR_ICON[pr.state].icon} size={11} /></span>#{pr.number}
+  </span>
+}
+
+export function TasksList({ agent, tasks, error, onOpen, onClose }: { agent: Agent; tasks: Task[] | undefined; error: string | undefined; onOpen: (taskId: string) => void; onClose: () => void }) {
+  const [collapsed, setCollapsed] = useState(() => savedCollapsed({ agentId: agent.id, storage: () => localStorage }))
+  const [showOlder, setShowOlder] = useState(false)
+  const list = useMoreBelow<HTMLDivElement>()
+  const toggle = (id: string) => setCollapsed(toggleCollapsed({ agentId: agent.id, collapsed, id, storage: () => localStorage }))
+  const open = tasks ? openCount(tasks) : 0
+  const { groups, older } = groupTasks({ tasks: tasks ?? [] })
+  return <div className="flex min-h-0 flex-1 flex-col">
+    <header className={BAR}>
+      <h2 className="m-0 flex min-w-0 flex-1 items-center gap-2 px-1.5 text-[13px] font-normal text-ink">Tasks{open > 0 && <span className="text-mute tabular-nums">{open} open</span>}</h2>
+      <Close onClose={onClose} />
+    </header>
+    <ErrorNote message={error} />
+    {!tasks && !error && <SceneLoading />}
+    {tasks && !tasks.length && <EmptyScene kind="activity" title="No tasks yet" line={`${agent.name} adds tasks as it works.`} />}
+    {tasks && tasks.length > 0 && <div ref={list.ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-4 pt-3 pb-4', list.more && 'fade-b')}>
+      {groups.map((group) => <section key={group.id} aria-label={group.label} className="flex flex-col gap-px [&+&]:mt-2.5">
+        <Button type="button" variant="bare" aria-expanded={!collapsed.includes(group.id)} onClick={() => toggle(group.id)}
+          className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-soft px-2.5 text-left text-[13px] font-medium text-ink hover:bg-picked">
+          {group.label}<span className="font-normal text-mute tabular-nums">{group.tasks.length}</span>
+          <I icon={collapsed.includes(group.id) ? ArrowRight01Icon : ArrowDown01Icon} size={14} className="ml-auto shrink-0 text-mute" />
+        </Button>
+        {!collapsed.includes(group.id) && group.tasks.map((task) => <TaskRow key={task.id} task={task} onOpen={() => onOpen(task.id)} />)}
+      </section>)}
+      {older.length > 0 && <section aria-label="Older" className="mt-2.5 flex flex-col gap-px">
+        <Button type="button" variant="bare" aria-expanded={showOlder} onClick={() => setShowOlder(!showOlder)} className={cn('flex h-[30px] items-center gap-2.5 rounded-md px-2.5 text-left text-[12px] text-mute', HOVER)}>
+          <span className="grid w-4 shrink-0 place-items-center"><I icon={ArrowRight01Icon} size={12} className={cn('transition-transform', showOlder && 'rotate-90')} /></span>{showOlder ? 'Hide older' : `Show ${older.length} older`}
+        </Button>
+        {showOlder && older.map((task) => <TaskRow key={task.id} task={task} faded onOpen={() => onOpen(task.id)} />)}
+      </section>}
+    </div>}
+  </div>
+}
+
+function TaskRow({ task, faded, onOpen }: { task: Task; faded?: boolean; onOpen: () => void }) {
+  const blocked = task.state === 'blocked' && task.blockedOn
+  return <Button type="button" variant="bare" onClick={onOpen}
+    className={cn('flex w-full shrink-0 gap-2.5 rounded-lg px-2.5 text-left text-[13px] text-ink', HOVER, blocked ? 'min-h-[52px] items-start py-2' : 'h-[38px] items-center')}>
+    <span className={cn('flex', blocked && 'pt-px')}><StateIcon state={task.state} /></span>
+    <span className="grid min-w-0 flex-1">
+      <span className="flex min-w-0 items-center gap-1.5"><span className={cn('truncate', faded && 'text-mute')}>{task.title}</span>{task.prs.map((pr) => <PrChip key={pr.url} pr={pr} />)}</span>
+      {blocked && <span className="truncate text-[12px]/[17px] text-body">{task.blockedOn}</span>}
+    </span>
+    <span className="ml-auto shrink-0 text-[12px] text-mute tabular-nums">{ago(task.updatedAt)}</span>
+  </Button>
+}
+
+export function TaskPane({ agent, taskId, order, onStep, onList, onClose }: { agent: Agent; taskId: string; order: string[]; onStep: (taskId: string) => void; onList: () => void; onClose: () => void }) {
+  const task = useTask(taskId)
+  const move = useMoveTask(taskId)
+  const [wide, setWide] = useState(false)
+  const body = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const node = body.current
+    if (!node) return
+    const observer = new ResizeObserver(([entry]) => { if (entry) setWide(entry.contentRect.width > WIDE) })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  const data = task.data
+  const at = order.indexOf(taskId)
+  return <div className="flex min-h-0 flex-1 flex-col">
+    <header className={BAR}>
+      <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px]">
+        <Button type="button" variant="bare" data-back onClick={onList} className="h-7 shrink-0 rounded-md px-1.5 text-[13px] text-mute hover:bg-hover hover:text-ink">Tasks</Button>
+        <I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute-2" />
+        <span className="min-w-0 truncate text-ink">{data?.title}</span>
+      </nav>
+      {at >= 0 && <span className="mr-1 text-[12px] text-mute tabular-nums">{at + 1} / {order.length}</span>}
+      <Button type="button" variant="bare" aria-label="Next task" title="Next task" disabled={at < 0 || at >= order.length - 1} onClick={() => onStep(order[at + 1])} className={BAR_ICON}><I icon={ArrowDown01Icon} size={15} /></Button>
+      <Button type="button" variant="bare" aria-label="Previous task" title="Previous task" disabled={at <= 0} onClick={() => onStep(order[at - 1])} className={BAR_ICON}><I icon={ArrowUp01Icon} size={15} /></Button>
+      {data && agent.canEdit && <DropdownMenu>
+        <DropdownMenuTrigger aria-label="More" title="More" className={BAR_ICON}><I icon={MoreHorizontalIcon} size={15} /></DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {canReopen(data.state)
+            ? <DropdownMenuItem disabled={move.isPending} onClick={() => move.mutate('todo', { onError: toastError })}>Reopen</DropdownMenuItem>
+            : <DropdownMenuItem disabled={move.isPending} onClick={() => move.mutate('canceled', { onError: toastError })}>Cancel task</DropdownMenuItem>}
+        </DropdownMenuContent>
+      </DropdownMenu>}
+      <Close onClose={onClose} />
+    </header>
+    <div ref={body} className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
+      <ErrorNote message={task.error?.message} />
+      {data && <Detail agent={agent} task={data} wide={wide} />}
+    </div>
+  </div>
+}
+
+function Detail({ agent, task, wide }: { agent: Agent; task: TaskDetail; wide: boolean }) {
+  const added = `Added by ${agent.name} ${when(task.createdAt)} · from ${task.origin.label}`
+  return <div className={cn('mx-auto flex gap-12 px-8 pt-8 pb-6', wide ? 'max-w-[1040px]' : 'max-w-[640px]')}>
+    <article className="flex min-w-0 flex-1 flex-col">
+      <h1 className="m-0 text-[22px]/[30px] font-semibold text-ink">{task.title}</h1>
+      <p className="m-0 mt-2 flex min-w-0 items-center gap-1.5 text-[13px] text-mute">
+        {!wide && <span className="inline-flex shrink-0 items-center gap-1.5 text-ink"><StateIcon state={task.state} size={14} />{STATE_LABEL[task.state]}<span className="text-mute">·</span></span>}
+        <span className="truncate">{added}</span>
+      </p>
+      {task.state === 'blocked' && task.blockedOn && <p className="m-0 mt-3 flex items-center gap-2 text-[14px] text-ink"><StateIcon state="blocked" size={15} />{task.blockedOn}</p>}
+      {task.details && <p className="m-0 mt-5 text-[14px]/[1.6] whitespace-pre-wrap text-ink">{task.details}</p>}
+      {!wide && task.prs.length > 0 && <Section title="Pull requests"><PrRows prs={task.prs} /></Section>}
+      <section aria-label="Activity" className="mt-8 flex flex-col border-t border-hair pt-5">
+        <h2 className="m-0 mb-3 text-[14px]/[20px] font-medium text-ink">Activity</h2>
+        <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
+          <EventRow icon={<Face agent={agent} size={16} />} text={`${agent.name} added this task`} at={task.createdAt} />
+          {task.activity.map((item) => <ActivityRow key={item.id} agent={agent} item={item} />)}
+        </ol>
+        <NoteBox key={task.id} taskId={task.id} />
+      </section>
+    </article>
+    {wide && <aside className="flex w-[240px] shrink-0 flex-col pt-1">
+      {task.prs.length > 0 && <Section title="Pull requests" first><PrRows prs={task.prs} side /></Section>}
+      <Section title="Properties" first={!task.prs.length}>
+        <span className="flex h-7 items-center gap-2 text-[13px] text-ink"><StateIcon state={task.state} size={14} />{STATE_LABEL[task.state]}</span>
+      </Section>
+    </aside>}
+  </div>
+}
+
+function Section({ title, first, children }: { title: string; first?: boolean; children: ReactNode }) {
+  return <section aria-label={title} className={cn('flex flex-col', !first && 'mt-6')}>
+    <h2 className="m-0 mb-1.5 text-[12px]/[16px] font-medium text-mute">{title}</h2>
+    {children}
+  </section>
+}
+
+function PrRows({ prs, side }: { prs: TaskPr[]; side?: boolean }) {
+  return <ul className="m-0 flex list-none flex-col p-0">
+    {prs.map((pr) => {
+      const kind = PR_ICON[pr.state]
+      const checks = pr.state === 'open' && pr.checks ? CHECK_ICON[pr.checks] : undefined
+      return <li key={pr.url}><a href={pr.url} target="_blank" rel="noreferrer" title={`Open #${pr.number} on GitHub`}
+        className={cn('group -mx-2 flex min-w-0 gap-2 rounded-md px-2 text-[13px] text-ink no-underline hover:bg-hover', side ? 'items-start py-1.5' : 'h-8 items-center')}>
+        <span className={cn('flex shrink-0', kind.tone, side && 'pt-0.5')}><I icon={kind.icon} size={15} /></span>
+        {side
+          ? <span className="flex min-w-0 flex-col gap-0.5"><span className="line-clamp-2">{pr.title ?? `${pr.repo}#${pr.number}`}</span><span className="text-[12px] text-mute tabular-nums">#{pr.number} · {PR_WORD[pr.state]}</span></span>
+          : <>
+            <span className="min-w-0 truncate">{pr.title ?? pr.repo}</span>
+            <span className="shrink-0 text-[12px] text-mute tabular-nums">#{pr.number}</span>
+            <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[12px] text-mute">
+              <span className={cn('inline-flex h-[18px] items-center gap-1 rounded-[5px] bg-soft px-1 text-[11.5px] text-body')}><span className={cn('flex', kind.tone)}><I icon={kind.icon} size={11} /></span>{PR_WORD[pr.state]}</span>
+              <span className={cn('grid size-4 place-items-center', checks?.tone)} title={pr.state === 'open' && pr.checks ? CHECKS_WORD[pr.checks] : undefined}>{checks && <I icon={checks.icon} size={13} />}</span>
+              <I icon={ArrowUpRight01Icon} size={12} className="opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
+            </span>
+          </>}
+      </a></li>
+    })}
+  </ul>
+}
+
+function EventRow({ icon, text, at }: { icon: ReactNode; text: string; at: string }) {
+  return <li className="flex min-h-6 items-center gap-2.5 pl-3 text-[13px] text-mute">
+    <span className="grid w-5 shrink-0 place-items-center">{icon}</span>
+    <span className="min-w-0">{text} <span className="text-mute-2">· {when(at)}</span></span>
+  </li>
+}
+
+function ActivityRow({ agent, item }: { agent: Agent; item: TaskActivity }) {
+  if (item.kind === 'pr' && item.pr) {
+    const kind = PR_ICON[item.pr.event === 'opened' ? 'open' : item.pr.event]
+    return <EventRow icon={<span className={cn('flex', kind.tone)}><I icon={kind.icon} size={14} /></span>} text={activityLine(item)} at={item.at} />
+  }
+  if (item.kind === 'state' && item.state) return <EventRow icon={<StateIcon state={item.state} size={14} />} text={activityLine(item)} at={item.at} />
+  return <li className="my-1 flex flex-col gap-1.5 rounded-xl border border-hair px-3 py-2.5">
+    <span className="flex items-center gap-2 text-[13px] text-mute">
+      {item.by.kind === 'user' ? <PersonFace name={item.by.name} email={item.by.id ?? item.by.name} size={20} /> : <Face agent={agent} size={20} />}
+      <span className="font-medium text-ink">{item.by.name}</span><span className="text-mute-2">{when(item.at)}</span>
+    </span>
+    <span className="text-[14px]/[1.55] whitespace-pre-wrap text-ink">{item.text}</span>
+  </li>
+}
+
+function NoteBox({ taskId }: { taskId: string }) {
+  const add = useAddNote(taskId)
+  const [text, setText] = useState('')
+  const ready = noteText(text)
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (ready) add.mutate(ready, { onSuccess: () => setText(''), onError: toastError })
+  }
+  return <form className="mt-5 flex flex-col rounded-xl border border-hair bg-card p-3 focus-within:border-mid" onSubmit={submit}>
+    <Textarea name="note" aria-label="Note" rows={2} value={text} onChange={(event) => setText(event.target.value)} placeholder="Leave a note…" className="min-h-0 resize-none border-0 bg-transparent p-0 text-[14px]/[1.5] shadow-none focus-visible:ring-0" />
+    <Button type="submit" variant="send" aria-label="Add note" title="Add note" disabled={!ready || add.isPending} className="mt-1 size-7 self-end rounded-full"><I icon={ArrowUp02Icon} size={15} /></Button>
+  </form>
+}
+
+export function TaskCards({ data, onOpen }: { data: unknown; onOpen: (taskId: string) => void }) {
+  const items = cardItems(data)
+  if (!items.length) return null
+  return <div className="flex w-[360px] max-w-full flex-col rounded-xl border border-hair bg-card p-1">
+    {items.map((item) => <Button key={item.id} type="button" variant="bare" onClick={() => onOpen(item.id)} className="flex h-auto items-center gap-2.5 rounded-lg py-1.5 pr-2 pl-1.5 text-left text-ink transition-colors hover:bg-tint">
+      <span className="grid size-8 shrink-0 place-items-center rounded-[8px] bg-soft"><StateIcon state={item.state} size={16} /></span>
+      <span className="flex min-w-0 flex-1 flex-col leading-[1.35]">
+        <b className="truncate text-[13.5px] font-medium">{item.title}</b>
+        <span className="truncate text-[12px] text-mute">{cardLine(item)}</span>
+      </span>
+      <I icon={ArrowRight01Icon} size={15} className="shrink-0 text-mute-2" />
+    </Button>)}
+  </div>
+}

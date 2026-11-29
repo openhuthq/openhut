@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { ArrowExpand01Icon, ArrowLeft01Icon, ArrowShrink01Icon, Cancel01Icon, Copy01Icon, Delete02Icon, LinkSquare02Icon, MoreHorizontalIcon, Share03Icon } from '@hugeicons/core-free-icons'
@@ -57,6 +57,17 @@ export function ArtifactDock({ agent, artifactId, row, enlarged, onEnlarge, onCl
   if (sheet) return <Dialog size="window" label="Artifact" onClose={onClose}>
     <ArtifactPane agent={agent} artifactId={artifactId} sheet onClose={onClose} />
   </Dialog>
+  return <SplitPane split={split} label="Artifact">{(still) => <ArtifactPane agent={agent} artifactId={artifactId} still={still} enlarged={false} onEnlarge={onEnlarge} onClose={onClose} />}</SplitPane>
+}
+
+export function SplitDock({ row, label, onClose, children }: { row: HTMLElement | null; label: string; onClose: () => void; children: (still: boolean) => ReactNode }) {
+  const split = useSplit(row)
+  if (!split.total) return null
+  if (split.total < DOCK_FROM) return <Dialog size="window" label={label} onClose={onClose}>{children(false)}</Dialog>
+  return <SplitPane split={split} label={label}>{children}</SplitPane>
+}
+
+function SplitPane({ split, label, children }: { split: ReturnType<typeof useSplit>; label: string; children: (still: boolean) => ReactNode }) {
   const width = paneWidth({ total: split.total, fraction: split.fraction })
   return <>
     <div role="separator" aria-orientation="vertical" aria-label="Resize" aria-valuenow={Math.round(width / split.total * 100)} tabIndex={0} data-dragging={split.dragging || undefined}
@@ -64,8 +75,8 @@ export function ArtifactDock({ agent, artifactId, row, enlarged, onEnlarge, onCl
       {...split.handlers(width)}>
       {split.dragging && <span className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-1/2 rounded-md bg-ink px-1.5 py-0.5 font-mono text-[11px] whitespace-nowrap text-card">{width} px</span>}
     </div>
-    <section aria-label="Artifact" className="flex w-(--pw) shrink-0 flex-col bg-card" style={{ '--pw': `${width}px` } as CSSProperties}>
-      <ArtifactPane agent={agent} artifactId={artifactId} still={split.dragging} enlarged={false} onEnlarge={onEnlarge} onClose={onClose} />
+    <section aria-label={label} className="flex w-(--pw) shrink-0 flex-col bg-card" style={{ '--pw': `${width}px` } as CSSProperties}>
+      {children(split.dragging)}
     </section>
   </>
 }

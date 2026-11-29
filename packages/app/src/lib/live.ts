@@ -4,11 +4,12 @@ import { LIVE_BEAT_MS, LiveEvent } from '@openhut/common/live.ts'
 import { openChannel, type Channel } from '@/lib/live-socket'
 import { liveThreads, ThreadEvent, type LiveAgentBoard } from '@/lib/thread-live'
 import type { OpenHutAgent } from '@/lib/openhut'
-import { agentKey, AGENTS_KEY, ASKS_KEY, CHANNELS_KEY, COMPUTERS_KEY, CONNECTIONS_KEY, GRANTS_KEY, MEMORY_KEY, PROVIDERS_KEY, ROUTINES_KEY, SKILL_KEY, SKILLS_KEY, THREAD_KEY, threadKey, THREADS_KEY } from '@/lib/query-keys'
+import { agentKey, AGENTS_KEY, ASKS_KEY, CHANNELS_KEY, COMPUTERS_KEY, CONNECTIONS_KEY, GRANTS_KEY, MEMORY_KEY, PROVIDERS_KEY, ROUTINES_KEY, SKILL_KEY, SKILLS_KEY, TASKS_KEY, THREAD_KEY, threadKey, THREADS_KEY } from '@/lib/query-keys'
 
 const FILTERS: Record<string, QueryFilters[]> = {
   agent: [{ queryKey: AGENTS_KEY }],
-  thread: [{ queryKey: THREADS_KEY, exact: true }, { queryKey: THREAD_KEY }],
+  thread: [{ queryKey: THREADS_KEY, exact: true }, { queryKey: THREAD_KEY }, { queryKey: TASKS_KEY }],
+  task: [{ queryKey: TASKS_KEY }],
   channel: [{ queryKey: CHANNELS_KEY }],
   connection: [{ queryKey: CONNECTIONS_KEY }],
   grant: [{ queryKey: GRANTS_KEY }],

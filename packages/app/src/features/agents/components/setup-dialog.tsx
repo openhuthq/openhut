@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import { AiBrain01Icon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, Cancel01Icon, Delete02Icon, Globe02Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, SourceCodeIcon, StopIcon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { AiBrain01Icon, CheckListIcon, TaskAdd01Icon, TaskEdit01Icon, ViewIcon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, Cancel01Icon, Delete02Icon, Globe02Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, SourceCodeIcon, StopIcon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { ChannelKind } from '@openhut/common/channels/channel.ts'
 import { Button } from '@/components/ui/button'
@@ -90,12 +90,12 @@ function Pane({ agent, tab }: { agent: Agent; tab: typeof SETUP_TABS[number]['sl
   }
 }
 
-function Head({ title, subtitle, count, action, crumb, bar }: { title: string; subtitle: string; count?: string; action?: ReactNode; crumb?: Crumb; bar?: boolean }) {
+function Head({ title, subtitle, count, action, crumb, bar }: { title: string; subtitle?: string; count?: string; action?: ReactNode; crumb?: Crumb; bar?: boolean }) {
   return <div className="flex shrink-0 flex-col">
     {crumb
       ? <h2 className="m-0 flex min-w-0 items-center gap-1.5 pr-[52px] text-[15px]/[22px] font-medium"><Button type="button" variant="bare" className="h-auto p-0 text-[15px] font-medium text-mute hover:text-ink" onClick={crumb.onBack}>{title}</Button><I icon={ArrowRight01Icon} size={13} className="shrink-0 text-mute-2" /><span className="min-w-0 truncate">{crumb.label}</span></h2>
       : <h2 className="m-0 pr-[52px] text-[15px]/[22px] font-medium">{title}</h2>}
-    <p className="m-0 pr-[52px] text-[12.5px]/[18px] text-mute">{subtitle}</p>
+    {subtitle && <p className="m-0 pr-[52px] text-[12.5px]/[18px] text-mute">{subtitle}</p>}
     {bar || count || action ? <div className="mt-[18px] mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute">{count}<span className="ml-auto">{action}</span></div> : <div className="h-[18px]" />}
   </div>
 }
@@ -121,6 +121,8 @@ function GeneralPane({ agent }: { agent: Agent }) {
   const features = useFeatures(agent.runsOn ?? undefined)
   const change = (patch: Parameters<typeof updateAgent.mutate>[0]) => updateAgent.mutate(patch, { onError: toastError })
   const browser = features.browser || agent.browser
+  const [tools, setTools] = useState(false)
+  if (tools) return <><Head title="General" crumb={{ label: 'Tasks', onBack: () => setTools(false) }} /><Body><TaskTools /></Body></>
   return <>
     <Head title="General" subtitle={`How ${agent.name} works and who can use it`} />
     <Body>
@@ -146,6 +148,9 @@ function GeneralPane({ agent }: { agent: Agent }) {
         <label className={LINE} title={browser ? undefined : 'This computer can’t give agents a browser.'}><I icon={Globe02Icon} size={15} className="text-mute" />Browser
           {!browser && <span className="ml-auto text-[12.5px] text-mute">Not on this computer</span>}
           <Switch className={cn(browser && 'ml-auto')} checked={agent.browser} aria-label="Browser" disabled={!browser || !agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ browser: !agent.browser })} /></label>
+        <Button type="button" variant="bare" className={cn(LINE, 'rounded-md hover:bg-hover -mx-2.5 w-[calc(100%+20px)] px-2.5')} onClick={() => setTools(true)}>
+          <I icon={CheckListIcon} size={15} className="text-mute" />Tasks<span className={VALUE}>{TASK_TOOLS.length} tools<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>
+        </Button>
       </Section>
       {agent.canEdit && <Section title="Stop or delete">
         <StopStart agent={agent} />
@@ -153,6 +158,22 @@ function GeneralPane({ agent }: { agent: Agent }) {
       </Section>}
     </Body>
   </>
+}
+
+const TASK_TOOLS: { icon: IconSvgElement; name: string; line: string }[] = [
+  { icon: TaskAdd01Icon, name: 'Add a task', line: 'Tracks work that outlasts one chat' },
+  { icon: CheckListIcon, name: 'Check tasks', line: 'Sees what’s open before starting' },
+  { icon: TaskEdit01Icon, name: 'Update a task', line: 'Moves it, adds a note or links a pull request' },
+  { icon: ViewIcon, name: 'Read a task', line: 'Reads its details, pull requests and notes' },
+]
+
+function TaskTools() {
+  return <div className="flex flex-col">
+    {TASK_TOOLS.map((tool) => <div key={tool.name} className="flex min-h-[52px] items-center gap-3">
+      <I icon={tool.icon} size={15} className="shrink-0 text-mute" />
+      <span className="grid min-w-0 flex-1"><span className="truncate text-[13.5px] text-ink">{tool.name}</span><span className="truncate text-[12px] text-mute">{tool.line}</span></span>
+    </div>)}
+  </div>
 }
 
 const ARCHIVE_AFTER = [1, 3, 7, null] as const

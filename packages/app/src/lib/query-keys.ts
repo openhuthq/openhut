@@ -150,3 +150,13 @@ export function thumbKey({ agentId, path }: { agentId: string; path: string }) {
 export function computerAdminsKey(computerId: string | undefined) {
   return [...COMPUTERS_KEY, 'admins', computerId]
 }
+
+export const TASKS_KEY = ['tasks']
+
+export function tasksKey(agentId: string) {
+  return [...TASKS_KEY, 'agent', agentId]
+}
+
+export function taskKey(taskId: string) {
+  return [...TASKS_KEY, 'one', taskId]
+}

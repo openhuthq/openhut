@@ -36,6 +36,7 @@ export const STEP_ICONS = {
   memory: icon(AiBrain01Icon, 13),
   app: icon(Link01Icon, 13),
   find: icon(Search01Icon, 13),
+  task: icon(CheckListIcon, 13),
   other: icon(Wrench01Icon, 13),
   blocked: icon(Cancel01Icon, 13, undefined, 2),
 }

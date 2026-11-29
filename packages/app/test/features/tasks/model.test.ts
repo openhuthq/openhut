@@ -1,0 +1,90 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { activityLine, canReopen, cardItems, cardLine, groupTasks, needsYou, noteText, openCount, prTip, savedCollapsed, stepOrder, toggleCollapsed, when } from '../../../src/features/tasks/model.ts'
+import type { Task, TaskActivity } from '@openhut/common/tasks.ts'
+
+const NOW = Date.parse('2026-11-29T12:00:00Z')
+const hoursAgo = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString()
+
+function task(id: string, patch: Partial<Task> = {}): Task {
+  return { id, agentId: 'ag_1', title: id, details: null, state: 'todo', blockedOn: null, origin: { threadId: null, label: 'this chat' }, prs: [], createdAt: hoursAgo(48), updatedAt: hoursAgo(1), closedAt: null, ...patch }
+}
+
+test('open tasks group by state, needs-you first, newest change first within a group', () => {
+  const tasks = [task('a', { updatedAt: hoursAgo(5) }), task('b', { state: 'blocked' }), task('c', { updatedAt: hoursAgo(2) }), task('d', { state: 'review' })]
+  const { groups } = groupTasks({ tasks, now: NOW })
+  assert.deepEqual(groups.map((group) => group.label), ['Needs you', 'In review', 'To do'])
+  assert.deepEqual(groups[2].tasks.map((each) => each.id), ['c', 'a'])
+})
+
+test('done this week stays in view; older done and canceled tasks go behind Show older', () => {
+  const tasks = [task('fresh', { state: 'done', closedAt: hoursAgo(30) }), task('old', { state: 'done', closedAt: hoursAgo(24 * 9) }), task('dropped', { state: 'canceled', closedAt: hoursAgo(2) })]
+  const { groups, older } = groupTasks({ tasks, now: NOW })
+  assert.deepEqual(groups.map((group) => [group.id, group.tasks.map((each) => each.id)]), [['week', ['fresh']]])
+  assert.deepEqual(older.map((each) => each.id).sort(), ['dropped', 'old'])
+})
+
+test('counts and step order follow the list', () => {
+  const tasks = [task('a'), task('b', { state: 'blocked', updatedAt: hoursAgo(3) }), task('c', { state: 'done', closedAt: hoursAgo(1) })]
+  assert.equal(openCount(tasks), 2)
+  assert.equal(needsYou(tasks), 1)
+  assert.deepEqual(stepOrder(tasks), ['b', 'a', 'c'])
+})
+
+test('folded groups are remembered per agent and survive bad storage', () => {
+  const store = new Map<string, string>()
+  const storage = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => void store.set(key, value) }
+  const folded = toggleCollapsed({ agentId: 'ag_1', collapsed: [], id: 'todo', storage: () => storage })
+  assert.deepEqual(folded, ['todo'])
+  assert.deepEqual(savedCollapsed({ agentId: 'ag_1', storage: () => storage }), ['todo'])
+  assert.deepEqual(savedCollapsed({ agentId: 'ag_2', storage: () => storage }), [])
+  assert.deepEqual(toggleCollapsed({ agentId: 'ag_1', collapsed: folded, id: 'todo', storage: () => storage }), [])
+  store.set('openhut.tasks.collapsed.ag_3', 'not json')
+  assert.deepEqual(savedCollapsed({ agentId: 'ag_3', storage: () => storage }), [])
+})
+
+test('a PR chip says its state, and checks only while it is open', () => {
+  assert.equal(prTip({ number: 812, state: 'merged', checks: 'passing' }), '#812 · Merged')
+  assert.equal(prTip({ number: 815, state: 'open', checks: 'failing' }), '#815 · Open · Checks failing')
+  assert.equal(prTip({ number: 815, state: 'open', checks: null }), '#815 · Open')
+  assert.equal(prTip({ number: 790, state: 'closed', checks: null }), '#790 · Closed')
+  assert.equal(prTip({ number: 1, state: 'gone', checks: null }), '#1 · Deleted')
+})
+
+test('only done or canceled tasks reopen; everything else can be canceled', () => {
+  assert.equal(canReopen('done'), true)
+  assert.equal(canReopen('canceled'), true)
+  assert.equal(canReopen('blocked'), false)
+  assert.equal(canReopen('review'), false)
+})
+
+test('a note is trimmed, and empty or overlong notes are not sent', () => {
+  assert.equal(noteText('  Check it on iPhone  '), 'Check it on iPhone')
+  assert.equal(noteText('   '), undefined)
+  assert.equal(noteText('x'.repeat(4001)), undefined)
+})
+
+test('activity lines name who did it, except a move to In review, which only a PR makes', () => {
+  const base: TaskActivity = { id: 'e', kind: 'state', at: hoursAgo(1), by: { kind: 'agent', id: null, name: 'Dev' }, text: null, state: 'doing', pr: null }
+  assert.equal(activityLine(base), 'Dev moved it to In progress')
+  assert.equal(activityLine({ ...base, state: 'review' }), 'Moved to In review')
+  assert.equal(activityLine({ ...base, state: 'done', by: { kind: 'github', id: null, name: 'GitHub' } }), 'Moved to Done')
+  assert.equal(activityLine({ ...base, kind: 'pr', state: null, pr: { number: 812, event: 'opened' } }), 'Dev opened #812')
+  assert.equal(activityLine({ ...base, kind: 'pr', state: null, by: { kind: 'github', id: null, name: 'GitHub' }, pr: { number: 812, event: 'merged' } }), '#812 merged')
+  assert.equal(activityLine({ ...base, kind: 'note', state: null, text: 'Found the cause.' }), 'Found the cause.')
+})
+
+test('times read in lowercase, relative words', () => {
+  assert.equal(when(hoursAgo(0), NOW), 'just now')
+  assert.equal(when(hoursAgo(4), NOW), '4h ago')
+  assert.equal(when(hoursAgo(30), NOW), 'yesterday')
+  assert.equal(when(hoursAgo(72), NOW), '3d ago')
+})
+
+test('chat cards parse what the runtime sends and drop anything else', () => {
+  const items = cardItems([{ id: 'tk_1', title: 'Fix the Safari login redirect', state: 'doing', change: 'added', pr: null }, { nope: true }])
+  assert.equal(items.length, 0)
+  const good = cardItems([{ id: 'tk_1', title: 'Fix the Safari login redirect', state: 'review', change: 'linked', pr: 812 }])
+  assert.equal(cardLine(good[0]), 'In review · #812')
+  assert.equal(cardLine({ ...good[0], state: 'doing', change: 'added', pr: null }), 'Added a task · In progress')
+})

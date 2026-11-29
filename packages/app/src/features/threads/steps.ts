@@ -2,7 +2,7 @@ import type { ChatCall, ToolCall, ToolProgress, Work } from '@openhut/common/thr
 import { toolLabel } from '../../lib/tool-label.ts'
 
 export type Step = { key: string; tool: string; title: string; detail?: string; count: number; done: boolean; call?: ChatCall }
-export type StepKind = 'code' | 'web' | 'file' | 'memory' | 'app' | 'find' | 'other'
+export type StepKind = 'code' | 'web' | 'file' | 'memory' | 'app' | 'find' | 'task' | 'other'
 
 export function stepsOf(events: ToolProgress[]): Step[] {
   const steps: Step[] = []
@@ -39,6 +39,7 @@ export function attachCalls({ steps, calls }: { steps: Step[]; calls: ChatCall[]
 }
 
 export function kindOf(tool: string): StepKind {
+  if (/(^|_)(create|update|list|get)_tasks?$/.test(tool)) return 'task'
   if (/call_tool/.test(tool)) return 'app'
   if (/code|terminal|process|shell/.test(tool)) return 'code'
   if (/web|browser|url|fetch/.test(tool)) return 'web'
