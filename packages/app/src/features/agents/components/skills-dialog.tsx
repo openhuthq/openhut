@@ -60,7 +60,7 @@ export function SkillsBrowser({ agent, head }: { agent: Agent; head: (crumb?: Cr
 }
 
 function SkillMark({ skill }: { skill: Skill }) {
-  if (!skill.builtIn) return <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-ink text-white"><I icon={SparklesIcon} size={15} /></span>
+  if (!skill.builtIn) return <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-ink text-card"><I icon={SparklesIcon} size={15} /></span>
   const brand = skill.name.split('-')[0]
   if (isBrand(brand)) return <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-card shadow-[inset_0_0_0_1px_var(--hair)]"><Glyph name={brand} size={16} /></span>
   return <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-soft text-body">{skillIcon(skill.path.split('/').at(-2) ?? '')}</span>

@@ -62,7 +62,7 @@ export function ArtifactDock({ agent, artifactId, row, enlarged, onEnlarge, onCl
     <div role="separator" aria-orientation="vertical" aria-label="Resize" aria-valuenow={Math.round(width / split.total * 100)} tabIndex={0} data-dragging={split.dragging || undefined}
       className="group/divider relative z-10 -mx-1 w-[9px] shrink-0 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1 after:w-px after:bg-hair after:transition-[background,width,left] hover:after:left-[3.5px] hover:after:w-0.5 hover:after:bg-mid focus-visible:after:left-[3.5px] focus-visible:after:w-0.5 focus-visible:after:bg-ink data-dragging:after:left-[3.5px] data-dragging:after:w-0.5 data-dragging:after:bg-ink"
       {...split.handlers(width)}>
-      {split.dragging && <span className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-1/2 rounded-md bg-ink px-1.5 py-0.5 font-mono text-[11px] whitespace-nowrap text-white">{width} px</span>}
+      {split.dragging && <span className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-1/2 rounded-md bg-ink px-1.5 py-0.5 font-mono text-[11px] whitespace-nowrap text-card">{width} px</span>}
     </div>
     <section aria-label="Artifact" className="flex w-(--pw) shrink-0 flex-col bg-card" style={{ '--pw': `${width}px` } as CSSProperties}>
       <ArtifactPane agent={agent} artifactId={artifactId} still={split.dragging} enlarged={false} onEnlarge={onEnlarge} onClose={onClose} />

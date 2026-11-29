@@ -22,7 +22,7 @@ export const HOVER = 'hover:bg-hover'
 export const ROW = 'flex h-8 w-full items-center gap-2.5 rounded-md border-0 bg-transparent px-2.5 text-left text-[13px] font-normal whitespace-nowrap text-ink no-underline hover:bg-hover'
 export const ROW_VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-[13px] text-ink'
 export const PICKED = 'bg-picked hover:bg-picked'
-export const SURFACE = 'border border-solid border-hair bg-card text-ink no-underline hover:bg-[color-mix(in_oklch,var(--card),black_3.5%)]'
+export const SURFACE = 'border border-solid border-hair bg-card text-ink no-underline hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_3.5%)]'
 export const PILL = 'h-[26px] rounded-full px-2.5 text-[12px] font-normal'
 export const TINY_ICON = 'grid size-7 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-ink hover:bg-hover disabled:opacity-50'
 export const ICON_BUTTON = 'grid size-8 shrink-0 place-items-center rounded-lg border-0 bg-transparent p-0 text-body no-underline shadow-none outline-offset-0 hover:bg-hover hover:text-ink'
@@ -127,7 +127,7 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
   return <DialogCard onClose={onClose} className={cn('max-h-[min(640px,calc(100vh-48px))] w-[540px] gap-0 overflow-hidden p-0', className)}>{content}</DialogCard>
 }
 
-const DOT = { done: 'bg-success-subtle text-success-foreground', now: 'bg-ink text-white', next: 'bg-soft text-mute-2' }
+const DOT = { done: 'bg-success-subtle text-success-foreground', now: 'bg-ink text-card', next: 'bg-soft text-mute-2' }
 
 export function Step({ n, title, state = 'next', tag, children }: { n: number; title: string; state?: keyof typeof DOT; tag?: ReactNode; children?: ReactNode }) {
   return <div className="grid grid-cols-[22px_minmax(0,1fr)] gap-x-3 gap-y-2.5">
@@ -138,7 +138,7 @@ export function Step({ n, title, state = 'next', tag, children }: { n: number; t
 }
 
 export function Busy({ label }: { label: string }) {
-  return <Button type="button" variant="primary" disabled><Spinner className="mt-0 border-white/30 border-t-white" />{label}</Button>
+  return <Button type="button" variant="primary" disabled><Spinner className="mt-0 border-primary-foreground/30 border-t-primary-foreground" />{label}</Button>
 }
 
 export function Dots() {
@@ -206,7 +206,7 @@ export function Progress({ rows }: { rows: [string, string, 'done' | 'now' | 'ne
 export function Check({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: () => void; children: ReactNode }) {
   return <label className={cn('flex items-center gap-2.5 rounded-lg px-2 py-1.5', disabled ? 'opacity-50' : 'cursor-pointer hover:bg-tint')}>
     <CheckboxPrimitive.Root checked={checked} disabled={disabled} onCheckedChange={onChange} className="grid size-4 shrink-0 place-items-center rounded-[4px] border border-mid bg-card p-0 data-checked:border-ink data-checked:bg-ink">
-      <CheckboxPrimitive.Indicator className="flex text-white"><I icon={Tick02Icon} size={11} /></CheckboxPrimitive.Indicator>
+      <CheckboxPrimitive.Indicator className="flex text-card"><I icon={Tick02Icon} size={11} /></CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
     {children}
   </label>

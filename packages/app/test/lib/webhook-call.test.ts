@@ -36,7 +36,7 @@ test('a logo tile tints the brand colour, grey for dark logos', () => {
   assert.equal(brandColor('#181717'), '#181717')
   assert.equal(brandColor('red; background: url(x)'), undefined)
   assert.equal(tileOf('#181717'), '#f3f3f4')
-  assert.equal(tileOf('#0080ff'), 'color-mix(in srgb, #0080ff 10%, white)')
+  assert.equal(tileOf('#0080ff'), 'color-mix(in srgb, #0080ff 10%, var(--card))')
 })
 
 test('pretty indents a JSON payload and leaves anything else as sent', () => {

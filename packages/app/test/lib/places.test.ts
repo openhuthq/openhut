@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { placeKey, placeName, samePlace, sourceOf, startedIn, threadsOf, type SourcedThread } from '../../src/lib/places.ts'
+import { byDay, placeKey, placeName, samePlace, sourceOf, startedIn, threadsOf, type SourcedThread } from '../../src/lib/places.ts'
 
 const thread = (origin?: SourcedThread['origin']): SourcedThread => ({ id: 'th_1', object: 'thread', agentId: 'ag_1', title: 'Disk full', preview: '', createdAt: '2026-11-26T10:00:00Z', updatedAt: '2026-11-26T10:00:00Z', origin, mirrors: [] })
 
@@ -31,4 +31,12 @@ test('the thread list starts with the main thread, then the newest', () => {
   const listed = threadsOf({ threads: list.filter((each) => each.id !== 'ag_1'), agent })
   assert.deepEqual(listed.map((each) => each.id), ['ag_1', 'th_new', 'th_old'], 'the main thread is pinned first even before it has a message')
   assert.equal(listed[0]?.updatedAt, agent.createdAt)
+})
+
+test('threads split into today and earlier at local midnight', () => {
+  const at = (updatedAt: string) => ({ ...thread(), id: updatedAt, updatedAt })
+  const now = new Date(2026, 10, 27, 15, 0)
+  const { today, earlier } = byDay({ threads: [at(new Date(2026, 10, 27, 0, 5).toISOString()), at(new Date(2026, 10, 26, 23, 55).toISOString())], now })
+  assert.deepEqual(today.map((each) => each.id), [new Date(2026, 10, 27, 0, 5).toISOString()])
+  assert.deepEqual(earlier.map((each) => each.id), [new Date(2026, 10, 26, 23, 55).toISOString()])
 })

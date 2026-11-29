@@ -3,7 +3,7 @@ import { Deleted, List } from '@openhut/common/api.ts'
 import * as z from 'zod/mini'
 import { ChatFile, ChatMessage, HomeFile } from '@openhut/common/threads/thread.ts'
 import { request, requestBlob } from '@/lib/api-client'
-import { homeFilesKey, threadKey, THREADS_KEY, thumbKey, webhookSetupKey } from '@/lib/query-keys'
+import { ARCHIVED_THREADS_KEY, homeFilesKey, threadKey, THREADS_KEY, thumbKey, webhookSetupKey } from '@/lib/query-keys'
 import { navigate } from '@/lib/router'
 import { threadRoute } from '@/config/paths'
 import { RASTER } from '@/features/threads/files'
@@ -18,6 +18,14 @@ export function useThreads() {
   return useQuery({
     queryKey: THREADS_KEY,
     queryFn: async () => (await request({ schema: THREAD_LIST, path: '/api/threads' })).data,
+  })
+}
+
+export function useArchivedThreads(agentId: string) {
+  return useQuery({
+    queryKey: ARCHIVED_THREADS_KEY,
+    queryFn: async () => (await request({ schema: THREAD_LIST, path: '/api/threads?archived=true' })).data,
+    select: (threads) => threads.filter((thread) => thread.agentId === agentId).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
   })
 }
 
@@ -57,9 +65,17 @@ export function useCreateThread(agentId: string) {
 }
 
 export function useArchiveThread(thread: SourcedThread) {
+  return useSetArchived({ thread, action: 'archive' })
+}
+
+export function useUnarchiveThread(thread: SourcedThread) {
+  return useSetArchived({ thread, action: 'unarchive' })
+}
+
+function useSetArchived({ thread, action }: { thread: SourcedThread; action: 'archive' | 'unarchive' }) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: () => request({ schema: SourcedThread, of: thread.agentId, path: `${threadPath(thread.id)}/archive`, method: 'POST' }),
+    mutationFn: () => request({ schema: SourcedThread, of: thread.agentId, path: `${threadPath(thread.id)}/${action}`, method: 'POST' }),
     onSuccess: () => client.invalidateQueries({ queryKey: THREADS_KEY }),
   })
 }

@@ -8,6 +8,7 @@ import { AppsSettings, AppsSheet } from '@/features/connections/components/conne
 import { tabsFor } from '@/features/settings/tabs'
 import { useIsAdmin } from '@/lib/queries/people'
 import { UpdatesSettings } from '@/features/settings/components/updates'
+import { AppearanceSettings } from '@/features/settings/components/appearance'
 import { AppWindow, HOVER, I, PICKED } from '@/components/kit'
 import { navigate, useOpen, usePath } from '@/lib/router'
 import { cn } from '@/lib/utils'
@@ -46,6 +47,7 @@ function Tab({ tab, opened }: { tab: string; opened: string | null }) {
     case 'models': return <ModelsSettings />
     case 'apps': return <AppsSettings />
     case 'updates': return <UpdatesSettings />
+    case 'appearance': return <AppearanceSettings />
     default: return <PeopleSettings />
   }
 }

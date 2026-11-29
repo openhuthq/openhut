@@ -51,3 +51,8 @@ export function threadsOf({ threads, agent }: { threads: SourcedThread[]; agent:
   }
   return [main, ...newest]
 }
+
+export function byDay({ threads, now = new Date() }: { threads: SourcedThread[]; now?: Date }): { today: SourcedThread[]; earlier: SourcedThread[] } {
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  return { today: threads.filter((thread) => Date.parse(thread.updatedAt) >= midnight), earlier: threads.filter((thread) => Date.parse(thread.updatedAt) < midnight) }
+}

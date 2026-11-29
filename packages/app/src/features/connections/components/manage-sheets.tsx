@@ -55,7 +55,7 @@ export function AgentGrants({ connection, agents }: { connection: Connection; ag
       return <div key={agent.id} className="flex items-center gap-1">
         <Menu.CheckboxItem closeOnClick={false} checked={!!grant} disabled={!grants.data || !agent.canEdit || saving(agent.id)} className={cn(menuItemVariants({ size: 'tall' }), 'min-w-0 flex-1')}
           onCheckedChange={() => grant ? deleteGrant.mutate(grant, { onError: toastError }) : createGrant.mutate({ agentId: agent.id, connectionId: connection.id }, { onError: toastError })}>
-          <span className="grid size-4 shrink-0 place-items-center rounded-[4px] border border-mid data-checked:border-ink data-checked:bg-ink" data-checked={grant ? '' : undefined}><Menu.CheckboxItemIndicator className="flex text-white"><I icon={Tick02Icon} size={11} /></Menu.CheckboxItemIndicator></span>
+          <span className="grid size-4 shrink-0 place-items-center rounded-[4px] border border-mid data-checked:border-ink data-checked:bg-ink" data-checked={grant ? '' : undefined}><Menu.CheckboxItemIndicator className="flex text-card"><I icon={Tick02Icon} size={11} /></Menu.CheckboxItemIndicator></span>
           <Face agent={agent} size={24} />
           <span className="grid min-w-0 leading-tight"><span className="truncate text-[13px] text-ink">{agent.name}</span><span className="truncate text-[11.5px] text-mute">{agent.instructions.split('\n')[0] || 'No instructions yet'}</span></span>
         </Menu.CheckboxItem>
@@ -128,7 +128,7 @@ function ManageSheet({ connection, agents }: { connection: Connection; agents: O
     <span className="size-1.5 shrink-0 rounded-full bg-hue-amber" /><span className="shrink-0 font-medium text-hue-amber">{problem.title}</span><span className="text-mute">·</span><span className="truncate">{kindNote(connection)}</span>
   </span> : kindNote(connection)
   const action = <Button variant="secondary" aria-expanded={field ? keying : undefined} disabled={authorize.isPending || reconnect.isPending} onClick={() => keying ? setKeying(false) : start()}
-    className={cn('shrink-0 gap-1.5 text-[13px]', problem && 'bg-[color-mix(in_oklch,var(--hue-amber)_16%,transparent)] text-[color-mix(in_oklch,var(--hue-amber)_60%,black)] hover:bg-[color-mix(in_oklch,var(--hue-amber)_24%,transparent)]')}>
+    className={cn('shrink-0 gap-1.5 text-[13px]', problem && 'bg-[color-mix(in_oklch,var(--hue-amber)_16%,transparent)] text-[color-mix(in_oklch,var(--hue-amber)_60%,var(--ink))] hover:bg-[color-mix(in_oklch,var(--hue-amber)_24%,transparent)]')}>
     <I icon={RefreshIcon} size={14} />{label}
   </Button>
   return <SetupSheet brand={connectionBrand(connection)} title={connection.name} blurb={blurb} action={action} error={returned ?? formError(reconnect.error, field ? [field.name] : [])} onClose={close}
