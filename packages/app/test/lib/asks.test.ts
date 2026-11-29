@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { lineDiff, needsQrScan, toolAnswer, toolChoices, toolDetails, toolOutcome, undoable, webhookOf } from '../../src/lib/asks.ts'
+import { changedLines, lineDiff, needsQrScan, toolAnswer, toolChoices, toolDetails, toolOutcome, undoable, webhookOf } from '../../src/lib/asks.ts'
 
 test('update_self shows the instructions diff: removed lines struck, new lines added, kept lines plain', () => {
   assert.deepEqual(lineDiff({ before: '# Dev\nAnswer briefly.\n', after: '# Dev\nWatch the inbox.' }), [
@@ -8,6 +8,15 @@ test('update_self shows the instructions diff: removed lines struck, new lines a
     { kind: 'same', text: '# Dev' },
     { kind: 'added', text: 'Watch the inbox.' },
   ])
+})
+
+test('update_self lists only the changed lines and counts them, hiding the kept ones', () => {
+  assert.deepEqual(changedLines({ before: '# Dev\n\nAnswer briefly.\nBe kind.', after: '# Dev\n\nWatch the inbox.\nBe kind.' }), {
+    lines: [{ kind: 'gone', text: 'Answer briefly.' }, { kind: 'added', text: 'Watch the inbox.' }],
+    removed: 1,
+    added: 1,
+    unchanged: 2,
+  })
 })
 
 test('add_channel shows the QR step only once WhatsApp is approved', () => {

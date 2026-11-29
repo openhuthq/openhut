@@ -21,8 +21,8 @@ const DEFAULT_DECIDED: Record<Ask['status'], Decided | undefined> & { expired: D
 
 export const EXPIRED = DEFAULT_DECIDED.expired
 
-export function RequestCard({ agent, change, icon, action, title, decided = DEFAULT_DECIDED[change.status], error, actions, after, children }: {
-  agent: Agent; change: Ask; icon: ReactNode; action?: Action; title: ReactNode; decided?: Decided; error?: string; actions?: ReactNode; after?: ReactNode; children?: ReactNode
+export function RequestCard({ agent, change, icon, action, title, description = change.description, aside, decided = DEFAULT_DECIDED[change.status], error, actions, after, children }: {
+  agent: Agent; change: Ask; icon: ReactNode; action?: Action; title: ReactNode; description?: ReactNode; aside?: ReactNode; decided?: Decided; error?: string; actions?: ReactNode; after?: ReactNode; children?: ReactNode
 }) {
   const pending = change.status === 'open'
   return <div className="flex max-w-[560px] min-w-0 flex-col gap-3.5 rounded-xl bg-sidebar p-4">
@@ -32,8 +32,9 @@ export function RequestCard({ agent, change, icon, action, title, decided = DEFA
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[14px]/[20px] font-medium text-ink [&_b]:font-semibold">{title}</span>
-        <span className="text-[13px] text-mute">{change.description}</span>
+        <span className="text-[13px] text-mute">{description}</span>
       </div>
+      {aside && <span className="shrink-0 text-[12px]/[20px] whitespace-nowrap text-mute">{aside}</span>}
     </div>
     {children}
     {change.note && <span className="text-[13px] text-mute">You said: {change.note}</span>}
