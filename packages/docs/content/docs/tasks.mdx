@@ -27,6 +27,8 @@ Done tasks from this week stay at the bottom of the list. Older done and cancele
 
 When the agent has GitHub, every pull request it opens belongs to a task, the way GitHub links pull requests to issues. A task can have several, like a fix and a follow-up, and each shows its state and checks, coloured like GitHub's: green open, purple merged, red closed.
 
+When the agent opens a pull request through GitHub while it has exactly one task in progress, OpenHut links the pull request to that task by itself; otherwise it reminds the agent to link it.
+
 Pull requests move a task on their own. OpenHut checks each open one every 2 minutes, or every 15 minutes once it's a day old:
 
 - Any pull request still open moves the task to **In review**.

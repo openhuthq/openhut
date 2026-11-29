@@ -224,6 +224,19 @@ export const taskService = {
     return `${linked ? `Linked #${linked.number}. ` : ''}${row.id} "${row.title}" ${where}.`
   },
 
+  async opened({ agentId, text }: { agentId: string; text: string }): Promise<string | undefined> {
+    const found = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/i.exec(text)?.[0]
+    if (!found) return undefined
+    const pr = parsePr(found)
+    const known = await db.selectFrom('task_pr').innerJoin('task', 'task.id', 'task_pr.task_id').select('task.id').where('task.agent_id', '=', agentId).where('task_pr.url', '=', pr.url).executeTakeFirst()
+    if (known) return undefined
+    const doing = await db.selectFrom('task').selectAll().where('agent_id', '=', agentId).where('state', '=', 'doing').execute()
+    if (doing.length !== 1) return `OpenHut: #${pr.number} isn't on a task yet. Pass ${pr.url} as pr to update_task on the task it belongs to, or to create_task if there's none.`
+    const linked = await link({ row: doing[0]!, url: pr.url, by: await agentBy(agentId) })
+    changed({ agentId, id: linked.row.id })
+    return `OpenHut linked #${pr.number} to your task ${linked.row.id} "${linked.row.title}", now ${STATE_NAMES[linked.row.state]}.`
+  },
+
   async listForAgent({ agentId, state }: { agentId: string; state?: TaskState }): Promise<string> {
     let query = db.selectFrom('task').selectAll().where('agent_id', '=', agentId)
     query = state ? query.where('state', '=', state) : query.where('state', 'not in', CLOSED)

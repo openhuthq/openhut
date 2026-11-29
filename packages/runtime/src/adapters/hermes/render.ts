@@ -20,7 +20,8 @@ export function render(input: Omit<AgentCtx, 'gateway'>): AgentFiles {
     plugins: { enabled: [PYTHON_PLUGIN], entries: { [PYTHON_PLUGIN]: { allow_gateway_injection: true, settings: manifest() } } },
   }])
   const env = Object.assign({ OPENHUT_GATEWAY: ctx.gateway, OPENHUT_AGENT_TOKEN: ctx.token }, ...parts.map((part) => part.env))
-  const restart = createHash('sha256').update(JSON.stringify([config.version, ctx.gateway, ctx.token, ...parts.map((part) => 'restart' in part ? part.restart : [part.config, part.env, part.auth])])).digest('hex')
+  const tools = plugins().flatMap((plugin) => Object.entries(plugin.tools ?? {}).filter(([, tool]) => !tool.local).map(([name, tool]) => [name, tool.description, Object.keys(tool.input)]))
+  const restart = createHash('sha256').update(JSON.stringify([config.version, ctx.gateway, ctx.token, tools, ...parts.map((part) => 'restart' in part ? part.restart : [part.config, part.env, part.auth])])).digest('hex')
   return {
     'config.yaml': `${JSON.stringify(merged, null, 2)}\n`,
     '.env': `${Object.entries(env).map(([key, value]) => `${key}=${value}`).join('\n')}\n`,

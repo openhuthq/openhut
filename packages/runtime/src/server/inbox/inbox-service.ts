@@ -68,8 +68,8 @@ export const inboxService = {
       await db.updateTable('inbox_source').set((eb) => ({ skipped: eb('skipped', '+', 1) })).where('id', '=', source.id).execute()
       return { object: 'inbox_item', id: null, repeat: false, skipped: true }
     }
-    const fingerprint = (source.fingerprint ? keyOf(await evaluate(source.fingerprint, payload)) : undefined) ?? deliveryIdOf({ headers, payload })
-    const groupKey = header(headers, 'x-group-key')?.slice(0, KEY_MAX) ?? await groupOf({ thread: source.thread, payload })
+    const fingerprint = keyOf(header(headers, 'x-fingerprint')) ?? (source.fingerprint ? keyOf(await evaluate(source.fingerprint, payload)) : undefined) ?? deliveryIdOf({ headers, payload })
+    const groupKey = keyOf(header(headers, 'x-group-key')) ?? (source.threads === 'each' ? undefined : await groupOf({ thread: source.thread, payload }))
     const delivered = await inboxService.deliver({ agentId: source.agent_id, sourceId: source.id, kind: 'webhook', body: text, receivedAt: now, fingerprint, groupKey })
     return { object: 'inbox_item', ...delivered }
   },
@@ -137,7 +137,7 @@ export const inboxService = {
     const rows = await pending().where('inbox_item.agent_id', '=', agentId).where('inbox_item.told', '=', false).orderBy('inbox_item.created_at').orderBy('inbox_item.id').execute()
     const batches = new Map<string, Pending[]>()
     for (const row of rows) {
-      const key = row.kind !== 'webhook' || row.threads === 'each' ? row.id : `${row.source_id}\n${row.group_key ?? ''}`
+      const key = row.kind !== 'webhook' || row.group_key === null ? row.id : `${row.source_id}\n${row.group_key}`
       batches.set(key, [...batches.get(key) ?? [], row])
     }
     return [...batches.values()].map((batch) => {
@@ -150,8 +150,8 @@ export const inboxService = {
     const item = await pending().where('inbox_item.agent_id', '=', agentId).where('inbox_item.id', '=', id).where('inbox_item.told', '=', false).executeTakeFirst()
     if (!item) throw new HttpError(404, `No open run ${id}.`)
     const told = db.updateTable('inbox_item').set({ told: true, message_id: threadService.newMessageId() }).where('agent_id', '=', agentId).where('told', '=', false)
-    await (item.kind === 'webhook' && item.threads === 'group'
-      ? told.where('source_id', '=', item.source_id).where(sql<string>`coalesce(group_key, '')`, '=', item.group_key ?? '').where('created_at', '<=', item.created_at)
+    await (item.kind === 'webhook' && item.group_key !== null
+      ? told.where('source_id', '=', item.source_id).where('group_key', '=', item.group_key).where('created_at', '<=', item.created_at)
       : told.where('id', '=', id)).execute()
     if (id.startsWith('ru_')) await routineService.picked({ agentId, runId: id })
   },
@@ -302,8 +302,8 @@ export function withSeen({ metadata, at, seen }: { metadata: Record<string, unkn
 async function threadOf({ agentId, row, title }: { agentId: string; row: Pending; title: string }): Promise<string> {
   const channel = channelOf(row)
   const open = () => threadService.open({ agentId, title, origin: { platform: 'webhook', label: row.name }, ...channel !== 'app' && { place: channel } })
-  if (row.threads === 'each') return open()
-  const group = row.group_key ?? ''
+  if (row.group_key === null) return open()
+  const group = row.group_key
   const held = await db.selectFrom('inbox_thread').innerJoin('chat_thread', 'chat_thread.id', 'inbox_thread.thread_id').select('chat_thread.id')
     .where('inbox_thread.source_id', '=', row.source_id).where('inbox_thread.group_key', '=', group).where('chat_thread.agent_id', '=', agentId).executeTakeFirst()
   if (held) return held.id
