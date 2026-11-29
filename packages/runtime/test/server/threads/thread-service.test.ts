@@ -492,6 +492,36 @@ test('an archived thread leaves the list until it is unarchived or gets a new me
   assert.equal((await app.inject({ method: 'POST', url: '/api/threads/ag_chatarch/archive', headers: as() })).statusCode, 400)
 })
 
+test('idle threads archive after the agent\'s limit, never the main chat or a Never agent, and a revived thread stays out', async () => {
+  const DAY = 24 * 60 * 60_000
+  await db.insertInto('agent').values([
+    { id: 'ag_chatidle', name: 'Idler', owner_id: 'usr_chatownr', instructions: '# Idler', model: 'sonnet', net: 90, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS },
+    { id: 'ag_chatkeep', name: 'Keeper', owner_id: 'usr_chatownr', instructions: '# Keeper', model: 'sonnet', net: 91, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS },
+  ]).execute()
+  const find = agentService.find
+  const limits = mock.method(agentService, 'find', async ({ id }: { id: string }) => id === 'ag_chatidle' || id === 'ag_chatkeep' ? { value: { autoArchiveDays: id === 'ag_chatidle' ? 2 : null } } as Awaited<ReturnType<typeof find>> : find({ id }))
+  const thread = async (agentId: string, ref: string, ago: number) => {
+    const id = await threadService.placeThread({ agentId, place: { platform: 'discord', chat_id: '444', thread_id: ref, chat_name: 'alerts' } })
+    const message = threadService.inboundId({ threadId: id, at: new Date(Date.now() - ago), ref })
+    await fake.write({ collection: 'message', id: message, parent: id, workspace: WS, value: { message: { id: message, role: 'user', parts: [{ type: 'text', text: 'hi' }] } } })
+    return id
+  }
+  const old = await thread('ag_chatidle', 'i1', 3 * DAY)
+  const fresh = await thread('ag_chatidle', 'i2', DAY)
+  const kept = await thread('ag_chatkeep', 'k1', 30 * DAY)
+  await say('ag_chatidle', 'main chat')
+  const swept = await threadService.archiveIdle()
+  assert.ok(swept.includes(old))
+  assert.ok(!swept.includes(fresh) && !swept.includes(kept) && !swept.includes('ag_chatidle'))
+  const archivedAt = async (id: string) => (await db.selectFrom('chat_thread').select('archived_at').where('id', '=', id).executeTakeFirstOrThrow()).archived_at
+  assert.ok(await archivedAt(old))
+  await threadService.add({ threadId: old, messages: [{ id: threadService.inboundId({ threadId: old, at: new Date(), ref: 'i3' }), role: 'user', parts: [{ type: 'text', text: 'back' }] }] })
+  assert.equal(await archivedAt(old), null, 'a new message revives it')
+  assert.ok(!(await threadService.archiveIdle()).includes(old), 'and the next sweep leaves it')
+  assert.ok((await threadService.archiveIdle({ now: Date.now() + 3 * DAY })).includes(fresh), 'fresh goes once it passes the limit too')
+  limits.mock.restore()
+})
+
 test('a thread waits on someone while it shows a webhook setup card for a webhook not called since', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatwait', name: 'Waiter', owner_id: 'usr_chatownr', instructions: '# Waiter', model: 'sonnet', net: 30, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
   await db.insertInto('inbox_source').values({ id: 'wh_chatwait', agent_id: 'ag_chatwait', kind: 'webhook', name: 'DO', origin: '{}' }).execute()
