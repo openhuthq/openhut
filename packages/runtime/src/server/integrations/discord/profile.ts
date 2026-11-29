@@ -3,20 +3,16 @@ import { config } from '../../platform/config.ts'
 import { db } from '../../platform/db.ts'
 import { listen, log } from '../../platform/events.ts'
 import { messageOf } from '../../platform/http-error.ts'
-import { recordsService } from '../../platform/records.ts'
 import { unseal } from '../../platform/secrets.ts'
-import { HOME } from '../../team/home.ts'
 import { DiscordSecrets } from './discord.ts'
 
 const NAME_LIMIT_MS = 30 * 60_000
 const MAX_WAIT_MS = 2 ** 31 - 1
 const NICK_MAX = 32
 const Me = z.object({ username: z.string() })
-const App = z.object({ description: z.nullish(z.string()) })
-const AgentBio = z.object({ bio: z._default(z.string(), '') })
 const Guilds = z.array(z.object({ id: z.string(), name: z.string() }))
 const FieldErrors = z.optional(z.object({ _errors: z.optional(z.array(z.object({ code: z.optional(z.string()), message: z.optional(z.string()) }))) }))
-const Failure = z.object({ message: z.optional(z.string()), retry_after: z.optional(z.number()), errors: z.optional(z.object({ username: FieldErrors, avatar: FieldErrors, description: FieldErrors })) })
+const Failure = z.object({ message: z.optional(z.string()), retry_after: z.optional(z.number()), errors: z.optional(z.object({ username: FieldErrors, avatar: FieldErrors })) })
 const problems = new Map<string, string>()
 const queues = new Map<string, Promise<void>>()
 const retries = new Map<string, NodeJS.Timeout>()
@@ -26,7 +22,7 @@ export const discordProfile = {
     listen(({ name, target }) => {
       const agentId = target?.type === 'agent' ? target.id : target?.agentId
       if (typeof agentId !== 'string') return
-      const renamed = name === 'agent.updated' && Array.isArray(target?.fields) && (target.fields.includes('name') || target.fields.includes('bio'))
+      const renamed = name === 'agent.updated' && Array.isArray(target?.fields) && target.fields.includes('name')
       const connected = /^channel\.(created|updated|linked)$/.test(name) && target?.kind === 'discord'
       if (renamed || connected || name === 'agent.face_saved') void discordProfile.sync(agentId)
       if (name === 'channel.deleted' || name === 'agent.deleted') problems.delete(agentId)
@@ -83,19 +79,7 @@ async function syncNow(agentId: string): Promise<void> {
       log.info({ event: 'discord.username_refused', agent: agentId, limited, reason: reasonOf(res.body, 'username') })
     }
   }
-  found.push(...await syncBio({ agentId, botToken }))
   if (found.length) problems.set(agentId, found.join(' '))
-}
-
-async function syncBio({ agentId, botToken }: { agentId: string; botToken: string }): Promise<string[]> {
-  const record = await recordsService.get({ collection: 'agent', workspace: HOME, id: agentId })
-  const bio = z.safeParse(AgentBio, record?.value).data?.bio ?? ''
-  const app = await request({ method: 'GET', path: '/applications/@me', botToken })
-  const parsed = z.safeParse(App, app.body)
-  if (!app.ok || !parsed.success) throw new Error(`Discord answered ${app.status}`)
-  if ((parsed.data.description ?? '') === bio) return []
-  const res = await request({ method: 'PATCH', path: '/applications/@me', botToken, body: { description: bio } })
-  return res.ok ? [] : [`Discord didn't take the new job (${reasonOf(res.body, 'description')}).`]
 }
 
 async function nickEverywhere({ botToken, nick }: { botToken: string; nick: string | null }): Promise<string[]> {
@@ -121,7 +105,7 @@ function codeOf(body: unknown): string | undefined {
   return z.safeParse(Failure, body).data?.errors?.username?._errors?.[0]?.code
 }
 
-function reasonOf(body: unknown, field?: 'username' | 'avatar' | 'description'): string {
+function reasonOf(body: unknown, field?: 'username' | 'avatar'): string {
   const failure = z.safeParse(Failure, body).data
   return (field && failure?.errors?.[field]?._errors?.[0]?.message) || failure?.message || 'no reason given'
 }
