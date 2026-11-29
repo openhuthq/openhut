@@ -190,3 +190,18 @@ test('the plugin is on, its tools clash with none, the PR line needs GitHub, and
   assert.deepEqual(await taskChip({ agentId: 'ag_tkone', since }), { label: 'Link a pull request', past: 'Linked #812', input: 'Rename the billing page' })
   assert.deepEqual(await taskChip({ agentId: 'ag_nobody', since }), {})
 })
+
+test('with no agent, the list holds tasks from every agent the person can use, filtered by state', async () => {
+  const one = idIn(await tasks.tools.create_task.run({ title: 'Audit the cron schedules' }, agent()) as string)
+  const two = idIn(await tasks.tools.create_task.run({ title: 'Draft the pricing email' }, agent('ag_tktwo')) as string)
+  await tasks.tools.update_task.run({ task: two, state: 'doing' }, agent('ag_tktwo'))
+  const list = async (query: string, who = 'own') => (await app.inject({ url: `/api/tasks${query}`, headers: as(who) })).json().data as { id: string; state: string }[]
+  const all = (await list('')).map((task) => task.id)
+  assert.ok(all.includes(one) && all.includes(two))
+  const doing = await list('?state=doing')
+  assert.ok(doing.some((task) => task.id === two) && doing.every((task) => task.state === 'doing'))
+  const both = await list('?state=doing&state=todo')
+  assert.ok(both.some((task) => task.id === one) && both.every((task) => ['doing', 'todo'].includes(task.state)))
+  assert.deepEqual(await list('', 'out'), [])
+  assert.equal((await app.inject({ url: '/api/tasks?state=lost', headers: as('own') })).statusCode, 400)
+})

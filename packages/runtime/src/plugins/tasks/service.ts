@@ -368,9 +368,13 @@ export const taskService = {
     ].filter(Boolean).join('\n')
   },
 
-  async list({ actor, agentId }: { actor: Caller; agentId: string }): Promise<Task[]> {
-    await agentService.requireUse({ actor, id: agentId }).catch(() => { throw new HttpError(404, 'That agent doesn’t exist, or you can’t use it.') })
-    const rows = await db.selectFrom('task').selectAll().where('agent_id', '=', agentId)
+  async list({ actor, agentId, states }: { actor: Caller; agentId?: string; states?: TaskState[] }): Promise<Task[]> {
+    if (agentId) await agentService.requireUse({ actor, id: agentId }).catch(() => { throw new HttpError(404, 'That agent doesn’t exist, or you can’t use it.') })
+    const agents = agentId ? [agentId] : [...await agentService.visibleIds({ actor })]
+    if (!agents.length) return []
+    let query = db.selectFrom('task').selectAll().where('agent_id', 'in', agents)
+    if (states?.length) query = query.where('state', 'in', states)
+    const rows = await query
       .where((eb) => eb.or([eb('closed_at', 'is', null), eb('closed_at', '>', new Date(Date.now() - KEPT_DAYS * DAY_MS))]))
       .orderBy('updated_at', 'desc').execute()
     const prs = await prsOf(rows.map((row) => row.id))

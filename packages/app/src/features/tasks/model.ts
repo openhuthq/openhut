@@ -16,6 +16,20 @@ export function groupTasks({ tasks, now = Date.now() }: { tasks: Task[]; now?: n
   return { groups: groups.filter((group) => group.tasks.length), older: newest.filter((task) => !OPEN_STATES.includes(task.state) && !recent(task)) }
 }
 
+export const BOARD_STATES: TaskState[] = ['blocked', 'todo', 'doing', 'review', 'done']
+export const BOARD_LABEL: Partial<Record<TaskState, string>> = { blocked: 'Needs you', todo: 'To do', doing: 'Working on it', review: 'In review', done: 'Done' }
+
+export type Column = { state: TaskState; label: string; tasks: Task[] }
+
+export function boardColumns({ tasks, now = Date.now() }: { tasks: Task[]; now?: number }): { shown: Column[]; hidden: Column[] } {
+  const newest = [...tasks].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+  const columns = BOARD_STATES.map((state) => ({
+    state, label: BOARD_LABEL[state] ?? STATE_LABEL[state],
+    tasks: newest.filter((task) => task.state === state && (state !== 'done' || now - Date.parse(task.closedAt ?? task.updatedAt) < WEEK)),
+  }))
+  return { shown: columns.filter((column) => column.tasks.length), hidden: columns.filter((column) => !column.tasks.length && column.state !== 'todo') }
+}
+
 export function openCount(tasks: Task[]) {
   return tasks.filter((task) => OPEN_STATES.includes(task.state)).length
 }

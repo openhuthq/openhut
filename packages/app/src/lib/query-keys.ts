@@ -153,6 +153,8 @@ export function computerAdminsKey(computerId: string | undefined) {
 
 export const TASKS_KEY = ['tasks']
 
+export const BOARD_TASKS_KEY = [...TASKS_KEY, 'board']
+
 export function tasksKey(agentId: string) {
   return [...TASKS_KEY, 'agent', agentId]
 }
