@@ -16,6 +16,7 @@ export const renamed: { id: string; name: string }[] = []
 export const identified: string[] = []
 export const deleted = new Set<string>()
 const threads = new Map<string, string>()
+export const refused = new Set<string>()
 const sockets = new Set<WebSocket>()
 let seq = 0
 
@@ -41,6 +42,8 @@ const server = createServer(async (req, res) => {
   if (deleted.has(/^\/channels\/(\d+)/.exec(path)?.[1] ?? '')) return json(404, { message: 'Unknown Channel', code: 10003 })
   let m = /^\/channels\/(\d+)\/messages\/(\d+)\/threads$/.exec(path)
   if (m && req.method === 'POST') {
+    if (refused.has(m[2])) return json(403, { message: 'Missing Permissions', code: 50013 })
+    if (threads.has(m[2])) return json(400, { message: 'A thread has already been created for this message', code: 160004 })
     threads.set(m[2], m[1])
     dispatch('THREAD_CREATE', { ...channelOf(m[2]), newly_created: true })
     return json(201, channelOf(m[2]))
@@ -76,6 +79,8 @@ new WebSocketServer({ server }).on('connection', (socket) => {
   })
 })
 
+export const threadOn = ({ message, channel = CHANNEL }: { message: string; channel?: string }) => threads.set(message, channel)
+
 export const port = (): number => (server.address() as { port: number }).port
 export const connected = (): number => sockets.size
 
@@ -95,8 +100,7 @@ export const close = (): Promise<void> => {
   return new Promise((resolve) => server.close(() => resolve()))
 }
 
-export function say({ text, channel = CHANNEL, mention = false, author = 'ana' }: { text: string; channel?: string; mention?: boolean; author?: string }): string {
-  const id = nextId()
+export function say({ text, channel = CHANNEL, mention = false, author = 'ana', id = nextId() }: { text: string; channel?: string; mention?: boolean; author?: string; id?: string }): string {
   dispatch('MESSAGE_CREATE', {
     id, channel_id: channel, guild_id: GUILD, type: 0, tts: false, pinned: false, flags: 0, mention_everyone: false, mention_roles: [], attachments: [], embeds: [], components: [],
     author: { id: author === 'ana' ? '700000000000000001' : '700000000000000002', username: author, global_name: author === 'ana' ? 'Ana' : 'Ben', discriminator: '0' },
