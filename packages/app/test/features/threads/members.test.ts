@@ -35,7 +35,7 @@ test('agents match by name, names whose word starts with the query first', () =>
 })
 
 test('tags of known agents become chips with the whole name, the longest name first, any case', () => {
-  const agents = [{ id: 'ci', name: 'CI' }, { id: 'cif', name: 'CI Fixer' }, { id: 'log', name: 'Log Watcher' }]
+  const agents = [{ id: 'ci', name: 'CI', discordUserId: null }, { id: 'cif', name: 'CI Fixer', discordUserId: null }, { id: 'log', name: 'Log Watcher', discordUserId: null }]
   assert.equal(withMentions({ text: 'That’s yours. @CI Fixer can you take it? mo@CI', agents }), 'That’s yours. [@CI Fixer](#@cif) can you take it? mo@CI')
   assert.equal(withMentions({ text: '@CI and @Nobody, (@log watcher), "@ci fixer" @CI Fixers', agents }), '[@CI](#@ci) and @Nobody, ([@Log Watcher](#@log)), "[@CI Fixer](#@cif)" [@CI](#@ci) Fixers')
 })
