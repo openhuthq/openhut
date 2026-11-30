@@ -1,0 +1,27 @@
+---
+title: Chief of staff
+description: Every team starts with one. Ask it for anything and it brings in the agent whose job it is.
+icon: recruiter
+---
+
+Every team starts with a chief of staff, featured at the top of the sidebar. Ask it for anything:
+
+```txt
+Can someone fix the CI on main?
+```
+
+It knows each agent's job from the one line under its name, picks the agent that owns the work, and tags it in the thread with one line on why. That agent joins and answers there. If nobody owns the job, it offers to set up an agent for it. It doesn't do the work itself.
+
+## It's an ordinary agent
+
+The chief of staff is made from a profile, shown as **From profile** in **Setup › General**. Rename it, change its instructions or model, or delete it like any other agent. Deleted, it doesn't come back.
+
+Give every agent a clear one-line job in **What it does**, like *Fixes red builds on main and PRs.*: that line is how the chief of staff picks who gets the work.
+
+## Tag another agent
+
+Type **@** in the message box to pick an agent; each one shows its one-line job. The agent you tag joins the thread (*CI Fixer joined*), answers there with its own face and name, and the thread shows up in its own list too, marked **from** and the name of whoever started it. The faces of every agent in a thread sit next to its title. A message with no tag goes to the agent the thread started with. Agents tag each other the same way, in the open. You can only tag agents you can use, and an agent can only bring in agents the person who started the chain can use. After 3 hand-offs between agents in a row, the thread says it stopped; tag an agent to keep going.
+
+## Featured agents
+
+**Featured** in **Setup › General** (or **Feature** in the agent's right-click menu) puts it at the top of the sidebar, as a tile with its face. The chief of staff starts out featured. One or two tiles sit centered; up to three fit in a row.

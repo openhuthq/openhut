@@ -1,0 +1,19 @@
+---
+title: Code, browser and sub-agents
+description: Pick the program that runs an agent, let it run code or browse the web, and split big jobs.
+icon: hermes
+---
+
+## Harness
+
+The harness is the program that runs the agent, picked in **Setup › General › Harness**, under Model. **Hermes** is the default, built for people: chat, every channel, memory. **Claude Code** is built for code: repos, pull requests, tests. Claude Code needs Claude connected in **Settings › Models** and uses Claude models only. A Claude Code agent answers in the app and Discord; Slack, Telegram and WhatsApp show **Needs Hermes**.
+
+## Run code and Browser
+
+In **Setup › General**, **Run code** lets the agent run code in its own container. **Browser** gives it a real web browser. While it browses, a small **Browser** window shows the page live; **Open full size** lets you take over to log in. A web page can carry text written to mislead an agent, so turn Browser on only for agents that need it.
+
+## Sub-agents
+
+For a big job, an agent can hand parts to sub-agents that work at the same time, then answer with what they found. The chat waits until they finish. Each sub-agent costs model tokens like a chat of its own.
+
+While they work, the agent shows as working in the sidebar.
