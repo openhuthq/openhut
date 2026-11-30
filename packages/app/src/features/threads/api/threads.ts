@@ -7,7 +7,7 @@ import { ARCHIVED_THREADS_KEY, homeFilesKey, threadKey, THREADS_KEY, thumbKey, w
 import { navigate } from '@/lib/router'
 import { threadRoute } from '@/config/paths'
 import { RASTER } from '@/features/threads/files'
-import { SourcedThread } from '@/lib/places'
+import { memberOf, SourcedThread } from '@/lib/places'
 
 const THREAD_LIST = List(SourcedThread)
 const THREAD_WITH_MESSAGES = z.extend(SourcedThread, { messages: z.array(ChatMessage) })
@@ -25,7 +25,7 @@ export function useArchivedThreads(agentId: string) {
   return useQuery({
     queryKey: ARCHIVED_THREADS_KEY,
     queryFn: async () => (await request({ schema: THREAD_LIST, path: '/api/threads?archived=true' })).data,
-    select: (threads) => threads.filter((thread) => thread.agentId === agentId).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
+    select: (threads) => threads.filter((thread) => memberOf({ thread, agentId })).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
   })
 }
 

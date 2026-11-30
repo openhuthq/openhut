@@ -87,7 +87,7 @@ test('a rename waits for approval, the owner edits it, and the decision goes bac
   assert.equal((await db.selectFrom('agent').select('name').where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow()).name, 'Ops Bot')
   await settled()
   assert.deepEqual(told.map((each) => each.agentId), ['ag_chgagent'])
-  assert.match(told[0].text, /^\[OpenHut asks:wk_[a-z0-9]+\] Your owner answered your ask:\n- Approved and done: Renamed to Ops Bot\./)
+  assert.match(told[0].text, /^Your owner answered your ask:\n- Approved and done: Renamed to Ops Bot\./)
   assert.equal((await asks.approve({ actor: owner, id, answer: { name: 'Other' } })).title, 'Renamed to Ops Bot', 'approving an answered ask returns it as it is')
 })
 
@@ -104,11 +104,14 @@ test('a denied request from WhatsApp reaches the agent through the plugin\'s wak
   const headers = { authorization: `Agent ${token}`, 'content-type': 'application/json' }
   const due = await (await fetch(`${base}/wakes`, { headers })).json() as { data: { id: string; text: string; origin: unknown }[] }
   assert.equal(due.data.length, 1)
-  assert.match(due.data[0].id, /^asks:wk_[a-z0-9]+$/)
+  assert.match(due.data[0].id, /^inbox:[0-9a-f]{16}$/)
+  assert.match(due.data[0].text, /^\[OpenHut inbox:[0-9a-f]{16}\] /)
   assert.match(due.data[0].text, /Not approved: Change who can message it on WhatsApp\. They said: "Not yet"/)
   assert.deepEqual(due.data[0].origin, whatsapp)
   assert.equal((await fetch(`${base}/wakes/${due.data[0].id}`, { method: 'POST', headers, body: JSON.stringify({ picked: true }) })).status, 200)
-  assert.equal(((await (await fetch(`${base}/wakes`, { headers })).json()) as { data: unknown[] }).data.length, 0)
+  assert.equal(((await (await fetch(`${base}/wakes`, { headers })).json()) as { data: unknown[] }).data.length, 1, 'picked is not answered: the thread is the queue')
+  assert.equal((await fetch(`${base}/wakes/${due.data[0].id}`, { method: 'POST', headers, body: JSON.stringify({ said: 'Okay, I left it closed.' }) })).status, 200)
+  assert.equal(((await (await fetch(`${base}/wakes`, { headers })).json()) as { data: unknown[] }).data.length, 0, 'the reply closes it')
 })
 
 test('an agent can\'t ask about a channel that isn\'t its own, or add Slack', async () => {
@@ -128,20 +131,6 @@ test('an agent can ask for Discord with its bot token, and the token stays out o
   assert.doesNotMatch(row.title, /fake-discord/)
   const noChannels = await client.callTool({ name: 'add_channel', arguments: { description: 'Needed for the job', kind: 'discord', botToken: token, origin: app } })
   assert.notEqual(noChannels.isError, true, 'the owner picks its channels in OpenHut')
-})
-
-test('a decision the agent never heard about is sent again by the chat plugin\'s next tick', async () => {
-  const asked = await asks.create({ agentId: 'ag_chgagent', kind: 'update_channel', input: { id: 'ch_chgwhats', open: true }, description: 'Let the team in.', origin: app })
-  const id = idIn(asked)
-  await asks.decline({ actor: owner, id })
-  await settled()
-  await db.updateTable('ask').set({ told: false }).where('id', '=', id).execute()
-  const before = told.length
-  deliver('ag_chgagent')
-  await settled()
-  assert.equal(told.length, before + 1)
-  assert.match(told.at(-1)?.text ?? '', /^\[OpenHut asks:wk_[a-z0-9]+\] Your owner answered your ask:\n- Not approved/)
-  assert.equal((await db.selectFrom('ask').select('told').where('id', '=', id).executeTakeFirstOrThrow()).told, true)
 })
 
 test('approving again after a crash is safe: a channel already removed counts as done, and the agent can\'t ask to add one it has', async () => {
@@ -235,35 +224,6 @@ test('asks list newest first, and ones made at the same moment keep one order', 
   const ids = (await asks.list({ agentId: 'ag_chgagent' })).map((each) => each.id)
   assert.ok(ids.length > 1)
   assert.deepEqual(ids, [...ids].sort().reverse())
-})
-
-test('asks answered in one chat reach the agent as one wake, once nothing in that chat is open', async () => {
-  const chat = { platform: 'api_server', chat_id: 'openhut-batch' }
-  const first = idIn(await asks.create({ agentId: 'ag_chgagent', kind: 'add_webhook', input: { name: 'Batch one' }, description: 'Needed for the job', origin: chat }))
-  const second = idIn(await asks.create({ agentId: 'ag_chgagent', kind: 'add_webhook', input: { name: 'Batch two' }, description: 'Needed for the job', origin: chat }))
-  const before = told.length
-  await asks.decline({ actor: owner, id: first, note: 'Later' })
-  await settled()
-  assert.equal(told.length, before, 'one ask in that chat is still open')
-  await asks.approve({ actor: owner, id: second })
-  await settled()
-  assert.equal(told.length, before + 1)
-  const [line] = told.slice(-1)
-  assert.match(line.text, /^\[OpenHut asks:wk_[a-z0-9]+\] Your owner answered 2 of your asks:\n- Not approved: Add a webhook named Batch one\. They said: "Later".*\n- Approved and done: Add a webhook named Batch two\. Its address is /)
-  deliver('ag_chgagent')
-  await settled()
-  assert.equal(told.length, before + 1, 'told once')
-})
-
-test('an answer waits at most 30 seconds for the chat\'s other asks, then goes alone and says what is still open', async () => {
-  const chat = { platform: 'api_server', chat_id: 'openhut-slow' }
-  const first = idIn(await asks.create({ agentId: 'ag_chgagent', kind: 'add_webhook', input: { name: 'Slow one' }, description: 'Needed for the job', origin: chat }))
-  idIn(await asks.create({ agentId: 'ag_chgagent', kind: 'add_webhook', input: { name: 'Slow two' }, description: 'Needed for the job', origin: chat }))
-  await asks.decline({ actor: owner, id: first })
-  assert.deepEqual((await wakes.due({ agentId: 'ag_chgagent' })).filter((wake) => wake.origin.chat_id === 'openhut-slow'), [])
-  await db.updateTable('ask').set({ answered_at: new Date(Date.now() - 31_000) }).where('id', '=', first).execute()
-  const [wake] = (await wakes.due({ agentId: 'ag_chgagent' })).filter((each) => each.origin.chat_id === 'openhut-slow')
-  assert.match(wake.text, /Your owner answered your ask:\n- Not approved: Add a webhook named Slow one\..*\nStill waiting for: Add a webhook named Slow two\./s)
 })
 
 test('an agent changes its own instructions at once, with no approval, no restart and no held wake; the owner can undo it and a member can\'t', async () => {

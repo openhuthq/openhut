@@ -3,6 +3,10 @@ import { agentService } from '../agents/agent-service.ts'
 import { CreateThread, DeleteThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, ReadFile, SendChat, UploadFile } from '@openhut/common/threads/thread.ts'
 import { IdParams, listOf } from '../platform/responses.ts'
 import { requireSignIn, who } from '../team/identity.ts'
+import { chat } from '../chat/index.ts'
+import { inbox } from '../inbox/inbox.ts'
+import { log } from '../platform/events.ts'
+import { HttpError, messageOf } from '../platform/http-error.ts'
 import { threadService } from './thread-service.ts'
 
 export const threadController: FastifyPluginAsyncZod = async (app) => {
@@ -28,7 +32,14 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/:id/unarchive', IdRequest, async (req) => threadService.archive({ actor: await who(req), id: req.params.id, archived: false }))
 
-  app.post('/:id/chat', ChatRequest, async (req, reply) => threadService.chat({ actor: await who(req), id: req.params.id, body: req.body, reply }))
+  app.post('/:id/chat', ChatRequest, async (req, reply) => {
+    const sent = await threadService.chat({ actor: await who(req), id: req.params.id, body: req.body })
+    if (sent.stopped && sent.said) await inbox.receive({ agentId: sent.agentId, where: req.params.id, said: [sent.said] })
+    if (sent.stopped) throw new HttpError(409, sent.stopped)
+    const after = threadService.nextTurn(req.params.id)
+    await (sent.said ? inbox.receive({ agentId: sent.agentId, where: req.params.id, said: [sent.said] }) : chat.flush(req.params.id)).catch((err: unknown) => log.warn({ event: 'thread.chat_failed', thread: req.params.id, error: messageOf(err) }))
+    return threadService.follow({ id: req.params.id, after, reply })
+  })
 
   app.post('/:id/stop', IdRequest, async (req) => threadService.stop({ actor: await who(req), id: req.params.id }))
 

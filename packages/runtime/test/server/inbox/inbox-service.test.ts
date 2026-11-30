@@ -55,7 +55,7 @@ test('a DigitalOcean alert with a valid signature reaches the agent\'s chat as a
   assert.equal(res.json().repeat, false)
   await settle()
   assert.equal(told.length, 1)
-  assert.match(told[0].text, /^\[OpenHut inbox:hd_[a-z0-9]+\] Webhook wh_[a-z0-9]+ "DO Postgres alerts" was just called\./)
+  assert.match(told[0].text, /^Webhook wh_[a-z0-9]+ "DO Postgres alerts" was just called\./)
   assert.ok(told[0].text.endsWith(body))
   assert.ok((await inboxService.webhooks({ actor: owner, agentId: 'ag_hookpuls' }))[0].lastAt)
 })
@@ -133,13 +133,13 @@ test('add_webhook waits for approval; approving creates the webhook and tells th
   const hookId = hook?.id ?? ''
 
   const headers = { authorization: `Agent ${token}`, 'content-type': 'application/json' }
-  const decision = (await (await fetch(`${base}/wakes`, { headers })).json() as { data: { id: string; text: string }[] }).data.find((wake) => wake.id.startsWith('asks:wk_'))
+  const decision = (await (await fetch(`${base}/wakes`, { headers })).json() as { data: { id: string; text: string }[] }).data.find((wake) => /Its address is/.test(wake.text))
   assert.match(decision?.text ?? '', new RegExp(`Its address is \\S+/inbox/${hookId}\\.`))
   assert.doesNotMatch(decision?.text ?? '', new RegExp(hook?.secret ?? 'none'))
 
   const body = alert('evt-slack')
   assert.equal((await post({ id: hookId, body, headers: { 'x-digitalocean-signature': doSigned({ secret: hook?.secret ?? '', body }) } })).statusCode, 200)
-  assert.equal((await (await fetch(`${base}/wakes`, { headers })).json() as { data: { id: string }[] }).data.filter((wake) => wake.id.startsWith('inbox:hd_')).length, 0)
+  assert.equal((await (await fetch(`${base}/wakes`, { headers })).json() as { data: { text: string }[] }).data.filter((wake) => /was just called/.test(wake.text)).length, 0)
   const self = JSON.parse(((await client.callTool({ name: 'get_self', arguments: {} })).content as { text: string }[])[0].text)
   assert.ok(self.webhooks.some((each: { url: string }) => each.url.endsWith(hookId)))
   await client.close()
@@ -272,32 +272,21 @@ test('a repeat of a call already told counts on its message, in the batch row an
   assert.deepEqual(withSeen({ metadata: { call: { webhookId: 'wh_x' } }, at: 'x', seen: 2 }).call, { webhookId: 'wh_x', seen: 2 })
 })
 
-test('calls that pile up for one thread become one wake with the newest as its id, older calls one line each, and picking it marks them all told', async () => {
-  await db.insertInto('inbox_source').values({ id: 'wh_hookbtch', agent_id: 'ag_hookpuls', kind: 'webhook', name: 'Spike', secret: seal('whsec_spike'), origin: JSON.stringify({ platform: 'slack', chat_id: 'C0ALERTS' }) }).execute()
-  const at = Date.parse('2026-11-26T09:00:00Z')
-  await db.insertInto('inbox_item').values([
-    ...Array.from({ length: 12 }, (_, n) => ({ id: `hd_btch${String(n).padStart(2, '0')}`, source_id: 'wh_hookbtch', agent_id: 'ag_hookpuls', fingerprint: `a${n}`, group_key: 'a', text: `{"n":${n},"big":"${'x'.repeat(n === 11 ? 9000 : 1)}"}`, created_at: new Date(at + n * 1000), ...n === 3 && { seen: 4 } })),
-    { id: 'hd_btchothr', source_id: 'wh_hookbtch', agent_id: 'ag_hookpuls', fingerprint: 'b', group_key: 'b', text: '{"other":true}', created_at: new Date(at + 500) },
-  ]).execute()
-  const due = (await inboxService.due({ agentId: 'ag_hookpuls' })).filter((wake) => wake.id.startsWith('hd_btch'))
-  assert.deepEqual(due.map((wake) => wake.id), ['hd_btch11', 'hd_btchothr'])
-  const text = due[0].text
-  assert.match(text, /was called 12 times while you were busy, oldest first/)
-  assert.match(text, /Earlier calls, one line each:\n- 2026-11-26T09:00:00.000Z: \{"n":0,"big":"x"\}\n- 2026-11-26T09:00:01.000Z: \{"n":1/)
-  assert.doesNotMatch(text, /Call 2 at/)
-  assert.match(text, /Call 4 at 2026-11-26T09:00:03.000Z, seen 4×:\n\{"n":3/)
-  assert.match(text, /Call 12 at 2026-11-26T09:00:11.000Z:\n\{"n":11,"big":"x+…$/)
-  assert.ok(text.length < 8 * 1024 + 4000)
-  assert.match(due[1].text, /was just called\./)
-  await inboxService.picked({ agentId: 'ag_hookpuls', id: 'hd_btch11' })
-  const rows = await db.selectFrom('inbox_item').select(['id', 'told', 'message_id']).where('source_id', '=', 'wh_hookbtch').orderBy('id').execute()
-  assert.deepEqual(rows.map((row) => [row.id, row.told]), [...Array.from({ length: 12 }, (_, n) => [`hd_btch${String(n).padStart(2, '0')}`, true]), ['hd_btchothr', false]])
-  assert.equal(new Set(rows.slice(0, 12).map((row) => row.message_id)).size, 1)
-  const turn = await inboxService.turnFor({ agentId: 'ag_hookpuls', id: 'hd_btch11' })
-  assert.equal(turn.messageId, rows[0].message_id)
-  assert.equal(turn.metadata?.call.calls?.length, 12)
-  assert.deepEqual(turn.metadata?.call.calls?.[3], { at: '2026-11-26T09:00:03.000Z', seen: 4 })
-  await inboxService.picked({ agentId: 'ag_hookpuls', id: 'hd_btchothr' })
+test('a crash after a call is claimed but before its message is saved heals on the sender\'s retry: one message, counted twice', async () => {
+  const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'Crashy' })
+  const body = alert('evt-crash')
+  const source = await db.selectFrom('inbox_source').selectAll().where('id', '=', hook.id).executeTakeFirstOrThrow()
+  const fingerprint = (await import('../../../src/server/platform/secrets.ts')).sha('evt-crash')
+  await db.insertInto('inbox_item').values({ id: 'hd_crashed1', source_id: source.id, agent_id: source.agent_id, fingerprint, text: body, created_at: new Date() }).execute()
+  const before = told.length
+  const res = await post({ id: hook.id, body, headers: { 'x-digitalocean-signature': doSigned({ secret: hook.secret, body }) } })
+  assert.equal(res.json().repeat, true)
+  assert.equal(told.length, before + 1, 'the lost message is delivered on the retry')
+  await post({ id: hook.id, body, headers: { 'x-digitalocean-signature': doSigned({ secret: hook.secret, body }) } })
+  assert.equal(told.length, before + 1, 'and only once')
+  const item = await db.selectFrom('inbox_item').select(['seen', 'thread_id', 'message_id']).where('id', '=', 'hd_crashed1').executeTakeFirstOrThrow()
+  assert.equal(item.seen, 3)
+  assert.ok(item.thread_id && item.message_id)
 })
 
 test('X-Group-Key picks the thread even in each mode, where a call without it starts a new thread', async () => {

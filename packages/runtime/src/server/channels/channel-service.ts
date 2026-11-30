@@ -1,3 +1,4 @@
+import { agentOf } from '../../core/agent.ts'
 import type { Selectable } from 'kysely'
 import type { Deleted } from '@openhut/common/api.ts'
 import { ADDRESS, ChannelRecord, ChannelSecrets, type Channel, type ChannelKind, type Conversation, type CreateChannel, type Place, type Sent, type TelegramInvite, type UpdateChannel } from '@openhut/common/channels/channel.ts'
@@ -57,6 +58,8 @@ export const channelService = {
     const name = facts.value.name
     const existing = channelsOf(await recordsService.list({ collection: 'channel', workspace: facts.workspace, parent: facts.id }))
     if (existing.some((channel) => channel.kind === body.kind)) throw new HttpError(409, `${name} already has ${LABEL[body.kind]}. Disconnect it first.`)
+    const harness = agentOf({ harness: facts.control?.harness })
+    if (body.kind !== 'discord' && !harness.channels.includes(body.kind)) throw new HttpError(409, `${LABEL[body.kind]} needs Hermes. ${name} runs on Claude Code; switch its harness to Hermes first.`, { param: 'kind' })
     const audience = audienceOfBody(body)
     const { status, account, secret } = await setupOf({ body, facts })
     const id = newId('ch')

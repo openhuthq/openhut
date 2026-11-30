@@ -62,6 +62,13 @@ node -e 'const c=require("crypto"),f=require("fs"),d=process.argv[1];f.writeFile
 chown -R root:root /bridge && chmod -R go-w,a+rX /bridge
 EOF
 
+# Claude Code's ACP adapter, pinned by install/claude-agent-acp's lock. Pure JS: the agent runs the claude binary below.
+FROM --platform=$BUILDPLATFORM $ALPINE AS acp
+RUN apk add --no-cache nodejs npm >/dev/null
+COPY install/claude-agent-acp/package.json install/claude-agent-acp/package-lock.json /acp/
+RUN cd /acp && npm ci --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null && \
+    chown -R root:root /acp && chmod -R go-w,a+rX /acp
+
 FROM $DIND AS base
 RUN apk add --no-cache nodejs npm iptables ip6tables iproute2 curl zstd tar su-exec flock util-linux-misc >/dev/null && \
     addgroup -S openhut && adduser -S -D -G openhut openhut
@@ -107,6 +114,7 @@ FROM base AS runtime-base
 COPY --from=downloads /out/ /
 COPY --from=agent /agent.tar.zst /image /opt/openhut-agent/
 COPY --from=bridge /bridge /var/lib/openhut/whatsapp-bridge
+COPY --from=acp /acp /opt/openhut/bin/claude-agent-acp
 RUN mkdir -p /etc/docker && echo '{"runtimes":{"runsc":{"path":"/usr/local/bin/runsc"}}}' > /etc/docker/daemon.json && \
     ln -s /data/log /var/log/openhut && ln -s /run/agentd-etc /etc/agentd
 ENV DOCKER_TLS_CERTDIR=

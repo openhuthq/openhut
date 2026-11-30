@@ -13,6 +13,9 @@ export type AgentHealth = z.infer<typeof AgentHealth>
 export const Wanted = z.enum(['running', 'stopped'])
 export type Wanted = z.infer<typeof Wanted>
 
+export const Harness = z.enum(['hermes', 'claude-code'])
+export type Harness = z.infer<typeof Harness>
+
 export const Agent = z.object({
   id: z.string(),
   object: z.literal('agent'),
@@ -26,6 +29,9 @@ export const Agent = z.object({
   health: z.nullable(AgentHealth),
   healthDetail: z.string(),
   summary: z.string(),
+  profile: z._default(z.nullable(z.string()), null),
+  featured: z._default(z.boolean(), false),
+  harness: z._default(Harness, 'hermes'),
   net: z.number(),
   instructions: z.string(),
   codeExecution: z.boolean(),
@@ -53,6 +59,7 @@ export const Agent = z.object({
 export type Agent = z.infer<typeof Agent>
 
 const AgentName = z.string().check(z.minLength(1), z.maxLength(40))
+export const Summary = z.string().check(z.maxLength(200))
 const Face = z.string().check(z.maxLength(60_000))
 const AutoArchiveDays = z.nullable(z.int().check(z.minimum(1), z.maximum(365)))
 const Emails = z.array(z.email().check(z.maxLength(320), z.toLowerCase())).check(z.maxLength(200))
@@ -67,6 +74,8 @@ export const CreateAgent = z.object({
   people: z.optional(Emails),
   sidebars: z.optional(Emails),
   runsOn: z.optional(z.string().check(z.minLength(1), z.maxLength(64))),
+  summary: z.optional(Summary),
+  harness: z.optional(Harness),
 })
 export type CreateAgent = z.infer<typeof CreateAgent>
 
@@ -84,6 +93,9 @@ export const UpdateAgentFields = {
   people: z.optional(Emails),
   sidebars: z.optional(Emails),
   autoArchiveDays: z.optional(AutoArchiveDays),
+  summary: z.optional(Summary),
+  featured: z.optional(z.boolean()),
+  harness: z.optional(Harness),
 }
 export const UpdateAgent = z.object(UpdateAgentFields).check(atLeastOneField)
 export type UpdateAgent = z.infer<typeof UpdateAgent>
@@ -110,6 +122,9 @@ export const AgentRecord = z.object({
   face: z._default(z.nullable(Face), null),
   wanted: Wanted,
   autoArchiveDays: z._default(AutoArchiveDays, 1),
+  summary: z.optional(Summary),
+  profile: z.optional(z.string().check(z.maxLength(40))),
+  featured: z._default(z.boolean(), false),
   createdAt: z.string(),
 })
 export type AgentRecord = z.infer<typeof AgentRecord>
@@ -122,6 +137,7 @@ export const ControlRecord = z.object({
   grants: z.array(z.object({ connection: z.string(), at: z.string() })),
   people: z._default(z.array(z.string()), []),
   sidebars: z._default(z.array(z.string()), []),
+  harness: z.optional(Harness),
 })
 export type ControlRecord = z.infer<typeof ControlRecord>
 

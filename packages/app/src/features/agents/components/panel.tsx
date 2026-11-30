@@ -4,6 +4,7 @@ import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
 import { DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { DialogCard, I, TINY_ICON } from '@/components/kit'
 import { agentPath } from '@/config/paths'
@@ -27,9 +28,15 @@ export function AgentActions({ agent, threads }: { agent: Agent; threads?: React
 export function DoesDialog({ agent, onClose }: { agent: Agent; onClose: () => void }) {
   const updateAgent = useUpdateAgent(agent.id)
   return <DialogCard onClose={onClose} className="w-[560px]">
-    <form className="contents" onSubmit={(event) => updateAgent.mutate({ instructions: formValues(event)('instructions') }, { onSuccess: onClose })}>
+    <form className="contents" onSubmit={(event) => {
+      const field = formValues(event)
+      const patch = { ...field('summary').trim() !== agent.summary && { summary: field('summary').trim() }, ...field('instructions') !== agent.instructions && { instructions: field('instructions') } }
+      if (Object.keys(patch).length) updateAgent.mutate(patch, { onSuccess: onClose })
+      else onClose()
+    }}>
       <div className="flex items-center gap-3"><Face agent={agent} size={40} /><DialogTitle className="text-[18px] font-semibold">What it does</DialogTitle></div>
-      <Textarea autoFocus name="instructions" aria-label="Instructions" maxLength={20000} readOnly={!agent.canEdit} defaultValue={agent.instructions} rows={9} placeholder={`What does ${agent.name} do? Who does it answer, and what must it never do?`}
+      <Input autoFocus name="summary" aria-label="What it does, in one line" maxLength={200} readOnly={!agent.canEdit} defaultValue={agent.summary} placeholder="One line, like: Fixes red builds on main." autoComplete="off" />
+      <Textarea name="instructions" aria-label="Instructions" maxLength={20000} readOnly={!agent.canEdit} defaultValue={agent.instructions} rows={9} placeholder={`What does ${agent.name} do? Who does it answer, and what must it never do?`}
         className="min-h-[220px] rounded-lg font-sans text-[14px]/[1.55]" />
       {updateAgent.error && <p role="alert" className="m-0 text-xs text-fail">{updateAgent.error.message}</p>}
       <div className="flex items-center gap-2">

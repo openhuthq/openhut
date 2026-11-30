@@ -2,7 +2,7 @@ import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { startPlugins } from '../../../src/core/plugins.ts'
 import { bots, named } from '../../../src/server/chat/bots.ts'
-import { chat } from '../../../src/server/chat/index.ts'
+import { inbox } from '../../../src/server/inbox/inbox.ts'
 import { channelService } from '../../../src/server/channels/channel-service.ts'
 import { config } from '../../../src/server/platform/config.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
@@ -41,18 +41,18 @@ test('the boot that app.ts runs connects each running agent\'s Discord bot to th
 })
 
 test('a mention whose thread this bot can\'t start is heard in the thread another agent started on that message, never in the channel', async () => {
-  const receive = mock.method(chat, 'receive', async () => 'th_x')
+  const receive = mock.method(inbox, 'receive', async () => 'th_x')
   const id = discord.nextId()
   discord.refused.add(id)
   setTimeout(() => discord.threadOn({ message: id }), 500)
   discord.say({ id, text: 'stop answering the other agents', mention: true })
   await until('the mention', () => receive.mock.callCount() === 1)
-  assert.equal(receive.mock.calls[0]?.arguments[0]?.place.thread_id, id)
+  assert.equal((receive.mock.calls[0]?.arguments[0]?.where as { thread_id?: string }).thread_id, id)
   receive.mock.restore()
 })
 
 test('a channel message that doesn\'t mention the bot wakes nobody and starts no thread', async () => {
-  const receive = mock.method(chat, 'receive', async () => 'th_x')
+  const receive = mock.method(inbox, 'receive', async () => 'th_x')
   discord.say({ text: 'morning all, standup in 5' })
   discord.say({ text: '<@700000000000000002> can you look at this?' })
   await new Promise((resolve) => setTimeout(resolve, 1_000))
@@ -61,7 +61,7 @@ test('a channel message that doesn\'t mention the bot wakes nobody and starts no
 })
 
 test('a mention of the bot or its role wakes it; another bot\'s message never does, even one that mentions it', async () => {
-  const receive = mock.method(chat, 'receive', async () => 'th_x')
+  const receive = mock.method(inbox, 'receive', async () => 'th_x')
   discord.say({ text: 'own this https://github.com/acme/app/actions/runs/46366224417', mention: true })
   await until('the mention', () => receive.mock.callCount() === 1)
   assert.equal(receive.mock.calls[0]?.arguments[0]?.title, 'own this')
@@ -74,7 +74,7 @@ test('a mention of the bot or its role wakes it; another bot\'s message never do
 })
 
 test('in a thread the bot is in, only a message that mentions it wakes it', async () => {
-  const receive = mock.method(chat, 'receive', async () => 'th_x')
+  const receive = mock.method(inbox, 'receive', async () => 'th_x')
   const thread = discord.say({ text: 'check the slow queries', mention: true })
   await until('the mention', () => receive.mock.callCount() === 1)
   await threadService.placeThread({ agentId: 'ag_botpolce', place: { platform: 'discord', chat_id: discord.CHANNEL, thread_id: thread, chat_name: '' } })
@@ -84,7 +84,7 @@ test('in a thread the bot is in, only a message that mentions it wakes it', asyn
   await until('the mention in the thread', () => receive.mock.callCount() === 2)
   await new Promise((resolve) => setTimeout(resolve, 1_000))
   assert.equal(receive.mock.callCount(), 2)
-  assert.equal(receive.mock.calls[1]?.arguments[0]?.place.thread_id, thread)
+  assert.equal((receive.mock.calls[1]?.arguments[0]?.where as { thread_id?: string }).thread_id, thread)
   assert.equal(receive.mock.calls[1]?.arguments[0]?.said[0]?.text, `<@${discord.BOT}> and the logs?`)
   receive.mock.restore()
 })
@@ -102,7 +102,7 @@ test('after a restart the bot never answers what was said while it was away', as
   const place = { platform: 'discord', chat_id: discord.CHANNEL, thread_id: '900000000000000099', chat_name: '' }
   const threadId = await threadService.placeThread({ agentId: 'ag_botpolce', place })
   await threadService.add({ threadId, messages: [{ id: threadService.inboundId({ threadId, at: new Date(), ref: '900000000000000100' }), role: 'user', parts: [{ type: 'text', text: 'hi' }], metadata: { author: 'Ana', ref: '900000000000000100' } }] })
-  const receive = mock.method(chat, 'receive', async () => 'th_x')
+  const receive = mock.method(inbox, 'receive', async () => 'th_x')
   await db.updateTable('agent').set({ wanted: 'stopped' }).where('id', '=', 'ag_botpolce').execute()
   changed()
   await until('the bot gone', () => discord.connected() === 0)

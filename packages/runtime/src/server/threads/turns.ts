@@ -7,6 +7,7 @@ import { messageOf } from '../platform/http-error.ts'
 const SAVE_MS = 1000
 const DEADLINE_MS = 2 * 60 * 60_000 + 60_000
 const GRACE_MS = 15_000
+const KEPT_MS = 60_000
 const ABANDONED = 'Stopped: this reply stopped responding, so OpenHut ended it. Ask again.'
 
 type Listener = (chunk?: UIMessageChunk) => void
@@ -18,6 +19,8 @@ export const statusChunk = (text: string): UIMessageChunk => ({ type: 'data-stat
 
 const active = new Map<string, Turn[]>()
 const lanes = new Map<string, Promise<void>>()
+const finished = new Map<string, Turn>()
+const waiters = new Map<string, Set<(id: string) => void>>()
 
 export const turns = {
   start({ id, thread, agentId, run, save, deadlineMs = DEADLINE_MS, graceMs = GRACE_MS }: { id: string; thread: string; agentId: string; run: (turn: TurnRun) => Promise<void>; save: (end: TurnEnd) => Promise<void>; deadlineMs?: number; graceMs?: number }): Promise<void> {
@@ -25,7 +28,9 @@ export const turns = {
     active.set(thread, [...active.get(thread) ?? [], turn])
     if (lanes.has(agentId)) send({ turn, chunk: statusChunk(WAITING) })
     changed(turn)
-    const queued = db.insertInto('thread_turn').values({ id, thread_id: thread }).execute()
+    for (const resolve of waiters.get(thread) ?? []) resolve(id)
+    waiters.delete(thread)
+    const queued = db.insertInto('thread_turn').values({ id, thread_id: thread, agent_id: agentId }).execute()
       .catch((err: unknown) => log.warn({ event: 'turn.queue_failed', thread, error: messageOf(err) }))
     const done = Promise.all([queued, lanes.get(agentId)]).then(() => go({ turn, run, save, deadlineMs, graceMs }))
     const lane = done.catch(() => undefined)
@@ -35,7 +40,7 @@ export const turns = {
   },
 
   subscribe({ thread, id, signal }: { thread: string; id?: string; signal?: AbortSignal }): ReadableStream<UIMessageChunk> | null {
-    const turn = id ? active.get(thread)?.find((each) => each.id === id) : active.get(thread)?.[0]
+    const turn = id ? active.get(thread)?.find((each) => each.id === id) ?? finished.get(id) : active.get(thread)?.[0]
     if (!turn) return null
     let listener: Listener | undefined
     return new ReadableStream<UIMessageChunk>({
@@ -57,6 +62,22 @@ export const turns = {
     })
   },
 
+  next({ thread, ms = 5 * 60_000 }: { thread: string; ms?: number }): Promise<string | undefined> {
+    return new Promise((resolve) => {
+      const set = waiters.get(thread) ?? new Set<(id: string) => void>()
+      waiters.set(thread, set)
+      const timer = setTimeout(() => {
+        set.delete(done)
+        resolve(undefined)
+      }, ms).unref()
+      const done = (id: string) => {
+        clearTimeout(timer)
+        resolve(id)
+      }
+      set.add(done)
+    })
+  },
+
   current: (thread: string): string | null => active.get(thread)?.[0]?.id ?? null,
 
   stop(thread: string): void {
@@ -67,12 +88,12 @@ export const turns = {
     for (const turn of [...active.values()].flat()) if (turn.agentId === agentId && turn.running) turn.abort.abort()
   },
 
-  async recover(save: (input: { thread: string; id: string; message: UIMessage }) => Promise<void>): Promise<void> {
-    const rows = await db.selectFrom('thread_turn').select(['id', 'thread_id']).orderBy('id').execute()
+  async recover(save: (input: { thread: string; id: string; agentId: string | null; message: UIMessage }) => Promise<void>): Promise<void> {
+    const rows = await db.selectFrom('thread_turn').select(['id', 'thread_id', 'agent_id']).orderBy('id').execute()
     const running = new Set([...active.values()].flat().map((turn) => turn.id))
     for (const row of rows.filter((each) => !running.has(each.id))) {
       const chunks = await db.selectFrom('thread_chunk').select('chunk').where('turn_id', '=', row.id).orderBy('seq').execute()
-      await save({ thread: row.thread_id, id: row.id, message: await fold({ id: row.id, chunks: chunks.map((each) => each.chunk as UIMessageChunk) }) })
+      await save({ thread: row.thread_id, id: row.id, agentId: row.agent_id, message: await fold({ id: row.id, chunks: chunks.map((each) => each.chunk as UIMessageChunk) }) })
         .catch((err: unknown) => log.warn({ event: 'turn.recover_failed', thread: row.thread_id, error: messageOf(err) }))
       await db.deleteFrom('thread_turn').where('id', '=', row.id).execute()
     }
@@ -105,7 +126,8 @@ async function go({ turn, run, save, deadlineMs, graceMs }: { turn: Turn; run: (
   }
 }
 
-function send({ turn, chunk }: { turn: Turn; chunk: UIMessageChunk }): void {
+function send({ turn, chunk: given }: { turn: Turn; chunk: UIMessageChunk }): void {
+  const chunk = structuredClone(given)
   turn.chunks.push(chunk)
   for (const listener of turn.listeners) listener(chunk)
 }
@@ -119,6 +141,8 @@ async function end({ turn, save, failed }: { turn: Turn; save: (end: TurnEnd) =>
   }
   await db.deleteFrom('thread_turn').where('id', '=', turn.id).execute().catch((err: unknown) => log.warn({ event: 'turn.clear_failed', thread: turn.thread, error: messageOf(err) }))
   turn.ended = true
+  finished.set(turn.id, turn)
+  setTimeout(() => finished.delete(turn.id), KEPT_MS).unref()
   const left = (active.get(turn.thread) ?? []).filter((each) => each !== turn)
   if (left.length) active.set(turn.thread, left)
   else active.delete(turn.thread)

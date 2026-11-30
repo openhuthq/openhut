@@ -7,14 +7,13 @@ import { serveMcp } from '../platform/mcp-transport.ts'
 import { agentService } from '../agents/agent-service.ts'
 import { mcpOf } from '../../core/mcp.ts'
 import { runLocal, runSlackAction } from '../../core/hooks.ts'
-import { runHook } from '../../adapters/hermes/events.ts'
+import { runHook } from '../../harnesses/hermes/events.ts'
 import { plugins } from '../../core/plugins.ts'
 import { forward } from '../relay/forward.ts'
 import { testAnthropic, testModel } from './test-model.ts'
 import { brokerService, upstreams } from './broker.ts'
 import { activity } from './activity.ts'
 import { wakes } from '../../core/wakes.ts'
-import { runsOnServer } from '../../plugins/chat/wakes.ts'
 
 export { toolList } from '../../plugins/connections/index.ts'
 
@@ -65,7 +64,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const upstream = brokered && upstreams.get(brokered[1])
   if (brokered && upstream) return brokerService.forward({ agent, upstream, path: brokered[2] + url.search, req, res })
   if (path === '/api/v1/mcp') return serveMcp({ server: mcpOf(agent), req, res, body: mcp })
-  if (path === '/wakes' && req.method === 'GET') return json(res, 200, { object: 'list', url: path, hasMore: false, data: (await wakes.due({ agentId: agent.id })).filter((wake) => !runsOnServer(wake)) })
+  if (path === '/wakes' && req.method === 'GET') return json(res, 200, { object: 'list', url: path, hasMore: false, data: await wakes.due({ agentId: agent.id }) })
   const wake = /^\/wakes\/(\w+:\w+)$/.exec(path)
   if (wake && req.method === 'POST') return json(res, 200, await wakes.report({ agentId: agent.id, id: wake[1], body: await readBody(req) }))
   if (path === '/turn-state' && req.method === 'POST') return json(res, 200, turned({ agentId: agent.id, body: await readBody(req) }))

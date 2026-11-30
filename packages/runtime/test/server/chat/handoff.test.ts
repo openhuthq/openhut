@@ -1,0 +1,194 @@
+import { mock, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
+import { chat, STOPPED_HOPS } from '../../../src/server/chat/index.ts'
+import { channelService } from '../../../src/server/channels/channel-service.ts'
+import { inbox } from '../../../src/server/inbox/inbox.ts'
+import { config } from '../../../src/server/platform/config.ts'
+import { db, migrate } from '../../../src/server/platform/db.ts'
+import { HttpError } from '../../../src/server/platform/http-error.ts'
+import { recordsService } from '../../../src/server/platform/records.ts'
+import { seal } from '../../../src/server/platform/secrets.ts'
+import { HERE, HOME } from '../../../src/server/team/home.ts'
+import { taggedIn, threadService } from '../../../src/server/threads/thread-service.ts'
+import { seed } from '../../../src/server/agents/seed.ts'
+import { useFakeRecords } from '../agents/records-fake.ts'
+import { fakeAgentd } from '../agents/signed-in.ts'
+
+fakeAgentd()
+await migrate()
+useFakeRecords({ by: HERE })
+await db.insertInto('person').values([{ id: 'usr_hndownr', email: 'mo@example.com', role: 'owner', removed_at: null }, { id: 'usr_hndmembr', email: 'bo@example.com', role: 'member', removed_at: null }]).execute()
+const agents = [['ag_hndchief', 'Egghead', 'a'], ['ag_hndcifix', 'CI Fixer', 'b'], ['ag_hnddbkpr', 'DB Keeper', 'c']] as const
+for (const [id, name, key] of agents) await db.insertInto('agent').values({ id, name, owner_id: 'usr_hndownr', owner: 'mo@example.com', instructions: '#', model: 'sonnet', net: 60 + key.charCodeAt(0), channel_key: seal(key.repeat(48)), wanted: 'running', shared: true }).execute()
+const byKey = new Map(agents.map(([id, , key]) => [`Bearer ${key.repeat(48)}`, id]))
+
+const replies = new Map<string, (asked: string) => string>()
+const calls: { agentId: string; session: string; asked: string }[] = []
+const hermes = createServer((req, res) => {
+  let raw = ''
+  req.on('data', (chunk) => { raw += chunk })
+  req.on('end', () => {
+    const agentId = byKey.get(String(req.headers.authorization)) ?? '?'
+    const asked = String((JSON.parse(raw || '{"messages":[]}') as { messages: { content: unknown }[] }).messages.at(-1)?.content)
+    calls.push({ agentId, session: String(req.headers['x-hermes-session-id']), asked })
+    const text = replies.get(agentId)?.(asked) ?? `${agentId} done.`
+    res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: text } }] })}\n\ndata: [DONE]\n\n`)
+  })
+})
+await new Promise<void>((resolve) => hermes.listen(0, '127.0.0.1', resolve))
+config.agentApi = `http://127.0.0.1:${(hermes.address() as AddressInfo).port}`
+test.after(() => hermes.close())
+
+const said = (ref: string, text: string, meta: Record<string, unknown> = {}) => ({ ref, at: new Date(), author: 'mo@example.com', text, meta })
+const replyRows = async (threadId: string) => (await threadService.messages(threadId)).filter((each) => each.message.role === 'assistant').map((each) => [(each.message.metadata as { agentId?: string }).agentId ?? 'lead', (each.message.parts.find((part) => part.type === 'text') as { text?: string } | undefined)?.text ?? ''])
+const webThread = (lead = 'ag_hndchief') => threadService.open({ agentId: lead, title: 'New', origin: { platform: 'app', label: 'OpenHut' } })
+
+test('a tag finds agents by name, longest name first, only as a whole word', () => {
+  const names = new Map([['a', 'CI'], ['b', 'CI Fixer'], ['c', 'Egg']])
+  assert.deepEqual(taggedIn({ text: 'That is @CI Fixer\'s job, not @Eggs or @egg.', names }), ['b', 'c'])
+  assert.deepEqual(taggedIn({ text: 'mail ci@example.com', names }), [])
+})
+
+test('web: the lead tags another agent, which answers in the same thread; the thread lists both, and an untagged message still goes to the lead', async () => {
+  replies.set('ag_hndchief', () => 'That\'s CI Fixer\'s job. @CI Fixer main is red on migrations/0042, can you take it?')
+  replies.set('ag_hndcifix', () => 'On it. Fix PR #17914 is up.')
+  const id = await webThread()
+  calls.length = 0
+  await inbox.receive({ agentId: 'ag_hndchief', where: id, said: [said('w1', 'can you fix the CI?')] })
+  assert.deepEqual(calls.map((call) => call.agentId), ['ag_hndchief', 'ag_hndcifix'])
+  assert.equal(calls[1].session, id, 'each agent keeps its own Hermes session, named by the thread')
+  assert.match(calls[1].asked, /Egghead wrote:\n.*@CI Fixer main is red/s)
+  assert.deepEqual(await replyRows(id), [['lead', 'That\'s CI Fixer\'s job. @CI Fixer main is red on migrations/0042, can you take it?'], ['ag_hndcifix', 'On it. Fix PR #17914 is up.']])
+  const thread = await threadService.get({ id })
+  assert.deepEqual([thread.lead, thread.members], ['ag_hndchief', ['ag_hndchief', 'ag_hndcifix']])
+  const reply = (await threadService.messages(id)).find((each) => each.message.role === 'assistant')?.message.metadata
+  assert.deepEqual(reply, { answered: (reply as { answered?: string } | undefined)?.answered, hops: 1, by: 'mo@example.com', handoff: 'done', to: ['ag_hndcifix'] })
+  calls.length = 0
+  replies.set('ag_hndchief', () => 'Thanks.')
+  await inbox.receive({ agentId: 'ag_hndchief', where: id, said: [said('w2', 'great')] })
+  assert.deepEqual(calls.map((call) => call.agentId), ['ag_hndchief'], 'the untagged message goes to the lead only')
+  replies.clear()
+})
+
+test('two agents tagged in one message each get their own turn, and only for what is addressed to them', async () => {
+  const id = await webThread()
+  calls.length = 0
+  await inbox.receive({ agentId: 'ag_hndcifix', where: id, said: [said('m1', '@CI Fixer and @DB Keeper look', { to: ['ag_hndcifix', 'ag_hnddbkpr'] })] })
+  assert.deepEqual(calls.map((call) => call.agentId).sort(), ['ag_hndcifix', 'ag_hnddbkpr'])
+  calls.length = 0
+  await chat.flush(id)
+  assert.equal(calls.length, 0, 'nothing is answered twice')
+})
+
+test('agents that keep tagging each other stop at 3 hops with one note', async () => {
+  replies.set('ag_hndchief', () => '@CI Fixer yours.')
+  replies.set('ag_hndcifix', () => '@DB Keeper yours.')
+  replies.set('ag_hnddbkpr', () => '@CI Fixer back to you.')
+  const id = await webThread()
+  calls.length = 0
+  await inbox.receive({ agentId: 'ag_hndchief', where: id, said: [said('p1', 'go')] })
+  assert.deepEqual(calls.map((call) => call.agentId), ['ag_hndchief', 'ag_hndcifix', 'ag_hnddbkpr'])
+  const said2 = await threadService.messages(id)
+  const notes = said2.filter((each) => (each.message.metadata as { notice?: boolean }).notice)
+  assert.deepEqual(notes.map((each) => String(each.message.parts[0]?.text)), [STOPPED_HOPS])
+  assert.deepEqual(said2.map((each) => (each.message.metadata as { hops?: number }).hops ?? null).filter((hops) => hops !== null), [1, 2, 3])
+  await chat.flush(id)
+  assert.equal((await threadService.messages(id)).filter((each) => (each.message.metadata as { notice?: boolean }).notice).length, 1, 'the note is written once')
+  replies.clear()
+})
+
+test('a tagged agent the person can\'t use is not woken', async () => {
+  await db.insertInto('agent').values({ id: 'ag_hndprivt', name: 'Private', owner_id: 'usr_hndownr', owner: 'ana@example.com', instructions: '#', model: 'sonnet', net: 99, channel_key: seal('p'.repeat(48)), wanted: 'running', shared: false }).execute()
+  replies.set('ag_hndchief', () => '@Private take this.')
+  const id = await webThread()
+  calls.length = 0
+  await inbox.receive({ agentId: 'ag_hndchief', where: id, said: [{ ...said('a1', 'help'), author: 'bo@example.com' }] })
+  assert.deepEqual(calls.map((call) => call.agentId), ['ag_hndchief'])
+  await db.deleteFrom('agent').where('id', '=', 'ag_hndprivt').execute()
+  replies.clear()
+})
+
+test('kill points: a crash anywhere heals on the next sweep, with nothing lost and nothing twice', async (t) => {
+  await t.test('after a message is received, before its turn', async () => {
+    const id = await webThread()
+    await threadService.add({ threadId: id, messages: [{ id: threadService.inboundId({ threadId: id, at: new Date(), ref: 'k1' }), role: 'user', parts: [{ type: 'text', text: 'lost?' }], metadata: { author: 'mo@example.com' } }] })
+    calls.length = 0
+    await chat.sweep()
+    await chat.sweep()
+    assert.deepEqual(calls.map((call) => call.agentId), ['ag_hndchief'])
+    assert.equal((await replyRows(id)).length, 1)
+  })
+
+  await t.test('mid-turn with no tool called: run again once', async () => {
+    const id = await webThread()
+    await threadService.add({ threadId: id, messages: [{ id: threadService.inboundId({ threadId: id, at: new Date(), ref: 'k2' }), role: 'user', parts: [{ type: 'text', text: 'half way' }], metadata: { author: 'mo@example.com' } }] })
+    await db.insertInto('thread_turn').values({ id: 'msg_turnk2xx', thread_id: id, agent_id: 'ag_hndchief' }).execute()
+    await db.insertInto('thread_chunk').values({ turn_id: 'msg_turnk2xx', seq: 0, chunk: JSON.stringify({ type: 'start' }) }).execute()
+    await threadService.recover()
+    assert.equal((await replyRows(id)).length, 0, 'no note: it runs again')
+    calls.length = 0
+    await chat.sweep()
+    assert.deepEqual(calls.map((call) => call.agentId), ['ag_hndchief'])
+  })
+
+  await t.test('mid-turn after a tool call: a note names the tools and it is not run blindly again', async () => {
+    const id = await webThread()
+    await threadService.add({ threadId: id, messages: [{ id: threadService.inboundId({ threadId: id, at: new Date(), ref: 'k3' }), role: 'user', parts: [{ type: 'text', text: 'open a PR' }], metadata: { author: 'mo@example.com' } }] })
+    await db.insertInto('thread_turn').values({ id: 'msg_turnk3xx', thread_id: id, agent_id: 'ag_hndchief' }).execute()
+    const work = { type: 'data-work', id: 'work', data: { calls: [{ id: 'c', tool: 'web_search', app: null, kind: 'read', label: 'Search the web', past: 'Searched the web', ms: 1, status: 'done' }], ms: 1 } }
+    await db.insertInto('thread_chunk').values([{ turn_id: 'msg_turnk3xx', seq: 0, chunk: JSON.stringify({ type: 'start' }) }, { turn_id: 'msg_turnk3xx', seq: 1, chunk: JSON.stringify(work) }]).execute()
+    await threadService.recover()
+    const [[, note]] = await replyRows(id)
+    assert.match(note, /^Stopped: OpenHut restarted before Egghead finished\. Ask again\. It had already run: Searched the web\.$/)
+    calls.length = 0
+    await chat.sweep()
+    assert.equal(calls.length, 0)
+  })
+
+  await t.test('after a Discord reply that tags someone is saved, before it is posted', async () => {
+    const place = { platform: 'discord', chat_id: '555', thread_id: '556', chat_name: '' }
+    await db.insertInto('channel').values({ id: 'ch_hnddisco', agent_id: 'ag_hndcifix', kind: 'discord', status: 'connected', account: null, owner_address: '', open: false, allowed: '555', secrets: '' }).execute()
+    const sent = mock.method(channelService, 'send', async ({ agentId }: { agentId: string }) => ({ url: '', messageId: `d${agentId}` }))
+    const id = await threadService.placeThread({ agentId: 'ag_hndchief', place })
+    const asked = threadService.inboundId({ threadId: id, at: new Date(Date.now() - 1000), ref: '900' })
+    await threadService.add({ threadId: id, messages: [
+      { id: asked, role: 'user', parts: [{ type: 'text', text: 'fix it' }], metadata: { author: 'Mo', to: ['ag_hndchief'] } },
+      { id: threadService.newMessageId(), role: 'assistant', parts: [{ type: 'text', text: '@CI Fixer this one.' }], metadata: { answered: asked, hops: 1, delivery: 'pending', handoff: 'pending' } },
+    ] })
+    assert.deepEqual((await threadService.outstanding(id)).handoff, [], 'no hand-off before the post lands')
+    calls.length = 0
+    await chat.sweep()
+    await chat.sweep()
+    assert.deepEqual(sent.mock.calls.map((call) => call.arguments[0]?.agentId), ['ag_hndchief', 'ag_hndcifix'], 'each reply posted once, through its author\'s bot')
+    assert.deepEqual(calls.map((call) => call.agentId), ['ag_hndcifix'], 'handed off once, after the post')
+    sent.mock.restore()
+  })
+
+  await t.test('after a reply that tags someone is saved, before the hand-off', async () => {
+    const id = await webThread()
+    const asked = threadService.inboundId({ threadId: id, at: new Date(Date.now() - 1000), ref: 'k5' })
+    await threadService.add({ threadId: id, messages: [
+      { id: asked, role: 'user', parts: [{ type: 'text', text: 'who?' }], metadata: { author: 'mo@example.com' } },
+      { id: threadService.newMessageId(), role: 'assistant', parts: [{ type: 'text', text: '@DB Keeper yours.' }], metadata: { answered: asked, hops: 1, by: 'mo@example.com', handoff: 'pending' } },
+    ] })
+    calls.length = 0
+    await chat.sweep()
+    await chat.sweep()
+    assert.deepEqual(calls.map((call) => call.agentId), ['ag_hnddbkpr'])
+  })
+})
+
+test('Egghead is seeded once with its profile, and deleting it never brings it back', async () => {
+  await seed.run()
+  await seed.run()
+  const held = await recordsService.get({ collection: 'agent', workspace: HOME, id: EGGHEAD.id })
+  const value = held?.value as { name: string; profile: string; featured: boolean; summary: string }
+  assert.deepEqual([value.name, value.profile, value.featured, value.summary], ['Egghead', 'egghead', true, EGGHEAD.summary])
+  assert.equal((await recordsService.list({ collection: 'agent', workspace: HOME })).filter((each) => (each.value as { profile?: string }).profile === 'egghead').length, 1)
+  await recordsService.remove({ collection: 'agent', workspace: HOME, id: EGGHEAD.id })
+  await seed.run()
+  assert.equal((await recordsService.get({ collection: 'agent', workspace: HOME, id: EGGHEAD.id }))?.deleted, true)
+})

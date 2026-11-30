@@ -137,3 +137,15 @@ test('on boot, a sandbox left by an earlier install for an agent this computer d
   assert.equal(agentd.applied.has('ag_stray0001'), false)
   assert.equal(agentd.applied.has('ag_tokentst'), true)
 })
+
+test('an agent\'s one-line job is its own field, featured and harness are stored and projected, and a Claude Code agent can\'t add a Hermes-only channel', async () => {
+  const owner = { id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner' as const }
+  const made = await agentService.create({ actor: owner, name: 'Fixer', instructions: '# Fixer\nFixes red CI on main.', harness: 'claude-code' })
+  assert.deepEqual([made.summary, made.featured, made.profile, made.harness], ['Fixes red CI on main.', false, null, 'claude-code'])
+  const changed = await agentService.update({ actor: owner, id: made.id, patch: { summary: '  Keeps   main green. ', featured: true, instructions: '# Fixer\nSomething else.' } })
+  assert.deepEqual([changed.summary, changed.featured], ['Keeps main green.', true], 'editing the instructions no longer changes the job')
+  assert.deepEqual(await db.selectFrom('agent').select(['summary', 'featured', 'harness']).where('id', '=', made.id).executeTakeFirstOrThrow(), { summary: 'Keeps main green.', featured: true, harness: 'claude-code' })
+  const { channelService } = await import('../../../src/server/channels/channel-service.ts')
+  await assert.rejects(channelService.create({ actor: owner, agentId: made.id, kind: 'telegram', ownerAddress: '15550001111', open: false } as never), /Telegram needs Hermes/)
+  assert.equal((await agentService.update({ actor: owner, id: made.id, patch: { harness: 'hermes' } })).harness, 'hermes')
+})

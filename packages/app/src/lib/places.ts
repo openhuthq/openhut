@@ -43,13 +43,17 @@ export function startedIn(thread: SourcedThread): string {
 }
 
 export function threadsOf({ threads, agent }: { threads: SourcedThread[]; agent: { id: string; createdAt: string } }): SourcedThread[] {
-  const mine = threads.filter((thread) => thread.agentId === agent.id)
+  const mine = threads.filter((thread) => memberOf({ thread, agentId: agent.id }))
   const newest = mine.filter((thread) => thread.id !== agent.id).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
   const main = mine.find((thread) => thread.id === agent.id) ?? {
-    id: agent.id, object: 'thread', agentId: agent.id, title: '', origin: { platform: 'app', label: '' }, place: null, readOnly: false, continueUrl: null,
+    id: agent.id, object: 'thread', agentId: agent.id, members: [agent.id], lead: agent.id, title: '', origin: { platform: 'app', label: '' }, place: null, readOnly: false, continueUrl: null,
     waiting: false, activeTurn: null, preview: '', archivedAt: null, createdAt: agent.createdAt, updatedAt: agent.createdAt,
   }
   return [main, ...newest]
+}
+
+export function memberOf({ thread, agentId }: { thread: Pick<SourcedThread, 'agentId' | 'members'>; agentId: string }): boolean {
+  return thread.agentId === agentId || thread.members.includes(agentId)
 }
 
 export function byDay({ threads, now = new Date() }: { threads: SourcedThread[]; now?: Date }): { today: SourcedThread[]; earlier: SourcedThread[] } {
