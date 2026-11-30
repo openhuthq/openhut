@@ -3,5 +3,10 @@
 /install.sh https://dl.openhut.dev/channels/stable/install.sh 302
 /install /docs/install/ 302
 /docs/upgrade /docs/updates/ 301
-/docs/data /docs/apps/ 301
+/docs/data /docs/security/ 301
 /docs/cloud /docs/ 301
+/docs/data/ /docs/security/ 301
+/docs/keys /docs/vault/ 301
+/docs/keys/ /docs/vault/ 301
+/docs/admin /docs/settings/ 301
+/docs/admin/ /docs/settings/ 301
