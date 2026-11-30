@@ -100,6 +100,41 @@ test('agents that keep tagging each other stop at 3 hops with one note', async (
   replies.clear()
 })
 
+test('after the hop limit stops a chain, no agent turn starts from it and the note is written once, even with two branches in flight', async () => {
+  const id = await webThread()
+  const at = Date.now() - 10_000
+  const msg = (n: number, ref: string) => threadService.inboundId({ threadId: id, at: new Date(at + n * 1000), ref })
+  const asked = msg(0, 'q0')
+  const chief = msg(1, 'r1')
+  const fixer = msg(2, 'r2')
+  const keeper = msg(3, 'r3')
+  const reply = (text: string, metadata: Record<string, unknown>) => ({ role: 'assistant' as const, parts: [{ type: 'text', text }], metadata })
+  await threadService.add({ threadId: id, messages: [
+    { id: asked, role: 'user', parts: [{ type: 'text', text: 'any 5xx spikes?' }], metadata: { author: 'mo@example.com' } },
+    { id: chief, ...reply('@CI Fixer @DB Keeper both of you', { answered: asked, hops: 1, by: 'mo@example.com', handoff: 'done', to: ['ag_hndcifix', 'ag_hnddbkpr'] }) },
+    { id: fixer, ...reply('@DB Keeper did it deploy?', { agentId: 'ag_hndcifix', answered: chief, hops: 2, by: 'mo@example.com', handoff: 'done', to: ['ag_hnddbkpr'] }) },
+    { id: keeper, ...reply('@CI Fixer no deploy.', { agentId: 'ag_hnddbkpr', answered: chief, hops: 3, by: 'mo@example.com', handoff: 'pending' }) },
+  ] })
+  replies.set('ag_hnddbkpr', () => '@CI Fixer agreed, closing.')
+  replies.set('ag_hndcifix', () => '@DB Keeper ok.')
+  calls.length = 0
+  await chat.sweep()
+  await chat.sweep()
+  const notes = (await threadService.messages(id)).filter((each) => (each.message.metadata as { stop?: boolean }).stop)
+  assert.equal(notes.length, 1, 'one note for the chain')
+  assert.deepEqual(calls.filter((call) => call.session.startsWith(id)), [], 'DB Keeper\'s hop-2 message from before the stop starts no turn')
+  const late = threadService.newMessageId()
+  await threadService.add({ threadId: id, messages: [{ id: late, ...reply('@CI Fixer one more thing', { agentId: 'ag_hnddbkpr', answered: fixer, hops: 3, by: 'mo@example.com', handoff: 'pending' }) }] })
+  await chat.sweep()
+  assert.equal((await threadService.messages(id)).filter((each) => (each.message.metadata as { stop?: boolean }).stop).length, 1, 'a reply that was in flight adds no second note')
+  assert.deepEqual(calls.filter((call) => call.session.startsWith(id)), [], 'and wakes nobody')
+  calls.length = 0
+  replies.set('ag_hndcifix', () => 'Done.')
+  await inbox.receive({ agentId: 'ag_hndcifix', where: id, said: [said('q9', '@CI Fixer keep going', { to: ['ag_hndcifix'] })] })
+  assert.deepEqual(calls.map((call) => call.agentId), ['ag_hndcifix'], 'a person\'s tag starts a fresh chain, and the old agent messages stay answered')
+  replies.clear()
+})
+
 test('a tagged agent the person can\'t use is not woken', async () => {
   await db.insertInto('agent').values({ id: 'ag_hndprivt', name: 'Private', owner_id: 'usr_hndownr', owner: 'ana@example.com', instructions: '#', model: 'sonnet', net: 99, channel_key: seal('p'.repeat(48)), wanted: 'running', shared: false }).execute()
   replies.set('ag_hndchief', () => '@Private take this.')
