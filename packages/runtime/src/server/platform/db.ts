@@ -47,6 +47,9 @@ export async function migrate(): Promise<void> {
     key text primary key, collection text not null, id text not null, workspace text not null, parent text, ver integer not null,
     value text not null, secret text, personal boolean not null default false, deleted boolean not null default false)`.execute(db)
   await sql`create index if not exists record_by_parent on record (collection, workspace, parent)`.execute(db)
+  await sql`create table if not exists team_template (
+    id text primary key, agent_id text not null unique, name text not null, face text, summary text not null, instructions text not null,
+    apps text[] not null default '{}', shared_by text not null, created_at timestamptz not null default now())`.execute(db)
   const { plugins } = await import('../../core/plugins.ts')
   for (const plugin of plugins()) await plugin.migrate?.(db)
 }

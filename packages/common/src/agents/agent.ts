@@ -80,6 +80,7 @@ export const CreateAgent = z.object({
   runsOn: z.optional(z.string().check(z.minLength(1), z.maxLength(64))),
   summary: z.optional(Summary),
   harness: z.optional(Harness),
+  profile: z.optional(z.string().check(z.maxLength(40))),
 })
 export type CreateAgent = z.infer<typeof CreateAgent>
 

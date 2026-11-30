@@ -8,13 +8,15 @@ import { useAgents, useShareLocalFaces } from '@/lib/queries/agents'
 import { AgentView } from '@/app/routes/agent'
 import { NewAgentDialog } from '@/features/agents/components/new-agent'
 import { EmptyState } from '@/components/empty-state'
+import { Button } from '@/components/ui/button'
 import { NewAgentSteps } from '@/features/models/models-settings'
 import { Sidebar, type Contact } from '@/app/layout/sidebar'
 import { useThreads } from '@/features/threads/api/threads'
 import { memberOf } from '@/lib/places'
 import { byCreation } from '@/features/agents/progress'
 import { PHONE, useMedia } from '@/lib/media'
-import { navigate, Redirect } from '@/lib/router'
+import { navigate, open, Redirect, useOpen } from '@/lib/router'
+import { TemplatesDialog } from '@/features/templates/templates-dialog'
 import { cn } from '@/lib/utils'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { TaskPage, TasksBoard } from '@/features/tasks/board'
@@ -27,6 +29,7 @@ export function Shell({ route, overlay }: { route: ShellRoute; overlay: 'setting
   const threads = useThreads()
   const [collapsed, setCollapsed] = useState(savedCollapsed)
   useEffect(() => saveCollapsed(collapsed), [collapsed])
+  const opened = useOpen()
   const phone = useMedia(PHONE)
   const hidden = collapsed && !phone
   const order = useRef<string[]>([])
@@ -55,6 +58,7 @@ export function Shell({ route, overlay }: { route: ShellRoute; overlay: 'setting
       {route.page === 'tasks' && (route.taskId ? <TaskPage key={route.taskId} taskId={route.taskId} /> : <TasksBoard />)}
       {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>
+    {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} />}
   </div>
 }
 
@@ -65,7 +69,7 @@ function Home({ first, adding, overlaid }: { first: string | undefined; adding: 
   if (first) return <Redirect to={agentPath({ agentId: first, dialog: adding ? 'new' : undefined })} />
   return <section className="relative flex min-w-0 flex-1 flex-col bg-card">
     <PhoneTop />
-    <EmptyState mood="asleep" line="No agents yet" className="m-auto" />
+    <EmptyState mood="asleep" line="No agents yet" className="m-auto" action={<Button type="button" variant="text" onClick={() => open('templates')}>Start from a template</Button>} />
     {adding && <NewAgentDialog onClose={() => navigate('/')} modelSteps={NewAgentSteps} />}
   </section>
 }

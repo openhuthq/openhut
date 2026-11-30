@@ -228,6 +228,7 @@
   .msg-t td code { white-space: nowrap }
 }
 
+@keyframes arrive { 0% { background: color-mix(in oklch, var(--hue-amber) 28%, transparent) } 70% { background: color-mix(in oklch, var(--hue-amber) 14%, transparent) } }
 @keyframes breathe { 50% { transform: scale(1.03, .97) } }
 @keyframes blink { 0%, 93%, 100% { scale: 1 1 } 96% { scale: 1 .08 } }
 @keyframes blink-slow { 0%, 100% { scale: 1 1 } 45%, 60% { scale: 1 .08 } }

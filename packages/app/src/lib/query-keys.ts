@@ -162,3 +162,4 @@ export function tasksKey(agentId: string) {
 export function taskKey(taskId: string) {
   return [...TASKS_KEY, 'one', taskId]
 }
+export const TEMPLATES_KEY = ['templates']

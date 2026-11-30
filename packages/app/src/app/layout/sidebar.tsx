@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { Delete02Icon, GridViewIcon, StarIcon, KanbanIcon, Logout01Icon, Message01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
+import { Delete02Icon, GridViewIcon, StarIcon, KanbanIcon, Logout01Icon, Message01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, Share08Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
 import type { OpenHutAgent } from '@/lib/openhut'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -23,8 +23,10 @@ import { chipMarks } from '@/config/catalog'
 import { UpdateEverything } from '@/features/settings/components/update-pill'
 import { ago, personName } from '@/lib/format'
 import { PHONE, useMedia } from '@/lib/media'
-import { navigate, usePath } from '@/lib/router'
-import { toastError } from '@/lib/toast'
+import { navigate, open, usePath } from '@/lib/router'
+import { useHighlighted } from '@/lib/highlight'
+import { toast, toastError } from '@/lib/toast'
+import { useShareAsTemplate } from '@/features/templates/api'
 import { cn } from '@/lib/utils'
 import { agentWorking, useAgentsLive } from '@/lib/thread-live'
 import { previewOf } from '@/features/agents/progress'
@@ -48,6 +50,7 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
       <a href="/settings/general" aria-label="Settings" className={cn(ICON_BUTTON, ROUND, 'hidden phone:grid')}><I icon={Settings02Icon} size={20} /></a>
       <span className="ml-auto flex gap-1.5">
         <Button type="button" variant="bare" className={cn(ICON_BUTTON, 'phone:hidden')} aria-label="Hide sidebar" title="Hide sidebar ⌘\" onClick={onCollapse}><I icon={SidebarLeftIcon} size={16} /></Button>
+        <Tooltip label="Templates"><Button type="button" variant="bare" className={cn(ICON_BUTTON, 'phone:hidden')} aria-label="Templates" onClick={() => open('templates')}><I icon={GridViewIcon} size={16} /></Button></Tooltip>
         <Button type="button" variant="bare" className={cn(ICON_BUTTON, ROUND)} aria-label="New agent" title="New agent" onClick={onNew}><I icon={PlusSignIcon} size={phone ? 20 : 16} /></Button>
       </span>
     </div>
@@ -122,8 +125,9 @@ function AgentMark({ agent, threads, size }: { agent: OpenHutAgent; threads: Sou
 function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; threads: SourcedThread[]; active: boolean; phone: boolean }) {
   const trouble = agent.online ? troubleOf(agent) : 'Offline'
   const preview = previewOf({ agent, threads })
+  const fresh = useHighlighted(agent.id)
   return <RowMenu agent={agent}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined}
-    className={cn('row flex w-full shrink-0 items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', HOVER, !phone && active && PICKED)}
+    className={cn('row flex w-full shrink-0 items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', HOVER, fresh && 'animate-[arrive_2.4s_ease-out]', !phone && active && PICKED)}
     title={trouble}>
     <AgentMark agent={agent} threads={threads} size={40} />
     <span className="flex min-w-0 flex-1 flex-col">
@@ -137,9 +141,10 @@ function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; thre
 }
 
 function AgentTile({ agent, threads, active }: { agent: OpenHutAgent; threads: SourcedThread[]; active: boolean }) {
+  const fresh = useHighlighted(agent.id)
   const trouble = agent.online ? troubleOf(agent) : 'Offline'
   return <RowMenu agent={agent}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined} title={trouble}
-    className={cn('flex w-[calc((100%-8px)/3)] min-w-0 flex-col items-center gap-1.5 rounded-[10px] px-1 pt-2.5 pb-2 text-inherit no-underline data-popup-open:bg-picked', HOVER, active && PICKED)}>
+    className={cn('flex w-[calc((100%-8px)/3)] min-w-0 flex-col items-center gap-1.5 rounded-[10px] px-1 pt-2.5 pb-2 text-inherit no-underline data-popup-open:bg-picked', HOVER, fresh && 'animate-[arrive_2.4s_ease-out]', active && PICKED)}>
     <span className="relative grid place-items-center">
       <AgentMark agent={agent} threads={threads} size={56} />
       {agent.profile === 'egghead' && <span role="img" aria-label="From profile: Egghead" className="absolute -top-0.5 -right-1.5 grid size-5 place-items-center rounded-full bg-wait text-white shadow-[0_0_0_2.5px_var(--sidebar)]"><I icon={StarIcon} size={11} className="[&_path]:fill-current" /></span>}
@@ -151,12 +156,14 @@ function AgentTile({ agent, threads, active }: { agent: OpenHutAgent; threads: S
 function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElement }) {
   const update = useUpdateAgent(agent.id)
   const remove = useDeleteAgent(agent.id)
+  const share = useShareAsTemplate()
   const [deleting, setDeleting] = useState(false)
   const running = agent.wanted === 'running'
   return <>
     <LongPressMenu menu={<>
       <DropdownMenuItem onClick={() => navigate(agentPath({ agentId: agent.id }))}><I icon={Message01Icon} size={16} />Open chat</DropdownMenuItem>
       {agent.canEdit && <DropdownMenuItem disabled={!agent.online} onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'customize' }))}><I icon={PencilEdit02Icon} size={16} />Customize</DropdownMenuItem>}
+      {agent.canEdit && <DropdownMenuItem onClick={() => share.mutate(agent, { onSuccess: () => toast('Shared as a template', 'Your team finds it in Templates.'), onError: toastError })}><I icon={Share08Icon} size={16} />Share as template</DropdownMenuItem>}
       {agent.canEdit && <DropdownMenuItem onClick={() => update.mutate({ featured: !agent.featured }, { onError: toastError })}><I icon={StarIcon} size={16} />{agent.featured ? 'Unfeature' : 'Feature'}</DropdownMenuItem>}
       {agent.canEdit && <DropdownMenuItem disabled={!agent.online} onClick={() => update.mutate({ wanted: running ? 'stopped' : 'running' }, { onError: toastError })}><I icon={running ? StopIcon : PlayIcon} size={16} />{running ? 'Stop' : 'Start'}</DropdownMenuItem>}
       {agent.canEdit && agent.canManage && <DropdownMenuItem variant="destructive" disabled={!agent.online} onClick={() => setDeleting(true)}><I icon={Delete02Icon} size={16} />Delete…</DropdownMenuItem>}
