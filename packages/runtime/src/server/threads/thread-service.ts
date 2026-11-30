@@ -43,7 +43,7 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47])
 const JPEG = Buffer.from([0xff, 0xd8, 0xff])
 const MEDIA_TYPE = /^[\w.+-]+\/[\w.+-]+$/
 const cache = new Map<string, Promise<Said[]>>()
-export const SILENT = /^\s*\[?(SILENT|NO[_ ]REPLY)\]?\s*$/i
+export const SILENT = /^\s*(\[(SILENT|NO[_ ]REPLY)\]|(SILENT|NO[_ ]REPLY)\s*$)/i
 const Authored = z.object({ metadata: z.object({ author: z.string() }) })
 const Woken = z.object({ metadata: z.object({ wake: z.literal(true) }) })
 const Answered = z.object({ metadata: z.object({ answered: z.string() }) })
@@ -375,6 +375,7 @@ function startTurn({ chat, prompt, web = false }: { chat: Chat; prompt?: string;
     const answer = foldCard(message)
     text = textOf(answer)
     if (!answer.parts.some((part) => part.type !== 'step-start') || (!web && SILENT.test(text))) return
+    if (!web && chat.row && answered && unanswered(await saidOf(chat)).at(-1)?.id !== answered) return
     const metadata = { ...!chat.row && !web && { wake: true }, ...answered && { answered }, ...chat.row && chat.row.channel !== 'web' && { delivery: 'pending' } }
     const stored = z.safeParse(ChatMessage, { ...answer, id, metadata }).data
     if (stored) await write({ chat, message: stored, session })

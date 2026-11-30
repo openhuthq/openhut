@@ -62,8 +62,9 @@ test('a channel message that doesn\'t mention the bot wakes nobody and starts no
 
 test('a mention of the bot or its role wakes it; another bot\'s message never does, even one that mentions it', async () => {
   const receive = mock.method(chat, 'receive', async () => 'th_x')
-  discord.say({ text: 'check the slow queries', mention: true })
+  discord.say({ text: 'own this https://github.com/acme/app/actions/runs/46366224417', mention: true })
   await until('the mention', () => receive.mock.callCount() === 1)
+  assert.equal(receive.mock.calls[0]?.arguments[0]?.title, 'own this')
   discord.say({ text: `<@&${discord.BOT_ROLE}> and the replicas?`, role: true })
   await until('the role mention', () => receive.mock.callCount() === 2)
   discord.say({ text: 'A trial email failed to send', author: 'ben', bot: true, mention: true })

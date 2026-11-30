@@ -102,7 +102,7 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
     const threadId = inThread ?? await adapter.threadOn({ channelId, messageId: message.id })
     if (!threadId) log.warn({ event: 'chat.discord_no_thread', agent: agentId, channel: channelId })
     const place: ThreadPlace = { platform: 'discord', chat_id: channelId, ...threadId && { thread_id: threadId }, chat_name: '', url: `https://discord.com/channels/${guildId}/${threadId ?? channelId}` }
-    const title = text.slice(0, 100) || 'Discord'
+    const title = message.text.replace(/<@[!&]?\d+>|https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Discord'
     if (threadId && adapter.created.delete(threadId)) void adapter.setThreadTitle(adapter.encodeThreadId({ guildId, channelId, threadId }), title).catch(() => undefined)
     await chat.receive({ agentId, place, title, said: [{ ref: message.id, at: message.metadata.dateSent, author: message.author.fullName || message.author.userName, text }] })
   })

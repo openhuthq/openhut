@@ -27,7 +27,7 @@ test('migrate makes the core tables, then each plugin\'s, in list order', async 
   const tables = (await sql<{ name: string }>`select table_name as name from information_schema.tables where table_schema = 'public'`.execute(db)).rows.map((row) => row.name)
   for (const table of ['person', 'agent', 'record', 'channel', 'telegram_code', 'connection', 'connection_grant', 'connection_event', 'tool_permission', 'agent_secret', 'ask', 'inbox_source', 'inbox_item', 'github_face', 'github_thread', 'artifact', 'artifact_file', 'task', 'task_pr', 'task_issue', 'task_activity']) assert.ok(tables.includes(table), table)
   const owners = plugins().filter((plugin) => plugin.migrate).map((plugin) => plugin.name)
-  assert.deepEqual(owners, ['chat', 'channels', 'connections', 'keys', 'asks', 'inbox', 'github', 'artifacts', 'tasks'])
+  assert.deepEqual(owners, ['chat', 'channels', 'connections', 'keys', 'asks', 'inbox', 'post', 'github', 'artifacts', 'tasks'])
 })
 
 test('the plugins serve their own API routes', () => {
