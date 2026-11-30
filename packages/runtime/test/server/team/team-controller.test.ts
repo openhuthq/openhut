@@ -92,3 +92,12 @@ test('admins see pending invite links and revoke them; a member can\'t; a remove
   const back = await call({ method: 'POST', url: '/api/people', body: { inviteToken: again, name: 'Mia', email: 'mia@example.com', password: PASSWORD } })
   assert.deepEqual([back.status, back.body.email], [200, 'mia@example.com'])
 })
+
+test('an admin sets the team website as its origin; everyone signed in reads it on /api/me; empty clears it', async () => {
+  const save = (website: string) => call({ method: 'PATCH', url: '/api/install-settings', body: { website }, cookie: owner })
+  assert.equal((await save('activepieces.com/pricing')).body.website, 'https://activepieces.com')
+  assert.equal((await call({ url: '/api/me', cookie: owner })).body.website, 'https://activepieces.com')
+  assert.equal((await save('not a site')).body.error.param, 'website')
+  assert.equal((await save('')).body.website, null)
+  assert.equal((await call({ url: '/api/me', cookie: owner })).body.website, null)
+})

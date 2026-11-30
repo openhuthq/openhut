@@ -1,37 +1,44 @@
-import { useState } from 'react'
-import { KanbanIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import type { ReactNode } from 'react'
+import { ArrowRight01Icon, Cancel01Icon, KanbanIcon, Search01Icon, Tick02Icon, UserIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Task } from '@openhut/common/tasks.ts'
 import { AgentFaces, Face } from '@/components/agent-face'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuEmpty, DropdownMenuFilter, DropdownMenuInput, DropdownMenuList, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ErrorNote } from '@/components/error-note'
 import { I, ICON_BUTTON, PICKED } from '@/components/kit'
 import { ago } from '@/lib/format'
 import { useAgents } from '@/lib/queries/agents'
+import { navigate, useSearch } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { useBoardTasks, useTask } from '@/features/tasks/api'
 import { Detail } from '@/features/tasks/components'
-import { boardColumns, type Column } from '@/features/tasks/model'
+import { BOARD_LABEL, BOARD_STATES, filterBoard, filterSearch, readFilter, toggled, type BoardFilter, type Column } from '@/features/tasks/model'
 
 export function IssuesBoard() {
   const agents = useAgents().data ?? []
   const tasks = useBoardTasks()
-  const [only, setOnly] = useState<string | undefined>(undefined)
+  const filter = readFilter(useSearch())
+  const setFilter = (next: BoardFilter) => navigate(`/issues${filterSearch(next)}`, true)
   const byId = new Map(agents.map((agent) => [agent.id, agent]))
-  const visible = (tasks.data ?? []).filter((task) => byId.has(task.agentId) && (!only || task.agentId === only))
-  const columns = boardColumns({ tasks: visible })
+  const columns = filterBoard({ tasks: (tasks.data ?? []).filter((task) => byId.has(task.agentId)), filter })
+  const on = filter.status.length > 0 || filter.agent.length > 0
   return <section aria-label="Issues" className="flex min-w-0 flex-1 flex-col bg-card">
     <header className="flex h-[44px] shrink-0 items-center gap-2 border-b-[0.5px] border-hair pr-3 pl-5">
       <span className="flex text-mute"><I icon={KanbanIcon} size={16} /></span>
       <h1 className="m-0 text-[14px] font-medium text-ink">Issues</h1>
-      <span className="ml-auto flex items-center gap-1">
+      <span className="ml-auto flex min-w-0 items-center gap-1.5">
+        {filter.status.length > 0 && <Chip icon={<BoardIcon state="todo" size={13} />} field="Status" values={filter.status.map((state) => ({ id: state, name: BOARD_LABEL[state] ?? state, mark: <BoardIcon state={state} size={13} /> }))} many="statuses" onRemove={() => setFilter({ ...filter, status: [] })} />}
+        {filter.agent.length > 0 && <Chip icon={<I icon={UserIcon} size={13} />} field="Agent" values={filter.agent.flatMap((id) => { const agent = byId.get(id); return agent ? [{ id, name: agent.name, mark: <Face agent={agent} size={14} /> }] : [] })} many="agents" onRemove={() => setFilter({ ...filter, agent: [] })} />}
         <DropdownMenu>
-          <DropdownMenuTrigger aria-label="Filter by agent" title="Filter by agent" className={cn(ICON_BUTTON, 'size-7 rounded-md', only && PICKED)}><svg aria-hidden viewBox="0 0 16 16" width={15} height={15} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M2.5 4.5h11M4.75 8h6.5M7 11.5h2" /></svg></DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {[undefined, ...agents].map((agent) => <DropdownMenuItem key={agent?.id ?? 'all'} onClick={() => setOnly(agent?.id)} className="gap-2">
-              {agent ? <Face agent={agent} size={20} /> : <span className="size-5" />}{agent?.name ?? 'All agents'}
-              {only === agent?.id && <span className="ml-auto flex text-mute"><I icon={Tick02Icon} size={14} /></span>}
-            </DropdownMenuItem>)}
+          <DropdownMenuTrigger aria-label="Filter" title="Filter" className={cn(ICON_BUTTON, 'size-7 rounded-md data-popup-open:bg-picked', on && PICKED)}><svg aria-hidden viewBox="0 0 16 16" width={15} height={15} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M2.5 4.5h11M4.75 8h6.5M7 11.5h2" /></svg></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-[200px]">
+            <FilterSub label="Status" icon={<BoardIcon state="todo" size={14} />} count={filter.status.length}>
+              {BOARD_STATES.map((state) => <Check key={state} label={BOARD_LABEL[state] ?? state} checked={filter.status.includes(state)} onChange={() => setFilter({ ...filter, status: toggled({ list: filter.status, value: state }) })}><BoardIcon state={state} size={14} /></Check>)}
+            </FilterSub>
+            <FilterSub label="Agent" icon={<I icon={UserIcon} size={14} />} count={filter.agent.length}>
+              {agents.map((agent) => <Check key={agent.id} label={agent.name} checked={filter.agent.includes(agent.id)} onChange={() => setFilter({ ...filter, agent: toggled({ list: filter.agent, value: agent.id }) })}><Face agent={agent} size={18} /></Check>)}
+            </FilterSub>
           </DropdownMenuContent>
         </DropdownMenu>
       </span>
@@ -41,6 +48,45 @@ export function IssuesBoard() {
       {columns.map((column) => <Lane key={column.state} column={column} byId={byId} />)}
     </div>
   </section>
+}
+
+function FilterSub({ label, icon, count, children }: { label: string; icon: ReactNode; count: number; children: ReactNode }) {
+  return <DropdownMenuFilter><DropdownMenuSub>
+    <DropdownMenuSubTrigger className="text-[13px] text-ink">
+      <span className="grid w-4 place-items-center text-mute">{icon}</span>
+      <span className="min-w-0 flex-1">{label}</span>
+      {count > 0 && <span className="text-[12px] text-mute tabular-nums">{count}</span>}
+      <I icon={ArrowRight01Icon} size={14} />
+    </DropdownMenuSubTrigger>
+    <DropdownMenuContent side="right" align="start" sideOffset={6} className="flex max-h-(--available-height) w-[240px] flex-col overflow-hidden">
+      <div className="relative mx-0.5 mt-0.5 mb-1 shrink-0">
+        <I icon={Search01Icon} size={14} className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-mute" />
+        <DropdownMenuInput placeholder={`Filter by ${label.toLowerCase()}…`} aria-label={`Filter by ${label.toLowerCase()}`} className="h-[30px] w-full rounded-lg border-0 bg-soft pr-2.5 pl-7 text-[13px] text-ink outline-none" />
+      </div>
+      <DropdownMenuList className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</DropdownMenuList>
+      <DropdownMenuEmpty className="px-2 py-3 text-[13px] text-mute">Nothing matches.</DropdownMenuEmpty>
+    </DropdownMenuContent>
+  </DropdownMenuSub></DropdownMenuFilter>
+}
+
+function Check({ label, checked, onChange, children }: { label: string; checked: boolean; onChange: () => void; children: ReactNode }) {
+  return <DropdownMenuCheckboxItem label={label} checked={checked} onCheckedChange={onChange} className="text-[13px] text-ink">
+    <span className={cn('grid size-3.5 shrink-0 place-items-center rounded-[4px] border border-mid', checked && 'border-ink bg-ink text-card')}>{checked && <I icon={Tick02Icon} size={11} className="text-card" />}</span>
+    <span className="grid w-[18px] shrink-0 place-items-center">{children}</span>
+    <span className="min-w-0 flex-1 truncate">{label}</span>
+  </DropdownMenuCheckboxItem>
+}
+
+function Chip({ icon, field, values, many, onRemove }: { icon: ReactNode; field: string; values: { id: string; name: string; mark: ReactNode }[]; many: string; onRemove: () => void }) {
+  return <span className="flex h-7 min-w-0 items-center divide-x-[0.5px] divide-hair rounded-md border-[0.5px] border-hair text-[12.5px]">
+    <span className="flex h-full shrink-0 items-center gap-1.5 px-2 text-body"><span className="flex text-mute">{icon}</span>{field}</span>
+    <span className="flex h-full shrink-0 items-center px-2 text-mute">{values.length > 1 ? 'is any of' : 'is'}</span>
+    <span className="flex h-full min-w-0 items-center gap-1.5 px-2 text-ink">
+      <span className="flex shrink-0 items-center gap-0.5">{values.slice(0, 3).map((value) => <span key={value.id} className="flex">{value.mark}</span>)}</span>
+      <span className="truncate">{values.length > 2 ? `${values.length} ${many}` : values.map((value) => value.name).join(', ')}</span>
+    </span>
+    <Button type="button" variant="bare" aria-label={`Remove ${field.toLowerCase()} filter`} title="Remove filter" onClick={onRemove} className="grid h-full w-7 shrink-0 place-items-center rounded-none rounded-r-md text-mute hover:bg-hover hover:text-ink"><I icon={Cancel01Icon} size={12} /></Button>
+  </span>
 }
 
 function Lane({ column, byId }: { column: Column; byId: Map<string, Agent> }) {

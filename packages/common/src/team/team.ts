@@ -26,6 +26,7 @@ export const Me = z.object({
   object: z.literal('me'),
   user: Person,
   timeZone: z.string(),
+  website: z.nullable(z.string()),
 })
 export type Me = z.infer<typeof Me>
 
@@ -71,6 +72,7 @@ export const InstallSettings = z.object({
   smtp: z.object({ set: z.boolean(), host: z.nullable(z.string()), port: z.nullable(z.number()), user: z.nullable(z.string()), from: z.nullable(z.string()) }),
   usageData: z.boolean(),
   githubFooter: z.boolean(),
+  website: z.nullable(z.string()),
 })
 export type InstallSettings = z.infer<typeof InstallSettings>
 
@@ -86,5 +88,6 @@ export const UpdateInstallSettings = z.object({
   smtpFrom: z.optional(Email),
   usageData: z.optional(z.boolean()),
   githubFooter: z.optional(z.boolean()),
+  website: z.optional(z.string().check(z.trim(), z.maxLength(300))),
 })
 export type UpdateInstallSettings = z.infer<typeof UpdateInstallSettings>

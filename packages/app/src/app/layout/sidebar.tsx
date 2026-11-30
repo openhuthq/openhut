@@ -1,11 +1,12 @@
 import { useState, type ReactElement } from 'react'
-import { Delete02Icon, KanbanIcon, Logout01Icon, Message01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
+import { Delete02Icon, GridViewIcon, KanbanIcon, Logout01Icon, Message01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
 import type { OpenHutAgent } from '@/lib/openhut'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { Glyph } from '@/components/glyph'
+import { Hut } from '@/components/hut'
 import { GLASS, HOVER, I, ICON_BUTTON, PICKED, SURFACE } from '@/components/kit'
 import { PersonFace } from '@/components/custom/person-face'
 import { agentPath } from '@/config/paths'
@@ -16,7 +17,7 @@ import { useUpdateAgent } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
 import { troubleOf } from '@/components/agent-status'
 import { useSignOut } from '@/features/auth/api'
-import { useOwner } from '@/lib/queries/people'
+import { useMe, useOwner } from '@/lib/queries/people'
 import { useConnections } from '@/lib/queries/connections'
 import { chipMarks } from '@/config/catalog'
 import { UpdateEverything } from '@/features/settings/components/update-pill'
@@ -33,23 +34,16 @@ const ROUND = 'float phone:size-10 phone:rounded-full phone:bg-card phone:text-i
 
 export type Contact = { agent: OpenHutAgent; threads: SourcedThread[] }
 
-export function ShowSidebar({ onExpand, onNew }: { onExpand: () => void; onNew: () => void }) {
-  return <span className={cn('absolute top-[env(safe-area-inset-top)] left-0 z-10 flex h-[52px] items-center gap-0.5 pl-3 phone:hidden animate-[fadein_120ms_80ms_ease-out_backwards]')}>
-    <Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Show sidebar" title="Show sidebar ⌘\" onClick={onExpand}><I icon={SidebarLeftIcon} size={16} /></Button>
-    <Button type="button" variant="bare" className={ICON_BUTTON} aria-label="New agent" title="New agent" onClick={onNew}><I icon={PlusSignIcon} size={16} /></Button>
-  </span>
-}
-
 export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
   contacts: Contact[] | undefined; activeId: string | undefined; collapsed: boolean; onCollapse: () => void; onNew: () => void
 }) {
   const phone = useMedia(PHONE)
   const issues = /^\/issues(\/|$)/.test(usePath())
-  return <aside inert={collapsed} className={cn('pushable still shrink-0 overflow-hidden border-hair transition-[width] duration-[240ms] ease-(--ease-spring)', collapsed ? 'w-0' : 'w-[256px] border-r-[0.5px]', contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
-    <div className={cn('flex h-full w-[256px] flex-col phone:w-full transition-[opacity,translate] duration-[160ms] ease-out', collapsed && '-translate-x-2 opacity-0')}>
+  return <aside className={cn('pushable still shrink-0 overflow-hidden border-r-[0.5px] border-hair transition-[width] duration-[240ms] ease-(--ease-spring)', collapsed ? 'w-[52px]' : 'w-[256px]', contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
+    {collapsed ? <Rail contacts={contacts} activeId={activeId} issues={issues} onExpand={onCollapse} onNew={onNew} /> : <div className="flex h-full w-[256px] flex-col phone:w-full animate-[fadein_160ms_ease-out]">
     <div className={cn('flex h-[44px] shrink-0 items-center gap-1.5 pr-3 pl-[18px] phone:h-16 phone:px-4')}>
-      <h2 className="m-0 pl-2.5 text-[15px]/[20px] font-semibold text-ink phone:hidden">Agents</h2>
-      <a href="/settings/people" aria-label="Settings" className={cn(ICON_BUTTON, ROUND, 'hidden phone:grid')}><I icon={Settings02Icon} size={20} /></a>
+      <h2 className="m-0 flex items-center gap-2 pl-1 text-[15px]/[20px] font-semibold text-ink phone:hidden"><Mark className="size-[22px]" />Agents</h2>
+      <a href="/settings/general" aria-label="Settings" className={cn(ICON_BUTTON, ROUND, 'hidden phone:grid')}><I icon={Settings02Icon} size={20} /></a>
       <span className="ml-auto flex gap-1.5">
         <Button type="button" variant="bare" className={cn(ICON_BUTTON, 'phone:hidden')} aria-label="Hide sidebar" title="Hide sidebar ⌘\" onClick={onCollapse}><I icon={SidebarLeftIcon} size={16} /></Button>
         <Button type="button" variant="bare" className={cn(ICON_BUTTON, ROUND)} aria-label="New agent" title="New agent" onClick={onNew}><I icon={PlusSignIcon} size={phone ? 20 : 16} /></Button>
@@ -76,24 +70,57 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
         <Gear />
       </div>
     </footer>
-    </div>
+    </div>}
   </aside>
 }
 
-function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; threads: SourcedThread[]; active: boolean; phone: boolean }) {
+const RAIL_ICON = cn(ICON_BUTTON, 'size-9 rounded-[10px]')
+
+function Rail({ contacts, activeId, issues, onExpand, onNew }: { contacts: Contact[] | undefined; activeId: string | undefined; issues: boolean; onExpand: () => void; onNew: () => void }) {
+  const connections = usePath().startsWith('/connections')
+  return <nav aria-label="Agents" className="flex h-full w-[52px] flex-col items-center gap-2 px-2 pt-1 pb-3 animate-[fadein_160ms_ease-out]">
+    <Tooltip label="Open sidebar ⌘\" side="right"><Button type="button" variant="bare" aria-label="Open sidebar" onClick={onExpand} className={cn(RAIL_ICON, 'group/logo')}>
+      <span className="group-hover/logo:hidden group-focus-visible/logo:hidden"><Mark className="size-6" /></span>
+      <I icon={SidebarLeftIcon} size={18} className="hidden group-hover/logo:block group-focus-visible/logo:block" />
+    </Button></Tooltip>
+    <Tooltip label="New agent" side="right"><Button type="button" variant="bare" aria-label="New agent" onClick={onNew} className={RAIL_ICON}><I icon={PlusSignIcon} size={18} /></Button></Tooltip>
+    <div className="no-scrollbar flex min-h-0 w-full flex-col items-center gap-1 overflow-y-auto border-t-[0.5px] border-hair pt-2">
+      {contacts?.map(({ agent, threads }) => <Tooltip key={agent.id} label={agent.name} side="right"><a href={agentPath({ agentId: agent.id })} aria-label={agent.name} aria-current={agent.id === activeId ? 'page' : undefined}
+        className={cn(RAIL_ICON, agent.id === activeId && PICKED)}><AgentMark agent={agent} threads={threads} size={32} /></a></Tooltip>)}
+    </div>
+    <div className="mt-auto flex flex-col items-center gap-1 pt-2">
+      <Tooltip label="Issues" side="right"><a href="/issues" aria-label="Issues" aria-current={issues ? 'page' : undefined} className={cn(RAIL_ICON, issues && PICKED)}><I icon={KanbanIcon} size={18} /></a></Tooltip>
+      <Tooltip label="Apps" side="right"><a href="/connections" aria-label="Apps" aria-current={connections ? 'page' : undefined} className={cn(RAIL_ICON, connections && PICKED)}><I icon={GridViewIcon} size={18} /></a></Tooltip>
+      <Tooltip label="Settings" side="right"><a href="/settings/general" aria-label="Settings" className={RAIL_ICON}><I icon={Settings02Icon} size={18} /></a></Tooltip>
+    </div>
+  </nav>
+}
+
+function Mark({ className }: { className: string }) {
+  const website = useMe().data?.website
+  const [failed, setFailed] = useState<string | null>(null)
+  if (!website || failed === website) return <Hut className={className} />
+  return <img src={`https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=128&url=${encodeURIComponent(website)}`} alt="" onError={() => setFailed(website)} onLoad={(event) => { if (event.currentTarget.naturalWidth < 32) setFailed(website) }} className={cn('block shrink-0 rounded-[6px] object-contain', className)} />
+}
+
+function AgentMark({ agent, threads, size }: { agent: OpenHutAgent; threads: SourcedThread[]; size: number }) {
   const live = useAgentsLive().get(agent.id)
   const working = agentWorking(live)
   const waiting = live?.activity === 'waiting' || threads.some((each) => each.waiting)
+  return <span className={cn('relative grid shrink-0 place-items-center', !agent.online && 'opacity-45')}>
+    <Face agent={agent} size={size} />
+    {working && <span className="absolute -right-[3px] -bottom-[3px] grid size-4 place-items-center rounded-full bg-card shadow-[0_0_0_1px_var(--hair)]"><ThreadMark status="working" size={12} /></span>}
+    {waiting && !working && <i role="img" aria-label="Waiting on you" title="Waiting on you" className="absolute right-0 bottom-0 size-2.5 rounded-full bg-wait" />}
+  </span>
+}
+
+function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; threads: SourcedThread[]; active: boolean; phone: boolean }) {
   const trouble = agent.online ? troubleOf(agent) : 'Offline'
   const preview = previewOf({ agent, threads })
   return <RowMenu agent={agent}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined}
     className={cn('row flex w-full shrink-0 items-center gap-3 rounded-[10px] px-2.5 py-1 text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', HOVER, !phone && active && PICKED)}
     title={trouble}>
-    <span className={cn('relative grid size-10 shrink-0 place-items-center', !agent.online && 'opacity-45')}>
-      <Face agent={agent} size={40} />
-      {working && <span className="absolute -right-[3px] -bottom-[3px] grid size-4 place-items-center rounded-full bg-card shadow-[0_0_0_1px_var(--hair)]"><ThreadMark status="working" size={12} /></span>}
-      {waiting && !working && <i role="img" aria-label="Waiting on you" title="Waiting on you" className="absolute right-0 bottom-0 size-2.5 rounded-full bg-wait" />}
-    </span>
+    <AgentMark agent={agent} threads={threads} size={40} />
     <span className="flex min-w-0 flex-1 items-center gap-2">
       <span className={cn('min-w-0 flex-1 truncate text-[15px]/[20px] font-medium', !agent.online && 'text-mute', agent.online && trouble && 'text-fail')}>{agent.name}</span>
       {preview.at && <time dateTime={preview.at} className="shrink-0 text-[12.5px] text-mute tabular-nums">{ago(preview.at)}</time>}
@@ -118,7 +145,7 @@ function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElem
 }
 
 function Gear() {
-  return <a href="/settings/people" aria-label="Settings" title="Settings" className={cn(SURFACE, 'grid phone:hidden size-10 shrink-0 place-items-center rounded-lg')}><I icon={Settings02Icon} size={17} /></a>
+  return <a href="/settings/general" aria-label="Settings" title="Settings" className={cn(SURFACE, 'grid phone:hidden size-10 shrink-0 place-items-center rounded-lg')}><I icon={Settings02Icon} size={17} /></a>
 }
 
 function ConnectedMarks() {

@@ -8,8 +8,7 @@ import { useAgents, useShareLocalFaces } from '@/lib/queries/agents'
 import { AgentView } from '@/app/routes/agent'
 import { FirstAgent, NewAgentDialog } from '@/features/agents/components/new-agent'
 import { NewAgentSteps } from '@/features/models/models-settings'
-import { ShowSidebar, Sidebar, type Contact } from '@/app/layout/sidebar'
-import { SidebarContext } from '@/lib/layout'
+import { Sidebar, type Contact } from '@/app/layout/sidebar'
 import { useThreads } from '@/features/threads/api/threads'
 import { byCreation } from '@/features/agents/progress'
 import { PHONE, useMedia } from '@/lib/media'
@@ -43,8 +42,7 @@ export function Shell({ route, overlay }: { route: ShellRoute; overlay: 'setting
   const contacts: Contact[] = byCreation((agents.data ?? []).map((agent) => ({ agent, threads: threads.data?.filter((thread) => thread.agentId === agent.id) ?? [] })))
   const newAgent = () => navigate(activeId ? agentPath({ agentId: activeId, dialog: 'new' }) : '/new')
   order.current = contacts.map(({ agent }) => agent.id)
-  return <SidebarContext value={{ collapsed: hidden }}><div className="relative flex h-dvh overflow-hidden bg-card pt-[env(safe-area-inset-top)] phone:bg-sidebar pb-[env(safe-area-inset-bottom)] text-left">
-    {hidden && <ShowSidebar onExpand={() => setCollapsed(false)} onNew={newAgent} />}
+  return <div className="relative flex h-dvh overflow-hidden bg-card pt-[env(safe-area-inset-top)] phone:bg-sidebar pb-[env(safe-area-inset-bottom)] text-left">
     <ErrorBoundary><Sidebar contacts={agents.data && contacts} activeId={activeId} collapsed={hidden} onCollapse={() => setCollapsed((on) => !on)} onNew={newAgent} /></ErrorBoundary>
     <ErrorBoundary key={activeId ?? route.page}>
       {route.page === 'agent' && (phone
@@ -54,7 +52,7 @@ export function Shell({ route, overlay }: { route: ShellRoute; overlay: 'setting
       {route.page === 'issues' && (route.taskId ? <IssuePage key={route.taskId} taskId={route.taskId} /> : <IssuesBoard />)}
       {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>
-  </div></SidebarContext>
+  </div>
 }
 
 function Home({ first, adding, overlaid }: { first: string | undefined; adding: boolean; overlaid: boolean }) {
@@ -71,7 +69,7 @@ function Home({ first, adding, overlaid }: { first: string | undefined; adding: 
 
 function PhoneTop() {
   return <span className="absolute top-3 left-4 hidden items-center gap-1.5 phone:flex">
-    <a href="/settings/people" aria-label="Settings" className={cn(ICON_BUTTON, 'float grid size-10 rounded-full bg-card text-ink')}><I icon={Settings02Icon} size={20} /></a>
+    <a href="/settings/general" aria-label="Settings" className={cn(ICON_BUTTON, 'float grid size-10 rounded-full bg-card text-ink')}><I icon={Settings02Icon} size={20} /></a>
   </span>
 }
 

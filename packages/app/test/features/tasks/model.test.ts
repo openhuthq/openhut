@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { activityLine, boardColumns, canReopen, issueTip, moveTasks, cardItems, cardLine, groupTasks, needsYou, noteText, openCount, prTip, savedCollapsed, stepOrder, toggleCollapsed, when } from '../../../src/features/tasks/model.ts'
+import { activityLine, boardColumns, filterBoard, filterSearch, readFilter, toggled, canReopen, issueTip, moveTasks, cardItems, cardLine, groupTasks, needsYou, noteText, openCount, prTip, savedCollapsed, stepOrder, toggleCollapsed, when } from '../../../src/features/tasks/model.ts'
 import type { Task, TaskActivity } from '@openhut/common/tasks.ts'
 
 const NOW = Date.parse('2026-11-29T12:00:00Z')
@@ -118,4 +118,17 @@ test('the board: Needs you always shows, other columns only with tasks, Done kee
   const tasks = [task('w', { state: 'doing' }), task('fresh', { state: 'done', closedAt: hoursAgo(30) }), task('old', { state: 'done', closedAt: hoursAgo(24 * 9) }), task('gone', { state: 'canceled' })]
   assert.deepEqual(boardColumns({ tasks, now: NOW }).map((column) => [column.label, column.tasks.map((each) => each.id)]), [['Needs you', []], ['Working on it', ['w']], ['Done', ['fresh']]])
   assert.deepEqual(boardColumns({ tasks: [task('t')], now: NOW }).map((column) => column.label), ['Needs you', 'To do'])
+})
+
+test('board filters round-trip through the URL query and pick columns and agents', () => {
+  const filter = readFilter('?status=todo,blocked,bogus&agent=ag_2')
+  assert.deepEqual(filter, { status: ['todo', 'blocked'], agent: ['ag_2'] })
+  assert.equal(filterSearch(filter), '?status=todo,blocked&agent=ag_2')
+  assert.equal(filterSearch({ status: [], agent: [] }), '')
+  assert.deepEqual(toggled({ list: ['a', 'b'], value: 'a' }), ['b'])
+  assert.deepEqual(toggled({ list: ['a'], value: 'b' }), ['a', 'b'])
+  const tasks = [task('a'), task('b', { agentId: 'ag_2' }), task('c', { agentId: 'ag_2', state: 'doing' })]
+  const columns = filterBoard({ tasks, filter, now: NOW })
+  assert.deepEqual(columns.map((column) => [column.state, column.tasks.map((each) => each.id)]), [['blocked', []], ['todo', ['b']]])
+  assert.equal(filterBoard({ tasks, filter: { status: [], agent: [] }, now: NOW }).length, 3)
 })
