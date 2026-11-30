@@ -53,7 +53,7 @@ export const settings = {
   },
   setCatalog: (provider: string, catalog: StoredCatalog) => write(`provider_models_${provider}`, JSON.stringify(catalog)),
   forgetProvider: async (provider: string) => {
-    const secret: Record<string, string[]> = { claude: ['seat_token', 'seat_at', 'provider_key_claude'], codex: ['codex_tokens', 'codex_at'] }
+    const secret: Record<string, string[]> = { claude: ['seat_token', 'seat_at'], codex: ['codex_tokens', 'codex_at'] }
     for (const name of [...secret[provider] ?? [`provider_key_${provider}`], `provider_models_${provider}`]) await forget(name)
   },
   update: (): string | undefined => rows.get('update') || undefined,
