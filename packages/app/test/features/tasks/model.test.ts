@@ -114,10 +114,10 @@ test('a linked Linear issue reads as its key, with title and state in the tip wh
   assert.equal(issueTip({ key: 'AP-124', title: null, state: null }), 'AP-124')
 })
 
-test('the board: columns with tasks show, empty ones fold into hidden, To do only when it has some, Done keeps a week', () => {
+test('the board: Needs you always shows, other empty columns fold into hidden, To do only when it has some, Done keeps a week', () => {
   const tasks = [task('w', { state: 'doing' }), task('fresh', { state: 'done', closedAt: hoursAgo(30) }), task('old', { state: 'done', closedAt: hoursAgo(24 * 9) }), task('gone', { state: 'canceled' })]
   const { shown, hidden } = boardColumns({ tasks, now: NOW })
-  assert.deepEqual(shown.map((column) => [column.label, column.tasks.map((each) => each.id)]), [['Working on it', ['w']], ['Done', ['fresh']]])
-  assert.deepEqual(hidden.map((column) => column.label), ['Needs you', 'In review'])
-  assert.deepEqual(boardColumns({ tasks: [task('t')], now: NOW }).shown.map((column) => column.label), ['To do'])
+  assert.deepEqual(shown.map((column) => [column.label, column.tasks.map((each) => each.id)]), [['Needs you', []], ['Working on it', ['w']], ['Done', ['fresh']]])
+  assert.deepEqual(hidden.map((column) => column.label), ['In review'])
+  assert.deepEqual(boardColumns({ tasks: [task('t')], now: NOW }).shown.map((column) => column.label), ['Needs you', 'To do'])
 })
