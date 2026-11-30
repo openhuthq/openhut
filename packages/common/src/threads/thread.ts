@@ -20,6 +20,8 @@ export const Thread = z.object({
   id: z.string(),
   object: z.literal('thread'),
   agentId: z.string(),
+  lead: z.string(),
+  members: z.array(z.string()),
   title: z.string(),
   origin: ThreadOrigin,
   place: z.nullable(Place),
