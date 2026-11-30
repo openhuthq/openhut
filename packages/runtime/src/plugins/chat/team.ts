@@ -1,5 +1,6 @@
 import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
 import { apply } from '../../server/agents/apply.ts'
+import { jobOf } from '../../server/agents/agent-service.ts'
 import { db } from '../../server/platform/db.ts'
 import { listen, log } from '../../server/platform/events.ts'
 import { messageOf } from '../../server/platform/http-error.ts'
@@ -15,10 +16,10 @@ export const team = {
 
   async load(): Promise<void> {
     try {
-      const rows = await db.selectFrom('agent').select(['id', 'name', 'summary', 'profile', 'workspace']).orderBy('name').execute()
+      const rows = await db.selectFrom('agent').select(['id', 'name', 'summary', 'instructions', 'profile', 'workspace']).orderBy('name').execute()
       for (const row of rows.filter((each) => each.profile === EGGHEAD.profile)) {
         const mates = rows.filter((each) => each.id !== row.id && (each.workspace ?? HOME) === (row.workspace ?? HOME))
-        const text = teamPrompt(mates)
+        const text = teamPrompt(mates.map((mate) => ({ name: mate.name, summary: mate.summary || jobOf(mate.instructions) })))
         if (lines.get(row.id) === text) continue
         lines.set(row.id, text)
         await apply.request(row.id)
