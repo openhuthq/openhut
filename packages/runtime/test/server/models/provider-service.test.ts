@@ -94,8 +94,8 @@ test('an agent may be given only a model that is connected, listed and switched 
   assert.throws(() => providerService.requireUsable({ key: 'nonsense', param: 'model' }), /provider:model/)
 })
 
-test('Codex is not a key; it is connected by signing in, and disconnecting forgets its tokens and its list', async () => {
-  await assert.rejects(providerService.update({ actor, id: 'codex', patch: { apiKey: GOOD } }), /signs in with an account/)
+test('Claude and Codex are not keys; Codex is connected by signing in, and disconnecting forgets its tokens and its list', async () => {
+  await assert.rejects(providerService.update({ actor, id: 'claude', patch: { apiKey: GOOD } }), /signs in with an account/)
   await settings.setCodexTokens({ accessToken: 'a', refreshToken: 'r' })
   assert.equal(providerService.get({ id: 'codex' }).connected, true)
   assert.deepEqual(providerService.get({ id: 'codex' }).models.map((model) => [model.id, model.on]), [['gpt-5.5', true]])
