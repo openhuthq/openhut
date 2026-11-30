@@ -3,7 +3,6 @@ import { Delete02Icon, GridViewIcon, StarIcon, KanbanIcon, Logout01Icon, Message
 import type { OpenHutAgent } from '@/lib/openhut'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
-import { HoverCard } from '@/components/ui/hover-card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { Glyph } from '@/components/glyph'
@@ -123,7 +122,7 @@ function AgentMark({ agent, threads, size }: { agent: OpenHutAgent; threads: Sou
 function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; threads: SourcedThread[]; active: boolean; phone: boolean }) {
   const trouble = agent.online ? troubleOf(agent) : 'Offline'
   const preview = previewOf({ agent, threads })
-  return <RowMenu agent={agent}><HoverCard side="right" card={<AgentCard agent={agent} />}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined}
+  return <RowMenu agent={agent}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined}
     className={cn('row flex w-full shrink-0 items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', HOVER, !phone && active && PICKED)}
     title={trouble}>
     <AgentMark agent={agent} threads={threads} size={40} />
@@ -134,12 +133,12 @@ function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; thre
       </span>
       {agent.about && <span className="truncate text-[12.5px]/[17px] text-mute">{agent.about}</span>}
     </span>
-  </a></HoverCard></RowMenu>
+  </a></RowMenu>
 }
 
 function AgentTile({ agent, threads, active }: { agent: OpenHutAgent; threads: SourcedThread[]; active: boolean }) {
   const trouble = agent.online ? troubleOf(agent) : 'Offline'
-  return <RowMenu agent={agent}><HoverCard card={<AgentCard agent={agent} />}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined} title={trouble}
+  return <RowMenu agent={agent}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined} title={trouble}
     className={cn('flex w-[calc((100%-8px)/3)] min-w-0 flex-col items-center gap-1.5 rounded-[10px] px-1 pt-2.5 pb-2 text-inherit no-underline data-popup-open:bg-picked', HOVER, active && PICKED)}>
     <span className="relative grid place-items-center">
       <AgentMark agent={agent} threads={threads} size={56} />
@@ -147,17 +146,7 @@ function AgentTile({ agent, threads, active }: { agent: OpenHutAgent; threads: S
     </span>
     <span className={cn('w-full truncate text-center text-[13px]/[18px] font-medium text-ink', !agent.online && 'text-mute', agent.online && trouble && 'text-fail')}>{agent.name}</span>
     {agent.about && <span className="-mt-1.5 w-full truncate text-center text-[11.5px]/[16px] text-mute">{agent.about}</span>}
-  </a></HoverCard></RowMenu>
-}
-
-function AgentCard({ agent }: { agent: OpenHutAgent }) {
-  return <>
-    <span className="flex items-center gap-2.5">
-      <Face agent={agent} size={32} />
-      <span className="grid min-w-0"><span className="truncate text-[14px]/[19px] font-medium text-ink">{agent.name}</span>{agent.about && <span className="text-[12.5px]/[17px] text-body">{agent.about}</span>}</span>
-    </span>
-    <span className="border-t border-hair pt-2.5 text-[12px]/[16px] text-mute">Ask in a thread with @{agent.name}</span>
-  </>
+  </a></RowMenu>
 }
 
 function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElement }) {
