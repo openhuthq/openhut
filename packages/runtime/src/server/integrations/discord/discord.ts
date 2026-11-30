@@ -1,7 +1,9 @@
 import * as z from 'zod/mini'
 import type { Conversation, Sent } from '@openhut/common/channels/channel.ts'
 import { config } from '../../platform/config.ts'
+import { db } from '../../platform/db.ts'
 import { HttpError, messageOf } from '../../platform/http-error.ts'
+import { unseal } from '../../platform/secrets.ts'
 
 const Me = z.object({ username: z.string() })
 const App = z.object({ flags: z.optional(z.number()), bot_public: z.optional(z.boolean()) })
@@ -118,13 +120,37 @@ export const discord = {
     if (z.safeParse(Failure, found.body).data?.code === 10003) throw new HttpError(410, DELETED)
     if (!found.ok || !info) throw new HttpError(400, `The bot can't see that channel (HTTP ${found.status}). In Discord, open the channel's settings, then Permissions, and add the bot.`)
     if (threadId && info.parent_id !== channelId) throw new HttpError(400, 'That thread isn\'t in the channel. Post in the channel instead.')
-    const [first = '', ...rest] = split(text)
-    const message = await created(write({ path: `/channels/${target}/messages`, botToken, body: { content: first, allowed_mentions: { parse: [] }, flags: SUPPRESS_EMBEDS } }))
+    const tagged = mention({ text, bots: await botsIn({ botToken, guildId: info.guild_id, text }) })
+    const allowed_mentions = { parse: [], ...tagged.users.length && { users: tagged.users } }
+    const [first = '', ...rest] = split(tagged.text)
+    const message = await created(write({ path: `/channels/${target}/messages`, botToken, body: { content: first, allowed_mentions, flags: SUPPRESS_EMBEDS } }))
     const started = startThread && !threadId ? await created(write({ path: `/channels/${channelId}/messages/${message}/threads`, botToken, body: { name: startThread.slice(0, 100) } })) : undefined
-    for (const part of rest) await write({ path: `/channels/${started ?? target}/messages`, botToken, body: { content: part, allowed_mentions: { parse: [] }, flags: SUPPRESS_EMBEDS } })
+    for (const part of rest) await write({ path: `/channels/${started ?? target}/messages`, botToken, body: { content: part, allowed_mentions, flags: SUPPRESS_EMBEDS } })
     const base = `https://discord.com/channels/${info.guild_id ?? '@me'}`
     return started ? { url: `${base}/${started}`, messageId: message, threadId: started } : { url: `${base}/${target}/${message}`, messageId: message }
   },
+}
+
+export function mention({ text, bots }: { text: string; bots: { name: string; id: string }[] }): { text: string; users: string[] } {
+  const users = new Set<string>()
+  const tagged = [...bots].sort((a, b) => b.name.length - a.name.length).reduce((out, bot) => out.replace(tagOf(bot.name), () => {
+    users.add(bot.id)
+    return `<@${bot.id}>`
+  }), text)
+  return { text: tagged, users: [...users] }
+}
+
+const tagOf = (name: string): RegExp => new RegExp(`@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'gi')
+
+async function botsIn({ botToken, guildId, text }: { botToken: string; guildId?: string; text: string }): Promise<{ name: string; id: string }[]> {
+  if (!guildId || !text.includes('@')) return []
+  const rows = await db.selectFrom('channel').innerJoin('agent', 'agent.id', 'channel.agent_id').select(['agent.name', 'agent.workspace', 'channel.secrets'])
+    .where('channel.kind', '=', 'discord').where('channel.status', '=', 'connected').execute()
+  const all = rows.map((row) => ({ name: row.name, workspace: row.workspace, token: DiscordSecrets.parse(JSON.parse(unseal(row.secrets))).botToken }))
+  const me = all.find((bot) => bot.token === botToken)
+  const named = all.filter((bot) => me && bot.token !== botToken && bot.workspace === me.workspace && tagOf(bot.name).test(text)).map((bot) => ({ name: bot.name, id: discord.appIdOf(bot.token) }))
+  const here = await Promise.all(named.map((bot) => call({ path: `/guilds/${guildId}/members/${bot.id}`, botToken }).then((res) => res.ok, () => false)))
+  return named.filter((_, index) => here[index])
 }
 
 async function call({ path, botToken }: { path: string; botToken: string }): Promise<{ ok: boolean; status: number; body: unknown }> {
