@@ -576,7 +576,7 @@ export function taggedIn({ text, names }: { text: string; names: Map<string, str
   for (const [id, name] of [...names].sort((a, b) => b[1].length - a[1].length)) {
     const tag = `@${name.toLowerCase()}`
     let at = lower.indexOf(tag)
-    while (at >= 0 && /[\p{L}\p{N}_]/u.test(lower[at + tag.length] ?? '')) at = lower.indexOf(tag, at + 1)
+    while (at >= 0 && (/[\p{L}\p{N}_]/u.test(lower[at + tag.length] ?? '') || /[\p{L}\p{N}_.]/u.test(lower[at - 1] ?? ''))) at = lower.indexOf(tag, at + 1)
     if (at >= 0 && !found.some((each) => each.at <= at && at < each.at + tag.length)) found.push({ id, at })
   }
   return found.sort((a, b) => a.at - b.at).map((each) => each.id)
