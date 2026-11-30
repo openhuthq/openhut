@@ -29,7 +29,7 @@ export function useMentions({ skip, onPicked }: { skip: string; onPicked: (box: 
     setOpen(found && { ...found, at: found.query === open?.query ? open.at : 0 })
   }
   const keys = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => {
-    if (!open || !shown.length) return false
+    if (!open || !shown.length || event.nativeEvent.isComposing) return false
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
     if (step) setOpen({ ...open, at: (open.at + step + shown.length) % shown.length })
     else if (event.key === 'Enter' || event.key === 'Tab') pick(shown[open.at]?.name ?? shown[0].name)
