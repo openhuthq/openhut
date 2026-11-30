@@ -47,6 +47,21 @@ test('a renamed bot with a new face gets the agent\'s exact name and picture', a
   assert.equal(discordProfile.problem(AGENT), undefined)
 })
 
+test('an agent whose face is a picture puts that picture on its bot, once, and again when the face changes', async (t) => {
+  const picture = `data:image/png;base64,${Buffer.from('the bust').toString('base64')}`
+  await db.updateTable('agent').set({ face: picture }).where('id', '=', AGENT).execute()
+  const calls = fakeDiscord(t, { username: 'Ramadan (CI)' })
+  await discordProfile.sync(AGENT)
+  await discordProfile.sync(AGENT)
+  assert.deepEqual(patches(calls), [{ path: '/users/@me', body: { avatar: picture } }])
+  const next = `data:image/png;base64,${Buffer.from('a smile').toString('base64')}`
+  await db.updateTable('agent').set({ face: next }).where('id', '=', AGENT).execute()
+  await discordProfile.sync(AGENT)
+  assert.deepEqual(patches(calls).slice(1), [{ path: '/users/@me', body: { avatar: next } }])
+  await db.updateTable('agent').set({ face: null }).where('id', '=', AGENT).execute()
+  await db.updateTable('discord_profile').set({ face: 'face-1' }).where('agent_id', '=', AGENT).execute()
+})
+
 test('a bot that already matches is left alone', async (t) => {
   const calls = fakeDiscord(t, { username: 'Ramadan (CI)' })
   await discordProfile.sync(AGENT)

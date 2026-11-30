@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import * as z from 'zod/mini'
 import { config } from '../../platform/config.ts'
 import { db } from '../../platform/db.ts'
@@ -9,6 +10,7 @@ import { DiscordSecrets } from './discord.ts'
 const NAME_LIMIT_MS = 30 * 60_000
 const MAX_WAIT_MS = 2 ** 31 - 1
 const NICK_MAX = 32
+const PICTURE = /^data:image\/(png|jpeg|gif|webp);base64,/
 const Me = z.object({ username: z.string() })
 const Guilds = z.array(z.object({ id: z.string(), name: z.string() }))
 const FieldErrors = z.optional(z.object({ _errors: z.optional(z.array(z.object({ code: z.optional(z.string()), message: z.optional(z.string()) }))) }))
@@ -22,7 +24,7 @@ export const discordProfile = {
     listen(({ name, target }) => {
       const agentId = target?.type === 'agent' ? target.id : target?.agentId
       if (typeof agentId !== 'string') return
-      const renamed = name === 'agent.updated' && Array.isArray(target?.fields) && target.fields.includes('name')
+      const renamed = name === 'agent.updated' && Array.isArray(target?.fields) && (target.fields.includes('name') || target.fields.includes('face'))
       const connected = /^channel\.(created|updated|linked)$/.test(name) && target?.kind === 'discord'
       if (renamed || connected || name === 'agent.face_saved') void discordProfile.sync(agentId)
       if (name === 'channel.deleted' || name === 'agent.deleted') problems.delete(agentId)
@@ -49,7 +51,7 @@ async function syncNow(agentId: string): Promise<void> {
   retries.delete(agentId)
   const row = await db.selectFrom('channel').innerJoin('agent', 'agent.id', 'channel.agent_id')
     .leftJoin('github_face', 'github_face.agent_id', 'channel.agent_id').leftJoin('discord_profile', 'discord_profile.agent_id', 'channel.agent_id')
-    .select(['agent.name', 'channel.secrets', 'github_face.sha256', 'github_face.png', 'discord_profile.face', 'discord_profile.nick'])
+    .select(['agent.name', 'agent.face as picture', 'channel.secrets', 'github_face.sha256', 'github_face.png', 'discord_profile.face', 'discord_profile.nick'])
     .where('channel.agent_id', '=', agentId).where('channel.kind', '=', 'discord').where('channel.status', '=', 'connected').executeTakeFirst()
   problems.delete(agentId)
   if (!row) return
@@ -57,9 +59,10 @@ async function syncNow(agentId: string): Promise<void> {
   const save = (values: { face?: string; nick?: boolean }) => db.insertInto('discord_profile').values({ agent_id: agentId, face: null, nick: false, ...values })
     .onConflict((conflict) => conflict.column('agent_id').doUpdateSet(values)).execute()
   const found: string[] = []
-  if (row.sha256 && row.png && row.sha256 !== row.face) {
-    const res = await request({ method: 'PATCH', path: '/users/@me', botToken, body: { avatar: `data:image/png;base64,${row.png}` } })
-    if (res.ok) await save({ face: row.sha256 })
+  const avatar = avatarOf(row)
+  if (avatar && avatar.sha256 !== row.face) {
+    const res = await request({ method: 'PATCH', path: '/users/@me', botToken, body: { avatar: avatar.url } })
+    if (res.ok) await save({ face: avatar.sha256 })
     else found.push(`Discord didn't take the new picture (${reasonOf(res.body, 'avatar')}).`)
   }
   const me = await request({ method: 'GET', path: '/users/@me', botToken })
@@ -80,6 +83,11 @@ async function syncNow(agentId: string): Promise<void> {
     }
   }
   if (found.length) problems.set(agentId, found.join(' '))
+}
+
+function avatarOf(row: { picture: string | null; sha256: string | null; png: string | null }): { url: string; sha256: string } | undefined {
+  if (row.picture && PICTURE.test(row.picture)) return { url: row.picture, sha256: createHash('sha256').update(row.picture).digest('hex') }
+  return row.sha256 && row.png ? { url: `data:image/png;base64,${row.png}`, sha256: row.sha256 } : undefined
 }
 
 async function nickEverywhere({ botToken, nick }: { botToken: string; nick: string | null }): Promise<string[]> {
