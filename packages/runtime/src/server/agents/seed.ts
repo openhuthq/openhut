@@ -1,9 +1,9 @@
 import { AgentRecord, SUMMARY_MAX } from '@openhut/common/agents/agent.ts'
 import { createHash } from 'node:crypto'
-import { OLD_EGGHEAD_FACE_SHA256 } from '@openhut/common/agents/egghead-face.ts'
+import { OLD_EGGHEAD_FACES_SHA256 } from '@openhut/common/agents/egghead-face.ts'
 import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
 import { db } from '../platform/db.ts'
-import { listen, log } from '../platform/events.ts'
+import { emit, listen, log } from '../platform/events.ts'
 import { messageOf } from '../platform/http-error.ts'
 import { recordsService } from '../platform/records.ts'
 import { HOME } from '../team/home.ts'
@@ -42,10 +42,11 @@ async function upgrade(): Promise<void> {
     if (!value || !raw) continue
     const copied = typeof raw.instructions === 'string' ? copiedSummaryOf(raw.instructions) : ''
     const uncopy = typeof raw.summary === 'string' && !!copied && (raw.summary === copied || raw.summary === copied.replace(/\s+/g, ' ').trim().slice(0, SUMMARY_MAX))
-    const reface = typeof raw.face === 'string' && createHash('sha256').update(raw.face).digest('hex') === OLD_EGGHEAD_FACE_SHA256
+    const reface = typeof raw.face === 'string' && OLD_EGGHEAD_FACES_SHA256.includes(createHash('sha256').update(raw.face).digest('hex'))
     if (!uncopy && !reface) continue
     const { summary, ...rest } = value
     const next = { ...rest, ...!uncopy && summary !== undefined && { summary }, ...reface && { face: EGGHEAD.face } }
     await recordsService.put({ collection: 'agent', id: held.id, workspace: held.workspace, parent: held.parent, personal: !!held.personal, value: next })
+    if (reface) emit({ name: 'agent.updated', target: { type: 'agent', id: held.id, fields: ['face'] } })
   }
 }
