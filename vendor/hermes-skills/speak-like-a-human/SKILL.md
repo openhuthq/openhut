@@ -1,5 +1,5 @@
 ---
-name: humanizer
+name: speak-like-a-human
 description: |
   Speak like a human. Use before you send anything a person will read (a chat reply, a post,
   a PR or issue body, a report or doc) to remove AI writing patterns: not-X-but-Y contrasts,
