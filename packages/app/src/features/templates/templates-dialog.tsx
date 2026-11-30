@@ -7,6 +7,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { CopyButton } from '@/components/copy-button'
 import { EmptyState } from '@/components/empty-state'
 import { Face } from '@/components/agent-face'
+import { PersonFace } from '@/components/custom/person-face'
+import { useMe } from '@/lib/queries/people'
 import { Glyph } from '@/components/glyph'
 import { I } from '@/components/kit'
 import { useTeamTemplates } from '@/lib/team-templates'
@@ -129,18 +131,28 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
         <div className="mt-5 flex items-center gap-2"><CreateButton template={template} primary /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>
         {template.needs.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-[13px] text-mute">Works with
           {template.needs.map((need) => <span key={need.kind} title={need.name} className="inline-flex"><Glyph name={need.kind} size={16} /></span>)}</p>}
-        {template.examples.length > 0 && <Section title="Examples">
-          <div className="flex flex-col gap-3">{template.examples.map((example) => <div key={example.ask} className="flex flex-col gap-3 rounded-xl bg-sidebar p-5">
-            <span className="max-w-[80%] self-end rounded-[12px_12px_4px_12px] bg-card px-3.5 py-2 text-[14px]/[1.5] text-ink">{example.ask}</span>
-            <span className="flex gap-3"><Face agent={shown(template)} size={36} /><span className="min-w-0 pt-1.5 text-[14px]/[1.55] text-ink">{example.answer}</span></span>
-          </div>)}</div>
-        </Section>}
-        <Section title="Starts with">
-          <p className="m-0 whitespace-pre-wrap rounded-xl border border-hair px-5 py-4 text-[13.5px]/[1.6] text-body">{template.instructions.replace(/^# .*\n+/, '')}</p>
-        </Section>
+        {template.examples.length > 0 && <Section title="Examples"><Examples template={template} /></Section>}
       </div>
     </div>
   </>
+}
+
+function Examples({ template }: { template: Template }) {
+  const me = useMe().data?.user
+  return <div className="flex flex-col gap-7 rounded-2xl border border-hair bg-sidebar px-6 py-6">
+    {template.examples.map((example) => <div key={example.ask} className="flex flex-col gap-4">
+      <div className="flex gap-3">
+        {me ? <PersonFace name={me.name} email={me.email} size={28} /> : <span className="size-7 shrink-0" />}
+        <div className="flex min-w-0 flex-col items-start gap-1"><span className="text-[13px] text-body">{me?.name ?? 'You'}</span>
+          <span className="rounded-[4px_14px_14px_14px] bg-card px-3.5 py-2 text-[14px]/[1.5] text-ink shadow-[0_0_0_1px_var(--hair)]">{example.ask}</span></div>
+      </div>
+      <div className="flex gap-3">
+        <span className="-mx-[3px] -mt-[3px]"><Face agent={shown(template)} size={34} /></span>
+        <div className="flex min-w-0 flex-col gap-1"><span className="text-[13px] text-body">{template.name}</span>
+          <span className="text-[14px]/[1.6] text-ink">{example.answer}</span></div>
+      </div>
+    </div>)}
+  </div>
 }
 
 function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
