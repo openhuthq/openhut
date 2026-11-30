@@ -29,8 +29,3 @@ export const claude: Provider = {
     config: { plugins: { entries: { [PLUGIN]: { settings: { relay_upstream: `${gateway}/u/anthropic` } } } } },
   }),
 }
-
-export const harnessEnv = ({ gateway, token }: { gateway: string; token: string }): Record<string, string> => ({
-  ...claude.setup({ gateway, token }).env,
-  ANTHROPIC_BASE_URL: `${gateway}/u/${claude.upstream.name}`,
-})
