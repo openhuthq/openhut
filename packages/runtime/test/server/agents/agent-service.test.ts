@@ -172,7 +172,7 @@ test('a summary never breaks a record: long ones are clamped, and the copies 0.6
   assert.equal((await db.selectFrom('agent').select('summary').where('id', '=', keeper.id).executeTakeFirstOrThrow()).summary, '')
 })
 
-test('an Egghead still wearing any earlier seed face (full body, round head) gets the current one at boot; a face someone changed stays', async () => {
+test('an Egghead still wearing any earlier seed face (full body, round head, bust) gets the current one at boot; a face someone changed stays', async () => {
   const { seed } = await import('../../../src/server/agents/seed.ts')
   const { EGGHEAD } = await import('@openhut/common/agents/profiles.ts')
   const { readFileSync } = await import('node:fs')
@@ -181,11 +181,14 @@ test('an Egghead still wearing any earlier seed face (full body, round head) get
   const head = readFileSync(new URL('./fixtures/head-egghead-face.txt', import.meta.url), 'utf8')
   const seeded = await agentService.create({ actor: owner, name: 'Egg One', face: old, summary: 'Chief of staff.' })
   const rounded = await agentService.create({ actor: owner, name: 'Egg Three', face: head })
+  const bust = await agentService.create({ actor: owner, name: 'Egg Four', face: readFileSync(new URL('./fixtures/bust-egghead-face.txt', import.meta.url), 'utf8') })
   const changed = await agentService.create({ actor: owner, name: 'Egg Two', face: 'data:image/png;base64,iVBORw0KGgo=' })
   await seed.upgrade()
   const faces = new Map((await agentService.list({ actor: owner })).map((agent) => [agent.id, agent]))
   assert.equal(faces.get(seeded.id)?.face, EGGHEAD.face)
   assert.equal(faces.get(rounded.id)?.face, EGGHEAD.face)
+  assert.equal(faces.get(bust.id)?.face, EGGHEAD.face)
+  assert.match(EGGHEAD.face, /"hat":"crown"/, 'the default is a regular creature look')
   assert.equal(faces.get(seeded.id)?.summary, 'Chief of staff.', 'a written summary stays')
   assert.equal(faces.get(changed.id)?.face, 'data:image/png;base64,iVBORw0KGgo=')
   assert.ok(EGGHEAD.face.length < 60_000)
