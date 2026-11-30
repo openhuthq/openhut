@@ -41,8 +41,8 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
   const tasks = /^\/tasks(\/|$)/.test(usePath())
   const featured = contacts?.filter(({ agent }) => agent.featured) ?? []
   const rest = contacts?.filter(({ agent }) => !agent.featured) ?? []
-  return <aside className={cn('pushable still shrink-0 overflow-hidden border-r-[0.5px] border-hair transition-[width] duration-[240ms] ease-(--ease-spring)', collapsed ? 'w-[52px]' : 'w-[256px]', contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
-    {collapsed ? <Rail contacts={contacts} activeId={activeId} tasks={tasks} onExpand={onCollapse} onNew={onNew} /> : <div className="flex h-full w-[256px] flex-col phone:w-full animate-[fadein_160ms_ease-out]">
+  return <aside className={cn('pushable still shrink-0 overflow-hidden border-r-[0.5px] border-hair transition-[width] duration-[240ms] ease-(--ease-spring)', collapsed ? 'w-[52px]' : 'w-[280px]', contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
+    {collapsed ? <Rail contacts={contacts} activeId={activeId} tasks={tasks} onExpand={onCollapse} onNew={onNew} /> : <div className="flex h-full w-[280px] flex-col phone:w-full animate-[fadein_160ms_ease-out]">
     <div className={cn('flex h-[44px] shrink-0 items-center gap-1.5 pr-3 pl-[18px] phone:h-16 phone:px-4')}>
       <h2 className="m-0 flex items-center gap-2 pl-1 text-[15px]/[20px] font-semibold text-ink phone:hidden"><Mark className="size-[22px]" />Agents</h2>
       <a href="/settings/general" aria-label="Settings" className={cn(ICON_BUTTON, ROUND, 'hidden phone:grid')}><I icon={Settings02Icon} size={20} /></a>
@@ -145,7 +145,6 @@ function AgentTile({ agent, threads, active }: { agent: OpenHutAgent; threads: S
       {agent.profile === 'egghead' && <span role="img" aria-label="From profile: Egghead" className="absolute -top-0.5 -right-1.5 grid size-5 place-items-center rounded-full bg-wait text-white shadow-[0_0_0_2.5px_var(--sidebar)]"><I icon={StarIcon} size={11} className="[&_path]:fill-current" /></span>}
     </span>
     <span className={cn('w-full truncate text-center text-[13px]/[18px] font-medium text-ink', !agent.online && 'text-mute', agent.online && trouble && 'text-fail')}>{agent.name}</span>
-    {agent.about && <span className="-mt-1.5 w-full truncate text-center text-[11.5px]/[16px] text-mute">{agent.about}</span>}
   </a></RowMenu>
 }
 
