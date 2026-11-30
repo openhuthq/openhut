@@ -159,7 +159,7 @@ export function Detail({ agent, task, wide }: { agent: Agent; task: TaskDetail; 
       {task.state === 'blocked' && task.blockedOn && <p className="m-0 mt-3 flex items-center gap-2 text-[14px] text-ink"><StateIcon state="blocked" size={15} />{task.blockedOn}</p>}
       {task.details && <p className="m-0 mt-5 text-[14px]/[1.6] whitespace-pre-wrap text-ink">{task.details}</p>}
       {!wide && task.prs.length > 0 && <Section title="Pull requests"><PrRows prs={task.prs} /></Section>}
-      {!wide && task.issues.length > 0 && <Section title="Issues"><IssueRows issues={task.issues} /></Section>}
+      {!wide && task.issues.length > 0 && <Section title="Linear issues"><IssueRows issues={task.issues} /></Section>}
       <section aria-label="Activity" className="mt-8 flex flex-col border-t border-hair pt-5">
         <h2 className="m-0 mb-3 text-[14px]/[20px] font-medium text-ink">Activity</h2>
         <div className="relative flex flex-col before:absolute before:top-0 before:bottom-6 before:left-[31.5px] before:w-px before:bg-mid">
@@ -173,7 +173,7 @@ export function Detail({ agent, task, wide }: { agent: Agent; task: TaskDetail; 
     </article>
     {wide && <aside className="flex w-[240px] shrink-0 flex-col pt-1">
       {task.prs.length > 0 && <Section title="Pull requests" first><PrRows prs={task.prs} side /></Section>}
-      {task.issues.length > 0 && <Section title="Issues" first={!task.prs.length}><IssueRows issues={task.issues} side /></Section>}
+      {task.issues.length > 0 && <Section title="Linear issues" first={!task.prs.length}><IssueRows issues={task.issues} side /></Section>}
       <Section title="Properties" first={!task.prs.length && !task.issues.length}>
         <span className="flex h-7 items-center gap-2 text-[13px] text-ink"><StateIcon state={task.state} size={14} />{STATE_LABEL[task.state]}</span>
       </Section>

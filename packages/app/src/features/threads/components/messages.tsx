@@ -98,7 +98,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step, m
   return <div className="grid grid-cols-[34px_minmax(0,1fr)] gap-3">
     <span className={live ? 'talking' : undefined}><Face agent={agent} size={34} /></span>
     <CopyMenu text={textOf(message)}><div className="flex min-w-0 flex-col gap-2 pt-1.5 pointer-coarse:select-none">
-      {named && <span className="-mt-1.5 text-[12px] text-mute">{agent.name}</span>}
+      {named && <span className="-mt-1.5 text-[13px] text-body">{agent.name}</span>}
       {live && liveThread && <LiveTitle threadId={liveThread} />}
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
       {step && !work && <span className="flex min-w-0 items-center gap-2 text-[12.5px] text-mute" role="status">{!blocks.length && <Spinner className="mt-0 size-3.5 shrink-0" />}<span className="truncate">{step}</span></span>}
@@ -128,7 +128,7 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
   const me = useOwner()
   if (author && me && author !== me) return <div className="flex gap-3">
     <PersonFace name={personName(author)} email={author} size={28} />
-    <span className="grid min-w-0 gap-1"><span className="text-[12px] text-mute">{personName(author)}</span>
+    <span className="grid min-w-0 gap-1"><span className="text-[13px] text-body">{personName(author)}</span>
       {files.length > 0 && <span className="flex flex-wrap gap-1.5">{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</span>}
       {call?.card && <CallCardMessage call={call} card={call.card} name={author} text={text} />}
       {text && !call?.card && <CopyMenu text={text}><span className="max-w-[420px] rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 [&_[data-chip]]:bg-mid text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</span></CopyMenu>}
