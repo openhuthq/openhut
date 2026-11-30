@@ -126,8 +126,8 @@ function GeneralPane({ agent }: { agent: Agent }) {
   return <>
     <Head title="General" subtitle={`How ${agent.name} works and who can use it`} />
     <Body>
-      <div className="mb-3">
-        <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('customize')} className="-mx-2.5 mb-1 flex w-[calc(100%+20px)] items-center gap-3 rounded-md px-2.5 py-2 text-left hover:bg-hover disabled:hover:bg-transparent">
+      <div className="mb-5">
+        <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('customize')} className="flex w-full items-center gap-3 rounded-lg border border-hair px-3 py-2.5 text-left hover:bg-hover disabled:hover:bg-transparent">
           <Face agent={agent} size={44} />
           <span className="min-w-0 flex-1 truncate text-[15px]/[20px] font-medium text-ink">{agent.name}</span>
           {agent.canEdit && <span className={VALUE}>Edit<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>}

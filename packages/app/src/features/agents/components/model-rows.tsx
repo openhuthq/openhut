@@ -9,7 +9,7 @@ import { ModelPicker, ModelValue } from '@/components/model-picker'
 import { toastError } from '@/lib/toast'
 import { navigate } from '@/lib/router'
 import { Glyph } from '@/components/glyph'
-import { find, firstModel, glyphOf } from '@/lib/models'
+import { firstModel } from '@/lib/models'
 
 export const HARNESSES: { id: Harness; name: string; note: string }[] = [
   { id: 'hermes', name: 'Hermes', note: 'Default. Built for people: chat, every channel, memory.' },
@@ -39,7 +39,7 @@ export function ModelRows({ agent }: { agent: Agent }) {
   const update = useUpdateAgent(agent.id)
   const model = (update.isPending ? update.variables.model : undefined) ?? agent.model
   return <ModelPicker providers={providers} only={agent.harness === 'claude-code' ? 'claude' : undefined} value={model} onPick={(key) => key && update.mutate({ model: key }, { onError: toastError })} disabled={!agent.canEdit} className={ROW} label="Model" title="Model">
-    <ModelIcon value={model} providers={providers} />Model<span className={ROW_VALUE}><ModelValue providers={providers} value={model} known={model === agent.model ? agent.modelName : null} /></span>
+    <I icon={AiMagicIcon} size={15} className="text-mute" />Model<span className={ROW_VALUE}><ModelValue providers={providers} value={model} known={model === agent.model ? agent.modelName : null} /></span>
   </ModelPicker>
 }
 
@@ -72,10 +72,4 @@ export function HarnessMenu({ value, ready, align = 'end', onPick }: { value: Ha
 
 export function nameOf(harness: Harness): string {
   return HARNESSES.find((each) => each.id === harness)?.name ?? 'Hermes'
-}
-
-function ModelIcon({ value, providers }: { value: string | null; providers: Parameters<typeof find>[0]['providers'] }) {
-  const { split } = find({ providers, key: value })
-  if (!split) return <I icon={AiMagicIcon} size={15} className="text-mute" />
-  return <Glyph name={split.provider === 'claude' ? 'claude' : glyphOf(split)} size={15} />
 }
