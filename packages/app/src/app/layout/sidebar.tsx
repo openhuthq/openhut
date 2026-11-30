@@ -44,14 +44,13 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
   contacts: Contact[] | undefined; activeId: string | undefined; collapsed: boolean; onCollapse: () => void; onNew: () => void
 }) {
   const phone = useMedia(PHONE)
-  const issues = usePath() === '/issues'
-  return <aside inert={collapsed} className={cn('pushable still shrink-0 overflow-hidden border-hair transition-[width] duration-[240ms] ease-(--ease-spring)', collapsed ? 'w-0' : 'w-[300px] border-r-[0.5px]', contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
-    <div className={cn('flex h-full w-[300px] flex-col phone:w-full transition-[opacity,translate] duration-[160ms] ease-out', collapsed && '-translate-x-2 opacity-0')}>
+  const issues = /^\/issues(\/|$)/.test(usePath())
+  return <aside inert={collapsed} className={cn('pushable still shrink-0 overflow-hidden border-hair transition-[width] duration-[240ms] ease-(--ease-spring)', collapsed ? 'w-0' : 'w-[256px] border-r-[0.5px]', contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
+    <div className={cn('flex h-full w-[256px] flex-col phone:w-full transition-[opacity,translate] duration-[160ms] ease-out', collapsed && '-translate-x-2 opacity-0')}>
     <div className={cn('flex h-[44px] shrink-0 items-center gap-1.5 pr-3 pl-[18px] phone:h-16 phone:px-4')}>
       <h2 className="m-0 pl-2.5 text-[15px]/[20px] font-semibold text-ink phone:hidden">Agents</h2>
       <a href="/settings/people" aria-label="Settings" className={cn(ICON_BUTTON, ROUND, 'hidden phone:grid')}><I icon={Settings02Icon} size={20} /></a>
       <span className="ml-auto flex gap-1.5">
-        <Tooltip label="Issues"><a href="/issues" aria-label="Issues" aria-current={issues ? 'page' : undefined} className={cn(ICON_BUTTON, 'phone:hidden', issues && PICKED)}><I icon={KanbanIcon} size={16} /></a></Tooltip>
         <Button type="button" variant="bare" className={cn(ICON_BUTTON, 'phone:hidden')} aria-label="Hide sidebar" title="Hide sidebar ⌘\" onClick={onCollapse}><I icon={SidebarLeftIcon} size={16} /></Button>
         <Button type="button" variant="bare" className={cn(ICON_BUTTON, ROUND)} aria-label="New agent" title="New agent" onClick={onNew}><I icon={PlusSignIcon} size={phone ? 20 : 16} /></Button>
       </span>
@@ -73,6 +72,7 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
         <a href="/connections" className={cn(SURFACE, 'flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium')}>
           <ConnectedMarks />
         </a>
+        <Tooltip label="Issues"><a href="/issues" aria-label="Issues" aria-current={issues ? 'page' : undefined} className={cn(SURFACE, 'grid phone:hidden size-10 shrink-0 place-items-center rounded-lg', issues && PICKED)}><I icon={KanbanIcon} size={17} /></a></Tooltip>
         <Gear />
       </div>
     </footer>
@@ -123,7 +123,7 @@ function Gear() {
 
 function ConnectedMarks() {
   const { shown, more } = chipMarks(useConnections().data?.map((connection) => connection.kind) ?? [])
-  if (!shown.length) return <><I icon={PlusSignIcon} size={15} className="text-mute" /><span className="truncate">Connect apps</span></>
+  if (!shown.length) return <><I icon={PlusSignIcon} size={15} className="text-mute" /><span className="truncate" title="Connect apps">Apps</span></>
   return <>
     <span className="truncate" title="Your connected apps">Apps</span>
     <span className="ml-auto flex shrink-0 items-center gap-1">{shown.map((kind) => <Glyph key={kind} name={kind} size={14} />)}{more > 0 && <span className="text-[11.5px] font-normal text-mute">+{more}</span>}</span>

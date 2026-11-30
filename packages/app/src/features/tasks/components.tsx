@@ -145,7 +145,7 @@ export function TaskPane({ agent, taskId, order, onStep, onList, onClose }: { ag
   </div>
 }
 
-function Detail({ agent, task, wide }: { agent: Agent; task: TaskDetail; wide: boolean }) {
+export function Detail({ agent, task, wide }: { agent: Agent; task: TaskDetail; wide: boolean }) {
   const added = `Added by ${agent.name} ${when(task.createdAt)} · from ${task.origin.label}`
   return <div className={cn('mx-auto flex gap-12 px-8 pt-8 pb-6', wide ? 'max-w-[1040px]' : 'max-w-[640px]')}>
     <article className="flex min-w-0 flex-1 flex-col">
