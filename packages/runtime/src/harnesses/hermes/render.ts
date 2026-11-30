@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto'
-import type { AgentCtx, AgentPart } from '../../core/agent.ts'
+import { gatewayOf, type AgentCtx, type AgentPart } from '../../core/agent.ts'
 import { plugins } from '../../core/plugins.ts'
 import type { AgentFiles } from '../../server/platform/agentd.ts'
 import { config } from '../../server/platform/config.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
-import { agentSubnet } from '../../server/platform/network.ts'
 import { manifest } from './events.ts'
 
 const EMPTY_AUTH = { version: 1, providers: {} }
@@ -13,7 +12,7 @@ const PYTHON_PLUGIN = 'openhut'
 type HermesPart = { prompt?: string; config?: Record<string, unknown>; env?: Record<string, string>; auth?: object; restart?: unknown }
 
 export function render(input: Omit<AgentCtx, 'gateway'>): AgentFiles {
-  const ctx = { ...input, gateway: config.agentGateway ?? `http://${agentSubnet(input.agent.net)}.1:${config.gatewayPort}` }
+  const ctx = { ...input, gateway: gatewayOf(input.agent.net) }
   const parts = plugins().map((plugin) => hermesPart(plugin.agent?.(ctx) ?? {}))
   const merged = merge([...parts.map((part) => part.config ?? {}), {
     mcp_servers: { openhut: { url: `${ctx.gateway}/api/v1/mcp`, headers: { Authorization: `Agent ${ctx.token}` } } },

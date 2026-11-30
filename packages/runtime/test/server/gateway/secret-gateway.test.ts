@@ -28,7 +28,7 @@ const { gatewayServer } = await import('../../../src/server/gateway/gateway-serv
 const { keyedRoute } = await import('../../../src/server/gateway/broker.ts')
 const { asks } = await import('../../../src/core/asks.ts')
 const { secretService } = await import('../../../src/server/agents/secret-service.ts')
-const { render } = await import('../../../src/adapters/hermes/render.ts')
+const { render } = await import('../../../src/harnesses/hermes/render.ts')
 const { runSet } = await import('../../../src/server/agents/run-set.ts')
 keyedRoute.origin = () => `http://127.0.0.1:${(fake.address() as AddressInfo).port}`
 

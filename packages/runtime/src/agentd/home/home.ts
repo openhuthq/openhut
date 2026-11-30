@@ -1,8 +1,8 @@
 import { closeSync, constants, ftruncateSync, readdirSync, writeSync } from 'node:fs'
-import { config } from '../../config.ts'
-import { openInside, readInside } from '../../home/safe-fs.ts'
-import { isHomePath, isUploadName, readHomeFile, removeUploads, replaceUpload, saveNew, saveUpload, statHomeFiles } from '../../home/uploads.ts'
-import { AGENT_OWNER, realHome } from '../../host.ts'
+import { config } from '../config.ts'
+import { openInside, readInside } from './safe-fs.ts'
+import { isHomePath, isUploadName, readHomeFile, removeUploads, replaceUpload, saveNew, saveUpload, statHomeFiles } from './uploads.ts'
+import { AGENT_OWNER, realHome } from '../host.ts'
 
 const MEMORY_FILES = new Set(['MEMORY.md', 'USER.md'])
 const MAX_MEMORY_BYTES = 64_000

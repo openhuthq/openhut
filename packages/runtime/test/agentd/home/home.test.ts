@@ -7,8 +7,8 @@ const skip = process.platform !== 'linux' && 'needs /proc (Linux)'
 const data = realpathSync(mkdtempSync(`${tmpdir()}/home-`))
 process.env.AGENTD_DATA = data
 process.env.OPENHUT_FAKE_SANDBOX = '1'
-const { agentHome, listSkills } = await import('../../../../src/agentd/adapters/hermes/home.ts')
-const { openInside, readInside } = await import('../../../../src/agentd/home/safe-fs.ts')
+const { agentHome, listSkills } = await import('../../../src/agentd/home/home.ts')
+const { openInside, readInside } = await import('../../../src/agentd/home/safe-fs.ts')
 const id = 'ag_hometest'
 const root = `${data}/agents/${id}`
 mkdirSync(`${root}/memories`, { recursive: true })

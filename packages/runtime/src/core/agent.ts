@@ -1,11 +1,17 @@
-import { hermes } from '../adapters/hermes/index.ts'
+import { claudeCode } from '../harnesses/claude-code/index.ts'
+import { pathOf, refOf, removable } from './content.ts'
+import { handlers, written } from '../harnesses/hermes/events.ts'
+import { hermes } from '../harnesses/hermes/index.ts'
 import type { GatewayAgent } from '../server/agents/agent-service.ts'
 import type { Slots } from '../server/models/model-slots.ts'
-import type { Change, Stream } from '../server/platform/agentd.ts'
+import { agentd, containerStates, forgetStates, liveBrowser, pairWhatsapp, type Change, type Harness as HarnessId, type Stream } from '../server/platform/agentd.ts'
+import { config } from '../server/platform/config.ts'
+import { db } from '../server/platform/db.ts'
+import { agentSubnet } from '../server/platform/network.ts'
 import type { RenderedChannel } from '../plugins/channels/index.ts'
 
 export type AgentCtx = {
-  agent: { id: string; name: string; instructions: string; slots: Slots; net: number; code_execution: boolean; web_browser: boolean; notify?: string | null }
+  agent: { id: string; name: string; instructions: string; slots: Slots; net: number; code_execution: boolean; web_browser: boolean; notify?: string | null; harness?: HarnessId }
   gateway: string
   token: string
   channelKey: string
@@ -38,12 +44,23 @@ export type AgentEvents = {
 }
 export type Handler<E extends keyof AgentEvents> = (x: { agent: GatewayAgent; event: AgentEvents[E]['in'] }) => Promise<AgentEvents[E]['out'] | undefined>
 
+type Setup = { ctx: Omit<AgentCtx, 'gateway'>; on?: string; browser: boolean; running: boolean; restart?: boolean }
+type Chat = { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal }
+
+export type Harness = {
+  id: HarnessId
+  channels: string[]
+  setup(x: Setup): Promise<Change>
+  chat(x: Chat): AsyncGenerator<ChatEvent>
+  forget?(id: string): void
+}
+
 export type AutonomousAgent = {
-  setup(x: { ctx: Omit<AgentCtx, 'gateway'>; on?: string; browser: boolean; running: boolean; restart?: boolean }): Promise<Change>
+  setup(x: Setup): Promise<Change>
   stop(id: string, opts?: { on?: string }): Promise<void>
   remove(id: string, opts?: { on?: string; keep?: boolean }): Promise<void>
   status(opts?: { on?: string }): Promise<Record<string, string> | undefined>
-  chat(x: { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal }): AsyncGenerator<ChatEvent>
+  chat(x: Chat): AsyncGenerator<ChatEvent>
   content: {
     list(id: string, kind: 'skill'): Promise<{ items: { name: string; head: string }[]; bundled: string }>
     read(id: string, ref: ContentRef): Promise<Buffer | null>
@@ -56,4 +73,60 @@ export type AutonomousAgent = {
   attach(x: { id: string; what: 'browser' | 'whatsapp-pairing'; fps?: number; onLine: (line: string) => void; onEnd: () => void }): Stream
 }
 
-export const agent: AutonomousAgent = hermes
+const harnesses = (): Record<HarnessId, Harness> => ({ hermes, 'claude-code': claudeCode })
+
+export const agentOf = (row: { harness?: HarnessId | null }): Harness => harnesses()[row.harness ?? 'hermes']
+
+export const gatewayOf = (net: number): string => config.agentGateway ?? `http://${agentSubnet(net)}.1:${config.gatewayPort}`
+
+export const agent: AutonomousAgent = {
+  setup: (x) => agentOf(x.ctx.agent).setup(x),
+
+  async *chat(x) {
+    const row = await db.selectFrom('agent').select('harness').where('id', '=', x.agent.id).executeTakeFirst()
+    yield* agentOf(row ?? {}).chat(x)
+  },
+
+  async stop(id, { on } = {}) {
+    await agentd.stop({ id, on })
+    forgetStates()
+  },
+
+  async remove(id, { on, keep = false } = {}) {
+    await agentd.remove({ id, on, trash: keep })
+    for (const each of Object.values(harnesses())) each.forget?.(id)
+    forgetStates()
+  },
+
+  status: ({ on } = {}) => on ? agentd.ps({ on }).then((reply) => reply.states) : containerStates(),
+
+  content: {
+    async list(id) {
+      const { skills, bundled } = await agentd.skills({ id })
+      return { items: skills.map(({ path, head }) => ({ name: path, head })), bundled }
+    },
+    read: (id, ref) => agentd.read({ id, path: pathOf(ref) }),
+    async write({ id, ref, body, by, create, replace }) {
+      const { path } = await agentd.write({ id, path: pathOf(ref), body, create, replace })
+      const saved = refOf(path)
+      await written({ id, ref: saved, by })
+      return saved
+    },
+    async remove(id, refs) {
+      const { removed } = await agentd.delete({ id, paths: refs.map(removable) })
+      return removed.map(refOf)
+    },
+    async stat(id, refs) {
+      const { files } = await agentd.stat({ id, paths: refs.map(pathOf) })
+      return files.map(({ path, size }) => ({ ref: refOf(path), size }))
+    },
+  },
+
+  activity: async (since) => ({ cost: (await agentd.usage({ since })).usage }),
+
+  get on() {
+    return handlers()
+  },
+
+  attach: ({ id, what, fps = 30, onLine, onEnd }) => what === 'browser' ? liveBrowser({ id, fps, onLine, onEnd }) : pairWhatsapp({ id, onLine, onEnd }),
+}

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, utimesSync } from 'node:fs'
-import { AGENT_UID, box, conf, home, own, writeIfChanged } from '../../host.ts'
-import type { SandboxSpec } from '../../sandbox/sandbox.ts'
-import { isRecord } from '../../util.ts'
+import { AGENT_UID, box, conf, home, own, writeIfChanged } from '../../../agentd/host.ts'
+import type { SandboxSpec } from '../../../agentd/sandbox/sandbox.ts'
+import { isRecord } from '../../../agentd/util.ts'
 
 export const FILES = ['config.yaml', '.env', 'SOUL.md', 'auth.json'] as const
 export const RESTART_KEY = 'restart.key'

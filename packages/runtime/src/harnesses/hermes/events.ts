@@ -1,7 +1,8 @@
 import * as z from 'zod'
-import type { AgentEvents, Handler, Source } from '../../core/agent.ts'
+import type { AgentEvents, ContentRef, Handler, Source } from '../../core/agent.ts'
 import { plugins } from '../../core/plugins.ts'
 import type { GatewayAgent } from '../../server/agents/agent-service.ts'
+import { db } from '../../server/platform/db.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
 
 export const EVENTS = {
@@ -89,4 +90,10 @@ export async function runHook({ agent, hook, body }: { agent: GatewayAgent; hook
   if (!payload) return { result: null }
   const out = await emit({ agent, event: EVENTS[name], payload } as never) as never
   return { result: out === undefined ? null : OUT[name](out) ?? null }
+}
+
+export async function written({ id, ref, by }: { id: string; ref: ContentRef; by: 'person' | 'agent' }): Promise<void> {
+  if (!handlers()['content.written'].length) return
+  const agent = await db.selectFrom('agent').select(['id', 'owner_id', 'net']).where('id', '=', id).executeTakeFirst()
+  if (agent) await emit({ agent, event: 'content.written', payload: { ref, by } })
 }
