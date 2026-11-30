@@ -8,8 +8,7 @@ import { CopyButton } from '@/components/copy-button'
 import { EmptyState } from '@/components/empty-state'
 import { Face } from '@/components/agent-face'
 import { Glyph } from '@/components/glyph'
-import { I, Status } from '@/components/kit'
-import { useConnections } from '@/lib/queries/connections'
+import { I } from '@/components/kit'
 import { useTeamTemplates } from '@/lib/team-templates'
 import { open } from '@/lib/router'
 import { toastError } from '@/lib/toast'
@@ -108,13 +107,12 @@ function FromTeam({ onOpen }: { onOpen: (id: string) => void }) {
   const team = useTeamTemplates()
   if (!team.length) return null
   return <div className="mt-9"><Group title="From your team"><Grid>{team.slice(0, 6).map((each) => {
-    const template: Template = { id: each.id, name: each.name, face: each.face, summary: each.summary, description: each.summary, tag: 'Team', needs: [], does: ['', '', ''], sample: '', instructions: each.instructions }
+    const template: Template = { id: each.id, name: each.name, face: each.face, summary: each.summary, description: each.summary, tag: 'Team', needs: [], does: ['', '', ''], sample: '', examples: [], instructions: each.instructions }
     return <Card key={each.id} template={template} onOpen={onOpen} by={each.by} />
   })}</Grid></Group></div>
 }
 
 function Detail({ template, body, onBack }: { template: Template; body: React.RefObject<HTMLDivElement | null>; onBack: () => void }) {
-  const connections = useConnections().data ?? []
   const link = `${location.origin}${location.pathname}?open=${encodeURIComponent(`templates:${template.id}`)}`
   return <>
     <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-hair px-4 pr-14">
@@ -129,17 +127,17 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
         <h2 className="m-0 mt-4 text-[22px]/[28px] font-semibold text-ink">{template.name}</h2>
         <p className="m-0 mt-2 max-w-[600px] text-[15px]/[1.6] text-body">{template.description}</p>
         <div className="mt-5 flex items-center gap-2"><CreateButton template={template} primary /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>
-        <Preview template={template} />
-        {template.needs.length > 0 && <Section title="What it needs">
-          <ul className="m-0 flex list-none flex-col divide-y divide-hair rounded-lg border border-hair p-0">
-            {template.needs.map((need) => <li key={need.kind} className="flex h-11 items-center gap-3 px-3 text-[13.5px] text-ink">
-              <Glyph name={need.kind} size={18} />{need.name}
-              <span className="ml-auto">{'channel' in need
-                ? <span className="text-[12.5px] text-mute">Set it up after you create it</span>
-                : connections.some((connection) => connection.kind === need.kind) ? <Status tone="on">Connected</Status> : <span className="text-[12.5px] text-mute">Not connected yet</span>}</span>
-            </li>)}
-          </ul>
+        {template.needs.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-[13px] text-mute">Works with
+          {template.needs.map((need) => <span key={need.kind} title={need.name} className="inline-flex"><Glyph name={need.kind} size={16} /></span>)}</p>}
+        {template.examples.length > 0 && <Section title="Examples">
+          <div className="flex flex-col gap-3">{template.examples.map((example) => <div key={example.ask} className="flex flex-col gap-3 rounded-xl bg-sidebar p-5">
+            <span className="max-w-[80%] self-end rounded-[12px_12px_4px_12px] bg-card px-3.5 py-2 text-[14px]/[1.5] text-ink">{example.ask}</span>
+            <span className="flex gap-3"><Face agent={shown(template)} size={28} /><span className="min-w-0 text-[14px]/[1.55] text-ink">{example.answer}</span></span>
+          </div>)}</div>
         </Section>}
+        <Section title="Starts with">
+          <p className="m-0 whitespace-pre-wrap rounded-xl border border-hair px-5 py-4 text-[13.5px]/[1.6] text-body">{template.instructions.replace(/^# .*\n+/, '')}</p>
+        </Section>
       </div>
     </div>
   </>
@@ -150,15 +148,4 @@ function Section({ title, action, children }: { title: string; action?: ReactNod
     <h3 className="m-0 flex items-center text-[14px]/[20px] font-medium text-ink">{title}{action && <span className="ml-auto">{action}</span>}</h3>
     {children}
   </section>
-}
-
-function Preview({ template }: { template: Template }) {
-  return <div className="mt-8 grid min-h-[200px] place-items-center rounded-xl border border-hair bg-sidebar px-8 py-10">
-    <div className="flex w-full max-w-[520px] gap-3">
-      <Face agent={shown(template)} size={34} />
-      <span className="grid min-w-0 gap-1"><span className="text-[13px] text-body">{template.name}</span>
-        <span className="rounded-[4px_12px_12px_12px] border border-hair bg-card px-3.5 py-2.5 text-[14px]/[1.5] text-ink">{template.sample}</span>
-      </span>
-    </div>
-  </div>
 }
