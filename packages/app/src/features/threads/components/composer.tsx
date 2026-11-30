@@ -16,12 +16,13 @@ import { cn } from '@/lib/utils'
 import { useTyping } from '@/lib/thread-live'
 import { PresenceFaces, TypingNow } from '@/features/threads/components/live'
 import { FileChip, type Attachments } from '@/features/threads/components/file-drop'
+import { useMentions } from '@/features/threads/components/mention-picker'
 
 export function ComposerSkeleton() {
   return <div className="shrink-0 px-8 pb-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-3 phone:pb-3"><div className="mx-auto h-[108px] max-w-[840px] rounded-[22px] border border-hair bg-sidebar" /></div>
 }
 
-export function Composer({ agent, threadId, busy, quiet, attachments, clear, onSend, onStop }: { agent: Agent; threadId: string; busy: boolean; quiet: boolean; attachments: Attachments; clear?: ReactNode; onSend: (text: string) => void; onStop: () => void }) {
+export function Composer({ agent, threadId, busy, quiet, attachments, clear, placeholder, lead, onSend, onStop }: { agent: Agent; threadId: string; busy: boolean; quiet: boolean; attachments: Attachments; clear?: ReactNode; placeholder?: string; lead?: string; onSend: (text: string) => void; onStop: () => void }) {
   const touch = useMedia(TOUCH)
   const [empty, setEmpty] = useState(true)
   const picker = useRef<HTMLInputElement>(null)
@@ -30,6 +31,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, onS
   const starting = state === 'starting' || state === 'missing'
   const nothing = empty && !attachments.items.length
   const typing = useTyping(threadId)
+  const mentions = useMentions({ skip: lead ?? agent.id, onPicked: (box) => { setEmpty(false); grow(box) } })
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const box = event.currentTarget.elements.namedItem('text')
@@ -42,6 +44,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, onS
     setEmpty(true)
   }
   const enter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentions.keys(event)) return
     if (touch || event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
     event.preventDefault()
     event.currentTarget.form?.requestSubmit()
@@ -55,12 +58,13 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, onS
     {(!ready || state === 'not_answering') && !busy && !quiet && <NotReady agent={agent} />}
     {starting && <p className={cn(HINT, 'mx-auto mb-2 flex max-w-[840px] items-center gap-1.5')} role="status"><Spinner className="mt-0 size-3" />Starting… your message will send.</p>}
     <form className="relative mx-auto flex max-w-[840px] flex-col gap-2 rounded-[22px] border border-ink bg-sidebar dark:border-mid px-3 pt-3 pb-2.5 shadow-[0_6px_24px_-12px_oklch(0%_0_0/.18)] transition-[border-color,box-shadow] focus-within:shadow-[0_8px_28px_-12px_oklch(0%_0_0/.26)]" onSubmit={submit}>
+      {mentions.picker}
       <TypingNow threadId={threadId} />
       {attachments.items.length > 0 && <div className="flex flex-wrap gap-1.5">{attachments.items.map((each) => <FileChip key={each.key} name={each.name} image={each.image} thumb={each.thumb} busy={!each.file} onRemove={() => attachments.remove(each.key)} />)}</div>}
       <Input ref={picker} type="file" multiple hidden onChange={(event) => { attachments.add(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
-      <Textarea variant="composer" name="text" rows={2} aria-label="Message" placeholder={placeholderOf(agent)} disabled={!ready} autoFocus={!touch}
-          className="min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55]" onKeyDown={enter} onPaste={paste} onBlur={typing.stop}
-          onInput={(event) => { const box = event.currentTarget; setEmpty(!box.value.trim()); if (box.value.trim()) typing.ping(); else typing.stop(); box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight, 240)}px` }} />
+      <Textarea variant="composer" name="text" rows={2} aria-label="Message" placeholder={ready && placeholder ? placeholder : placeholderOf(agent)} disabled={!ready} autoFocus={!touch}
+          className="min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55]" onKeyDown={enter} onPaste={paste} onBlur={() => { typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
+          onInput={(event) => { const box = event.currentTarget; setEmpty(!box.value.trim()); if (box.value.trim()) typing.ping(); else typing.stop(); grow(box); mentions.watch(box) }} />
       <div className="flex items-center gap-1">
         <Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Attach files" title="Attach files" disabled={!ready} onClick={() => picker.current?.click()}><I icon={Attachment01Icon} size={16} /></Button>
         {clear}
@@ -68,6 +72,11 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, onS
       </div>
     </form>
   </div>
+}
+
+function grow(box: HTMLTextAreaElement) {
+  box.style.height = 'auto'
+  box.style.height = `${Math.min(box.scrollHeight, 240)}px`
 }
 
 const BLOCKED: string[] = ['stopped', 'no_seat', 'setup_failed']

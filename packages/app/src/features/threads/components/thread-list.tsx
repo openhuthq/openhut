@@ -15,6 +15,8 @@ import { useWorking } from '@/lib/thread-live'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useMoreBelow } from '@/lib/more-below'
+import { useAgents } from '@/lib/queries/agents'
+import { Face } from '@/components/agent-face'
 
 export type ThreadStatus = 'main' | 'working' | 'waiting' | 'idle'
 
@@ -41,6 +43,7 @@ export function ThreadRow({ agentId, thread, active, archived = false }: { agent
   const where = startedIn(thread)
   const title = titleOf({ agentId, thread })
   const status = useThreadStatus({ agentId, thread })
+  const leader = useAgents().data?.find((each) => each.id === thread.lead && each.id !== agentId)
   const onArchive = (event: MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
@@ -52,7 +55,7 @@ export function ThreadRow({ agentId, thread, active, archived = false }: { agent
       <ThreadMark status={status} />
       <span className="min-w-0 flex-1 truncate">{title}</span>
       <span className={cn('flex shrink-0 items-center gap-1.5 text-[12px] text-mute tabular-nums', !main && 'group-hover/thread:invisible group-focus-within/thread:invisible')}>
-        <SourceIcon thread={thread} size={13} label={where} />
+        {leader ? <span className="flex items-center gap-1.5"><Face agent={leader} size={14} />from {leader.name}</span> : <SourceIcon thread={thread} size={13} label={where} />}
         <span className="min-w-6 text-right">{ago(thread.updatedAt)}</span>
       </span>
     </a>

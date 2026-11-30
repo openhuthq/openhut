@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
-import { Cancel01Icon, PlusSignIcon, Tick02Icon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, CpuIcon, PlusSignIcon, Tick02Icon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import type { ProviderId } from '@openhut/common/models/provider.ts'
 import { Button } from '@/components/ui/button'
@@ -21,6 +21,8 @@ import { useComputerProviders } from '@/lib/queries/models'
 import { ModelPicker } from '@/components/model-picker'
 import { FacePicker } from '@/features/agents/components/face-picker'
 import { AccessPicker, type Access } from '@/features/agents/components/access'
+import { HarnessMenu, claudeCodeReady, modelFor, nameOf } from '@/features/agents/components/model-rows'
+import type { Harness } from '@openhut/common/agents/agent.ts'
 import { formValues } from '@/lib/form'
 import { TOUCH, useMedia } from '@/lib/media'
 import { navigate, open, useOpen } from '@/lib/router'
@@ -40,36 +42,24 @@ export function NewAgentDialog({ onClose, modelSteps }: { onClose: () => void; m
   </DialogCard>
 }
 
-// behind: a dialog (New agent, Settings) is open over this page and shows the ?open= key step itself.
-export function FirstAgent({ behind = false, modelSteps }: { behind?: boolean; modelSteps: ModelSteps }) {
-  return <div className="flex min-h-0 w-full flex-1 flex-col text-center text-ink">
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center-safe overflow-y-auto px-6 py-6">
-      <div className="flex w-[360px] max-w-full flex-col items-center">
-        <h1 className="m-0 text-[30px]/[36px] font-bold tracking-[-.03em] text-balance phone:text-[28px]/[34px]">Make your first agent.</h1>
-        <p className="m-0 mt-2 max-w-[320px] text-[15px]/[22px] text-balance text-body">Give it a job in your first chat.</p>
-        <div className="mt-8 flex w-full flex-col items-center gap-3 text-[13px]/[18px]"><AgentForm steps={!behind} modelSteps={modelSteps} /></div>
-      </div>
-    </div>
-  </div>
-}
-
-function AgentForm({ steps = true, modelSteps: Steps }: { steps?: boolean; modelSteps: ModelSteps }) {
+function AgentForm({ modelSteps: Steps }: { modelSteps: ModelSteps }) {
   const createAgent = useCreateAgent()
   const touch = useMedia(TOUCH)
   const providers = useComputerProviders('local')
   const [picked, setPicked] = useState<string | null>(null)
   const [runsOn, setRunsOn] = useState(HERE)
+  const [harness, setHarness] = useState<Harness>('hermes')
   const [access, setAccess] = useState<Access>({ shared: false, people: [] })
   const me = useMe().data?.user
   const computers = runsOnChoices(useComputers().data)
   const [wanted, setWanted] = useState<ProviderId>()
   const [signing, setSigning] = useState(false)
   const opened = useOpen()
-  const setup = steps ? stepOf(opened) : undefined
+  const setup = stepOf(opened)
   const taken = new Set(useAgents().data?.map((agent) => agent.name))
   const name = NAMES.find((each) => !taken.has(each)) ?? NAMES[0]
   const admin = useIsAdmin()
-  const model = picked ?? firstModel(providers)
+  const model = picked ?? firstModel(providers, harness === 'claude-code' ? 'claude' : undefined)
   const none = Boolean(providers && !providers.some((provider) => provider.connected))
   const added = wanted && providers?.find((provider) => provider.id === wanted)?.connected
   useEffect(() => {
@@ -86,14 +76,22 @@ function AgentForm({ steps = true, modelSteps: Steps }: { steps?: boolean; model
   return <form className="flex w-full flex-col items-center gap-4" onSubmit={(event) => {
     if (event.target !== event.currentTarget) return
     const field = formValues(event)
-    if (model) createAgent.mutate({ name: field('name').trim() || name, face: field('face'), model, runsOn, ...access })
+    if (model) createAgent.mutate({ name: field('name').trim() || name, face: field('face'), model, runsOn, harness, ...access })
   }}>
     <Steps step={setup} signing={signing} prepare={none && admin} onSigned={() => setSigning(false)} />
     <FacePicker initial={null} compact />
     <Input name="name" required maxLength={40} defaultValue={name} placeholder={name} aria-label="Name" onInput={(event) => checkName(event.currentTarget)} autoFocus={!touch} autoComplete="off" spellCheck={false} enterKeyHint="go"
       className="h-auto w-full rounded-none border-0 bg-transparent p-0 text-center text-[22px]/[1.3] font-semibold shadow-none focus-visible:ring-0 text-ink outline-none placeholder:text-mute-2" />
     <div className="flex w-full flex-col divide-y divide-hair border-y border-hair text-left">
-      <Row title="Model"><ModelPicker providers={providers} value={model} onPick={setPicked} onSetUp={admin ? setUp : undefined} label="Model" className={PICKER} /></Row>
+      <Row title="Model"><ModelPicker providers={providers} only={harness === 'claude-code' ? 'claude' : undefined} value={model} onPick={setPicked} onSetUp={admin ? setUp : undefined} label="Model" className={PICKER} /></Row>
+      <Row title="Harness"><DropdownMenu>
+        <DropdownMenuTrigger className={PICKER} aria-label={`Harness: ${nameOf(harness)}`}>
+          <I icon={CpuIcon} size={14} className="shrink-0 text-mute" />
+          <span className="min-w-0 flex-1 truncate text-left">{nameOf(harness)}</span>
+          <I icon={UnfoldMoreIcon} size={12} className="text-mute" />
+        </DropdownMenuTrigger>
+        <HarnessMenu value={harness} ready={claudeCodeReady(providers)} onPick={(next) => { setHarness(next); setPicked(modelFor({ harness: next, model, providers })) }} />
+      </DropdownMenu></Row>
       <Row title="Runs on"><ComputerPicker computers={computers} value={runsOn} onPick={setRunsOn} admin={admin} /></Row>
       <Row title="Access"><AccessPicker owner={me?.email ?? ''} value={access} onChange={setAccess} className={PICKER} /></Row>
       <Row title="Owner"><span className={cn(PICKER, 'pointer-events-none')}>{me && <PersonFace name={me.name} email={me.email} size={16} />}<span className="min-w-0 flex-1 truncate text-left">{me?.name ?? ''}</span></span></Row>

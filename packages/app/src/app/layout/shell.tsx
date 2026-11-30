@@ -6,10 +6,12 @@ import { type Route } from '@/app/routes'
 import { agentPath } from '@/config/paths'
 import { useAgents, useShareLocalFaces } from '@/lib/queries/agents'
 import { AgentView } from '@/app/routes/agent'
-import { FirstAgent, NewAgentDialog } from '@/features/agents/components/new-agent'
+import { NewAgentDialog } from '@/features/agents/components/new-agent'
+import { EmptyState } from '@/components/empty-state'
 import { NewAgentSteps } from '@/features/models/models-settings'
 import { Sidebar, type Contact } from '@/app/layout/sidebar'
 import { useThreads } from '@/features/threads/api/threads'
+import { memberOf } from '@/lib/places'
 import { byCreation } from '@/features/agents/progress'
 import { PHONE, useMedia } from '@/lib/media'
 import { navigate, Redirect } from '@/lib/router'
@@ -39,7 +41,8 @@ export function Shell({ route, overlay }: { route: ShellRoute; overlay: 'setting
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [])
-  const contacts: Contact[] = byCreation((agents.data ?? []).map((agent) => ({ agent, threads: threads.data?.filter((thread) => thread.agentId === agent.id) ?? [] })))
+  const created: Contact[] = byCreation((agents.data ?? []).map((agent) => ({ agent, threads: threads.data?.filter((thread) => memberOf({ thread, agentId: agent.id })) ?? [] })))
+  const contacts = [...created.filter(({ agent }) => agent.featured), ...created.filter(({ agent }) => !agent.featured)]
   const newAgent = () => navigate(activeId ? agentPath({ agentId: activeId, dialog: 'new' }) : '/new')
   order.current = contacts.map(({ agent }) => agent.id)
   return <div className="relative flex h-dvh overflow-hidden bg-card pt-[env(safe-area-inset-top)] phone:bg-sidebar pb-[env(safe-area-inset-bottom)] text-left">
@@ -62,7 +65,7 @@ function Home({ first, adding, overlaid }: { first: string | undefined; adding: 
   if (first) return <Redirect to={agentPath({ agentId: first, dialog: adding ? 'new' : undefined })} />
   return <section className="relative flex min-w-0 flex-1 flex-col bg-card">
     <PhoneTop />
-    <FirstAgent behind={adding || overlaid} modelSteps={NewAgentSteps} />
+    <EmptyState mood="asleep" line="No agents yet" className="m-auto" />
     {adding && <NewAgentDialog onClose={() => navigate('/')} modelSteps={NewAgentSteps} />}
   </section>
 }

@@ -16,6 +16,8 @@ import { PersonFace } from '@/components/custom/person-face'
 import { useOwner } from '@/lib/queries/people'
 import { personName } from '@/lib/format'
 import { Face } from '@/components/agent-face'
+import { useAgents } from '@/lib/queries/agents'
+import { Addressed, withMentions } from '@/features/threads/members'
 import { useHomeFiles, useThumb } from '@/features/threads/api/threads'
 import { replyOf, replyText } from '@openhut/common/threads/reply.ts'
 import { Notified, placeName, type SourcedThread } from '@/lib/places'
@@ -64,9 +66,29 @@ export function Day({ iso }: { iso: string }) {
 }
 
 export function Message({ agent, thread, message, said, seen, live, step, onRetry }: { agent: Agent; thread: SourcedThread; message: AgentMessage; said: (text: string) => boolean; seen: boolean; live: boolean; step?: string; onRetry?: () => void }) {
+  const agents = useAgents().data
   const webhook = webhookOf(message.metadata)
   if (webhook && !callOf(message.metadata) && message.role === 'user') return <WebhookMessage webhook={webhook} at={thread.createdAt} />
-  return message.role === 'user' ? <UserMessage message={message} seen={seen ? thread.id : undefined} /> : <AgentReply agent={agent} threadId={thread.id} message={message} said={said} live={live} step={step} onRetry={onRetry} />
+  if (message.role === 'user') return <UserMessage message={message} seen={seen ? thread.id : undefined} />
+  const author = z.safeParse(Addressed, message.metadata).data?.agentId ?? thread.lead
+  const other = author === agent.id ? undefined : agents?.find((each) => each.id === author)
+  if (other) return <OtherReply agent={other} message={message} />
+  return <AgentReply agent={agent} threadId={thread.id} message={message} said={said} live={live} step={step} onRetry={onRetry} />
+}
+
+export function JoinedLine({ name }: { name: string }) {
+  return <div className="flex justify-center text-[11.5px] text-mute-2">{name} joined</div>
+}
+
+function OtherReply({ agent, message }: { agent: Agent; message: AgentMessage }) {
+  const text = textOf(message)
+  const agents = useAgents().data ?? []
+  return <div className="flex gap-3">
+    <Face agent={agent} size={34} />
+    <span className="grid min-w-0 gap-1"><span className="text-[12px] text-mute">{agent.name}</span>
+      {text && <CopyMenu text={text}><div className="msg-t max-w-[420px] rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 pointer-coarse:select-none"><Markdown remarkPlugins={[remarkGfm]} components={{ a: ChatLink, pre: Code, input: TaskBox, table: WideTable }}>{withMentions({ text: bullets(text), agents })}</Markdown></div></CopyMenu>}
+    </span>
+  </div>
 }
 
 export function AgentReply({ agent, threadId: liveThread, step, message, said, live, onRetry }: { agent: Agent; threadId?: string; step?: string; message: AgentMessage; said?: (text: string) => boolean; live: boolean; onRetry?: () => void }) {
@@ -82,6 +104,7 @@ export function AgentReply({ agent, threadId: liveThread, step, message, said, l
   const paths = live ? [] : homePathsIn(blocks.flatMap((block) => block.type === 'text' ? [block.text] : []).join('\n'))
   const found = useHomeFiles({ agentId, threadId, paths })
   const plugins = found?.size ? [remarkGfm, linkHomeFiles(found)] : [remarkGfm]
+  const agents = useAgents().data ?? []
   return <div className="grid grid-cols-[34px_minmax(0,1fr)] gap-3">
     <span className={live ? 'talking' : undefined}><Face agent={agent} size={34} /></span>
     <CopyMenu text={textOf(message)}><div className="flex min-w-0 flex-col gap-2 pt-1.5 pointer-coarse:select-none">
@@ -89,7 +112,7 @@ export function AgentReply({ agent, threadId: liveThread, step, message, said, l
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
       {step && !work && <span className="flex min-w-0 items-center gap-2 text-[12.5px] text-mute" role="status">{!blocks.length && <Spinner className="mt-0 size-3.5 shrink-0" />}<span className="truncate">{step}</span></span>}
       {blocks.map((block, index) => block.type === 'text'
-        ? <div key={index} className={cn('msg-t', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{live ? settled(bullets(media(block.text))) : bullets(media(block.text))}</Markdown></div>
+        ? <div key={index} className={cn('msg-t', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents })}</Markdown></div>
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} agentId={agentId} card={part.data} done={said?.(doneText(part.data)) ?? false} />)}
@@ -211,6 +234,7 @@ function OutLink({ href, children }: { href?: string; children?: ReactNode }) {
 
 export function ChatLink({ href, children }: { href?: string; children?: ReactNode }) {
   const { save } = useContext(ChatFiles)
+  if (href?.startsWith('#@')) return <span className="rounded-md bg-soft px-1.5 py-px font-medium text-ink">{children}</span>
   const path = href === undefined ? undefined : homeFile(href)
   if (path) return <SentFile name={nameOf(path)} path={path} mediaType={mediaTypeOf(path)} />
   const bare = href !== undefined && children === href && /^https?:\/\//.test(href)
