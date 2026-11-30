@@ -21,15 +21,14 @@ export const BOARD_LABEL: Partial<Record<TaskState, string>> = { blocked: 'Needs
 
 export type Column = { state: TaskState; label: string; tasks: Task[] }
 
-export function boardColumns({ tasks, now = Date.now() }: { tasks: Task[]; now?: number }): { all: Column[]; shown: Column[]; hidden: Column[] } {
+export function boardColumns({ tasks, now = Date.now() }: { tasks: Task[]; now?: number }): Column[] {
   const newest = [...tasks].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
   const columns = BOARD_STATES.map((state) => ({
     state, label: BOARD_LABEL[state] ?? STATE_LABEL[state],
     tasks: newest.filter((task) => task.state === state && (state !== 'done' || now - Date.parse(task.closedAt ?? task.updatedAt) < WEEK)),
   }))
-  // Needs you always shows, so an empty one can say nothing is waiting.
-  const keep = (column: Column) => column.tasks.length > 0 || column.state === 'blocked'
-  return { all: columns, shown: columns.filter(keep), hidden: columns.filter((column) => !keep(column) && column.state !== 'todo') }
+  // Empty columns don't show, except Needs you: people must never miss it.
+  return columns.filter((column) => column.tasks.length || column.state === 'blocked')
 }
 
 export function openCount(tasks: Task[]) {
