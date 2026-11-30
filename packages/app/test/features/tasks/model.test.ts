@@ -69,6 +69,7 @@ test('activity lines name who did it, except a move to In review, which only a P
   assert.equal(activityLine(base), 'Dev moved it to In progress')
   assert.equal(activityLine({ ...base, state: 'review' }), 'Moved to In review')
   assert.equal(activityLine({ ...base, state: 'done', by: { kind: 'github', id: null, name: 'GitHub' } }), 'Moved to Done')
+  assert.equal(activityLine({ ...base, state: 'canceled', by: { kind: 'github', id: null, name: 'GitHub' }, text: 'Closed because #17943 closed' }), 'Closed because #17943 closed')
   assert.equal(activityLine({ ...base, kind: 'pr', state: null, pr: { number: 812, event: 'opened' } }), 'Dev opened #812')
   assert.equal(activityLine({ ...base, kind: 'pr', state: null, by: { kind: 'github', id: null, name: 'GitHub' }, pr: { number: 812, event: 'merged' } }), '#812 merged')
   assert.equal(activityLine({ ...base, kind: 'note', state: null, text: 'Found the cause.' }), 'Found the cause.')

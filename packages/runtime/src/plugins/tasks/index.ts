@@ -5,6 +5,8 @@ import { createTables } from './tables.ts'
 import { taskController } from './routes.ts'
 import { prWatch } from './prs.ts'
 import { taskService } from './service.ts'
+import { log } from '../../server/platform/events.ts'
+import { messageOf } from '../../server/platform/http-error.ts'
 
 const ID = z.string().max(40).describe('The task\'s id, like tk_ab12cd34.')
 const TITLE = z.string().trim().min(1).max(120).describe('Plain words people understand, like "Fix the Safari login redirect".')
@@ -18,7 +20,7 @@ Your task list shows the people who use you what you're working on, in OpenHut. 
 
 Steps inside this turn go in your todo tool. A check at a set time is a routine.`
 
-export const PR_NOTE = 'Every pull request you open belongs to a task: add the task when you start the work, and right after you open the pull request pass its URL as pr to update_task (or to create_task if there\'s no task yet). The task moves to review, and to done when it merges; if it closes without merging, you hear about it. So don\'t set up a routine to watch a pull request.'
+export const PR_NOTE = 'Every pull request you open belongs to a task: add the task when you start the work, and right after you open the pull request pass its URL as pr to update_task (or to create_task if there\'s no task yet). The task moves to review, and to done when it merges; if every pull request closes without merging, the task closes too. So don\'t set up a routine to watch a pull request.'
 
 export const ISSUE_NOTE = 'A Linear issue you make for a task belongs to it: pass its URL as issue to update_task (OpenHut links it by itself when that task is the one in progress).'
 
@@ -26,7 +28,10 @@ export const tasks = definePlugin({
   name: 'tasks',
   migrate: createTables,
   routes: () => ({ '/api/tasks': taskController }),
-  start: () => prWatch.start(),
+  start: () => {
+    void taskService.closeFinished().catch((err: unknown) => log.warn({ event: 'tasks.close_finished_failed', error: messageOf(err) }))
+    prWatch.start()
+  },
   agent: ({ connections }) => ({ instructions: [TASKS_PROMPT, connections.some(({ kind }) => kind === 'github') && PR_NOTE, connections.some(({ kind }) => kind === 'linear') && ISSUE_NOTE].filter(Boolean).join('\n\n') }),
   afterTurn: async (input) => taskService.card(input),
   connectorResult: async ({ agentId, kind, tool, args, text }) => {

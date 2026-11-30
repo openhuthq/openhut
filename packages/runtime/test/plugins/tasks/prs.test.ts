@@ -93,17 +93,32 @@ test('a merge with another PR still open keeps review; once the last one merges 
   assert.ok(!told.some((each) => each.agentId === 'ag_prone' && each.text.includes('#812')), 'a merge tells nobody')
 })
 
-test('closed without merging needs you and wakes the agent; only tasks in review move', async (t) => {
+test('a task whose pull requests all close without merging closes itself, whatever its state, once; a task someone reopens stays open', async (t) => {
   const id = await made('Bump the SDK', [900])
   const parked = await made('Rename the billing page', [901])
   await tasks.tools.update_task.run({ task: parked, state: 'doing' }, ctx)
   fakeGithub(t, new Map([[900, { status: 200, state: 'closed' }], [901, { status: 200, state: 'closed' }]]))
   await prWatch.round()
-  assert.deepEqual(await stateOf(id), { state: 'blocked', blocked_on: '#900 was closed without merging' })
-  assert.deepEqual(await stateOf(parked), { state: 'doing', blocked_on: null })
-  const wakes = told.filter((each) => each.agentId === 'ag_prone' && each.text.includes('#900'))
-  assert.equal(wakes.length, 1)
-  assert.match(wakes[0]!.text, /On your task "Bump the SDK" \(tk_[a-z0-9]+\): #900 was closed without merging, so it needs you now\./)
+  assert.deepEqual(await stateOf(id), { state: 'canceled', blocked_on: null })
+  assert.deepEqual(await stateOf(parked), { state: 'canceled', blocked_on: null })
+  const detail = await taskService.detail({ actor: { id: 'usr_prown', email: 'pr@example.com', role: 'member' }, id })
+  assert.deepEqual(detail.activity.filter((each) => each.kind === 'state').map((each) => [each.by.kind, each.state, each.text]).at(-1), ['github', 'canceled', 'Closed because #900 closed'])
+  await taskService.setState({ actor: { id: 'usr_prown', email: 'pr@example.com', role: 'member' }, id, state: 'todo' })
+  await prWatch.round()
+  assert.equal(await taskService.closeFinished(), 0, 'the boot sweep leaves a task someone reopened alone')
+  assert.equal((await stateOf(id)).state, 'todo')
+})
+
+test('at boot, an open task whose pull requests are already all closed or merged is closed the same way', async () => {
+  const stuck = await made('Retry chat lookup tools', [17943])
+  const merged = await made('Ship it', [17950])
+  await db.updateTable('task_pr').set({ state: 'closed' }).where('number', '=', 17943).execute()
+  await db.updateTable('task_pr').set({ state: 'merged' }).where('number', '=', 17950).execute()
+  await db.updateTable('task').set({ state: 'blocked', blocked_on: '#17943 was closed without merging' }).where('id', '=', stuck).execute()
+  assert.equal(await taskService.closeFinished(), 2)
+  assert.deepEqual(await stateOf(stuck), { state: 'canceled', blocked_on: null })
+  assert.deepEqual(await stateOf(merged), { state: 'done', blocked_on: null })
+  assert.equal(await taskService.closeFinished(), 0)
 })
 
 test('404 marks a PR gone, 403 stops it at once, other failures stop after 30 in a row', async (t) => {
