@@ -125,12 +125,16 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
     </header>
     <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-8 pb-10">
       <div className="mx-auto flex max-w-[720px] flex-col pt-8 animate-[fadein_160ms_ease-out]">
-        <Face agent={shown(template)} size={72} />
-        <h2 className="m-0 mt-4 text-[22px]/[28px] font-semibold text-ink">{template.name}</h2>
-        <p className="m-0 mt-2 max-w-[600px] text-[15px]/[1.6] text-body">{template.summary}</p>
-        <div className="mt-5 flex items-center gap-2"><CreateButton template={template} primary /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>
-        {template.needs.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-[13px] text-mute">Works with
-          {template.needs.map((need) => <span key={need.kind} title={need.name} className="inline-flex"><Glyph name={need.kind} size={16} /></span>)}</p>}
+        <div className="flex items-center gap-8 overflow-hidden rounded-2xl border border-hair bg-sidebar p-8 phone:flex-col phone:items-start">
+          <span className="shrink-0"><Face agent={shown(template)} size={144} /></span>
+          <div className="flex min-w-0 flex-col">
+            <h2 className="m-0 text-[24px]/[30px] font-semibold text-ink">{template.name}</h2>
+            <p className="m-0 mt-2 text-[15px]/[1.55] text-body">{template.summary}</p>
+            <div className="mt-5 flex items-center gap-2"><CreateButton template={template} primary /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>
+            {template.needs.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-[13px] text-mute">Works with
+              {template.needs.map((need) => <span key={need.kind} title={need.name} className="inline-flex"><Glyph name={need.kind} size={16} /></span>)}</p>}
+          </div>
+        </div>
         {template.examples.length > 0 && <Section title="Examples"><Examples template={template} /></Section>}
       </div>
     </div>
@@ -139,12 +143,12 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
 
 function Examples({ template }: { template: Template }) {
   const me = useMe().data?.user
-  return <div className="flex flex-col gap-7 rounded-2xl border border-hair bg-sidebar px-6 py-6">
+  return <div className="flex flex-col gap-7 rounded-2xl border border-hair px-6 py-6">
     {template.examples.map((example) => <div key={example.ask} className="flex flex-col gap-4">
       <div className="flex gap-3">
         {me ? <PersonFace name={me.name} email={me.email} size={28} /> : <span className="size-7 shrink-0" />}
         <div className="flex min-w-0 flex-col items-start gap-1"><span className="text-[13px] text-body">{me?.name ?? 'You'}</span>
-          <span className="rounded-[4px_14px_14px_14px] bg-card px-3.5 py-2 text-[14px]/[1.5] text-ink shadow-[0_0_0_1px_var(--hair)]">{example.ask}</span></div>
+          <span className="rounded-[4px_14px_14px_14px] bg-soft px-3.5 py-2 text-[14px]/[1.5] text-ink">{example.ask}</span></div>
       </div>
       <div className="flex gap-3">
         <span className="-mx-[3px] -mt-[3px]"><Face agent={shown(template)} size={34} /></span>
