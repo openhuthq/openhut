@@ -1,5 +1,5 @@
-import type { ContentRef } from '../../core/agent.ts'
-import { HttpError } from '../../server/platform/http-error.ts'
+import type { ContentRef } from './agent.ts'
+import { HttpError } from '../server/platform/http-error.ts'
 
 export function pathOf(ref: ContentRef): string {
   switch (ref.kind) {

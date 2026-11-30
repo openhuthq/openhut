@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
-import { hermesBox as runtime, type AgentFiles } from './adapters/hermes/index.ts'
+import { claudeCodeBox, type ClaudeCodeFiles } from '../harnesses/claude-code/agentd.ts'
+import { hermesBox, type AgentFiles } from '../harnesses/hermes/agentd/index.ts'
 import { browser, POLICY_FILE, policyOf } from './browser.ts'
 import { config } from './config.ts'
 import { AGENT_USER, box, conf, home, scratchSpec, TMP_MIB, writeIfChanged } from './host.ts'
@@ -11,20 +12,25 @@ const TRASH = `${config.data}/trash`
 const TRASH_MS = 30 * 24 * 60 * 60_000
 const AGENT_MEMORY_MIB = 1024
 const AGENT_CPUS = 1
+const GUEST = '/opt/data'
+
+export const harnesses = { hermes: hermesBox, 'claude-code': claudeCodeBox }
 
 export const agents = {
-  async apply({ id, net, files, browser: on, running, force, restart }: Desired): Promise<{ applied: string; change: Change }> {
-    const { promptsChanged } = runtime.writeConf(id, files)
+  async apply({ id, harness, net, files, browser: on, running, force, restart }: Desired): Promise<{ applied: string; change: Change }> {
+    const runtime = harnesses[harness]
+    const { promptsChanged } = runtime.writeConf(id, files as AgentFiles & ClaudeCodeFiles)
     writeIfChanged(`${conf(id)}/${POLICY_FILE}`, policyOf(id))
-    if (promptsChanged) await runtime.refreshPrompts(specOf({ id, net, browser: on }))
+    const want = specOf({ id, net, browser: on, harness })
+    if (promptsChanged) await runtime.refreshPrompts(want)
     const made = await sandboxOf(id)
-    const recreate = !made || outdated({ made, want: specOf({ id, net, browser: on }) })
+    const recreate = !made || outdated({ made, want })
     if (!restart && !force && running && made?.running && (recreate || stale(made))) return { applied: id, change: 'pending' }
     if (recreate) {
       await firewall.require()
       if (on) await browser.prepare()
       runtime.makeHome(id)
-      await box.create(specOf({ id, net, browser: on }))
+      await box.create(want)
       if (running) await start(id)
       return { applied: id, change: 'created' }
     }
@@ -75,16 +81,21 @@ export const agents = {
   },
 
   async removeInside({ id, guest }: { id: string; guest: string }): Promise<void> {
-    const spec = { ...scratchSpec({ id, mounts: [{ host: home(id), guest: runtime.guest, readOnly: false }], tmpfs: [] }), entrypoint: 'rm', command: [] }
-    const { code } = await box.run({ spec, command: ['-rf', '--', `${runtime.guest}/${guest}`] })
+    const spec = { ...scratchSpec({ id, mounts: [{ host: home(id), guest: GUEST, readOnly: false }], tmpfs: [] }), entrypoint: 'rm', command: [] }
+    const { code } = await box.run({ spec, command: ['-rf', '--', `${GUEST}/${guest}`] })
     if (code !== 0) throw new Error(`couldn't delete ${guest} (rm exited with ${code})`)
   },
 }
 
 async function start(id: string) {
-  if (await agents.isRunning(id)) return
-  runtime.beforeStart(id)
+  const made = await sandboxOf(id)
+  if (made?.running) return
+  if (made) harnessOf(made).beforeStart(id)
   await box.start(id)
+}
+
+function harnessOf(made: SandboxState) {
+  return made.labels['openhut.harness'] === 'claude-code' ? claudeCodeBox : hermesBox
 }
 
 async function list() {
@@ -106,11 +117,11 @@ function outdated({ made, want }: { made: SandboxState; want: SandboxSpec }) {
 
 function stale(made: SandboxState) {
   const started = made.startedAt ? Date.parse(made.startedAt.replace(/(\.\d{3})\d+/, '$1')) : 0
-  return Math.max(...runtime.restartFiles.map((name) => Math.floor(statSync(`${conf(made.id)}/${name}`, { throwIfNoEntry: false })?.mtimeMs ?? 0))) > started
+  return Math.max(0, ...harnessOf(made).restartFiles.map((name) => Math.floor(statSync(`${conf(made.id)}/${name}`, { throwIfNoEntry: false })?.mtimeMs ?? 0))) > started
 }
 
-function specOf({ id, net, browser: on }: { id: string; net: number; browser: boolean }): SandboxSpec {
-  const agent = runtime.spec(id)
+function specOf({ id, net, browser: on, harness }: { id: string; net: number; browser: boolean; harness: Harness }): SandboxSpec {
+  const agent = harnesses[harness].spec(id)
   return {
     ...agent, id, image: config.image, cpus: AGENT_CPUS, memoryMib: on ? browser.memoryMib : AGENT_MEMORY_MIB, user: AGENT_USER,
     mounts: [{ host: RESOLV, guest: '/etc/resolv.conf', readOnly: true }, ...agent.mounts, ...(on ? browser.mounts(id) : [])],
@@ -121,4 +132,5 @@ function specOf({ id, net, browser: on }: { id: string; net: number; browser: bo
 }
 
 export type Change = 'created' | 'started' | 'restarted' | 'stopped' | 'pending' | 'none'
-type Desired = { id: string; net: number; files: AgentFiles; browser: boolean; running: boolean; force: boolean; restart: boolean }
+type Desired = { id: string; harness: Harness; net: number; files: AgentFiles | ClaudeCodeFiles; browser: boolean; running: boolean; force: boolean; restart: boolean }
+export type Harness = keyof typeof harnesses

@@ -1,8 +1,10 @@
 import type { Duplex } from 'node:stream'
-import { hermesBox as runtime, type Kind } from './adapters/hermes/index.ts'
-import { agents } from './agents.ts'
+import { ACP_COMMAND, claudeCodeBox } from '../harnesses/claude-code/agentd.ts'
+import { hermesBox } from '../harnesses/hermes/agentd/index.ts'
+import { agents, harnesses, type Harness } from './agents.ts'
 import { browser, MAX_FPS } from './browser.ts'
 import { config } from './config.ts'
+import { agentHome, type Kind } from './home/home.ts'
 import { MAX_FILE_BASE64 } from './home/uploads.ts'
 import { box, scratchSpec } from './host.ts'
 import { fenceLines, proveFence, type FenceReport } from './network/fence.ts'
@@ -10,6 +12,8 @@ import { firewall } from './network/firewall.ts'
 import { ID, RESOLV } from './network/ports.ts'
 
 const MAX_LISTED = 200
+const MAX_KEY = 200
+const SESSION_ID = /^[\w-]{1,100}$/
 const READABLE: Kind[] = ['skill', 'memory', 'file', 'upload']
 const WRITABLE: Kind[] = ['skill', 'memory', 'upload']
 const REMOVABLE: Kind[] = ['upload', 'skill-folder', 'session']
@@ -21,7 +25,7 @@ export const commands = {
     parse: () => ({}),
     run: async () => ({
       firewall: await firewall.recent(), image: config.image, ...await box.health(config.image),
-      features: { whatsapp: runtime.whatsapp.installed(), browser: browser.installed() },
+      features: { whatsapp: hermesBox.whatsapp.installed(), browser: browser.installed() },
     }),
   },
   ps: {
@@ -37,7 +41,7 @@ export const commands = {
     run: async (): Promise<FenceReport> => fence && (await fence).ok ? fence : checkFence(),
   },
   apply: {
-    parse: (v: Fields) => ({ id: agentId(v.id), net: netOf(v.net), files: runtime.validateFiles(v.files), browser: v.browser === true, running: v.running === true, force: v.force === true, restart: v.restart !== false }),
+    parse: (v: Fields) => ({ id: agentId(v.id), harness: harnessOf(v.harness), net: netOf(v.net), files: harnesses[harnessOf(v.harness)].validateFiles(v.files), browser: v.browser === true, running: v.running === true, force: v.force === true, restart: v.restart !== false }),
     run: agents.apply,
   },
   stop: {
@@ -50,37 +54,59 @@ export const commands = {
   },
   skills: {
     parse: (v: Fields) => ({ id: agentId(v.id) }),
-    run: async ({ id }: { id: string }) => runtime.home.skills(id),
+    run: async ({ id }: { id: string }) => agentHome.skills(id),
   },
   read: {
     parse: (v: Fields) => ({ id: agentId(v.id), path: pathOf({ value: v.path, kinds: READABLE }) }),
-    run: async ({ id, path }: { id: string; path: string }) => ({ body: runtime.home.read({ id, path })?.toString('base64') ?? null }),
+    run: async ({ id, path }: { id: string; path: string }) => ({ body: agentHome.read({ id, path })?.toString('base64') ?? null }),
   },
   write: {
     body: MAX_FILE_BASE64,
     parse: (v: Fields) => ({ id: agentId(v.id), path: pathOf({ value: v.path, kinds: WRITABLE }), create: v.create === true, replace: v.replace === true }),
-    run: async ({ id, path, body, create, replace }: { id: string; path: string; body: string; create: boolean; replace: boolean }) => ({ path: runtime.home.write({ id, path, create, replace, body: Buffer.from(body, 'base64') }) }),
+    run: async ({ id, path, body, create, replace }: { id: string; path: string; body: string; create: boolean; replace: boolean }) => ({ path: agentHome.write({ id, path, create, replace, body: Buffer.from(body, 'base64') }) }),
   },
   delete: {
     parse: (v: Fields) => ({ id: agentId(v.id), paths: pathsOf({ value: v.paths, kinds: REMOVABLE }) }),
     run: async ({ id, paths }: { id: string; paths: string[] }) => {
-      const uploads = paths.filter((path) => runtime.home.kindOf(path) === 'upload')
-      const removed = uploads.length ? runtime.home.removeUploads({ id, paths: uploads }) : []
+      const uploads = paths.filter((path) => agentHome.kindOf(path) === 'upload')
+      const removed = uploads.length ? agentHome.removeUploads({ id, paths: uploads }) : []
       for (const guest of paths.filter((path) => !uploads.includes(path))) await agents.removeInside({ id, guest })
       return { removed: [...removed, ...paths.filter((path) => !uploads.includes(path))] }
     },
   },
   stat: {
     parse: (v: Fields) => ({ id: agentId(v.id), paths: pathsOf({ value: v.paths, kinds: ['file', 'upload'] }) }),
-    run: async ({ id, paths }: { id: string; paths: string[] }) => ({ files: runtime.home.stat({ id, paths }) }),
+    run: async ({ id, paths }: { id: string; paths: string[] }) => ({ files: agentHome.stat({ id, paths }) }),
   },
   usage: {
     parse: (v: Fields) => ({ since: sinceOf(v.since) }),
-    run: async ({ since }: { since: number }) => ({ usage: runtime.usage(since) }),
+    run: async ({ since }: { since: number }) => ({ usage: hermesBox.usage(since) }),
   },
   messages: {
     parse: (v: Fields) => ({ since: sinceOf(v.since) }),
-    run: async ({ since }: { since: number }) => ({ messages: runtime.messages(since) }),
+    run: async ({ since }: { since: number }) => ({ messages: hermesBox.messages(since) }),
+  },
+  'acp-session': {
+    parse: (v: Fields) => ({ id: agentId(v.id), key: keyOf(v.key), set: v.set === undefined ? undefined : sessionOf(v.set) }),
+    run: async ({ id, key, set }: { id: string; key: string; set?: string }) => ({ session: claudeCodeBox.session({ id, key, set }) }),
+  },
+  acp: {
+    stream: true,
+    parse: (v: Fields) => ({ id: agentId(v.id) }),
+    run: async ({ id }: { id: string }, { sock, rest }: Stream) => {
+      const proc = await box.exec({ id, command: ACP_COMMAND, stdin: true })
+      const { stdin } = proc
+      if (!stdin) throw new Error('no stdin')
+      stdin.on('error', () => sock.destroy())
+      if (rest) stdin.write(rest)
+      sock.pipe(stdin)
+      proc.stdout.pipe(sock)
+      sock.on('close', () => proc.kill())
+      sock.on('error', () => sock.destroy())
+      sock.resume()
+      proc.exit.finally(() => sock.end()).catch(() => undefined)
+      return undefined
+    },
   },
   'browser-live': {
     stream: true,
@@ -90,7 +116,7 @@ export const commands = {
   'wa-pair': {
     stream: true,
     parse: (v: Fields) => ({ id: agentId(v.id) }),
-    run: async ({ id }: { id: string }, { sock, queue }: Stream) => runtime.whatsapp.pair({
+    run: async ({ id }: { id: string }, { sock, queue }: Stream) => hermesBox.whatsapp.pair({
       id, sock, running: await agents.isRunning(id),
       ended: () => queue(async () => {
         if (await agents.isRunning(id)) await agents.restart(id)
@@ -101,6 +127,22 @@ export const commands = {
 
 function agentId(value: unknown): string {
   if (typeof value !== 'string' || !ID.test(value)) throw new Error('bad agent id')
+  return value
+}
+
+function harnessOf(value: unknown): Harness {
+  if (value === undefined) return 'hermes'
+  if (typeof value !== 'string' || !Object.hasOwn(harnesses, value)) throw new Error('bad harness')
+  return value as Harness
+}
+
+function keyOf(value: unknown): string {
+  if (typeof value !== 'string' || !value || value.length > MAX_KEY) throw new Error('bad session key')
+  return value
+}
+
+function sessionOf(value: unknown): string {
+  if (typeof value !== 'string' || !SESSION_ID.test(value)) throw new Error('bad session id')
   return value
 }
 
@@ -115,7 +157,7 @@ function sinceOf(value: unknown): number {
 }
 
 function pathOf({ value, kinds }: { value: unknown; kinds: Kind[] }): string {
-  const kind = runtime.home.kindOf(value)
+  const kind = agentHome.kindOf(value)
   if (typeof value !== 'string' || !kind || !kinds.includes(kind)) throw new Error('bad path')
   return value
 }

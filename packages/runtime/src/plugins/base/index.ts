@@ -1,4 +1,4 @@
-import { SKILLS_GUEST } from '../../agentd/adapters/hermes/skills.ts'
+import { SKILLS_GUEST } from '../../harnesses/hermes/agentd/skills.ts'
 import { definePlugin } from '../../core/plugin.ts'
 
 export const TALK_PROMPT = `## How you talk

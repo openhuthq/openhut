@@ -1,0 +1,55 @@
+import { Readable, Writable } from 'node:stream'
+import { ndJsonStream, type ContentBlock } from '@agentclientprotocol/sdk'
+import { AGENT_HOME } from '@openhut/common/threads/thread.ts'
+import { gatewayOf, type Harness } from '../../core/agent.ts'
+import { agentd, forgetStates, openAcp } from '../../server/platform/agentd.ts'
+import { db } from '../../server/platform/db.ts'
+import { agentToken } from '../../server/platform/secrets.ts'
+import { acpTurn } from '../acp.ts'
+import { instructions, settings } from './settings.ts'
+
+const DATA_URL = /^data:([^;,]+);base64,(.*)$/s
+
+export const claudeCode: Harness = {
+  id: 'claude-code',
+  channels: [],
+
+  async setup({ ctx, on, browser, running, restart = true }) {
+    const full = { ...ctx, gateway: gatewayOf(ctx.agent.net) }
+    const files = { 'settings.json': settings(full), 'CLAUDE.md': instructions(full) }
+    const { change } = await agentd.apply({ id: ctx.agent.id, harness: 'claude-code', on, net: ctx.agent.net, files, browser, running, restart })
+    forgetStates()
+    return change
+  },
+
+  async *chat({ agent, session, message, system, signal }) {
+    const { token_epoch: epoch } = await db.selectFrom('agent').select('token_epoch').where('id', '=', agent.id).executeTakeFirstOrThrow()
+    const token = agentToken({ id: agent.id, epoch })
+    const { session: known } = await agentd.acpSession({ id: agent.id, key: session })
+    const sock = await openAcp({ id: agent.id })
+    yield* acpTurn({
+      stream: ndJsonStream(Writable.toWeb(sock), Readable.toWeb(sock) as ReadableStream<Uint8Array>),
+      close: () => sock.destroy(),
+      cwd: AGENT_HOME,
+      mcpServers: [{ type: 'http', name: 'openhut', url: `${gatewayOf(agent.net)}/api/v1/mcp`, headers: [{ name: 'Authorization', value: `Agent ${token}` }] }],
+      system,
+      session: known,
+      prompt: promptOf(message),
+      signal,
+      started: (id) => agentd.acpSession({ id: agent.id, key: session, set: id }),
+    })
+  },
+}
+
+export function promptOf(message: object): ContentBlock[] {
+  const content = 'content' in message ? message.content : ''
+  if (typeof content === 'string') return [{ type: 'text', text: content }]
+  if (!Array.isArray(content)) return []
+  return content.flatMap((part: unknown): ContentBlock[] => {
+    if (typeof part !== 'object' || part === null) return []
+    if ('text' in part && typeof part.text === 'string') return [{ type: 'text', text: part.text }]
+    const url = 'image_url' in part && typeof part.image_url === 'object' && part.image_url !== null && 'url' in part.image_url ? String(part.image_url.url) : ''
+    const image = DATA_URL.exec(url)
+    return image ? [{ type: 'image', mimeType: image[1], data: image[2] }] : []
+  })
+}
