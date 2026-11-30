@@ -44,7 +44,7 @@ export function useMentions({ skip, onPicked }: { skip: string; onPicked: (box: 
       className={cn('flex h-auto min-h-9 w-full items-center justify-start gap-2.5 rounded-md px-2 py-1.5 text-left font-normal', index === open.at && 'bg-tint')}
       onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setOpen({ ...open, at: index })} onClick={() => pick(agent.name)}>
       <Face agent={agent} size={24} />
-      <span className="flex min-w-0 flex-1 items-baseline gap-2"><span className="shrink-0 font-medium text-ink">{agent.name}</span><span className="min-w-0 truncate text-[12.5px] text-mute">{agent.summary}</span></span>
+      <span className="flex min-w-0 flex-1 items-baseline gap-2"><span className="shrink-0 font-medium text-ink">{agent.name}</span>{agent.about && <span className="min-w-0 truncate text-[12.5px] text-mute">{agent.about}</span>}</span>
     </Button>)}
   </div>
   return { picker, watch, keys, close: () => setOpen(null) }
