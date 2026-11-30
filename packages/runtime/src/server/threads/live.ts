@@ -70,7 +70,7 @@ export const liveThreads = {
       presence(thread)
       changed()
     }
-    const base = { turnId, ...answering.length && { answering } }
+    const base = { turnId, agentId, ...answering.length && { answering } }
     setAgent({ state: 'thinking', ...base })
     return {
       replying: () => setAgent({ state: 'replying', ...base }),

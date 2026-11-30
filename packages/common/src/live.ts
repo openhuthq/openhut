@@ -16,7 +16,7 @@ export const LiveUp = z.union([
 export type LiveUp = z.infer<typeof LiveUp>
 
 export type LivePerson = { id: string; name: string; email: string; state: 'viewing' | 'typing' }
-export type AgentLive = { state: 'idle' | 'thinking' | 'working' | 'replying'; step?: string; turnId?: string; answering?: string[] }
+export type AgentLive = { state: 'idle' | 'thinking' | 'working' | 'replying'; step?: string; turnId?: string; answering?: string[]; agentId?: string }
 export type LivePresence = { type: 'presence'; thread: string; people: LivePerson[]; agent: AgentLive }
 export type LiveError = { type: 'error'; thread?: string; message: string }
 export type LiveThreadBoard = { id: string; agent: AgentLive; typing: Omit<LivePerson, 'state'>[] }

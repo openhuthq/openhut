@@ -436,7 +436,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       for await (const chunk of answerStream({ agent, session: current, message, signal, work, retry, live })) writer.write(chunk)
     }
     try {
-      writer.write({ type: 'start', messageId: id })
+      writer.write({ type: 'start', messageId: id, messageMetadata: { agentId: agent.id } })
       const failed = await attempt(true).catch(async (err: unknown) => {
         if (!(err instanceof LostTurn)) throw err
         log.warn({ event: 'agent.session_lost', agent: agent.id, session })
