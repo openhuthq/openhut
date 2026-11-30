@@ -172,7 +172,7 @@ test('a summary never breaks a record: long ones are clamped, and the copies 0.6
   assert.equal((await db.selectFrom('agent').select('summary').where('id', '=', keeper.id).executeTakeFirstOrThrow()).summary, '')
 })
 
-test('an Egghead still wearing any earlier seed face (full body, round head, bust) gets the current one at boot; a face someone changed stays', async () => {
+test('a Chief of Staff still wearing any earlier seed face (full body, round head, bust) gets the current one at boot; a face someone changed stays', async () => {
   const { seed } = await import('../../../src/server/agents/seed.ts')
   const { EGGHEAD } = await import('@openhut/common/agents/profiles.ts')
   const { readFileSync } = await import('node:fs')

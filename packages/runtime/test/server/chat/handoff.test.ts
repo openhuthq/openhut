@@ -217,12 +217,12 @@ test('kill points: a crash anywhere heals on the next sweep, with nothing lost a
   })
 })
 
-test('Egghead is seeded once with its profile, and deleting it never brings it back', async () => {
+test('Chief of Staff is seeded once with its profile, and deleting it never brings it back', async () => {
   await seed.run()
   await seed.run()
   const held = await recordsService.get({ collection: 'agent', workspace: HOME, id: EGGHEAD.id })
   const value = held?.value as { name: string; profile: string; featured: boolean; summary: string }
-  assert.deepEqual([value.name, value.profile, value.featured, value.summary], ['Egghead', 'egghead', true, EGGHEAD.summary])
+  assert.deepEqual([value.name, value.profile, value.featured, value.summary], ['Chief of Staff', 'egghead', true, EGGHEAD.summary])
   assert.equal((await recordsService.list({ collection: 'agent', workspace: HOME })).filter((each) => (each.value as { profile?: string }).profile === 'egghead').length, 1)
   await recordsService.remove({ collection: 'agent', workspace: HOME, id: EGGHEAD.id })
   await seed.run()
