@@ -6,7 +6,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Spinner } from '@/components/ui/spinner'
+import { Orb } from '@/components/orb'
 import { Textarea } from '@/components/ui/textarea'
 import { HINT, I, ICON_BUTTON } from '@/components/kit'
 import { agentState } from '@/components/status-badge'
@@ -56,7 +56,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   }
   return <div className="shrink-0 px-8 pb-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-3 phone:pb-3">
     {(!ready || state === 'not_answering') && !busy && !quiet && <NotReady agent={agent} />}
-    {starting && <p className={cn(HINT, 'mx-auto mb-2 flex max-w-[840px] items-center gap-1.5')} role="status"><Spinner className="mt-0 size-3" />Starting… your message will send.</p>}
+    {starting && <p className={cn(HINT, 'mx-auto mb-2 flex max-w-[840px] items-center gap-1.5')} role="status"><Orb state="connecting" size={16} />Starting… your message will send.</p>}
     <form className="relative mx-auto flex max-w-[840px] flex-col gap-2 rounded-[22px] border border-ink bg-sidebar dark:border-mid px-3 pt-3 pb-2.5 shadow-[0_6px_24px_-12px_oklch(0%_0_0/.18)] transition-[border-color,box-shadow] focus-within:shadow-[0_8px_28px_-12px_oklch(0%_0_0/.26)]" onSubmit={submit}>
       {mentions.picker}
       <TypingNow threadId={threadId} />

@@ -38,6 +38,10 @@ export function attachCalls({ steps, calls }: { steps: Step[]; calls: ChatCall[]
   return left
 }
 
+export function orbOf(tool: string): 'searching' | 'working' {
+  return ['web', 'find'].includes(kindOf(tool)) ? 'searching' : 'working'
+}
+
 export function kindOf(tool: string): StepKind {
   if (/(^|_)(create|update|list|get)_tasks?$/.test(tool)) return 'task'
   if (/call_tool/.test(tool)) return 'app'
