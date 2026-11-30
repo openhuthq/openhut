@@ -144,9 +144,9 @@ h1,h2,h3{text-wrap:balance;font-weight:600;letter-spacing:-.03em}
 .tiny .lv{position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--pass);box-shadow:0 0 0 2px var(--a-card)}
 
 /* sidebar: agents only, one line each (features/agents/sidebar.tsx) */
-.side{width:256px;flex:none;overflow:hidden;background:var(--a-side);border-right:.5px solid var(--a-hair);transition:width 240ms var(--spring)}
+.side{width:280px;flex:none;overflow:hidden;background:var(--a-side);border-right:.5px solid var(--a-hair);transition:width 240ms var(--spring)}
 .collapsed .side{width:0;border-right-width:0}
-.side-in{width:256px;height:100%;display:flex;flex-direction:column;transition:opacity 160ms ease-out,translate 160ms ease-out}
+.side-in{width:280px;height:100%;display:flex;flex-direction:column;transition:opacity 160ms ease-out,translate 160ms ease-out}
 .collapsed .side-in{opacity:0;translate:-8px 0}
 .side-h{height:44px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px 0 18px;margin-top:2px}
 .side-h h2{margin:0 0 0 70px;font-size:15px;line-height:20px;font-weight:600;letter-spacing:0}
@@ -784,7 +784,7 @@ h3.ct{font-size:15px;font-weight:600;letter-spacing:-.01em}
               <div class="side-f">
                 <button class="surf you" id="you" data-act="you" aria-label="You: Maya" title="Maya"></button>
                 <button class="surf conn" id="conn" data-act="connections"></button>
-                <button class="surf gear" data-act="noop" data-tip="Issues" aria-label="Issues" data-icon="Kanban" data-size="17"></button>
+                <button class="surf gear" data-act="noop" data-tip="Tasks" aria-label="Tasks" data-icon="Kanban" data-size="17"></button>
                 <button class="surf gear" data-act="settings" data-tip="Settings" aria-label="Settings" data-icon="Settings02" data-size="17"></button>
               </div>
             </div>
@@ -1030,11 +1030,12 @@ const creature = ({ seed, pal, costume }) => {
   return `<g class="c-body"><path d="${smooth(blob)}" fill="${fill}" stroke="${K}" stroke-width="4.5" stroke-linejoin="round"/><path d="M42 76q12 7 24 0" stroke="${shade}" stroke-width="5" fill="none" stroke-linecap="round" opacity=".6"/></g><g class="c-face"><ellipse cx="40" cy="62" rx="4" ry="2.5" fill="#EDB5AE"/><ellipse cx="68" cy="62" rx="4" ry="2.5" fill="#EDB5AE"/><g class="c-eyes" style="${blink}">${eyes}</g><g class="c-mouth">${mouth}</g>${on ? COSTUME[costume] : ''}</g><g class="c-hat">${on ? '' : COSTUME[costume]}</g>`
 }
 const LOOKS = {
+  egghead: { vb: '4 2.75 100 100', svg: '<g class="c-body"><path d="M79.3 50.3 Q81.8 58.0 78.1 64.9 Q74.5 71.8 68.5 77.1 Q62.6 82.4 53.9 82.7 Q45.2 83.1 38.1 78.2 Q31.0 73.4 29.7 65.7 Q28.4 58.0 30.8 51.0 Q33.2 44.0 39.2 38.4 Q45.1 32.8 54.1 32.6 Q63.0 32.3 69.9 37.5 Q76.8 42.7 79.3 50.3Z" fill="#F2E3C6" stroke="#0b0b0b" stroke-width="4.5" stroke-linejoin="round"></path><path d="M42 76q12 7 24 0" stroke="#c9b48a" stroke-width="5" fill="none" stroke-linecap="round" opacity=".6"></path></g><g class="c-face"><ellipse cx="40" cy="62" rx="4" ry="2.5" fill="#EDB5AE"></ellipse><ellipse cx="68" cy="62" rx="4" ry="2.5" fill="#EDB5AE"></ellipse><g class="c-eyes" style="animation-delay:-0.6s"><circle cx="45" cy="54" r="3.2" fill="#0b0b0b"></circle><circle cx="63" cy="54" r="3.2" fill="#0b0b0b"></circle></g><g class="c-mouth"><path d="M48 66q7 1 12 -4" stroke="#0b0b0b" stroke-width="2.6" fill="none" stroke-linecap="round"></path></g><circle cx="45" cy="54" r="7" fill="#fff" fill-opacity=".35" stroke="#0b0b0b" stroke-width="2.6"></circle><circle cx="63" cy="54" r="7" fill="#fff" fill-opacity=".35" stroke="#0b0b0b" stroke-width="2.6"></circle><path d="M52 54h4" stroke="#0b0b0b" stroke-width="2.6"></path></g><g class="c-hat"><path d="M38 37l-2-16 10 8 8-13 8 13 10-8-2 16z" fill="#f7c948" stroke="#0b0b0b" stroke-width="3" stroke-linejoin="round"></path><circle cx="54" cy="30" r="2.2" fill="#e4587e"></circle><g transform="translate(54 83)"><path d="M0 0l-11-6.5v13zM0 0l11-6.5v13z" fill="#e0382e" stroke="#0b0b0b" stroke-width="2.5" stroke-linejoin="round"></path><rect x="-3.2" y="-3.6" width="6.4" height="7.2" rx="2" fill="#e0382e" stroke="#0b0b0b" stroke-width="2.2"></rect></g></g>' },
   growth: { seed: 'growth', pal: 5, costume: 'glasses' }, support: { seed: 'support', pal: 9, costume: 'headset' }, ops: { seed: 'ops', pal: 2, costume: 'beanie' },
   sales: { seed: 'sales', pal: 6, costume: 'shades' }, finance: { seed: 'finance', pal: 8, costume: 'tophat' }, scout: { seed: 'scout', pal: 0, costume: 'antenna' },
   recruit: { seed: 'recruit', pal: 7, costume: 'bow' }, party: { seed: 'party', pal: 10, costume: 'party' }, sprout: { seed: 'sprout', pal: 4, costume: 'sprout' },
 }
-const face = (look, size, cls = '') => look.img ? `<img class="cr ${cls}" src="${look.img}" width="${size}" height="${size}" alt="" style="object-fit:contain">` : `<svg class="cr ${cls}" viewBox="4 8 100 100" width="${size}" height="${size}" aria-hidden="true">${creature(look)}</svg>`
+const face = (look, size, cls = '') => look.svg ? `<svg class="cr ${cls}" viewBox="${look.vb}" width="${size}" height="${size}" aria-hidden="true">${look.svg}</svg>` : `<svg class="cr ${cls}" viewBox="4 8 100 100" width="${size}" height="${size}" aria-hidden="true">${creature(look)}</svg>`
 $$('svg[data-face]').forEach(s => { s.setAttribute('viewBox', '4 8 100 100'); s.classList.add('cr'); s.innerHTML = creature(LOOKS[s.dataset.face]) })
 const hop = el => { if (reduce || !el) return; el.classList.remove('hop'); void el.getBoundingClientRect(); el.classList.add('hop') }
 const talk = (el, ms = 900) => { if (!el) return; el.classList.add('talking'); setTimeout(() => el.classList.remove('talking'), reduce ? 0 : ms) }
@@ -1110,7 +1111,7 @@ const W = {
 }
 
 const AGENTS = [
-  { id: 'egghead', name: 'Egghead', look: { img: '/egghead.png' }, featured: true, sum: 'Chief of staff. Passes work to the right agent.', on: 'here', does: 'Chief of staff. Passes work to the right agent.', model: 'claude:sonnet', shared: true, ch: {}, uses: [], browser: false, code: false,
+  { id: 'egghead', name: 'Egghead', look: LOOKS.egghead, featured: true, sum: 'Chief of staff. Passes work to the right agent.', on: 'here', does: 'Chief of staff. Passes work to the right agent.', model: 'claude:sonnet', shared: true, ch: {}, uses: [], browser: false, code: false,
     memory: [['Notes', 'Ops owns invoices and payouts. Growth owns signups.']], skills: [['Built in', 'web-research']], routines: [], webhooks: [], keys: [], activity: [],
     threads: [{ id: 'egghead', at: now - 5 * HOUR, msgs: [['o', 'Who can look at the AWS bill?', '', 'david@acme.com'], ['a', "That's Ops: it checks invoices. @Ops, can you take a look?"]] }],
     ask: null, step: [], answer: "That's a job for Ops. @Ops, can you take it?" },
