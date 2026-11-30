@@ -1,8 +1,9 @@
 import { useState, type ReactElement } from 'react'
-import { Delete02Icon, GridViewIcon, KanbanIcon, Logout01Icon, Message01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
+import { Delete02Icon, GridViewIcon, StarIcon, KanbanIcon, Logout01Icon, Message01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
 import type { OpenHutAgent } from '@/lib/openhut'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
+import { HoverCard } from '@/components/ui/hover-card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { Glyph } from '@/components/glyph'
@@ -39,6 +40,8 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
 }) {
   const phone = useMedia(PHONE)
   const issues = /^\/issues(\/|$)/.test(usePath())
+  const featured = contacts?.filter(({ agent }) => agent.featured) ?? []
+  const rest = contacts?.filter(({ agent }) => !agent.featured) ?? []
   return <aside className={cn('pushable still shrink-0 overflow-hidden border-r-[0.5px] border-hair transition-[width] duration-[240ms] ease-(--ease-spring)', collapsed ? 'w-[52px]' : 'w-[256px]', contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
     {collapsed ? <Rail contacts={contacts} activeId={activeId} issues={issues} onExpand={onCollapse} onNew={onNew} /> : <div className="flex h-full w-[256px] flex-col phone:w-full animate-[fadein_160ms_ease-out]">
     <div className={cn('flex h-[44px] shrink-0 items-center gap-1.5 pr-3 pl-[18px] phone:h-16 phone:px-4')}>
@@ -51,8 +54,11 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
     </div>
     <h1 className="m-0 hidden px-5 pt-1 pb-3 text-[32px]/[1.1] font-bold tracking-[-.02em] phone:block">Agents</h1>
     <nav className="flex min-h-0 flex-col gap-0.5 overflow-auto px-2 pt-1 phone:gap-0">
-      {!!contacts?.length && <div className="flex flex-col gap-0.5 phone:gap-0">
-      {contacts.map(({ agent, threads }) => <AgentRow key={agent.id} agent={agent} threads={threads} active={agent.id === activeId} phone={phone} />)}
+      {!!featured.length && <div className="grid grid-cols-3 gap-1 pb-2.5">
+      {featured.map(({ agent, threads }) => <AgentTile key={agent.id} agent={agent} threads={threads} active={agent.id === activeId} />)}
+      </div>}
+      {!!rest.length && <div className="flex flex-col gap-0.5 phone:gap-0">
+      {rest.map(({ agent, threads }) => <AgentRow key={agent.id} agent={agent} threads={threads} active={agent.id === activeId} phone={phone} />)}
       </div>}
       {contacts?.length === 0 && <Button type="button" variant="bare" onClick={onNew} className={cn('grid h-auto w-full grid-cols-[40px_1fr] items-center gap-3 rounded-lg px-2.5 py-2 text-left font-normal text-inherit', HOVER)}>
         <span className="grid size-10 place-items-center rounded-[24%] border-[1.5px] border-dashed border-mute-2 text-mute"><I icon={PlusSignIcon} size={16} /></span>
@@ -117,15 +123,40 @@ function AgentMark({ agent, threads, size }: { agent: OpenHutAgent; threads: Sou
 function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; threads: SourcedThread[]; active: boolean; phone: boolean }) {
   const trouble = agent.online ? troubleOf(agent) : 'Offline'
   const preview = previewOf({ agent, threads })
-  return <RowMenu agent={agent}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined}
-    className={cn('row flex w-full shrink-0 items-center gap-3 rounded-[10px] px-2.5 py-1 text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', HOVER, !phone && active && PICKED)}
+  return <RowMenu agent={agent}><HoverCard side="right" card={<AgentCard agent={agent} />}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined}
+    className={cn('row flex w-full shrink-0 items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', HOVER, !phone && active && PICKED)}
     title={trouble}>
     <AgentMark agent={agent} threads={threads} size={40} />
-    <span className="flex min-w-0 flex-1 items-center gap-2">
-      <span className={cn('min-w-0 flex-1 truncate text-[15px]/[20px] font-medium', !agent.online && 'text-mute', agent.online && trouble && 'text-fail')}>{agent.name}</span>
-      {preview.at && <time dateTime={preview.at} className="shrink-0 text-[12.5px] text-mute tabular-nums">{ago(preview.at)}</time>}
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 items-center gap-2">
+        <span className={cn('min-w-0 flex-1 truncate text-[15px]/[20px] font-medium', !agent.online && 'text-mute', agent.online && trouble && 'text-fail')}>{agent.name}</span>
+        {preview.at && <time dateTime={preview.at} className="shrink-0 text-[12.5px] text-mute tabular-nums">{ago(preview.at)}</time>}
+      </span>
+      {agent.summary && <span className="truncate text-[12.5px]/[17px] text-mute">{agent.summary}</span>}
     </span>
-  </a></RowMenu>
+  </a></HoverCard></RowMenu>
+}
+
+function AgentTile({ agent, threads, active }: { agent: OpenHutAgent; threads: SourcedThread[]; active: boolean }) {
+  const trouble = agent.online ? troubleOf(agent) : 'Offline'
+  return <RowMenu agent={agent}><HoverCard card={<AgentCard agent={agent} />}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined} title={trouble}
+    className={cn('flex min-w-0 flex-col items-center gap-1.5 rounded-[10px] px-1 pt-2.5 pb-2 text-inherit no-underline data-popup-open:bg-picked', HOVER, active && PICKED)}>
+    <span className="relative grid place-items-center">
+      <AgentMark agent={agent} threads={threads} size={56} />
+      {agent.profile === 'egghead' && <span role="img" aria-label="From profile: Egghead" className="absolute -right-0.5 -bottom-0.5 grid size-5 place-items-center rounded-full bg-wait text-white shadow-[0_0_0_2.5px_var(--sidebar)]"><I icon={StarIcon} size={11} className="[&_path]:fill-current" /></span>}
+    </span>
+    <span className={cn('w-full truncate text-center text-[13px]/[18px] font-medium text-ink', !agent.online && 'text-mute', agent.online && trouble && 'text-fail')}>{agent.name}</span>
+  </a></HoverCard></RowMenu>
+}
+
+function AgentCard({ agent }: { agent: OpenHutAgent }) {
+  return <>
+    <span className="flex items-center gap-2.5">
+      <Face agent={agent} size={32} />
+      <span className="grid min-w-0"><span className="truncate text-[14px]/[19px] font-medium text-ink">{agent.name}</span>{agent.summary && <span className="text-[12.5px]/[17px] text-body">{agent.summary}</span>}</span>
+    </span>
+    <span className="border-t border-hair pt-2.5 text-[12px]/[16px] text-mute">Ask in a thread with @{agent.name}</span>
+  </>
 }
 
 function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElement }) {
@@ -137,6 +168,7 @@ function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElem
     <LongPressMenu menu={<>
       <DropdownMenuItem onClick={() => navigate(agentPath({ agentId: agent.id }))}><I icon={Message01Icon} size={16} />Open chat</DropdownMenuItem>
       {agent.canEdit && <DropdownMenuItem disabled={!agent.online} onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'customize' }))}><I icon={PencilEdit02Icon} size={16} />Customize</DropdownMenuItem>}
+      {agent.canEdit && <DropdownMenuItem onClick={() => update.mutate({ featured: !agent.featured }, { onError: toastError })}><I icon={StarIcon} size={16} />{agent.featured ? 'Unfeature' : 'Feature'}</DropdownMenuItem>}
       {agent.canEdit && <DropdownMenuItem disabled={!agent.online} onClick={() => update.mutate({ wanted: running ? 'stopped' : 'running' }, { onError: toastError })}><I icon={running ? StopIcon : PlayIcon} size={16} />{running ? 'Stop' : 'Start'}</DropdownMenuItem>}
       {agent.canEdit && agent.canManage && <DropdownMenuItem variant="destructive" disabled={!agent.online} onClick={() => setDeleting(true)}><I icon={Delete02Icon} size={16} />Delete…</DropdownMenuItem>}
     </>}>{children}</LongPressMenu>

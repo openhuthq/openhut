@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import { AiBrain01Icon, CheckListIcon, TaskAdd01Icon, TaskEdit01Icon, ViewIcon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, Cancel01Icon, Delete02Icon, Globe02Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, SourceCodeIcon, StopIcon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { AiBrain01Icon, CheckListIcon, TaskAdd01Icon, TaskEdit01Icon, ViewIcon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, Cancel01Icon, Delete02Icon, Globe02Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, SourceCodeIcon, StarIcon, StopIcon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { ChannelKind } from '@openhut/common/channels/channel.ts'
 import { Button } from '@/components/ui/button'
@@ -24,7 +24,7 @@ import { useChannels, useDeleteChannel } from '@/features/agents/api/channels'
 import { useCreateGrant, useDeleteGrant, useGrants } from '@/lib/queries/grants'
 import { useUpdateAgent } from '@/lib/queries/agents'
 import { ORDER } from '@/features/agents/channels/channel-kinds'
-import { ModelRows } from '@/features/agents/components/model-rows'
+import { HarnessRow, ModelRows } from '@/features/agents/components/model-rows'
 import { RunsOnRow } from '@/features/agents/components/move'
 import { useFeatures } from '@/lib/queries/computers'
 import { useConnections } from '@/lib/queries/connections'
@@ -129,7 +129,7 @@ function GeneralPane({ agent }: { agent: Agent }) {
       <div className="mb-3">
         <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('customize')} className="-mx-2.5 mb-1 flex w-[calc(100%+20px)] items-center gap-3 rounded-md px-2.5 py-2 text-left hover:bg-hover disabled:hover:bg-transparent">
           <Face agent={agent} size={44} />
-          <span className="grid min-w-0 flex-1"><span className="truncate text-[15px]/[20px] font-medium text-ink">{agent.name}</span><span className="text-[12.5px] text-mute">Name and picture</span></span>
+          <span className="grid min-w-0 flex-1"><span className="truncate text-[15px]/[20px] font-medium text-ink">{agent.name}</span><span className="text-[12.5px] text-mute">Name and picture</span>{agent.profile && <span className="text-[12.5px] text-mute">From profile: <span className="text-body">{profileName(agent.profile)}</span></span>}</span>
           {agent.canEdit && <span className={VALUE}>Edit<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>}
         </Button>
       </div>
@@ -137,11 +137,14 @@ function GeneralPane({ agent }: { agent: Agent }) {
         <Go icon={PencilEdit02Icon} label="What it does" value={<span className="max-w-[300px] truncate">{agent.summary || 'Not set yet'}</span>} to="does" />
         <div className={REUSED}>
           <ModelRows agent={agent} />
+          <HarnessRow agent={agent} />
           <RunsOnRow agent={agent} />
           <ArchiveRow agent={agent} disabled={!agent.canEdit} onPick={(autoArchiveDays) => change({ autoArchiveDays })} />
           <AccessPicker owner={agent.owner ?? agent.ownerId} value={{ shared: agent.shared, people: agent.people }} title="Who can use it" className={cn(ROW, 'data-disabled:hover:bg-transparent')} disabled={!agent.canManage}
             onChange={(access) => updateAgent.mutate(access, { onError: toastError })} />
         </div>
+        <label className={LINE}><I icon={StarIcon} size={15} className="text-mute" /><span className="flex min-w-0 gap-2">Featured<span className="truncate text-mute">At the top of the sidebar</span></span>
+          <Switch className="ml-auto" checked={agent.featured} aria-label="Featured" disabled={!agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ featured: !agent.featured })} /></label>
       </Section>
       <Section title="Abilities">
         {agent.canManage && <label className={LINE}><I icon={SourceCodeIcon} size={15} className="text-mute" />Run code<Switch className="ml-auto" checked={agent.codeExecution} aria-label="Run code" disabled={!agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ codeExecution: !agent.codeExecution })} /></label>}
@@ -271,6 +274,7 @@ function ChannelsPane({ agent }: { agent: Agent }) {
       <ErrorNote message={channels.error?.message} />
       {ORDER.map((kind) => {
         const channel = channels.data?.find((each) => each.kind === kind)
+        const hermesOnly = agent.harness === 'claude-code' && kind !== 'discord'
         return <div key={kind} className={LINE}>
           <Glyph name={kind} size={18} />
           {channel?.status === 'connected'
@@ -279,8 +283,9 @@ function ChannelsPane({ agent }: { agent: Agent }) {
           {channel?.offline && <span title={channel.offline}><Status tone="bad">Offline</Status></span>}
           {channel?.outOfSync && <span title={channel.outOfSync}><Status tone="bad">Name out of sync</Status></span>}
           {channel?.status === 'connected' && <Switch checked aria-label={`Disconnect ${KINDS[kind]}`} disabled={!agent.canEdit} onCheckedChange={() => setLeaving(kind)} />}
-          {channel?.status !== 'connected' && kind === 'whatsapp' && !features.whatsapp && <span className="text-[12.5px] text-mute" title="This computer can’t run the WhatsApp bridge.">Not on this computer</span>}
-          {channel?.status !== 'connected' && (kind !== 'whatsapp' || features.whatsapp) && <Button type="button" variant="ghost" size="sm" disabled={!agent.canEdit} onClick={() => open(kind)}>{channel ? 'Finish' : 'Connect'}</Button>}
+          {channel?.status !== 'connected' && hermesOnly && <span className="text-[12.5px] text-mute" title="Claude Code agents can't use this channel yet.">Needs Hermes</span>}
+          {channel?.status !== 'connected' && !hermesOnly && kind === 'whatsapp' && !features.whatsapp && <span className="text-[12.5px] text-mute" title="This computer can’t run the WhatsApp bridge.">Not on this computer</span>}
+          {channel?.status !== 'connected' && !hermesOnly && (kind !== 'whatsapp' || features.whatsapp) && <Button type="button" variant="ghost" size="sm" disabled={!agent.canEdit} onClick={() => open(kind)}>{channel ? 'Finish' : 'Connect'}</Button>}
         </div>
       })}
     </Body>
@@ -325,6 +330,10 @@ function WebhooksPane({ agent }: { agent: Agent }) {
         value={<span className="text-[12.5px] text-mute">{webhook.lastAt ? `Called ${ago(webhook.lastAt)} ago` : 'Not called yet'}</span>} />)}
     </Body>
   </>
+}
+
+function profileName(profile: string) {
+  return profile.charAt(0).toUpperCase() + profile.slice(1)
 }
 
 function countOf(n: number, one: string, many: string) {

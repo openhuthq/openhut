@@ -12,8 +12,9 @@ const LABEL = 'px-2 pt-1.5 pb-1 text-[12px] text-mute'
 
 export type PickerNone = { name: string; note: string; icon: ReactNode }
 
-export function ModelPicker({ providers, value, onPick, onSetUp, title, label, none, disabled, className, children }: {
+export function ModelPicker({ providers, only, value, onPick, onSetUp, title, label, none, disabled, className, children }: {
   providers: Provider[] | undefined
+  only?: ProviderId
   value: string | null
   onPick: (key: string | null) => void
   onSetUp?: (id: ProviderId) => void
@@ -24,8 +25,9 @@ export function ModelPicker({ providers, value, onPick, onSetUp, title, label, n
   className?: string
   children?: ReactNode
 }) {
-  const connected = PROVIDERS.flatMap((info) => providers?.find((each) => each.id === info.id && each.connected) ?? [])
-  const missing = PROVIDERS.filter((info) => !connected.some((provider) => provider.id === info.id))
+  const offered = PROVIDERS.filter((info) => !only || info.id === only)
+  const connected = offered.flatMap((info) => providers?.find((each) => each.id === info.id && each.connected) ?? [])
+  const missing = offered.filter((info) => !connected.some((provider) => provider.id === info.id))
   return <DropdownMenu>
     <DropdownMenuTrigger className={className ?? SOFT_TRIGGER} disabled={disabled} aria-label={`${label}: ${find({ providers, key: value }).model?.name ?? value ?? none?.name ?? 'None'}`}>
       {children ?? <ModelValue providers={providers} value={value} none={none} />}
