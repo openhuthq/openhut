@@ -29,6 +29,7 @@ export const Agent = z.object({
   health: z.nullable(AgentHealth),
   healthDetail: z.string(),
   summary: z.string(),
+  about: z._default(z.string(), ''),
   profile: z._default(z.nullable(z.string()), null),
   featured: z._default(z.boolean(), false),
   harness: z._default(Harness, 'hermes'),

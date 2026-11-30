@@ -38,6 +38,7 @@ let bootedAt = 0
 const PORT_TAKEN = 'Another program answers on this agent’s port, likely another OpenHut on this computer. Quit it, then stop and start this agent.'
 const DEFAULT_MODEL = 'claude:sonnet'
 const JOB_MAX = 120
+const GENERIC = /^(answer|reply|respond|be|keep it|stay)\b[^.!?]{0,40}\b(brief(ly)?|short|concise(ly)?|helpful|friendly|polite|clear(ly)?)[.!?]?$/i
 const CHILDREN = ['channel', 'routine', 'skill'] as const
 const restarting = new Set<string>()
 const moving = new Set<string>()
@@ -430,7 +431,7 @@ async function agentOf({ facts, actor, states }: { facts: AgentFacts; actor: Cal
   const discordUserId = here ? await discordUserOf(facts.id) : null
   return {
     id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? DEFAULT_MODEL, modelName: modelNameOf(control?.model ?? DEFAULT_MODEL), wanted: value.wanted,
-    status: here ? statusOf(states?.[facts.id]) : 'missing', health: health.health, healthDetail: health.detail, summary: value.summary ?? '', profile: value.profile ?? null, featured: value.featured, harness: control?.harness ?? 'hermes', discordUserId, net: here ? row.net : 0,
+    status: here ? statusOf(states?.[facts.id]) : 'missing', health: health.health, healthDetail: health.detail, summary: value.summary ?? '', about: value.summary || jobOf({ instructions: value.instructions, name: value.name }), profile: value.profile ?? null, featured: value.featured, harness: control?.harness ?? 'hermes', discordUserId, net: here ? row.net : 0,
     instructions: value.instructions, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, face: value.face, canEdit: mayEdit({ facts, actor }),
     runsHere: here, runsNowhere: !here, runsOn: control?.runsOn ?? null, runsOnName: null, runsOnServer: false,
     changedBy: null, workspace: null, shared: !facts.personal, people: facts.control?.people ?? [], sidebars: facts.control?.sidebars ?? [], inSidebar: inSidebar(accessOf(facts), actor.email), owner: facts.owner,
@@ -557,9 +558,12 @@ type Health = { health: AgentHealth | null; detail: string }
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, SUMMARY_MAX)
 
-export const jobOf = (instructions: string): string => {
-  const line = instructions.split('\n').map((each) => each.trim()).find((each) => each && !each.startsWith('#')) ?? ''
-  return (/^.*?[.!?](?=\s|$)/.exec(line)?.[0] ?? line).slice(0, JOB_MAX)
+export const jobOf = ({ instructions, name }: { instructions: string; name: string }): string => {
+  const first = instructions.split('\n').map((each) => each.trim()).find((each) => each && !each.startsWith('#')) ?? ''
+  const line = first.replace(new RegExp(`^You are ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[.,]\\s*`, 'i'), '')
+  const sentence = (/^.*?[.!?](?=\s|$)/.exec(line)?.[0] ?? line).slice(0, JOB_MAX)
+  if (instructions === starterInstructions(name) || GENERIC.test(sentence)) return ''
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1)
 }
 
 export const copiedSummaryOf = (instructions: string): string => instructions.split('\n').map((line) => line.trim()).find((line) => line && !line.startsWith('#')) ?? ''

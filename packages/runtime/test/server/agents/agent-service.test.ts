@@ -172,7 +172,7 @@ test('a summary never breaks a record: long ones are clamped, and the copies 0.6
   assert.equal((await db.selectFrom('agent').select('summary').where('id', '=', keeper.id).executeTakeFirstOrThrow()).summary, '')
 })
 
-test('an Egghead still wearing any earlier seed face (full body, round head) gets the current one at boot; a face someone changed stays', async () => {
+test('an Egghead still wearing any earlier seed face (full body, round head, bust) gets the current one at boot; a face someone changed stays', async () => {
   const { seed } = await import('../../../src/server/agents/seed.ts')
   const { EGGHEAD } = await import('@openhut/common/agents/profiles.ts')
   const { readFileSync } = await import('node:fs')
@@ -181,11 +181,14 @@ test('an Egghead still wearing any earlier seed face (full body, round head) get
   const head = readFileSync(new URL('./fixtures/head-egghead-face.txt', import.meta.url), 'utf8')
   const seeded = await agentService.create({ actor: owner, name: 'Egg One', face: old, summary: 'Chief of staff.' })
   const rounded = await agentService.create({ actor: owner, name: 'Egg Three', face: head })
+  const bust = await agentService.create({ actor: owner, name: 'Egg Four', face: readFileSync(new URL('./fixtures/bust-egghead-face.txt', import.meta.url), 'utf8') })
   const changed = await agentService.create({ actor: owner, name: 'Egg Two', face: 'data:image/png;base64,iVBORw0KGgo=' })
   await seed.upgrade()
   const faces = new Map((await agentService.list({ actor: owner })).map((agent) => [agent.id, agent]))
   assert.equal(faces.get(seeded.id)?.face, EGGHEAD.face)
   assert.equal(faces.get(rounded.id)?.face, EGGHEAD.face)
+  assert.equal(faces.get(bust.id)?.face, EGGHEAD.face)
+  assert.match(EGGHEAD.face, /"hat":"crown"/, 'the default is a regular creature look')
   assert.equal(faces.get(seeded.id)?.summary, 'Chief of staff.', 'a written summary stays')
   assert.equal(faces.get(changed.id)?.face, 'data:image/png;base64,iVBORw0KGgo=')
   assert.ok(EGGHEAD.face.length < 60_000)
@@ -197,4 +200,12 @@ test('an agent carries its Discord bot\'s user id once Discord is connected, els
   assert.equal(made.discordUserId, null)
   await db.insertInto('channel').values({ id: 'ch_botuser1', agent_id: made.id, kind: 'discord', status: 'connected', account: '@haver', owner_address: '', open: false, allowed: '1', secrets: seal(JSON.stringify({ botToken: `${Buffer.from('700000000000000123').toString('base64')}.x.y` })) }).execute()
   assert.equal((await agentService.get({ actor: owner, id: made.id })).discordUserId, '700000000000000123')
+})
+
+test('the agents API carries about: the written job, else the first sentence of the instructions without "You are <name>"', async () => {
+  const owner = { id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner' as const }
+  const plain = await agentService.create({ actor: owner, name: 'Keeper', instructions: '# Keeper\n\nYou are Keeper. You own the database and its backups. Be brief.' })
+  assert.deepEqual([plain.summary, plain.about], ['', 'You own the database and its backups.'])
+  const written = await agentService.update({ actor: owner, id: plain.id, patch: { summary: 'Keeps the database healthy.' } })
+  assert.equal(written.about, 'Keeps the database healthy.')
 })
