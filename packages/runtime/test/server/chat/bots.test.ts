@@ -127,8 +127,8 @@ test('stopping the agent or removing Discord closes its bot; starting it again r
 })
 
 const ME = '1100000000000000001'
-const PEOPLE: Record<string, { name: string; bot: boolean }> = { [ME]: { name: 'Feras (DB)', bot: true }, '21': { name: 'Ramadan (CI)', bot: true }, '22': { name: 'Mo', bot: false } }
-const lookUp = async (id: string) => PEOPLE[id]
+const NAMES: Record<string, string> = { [ME]: 'Feras (DB)', '21': 'Ramadan (CI)', '22': 'Mo' }
+const lookUp = async (id: string) => NAMES[id]
 
 test('mentions reach the agent and the thread title as names, its own included so it knows it was asked', async () => {
   assert.equal(await named({ text: `<@${ME}> <@!21> quick check with <@22>, and <@99>`, lookUp }), '@Feras (DB) @Ramadan (CI) quick check with @Mo, and <@99>')

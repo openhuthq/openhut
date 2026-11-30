@@ -13,6 +13,7 @@ import { settings } from '../platform/settings.ts'
 import { agentService, mayEdit, placeOf as recordPlace, type AgentFacts } from '../agents/agent-service.ts'
 import { recordsService, type Held } from '../platform/records.ts'
 import { HOME } from '../team/home.ts'
+import { SILENT } from '../threads/thread-service.ts'
 import { APP_PLATFORM } from '../../core/plugin.ts'
 import type { Caller } from '../team/identity.ts'
 
@@ -26,7 +27,6 @@ const MAX_ACTIVE = 20
 const MAX_RUNS_A_DAY = 100
 const MAX_FAILURES = 3
 const CRON_SAMPLE = 100
-const SILENT = /^\s*\[?(SILENT|NO[_ ]REPLY)\]?\s*$/i
 const OFFSET = /(Z|[+-]\d\d:?\d\d)$/i
 const CHAT_SESSION = /^(ag_|th_|openhut-)\S+$/
 const PLATFORM_NAMES: Record<string, string> = { slack: 'Slack', whatsapp: 'WhatsApp', telegram: 'Telegram', discord: 'Discord' }

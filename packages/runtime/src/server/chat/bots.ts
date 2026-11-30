@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { Chat, ConsoleLogger, type Logger, type Message } from 'chat'
+import { Chat, ConsoleLogger, type Logger } from 'chat'
 import { DiscordAdapter } from '@chat-adapter/discord'
 import { createPostgresState } from '@chat-adapter/state-pg'
 import type pg from 'pg'
@@ -21,8 +21,8 @@ const MENTION = /<@!?(\d+)>/g
 const THREAD_EXISTS = /code\\*":\s*160004\b/
 const THREAD_TRIES_MS = [0, 1_000, 3_000]
 const running = new Map<string, Bot>()
-const PEOPLE_MS = 10 * 60_000
-const people = new Map<string, { at: number; person: Promise<Person | undefined> }>()
+const NAMES_MS = 10 * 60_000
+const names = new Map<string, { at: number; name: Promise<string | undefined> }>()
 const failed = new Map<string, string>()
 let expected = new Set<string>()
 let syncing: Promise<void> = Promise.resolve()
@@ -95,19 +95,17 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
   bot.adapter = adapter
   const state = createPostgresState({ client: { query: (text: string, params?: unknown[]) => pglite.query(text, params), end: async () => undefined } as unknown as pg.Pool, keyPrefix: agentId, logger: quiet })
   const sdk = new Chat({ userName: agentId, adapters: { discord: adapter }, state, concurrency: 'concurrent', logger: quiet })
-  const hear = async (id: string, message: Message) => {
+  sdk.onNewMention(async ({ id }, message) => {
     const { guildId, channelId, threadId: inThread } = adapter.decodeThreadId(id)
     if (adapter.isDM(id) || !adapter.allowed.has(channelId) || message.author.isBot === true) return
-    const lookUp = (userId: string) => personOf({ key: `${guildId}:${userId}`, find: () => discord.person({ botToken: token, guildId, userId }) })
-    const text = await named({ text: message.text, lookUp })
+    const text = await named({ text: message.text, lookUp: (userId) => nameOf({ botToken: token, guildId, userId }) })
     const threadId = inThread ?? await adapter.threadOn({ channelId, messageId: message.id })
     if (!threadId) log.warn({ event: 'chat.discord_no_thread', agent: agentId, channel: channelId })
     const place: ThreadPlace = { platform: 'discord', chat_id: channelId, ...threadId && { thread_id: threadId }, chat_name: '', url: `https://discord.com/channels/${guildId}/${threadId ?? channelId}` }
     const title = text.slice(0, 100) || 'Discord'
     if (threadId && adapter.created.delete(threadId)) void adapter.setThreadTitle(adapter.encodeThreadId({ guildId, channelId, threadId }), title).catch(() => undefined)
     await chat.receive({ agentId, place, title, said: [{ ref: message.id, at: message.metadata.dateSent, author: message.author.fullName || message.author.userName, text }] })
-  }
-  sdk.onNewMention((thread, message) => hear(thread.id, message))
+  })
   await sdk.initialize()
   running.set(agentId, bot)
   // ponytail: one Discord gateway per bot in the API process, no sharding; move to a worker if a bot outgrows one shard
@@ -115,22 +113,23 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
   return bot
 }
 
-export async function named({ text, lookUp }: { text: string; lookUp: (userId: string) => Promise<Person | undefined> }): Promise<string> {
+export async function named({ text, lookUp }: { text: string; lookUp: (userId: string) => Promise<string | undefined> }): Promise<string> {
   const ids = [...new Set([...text.matchAll(MENTION)].map((match) => match[1]))]
   const found = new Map(await Promise.all(ids.map(async (id) => [id, await lookUp(id)] as const)))
   return text.replace(MENTION, (raw, id: string) => {
-    const person = found.get(id)
-    return person ? `@${person.name}` : raw
+    const name = found.get(id)
+    return name ? `@${name}` : raw
   })
 }
 
-function personOf({ key, find }: { key: string; find: () => Promise<Person | undefined> }): Promise<Person | undefined> {
-  const cached = people.get(key)
-  if (cached && Date.now() - cached.at < PEOPLE_MS) return cached.person
-  const person = find()
-  people.set(key, { at: Date.now(), person })
-  void person.then((found) => { if (!found) people.delete(key) })
-  return person
+function nameOf({ botToken, guildId, userId }: { botToken: string; guildId: string; userId: string }): Promise<string | undefined> {
+  const key = `${guildId}:${userId}`
+  const cached = names.get(key)
+  if (cached && Date.now() - cached.at < NAMES_MS) return cached.name
+  const name = discord.memberName({ botToken, guildId, userId })
+  names.set(key, { at: Date.now(), name })
+  void name.then((found) => { if (!found) names.delete(key) })
+  return name
 }
 
 function stop(agentId: string): void {
@@ -167,5 +166,4 @@ function reasonOf(error: string): string {
 
 const sdkId = (place: ThreadPlace): string => `discord:_:${place.chat_id}${place.thread_id ? `:${place.thread_id}` : ''}`
 
-type Person = { name: string; bot: boolean }
 type Bot = { token: string; adapter: Discord; halt: AbortController; connected: boolean }

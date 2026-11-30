@@ -23,7 +23,7 @@ export const post = definePlugin({
         if (platform !== 'discord') return { send: { target: found.target, message } }
         const top = { platform, chat_id: chatId, chat_name: found.place }
         const thread = replyTo ? await chat.refOf({ agentId: agent.id, place: top, messageId: replyTo }) : undefined
-        const { messageId } = await chat.send({ agentId: agent.id, place: { ...top, ...thread && { thread_id: thread } }, text: message })
+        const messageId = await chat.send({ agentId: agent.id, place: { ...top, ...thread && { thread_id: thread } }, text: message })
         const id = replyTo ?? messageId
         return `Posted in ${found.place}${thread ? ', in the thread' : ''} (id ${id}). For updates on the same thing, pass reply_to ${id}.`
       },

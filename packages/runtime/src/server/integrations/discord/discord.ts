@@ -7,8 +7,8 @@ const Me = z.object({ username: z.string() })
 const App = z.object({ flags: z.optional(z.number()), bot_public: z.optional(z.boolean()) })
 const Guild = z.object({ id: z.string(), name: z.string() })
 const Roles = z.object({ roles: z.array(z.object({ id: z.string(), permissions: z.string() })) })
-const Member = z.object({ roles: z.array(z.string()) })
-const Person = z.object({ nick: z.optional(z.nullable(z.string())), user: z.object({ username: z.string(), global_name: z.optional(z.nullable(z.string())), bot: z.optional(z.boolean()) }) })
+const MemberRoles = z.object({ roles: z.array(z.string()) })
+const Member = z.object({ nick: z.optional(z.nullable(z.string())), user: z.object({ username: z.string(), global_name: z.optional(z.nullable(z.string())) }) })
 const Overwrite = z.object({ id: z.string(), type: z.number(), allow: z.string(), deny: z.string() })
 const GuildChannel = z.object({ id: z.string(), name: z.string(), type: z.number(), permission_overwrites: z._default(z.array(Overwrite), []) })
 const ADMINISTRATOR = 1n << 3n
@@ -46,10 +46,10 @@ export const discord = {
     return user.success ? `@${user.data.username}` : undefined
   },
 
-  async person({ botToken, guildId, userId }: { botToken: string; guildId: string; userId: string }): Promise<{ name: string; bot: boolean } | undefined> {
+  async memberName({ botToken, guildId, userId }: { botToken: string; guildId: string; userId: string }): Promise<string | undefined> {
     const res = await call({ path: `/guilds/${guildId}/members/${userId}`, botToken }).catch(() => undefined)
-    const found = res?.ok ? z.safeParse(Person, res.body).data : undefined
-    return found && { name: found.nick || found.user.global_name || found.user.username, bot: found.user.bot === true }
+    const found = res?.ok ? z.safeParse(Member, res.body).data : undefined
+    return found && (found.nick || found.user.global_name || found.user.username)
   },
 
   async places({ botToken, ids }: { botToken: string; ids: string[] }): Promise<Record<string, string>> {
@@ -89,7 +89,7 @@ export const discord = {
       const [channels, roles, member] = await Promise.all([
         call({ path: `/guilds/${guild.id}/channels`, botToken }).then((res) => z.safeParse(z.array(GuildChannel), res.body)),
         call({ path: `/guilds/${guild.id}`, botToken }).then((res) => z.safeParse(Roles, res.body)),
-        call({ path: `/guilds/${guild.id}/members/${me.data?.id ?? ''}`, botToken }).then((res) => z.safeParse(Member, res.body)),
+        call({ path: `/guilds/${guild.id}/members/${me.data?.id ?? ''}`, botToken }).then((res) => z.safeParse(MemberRoles, res.body)),
       ])
       const base = basePermissions({ guildId: guild.id, roles: roles.data?.roles ?? [], mine: member.data?.roles ?? [] })
       return (channels.success ? channels.data : []).filter((each) => TEXT.has(each.type))

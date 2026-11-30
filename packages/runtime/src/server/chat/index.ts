@@ -47,11 +47,11 @@ export const chat = {
     return threadId
   },
 
-  async send({ agentId, place, text }: { agentId: string; place: ThreadPlace; text: string }): Promise<{ threadId: string; messageId: string }> {
+  async send({ agentId, place, text }: { agentId: string; place: ThreadPlace; text: string }): Promise<string> {
     const threadId = await threadService.placeThread({ agentId, place })
     const messageId = await threadService.post({ threadId, text })
     await chat.flush(threadId)
-    return { threadId, messageId }
+    return messageId
   },
 
   async refOf({ agentId, place, messageId }: { agentId: string; place: ThreadPlace; messageId: string }): Promise<string> {
