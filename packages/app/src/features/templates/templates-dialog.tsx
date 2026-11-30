@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Cancel01Icon, CheckmarkBadge01Icon, Idea01Icon, PencilEdit02Icon, Search01Icon, UserGroupIcon, UserIcon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Cancel01Icon, PencilEdit02Icon, Search01Icon, UserGroupIcon, UserIcon } from '@hugeicons/core-free-icons'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,15 +10,12 @@ import { EmptyState } from '@/components/empty-state'
 import { Face } from '@/components/agent-face'
 import { Glyph } from '@/components/glyph'
 import { I, Status } from '@/components/kit'
-import { useAgents } from '@/lib/queries/agents'
 import { useConnections } from '@/lib/queries/connections'
 import { useTeamTemplates } from '@/lib/team-templates'
-import { isBrand } from '@/components/brand-icons'
-import { agentPath } from '@/config/paths'
-import { navigate, open } from '@/lib/router'
+import { open } from '@/lib/router'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
-import { CATEGORIES, IDEAS, matching, TEMPLATES, type Category, type Template } from '@/features/templates/catalog'
+import { CATEGORIES, matching, TEMPLATES, type Category, type Template } from '@/features/templates/catalog'
 import { useCreateFromTemplate } from '@/features/templates/api'
 
 const shown = (template: Template) => ({ id: template.id, instructions: '', face: template.face })
@@ -29,7 +26,7 @@ export function TemplatesDialog({ opened, onClose }: { opened: string; onClose: 
   const show = (id?: string) => { open(id ? `templates:${id}` : 'templates'); body.current?.scrollTo({ top: 0 }) }
   return <Dialog size="window" label="Templates" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-[min(780px,calc(100vh-64px))] w-[min(1040px,calc(100vw-32px))] flex-col">
     <Button type="button" size="icon-sm" aria-label="Close" title="Close (Esc)" className="absolute top-4 right-4 z-10 rounded-full text-mute" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
-    {detail ? <Detail key={detail.id} template={detail} body={body} onBack={() => show()} onOpen={show} /> : <Library body={body} onOpen={show} />}
+    {detail ? <Detail key={detail.id} template={detail} body={body} onBack={() => show()} /> : <Library body={body} onOpen={show} />}
   </Dialog>
 }
 
@@ -54,16 +51,15 @@ function Library({ body, onOpen }: { body: React.RefObject<HTMLDivElement | null
         {CATEGORIES.map((each) => <ToggleGroupItem key={each} value={each} className="text-[13px]">{each}</ToggleGroupItem>)}
       </ToggleGroup>
     </header>
-    <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-8 pt-6 pb-10">
+    <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-8 pt-8 pb-12">
       {filtering
         ? found.length
-          ? <Group title={`${found.length} ${found.length === 1 ? 'template' : 'templates'}`}><Grid>{found.map((template) => <SmallCard key={template.id} template={template} onOpen={onOpen} />)}</Grid></Group>
+          ? <Group title={`${found.length} ${found.length === 1 ? 'template' : 'templates'}`}><Grid>{found.map((template) => <Card key={template.id} template={template} onOpen={onOpen} />)}</Grid></Group>
           : <EmptyState mood="looking" line={query.trim() ? `No templates match “${query.trim()}”.` : 'No templates here yet.'} action={<Button type="button" variant="text" onClick={() => { setQuery(''); setCategory('All') }}>Show all templates</Button>} />
         : <>
-          <Group title="Featured"><Grid>{TEMPLATES.filter((template) => template.featured).map((template) => <BigCard key={template.id} template={template} onOpen={onOpen} />)}</Grid></Group>
-          <FromTeam />
-          <Group title="All templates"><Grid>{TEMPLATES.filter((template) => !template.featured).map((template) => <SmallCard key={template.id} template={template} onOpen={onOpen} />)}</Grid></Group>
-          <Ideas />
+          <Group title="Featured"><Grid>{TEMPLATES.filter((template) => template.featured).map((template) => <Card key={template.id} template={template} onOpen={onOpen} big />)}</Grid></Group>
+          <FromTeam onOpen={onOpen} />
+          <Group title="All templates"><Grid>{TEMPLATES.filter((template) => !template.featured).map((template) => <Card key={template.id} template={template} onOpen={onOpen} />)}</Grid></Group>
         </>}
     </div>
   </>
@@ -77,47 +73,21 @@ function Group({ title, action, children }: { title: string; action?: ReactNode;
 }
 
 function Grid({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-3 gap-3 phone:grid-cols-1">{children}</div>
+  return <div className="grid grid-cols-3 gap-4 phone:grid-cols-1">{children}</div>
 }
 
-function Byline({ by }: { by?: string }) {
-  return <span className="flex items-center gap-1 text-[12.5px] text-mute">by <span className="text-body">{by ?? 'OpenHut'}</span>{!by && <I icon={CheckmarkBadge01Icon} size={13} className="text-hue-blue" />}</span>
-}
-
-function Tag({ children }: { children: ReactNode }) {
-  return <span className="inline-flex h-[22px] w-fit items-center rounded-md bg-soft px-2 text-[12px] text-body">{children}</span>
-}
-
-function BigCard({ template, onOpen }: { template: Template; onOpen: (id: string) => void }) {
-  return <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-hair bg-card">
-    <Button type="button" variant="bare" aria-label={`About ${template.name}`} onClick={() => onOpen(template.id)} className="group grid h-[180px] place-items-center bg-sidebar transition-colors hover:bg-hover">
-      <span className="transition-transform duration-200 ease-(--ease-spring) group-hover:scale-105"><Face agent={shown(template)} size={128} /></span>
-    </Button>
-    <div className="flex flex-1 flex-col gap-1 p-4">
-      <h4 className="m-0 text-[15px]/[20px] font-medium text-ink">{template.name}</h4>
-      <Byline />
-      <p className="m-0 mt-1.5 line-clamp-3 min-h-[60px] text-[13px]/[20px] text-body">{template.description}</p>
-      <span className="mt-2"><Tag>{template.tag}</Tag></span>
-      <Actions template={template} onOpen={onOpen} />
-    </div>
-  </article>
-}
-
-function SmallCard({ template, onOpen }: { template: Template; onOpen: (id: string) => void }) {
-  return <article className="flex min-w-0 flex-col gap-1 rounded-xl border border-hair bg-card p-4">
-    <Face agent={shown(template)} size={44} />
-    <h4 className="m-0 mt-2 text-[14px]/[20px] font-medium text-ink">{template.name}</h4>
-    <Byline />
-    <p className="m-0 mt-1 line-clamp-2 min-h-[40px] text-[13px]/[20px] text-body">{template.summary}</p>
-    <Actions template={template} onOpen={onOpen} />
-  </article>
-}
-
-function Actions({ template, onOpen }: { template: Template; onOpen: (id: string) => void }) {
-  return <div className="mt-auto flex items-center pt-3">
-    <CreateButton template={template} />
-    <Button type="button" variant="text" className="ml-auto font-normal text-mute hover:text-ink" onClick={() => onOpen(template.id)}>Learn more</Button>
-  </div>
+function Card({ template, onOpen, big = false, by }: { template: Template; onOpen: (id: string) => void; big?: boolean; by?: string }) {
+  return <Button type="button" variant="bare" aria-label={`About ${template.name}`} onClick={() => onOpen(template.id)}
+    className="group flex min-w-0 flex-col items-stretch overflow-hidden rounded-2xl border border-hair bg-card text-left transition-[border-color,transform] duration-200 ease-(--ease-spring) hover:-translate-y-0.5 hover:border-hair-strong">
+    {big
+      ? <span className="grid h-[200px] place-items-center bg-sidebar"><span className="transition-transform duration-200 ease-(--ease-spring) group-hover:scale-105"><Face agent={shown(template)} size={128} /></span></span>
+      : <span className="px-6 pt-6"><Face agent={shown(template)} size={48} /></span>}
+    <span className={cn('flex flex-col gap-1.5 px-6 pb-6', big ? 'pt-5' : 'pt-4')}>
+      <span className="text-[15px]/[20px] font-medium text-ink">{template.name}</span>
+      <span className="line-clamp-2 text-[13.5px]/[20px] text-mute">{template.summary}</span>
+      {by && <span className="mt-1 text-[12.5px] text-mute">by {by}</span>}
+    </span>
+  </Button>
 }
 
 function CreateButton({ template, primary = false }: { template: Template; primary?: boolean }) {
@@ -139,42 +109,17 @@ function CreateButton({ template, primary = false }: { template: Template; prima
   </span>
 }
 
-function FromTeam() {
+function FromTeam({ onOpen }: { onOpen: (id: string) => void }) {
   const team = useTeamTemplates()
   if (!team.length) return null
   return <Group title="From your team"><Grid>{team.slice(0, 6).map((each) => {
     const template: Template = { id: each.id, name: each.name, face: each.face, summary: each.summary, description: each.summary, tag: 'Team', needs: [], does: ['', '', ''], sample: '', instructions: each.instructions }
-    return <article key={each.id} className="flex min-w-0 flex-col gap-1 rounded-xl border border-hair bg-card p-4">
-      <Face agent={shown(template)} size={44} />
-      <h4 className="m-0 mt-2 text-[14px]/[20px] font-medium text-ink">{each.name}</h4>
-      <Byline by={each.by} />
-      <p className="m-0 mt-1 line-clamp-2 min-h-[40px] text-[13px]/[20px] text-body">{each.summary}</p>
-      <div className="mt-auto flex items-center pt-3"><CreateButton template={template} />
-        {each.needs.length > 0 && <span className="ml-auto flex items-center gap-1.5">{each.needs.map((kind) => isBrand(kind) && <Glyph key={kind} name={kind} size={14} />)}</span>}
-      </div>
-    </article>
+    return <Card key={each.id} template={template} onOpen={onOpen} by={each.by} />
   })}</Grid></Group>
 }
 
-function Ideas() {
-  const agents = useAgents().data ?? []
-  const lead = agents.find((agent) => agent.profile === 'egghead') ?? agents[0]
-  if (!lead) return null
-  return <Group title="Ideas">
-    <p className="m-0 -mt-1.5 text-[13px] text-mute">Tell {lead.name} what you need, and it sets up the agent.</p>
-    <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0 phone:grid-cols-1">
-      {IDEAS.map((idea) => <li key={idea}><Button type="button" variant="bare" onClick={() => navigate(`${agentPath({ agentId: lead.id })}?${new URLSearchParams({ draft: idea })}`)}
-        className="group flex h-11 w-full items-center gap-2.5 rounded-lg border border-hair px-3 text-[13.5px] text-ink hover:bg-hover">
-        <I icon={Idea01Icon} size={16} className="shrink-0 text-hue-amber" /><span className="min-w-0 flex-1 truncate">{idea}</span>
-        <I icon={ArrowRight01Icon} size={14} className="shrink-0 text-mute opacity-0 transition-opacity group-hover:opacity-100" />
-      </Button></li>)}
-    </ul>
-  </Group>
-}
-
-function Detail({ template, body, onBack, onOpen }: { template: Template; body: React.RefObject<HTMLDivElement | null>; onBack: () => void; onOpen: (id: string) => void }) {
+function Detail({ template, body, onBack }: { template: Template; body: React.RefObject<HTMLDivElement | null>; onBack: () => void }) {
   const connections = useConnections().data ?? []
-  const more = [...TEMPLATES.filter((each) => each.id !== template.id && each.tag === template.tag), ...TEMPLATES.filter((each) => each.id !== template.id && each.tag !== template.tag)].slice(0, 3)
   const link = `${location.origin}${location.pathname}?open=${encodeURIComponent(`templates:${template.id}`)}`
   return <>
     <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-hair px-4 pr-14">
@@ -187,8 +132,7 @@ function Detail({ template, body, onBack, onOpen }: { template: Template; body: 
       <div className="mx-auto flex max-w-[720px] flex-col pt-8 animate-[fadein_160ms_ease-out]">
         <Face agent={shown(template)} size={72} />
         <h2 className="m-0 mt-4 text-[22px]/[28px] font-semibold text-ink">{template.name}</h2>
-        <span className="mt-1"><Byline /></span>
-        <p className="m-0 mt-3 max-w-[600px] text-[14px]/[1.6] text-body">{template.description}</p>
+        <p className="m-0 mt-2 max-w-[600px] text-[15px]/[1.6] text-body">{template.description}</p>
         <div className="mt-5 flex items-center gap-2"><CreateButton template={template} primary /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>
         <Preview template={template} />
         {template.needs.length > 0 && <Section title="What it needs">
@@ -201,12 +145,6 @@ function Detail({ template, body, onBack, onOpen }: { template: Template; body: 
             </li>)}
           </ul>
         </Section>}
-        <Section title="What it does">
-          <ul className="m-0 flex list-disc flex-col gap-1.5 pl-5 text-[14px]/[1.55] text-ink marker:text-mute">{template.does.map((line) => <li key={line}>{line}</li>)}</ul>
-        </Section>
-        <Section title="More templates" action={<Button type="button" variant="text" className="font-normal text-mute hover:text-ink" onClick={onBack}>All templates<I icon={ArrowRight01Icon} size={12} /></Button>}>
-          <div className="grid grid-cols-3 gap-3 phone:grid-cols-1">{more.map((each) => <SmallCard key={each.id} template={each} onOpen={onOpen} />)}</div>
-        </Section>
       </div>
     </div>
   </>

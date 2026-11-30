@@ -14,7 +14,7 @@ test('every template has its own face, a one-line job, three things it does and 
 })
 
 test('search matches every word, in any field, within a category', () => {
-  assert.deepEqual(matching({ templates: TEMPLATES, query: 'postgres slow', category: 'All' }).map((each) => each.id), ['db-keeper'])
+  assert.deepEqual(matching({ templates: TEMPLATES, query: 'database fast', category: 'All' }).map((each) => each.id), ['db-keeper'])
   assert.deepEqual(matching({ templates: TEMPLATES, query: '', category: 'Quality' }).map((each) => each.id), ['ai-qa', 'pr-reviewer'])
   assert.deepEqual(matching({ templates: TEMPLATES, query: 'zzz', category: 'All' }), [])
 })
