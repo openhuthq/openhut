@@ -36,11 +36,11 @@ const agent = (id = 'ag_tkoneaaa') => ({ agent: { id, owner_id: 'usr_tkown', net
 const idIn = (text: string) => /tk_[a-z0-9]+/.exec(text)![0]
 const later = () => Date.now() + 10_000
 
-test('PR rules: any open PR means review, a merge with none open means done, a close with none open needs you', () => {
+test('PR rules: any open PR means review, a merge with none open means done, all closed means closed, a lost one needs you', () => {
   assert.deepEqual(settle([]), undefined)
   assert.deepEqual(settle([{ number: 812, state: 'merged' }, { number: 815, state: 'open' }]), { state: 'review', blockedOn: null })
-  assert.deepEqual(settle([{ number: 812, state: 'merged' }, { number: 815, state: 'closed' }]), { state: 'done', blockedOn: null })
-  assert.deepEqual(settle([{ number: 812, state: 'closed' }, { number: 815, state: 'closed' }]), { state: 'blocked', blockedOn: '#815 was closed without merging' })
+  assert.deepEqual(settle([{ number: 812, state: 'merged' }, { number: 815, state: 'closed' }]), { state: 'done', blockedOn: null, note: 'Done because #812 merged' })
+  assert.deepEqual(settle([{ number: 812, state: 'closed' }, { number: 815, state: 'closed' }]), { state: 'canceled', blockedOn: null, note: 'Closed because #812, #815 closed' })
   assert.deepEqual(settle([{ number: 9, state: 'gone' }]), { state: 'blocked', blockedOn: '#9 can\'t be found on GitHub anymore' })
   assert.deepEqual(parsePr('https://github.com/Acme/App/pull/42/files'.replace('/files', '')), { url: 'https://github.com/acme/app/pull/42', repo: 'acme/app', number: 42 })
   assert.throws(() => parsePr('https://gitlab.com/a/b/-/merge_requests/1'), /isn't a pull request link/)
