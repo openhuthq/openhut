@@ -3,17 +3,17 @@ import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { ToolCall, Work } from '@openhut/common/threads/thread.ts'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Spinner } from '@/components/ui/spinner'
 import { Glyph } from '@/components/glyph'
 import { STEP_ICONS } from '@/components/icons'
 import { I, PILL } from '@/components/kit'
+import { Orb } from '@/components/orb'
 import { agentPath } from '@/config/paths'
 import { navigate } from '@/lib/router'
 import { toast, toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useAgentTools, useConnections, useSetToolPermission } from '@/lib/queries/connections'
 import { connectionBrand } from '@/config/catalog'
-import { durationOf, hintOf, inputShown, kindOf, splitLive, summaryOf, troubleOf } from '@/features/threads/steps'
+import { durationOf, hintOf, inputShown, kindOf, orbOf, splitLive, summaryOf, troubleOf } from '@/features/threads/steps'
 
 const LIVE = 'text-mute'
 
@@ -22,7 +22,7 @@ export function WorkLine({ agent, work: all, notes = [], live, answered, onRetry
   const { failed, blocked } = troubleOf(work)
   const marks = [...new Map(work.calls.map((call) => [call.connectionId ?? kindOf(call.tool), call])).values()].slice(0, 3)
   const now = running && <div className="flex min-w-0 items-center gap-2 py-[3px] text-[13.5px] text-body" role="status">
-    <Spinner className="mt-0 size-3.5 shrink-0" />
+    <Orb state={orbOf(running.tool)} className="-mx-[3px]" />
     <span className={cn('truncate', LIVE)}>{running.label}…</span>
   </div>
   if (!work.calls.length) return now
@@ -72,7 +72,7 @@ function Row({ call, ms }: { call: ToolCall; ms?: number }) {
     <span className={cn('shrink-0', status ? 'text-ink' : 'text-body')}>{labelOf(call)}</span>
     {hint && <span className="min-w-0 truncate font-mono text-[11.5px] text-mute-2">{hint}</span>}
     {ms !== undefined && ms > 10_000 && <span className="shrink-0 text-mute-2">· {durationOf(ms)}</span>}
-    {call.status === 'running' && <Spinner className="mt-0 size-3 shrink-0" />}
+    {call.status === 'running' && <Orb state={orbOf(call.tool)} size={16} />}
     {status && <span className={cn('inline-flex shrink-0 items-center gap-1', status[2])}><I icon={status[1]} size={12} />{status[0]}</span>}
   </span>
   const error = call.status === 'failed' && call.error && <p className="m-0 pt-1 pl-[22px] text-body">{call.error}</p>

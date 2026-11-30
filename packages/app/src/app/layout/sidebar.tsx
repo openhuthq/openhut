@@ -11,7 +11,7 @@ import { GLASS, HOVER, I, ICON_BUTTON, PICKED, SURFACE } from '@/components/kit'
 import { PersonFace } from '@/components/custom/person-face'
 import { agentPath } from '@/config/paths'
 import type { SourcedThread } from '@/lib/places'
-import { ThreadMark } from '@/features/threads/components/thread-list'
+import { AGENT_ORB, Orb } from '@/components/orb'
 import { useDeleteAgent } from '@/features/agents/api/agents'
 import { useUpdateAgent } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
@@ -117,7 +117,7 @@ function AgentMark({ agent, threads, size }: { agent: OpenHutAgent; threads: Sou
   const waiting = live?.activity === 'waiting' || threads.some((each) => each.waiting)
   return <span className={cn('relative grid shrink-0 place-items-center', !agent.online && 'opacity-45')}>
     <Face agent={agent} size={size} />
-    {working && <span className="absolute -right-[3px] -bottom-[3px] grid size-4 place-items-center rounded-full bg-card shadow-[0_0_0_1px_var(--hair)]"><ThreadMark status="working" size={12} /></span>}
+    {working && <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-card shadow-[0_0_0_1px_var(--hair)]"><Orb state={AGENT_ORB[live?.threads.find((each) => each.agent.state !== 'idle')?.agent.state ?? 'working']} size={14} label="Working" /></span>}
     {waiting && !working && <i role="img" aria-label="Waiting on you" title="Waiting on you" className="absolute right-0 bottom-0 size-2.5 rounded-full bg-wait" />}
   </span>
 }

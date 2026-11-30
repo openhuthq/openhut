@@ -2,8 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Spinner } from '@/components/ui/spinner'
 import { Dots } from '@/components/kit'
+import { AGENT_ORB, Orb } from '@/components/orb'
 import { PersonFace } from '@/components/custom/person-face'
 import { Face } from '@/components/agent-face'
 import { useOwner } from '@/lib/queries/people'
@@ -98,7 +98,7 @@ export function useLiveLine(threadId: string): ReactNode {
 }
 
 const STARTED = new Map<string, number>()
-const STATE_WORD: Record<AgentLive['state'], string> = { idle: 'Working', thinking: 'Thinking', working: 'Working', replying: 'Writing' }
+const STATE_WORD: Record<AgentLive['state'], string> = { idle: 'Waiting', thinking: 'Thinking', working: 'Working', replying: 'Writing' }
 
 export function WorkStatus({ threadId }: { threadId: string }) {
   const { agent } = usePresence(threadId)
@@ -111,7 +111,7 @@ export function WorkStatus({ threadId }: { threadId: string }) {
   }, [])
   const seconds = Math.max(0, Math.floor((now - (STARTED.get(key) ?? now)) / 1000))
   return <span className="flex min-w-0 items-center gap-2 pt-1 text-[13px] text-mute" role="status">
-    <Spinner className="mt-0 size-3.5 shrink-0" />
+    <Orb state={AGENT_ORB[agent.state]} className="-mx-[3px]" />
     <span className="truncate text-body">{agent.step ?? STATE_WORD[agent.state]}…</span>
     <span className="shrink-0 tabular-nums">{elapsed(seconds)}</span>
   </span>

@@ -7,11 +7,11 @@ import type { SpecDataPart } from '@json-render/core'
 import { useJsonRenderMessage } from '@json-render/react'
 import { ArrowUpRight01Icon, Copy01Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
-import { ChatCall, fileInHome, ToolProgress, Work, type ChatMessage, type TurnStatus } from '@openhut/common/threads/thread.ts'
+import { ChatCall, fileInHome, ToolProgress, WAITING, Work, type ChatMessage, type TurnStatus } from '@openhut/common/threads/thread.ts'
 import { DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
-import { Spinner } from '@/components/ui/spinner'
-import { Dots, I } from '@/components/kit'
+import { I } from '@/components/kit'
+import { Orb } from '@/components/orb'
 import { PersonFace } from '@/components/custom/person-face'
 import { useOwner } from '@/lib/queries/people'
 import { personName } from '@/lib/format'
@@ -101,7 +101,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step, m
       {named && <span className="-mt-1.5 text-[13px] text-body">{agent.name}</span>}
       {live && liveThread && <LiveTitle threadId={liveThread} />}
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
-      {step && !work && <span className="flex min-w-0 items-center gap-2 text-[12.5px] text-mute" role="status">{!blocks.length && <Spinner className="mt-0 size-3.5 shrink-0" />}<span className="truncate">{step}</span></span>}
+      {step && !work && <span className="flex min-w-0 items-center gap-2 text-[12.5px] text-mute" role="status">{!blocks.length && <Orb state="connecting" className="-mx-[3px]" />}<span className="truncate">{step === WAITING ? 'Waiting…' : step}</span></span>}
       {blocks.map((block, index) => block.type === 'text'
         ? <div key={index} className={cn('msg-t', named && 'max-w-[420px] self-start rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 [&_[data-chip]]:bg-mid', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
@@ -110,7 +110,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step, m
       {message.parts.map((part, index) => part.type === 'data-artifact' && <parts.Artifact key={index} agentId={agentId} threadId={threadId} data={part.data} />)}
       {message.parts.map((part, index) => part.type === 'data-tasks' && <parts.Task key={index} data={part.data} />)}
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
-      {live && !blocks.length && !step && !work?.calls.some((call) => call.status === 'running') && (liveThread ? <WorkStatus threadId={liveThread} /> : <span className="pt-1.5" aria-label={`${agent.name} is thinking`}><Dots /></span>)}
+      {live && !blocks.length && !step && !work?.calls.some((call) => call.status === 'running') && (liveThread ? <WorkStatus threadId={liveThread} /> : <Orb state="solving" label="Thinking" className="mt-1" />)}
       {!live && error !== undefined && <span className="flex flex-wrap items-center gap-2 text-[13.5px] text-mute-2 italic">{error}{onRetry && <RetryButton onRetry={onRetry} />}</span>}
     </div></CopyMenu>
   </div>
