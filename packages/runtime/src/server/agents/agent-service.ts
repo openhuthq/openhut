@@ -38,6 +38,7 @@ let bootedAt = 0
 const PORT_TAKEN = 'Another program answers on this agent’s port, likely another OpenHut on this computer. Quit it, then stop and start this agent.'
 const DEFAULT_MODEL = 'claude:sonnet'
 const JOB_MAX = 120
+const GENERIC = /^(answer|reply|respond|be|keep it|stay)\b[^.!?]{0,40}\b(brief(ly)?|short|concise(ly)?|helpful|friendly|polite|clear(ly)?)[.!?]?$/i
 const CHILDREN = ['channel', 'routine', 'skill'] as const
 const restarting = new Set<string>()
 const moving = new Set<string>()
@@ -561,6 +562,7 @@ export const jobOf = ({ instructions, name }: { instructions: string; name: stri
   const first = instructions.split('\n').map((each) => each.trim()).find((each) => each && !each.startsWith('#')) ?? ''
   const line = first.replace(new RegExp(`^You are ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[.,]\\s*`, 'i'), '')
   const sentence = (/^.*?[.!?](?=\s|$)/.exec(line)?.[0] ?? line).slice(0, JOB_MAX)
+  if (instructions === starterInstructions(name) || GENERIC.test(sentence)) return ''
   return sentence.charAt(0).toUpperCase() + sentence.slice(1)
 }
 

@@ -10,5 +10,8 @@ test('an agent without a written job shows the first sentence of its instruction
   assert.equal(jobOf({ name: 'Ops', instructions: 'Answers engineering questions. Looks things up.' }), 'Answers engineering questions.')
   assert.equal(jobOf({ name: 'Long', instructions: `# Long\n${'x'.repeat(300)}` }).length, 120)
   assert.equal(jobOf({ name: 'Empty', instructions: '# Only a title' }), '')
+  assert.equal(jobOf({ name: 'Maple', instructions: '# Maple\n\nYou are Maple. Answer briefly.' }), '', 'the starter instructions say nothing about the job')
+  assert.equal(jobOf({ name: 'Birch', instructions: 'You are Birch. Be concise and helpful. Watch the deploys.' }), '', 'nor does a generic style line')
+  assert.equal(jobOf({ name: 'Oak', instructions: 'You are Oak. Answer billing questions from customers.' }), 'Answer billing questions from customers.')
   assert.match(teamPrompt([{ name: 'CI Fixer', summary: 'Fixes red CI on main.' }]), /- CI Fixer \(@CI Fixer\): Fixes red CI on main\./)
 })
