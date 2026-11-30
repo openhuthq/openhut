@@ -45,6 +45,17 @@ const BUILT_IN: Record<string, [string, string, Kind]> = {
   update_task: ['Update a task', 'Updated a task', 'change'],
   list_tasks: ['Check tasks', 'Checked tasks', 'read'],
   get_task: ['Read a task', 'Read a task', 'read'],
+  Bash: ['Run a command', 'Ran a command', 'other'],
+  Read: ['Read a file', 'Read a file', 'read'],
+  Edit: ['Edit a file', 'Edited a file', 'change'],
+  MultiEdit: ['Edit a file', 'Edited a file', 'change'],
+  Write: ['Write a file', 'Wrote a file', 'change'],
+  Grep: ['Search files', 'Searched files', 'read'],
+  Glob: ['Find files', 'Found files', 'read'],
+  WebFetch: ['Read a web page', 'Read a web page', 'read'],
+  WebSearch: ['Search the web', 'Searched the web', 'read'],
+  Task: ['Hand off a task', 'Handed off a task', 'other'],
+  TodoWrite: ['Update its plan', 'Updated its plan', 'other'],
 }
 const TASK_TOOLS = new Set(['create_task', 'update_task', 'get_task', 'list_tasks'])
 const TASK_CHANGES = new Set(['create_task', 'update_task'])

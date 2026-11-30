@@ -126,7 +126,8 @@ async function go({ turn, run, save, deadlineMs, graceMs }: { turn: Turn; run: (
   }
 }
 
-function send({ turn, chunk }: { turn: Turn; chunk: UIMessageChunk }): void {
+function send({ turn, chunk: given }: { turn: Turn; chunk: UIMessageChunk }): void {
+  const chunk = structuredClone(given)
   turn.chunks.push(chunk)
   for (const listener of turn.listeners) listener(chunk)
 }

@@ -39,7 +39,7 @@ const deliver = durable<{ threadId: string; messageId: string }>('chat-deliver',
     log.info({ event: 'chat.discord_gone', agent: author, place: place.url })
   }
   if (metadataOf(message).handoff === 'pending') await chat.flush(threadId)
-})
+}, { backoff: true })
 
 const handoff = durable<{ threadId: string; messageId: string }>('chat-handoff', 'each', async ({ threadId, messageId }) => {
   const message = await threadService.message({ threadId, messageId })

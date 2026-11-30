@@ -119,7 +119,8 @@ test('everyone viewing a thread sees who is there and typing, and the same reply
   const res = await sent
   assert.equal(res.statusCode, 200)
   assert.match(res.body, /Hello there\.[\s\S]*Done\./)
-  assert.equal((await joined).body, res.body)
+  const timeless = (body: string) => body.replace(/"ms":\d+/g, '"ms":0')
+  assert.equal(timeless((await joined).body), timeless(res.body))
   assert.ok(mia.heard.some((each) => each.type === 'presence' && each.agent.state === 'working' && each.agent.step === 'Search the web'))
   await until(() => mia.last('presence')?.agent.state === 'idle')
   assert.equal((await app.inject({ method: 'GET', url: '/api/threads/ag_liveteam/stream', headers: MIA })).statusCode, 204)

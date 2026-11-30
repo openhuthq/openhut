@@ -19,14 +19,13 @@ export const wakes = {
   async report({ agentId, id, body }: { agentId: string; id: string; body: unknown }): Promise<{ object: 'wake'; id: string }> {
     const parsed = Report.safeParse(body)
     if (!parsed.success || (!parsed.data.picked && parsed.data.said === undefined)) throw new HttpError(400, 'Send picked: true, or said with the reply.')
-    if (parsed.data.said === undefined) return { object: 'wake', id }
     for (const threadId of await threadService.hermesThreads(agentId)) {
       const found = await wakeOf({ agentId, threadId })
       if (found?.wake.id !== id) continue
-      await threadService.closing({ threadId, agentId, answered: found.answered, text: parsed.data.said })
+      if (parsed.data.said !== undefined) await threadService.closing({ threadId, agentId, answered: found.answered, text: parsed.data.said })
       return { object: 'wake', id }
     }
-    return { object: 'wake', id }
+    throw new HttpError(404, `No wake ${id}. It may have been answered already.`)
   },
 }
 

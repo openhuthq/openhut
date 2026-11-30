@@ -46,7 +46,7 @@ test('the agent sees four routine tools, and origin is not in the schema it gets
   await client.close()
 })
 
-test('a routine scheduled over MCP with the plugin\'s origin runs as a wake: listed, picked and reported', async () => {
+test('a routine scheduled over MCP with the plugin\'s origin waits in its WhatsApp thread for the plugin, and the reply closes it', async () => {
   const client = await mcp()
   const refused = await client.callTool({ name: 'schedule_routine', arguments: { name: 'Remind Mo', plan: 'Board update.', at: new Date(Date.now() + 600_000).toISOString() } })
   assert.equal(refused.isError, true)
@@ -61,7 +61,7 @@ test('a routine scheduled over MCP with the plugin\'s origin runs as a wake: lis
   const due = await (await fetch(`${base}/wakes`, { headers })).json() as { data: { id: string; text: string; origin: unknown }[] }
   assert.equal(due.data.length, 1)
   assert.deepEqual(due.data[0].origin, origin)
-  assert.match(due.data[0].id, /^inbox:ru_[a-z0-9]+$/)
+  assert.match(due.data[0].id, /^inbox:[0-9a-f]{16}$/)
   assert.match(due.data[0].text, new RegExp(`^\\[OpenHut ${due.data[0].id}\\] Routine ${id}: time for "Remind Mo"`))
   assert.match(due.data[0].text, /then call cancel_routine\.$/)
   const runUrl = `${base}/wakes/${due.data[0].id}`
@@ -71,8 +71,8 @@ test('a routine scheduled over MCP with the plugin\'s origin runs as a wake: lis
   assert.equal((await fetch(runUrl, { method: 'POST', headers: { ...headers, authorization: 'Agent nope' }, body: JSON.stringify({ said: 'x' }) })).status, 401)
   assert.equal((await fetch(runUrl, { method: 'POST', headers, body: JSON.stringify({ said: 'Reminded Mo.' }) })).status, 200)
   assert.equal((await fetch(runUrl, { method: 'POST', headers, body: JSON.stringify({ said: 'again' }) })).status, 404)
-  const row = await db.selectFrom('inbox_source').selectAll().where('id', '=', id).executeTakeFirstOrThrow()
-  assert.deepEqual({ status: row.run_status, text: row.run_text }, { status: 'told', text: 'Reminded Mo.' })
+  const last = (await routineService.lastRun(await db.selectFrom('inbox_source').selectAll().where('id', '=', id).executeTakeFirstOrThrow()))
+  assert.deepEqual({ status: last?.status, text: last?.text }, { status: 'told', text: 'Reminded Mo.' })
 
   assert.equal(textOf(await client.callTool({ name: 'cancel_routine', arguments: { id, reason: 'Sent' } })), 'Stopped.')
   assert.equal(textOf(await client.callTool({ name: 'list_routines', arguments: {} })), 'No routines.')

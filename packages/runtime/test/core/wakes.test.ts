@@ -55,7 +55,7 @@ test('a report saves the reply as the closing record: picked changes nothing, sa
   assert.deepEqual(await (await report({ picked: true })).json(), { object: 'wake', id: wake.id })
   assert.equal((await wakes.due({ agentId: 'ag_wakeagnt' })).length, 1)
   assert.equal((await report({ said: 'Chased.' })).status, 200)
-  assert.equal((await report({ said: 'Chased.' })).status, 200, 'a second report is a no-op')
+  assert.equal((await report({ said: 'Chased.' })).status, 404, 'a second report finds nothing to answer')
   assert.deepEqual(await wakes.due({ agentId: 'ag_wakeagnt' }), [])
   const thread = (await threadService.hermesThreads('ag_wakeagnt'))[0]
   const said = await threadService.messages(thread)
