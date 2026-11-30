@@ -212,9 +212,9 @@ export function Check({ checked, disabled, onChange, children }: { checked: bool
   </label>
 }
 
-export function AgentCheck({ agent, checked, disabled, onChange }: { agent: { id: string; name: string; instructions: string }; checked: boolean; disabled?: boolean; onChange: () => void }) {
+export function AgentCheck({ agent, checked, disabled, onChange }: { agent: { id: string; name: string; instructions: string; about: string }; checked: boolean; disabled?: boolean; onChange: () => void }) {
   return <Check checked={checked} disabled={disabled} onChange={onChange}>
     <Face agent={agent} size={28} />
-    <span className="grid min-w-0 leading-tight"><span className="text-[13px] font-medium">{agent.name}</span><span className="truncate text-[11.5px] text-mute">{agent.instructions.split('\n')[0] || 'No instructions yet'}</span></span>
+    <span className="grid min-w-0 leading-tight"><span className="text-[13px] font-medium">{agent.name}</span>{agent.about && <span className="truncate text-[11.5px] text-mute">{agent.about}</span>}</span>
   </Check>
 }
