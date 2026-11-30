@@ -1,6 +1,7 @@
 import type { Selectable } from 'kysely'
 import type { Task, TaskActivity, TaskCardItem, TaskChecks, TaskDetail, TaskPrState, TaskState } from '@openhut/common/tasks.ts'
-import { APP_PLATFORM, type Wake } from '../../core/plugin.ts'
+import { APP_PLATFORM } from '../../core/plugin.ts'
+import { inbox } from '../../server/inbox/inbox.ts'
 import { agentService } from '../../server/agents/agent-service.ts'
 import { Origin } from '../../server/inbox/routines.ts'
 import { db } from '../../server/platform/db.ts'
@@ -16,7 +17,6 @@ export const MAX_NOTES = 200
 const MAX_LISTED = 50
 const MAX_OPEN = 200
 const MAX_PRS = 20
-const SETTLE_MS = 5_000
 const DAY_MS = 86_400_000
 const CARD_MS = 60 * 60_000
 const ISSUE_URL = /^https:\/\/linear\.app\/([\w-]+)\/issue\/([a-z][a-z0-9]*-\d+)(?:[/?#].*)?$/i
@@ -105,10 +105,18 @@ const changed = ({ agentId, id }: { agentId: string; id: string }): void => emit
 const GITHUB: By = { kind: 'github', id: null, name: 'GitHub' }
 
 async function addActivity({ taskId, by, told = true, ...fields }: { taskId: string; by: By; told?: boolean; kind: ActivityRow['kind']; text?: string | null; state?: TaskState | null; prNumber?: number | null; prEvent?: ActivityRow['pr_event'] }): Promise<void> {
-  await db.insertInto('task_activity').values({
+  const row = await db.insertInto('task_activity').values({
     id: activityId(), task_id: taskId, kind: fields.kind, by_kind: by.kind, by_id: by.id, by_name: by.name,
     text: fields.text ?? null, state: fields.state ?? null, pr_number: fields.prNumber ?? null, pr_event: fields.prEvent ?? null, told,
-  }).execute()
+  }).returningAll().executeTakeFirstOrThrow()
+  if (!told) await tellAgent(row)
+}
+
+async function tellAgent(row: ActivityRow): Promise<void> {
+  const task = await db.selectFrom('task').selectAll().where('id', '=', row.task_id).executeTakeFirstOrThrow()
+  const origin = task.origin ? Origin.parse(JSON.parse(task.origin)) : { platform: APP_PLATFORM, chat_id: task.agent_id }
+  const said = [{ ref: row.id, at: new Date(row.created_at), author: 'OpenHut', text: wakeText({ task, rows: [row] }), meta: { wake: true, task: task.id, origin } }]
+  await inbox.receive({ agentId: task.agent_id, where: await inbox.whereOf({ agentId: task.agent_id, origin }), said })
 }
 
 async function move({ row, state, blockedOn = null, by, told = true }: { row: TaskRow; state: TaskState; blockedOn?: string | null; by: By; told?: boolean }): Promise<TaskRow> {
@@ -405,27 +413,6 @@ export const taskService = {
     await addActivity({ taskId: id, by: await userBy(actor), kind: 'note', text: text.trim(), told: false })
     changed({ agentId: row.agent_id, id })
     return detailOf(await db.updateTable('task').set({ updated_at: new Date() }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow())
-  },
-
-  async due({ agentId, now = Date.now() }: { agentId: string; now?: number }): Promise<Wake[]> {
-    const rows = await db.selectFrom('task_activity').innerJoin('task', 'task.id', 'task_activity.task_id').selectAll('task_activity')
-      .select(['task.title', 'task.origin', 'task.agent_id']).where('task.agent_id', '=', agentId).where('task_activity.told', '=', false)
-      .orderBy('task_activity.created_at').orderBy('task_activity.id').execute()
-    const batches = new Map<string, typeof rows>()
-    for (const row of rows) batches.set(row.task_id, [...batches.get(row.task_id) ?? [], row])
-    return [...batches.values()].flatMap((batch) => {
-      const newest = batch.at(-1)!
-      if (now - new Date(newest.created_at).getTime() < SETTLE_MS) return []
-      const origin = newest.origin ? Origin.parse(JSON.parse(newest.origin)) : { platform: APP_PLATFORM, chat_id: agentId }
-      return [{ id: newest.id, text: wakeText({ task: { id: newest.task_id, title: newest.title }, rows: batch }), origin }]
-    })
-  },
-
-  async picked({ agentId, id }: { agentId: string; id: string }): Promise<void> {
-    const row = await db.selectFrom('task_activity').innerJoin('task', 'task.id', 'task_activity.task_id').select(['task_activity.task_id', 'task_activity.created_at'])
-      .where('task_activity.id', '=', id).where('task.agent_id', '=', agentId).executeTakeFirst()
-    if (!row) throw new HttpError(404, `No task wake ${id}.`)
-    await db.updateTable('task_activity').set({ told: true }).where('task_id', '=', row.task_id).where('told', '=', false).where('created_at', '<=', row.created_at).execute()
   },
 
   card({ agentId, threadId, since }: { agentId: string; threadId: string; since: Date }): { type: 'data-tasks'; data: TaskCardItem[] } | undefined {

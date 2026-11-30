@@ -13,9 +13,8 @@ import { newId } from '../server/platform/secrets.ts'
 import { who, type Caller } from '../server/team/identity.ts'
 import { APP_PLATFORM, AskDescription, defineTool, type AskKind, type Plugin, type Tool } from './plugin.ts'
 import { plugins } from './plugins.ts'
-import { wakes } from './wakes.ts'
+import { inbox } from '../server/inbox/inbox.ts'
 
-const BATCH_MS = 30_000
 const SWEEP_MS = 60_000
 const STATUSES = ['open', 'done', 'declined', 'expired', 'undone'] as const
 const running = new Map<string, Promise<Ask>>()
@@ -45,7 +44,7 @@ export const asks = {
     const id = newId('ask')
     const title = await found.title({ agentId, input: parsed, applied: true })
     const note = await found.run({ actor, ask: { id, agentId, input: parsed, description: said, origin: from }, answer: found.answer ? parsed : undefined })
-    await db.insertInto('ask').values({ id, agent_id: agentId, kind, input: JSON.stringify({ ...parsed, before }), title, why: said, origin: JSON.stringify(from), status: 'done', told: true, answered_at: new Date(), reply: `Done: ${title}.` }).execute()
+    await db.insertInto('ask').values({ id, agent_id: agentId, kind, input: JSON.stringify({ ...parsed, before }), title, why: said, origin: JSON.stringify(from), status: 'done', answered_at: new Date(), reply: `Done: ${title}.` }).execute()
     emit({ name: 'ask.done', actor, target: { type: 'ask', id, agentId, kind }, properties: { auto: true } })
     return `Done: ${title}. It's in effect now; your owner can undo it in OpenHut.${note ? ` ${note}` : ''} Tell the chat in one line what you changed.`
   },
@@ -58,9 +57,9 @@ export const asks = {
     if (row.status !== 'done') throw new HttpError(409, 'Only a change that was made can be undone.')
     const { before, ...input } = JSON.parse(row.input) as Record<string, unknown>
     await kind.auto.undo({ actor, ask: { ...askFor(row), input }, before: before && typeof before === 'object' ? before as Record<string, unknown> : {} })
-    const done = await db.updateTable('ask').set({ status: 'undone', told: false, wake_id: null, reply: `Your owner undid this: ${row.title}. It's back to how it was before.` }).where('id', '=', row.id).where('status', '=', 'done').returningAll().executeTakeFirst()
+    const done = await db.updateTable('ask').set({ status: 'undone', answered_at: new Date(), reply: `Your owner undid this: ${row.title}. It's back to how it was before.` }).where('id', '=', row.id).where('status', '=', 'done').returningAll().executeTakeFirst()
     if (!done) return askOf(await db.selectFrom('ask').selectAll().where('id', '=', row.id).executeTakeFirstOrThrow())
-    told(done)
+    await tell(done)
     emit({ name: 'ask.undone', actor, target: { type: 'ask', id: row.id, agentId: row.agent_id, kind: row.kind } })
     return askOf(done)
   },
@@ -115,19 +114,6 @@ export function asksPlugin(list: Plugin[]): Plugin {
       const ids = await asks.inChat({ agentId, since })
       return ids.length ? { type: 'data-asks', data: ids } : undefined
     },
-    wakes: {
-      due: async ({ agentId }) => {
-        await sweep()
-        await batch(agentId)
-        const rows = await db.selectFrom('ask').selectAll().where('agent_id', '=', agentId).where('told', '=', false).where('wake_id', 'is not', null).orderBy('answered_at').execute()
-        const open = await db.selectFrom('ask').select(['origin', 'title']).where('agent_id', '=', agentId).where('status', '=', 'open').execute()
-        return [...grouped({ rows, by: (row) => row.wake_id ?? '' })].map(([id, told]) => ({ id, text: noteOf({ told, open: open.filter((each) => each.origin === told[0].origin) }), origin: originOf(told[0]) }))
-      },
-      picked: async ({ agentId, id }) => {
-        const done = await db.updateTable('ask').set({ told: true }).where('agent_id', '=', agentId).where('wake_id', '=', id).returning('id').execute()
-        if (!done.length) throw new HttpError(404, `No answered asks in ${id}.`)
-      },
-    },
     start: () => void setInterval(() => void sweep().catch((err: unknown) => log.warn({ event: 'ask.sweep_failed', error: messageOf(err) })), SWEEP_MS).unref(),
   }
 }
@@ -171,9 +157,9 @@ async function approving({ actor, id, answer }: { actor: Caller; id: string; ans
 }
 
 async function answered({ actor, row, status, set }: { actor?: Caller; row: Row; status: 'done' | 'declined'; set: Partial<Pick<Row, 'input' | 'title' | 'note' | 'reply'>> }): Promise<Ask> {
-  const done = await db.updateTable('ask').set({ ...set, status, told: false, answered_at: new Date() }).where('id', '=', row.id).where('status', '=', 'open').returningAll().executeTakeFirst()
+  const done = await db.updateTable('ask').set({ ...set, status, answered_at: new Date() }).where('id', '=', row.id).where('status', '=', 'open').returningAll().executeTakeFirst()
   if (!done) return askOf(await db.selectFrom('ask').selectAll().where('id', '=', row.id).executeTakeFirstOrThrow())
-  told(done)
+  await tell(done)
   emit({ name: `ask.${status}`, actor, target: { type: 'ask', id: row.id, agentId: row.agent_id, kind: row.kind } })
   return askOf(done)
 }
@@ -181,33 +167,19 @@ async function answered({ actor, row, status, set }: { actor?: Caller; row: Row;
 async function sweep(): Promise<void> {
   const names = Object.keys(kinds())
   const now = new Date()
-  const late = await db.updateTable('ask').set((eb) => ({ status: 'expired', answered_at: now, told: false, reply: sql<string>`${'Nobody answered in time: '} || ${eb.ref('title')} || ${' didn\'t happen. Carry on without it, and say in your report that it needs your owner\'s OK.'}` }))
+  const late = await db.updateTable('ask').set((eb) => ({ status: 'expired', answered_at: now, reply: sql<string>`${'Nobody answered in time: '} || ${eb.ref('title')} || ${' didn\'t happen. Carry on without it, and say in your report that it needs your owner\'s OK.'}` }))
     .where('status', '=', 'open').where('expires_at', '<', now).returningAll().execute()
-  const gone = await db.updateTable('ask').set((eb) => ({ status: 'expired', answered_at: now, told: false, reply: sql<string>`${eb.ref('title')} || ${' didn\'t happen: OpenHut can\'t do this kind of ask any more.'}` }))
+  const gone = await db.updateTable('ask').set((eb) => ({ status: 'expired', answered_at: now, reply: sql<string>`${eb.ref('title')} || ${' didn\'t happen: OpenHut can\'t do this kind of ask any more.'}` }))
     .where('status', '=', 'open').where('kind', 'not in', names.length ? names : ['']).returningAll().execute()
-  for (const row of [...late, ...gone]) told(row)
+  for (const row of [...late, ...gone]) await tell(row)
 }
 
-function told(row: Row): void {
-  if (!inApp(row)) return
-  wakes.nudge(row.agent_id)
-  setTimeout(() => wakes.nudge(row.agent_id), BATCH_MS + 1000).unref()
-}
-
-async function batch(agentId: string): Promise<void> {
-  const answered = await db.selectFrom('ask').select(['id', 'origin', 'answered_at']).where('agent_id', '=', agentId).where('told', '=', false).where('status', '<>', 'open').where('wake_id', 'is', null).execute()
-  const open = new Set((await db.selectFrom('ask').select('origin').where('agent_id', '=', agentId).where('status', '=', 'open').execute()).map((row) => row.origin))
-  for (const [origin, rows] of grouped({ rows: answered, by: (row) => row.origin })) {
-    const last = Math.max(...rows.map((row) => new Date(row.answered_at ?? 0).getTime()))
-    if (open.has(origin) && Date.now() - last < BATCH_MS) continue
-    await db.updateTable('ask').set({ wake_id: newId('wk') }).where('id', 'in', rows.map((row) => row.id)).where('wake_id', 'is', null).execute()
-  }
-}
-
-function grouped<T>({ rows, by }: { rows: T[]; by: (row: T) => string }): Map<string, T[]> {
-  const groups = new Map<string, T[]>()
-  for (const row of rows) groups.set(by(row), [...groups.get(by(row)) ?? [], row])
-  return groups
+async function tell(row: Row): Promise<void> {
+  const origin = originOf(row)
+  const open = await db.selectFrom('ask').select('title').where('agent_id', '=', row.agent_id).where('status', '=', 'open').where('origin', '=', row.origin).execute()
+  const said = [{ ref: `${row.id}${row.status}`, at: new Date(row.answered_at ?? Date.now()), author: 'OpenHut', text: noteOf({ told: [row], open }), meta: { wake: true, ask: row.id, origin } }]
+  await inbox.receive({ agentId: row.agent_id, where: await inbox.whereOf({ agentId: row.agent_id, origin }), said })
+    .catch((err: unknown) => log.warn({ event: 'ask.tell_failed', ask: row.id, error: messageOf(err) }))
 }
 
 function noteOf({ told, open }: { told: Row[]; open: { title: string }[] }): string {

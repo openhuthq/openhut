@@ -10,7 +10,7 @@ import { listen, log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { unseal } from '../platform/secrets.ts'
 import { threadService, type ThreadPlace } from '../threads/thread-service.ts'
-import { chat } from './index.ts'
+import { inbox } from '../inbox/inbox.ts'
 
 const SYNC_MS = 10_000
 const TYPING_MS = 8_000
@@ -65,9 +65,10 @@ export const bots = {
     return failed.get(agentId) ?? CONNECTING
   },
 
-  async typing(threadId: string): Promise<() => void> {
-    const { agentId, place } = await threadService.whereOf(threadId)
-    const bot = place?.platform === 'discord' ? running.get(agentId) : undefined
+  async typing({ threadId, agentId }: { threadId: string; agentId?: string }): Promise<() => void> {
+    const where = await threadService.whereOf(threadId)
+    const place = where.place
+    const bot = place?.platform === 'discord' ? running.get(agentId ?? where.agentId) : undefined
     if (!bot || !place) return () => undefined
     const tick = () => void bot.adapter.startTyping(sdkId(place)).catch(() => undefined)
     tick()
@@ -104,13 +105,18 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
     const place: ThreadPlace = { platform: 'discord', chat_id: channelId, ...threadId && { thread_id: threadId }, chat_name: '', url: `https://discord.com/channels/${guildId}/${threadId ?? channelId}` }
     const title = message.text.replace(/<@[!&]?\d+>|https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Discord'
     if (threadId && adapter.created.delete(threadId)) void adapter.setThreadTitle(adapter.encodeThreadId({ guildId, channelId, threadId }), title).catch(() => undefined)
-    await chat.receive({ agentId, place, title, said: [{ ref: message.id, at: message.metadata.dateSent, author: message.author.fullName || message.author.userName, text }] })
+    await inbox.receive({ agentId, where: place, title, said: [{ ref: message.id, at: message.metadata.dateSent, author: message.author.fullName || message.author.userName, text, meta: { to: taggedBots(message.text) } }] })
   })
   await sdk.initialize()
   running.set(agentId, bot)
   // ponytail: one Discord gateway per bot in the API process, no sharding; move to a worker if a bot outgrows one shard
   await adapter.startGatewayListener({ waitUntil: (task) => void task.finally(() => { if (running.get(agentId) === bot) running.delete(agentId) }) }, FOREVER_MS, halt.signal)
   return bot
+}
+
+function taggedBots(text: string): string[] {
+  const ids = new Set([...text.matchAll(MENTION)].map((match) => match[1]))
+  return [...running].filter(([, bot]) => ids.has(discord.appIdOf(bot.token))).map(([agentId]) => agentId)
 }
 
 export async function named({ text, lookUp }: { text: string; lookUp: (userId: string) => Promise<string | undefined> }): Promise<string> {

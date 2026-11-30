@@ -24,8 +24,8 @@ import { recordsService, type Held } from '../platform/records.ts'
 import { HERE, HOME } from '../team/home.ts'
 import { runSet } from './run-set.ts'
 import { apply } from './apply.ts'
+import { seed } from './seed.ts'
 import { activity } from '../gateway/activity.ts'
-import { wakes } from '../../core/wakes.ts'
 import { turns } from '../threads/turns.ts'
 
 const RECONCILE_MS = 30_000
@@ -83,17 +83,17 @@ export const agentService = {
     return facts
   },
 
-  async create({ actor, name, instructions, model, face, workspace, shared = false, people = [], sidebars = [], runsOn = HERE }: { actor: Caller; name: string; instructions?: string } & Pick<CreateAgent, 'model' | 'face' | 'workspace' | 'shared' | 'people' | 'sidebars' | 'runsOn'>): Promise<Agent> {
+  async create({ actor, id = newId('ag'), name, instructions, model, face, workspace, shared = false, people = [], sidebars = [], runsOn = HERE, summary, harness, profile, featured = false }: { actor: Caller; id?: string; name: string; instructions?: string; profile?: string; featured?: boolean } & Pick<CreateAgent, 'model' | 'face' | 'workspace' | 'shared' | 'people' | 'sidebars' | 'runsOn' | 'summary' | 'harness'>): Promise<Agent> {
     const clean = cleanName(name)
     requireModel(model)
     if (workspace && workspace !== HOME) throw new HttpError(400, 'This install has one team.', { param: 'workspace' })
     const ws = HOME
     const health = await requireComputer(runsOn)
     const access = await teamOnly({ owner: actor.email, people, sidebars })
-    const id = newId('ag')
-    const value: AgentRecord = { name: clean, instructions: (instructions || starterInstructions(clean)).slice(0, 20_000), face: face ?? null, wanted: 'stopped', autoArchiveDays: 1, createdAt: new Date().toISOString() }
+    const text = (instructions || starterInstructions(clean)).slice(0, 20_000)
+    const value: AgentRecord = { name: clean, instructions: text, face: face ?? null, wanted: 'stopped', autoArchiveDays: 1, summary: oneLine(summary ?? summaryOf(text)), ...profile && { profile }, featured, createdAt: new Date().toISOString() }
     await recordsService.put({ collection: 'agent', id, workspace: ws, parent: actor.email, personal: !shared, value })
-    const control: ControlRecord = { runsOn, model: model ?? DEFAULT_MODEL, codeExecution: true, browser: !!health.features?.browser, grants: [], ...access }
+    const control: ControlRecord = { runsOn, model: model ?? DEFAULT_MODEL, codeExecution: true, browser: !!health.features?.browser, grants: [], ...access, ...harness && { harness } }
     await recordsService.put({ collection: 'control', parent: id, workspace: ws, personal: !shared, value: control })
     emit({ name: 'agent.created', actor, target: { type: 'agent', id, name: clean, model: control.model } })
     return agentService.get({ actor, id })
@@ -212,6 +212,7 @@ export const agentService = {
     bootedAt = Date.now()
     if (!forward.linked(HERE)) await agentService.sync({ computer: HERE }).catch((err: unknown) => log.info({ event: 'agent.sync_waits', computer: HERE, error: messageOf(err) }))
     await reconcileSafely()
+    seed.start()
     setInterval(() => void reconcileSafely(), RECONCILE_MS)
     setInterval(() => void watchHealth().catch((err: unknown) => log.warn({ event: 'health.watch_failed', error: messageOf(err) })), HEALTH_MS)
   },
@@ -251,8 +252,9 @@ async function ungranted({ actor, id }: { actor: Caller; id: string }): Promise<
 
 async function updated({ actor, id, patch }: { actor: Caller; id: string; patch: UpdateAgent }): Promise<Agent> {
   const found = await agentService.find({ id })
-  const { codeExecution, browser, model, runsHere, runsOn, shared, people, sidebars, ...fields } = patch
-  const controls = codeExecution !== undefined || browser !== undefined || model !== undefined || runsHere !== undefined || runsOn !== undefined || shared !== undefined || people !== undefined || sidebars !== undefined
+  const { codeExecution, browser, model, runsHere, runsOn, shared, people, sidebars, harness, summary, ...rest } = patch
+  const fields = { ...rest, ...summary !== undefined && { summary: oneLine(summary) } }
+  const controls = codeExecution !== undefined || browser !== undefined || model !== undefined || runsHere !== undefined || runsOn !== undefined || shared !== undefined || people !== undefined || sidebars !== undefined || harness !== undefined
   if (controls && !mayEdit({ facts: found, actor })) throw new HttpError(403, `Only ${found.owner} or an admin can change where ${found.value.name} runs, its model, what it can run, or who can use it.`, { param: Object.keys(patch)[0] })
   if (!controls && !mayEdit({ facts: found, actor })) throw new HttpError(403, `Only ${found.owner} or an admin can change ${found.value.name}. You can chat with it.`)
   requireModel(model === found.control?.model ? undefined : model)
@@ -270,7 +272,7 @@ async function updated({ actor, id, patch }: { actor: Caller; id: string; patch:
     await recordsService.put({ collection: 'agent', id, workspace: facts.workspace, parent: facts.owner, personal, value: change(facts.value), reapply: (latest) => ({ value: change(AgentRecord.parse(latest.value)) }) })
   }
   if (controls) {
-    const change = (value: ControlRecord): ControlRecord => ({ ...value, ...model && { model }, ...codeExecution !== undefined && { codeExecution }, ...browser !== undefined && { browser }, ...access })
+    const change = (value: ControlRecord): ControlRecord => ({ ...value, ...model && { model }, ...codeExecution !== undefined && { codeExecution }, ...browser !== undefined && { browser }, ...harness && { harness }, ...access })
     await editControl({ facts, personal, change })
   }
   if (resealed) await reseal({ facts, personal })
@@ -301,7 +303,6 @@ function restartWhenQuiet(id: string): void {
     .finally(() => {
       restarting.delete(id)
       probes.delete(id)
-      wakes.nudge(id)
     })
 }
 
@@ -416,7 +417,7 @@ async function agentOf({ facts, actor, states }: { facts: AgentFacts; actor: Cal
   const health = here ? await healthOf({ row, state: states?.[facts.id] }) : { health: null, detail: '' }
   return {
     id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? DEFAULT_MODEL, modelName: modelNameOf(control?.model ?? DEFAULT_MODEL), wanted: value.wanted,
-    status: here ? statusOf(states?.[facts.id]) : 'missing', health: health.health, healthDetail: health.detail, summary: summaryOf(value.instructions), net: here ? row.net : 0,
+    status: here ? statusOf(states?.[facts.id]) : 'missing', health: health.health, healthDetail: health.detail, summary: value.summary ?? summaryOf(value.instructions), profile: value.profile ?? null, featured: value.featured, harness: control?.harness ?? 'hermes', net: here ? row.net : 0,
     instructions: value.instructions, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, face: value.face, canEdit: mayEdit({ facts, actor }),
     runsHere: here, runsNowhere: !here, runsOn: control?.runsOn ?? null, runsOnName: null, runsOnServer: false,
     changedBy: null, workspace: null, shared: !facts.personal, people: facts.control?.people ?? [], sidebars: facts.control?.sidebars ?? [], inSidebar: inSidebar(accessOf(facts), actor.email), owner: facts.owner,
@@ -541,7 +542,9 @@ export function unreachable(err: unknown): string {
 type Probe = { at: number; detail: string; failingSince: number }
 type Health = { health: AgentHealth | null; detail: string }
 
-const summaryOf = (instructions: string): string => (instructions.split('\n').map((line) => line.trim()).find((line) => line && !line.startsWith('#')) ?? '')
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, 200)
+
+export const summaryOf = (instructions: string): string => (instructions.split('\n').map((line) => line.trim()).find((line) => line && !line.startsWith('#')) ?? '')
   .replace(/^([-*+>]|\d+\.)\s+/, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*+|__|`/g, '')
 
 function grantOf({ agentId, connectionId, at }: { agentId: string; connectionId: string; at: string }): Grant {

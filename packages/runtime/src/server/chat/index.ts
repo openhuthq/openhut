@@ -1,19 +1,26 @@
 import { replyText } from '@openhut/common/threads/reply.ts'
 import type { ChatMessage } from '@openhut/common/threads/thread.ts'
 import { durable } from '../../core/durable.ts'
+import { agentService } from '../agents/agent-service.ts'
 import { channelService } from '../channels/channel-service.ts'
 import { gone } from '../integrations/discord/discord.ts'
-import { log } from '../platform/events.ts'
+import { db } from '../platform/db.ts'
+import { listen, log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
-import { threadService, type ThreadPlace } from '../threads/thread-service.ts'
+import { HOME } from '../team/home.ts'
+import type { Caller } from '../team/identity.ts'
+import { taggedIn, threadService, type ThreadPlace } from '../threads/thread-service.ts'
 import { bots } from './bots.ts'
 
-export type Inbound = { agentId: string; place: ThreadPlace; title: string; said: { ref: string; at: Date; author: string; text: string }[] }
+const MAX_HOPS = 3
+const MAX_TRIES = 3
+const SWEEP_MS = 5 * 60_000
+export const STOPPED_HOPS = 'Stopped after 3 hand-offs between agents. Tag an agent to keep going.'
 
-const turn = durable<{ threadId: string }>('chat-turn', 'latest', async ({ threadId }) => {
-  const typing = await bots.typing(threadId)
+const turn = durable<{ threadId: string; agentId?: string }>('chat-turn', 'latest', async ({ threadId, agentId }, { last, attempt }) => {
+  const typing = await bots.typing({ threadId, agentId })
   try {
-    await threadService.answer({ threadId })
+    await threadService.answer({ threadId, agentId, final: last || attempt >= MAX_TRIES - 1 })
   } finally {
     typing()
   }
@@ -24,32 +31,52 @@ const deliver = durable<{ threadId: string; messageId: string }>('chat-deliver',
   const [message, where] = await Promise.all([threadService.message({ threadId, messageId }), threadService.whereOf(threadId)])
   if (!message || !where.place || metadataOf(message).delivery !== 'pending') return
   const place = where.place
+  const author = typeof metadataOf(message).agentId === 'string' ? String(metadataOf(message).agentId) : where.agentId
   try {
-    const sent = await channelService.send({ agentId: where.agentId, place, text: textOf(message), ...!place.thread_id && where.origin === 'webhook' && { startThread: where.title } })
+    const sent = await channelService.send({ agentId: author, place, text: textOf(message), ...!place.thread_id && where.origin === 'webhook' && { startThread: where.title } })
     if (sent.threadId) await threadService.moved({ id: threadId, place: { ...place, thread_id: sent.threadId, url: sent.url } })
     await threadService.updateMetadata({ threadId, messageId, change: (metadata) => ({ ...metadata, delivery: 'sent', ref: sent.messageId }) })
   } catch (err) {
     const deleted = gone(err)
     if (last || deleted) await threadService.updateMetadata({ threadId, messageId, change: (metadata) => ({ ...metadata, delivery: 'failed', error: messageOf(err) }) })
     if (!deleted) throw err
-    log.info({ event: 'chat.discord_gone', agent: where.agentId, place: place.url })
+    log.info({ event: 'chat.discord_gone', agent: author, place: place.url })
   }
+  if (metadataOf(message).handoff === 'pending') await chat.flush(threadId)
+})
+
+const handoff = durable<{ threadId: string; messageId: string }>('chat-handoff', 'each', async ({ threadId, messageId }) => {
+  const message = await threadService.message({ threadId, messageId })
+  const metadata = message ? metadataOf(message) : {}
+  if (!message || metadata.handoff !== 'pending') return
+  const where = await threadService.whereOf(threadId)
+  const from = typeof metadata.agentId === 'string' ? metadata.agentId : where.agentId
+  const tagged = taggedIn({ text: textOf(message), names: await teamOf(from) }).filter((id) => id !== from)
+  const hops = typeof metadata.hops === 'number' ? metadata.hops : 0
+  const stopped = hops >= MAX_HOPS && tagged.length > 0
+  if (stopped) await threadService.note({ threadId, id: `${messageId}-stop`, text: STOPPED_HOPS })
+  const to = stopped ? [] : (await Promise.all(tagged.map(async (agentId) => await mayReach({ by: metadata.by, from, place: where.place, agentId }) ? [agentId] : []))).flat()
+  await threadService.updateMetadata({ threadId, messageId, change: (each) => ({ ...each, handoff: 'done', ...to.length && { to } }) })
+  log.info({ event: 'chat.handoff', thread: threadId, from, to, stopped })
+  await chat.flush(threadId)
 })
 
 export const chat = {
-  start: (): void => bots.start(),
+  start(): void {
+    bots.start()
+    const sweep = () => void chat.sweep().catch((err: unknown) => log.warn({ event: 'chat.sweep_failed', error: messageOf(err) }))
+    sweep()
+    setInterval(sweep, SWEEP_MS).unref()
+    listen(({ name }) => { if (name === 'agent.applied') sweep() })
+  },
 
-  async receive({ agentId, place, title, said }: Inbound): Promise<string> {
-    const threadId = await threadService.placeThread({ agentId, place, title })
-    const messages: ChatMessage[] = said.filter((each) => each.text.trim()).map((each) => ({ id: threadService.inboundId({ threadId, ...each }), role: 'user', parts: [{ type: 'text', text: each.text }], metadata: { author: each.author, ref: each.ref } }))
-    await threadService.add({ threadId, messages })
-    await turn.send(threadId, { threadId })
-    return threadId
+  async sweep(): Promise<void> {
+    for (const threadId of await threadService.all()) await chat.flush(threadId).catch((err: unknown) => log.warn({ event: 'chat.flush_failed', thread: threadId, error: messageOf(err) }))
   },
 
   async send({ agentId, place, text }: { agentId: string; place: ThreadPlace; text: string }): Promise<string> {
     const threadId = await threadService.placeThread({ agentId, place })
-    const messageId = await threadService.post({ threadId, text })
+    const messageId = await threadService.post({ threadId, agentId, text })
     await chat.flush(threadId)
     return messageId
   },
@@ -63,8 +90,29 @@ export const chat = {
   },
 
   async flush(threadId: string): Promise<void> {
-    for (const messageId of await threadService.undelivered(threadId)) await deliver.send(threadId, { threadId, messageId })
+    const outstanding = await threadService.outstanding(threadId)
+    for (const messageId of outstanding.deliver) await deliver.send(threadId, { threadId, messageId })
+    for (const messageId of outstanding.handoff) await handoff.send(threadId, { threadId, messageId })
+    if (outstanding.hermes || !outstanding.agents.length) return
+    const running = await db.selectFrom('agent').select('id').where('id', 'in', outstanding.agents).where('wanted', '=', 'running').execute()
+    for (const { id } of running) await turn.send(`${threadId}:${id}`, { threadId, agentId: id })
   },
+}
+
+async function teamOf(agentId: string): Promise<Map<string, string>> {
+  const rows = await db.selectFrom('agent').select(['id', 'name', 'workspace']).execute()
+  const workspace = rows.find((row) => row.id === agentId)?.workspace ?? HOME
+  return new Map(rows.filter((row) => (row.workspace ?? HOME) === workspace).map((row) => [row.id, row.name]))
+}
+
+async function mayReach({ by, from, place, agentId }: { by: unknown; from: string; place?: ThreadPlace; agentId: string }): Promise<boolean> {
+  if (place && place.platform !== 'web') {
+    const channel = await db.selectFrom('channel').select('allowed').where('agent_id', '=', agentId).where('kind', '=', place.platform as 'discord').where('status', '=', 'connected').executeTakeFirst()
+    return !!channel && channel.allowed.split(',').includes(place.chat_id)
+  }
+  const person = typeof by === 'string' ? await db.selectFrom('person').select(['id', 'email', 'role']).where('email', '=', by).where('removed_at', 'is', null).executeTakeFirst() : undefined
+  const actor: Caller | undefined = person ?? await agentService.ownerOf({ id: from }).catch(() => undefined)
+  return !!actor && (await agentService.visibleIds({ actor })).has(agentId)
 }
 
 const metadataOf = (message: ChatMessage): Record<string, unknown> => (message.metadata ?? {}) as Record<string, unknown>

@@ -5,7 +5,7 @@ import { log } from '../server/platform/events.ts'
 import { messageOf } from '../server/platform/http-error.ts'
 
 type Mode = 'latest' | 'each'
-type Run<T> = (data: T, job: { last: boolean }) => Promise<void>
+type Run<T> = (data: T, job: { last: boolean; attempt: number }) => Promise<void>
 type Task = { name: string; mode: Mode; run: Run<never> }
 
 const RETRIES = 5
@@ -16,7 +16,7 @@ export function durable<T extends object>(name: string, mode: Mode, run: Run<T>)
   tasks.push({ name, mode, run: run as Run<never> })
   return {
     async send(key, data) {
-      if (config.durableInline) return run(data, { last: true })
+      if (config.durableInline) return run(data, { last: true, attempt: 0 })
       if (!boss) throw new Error(`Durable tasks aren't started yet, so ${name} can't run.`)
       await boss.send(name, data, mode === 'latest' ? { singletonKey: key } : { group: { id: key } })
     },
@@ -28,9 +28,9 @@ export async function startDurable(): Promise<void> {
   boss.on('error', (err: unknown) => log.warn({ event: 'durable.error', error: messageOf(err) }))
   await boss.start()
   for (const task of tasks) {
-    await boss.createQueue(task.name, { policy: task.mode === 'latest' ? 'stately' : 'standard', retryLimit: RETRIES, retryDelay: 2, heartbeatSeconds: 15 })
+    await boss.createQueue(task.name, { policy: task.mode === 'latest' ? 'stately' : 'standard', retryLimit: RETRIES, retryDelay: 2, retryBackoff: true, heartbeatSeconds: 15 })
     await boss.work(task.name, { localConcurrency: 4, includeMetadata: true, pollingIntervalSeconds: 0.5, groupConcurrency: task.mode === 'each' ? 1 : undefined }, async ([job]) => {
-      await task.run(job.data as never, { last: job.retryCount >= job.retryLimit })
+      await task.run(job.data as never, { last: job.retryCount >= job.retryLimit, attempt: job.retryCount })
     })
   }
 }

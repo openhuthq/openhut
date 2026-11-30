@@ -62,8 +62,4 @@ export const tasks = definePlugin({
       run: (input, { agent }) => taskService.read({ agentId: agent.id, ...input }),
     }),
   },
-  wakes: {
-    due: ({ agentId }) => taskService.due({ agentId }),
-    picked: ({ agentId, id }) => taskService.picked({ agentId, id }),
-  },
 })

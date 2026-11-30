@@ -70,9 +70,4 @@ export const inbox = definePlugin({
       },
     }),
   },
-  wakes: {
-    due: ({ agentId }) => inboxService.due({ agentId }),
-    picked: ({ agentId, id }) => inboxService.picked({ agentId, id }),
-    said: async ({ agentId, id, reply }) => { if (id.startsWith('ru_')) await inboxService.report({ agentId, runId: id, said: reply }) },
-  },
 })

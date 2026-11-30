@@ -16,8 +16,6 @@ export type Tool<S extends z.ZodRawShape = z.ZodRawShape> = {
   run(input: z.infer<z.ZodObject<S>>, ctx: { agent: GatewayAgent; origin: unknown }): Promise<ToolResult>
 }
 
-export type Wake = { id: string; text: string; origin: Origin }
-
 export const AskDescription = z.string()
   .min(3, 'Add a description: one short sentence for your owner about what this is for, like "Push the changelog fix to openhuthq/openhut".')
   .max(120, 'Keep the description to one short sentence under 120 characters, like "Push the changelog fix to openhuthq/openhut".')
@@ -44,11 +42,6 @@ export type Plugin = {
   agent?: (ctx: AgentCtx) => AgentPart
   tools?: Record<string, Tool>
   on?: { [E in keyof AgentEvents]?: Handler<E> }
-  wakes?: {
-    due: (x: { agentId: string }) => Promise<Wake[]>
-    picked: (x: { agentId: string; id: string }) => Promise<void>
-    said?: (x: { agentId: string; id: string; reply: string }) => Promise<void>
-  }
   start?: () => void
   migrate?: (db: Kysely<Database>) => Promise<void>
   routes?: () => Record<string, FastifyPluginAsyncZod>
