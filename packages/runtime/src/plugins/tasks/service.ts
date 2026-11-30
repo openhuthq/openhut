@@ -64,12 +64,18 @@ export function issueIn(text: string): { url: string; key: string; title?: strin
   return { ...parseIssue(found), ...title && { title }, ...state && { state } }
 }
 
-export function settle(prs: Pick<PrRow, 'number' | 'state'>[]): { state: TaskState; blockedOn: string | null } | undefined {
+export function settle(prs: Pick<PrRow, 'number' | 'state'>[]): { state: TaskState; blockedOn: string | null; note?: string } | undefined {
   if (!prs.length) return undefined
   if (prs.some((pr) => pr.state === 'open')) return { state: 'review', blockedOn: null }
-  if (prs.some((pr) => pr.state === 'merged')) return { state: 'done', blockedOn: null }
+  const numbers = (state: string) => prs.filter((pr) => pr.state === state).map((pr) => `#${pr.number}`).join(', ')
+  if (prs.every((pr) => pr.state === 'merged' || pr.state === 'closed')) {
+    return prs.some((pr) => pr.state === 'merged')
+      ? { state: 'done', blockedOn: null, note: `Done because ${numbers('merged')} merged` }
+      : { state: 'canceled', blockedOn: null, note: `Closed because ${numbers('closed')} closed` }
+  }
+  if (prs.some((pr) => pr.state === 'merged')) return { state: 'done', blockedOn: null, note: `Done because ${numbers('merged')} merged` }
   const last = [...prs].sort((a, b) => b.number - a.number)[0]!
-  return { state: 'blocked', blockedOn: last.state === 'gone' ? `#${last.number} can't be found on GitHub anymore` : `#${last.number} was closed without merging` }
+  return { state: 'blocked', blockedOn: `#${last.number} can't be found on GitHub anymore` }
 }
 
 export function similar(a: string, b: string): boolean {
@@ -120,13 +126,13 @@ async function tellAgent(row: ActivityRow): Promise<void> {
     .catch((err: unknown) => log.warn({ event: 'task.tell_failed', task: task.id, error: messageOf(err) }))
 }
 
-async function move({ row, state, blockedOn = null, by, told = true }: { row: TaskRow; state: TaskState; blockedOn?: string | null; by: By; told?: boolean }): Promise<TaskRow> {
+async function move({ row, state, blockedOn = null, by, told = true, note = null }: { row: TaskRow; state: TaskState; blockedOn?: string | null; by: By; told?: boolean; note?: string | null }): Promise<TaskRow> {
   const reason = state === 'blocked' ? blockedOn : null
   if (row.state === state && row.blocked_on === reason) return row
   const closed = CLOSED.includes(state)
   const next = await db.updateTable('task').set({ state, blocked_on: reason, closed_at: closed ? row.closed_at ?? new Date() : null, updated_at: new Date() })
     .where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
-  if (row.state !== state || reason) await addActivity({ taskId: row.id, by, told, kind: 'state', state, text: reason })
+  if (row.state !== state || reason) await addActivity({ taskId: row.id, by, told, kind: 'state', state, text: reason ?? note })
   return next
 }
 
@@ -457,12 +463,28 @@ export const taskService = {
     if (before.state !== next.state || (next.checks !== undefined && next.checks !== before.checks) || (next.title !== undefined && next.title !== before.title)) changed({ agentId: row.agent_id, id: taskId })
     if (before.state === next.state) return undefined
     if (next.state === 'merged' || next.state === 'closed') await addActivity({ taskId, by: GITHUB, kind: 'pr', prNumber: before.number, prEvent: next.state })
-    if (row.state !== 'review') return undefined
+    if (CLOSED.includes(row.state)) return undefined
     const outcome = settle((await prsOf([taskId])).get(taskId) ?? [])
-    if (!outcome || outcome.state === row.state) return undefined
-    await move({ row, state: outcome.state, blockedOn: outcome.blockedOn, by: GITHUB, told: outcome.state !== 'blocked' })
+    if (!outcome || outcome.state === row.state || (row.state !== 'review' && !CLOSED.includes(outcome.state))) return undefined
+    await move({ row, state: outcome.state, blockedOn: outcome.blockedOn, by: GITHUB, told: outcome.state !== 'blocked', note: outcome.note })
     log.info({ event: 'tasks.pr_moved', agent: row.agent_id, task: taskId, repo: before.repo, from: row.state, to: outcome.state })
     return { from: row.state, to: outcome.state }
+  },
+
+  async closeFinished(): Promise<number> {
+    const rows = await db.selectFrom('task').selectAll().where('state', 'not in', CLOSED).where((eb) => eb.exists(eb.selectFrom('task_pr').select('task_pr.task_id').whereRef('task_pr.task_id', '=', 'task.id')))
+      .where((eb) => eb.not(eb.exists(eb.selectFrom('task_activity').select('task_activity.id').whereRef('task_activity.task_id', '=', 'task.id').where('task_activity.by_kind', '=', 'github').where('task_activity.kind', '=', 'state').where('task_activity.state', 'in', CLOSED)))).execute()
+    const prs = await prsOf(rows.map((row) => row.id))
+    let closed = 0
+    for (const row of rows) {
+      const outcome = settle(prs.get(row.id) ?? [])
+      if (!outcome || !CLOSED.includes(outcome.state) || !(prs.get(row.id) ?? []).every((pr) => pr.state === 'merged' || pr.state === 'closed')) continue
+      await move({ row, state: outcome.state, by: GITHUB, note: outcome.note })
+      changed({ agentId: row.agent_id, id: row.id })
+      closed++
+    }
+    if (closed) log.info({ event: 'tasks.closed_finished', closed })
+    return closed
   },
 
   async sweep({ now = Date.now() }: { now?: number } = {}): Promise<void> {

@@ -37,7 +37,7 @@ Pull requests move a task on their own. OpenHut checks each open one every 2 min
 
 - Any pull request still open moves the task to **In review**.
 - Once one has merged and none is still open, the task is **Done**.
-- If the last one closes without merging, the task moves to **Needs you** and the agent hears about it in the chat the task came from.
+- If they all close without merging, the task closes as **Canceled**, with a line like *Closed because #17943 closed*. Reopen it by hand and it stays open.
 
 A pull request OpenHut can't read anymore (deleted, or the agent lost access to the repository) stops being checked. Checks use the agent's GitHub app and leave most of its hourly allowance for the agents' own work.
 
