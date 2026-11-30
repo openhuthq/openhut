@@ -125,14 +125,14 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
       <div className="mx-auto flex max-w-[720px] flex-col pt-8 animate-[fadein_160ms_ease-out]">
         <Face agent={shown(template)} size={72} />
         <h2 className="m-0 mt-4 text-[22px]/[28px] font-semibold text-ink">{template.name}</h2>
-        <p className="m-0 mt-2 max-w-[600px] text-[15px]/[1.6] text-body">{template.description}</p>
+        <p className="m-0 mt-2 max-w-[600px] text-[15px]/[1.6] text-body">{template.summary}</p>
         <div className="mt-5 flex items-center gap-2"><CreateButton template={template} primary /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>
         {template.needs.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-[13px] text-mute">Works with
           {template.needs.map((need) => <span key={need.kind} title={need.name} className="inline-flex"><Glyph name={need.kind} size={16} /></span>)}</p>}
         {template.examples.length > 0 && <Section title="Examples">
           <div className="flex flex-col gap-3">{template.examples.map((example) => <div key={example.ask} className="flex flex-col gap-3 rounded-xl bg-sidebar p-5">
             <span className="max-w-[80%] self-end rounded-[12px_12px_4px_12px] bg-card px-3.5 py-2 text-[14px]/[1.5] text-ink">{example.ask}</span>
-            <span className="flex gap-3"><Face agent={shown(template)} size={28} /><span className="min-w-0 text-[14px]/[1.55] text-ink">{example.answer}</span></span>
+            <span className="flex gap-3"><Face agent={shown(template)} size={36} /><span className="min-w-0 pt-1.5 text-[14px]/[1.55] text-ink">{example.answer}</span></span>
           </div>)}</div>
         </Section>}
         <Section title="Starts with">
