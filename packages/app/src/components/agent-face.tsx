@@ -46,7 +46,7 @@ export async function slackIcon(agent: Faced, size = 512): Promise<string> {
 
 export function Face({ agent, size, tile, label, className }: { agent: Faced; size: number; tile?: boolean; label?: string; className?: string }) {
   const photo = photoOf(agent.face)
-  if (photo) return <img src={photo} width={size} height={size} alt={label ?? ''} className={cn('block shrink-0', cutout(photo) ? 'object-contain' : 'rounded-[24%] object-cover', className)} />
+  if (photo) return <img src={photo} width={size} height={size} alt={label ?? ''} className={cn('block shrink-0', cutout(photo) ? 'object-contain p-[21%]' : 'rounded-[24%] object-cover', className)} />
   return <Creature look={lookOf(agent)} size={size} tile={tile} label={label} className={className} />
 }
 

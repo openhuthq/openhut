@@ -50,6 +50,7 @@ test('a tag finds agents by name, longest name first, only as a whole word', () 
   const names = new Map([['a', 'CI'], ['b', 'CI Fixer'], ['c', 'Egg']])
   assert.deepEqual(taggedIn({ text: 'That is @CI Fixer\'s job, not @Eggs or @egg.', names }), ['b', 'c'])
   assert.deepEqual(taggedIn({ text: 'mail ci@example.com', names }), [])
+  assert.deepEqual(taggedIn({ text: 'write to mo@CI Fixer or x@egg.dev', names }), [], 'an @ inside a word or an address is no tag')
 })
 
 test('web: the lead tags another agent, which answers in the same thread; the thread lists both, and an untagged message still goes to the lead', async () => {

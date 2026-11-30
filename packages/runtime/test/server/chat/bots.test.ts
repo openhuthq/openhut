@@ -86,6 +86,7 @@ test('in a thread the bot is in, only a message that mentions it wakes it', asyn
   assert.equal(receive.mock.callCount(), 2)
   assert.equal((receive.mock.calls[1]?.arguments[0]?.where as { thread_id?: string }).thread_id, thread)
   assert.equal(receive.mock.calls[1]?.arguments[0]?.said[0]?.text, `<@${discord.BOT}> and the logs?`)
+  assert.deepEqual(receive.mock.calls[1]?.arguments[0]?.said[0]?.meta?.mentions, [{ id: discord.BOT, kind: 'agent', name: 'Database Police' }], 'the mention is saved with the agent it names')
   receive.mock.restore()
 })
 
@@ -133,4 +134,21 @@ const lookUp = async (id: string) => NAMES[id]
 
 test('mentions reach the agent and the thread title as names, its own included so it knows it was asked', async () => {
   assert.equal(await named({ text: `<@${ME}> <@!21> quick check with <@22>, and <@99>`, lookUp }), '@Feras (DB) @Ramadan (CI) quick check with @Mo, and <@99>')
+})
+
+test('a message\'s mentions are saved with their names: agents by their bot, people, roles and channels, each once', async () => {
+  const { mentionsOf } = await import('../../../src/server/chat/bots.ts')
+  const names: Record<string, string> = { u1: 'Mo Abu', r1: 'oncall', c1: 'eng' }
+  const lookUp = (prefix: string) => async (id: string) => names[`${prefix}${id}`]
+  const mentions = await mentionsOf({
+    text: '<@111> and <@!222>, ask <@&333> in <#444>. Again <@111>, and <@999>.',
+    agents: new Map([['111', 'CI Fixer']]),
+    lookUp: { person: (id) => lookUp('u')(id === '222' ? '1' : id), role: (id) => lookUp('r')(id === '333' ? '1' : id), channel: (id) => lookUp('c')(id === '444' ? '1' : id) },
+  })
+  assert.deepEqual(mentions, [
+    { id: '111', kind: 'agent', name: 'CI Fixer' },
+    { id: '222', kind: 'person', name: 'Mo Abu' },
+    { id: '333', kind: 'role', name: 'oncall' },
+    { id: '444', kind: 'channel', name: 'eng' },
+  ], 'one entry per mention, unknown names left out')
 })

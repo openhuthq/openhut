@@ -166,8 +166,32 @@ test('a summary never breaks a record: long ones are clamped, and the copies 0.6
   await put(copied.id, 'Answers support tickets.')
   const listed = new Map((await agentService.list({ actor: owner })).map((agent) => [agent.id, agent]))
   assert.equal(listed.get(keeper.id)?.summary.length, 200, 'a 230-character summary from 0.6.886 still parses, clamped')
-  await seed.uncopy()
+  await seed.upgrade()
   const after = new Map((await agentService.list({ actor: owner })).map((agent) => [agent.id, agent.summary]))
   assert.deepEqual([after.get(keeper.id), after.get(copied.id), after.get(written.id)], ['', '', 'Writes the changelog every Friday.'])
   assert.equal((await db.selectFrom('agent').select('summary').where('id', '=', keeper.id).executeTakeFirstOrThrow()).summary, '')
+})
+
+test('a seeded Egghead still wearing the old full-body face gets the round head at boot; a face someone changed stays', async () => {
+  const { seed } = await import('../../../src/server/agents/seed.ts')
+  const { EGGHEAD } = await import('@openhut/common/agents/profiles.ts')
+  const { readFileSync } = await import('node:fs')
+  const old = readFileSync(new URL('./fixtures/old-egghead-face.txt', import.meta.url), 'utf8')
+  const owner = { id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner' as const }
+  const seeded = await agentService.create({ actor: owner, name: 'Egg One', face: old, summary: 'Chief of staff.' })
+  const changed = await agentService.create({ actor: owner, name: 'Egg Two', face: 'data:image/png;base64,iVBORw0KGgo=' })
+  await seed.upgrade()
+  const faces = new Map((await agentService.list({ actor: owner })).map((agent) => [agent.id, agent]))
+  assert.equal(faces.get(seeded.id)?.face, EGGHEAD.face)
+  assert.equal(faces.get(seeded.id)?.summary, 'Chief of staff.', 'a written summary stays')
+  assert.equal(faces.get(changed.id)?.face, 'data:image/png;base64,iVBORw0KGgo=')
+  assert.ok(EGGHEAD.face.length < 60_000)
+})
+
+test('an agent carries its Discord bot\'s user id once Discord is connected, else null', async () => {
+  const owner = { id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner' as const }
+  const made = await agentService.create({ actor: owner, name: 'Bot Haver' })
+  assert.equal(made.discordUserId, null)
+  await db.insertInto('channel').values({ id: 'ch_botuser1', agent_id: made.id, kind: 'discord', status: 'connected', account: '@haver', owner_address: '', open: false, allowed: '1', secrets: seal(JSON.stringify({ botToken: `${Buffer.from('700000000000000123').toString('base64')}.x.y` })) }).execute()
+  assert.equal((await agentService.get({ actor: owner, id: made.id })).discordUserId, '700000000000000123')
 })
