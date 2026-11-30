@@ -16,6 +16,9 @@ export const ThreadOrigin = z.object({
 })
 export type ThreadOrigin = z.infer<typeof ThreadOrigin>
 
+export const MessageMention = z.object({ id: z.string(), kind: z.enum(['agent', 'person', 'role', 'channel']), name: z.string() })
+export type MessageMention = z.infer<typeof MessageMention>
+
 export const Thread = z.object({
   id: z.string(),
   object: z.literal('thread'),

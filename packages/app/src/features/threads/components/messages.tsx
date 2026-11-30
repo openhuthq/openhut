@@ -17,7 +17,8 @@ import { useOwner } from '@/lib/queries/people'
 import { personName } from '@/lib/format'
 import { Face } from '@/components/agent-face'
 import { useAgents } from '@/lib/queries/agents'
-import { Addressed, withMentions } from '@/features/threads/members'
+import { agentPath } from '@/config/paths'
+import { Addressed, mentionParts, withMentions, type Part } from '@/features/threads/members'
 import { useHomeFiles, useThumb } from '@/features/threads/api/threads'
 import { replyOf, replyText } from '@openhut/common/threads/reply.ts'
 import { Notified, placeName, type SourcedThread } from '@/lib/places'
@@ -72,26 +73,14 @@ export function Message({ agent, thread, message, said, seen, live, step, onRetr
   if (message.role === 'user') return <UserMessage message={message} seen={seen ? thread.id : undefined} />
   const author = z.safeParse(Addressed, message.metadata).data?.agentId ?? thread.lead
   const other = author === agent.id ? undefined : agents?.find((each) => each.id === author)
-  if (other) return <OtherReply agent={other} message={message} />
-  return <AgentReply agent={agent} threadId={thread.id} message={message} said={said} live={live} step={step} onRetry={onRetry} />
+  return <AgentReply agent={other ?? agent} named={!!other} threadId={thread.id} message={message} said={said} live={live} step={step} onRetry={onRetry} />
 }
 
 export function JoinedLine({ name }: { name: string }) {
   return <div className="flex justify-center text-[11.5px] text-mute-2">{name} joined</div>
 }
 
-function OtherReply({ agent, message }: { agent: Agent; message: AgentMessage }) {
-  const text = textOf(message)
-  const agents = useAgents().data ?? []
-  return <div className="flex gap-3">
-    <Face agent={agent} size={34} />
-    <span className="grid min-w-0 gap-1"><span className="text-[12px] text-mute">{agent.name}</span>
-      {text && <CopyMenu text={text}><div className="msg-t max-w-[420px] rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 pointer-coarse:select-none"><Markdown remarkPlugins={[remarkGfm]} components={{ a: ChatLink, pre: Code, input: TaskBox, table: WideTable }}>{withMentions({ text: bullets(text), agents })}</Markdown></div></CopyMenu>}
-    </span>
-  </div>
-}
-
-export function AgentReply({ agent, threadId: liveThread, step, message, said, live, onRetry }: { agent: Agent; threadId?: string; step?: string; message: AgentMessage; said?: (text: string) => boolean; live: boolean; onRetry?: () => void }) {
+export function AgentReply({ agent, named = false, threadId: liveThread, step, message, said, live, onRetry }: { agent: Agent; named?: boolean; threadId?: string; step?: string; message: AgentMessage; said?: (text: string) => boolean; live: boolean; onRetry?: () => void }) {
   const { agentId, threadId } = useContext(ChatFiles)
   const asks = useContext(ChatAsks)
   const parts = useContext(ChatParts)
@@ -105,14 +94,16 @@ export function AgentReply({ agent, threadId: liveThread, step, message, said, l
   const found = useHomeFiles({ agentId, threadId, paths })
   const plugins = found?.size ? [remarkGfm, linkHomeFiles(found)] : [remarkGfm]
   const agents = useAgents().data ?? []
+  const mentions = z.safeParse(Addressed, message.metadata).data?.mentions
   return <div className="grid grid-cols-[34px_minmax(0,1fr)] gap-3">
     <span className={live ? 'talking' : undefined}><Face agent={agent} size={34} /></span>
     <CopyMenu text={textOf(message)}><div className="flex min-w-0 flex-col gap-2 pt-1.5 pointer-coarse:select-none">
+      {named && <span className="-mt-1.5 text-[13px] text-body">{agent.name}</span>}
       {live && liveThread && <LiveTitle threadId={liveThread} />}
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
       {step && !work && <span className="flex min-w-0 items-center gap-2 text-[12.5px] text-mute" role="status">{!blocks.length && <Spinner className="mt-0 size-3.5 shrink-0" />}<span className="truncate">{step}</span></span>}
       {blocks.map((block, index) => block.type === 'text'
-        ? <div key={index} className={cn('msg-t', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents })}</Markdown></div>
+        ? <div key={index} className={cn('msg-t', named && 'max-w-[420px] self-start rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 [&_[data-chip]]:bg-mid', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} agentId={agentId} card={part.data} done={said?.(doneText(part.data)) ?? false} />)}
@@ -132,21 +123,33 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
   const files = message.parts.flatMap((part) => part.type === 'file' ? [part] : [])
   const author = z.safeParse(Authored, message.metadata).data?.author
   const call = callOf(message.metadata)
-  const body = call ? <CallText label={call.label} text={text} /> : text
+  const agents = useAgents().data ?? []
+  const body = call ? <CallText label={call.label} text={text} /> : <Chipped parts={mentionParts({ text, agents, mentions: z.safeParse(Addressed, message.metadata).data?.mentions })} />
   const me = useOwner()
   if (author && me && author !== me) return <div className="flex gap-3">
     <PersonFace name={personName(author)} email={author} size={28} />
-    <span className="grid min-w-0 gap-1"><span className="text-[12px] text-mute">{personName(author)}</span>
+    <span className="grid min-w-0 gap-1"><span className="text-[13px] text-body">{personName(author)}</span>
       {files.length > 0 && <span className="flex flex-wrap gap-1.5">{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</span>}
       {call?.card && <CallCardMessage call={call} card={call.card} name={author} text={text} />}
-      {text && !call?.card && <CopyMenu text={text}><span className="max-w-[420px] rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</span></CopyMenu>}
+      {text && !call?.card && <CopyMenu text={text}><span className="max-w-[420px] rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 [&_[data-chip]]:bg-mid text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</span></CopyMenu>}
     </span>
   </div>
   return <div className="flex flex-col items-end gap-1.5">
     {files.length > 0 && <div className="flex max-w-[78%] flex-wrap justify-end gap-1.5">{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</div>}
-    {text && <CopyMenu text={text}><div className="max-w-[78%] rounded-[12px_12px_4px_12px] bg-soft px-3.5 py-2 text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</div></CopyMenu>}
+    {text && <CopyMenu text={text}><div className="max-w-[78%] rounded-[12px_12px_4px_12px] bg-soft px-3.5 py-2 [&_[data-chip]]:bg-mid text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</div></CopyMenu>}
     {seen && <SeenBy threadId={seen} />}
   </div>
+}
+
+const CHIP = 'rounded-md bg-soft px-1.5 py-px font-medium whitespace-nowrap text-ink no-underline'
+
+function Chip({ agentId, children }: { agentId?: string; children?: ReactNode }) {
+  if (agentId) return <a data-chip href={agentPath({ agentId })} className={cn(CHIP, 'hover:bg-mid')}>{children}</a>
+  return <span data-chip className={CHIP}>{children}</span>
+}
+
+function Chipped({ parts }: { parts: Part[] }) {
+  return parts.map((part, index) => typeof part === 'string' ? part : <Chip key={index} agentId={part.agentId}>{part.chip}</Chip>)
 }
 
 function CopyMenu({ text, children }: { text: string; children: ReactElement }) {
@@ -234,7 +237,7 @@ function OutLink({ href, children }: { href?: string; children?: ReactNode }) {
 
 export function ChatLink({ href, children }: { href?: string; children?: ReactNode }) {
   const { save } = useContext(ChatFiles)
-  if (href?.startsWith('#@')) return <span className="rounded-md bg-soft px-1.5 py-px font-medium text-ink">{children}</span>
+  if (href?.startsWith('#@')) return <Chip agentId={href.slice(2) || undefined}>{children}</Chip>
   const path = href === undefined ? undefined : homeFile(href)
   if (path) return <SentFile name={nameOf(path)} path={path} mediaType={mediaTypeOf(path)} />
   const bare = href !== undefined && children === href && /^https?:\/\//.test(href)

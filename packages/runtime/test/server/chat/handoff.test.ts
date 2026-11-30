@@ -50,6 +50,7 @@ test('a tag finds agents by name, longest name first, only as a whole word', () 
   const names = new Map([['a', 'CI'], ['b', 'CI Fixer'], ['c', 'Egg']])
   assert.deepEqual(taggedIn({ text: 'That is @CI Fixer\'s job, not @Eggs or @egg.', names }), ['b', 'c'])
   assert.deepEqual(taggedIn({ text: 'mail ci@example.com', names }), [])
+  assert.deepEqual(taggedIn({ text: 'write to mo@CI Fixer or x@egg.dev', names }), [], 'an @ inside a word or an address is no tag')
 })
 
 test('web: the lead tags another agent, which answers in the same thread; the thread lists both, and an untagged message still goes to the lead', async () => {
@@ -97,6 +98,41 @@ test('agents that keep tagging each other stop at 3 hops with one note', async (
   assert.deepEqual(said2.map((each) => (each.message.metadata as { hops?: number }).hops ?? null).filter((hops) => hops !== null), [1, 2, 3])
   await chat.flush(id)
   assert.equal((await threadService.messages(id)).filter((each) => (each.message.metadata as { notice?: boolean }).notice).length, 1, 'the note is written once')
+  replies.clear()
+})
+
+test('after the hop limit stops a chain, no agent turn starts from it and the note is written once, even with two branches in flight', async () => {
+  const id = await webThread()
+  const at = Date.now() - 10_000
+  const msg = (n: number, ref: string) => threadService.inboundId({ threadId: id, at: new Date(at + n * 1000), ref })
+  const asked = msg(0, 'q0')
+  const chief = msg(1, 'r1')
+  const fixer = msg(2, 'r2')
+  const keeper = msg(3, 'r3')
+  const reply = (text: string, metadata: Record<string, unknown>) => ({ role: 'assistant' as const, parts: [{ type: 'text', text }], metadata })
+  await threadService.add({ threadId: id, messages: [
+    { id: asked, role: 'user', parts: [{ type: 'text', text: 'any 5xx spikes?' }], metadata: { author: 'mo@example.com' } },
+    { id: chief, ...reply('@CI Fixer @DB Keeper both of you', { answered: asked, hops: 1, by: 'mo@example.com', handoff: 'done', to: ['ag_hndcifix', 'ag_hnddbkpr'] }) },
+    { id: fixer, ...reply('@DB Keeper did it deploy?', { agentId: 'ag_hndcifix', answered: chief, hops: 2, by: 'mo@example.com', handoff: 'done', to: ['ag_hnddbkpr'] }) },
+    { id: keeper, ...reply('@CI Fixer no deploy.', { agentId: 'ag_hnddbkpr', answered: chief, hops: 3, by: 'mo@example.com', handoff: 'pending' }) },
+  ] })
+  replies.set('ag_hnddbkpr', () => '@CI Fixer agreed, closing.')
+  replies.set('ag_hndcifix', () => '@DB Keeper ok.')
+  calls.length = 0
+  await chat.sweep()
+  await chat.sweep()
+  const notes = (await threadService.messages(id)).filter((each) => (each.message.metadata as { stop?: boolean }).stop)
+  assert.equal(notes.length, 1, 'one note for the chain')
+  assert.deepEqual(calls.filter((call) => call.session.startsWith(id)), [], 'DB Keeper\'s hop-2 message from before the stop starts no turn')
+  const late = threadService.newMessageId()
+  await threadService.add({ threadId: id, messages: [{ id: late, ...reply('@CI Fixer one more thing', { agentId: 'ag_hnddbkpr', answered: fixer, hops: 3, by: 'mo@example.com', handoff: 'pending' }) }] })
+  await chat.sweep()
+  assert.equal((await threadService.messages(id)).filter((each) => (each.message.metadata as { stop?: boolean }).stop).length, 1, 'a reply that was in flight adds no second note')
+  assert.deepEqual(calls.filter((call) => call.session.startsWith(id)), [], 'and wakes nobody')
+  calls.length = 0
+  replies.set('ag_hndcifix', () => 'Done.')
+  await inbox.receive({ agentId: 'ag_hndcifix', where: id, said: [said('q9', '@CI Fixer keep going', { to: ['ag_hndcifix'] })] })
+  assert.deepEqual(calls.map((call) => call.agentId), ['ag_hndcifix'], 'a person\'s tag starts a fresh chain, and the old agent messages stay answered')
   replies.clear()
 })
 

@@ -27,6 +27,7 @@ import { plainError, toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { stillPinned } from '@/lib/more-below'
 import { useJoinThread } from '@/lib/thread-live'
+import { useWorkingAgent } from '@/features/threads/components/live'
 import { webhookOf } from '@/features/threads/components/webhook-message'
 import { ChatAsks, ChatFiles, Day, JoinedLine, Message, AgentReply, Authored, changesOf, workOf, uiMessageOf, type AgentMessage, type AskSlots } from '@/features/threads/components/messages'
 import { Composer, ComposerSkeleton, ClearChat } from '@/features/threads/components/composer'
@@ -71,6 +72,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const waiting = busy && !(last?.role === 'assistant' && (streaming || last.id === thread.activeTurn))
   const mine = [...shown].reverse().find((message) => message.role === 'user' && !webhookOf(message.metadata) && (z.safeParse(Authored, message.metadata).data?.author ?? me) === me)
   const said = saidAfter(shown)
+  const working = useWorkingAgent({ threadId: thread.id, fallback: agent })
   const agents = useAgents().data
   const nameOf = (id: string) => agents?.find((each) => each.id === id)?.name
   const joins = joinsOf({ messages: shown, lead: thread.lead })
@@ -84,7 +86,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
       <Day iso={thread.updatedAt} />
       {shown.map((message, index) => <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={message === last && (chat.status === 'streaming' || (busy && message.role === 'assistant'))} step={message === last && status ? status : undefined} onRetry={!busy && !thread.readOnly && message === last ? () => void chat.regenerate() : undefined} />{joined(joins[index]?.after ?? [])}</Fragment>)}
     </> : !waiting && <ChatEmpty agent={agent} />}
-    {waiting && <AgentReply agent={agent} threadId={thread.id} message={{ id: 'waiting', role: 'assistant', parts: [] }} step={status || undefined} live />}
+    {waiting && <AgentReply agent={working} named={working.id !== agent.id} threadId={thread.id} message={{ id: 'waiting', role: 'assistant', parts: [] }} step={status || undefined} live />}
     <asks.Pending agent={agent} shown={new Set(chat.messages.flatMap(changesOf))} />
     {!agent.runsHere && !busy && last?.role === 'user' && !troubleOf(agent) && <p className="m-0 text-right text-[12.5px] text-mute">{agent.runsNowhere ? `No computer runs ${agent.name} now. ${agent.canManage ? 'Run it here to get an answer.' : `Ask an admin to run ${agent.name} on their computer.`}` : `Sent to ${agent.runsOnName ?? 'your other computer'}. ${agent.name} answers when it’s on.`}</p>}
     {chat.error && !busy && !(last && workOf(last)?.error) && <Alert variant="error-outline" role="alert"><span>{plainError(chat.error.message)}</span><Button type="button" variant="secondary" size="sm" className="ml-auto" onClick={retry}>Try again</Button></Alert>}
@@ -125,7 +127,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children 
       <Button type="button" variant="bare" aria-label="All agents" className={cn(ICON_BUTTON, 'float hidden size-10 justify-self-start rounded-full bg-card text-ink phone:grid')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
       {onTitle
         ? <Button type="button" variant="bare" className="float flex h-10 min-w-0 items-center gap-2 rounded-full bg-card pr-4 pl-1.5 text-ink" onClick={onTitle}><Face agent={agent} size={28} /><span className="truncate text-[16px] font-semibold">{agent.name}</span></Button>
-        : <>{members.length > 1 && <AgentFaces agents={members} size={22} />}{thread && thread.id !== agent.id && <span className="min-w-0 truncate text-[13px] text-mute">{thread.title}</span>}{thread && <ThreadSource thread={thread} />}{agent.applyError && <RetryApply agent={agent} />}</>}
+        : <>{members.length > 1 && <AgentFaces agents={members} size={22} />}{thread && thread.id !== agent.id && <span className="min-w-0 truncate text-[14px] text-body">{thread.title}</span>}{thread && <ThreadSource thread={thread} />}{agent.applyError && <RetryApply agent={agent} />}</>}
       {!onTitle && <span className="absolute top-3 left-1/2 flex max-w-[50%] -translate-x-1/2 flex-col items-center gap-2 phone:hidden">
         <a href={agentPath(agent.canEdit ? { agentId: agent.id, dialog: 'customize' } : { agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={agent.canEdit ? `Customize ${agent.name}` : `Set up ${agent.name}`} title={agent.canEdit ? 'Customize' : undefined} className="rounded-full"><Face agent={agent} size={56} /></a>
         <a href={agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={`Set up ${agent.name}`} className="max-w-full truncate rounded-full bg-soft px-3.5 py-1 text-[14px] font-medium text-ink no-underline hover:bg-mid">{agent.name}</a>

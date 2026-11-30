@@ -106,6 +106,7 @@ export function activityLine(item: TaskActivity) {
     return `#${item.pr.number} ${item.pr.event}`
   }
   if (item.kind === 'issue' && item.text) return `${item.by.name} linked ${item.text}`
+  if (item.kind === 'state' && item.state && item.by.kind === 'github' && item.text && item.state !== 'blocked') return item.text
   if (item.kind === 'state' && item.state) return item.state === 'review' || item.by.kind === 'github' ? `Moved to ${STATE_LABEL[item.state]}` : `${item.by.name} moved it to ${STATE_LABEL[item.state]}`
   return item.text ?? ''
 }

@@ -49,11 +49,12 @@ const handoff = durable<{ threadId: string; messageId: string }>('chat-handoff',
   const from = typeof metadata.agentId === 'string' ? metadata.agentId : where.agentId
   const tagged = taggedIn({ text: textOf(message), names: await teamOf(from) }).filter((id) => id !== from)
   const hops = typeof metadata.hops === 'number' ? metadata.hops : 0
-  const stopped = hops >= MAX_HOPS && tagged.length > 0
-  if (stopped) await threadService.note({ threadId, id: `${messageId}-stop`, text: STOPPED_HOPS })
-  const to = stopped ? [] : (await Promise.all(tagged.map(async (agentId) => await mayReach({ by: metadata.by, from, place: where.place, agentId }) ? [agentId] : []))).flat()
+  const halted = await threadService.halted(threadId)
+  const stopped = !halted && hops >= MAX_HOPS && tagged.length > 0
+  if (stopped) await threadService.stopChain({ threadId, id: `${messageId}-stop`, text: STOPPED_HOPS })
+  const to = stopped || halted ? [] : (await Promise.all(tagged.map(async (agentId) => await mayReach({ by: metadata.by, from, place: where.place, agentId }) ? [agentId] : []))).flat()
   await threadService.updateMetadata({ threadId, messageId, change: (each) => ({ ...each, handoff: 'done', ...to.length && { to } }) })
-  log.info({ event: 'chat.handoff', thread: threadId, from, to, stopped })
+  log.info({ event: 'chat.handoff', thread: threadId, from, to, stopped, halted })
   await chat.flush(threadId)
 })
 

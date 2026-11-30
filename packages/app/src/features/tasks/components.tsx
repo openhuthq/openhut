@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import { AlertCircleIcon, ArrowDown01Icon, ArrowRight01Icon, ArrowUp01Icon, ArrowUp02Icon, ArrowUpRight01Icon, Cancel01Icon, CancelCircleIcon, CheckmarkCircle02Icon, CircleDotIcon, CircleIcon, GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestIcon, Loading02Icon, MoreHorizontalIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import Markdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import { AlertCircleIcon, ArrowDown01Icon, ArrowRight01Icon, ArrowUp01Icon, ArrowUp02Icon, ArrowUpRight01Icon, Cancel01Icon, CancelCircleIcon, CheckmarkCircle02Icon, CircleDotIcon, CircleIcon, GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestIcon, Loading02Icon, MoreHorizontalIcon, PlusSignIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -157,19 +159,21 @@ export function Detail({ agent, task, wide }: { agent: Agent; task: TaskDetail; 
       {task.state === 'blocked' && task.blockedOn && <p className="m-0 mt-3 flex items-center gap-2 text-[14px] text-ink"><StateIcon state="blocked" size={15} />{task.blockedOn}</p>}
       {task.details && <p className="m-0 mt-5 text-[14px]/[1.6] whitespace-pre-wrap text-ink">{task.details}</p>}
       {!wide && task.prs.length > 0 && <Section title="Pull requests"><PrRows prs={task.prs} /></Section>}
-      {!wide && task.issues.length > 0 && <Section title="Issues"><IssueRows issues={task.issues} /></Section>}
+      {!wide && task.issues.length > 0 && <Section title="Linear issues"><IssueRows issues={task.issues} /></Section>}
       <section aria-label="Activity" className="mt-8 flex flex-col border-t border-hair pt-5">
         <h2 className="m-0 mb-3 text-[14px]/[20px] font-medium text-ink">Activity</h2>
-        <ol className="relative m-0 flex list-none flex-col p-0 before:absolute before:inset-y-2 before:left-[15.5px] before:w-px before:bg-mid">
-          <EventRow icon={<Face agent={agent} size={26} />} actor={agent.name} text="added this task" at={task.createdAt} />
-          {task.activity.map((item) => <ActivityRow key={item.id} agent={agent} item={item} />)}
-        </ol>
-        <NoteBox key={task.id} taskId={task.id} />
+        <div className="relative flex flex-col before:absolute before:top-0 before:bottom-6 before:left-[31.5px] before:w-px before:bg-mid">
+          <ol className="m-0 flex list-none flex-col p-0">
+            <EventRow badge={<I icon={PlusSignIcon} size={16} />} by={{ kind: 'agent', id: agent.id, name: agent.name }} agent={agent} text="added this task" at={task.createdAt} />
+            {task.activity.map((item) => <ActivityRow key={item.id} agent={agent} item={item} />)}
+          </ol>
+          <NoteBox key={task.id} taskId={task.id} />
+        </div>
       </section>
     </article>
     {wide && <aside className="flex w-[240px] shrink-0 flex-col pt-1">
       {task.prs.length > 0 && <Section title="Pull requests" first><PrRows prs={task.prs} side /></Section>}
-      {task.issues.length > 0 && <Section title="Issues" first={!task.prs.length}><IssueRows issues={task.issues} side /></Section>}
+      {task.issues.length > 0 && <Section title="Linear issues" first={!task.prs.length}><IssueRows issues={task.issues} side /></Section>}
       <Section title="Properties" first={!task.prs.length && !task.issues.length}>
         <span className="flex h-7 items-center gap-2 text-[13px] text-ink"><StateIcon state={task.state} size={14} />{STATE_LABEL[task.state]}</span>
       </Section>
@@ -228,32 +232,46 @@ function IssueRows({ issues, side }: { issues: TaskIssue[]; side?: boolean }) {
   </ul>
 }
 
-function EventRow({ icon, actor, text, at }: { icon: ReactNode; actor?: string; text: string; at: string }) {
-  return <li className="relative flex items-center gap-3 py-1 text-[13px]/[20px] text-mute">
-    <span className="grid size-8 shrink-0 place-items-center rounded-full border border-hair bg-card ring-2 ring-card">{icon}</span>
-    <span className="min-w-0">{actor && <span className="font-medium text-ink">{actor} </span>}{text} · {when(at)}</span>
+type By = TaskActivity['by']
+
+function ByFace({ agent, by, size }: { agent: Agent; by: By; size: number }) {
+  return by.kind === 'user' ? <PersonFace name={by.name} email={by.id ?? by.name} size={size} /> : <Face agent={agent} size={size} />
+}
+
+function EventRow({ badge, agent, by, text, at }: { badge: ReactNode; agent: Agent; by?: By; text: string; at: string }) {
+  return <li className="flex min-h-10 items-center gap-2 py-1 pl-4 text-[13px]/[20px] text-mute">
+    <span className="relative grid size-8 shrink-0 place-items-center rounded-full border border-hair bg-sidebar text-mute">{badge}</span>
+    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 pl-1">
+      {by && <><ByFace agent={agent} by={by} size={16} /><span className="font-semibold text-ink">{by.name}</span></>}
+      <span>{text}</span><span aria-hidden>·</span><time dateTime={at}>{when(at)}</time>
+    </span>
   </li>
 }
 
 function ActivityRow({ agent, item }: { agent: Agent; item: TaskActivity }) {
   const line = activityLine(item)
-  const actor = line.startsWith(`${item.by.name} `) ? item.by.name : undefined
-  const text = actor ? line.slice(actor.length + 1) : line
+  const named = line.startsWith(`${item.by.name} `)
+  const by = named ? item.by : undefined
+  const text = named ? line.slice(item.by.name.length + 1) : line.charAt(0).toLowerCase() + line.slice(1)
   if (item.kind === 'pr' && item.pr) {
     const kind = PR_ICON[item.pr.event === 'opened' ? 'open' : item.pr.event]
-    return <EventRow icon={<span className={cn('flex', kind.tone)}><I icon={kind.icon} size={16} /></span>} actor={actor} text={text} at={item.at} />
+    return <EventRow badge={<span className={cn('flex', kind.tone)}><I icon={kind.icon} size={16} /></span>} agent={agent} by={by} text={text} at={item.at} />
   }
-  if (item.kind === 'issue') return <EventRow icon={<Glyph name="linear" size={14} />} actor={actor} text={text} at={item.at} />
-  if (item.kind === 'state' && item.state) return <EventRow icon={<StateIcon state={item.state} size={16} />} actor={actor} text={text} at={item.at} />
-  return <li className="relative flex gap-3 py-3">
-    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-card ring-2 ring-card">
-      {item.by.kind === 'user' ? <PersonFace name={item.by.name} email={item.by.id ?? item.by.name} size={32} /> : <Face agent={agent} size={40} className="-m-1" />}
-    </span>
-    <div className="flex min-w-0 flex-1 flex-col gap-1 pt-1.5">
-      <span className="flex items-baseline gap-2 text-[13px]/[20px]"><span className="font-medium text-ink">{item.by.name}</span><span className="text-mute">{when(item.at)}</span></span>
-      <span className="text-[14px]/[20px] whitespace-pre-wrap text-ink">{item.text}</span>
+  if (item.kind === 'issue') return <EventRow badge={<Glyph name="linear" size={14} />} agent={agent} by={by} text={text} at={item.at} />
+  if (item.kind === 'state' && item.state) return <EventRow badge={<StateIcon state={item.state} size={16} />} agent={agent} by={by} text={named ? text : line} at={item.at} />
+  return <li className="relative my-3 flex flex-col overflow-hidden rounded-lg border border-hair bg-card">
+    <div className="flex h-10 items-center gap-2 border-b border-hair bg-sidebar px-3 text-[13px]">
+      <ByFace agent={agent} by={item.by} size={20} />
+      <span className="font-semibold text-ink">{item.by.name}</span>
+      {item.by.kind === 'agent' && <span className="rounded-full border border-hair px-1.5 text-[11px]/[16px] text-mute">Agent</span>}
+      <span className="text-mute">commented <time dateTime={item.at}>{when(item.at)}</time></span>
     </div>
+    <div className="msg-t px-4 py-3 text-[14px]/[1.6]"><Markdown remarkPlugins={[remarkGfm]} components={{ a: NoteLink }}>{item.text ?? ''}</Markdown></div>
   </li>
+}
+
+function NoteLink({ href, children }: { href?: string; children?: ReactNode }) {
+  return <a href={href} target="_blank" rel="noreferrer">{children}</a>
 }
 
 function NoteBox({ taskId }: { taskId: string }) {
@@ -264,7 +282,7 @@ function NoteBox({ taskId }: { taskId: string }) {
     event.preventDefault()
     if (ready) add.mutate(ready, { onSuccess: () => setText(''), onError: toastError })
   }
-  return <form className="mt-5 flex flex-col rounded-xl border border-hair bg-card p-3 focus-within:border-mid" onSubmit={submit}>
+  return <form className="relative mt-3 flex flex-col rounded-lg border border-hair bg-card p-3 focus-within:border-mid" onSubmit={submit}>
     <Textarea name="note" aria-label="Note" rows={2} value={text} onChange={(event) => setText(event.target.value)} placeholder="Leave a note…" className="min-h-0 resize-none border-0 bg-transparent p-0 text-[14px]/[1.5] shadow-none focus-visible:ring-0" />
     <Button type="submit" variant="send" aria-label="Add note" title="Add note" disabled={!ready || add.isPending} className="mt-1 size-7 self-end rounded-full"><I icon={ArrowUp02Icon} size={15} /></Button>
   </form>

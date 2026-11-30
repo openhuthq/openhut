@@ -54,6 +54,17 @@ export const discord = {
     return found && (found.nick || found.user.global_name || found.user.username)
   },
 
+  async roleName({ botToken, guildId, roleId }: { botToken: string; guildId: string; roleId: string }): Promise<string | undefined> {
+    const res = await call({ path: `/guilds/${guildId}/roles`, botToken }).catch(() => undefined)
+    const roles = res?.ok ? z.safeParse(z.array(z.object({ id: z.string(), name: z.string() })), res.body).data : undefined
+    return roles?.find((role) => role.id === roleId)?.name
+  },
+
+  async channelName({ botToken, channelId }: { botToken: string; channelId: string }): Promise<string | undefined> {
+    const res = await call({ path: `/channels/${channelId}`, botToken }).catch(() => undefined)
+    return res?.ok ? z.safeParse(z.object({ name: z.string() }), res.body).data?.name : undefined
+  },
+
   async places({ botToken, ids }: { botToken: string; ids: string[] }): Promise<Record<string, string>> {
     const guilds = new Map<string, Promise<string | undefined>>()
     const guildName = (id: string) => {

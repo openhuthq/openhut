@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { DiceFaces03Icon, Upload04Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
+import { Tooltip } from '@/components/ui/tooltip'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { I } from '@/components/kit'
@@ -71,15 +72,13 @@ export function FacePicker({ initial, compact = false }: { initial: string | nul
   </span>
   return <>
     <Input type="hidden" name="face" value={face} />
-    <Button type="button" variant="bare" aria-label="Shuffle" title="Shuffle" onClick={shuffle}
-      className="grid size-[104px] place-items-center rounded-xl shadow-[inset_0_0_0_1px_var(--hair)]" style={{ background: stageOf(face) }}>
-      {stage(84)}
-    </Button>
+    <span className="relative">
+      <span className="grid size-[104px] place-items-center rounded-xl shadow-[inset_0_0_0_1px_var(--hair)]" style={{ background: stageOf(face) }}>{stage(84)}</span>
+      <Tooltip label="Shuffle"><Button type="button" variant="secondary" size="icon-sm" aria-label="Shuffle" className="absolute -right-2 -bottom-2 rounded-full bg-card shadow-menu" onClick={shuffle}><I icon={DiceFaces03Icon} size={14} /></Button></Tooltip>
+    </span>
     {tiles}
     <span className="flex justify-center gap-2">
-      {photo
-        ? <Button type="button" variant="secondary" size="sm" className="rounded-full px-3" onClick={removePhoto}>Remove picture</Button>
-        : <Button type="button" variant="secondary" size="sm" className="rounded-full px-3" onClick={shuffle}>Shuffle</Button>}
+      {photo && <Button type="button" variant="secondary" size="sm" className="rounded-full px-3" onClick={removePhoto}>Remove picture</Button>}
       {picture}
     </span>
   </>

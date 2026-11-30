@@ -86,7 +86,7 @@ test('an admin edits any agent, someone else\'s too; a member only their own', a
   await agentService.update({ actor: admin, id: ID, patch: { instructions: '# Pepper\n\nAnswers billing questions.' } })
   await agentService.update({ actor: admin, id: ID, patch: { codeExecution: false, shared: true } })
   const edited = await agentService.get({ actor: admin, id: ID })
-  assert.deepEqual([edited.summary, edited.codeExecution, edited.canEdit, edited.canManage], ['Answers billing questions.', false, true, true])
+  assert.deepEqual([edited.summary, edited.codeExecution, edited.canEdit, edited.canManage], ['', false, true, true])
   assert.equal((await agentService.revokeToken({ actor: admin, id: ID })).id, ID)
   await assert.rejects(agentService.update({ actor: other, id: ID, patch: { instructions: '# Pepper' } }), { status: 403 })
   await assert.rejects(agentService.update({ actor: other, id: ID, patch: { codeExecution: true } }), { status: 403 })

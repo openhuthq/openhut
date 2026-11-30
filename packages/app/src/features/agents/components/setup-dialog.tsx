@@ -54,7 +54,7 @@ const SETUP_TABS = [
 
 const LINE = 'flex h-[42px] w-full items-center gap-3 text-[13.5px] text-ink no-underline'
 const VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-[13.5px] text-body'
-const REUSED = '-mx-2.5 flex flex-col [&>*]:h-[42px] [&>*]:gap-3 [&>*]:text-[13.5px]'
+const CARD = 'flex flex-col overflow-hidden rounded-lg border border-hair [&>*+*]:shadow-[inset_0_1px_0_var(--hair)] [&>*]:mx-0 [&>*]:flex [&>*]:h-auto [&>*]:min-h-10 [&>*]:w-full [&>*]:items-center [&>*]:gap-3 [&>*]:rounded-none [&>*]:px-3 [&>*]:text-[13.5px]'
 const KINDS: Record<ChannelKind, string> = { slack: 'Slack', discord: 'Discord', whatsapp: 'WhatsApp', telegram: 'Telegram' }
 
 export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; tab: string | undefined; onClose: () => void; children?: ReactNode }) {
@@ -126,39 +126,41 @@ function GeneralPane({ agent }: { agent: Agent }) {
   return <>
     <Head title="General" subtitle={`How ${agent.name} works and who can use it`} />
     <Body>
-      <div className="mb-3">
-        <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('customize')} className="-mx-2.5 mb-1 flex w-[calc(100%+20px)] items-center gap-3 rounded-md px-2.5 py-2 text-left hover:bg-hover disabled:hover:bg-transparent">
+      <div className="mb-5">
+        <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('customize')} className="flex w-full items-center gap-3 rounded-lg border border-hair px-3 py-2.5 text-left hover:bg-hover disabled:hover:bg-transparent">
           <Face agent={agent} size={44} />
-          <span className="grid min-w-0 flex-1"><span className="truncate text-[15px]/[20px] font-medium text-ink">{agent.name}</span><span className="text-[12.5px] text-mute">Name and picture</span>{agent.profile && <span className="text-[12.5px] text-mute">From profile: <span className="text-body">{profileName(agent.profile)}</span></span>}</span>
+          <span className="min-w-0 flex-1 truncate text-[15px]/[20px] font-medium text-ink">{agent.name}</span>
           {agent.canEdit && <span className={VALUE}>Edit<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>}
         </Button>
       </div>
-      <Section title="Agent">
+      <Card title="Identity">
         <Go icon={PencilEdit02Icon} label="What it does" value={<span className="max-w-[300px] truncate">{agent.summary || 'Not set yet'}</span>} to="does" />
-        <div className={REUSED}>
-          <ModelRows agent={agent} />
-          <HarnessRow agent={agent} />
-          <RunsOnRow agent={agent} />
-          <ArchiveRow agent={agent} disabled={!agent.canEdit} onPick={(autoArchiveDays) => change({ autoArchiveDays })} />
-          <AccessPicker owner={agent.owner ?? agent.ownerId} value={{ shared: agent.shared, people: agent.people }} title="Who can use it" className={cn(ROW, 'data-disabled:hover:bg-transparent')} disabled={!agent.canManage}
-            onChange={(access) => updateAgent.mutate(access, { onError: toastError })} />
-        </div>
         <label className={LINE}><I icon={StarIcon} size={15} className="text-mute" /><span className="flex min-w-0 gap-2">Featured<span className="truncate text-mute">At the top of the sidebar</span></span>
           <Switch className="ml-auto" checked={agent.featured} aria-label="Featured" disabled={!agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ featured: !agent.featured })} /></label>
-      </Section>
-      <Section title="Abilities">
+      </Card>
+      <Card title="Model and runtime">
+        <ModelRows agent={agent} />
+        <HarnessRow agent={agent} />
+        <RunsOnRow agent={agent} />
+      </Card>
+      <Card title="Access">
+        <AccessPicker owner={agent.owner ?? agent.ownerId} value={{ shared: agent.shared, people: agent.people }} title="Who can use it" className={cn(ROW, 'data-disabled:hover:bg-transparent')} disabled={!agent.canManage}
+          onChange={(access) => updateAgent.mutate(access, { onError: toastError })} />
+        <ArchiveRow agent={agent} disabled={!agent.canEdit} onPick={(autoArchiveDays) => change({ autoArchiveDays })} />
+      </Card>
+      <Card title="Abilities">
         {agent.canManage && <label className={LINE}><I icon={SourceCodeIcon} size={15} className="text-mute" />Run code<Switch className="ml-auto" checked={agent.codeExecution} aria-label="Run code" disabled={!agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ codeExecution: !agent.codeExecution })} /></label>}
         <label className={LINE} title={browser ? undefined : 'This computer can’t give agents a browser.'}><I icon={Globe02Icon} size={15} className="text-mute" />Browser
           {!browser && <span className="ml-auto text-[12.5px] text-mute">Not on this computer</span>}
           <Switch className={cn(browser && 'ml-auto')} checked={agent.browser} aria-label="Browser" disabled={!browser || !agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ browser: !agent.browser })} /></label>
-        <Button type="button" variant="bare" className={cn(LINE, 'rounded-md hover:bg-hover -mx-2.5 w-[calc(100%+20px)] px-2.5')} onClick={() => setTools(true)}>
+        <Button type="button" variant="bare" className={cn(LINE, 'hover:bg-hover')} onClick={() => setTools(true)}>
           <I icon={CheckListIcon} size={15} className="text-mute" />Tasks<span className={VALUE}>{TASK_TOOLS.length} tools<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>
         </Button>
-      </Section>
-      {agent.canEdit && <Section title="Stop or delete">
+      </Card>
+      {agent.canEdit && <Card title="Stop or delete">
         <StopStart agent={agent} />
         {agent.canManage && <DeleteAgent agent={agent} />}
-      </Section>}
+      </Card>}
     </Body>
   </>
 }
@@ -199,10 +201,10 @@ function ArchiveRow({ agent, disabled, onPick }: { agent: Agent; disabled: boole
   </DropdownMenu>
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Card({ title, children }: { title: string; children: ReactNode }) {
   return <section className="flex flex-col [&+&]:mt-5">
-    <h3 className="m-0 mb-0.5 text-[12px]/[16px] font-medium text-mute">{title}</h3>
-    {children}
+    <h3 className="m-0 mb-1.5 text-[12px]/[16px] font-medium text-mute">{title}</h3>
+    <div className={CARD}>{children}</div>
   </section>
 }
 
@@ -330,10 +332,6 @@ function WebhooksPane({ agent }: { agent: Agent }) {
         value={<span className="text-[12.5px] text-mute">{webhook.lastAt ? `Called ${ago(webhook.lastAt)} ago` : 'Not called yet'}</span>} />)}
     </Body>
   </>
-}
-
-function profileName(profile: string) {
-  return profile.charAt(0).toUpperCase() + profile.slice(1)
 }
 
 function countOf(n: number, one: string, many: string) {

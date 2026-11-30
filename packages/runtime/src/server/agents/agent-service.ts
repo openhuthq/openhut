@@ -1,6 +1,6 @@
 import { isStarter, starterInstructions } from '@openhut/common/asks/ask.ts'
 import type { Selectable } from 'kysely'
-import { AgentRecord, ControlRecord, HIDDEN_CHARACTERS, canUse, inSidebar, type Access, type Agent, type CreateAgent, type AgentHealth, type AgentStatus, type Grant, type UpdateAgent } from '@openhut/common/agents/agent.ts'
+import { AgentRecord, ControlRecord, SUMMARY_MAX, HIDDEN_CHARACTERS, canUse, inSidebar, type Access, type Agent, type CreateAgent, type AgentHealth, type AgentStatus, type Grant, type UpdateAgent } from '@openhut/common/agents/agent.ts'
 import type { Deleted } from '@openhut/common/api.ts'
 import { splitModelKey } from '@openhut/common/models/provider.ts'
 import { db, findRow } from '../platform/db.ts'
@@ -23,6 +23,7 @@ import type { RenderedChannel } from '../../plugins/channels/index.ts'
 import { recordsService, type Held } from '../platform/records.ts'
 import { HERE, HOME } from '../team/home.ts'
 import { runSet } from './run-set.ts'
+import { discord, DiscordSecrets } from '../integrations/discord/discord.ts'
 import { apply } from './apply.ts'
 import { seed } from './seed.ts'
 import { activity } from '../gateway/activity.ts'
@@ -36,6 +37,8 @@ const STARTING_MS = 180_000
 let bootedAt = 0
 const PORT_TAKEN = 'Another program answers on this agent’s port, likely another OpenHut on this computer. Quit it, then stop and start this agent.'
 const DEFAULT_MODEL = 'claude:sonnet'
+const JOB_MAX = 120
+const GENERIC = /^(answer|reply|respond|be|keep it|stay)\b[^.!?]{0,40}\b(brief(ly)?|short|concise(ly)?|helpful|friendly|polite|clear(ly)?)[.!?]?$/i
 const CHILDREN = ['channel', 'routine', 'skill'] as const
 const restarting = new Set<string>()
 const moving = new Set<string>()
@@ -91,7 +94,7 @@ export const agentService = {
     const health = await requireComputer(runsOn)
     const access = await teamOnly({ owner: actor.email, people, sidebars })
     const text = (instructions || starterInstructions(clean)).slice(0, 20_000)
-    const value: AgentRecord = { name: clean, instructions: text, face: face ?? null, wanted: 'stopped', autoArchiveDays: 1, summary: oneLine(summary ?? summaryOf(text)), ...profile && { profile }, featured, createdAt: new Date().toISOString() }
+    const value: AgentRecord = { name: clean, instructions: text, face: face ?? null, wanted: 'stopped', autoArchiveDays: 1, ...summary?.trim() && { summary: oneLine(summary) }, ...profile && { profile }, featured, createdAt: new Date().toISOString() }
     await recordsService.put({ collection: 'agent', id, workspace: ws, parent: actor.email, personal: !shared, value })
     const control: ControlRecord = { runsOn, model: model ?? DEFAULT_MODEL, codeExecution: true, browser: !!health.features?.browser, grants: [], ...access, ...harness && { harness } }
     await recordsService.put({ collection: 'control', parent: id, workspace: ws, personal: !shared, value: control })
@@ -411,13 +414,24 @@ function factsOf({ agent, control, row }: { agent: Held; control: Held | null; r
   return { id: agent.id, workspace: agent.workspace, owner: agent.parent, personal: !!agent.personal, by: agent.by, value, control: ControlRecord.safeParse(control?.value).data ?? null, row }
 }
 
+async function discordUserOf(agentId: string): Promise<string | null> {
+  const channel = await db.selectFrom('channel').select('secrets').where('agent_id', '=', agentId).where('kind', '=', 'discord').where('status', '=', 'connected').executeTakeFirst()
+  if (!channel) return null
+  try {
+    return discord.appIdOf(DiscordSecrets.parse(JSON.parse(unseal(channel.secrets))).botToken)
+  } catch {
+    return null
+  }
+}
+
 async function agentOf({ facts, actor, states }: { facts: AgentFacts; actor: Caller; states: Record<string, string> | undefined }): Promise<Agent> {
   const { value, control, row } = facts
   const here = !!row
   const health = here ? await healthOf({ row, state: states?.[facts.id] }) : { health: null, detail: '' }
+  const discordUserId = here ? await discordUserOf(facts.id) : null
   return {
     id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? DEFAULT_MODEL, modelName: modelNameOf(control?.model ?? DEFAULT_MODEL), wanted: value.wanted,
-    status: here ? statusOf(states?.[facts.id]) : 'missing', health: health.health, healthDetail: health.detail, summary: value.summary ?? summaryOf(value.instructions), profile: value.profile ?? null, featured: value.featured, harness: control?.harness ?? 'hermes', net: here ? row.net : 0,
+    status: here ? statusOf(states?.[facts.id]) : 'missing', health: health.health, healthDetail: health.detail, summary: value.summary ?? '', about: value.summary || jobOf({ instructions: value.instructions, name: value.name }), profile: value.profile ?? null, featured: value.featured, harness: control?.harness ?? 'hermes', discordUserId, net: here ? row.net : 0,
     instructions: value.instructions, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, face: value.face, canEdit: mayEdit({ facts, actor }),
     runsHere: here, runsNowhere: !here, runsOn: control?.runsOn ?? null, runsOnName: null, runsOnServer: false,
     changedBy: null, workspace: null, shared: !facts.personal, people: facts.control?.people ?? [], sidebars: facts.control?.sidebars ?? [], inSidebar: inSidebar(accessOf(facts), actor.email), owner: facts.owner,
@@ -542,9 +556,17 @@ export function unreachable(err: unknown): string {
 type Probe = { at: number; detail: string; failingSince: number }
 type Health = { health: AgentHealth | null; detail: string }
 
-const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, 200)
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, SUMMARY_MAX)
 
-export const summaryOf = (instructions: string): string => (instructions.split('\n').map((line) => line.trim()).find((line) => line && !line.startsWith('#')) ?? '')
+export const jobOf = ({ instructions, name }: { instructions: string; name: string }): string => {
+  const first = instructions.split('\n').map((each) => each.trim()).find((each) => each && !each.startsWith('#')) ?? ''
+  const line = first.replace(new RegExp(`^You are ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[.,]\\s*`, 'i'), '')
+  const sentence = (/^.*?[.!?](?=\s|$)/.exec(line)?.[0] ?? line).slice(0, JOB_MAX)
+  if (instructions === starterInstructions(name) || GENERIC.test(sentence)) return ''
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1)
+}
+
+export const copiedSummaryOf = (instructions: string): string => instructions.split('\n').map((line) => line.trim()).find((line) => line && !line.startsWith('#')) ?? ''
   .replace(/^([-*+>]|\d+\.)\s+/, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*+|__|`/g, '')
 
 function grantOf({ agentId, connectionId, at }: { agentId: string; connectionId: string; at: string }): Grant {

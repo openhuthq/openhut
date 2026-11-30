@@ -141,11 +141,71 @@ test('on boot, a sandbox left by an earlier install for an agent this computer d
 test('an agent\'s one-line job is its own field, featured and harness are stored and projected, and a Claude Code agent can\'t add a Hermes-only channel', async () => {
   const owner = { id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner' as const }
   const made = await agentService.create({ actor: owner, name: 'Fixer', instructions: '# Fixer\nFixes red CI on main.', harness: 'claude-code' })
-  assert.deepEqual([made.summary, made.featured, made.profile, made.harness], ['Fixes red CI on main.', false, null, 'claude-code'])
+  assert.deepEqual([made.summary, made.featured, made.profile, made.harness], ['', false, null, 'claude-code'], 'no job until someone writes one')
   const changed = await agentService.update({ actor: owner, id: made.id, patch: { summary: '  Keeps   main green. ', featured: true, instructions: '# Fixer\nSomething else.' } })
   assert.deepEqual([changed.summary, changed.featured], ['Keeps main green.', true], 'editing the instructions no longer changes the job')
   assert.deepEqual(await db.selectFrom('agent').select(['summary', 'featured', 'harness']).where('id', '=', made.id).executeTakeFirstOrThrow(), { summary: 'Keeps main green.', featured: true, harness: 'claude-code' })
   const { channelService } = await import('../../../src/server/channels/channel-service.ts')
   await assert.rejects(channelService.create({ actor: owner, agentId: made.id, kind: 'telegram', ownerAddress: '15550001111', open: false } as never), /Telegram needs Hermes/)
   assert.equal((await agentService.update({ actor: owner, id: made.id, patch: { harness: 'hermes' } })).harness, 'hermes')
+})
+
+test('a summary never breaks a record: long ones are clamped, and the copies 0.6.886 made at boot are cleared while written ones stay', async () => {
+  const { seed } = await import('../../../src/server/agents/seed.ts')
+  const owner = { id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner' as const }
+  const long = `You are DB Keeper. ${'You own the database, its migrations and its backups. '.repeat(4)}`.trim()
+  assert.ok(long.length > 200)
+  const keeper = await agentService.create({ actor: owner, name: 'DB Keeper', instructions: `# DB Keeper\n${long}\nMore.` })
+  const written = await agentService.create({ actor: owner, name: 'Writer', instructions: '# Writer\nWrites the changelog.', summary: 'Writes the changelog every Friday.' })
+  const copied = await agentService.create({ actor: owner, name: 'Copied', instructions: '# Copied\nAnswers   support tickets.' })
+  const put = async (id: string, summary: string) => {
+    const held = await recordsService.get({ collection: 'agent', workspace: HOME, id })
+    await recordsService.put({ collection: 'agent', id, workspace: HOME, parent: held?.parent, personal: !!held?.personal, value: { ...(held?.value as object), summary } })
+  }
+  await put(keeper.id, long)
+  await put(copied.id, 'Answers support tickets.')
+  const listed = new Map((await agentService.list({ actor: owner })).map((agent) => [agent.id, agent]))
+  assert.equal(listed.get(keeper.id)?.summary.length, 200, 'a 230-character summary from 0.6.886 still parses, clamped')
+  await seed.upgrade()
+  const after = new Map((await agentService.list({ actor: owner })).map((agent) => [agent.id, agent.summary]))
+  assert.deepEqual([after.get(keeper.id), after.get(copied.id), after.get(written.id)], ['', '', 'Writes the changelog every Friday.'])
+  assert.equal((await db.selectFrom('agent').select('summary').where('id', '=', keeper.id).executeTakeFirstOrThrow()).summary, '')
+})
+
+test('an Egghead still wearing any earlier seed face (full body, round head, bust) gets the current one at boot; a face someone changed stays', async () => {
+  const { seed } = await import('../../../src/server/agents/seed.ts')
+  const { EGGHEAD } = await import('@openhut/common/agents/profiles.ts')
+  const { readFileSync } = await import('node:fs')
+  const old = readFileSync(new URL('./fixtures/old-egghead-face.txt', import.meta.url), 'utf8')
+  const owner = { id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner' as const }
+  const head = readFileSync(new URL('./fixtures/head-egghead-face.txt', import.meta.url), 'utf8')
+  const seeded = await agentService.create({ actor: owner, name: 'Egg One', face: old, summary: 'Chief of staff.' })
+  const rounded = await agentService.create({ actor: owner, name: 'Egg Three', face: head })
+  const bust = await agentService.create({ actor: owner, name: 'Egg Four', face: readFileSync(new URL('./fixtures/bust-egghead-face.txt', import.meta.url), 'utf8') })
+  const changed = await agentService.create({ actor: owner, name: 'Egg Two', face: 'data:image/png;base64,iVBORw0KGgo=' })
+  await seed.upgrade()
+  const faces = new Map((await agentService.list({ actor: owner })).map((agent) => [agent.id, agent]))
+  assert.equal(faces.get(seeded.id)?.face, EGGHEAD.face)
+  assert.equal(faces.get(rounded.id)?.face, EGGHEAD.face)
+  assert.equal(faces.get(bust.id)?.face, EGGHEAD.face)
+  assert.match(EGGHEAD.face, /"hat":"crown"/, 'the default is a regular creature look')
+  assert.equal(faces.get(seeded.id)?.summary, 'Chief of staff.', 'a written summary stays')
+  assert.equal(faces.get(changed.id)?.face, 'data:image/png;base64,iVBORw0KGgo=')
+  assert.ok(EGGHEAD.face.length < 60_000)
+})
+
+test('an agent carries its Discord bot\'s user id once Discord is connected, else null', async () => {
+  const owner = { id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner' as const }
+  const made = await agentService.create({ actor: owner, name: 'Bot Haver' })
+  assert.equal(made.discordUserId, null)
+  await db.insertInto('channel').values({ id: 'ch_botuser1', agent_id: made.id, kind: 'discord', status: 'connected', account: '@haver', owner_address: '', open: false, allowed: '1', secrets: seal(JSON.stringify({ botToken: `${Buffer.from('700000000000000123').toString('base64')}.x.y` })) }).execute()
+  assert.equal((await agentService.get({ actor: owner, id: made.id })).discordUserId, '700000000000000123')
+})
+
+test('the agents API carries about: the written job, else the first sentence of the instructions without "You are <name>"', async () => {
+  const owner = { id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner' as const }
+  const plain = await agentService.create({ actor: owner, name: 'Keeper', instructions: '# Keeper\n\nYou are Keeper. You own the database and its backups. Be brief.' })
+  assert.deepEqual([plain.summary, plain.about], ['', 'You own the database and its backups.'])
+  const written = await agentService.update({ actor: owner, id: plain.id, patch: { summary: 'Keeps the database healthy.' } })
+  assert.equal(written.about, 'Keeps the database healthy.')
 })

@@ -28,7 +28,7 @@ export const TINY_ICON = 'grid size-7 shrink-0 place-items-center rounded-md bor
 export const ICON_BUTTON = 'grid size-8 shrink-0 place-items-center rounded-lg border-0 bg-transparent p-0 text-body no-underline shadow-none outline-offset-0 hover:bg-hover hover:text-ink'
 export const HINT = 'm-0 text-[12px]/[16px] text-mute [&_b]:font-medium [&_b]:text-body [&_code]:font-mono [&_code]:text-[11.5px] [&_code]:text-ink'
 
-export const FIELD_MENU = 'w-(--anchor-width) min-w-(--anchor-width)'
+export const FIELD_MENU = 'w-[min(var(--anchor-width),360px)]'
 
 export const SOFT_TRIGGER = cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'min-w-[136px] max-w-full justify-between')
 
@@ -55,7 +55,7 @@ export function Section({ title, action, children }: { title: string; action?: R
 }
 
 export function MenuCard({ title, align = 'start', children }: { title: string; align?: 'start' | 'end'; children: ReactNode }) {
-  return <DropdownMenuContent align={align} className="flex min-w-(--anchor-width) flex-col gap-0.5 rounded-lg p-1.5 shadow-pop">
+  return <DropdownMenuContent align={align} className="flex w-max min-w-[240px] max-w-[360px] flex-col gap-0.5 rounded-lg p-1.5 shadow-pop">
     <div className="px-2 pt-1 pb-1.5 text-[12px] text-mute">{title}</div>{children}
   </DropdownMenuContent>
 }
@@ -212,9 +212,9 @@ export function Check({ checked, disabled, onChange, children }: { checked: bool
   </label>
 }
 
-export function AgentCheck({ agent, checked, disabled, onChange }: { agent: { id: string; name: string; instructions: string }; checked: boolean; disabled?: boolean; onChange: () => void }) {
+export function AgentCheck({ agent, checked, disabled, onChange }: { agent: { id: string; name: string; instructions: string; about: string }; checked: boolean; disabled?: boolean; onChange: () => void }) {
   return <Check checked={checked} disabled={disabled} onChange={onChange}>
     <Face agent={agent} size={28} />
-    <span className="grid min-w-0 leading-tight"><span className="text-[13px] font-medium">{agent.name}</span><span className="truncate text-[11.5px] text-mute">{agent.instructions.split('\n')[0] || 'No instructions yet'}</span></span>
+    <span className="grid min-w-0 leading-tight"><span className="text-[13px] font-medium">{agent.name}</span>{agent.about && <span className="truncate text-[11.5px] text-mute">{agent.about}</span>}</span>
   </Check>
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { joinsOf, matching, mentionAt, withMentions } from '../../../src/features/threads/members.ts'
+import { joinsOf, matching, mentionAt, mentionParts, withMentions } from '../../../src/features/threads/members.ts'
 
 test('an agent joins once, where it is first tagged or first replies', () => {
   const joins = joinsOf({ lead: 'egg', messages: [
@@ -34,8 +34,20 @@ test('agents match by name, names whose word starts with the query first', () =>
   assert.deepEqual(matching({ agents, query: 'ci' }).map((each) => each.name), ['CI Fixer'])
 })
 
-test('tags of known agents become mention links, the longest name first', () => {
-  const agents = [{ id: 'ci', name: 'CI' }, { id: 'cif', name: 'CI Fixer' }]
+test('tags of known agents become chips with the whole name, the longest name first, any case', () => {
+  const agents = [{ id: 'ci', name: 'CI', discordUserId: null }, { id: 'cif', name: 'CI Fixer', discordUserId: null }, { id: 'log', name: 'Log Watcher', discordUserId: null }]
   assert.equal(withMentions({ text: 'That’s yours. @CI Fixer can you take it? mo@CI', agents }), 'That’s yours. [@CI Fixer](#@cif) can you take it? mo@CI')
-  assert.equal(withMentions({ text: '@CI and @Nobody', agents }), '[@CI](#@ci) and @Nobody')
+  assert.equal(withMentions({ text: '@CI and @Nobody, (@log watcher), "@ci fixer" @CI Fixers', agents }), '[@CI](#@ci) and @Nobody, ([@Log Watcher](#@log)), "[@CI Fixer](#@cif)" [@CI](#@ci) Fixers')
+})
+
+test('Discord mentions never show raw: bots become their agent, people and the rest a plain chip', () => {
+  const agents = [{ id: 'cif', name: 'CI Fixer', discordUserId: '111' }]
+  assert.deepEqual(mentionParts({ text: '<@111> and <@!111>, ask <@222> in <#333> or ping <@&444>', agents }),
+    [{ chip: '@CI Fixer', agentId: 'cif' }, ' and ', { chip: '@CI Fixer', agentId: 'cif' }, ', ask ', { chip: '@someone' }, ' in ', { chip: '#channel' }, ' or ping ', { chip: '@role' }])
+})
+
+test('mentions the server resolved chip whole: people, roles and channels', () => {
+  const mentions = [{ id: '1', kind: 'person' as const, name: 'Mo Abu' }, { id: '2', kind: 'role' as const, name: 'on-call' }, { id: '3', kind: 'channel' as const, name: 'eng-ops' }]
+  assert.deepEqual(mentionParts({ text: '@Mo Abu pings <@&2> in <#3>, cc @Mo, mail mo@Mo Abu', agents: [], mentions }),
+    [{ chip: '@Mo Abu' }, ' pings ', { chip: '@on-call' }, ' in ', { chip: '#eng-ops' }, ', cc @Mo, mail mo@Mo Abu'])
 })

@@ -59,8 +59,7 @@ export function AgentView({ agentId, threadId, artifactId, dialog, detail }: { a
   const phone = useMedia(PHONE)
   const [opened = '', linkedDetail] = (useOpen() ?? '').split(':')
   const linked = AGENT_DIALOGS.find((each) => each === opened)
-  const [picked, setSide] = useState(savedSide)
-  useEffect(() => saveSide(picked), [picked])
+  const [picked, setSide] = useState<Side>(null)
   const side: Side = artifactId ? 'artifact' : picked
   const [row, setRow] = useState<HTMLDivElement | null>(null)
   const [enlarged, setEnlarged] = useState(false)
@@ -154,12 +153,3 @@ function SetupChild({ agent }: { agent: Agent }) {
 }
 
 type Side = 'threads' | 'browser' | 'tasks' | 'artifact' | null
-const SIDE_KEY = 'openhut.side'
-
-function savedSide(): Side {
-  try { return localStorage.getItem(SIDE_KEY) === 'threads' ? 'threads' : null } catch { return null }
-}
-
-function saveSide(side: Side) {
-  try { localStorage.setItem(SIDE_KEY, side ?? '') } catch { return }
-}

@@ -17,9 +17,9 @@ import { PHONE, useMedia } from '@/lib/media'
 import { navigate, Redirect } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { ErrorBoundary } from '@/components/error-boundary'
-import { IssuePage, IssuesBoard } from '@/features/tasks/board'
+import { TaskPage, TasksBoard } from '@/features/tasks/board'
 
-export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'agent' } | { page: 'issues' } | { page: 'missing' }>
+export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'agent' } | { page: 'tasks' } | { page: 'missing' }>
 
 export function Shell({ route, overlay }: { route: ShellRoute; overlay: 'settings' | 'connections' | undefined }) {
   const agents = useAgents()
@@ -52,7 +52,7 @@ export function Shell({ route, overlay }: { route: ShellRoute; overlay: 'setting
         ? <PhonePage key={route.agentId}><AgentView agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} /></PhonePage>
         : <AgentView key={route.agentId} agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} />)}
       {route.page === 'home' && agents.data && <Home first={contacts[0]?.agent.id} adding={route.adding} overlaid={!!overlay} />}
-      {route.page === 'issues' && (route.taskId ? <IssuePage key={route.taskId} taskId={route.taskId} /> : <IssuesBoard />)}
+      {route.page === 'tasks' && (route.taskId ? <TaskPage key={route.taskId} taskId={route.taskId} /> : <TasksBoard />)}
       {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>
   </div>
