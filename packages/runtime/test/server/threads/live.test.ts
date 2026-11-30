@@ -57,7 +57,7 @@ test('the board lists each agent\'s busy or typed-in threads and its sub-agents,
   liveThreads.typing({ thread: 'th_board', key: ana.key, on: false })
   const turn = liveThreads.turn({ thread: 'th_away', agentId: 'ag_board', turnId: 'msg_2', answering: [] })
   turn.step('Run a command')
-  assert.deepEqual(liveThreads.board().get('ag_board')?.threads, [{ id: 'th_away', agent: { state: 'working', step: 'Run a command', turnId: 'msg_2' }, typing: [] }])
+  assert.deepEqual(liveThreads.board().get('ag_board')?.threads, [{ id: 'th_away', agent: { state: 'working', step: 'Run a command', turnId: 'msg_2', agentId: 'ag_board' }, typing: [] }])
   const sub = { id: 's1', object: 'subagent' as const, title: 'Look', status: 'working' as const, startedAt: new Date(0).toISOString() }
   liveThreads.subagents({ agentId: 'ag_board', list: [sub] })
   assert.deepEqual(liveThreads.board().get('ag_board')?.subagents, [sub])

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { I } from '@/components/kit'
-import { Face, photoOf } from '@/components/agent-face'
+import { cutout, Face, photoOf } from '@/components/agent-face'
 import { bgColor, parseLook, randomLook } from '@/lib/face'
 import { squarePicture } from '@/lib/picture'
 import { toastFailed } from '@/lib/toast'
@@ -47,7 +47,7 @@ export function FacePicker({ initial, compact = false }: { initial: string | nul
       .then((photo) => show({ index: null, own: photo }), () => toastFailed('That file isn’t a picture', 'Pick a PNG or JPEG.'))
   }
   const tiles = <div className="flex flex-wrap justify-center gap-1.5" role="radiogroup" aria-label="Face">
-    {mine && <Button type="button" variant="bare" role="radio" aria-checked={pick === null} aria-label={photoOf(mine) ? 'Your picture' : 'Current face'} title={photoOf(mine) ? 'Your picture' : 'Current face'} className={tileClass(pick === null)} onClick={() => show({ index: null })}><Face agent={shown(mine)} size={30} /></Button>}
+    {mine && <Button type="button" variant="bare" role="radio" aria-checked={pick === null} aria-label={photoOf(mine) ? 'Your picture' : 'Current face'} title={photoOf(mine) ? 'Your picture' : 'Current face'} className={tileClass(pick === null)} onClick={() => show({ index: null })}><Face agent={shown(mine)} size={cutout(mine) ? 24 : 30} /></Button>}
     {LOOKS.map(([label], index) => <Button key={label} type="button" variant="bare" role="radio" aria-checked={index === pick} aria-label={label} title={label} onClick={() => show({ index })}
       className={tileClass(index === pick)}><Face agent={shown(preset(index))} size={30} /></Button>)}
   </div>

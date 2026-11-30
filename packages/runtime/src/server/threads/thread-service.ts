@@ -180,10 +180,13 @@ export const threadService = {
     await write({ chat, message: { id: nextId(), role: 'assistant', parts: silent ? [] : [{ type: 'text', text }], metadata: { agentId, answered, ...silent && { silent: true } } } })
   },
 
-  async note({ threadId, id, text }: { threadId: string; id: string; text: string }): Promise<void> {
+  halted: async (threadId: string): Promise<boolean> => halted(await saidOf(await chatOf(threadId))),
+
+  async stopChain({ threadId, id, text }: { threadId: string; id: string; text: string }): Promise<void> {
     const chat = await chatOf(threadId)
-    if ((await saidOf(chat)).some((each) => each.id === id)) return
-    await write({ chat, message: { id, role: 'assistant', parts: [{ type: 'text', text }], metadata: { notice: true, ...chat.row && chat.row.channel !== 'web' && { delivery: 'pending' } } } })
+    const said = await saidOf(chat)
+    if (halted(said) || said.some((each) => each.id === id)) return
+    await write({ chat, message: { id, role: 'assistant', parts: [{ type: 'text', text }], metadata: { notice: true, stop: true, ...chat.row && chat.row.channel !== 'web' && { delivery: 'pending' } } } })
   },
 
   placeThread: ({ agentId, place, title }: { agentId: string; place: ThreadPlace; title?: string }): Promise<string> => threadService.open({
@@ -436,7 +439,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       for await (const chunk of answerStream({ agent, session: current, message, signal, work, retry, live })) writer.write(chunk)
     }
     try {
-      writer.write({ type: 'start', messageId: id })
+      writer.write({ type: 'start', messageId: id, messageMetadata: { agentId: agent.id } })
       const failed = await attempt(true).catch(async (err: unknown) => {
         if (!(err instanceof LostTurn)) throw err
         log.warn({ event: 'agent.session_lost', agent: agent.id, session })
@@ -497,7 +500,13 @@ function authorsOf(asked: Said[]): string[] {
 
 function unanswered({ said, agentId, lead }: { said: Said[]; agentId: string; lead: string }): Said[] {
   const cut = cutOf({ said, agentId, lead })
-  return said.filter((each) => each.id > cut && addressed({ message: each.message, agentId, lead }))
+  const stop = said.findLast((each) => metaOf(each.message).stop === true)?.id ?? ''
+  return said.filter((each) => each.id > cut && (each.message.role === 'user' || each.id > stop) && addressed({ message: each.message, agentId, lead }))
+}
+
+function halted(said: Said[]): boolean {
+  const person = said.findLastIndex((each) => each.message.role === 'user' && !isWake(each.message))
+  return said.slice(person + 1).some((each) => metaOf(each.message).stop === true)
 }
 
 function cutOf({ said, agentId, lead }: { said: Said[]; agentId: string; lead: string }): string {
