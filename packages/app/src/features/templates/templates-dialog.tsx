@@ -8,31 +8,34 @@ import { CopyButton } from '@/components/copy-button'
 import { EmptyState } from '@/components/empty-state'
 import { Face } from '@/components/agent-face'
 import { PersonFace } from '@/components/custom/person-face'
-import { useMe } from '@/lib/queries/people'
+import { useMe, usePeople } from '@/lib/queries/people'
 import { Glyph } from '@/components/glyph'
+import { isBrand } from '@/components/brand-icons'
+import { CONNECTION_TITLES } from '@openhut/common/connections/connection.ts'
+import { personName } from '@/lib/format'
 import { I } from '@/components/kit'
-import { useTeamTemplates } from '@/lib/team-templates'
 import { open } from '@/lib/router'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
-import { matching, TEMPLATES, type Template } from '@/features/templates/catalog'
-import { useCreateFromTemplate } from '@/features/templates/api'
+import { fromTeam, matching, TEMPLATES, type Template } from '@/features/templates/catalog'
+import { useCreateFromTemplate, useRemoveTemplate, useTeamTemplates } from '@/features/templates/api'
 
 const shown = (template: Template) => ({ id: template.id, instructions: '', face: template.face })
 
 export function TemplatesDialog({ opened, onClose }: { opened: string; onClose: () => void }) {
-  const detail = TEMPLATES.find((template) => template.id === opened.split(':')[1])
+  const team = (useTeamTemplates().data ?? []).map(fromTeam)
+  const detail = [...TEMPLATES, ...team].find((template) => template.id === opened.split(':')[1])
   const body = useRef<HTMLDivElement>(null)
   const show = (id?: string) => { open(id ? `templates:${id}` : 'templates'); body.current?.scrollTo({ top: 0 }) }
   return <Dialog size="window" label="Templates" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-[min(780px,calc(100vh-64px))] w-[min(1040px,calc(100vw-32px))] flex-col">
     <Button type="button" size="icon-sm" aria-label="Close" title="Close (Esc)" className="absolute top-4 right-4 z-10 rounded-full text-mute" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
-    {detail ? <Detail key={detail.id} template={detail} body={body} onBack={() => show()} /> : <Library body={body} onOpen={show} />}
+    {detail ? <Detail key={detail.id} template={detail} body={body} onBack={() => show()} /> : <Library team={team} body={body} onOpen={show} />}
   </Dialog>
 }
 
-function Library({ body, onOpen }: { body: React.RefObject<HTMLDivElement | null>; onOpen: (id: string) => void }) {
+function Library({ team, body, onOpen }: { team: Template[]; body: React.RefObject<HTMLDivElement | null>; onOpen: (id: string) => void }) {
   const [query, setQuery] = useState('')
-  const found = matching({ templates: TEMPLATES, query, category: 'All' })
+  const found = matching({ templates: [...TEMPLATES, ...team], query })
   const filtering = query.trim() !== ''
   return <>
     <header className="flex shrink-0 flex-col gap-4 px-8 pt-6 pb-2">
@@ -51,19 +54,19 @@ function Library({ body, onOpen }: { body: React.RefObject<HTMLDivElement | null
       {filtering
         ? found.length
           ? <Group title={`${found.length} ${found.length === 1 ? 'template' : 'templates'}`}><Grid>{found.map((template) => <Card key={template.id} template={template} onOpen={onOpen} />)}</Grid></Group>
-          : <EmptyState mood="looking" line={query.trim() ? `No templates match “${query.trim()}”.` : 'No templates here yet.'} action={<Button type="button" variant="text" onClick={() => setQuery('')}>Show all templates</Button>} />
+          : <EmptyState mood="looking" line={`No templates match “${query.trim()}”.`} action={<Button type="button" variant="text" onClick={() => setQuery('')}>Show all templates</Button>} />
         : <>
           <Grid>{TEMPLATES.filter((template) => template.featured).map((template) => <Card key={template.id} template={template} onOpen={onOpen} big />)}</Grid>
-          <FromTeam onOpen={onOpen} />
+          {team.length > 0 && <div className="mt-9"><Group title="From your team"><Grid>{team.map((template) => <Card key={template.id} template={template} onOpen={onOpen} by={template.team?.sharedBy} />)}</Grid></Group></div>}
           <div className="mt-4"><Grid>{TEMPLATES.filter((template) => !template.featured).map((template) => <Card key={template.id} template={template} onOpen={onOpen} />)}</Grid></div>
         </>}
     </div>
   </>
 }
 
-function Group({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+function Group({ title, children }: { title: string; children: ReactNode }) {
   return <section aria-label={title} className="flex flex-col gap-3 [&+&]:mt-9">
-    <h3 className="m-0 flex items-center text-[14px]/[20px] font-medium text-ink">{title}{action && <span className="ml-auto">{action}</span>}</h3>
+    <h3 className="m-0 flex items-center text-[14px]/[20px] font-medium text-ink">{title}</h3>
     {children}
   </section>
 }
@@ -81,20 +84,19 @@ function Card({ template, onOpen, big = false, by }: { template: Template; onOpe
     <span className={cn('flex flex-col gap-1.5 px-6 pb-6', big ? 'pt-5' : 'pt-4')}>
       <span className="text-[15px]/[20px] font-medium text-ink">{template.name}</span>
       <span className="line-clamp-2 text-[13.5px]/[20px] text-mute">{template.summary}</span>
-      {by && <span className="mt-1 text-[12.5px] text-mute">by {by}</span>}
+      {by && <SharedBy email={by} className="mt-1" />}
     </span>
   </Button>
 }
 
-function CreateButton({ template, primary = false }: { template: Template; primary?: boolean }) {
+function CreateButton({ template }: { template: Template }) {
   const create = useCreateFromTemplate()
   const make = (shared: boolean, customize = false) => create.mutate({ template, shared, customize }, { onError: toastError })
-  const variant = primary ? 'primary' : 'secondary'
   return <span className="inline-flex">
-    <Button type="button" variant={variant} size={primary ? 'default' : 'sm'} className="rounded-r-none" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
+    <Button type="button" variant="primary" className="rounded-r-none" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button type="button" variant={variant} size={primary ? 'icon' : 'icon-sm'} aria-label={`More ways to create ${template.name}`} disabled={create.isPending}
-        className={cn('rounded-l-none border-l', primary ? 'border-primary-foreground/20' : 'border-hair')} />}><I icon={ArrowDown01Icon} size={14} /></DropdownMenuTrigger>
+      <DropdownMenuTrigger render={<Button type="button" variant="primary" size="icon" aria-label={`More ways to create ${template.name}`} disabled={create.isPending}
+        className="rounded-l-none border-l border-primary-foreground/20" />}><I icon={ArrowDown01Icon} size={14} /></DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         <DropdownMenuItem onClick={() => make(false)}><I icon={UserIcon} size={16} />Just for me</DropdownMenuItem>
         <DropdownMenuItem onClick={() => make(true)}><I icon={UserGroupIcon} size={16} />For the whole team</DropdownMenuItem>
@@ -103,15 +105,6 @@ function CreateButton({ template, primary = false }: { template: Template; prima
       </DropdownMenuContent>
     </DropdownMenu>
   </span>
-}
-
-function FromTeam({ onOpen }: { onOpen: (id: string) => void }) {
-  const team = useTeamTemplates()
-  if (!team.length) return null
-  return <div className="mt-9"><Group title="From your team"><Grid>{team.slice(0, 6).map((each) => {
-    const template: Template = { id: each.id, name: each.name, face: each.face, summary: each.summary, description: each.summary, tag: 'Team', needs: [], does: ['', '', ''], sample: '', examples: [], instructions: each.instructions }
-    return <Card key={each.id} template={template} onOpen={onOpen} by={each.by} />
-  })}</Grid></Group></div>
 }
 
 function Detail({ template, body, onBack }: { template: Template; body: React.RefObject<HTMLDivElement | null>; onBack: () => void }) {
@@ -130,15 +123,29 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
           <div className="flex min-w-0 flex-col">
             <h2 className="m-0 text-[24px]/[30px] font-semibold text-ink">{template.name}</h2>
             <p className="m-0 mt-2 text-[15px]/[1.55] text-body">{template.summary}</p>
-            <div className="mt-5 flex items-center gap-2"><CreateButton template={template} primary /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>
-            {template.needs.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-[13px] text-mute">Works with
-              {template.needs.map((need) => <span key={need.kind} title={need.name} className="inline-flex"><Glyph name={need.kind} size={16} /></span>)}</p>}
+            <div className="mt-5 flex items-center gap-2"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>
+            {template.apps.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-[13px] text-mute">Works with
+              {template.apps.filter(isBrand).map((kind) => <span key={kind} role="img" aria-label={CONNECTION_TITLES[kind]} title={CONNECTION_TITLES[kind]} className="inline-flex"><Glyph name={kind} size={16} /></span>)}</p>}
+            {template.team && <Shared team={template.team} onRemoved={onBack} />}
           </div>
         </div>
         {template.examples.length > 0 && <Section title="Examples"><Examples template={template} /></Section>}
       </div>
     </div>
   </>
+}
+
+function SharedBy({ email, className }: { email: string; className?: string }) {
+  const name = usePeople().data?.find((person) => person.email === email)?.name || personName(email)
+  return <span className={cn('text-[12.5px] text-mute', className)}>Shared by {name}</span>
+}
+
+function Shared({ team, onRemoved }: { team: NonNullable<Template['team']>; onRemoved: () => void }) {
+  const remove = useRemoveTemplate()
+  return <p className="m-0 mt-4 flex items-center gap-2 text-[13px]">
+    <SharedBy email={team.sharedBy} className="text-[13px]" />
+    {team.canRemove && <Button type="button" variant="text" disabled={remove.isPending} onClick={() => remove.mutate(team.id, { onSuccess: onRemoved, onError: toastError })}>Remove</Button>}
+  </p>
 }
 
 function Examples({ template }: { template: Template }) {
@@ -159,9 +166,9 @@ function Examples({ template }: { template: Template }) {
   </div>
 }
 
-function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section className="mt-9 flex flex-col gap-3">
-    <h3 className="m-0 flex items-center text-[14px]/[20px] font-medium text-ink">{title}{action && <span className="ml-auto">{action}</span>}</h3>
+    <h3 className="m-0 flex items-center text-[14px]/[20px] font-medium text-ink">{title}</h3>
     {children}
   </section>
 }

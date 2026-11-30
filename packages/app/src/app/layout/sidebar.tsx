@@ -157,14 +157,13 @@ function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElem
   const update = useUpdateAgent(agent.id)
   const remove = useDeleteAgent(agent.id)
   const share = useShareAsTemplate()
-  const owner = useOwner()
   const [deleting, setDeleting] = useState(false)
   const running = agent.wanted === 'running'
   return <>
     <LongPressMenu menu={<>
       <DropdownMenuItem onClick={() => navigate(agentPath({ agentId: agent.id }))}><I icon={Message01Icon} size={16} />Open chat</DropdownMenuItem>
       {agent.canEdit && <DropdownMenuItem disabled={!agent.online} onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'customize' }))}><I icon={PencilEdit02Icon} size={16} />Customize</DropdownMenuItem>}
-      <DropdownMenuItem onClick={() => share({ agent, by: personName(owner) }).then(() => toast('Shared as a template', 'Your team finds it in Templates.'), toastError)}><I icon={Share08Icon} size={16} />Share as template</DropdownMenuItem>
+      {agent.canEdit && <DropdownMenuItem onClick={() => share.mutate(agent, { onSuccess: () => toast('Shared as a template', 'Your team finds it in Templates.'), onError: toastError })}><I icon={Share08Icon} size={16} />Share as template</DropdownMenuItem>}
       {agent.canEdit && <DropdownMenuItem onClick={() => update.mutate({ featured: !agent.featured }, { onError: toastError })}><I icon={StarIcon} size={16} />{agent.featured ? 'Unfeature' : 'Feature'}</DropdownMenuItem>}
       {agent.canEdit && <DropdownMenuItem disabled={!agent.online} onClick={() => update.mutate({ wanted: running ? 'stopped' : 'running' }, { onError: toastError })}><I icon={running ? StopIcon : PlayIcon} size={16} />{running ? 'Stop' : 'Start'}</DropdownMenuItem>}
       {agent.canEdit && agent.canManage && <DropdownMenuItem variant="destructive" disabled={!agent.online} onClick={() => setDeleting(true)}><I icon={Delete02Icon} size={16} />Delete…</DropdownMenuItem>}

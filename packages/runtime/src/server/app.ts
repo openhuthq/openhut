@@ -10,6 +10,7 @@ import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fas
 import { adminController, healthController, updateController } from './admin/admin-controller.ts'
 import { agentController } from './agents/agent-controller.ts'
 import { memoryController } from './agents/memory-controller.ts'
+import { templateController } from './templates/template-controller.ts'
 import { eventsController } from './platform/events-controller.ts'
 import { skillController } from './agents/skill-controller.ts'
 import { agentService } from './agents/agent-service.ts'
@@ -52,6 +53,7 @@ await app.register(computerController, { prefix: '/api/computers' })
 await app.register(agentController, { prefix: '/api/agents' })
 await app.register(skillController, { prefix: '/api/skills' })
 await app.register(memoryController, { prefix: '/api/memories' })
+await app.register(templateController, { prefix: '/api/templates' })
 for (const plugin of plugins()) {
   for (const [prefix, routes] of Object.entries(plugin.routes?.() ?? {})) await app.register(routes, { prefix })
 }

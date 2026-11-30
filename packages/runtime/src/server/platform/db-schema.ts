@@ -64,6 +64,7 @@ export interface Database {
     id: string; agent_id: string; title: string; details: string | null; state: Generated<'todo' | 'doing' | 'blocked' | 'review' | 'done' | 'canceled'>; blocked_on: string | null
     origin: string | null; thread_id: string | null; origin_label: string; created_at: Generated<Date>; updated_at: Generated<Date>; closed_at: Timestamp | null
   }
+  team_template: { id: string; agent_id: string; name: string; face: string | null; summary: string; instructions: string; apps: string[]; shared_by: string; created_at: Generated<Date> }
   task_pr: {
     task_id: string; url: string; repo: string; number: number; title: string | null; state: Generated<'open' | 'merged' | 'closed' | 'gone'>; checks: 'passing' | 'failing' | 'pending' | null
     head: string | null; etag: string | null; fails: Generated<number>; checked_at: Timestamp | null; merged_at: Timestamp | null; created_at: Generated<Date>
