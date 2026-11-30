@@ -4,11 +4,13 @@ import { config } from '../../config.ts'
 import { AGENT_UID, CLAUDE, conf, home, own } from '../../host.ts'
 import type { Mount, SandboxSpec } from '../../sandbox/sandbox.ts'
 import { CLAUDE_SETTINGS_FILE, FILES } from './conf.ts'
+import { SKILLS_GUEST } from './skills.ts'
 import { whatsapp } from './whatsapp.ts'
 
 export const GUEST = '/opt/data'
 const PLUGINS = `${config.assets}/vendor/hermes-plugins`
-const MOUNTS = createHash('sha256').update(`${PLUGINS}\n${CLAUDE}`).digest('hex').slice(0, 16)
+const SKILLS = `${config.assets}/vendor/hermes-skills`
+const MOUNTS = createHash('sha256').update(`${PLUGINS}\n${SKILLS}\n${CLAUDE}`).digest('hex').slice(0, 16)
 const SPEC = '4'
 const RUNTIME_FILES = ['gateway.pid', 'gateway.lock', 'gateway_state.json']
 const HOME_DIRS = ['', '/.claude', '/home', '/platforms', '/scripts', '/scripts/whatsapp-bridge', '/skills']
@@ -35,6 +37,7 @@ export function hermesSpec(id: string): Pick<SandboxSpec, 'entrypoint' | 'comman
       ...FILES.map((name) => confMount({ id, name, guest: name })),
       confMount({ id, name: CLAUDE_SETTINGS_FILE, guest: '.claude/settings.json' }),
       { host: PLUGINS, guest: `${GUEST}/plugins`, readOnly: true },
+      { host: SKILLS, guest: SKILLS_GUEST, readOnly: true },
       { host: CLAUDE, guest: '/usr/local/bin/claude', readOnly: true },
       ...whatsapp.mounts(),
     ],

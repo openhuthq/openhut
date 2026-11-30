@@ -111,7 +111,7 @@ export const routineService = {
       changed({ name: 'routine.ended', agentId, routineId: row.id, properties: { reason: 'ran once' } })
       return
     }
-    await db.updateTable('inbox_source').set({ run_status: status, run_text: status === 'told' ? said.slice(0, 2000) : null, failures: 0 }).where('id', '=', row.id).execute()
+    await db.updateTable('inbox_source').set({ run_status: status, ...status === 'told' && { run_text: said.slice(0, 2000) }, failures: 0 }).where('id', '=', row.id).execute()
   },
 
   async list({ actor, agentId }: { actor: Caller; agentId: string }): Promise<Routine[]> {
@@ -228,7 +228,7 @@ async function fire({ row, now, early = false }: { row: RoutineRow; now: Date; e
   const origin = originOf(row)
   const refused = await placeOf({ agentId: row.agent_id, origin }).then(() => null, (err: unknown) => messageOf(err))
   const claimed = await db.updateTable('inbox_source').set((eb) => ({
-    run_id: runId, run_status: refused ? 'failed' : 'open', run_at: now, run_picked_at: null, run_text: refused, next_run_at: nextRunOf({ row, now, early }),
+    run_id: runId, run_status: refused ? 'failed' : 'open', run_at: now, run_picked_at: null, run_text: refused ?? (row.run_status === 'failed' ? null : row.run_text), next_run_at: nextRunOf({ row, now, early }),
     failures: refused ? eb('failures', '+', 1) : eb.ref('failures'),
   })).where('id', '=', row.id).where((eb) => eb.and([
     ...early ? [] : [eb('next_run_at', '<=', now)],
@@ -329,7 +329,10 @@ function stoppedOf(row: RoutineRow): string | null {
 
 function runText(row: RoutineRow): string {
   const end = row.cron ? ' When this is done for good, say so in one line, then call cancel_routine.' : ' This runs once and ends by itself.'
-  return `Routine ${row.id}: time for "${row.name}". Your plan: ${row.plan}\nIf there's nothing worth telling, reply [SILENT].${end}`
+  const last = row.run_text ? `\nYour last post: """${row.run_text}"""` : ''
+  return `Routine ${row.id}: time for "${row.name}". Your plan: ${row.plan}${last}\n`
+    + 'Post only if something changed since your last post and a person needs to know or act. '
+    + `Nothing found, no change, a blocker you already reported, or a problem with an outside cause: reply exactly [SILENT].${end}`
 }
 
 function originOf(row: RoutineRow): Stored {

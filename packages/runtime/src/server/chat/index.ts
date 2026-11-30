@@ -4,7 +4,7 @@ import { durable } from '../../core/durable.ts'
 import { channelService } from '../channels/channel-service.ts'
 import { gone } from '../integrations/discord/discord.ts'
 import { log } from '../platform/events.ts'
-import { messageOf } from '../platform/http-error.ts'
+import { HttpError, messageOf } from '../platform/http-error.ts'
 import { threadService, type ThreadPlace } from '../threads/thread-service.ts'
 import { bots } from './bots.ts'
 
@@ -47,11 +47,19 @@ export const chat = {
     return threadId
   },
 
-  async send({ agentId, place, text }: { agentId: string; place: ThreadPlace; text: string }): Promise<string> {
+  async send({ agentId, place, text }: { agentId: string; place: ThreadPlace; text: string }): Promise<{ threadId: string; messageId: string }> {
     const threadId = await threadService.placeThread({ agentId, place })
-    await threadService.post({ threadId, text })
+    const messageId = await threadService.post({ threadId, text })
     await chat.flush(threadId)
-    return threadId
+    return { threadId, messageId }
+  },
+
+  async refOf({ agentId, place, messageId }: { agentId: string; place: ThreadPlace; messageId: string }): Promise<string> {
+    const message = await threadService.message({ threadId: await threadService.placeThread({ agentId, place }), messageId })
+    if (!message) throw new HttpError(400, `There's no post ${messageId} of yours in ${place.chat_name}. Pass the id from an earlier "Posted" result in that channel.`, { param: 'reply_to' })
+    const ref = metadataOf(message).ref
+    if (typeof ref !== 'string') throw new HttpError(409, 'That post hasn\'t reached the channel yet. Try again in a minute.', { param: 'reply_to' })
+    return ref
   },
 
   async flush(threadId: string): Promise<void> {

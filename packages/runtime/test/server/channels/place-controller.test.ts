@@ -75,9 +75,9 @@ test('send can start a thread from its message, and the rest of a long answer go
   assert.deepEqual(sent, { url: `https://discord.com/channels/${GUILD}/7777777777777777777`, messageId: '100', threadId: '7777777777777777777' })
   const posts = calls.filter((each) => each.method === 'POST')
   assert.deepEqual(posts.map((each) => [each.path, each.body]), [
-    [`/channels/${OPS}/messages`, { content: 'a'.repeat(1500), allowed_mentions: { parse: [] } }],
+    [`/channels/${OPS}/messages`, { content: 'a'.repeat(1500), allowed_mentions: { parse: [] }, flags: 1 << 2 }],
     [`/channels/${OPS}/messages/100/threads`, { name: 'Disk alert' }],
-    ['/channels/7777777777777777777/messages', { content: 'b'.repeat(1500), allowed_mentions: { parse: [] } }],
+    ['/channels/7777777777777777777/messages', { content: 'b'.repeat(1500), allowed_mentions: { parse: [] }, flags: 1 << 2 }],
   ])
 })
 
