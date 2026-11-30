@@ -66,7 +66,7 @@ function providerOf(id: ProviderId): Provider {
   if (!info) throw new HttpError(404, 'There is no such model provider.')
   const connected = providers[id].connected()
   const stored = settings.catalog(id)
-  const key = info.kind === 'key' ? settings.providerKey(id) : ''
+  const key = info.kind === 'key' || id === 'claude' ? settings.providerKey(id) : ''
   const signedInAt = id === 'claude' ? settings.seatAt() : settings.codexAt()
   return {
     id, object: 'provider', kind: info.kind, name: info.name, connected,
@@ -82,6 +82,7 @@ function catalogOf(id: ProviderId): StoredCatalog {
 }
 
 async function connect({ actor, id, key }: { actor: Caller; id: ProviderId; key: string }): Promise<void> {
+  if (id === 'claude') return connectClaudeKey({ actor, key })
   const info = PROVIDERS.find((each) => each.id === id)
   if (info?.kind !== 'key') throw new HttpError(409, `${info?.short ?? 'That provider'} signs in with an account, not a key.`, { param: 'apiKey' })
   const found = await providers[id].listModels(key)
@@ -91,12 +92,18 @@ async function connect({ actor, id, key }: { actor: Caller; id: ProviderId; key:
   emit({ name: 'provider.connected', actor, target: { type: 'provider', id } })
 }
 
+async function connectClaudeKey({ actor, key }: { actor: Caller; key: string }): Promise<void> {
+  await providers.claude.checkKey(key)
+  await settings.setProviderKey('claude', key)
+  emit({ name: 'provider.connected', actor, target: { type: 'provider', id: 'claude' } })
+}
+
 async function save({ id, listed }: { id: ProviderId; listed: ListedModel[] }): Promise<void> {
   await setCatalog({ id, catalog: (previous) => ({ at: new Date().toISOString(), models: build({ listed, previous: previous?.models, firstOn: firstOn({ id, listed }) }) }) })
 }
 
 async function setCatalog({ id, catalog }: { id: ProviderId; catalog: (previous: StoredCatalog | undefined) => StoredCatalog }): Promise<void> {
-  if (id === 'claude' && config.modelMode === 'test' && !settings.seatToken()) return settings.setCatalog(id, catalog(settings.catalog(id)))
+  if (id === 'claude' && !settings.seatToken()) return settings.setCatalog(id, catalog(settings.catalog(id)))
   await connectionRecords.edit({ id: connectionRecords.providerId(id), change: ({ value, secret }) => ({ value: { ...value, models: catalog(value.models) }, secret }) })
 }
 

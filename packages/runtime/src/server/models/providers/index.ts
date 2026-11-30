@@ -10,7 +10,7 @@ export type { ListedModel, Provider, Route, Setup } from './shared.ts'
 
 const FAST_NAME = /\b(mini|nano|flash|haiku|lite|small|fast)\b/i
 
-export const providers: Record<ProviderId, Provider> = { claude, codex, openrouter, openai, compatible }
+export const providers: Record<ProviderId, Provider> & { claude: typeof claude } = { claude, codex, openrouter, openai, compatible }
 
 export function tierOf(id: string): 'big' | 'fast' {
   return FAST_NAME.test(id) ? 'fast' : 'big'

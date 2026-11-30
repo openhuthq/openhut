@@ -46,6 +46,7 @@ export type Outgoing = { path: string; headers: Headers }
 
 export const upstreams = new Map<string, Upstream>([
   ...Object.values(providers).map((provider): [string, Upstream] => [provider.upstream.name, provider.upstream]),
+  [providers.claude.harnessUpstream.name, providers.claude.harnessUpstream],
   ['telegram', {
     name: 'telegram',
     origin: config.telegramApi,
