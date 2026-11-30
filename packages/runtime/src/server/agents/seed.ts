@@ -8,16 +8,17 @@ import { HOME } from '../team/home.ts'
 import { agentService, summaryOf } from './agent-service.ts'
 
 const SEEDED = 'egghead_seeded'
+const RETRY_MS = 30_000
 
 export const seed = {
   start(): void {
     const run = () => void seed.run().catch((err: unknown) => log.warn({ event: 'agent.seed_failed', error: messageOf(err) }))
     listen(({ name }) => { if (name === 'setup.completed') run() })
-    run()
+    void summaries().catch((err: unknown) => log.warn({ event: 'agent.summaries_failed', error: messageOf(err) })).finally(run)
+    setInterval(run, RETRY_MS).unref()
   },
 
   async run(): Promise<void> {
-    await summaries()
     if (await db.selectFrom('install_setting').select('name').where('name', '=', SEEDED).executeTakeFirst()) return
     const owner = await db.selectFrom('person').select(['id', 'email', 'role']).where('role', '=', 'owner').where('removed_at', 'is', null).executeTakeFirst()
     if (!owner) return
