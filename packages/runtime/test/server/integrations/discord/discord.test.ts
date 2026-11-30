@@ -1,6 +1,8 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { discord, gone } from '../../../../src/server/integrations/discord/discord.ts'
+import { discord, gone, mention } from '../../../../src/server/integrations/discord/discord.ts'
+import { db, migrate } from '../../../../src/server/platform/db.ts'
+import { seal } from '../../../../src/server/platform/secrets.ts'
 
 const TOKEN = 'fake-test-token'
 const SEEN = '1234567890123456789'
@@ -161,4 +163,33 @@ test('a post into a message that has no thread yet starts one from it, and no po
   assert.equal(sent.url, `https://discord.com/channels/1/${MESSAGE}/2222222222222222222`)
   await discord.post({ botToken: TOKEN, channelId: SEEN, threadId: MESSAGE, text: 'And green again.' })
   assert.equal(posted.filter((each) => each.path.endsWith('/threads')).length, 1)
+})
+
+test('an agent\'s name after @ becomes a real tag of its bot, the longest name first, and nothing else is tagged', () => {
+  const bots = [{ name: 'CI', id: '11' }, { name: 'CI Fixer', id: '22' }]
+  assert.deepEqual(mention({ text: '@CI Fixer, can you look? @ci too. @CIA and @Mo stay. @everyone', bots }), { text: '<@22>, can you look? <@11> too. @CIA and @Mo stay. @everyone', users: ['22', '11'] })
+  assert.deepEqual(mention({ text: 'Thanks @Mo', bots }), { text: 'Thanks @Mo', users: [] })
+})
+
+test('a post tags only bots of agents in the same workspace that are in the server, and lets only those ping', async (t) => {
+  const tokenOf = (id: string) => `${Buffer.from(id).toString('base64')}.GhTq2x.secret`
+  const [ME, FIXER, OUTSIDER, ABSENT] = ['3000000000000000001', '3000000000000000002', '3000000000000000003', '3000000000000000004']
+  await migrate()
+  await db.insertInto('person').values({ id: 'usr_mention1', email: 'mention@example.com', role: 'owner', removed_at: null }).execute()
+  const agents = [['ag_mention1', 'Egghead', 'ws_a', ME], ['ag_mention2', 'CI Fixer', 'ws_a', FIXER], ['ag_mention3', 'Outsider', 'ws_b', OUTSIDER], ['ag_mention4', 'Absent', 'ws_a', ABSENT]]
+  for (const [index, [id, name, workspace, bot]] of agents.entries()) {
+    await db.insertInto('agent').values({ id, name, workspace, owner_id: 'usr_mention1', instructions: '#', model: 'sonnet', net: 60 + index, channel_key: seal('k'.repeat(48)) }).execute()
+    await db.insertInto('channel').values({ id: `ch_${id}`, agent_id: id, kind: 'discord', status: 'connected', account: null, owner_address: '', open: false, allowed: SEEN, secrets: seal(JSON.stringify({ botToken: tokenOf(bot) })) }).execute()
+  }
+  const posted: Record<string, unknown>[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
+    const path = new URL(String(url)).pathname.replace('/api/v10', '')
+    if (path === `/channels/${SEEN}`) return Response.json({ id: SEEN, guild_id: 'g1' })
+    if (path.startsWith('/guilds/g1/members/')) return path.endsWith(ABSENT) ? Response.json({ message: 'Unknown Member', code: 10007 }, { status: 404 }) : Response.json({ user: { id: path.split('/').pop() } })
+    if (path === `/channels/${SEEN}/messages`) { posted.push(JSON.parse(String(init?.body)) as Record<string, unknown>); return Response.json({ id: 'm1' }) }
+    return Response.json({ message: 'Missing Access' }, { status: 403 })
+  })
+  await discord.post({ botToken: tokenOf(ME), channelId: SEEN, text: '@CI Fixer please fix it. cc @Outsider @Absent @Egghead @Mo' })
+  assert.equal(posted[0]?.content, `<@${FIXER}> please fix it. cc @Outsider @Absent @Egghead @Mo`)
+  assert.deepEqual(posted[0]?.allowed_mentions, { parse: [], users: [FIXER] })
 })
