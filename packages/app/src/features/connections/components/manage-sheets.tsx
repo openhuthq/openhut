@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/empty-state'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Menu } from '@base-ui/react/menu'
 import { DropdownMenuContent, menuItemVariants } from '@/components/ui/dropdown-menu'
-import { Face } from '@/components/agent-face'
+import { AgentFaces, Face } from '@/components/agent-face'
 import { ConfirmButton } from '@/components/confirm-button'
 import { Loaded } from '@/components/loaded'
 import { ArrowDown01Icon, RefreshIcon, Tick02Icon } from '@hugeicons/core-free-icons'
@@ -46,7 +46,7 @@ export function AgentGrants({ connection, agents }: { connection: Connection; ag
   const summary = !granted.length ? 'No agents yet' : granted.length === 1 ? granted[0].name : `${granted[0].name} and ${granted.length - 1} more`
   return <Menu.Root>
     <Menu.Trigger aria-label="Who can use it" className="flex h-10 w-full items-center gap-2.5 rounded-lg border border-hair bg-card px-2.5 text-left text-[13px] text-ink hover:bg-hover data-popup-open:bg-hover">
-      {granted.length > 0 && <span className="flex shrink-0">{granted.slice(0, 4).map((agent, index) => <Face key={agent.id} agent={agent} size={24} className={cn('rounded-full ring-2 ring-card', index > 0 && '-ml-1.5')} />)}</span>}
+      {granted.length > 0 && <AgentFaces agents={granted} size={24} />}
       <span className="min-w-0 flex-1 truncate">{summary}</span>
       <I icon={ArrowDown01Icon} size={14} className="text-mute" />
     </Menu.Trigger>
