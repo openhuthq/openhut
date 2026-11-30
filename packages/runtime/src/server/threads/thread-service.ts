@@ -140,8 +140,6 @@ export const threadService = {
     return { agentId: agent.id, title: row?.title ?? agent.name, origin: row ? (JSON.parse(row.origin) as ThreadOrigin).platform : 'app', ...row?.place && { place: JSON.parse(row.place) as ThreadPlace } }
   },
 
-  known: async ({ agentId, place }: { agentId: string; place: ThreadPlace }): Promise<boolean> => !!(await db.selectFrom('chat_thread').select('id').where('agent_id', '=', agentId).where('key', '=', keyOf(place)).executeTakeFirst()),
-
   async moved({ id, place }: { id: string; place: ThreadPlace }): Promise<void> {
     await db.updateTable('chat_thread').set({ key: keyOf(place), place: JSON.stringify(place) }).where('id', '=', id).execute()
     emit({ name: 'thread.updated', target: { type: 'thread', id, agentId: await threadService.agentIdOf(id) } })

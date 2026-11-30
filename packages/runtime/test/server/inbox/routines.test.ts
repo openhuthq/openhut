@@ -97,7 +97,7 @@ test('a chat routine waits for the plugin, which marks it picked and reports wha
   assert.equal(await routineService.cancel({ agentId: 'ag_rtnfirst', id, reason: 'Paid' }), 'Stopped.')
 })
 
-test('a quiet run says nothing, and a stopped agent\'s routine waits until it runs again', async () => {
+test('a quiet run says nothing and keeps the last post, the next run is shown it, and a stopped agent\'s routine waits until it runs again', async () => {
   const id = idOf(await routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'Watch #finance', plan: 'Check.', cron: '0 9 * * *', origin: slack } }))
   await db.updateTable('agent').set({ wanted: 'stopped' }).where('id', '=', 'ag_rtnfirst').execute()
   await db.updateTable('inbox_source').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
@@ -107,10 +107,18 @@ test('a quiet run says nothing, and a stopped agent\'s routine waits until it ru
   await inboxService.tick()
   const [due] = await inboxService.due({ agentId: 'ag_rtnfirst' })
   assert.equal(due.origin.chat_name, 'finance')
+  assert.doesNotMatch(due.text, /Your last post/)
   await inboxService.picked({ agentId: 'ag_rtnfirst', id: due.id })
-  await inboxService.report({ agentId: 'ag_rtnfirst', runId: due.id, said: '[SILENT]' })
+  await inboxService.report({ agentId: 'ag_rtnfirst', runId: due.id, said: 'Invoice 12 is late.' })
+  await db.updateTable('inbox_source').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
+  await inboxService.tick()
+  const [next] = await inboxService.due({ agentId: 'ag_rtnfirst' })
+  assert.match(next.text, /Your last post: """Invoice 12 is late\."""/)
+  assert.match(next.text, /Post only if something changed since your last post/)
+  await inboxService.picked({ agentId: 'ag_rtnfirst', id: next.id })
+  await inboxService.report({ agentId: 'ag_rtnfirst', runId: next.id, said: '[SILENT]' })
   const row = await rowOf(id)
-  assert.deepEqual({ status: row?.run_status, text: row?.run_text }, { status: 'quiet', text: null })
+  assert.deepEqual({ status: row?.run_status, text: row?.run_text }, { status: 'quiet', text: 'Invoice 12 is late.' })
   await routineService.cancel({ agentId: 'ag_rtnfirst', id, reason: 'done' })
 })
 

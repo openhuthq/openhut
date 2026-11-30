@@ -5,6 +5,7 @@ import { Agent, setGlobalDispatcher, type Dispatcher } from 'undici'
 export const GUILD = '900000000000000001'
 export const CHANNEL = '900000000000000010'
 export const BOT = '1100000000000000001'
+export const BOT_ROLE = '900000000000000002'
 export const TOKEN = `${Buffer.from(BOT).toString('base64')}.fake.token`
 export const BAD_TOKEN = `${Buffer.from(BOT).toString('base64')}.bad.token`
 let counter = 0n
@@ -15,7 +16,6 @@ export const typing: string[] = []
 export const renamed: { id: string; name: string }[] = []
 export const identified: string[] = []
 export const deleted = new Set<string>()
-export const before = new Map<string, string>()
 const threads = new Map<string, string>()
 export const refused = new Set<string>()
 const sockets = new Set<WebSocket>()
@@ -59,11 +59,6 @@ const server = createServer(async (req, res) => {
     sent.push({ channel: m[1], content: String(body.content ?? '') })
     return json(200, { id: nextId(), channel_id: m[1], content: body.content, author: { id: BOT, username: 'pulse', bot: true }, timestamp: new Date().toISOString() })
   }
-  if (m) {
-    const query = new URL(req.url ?? '/', 'http://x').searchParams
-    const author = before.get(query.get('before') ?? query.get('after') ?? '')
-    return json(200, author ? [{ id: nextId(), channel_id: m[1], content: 'still there?', author: { id: author, username: author === BOT ? 'pulse' : 'ana', bot: author === BOT }, timestamp: new Date().toISOString() }] : [])
-  }
   m = /^\/channels\/(\d+)$/.exec(path)
   if (m && req.method === 'PATCH') renamed.push({ id: m[1], name: String(body.name) })
   if (m) return json(200, channelOf(m[1]))
@@ -80,7 +75,7 @@ new WebSocketServer({ server }).on('connection', (socket) => {
     if (packet.op !== 2) return
     identified.push(String(packet.d?.token))
     dispatch('READY', { v: 10, user: { id: BOT, username: 'pulse', discriminator: '0', bot: true }, guilds: [{ id: GUILD, unavailable: true }], session_id: 'fake', resume_gateway_url: `ws://127.0.0.1:${port()}`, application: { id: BOT, flags: 0 } })
-    dispatch('GUILD_CREATE', { id: GUILD, name: 'Fake', unavailable: false, owner_id: '1', roles: [{ id: GUILD, name: '@everyone', permissions: '0', position: 0, color: 0, hoist: false, managed: false, mentionable: false }], channels: [channelOf(CHANNEL)], threads: [], members: [], emojis: [], stickers: [], features: [], member_count: 2, joined_at: new Date().toISOString(), large: false, voice_states: [], presences: [], stage_instances: [], guild_scheduled_events: [] })
+    dispatch('GUILD_CREATE', { id: GUILD, name: 'Fake', unavailable: false, owner_id: '1', roles: [{ id: GUILD, name: '@everyone', permissions: '0', position: 0, color: 0, hoist: false, managed: false, mentionable: false }, { id: BOT_ROLE, name: 'pulse', permissions: '0', position: 1, color: 0, hoist: false, managed: true, mentionable: true, tags: { bot_id: BOT } }], channels: [channelOf(CHANNEL)], threads: [], members: [{ user: { id: BOT, username: 'pulse', discriminator: '0', bot: true }, roles: [BOT_ROLE], joined_at: new Date().toISOString(), deaf: false, mute: false }], emojis: [], stickers: [], features: [], member_count: 2, joined_at: new Date().toISOString(), large: false, voice_states: [], presences: [], stage_instances: [], guild_scheduled_events: [] })
   })
 })
 
@@ -105,10 +100,10 @@ export const close = (): Promise<void> => {
   return new Promise((resolve) => server.close(() => resolve()))
 }
 
-export function say({ text, channel = CHANNEL, mention = false, author = 'ana', id = nextId() }: { text: string; channel?: string; mention?: boolean; author?: string; id?: string }): string {
+export function say({ text, channel = CHANNEL, mention = false, role = false, bot = false, author = 'ana', id = nextId() }: { text: string; channel?: string; mention?: boolean; role?: boolean; bot?: boolean; author?: string; id?: string }): string {
   dispatch('MESSAGE_CREATE', {
-    id, channel_id: channel, guild_id: GUILD, type: 0, tts: false, pinned: false, flags: 0, mention_everyone: false, mention_roles: [], attachments: [], embeds: [], components: [],
-    author: { id: author === 'ana' ? '700000000000000001' : '700000000000000002', username: author, global_name: author === 'ana' ? 'Ana' : 'Ben', discriminator: '0' },
+    id, channel_id: channel, guild_id: GUILD, type: 0, tts: false, pinned: false, flags: 0, mention_everyone: false, mention_roles: role ? [BOT_ROLE] : [], attachments: [], embeds: [], components: [],
+    author: { id: author === 'ana' ? '700000000000000001' : '700000000000000002', username: author, global_name: author === 'ana' ? 'Ana' : 'Ben', discriminator: '0', ...bot && { bot: true } },
     member: { roles: [], joined_at: new Date().toISOString() },
     content: mention ? `<@${BOT}> ${text}` : text, timestamp: new Date().toISOString(),
     mentions: mention ? [{ id: BOT, username: 'pulse', discriminator: '0', bot: true }] : [],

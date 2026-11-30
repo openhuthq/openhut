@@ -137,3 +137,28 @@ test('a channel, thread or message deleted in Discord reads as gone, on our own 
   assert.ok(gone(JSON.stringify([{ status: 404, error: '{"message": "Unknown Message", "code": 10008}' }])))
   assert.ok(!gone(new Error('Discord API error: 403 {"message": "Missing Access", "code": 50001}')))
 })
+
+test('a post into a message that has no thread yet starts one from it, and no post carries link previews', async (t) => {
+  const MESSAGE = '1111111111111111111'
+  const threads = new Set<string>()
+  const posted: { path: string; body: Record<string, unknown> }[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
+    const path = new URL(String(url)).pathname.replace('/api/v10', '')
+    if (init?.method === 'POST') posted.push({ path, body: JSON.parse(String(init.body)) as Record<string, unknown> })
+    if (path === `/channels/${SEEN}/messages/${MESSAGE}/threads`) {
+      threads.add(MESSAGE)
+      return Response.json({ id: MESSAGE })
+    }
+    if (path === `/channels/${MESSAGE}`) return threads.has(MESSAGE) ? Response.json({ id: MESSAGE, guild_id: '1', parent_id: SEEN }) : Response.json({ message: 'Unknown Channel', code: 10003 }, { status: 404 })
+    if (path === `/channels/${SEEN}`) return Response.json({ id: SEEN, guild_id: '1' })
+    if (path.endsWith('/messages')) return Response.json({ id: '2222222222222222222' })
+    return Response.json({ message: 'Missing Access' }, { status: 403 })
+  })
+  const sent = await discord.post({ botToken: TOKEN, channelId: SEEN, threadId: MESSAGE, text: 'Replica caught up, closing SRE-380.' })
+  assert.deepEqual(posted.map((each) => each.path), [`/channels/${SEEN}/messages/${MESSAGE}/threads`, `/channels/${MESSAGE}/messages`])
+  assert.equal(posted[0]?.body.name, 'Replica caught up, closing SRE-380.')
+  assert.equal(posted[1]?.body.flags, 1 << 2)
+  assert.equal(sent.url, `https://discord.com/channels/1/${MESSAGE}/2222222222222222222`)
+  await discord.post({ botToken: TOKEN, channelId: SEEN, threadId: MESSAGE, text: 'And green again.' })
+  assert.equal(posted.filter((each) => each.path.endsWith('/threads')).length, 1)
+})

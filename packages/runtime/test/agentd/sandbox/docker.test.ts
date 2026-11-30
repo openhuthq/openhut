@@ -24,7 +24,8 @@ after(() => server.close())
 const PLUGINS = fileURLToPath(new URL('../../../../../vendor/hermes-plugins', import.meta.url))
 const CLAUDE_BIN = fileURLToPath(new URL('../../../../../bin/claude', import.meta.url))
 const DIGEST = 'ghcr.io/openhut/agent@sha256:0123'
-const MOUNTS = createHash('sha256').update(`${PLUGINS}\n${CLAUDE_BIN}`).digest('hex').slice(0, 16)
+const SKILLS = fileURLToPath(new URL('../../../../../vendor/hermes-skills', import.meta.url))
+const MOUNTS = createHash('sha256').update(`${PLUGINS}\n${SKILLS}\n${CLAUDE_BIN}`).digest('hex').slice(0, 16)
 const BARE = new Set(['--init', '--read-only'])
 
 test('docker create gets the same flags, mounts and limits it got before the sandbox interface', async () => {
@@ -85,6 +86,7 @@ function oldCreateArgs({ id, net, memory, cpus, tmp }: { id: string; net: number
     ...['config.yaml', '.env', 'SOUL.md', 'auth.json'].flatMap((name) => readOnly(name, name)),
     ...readOnly('claude-settings.json', '.claude/settings.json'),
     ...['--mount', `type=bind,src=${PLUGINS},dst=/opt/data/plugins,readonly`],
+    ...['--mount', `type=bind,src=${SKILLS},dst=/opt/openhut-skills,readonly`],
     ...['--mount', `type=bind,src=${CLAUDE_BIN},dst=/usr/local/bin/claude,readonly`],
     ...['--mount', `type=bind,src=${BRIDGE},dst=/opt/data/scripts/whatsapp-bridge,readonly`],
     ...['--tmpfs', '/opt/data/hooks:ro,size=4k', '--tmpfs', '/opt/data/pairing:ro,size=4k', '--tmpfs', '/opt/data/platforms/pairing:ro,size=4k'],

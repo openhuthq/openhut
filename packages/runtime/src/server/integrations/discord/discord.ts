@@ -17,6 +17,7 @@ const TEXT = new Set([0, 5])
 const PERMISSIONS = '309304822784'
 const MESSAGE_CONTENT = (1 << 18) | (1 << 19)
 const MAX_LENGTH = 2000
+const SUPPRESS_EMBEDS = 1 << 2
 const RETRIES = 3
 const MAX_WAIT_MS = 30_000
 const Target = z.object({ guild_id: z.optional(z.string()), parent_id: z.optional(z.nullable(z.string())) })
@@ -108,15 +109,19 @@ export const discord = {
 
   async post({ botToken, channelId, threadId, text, startThread }: { botToken: string; channelId: string; threadId?: string; text: string; startThread?: string }): Promise<Sent> {
     const target = threadId ?? channelId
-    const found = await call({ path: `/channels/${target}`, botToken })
+    let found = await call({ path: `/channels/${target}`, botToken })
+    if (threadId && z.safeParse(Failure, found.body).data?.code === 10003) {
+      await created(write({ path: `/channels/${channelId}/messages/${threadId}/threads`, botToken, body: { name: text.slice(0, 80) } }))
+      found = await call({ path: `/channels/${target}`, botToken })
+    }
     const info = z.safeParse(Target, found.body).data
     if (z.safeParse(Failure, found.body).data?.code === 10003) throw new HttpError(410, DELETED)
     if (!found.ok || !info) throw new HttpError(400, `The bot can't see that channel (HTTP ${found.status}). In Discord, open the channel's settings, then Permissions, and add the bot.`)
     if (threadId && info.parent_id !== channelId) throw new HttpError(400, 'That thread isn\'t in the channel. Post in the channel instead.')
     const [first = '', ...rest] = split(text)
-    const message = await created(write({ path: `/channels/${target}/messages`, botToken, body: { content: first, allowed_mentions: { parse: [] } } }))
+    const message = await created(write({ path: `/channels/${target}/messages`, botToken, body: { content: first, allowed_mentions: { parse: [] }, flags: SUPPRESS_EMBEDS } }))
     const started = startThread && !threadId ? await created(write({ path: `/channels/${channelId}/messages/${message}/threads`, botToken, body: { name: startThread.slice(0, 100) } })) : undefined
-    for (const part of rest) await write({ path: `/channels/${started ?? target}/messages`, botToken, body: { content: part, allowed_mentions: { parse: [] } } })
+    for (const part of rest) await write({ path: `/channels/${started ?? target}/messages`, botToken, body: { content: part, allowed_mentions: { parse: [] }, flags: SUPPRESS_EMBEDS } })
     const base = `https://discord.com/channels/${info.guild_id ?? '@me'}`
     return started ? { url: `${base}/${started}`, messageId: message, threadId: started } : { url: `${base}/${target}/${message}`, messageId: message }
   },

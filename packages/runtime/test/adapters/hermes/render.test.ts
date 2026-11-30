@@ -238,7 +238,9 @@ Your owner's instructions below override this section.
 - Use plain words.
 - Use markdown only when it helps: a numbered list for steps, "-" bullets for items, a table to compare, a code block for code. No decorative headers or emoji, and never "•" bullets.
 - In Slack, Telegram and WhatsApp, follow that channel's own formatting.
-- When you report work, say what happened and what you need next.`)
+- When you report work, say what happened and what you need next.
+- Before you post something long or written to keep (a report, a PR, a doc), run it through the humanizer skill.
+- One incident is one post. Later updates on it go in its thread: pass the id from the first post as reply_to.`)
   assert.doesNotMatch(TALK_PROMPT, /Claude|GPT|Hermes/)
 })
 

@@ -18,7 +18,6 @@ const FOREVER_MS = 2 ** 31 - 1
 const quiet = new ConsoleLogger('warn')
 const CONNECTING = 'Connecting to Discord…'
 const MENTION = /<@!?(\d+)>/g
-const OTHERS = /<@&\d+>|@everyone\b|@here\b/
 const THREAD_EXISTS = /code\\*":\s*160004\b/
 const THREAD_TRIES_MS = [0, 1_000, 3_000]
 const running = new Map<string, Bot>()
@@ -46,11 +45,6 @@ class Discord extends DiscordAdapter {
       if (thread && (!('parent_id' in thread) || thread.parent_id === channelId)) return thread.id
     }
     return undefined
-  }
-
-  async lastAuthor({ threadId, before }: { threadId: string; before: string }): Promise<string | undefined> {
-    const res = await this.discordFetch(`/channels/${threadId}/messages?before=${before}&limit=1`, 'GET')
-    return ((await res.json()) as { author?: { id?: string } }[])[0]?.author?.id
   }
 }
 
@@ -105,9 +99,7 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
     const { guildId, channelId, threadId: inThread } = adapter.decodeThreadId(id)
     if (adapter.isDM(id) || !adapter.allowed.has(channelId) || message.author.isBot === true) return
     const lookUp = (userId: string) => personOf({ key: `${guildId}:${userId}`, find: () => discord.person({ botToken: token, guildId, userId }) })
-    const me = adapter.botUserId ?? ''
-    const { text, toMe, others } = await heard({ text: message.text, me, mentioned: message.isMention === true, lookUp })
-    if (!await addressed({ toMe, others, inThread: !!inThread, lastIsMine: async () => !!inThread && await adapter.lastAuthor({ threadId: inThread, before: message.id }).catch(() => undefined) === me })) return
+    const text = await named({ text: message.text, lookUp })
     const threadId = inThread ?? await adapter.threadOn({ channelId, messageId: message.id })
     if (!threadId) log.warn({ event: 'chat.discord_no_thread', agent: agentId, channel: channelId })
     const place: ThreadPlace = { platform: 'discord', chat_id: channelId, ...threadId && { thread_id: threadId }, chat_name: '', url: `https://discord.com/channels/${guildId}/${threadId ?? channelId}` }
@@ -116,10 +108,6 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
     await chat.receive({ agentId, place, title, said: [{ ref: message.id, at: message.metadata.dateSent, author: message.author.fullName || message.author.userName, text }] })
   }
   sdk.onNewMention((thread, message) => hear(thread.id, message))
-  sdk.onNewMessage(async (thread, message) => {
-    const { channelId, threadId } = adapter.decodeThreadId(thread.id)
-    if (threadId && await threadService.known({ agentId, place: { platform: 'discord', chat_id: channelId, thread_id: threadId, chat_name: '' } })) await hear(thread.id, message)
-  })
   await sdk.initialize()
   running.set(agentId, bot)
   // ponytail: one Discord gateway per bot in the API process, no sharding; move to a worker if a bot outgrows one shard
@@ -127,19 +115,13 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
   return bot
 }
 
-export async function heard({ text, me, mentioned, lookUp }: { text: string; me: string; mentioned: boolean; lookUp: (userId: string) => Promise<Person | undefined> }): Promise<{ text: string; toMe: boolean; others: boolean }> {
+export async function named({ text, lookUp }: { text: string; lookUp: (userId: string) => Promise<Person | undefined> }): Promise<string> {
   const ids = [...new Set([...text.matchAll(MENTION)].map((match) => match[1]))]
   const found = new Map(await Promise.all(ids.map(async (id) => [id, await lookUp(id)] as const)))
-  const named = text.replace(MENTION, (raw, id: string) => {
+  return text.replace(MENTION, (raw, id: string) => {
     const person = found.get(id)
     return person ? `@${person.name}` : raw
   })
-  return { text: named, toMe: mentioned || found.has(me), others: ids.some((id) => id !== me) || OTHERS.test(text) }
-}
-
-export async function addressed({ toMe, others, inThread, lastIsMine }: { toMe: boolean; others: boolean; inThread: boolean; lastIsMine: () => Promise<boolean> }): Promise<boolean> {
-  if (toMe) return true
-  return inThread && !others && await lastIsMine()
 }
 
 function personOf({ key, find }: { key: string; find: () => Promise<Person | undefined> }): Promise<Person | undefined> {

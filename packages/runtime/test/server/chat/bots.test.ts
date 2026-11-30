@@ -1,7 +1,7 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { startPlugins } from '../../../src/core/plugins.ts'
-import { addressed, bots, heard } from '../../../src/server/chat/bots.ts'
+import { bots, named } from '../../../src/server/chat/bots.ts'
 import { chat } from '../../../src/server/chat/index.ts'
 import { channelService } from '../../../src/server/channels/channel-service.ts'
 import { config } from '../../../src/server/platform/config.ts'
@@ -60,24 +60,31 @@ test('a channel message that doesn\'t mention the bot wakes nobody and starts no
   receive.mock.restore()
 })
 
-test('in a thread the bot is in, a person\'s message wakes it only when the bot spoke just before and no one else is named', async () => {
+test('a mention of the bot or its role wakes it; another bot\'s message never does, even one that mentions it', async () => {
+  const receive = mock.method(chat, 'receive', async () => 'th_x')
+  discord.say({ text: 'check the slow queries', mention: true })
+  await until('the mention', () => receive.mock.callCount() === 1)
+  discord.say({ text: `<@&${discord.BOT_ROLE}> and the replicas?`, role: true })
+  await until('the role mention', () => receive.mock.callCount() === 2)
+  discord.say({ text: 'A trial email failed to send', author: 'ben', bot: true, mention: true })
+  await new Promise((resolve) => setTimeout(resolve, 1_000))
+  assert.equal(receive.mock.callCount(), 2)
+  receive.mock.restore()
+})
+
+test('in a thread the bot is in, only a message that mentions it wakes it', async () => {
   const receive = mock.method(chat, 'receive', async () => 'th_x')
   const thread = discord.say({ text: 'check the slow queries', mention: true })
   await until('the mention', () => receive.mock.callCount() === 1)
   await threadService.placeThread({ agentId: 'ag_botpolce', place: { platform: 'discord', chat_id: discord.CHANNEL, thread_id: thread, chat_name: '' } })
-  const afterPerson = discord.nextId()
-  discord.before.set(afterPerson, '700000000000000002')
-  discord.say({ id: afterPerson, channel: thread, text: 'agreed, ship it' })
-  const forHazem = discord.nextId()
-  discord.before.set(forHazem, discord.BOT)
-  discord.say({ id: forHazem, channel: thread, text: '<@700000000000000002> tag him and tell the instructions' })
-  const followUp = discord.nextId()
-  discord.before.set(followUp, discord.BOT)
-  discord.say({ id: followUp, channel: thread, text: 'thanks, and the logs?' })
-  await until('the follow-up', () => receive.mock.callCount() === 2)
+  discord.say({ channel: thread, text: 'thanks, and the logs?' })
+  discord.say({ channel: thread, text: '<@700000000000000002> tag him and tell the instructions' })
+  discord.say({ channel: thread, text: 'and the logs?', mention: true })
+  await until('the mention in the thread', () => receive.mock.callCount() === 2)
   await new Promise((resolve) => setTimeout(resolve, 1_000))
   assert.equal(receive.mock.callCount(), 2)
-  assert.equal(receive.mock.calls[1]?.arguments[0]?.said[0]?.text, 'thanks, and the logs?')
+  assert.equal(receive.mock.calls[1]?.arguments[0]?.place.thread_id, thread)
+  assert.equal(receive.mock.calls[1]?.arguments[0]?.said[0]?.text, `<@${discord.BOT}> and the logs?`)
   receive.mock.restore()
 })
 
@@ -94,7 +101,6 @@ test('after a restart the bot never answers what was said while it was away', as
   const place = { platform: 'discord', chat_id: discord.CHANNEL, thread_id: '900000000000000099', chat_name: '' }
   const threadId = await threadService.placeThread({ agentId: 'ag_botpolce', place })
   await threadService.add({ threadId, messages: [{ id: threadService.inboundId({ threadId, at: new Date(), ref: '900000000000000100' }), role: 'user', parts: [{ type: 'text', text: 'hi' }], metadata: { author: 'Ana', ref: '900000000000000100' } }] })
-  discord.before.set('900000000000000100', '700000000000000001')
   const receive = mock.method(chat, 'receive', async () => 'th_x')
   await db.updateTable('agent').set({ wanted: 'stopped' }).where('id', '=', 'ag_botpolce').execute()
   changed()
@@ -125,23 +131,5 @@ const PEOPLE: Record<string, { name: string; bot: boolean }> = { [ME]: { name: '
 const lookUp = async (id: string) => PEOPLE[id]
 
 test('mentions reach the agent and the thread title as names, its own included so it knows it was asked', async () => {
-  assert.deepEqual(await heard({ text: `<@${ME}> <@!21> quick check with <@22>, and <@99>`, me: ME, mentioned: true, lookUp }), { text: '@Feras (DB) @Ramadan (CI) quick check with @Mo, and <@99>', toMe: true, others: true })
-})
-
-const lastIsMine = (mine: boolean) => async () => mine
-
-test('only the agent spoken to wakes: its mention, or a thread where it spoke just before and the message names no one else', async () => {
-  const wakes = async (text: string, { mentioned = false, inThread = false, mine = false } = {}) => {
-    const { toMe, others } = await heard({ text, me: ME, mentioned, lookUp })
-    return addressed({ toMe, others, inThread, lastIsMine: lastIsMine(mine) })
-  }
-  assert.equal(await wakes('<@22> tag him and tell the instructions', { inThread: true, mine: true }), false, 'a mention of another person')
-  assert.equal(await wakes('<@21> can you rerun CI?', { inThread: true, mine: true }), false, 'a mention of another agent')
-  assert.equal(await wakes(`<@21> <@${ME}> both of you`), true, 'a mention of this agent among others')
-  assert.equal(await wakes('<@21> thoughts?', { mentioned: true }), true, 'a reply to this agent, which Discord counts as its mention')
-  assert.equal(await wakes('anyone?'), false, 'a channel message with no mention')
-  assert.equal(await wakes('agreed', { inThread: true, mine: false }), false, 'a thread where someone else spoke last')
-  assert.equal(await wakes('thanks, and the logs?', { inThread: true, mine: true }), true, 'a thread where this agent spoke just before')
-  assert.equal(await wakes('@everyone heads up', { inThread: true, mine: true }), false, 'a message for everyone')
-  assert.equal(await wakes('<@&55> please review', { inThread: true, mine: true }), false, 'a role mention')
+  assert.equal(await named({ text: `<@${ME}> <@!21> quick check with <@22>, and <@99>`, lookUp }), '@Feras (DB) @Ramadan (CI) quick check with @Mo, and <@99>')
 })
