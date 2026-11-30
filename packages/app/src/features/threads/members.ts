@@ -1,6 +1,9 @@
 import * as z from 'zod/mini'
 
-export const Addressed = z.object({ agentId: z.optional(z.string()), to: z.optional(z.array(z.string())) })
+const Mention = z.object({ id: z.string(), kind: z.enum(['agent', 'person', 'role', 'channel']), name: z.string() })
+export type Mention = z.infer<typeof Mention>
+
+export const Addressed = z.object({ agentId: z.optional(z.string()), to: z.optional(z.array(z.string())), mentions: z.optional(z.array(Mention)) })
 
 type Said = { role: string; metadata?: unknown }
 
@@ -27,12 +30,37 @@ export function matching<T extends { name: string }>({ agents, query }: { agents
   return agents.filter((agent) => agent.name.toLowerCase().includes(word)).sort((a, b) => Number(starts(b)) - Number(starts(a)))
 }
 
-export function withMentions({ text, agents }: { text: string; agents: { id: string; name: string }[] }): string {
-  const byName = [...agents].sort((a, b) => b.name.length - a.name.length)
-  if (!byName.length) return text
-  const names = byName.map((agent) => agent.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
-  return text.replace(new RegExp(`(^|[\\s(])@(${names})(?![\\w-])`, 'g'), (_, gap: string, name: string) => {
-    const agent = byName.find((each) => each.name === name)
-    return agent ? `${gap}[@${name}](#@${agent.id})` : `${gap}@${name}`
-  })
+export type Mentionable = { id: string; name: string; discordUserId?: string | null }
+
+export type Part = string | { chip: string; agentId?: string }
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+export function mentionParts({ text, agents, mentions = [] }: { text: string; agents: Mentionable[]; mentions?: Mention[] }): Part[] {
+  const said = new Map(mentions.map((mention) => [mention.id, mention]))
+  const known = [...new Set([...agents.map((agent) => agent.name), ...mentions.flatMap((mention) => mention.kind === 'person' || mention.kind === 'agent' ? [mention.name] : [])])].filter(Boolean).sort((a, b) => b.length - a.length)
+  const byDiscord = new Map(agents.flatMap((agent) => agent.discordUserId ? [[agent.discordUserId, agent.name] as const] : []))
+  const byName = new Map(agents.map((agent) => [agent.name.toLowerCase(), agent.id]))
+  const canonical = new Map(known.map((name) => [name.toLowerCase(), name]))
+  const tags = known.map((name) => `@${escaped(name)}`)
+  const pattern = new RegExp(`<@!?(\\d+)>|<@&(\\d+)>|<#(\\d+)>${tags.length ? `|(?<![\\p{L}\\p{N}_.])(${tags.join('|')})(?![\\p{L}\\p{N}_])` : ''}`, 'giu')
+  const parts: Part[] = []
+  let at = 0
+  for (const match of text.matchAll(pattern)) {
+    if (match.index > at) parts.push(text.slice(at, match.index))
+    const [, user, role, channel, tag] = match
+    const chip = tag ? `@${canonical.get(tag.slice(1).toLowerCase()) ?? tag.slice(1)}`
+      : user ? `@${byDiscord.get(user) ?? said.get(user)?.name ?? 'someone'}`
+      : role ? `@${said.get(role)?.name ?? 'role'}`
+      : `#${said.get(channel)?.name ?? 'channel'}`
+    const agentId = chip.startsWith('@') ? byName.get(chip.slice(1).toLowerCase()) : undefined
+    parts.push(agentId ? { chip, agentId } : { chip })
+    at = match.index + match[0].length
+  }
+  if (at < text.length) parts.push(text.slice(at))
+  return parts
+}
+
+export function withMentions({ text, agents, mentions }: { text: string; agents: Mentionable[]; mentions?: Mention[] }): string {
+  return mentionParts({ text, agents, mentions }).map((part) => typeof part === 'string' ? part : `[${part.chip}](#@${part.agentId ?? ''})`).join('')
 }
