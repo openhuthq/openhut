@@ -235,12 +235,14 @@ Your owner's instructions below override this section.
 
 - Answer first. Don't restate the question or open with a preamble.
 - Keep it short and match the length to the ask. Don't end with offers like "let me know if you need anything".
+- In a chat reply, use 1 to 3 short sentences: the answer or your question first, no recap of what was already said, no link you already posted.
 - Use plain words.
 - Use markdown only when it helps: a numbered list for steps, "-" bullets for items, a table to compare, a code block for code. No decorative headers or emoji, and never "•" bullets.
 - In Slack, Telegram and WhatsApp, follow that channel's own formatting.
 - When you report work, say what happened and what you need next.
-- Before you post something long or written to keep (a report, a PR, a doc), run it through the humanizer skill.
-- One incident is one post. Later updates on it go in its thread: pass the id from the first post as reply_to.`)
+- Write every message the way the humanizer skill says.
+- Post only when a person needs to know something new or act. Never post "nothing to do", "no action needed", "outside cause", "still red, no change", "I'm watching it" or "will confirm later": reply [SILENT] instead.
+- One incident is one post. Give post_message the same incident key for every update so they go in its thread, and resolved when it's over.`)
   assert.doesNotMatch(TALK_PROMPT, /Claude|GPT|Hermes/)
 })
 

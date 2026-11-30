@@ -47,18 +47,18 @@ export const chat = {
     return threadId
   },
 
-  async send({ agentId, place, text }: { agentId: string; place: ThreadPlace; text: string }): Promise<{ threadId: string; messageId: string }> {
+  async send({ agentId, place, text }: { agentId: string; place: ThreadPlace; text: string }): Promise<string> {
     const threadId = await threadService.placeThread({ agentId, place })
     const messageId = await threadService.post({ threadId, text })
     await chat.flush(threadId)
-    return { threadId, messageId }
+    return messageId
   },
 
-  async refOf({ agentId, place, messageId }: { agentId: string; place: ThreadPlace; messageId: string }): Promise<string> {
+  async refOf({ agentId, place, messageId }: { agentId: string; place: ThreadPlace; messageId: string }): Promise<string | undefined> {
     const message = await threadService.message({ threadId: await threadService.placeThread({ agentId, place }), messageId })
-    if (!message) throw new HttpError(400, `There's no post ${messageId} of yours in ${place.chat_name}. Pass the id from an earlier "Posted" result in that channel.`, { param: 'reply_to' })
+    if (!message) return undefined
     const ref = metadataOf(message).ref
-    if (typeof ref !== 'string') throw new HttpError(409, 'That post hasn\'t reached the channel yet. Try again in a minute.', { param: 'reply_to' })
+    if (typeof ref !== 'string') throw new HttpError(409, 'The first post on this incident hasn\'t reached the channel yet. Try again in a minute.', { param: 'incident' })
     return ref
   },
 

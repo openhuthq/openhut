@@ -62,8 +62,9 @@ test('a channel message that doesn\'t mention the bot wakes nobody and starts no
 
 test('a mention of the bot or its role wakes it; another bot\'s message never does, even one that mentions it', async () => {
   const receive = mock.method(chat, 'receive', async () => 'th_x')
-  discord.say({ text: 'check the slow queries', mention: true })
+  discord.say({ text: 'own this https://github.com/acme/app/actions/runs/46366224417', mention: true })
   await until('the mention', () => receive.mock.callCount() === 1)
+  assert.equal(receive.mock.calls[0]?.arguments[0]?.title, 'own this')
   discord.say({ text: `<@&${discord.BOT_ROLE}> and the replicas?`, role: true })
   await until('the role mention', () => receive.mock.callCount() === 2)
   discord.say({ text: 'A trial email failed to send', author: 'ben', bot: true, mention: true })
@@ -127,8 +128,8 @@ test('stopping the agent or removing Discord closes its bot; starting it again r
 })
 
 const ME = '1100000000000000001'
-const PEOPLE: Record<string, { name: string; bot: boolean }> = { [ME]: { name: 'Feras (DB)', bot: true }, '21': { name: 'Ramadan (CI)', bot: true }, '22': { name: 'Mo', bot: false } }
-const lookUp = async (id: string) => PEOPLE[id]
+const NAMES: Record<string, string> = { [ME]: 'Feras (DB)', '21': 'Ramadan (CI)', '22': 'Mo' }
+const lookUp = async (id: string) => NAMES[id]
 
 test('mentions reach the agent and the thread title as names, its own included so it knows it was asked', async () => {
   assert.equal(await named({ text: `<@${ME}> <@!21> quick check with <@22>, and <@99>`, lookUp }), '@Feras (DB) @Ramadan (CI) quick check with @Mo, and <@99>')

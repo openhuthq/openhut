@@ -22,6 +22,8 @@ await db.insertInto('person').values({ id: 'usr_hubownr', email: 'hub@example.co
 await db.insertInto('agent').values({ id: 'ag_hubagent', name: 'Hubby', owner_id: 'usr_hubownr', instructions: '#', model: 'sonnet', net: 41, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: 'ws_hub' }).execute()
 
 const asked: { session: string; content: string; saved: string[] }[] = []
+const opened = () => { let resolve = () => {}; return { promise: new Promise<void>((done) => { resolve = done }), resolve: () => resolve() } }
+let gate = opened()
 const hermes = createServer((req, res) => {
   let raw = ''
   req.on('data', (chunk) => { raw += chunk })
@@ -30,7 +32,9 @@ const hermes = createServer((req, res) => {
     const content = String((JSON.parse(raw) as { messages: { content: unknown }[] }).messages.at(-1)?.content)
     const thread = await db.selectFrom('chat_thread').select('id').where('id', '=', session.split('.')[0] ?? '').executeTakeFirst()
     asked.push({ session, content, saved: thread ? (await threadService.get({ id: thread.id })).messages.map((message) => message.role) : [] })
-    res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: `ECHO: ${content.split('\n').at(-1)}` } }] })}\n\ndata: [DONE]\n\n`)
+    if (content.includes('slow')) await gate.promise
+    const reply = content.includes('nothing new') ? '[SILENT] No change since the last alert.' : `ECHO: ${content.split('\n').at(-1)}`
+    res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: reply } }] })}\n\ndata: [DONE]\n\n`)
   })
 })
 await new Promise<void>((resolve) => hermes.listen(0, '127.0.0.1', resolve))
@@ -128,19 +132,49 @@ test('a reply into a channel or thread deleted in Discord is marked failed once,
   sent.mock.restore()
 })
 
-test('post_message to a Discord channel is saved in that channel\'s thread and delivered from there', async () => {
+test('post_message with an incident key starts a thread on its first post, later posts go in it, and resolved closes the key', async () => {
   const target = mock.method(channelService, 'postTarget', async () => ({ channel: 'ch_hubdisco', chat: '100', place: '#general', target: 'discord:100' }))
-  const sent = mock.method(channelService, 'send', async () => ({ url: '', messageId: '904' }))
-  const result = await post.tools?.post_message?.run({ channel: 'ch_hubdisco', message: 'Deploy done.' }, { agent: { id: 'ag_hubagent', owner_id: 'usr_hubownr' }, origin: {} } as never)
-  const id = await threadService.placeThread({ agentId: 'ag_hubagent', place: { ...general, chat_name: '#general' } })
-  const [saved] = (await threadService.get({ id })).messages
-  assert.equal(result, `Posted in #general (id ${saved?.id}). For updates on the same thing, pass reply_to ${saved?.id}.`)
-  assert.deepEqual([saved?.role, saved?.parts[0]?.text, (saved?.metadata as { delivery?: string }).delivery], ['assistant', 'Deploy done.', 'sent'])
-  assert.deepEqual(sent.mock.calls.map((call) => call.arguments[0]), [{ agentId: 'ag_hubagent', place: { platform: 'discord', chat_id: '100', chat_name: '#general' }, text: 'Deploy done.' }])
-  const update = await post.tools?.post_message?.run({ channel: 'ch_hubdisco', message: 'Rolled back.', reply_to: saved?.id }, { agent: { id: 'ag_hubagent', owner_id: 'usr_hubownr' }, origin: {} } as never)
-  assert.equal(update, `Posted in #general, in the thread (id ${saved?.id}). For updates on the same thing, pass reply_to ${saved?.id}.`)
-  assert.deepEqual(sent.mock.calls[1]?.arguments[0], { agentId: 'ag_hubagent', place: { platform: 'discord', chat_id: '100', chat_name: '#general', thread_id: '904' }, text: 'Rolled back.' })
-  await assert.rejects(post.tools?.post_message?.run({ channel: 'ch_hubdisco', message: 'x', reply_to: 'nope' }, { agent: { id: 'ag_hubagent', owner_id: 'usr_hubownr' }, origin: {} } as never) ?? Promise.resolve(), { status: 400 })
+  let ref = 904
+  const sent = mock.method(channelService, 'send', async () => ({ url: '', messageId: String(ref++) }))
+  const run = (input: Record<string, unknown>) => post.tools?.post_message?.run({ channel: 'ch_hubdisco', ...input } as never, { agent: { id: 'ag_hubagent', owner_id: 'usr_hubownr' }, origin: {} } as never)
+  assert.equal(await run({ message: 'Chat Evals red on main.', incident: 'Chat Evals on main' }), 'Posted in #general.')
+  assert.equal(await run({ message: 'Fix PR #17941 is up.', incident: 'chat evals on main' }), 'Posted in #general, in the thread for chat evals on main.')
+  assert.equal(await run({ message: 'Green again.', incident: 'Chat Evals on main', resolved: true }), 'Posted in #general, in the thread for Chat Evals on main.')
+  assert.equal(await run({ message: 'Chat Evals red again.', incident: 'Chat Evals on main' }), 'Posted in #general.')
+  assert.equal(await run({ message: 'Deploy done.' }), 'Posted in #general.')
+  const top = { platform: 'discord', chat_id: '100', chat_name: '#general' }
+  assert.deepEqual(sent.mock.calls.map((call) => call.arguments[0]), [
+    { agentId: 'ag_hubagent', place: top, text: 'Chat Evals red on main.' },
+    { agentId: 'ag_hubagent', place: { ...top, thread_id: '904' }, text: 'Fix PR #17941 is up.' },
+    { agentId: 'ag_hubagent', place: { ...top, thread_id: '904' }, text: 'Green again.' },
+    { agentId: 'ag_hubagent', place: top, text: 'Chat Evals red again.' },
+    { agentId: 'ag_hubagent', place: top, text: 'Deploy done.' },
+  ])
   target.mock.restore()
+  sent.mock.restore()
+})
+
+test('a webhook run in a Discord thread that answers [SILENT] posts and saves nothing', async () => {
+  const sent = mock.method(channelService, 'send', async () => ({ url: '', messageId: '950' }))
+  const threadId = await threadService.placeThread({ agentId: 'ag_hubagent', place: { ...general, thread_id: '950' }, title: 'CPU high' })
+  assert.equal(await threadService.runRoutine({ agentId: 'ag_hubagent', threadId, text: 'CPU high again, nothing new' }), '[SILENT] No change since the last alert.')
+  await chat.flush(threadId)
+  assert.deepEqual((await threadService.get({ id: threadId })).messages.map((message) => message.role), ['user'])
+  assert.equal(sent.mock.callCount(), 0)
+  sent.mock.restore()
+})
+
+test('a mention that arrives while the agent is answering the thread joins that answer: one reply for both', async () => {
+  const sent = mock.method(channelService, 'send', async () => ({ url: '', messageId: '960' }))
+  gate = opened()
+  const place = { ...general, thread_id: '960' }
+  const first = chat.receive({ agentId: 'ag_hubagent', place, title: 'x', said: [said('960', 'own this slow CI run')] })
+  while (!asked.some((each) => each.content.includes('own this slow CI run'))) await new Promise((resolve) => setTimeout(resolve, 20))
+  const second = chat.receive({ agentId: 'ag_hubagent', place, title: 'x', said: [said('961', 'and tag me on the PR')] })
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  gate.resolve()
+  await Promise.all([first, second])
+  assert.deepEqual(sent.mock.calls.map((call) => call.arguments[0]?.text), ['ECHO: and tag me on the PR'])
+  assert.match(asked.at(-1)?.content ?? '', /own this slow CI run[\s\S]*and tag me on the PR/)
   sent.mock.restore()
 })

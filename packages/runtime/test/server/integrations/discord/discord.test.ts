@@ -106,7 +106,7 @@ test('a bot with Administrator reads every private channel', async (t) => {
   assert.deepEqual((await discord.conversations({ botToken: TOKEN })).map((each) => [each.type, each.joined]), [['private', true]])
 })
 
-test('a server member reads as their server nickname, else their display name, else their username, and says whether it is a bot', async (t) => {
+test('a server member reads as their server nickname, else their display name, else their username', async (t) => {
   const members: Record<string, unknown> = {
     '/guilds/1/members/11': { nick: 'El Nazer (DB)', user: { username: 'elnazer', global_name: 'Nazer', bot: true } },
     '/guilds/1/members/12': { nick: null, user: { username: 'ana', global_name: 'Ana' } },
@@ -116,8 +116,8 @@ test('a server member reads as their server nickname, else their display name, e
     const found = members[new URL(String(url)).pathname.replace('/api/v10', '')]
     return found ? Response.json(found) : Response.json({ message: 'Unknown Member' }, { status: 404 })
   })
-  const person = (userId: string) => discord.person({ botToken: TOKEN, guildId: '1', userId })
-  assert.deepEqual(await Promise.all(['11', '12', '13', '14'].map(person)), [{ name: 'El Nazer (DB)', bot: true }, { name: 'Ana', bot: false }, { name: 'ben', bot: false }, undefined])
+  const name = (userId: string) => discord.memberName({ botToken: TOKEN, guildId: '1', userId })
+  assert.deepEqual(await Promise.all(['11', '12', '13', '14'].map(name)), ['El Nazer (DB)', 'Ana', 'ben', undefined])
 })
 
 test('a channel, thread or message deleted in Discord reads as gone, on our own calls and the chat adapter\'s', async (t) => {
