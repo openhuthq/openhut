@@ -90,11 +90,11 @@ export const agents = {
 async function start(id: string) {
   const made = await sandboxOf(id)
   if (made?.running) return
-  if (made) harnessOf(made).beforeStart(id)
+  if (made) boxOf(made).beforeStart(id)
   await box.start(id)
 }
 
-function harnessOf(made: SandboxState) {
+function boxOf(made: SandboxState) {
   return made.labels['openhut.harness'] === 'claude-code' ? claudeCodeBox : hermesBox
 }
 
@@ -117,7 +117,7 @@ function outdated({ made, want }: { made: SandboxState; want: SandboxSpec }) {
 
 function stale(made: SandboxState) {
   const started = made.startedAt ? Date.parse(made.startedAt.replace(/(\.\d{3})\d+/, '$1')) : 0
-  return Math.max(0, ...harnessOf(made).restartFiles.map((name) => Math.floor(statSync(`${conf(made.id)}/${name}`, { throwIfNoEntry: false })?.mtimeMs ?? 0))) > started
+  return Math.max(0, ...boxOf(made).restartFiles.map((name) => Math.floor(statSync(`${conf(made.id)}/${name}`, { throwIfNoEntry: false })?.mtimeMs ?? 0))) > started
 }
 
 function specOf({ id, net, browser: on, harness }: { id: string; net: number; browser: boolean; harness: Harness }): SandboxSpec {

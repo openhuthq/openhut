@@ -24,6 +24,7 @@ const ENV = {
   CLAUDE_CODE_EXECUTABLE: '/usr/local/bin/claude',
   DISABLE_AUTOUPDATER: '1',
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+  ENABLE_TOOL_SEARCH: 'false',
 }
 
 export const ACP_COMMAND = ['node', `${ACP_GUEST}/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js`]
@@ -82,6 +83,7 @@ export const claudeCodeBox = {
     const file = `${conf(id)}/${SESSIONS}`
     const known: Record<string, string> = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
     if (!set) return known[key] ?? null
+    mkdirSync(conf(id), { recursive: true })
     const kept = Object.entries(known).filter(([name]) => name !== key).slice(1 - MAX_SESSIONS)
     writeIfChanged(file, `${JSON.stringify(Object.fromEntries([...kept, [key, set]]))}\n`)
     return set
