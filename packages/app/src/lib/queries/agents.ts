@@ -1,14 +1,19 @@
 import { useEffect } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Agent, type UpdateAgent } from '@openhut/common/agents/agent.ts'
 import { openhut, type OpenHutAgent } from '@/lib/openhut'
 import { request } from '@/lib/api-client'
 import { AGENTS_KEY, agentKey } from '@/lib/query-keys'
 import { localFace } from '@/components/agent-face'
+import { withPending } from '@/lib/queries/pending'
 
 export function useAgents() {
-  return useQuery({ queryKey: AGENTS_KEY, queryFn: () => openhut.agents.list() })
+  const agents = useQuery({ queryKey: AGENTS_KEY, queryFn: () => openhut.agents.list() })
+  const pending = useMutationState({ filters: { mutationKey: [UPDATE], status: 'pending' }, select: (mutation) => ({ id: String(mutation.options.mutationKey?.[1]), body: mutation.state.variables as UpdateAgent }) })
+  return { ...agents, data: withPending({ agents: agents.data, pending }) }
 }
+
+const UPDATE = 'agent-update'
 
 const sharedFaces = new Set<string>()
 
@@ -40,9 +45,10 @@ export function useAgent(agentId: string) {
 export function useUpdateAgent(agentId: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationKey: ['agent-update', agentId],
+    mutationKey: [UPDATE, agentId],
     mutationFn: (body: UpdateAgent) => request({ schema: Agent, of: agentId, path: agentPath(agentId), method: 'PATCH', body }),
-    onMutate: (body) => {
+    onMutate: async (body) => {
+      await Promise.all([client.cancelQueries({ queryKey: AGENTS_KEY, exact: true }), client.cancelQueries({ queryKey: agentKey(agentId) })])
       client.setQueryData<Agent>(agentKey(agentId), (agent) => agent && { ...agent, ...body })
       client.setQueryData<OpenHutAgent[]>(AGENTS_KEY, (agents) => agents?.map((each) => each.id === agentId ? { ...each, ...body } : each))
     },

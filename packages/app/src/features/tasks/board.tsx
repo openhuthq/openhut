@@ -15,18 +15,18 @@ import { useBoardTasks, useTask } from '@/features/tasks/api'
 import { Detail } from '@/features/tasks/components'
 import { BOARD_LABEL, BOARD_STATES, filterBoard, filterSearch, readFilter, toggled, type BoardFilter, type Column } from '@/features/tasks/model'
 
-export function IssuesBoard() {
+export function TasksBoard() {
   const agents = useAgents().data ?? []
   const tasks = useBoardTasks()
   const filter = readFilter(useSearch())
-  const setFilter = (next: BoardFilter) => navigate(`/issues${filterSearch(next)}`, true)
+  const setFilter = (next: BoardFilter) => navigate(`/tasks${filterSearch(next)}`, true)
   const byId = new Map(agents.map((agent) => [agent.id, agent]))
   const columns = filterBoard({ tasks: (tasks.data ?? []).filter((task) => byId.has(task.agentId)), filter })
   const on = filter.status.length > 0 || filter.agent.length > 0
-  return <section aria-label="Issues" className="flex min-w-0 flex-1 flex-col bg-card">
+  return <section aria-label="Tasks" className="flex min-w-0 flex-1 flex-col bg-card">
     <header className="flex h-[44px] shrink-0 items-center gap-2 border-b-[0.5px] border-hair pr-3 pl-5">
       <span className="flex text-mute"><I icon={KanbanIcon} size={16} /></span>
-      <h1 className="m-0 text-[14px] font-medium text-ink">Issues</h1>
+      <h1 className="m-0 text-[14px] font-medium text-ink">Tasks</h1>
       <span className="ml-auto flex min-w-0 items-center gap-1.5">
         {filter.status.length > 0 && <Chip icon={<BoardIcon state="todo" size={13} />} field="Status" values={filter.status.map((state) => ({ id: state, name: BOARD_LABEL[state] ?? state, mark: <BoardIcon state={state} size={13} /> }))} many="statuses" onRemove={() => setFilter({ ...filter, status: [] })} />}
         {filter.agent.length > 0 && <Chip icon={<I icon={UserIcon} size={13} />} field="Agent" values={filter.agent.flatMap((id) => { const agent = byId.get(id); return agent ? [{ id, name: agent.name, mark: <Face agent={agent} size={14} /> }] : [] })} many="agents" onRemove={() => setFilter({ ...filter, agent: [] })} />}
@@ -102,7 +102,7 @@ function Lane({ column, byId }: { column: Column; byId: Map<string, Agent> }) {
 }
 
 function Card({ task, agent }: { task: Task; agent: Agent }) {
-  return <a href={`/issues/${encodeURIComponent(task.id)}`}
+  return <a href={`/tasks/${encodeURIComponent(task.id)}`}
     className="flex shrink-0 flex-col gap-2 rounded bg-card px-3.5 pt-3 pb-3.5 no-underline outline-offset-[-2px] shadow-[0_1px_2px_oklch(0%_0_0/.07)] transition-colors dark:shadow-none hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_3%)] dark:bg-[color-mix(in_oklch,var(--sidebar),var(--ink)_5%)] dark:hover:bg-[color-mix(in_oklch,var(--sidebar),var(--ink)_8%)]">
     <span className="flex h-6 min-w-0 items-center gap-1.5 text-[13.5px]">
       <AgentFaces agents={[agent]} size={32} className="-m-1" />
@@ -131,14 +131,14 @@ function BoardIcon({ state, size }: { state: Task['state']; size: number }) {
   </svg>
 }
 
-// An issue opened from the board: a full page whose top bar is the board's own header, so "Issues" leads back.
-export function IssuePage({ taskId }: { taskId: string }) {
+// A task opened from the board: a full page whose top bar is the board's own header, so "Tasks" leads back.
+export function TaskPage({ taskId }: { taskId: string }) {
   const task = useTask(taskId)
   const agent = useAgents().data?.find((each) => each.id === task.data?.agentId)
   return <section aria-label="Issue" className="flex min-w-0 flex-1 flex-col bg-card">
     <header className="flex h-[44px] shrink-0 items-center gap-2 border-b-[0.5px] border-hair pr-3 pl-5">
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-[14px]">
-        <a href="/issues" className="flex shrink-0 items-center gap-2 font-medium text-ink no-underline hover:text-body"><span className="flex text-mute"><I icon={KanbanIcon} size={16} /></span>Issues</a>
+        <a href="/tasks" className="flex shrink-0 items-center gap-2 font-medium text-ink no-underline hover:text-body"><span className="flex text-mute"><I icon={KanbanIcon} size={16} /></span>Tasks</a>
         <span aria-hidden className="text-mute-2">/</span>
         <span className="min-w-0 truncate text-body">{task.data?.title}</span>
       </nav>

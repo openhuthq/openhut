@@ -39,11 +39,11 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
   contacts: Contact[] | undefined; activeId: string | undefined; collapsed: boolean; onCollapse: () => void; onNew: () => void
 }) {
   const phone = useMedia(PHONE)
-  const issues = /^\/issues(\/|$)/.test(usePath())
+  const tasks = /^\/tasks(\/|$)/.test(usePath())
   const featured = contacts?.filter(({ agent }) => agent.featured) ?? []
   const rest = contacts?.filter(({ agent }) => !agent.featured) ?? []
   return <aside className={cn('pushable still shrink-0 overflow-hidden border-r-[0.5px] border-hair transition-[width] duration-[240ms] ease-(--ease-spring)', collapsed ? 'w-[52px]' : 'w-[256px]', contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
-    {collapsed ? <Rail contacts={contacts} activeId={activeId} issues={issues} onExpand={onCollapse} onNew={onNew} /> : <div className="flex h-full w-[256px] flex-col phone:w-full animate-[fadein_160ms_ease-out]">
+    {collapsed ? <Rail contacts={contacts} activeId={activeId} tasks={tasks} onExpand={onCollapse} onNew={onNew} /> : <div className="flex h-full w-[256px] flex-col phone:w-full animate-[fadein_160ms_ease-out]">
     <div className={cn('flex h-[44px] shrink-0 items-center gap-1.5 pr-3 pl-[18px] phone:h-16 phone:px-4')}>
       <h2 className="m-0 flex items-center gap-2 pl-1 text-[15px]/[20px] font-semibold text-ink phone:hidden"><Mark className="size-[22px]" />Agents</h2>
       <a href="/settings/general" aria-label="Settings" className={cn(ICON_BUTTON, ROUND, 'hidden phone:grid')}><I icon={Settings02Icon} size={20} /></a>
@@ -72,7 +72,7 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
         <a href="/connections" className={cn(SURFACE, 'flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium')}>
           <ConnectedMarks />
         </a>
-        <Tooltip label="Issues"><a href="/issues" aria-label="Issues" aria-current={issues ? 'page' : undefined} className={cn(SURFACE, 'grid phone:hidden size-10 shrink-0 place-items-center rounded-lg', issues && PICKED)}><I icon={KanbanIcon} size={17} /></a></Tooltip>
+        <Tooltip label="Tasks"><a href="/tasks" aria-label="Tasks" aria-current={tasks ? 'page' : undefined} className={cn(SURFACE, 'grid phone:hidden size-10 shrink-0 place-items-center rounded-lg', tasks && PICKED)}><I icon={KanbanIcon} size={17} /></a></Tooltip>
         <Gear />
       </div>
     </footer>
@@ -82,7 +82,7 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
 
 const RAIL_ICON = cn(ICON_BUTTON, 'size-9 rounded-[10px]')
 
-function Rail({ contacts, activeId, issues, onExpand, onNew }: { contacts: Contact[] | undefined; activeId: string | undefined; issues: boolean; onExpand: () => void; onNew: () => void }) {
+function Rail({ contacts, activeId, tasks, onExpand, onNew }: { contacts: Contact[] | undefined; activeId: string | undefined; tasks: boolean; onExpand: () => void; onNew: () => void }) {
   const connections = usePath().startsWith('/connections')
   return <nav aria-label="Agents" className="flex h-full w-[52px] flex-col items-center gap-2 px-2 pt-1 pb-3 animate-[fadein_160ms_ease-out]">
     <Tooltip label="Open sidebar ⌘\" side="right"><Button type="button" variant="bare" aria-label="Open sidebar" onClick={onExpand} className={cn(RAIL_ICON, 'group/logo')}>
@@ -95,7 +95,7 @@ function Rail({ contacts, activeId, issues, onExpand, onNew }: { contacts: Conta
         className={cn(RAIL_ICON, agent.id === activeId && PICKED)}><AgentMark agent={agent} threads={threads} size={32} /></a></Tooltip>)}
     </div>
     <div className="mt-auto flex flex-col items-center gap-1 pt-2">
-      <Tooltip label="Issues" side="right"><a href="/issues" aria-label="Issues" aria-current={issues ? 'page' : undefined} className={cn(RAIL_ICON, issues && PICKED)}><I icon={KanbanIcon} size={18} /></a></Tooltip>
+      <Tooltip label="Tasks" side="right"><a href="/tasks" aria-label="Tasks" aria-current={tasks ? 'page' : undefined} className={cn(RAIL_ICON, tasks && PICKED)}><I icon={KanbanIcon} size={18} /></a></Tooltip>
       <Tooltip label="Apps" side="right"><a href="/connections" aria-label="Apps" aria-current={connections ? 'page' : undefined} className={cn(RAIL_ICON, connections && PICKED)}><I icon={GridViewIcon} size={18} /></a></Tooltip>
       <Tooltip label="Settings" side="right"><a href="/settings/general" aria-label="Settings" className={RAIL_ICON}><I icon={Settings02Icon} size={18} /></a></Tooltip>
     </div>
