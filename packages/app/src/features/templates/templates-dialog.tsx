@@ -90,8 +90,8 @@ function Tag({ children }: { children: ReactNode }) {
 
 function BigCard({ template, onOpen }: { template: Template; onOpen: (id: string) => void }) {
   return <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-hair bg-card">
-    <Button type="button" variant="bare" aria-label={`About ${template.name}`} onClick={() => onOpen(template.id)} className="group grid h-[150px] place-items-center bg-sidebar transition-colors hover:bg-hover">
-      <span className="transition-transform duration-200 ease-(--ease-spring) group-hover:scale-105"><Face agent={shown(template)} size={88} /></span>
+    <Button type="button" variant="bare" aria-label={`About ${template.name}`} onClick={() => onOpen(template.id)} className="group grid h-[180px] place-items-center bg-sidebar transition-colors hover:bg-hover">
+      <span className="transition-transform duration-200 ease-(--ease-spring) group-hover:scale-105"><Face agent={shown(template)} size={128} /></span>
     </Button>
     <div className="flex flex-1 flex-col gap-1 p-4">
       <h4 className="m-0 text-[15px]/[20px] font-medium text-ink">{template.name}</h4>
