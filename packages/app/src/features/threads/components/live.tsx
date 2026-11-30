@@ -7,6 +7,7 @@ import { Dots } from '@/components/kit'
 import { PersonFace } from '@/components/custom/person-face'
 import { Face } from '@/components/agent-face'
 import { useOwner } from '@/lib/queries/people'
+import { useAgents } from '@/lib/queries/agents'
 import { namesLine, typingLine, usePresence, type AgentLive, type LivePerson } from '@/lib/thread-live'
 import { personName } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -26,8 +27,14 @@ function answeringLine({ answering, people }: { answering: string[]; people: Liv
 const AGENT_WORD: Record<AgentLive['state'], string> = { idle: 'Idle', thinking: 'Working', working: 'Working', replying: 'Replying' }
 const PERSON_WORD: Record<LivePerson['state'], string> = { viewing: 'Viewing', typing: 'Typing' }
 
-export function PresenceFaces({ agent, threadId }: { agent: Agent; threadId: string }) {
+export function useWorkingAgent({ threadId, fallback }: { threadId: string; fallback: Agent }): Agent {
+  const id = usePresence(threadId).agent.agentId
+  return useAgents().data?.find((each) => each.id === id) ?? fallback
+}
+
+export function PresenceFaces({ agent: viewed, threadId }: { agent: Agent; threadId: string }) {
   const { people, agent: live } = usePresence(threadId)
+  const agent = useWorkingAgent({ threadId, fallback: viewed })
   const me = useOwner()
   const others = people.filter((person) => person.email !== me)
   if (!others.length) return null

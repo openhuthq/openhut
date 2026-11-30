@@ -143,7 +143,7 @@ function AgentTile({ agent, threads, active }: { agent: OpenHutAgent; threads: S
     className={cn('flex w-[calc((100%-8px)/3)] min-w-0 flex-col items-center gap-1.5 rounded-[10px] px-1 pt-2.5 pb-2 text-inherit no-underline data-popup-open:bg-picked', HOVER, active && PICKED)}>
     <span className="relative grid place-items-center">
       <AgentMark agent={agent} threads={threads} size={56} />
-      {agent.profile === 'egghead' && <span role="img" aria-label="From profile: Egghead" className="absolute -right-0.5 -bottom-0.5 grid size-5 place-items-center rounded-full bg-wait text-white shadow-[0_0_0_2.5px_var(--sidebar)]"><I icon={StarIcon} size={11} className="[&_path]:fill-current" /></span>}
+      {agent.profile === 'egghead' && <span role="img" aria-label="From profile: Egghead" className="absolute -top-0.5 -right-1.5 grid size-5 place-items-center rounded-full bg-wait text-white shadow-[0_0_0_2.5px_var(--sidebar)]"><I icon={StarIcon} size={11} className="[&_path]:fill-current" /></span>}
     </span>
     <span className={cn('w-full truncate text-center text-[13px]/[18px] font-medium text-ink', !agent.online && 'text-mute', agent.online && trouble && 'text-fail')}>{agent.name}</span>
   </a></HoverCard></RowMenu>
