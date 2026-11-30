@@ -1,4 +1,4 @@
-import { useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowUp02Icon, Attachment01Icon, EraserIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Alert } from '@/components/ui/alert'
@@ -13,6 +13,7 @@ import { agentState } from '@/components/status-badge'
 import { useClearChat } from '@/features/threads/api/threads'
 import { TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
+import { navigate } from '@/lib/router'
 import { useTyping } from '@/lib/thread-live'
 import { PresenceFaces, TypingNow } from '@/features/threads/components/live'
 import { FileChip, type Attachments } from '@/features/threads/components/file-drop'
@@ -24,7 +25,9 @@ export function ComposerSkeleton() {
 
 export function Composer({ agent, threadId, busy, quiet, attachments, clear, placeholder, lead, onSend, onStop }: { agent: Agent; threadId: string; busy: boolean; quiet: boolean; attachments: Attachments; clear?: ReactNode; placeholder?: string; lead?: string; onSend: (text: string) => void; onStop: () => void }) {
   const touch = useMedia(TOUCH)
-  const [empty, setEmpty] = useState(true)
+  const [draft] = useState(() => new URLSearchParams(location.search).get('draft') ?? '')
+  const [empty, setEmpty] = useState(!draft)
+  useEffect(() => { if (draft) navigate(location.pathname, true) }, [draft])
   const picker = useRef<HTMLInputElement>(null)
   const state = agentState(agent)
   const ready = !BLOCKED.includes(state)
@@ -62,7 +65,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
       <TypingNow threadId={threadId} />
       {attachments.items.length > 0 && <div className="flex flex-wrap gap-1.5">{attachments.items.map((each) => <FileChip key={each.key} name={each.name} image={each.image} thumb={each.thumb} busy={!each.file} onRemove={() => attachments.remove(each.key)} />)}</div>}
       <Input ref={picker} type="file" multiple hidden onChange={(event) => { attachments.add(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
-      <Textarea variant="composer" name="text" rows={2} aria-label="Message" placeholder={ready && placeholder ? placeholder : placeholderOf(agent)} disabled={!ready} autoFocus={!touch}
+      <Textarea variant="composer" name="text" rows={2} aria-label="Message" defaultValue={draft} placeholder={ready && placeholder ? placeholder : placeholderOf(agent)} disabled={!ready} autoFocus={!touch}
           className="min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55]" onKeyDown={enter} onPaste={paste} onBlur={() => { typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
           onInput={(event) => { const box = event.currentTarget; setEmpty(!box.value.trim()); if (box.value.trim()) typing.ping(); else typing.stop(); grow(box); mentions.watch(box) }} />
       <div className="flex items-center gap-1">
