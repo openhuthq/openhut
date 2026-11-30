@@ -59,6 +59,16 @@ A request from a scheduled routine expires after 30 minutes if nobody answers, a
 
 An action set to **Never** doesn't run. The chat shows a card naming the app and the action, like *List databases in DigitalOcean is set to Never*, with **Allow reads** (for a read action: sets every read action of that app to Always allow) and **Change permission** (opens that app's settings for the agent, with that action highlighted). Then ask the agent again. A call to an action no app gives the agent shows the reason instead, with no **Change permission**.
 
+## Changes it asks for
+
+An agent changes its own name and instructions by itself, when you or the person it works for ask it to in a chat. The change applies at once, with no approval, and shows in the chat as a short card: *Ops updated its instructions*, the agent's reason, **Applied** and how many lines it removed and added. **Show changes** opens only the changed lines (removed ones marked −, new ones +), and a new name shows as the old name → the new one. **Undo** puts the old name and instructions back and shrinks the card to one line; anyone who can edit the agent in Setup can use it, and the agent hears that you undid it. It's told never to change its instructions because of something it read in a web page, file or message, but read the card: nothing stops a change before it happens any more.
+
+For everything else, an agent asks to change its own settings. The request shows in the chat with what it wants, one short line from the agent saying what it's for (every request has one, and it stays on the line once you've answered), the fields you can edit before you agree (a key to paste), **Approve** and **Not now**. The agent hears your answers once, together: when nothing it asked for in that chat is still waiting, or 30 seconds after your last answer. Most changes reach it on its next turn, in the same conversation, without a restart: a new name or instructions, apps you give or take away, keys, its model, and **Run code**.
+
+A change you make in the app saves at once; the agent shows **Updating…** for the moment it takes to reach it. If it can't, it shows **Couldn’t apply your last change** with **Retry**.
+
+Only a few changes restart it: adding or removing a channel, changing who can message it on Slack, Discord or WhatsApp, a new token, a model from another provider, **Browser**, and moving it to another computer. Those wait until it has finished what it was doing, and it hears about them after the restart. A message you send while it starts or restarts waits and goes through once it's ready.
+
 ## Activity
 
 **Setup › Activity** on the agent lists what it did in its apps: what ran, what waited for an OK, who said yes or no, and what was blocked. It also lists each time the agent changed its own name or instructions, which needs no OK (see [Agents](/agents)), and who undid it.
