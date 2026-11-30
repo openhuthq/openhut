@@ -132,7 +132,7 @@ function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; thre
         <span className={cn('min-w-0 flex-1 truncate text-[15px]/[20px] font-medium', !agent.online && 'text-mute', agent.online && trouble && 'text-fail')}>{agent.name}</span>
         {preview.at && <time dateTime={preview.at} className="shrink-0 text-[12.5px] text-mute tabular-nums">{ago(preview.at)}</time>}
       </span>
-      {agent.summary && <span className="truncate text-[12.5px]/[17px] text-mute">{agent.summary}</span>}
+      {agent.about && <span className="truncate text-[12.5px]/[17px] text-mute">{agent.about}</span>}
     </span>
   </a></HoverCard></RowMenu>
 }
@@ -146,6 +146,7 @@ function AgentTile({ agent, threads, active }: { agent: OpenHutAgent; threads: S
       {agent.profile === 'egghead' && <span role="img" aria-label="From profile: Egghead" className="absolute -top-0.5 -right-1.5 grid size-5 place-items-center rounded-full bg-wait text-white shadow-[0_0_0_2.5px_var(--sidebar)]"><I icon={StarIcon} size={11} className="[&_path]:fill-current" /></span>}
     </span>
     <span className={cn('w-full truncate text-center text-[13px]/[18px] font-medium text-ink', !agent.online && 'text-mute', agent.online && trouble && 'text-fail')}>{agent.name}</span>
+    {agent.about && <span className="-mt-1.5 w-full truncate text-center text-[11.5px]/[16px] text-mute">{agent.about}</span>}
   </a></HoverCard></RowMenu>
 }
 
@@ -153,7 +154,7 @@ function AgentCard({ agent }: { agent: OpenHutAgent }) {
   return <>
     <span className="flex items-center gap-2.5">
       <Face agent={agent} size={32} />
-      <span className="grid min-w-0"><span className="truncate text-[14px]/[19px] font-medium text-ink">{agent.name}</span>{agent.summary && <span className="text-[12.5px]/[17px] text-body">{agent.summary}</span>}</span>
+      <span className="grid min-w-0"><span className="truncate text-[14px]/[19px] font-medium text-ink">{agent.name}</span>{agent.about && <span className="text-[12.5px]/[17px] text-body">{agent.about}</span>}</span>
     </span>
     <span className="border-t border-hair pt-2.5 text-[12px]/[16px] text-mute">Ask in a thread with @{agent.name}</span>
   </>
