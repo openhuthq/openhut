@@ -9,7 +9,7 @@ icon: ops
 
 ### Make it
 
-Every team starts with a [chief of staff](/chief-of-staff), featured at the top of the sidebar. Ask it for anything and it passes the work to the right agent.
+Every team starts with a [chief of staff](#chief-of-staff), featured at the top of the sidebar. Ask it for anything and it passes the work to the right agent.
 
 **New agent** in the sidebar makes another. Pick a face and a name, like Support, Sales or Ops. Choose its **Model**, its **Harness**, where it **Runs on**, and **Access**: the people who can use it. Then **Create agent**. To skip the setup, start from one of the [Templates](/templates).
 
@@ -46,10 +46,22 @@ A step that failed says why, in red, and the line counts it (*1 failed*). A step
 
 **Access** is who can see and chat with an agent. Pick **Specific people** from your [team](/people); you, as its owner, always have access. Turn on **Whole team** to give everyone access. Admins can always open every agent. Only its owner or an admin changes Access.
 
-## Posting on its own
+## Chief of staff
 
-An agent can post in its own channels without anyone messaging it first, like a morning report in your team's Slack, Discord or Telegram. It can post only where it already answers: the Slack or Discord channels you picked for it, and the Telegram or WhatsApp chats of people allowed to message it. Ask it in a chat, or in its instructions, to "post the numbers in #ops every morning".
+Every team starts with a chief of staff, featured at the top of the sidebar. Ask it for anything:
 
-**Notify** sets where it tells people when nobody is talking to it, like after a webhook call or a routine: a default Discord channel and, in plain words, rules such as "outages go to #alerts, everything else to #ops". Each message it posts this way shows under its reply in the app.
+```txt
+Can someone fix the CI on main?
+```
 
-Harness, **Run code**, **Browser** and sub-agents are on [Code, browser and sub-agents](/code). The changes an agent asks you to approve are on [Permissions](/permissions#changes-it-asks-for).
+It knows each agent's job from the one line under its name, picks the agent that owns the work, and tags it in the thread with one line on why. That agent joins and answers there. If nobody owns the job, it offers to set up an agent for it. It doesn't do the work itself.
+
+The chief of staff is made from a profile, shown as **From profile** in **Setup › General**. Rename it, change its instructions or model, or delete it like any other agent. Deleted, it doesn't come back.
+
+Give every agent a clear one-line job in **What it does**, like *Fixes red builds on main and PRs.*: that line is how the chief of staff picks who gets the work.
+
+### Featured agents
+
+**Featured** in **Setup › General** (or **Feature** in the agent's right-click menu) puts it at the top of the sidebar, as a tile with its face. The chief of staff starts out featured. One or two tiles sit centered; up to three fit in a row.
+
+An agent can also [browse the web](/browser), [run code](/run-code), [hand work to sub-agents](/sub-agents) or [run on Claude Code](/claude-code). The changes it asks you to approve are on [Permissions](/permissions#changes-it-asks-for).
