@@ -187,3 +187,11 @@ test('a seeded Egghead still wearing the old full-body face gets the round head 
   assert.equal(faces.get(changed.id)?.face, 'data:image/png;base64,iVBORw0KGgo=')
   assert.ok(EGGHEAD.face.length < 60_000)
 })
+
+test('an agent carries its Discord bot\'s user id once Discord is connected, else null', async () => {
+  const owner = { id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner' as const }
+  const made = await agentService.create({ actor: owner, name: 'Bot Haver' })
+  assert.equal(made.discordUserId, null)
+  await db.insertInto('channel').values({ id: 'ch_botuser1', agent_id: made.id, kind: 'discord', status: 'connected', account: '@haver', owner_address: '', open: false, allowed: '1', secrets: seal(JSON.stringify({ botToken: `${Buffer.from('700000000000000123').toString('base64')}.x.y` })) }).execute()
+  assert.equal((await agentService.get({ actor: owner, id: made.id })).discordUserId, '700000000000000123')
+})

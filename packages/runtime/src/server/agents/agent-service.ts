@@ -23,6 +23,7 @@ import type { RenderedChannel } from '../../plugins/channels/index.ts'
 import { recordsService, type Held } from '../platform/records.ts'
 import { HERE, HOME } from '../team/home.ts'
 import { runSet } from './run-set.ts'
+import { discord, DiscordSecrets } from '../integrations/discord/discord.ts'
 import { apply } from './apply.ts'
 import { seed } from './seed.ts'
 import { activity } from '../gateway/activity.ts'
@@ -412,13 +413,24 @@ function factsOf({ agent, control, row }: { agent: Held; control: Held | null; r
   return { id: agent.id, workspace: agent.workspace, owner: agent.parent, personal: !!agent.personal, by: agent.by, value, control: ControlRecord.safeParse(control?.value).data ?? null, row }
 }
 
+async function discordUserOf(agentId: string): Promise<string | null> {
+  const channel = await db.selectFrom('channel').select('secrets').where('agent_id', '=', agentId).where('kind', '=', 'discord').where('status', '=', 'connected').executeTakeFirst()
+  if (!channel) return null
+  try {
+    return discord.appIdOf(DiscordSecrets.parse(JSON.parse(unseal(channel.secrets))).botToken)
+  } catch {
+    return null
+  }
+}
+
 async function agentOf({ facts, actor, states }: { facts: AgentFacts; actor: Caller; states: Record<string, string> | undefined }): Promise<Agent> {
   const { value, control, row } = facts
   const here = !!row
   const health = here ? await healthOf({ row, state: states?.[facts.id] }) : { health: null, detail: '' }
+  const discordUserId = here ? await discordUserOf(facts.id) : null
   return {
     id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? DEFAULT_MODEL, modelName: modelNameOf(control?.model ?? DEFAULT_MODEL), wanted: value.wanted,
-    status: here ? statusOf(states?.[facts.id]) : 'missing', health: health.health, healthDetail: health.detail, summary: value.summary ?? '', profile: value.profile ?? null, featured: value.featured, harness: control?.harness ?? 'hermes', net: here ? row.net : 0,
+    status: here ? statusOf(states?.[facts.id]) : 'missing', health: health.health, healthDetail: health.detail, summary: value.summary ?? '', profile: value.profile ?? null, featured: value.featured, harness: control?.harness ?? 'hermes', discordUserId, net: here ? row.net : 0,
     instructions: value.instructions, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, face: value.face, canEdit: mayEdit({ facts, actor }),
     runsHere: here, runsNowhere: !here, runsOn: control?.runsOn ?? null, runsOnName: null, runsOnServer: false,
     changedBy: null, workspace: null, shared: !facts.personal, people: facts.control?.people ?? [], sidebars: facts.control?.sidebars ?? [], inSidebar: inSidebar(accessOf(facts), actor.email), owner: facts.owner,

@@ -11,6 +11,7 @@ import { HttpError, messageOf } from '../platform/http-error.ts'
 import { unseal } from '../platform/secrets.ts'
 import { threadService, type ThreadPlace } from '../threads/thread-service.ts'
 import { inbox } from '../inbox/inbox.ts'
+import type { MessageMention } from '@openhut/common/threads/thread.ts'
 
 const SYNC_MS = 10_000
 const TYPING_MS = 8_000
@@ -18,6 +19,7 @@ const FOREVER_MS = 2 ** 31 - 1
 const quiet = new ConsoleLogger('warn')
 const CONNECTING = 'Connecting to Discord…'
 const MENTION = /<@!?(\d+)>/g
+const ANY_MENTION = /<(@!?|@&|#)(\d+)>/g
 const THREAD_EXISTS = /code\\*":\s*160004\b/
 const THREAD_TRIES_MS = [0, 1_000, 3_000]
 const running = new Map<string, Bot>()
@@ -105,13 +107,40 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
     const place: ThreadPlace = { platform: 'discord', chat_id: channelId, ...threadId && { thread_id: threadId }, chat_name: '', url: `https://discord.com/channels/${guildId}/${threadId ?? channelId}` }
     const title = message.text.replace(/<@[!&]?\d+>|https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Discord'
     if (threadId && adapter.created.delete(threadId)) void adapter.setThreadTitle(adapter.encodeThreadId({ guildId, channelId, threadId }), title).catch(() => undefined)
-    await inbox.receive({ agentId, where: place, title, said: [{ ref: message.id, at: message.metadata.dateSent, author: message.author.fullName || message.author.userName, text, meta: { to: taggedBots(message.text) } }] })
+    const mentions = await mentionsOf({ text: message.text, agents: await botNames(), lookUp: {
+      person: (userId) => nameOf({ botToken: token, guildId, userId }),
+      role: (roleId) => discord.roleName({ botToken: token, guildId, roleId }),
+      channel: (id) => discord.channelName({ botToken: token, channelId: id }),
+    } })
+    await inbox.receive({ agentId, where: place, title, said: [{ ref: message.id, at: message.metadata.dateSent, author: message.author.fullName || message.author.userName, text, meta: { to: taggedBots(message.text), ...mentions.length && { mentions } } }] })
   })
   await sdk.initialize()
   running.set(agentId, bot)
   // ponytail: one Discord gateway per bot in the API process, no sharding; move to a worker if a bot outgrows one shard
   await adapter.startGatewayListener({ waitUntil: (task) => void task.finally(() => { if (running.get(agentId) === bot) running.delete(agentId) }) }, FOREVER_MS, halt.signal)
   return bot
+}
+
+async function botNames(): Promise<Map<string, string>> {
+  const ids = [...running.keys()]
+  const rows = ids.length ? await db.selectFrom('agent').select(['id', 'name']).where('id', 'in', ids).execute() : []
+  const names = new Map(rows.map((row) => [row.id, row.name]))
+  return new Map([...running].flatMap(([agentId, bot]) => names.has(agentId) ? [[discord.appIdOf(bot.token), names.get(agentId) ?? '']] : []))
+}
+
+type Lookup = (id: string) => Promise<string | undefined>
+
+export async function mentionsOf({ text, agents, lookUp }: { text: string; agents: Map<string, string>; lookUp: { person: Lookup; role: Lookup; channel: Lookup } }): Promise<MessageMention[]> {
+  const found = new Map<string, { id: string; kind: MessageMention['kind'] }>()
+  for (const [, sigil, id] of text.matchAll(ANY_MENTION)) {
+    const kind = ({ '#': 'channel', '@&': 'role' } as const)[sigil as '#' | '@&'] ?? (agents.has(id) ? 'agent' : 'person')
+    found.set(`${kind}:${id}`, { id, kind })
+  }
+  const named = await Promise.all([...found.values()].map(async ({ id, kind }) => {
+    const name = kind === 'agent' ? agents.get(id) : await lookUp[kind](id).catch(() => undefined)
+    return name ? [{ id, kind, name }] : []
+  }))
+  return named.flat()
 }
 
 function taggedBots(text: string): string[] {
