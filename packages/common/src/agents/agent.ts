@@ -32,6 +32,7 @@ export const Agent = z.object({
   profile: z._default(z.nullable(z.string()), null),
   featured: z._default(z.boolean(), false),
   harness: z._default(Harness, 'hermes'),
+  discordUserId: z._default(z.nullable(z.string()), null),
   net: z.number(),
   instructions: z.string(),
   codeExecution: z.boolean(),

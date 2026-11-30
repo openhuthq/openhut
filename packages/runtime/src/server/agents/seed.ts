@@ -1,4 +1,6 @@
 import { AgentRecord, SUMMARY_MAX } from '@openhut/common/agents/agent.ts'
+import { createHash } from 'node:crypto'
+import { OLD_EGGHEAD_FACE_SHA256 } from '@openhut/common/agents/egghead-face.ts'
 import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
 import { db } from '../platform/db.ts'
 import { listen, log } from '../platform/events.ts'
@@ -14,11 +16,11 @@ export const seed = {
   start(): void {
     const run = () => void seed.run().catch((err: unknown) => log.warn({ event: 'agent.seed_failed', error: messageOf(err) }))
     listen(({ name }) => { if (name === 'setup.completed') run() })
-    void seed.uncopy().catch((err: unknown) => log.warn({ event: 'agent.summaries_failed', error: messageOf(err) })).finally(run)
+    void seed.upgrade().catch((err: unknown) => log.warn({ event: 'agent.upgrade_failed', error: messageOf(err) })).finally(run)
     setInterval(run, RETRY_MS).unref()
   },
 
-  uncopy: (): Promise<void> => uncopy(),
+  upgrade: (): Promise<void> => upgrade(),
 
   async run(): Promise<void> {
     if (await db.selectFrom('install_setting').select('name').where('name', '=', SEEDED).executeTakeFirst()) return
@@ -33,14 +35,17 @@ export const seed = {
   },
 }
 
-async function uncopy(): Promise<void> {
+async function upgrade(): Promise<void> {
   for (const held of await recordsService.list({ collection: 'agent', workspace: HOME })) {
-    const raw = held.value as { summary?: unknown; instructions?: unknown } | null
+    const raw = held.value as { summary?: unknown; instructions?: unknown; face?: unknown } | null
     const value = AgentRecord.safeParse(held.value).data
-    if (!value || typeof raw?.summary !== 'string' || typeof raw.instructions !== 'string') continue
-    const copied = copiedSummaryOf(raw.instructions)
-    if (!copied || (raw.summary !== copied && raw.summary !== copied.replace(/\s+/g, ' ').trim().slice(0, SUMMARY_MAX))) continue
-    const { summary: _, ...rest } = value
-    await recordsService.put({ collection: 'agent', id: held.id, workspace: held.workspace, parent: held.parent, personal: !!held.personal, value: rest })
+    if (!value || !raw) continue
+    const copied = typeof raw.instructions === 'string' ? copiedSummaryOf(raw.instructions) : ''
+    const uncopy = typeof raw.summary === 'string' && !!copied && (raw.summary === copied || raw.summary === copied.replace(/\s+/g, ' ').trim().slice(0, SUMMARY_MAX))
+    const reface = typeof raw.face === 'string' && createHash('sha256').update(raw.face).digest('hex') === OLD_EGGHEAD_FACE_SHA256
+    if (!uncopy && !reface) continue
+    const { summary, ...rest } = value
+    const next = { ...rest, ...!uncopy && summary !== undefined && { summary }, ...reface && { face: EGGHEAD.face } }
+    await recordsService.put({ collection: 'agent', id: held.id, workspace: held.workspace, parent: held.parent, personal: !!held.personal, value: next })
   }
 }
