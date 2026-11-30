@@ -84,6 +84,8 @@ export const settings = {
   setSmtp: (smtp: Smtp) => write('smtp', seal(JSON.stringify(smtp))),
   address: (): string | undefined => rows.get('address') || undefined,
   setAddress: (origin: string) => write('address', origin),
+  website: (): string | undefined => rows.get('website') || undefined,
+  setWebsite: (url: string | null) => url ? write('website', url) : forget('website'),
   usageData: (): boolean => rows.get('usage_data') === 'on',
   setUsageData: (on: boolean) => write('usage_data', on ? 'on' : 'off'),
   githubFooter: (): boolean => rows.get('github_footer') !== 'off',

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as z from 'zod/mini'
 import { useChat } from '@ai-sdk/react'
 import { DefaultChatTransport } from 'ai'
@@ -11,7 +11,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { ErrorNote } from '@/components/error-note'
 import { I, ICON_BUTTON } from '@/components/kit'
 import { useOwner } from '@/lib/queries/people'
-import { SidebarContext, usePhoneBack } from '@/lib/layout'
+import { usePhoneBack } from '@/lib/layout'
 import { agentState } from '@/components/status-badge'
 import { RetryApply, troubleOf } from '@/components/agent-status'
 import { useAgents, useUpdateAgent } from '@/lib/queries/agents'
@@ -87,7 +87,6 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
 function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children }: { agent: Agent; thread?: SourcedThread; composer?: ReactNode; tools?: ReactNode; onTitle?: () => void; onFiles?: (files: File[]) => void; children: ReactNode }) {
   const back = usePhoneBack()
   const log = useRef<HTMLDivElement>(null)
-  const sidebar = useContext(SidebarContext)
   const pinned = useRef(true)
   const lastTop = useRef(0)
   const [away, setAway] = useState(false)
@@ -113,7 +112,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children 
   }, [thread?.id])
   return <section className="flex min-w-0 flex-1 flex-col bg-card" {...fileDrop(onFiles)}>
     <title>{`${agent.name} · OpenHut`}</title>
-    <div className={cn('still relative flex h-[116px] shrink-0 items-start gap-2 px-4 pt-3 phone:grid phone:items-center phone:pt-0 phone:h-16 phone:grid-cols-[1fr_auto_1fr] phone:px-3', sidebar?.collapsed && 'pl-[94px] phone:pl-3')}>
+    <div className={cn('still relative flex h-[116px] shrink-0 items-start gap-2 px-4 pt-3 phone:grid phone:items-center phone:pt-0 phone:h-16 phone:grid-cols-[1fr_auto_1fr] phone:px-3')}>
       <Button type="button" variant="bare" aria-label="All agents" className={cn(ICON_BUTTON, 'float hidden size-10 justify-self-start rounded-full bg-card text-ink phone:grid')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
       {onTitle
         ? <Button type="button" variant="bare" className="float flex h-10 min-w-0 items-center gap-2 rounded-full bg-card pr-4 pl-1.5 text-ink" onClick={onTitle}><Face agent={agent} size={28} /><span className="truncate text-[16px] font-semibold">{agent.name}</span></Button>

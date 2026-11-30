@@ -160,8 +160,8 @@ export function Detail({ agent, task, wide }: { agent: Agent; task: TaskDetail; 
       {!wide && task.issues.length > 0 && <Section title="Issues"><IssueRows issues={task.issues} /></Section>}
       <section aria-label="Activity" className="mt-8 flex flex-col border-t border-hair pt-5">
         <h2 className="m-0 mb-3 text-[14px]/[20px] font-medium text-ink">Activity</h2>
-        <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
-          <EventRow icon={<Face agent={agent} size={16} />} text={`${agent.name} added this task`} at={task.createdAt} />
+        <ol className="relative m-0 flex list-none flex-col p-0 before:absolute before:inset-y-2 before:left-[15.5px] before:w-px before:bg-mid">
+          <EventRow icon={<Face agent={agent} size={26} />} actor={agent.name} text="added this task" at={task.createdAt} />
           {task.activity.map((item) => <ActivityRow key={item.id} agent={agent} item={item} />)}
         </ol>
         <NoteBox key={task.id} taskId={task.id} />
@@ -228,26 +228,31 @@ function IssueRows({ issues, side }: { issues: TaskIssue[]; side?: boolean }) {
   </ul>
 }
 
-function EventRow({ icon, text, at }: { icon: ReactNode; text: string; at: string }) {
-  return <li className="flex min-h-6 items-center gap-2.5 pl-3 text-[13px] text-mute">
-    <span className="grid w-5 shrink-0 place-items-center">{icon}</span>
-    <span className="min-w-0">{text} <span className="text-mute-2">· {when(at)}</span></span>
+function EventRow({ icon, actor, text, at }: { icon: ReactNode; actor?: string; text: string; at: string }) {
+  return <li className="relative flex items-center gap-3 py-1 text-[13px]/[20px] text-mute">
+    <span className="grid size-8 shrink-0 place-items-center rounded-full border border-hair bg-card ring-2 ring-card">{icon}</span>
+    <span className="min-w-0">{actor && <span className="font-medium text-ink">{actor} </span>}{text} · {when(at)}</span>
   </li>
 }
 
 function ActivityRow({ agent, item }: { agent: Agent; item: TaskActivity }) {
+  const line = activityLine(item)
+  const actor = line.startsWith(`${item.by.name} `) ? item.by.name : undefined
+  const text = actor ? line.slice(actor.length + 1) : line
   if (item.kind === 'pr' && item.pr) {
     const kind = PR_ICON[item.pr.event === 'opened' ? 'open' : item.pr.event]
-    return <EventRow icon={<span className={cn('flex', kind.tone)}><I icon={kind.icon} size={14} /></span>} text={activityLine(item)} at={item.at} />
+    return <EventRow icon={<span className={cn('flex', kind.tone)}><I icon={kind.icon} size={16} /></span>} actor={actor} text={text} at={item.at} />
   }
-  if (item.kind === 'issue') return <EventRow icon={<Glyph name="linear" size={12} />} text={activityLine(item)} at={item.at} />
-  if (item.kind === 'state' && item.state) return <EventRow icon={<StateIcon state={item.state} size={14} />} text={activityLine(item)} at={item.at} />
-  return <li className="my-1 flex flex-col gap-1.5 rounded-xl border border-hair px-3 py-2.5">
-    <span className="flex items-center gap-2 text-[13px] text-mute">
-      {item.by.kind === 'user' ? <PersonFace name={item.by.name} email={item.by.id ?? item.by.name} size={20} /> : <Face agent={agent} size={20} />}
-      <span className="font-medium text-ink">{item.by.name}</span><span className="text-mute-2">{when(item.at)}</span>
+  if (item.kind === 'issue') return <EventRow icon={<Glyph name="linear" size={14} />} actor={actor} text={text} at={item.at} />
+  if (item.kind === 'state' && item.state) return <EventRow icon={<StateIcon state={item.state} size={16} />} actor={actor} text={text} at={item.at} />
+  return <li className="relative flex gap-3 py-3">
+    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-card ring-2 ring-card">
+      {item.by.kind === 'user' ? <PersonFace name={item.by.name} email={item.by.id ?? item.by.name} size={32} /> : <Face agent={agent} size={40} className="-m-1" />}
     </span>
-    <span className="text-[14px]/[1.55] whitespace-pre-wrap text-ink">{item.text}</span>
+    <div className="flex min-w-0 flex-1 flex-col gap-1 pt-1.5">
+      <span className="flex items-baseline gap-2 text-[13px]/[20px]"><span className="font-medium text-ink">{item.by.name}</span><span className="text-mute">{when(item.at)}</span></span>
+      <span className="text-[14px]/[20px] whitespace-pre-wrap text-ink">{item.text}</span>
+    </div>
   </li>
 }
 

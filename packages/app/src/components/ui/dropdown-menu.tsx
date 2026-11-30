@@ -36,6 +36,10 @@ export function DropdownMenuItem({ className, variant, size, ...props }: Compone
   return <Menu.Item className={cn(menuItemVariants({ variant, size }), className)} {...props} />
 }
 
+export function DropdownMenuCheckboxItem({ className, size, ...props }: ComponentProps<typeof Menu.CheckboxItem> & Pick<VariantProps<typeof menuItemVariants>, 'size'>) {
+  return <Menu.CheckboxItem className={cn(menuItemVariants({ size, variant: null }), className)} {...props} />
+}
+
 export function DropdownMenuLabel({ className, ...props }: ComponentProps<typeof Menu.GroupLabel>) {
   return <Menu.GroupLabel className={cn('flex items-center gap-2 px-2 py-1.5 leading-[1.3]', className)} {...props} />
 }

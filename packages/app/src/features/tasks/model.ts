@@ -31,6 +31,31 @@ export function boardColumns({ tasks, now = Date.now() }: { tasks: Task[]; now?:
   return columns.filter((column) => column.tasks.length || column.state === 'blocked')
 }
 
+export type BoardFilter = { status: TaskState[]; agent: string[] }
+
+export function readFilter(search: string): BoardFilter {
+  const query = new URLSearchParams(search)
+  const list = (key: string) => (query.get(key) ?? '').split(',').filter(Boolean)
+  return { status: list('status').filter((state): state is TaskState => BOARD_STATES.includes(state as TaskState)), agent: list('agent') }
+}
+
+export function filterSearch(filter: BoardFilter) {
+  const query = new URLSearchParams()
+  if (filter.status.length) query.set('status', filter.status.join(','))
+  if (filter.agent.length) query.set('agent', filter.agent.join(','))
+  const text = query.toString().replaceAll('%2C', ',')
+  return text ? `?${text}` : ''
+}
+
+export function toggled<T>({ list, value }: { list: T[]; value: T }) {
+  return list.includes(value) ? list.filter((each) => each !== value) : [...list, value]
+}
+
+export function filterBoard({ tasks, filter, now = Date.now() }: { tasks: Task[]; filter: BoardFilter; now?: number }) {
+  const shown = tasks.filter((task) => !filter.agent.length || filter.agent.includes(task.agentId))
+  return boardColumns({ tasks: shown, now }).filter((column) => !filter.status.length || filter.status.includes(column.state))
+}
+
 export function openCount(tasks: Task[]) {
   return tasks.filter((task) => OPEN_STATES.includes(task.state)).length
 }

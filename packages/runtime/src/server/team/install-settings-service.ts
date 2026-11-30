@@ -26,6 +26,7 @@ export const installSettingsService = {
       smtp: { set: !!mail, host: mail?.host ?? null, port: mail?.port ?? null, user: mail?.user || null, from: mail?.from ?? null },
       usageData: settings.usageData(),
       githubFooter: settings.githubFooter(),
+      website: settings.website() ?? null,
     }
   },
 
@@ -52,6 +53,7 @@ export const installSettingsService = {
     }
     if (patch.usageData !== undefined) await settings.setUsageData(patch.usageData)
     if (patch.githubFooter !== undefined) await settings.setGithubFooter(patch.githubFooter)
+    if (patch.website !== undefined) await settings.setWebsite(patch.website ? websiteOf(patch.website) : null)
     emit({ name: 'security.updated', actor, target: { type: 'settings', id: 'security', fields: Object.keys(patch) } })
     return installSettingsService.get({ actor })
   },
@@ -67,6 +69,12 @@ export const installSettingsService = {
   startUsageData(): void {
     setInterval(() => void sendUsage().catch((err: unknown) => log.warn({ event: 'usage.failed', error: messageOf(err) })), USAGE_MS).unref()
   },
+}
+
+export function websiteOf(text: string): string {
+  const url = URL.canParse(text) && /^https?:\/\//i.test(text) ? new URL(text) : URL.canParse(`https://${text}`) ? new URL(`https://${text}`) : undefined
+  if (!url || !url.hostname.includes('.')) throw new HttpError(400, 'Enter your website, like example.com.', { param: 'website' })
+  return url.origin
 }
 
 function certificateUntil(): Promise<string | null> {
