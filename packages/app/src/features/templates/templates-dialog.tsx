@@ -12,7 +12,8 @@ import { Glyph } from '@/components/glyph'
 import { I, Status } from '@/components/kit'
 import { useAgents } from '@/lib/queries/agents'
 import { useConnections } from '@/lib/queries/connections'
-import { useOwner } from '@/lib/queries/people'
+import { useTeamTemplates } from '@/lib/team-templates'
+import { isBrand } from '@/components/brand-icons'
 import { agentPath } from '@/config/paths'
 import { navigate, open } from '@/lib/router'
 import { toastError } from '@/lib/toast'
@@ -139,19 +140,20 @@ function CreateButton({ template, primary = false }: { template: Template; prima
 }
 
 function FromTeam() {
-  const me = useOwner()
-  const team = (useAgents().data ?? []).filter((agent) => agent.shared && agent.owner && agent.owner !== me)
+  const team = useTeamTemplates()
   if (!team.length) return null
-  return <Group title="From your team"><Grid>{team.slice(0, 3).map((agent) => <article key={agent.id} className="flex min-w-0 flex-col gap-1 rounded-xl border border-hair bg-card p-4">
-    <Face agent={agent} size={44} />
-    <h4 className="m-0 mt-2 text-[14px]/[20px] font-medium text-ink">{agent.name}</h4>
-    <Byline by={agent.ownerName} />
-    <p className="m-0 mt-1 line-clamp-2 min-h-[40px] text-[13px]/[20px] text-body">{agent.about}</p>
-    <div className="mt-auto flex items-center pt-3">
-      <CreateButton template={{ id: agent.id, name: agent.name, face: agent.face ?? '', summary: agent.summary, description: agent.about, tag: 'Team', needs: [], does: ['', '', ''], sample: '', instructions: agent.instructions }} />
-      <a href={agentPath({ agentId: agent.id })} className="ml-auto text-[14px] text-mute no-underline hover:text-ink hover:underline">Open</a>
-    </div>
-  </article>)}</Grid></Group>
+  return <Group title="From your team"><Grid>{team.slice(0, 6).map((each) => {
+    const template: Template = { id: each.id, name: each.name, face: each.face, summary: each.summary, description: each.summary, tag: 'Team', needs: [], does: ['', '', ''], sample: '', instructions: each.instructions }
+    return <article key={each.id} className="flex min-w-0 flex-col gap-1 rounded-xl border border-hair bg-card p-4">
+      <Face agent={shown(template)} size={44} />
+      <h4 className="m-0 mt-2 text-[14px]/[20px] font-medium text-ink">{each.name}</h4>
+      <Byline by={each.by} />
+      <p className="m-0 mt-1 line-clamp-2 min-h-[40px] text-[13px]/[20px] text-body">{each.summary}</p>
+      <div className="mt-auto flex items-center pt-3"><CreateButton template={template} />
+        {each.needs.length > 0 && <span className="ml-auto flex items-center gap-1.5">{each.needs.map((kind) => isBrand(kind) && <Glyph key={kind} name={kind} size={14} />)}</span>}
+      </div>
+    </article>
+  })}</Grid></Group>
 }
 
 function Ideas() {

@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { Delete02Icon, GridViewIcon, StarIcon, KanbanIcon, Logout01Icon, Message01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
+import { Delete02Icon, GridViewIcon, StarIcon, KanbanIcon, Logout01Icon, Message01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, Share08Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
 import type { OpenHutAgent } from '@/lib/openhut'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -25,7 +25,8 @@ import { ago, personName } from '@/lib/format'
 import { PHONE, useMedia } from '@/lib/media'
 import { navigate, open, usePath } from '@/lib/router'
 import { useHighlighted } from '@/lib/highlight'
-import { toastError } from '@/lib/toast'
+import { toast, toastError } from '@/lib/toast'
+import { useShareAsTemplate } from '@/features/templates/api'
 import { cn } from '@/lib/utils'
 import { agentWorking, useAgentsLive } from '@/lib/thread-live'
 import { previewOf } from '@/features/agents/progress'
@@ -155,12 +156,15 @@ function AgentTile({ agent, threads, active }: { agent: OpenHutAgent; threads: S
 function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElement }) {
   const update = useUpdateAgent(agent.id)
   const remove = useDeleteAgent(agent.id)
+  const share = useShareAsTemplate()
+  const owner = useOwner()
   const [deleting, setDeleting] = useState(false)
   const running = agent.wanted === 'running'
   return <>
     <LongPressMenu menu={<>
       <DropdownMenuItem onClick={() => navigate(agentPath({ agentId: agent.id }))}><I icon={Message01Icon} size={16} />Open chat</DropdownMenuItem>
       {agent.canEdit && <DropdownMenuItem disabled={!agent.online} onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'customize' }))}><I icon={PencilEdit02Icon} size={16} />Customize</DropdownMenuItem>}
+      <DropdownMenuItem onClick={() => share({ agent, by: personName(owner) }).then(() => toast('Shared as a template', 'Your team finds it in Templates.'), toastError)}><I icon={Share08Icon} size={16} />Share as template</DropdownMenuItem>
       {agent.canEdit && <DropdownMenuItem onClick={() => update.mutate({ featured: !agent.featured }, { onError: toastError })}><I icon={StarIcon} size={16} />{agent.featured ? 'Unfeature' : 'Feature'}</DropdownMenuItem>}
       {agent.canEdit && <DropdownMenuItem disabled={!agent.online} onClick={() => update.mutate({ wanted: running ? 'stopped' : 'running' }, { onError: toastError })}><I icon={running ? StopIcon : PlayIcon} size={16} />{running ? 'Stop' : 'Start'}</DropdownMenuItem>}
       {agent.canEdit && agent.canManage && <DropdownMenuItem variant="destructive" disabled={!agent.online} onClick={() => setDeleting(true)}><I icon={Delete02Icon} size={16} />Delete…</DropdownMenuItem>}
