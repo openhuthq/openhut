@@ -201,3 +201,11 @@ test('an agent carries its Discord bot\'s user id once Discord is connected, els
   await db.insertInto('channel').values({ id: 'ch_botuser1', agent_id: made.id, kind: 'discord', status: 'connected', account: '@haver', owner_address: '', open: false, allowed: '1', secrets: seal(JSON.stringify({ botToken: `${Buffer.from('700000000000000123').toString('base64')}.x.y` })) }).execute()
   assert.equal((await agentService.get({ actor: owner, id: made.id })).discordUserId, '700000000000000123')
 })
+
+test('the agents API carries about: the written job, else the first sentence of the instructions without "You are <name>"', async () => {
+  const owner = { id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner' as const }
+  const plain = await agentService.create({ actor: owner, name: 'Keeper', instructions: '# Keeper\n\nYou are Keeper. You own the database and its backups. Be brief.' })
+  assert.deepEqual([plain.summary, plain.about], ['', 'You own the database and its backups.'])
+  const written = await agentService.update({ actor: owner, id: plain.id, patch: { summary: 'Keeps the database healthy.' } })
+  assert.equal(written.about, 'Keeps the database healthy.')
+})

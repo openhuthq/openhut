@@ -19,7 +19,7 @@ export const team = {
       const rows = await db.selectFrom('agent').select(['id', 'name', 'summary', 'instructions', 'profile', 'workspace']).orderBy('name').execute()
       for (const row of rows.filter((each) => each.profile === EGGHEAD.profile)) {
         const mates = rows.filter((each) => each.id !== row.id && (each.workspace ?? HOME) === (row.workspace ?? HOME))
-        const text = teamPrompt(mates.map((mate) => ({ name: mate.name, summary: mate.summary || jobOf(mate.instructions) })))
+        const text = teamPrompt(mates.map((mate) => ({ name: mate.name, summary: mate.summary || jobOf({ instructions: mate.instructions, name: mate.name }) })))
         if (lines.get(row.id) === text) continue
         lines.set(row.id, text)
         await apply.request(row.id)
