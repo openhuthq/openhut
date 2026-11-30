@@ -3,7 +3,6 @@ import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Cancel01Icon, Penci
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { CopyButton } from '@/components/copy-button'
 import { EmptyState } from '@/components/empty-state'
@@ -15,7 +14,7 @@ import { useTeamTemplates } from '@/lib/team-templates'
 import { open } from '@/lib/router'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
-import { CATEGORIES, matching, TEMPLATES, type Category, type Template } from '@/features/templates/catalog'
+import { matching, TEMPLATES, type Template } from '@/features/templates/catalog'
 import { useCreateFromTemplate } from '@/features/templates/api'
 
 const shown = (template: Template) => ({ id: template.id, instructions: '', face: template.face })
@@ -32,11 +31,10 @@ export function TemplatesDialog({ opened, onClose }: { opened: string; onClose: 
 
 function Library({ body, onOpen }: { body: React.RefObject<HTMLDivElement | null>; onOpen: (id: string) => void }) {
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState<Category>('All')
-  const found = matching({ templates: TEMPLATES, query, category })
-  const filtering = query.trim() !== '' || category !== 'All'
+  const found = matching({ templates: TEMPLATES, query, category: 'All' })
+  const filtering = query.trim() !== ''
   return <>
-    <header className="flex shrink-0 flex-col gap-4 border-b border-hair px-8 pt-6">
+    <header className="flex shrink-0 flex-col gap-4 px-8 pt-6 pb-2">
       <div className="flex items-start gap-4 pr-10">
         <div className="flex min-w-0 flex-1 flex-col">
           <DialogTitle className="text-[17px]/[24px] font-semibold">Templates</DialogTitle>
@@ -47,19 +45,16 @@ function Library({ body, onOpen }: { body: React.RefObject<HTMLDivElement | null
           <Input type="text" role="searchbox" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search templates" aria-label="Search templates" className="h-8 pl-8 text-[13px]" />
         </span>
       </div>
-      <ToggleGroup value={category} onPick={(value) => setCategory(value as Category)} aria-label="Category" className="-mb-px">
-        {CATEGORIES.map((each) => <ToggleGroupItem key={each} value={each} className="text-[13px]">{each}</ToggleGroupItem>)}
-      </ToggleGroup>
     </header>
     <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-8 pt-8 pb-12">
       {filtering
         ? found.length
           ? <Group title={`${found.length} ${found.length === 1 ? 'template' : 'templates'}`}><Grid>{found.map((template) => <Card key={template.id} template={template} onOpen={onOpen} />)}</Grid></Group>
-          : <EmptyState mood="looking" line={query.trim() ? `No templates match “${query.trim()}”.` : 'No templates here yet.'} action={<Button type="button" variant="text" onClick={() => { setQuery(''); setCategory('All') }}>Show all templates</Button>} />
+          : <EmptyState mood="looking" line={query.trim() ? `No templates match “${query.trim()}”.` : 'No templates here yet.'} action={<Button type="button" variant="text" onClick={() => setQuery('')}>Show all templates</Button>} />
         : <>
-          <Group title="Featured"><Grid>{TEMPLATES.filter((template) => template.featured).map((template) => <Card key={template.id} template={template} onOpen={onOpen} big />)}</Grid></Group>
+          <Grid>{TEMPLATES.filter((template) => template.featured).map((template) => <Card key={template.id} template={template} onOpen={onOpen} big />)}</Grid>
           <FromTeam onOpen={onOpen} />
-          <Group title="All templates"><Grid>{TEMPLATES.filter((template) => !template.featured).map((template) => <Card key={template.id} template={template} onOpen={onOpen} />)}</Grid></Group>
+          <div className="mt-4"><Grid>{TEMPLATES.filter((template) => !template.featured).map((template) => <Card key={template.id} template={template} onOpen={onOpen} />)}</Grid></div>
         </>}
     </div>
   </>
@@ -81,7 +76,7 @@ function Card({ template, onOpen, big = false, by }: { template: Template; onOpe
     className="group flex min-w-0 flex-col items-stretch overflow-hidden rounded-2xl border border-hair bg-card text-left transition-[border-color,transform] duration-200 ease-(--ease-spring) hover:-translate-y-0.5 hover:border-hair-strong">
     {big
       ? <span className="grid h-[200px] place-items-center bg-sidebar"><span className="transition-transform duration-200 ease-(--ease-spring) group-hover:scale-105"><Face agent={shown(template)} size={128} /></span></span>
-      : <span className="px-6 pt-6"><Face agent={shown(template)} size={48} /></span>}
+      : <span className="px-6 pt-6"><Face agent={shown(template)} size={56} /></span>}
     <span className={cn('flex flex-col gap-1.5 px-6 pb-6', big ? 'pt-5' : 'pt-4')}>
       <span className="text-[15px]/[20px] font-medium text-ink">{template.name}</span>
       <span className="line-clamp-2 text-[13.5px]/[20px] text-mute">{template.summary}</span>
@@ -112,10 +107,10 @@ function CreateButton({ template, primary = false }: { template: Template; prima
 function FromTeam({ onOpen }: { onOpen: (id: string) => void }) {
   const team = useTeamTemplates()
   if (!team.length) return null
-  return <Group title="From your team"><Grid>{team.slice(0, 6).map((each) => {
+  return <div className="mt-9"><Group title="From your team"><Grid>{team.slice(0, 6).map((each) => {
     const template: Template = { id: each.id, name: each.name, face: each.face, summary: each.summary, description: each.summary, tag: 'Team', needs: [], does: ['', '', ''], sample: '', instructions: each.instructions }
     return <Card key={each.id} template={template} onOpen={onOpen} by={each.by} />
-  })}</Grid></Group>
+  })}</Grid></Group></div>
 }
 
 function Detail({ template, body, onBack }: { template: Template; body: React.RefObject<HTMLDivElement | null>; onBack: () => void }) {
@@ -158,7 +153,7 @@ function Section({ title, action, children }: { title: string; action?: ReactNod
 }
 
 function Preview({ template }: { template: Template }) {
-  return <div className="mt-8 grid min-h-[200px] place-items-center rounded-xl border border-hair bg-sidebar bg-[linear-gradient(var(--hair)_1px,transparent_1px),linear-gradient(90deg,var(--hair)_1px,transparent_1px)] bg-[size:22px_22px] px-8 py-10">
+  return <div className="mt-8 grid min-h-[200px] place-items-center rounded-xl border border-hair bg-sidebar px-8 py-10">
     <div className="flex w-full max-w-[520px] gap-3">
       <Face agent={shown(template)} size={34} />
       <span className="grid min-w-0 gap-1"><span className="text-[13px] text-body">{template.name}</span>
