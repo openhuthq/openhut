@@ -59,8 +59,8 @@ export function IssuesBoard() {
 
 function Lane({ column, byId }: { column: Column; byId: Map<string, Agent> }) {
   const working = [...new Set(column.tasks.map((task) => task.agentId))].map((id) => byId.get(id)!)
-  return <section aria-label={column.label} className="flex max-w-[296px] min-w-[248px] flex-1 basis-0 flex-col">
-    <h2 className="m-0 flex h-11 shrink-0 items-center gap-2 px-1 text-[13px] font-medium text-ink">
+  return <section aria-label={column.label} className="flex max-w-[296px] min-w-[248px] flex-1 basis-0 flex-col gap-2">
+    <h2 className="m-0 flex h-10 shrink-0 items-center gap-2 rounded-lg bg-picked px-3 text-[13px] font-medium text-ink">
       <BoardIcon state={column.state} size={14} />{column.label}<span className="font-normal text-mute tabular-nums">{column.tasks.length}</span>
       <span className="ml-auto"><Faces agents={working} size={28} /></span>
     </h2>
@@ -71,7 +71,6 @@ function Lane({ column, byId }: { column: Column; byId: Map<string, Agent> }) {
 }
 
 function Card({ task, agent }: { task: Task; agent: Agent }) {
-  const failing = task.prs.some((pr) => pr.checks === 'failing')
   return <a href={`${agentPath({ agentId: agent.id })}?task=${encodeURIComponent(task.id)}`}
     className="flex shrink-0 flex-col gap-2 rounded-lg bg-sidebar px-3.5 pt-3 pb-3.5 no-underline outline-offset-[-2px] transition-colors hover:bg-[color-mix(in_oklch,var(--sidebar),var(--ink)_4%)]">
     <span className="flex h-6 min-w-0 items-center gap-1.5 text-[13.5px]">
@@ -79,7 +78,6 @@ function Card({ task, agent }: { task: Task; agent: Agent }) {
       <span className="ml-1 truncate font-medium text-body">{agent.name}</span>
       <time dateTime={task.updatedAt} className="shrink-0 text-mute tabular-nums">· {ago(task.updatedAt)}</time>
       <span className="ml-auto flex shrink-0 items-center gap-2 pl-3">
-        {failing && <span className="flex items-center gap-1.5 text-[12.5px] text-hue-red"><i aria-hidden className="size-1.5 rounded-full bg-hue-red" />Checks failing</span>}
         <BoardIcon state={task.state} size={15} />
       </span>
     </span>
