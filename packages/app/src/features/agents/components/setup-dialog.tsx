@@ -129,7 +129,7 @@ function GeneralPane({ agent }: { agent: Agent }) {
       <div className="mb-3">
         <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('customize')} className="-mx-2.5 mb-1 flex w-[calc(100%+20px)] items-center gap-3 rounded-md px-2.5 py-2 text-left hover:bg-hover disabled:hover:bg-transparent">
           <Face agent={agent} size={44} />
-          <span className="grid min-w-0 flex-1"><span className="truncate text-[15px]/[20px] font-medium text-ink">{agent.name}</span><span className="text-[12.5px] text-mute">Name and picture</span>{agent.profile && <span className="text-[12.5px] text-mute">From profile: <span className="text-body">{profileName(agent.profile)}</span></span>}</span>
+          <span className="min-w-0 flex-1 truncate text-[15px]/[20px] font-medium text-ink">{agent.name}</span>
           {agent.canEdit && <span className={VALUE}>Edit<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>}
         </Button>
       </div>
@@ -330,10 +330,6 @@ function WebhooksPane({ agent }: { agent: Agent }) {
         value={<span className="text-[12.5px] text-mute">{webhook.lastAt ? `Called ${ago(webhook.lastAt)} ago` : 'Not called yet'}</span>} />)}
     </Body>
   </>
-}
-
-function profileName(profile: string) {
-  return profile.charAt(0).toUpperCase() + profile.slice(1)
 }
 
 function countOf(n: number, one: string, many: string) {
