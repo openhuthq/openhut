@@ -7,8 +7,10 @@ import { github } from '../../../src/server/integrations/github/github.ts'
 import { HttpError } from '../../../src/server/platform/http-error.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
+import { appWakes } from '../chat/app-wakes.ts'
 
 await migrate()
+const { told } = appWakes()
 await db.insertInto('person').values({ id: 'usr_prown', email: 'pr@example.com', role: 'member', removed_at: null }).execute()
 await db.insertInto('agent').values({ id: 'ag_prone', name: 'Ops', owner_id: 'usr_prown', owner: 'pr@example.com', shared: false, instructions: '#', model: 'sonnet', net: 150, channel_key: seal('k'.repeat(48)) }).execute()
 const ctx = { agent: { id: 'ag_prone', owner_id: 'usr_prown', net: 150 }, origin: { platform: 'api_server', chat_id: 'ag_prone' } }
@@ -88,7 +90,7 @@ test('a merge with another PR still open keeps review; once the last one merges 
   assert.deepEqual(await stateOf(id), { state: 'done', blocked_on: null })
   const events = (await taskService.detail({ actor: { id: 'usr_prown', email: 'pr@example.com', role: 'member' }, id })).activity.filter((each) => each.kind === 'pr').map((each) => `${each.by.kind} #${each.pr?.number} ${each.pr?.event}`)
   assert.deepEqual(events, ['agent #812 opened', 'agent #815 opened', 'github #812 merged', 'github #815 merged'])
-  assert.deepEqual(await taskService.due({ agentId: 'ag_prone', now: Date.now() + 10_000 }), [])
+  assert.ok(!told.some((each) => each.agentId === 'ag_prone' && each.text.includes('#812')), 'a merge tells nobody')
 })
 
 test('closed without merging needs you and wakes the agent; only tasks in review move', async (t) => {
@@ -99,7 +101,7 @@ test('closed without merging needs you and wakes the agent; only tasks in review
   await prWatch.round()
   assert.deepEqual(await stateOf(id), { state: 'blocked', blocked_on: '#900 was closed without merging' })
   assert.deepEqual(await stateOf(parked), { state: 'doing', blocked_on: null })
-  const wakes = await taskService.due({ agentId: 'ag_prone', now: Date.now() + 10_000 })
+  const wakes = told.filter((each) => each.agentId === 'ag_prone' && each.text.includes('#900'))
   assert.equal(wakes.length, 1)
   assert.match(wakes[0]!.text, /On your task "Bump the SDK" \(tk_[a-z0-9]+\): #900 was closed without merging, so it needs you now\./)
 })

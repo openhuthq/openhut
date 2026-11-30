@@ -20,6 +20,8 @@ import { chat } from '../../../src/server/chat/index.ts'
 import { asks } from '../../../src/core/asks.ts'
 import { useFakeRecords } from '../agents/records-fake.ts'
 import type { SendChat } from '@openhut/common/threads/thread.ts'
+import { replyText } from '@openhut/common/threads/reply.ts'
+import { inbox } from '../../../src/server/inbox/inbox.ts'
 
 await migrate()
 const WS = 'ws_chattest'
@@ -101,6 +103,13 @@ const say = (threadId: string, text: string) => app.inject({
 })
 
 test.after(() => { hermes.close(); return app.close() })
+
+let wakes = 0
+const wake = async ({ agentId, threadId = agentId, text, meta = {} }: { agentId: string; threadId?: string; text: string; meta?: Record<string, unknown> }): Promise<string> => {
+  await inbox.receive({ agentId, where: threadId, said: [{ ref: `wk${++wakes}`, at: new Date(), author: 'OpenHut', text, meta: { wake: true, ...meta } }] })
+  const last = (await threadService.messages(threadId)).at(-1)?.message
+  return last?.role === 'assistant' ? replyText(last.parts) : ''
+}
 
 const POSTGRES = { name: 'postgres_query', connection: { id: 'cn_chatpgsql', kind: 'postgres' as const, name: 'Postgres' }, spec: { name: 'query', description: 'Run SQL', schema: {}, annotations: { readOnlyHint: true } } }
 
@@ -206,29 +215,30 @@ test('a full Hermes queue for the session moves the chat to a fresh session too'
 test('a webhook turn whose session is lost carries on in a fresh one, and a turn lost again fails as LostTurn', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatlost', name: 'Loser', owner_id: 'usr_chatownr', instructions: '# Loser', model: 'sonnet', net: 77, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
   const id = await threadService.open({ agentId: 'ag_chatlost', title: 'CI', origin: { platform: 'webhook', label: 'CI' } })
-  assert.equal(await threadService.runRoutine({ agentId: 'ag_chatlost', threadId: id, text: 'first call' }), '214 orders.')
+  assert.equal(await wake({ agentId: 'ag_chatlost', threadId: id, text: 'first call' }), '214 orders.')
   const old = seen.session ?? ''
   full.add(old)
-  assert.equal(await threadService.runRoutine({ agentId: 'ag_chatlost', threadId: id, text: 'second call' }), '214 orders.')
+  assert.equal(await wake({ agentId: 'ag_chatlost', threadId: id, text: 'second call' }), '214 orders.')
   assert.match(String(seen.session), new RegExp(`^${old}\\.`))
   assert.match(JSON.stringify(seen.body?.messages.at(-1)), /Earlier in this chat/)
   full.clear()
   lostAll = true
-  await assert.rejects(threadService.runRoutine({ agentId: 'ag_chatlost', threadId: id, text: 'third call' }), LostTurn)
+  await assert.rejects(wake({ agentId: 'ag_chatlost', threadId: id, text: 'third call' }), LostTurn)
   lostAll = false
 })
 
 test('a webhook call into an archived thread brings it back, its message takes the given id, and its metadata can be updated later', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatunar', name: 'Unarchiver', owner_id: 'usr_chatownr', instructions: '# Unarchiver', model: 'sonnet', net: 78, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
   const id = await threadService.open({ agentId: 'ag_chatunar', title: 'CI', origin: { platform: 'webhook', label: 'CI' } })
-  await threadService.runRoutine({ agentId: 'ag_chatunar', threadId: id, text: 'run 1 failed' })
+  await wake({ agentId: 'ag_chatunar', threadId: id, text: 'run 1 failed' })
   await db.updateTable('chat_thread').set({ archived_at: new Date() }).where('id', '=', id).execute()
-  const messageId = threadService.newMessageId()
-  await threadService.runRoutine({ agentId: 'ag_chatunar', threadId: id, text: 'run 2 failed', messageId, metadata: { call: { webhookId: 'wh_x' } } })
+  const at = new Date()
+  await inbox.receive({ agentId: 'ag_chatunar', where: id, said: [{ ref: 'hd_run2', at, author: 'CI', text: 'run 2 failed', meta: { call: { webhookId: 'wh_x' } } }] })
+  const messageId = threadService.inboundId({ threadId: id, at, ref: 'hd_run2' })
   assert.equal((await db.selectFrom('chat_thread').select('archived_at').where('id', '=', id).executeTakeFirstOrThrow()).archived_at, null)
   await threadService.updateMetadata({ threadId: id, messageId, change: (metadata) => ({ ...metadata, call: { webhookId: 'wh_x', seen: 2 } }) })
   const asked = (await messagesOf(id)).find((message) => message.id === messageId)
-  assert.deepEqual(asked?.metadata, { author: 'CI', call: { webhookId: 'wh_x', seen: 2 } })
+  assert.deepEqual(asked?.metadata, { author: 'CI', ref: 'hd_run2', to: ['ag_chatunar'], call: { webhookId: 'wh_x', seen: 2 } })
 })
 
 test('threads need the enrolled key, and a stopped agent says so before anything is sent', async () => {
@@ -395,7 +405,14 @@ test('several people chat with one shared agent through its runner: each message
   await db.insertInto('agent').values({ id: 'ag_chatteam', name: 'Team', owner_id: 'usr_chatownr', instructions: '# Team', model: 'sonnet', net: 24, channel_key: seal('k'.repeat(48)), wanted: 'stopped', shared: true, workspace: WS }).execute()
   const team = Fastify()
   answerErrors(team)
-  team.post<{ Params: { email: string }; Body: SendChat }>('/as/:email', async (req, reply) => threadService.chat({ actor: { id: 'usr_chatownr', email: req.params.email, role: 'owner' as const }, id: 'ag_chatteam', body: req.body, reply }))
+  team.post<{ Params: { email: string }; Body: SendChat }>('/as/:email', async (req, reply) => {
+    const sent = await threadService.chat({ actor: { id: 'usr_chatownr', email: req.params.email, role: 'owner' as const }, id: 'ag_chatteam', body: req.body })
+    if (sent.stopped && sent.said) await inbox.receive({ agentId: sent.agentId, where: 'ag_chatteam', said: [sent.said] })
+    if (sent.stopped) throw new HttpError(409, sent.stopped)
+    const after = threadService.nextTurn('ag_chatteam')
+    if (sent.said) await inbox.receive({ agentId: sent.agentId, where: 'ag_chatteam', said: [sent.said] })
+    return threadService.follow({ id: 'ag_chatteam', after, reply })
+  })
   const asks = (text: string, author: string) => team.inject({ method: 'POST', url: `/as/${author}`, payload: { trigger: 'submit-message', message: { id: 'client-id', role: 'user', parts: [{ type: 'text', text }], metadata: { author: 'forged@example.com' } } } })
   assert.equal((await asks('Is 4471 shipped?', 'ana@example.com')).statusCode, 409)
   assert.equal((await asks('Check order 4471 for Lena', 'sara@example.com')).statusCode, 409)
@@ -427,9 +444,10 @@ test('messages sort by their ids, and a routine\'s output becomes a message', as
   put('msg_000000002b', 'second')
   put('msg_000000001a', 'first')
   assert.deepEqual((await messagesOf('ag_chatsort')).map((message) => message.parts[0].text), ['first', 'second'])
+  fake.write({ collection: 'message', id: 'msg_000000003c', parent: 'ag_chatsort', workspace: WS, value: { message: { id: 'msg_000000003c', role: 'assistant', parts: [{ type: 'text', text: 'answered' }] } } })
   const updatedAt = async () => (await app.inject({ method: 'GET', url: '/api/threads/ag_chatsort', headers: as() })).json().updatedAt as string
   const before = await updatedAt()
-  assert.equal(await threadService.runRoutine({ agentId: 'ag_chatsort', text: 'Daily summary' }), '214 orders.', 'the reply is the text after the last tool step')
+  assert.equal(await wake({ agentId: 'ag_chatsort', text: 'Daily summary' }), '214 orders.', 'the reply is the text after the last tool step')
   const last = (await messagesOf('ag_chatsort')).at(-1)
   assert.deepEqual([last?.role, last?.parts.filter((part: { type: string }) => part.type === 'text').map((part) => part.text).join('')], ['assistant', 'Let me check.214 orders.'])
   assert.equal(last?.parts.find((part: { type: string }) => part.type === 'data-work')?.data?.calls?.[0].past, 'Searched the web')
@@ -440,13 +458,13 @@ test('messages sort by their ids, and a routine\'s output becomes a message', as
 
 test('a card in a wake reply is saved as a card, like a live reply, never as raw JSON', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatwake', name: 'Waker', owner_id: 'usr_chatownr', instructions: '# Waker', model: 'sonnet', net: 27, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
-  assert.match(await threadService.runRoutine({ agentId: 'ag_chatwake', text: 'card' }), /^Deploy is ready\.\s+Approve\?$/)
+  assert.match(await wake({ agentId: 'ag_chatwake', text: 'card' }), /^Deploy is ready\.\s+Approve\?$/)
   const last = (await messagesOf('ag_chatwake')).at(-1)
   assert.deepEqual(last?.parts.map((part: { type: string }) => part.type), ['text', 'data-spec', 'text'])
   assert.deepEqual(last?.parts[1].data, { type: 'flat', spec: { root: 'c', elements: { c: { type: 'Card', props: { title: 'Deploy' } } } } })
   assert.doesNotMatch(JSON.stringify(last?.parts.filter((part: { type: string }) => part.type === 'text')), /```spec|"op"/)
   assert.equal(last?.metadata?.wake, true)
-  await assert.rejects(threadService.runRoutine({ agentId: 'ag_chatwake', text: 'model down' }), /isn't ready/)
+  await assert.rejects(wake({ agentId: 'ag_chatwake', text: 'model down' }), /isn't ready/)
 })
 
 test('a webhook turn whose channel is Discord runs in its own thread, read only on the web; its saved reply is delivered there and starts a Discord thread', async () => {
@@ -455,11 +473,10 @@ test('a webhook turn whose channel is Discord runs in its own thread, read only 
   const place = { platform: 'discord', chat_id: '111', chat_name: '#alerts' }
   const id = await threadService.open({ agentId: 'ag_chathook', title: 'DO alerts', origin: { platform: 'webhook', label: 'DO alerts' }, place })
   const metadata = { source: { kind: 'webhook', id: 'wh_chatdoal', name: 'DO alerts' }, payload: { data: { alert_rule_name: 'CPU' } } }
-  assert.equal(await threadService.runRoutine({ agentId: 'ag_chathook', threadId: id, text: 'Webhook called: cpu 99%', metadata }), '214 orders.')
+  assert.equal(await wake({ agentId: 'ag_chathook', threadId: id, text: 'Webhook called: cpu 99%', meta: { ...metadata, wake: undefined } }), '214 orders.')
   assert.equal(seen.session, id, 'the Hermes session is the thread id')
-  assert.equal(posted.mock.callCount(), 0, 'nothing is posted until the saved reply is delivered')
   await chat.flush(id)
-  assert.deepEqual((await messagesOf(id))[0].metadata, { ...metadata, author: 'DO alerts' })
+  assert.deepEqual((await messagesOf(id))[0].metadata, { ...metadata, author: 'OpenHut', ref: `wk${wakes}`, to: ['ag_chathook'] })
   assert.deepEqual((await messagesOf(id)).map((message) => [message.role, message.parts.filter((part) => part.type === 'text').map((part) => part.text).join('')]), [['user', 'Webhook called: cpu 99%'], ['assistant', 'Let me check.214 orders.']])
   assert.deepEqual(posted.mock.calls.map((call) => call.arguments[0]), [{ agentId: 'ag_chathook', place, text: '214 orders.', startThread: 'DO alerts' }])
   const listed = (await app.inject({ method: 'GET', url: '/api/threads', headers: as() })).json().data as { id: string; agentId: string; origin: { platform: string }; readOnly: boolean; continueUrl: string }[]

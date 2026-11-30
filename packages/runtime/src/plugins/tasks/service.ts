@@ -7,7 +7,7 @@ import { Origin } from '../../server/inbox/routines.ts'
 import { db } from '../../server/platform/db.ts'
 import type { Database } from '../../server/platform/db-schema.ts'
 import { emit, log } from '../../server/platform/events.ts'
-import { HttpError } from '../../server/platform/http-error.ts'
+import { HttpError, messageOf } from '../../server/platform/http-error.ts'
 import { newId } from '../../server/platform/secrets.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
 import type { Caller } from '../../server/team/identity.ts'
@@ -116,7 +116,8 @@ async function tellAgent(row: ActivityRow): Promise<void> {
   const task = await db.selectFrom('task').selectAll().where('id', '=', row.task_id).executeTakeFirstOrThrow()
   const origin = task.origin ? Origin.parse(JSON.parse(task.origin)) : { platform: APP_PLATFORM, chat_id: task.agent_id }
   const said = [{ ref: row.id, at: new Date(row.created_at), author: 'OpenHut', text: wakeText({ task, rows: [row] }), meta: { wake: true, task: task.id, origin } }]
-  await inbox.receive({ agentId: task.agent_id, where: await inbox.whereOf({ agentId: task.agent_id, origin }), said })
+  await inbox.receive({ agentId: task.agent_id, where: task.thread_id ?? await inbox.whereOf({ agentId: task.agent_id, origin }), said })
+    .catch((err: unknown) => log.warn({ event: 'task.tell_failed', task: task.id, error: messageOf(err) }))
 }
 
 async function move({ row, state, blockedOn = null, by, told = true }: { row: TaskRow; state: TaskState; blockedOn?: string | null; by: By; told?: boolean }): Promise<TaskRow> {

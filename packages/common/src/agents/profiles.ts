@@ -1,7 +1,7 @@
 import { EGGHEAD_FACE } from './egghead-face.ts'
 
 export const EGGHEAD = {
-  id: 'ag_egghead',
+  id: 'ag_eggchief',
   profile: 'egghead',
   name: 'Egghead',
   face: EGGHEAD_FACE,

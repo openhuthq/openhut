@@ -19,12 +19,8 @@ export const STOPPED_HOPS = 'Stopped after 3 hand-offs between agents. Tag an ag
 
 const turn = durable<{ threadId: string; agentId?: string }>('chat-turn', 'latest', async ({ threadId, agentId }, { last, attempt }) => {
   const typing = await bots.typing({ threadId, agentId })
-  try {
-    await threadService.answer({ threadId, agentId, final: last || attempt >= MAX_TRIES - 1 })
-  } finally {
-    typing()
-  }
-  await chat.flush(threadId)
+  const { saved } = await threadService.answer({ threadId, agentId, final: last || attempt >= MAX_TRIES - 1 }).finally(typing)
+  if (saved) await chat.flush(threadId)
 })
 
 const deliver = durable<{ threadId: string; messageId: string }>('chat-deliver', 'each', async ({ threadId, messageId }, { last }) => {

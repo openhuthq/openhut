@@ -239,7 +239,10 @@ async function lastRun(row: RoutineRow): Promise<Routine['last']> {
   const asked = said.findLastIndex((each) => each.message.role === 'user' && (each.message.metadata as { routine?: unknown } | undefined)?.routine === row.id)
   if (asked < 0) return null
   const at = new Date(timeOfId(said[asked].id)).toISOString()
-  const reply = said.slice(asked + 1).find((each) => each.message.role === 'assistant' && ((each.message.metadata as { agentId?: unknown } | undefined)?.agentId ?? row.agent_id) === row.agent_id)
+  const reply = said.find((each) => {
+    const metadata = (each.message.metadata ?? {}) as { agentId?: unknown; answered?: unknown }
+    return each.message.role === 'assistant' && (metadata.agentId ?? row.agent_id) === row.agent_id && String(metadata.answered ?? each.id) >= said[asked].id
+  })
   if (!reply) return { status: 'open', at, text: null }
   const silent = !!(reply.message.metadata as { silent?: unknown } | undefined)?.silent
   return { status: silent ? 'quiet' : 'told', at, text: silent ? null : replyText(reply.message.parts).slice(0, 2000) }

@@ -43,6 +43,7 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47])
 const JPEG = Buffer.from([0xff, 0xd8, 0xff])
 const MEDIA_TYPE = /^[\w.+-]+\/[\w.+-]+$/
 const cache = new Map<string, Promise<Said[]>>()
+const answeredHere = new Map<string, string>()
 export const SILENT = /^\s*(\[(SILENT|NO[_ ]REPLY)\]|(SILENT|NO[_ ]REPLY)\s*$)/i
 const Authored = z.object({ metadata: z.object({ author: z.string() }) })
 const Woken = z.object({ metadata: z.object({ wake: z.literal(true) }) })
@@ -228,12 +229,12 @@ export const threadService = {
     return id
   },
 
-  async answer({ threadId, agentId, final = true }: { threadId: string; agentId?: string; final?: boolean }): Promise<string> {
+  async answer({ threadId, agentId, final = true }: { threadId: string; agentId?: string; final?: boolean }): Promise<{ text: string; saved: boolean }> {
     const chat = await chatOf(threadId)
     const agent = agentId && agentId !== chat.agent.id ? await findRow({ table: 'agent', id: agentId, missing: MISSING }) : chat.agent
     const turn = startTurn({ chat, agent, final })
     await turn.done
-    return turn.text()
+    return { text: turn.text(), saved: turn.saved() }
   },
 
   inboundId: ({ threadId, at, ref }: { threadId: string; at: Date; ref: string }): string => idAt({ ms: at.getTime(), tail: `${ref}${threadId}` }),
@@ -336,7 +337,7 @@ export const threadService = {
     return reply.header('content-type', 'application/octet-stream').header('x-content-type-options', 'nosniff').header('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}`).send(body)
   },
 
-  async chat({ actor, id, body }: { actor: Caller; id: string; body: SendChat }): Promise<{ agentId: string; said?: { ref: string; at: Date; author: string; text: string; parts: ChatMessage['parts']; meta: Record<string, unknown> } }> {
+  async chat({ actor, id, body }: { actor: Caller; id: string; body: SendChat }): Promise<{ agentId: string; stopped?: string; said?: { ref: string; at: Date; author: string; text: string; parts: ChatMessage['parts']; meta: Record<string, unknown> } }> {
     const chat = await chatOf(id)
     if (chat.row && chat.row.channel !== 'web') throw new HttpError(409, `This thread is in ${LABELS[chat.row.channel] ?? chat.row.channel}. Reply there.`)
     const agent = await runner({ actor, id: chat.agent.id })
@@ -346,14 +347,16 @@ export const threadService = {
     const asked = body.message && body.trigger === 'submit-message' ? body.message : undefined
     if (!asked && (trailing ? stored.at(-2) : stored.at(-1))?.message.role !== 'user') throw new HttpError(400, 'Send a message first.', { param: 'message' })
     if (trailing) {
+      answeredHere.delete(`${chat.id}:${replier({ message: trailing.message, lead: chat.agent.id })}`)
       await recordsService.remove({ collection: 'message', workspace: workspaceOf(chat.agent), id: trailing.id, queue: true })
       cache.delete(chat.id)
     }
     if (chat.row?.title === NEW_THREAD && asked) await nameNewThread({ id: chat.id, text: textOf(asked) })
-    if (agent.wanted !== 'running') throw new HttpError(409, `${agent.name} is stopped. Start it and try again.`)
+    const stopped = agent.wanted === 'running' ? undefined : `${agent.name} is stopped. Start it and try again.`
+    if (!asked && stopped) throw new HttpError(409, stopped)
     if (!asked) return { agentId: chat.agent.id }
     const to = await taggedFor({ actor, text: textOf(asked) })
-    return { agentId: to[0] ?? chat.agent.id, said: { ref: asked.id.replace(/[^\w-]/g, '').slice(0, 40), at: new Date(), author: actor.email, text: textOf(asked), parts: asked.parts, meta: { to } } }
+    return { agentId: to[0] ?? chat.agent.id, ...stopped && { stopped }, said: { ref: asked.id.replace(/[^\w-]/g, '').slice(0, 40), at: new Date(), author: actor.email, text: textOf(asked), parts: asked.parts, meta: { to } } }
   },
 
   async follow({ id, after, reply }: { id: string; after: Promise<string | undefined>; reply: FastifyReply }): Promise<void> {
@@ -403,17 +406,18 @@ export const threadService = {
 
 }
 
-function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final: boolean }): { id: string; done: Promise<void>; text: () => string } {
+function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final: boolean }): { id: string; done: Promise<void>; text: () => string; saved: () => boolean } {
   const id = nextId()
   const lead = chat.agent.id
   const web = !chat.row || chat.row.channel === 'web'
   let waiting: Said[] = []
   let session: string | undefined
   let text = ''
+  let saved = false
   const run = async ({ signal, write: send }: TurnRun): Promise<void> => {
     const said = await saidOf(chat)
     waiting = unanswered({ said, agentId: agent.id, lead })
-    if (!waiting.length) return
+    if (!waiting.length || answeredHere.get(`${chat.id}:${agent.id}`) === waiting.at(-1)?.id) return
     session = sessionOf({ said, base: chat.id, agentId: agent.id, lead })
     const started = Date.now()
     const work = turnWork({ agent, started })
@@ -456,6 +460,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     if (!answered || (failed && !web && !final)) return
     const said = await saidOf(chat)
     if (cutOf({ said, agentId: agent.id, lead }) >= answered) return
+    if (!web && !failed && unanswered({ said, agentId: agent.id, lead }).at(-1)?.id !== answered) return
     const answer = foldCard(message)
     text = textOf(answer)
     const silent = !answer.parts.some((part) => part.type !== 'step-start') || SILENT.test(text)
@@ -470,9 +475,12 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       ...tags.length && { handoff: 'pending' },
     }
     const stored = z.safeParse(ChatMessage, { ...answer, ...silent && { parts: [] }, id, metadata }).data
-    if (stored) await write({ chat, message: stored, session })
+    if (!stored) return
+    answeredHere.set(`${chat.id}:${agent.id}`, answered)
+    await write({ chat, message: stored, session })
+    saved = true
   }
-  return { id, done: turns.start({ id, thread: chat.id, agentId: agent.id, run, save }), text: () => text }
+  return { id, done: turns.start({ id, thread: chat.id, agentId: agent.id, run, save }), text: () => text, saved: () => saved }
 }
 
 function toLive({ live, chunk }: { live: LiveTurnHandle; chunk: UIMessageChunk }): void {
@@ -514,7 +522,7 @@ function addressed({ message, agentId, lead }: { message: ChatMessage; agentId: 
 }
 
 function membersOf({ said, lead }: { said: Said[]; lead: string }): string[] {
-  return [...new Set([lead, ...said.flatMap((each) => [...toOf(each.message), ...replier({ message: each.message, lead }) ?? []])])]
+  return [...new Set([lead, ...said.flatMap((each) => [...toOf(each.message), ...[replier({ message: each.message, lead })].filter((id): id is string => !!id)])])]
 }
 
 export function toOf(message: ChatMessage): string[] {
@@ -675,10 +683,10 @@ const LABELS: Record<string, string> = { web: 'OpenHut', discord: 'Discord', sla
 async function seeded({ said, session, message, agentId, lead, names, waiting }: { said: Said[]; session: string; message: ChatMessage; agentId: string; lead: string; names: Map<string, string>; waiting: Said[] }): Promise<ChatMessage> {
   const asked = new Set(waiting.map((each) => each.id))
   const known = said.findLastIndex((each) => each.by === HERE && each.session === session && replier({ message: each.message, lead }) === agentId)
-  const missed = said.slice(known + 1).filter((each) => !asked.has(each.id) && !metaOf(each.message).silent && !isWake(each.message) && replier({ message: each.message, lead }) !== agentId).slice(-SEED)
+  const missed = said.slice(known + 1).filter((each) => !asked.has(each.id) && !metaOf(each.message).silent).slice(-SEED)
   if (!missed.length) return message
-  const lines = missed.map(({ message: each }) => `${labelOf({ message: each, names, lead }) ?? 'They'}: ${each.parts.map((part) => part.type === 'text' && typeof part.text === 'string' ? part.text : '').join('').trim().slice(0, SEED_CHARS).replace(LABEL, '> ')}`)
-  return { ...message, parts: [{ type: 'text', text: `${known < 0 && !said.some((each) => replier({ message: each.message, lead }) === agentId) ? 'Earlier in this chat' : 'Earlier in this chat, since you last saw it'}:\n\n${lines.join('\n\n')}\n\nNow:\n\n` }, ...message.parts] }
+  const lines = missed.map(({ message: each }) => `${replier({ message: each, lead }) === agentId ? 'You' : labelOf({ message: each, names, lead }) ?? 'They'}: ${each.parts.map((part) => part.type === 'text' && typeof part.text === 'string' ? part.text : '').join('').trim().slice(0, SEED_CHARS).replace(LABEL, '> ')}`)
+  return { ...message, parts: [{ type: 'text', text: `Earlier in this chat, before you joined this conversation:\n\n${lines.join('\n\n')}\n\nNow:\n\n` }, ...message.parts] }
 }
 
 function labelOf({ message, names, lead }: { message: ChatMessage; names: Map<string, string>; lead: string }): string | undefined {
