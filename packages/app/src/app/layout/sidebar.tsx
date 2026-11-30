@@ -54,7 +54,7 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
     </div>
     <h1 className="m-0 hidden px-5 pt-1 pb-3 text-[32px]/[1.1] font-bold tracking-[-.02em] phone:block">Agents</h1>
     <nav className="flex min-h-0 flex-col gap-0.5 overflow-auto px-2 pt-1 phone:gap-0">
-      {!!featured.length && <div className="grid grid-cols-3 gap-1 pb-2.5">
+      {!!featured.length && <div className="flex flex-wrap justify-center gap-1 pb-2.5">
       {featured.map(({ agent, threads }) => <AgentTile key={agent.id} agent={agent} threads={threads} active={agent.id === activeId} />)}
       </div>}
       {!!rest.length && <div className="flex flex-col gap-0.5 phone:gap-0">
@@ -140,7 +140,7 @@ function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; thre
 function AgentTile({ agent, threads, active }: { agent: OpenHutAgent; threads: SourcedThread[]; active: boolean }) {
   const trouble = agent.online ? troubleOf(agent) : 'Offline'
   return <RowMenu agent={agent}><HoverCard card={<AgentCard agent={agent} />}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined} title={trouble}
-    className={cn('flex min-w-0 flex-col items-center gap-1.5 rounded-[10px] px-1 pt-2.5 pb-2 text-inherit no-underline data-popup-open:bg-picked', HOVER, active && PICKED)}>
+    className={cn('flex w-[calc((100%-8px)/3)] min-w-0 flex-col items-center gap-1.5 rounded-[10px] px-1 pt-2.5 pb-2 text-inherit no-underline data-popup-open:bg-picked', HOVER, active && PICKED)}>
     <span className="relative grid place-items-center">
       <AgentMark agent={agent} threads={threads} size={56} />
       {agent.profile === 'egghead' && <span role="img" aria-label="From profile: Egghead" className="absolute -right-0.5 -bottom-0.5 grid size-5 place-items-center rounded-full bg-wait text-white shadow-[0_0_0_2.5px_var(--sidebar)]"><I icon={StarIcon} size={11} className="[&_path]:fill-current" /></span>}
