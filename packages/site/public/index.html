@@ -1110,7 +1110,7 @@ const W = {
 }
 
 const AGENTS = [
-  { id: 'egghead', name: 'Egghead', look: { img: '/egghead.png' }, featured: true, sum: 'Chief of staff. Passes work to the right agent.', on: 'here', does: 'Chief of staff. Passes work to the right agent.', model: 'claude:sonnet', shared: true, ch: {}, uses: [], browser: false, code: false,
+  { id: 'egghead', name: 'Chief of Staff', look: { img: '/egghead.png' }, featured: true, sum: 'Passes work to the right agent.', on: 'here', does: 'Passes work to the right agent.', model: 'claude:sonnet', shared: true, ch: {}, uses: [], browser: false, code: false,
     memory: [['Notes', 'Ops owns invoices and payouts. Growth owns signups.']], skills: [['Built in', 'web-research']], routines: [], webhooks: [], keys: [], activity: [],
     threads: [{ id: 'egghead', at: now - 5 * HOUR, msgs: [['o', 'Who can look at the AWS bill?', '', 'david@acme.com'], ['a', "That's Ops: it checks invoices. @Ops, can you take a look?"]] }],
     ask: null, step: [], answer: "That's a job for Ops. @Ops, can you take it?" },
@@ -1169,7 +1169,7 @@ const titleOf = (a, t) => t.id === a.id ? 'Main thread' : t.title
 const renderSide = () => {
   const mk = a => { const working = busy?.a === a, waiting = a.threads.some(t => t.waiting); return working ? `<span class="spin">${mark('working', 12)}</span>` : waiting ? '<i class="wait" role="img" aria-label="Waiting on you" title="Waiting on you"></i>' : '' }
   const tiles = AGENTS.filter(a => a.featured), rows = AGENTS.filter(a => !a.featured)
-  $('#agents').innerHTML = (tiles.length ? `<div class="tiles">${tiles.map(a => `<button class="tile" data-agent="${a.id}" aria-current="${a === current}"><span class="f">${face(a.look, 56)}${a.id === 'egghead' ? `<span class="prof" role="img" aria-label="From profile: Egghead">${ic('Star', 11)}</span>` : mk(a)}</span><b>${esc(a.name)}</b></button>`).join('')}</div>` : '')
+  $('#agents').innerHTML = (tiles.length ? `<div class="tiles">${tiles.map(a => `<button class="tile" data-agent="${a.id}" aria-current="${a === current}"><span class="f">${face(a.look, 56)}${a.id === 'egghead' ? `<span class="prof" role="img" aria-label="From profile: Chief of Staff">${ic('Star', 11)}</span>` : mk(a)}</span><b>${esc(a.name)}</b></button>`).join('')}</div>` : '')
     + rows.map(a => `<button class="ag" data-agent="${a.id}" aria-current="${a === current}"><span class="f">${face(a.look, 40)}${mk(a)}</span><span class="nm"><span><b>${esc(a.name)}</b><time>${lastSeen(atOf(a))}</time></span>${a.sum ? `<small>${esc(a.sum)}</small>` : ''}</span></button>`).join('')
   const kinds = [...connected]
   $('#conn').innerHTML = kinds.length
