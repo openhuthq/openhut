@@ -59,7 +59,9 @@ export const Agent = z.object({
 export type Agent = z.infer<typeof Agent>
 
 const AgentName = z.string().check(z.minLength(1), z.maxLength(40))
-export const Summary = z.string().check(z.maxLength(200))
+export const SUMMARY_MAX = 200
+export const Summary = z.string().check(z.maxLength(SUMMARY_MAX))
+const StoredSummary = z.pipe(z.string(), z.transform((text: string) => text.slice(0, SUMMARY_MAX)))
 const Face = z.string().check(z.maxLength(60_000))
 const AutoArchiveDays = z.nullable(z.int().check(z.minimum(1), z.maximum(365)))
 const Emails = z.array(z.email().check(z.maxLength(320), z.toLowerCase())).check(z.maxLength(200))
@@ -122,7 +124,7 @@ export const AgentRecord = z.object({
   face: z._default(z.nullable(Face), null),
   wanted: Wanted,
   autoArchiveDays: z._default(AutoArchiveDays, 1),
-  summary: z.optional(Summary),
+  summary: z.optional(StoredSummary),
   profile: z.optional(z.string().check(z.maxLength(40))),
   featured: z._default(z.boolean(), false),
   createdAt: z.string(),

@@ -1,6 +1,6 @@
 import { isStarter, starterInstructions } from '@openhut/common/asks/ask.ts'
 import type { Selectable } from 'kysely'
-import { AgentRecord, ControlRecord, HIDDEN_CHARACTERS, canUse, inSidebar, type Access, type Agent, type CreateAgent, type AgentHealth, type AgentStatus, type Grant, type UpdateAgent } from '@openhut/common/agents/agent.ts'
+import { AgentRecord, ControlRecord, SUMMARY_MAX, HIDDEN_CHARACTERS, canUse, inSidebar, type Access, type Agent, type CreateAgent, type AgentHealth, type AgentStatus, type Grant, type UpdateAgent } from '@openhut/common/agents/agent.ts'
 import type { Deleted } from '@openhut/common/api.ts'
 import { splitModelKey } from '@openhut/common/models/provider.ts'
 import { db, findRow } from '../platform/db.ts'
@@ -36,6 +36,7 @@ const STARTING_MS = 180_000
 let bootedAt = 0
 const PORT_TAKEN = 'Another program answers on this agent’s port, likely another OpenHut on this computer. Quit it, then stop and start this agent.'
 const DEFAULT_MODEL = 'claude:sonnet'
+const JOB_MAX = 120
 const CHILDREN = ['channel', 'routine', 'skill'] as const
 const restarting = new Set<string>()
 const moving = new Set<string>()
@@ -91,7 +92,7 @@ export const agentService = {
     const health = await requireComputer(runsOn)
     const access = await teamOnly({ owner: actor.email, people, sidebars })
     const text = (instructions || starterInstructions(clean)).slice(0, 20_000)
-    const value: AgentRecord = { name: clean, instructions: text, face: face ?? null, wanted: 'stopped', autoArchiveDays: 1, summary: oneLine(summary ?? summaryOf(text)), ...profile && { profile }, featured, createdAt: new Date().toISOString() }
+    const value: AgentRecord = { name: clean, instructions: text, face: face ?? null, wanted: 'stopped', autoArchiveDays: 1, ...summary?.trim() && { summary: oneLine(summary) }, ...profile && { profile }, featured, createdAt: new Date().toISOString() }
     await recordsService.put({ collection: 'agent', id, workspace: ws, parent: actor.email, personal: !shared, value })
     const control: ControlRecord = { runsOn, model: model ?? DEFAULT_MODEL, codeExecution: true, browser: !!health.features?.browser, grants: [], ...access, ...harness && { harness } }
     await recordsService.put({ collection: 'control', parent: id, workspace: ws, personal: !shared, value: control })
@@ -417,7 +418,7 @@ async function agentOf({ facts, actor, states }: { facts: AgentFacts; actor: Cal
   const health = here ? await healthOf({ row, state: states?.[facts.id] }) : { health: null, detail: '' }
   return {
     id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? DEFAULT_MODEL, modelName: modelNameOf(control?.model ?? DEFAULT_MODEL), wanted: value.wanted,
-    status: here ? statusOf(states?.[facts.id]) : 'missing', health: health.health, healthDetail: health.detail, summary: value.summary ?? summaryOf(value.instructions), profile: value.profile ?? null, featured: value.featured, harness: control?.harness ?? 'hermes', net: here ? row.net : 0,
+    status: here ? statusOf(states?.[facts.id]) : 'missing', health: health.health, healthDetail: health.detail, summary: value.summary ?? '', profile: value.profile ?? null, featured: value.featured, harness: control?.harness ?? 'hermes', net: here ? row.net : 0,
     instructions: value.instructions, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, face: value.face, canEdit: mayEdit({ facts, actor }),
     runsHere: here, runsNowhere: !here, runsOn: control?.runsOn ?? null, runsOnName: null, runsOnServer: false,
     changedBy: null, workspace: null, shared: !facts.personal, people: facts.control?.people ?? [], sidebars: facts.control?.sidebars ?? [], inSidebar: inSidebar(accessOf(facts), actor.email), owner: facts.owner,
@@ -542,9 +543,14 @@ export function unreachable(err: unknown): string {
 type Probe = { at: number; detail: string; failingSince: number }
 type Health = { health: AgentHealth | null; detail: string }
 
-const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, 200)
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, SUMMARY_MAX)
 
-export const summaryOf = (instructions: string): string => (instructions.split('\n').map((line) => line.trim()).find((line) => line && !line.startsWith('#')) ?? '')
+export const jobOf = (instructions: string): string => {
+  const line = instructions.split('\n').map((each) => each.trim()).find((each) => each && !each.startsWith('#')) ?? ''
+  return (/^.*?[.!?](?=\s|$)/.exec(line)?.[0] ?? line).slice(0, JOB_MAX)
+}
+
+export const copiedSummaryOf = (instructions: string): string => instructions.split('\n').map((line) => line.trim()).find((line) => line && !line.startsWith('#')) ?? ''
   .replace(/^([-*+>]|\d+\.)\s+/, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*+|__|`/g, '')
 
 function grantOf({ agentId, connectionId, at }: { agentId: string; connectionId: string; at: string }): Grant {
