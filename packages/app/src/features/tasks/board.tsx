@@ -73,7 +73,7 @@ function Lane({ column, byId }: { column: Column; byId: Map<string, Agent> }) {
 function Card({ task, agent }: { task: Task; agent: Agent }) {
   const failing = task.prs.some((pr) => pr.checks === 'failing')
   return <a href={`${agentPath({ agentId: agent.id })}?task=${encodeURIComponent(task.id)}`}
-    className="flex shrink-0 flex-col gap-2 rounded-lg bg-sidebar px-3.5 pt-3 pb-3.5 no-underline ring-1 ring-hair transition-shadow hover:ring-mid">
+    className="flex shrink-0 flex-col gap-2 rounded-lg bg-sidebar px-3.5 pt-3 pb-3.5 no-underline outline-offset-[-2px] transition-colors hover:bg-[color-mix(in_oklch,var(--sidebar),var(--ink)_4%)]">
     <span className="flex h-6 min-w-0 items-center gap-1.5 text-[13.5px]">
       <Face agent={agent} size={32} className="-m-1 shrink-0" />
       <span className="ml-1 truncate font-medium text-body">{agent.name}</span>
