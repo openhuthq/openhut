@@ -11,7 +11,7 @@ const SEARCH_FROM = 8
 
 export type PickerNone = { name: string; note: string; icon: ReactNode }
 
-export function ModelPicker({ providers, only, value, onPick, onSetUp, label, none, disabled, className, children }: {
+export function ModelPicker({ providers, only, value, onPick, onSetUp, label, none, row, disabled, className, children }: {
   providers: Provider[] | undefined
   only?: ProviderId
   value: string | null
@@ -19,6 +19,7 @@ export function ModelPicker({ providers, only, value, onPick, onSetUp, label, no
   onSetUp?: (id: ProviderId) => void
   label: string
   none?: PickerNone
+  row?: boolean
   disabled?: boolean
   className?: string
   children?: ReactNode
@@ -31,7 +32,7 @@ export function ModelPicker({ providers, only, value, onPick, onSetUp, label, no
     <DropdownMenuTrigger className={className ?? SOFT_TRIGGER} disabled={disabled} aria-label={`${label}: ${find({ providers, key: value }).model?.name ?? value ?? none?.name ?? 'None'}`}>
       {children ?? <ModelValue providers={providers} value={value} none={none} />}
     </DropdownMenuTrigger>
-    <MenuCard label={label}>
+    <MenuCard label={label} row={row}>
       {none && <Choice icon={none.icon} name={none.name} selected={value === null} onClick={() => onPick(null)} />}
       {connected.map((provider, index) => {
         const separate = index > 0 || Boolean(none)

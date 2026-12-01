@@ -124,16 +124,16 @@ Every variant and size is in `components/ui/button.tsx` (`buttonVariants` for li
 
 Measured against shadcn's Select and DropdownMenu (new-york): one-line 32px rows, nothing but the option's name.
 
-1. A value picker (a field's dropdown: Model, Harness, Runs on, Access, Archive idle threads, a permission, Threads, Who can use it) opens below its trigger, start-aligned, exactly the trigger's width. Never wider. The Model menu's OpenRouter submenu is the one exception: 280px.
+1. A picker whose trigger is a field is the field's width: it opens below, start-aligned, never wider (New agent's Model, Harness, Runs on and Access, a permission, webhook Threads, a connection's Who can use it). A picker opened from a full settings row (Setup › Model, Harness, Runs on, Who can use it, Archive idle threads) hugs its content (200–280px) and aligns to the row's right edge. The Model menu's OpenRouter submenu is 280px.
 2. An action menu (⋯, the You menu, long-press) hugs its content, 160 to 280px.
 3. Rows are one line: 32px (44px on a phone), 14px text, 16px muted icons, 8px gap, 8px side padding, 6px radius, a tint on hover. The check sits on the right in a 16px slot that stays when the row is unchecked, so nothing moves; checkbox menus too.
 4. No sentences in rows. A muted 12px detail after the name is allowed only when it is data that tells options apart (an email, a provider, "Offline", a count, a price), three words at most. No descriptions, no footer helper lines; a hint that prevents a mistake goes under the field, outside the menu.
 5. Group labels only when there are two or more groups, 12px muted, with a hairline between groups. Never a title that repeats the field's label.
 6. One shell: 4px inset, 8px radius, hairline border, card background, `shadow-menu`. Popovers use the same shell with 12px padding, 240 to 320px wide.
-7. Triggers are the secondary button at `sm`: soft fill, no border, chevron pinned right, text truncates. Pickers in one form share one width. A settings row that opens a picker (Setup › Runs on) is the trigger itself.
+7. Triggers are the secondary button at `sm`: soft fill, no border, chevron pinned right, text truncates. Pickers in one form share one width. A settings row that opens a picker (Setup › Runs on) is the trigger itself, with the value and chevron on the right.
 8. A ⋯ menu holds two or more items; with one, it is an icon button.
 
-In code: `menuPopupClass` (action menus), `FIELD_MENU` (value pickers), `menuItemVariants`, `MenuCheck` and `DropdownMenuCheckboxItem` in `components/ui/dropdown-menu.tsx`; `MenuCard` and `Choice` in `components/kit.tsx` build every value picker; `PopoverContent` in `components/ui/popover.tsx`; `ComboboxContent` in `components/ui/combobox.tsx`; and `PickList` in `features/threads/components/mention-picker.tsx`.
+In code: `menuPopupClass` (action menus), `FIELD_MENU` (field pickers), `ROW_MENU` (settings-row pickers, `MenuCard row`), `menuItemVariants`, `MenuCheck` and `DropdownMenuCheckboxItem` in `components/ui/dropdown-menu.tsx`; `MenuCard` and `Choice` in `components/kit.tsx` build every value picker; `PopoverContent` in `components/ui/popover.tsx`; `ComboboxContent` in `components/ui/combobox.tsx`; and `PickList` in `features/threads/components/mention-picker.tsx`.
 
 ### Person avatars (owner, 2026-11-26)
 
