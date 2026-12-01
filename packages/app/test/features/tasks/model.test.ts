@@ -75,11 +75,14 @@ test('activity lines name who did it, except a move to In review, which only a P
   assert.equal(activityLine({ ...base, kind: 'note', state: null, text: 'Found the cause.' }), 'Found the cause.')
 })
 
-test('times read in lowercase, relative words', () => {
-  assert.equal(when(hoursAgo(0), NOW), 'just now')
-  assert.equal(when(hoursAgo(4), NOW), '4h ago')
-  assert.equal(when(hoursAgo(30), NOW), 'yesterday')
-  assert.equal(when(hoursAgo(72), NOW), '3d ago')
+test('task times read as the day and the time', () => {
+  const now = new Date(2026, 10, 29, 18, 0).getTime()
+  const at = (...parts: [number, number, number, number, number]) => new Date(...parts).toISOString()
+  assert.equal(when(at(2026, 10, 29, 14, 3), now), 'today at 14:03')
+  assert.equal(when(at(2026, 10, 28, 8, 52), now), 'yesterday at 8:52')
+  assert.equal(when(at(2026, 10, 25, 8, 52), now), 'Nov 25 at 8:52')
+  assert.equal(when(at(2025, 10, 28, 8, 52), now), 'Nov 28, 2025 at 8:52')
+  assert.equal(when(at(2025, 11, 31, 23, 5), new Date(2026, 0, 1, 9, 0).getTime()), 'yesterday at 23:05')
 })
 
 test('chat cards parse what the runtime sends and drop anything else', () => {
