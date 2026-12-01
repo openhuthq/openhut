@@ -86,7 +86,7 @@ function AskCard({ agent, ask, extra: Extra }: { agent: Agent; ask: Ask; extra: 
       <dd className="m-0 max-h-48 overflow-y-auto whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{value}</dd>
     </div>)}</dl>}
     {Extra && <Extra agent={agent} ask={ask} />}
-    {ask.status === 'open' && agent.canEdit && <form id={formId} className="flex flex-col gap-2" onSubmit={approve}>
+    {ask.status === 'open' && (agent.canEdit || ask.anyone) && <form id={formId} className="flex flex-col gap-2" onSubmit={approve}>
       {fields.filter(([name]) => !folded || name in ask.input).map(([name, field]) => <div key={name} className={folded && !editing ? 'hidden' : 'contents'}><FormField name={name} field={field} value={ask.input[name]} /></div>)}
     </form>}
     {declining && <form className="flex gap-2" onSubmit={decline}>

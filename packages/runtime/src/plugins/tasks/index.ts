@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { TaskState } from '@openhut/common/tasks.ts'
-import { definePlugin, defineTool } from '../../core/plugin.ts'
+import { definePlugin, defineTool, TargetAgent } from '../../core/plugin.ts'
 import { createTables } from './tables.ts'
 import { taskController } from './routes.ts'
 import { prWatch } from './prs.ts'
@@ -16,7 +16,7 @@ const PR = z.string().max(300).describe('The pull request\'s URL, like https://g
 
 export const TASKS_PROMPT = `## Tasks
 
-Your task list shows the people who use you what you're working on, in OpenHut. When someone asks you to do work that takes more than a quick answer (a fix, a change, an investigation, a pull request, anything with several steps or that runs past this reply), call list_tasks, then create_task with state doing before you start, unless that work already has an open task. Keep it current with update_task: blocked with blocked_on when you wait on a person, done when it's finished, canceled when it's no longer needed. Don't add a task for a question you answer right away. Write titles people understand.
+Your task list shows the team what you're working on, in OpenHut; everyone sees every agent's tasks. When someone asks you to do work that takes more than a quick answer (a fix, a change, an investigation, a pull request, anything with several steps or that runs past this reply), call list_tasks, then create_task with state doing before you start, unless that work already has an open task. Keep it current with update_task: blocked with blocked_on when you wait on a person, done when it's finished, canceled when it's no longer needed. Don't add a task for a question you answer right away. Write titles people understand.
 
 Steps inside this turn go in your todo tool. A check at a set time is a routine.`
 
@@ -57,12 +57,12 @@ export const tasks = definePlugin({
       run: (input, { agent, origin }) => taskService.update({ agentId: agent.id, origin, ...input }),
     }),
     list_tasks: defineTool({
-      description: 'List your open tasks, one line each, most recently changed first. Pass state to see one state, like done.',
-      input: { state: z.enum(TaskState.options).optional() },
+      description: 'List the team\'s open tasks, every agent\'s, one line each with whose it is, most recently changed first. Pass agent (a name, yours too) to see one agent\'s, and state to see one state, like done.',
+      input: { state: z.enum(TaskState.options).optional(), agent: TargetAgent.optional() },
       run: (input, { agent }) => taskService.listForAgent({ agentId: agent.id, ...input }),
     }),
     get_task: defineTool({
-      description: 'Read one of your tasks in full: details, what it waits on, its pull requests and every note, people\'s included.',
+      description: 'Read any task in full, yours or another agent\'s: details, what it waits on, its pull requests and every note, people\'s included.',
       input: { task: ID },
       run: (input, { agent }) => taskService.read({ agentId: agent.id, ...input }),
     }),

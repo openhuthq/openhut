@@ -32,7 +32,7 @@ export const asks = {
     }).returningAll().executeTakeFirstOrThrow()
     if (!open) emit({ name: 'ask.created', target: { type: 'ask', id: row.id, agentId, kind } })
     const expiry = row.expires_at ? ` If nobody answers in ${Math.round((new Date(row.expires_at).getTime() - Date.now()) / 60_000)} minutes it expires; carry on without it.` : ''
-    return `Asked for approval (${row.id}): ${row.title}. Nothing has changed yet.${expiry} Tell the person in one line that it waits for your owner's approval in OpenHut, then stop. The answer comes back to you as a message.`
+    return `Asked for approval (${row.id}): ${row.title}. Nothing has changed yet.${expiry} Tell the person in one line that it waits for ${anyone(row) ? 'their' : 'your owner\'s'} approval in OpenHut, then stop. The answer comes back to you as a message.`
   },
 
   async apply({ agentId, kind, input, description, origin }: { agentId: string; kind: string; input: unknown; description: string; origin: unknown }): Promise<string> {
@@ -125,7 +125,7 @@ function toolOf({ name, kind, description }: { name: string; kind: Kind; descrip
     run: async ({ description, ...input }, { agent, origin }) => asks.apply({ agentId: agent.id, kind: name, input, description: String(description), origin }),
   })
   return defineTool({
-    description: `${description} Your owner approves it in OpenHut first: the call returns at once, and the answer comes back to you as a message.`,
+    description: `${description} ${kind.anyone ? 'A person approves it' : 'Your owner approves it'} in OpenHut first: the call returns at once, and the answer comes back to you as a message.`,
     input: { description: AskDescription, ...kind.input.shape },
     run: async ({ description, ...input }, { agent, origin }) => asks.create({ agentId: agent.id, kind: name, input, description: String(description), origin }),
   })
@@ -192,8 +192,13 @@ async function owned({ actor, id }: { actor: Caller; id: string }): Promise<Row>
   await sweep()
   const row = await db.selectFrom('ask').selectAll().where('id', '=', id).executeTakeFirst()
   if (!row) throw new HttpError(404, 'That ask doesn\'t exist.')
-  await agentService.requireOwner({ actor, id: row.agent_id })
+  if (anyone(row)) await agentService.requireUse({ actor, id: row.agent_id })
+  else await agentService.requireOwner({ actor, id: row.agent_id })
   return row
+}
+
+function anyone(row: Pick<Row, 'kind' | 'input'>): boolean {
+  return kinds()[row.kind]?.anyone?.(JSON.parse(row.input)) ?? false
 }
 
 function kinds(): Record<string, Kind> {
@@ -227,7 +232,7 @@ function askOf(row: Row): Ask {
   const form = answer && row.status === 'open' ? z.toJSONSchema(answer, { io: 'input' }) : undefined
   return {
     id: row.id, object: 'ask', kind: row.kind, agentId: row.agent_id, title: row.title, description: row.why, input: JSON.parse(row.input) as Record<string, unknown>,
-    status: row.status, note: row.note, ...form && { form }, createdAt: row.created_at.toISOString(), answeredAt: row.answered_at ? new Date(row.answered_at).toISOString() : null,
+    status: row.status, note: row.note, anyone: anyone(row), ...form && { form }, createdAt: row.created_at.toISOString(), answeredAt: row.answered_at ? new Date(row.answered_at).toISOString() : null,
   }
 }
 

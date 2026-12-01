@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { CONNECTION_TITLES, ConnectionKind, type CreateConnection } from '@openhut/common/connections/connection.ts'
-import { AskDescription, defineAsk, definePlugin, defineTool } from '../../core/plugin.ts'
+import { AskDescription, defineAsk, definePlugin, defineTool, TargetAgent } from '../../core/plugin.ts'
 import { agentService } from '../../server/agents/agent-service.ts'
 import { permissions } from '../../server/permissions/permissions.ts'
 import { db } from '../../server/platform/db.ts'
@@ -25,6 +25,7 @@ const ConnectApp = z.object({
   guide: z.string().min(1).max(300).optional().describe('For a token: one or two plain sentences, where to make it and what access to give.'),
   link: z.url({ protocol: /^https$/ }).max(500).optional().describe('For a token: the page where they make it.'),
   permissions: PERMISSIONS.optional().describe('What you suggest it may do on its own for each kind of tool. Usually read allow, create and update ask, delete deny.'),
+  agent: TargetAgent.optional().describe('Another agent on your team to connect it for, by name. Leave it out for yourself.'),
 }).refine((input) => input.app === 'mcp' || (input.url ?? input.name ?? input.token) === undefined, 'Only app mcp takes a url, a name or a token.')
   .refine((input) => input.app !== 'mcp' || input.url !== undefined, 'Send the MCP server\'s url with app mcp.')
 
@@ -73,9 +74,14 @@ export const connections = definePlugin({
         fields: z.record(z.string(), z.string().max(4000)).optional(),
         permissions: PERMISSIONS.optional(),
       }).refine((answer) => answer.connectionId !== undefined || answer.fields !== undefined, 'Pick a connection or fill in its fields.'),
+      anyone: (input) => input.agent !== undefined,
       tool: 'Ask your owner to connect an app you need and can\'t reach yet: one call per app, all in the same turn, then stop. They connect it in OpenHut (sign in, a key or a connection they already have) and you get access with the permissions they pick; you never see a key. For an app with an official remote MCP server, send app mcp with its url, name and the token\'s label and guide. The answer comes back as a message. If they decline and chose the browser, do this one job in your browser and don\'t keep the login; if they\'ll set it up themselves, give them short numbered steps.',
-      title: ({ input }) => `Connect ${appName(input)}`,
-      run: async ({ actor, ask: { agentId, input }, answer }) => {
+      title: async ({ agentId, input }) => `Connect ${appName(input)}${input.agent ? ` for ${(await agentService.named({ from: agentId, name: input.agent })).name}` : ''}`,
+      run: async ({ actor, ask, answer }) => {
+        const { input } = ask
+        const target = input.agent ? await agentService.named({ from: ask.agentId, name: input.agent }) : undefined
+        if (target) await agentService.requireOwner({ actor, id: target.id })
+        const agentId = target?.id ?? ask.agentId
         const connection = answer.connectionId ? await connectionService.get({ actor, id: answer.connectionId }) : await connectionService.create({ actor, ...keyed({ input, fields: answer.fields ?? {} }) })
         if (connection.kind !== input.app) throw new HttpError(400, `${connection.name} isn't a ${CONNECTION_TITLES[input.app]} connection.`)
         const specs = answer.permissions ? await connectionService.specs({ actor, connectionId: connection.id }).catch(() => []) : []
@@ -84,7 +90,7 @@ export const connections = definePlugin({
           if (tools.length) await permissions.set({ actor, agentId, connectionId: connection.id, tools, state })
         }
         await agentService.createGrant({ actor, agentId, connectionId: connection.id })
-        return `You can use ${connection.name} now (${connection.id}). Call list_tools to see its tools.`
+        return target ? `${target.name} can use ${connection.name} now.` : `You can use ${connection.name} now (${connection.id}). Call list_tools to see its tools.`
       },
     }),
     call_tool: defineAsk({

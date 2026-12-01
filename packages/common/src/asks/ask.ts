@@ -14,6 +14,7 @@ export const Ask = z.object({
   input: z.record(z.string(), z.unknown()),
   status: AskStatus,
   note: z.nullable(z.string()),
+  anyone: z._default(z.boolean(), false),
   form: z.optional(z.record(z.string(), z.unknown())),
   createdAt: Timestamp,
   answeredAt: z.nullable(Timestamp),

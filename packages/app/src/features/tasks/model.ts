@@ -1,4 +1,5 @@
 import * as z from 'zod/mini'
+import type { Agent } from '@openhut/common/agents/agent.ts'
 import { TaskCardItem, type Task, type TaskActivity, type TaskIssue, type TaskPr, type TaskPrState, type TaskState } from '@openhut/common/tasks.ts'
 
 export const STATE_LABEL: Record<TaskState, string> = { blocked: 'Needs you', review: 'In review', doing: 'In progress', todo: 'To do', done: 'Done', canceled: 'Canceled' }
@@ -145,4 +146,10 @@ export function moveTasks({ view, move }: { view: TasksView; move: TasksMove }):
   if (move.type === 'crumb') return { popup: true, task: null }
   if (move.type === 'closePopup') return { ...view, popup: false }
   return { ...view, task: null }
+}
+
+export type Teammate = Pick<Agent, 'id' | 'name' | 'instructions' | 'face'>
+
+export function teammateOf({ task, agents }: { task: Pick<Task, 'agentId' | 'agentName'>; agents: Map<string, Agent> }): Teammate {
+  return agents.get(task.agentId) ?? { id: task.agentId, name: task.agentName, instructions: '', face: null }
 }
