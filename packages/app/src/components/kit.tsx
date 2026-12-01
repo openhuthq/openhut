@@ -55,15 +55,15 @@ export function Section({ title, action, children }: { title: string; action?: R
 }
 
 export function MenuCard({ title, align = 'start', children }: { title: string; align?: 'start' | 'end'; children: ReactNode }) {
-  return <DropdownMenuContent align={align} className="flex w-max min-w-[240px] max-w-[360px] flex-col gap-0.5 rounded-lg p-1.5 shadow-pop">
-    <div className="px-2 pt-1 pb-1.5 text-[12px] text-mute">{title}</div>{children}
+  return <DropdownMenuContent align={align} className="flex w-max min-w-[200px] max-w-[360px] flex-col rounded-lg p-1 shadow-pop">
+    <div className="flex h-7 items-center px-2 text-[12px] text-mute">{title}</div>{children}
   </DropdownMenuContent>
 }
 
 export function Choice({ icon, name, note, selected = false, disabled, onClick }: { icon: ReactNode; name: string; note?: string; selected?: boolean; disabled?: boolean; onClick?: () => void }) {
-  return <DropdownMenuItem disabled={disabled} onClick={onClick} className={cn('h-auto gap-2.5 rounded-lg px-2 py-1.5 data-highlighted:bg-tint [&_svg]:text-ink', selected && 'bg-tint')}>
-    <span className="grid size-5 shrink-0 place-items-center text-ink">{icon}</span>
-    <span className="grid flex-1 leading-tight"><span className="text-[13px] font-medium">{name}</span>{note && <span className="text-[11.5px] text-mute">{note}</span>}</span>
+  return <DropdownMenuItem disabled={disabled} onClick={onClick} className={cn('gap-2 rounded-md data-highlighted:bg-tint [&_svg]:text-ink', selected && 'bg-tint')}>
+    <span className="grid size-4 shrink-0 place-items-center text-ink">{icon}</span>
+    <span className="flex min-w-0 flex-1 items-baseline gap-1.5"><span className="shrink-0 text-[14px]">{name}</span>{note && <span className="min-w-0 truncate text-[12px] text-mute">{note}</span>}</span>
     {selected && <I icon={Tick02Icon} size={14} />}
   </DropdownMenuItem>
 }

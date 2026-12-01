@@ -20,8 +20,10 @@ import { TemplatesDialog } from '@/features/templates/templates-dialog'
 import { cn } from '@/lib/utils'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { TaskPage, TasksBoard } from '@/features/tasks/board'
+import { NewThread } from '@/features/threads/components/new-thread'
+import { ThreadsDialog } from '@/features/threads/components/threads-dialog'
 
-export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'agent' } | { page: 'tasks' } | { page: 'missing' }>
+export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'agent' } | { page: 'tasks' } | { page: 'new-thread' } | { page: 'missing' }>
 
 export function Shell({ route, overlay }: { route: ShellRoute; overlay: 'settings' | 'connections' | undefined }) {
   const agents = useAgents()
@@ -34,6 +36,7 @@ export function Shell({ route, overlay }: { route: ShellRoute; overlay: 'setting
   const hidden = collapsed && !phone
   const order = useRef<string[]>([])
   const activeId = route.page === 'agent' ? route.agentId : undefined
+  const threadId = route.page === 'agent' ? route.threadId : undefined
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey)) return
@@ -49,16 +52,18 @@ export function Shell({ route, overlay }: { route: ShellRoute; overlay: 'setting
   const newAgent = () => navigate(activeId ? agentPath({ agentId: activeId, dialog: 'new' }) : '/new')
   order.current = contacts.map(({ agent }) => agent.id)
   return <div className="relative flex h-dvh overflow-hidden bg-card pt-[env(safe-area-inset-top)] phone:bg-sidebar pb-[env(safe-area-inset-bottom)] text-left">
-    <ErrorBoundary><Sidebar contacts={agents.data && contacts} activeId={activeId} collapsed={hidden} onCollapse={() => setCollapsed((on) => !on)} onNew={newAgent} /></ErrorBoundary>
+    <ErrorBoundary><Sidebar contacts={agents.data && contacts} activeId={threadId && threadId !== activeId ? undefined : activeId} collapsed={hidden} onCollapse={() => setCollapsed((on) => !on)} onNew={newAgent} /></ErrorBoundary>
     <ErrorBoundary key={activeId ?? route.page}>
       {route.page === 'agent' && (phone
         ? <PhonePage key={route.agentId}><AgentView agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} /></PhonePage>
         : <AgentView key={route.agentId} agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} />)}
       {route.page === 'home' && agents.data && <Home first={contacts[0]?.agent.id} adding={route.adding} overlaid={!!overlay} />}
       {route.page === 'tasks' && (route.taskId ? <TaskPage key={route.taskId} taskId={route.taskId} /> : <TasksBoard />)}
+      {route.page === 'new-thread' && (phone ? <PhonePage><NewThread /></PhonePage> : <NewThread />)}
       {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>
     {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} />}
+    {opened === 'threads' && <ThreadsDialog onClose={() => open()} />}
   </div>
 }
 

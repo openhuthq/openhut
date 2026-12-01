@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 export const DropdownMenu = Menu.Root
 export const DropdownMenuTrigger = Menu.Trigger
 
-export const menuPopupClass = 'w-max max-w-[min(var(--available-width),400px)] min-w-[min(max(var(--anchor-width),224px),400px)] origin-(--transform-origin) rounded-lg border border-hair bg-card p-1 text-sm shadow-menu outline-none [transition:opacity_.1s,scale_.1s] data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0'
+export const menuPopupClass = 'w-max max-w-[min(var(--available-width),360px)] min-w-[min(max(var(--anchor-width),200px),360px)] origin-(--transform-origin) rounded-lg border border-hair bg-card p-1 text-sm shadow-menu outline-none [transition:opacity_.1s,scale_.1s] data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0'
 
 export const PHONE_SHEET = {
   backdrop: 'fixed inset-0 z-50 hidden bg-[oklch(0%_0_0/.25)] transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 phone:block',
@@ -27,7 +27,7 @@ export function DropdownMenuContent({ className, side = 'bottom', align = 'start
 export const menuItemVariants = cva('flex cursor-default items-center rounded-md px-2 outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-tint [&_svg]:shrink-0', {
   variants: {
     variant: { default: '[&_svg]:text-mute', destructive: 'text-fail [&_svg]:text-fail' },
-    size: { default: 'h-[30px] gap-2 phone:h-11 phone:rounded-xl phone:px-3', tall: 'min-h-9 gap-2.5 py-1.5 phone:min-h-12 phone:rounded-xl phone:px-3' },
+    size: { default: 'h-8 gap-2 phone:h-11 phone:rounded-xl phone:px-3' },
   },
   defaultVariants: { variant: 'default', size: 'default' },
 })

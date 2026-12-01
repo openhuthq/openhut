@@ -1,5 +1,6 @@
 import { createContext, lazy, Suspense, useContext, useState, type ReactElement, type ReactNode, type ComponentType } from 'react'
 import * as z from 'zod/mini'
+import { threadRoute } from '@/config/paths'
 import type { UIMessage } from 'ai'
 import Markdown, { type ExtraProps } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -71,9 +72,19 @@ export function Message({ agent, thread, message, said, seen, live, step, onRetr
   const webhook = webhookOf(message.metadata)
   if (webhook && !callOf(message.metadata) && message.role === 'user') return <WebhookMessage webhook={webhook} at={thread.createdAt} />
   if (message.role === 'user') return <UserMessage message={message} seen={seen ? thread.id : undefined} />
+  const moved = z.safeParse(Moved, message.metadata).data?.moved
+  if (moved) return <MovedLine agentId={agent.id} threadId={moved} text={message.parts.flatMap((part) => part.type === 'text' ? [part.text] : []).join('')} />
   const author = z.safeParse(Addressed, message.metadata).data?.agentId ?? thread.lead
   const other = author === agent.id ? undefined : agents?.find((each) => each.id === author)
   return <AgentReply agent={other ?? agent} named={!!other} threadId={thread.id} message={message} said={said} live={live} step={step} onRetry={onRetry} />
+}
+
+const Moved = z.object({ moved: z.string() })
+
+function MovedLine({ agentId, threadId, text }: { agentId: string; threadId: string; text: string }) {
+  return <div className="flex justify-center text-[12.5px] text-mute">
+    <a href={threadRoute({ agentId, threadId })} className="max-w-full truncate text-mute underline-offset-2 hover:text-ink hover:underline">{text || 'Moved to a new thread'} ›</a>
+  </div>
 }
 
 export function JoinedLine({ name }: { name: string }) {

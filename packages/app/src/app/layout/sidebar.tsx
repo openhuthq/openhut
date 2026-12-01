@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { Delete02Icon, GridViewIcon, StarIcon, KanbanIcon, Logout01Icon, Message01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, Share08Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
+import { Delete02Icon, GridViewIcon, StarIcon, KanbanIcon, Logout01Icon, Message01Icon, MessageMultiple01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, Share08Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
 import type { OpenHutAgent } from '@/lib/openhut'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -30,6 +30,7 @@ import { useShareAsTemplate } from '@/features/templates/api'
 import { cn } from '@/lib/utils'
 import { agentWorking, useAgentsLive } from '@/lib/thread-live'
 import { previewOf } from '@/features/agents/progress'
+import { SidebarThreads, useNeedsYou } from '@/features/threads/components/thread-list'
 
 const ROUND = 'float phone:size-10 phone:rounded-full phone:bg-card phone:text-ink'
 
@@ -66,6 +67,7 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
         <span className="grid size-10 place-items-center rounded-[24%] border-[1.5px] border-dashed border-mute-2 text-mute"><I icon={PlusSignIcon} size={16} /></span>
         <span className="grid min-w-0 gap-0.5"><span className="truncate text-[14px] font-semibold">New agent</span><span className="truncate text-[13px] text-body">Make your first agent</span></span>
       </Button>}
+      {!!contacts?.length && <SidebarThreads />}
     </nav>
     <footer className="mt-auto flex flex-col items-start gap-2 px-3 pt-2 pb-3">
       <UpdateEverything />
@@ -95,6 +97,7 @@ function Rail({ contacts, activeId, tasks, onExpand, onNew }: { contacts: Contac
     <div className="no-scrollbar flex min-h-0 w-full flex-col items-center gap-1 overflow-y-auto border-t-[0.5px] border-hair pt-2">
       {contacts?.map(({ agent, threads }) => <Tooltip key={agent.id} label={agent.name} side="right"><a href={agentPath({ agentId: agent.id })} aria-label={agent.name} aria-current={agent.id === activeId ? 'page' : undefined}
         className={cn(RAIL_ICON, agent.id === activeId && PICKED)}><AgentMark agent={agent} threads={threads} size={32} /></a></Tooltip>)}
+      {!!contacts?.length && <RailThreads onExpand={onExpand} />}
     </div>
     <div className="mt-auto flex flex-col items-center gap-1 pt-2">
       <Tooltip label="Tasks" side="right"><a href="/tasks" aria-label="Tasks" aria-current={tasks ? 'page' : undefined} className={cn(RAIL_ICON, tasks && PICKED)}><I icon={KanbanIcon} size={18} /></a></Tooltip>
@@ -102,6 +105,14 @@ function Rail({ contacts, activeId, tasks, onExpand, onNew }: { contacts: Contac
       <Tooltip label="Settings" side="right"><a href="/settings/general" aria-label="Settings" className={RAIL_ICON}><I icon={Settings02Icon} size={18} /></a></Tooltip>
     </div>
   </nav>
+}
+
+function RailThreads({ onExpand }: { onExpand: () => void }) {
+  const needs = useNeedsYou()
+  return <div className="mt-1 flex w-full shrink-0 justify-center border-t-[0.5px] border-hair pt-2"><Tooltip label={needs ? `Threads · ${needs} need${needs === 1 ? 's' : ''} you` : 'Threads'} side="right"><Button type="button" variant="bare" aria-label="Threads" onClick={onExpand} className={cn(RAIL_ICON, 'relative')}>
+    <I icon={MessageMultiple01Icon} size={18} />
+    {needs > 0 && <span className="absolute -top-0.5 -right-1 grid h-4 min-w-4 place-items-center rounded-full bg-wait px-1 text-[10.5px]/[1] font-semibold text-white tabular-nums">{needs}</span>}
+  </Button></Tooltip></div>
 }
 
 function Mark({ className }: { className: string }) {
@@ -130,13 +141,8 @@ function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; thre
     className={cn('row flex w-full shrink-0 items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', HOVER, fresh && 'animate-[arrive_2.4s_ease-out]', !phone && active && PICKED)}
     title={trouble}>
     <AgentMark agent={agent} threads={threads} size={40} />
-    <span className="flex min-w-0 flex-1 flex-col">
-      <span className="flex min-w-0 items-center gap-2">
-        <span className={cn('min-w-0 flex-1 truncate text-[15px]/[20px] font-medium', !agent.online && 'text-mute', agent.online && trouble && 'text-fail')}>{agent.name}</span>
-        {preview.at && <time dateTime={preview.at} className="shrink-0 text-[12.5px] text-mute tabular-nums">{ago(preview.at)}</time>}
-      </span>
-      {agent.about && <span className="truncate text-[12.5px]/[17px] text-mute">{agent.about}</span>}
-    </span>
+    <span className={cn('min-w-0 flex-1 truncate text-[15px]/[20px] font-medium', !agent.online && 'text-mute', agent.online && trouble && 'text-fail')}>{agent.name}</span>
+    {preview.at && <time dateTime={preview.at} className="shrink-0 text-[12.5px] text-mute tabular-nums">{ago(preview.at)}</time>}
   </a></RowMenu>
 }
 

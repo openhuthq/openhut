@@ -32,7 +32,7 @@ export function ComboboxChipsInput({ className, ...props }: ComponentProps<typeo
 export function ComboboxContent({ className, ...props }: ComponentProps<typeof ComboboxPrimitive.Popup>) {
   return <ComboboxPrimitive.Portal>
     <ComboboxPrimitive.Positioner className="z-50 outline-none" side="bottom" align="start" sideOffset={4}>
-      <ComboboxPrimitive.Popup className={cn(menuPopupClass, 'max-h-[min(var(--available-height),320px)] w-[min(max(var(--anchor-width),260px),400px)] overflow-auto', className)} {...props} />
+      <ComboboxPrimitive.Popup className={cn(menuPopupClass, 'max-h-[min(var(--available-height),320px)] w-[min(max(var(--anchor-width),240px),360px)] overflow-auto', className)} {...props} />
     </ComboboxPrimitive.Positioner>
   </ComboboxPrimitive.Portal>
 }

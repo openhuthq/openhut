@@ -8,17 +8,27 @@ Each conversation an agent has is a **thread**, and every thread shows up in the
 
 ## Find a thread
 
-Open an agent and click **Threads** at the top right of the chat: its threads open in a card on the right that stays open until you close it. Each one is one line: a status icon, the title, an icon for where it came from (Web, Discord, a webhook or a routine; hover it for the channel or name) and when it last moved. The thread you have open is highlighted, and the chat header shows its title.
+Click an agent in the sidebar to open its **main thread**, your ongoing chat with it. Every other thread of yours sits under **Threads**, below the agents: the ones you started, wrote in or were tagged in, the ones with a question waiting for you, and the routine and webhook threads of agents you own. Your teammates' threads stay out of your list.
 
-- The agent's **main thread** is pinned on top under **Pinned**. The rest follow, newest first, under **Today** and **Earlier**. **+ New** starts an empty web thread, named after your first message. **View all** opens a search over every thread, with **New thread** (⌘J) at the top.
-- The status icon says where each thread stands: an orange dot when it's **waiting on you**, a small moving orb of dots while the agent works, a dashed circle when there's nothing to do. The sidebar lists only agents: featured ones as tiles on top, the rest one per line with their one-line job under the name. Hide it (⌘\\) and it folds into a narrow rail of agent faces, with Tasks, Apps and Settings at the bottom; hover the logo at its top to open it again. An orange dot means a thread is waiting on you; a small orb of dots on the face means the agent is at work. A webhook setup thread stops waiting once the webhook gets its first call, or when you press **Done** on its card.
-- Hover a thread and press **Archive** to take it off the list. The agent's main chat can't be archived.
-- Threads with no new message for a while archive on their own. Set how long in **Setup › General › Archive idle threads**: after 1 day (the default), 3 days, 7 days, or never.
-- Archived threads fold into **Archived** at the bottom of the list, with how many there are. Click it to see them, and hover one and press **Unarchive** to bring it back. A new message in an archived thread brings it back too.
+- Each thread is one line: the faces of its agents, its title, and a label or when it last moved. **Needs you** (orange) means an agent asked you something or a teammate tagged you. **Working** (blue) means an agent is on it. **Done** (green) means it finished since you last looked. Opening the thread clears **Done**.
+- Threads that need you come first, then the ones being worked on, then the newest. The sidebar shows 8 (and every thread that needs you); **Show all** opens the full list, with **Mine** and **Everyone** to see your teammates' threads too, each with who started it.
+- The thread's own header shows its agents, who started it, and where it came from, like **Routine · Mondays 9:00**. Click the title to rename it.
+- Right-click a thread (or press and hold on a phone) to **Rename**, **Archive** or **Copy link**.
+- With the sidebar hidden (⌘\\), a threads icon under the agents' faces counts the threads that need you; click it to open the sidebar.
 
-## Tag another agent
+## Start a thread
 
-Type **@** in the message box to pick an agent; each one shows its one-line job. The agent you tag joins the thread (*CI Fixer joined*), answers there with its own face and name, and the thread shows up in its own list too, marked **from** and the name of whoever started it. The faces of every agent in a thread sit next to its title. A message with no tag goes to the agent the thread started with. Agents tag each other the same way, in the open. You can only tag agents you can use, and an agent can only bring in agents the person who started the chain can use. After 3 hand-offs between agents in a row, the thread says it stopped; tag an agent to keep going.
+Press **+** next to **Threads**. Pick one or more agents in **To:**, write your message and send. The thread starts when you send, with the first agent you picked leading it, and shows up at the top of your list. Add more agents later with **@**.
+
+## Archive a thread
+
+Hover a thread and press the archive icon. It leaves your list, and **Undo** brings it back for 5 seconds. Archiving hides a thread only for you; others in it still see it. Archived threads are at the bottom of **Show all**, each with **Unarchive**, and a new message brings a thread back on its own.
+
+Threads with no new message for a while archive on their own, unless an agent is working on one or a question in it is waiting for you. Set how long in **Setup › General › Archive idle threads**: after 1 day (the default), 3 days, 7 days, or never. The main thread never archives.
+
+## Tag another agent or a teammate
+
+Type **@** in the message box. The list shows the agents **In this thread**, others you can **Add to this thread**, and **People** on your team, with whether each agent is working or waiting on you. The agent you tag joins the thread (*CI Fixer joined*) and answers there with its own face and name. A teammate you tag gets the thread in their sidebar with **Needs you**. A message with no tag goes to the agent the thread started with. Agents tag each other the same way, in the open. You can only tag agents you can use, and an agent can only bring in agents the person who started the chain can use. After 3 hand-offs between agents in a row, the thread says it stopped; tag an agent to keep going.
 
 ## Where you reply
 
@@ -31,7 +41,7 @@ Every message is saved in OpenHut before it goes anywhere. If Discord refuses a 
 A thread is live for everyone who has it open.
 
 - The header shows the faces of the people in the thread and **N here**. Click it to see who is **Viewing** or **Typing**, and whether the agent is **Replying**, **Working** or **Idle**.
-- **Sara is typing** shows above the message box while someone else types. In the Threads list a thread shows the working icon while the agent replies.
+- **Sara is typing** shows above the message box while someone else types. In the Threads list a thread shows **Working** while the agent replies.
 - The agent's reply streams to everyone as it writes, with what it is doing right now, **Answering Mo and Ahmed** and **Live · 3 watching**. That includes replies to webhooks and routines.
 - **Seen by** under your last message shows who has the thread open now.
 

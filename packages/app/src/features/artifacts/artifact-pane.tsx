@@ -251,7 +251,7 @@ function SharePopover({ agent, view, icon }: { agent: Agent; view: ArtifactView;
   const shown = view.shareUrl && `${location.host}${view.shareUrl}`
   return <Popover>
     <PopoverTrigger className={icon ? HEAD_ICON : cn(buttonVariants(), 'px-2.5 data-popup-open:bg-soft')} aria-label="Share" title={icon ? 'Share' : undefined}><I icon={Share03Icon} size={16} />{!icon && 'Share'}</PopoverTrigger>
-    <PopoverContent className="w-[384px] gap-3 rounded-2xl pb-3.5">
+    <PopoverContent className="w-[320px] gap-3 rounded-2xl">
       <span className="text-[12px] text-mute">People with access</span>
       <form onSubmit={add} className="flex flex-col gap-1">
         <Input name="person" placeholder="Add people by name or email" autoComplete="off" className="border-0 bg-sidebar px-2.5 text-[13px]" disabled={update.isPending} />

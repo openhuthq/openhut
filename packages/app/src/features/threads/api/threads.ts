@@ -3,11 +3,11 @@ import { Deleted, List } from '@openhut/common/api.ts'
 import * as z from 'zod/mini'
 import { ChatFile, ChatMessage, HomeFile } from '@openhut/common/threads/thread.ts'
 import { request, requestBlob } from '@/lib/api-client'
-import { ARCHIVED_THREADS_KEY, homeFilesKey, threadKey, THREADS_KEY, thumbKey, webhookSetupKey } from '@/lib/query-keys'
+import { homeFilesKey, LISTED_THREADS_KEY, listedThreadsKey, threadKey, THREADS_KEY, thumbKey, webhookSetupKey } from '@/lib/query-keys'
 import { navigate } from '@/lib/router'
 import { threadRoute } from '@/config/paths'
 import { RASTER } from '@/features/threads/files'
-import { memberOf, SourcedThread } from '@/lib/places'
+import { SourcedThread } from '@/lib/places'
 
 const THREAD_LIST = List(SourcedThread)
 const THREAD_WITH_MESSAGES = z.extend(SourcedThread, { messages: z.array(ChatMessage) })
@@ -21,11 +21,11 @@ export function useThreads() {
   })
 }
 
-export function useArchivedThreads(agentId: string) {
+export function useListedThreads({ mine, archived = false }: { mine: boolean; archived?: boolean }) {
+  const query = new URLSearchParams({ ...(mine ? { mine: '1' } : {}), ...(archived ? { archived: 'true' } : {}) })
   return useQuery({
-    queryKey: ARCHIVED_THREADS_KEY,
-    queryFn: async () => (await request({ schema: THREAD_LIST, path: '/api/threads?archived=true' })).data,
-    select: (threads) => threads.filter((thread) => memberOf({ thread, agentId })).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
+    queryKey: listedThreadsKey({ mine, archived }),
+    queryFn: async () => (await request({ schema: THREAD_LIST, path: `/api/threads${query.size ? `?${query}` : ''}` })).data,
   })
 }
 
@@ -53,15 +53,32 @@ export function useClearChat({ agentId, threadId }: { agentId: string; threadId:
   })
 }
 
-export function useCreateThread(agentId: string) {
+export function useCreateThread() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: () => request({ schema: SourcedThread, of: agentId, path: '/api/threads', method: 'POST', body: { agentId } }),
+    mutationFn: ({ agentIds, text }: { agentIds: string[]; text: string }) => request({ schema: SourcedThread, of: agentIds[0], path: '/api/threads', method: 'POST', body: { agentIds, text } }),
     onSuccess: (thread) => {
-      client.setQueryData<SourcedThread[]>(THREADS_KEY, (threads) => threads && [thread, ...threads])
-      navigate(threadRoute({ agentId, threadId: thread.id }))
+      client.setQueryData<SourcedThread[]>(listedThreadsKey({ mine: true, archived: false }), (threads) => threads && [thread, ...threads])
+      void client.invalidateQueries({ queryKey: THREADS_KEY, exact: true })
+      navigate(threadRoute({ agentId: thread.agentId, threadId: thread.id }), true)
     },
   })
+}
+
+export function useRenameThread(thread: Pick<SourcedThread, 'id' | 'agentId'>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (title: string) => request({ schema: SourcedThread, of: thread.agentId, path: threadPath(thread.id), method: 'PATCH', body: { title } }),
+    onSuccess: (renamed) => {
+      client.setQueryData<ThreadWithMessages>(threadKey(thread.id), (shown) => shown && { ...shown, title: renamed.title })
+      void client.invalidateQueries({ queryKey: LISTED_THREADS_KEY })
+      void client.invalidateQueries({ queryKey: THREADS_KEY, exact: true })
+    },
+  })
+}
+
+export function seeThread({ agentId, threadId }: { agentId: string; threadId: string }) {
+  return request({ schema: SourcedThread, of: agentId, path: `${threadPath(threadId)}/seen`, method: 'POST' })
 }
 
 export function useArchiveThread(thread: SourcedThread) {
@@ -76,7 +93,7 @@ function useSetArchived({ thread, action }: { thread: SourcedThread; action: 'ar
   const client = useQueryClient()
   return useMutation({
     mutationFn: () => request({ schema: SourcedThread, of: thread.agentId, path: `${threadPath(thread.id)}/${action}`, method: 'POST' }),
-    onSuccess: () => client.invalidateQueries({ queryKey: THREADS_KEY }),
+    onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: THREADS_KEY, exact: true }), client.invalidateQueries({ queryKey: LISTED_THREADS_KEY })]),
   })
 }
 

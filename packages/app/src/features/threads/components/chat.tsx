@@ -2,7 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type R
 import * as z from 'zod/mini'
 import { useChat } from '@ai-sdk/react'
 import { DefaultChatTransport } from 'ai'
-import { ArrowDown02Icon, ArrowLeft01Icon, ArrowUpRight01Icon, PlayIcon } from '@hugeicons/core-free-icons'
+import { ArrowDown02Icon, ArrowLeft01Icon, Clock01Icon, PlayIcon, WebhookIcon } from '@hugeicons/core-free-icons'
 import { openhut, type OpenHutAgent } from '@/lib/openhut'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Alert } from '@/components/ui/alert'
@@ -10,23 +10,27 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ErrorNote } from '@/components/error-note'
 import { I, ICON_BUTTON } from '@/components/kit'
-import { useOwner } from '@/lib/queries/people'
+import { useOwner, usePeople } from '@/lib/queries/people'
+import { Glyph } from '@/components/glyph'
+import { personName } from '@/lib/format'
+import { membersOf, RenameField, ThreadFaces } from '@/features/threads/components/thread-list'
 import { usePhoneBack } from '@/lib/layout'
 import { agentState } from '@/components/status-badge'
 import { RetryApply, troubleOf } from '@/components/agent-status'
 import { useAgents, useUpdateAgent } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
 import { joinsOf } from '@/features/threads/members'
-import { agentPath } from '@/config/paths'
-import { saveFile, stopThread, threadPath, useThread, useTouchThread, type ThreadWithMessages } from '@/features/threads/api/threads'
-import { PLATFORM_WORD, placeName, startedIn, type SourcedThread } from '@/lib/places'
+import { agentPath, threadRoute } from '@/config/paths'
+import { navigate } from '@/lib/router'
+import { saveFile, seeThread, stopThread, threadPath, useRenameThread, useThread, useTouchThread, type ThreadWithMessages } from '@/features/threads/api/threads'
+import { PLATFORM_WORD, placeName, sourceOf, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { saidAfter } from '@/lib/said-after'
 import { CardReply } from '@/features/threads/components/card'
 import { plainError, toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { stillPinned } from '@/lib/more-below'
-import { useJoinThread } from '@/lib/thread-live'
+import { namesLine, useJoinThread } from '@/lib/thread-live'
 import { useWorkingAgent } from '@/features/threads/components/live'
 import { webhookOf } from '@/features/threads/components/webhook-message'
 import { ChatAsks, ChatFiles, Day, JoinedLine, Message, AgentReply, Authored, changesOf, workOf, uiMessageOf, type AgentMessage, type AskSlots } from '@/features/threads/components/messages'
@@ -43,10 +47,20 @@ export function Chat({ agent, threadId, asks, actions, tools: after, onTitle }: 
 
 function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }: { thread: ThreadWithMessages; fetchedAt: number; agent: Agent; asks: AskSlots; actions: ReactNode; tools: ReactNode; onTitle?: () => void }) {
   const touch = useTouchThread()
+  const tagged = useRef<string[]>([])
   const transport = useMemo(() => new DefaultChatTransport<AgentMessage>({
     api: `${threadPath(thread.id)}/chat`,
-    fetch: (url, init) => openhut.fetch({ path: String(url), init }),
-    prepareSendMessagesRequest: ({ messages, trigger }) => ({ body: { trigger, message: trigger === 'submit-message' ? messages.at(-1) : undefined } }),
+    fetch: async (url, init) => {
+      const response = await openhut.fetch({ path: String(url), init })
+      const moved = response.headers.get('x-moved-to')
+      if (moved) navigate(threadRoute({ agentId: agent.id, threadId: moved }))
+      return response
+    },
+    prepareSendMessagesRequest: ({ messages, trigger }) => {
+      const people = tagged.current
+      tagged.current = []
+      return { body: { trigger, message: trigger === 'submit-message' ? messages.at(-1) : undefined, ...(people.length ? { people } : {}) } }
+    },
     prepareReconnectToStreamRequest: () => ({ api: `${threadPath(thread.id)}/stream` }),
   }), [thread.id, agent.id])
   const [status, setStatus] = useState('')
@@ -60,9 +74,11 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const me = useOwner()
   useEffect(() => { if (ready) chat.setMessages(thread.messages.map(uiMessageOf)) }, [thread.messages])
   useEffect(() => { if (ready && thread.activeTurn) void chat.resumeStream() }, [thread.activeTurn, fetchedAt, ready])
-  const send = (text: string) => {
+  useSeen({ agentId: agent.id, threadId: thread.id, count: thread.messages.length })
+  const send = (text: string, people: string[] = []) => {
     touch(thread)
     const files = attachments.items.flatMap(({ file }) => file ? [{ type: 'file' as const, mediaType: file.mediaType, filename: file.name, url: file.path }] : [])
+    tagged.current = people
     void chat.sendMessage(files.length ? { text, files } : { text })
     attachments.clear()
   }
@@ -80,7 +96,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const placeholder = thread.members.length > 1 && lead ? `Message ${lead}, or tag an agent with @` : undefined
   const joined = (ids: string[]) => ids.map((id) => { const name = nameOf(id); return name && <JoinedLine key={id} name={name} /> })
   const clear = agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />
-  return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { if (busy) return false; send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} lead={thread.lead} members={thread.members} onSend={send} onStop={() => void stopThread({ agentId: agent.id, threadId: thread.id }).catch(toastError)} />}>
+  return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { if (busy) return false; send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={() => void stopThread({ agentId: agent.id, threadId: thread.id }).catch(toastError)} />}>
     {shown.length ? <>
       <Welcome agent={agent} />
       <Day iso={thread.updatedAt} />
@@ -125,8 +141,9 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children 
       <Button type="button" variant="bare" aria-label="All agents" className={cn(ICON_BUTTON, 'float hidden size-10 justify-self-start rounded-full bg-card text-ink phone:grid')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
       {onTitle
         ? <Button type="button" variant="bare" className="float flex h-10 min-w-0 items-center gap-2 rounded-full bg-card pr-4 pl-1.5 text-ink" onClick={onTitle}><Face agent={agent} size={28} /><span className="truncate text-[16px] font-semibold">{agent.name}</span></Button>
-        : <>{thread && thread.id !== agent.id && <span className="min-w-0 truncate text-[14px] text-body">{thread.title}</span>}{thread && <ThreadSource thread={thread} />}{agent.applyError && <RetryApply agent={agent} />}</>}
-      {!onTitle && <span className="absolute top-3 left-1/2 flex max-w-[50%] -translate-x-1/2 flex-col items-center gap-2 phone:hidden">
+        : <>{agent.applyError && <RetryApply agent={agent} />}</>}
+      {!onTitle && thread && thread.id !== agent.id && <ThreadHead thread={thread} />}
+      {!onTitle && (!thread || thread.id === agent.id) && <span className="absolute top-3 left-1/2 flex max-w-[50%] -translate-x-1/2 flex-col items-center gap-2 phone:hidden">
         <a href={agentPath(agent.canEdit ? { agentId: agent.id, dialog: 'customize' } : { agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={agent.canEdit ? `Customize ${agent.name}` : `Set up ${agent.name}`} title={agent.canEdit ? 'Customize' : undefined} className="rounded-full"><Face agent={agent} size={56} /></a>
         <a href={agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={`Set up ${agent.name}`} className="max-w-full truncate rounded-full bg-soft px-3.5 py-1 text-[14px] font-medium text-ink no-underline hover:bg-mid">{agent.name}</a>
       </span>}
@@ -148,12 +165,49 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children 
   </section>
 }
 
-function ThreadSource({ thread }: { thread: SourcedThread }) {
-  const url = thread.origin?.url
-  if (!url) return null
-  return <a href={url} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1 text-[12.5px] text-mute no-underline hover:text-ink phone:hidden">
-    <span className="truncate">Started in {startedIn(thread)}</span><I icon={ArrowUpRight01Icon} size={12} />
-  </a>
+function ThreadHead({ thread }: { thread: SourcedThread }) {
+  const [renaming, setRenaming] = useState(false)
+  const rename = useRenameThread(thread)
+  const agents = useAgents().data
+  const people = usePeople().data
+  const me = useOwner()
+  const ids = membersOf(thread)
+  const names = ids.flatMap((id) => agents?.find((each) => each.id === id)?.name ?? [])
+  const starter = thread.startedBy && (thread.startedBy === me ? 'you' : people?.find((person) => person.email === thread.startedBy)?.name ?? personName(thread.startedBy))
+  const done = (title: string | null) => {
+    setRenaming(false)
+    if (title) rename.mutate(title, { onError: toastError })
+  }
+  return <span className="absolute top-3 left-1/2 flex w-[min(560px,60%)] -translate-x-1/2 flex-col items-center gap-1 phone:hidden">
+    <ThreadFaces ids={ids} size={24} />
+    {renaming
+      ? <RenameField title={thread.title} onDone={done} className="h-8 max-w-[420px] text-center text-[16px] font-semibold" />
+      : <Button type="button" variant="bare" title="Rename" onClick={() => setRenaming(true)} className="h-8 max-w-full rounded-md px-2 text-[16px] font-semibold text-ink hover:bg-hover"><span className="truncate">{rename.isPending ? rename.variables : thread.title}</span></Button>}
+    <span className="flex max-w-full min-w-0 items-center gap-1.5 text-[12.5px] text-mute">
+      <span className="truncate">{[namesLine(names), starter && `started by ${starter}`].filter(Boolean).join(' · ')}</span>
+      <SourceChip thread={thread} />
+    </span>
+  </span>
+}
+
+const SOURCE_ICON = { webhook: WebhookIcon, routine: Clock01Icon }
+
+function SourceChip({ thread }: { thread: SourcedThread }) {
+  const source = sourceOf(thread)
+  if (source.platform === 'app') return null
+  const text = thread.source ?? (source.label === source.word ? source.word : `${source.word} · ${source.label}`)
+  const body = <>{source.platform === 'discord' ? <Glyph name="discord" size={12} /> : <I icon={SOURCE_ICON[source.platform]} size={12} />}<span className="truncate">{text}</span></>
+  const chip = 'inline-flex h-[22px] min-w-0 shrink items-center gap-1 rounded-full bg-soft px-2 text-[12px] text-body no-underline'
+  return thread.origin?.url ? <a href={thread.origin.url} target="_blank" rel="noreferrer" className={cn(chip, 'hover:bg-mid')}>{body}</a> : <span className={chip}>{body}</span>
+}
+
+function useSeen({ agentId, threadId, count }: { agentId: string; threadId: string; count: number }) {
+  useEffect(() => {
+    const see = () => { if (document.visibilityState === 'visible') void seeThread({ agentId, threadId }).catch(() => undefined) }
+    see()
+    document.addEventListener('visibilitychange', see)
+    return () => document.removeEventListener('visibilitychange', see)
+  }, [agentId, threadId, count])
 }
 
 function ContinueBar({ thread }: { thread: SourcedThread }) {

@@ -5,6 +5,7 @@ export type Route =
   | { page: 'agent'; agentId: string; dialog: AgentDialog | undefined; detail: string | undefined; threadId?: string; artifactId?: string }
   | { page: 'connections' }
   | { page: 'tasks'; taskId?: string }
+  | { page: 'new-thread' }
   | { page: 'settings'; tab: string }
   | { page: 'missing' }
 
@@ -15,6 +16,7 @@ const MISSING: Route = { page: 'missing' }
 export function routeOf(path: string): Route {
   const [section = '', id = '', dialog = '', detail = '', ...rest] = path.split('/').slice(1).map(decodeURIComponent)
   if (section === 'connections') return { page: 'connections' }
+  if (section === 'threads' && id === 'new' && !dialog) return { page: 'new-thread' }
   if (section === 'tasks' && !id) return { page: 'tasks' }
   if (section === 'tasks' && !dialog) return { page: 'tasks', taskId: id }
   if (section === 'settings') return { page: 'settings', tab: id || 'people' }
