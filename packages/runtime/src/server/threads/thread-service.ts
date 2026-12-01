@@ -150,10 +150,11 @@ export const threadService = {
     const said = await saidOf(chat)
     const asked = said.find((each) => (each.message.role === 'user' && !isWake(each.message)) || moved(each.message))
     const reply = said.find((each) => answeredIn({ message: each.message, lead: chat.agent.id }) && textOf(each.message).trim())
-    const by = reply && replier({ message: reply.message, lead: chat.agent.id })
-    if (!asked || !reply || !by) return undefined
+    const by = reply ? replier({ message: reply.message, lead: chat.agent.id }) : chat.agent.id
+    if (!asked || !by) return undefined
     const agent = by === chat.agent.id ? chat.agent : await findRow({ table: 'agent', id: by, missing: MISSING })
-    const prompt = `${NAMING}\n\nThe person wrote:\n${textOf(asked.message).slice(0, NAMING_CHARS)}\n\nThe reply:\n${textOf(reply.message).slice(0, NAMING_CHARS)}`
+    const answer = reply ? `\n\nThe reply:\n${textOf(reply.message).slice(0, NAMING_CHARS)}` : ''
+    const prompt = `${NAMING}\n\nThe person wrote:\n${textOf(asked.message).slice(0, NAMING_CHARS)}${answer}`
     let text = ''
     for await (const event of autonomous.chat({ agent, session: `${chat.id}.title`, message: { role: 'user', content: prompt }, system: NAMING, signal: AbortSignal.timeout(NAMING_MS) })) {
       if (event.type === 'error') throw new Error(event.message)
@@ -176,9 +177,9 @@ export const threadService = {
     return found.flat()
   },
 
-  async firstReply({ threadId }: { threadId: string }): Promise<boolean> {
+  async replies({ threadId }: { threadId: string }): Promise<number | undefined> {
     const chat = await chatOf(threadId)
-    return nameable(chat) && (await saidOf(chat)).filter((each) => answeredIn({ message: each.message, lead: chat.agent.id })).length === 1
+    return nameable(chat) ? (await saidOf(chat)).filter((each) => answeredIn({ message: each.message, lead: chat.agent.id })).length : undefined
   },
 
   async backfillMembers(): Promise<void> {

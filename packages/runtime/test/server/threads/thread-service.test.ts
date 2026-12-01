@@ -614,7 +614,8 @@ test('a thread starts on its first message: named from it, listed as mine with w
   const thread = made.json()
   assert.match(thread.id, /^th_/)
   assert.deepEqual([thread.title, thread.titleBy, thread.source, thread.startedBy, thread.status, thread.readOnly], ['SMB churn jump', 'auto', 'app', 'owner@example.com', 'done', false])
-  assert.match(named.at(-1) ?? '', /Name this conversation in 2–5 words[\s\S]*why did SMB churn jump in October\?[\s\S]*214 orders\./, 'the first message and the first reply are named once')
+  assert.match(named.at(-1) ?? '', /Name this conversation in 2–5 words[\s\S]*why did SMB churn jump in October\?/, 'named from the first message while the agent replies')
+  assert.doesNotMatch(named.at(-1) ?? '', /214 orders/, 'without waiting for the reply')
   const asks = named.length
   await say(thread.id, 'And in November?')
   assert.equal(named.length, asks, 'later replies leave the name alone')

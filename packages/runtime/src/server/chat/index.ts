@@ -21,9 +21,11 @@ const NAMED_OLD = 'threads_named'
 export const STOPPED_HOPS = 'Stopped after 3 hand-offs between agents. Tag an agent to keep going.'
 
 const turn = durable<{ threadId: string; agentId?: string }>('chat-turn', 'latest', async ({ threadId, agentId }, { last, attempt }) => {
+  const early = await threadService.replies({ threadId }) === 0
+  if (early) await naming.send(threadId, { threadId })
   const typing = await bots.typing({ threadId, agentId })
   const { saved } = await threadService.answer({ threadId, agentId, final: last || attempt >= MAX_TRIES - 1 }).finally(typing)
-  if (saved && await threadService.firstReply({ threadId })) await naming.send(threadId, { threadId })
+  if (saved && !early && await threadService.replies({ threadId }) === 1) await naming.send(threadId, { threadId })
   if (saved) await chat.flush(threadId)
 })
 
