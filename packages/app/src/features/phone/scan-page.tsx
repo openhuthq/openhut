@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { QrCodeIcon } from '@hugeicons/core-free-icons'
+import { useEffect, useState, type ReactNode } from 'react'
+import { ArrowLeft01Icon, QrCodeIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { I } from '@/components/kit'
 import { Hut } from '@/components/hut'
@@ -43,7 +43,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   const line = expired ? 'Each code works once, for 5 minutes. Make a new one in Settings › Phone.' : 'Scan the code in Settings › Phone on your computer.'
   return <div className="rides-keyboard flex h-dvh flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[calc(env(safe-area-inset-bottom)+var(--kb,0px))] text-center text-ink">
     <title>{`${title} · OpenHut`}</title>
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-8">
+    <div className="flex min-h-0 flex-1 flex-col items-center px-8 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0">
       <Hut mood={expired || wrong ? 'worried' : undefined} className="still mb-7 size-24" />
       <h1 className="m-0 text-[28px]/[34px] font-bold tracking-[-.03em] text-balance">{title}</h1>
       <p className="m-0 mt-2 max-w-[300px] text-[16px]/[23px] text-balance text-body">{line}</p>
@@ -81,7 +81,7 @@ function Unreachable({ host, onScan }: { host: string; onScan: () => void }) {
   const [trying, setTrying] = useState(false)
   return <div className="flex h-dvh flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-center text-ink">
     <title>{`Couldn’t reach ${host} · OpenHut`}</title>
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-8">
+    <div className="flex min-h-0 flex-1 flex-col items-center px-8 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0">
       <Hut mood="asleep" className="still mb-7 size-24" />
       <h1 className="m-0 text-[28px]/[34px] font-bold tracking-[-.03em] text-balance">Couldn’t reach {host}</h1>
       <p className="m-0 mt-2 max-w-[300px] text-[16px]/[23px] text-balance text-body">Check your connection, then try again.</p>
@@ -90,5 +90,30 @@ function Unreachable({ host, onScan }: { host: string; onScan: () => void }) {
       <Button type="button" variant="primary" className={BIG} disabled={trying} onClick={() => { setTrying(true); void savedInstance().then((instance) => { if (instance) location.replace(`${instance}/`); else onScan() }) }}>{trying ? 'Trying…' : 'Try again'}</Button>
       <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={onScan}>Scan a new code</Button>
     </div>
+  </div>
+}
+
+export function WithEscape({ children }: { children: ReactNode }) {
+  const away = () => location.replace(`${LAUNCHER}/?scan`)
+  useEffect(() => {
+    let start: number | undefined
+    const down = (event: TouchEvent) => { start = (event.touches[0]?.clientX ?? 99) < 24 ? event.touches[0]?.clientX : undefined }
+    const up = (event: TouchEvent) => { if (start !== undefined && (event.changedTouches[0]?.clientX ?? 0) - start > 80) away(); start = undefined }
+    window.addEventListener('touchstart', down, { passive: true })
+    window.addEventListener('touchend', up)
+    return () => { window.removeEventListener('touchstart', down); window.removeEventListener('touchend', up) }
+  }, [])
+  return <>
+    {children}
+    <Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50 flex h-11 items-center gap-0.5 px-2 text-[16px] text-ink" onClick={away}><I icon={ArrowLeft01Icon} size={20} />Back</Button>
+  </>
+}
+
+export function NotSetUp() {
+  return <div className="flex h-dvh flex-col items-center justify-center bg-sidebar px-8 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-center text-ink">
+    <title>Finish setting up · OpenHut</title>
+    <Hut mood="building" className="still mb-7 size-24" />
+    <h1 className="m-0 text-[28px]/[34px] font-bold tracking-[-.03em] text-balance">Not set up yet</h1>
+    <p className="m-0 mt-2 max-w-[300px] text-[16px]/[23px] text-balance text-body">Finish setting up OpenHut on your computer first.</p>
   </div>
 }

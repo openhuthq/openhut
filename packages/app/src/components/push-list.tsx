@@ -10,13 +10,20 @@ export type PushItem = { slug: string; name: string; icon: IconSvgElement; hue: 
 export const GROUPED = 'flex flex-col overflow-hidden rounded-2xl bg-card dark:bg-raised/40 [&>*+*]:shadow-[inset_0_1px_0_var(--hair)]'
 
 export function PushList({ head, items, onPick }: { head: ReactNode; items: readonly PushItem[]; onPick: (slug: string) => void }) {
-  return <section aria-label="Sections" className="flex min-h-0 flex-1 animate-[levelback_.2s_ease-out] flex-col gap-4 overflow-y-auto px-4 pt-4 pb-6">
+  return <section aria-label="Sections" className="flex min-h-0 flex-1 animate-[levelback_.2s_ease-out] flex-col gap-4 overflow-y-auto px-4 pt-4 pb-[calc(var(--safe-bottom)+24px)]">
     <div className="flex min-h-11 items-center gap-3 px-1">{head}</div>
     <div className={GROUPED}>{items.map(({ slug, name, icon, hue }) => <Button key={slug} type="button" variant="bare" onClick={() => onPick(slug)}
-      className="flex min-h-11 w-full items-center gap-3 rounded-none px-3 text-[16px]! text-ink">
+      className="flex min-h-11 w-full items-center gap-3 rounded-none! px-3 text-[16px]! text-ink">
       <I icon={icon} size={20} className={hue} /><span className="flex-1 text-left">{name}</span><I icon={ArrowRight01Icon} size={14} className="text-mute" />
     </Button>)}</div>
   </section>
+}
+
+export function PhoneTitle({ back, title, onBack }: { back: string; title: string; onBack: () => void }) {
+  return <>
+    <Button type="button" data-back variant="bare" className="ml-2 flex h-11 w-fit items-center gap-0.5 px-1 text-[16px] text-ink" onClick={onBack}><I icon={ArrowLeft01Icon} size={20} />{back}</Button>
+    <h2 className="m-0 px-4 pt-1 pb-3 text-[22px]/[28px] font-semibold">{title}</h2>
+  </>
 }
 
 export function PushPage({ back, label, onBack, children }: { back: string; label: string; onBack: () => void; children: ReactNode }) {
@@ -30,7 +37,7 @@ export function PushPage({ back, label, onBack, children }: { back: string; labe
     let dragging = false
     const down = (event: TouchEvent) => {
       const touch = event.touches[0]
-      start = touch && touch.clientX - element.getBoundingClientRect().left < 28 ? { x: touch.clientX, y: touch.clientY } : null
+      start = touch && touch.clientX < 28 ? { x: touch.clientX, y: touch.clientY } : null
       dragging = false
     }
     const move = (event: TouchEvent) => {
@@ -48,7 +55,7 @@ export function PushPage({ back, label, onBack, children }: { back: string; labe
       const dx = (event.changedTouches[0]?.clientX ?? start.x) - start.x
       start = null
       dragging = false
-      if (dx > element.offsetWidth / 3) slide({ element, to: '100% 0', done: () => done.current() })
+      if (dx > element.offsetWidth / 3) done.current()
       else slide({ element, to: '0 0' })
     }
     element.addEventListener('touchstart', down, { passive: true })
@@ -63,7 +70,7 @@ export function PushPage({ back, label, onBack, children }: { back: string; labe
     }
   }, [])
   return <section ref={page} role="region" aria-label={label} className="flex min-h-0 flex-1 animate-[levelin_.2s_ease-out] flex-col pt-1">
-    <Button type="button" data-back variant="bare" className="ml-2 flex h-11 w-fit items-center gap-0.5 px-1 text-[16px] text-ink" onClick={onBack}><I icon={ArrowLeft01Icon} size={20} />{back}</Button>
+    <PhoneTitle back={back} title={label} onBack={onBack} />
     {children}
   </section>
 }

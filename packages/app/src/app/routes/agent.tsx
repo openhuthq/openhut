@@ -42,7 +42,12 @@ const ASKS: AskSlots = {
   Pending: (props) => <PendingAsks kinds={ASK_KINDS} {...props} />,
 }
 
-export function AgentView({ agentId, threadId, artifactId, dialog, detail }: { agentId: string; threadId?: string; artifactId?: string; dialog: AgentDialog | undefined; detail: string | undefined }) {
+const LAST_THREAD = new Map<string, string>()
+
+export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, detail }: { agentId: string; threadId?: string; artifactId?: string; dialog: AgentDialog | undefined; detail: string | undefined }) {
+  if (!dialog && routeThread) LAST_THREAD.set(agentId, routeThread)
+  if (!dialog && !routeThread) LAST_THREAD.delete(agentId)
+  const threadId = routeThread ?? (dialog ? LAST_THREAD.get(agentId) : undefined)
   const agent = useAgent(agentId)
   const agents = useAgents()
   const client = useQueryClient()
@@ -109,7 +114,7 @@ export function AgentView({ agentId, threadId, artifactId, dialog, detail }: { a
 }
 
 function Dialogs({ agent, dialog, detail, onClose }: { agent: Agent; dialog: AgentDialog | undefined; detail: string | undefined; onClose?: () => void }) {
-  const close = onClose ?? (() => navigate(agentPath({ agentId: agent.id })))
+  const close = onClose ?? (() => navigate(threadRoute({ agentId: agent.id, threadId: LAST_THREAD.get(agent.id) ?? agent.id })))
   switch (dialog) {
     case 'setup': return <SetupDialog agent={agent} tab={detail} onClose={close}><SetupChild agent={agent} /></SetupDialog>
     case 'new': return <NewAgentDialog onClose={close} modelSteps={NewAgentSteps} />

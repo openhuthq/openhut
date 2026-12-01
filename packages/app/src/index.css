@@ -281,10 +281,20 @@
 
 @keyframes sheetup { from { transform: translateY(100%) } }
 @keyframes pushin { from { transform: translateX(100%) } }
-@keyframes levelin { from { opacity: 0; translate: 6% 0 } }
-@keyframes levelback { from { opacity: 0; translate: -6% 0 } }
+@keyframes levelin { from { translate: 6% 0 } }
+@keyframes levelback { from { translate: -6% 0 } }
 
 [data-ending-style] { pointer-events: none !important }
+
+@media (pointer: coarse) {
+  @keyframes grow { from { transform: scale(.94) translateY(8px) } }
+  @keyframes sheetin { from { transform: translateX(2.5rem) } }
+  @keyframes fadein { from { opacity: 1 } }
+  @keyframes stepin { from { translate: 12px 0 } }
+  @keyframes msgin { from { transform: translateY(6px) } }
+  [data-starting-style] { opacity: 1 !important }
+  :is(.c-body, .c-eyes, .c-mouth, .c-prop, .c-prop *, .c-hat path) { animation: none !important }
+}
 [data-popup-open] [data-chip] { background-color: var(--soft) }
 
 @media (max-width: 640px) {

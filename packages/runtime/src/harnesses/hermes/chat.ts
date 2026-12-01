@@ -26,8 +26,10 @@ export async function* chat({ agent, session, message, system, signal }: { agent
   if (signal.aborted) open.abort(signal.reason)
   signal.addEventListener('abort', stop, { once: true })
   try {
-    const pending = call({ agent, session, message, system, signal: open.signal })
-    const slow = await Promise.race([pending.then(() => false, () => false), new Promise<boolean>((resolve) => setTimeout(() => resolve(true), config.startingNoticeMs).unref())])
+    let starting = () => {}
+    const startingSeen = new Promise<boolean>((resolve) => { starting = () => resolve(true) })
+    const pending = call({ agent, session, message, system, signal: open.signal, onStarting: () => starting() })
+    const slow = await Promise.race([pending.then(() => false, () => false), startingSeen])
     if (slow) yield { type: 'status', text: `Starting ${agent.name}…` }
     const body = await pending
     if (slow) yield { type: 'status', text: '' }
@@ -104,16 +106,19 @@ async function stopRun({ agent, run }: { agent: { id: string; net: number; chann
   }
 }
 
-async function call({ agent, session, message, system, signal }: { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal }): Promise<ReadableStream<Uint8Array>> {
+async function call({ agent, session, message, system, signal, onStarting }: { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal; onStarting: () => void }): Promise<ReadableStream<Uint8Array>> {
   const until = Date.now() + config.startWaitMs
   const ask = async (): Promise<Response> => {
+    const late = new AbortController()
+    const timer = setTimeout(() => late.abort(), Math.max(1, until - Date.now()))
     const res = await forward.fetch({ agent, path: '/v1/chat/completions', init: {
       method: 'POST',
       headers: { authorization: `Bearer ${unseal(agent.channel_key)}`, 'content-type': 'application/json', 'x-hermes-session-id': session },
       body: JSON.stringify({ model: 'hermes-agent', stream: true, messages: [{ role: 'system', content: system }, message] }),
-      signal,
-    } }).catch((err: unknown) => err instanceof Error ? err : new Error(String(err)))
+      signal: AbortSignal.any([signal, late.signal]),
+    } }).catch((err: unknown) => err instanceof Error ? err : new Error(String(err))).finally(() => clearTimeout(timer))
     const starting = res instanceof Error || STARTING_STATUS.includes(res.status)
+    if (starting) onStarting()
     if (!starting || signal.aborted || Date.now() > until) {
       if (res instanceof Error) throw res
       return res

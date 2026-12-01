@@ -33,8 +33,7 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
   if (phone && !step && !apps) return <AppWindow label="Settings" onClose={onClose}>
     {tabs.some(({ slug }) => slug === tab) && current
       ? <PushPage key={tab} back="Settings" label={current.name} onBack={() => navigate('/settings', true)}>
-        <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-2 pb-10">
-          <h2 className="m-0 mb-4 px-1 text-[22px]/[28px] font-semibold">{current.name}</h2>
+        <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-[calc(var(--safe-bottom)+40px)]">
           <div className="flex flex-col gap-9"><Tab tab={tab} opened={opened} /></div>
         </div>
       </PushPage>

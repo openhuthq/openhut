@@ -15,7 +15,7 @@ const popupVariants = cva('group/dialog fixed inset-0 z-50 overflow-auto border-
     size: {
       default: [SHEET, FITS, 'm-auto h-fit w-[min(880px,calc(100vw-32px))] rounded-xl shadow-dialog animate-grow'],
       narrow: [SHEET, FITS, 'm-auto h-fit w-[min(560px,calc(100vw-32px))] rounded-xl shadow-dialog animate-grow'],
-      window: [SHEET, TALL, 'm-auto flex h-[min(700px,calc(100vh-96px))] max-h-[calc(100vh-32px)] w-[min(900px,calc(100vw-32px))] overflow-hidden rounded-xl shadow-dialog outline-none animate-grow'],
+      window: [SHEET, TALL, 'phone:pb-0 m-auto flex h-[min(700px,calc(100vh-96px))] max-h-[calc(100vh-32px)] w-[min(900px,calc(100vw-32px))] overflow-hidden rounded-xl shadow-dialog outline-none animate-grow'],
       confirm: 'rides-keyboard m-auto h-fit w-[min(440px,calc(100vw-32px))] rounded-xl shadow-dialog animate-grow phone:transition-[translate] phone:duration-300 phone:data-ending-style:translate-y-[120%] phone:mb-[calc(8px+var(--safe-bottom)+var(--kb))] phone:w-[calc(100vw-16px)] phone:rounded-[22px] phone:animate-[sheetup_.42s_var(--ease-spring)]',
       sheet: [SHEET, TALL, 'my-0 mr-0 ml-auto h-dvh max-h-dvh w-[min(560px,100vw)] rounded-none border-l border-hair shadow-sheet animate-sheetin'],
     },

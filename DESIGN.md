@@ -325,6 +325,7 @@ The iPhone app (`packages/phone`, Capacitor) is a native shell over the same Rea
 - **Long-press** is one pattern everywhere (messages, thread rows, the Threads sheet): the screen dims except the pressed item, which lifts (white, 2% larger, menu shadow), and its menu opens anchored under it. A stopped agent says "Stopped" on its row and in the @ list.
 - **Not on the phone:** Settings › Computers, Phone, Updates and Admin (`tabsFor({ phone })`), the composer's Clear chat.
 - **Chat** keeps the web's type sizes (the phone's larger text scale skips the thread view), except the composer's 16px text so iOS doesn't zoom. Long-press a message lifts it and opens its menu under it; long-press a thread opens Rename, Archive, Copy link, and Rename is a small centred dialog.
+- **Nothing fades in on a touch screen** (owner, 2026-12-02): WebKit treats content that becomes visible right as you tap as a hover menu and drops the tap, which made taps right after a push, a back or a menu opening do nothing. Entrances slide or scale, never fade (`index.css` redefines the fading keyframes under `pointer: coarse` and pins `[data-starting-style]` to full opacity).
 - **Touch.** Text buttons are 44px tall on a phone; icon buttons keep their look with a 44px hit area. Toasts sit below the header. The keyboard never covers the composer or a dialog, and dragging the messages closes it.
 - **Copy** says phone where the web says browser or computer ("On this phone", "the agent list").
 

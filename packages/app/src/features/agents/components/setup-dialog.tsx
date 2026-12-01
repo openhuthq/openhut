@@ -103,19 +103,19 @@ function Head({ title, subtitle, count, action, crumb, bar }: { title: string; s
   return <div className="flex shrink-0 flex-col">
     {crumb
       ? <h2 className="m-0 flex min-w-0 items-center gap-1.5 pr-[52px] text-[15px]/[22px] font-medium phone:pr-0"><Button type="button" variant="bare" className="h-auto p-0 text-[15px] font-medium text-mute hover:text-ink" onClick={crumb.onBack}>{title}</Button><I icon={ArrowRight01Icon} size={13} className="shrink-0 text-mute-2" /><span className="min-w-0 truncate">{crumb.label}</span></h2>
-      : <h2 className="m-0 pr-[52px] text-[15px]/[22px] font-medium phone:pr-0">{title}</h2>}
+      : <h2 className="m-0 pr-[52px] text-[15px]/[22px] font-medium phone:sr-only">{title}</h2>}
     {subtitle && <p className="m-0 pr-[52px] text-[12.5px]/[18px] text-mute phone:pr-0">{subtitle}</p>}
     {bar || count || action ? <div className="mt-[18px] mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute phone:pr-0">{count}<span className="ml-auto">{action}</span></div> : <div className="h-[18px]" />}
   </div>
 }
 
 function Add({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
-  return <Button type="button" variant="primary" className={cn(PILL, 'relative gap-1 phone:after:absolute phone:after:-inset-y-2.5 phone:after:inset-x-0')} disabled={disabled} onClick={onClick}><I icon={PlusSignIcon} size={14} />{label}</Button>
+  return <Button type="button" variant="primary" className={cn(PILL, 'gap-1 phone:bg-transparent phone:px-1 phone:text-[16px] phone:font-normal phone:text-hue-blue phone:not-disabled:hover:bg-transparent')} disabled={disabled} onClick={onClick}><I icon={PlusSignIcon} size={14} />{label}</Button>
 }
 
 function Body({ children }: { children: ReactNode }) {
   const { ref, more } = useMoreBelow<HTMLDivElement>()
-  return <div ref={ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 pb-2 phone:pr-0', more && 'fade-b')}>{children}</div>
+  return <div ref={ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 pb-2 phone:pr-0 phone:pb-[calc(var(--safe-bottom)+24px)]', more && 'fade-b')}>{children}</div>
 }
 
 function Go({ icon, label, value, to, chevron = 'go' }: { icon: IconSvgElement; label: string; value?: ReactNode; to: string; chevron?: 'go' | 'none' }) {

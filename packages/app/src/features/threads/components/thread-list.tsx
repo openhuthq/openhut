@@ -247,7 +247,7 @@ export function SidebarThreads() {
       </>} />
     {active.map((row) => <SideRow key={row.thread.id} row={row} active={row.thread.id === activeId} settled={false} onSettle={() => settleRow(row.thread)} />)}
     {loaded && !active.length && <p className={cn('m-0 px-2.5 pt-1 pb-2 text-[13px]/[18px] font-book', SIDEBAR_MUTE)}>{rows.length ? 'All caught up' : 'No threads yet'}</p>}
-    {settled.length > 0 && <div className={cn('mt-auto pt-3 pb-1', SIDEBAR.rows)}>
+    {settled.length > 0 && <div className={cn('mt-auto pt-3 pb-1 phone:mt-0', SIDEBAR.rows)}>
       <Button type="button" variant="bare" aria-expanded={settledOpen} onClick={() => setSettledOpen(!settledOpen)} className={cn('w-fit justify-start font-normal hover:text-ink', SIDEBAR.settled)}>
         Settled<span className="ml-1 tabular-nums">{settled.length}</span><I icon={ArrowDown01Icon} size={12} className={cn('ml-0.5 transition-transform', !settledOpen && '-rotate-90')} />
       </Button>

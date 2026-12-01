@@ -23,6 +23,6 @@
         </scene>
     </scenes>
     <resources>
-        <image name="Splash" width="120" height="120"/>
+        <image name="Splash" width="96" height="96"/>
     </resources>
 </document>

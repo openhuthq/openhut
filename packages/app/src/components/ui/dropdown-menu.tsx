@@ -20,7 +20,7 @@ export const PHONE_SHEET = {
 
 export function DropdownMenuContent({ className, side = 'bottom', align = 'start', sideOffset = 4, anchored = false, ...props }: ComponentProps<typeof Menu.Popup> & Pick<ComponentProps<typeof Menu.Positioner>, 'align' | 'side' | 'sideOffset'> & { anchored?: boolean }) {
   return <Menu.Portal>
-    <Menu.Backdrop className={anchored ? 'fixed inset-0 z-50' : PHONE_SHEET.backdrop} />
+    <Menu.Backdrop className={anchored ? 'fixed inset-0 z-50 pointer-coarse:cursor-pointer' : PHONE_SHEET.backdrop} />
     <Menu.Positioner className={cn('z-50 outline-none', !anchored && PHONE_SHEET.positioner)} side={side} align={align} sideOffset={sideOffset} collisionPadding={12}>
       <Menu.Popup className={cn(menuPopupClass, anchored ? 'min-w-[220px] phone:rounded-xl' : PHONE_SHEET.popup, className)} {...props} />
     </Menu.Positioner>
@@ -81,7 +81,7 @@ export function LongPressMenu({ menu, children }: { menu: ReactNode; children: R
     <ContextMenu.Trigger ref={trigger} render={children} />
     <ContextMenu.Portal>
       <ContextMenu.Backdrop className="fixed inset-0 z-50 bg-[oklch(0%_0_0/.25)] transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 pointer-fine:bg-transparent" style={hole && { clipPath: cutout(hole) }} />
-      <ContextMenu.Positioner className="z-50 outline-none" {...touch && { anchor: trigger, side: 'bottom', align: 'end', sideOffset: 8, collisionPadding: 12 }}>
+      <ContextMenu.Positioner className="z-50 outline-none" {...touch && { anchor: trigger, side: 'bottom', align: 'end', sideOffset: 8, collisionPadding: 12, collisionAvoidance: { side: 'flip', align: 'shift', fallbackAxisSide: 'none' } }}>
         <ContextMenu.Popup className={cn(menuPopupClass, 'min-w-[220px] phone:rounded-xl phone:animate-[fadein_.15s_ease-out]')}>{menu}</ContextMenu.Popup>
       </ContextMenu.Positioner>
     </ContextMenu.Portal>

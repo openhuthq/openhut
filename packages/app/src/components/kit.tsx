@@ -1,3 +1,4 @@
+import { PhoneTitle } from '@/components/push-list'
 import { createContext, useContext, type FormEvent, type ReactNode } from 'react'
 import { Checkbox as CheckboxPrimitive } from '@base-ui/react/checkbox'
 
@@ -105,11 +106,12 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
 }) {
   const inWindow = useContext(InWindow) && !modal
   const body = <>
-    <div className={cn('flex items-start gap-3.5 px-5 pt-5 pb-4 phone:px-4', inWindow && 'items-center px-8 pt-[26px] pr-14 phone:px-4 phone:pt-2')}>
-      {inWindow && <Button type="button" data-back size="icon-sm" aria-label="Back" title="All connections" className="-ml-2 phone:-my-2 phone:-ml-3 phone:size-11" onClick={onClose}><I icon={ArrowLeft01Icon} size={16} /></Button>}
+    {inWindow && <div className="hidden pt-1 phone:block"><PhoneTitle back="Apps" title={title} onBack={onClose} /></div>}
+    <div className={cn('flex items-start gap-3.5 px-5 pt-5 pb-4 phone:px-4', inWindow && 'items-center px-8 pt-[26px] pr-14 phone:px-4 phone:pt-0')}>
+      {inWindow && <Button type="button" data-back size="icon-sm" aria-label="Back" title="All connections" className="-ml-2 phone:hidden" onClick={onClose}><I icon={ArrowLeft01Icon} size={16} /></Button>}
       {icon ?? <Glyph name={brand} size={inWindow ? 30 : 28} />}
       <div className="grid min-w-0 flex-1 gap-1">
-        <div className="flex items-center gap-2"><DialogTitle className={inWindow ? 'text-[17px]/[24px] font-medium' : 'text-[15px]/[22px] font-medium'}>{title}</DialogTitle>{eta && <span className="inline-flex items-center gap-1 text-[11.5px] text-mute-2"><I icon={Clock01Icon} size={12} />{eta}</span>}</div>
+        <div className="flex items-center gap-2"><DialogTitle className={inWindow ? 'text-[17px]/[24px] font-medium phone:sr-only' : 'text-[15px]/[22px] font-medium'}>{title}</DialogTitle>{eta && <span className="inline-flex items-center gap-1 text-[11.5px] text-mute-2"><I icon={Clock01Icon} size={12} />{eta}</span>}</div>
         <p className="m-0 text-[13px]/[18px] text-body">{blurb}</p>
       </div>
       {action}
@@ -117,7 +119,7 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
     </div>
     {children && <div className={cn('flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-5 pt-1 pb-5 phone:px-4 phone:[&_input]:h-11 phone:[&_input]:text-[16px]', inWindow && 'no-scrollbar fade-b px-8 pb-6 phone:px-4')}>{children}</div>}
     {error && <p role="alert" className="m-0 border-t border-hair bg-[color-mix(in_oklch,var(--fail)_8%,transparent)] px-5 py-2.5 text-[13px] text-ink">{error}</p>}
-    <div className={cn('flex items-center gap-3 border-t-[0.5px] border-hair px-5 py-3 [&_button]:text-[13px] phone:flex-col phone:items-stretch phone:px-4 phone:[&_button]:text-[16px]', inWindow && 'px-8 phone:px-4')}>
+    <div className={cn('flex items-center gap-3 border-t-[0.5px] border-hair px-5 py-3 [&_button]:text-[13px] phone:flex-col phone:items-stretch phone:px-4 phone:pb-[calc(var(--safe-bottom)+12px)] phone:[&_button]:text-[16px]', inWindow && 'px-8 phone:px-4')}>
       {safe && <span className="min-w-0 flex-1 text-[12px]/[16px] text-mute">{safe}</span>}
       <span className="ml-auto flex shrink-0 gap-2 phone:ml-0 phone:flex-col-reverse phone:[&>*]:h-12 phone:[&>*]:w-full phone:[&>*]:justify-center phone:[&>*]:rounded-xl">{foot}</span>
     </div>
@@ -157,7 +159,7 @@ export function ListNote({ children }: { children: ReactNode }) {
   return <p className="m-0 -mt-1 px-2.5 text-[12px]/[16px] text-mute phone:px-3.5">{children}</p>
 }
 
-const SETTINGS_ROW = 'flex min-h-12 w-full items-start gap-x-4 gap-y-2 rounded-lg! border-0 bg-transparent px-2.5 py-[9px] text-left text-ink no-underline'
+const SETTINGS_ROW = 'flex min-h-12 w-full items-start gap-x-4 gap-y-2 rounded-lg! phone:rounded-none! border-0 bg-transparent px-2.5 py-[9px] text-left text-ink no-underline'
 
 const TOP = 'flex max-h-[34px] shrink-0 items-center self-stretch'
 
@@ -173,7 +175,7 @@ export function Row({ icon, title, note, href, onClick, disabled, wide, children
 }
 
 export function Rows({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-0.5 empty:hidden phone:rounded-2xl phone:bg-card phone:p-1 dark:phone:bg-raised/40">{children}</div>
+  return <div className="flex flex-col gap-0.5 empty:hidden phone:gap-0 phone:overflow-hidden phone:rounded-2xl phone:bg-card phone:px-1 dark:phone:bg-raised/40 phone:[&>*+*]:shadow-[inset_0_1px_0_var(--hair)] phone:[&>*]:rounded-none!">{children}</div>
 }
 
 export function SubPage({ title, back, children }: { title: string; back: string; children: ReactNode }) {

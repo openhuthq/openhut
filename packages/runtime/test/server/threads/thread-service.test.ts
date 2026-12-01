@@ -681,9 +681,8 @@ test('a model\'s name is kept to its first line, without quotes or a period, and
   assert.equal(cleanName('   '), undefined)
 })
 
-test('an agent that isn\'t answering says it is starting after a while, then ends the turn with a sentence, not a hang', async () => {
+test('an agent that isn\'t answering says it is starting, then ends the turn with a sentence, not a hang', async () => {
   config.startWaitMs = 300
-  config.startingNoticeMs = 100
   await new Promise((resolve) => hermes.close(resolve))
   const thread = { id: 'ag_chatrunn' }
   const res = await say(thread.id, 'hi')

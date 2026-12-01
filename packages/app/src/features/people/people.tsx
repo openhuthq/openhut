@@ -78,7 +78,7 @@ function InviteButton() {
     },
   })
   return <Popover open={opened} onOpenChange={(on) => open(on ? 'invite' : undefined)}>
-    <PopoverTrigger render={<Button type="button" variant="primary" className={cn(PILL, 'gap-1')} />}><I icon={PlusSignIcon} size={14} />Invite</PopoverTrigger>
+    <PopoverTrigger render={<Button type="button" variant="primary" className={cn(PILL, 'gap-1 phone:bg-transparent phone:px-1 phone:text-[16px] phone:font-normal phone:text-hue-blue phone:not-disabled:hover:bg-transparent')} />}><I icon={PlusSignIcon} size={14} />Invite</PopoverTrigger>
     <PopoverContent className="w-[280px] gap-2.5 text-sm">
       <ToggleGroup variant="segmented" aria-label="Role" value={role} onPick={(picked) => setRole(picked === 'admin' ? 'admin' : 'member')} className="grid grid-cols-2">
         <ToggleGroupItem value="member" className="justify-center">Member</ToggleGroupItem>

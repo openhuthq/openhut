@@ -13,11 +13,13 @@ import { ago, personName } from '@/lib/format'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useMoreBelow } from '@/lib/more-below'
+import { PHONE, useMedia } from '@/lib/media'
 
 const ROW = cn('flex h-9 w-full shrink-0 items-center gap-2 rounded-lg px-2.5 text-left text-[14px] text-ink no-underline hover:bg-hover phone:h-11', LIFTED)
 
 export function ThreadsDialog({ onClose }: { onClose: () => void }) {
   const [scope, setScope] = useState('mine')
+  const phone = useMedia(PHONE)
   const mine = scope === 'mine'
   const open = useListedThreads({ mine })
   const archived = useListedThreads({ mine, archived: true })
@@ -28,7 +30,7 @@ export function ThreadsDialog({ onClose }: { onClose: () => void }) {
   return <Dialog label="Threads" onClose={onClose} className="mt-[96px] mb-auto flex h-fit max-h-[min(600px,calc(100vh-128px))] w-[min(568px,calc(100vw-32px))] flex-col rounded-xl border border-hair p-0">
     <div className="flex h-14 shrink-0 items-center justify-between px-5">
       <h2 className="m-0 text-[16px] font-semibold">Threads</h2>
-      <ToggleGroup aria-label="Whose threads" value={scope} onPick={setScope}>
+      <ToggleGroup aria-label="Whose threads" variant={phone ? 'segmented' : undefined} value={scope} onPick={setScope}>
         <ToggleGroupItem value="mine">Mine</ToggleGroupItem>
         <ToggleGroupItem value="everyone">Everyone</ToggleGroupItem>
       </ToggleGroup>
@@ -89,6 +91,6 @@ function ArchivedRow({ thread, who }: { thread: SourcedThread; who: boolean }) {
       {starter && <span className="shrink-0 text-[12px] text-mute">{starter}</span>}
       <RowFaces ids={membersOf(thread)} />
     </a>
-    <Button type="button" variant="secondary" size="sm" disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })}>Unarchive</Button>
+    <Button type="button" variant="secondary" size="sm" className="phone:bg-transparent phone:px-1 phone:text-hue-blue" disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })}>Unarchive</Button>
   </div>
 }

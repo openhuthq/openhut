@@ -15,6 +15,7 @@ export function isPhone(): boolean {
 }
 
 if (isPhone()) {
+  keepTaps()
   document.documentElement.dataset.native = ''
   document.addEventListener('dragstart', (event) => event.preventDefault())
   void Keyboard.setAccessoryBarVisible({ isVisible: false })
@@ -88,4 +89,48 @@ export function onLink(handler: (url: string) => void): () => void {
 
 export function shown(): void {
   if (isPhone()) requestAnimationFrame(() => void SplashScreen.hide({ fadeOutDuration: 200 }))
+}
+
+function keepTaps() {
+  const TAP_MS = 500
+  const WAIT_MS = 80
+  let down: { x: number; y: number; at: number; target: Element | null } | undefined
+  let owed: { timer: ReturnType<typeof setTimeout>; fire: () => void } | undefined
+  let sent: { target: Element; until: number } | undefined
+  const settle = () => {
+    if (!owed) return
+    clearTimeout(owed.timer)
+    const { fire } = owed
+    owed = undefined
+    fire()
+  }
+  document.addEventListener('pointerdown', (event) => {
+    settle()
+    if (event.pointerType === 'touch') down = { x: event.clientX, y: event.clientY, at: event.timeStamp, target: event.target instanceof Element ? event.target : null }
+  }, true)
+  document.addEventListener('pointerup', (event) => {
+    const start = down
+    down = undefined
+    if (!start || event.pointerType !== 'touch' || event.timeStamp - start.at > TAP_MS || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) return
+    const target = start.target?.isConnected ? start.target : document.elementFromPoint(event.clientX, event.clientY)
+    if (!target || target.closest('input, textarea, select, [contenteditable]')) return
+    const fire = () => {
+      sent = { target, until: Date.now() + 1000 }
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY, view: window }))
+    }
+    owed = { timer: setTimeout(() => { owed = undefined; fire() }, WAIT_MS), fire }
+  }, true)
+  document.addEventListener('click', (event) => {
+    if (event.isTrusted && owed) {
+      clearTimeout(owed.timer)
+      owed = undefined
+    }
+    const target = event.target instanceof Element ? event.target : null
+    const stale = !!target?.closest('[data-ending-style]')
+    const repeat = event.isTrusted && !!sent && Date.now() < sent.until && !!target && sent.target.contains(target)
+    if (event.isTrusted) sent = undefined
+    if (!stale && !repeat) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }, true)
 }
