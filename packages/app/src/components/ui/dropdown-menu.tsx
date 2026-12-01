@@ -1,10 +1,11 @@
-import { useRef, type ComponentProps, type ReactElement, type ReactNode } from 'react'
+import { useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { ContextMenu } from '@base-ui/react/context-menu'
 import { Menu } from '@base-ui/react/menu'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
+import { TOUCH, useMedia } from '@/lib/media'
 
 export const DropdownMenu = Menu.Root
 export const DropdownMenuTrigger = Menu.Trigger
@@ -17,11 +18,11 @@ export const PHONE_SHEET = {
   popup: 'phone:max-h-[min(70dvh,var(--available-height,70dvh))] phone:w-full phone:max-w-none phone:min-w-0 phone:origin-bottom phone:overflow-auto phone:rounded-[22px] phone:p-2 phone:shadow-[0_-8px_40px_oklch(0%_0_0/.18)] phone:animate-[sheetup_.36s_var(--ease-spring)] phone:data-ending-style:translate-y-full phone:data-ending-style:scale-100',
 }
 
-export function DropdownMenuContent({ className, side = 'bottom', align = 'start', sideOffset = 4, ...props }: ComponentProps<typeof Menu.Popup> & Pick<ComponentProps<typeof Menu.Positioner>, 'align' | 'side' | 'sideOffset'>) {
+export function DropdownMenuContent({ className, side = 'bottom', align = 'start', sideOffset = 4, anchored = false, ...props }: ComponentProps<typeof Menu.Popup> & Pick<ComponentProps<typeof Menu.Positioner>, 'align' | 'side' | 'sideOffset'> & { anchored?: boolean }) {
   return <Menu.Portal>
-    <Menu.Backdrop className={PHONE_SHEET.backdrop} />
-    <Menu.Positioner className={cn('z-50 outline-none', PHONE_SHEET.positioner)} side={side} align={align} sideOffset={sideOffset}>
-      <Menu.Popup className={cn(menuPopupClass, PHONE_SHEET.popup, className)} {...props} />
+    <Menu.Backdrop className={anchored ? 'fixed inset-0 z-50' : PHONE_SHEET.backdrop} />
+    <Menu.Positioner className={cn('z-50 outline-none', !anchored && PHONE_SHEET.positioner)} side={side} align={align} sideOffset={sideOffset} collisionPadding={12}>
+      <Menu.Popup className={cn(menuPopupClass, anchored ? 'min-w-[220px] phone:rounded-xl' : PHONE_SHEET.popup, className)} {...props} />
     </Menu.Positioner>
   </Menu.Portal>
 }
@@ -72,15 +73,23 @@ export function DropdownMenuSubTrigger({ className, size, ...props }: ComponentP
   return <Menu.SubmenuTrigger className={cn(menuItemVariants({ size }), 'data-popup-open:bg-tint', className)} {...props} />
 }
 
-export function LongPressMenu({ menu, anchored = false, children }: { menu: ReactNode; anchored?: boolean; children: ReactElement }) {
+export function LongPressMenu({ menu, children }: { menu: ReactNode; children: ReactElement }) {
   const trigger = useRef<HTMLDivElement>(null)
-  return <ContextMenu.Root>
+  const [hole, setHole] = useState<DOMRect>()
+  const touch = useMedia(TOUCH)
+  return <ContextMenu.Root onOpenChange={(open) => setHole(open ? trigger.current?.getBoundingClientRect() : undefined)}>
     <ContextMenu.Trigger ref={trigger} render={children} />
     <ContextMenu.Portal>
-      <ContextMenu.Backdrop className={anchored ? 'fixed inset-0 z-50' : PHONE_SHEET.backdrop} />
-      <ContextMenu.Positioner className={cn('z-50 outline-none', !anchored && PHONE_SHEET.positioner)} {...anchored && { anchor: trigger, side: 'bottom', align: 'end', sideOffset: 8 }}>
-        <ContextMenu.Popup className={cn(menuPopupClass, anchored ? 'min-w-[220px] phone:rounded-xl phone:animate-[fadein_.15s_ease-out]' : PHONE_SHEET.popup)}>{menu}</ContextMenu.Popup>
+      <ContextMenu.Backdrop className="fixed inset-0 z-50 bg-[oklch(0%_0_0/.25)] transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 pointer-fine:bg-transparent" style={hole && { clipPath: cutout(hole) }} />
+      <ContextMenu.Positioner className="z-50 outline-none" {...touch && { anchor: trigger, side: 'bottom', align: 'end', sideOffset: 8, collisionPadding: 12 }}>
+        <ContextMenu.Popup className={cn(menuPopupClass, 'min-w-[220px] phone:rounded-xl phone:animate-[fadein_.15s_ease-out]')}>{menu}</ContextMenu.Popup>
       </ContextMenu.Positioner>
     </ContextMenu.Portal>
   </ContextMenu.Root>
+}
+
+function cutout(rect: DOMRect): string {
+  const { left: x, top: y, width: w, height: h } = rect
+  const r = Math.min(12, w / 2, h / 2)
+  return `path(evenodd, "M0 0H${innerWidth}V${innerHeight}H0Z M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z")`
 }

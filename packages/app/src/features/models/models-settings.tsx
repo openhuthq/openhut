@@ -71,10 +71,10 @@ function notesOf({ provider, testModel }: { provider: Provider; testModel: boole
 
 function ProviderRow({ provider, note, lead, used }: { provider: Provider; note: string; lead: boolean; used: boolean }) {
   const subscription = provider.kind === 'subscription'
-  return <Row icon={<Glyph name={provider.id} size={20} />} title={providerInfo(provider.id).short} note={<span className="phone:line-clamp-1">{used ? `${note} · In use` : note}</span>}>
+  return <Row icon={<Glyph name={provider.id} size={20} />} title={providerInfo(provider.id).short} note={<span className="phone:line-clamp-2">{used ? `${note} · In use` : note}</span>}>
     {provider.connected
-      ? <><Status tone="on">{subscription ? 'Signed in' : 'Connected'}</Status><Button type="button" variant="ghost" className={PILL} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id) }}>Manage</Button></>
-      : <Button type="button" variant={lead ? 'primary' : 'ghost'} className={PILL} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id === 'claude' ? 'seat' : provider.id) }}>{subscription ? 'Sign in' : 'Add key'}</Button>}
+      ? <><Status tone="on">{subscription ? 'Signed in' : 'Connected'}</Status><Button type="button" variant="ghost" className={cn(PILL, 'phone:text-hue-blue')} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id) }}>Manage</Button></>
+      : <Button type="button" variant={lead ? 'primary' : 'ghost'} className={cn(PILL, !lead && 'phone:text-hue-blue')} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id === 'claude' ? 'seat' : provider.id) }}>{subscription ? 'Sign in' : 'Add key'}</Button>}
   </Row>
 }
 

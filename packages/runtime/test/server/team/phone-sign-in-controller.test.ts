@@ -22,12 +22,13 @@ test.after(() => app.close())
 
 const OWNER = { authorization: 'Bearer test-key' }
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 OpenHutPhone'
-const code = async () => (await app.inject({ method: 'POST', url: '/api/phone-sign-ins', headers: OWNER })).json<{ url: string; expiresAt: string }>()
+const code = async () => (await app.inject({ method: 'POST', url: '/api/phone-sign-ins', headers: OWNER })).json<{ url: string; expiresAt: string; expiresIn: number }>()
 const tokenOf = ({ url }: { url: string }) => url.split('/').at(-1) ?? ''
 const redeem = (token: string) => app.inject({ method: 'GET', url: `/api/phone-sign-ins/${token}`, headers: { 'user-agent': IPHONE } })
 
 test('a code signs a phone in once and lands on the app; the code is the public address plus a token, and only its hash is kept', async () => {
-  const { url, expiresAt } = await code()
+  const { url, expiresAt, expiresIn } = await code()
+  assert.equal(expiresIn, 300)
   const token = url.split('/').at(-1) ?? ''
   assert.ok(url.startsWith(`${publicAddress()}/api/phone-sign-ins/ohp_`))
   assert.ok(Date.parse(expiresAt) - Date.now() <= 5 * 60_000)

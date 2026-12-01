@@ -681,13 +681,15 @@ test('a model\'s name is kept to its first line, without quotes or a period, and
   assert.equal(cleanName('   '), undefined)
 })
 
-test('an agent that isn\'t answering ends the turn with a sentence, not a hang', async () => {
+test('an agent that isn\'t answering says it is starting after a while, then ends the turn with a sentence, not a hang', async () => {
   config.startWaitMs = 300
+  config.startingNoticeMs = 100
   await new Promise((resolve) => hermes.close(resolve))
   const thread = { id: 'ag_chatrunn' }
   const res = await say(thread.id, 'hi')
   const error = res.body.split('\n\n').filter((line) => line.startsWith('data: {')).map((line) => JSON.parse(line.slice(6))).find((chunk) => chunk.type === 'error')
   assert.match(error.errorText, /^Runner isn't answering\. Try again, or stop it and start it again\.$/)
+  assert.ok(res.body.includes('Starting Runner…'))
 })
 
 test('removing a chip deletes that upload from the agent\'s uploads folder, and nothing else can be deleted that way', async () => {

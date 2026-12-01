@@ -12,6 +12,7 @@ export function PhonePage({ children }: { children: ReactNode }) {
     return () => { delete root.dataset.pushed }
   }, [])
   const back = () => {
+    if (page.current) page.current.style.pointerEvents = 'none'
     delete document.documentElement.dataset.pushed
     if (page.current) slide({ element: page.current, to: '100% 0', done: () => navigate('/') })
     else navigate('/')

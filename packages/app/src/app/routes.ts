@@ -19,7 +19,7 @@ export function routeOf(path: string): Route {
   if (section === 'threads' && id === 'new' && !dialog) return { page: 'new-thread' }
   if (section === 'tasks' && !id) return { page: 'tasks' }
   if (section === 'tasks' && !dialog) return { page: 'tasks', taskId: id }
-  if (section === 'settings') return { page: 'settings', tab: id || 'people' }
+  if (section === 'settings') return { page: 'settings', tab: id }
   if (section === 'agents' && dialog === 'threads' && detail && rest.length === 2 && rest[0] === 'a' && rest[1]) return { page: 'agent', agentId: id, dialog: undefined, detail: undefined, threadId: detail, artifactId: rest[1] }
   if (rest.length) return MISSING
   if (section === '' || (section === 'agents' && !id)) return { page: 'home', adding: false }

@@ -105,7 +105,7 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
 }) {
   const inWindow = useContext(InWindow) && !modal
   const body = <>
-    <div className={cn('flex items-start gap-3.5 px-5 pt-5 pb-4', inWindow && 'items-center px-8 pt-[26px] pr-14')}>
+    <div className={cn('flex items-start gap-3.5 px-5 pt-5 pb-4 phone:px-4', inWindow && 'items-center px-8 pt-[26px] pr-14 phone:px-4 phone:pt-2')}>
       {inWindow && <Button type="button" data-back size="icon-sm" aria-label="Back" title="All connections" className="-ml-2 phone:-my-2 phone:-ml-3 phone:size-11" onClick={onClose}><I icon={ArrowLeft01Icon} size={16} /></Button>}
       {icon ?? <Glyph name={brand} size={inWindow ? 30 : 28} />}
       <div className="grid min-w-0 flex-1 gap-1">
@@ -115,11 +115,11 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
       {action}
       {!inWindow && <Button type="button" size="icon-sm" aria-label="Close" tabIndex={-1} className="-mt-1 -mr-1" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>}
     </div>
-    {children && <div className={cn('flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-5 pt-1 pb-5', inWindow && 'no-scrollbar fade-b px-8 pb-6')}>{children}</div>}
+    {children && <div className={cn('flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-5 pt-1 pb-5 phone:px-4 phone:[&_input]:h-11 phone:[&_input]:text-[16px]', inWindow && 'no-scrollbar fade-b px-8 pb-6 phone:px-4')}>{children}</div>}
     {error && <p role="alert" className="m-0 border-t border-hair bg-[color-mix(in_oklch,var(--fail)_8%,transparent)] px-5 py-2.5 text-[13px] text-ink">{error}</p>}
-    <div className={cn('flex items-center gap-3 border-t-[0.5px] border-hair px-5 py-3 [&_button]:text-[13px]', inWindow && 'px-8')}>
+    <div className={cn('flex items-center gap-3 border-t-[0.5px] border-hair px-5 py-3 [&_button]:text-[13px] phone:flex-col phone:items-stretch phone:px-4 phone:[&_button]:text-[16px]', inWindow && 'px-8 phone:px-4')}>
       {safe && <span className="min-w-0 flex-1 text-[12px]/[16px] text-mute">{safe}</span>}
-      <span className="ml-auto flex shrink-0 gap-2">{foot}</span>
+      <span className="ml-auto flex shrink-0 gap-2 phone:ml-0 phone:flex-col-reverse phone:[&>*]:h-12 phone:[&>*]:w-full phone:[&>*]:justify-center phone:[&>*]:rounded-xl">{foot}</span>
     </div>
   </>
   const content = onSubmit ? <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>{body}</form> : body
@@ -164,7 +164,7 @@ const TOP = 'flex max-h-[34px] shrink-0 items-center self-stretch'
 export function Row({ icon, title, note, href, onClick, disabled, wide, children }: { icon: ReactNode; title: ReactNode; note?: ReactNode; href?: string; onClick?: () => void; disabled?: boolean; wide?: boolean; children?: ReactNode }) {
   const body = <>
     <span className={cn(TOP, 'w-6 justify-center')}>{icon}</span>
-    <span className="flex min-w-0 flex-1 flex-col self-center"><span className="truncate text-[13px]/[18px]">{title}</span>{note && <span className="text-[12px]/[16px] text-pretty text-mute">{note}</span>}</span>
+    <span className="flex min-w-0 flex-1 flex-col self-center"><span className="truncate text-[13px]/[18px]">{title}</span>{note && <span className="text-[12px]/[16px] text-pretty text-mute phone:[text-wrap:wrap]">{note}</span>}</span>
     {children && <span className={cn(TOP, 'gap-2 text-[13px] phone:max-h-none phone:self-center phone:-my-1.5', wide && 'phone:my-0 phone:basis-full phone:pl-10 phone:[&>*]:flex-1')}>{children}</span>}
   </>
   if (href) return <a href={href} {...href.startsWith('http') && { target: '_blank', rel: 'noreferrer' }} className={cn(SETTINGS_ROW, wide && 'phone:flex-wrap', 'cursor-pointer hover:bg-hover focus-visible:bg-hover')}>{body}</a>

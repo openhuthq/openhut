@@ -5,6 +5,7 @@ export const PhoneSignIn = z.object({
   object: z.literal('phone_sign_in'),
   url: z.string(),
   expiresAt: Timestamp,
+  expiresIn: z.number(),
 })
 export type PhoneSignIn = z.infer<typeof PhoneSignIn>
 

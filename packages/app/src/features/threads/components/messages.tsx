@@ -167,7 +167,7 @@ function Chipped({ parts }: { parts: Part[] }) {
 function CopyMenu({ text, children }: { text: string; children: ReactElement }) {
   const touch = useMedia(TOUCH)
   if (!touch || !text) return children
-  return <LongPressMenu anchored menu={<DropdownMenuItem onClick={() => void copyText(text).then((copied) => { if (copied) toast('Copied') })}><I icon={Copy01Icon} size={16} />Copy</DropdownMenuItem>}>{children}</LongPressMenu>
+  return <LongPressMenu menu={<DropdownMenuItem onClick={() => void copyText(text).then((copied) => { if (copied) toast('Copied') })}><I icon={Copy01Icon} size={16} />Copy</DropdownMenuItem>}>{children}</LongPressMenu>
 }
 
 function SentFile({ name, path, mediaType }: { name: string; path: string; mediaType: string }) {

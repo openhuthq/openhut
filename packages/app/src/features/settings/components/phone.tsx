@@ -16,7 +16,7 @@ export function PhoneSettings() {
   const { mutate } = code
   useEffect(() => mutate(), [mutate])
   const now = useNow()
-  const left = code.data ? Math.max(0, Date.parse(code.data.expiresAt) - now) : 0
+  const left = code.data ? Math.min(code.data.expiresIn * 1000, Math.max(0, code.submittedAt + code.data.expiresIn * 1000 - now)) : 0
   const phones = usePhones({ watching: left > 0 })
   const url = code.data?.url
   return <>

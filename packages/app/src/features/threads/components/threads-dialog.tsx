@@ -6,7 +6,7 @@ import { ErrorNote } from '@/components/error-note'
 import { threadRoute } from '@/config/paths'
 import { useListedThreads, useRenameThread, useUnarchiveThread } from '@/features/threads/api/threads'
 import { groupsOf, shownTitle, sideThreads, type Row } from '@/features/threads/sidebar'
-import { membersOf, RenameField, RowFaces, StatusIcon, ThreadMenu, useArchiveWithUndo, useRows } from '@/features/threads/components/thread-list'
+import { LIFTED, membersOf, RenameField, RowFaces, StatusIcon, ThreadMenu, useArchiveWithUndo, useRows } from '@/features/threads/components/thread-list'
 import type { SourcedThread } from '@/lib/places'
 import { useOwner, usePeople } from '@/lib/queries/people'
 import { ago, personName } from '@/lib/format'
@@ -14,7 +14,7 @@ import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useMoreBelow } from '@/lib/more-below'
 
-const ROW = 'flex h-9 w-full shrink-0 items-center gap-2 rounded-lg px-2.5 text-left text-[14px] text-ink no-underline hover:bg-hover'
+const ROW = cn('flex h-9 w-full shrink-0 items-center gap-2 rounded-lg px-2.5 text-left text-[14px] text-ink no-underline hover:bg-hover phone:h-11', LIFTED)
 
 export function ThreadsDialog({ onClose }: { onClose: () => void }) {
   const [scope, setScope] = useState('mine')

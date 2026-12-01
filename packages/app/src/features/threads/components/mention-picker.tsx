@@ -53,7 +53,7 @@ export function PickList({ groups, at, label, onPick, onHover, className }: { gr
           className={cn('flex h-8 w-full phone:h-11 items-center justify-start gap-2 rounded-md px-2 text-left font-normal', mine === at && 'bg-tint')}
           onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => onHover(mine)} onClick={() => onPick(pick)}>
           {pick.kind === 'agent' ? <Face agent={pick.agent} size={24} className="-my-1" /> : <PersonFace name={pick.name} email={pick.email} size={20} className="mx-1" />}
-          <span className="flex min-w-0 flex-1 items-baseline gap-1.5"><span className="shrink-0 font-book text-ink/85">{pick.name}</span>{pick.kind === 'person' && <span className="min-w-0 truncate text-[12px] font-book text-mute">{pick.email}</span>}</span>
+          <span className="flex min-w-0 flex-1 items-baseline gap-1.5"><span className="shrink-0 font-book text-ink/85">{pick.name}</span>{pick.kind === 'person' && <span className="min-w-0 truncate text-[12px] font-book text-mute">{pick.email}</span>}{pick.kind === 'agent' && pick.agent.wanted === 'stopped' && <span className="text-[12px] font-book text-mute">Stopped</span>}</span>
         </Button>
       })}
     </div>)}

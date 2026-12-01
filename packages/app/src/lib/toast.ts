@@ -2,7 +2,7 @@ import { toast as sonner } from 'sonner'
 
 /** A success toast: a short outcome as the title, and an optional line that says what to do next. */
 export function toast(title: string, note?: string) {
-  sonner.success(title, { description: note })
+  sonner.success(title, note ? { description: note } : { className: 'toast-pill' })
 }
 
 /** Takes one argument on purpose: it is passed straight as `onError`, whose second argument is the mutation's variables. */

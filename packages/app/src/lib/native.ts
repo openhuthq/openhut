@@ -61,6 +61,11 @@ export async function signIn(url: URL): Promise<void> {
   location.href = url.href
 }
 
+export async function openInstance(origin: string): Promise<void> {
+  await Preferences.set({ key: INSTANCE, value: origin })
+  location.href = `${origin}/login?password`
+}
+
 export async function savedInstance(): Promise<string | undefined> {
   return (await Preferences.get({ key: INSTANCE })).value ?? undefined
 }

@@ -34,7 +34,7 @@ import { plainError, toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { stillPinned } from '@/lib/more-below'
 import { namesLine, useJoinThread } from '@/lib/thread-live'
-import { useWorkingAgent } from '@/features/threads/components/live'
+import { endTurnTimer, useWorkingAgent } from '@/features/threads/components/live'
 import { webhookOf } from '@/features/threads/components/webhook-message'
 import { ChatAsks, ChatFiles, Day, JoinedLine, Message, AgentReply, Authored, changesOf, workOf, uiMessageOf, type AgentMessage, type AskSlots } from '@/features/threads/components/messages'
 import { Composer, ComposerSkeleton, ClearChat } from '@/features/threads/components/composer'
@@ -97,6 +97,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const joins = joinsOf({ messages: shown, lead: thread.lead })
   const lead = nameOf(thread.lead)
   const phone = useMedia(PHONE)
+  useEffect(() => { if (!busy) endTurnTimer(thread.id) }, [busy, thread.id])
   const placeholder = thread.members.length > 1 && lead ? (phone ? `Message ${lead}` : `Message ${lead}, or tag an agent with @`) : undefined
   const joined = (ids: string[]) => ids.map((id) => { const name = nameOf(id); return name && <JoinedLine key={id} name={name} /> })
   const clear = !phone && agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />
@@ -189,7 +190,7 @@ function ThreadHead({ thread }: { thread: SourcedThread }) {
       ? <RenameField title={thread.title} onDone={done} className="h-8 max-w-[420px] text-center text-[16px] font-semibold" />
       : <Button type="button" variant="bare" title="Rename" onClick={() => setRenaming(true)} className="h-8 max-w-full rounded-md px-2 text-[16px] font-semibold text-ink hover:bg-hover"><span className="truncate">{rename.isPending ? rename.variables : shownTitle(thread.title)}</span></Button>}
     <span className="flex max-w-full min-w-0 items-center gap-1.5 text-[12.5px] text-mute phone:flex-wrap phone:justify-center">
-      <span className="truncate phone:line-clamp-2 phone:text-center phone:whitespace-normal">{[names.length > 1 ? `${names[0]} leads, with ${namesLine(names.slice(1))}` : names[0], starter && `started by ${starter}`, thread.archived && 'Archived'].filter(Boolean).join(' · ')}</span>
+      <span className="truncate phone:line-clamp-2 phone:text-center phone:whitespace-normal phone:text-balance">{[names.length > 1 ? `${names[0]} leads, with ${namesLine(names.slice(1))}` : names[0], starter && `started by ${starter}`, thread.archived && 'Archived'].filter(Boolean).join(' · ')}</span>
       {thread.archived && <Button type="button" variant="text" disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })} className="h-auto shrink-0 text-[12.5px]">Unarchive</Button>}
       <SourceChip thread={thread} />
     </span>

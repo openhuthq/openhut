@@ -119,11 +119,15 @@ export function useLiveLine(threadId: string): ReactNode {
 }
 
 const STARTED = new Map<string, number>()
+
+export function endTurnTimer(threadId: string) {
+  STARTED.delete(threadId)
+}
 const STATE_WORD: Record<AgentLive['state'], string> = { idle: 'Waiting', thinking: 'Thinking', working: 'Working', replying: 'Writing' }
 
 export function WorkStatus({ threadId }: { threadId: string }) {
   const { agent } = usePresence(threadId)
-  const key = agent.turnId ?? threadId
+  const key = threadId
   if (!STARTED.has(key)) STARTED.set(key, Date.now())
   const [now, setNow] = useState(Date.now)
   useEffect(() => {

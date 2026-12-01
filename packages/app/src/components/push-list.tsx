@@ -1,0 +1,69 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+import type { IconSvgElement } from '@hugeicons/react'
+import { ArrowLeft01Icon, ArrowRight01Icon } from '@hugeicons/core-free-icons'
+import { Button } from '@/components/ui/button'
+import { I } from '@/components/kit'
+import { slide } from '@/lib/media'
+
+export type PushItem = { slug: string; name: string; icon: IconSvgElement; hue: string }
+
+export const GROUPED = 'flex flex-col overflow-hidden rounded-2xl bg-card dark:bg-raised/40 [&>*+*]:shadow-[inset_0_1px_0_var(--hair)]'
+
+export function PushList({ head, items, onPick }: { head: ReactNode; items: readonly PushItem[]; onPick: (slug: string) => void }) {
+  return <section aria-label="Sections" className="flex min-h-0 flex-1 animate-[levelback_.2s_ease-out] flex-col gap-4 overflow-y-auto px-4 pt-4 pb-6">
+    <div className="flex min-h-11 items-center gap-3 px-1">{head}</div>
+    <div className={GROUPED}>{items.map(({ slug, name, icon, hue }) => <Button key={slug} type="button" variant="bare" onClick={() => onPick(slug)}
+      className="flex min-h-11 w-full items-center gap-3 rounded-none px-3 text-[16px]! text-ink">
+      <I icon={icon} size={20} className={hue} /><span className="flex-1 text-left">{name}</span><I icon={ArrowRight01Icon} size={14} className="text-mute" />
+    </Button>)}</div>
+  </section>
+}
+
+export function PushPage({ back, label, onBack, children }: { back: string; label: string; onBack: () => void; children: ReactNode }) {
+  const page = useRef<HTMLElement>(null)
+  const done = useRef(onBack)
+  done.current = onBack
+  useEffect(() => {
+    const element = page.current
+    if (!element) return
+    let start: { x: number; y: number } | null = null
+    let dragging = false
+    const down = (event: TouchEvent) => {
+      const touch = event.touches[0]
+      start = touch && touch.clientX - element.getBoundingClientRect().left < 28 ? { x: touch.clientX, y: touch.clientY } : null
+      dragging = false
+    }
+    const move = (event: TouchEvent) => {
+      const touch = event.touches[0]
+      if (!start || !touch) return
+      const dx = touch.clientX - start.x
+      if (!dragging && (dx < 8 || Math.abs(touch.clientY - start.y) > dx)) { if (dx < 0) start = null; return }
+      dragging = true
+      event.preventDefault()
+      element.style.transition = 'none'
+      element.style.translate = `${Math.max(0, dx)}px 0`
+    }
+    const up = (event: TouchEvent) => {
+      if (!start || !dragging) { start = null; return }
+      const dx = (event.changedTouches[0]?.clientX ?? start.x) - start.x
+      start = null
+      dragging = false
+      if (dx > element.offsetWidth / 3) slide({ element, to: '100% 0', done: () => done.current() })
+      else slide({ element, to: '0 0' })
+    }
+    element.addEventListener('touchstart', down, { passive: true })
+    element.addEventListener('touchmove', move, { passive: false })
+    element.addEventListener('touchend', up)
+    element.addEventListener('touchcancel', up)
+    return () => {
+      element.removeEventListener('touchstart', down)
+      element.removeEventListener('touchmove', move)
+      element.removeEventListener('touchend', up)
+      element.removeEventListener('touchcancel', up)
+    }
+  }, [])
+  return <section ref={page} role="region" aria-label={label} className="flex min-h-0 flex-1 animate-[levelin_.2s_ease-out] flex-col pt-1">
+    <Button type="button" data-back variant="bare" className="ml-2 flex h-11 w-fit items-center gap-0.5 px-1 text-[16px] text-ink" onClick={onBack}><I icon={ArrowLeft01Icon} size={20} />{back}</Button>
+    {children}
+  </section>
+}

@@ -147,14 +147,15 @@ function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; thre
   const preview = previewOf({ agent, threads })
   const fresh = useHighlighted(agent.id)
   const busy = agentWorking(useAgentsLive().get(agent.id))
+  const stopped = agent.wanted === 'stopped'
   return <RowMenu agent={agent}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined}
     className={cn('row flex w-full shrink-0 items-center rounded-lg text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', SIDEBAR.agentRow, HOVER, fresh && 'animate-[arrive_2.4s_ease-out]', !phone && active && PICKED)}
     title={trouble}>
     <AgentMark agent={agent} threads={threads} size={SIDEBAR.agentFace} />
-    <span className={cn('min-w-0 flex-1 truncate', SIDEBAR.name, active && SIDEBAR.nameActive, !agent.online && 'text-mute', agent.online && trouble && 'text-fail')}>{agent.name}</span>
-    {busy
-      ? <span role="img" aria-label="Working" title="Working" className="mr-1 size-2 shrink-0 rounded-full bg-hue-blue" />
-      : preview.at && <time dateTime={preview.at} className={cn('shrink-0', SIDEBAR.meta)}>{ago(preview.at)}</time>}
+    <span className={cn('min-w-0 flex-1 truncate', SIDEBAR.name, active && SIDEBAR.nameActive, (!agent.online || stopped) && 'text-mute', agent.online && !stopped && trouble && 'text-fail')}>{agent.name}</span>
+    {busy && <span role="img" aria-label="Working" title="Working" className="mr-1 size-2 shrink-0 rounded-full bg-hue-blue" />}
+    {!busy && stopped && <span className={cn('shrink-0', SIDEBAR.meta)}>Stopped</span>}
+    {!busy && !stopped && preview.at && <time dateTime={preview.at} className={cn('shrink-0', SIDEBAR.meta)}>{ago(preview.at)}</time>}
   </a></RowMenu>
 }
 
@@ -178,7 +179,7 @@ function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElem
 }
 
 function Gear() {
-  return <a href="/settings/general" aria-label="Settings" title="Settings" className={cn(SURFACE, SIDEBAR.footerButton, 'grid shrink-0 place-items-center rounded-lg')}><I icon={Settings02Icon} size={17} /></a>
+  return <a href={useMedia(PHONE) ? '/settings' : '/settings/general'} aria-label="Settings" title="Settings" className={cn(SURFACE, SIDEBAR.footerButton, 'grid shrink-0 place-items-center rounded-lg')}><I icon={Settings02Icon} size={17} /></a>
 }
 
 function ConnectedMarks() {

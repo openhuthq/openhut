@@ -37,6 +37,6 @@ function SignedIn({ path }: { path: string }) {
   if (me.error instanceof RequestError && me.error.status === 401) return <Redirect to="/login" />
   return <Gate me={me}>
     <Shell route={route.page === 'settings' || route.page === 'connections' ? background.current.route : route} />
-    {settings && <Suspense fallback={null}><SettingsView tab={settings} onClose={close} /></Suspense>}
+    {settings !== undefined && <Suspense fallback={null}><SettingsView tab={settings} onClose={close} /></Suspense>}
   </Gate>
 }

@@ -520,6 +520,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
   let session: string | undefined
   let text = ''
   let saved = false
+  let noAnswer = false
   const run = async ({ signal, write: send }: TurnRun): Promise<void> => {
     const said = await saidOf(chat)
     waiting = unanswered({ said, agentId: agent.id, lead })
@@ -550,6 +551,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
         await attempt(false)
       }).then(() => undefined, (err: unknown) => err)
       const error = failed === undefined ? undefined : messageOf(failed)
+      noAnswer = failed instanceof HttpError && failed.status === 502 && !spoke
       const done = work.done({ error: signal.aborted ? STOPPED : error })
       if (done) writer.write({ type: 'data-work', id: 'work', data: done })
       if (failed !== undefined && !done && !spoke && !signal.aborted) stopped({ writer, reason: error ?? '' })
@@ -563,7 +565,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
   }
   const save = async ({ message, failed }: TurnEnd): Promise<void> => {
     const answered = waiting.at(-1)?.id
-    if (!answered || (failed && !web && !final)) return
+    if (!answered || (failed && !web && !final && !noAnswer)) return
     const said = await saidOf(chat)
     if (cutOf({ said, agentId: agent.id, lead }) >= answered) return
     if (!web && !failed && unanswered({ said, agentId: agent.id, lead }).at(-1)?.id !== answered) return

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps, type PointerEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Button } from '@/components/ui/button'
@@ -62,12 +62,16 @@ export function Dialog({ size = 'default', dismissable = true, nested = false, l
   }}>
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop ref={backdrop} forceRender className={backdropClass(size, nested)} />
-      <DialogPrimitive.Popup ref={(element: HTMLDivElement | null) => { popup.current = element; setSheet(element) }} initialFocus={() => size === 'window' || matchMedia(TOUCH).matches ? popup.current ?? true : firstFocusable(popup.current)} data-size={size} aria-label={label} className={popupClass(size, className)}>
+      <DialogPrimitive.Popup ref={(element: HTMLDivElement | null) => { popup.current = element; setSheet(element) }} initialFocus={() => size === 'window' || matchMedia(TOUCH).matches ? popup.current ?? true : firstFocusable(popup.current)} data-size={size} aria-label={label} className={popupClass(size, className)} onMouseDown={keepField}>
         {size !== 'confirm' && <Grabber />}
         {children}
       </DialogPrimitive.Popup>
     </DialogPrimitive.Portal>
   </DialogPrimitive.Root>
+}
+
+function keepField(event: MouseEvent) {
+  if (event.target instanceof Element && event.target.closest('button') && document.activeElement?.matches('input, textarea')) event.preventDefault()
 }
 
 function leaveAfter({ sheet, backdrop }: { sheet: HTMLElement | null; backdrop: HTMLElement | null }) {

@@ -94,6 +94,8 @@ export function RowFaces({ ids }: { ids: string[] }) {
   </span>
 }
 
+export const LIFTED = 'pointer-coarse:transition-[scale,box-shadow,background-color] pointer-coarse:data-popup-open:scale-[1.02] pointer-coarse:data-popup-open:bg-card pointer-coarse:data-popup-open:shadow-menu'
+
 const STACK = ['z-[3]', 'z-[2]', 'z-[1]']
 
 export function membersOf(thread: Pick<SourcedThread, 'lead' | 'members'>): string[] {
@@ -147,7 +149,7 @@ export function ThreadMenu({ thread, onRename, onArchive, children }: { thread: 
   </>}>{children}</LongPressMenu>
 }
 
-const ROW = cn('group/thread relative block w-full shrink-0 rounded-lg text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', SIDEBAR.threadRow)
+const ROW = cn('group/thread relative block w-full shrink-0 rounded-lg text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', LIFTED, SIDEBAR.threadRow)
 
 const SOURCE_WORD: Record<string, string> = { routine: 'Routine', webhook: 'Webhook', discord: 'Discord', slack: 'Slack', telegram: 'Telegram', whatsapp: 'WhatsApp' }
 

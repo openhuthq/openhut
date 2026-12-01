@@ -26,7 +26,11 @@ export async function* chat({ agent, session, message, system, signal }: { agent
   if (signal.aborted) open.abort(signal.reason)
   signal.addEventListener('abort', stop, { once: true })
   try {
-    const body = await call({ agent, session, message, system, signal: open.signal })
+    const pending = call({ agent, session, message, system, signal: open.signal })
+    const slow = await Promise.race([pending.then(() => false, () => false), new Promise<boolean>((resolve) => setTimeout(() => resolve(true), config.startingNoticeMs).unref())])
+    if (slow) yield { type: 'status', text: `Starting ${agent.name}…` }
+    const body = await pending
+    if (slow) yield { type: 'status', text: '' }
     let finish: string | null | undefined
     let heard = false
     let waiting = false

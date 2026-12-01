@@ -1,5 +1,7 @@
 import { PhoneSettings } from '@/features/settings/components/phone'
 import { isPhone } from '@/lib/native'
+import { PHONE, useMedia } from '@/lib/media'
+import { PushList, PushPage } from '@/components/push-list'
 import { ComputersSettings } from '@/features/settings/components/computers'
 import { ModelsSettings, ModelsStep } from '@/features/models/models-settings'
 import { stepOf } from '@/lib/models'
@@ -16,8 +18,9 @@ import { navigate, useOpen, usePath } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
 export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: () => void }) {
+  const phone = useMedia(PHONE)
   const tabs = tabsFor({ admin: useIsAdmin(), phone: isPhone() })
-  const tab = isPhone() && !tabs.some(({ slug }) => slug === asked) ? 'general' : asked
+  const tab = asked || (phone ? '' : 'people')
   const current = tabs.find(({ slug }) => slug === tab) ?? tabs[0]
   const nav = <nav aria-label="Settings" className={cn('no-scrollbar flex w-[198px] shrink-0 flex-col gap-0.5 overflow-y-auto px-3 py-4', PHONE_TABS)}>
     {tabs.map(({ slug, name, icon, hue, href = `/settings/${slug}` }) => <a key={slug} href={href} aria-current={slug === tab ? 'page' : undefined} onClick={(event) => { event.preventDefault(); navigate(href, true) }}
@@ -27,7 +30,17 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
   const step = tab === 'models' ? stepOf(opened) : undefined
   const [section, sheet] = usePath().split('/').slice(1)
   const apps = section === 'connections' && Boolean(sheet)
-  return <AppWindow label="Settings" nav={nav} onClose={onClose}>
+  if (phone && !step && !apps) return <AppWindow label="Settings" onClose={onClose}>
+    {tabs.some(({ slug }) => slug === tab) && current
+      ? <PushPage key={tab} back="Settings" label={current.name} onBack={() => navigate('/settings', true)}>
+        <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-2 pb-10">
+          <h2 className="m-0 mb-4 px-1 text-[22px]/[28px] font-semibold">{current.name}</h2>
+          <div className="flex flex-col gap-9"><Tab tab={tab} opened={opened} /></div>
+        </div>
+      </PushPage>
+      : <PushList head={<h2 className="m-0 text-[28px]/[34px] font-bold">Settings</h2>} items={tabs} onPick={(slug) => { const href = tabs.find((each) => each.slug === slug)?.href ?? `/settings/${slug}`; navigate(href, true) }} />}
+  </AppWindow>
+  return <AppWindow label="Settings" nav={phone ? undefined : nav} onClose={onClose}>
     {step && <ModelsStep id={step} />}
     {!step && apps && <AppsSheet />}
     {!step && !apps && <>

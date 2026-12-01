@@ -14,6 +14,7 @@ import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu
 import { agentPath } from '@/config/paths'
 import { AccessPicker } from '@/features/agents/components/access'
 import { Face } from '@/components/agent-face'
+import { PushList, PushPage } from '@/components/push-list'
 import { MemoryEditor } from '@/features/agents/components/memory-dialog'
 import { EmptyScene, SceneLoading } from '@/components/empty-art'
 import { KeysList } from '@/features/agents/components/secrets'
@@ -63,16 +64,8 @@ export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; t
   if (phone) return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex flex-col overflow-hidden bg-sidebar">
     <DialogTitle className="sr-only">{`Setup · ${agent.name}`}</DialogTitle>
     {tab && SETUP_TABS.some((each) => each.slug === tab)
-      ? <section key={current.slug} role="region" aria-label={current.name} className="flex min-h-0 flex-1 animate-[levelin_.2s_ease-out] flex-col pt-1 pl-4">
-        <Button type="button" data-back variant="bare" className="-ml-2 flex h-11 w-fit items-center gap-0.5 px-1 text-[16px] text-ink" onClick={() => go()}><I icon={ArrowLeft01Icon} size={20} />Setup</Button>
-        <Pane agent={agent} tab={current.slug} />
-      </section>
-      : <section aria-label="Setup" className="flex min-h-0 flex-1 animate-[levelback_.2s_ease-out] flex-col gap-4 overflow-y-auto px-4 pt-4 pb-6">
-        <div className="flex items-center gap-3 px-1"><Face agent={agent} size={44} /><span className="truncate text-[17px] font-semibold">{agent.name}</span></div>
-        <div className={CARD}>{SETUP_TABS.map(({ slug, name, icon, hue }) => <Button key={slug} type="button" variant="bare" onClick={() => go(slug)} className="min-h-11! text-[16px]!">
-          <I icon={icon} size={20} className={hue} /><span className="flex-1 text-left">{name}</span><I icon={ArrowRight01Icon} size={14} className="text-mute" />
-        </Button>)}</div>
-      </section>}
+      ? <PushPage key={current.slug} back="Setup" label={current.name} onBack={() => go()}><div className="flex min-h-0 flex-1 flex-col px-4"><Pane agent={agent} tab={current.slug} /></div></PushPage>
+      : <PushList head={<><Face agent={agent} size={44} /><span className="truncate text-[17px] font-semibold">{agent.name}</span></>} items={SETUP_TABS} onPick={go} />}
     {children}
   </Dialog>
   return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex overflow-hidden phone:flex-col phone:bg-sidebar">
@@ -109,10 +102,10 @@ function Pane({ agent, tab }: { agent: Agent; tab: typeof SETUP_TABS[number]['sl
 function Head({ title, subtitle, count, action, crumb, bar }: { title: string; subtitle?: string; count?: string; action?: ReactNode; crumb?: Crumb; bar?: boolean }) {
   return <div className="flex shrink-0 flex-col">
     {crumb
-      ? <h2 className="m-0 flex min-w-0 items-center gap-1.5 pr-[52px] text-[15px]/[22px] font-medium phone:pr-4"><Button type="button" variant="bare" className="h-auto p-0 text-[15px] font-medium text-mute hover:text-ink" onClick={crumb.onBack}>{title}</Button><I icon={ArrowRight01Icon} size={13} className="shrink-0 text-mute-2" /><span className="min-w-0 truncate">{crumb.label}</span></h2>
-      : <h2 className="m-0 pr-[52px] text-[15px]/[22px] font-medium phone:pr-4">{title}</h2>}
-    {subtitle && <p className="m-0 pr-[52px] text-[12.5px]/[18px] text-mute phone:pr-4">{subtitle}</p>}
-    {bar || count || action ? <div className="mt-[18px] mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute phone:pr-4">{count}<span className="ml-auto">{action}</span></div> : <div className="h-[18px]" />}
+      ? <h2 className="m-0 flex min-w-0 items-center gap-1.5 pr-[52px] text-[15px]/[22px] font-medium phone:pr-0"><Button type="button" variant="bare" className="h-auto p-0 text-[15px] font-medium text-mute hover:text-ink" onClick={crumb.onBack}>{title}</Button><I icon={ArrowRight01Icon} size={13} className="shrink-0 text-mute-2" /><span className="min-w-0 truncate">{crumb.label}</span></h2>
+      : <h2 className="m-0 pr-[52px] text-[15px]/[22px] font-medium phone:pr-0">{title}</h2>}
+    {subtitle && <p className="m-0 pr-[52px] text-[12.5px]/[18px] text-mute phone:pr-0">{subtitle}</p>}
+    {bar || count || action ? <div className="mt-[18px] mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute phone:pr-0">{count}<span className="ml-auto">{action}</span></div> : <div className="h-[18px]" />}
   </div>
 }
 
@@ -122,7 +115,7 @@ function Add({ label, onClick, disabled }: { label: string; onClick: () => void;
 
 function Body({ children }: { children: ReactNode }) {
   const { ref, more } = useMoreBelow<HTMLDivElement>()
-  return <div ref={ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 pb-2 phone:pr-4', more && 'fade-b')}>{children}</div>
+  return <div ref={ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 pb-2 phone:pr-0', more && 'fade-b')}>{children}</div>
 }
 
 function Go({ icon, label, value, to, chevron = 'go' }: { icon: IconSvgElement; label: string; value?: ReactNode; to: string; chevron?: 'go' | 'none' }) {
