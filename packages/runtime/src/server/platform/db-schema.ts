@@ -35,6 +35,7 @@ export interface Database {
   discord_profile: { agent_id: string; face: string | null; nick: boolean }
   github_thread: { agent_id: string; thread: string }
   post_incident: { agent_id: string; chat_id: string; key: string; message_id: string; created_at: Generated<Date> }
+  agent_post: { seq: Generated<number>; agent_id: string; platform: string; chat_id: string; place: string; text: string; incident: string | null; created_at: Generated<Date> }
   github_install_wait: { ask_id: string; actor: string; permissions: string; known: string; created_at: Generated<Date> }
   agent_secret: { id: string; agent_id: string; name: string; hosts: string; header: string; value: string; created_at: Generated<Date>; used_at: Timestamp | null }
   telegram_code: { hash: string; channel_id: string; agent_id: string; kind: 'claim' | 'invite'; sealed: string | null; expires_at: Timestamp }

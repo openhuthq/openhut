@@ -120,7 +120,7 @@ export const discord = {
     return failed
   },
 
-  async post({ botToken, channelId, threadId, text, startThread }: { botToken: string; channelId: string; threadId?: string; text: string; startThread?: string }): Promise<Sent> {
+  async post({ botToken, channelId, threadId, text }: { botToken: string; channelId: string; threadId?: string; text: string }): Promise<Sent> {
     const target = threadId ?? channelId
     let found = await call({ path: `/channels/${target}`, botToken })
     if (threadId && z.safeParse(Failure, found.body).data?.code === 10003) {
@@ -135,10 +135,9 @@ export const discord = {
     const allowed_mentions = { parse: [], ...tagged.users.length && { users: tagged.users } }
     const [first = '', ...rest] = split(tagged.text)
     const message = await created(write({ path: `/channels/${target}/messages`, botToken, body: { content: first, allowed_mentions, flags: SUPPRESS_EMBEDS } }))
-    const started = startThread && !threadId ? await created(write({ path: `/channels/${channelId}/messages/${message}/threads`, botToken, body: { name: startThread.slice(0, 100) } })) : undefined
-    for (const part of rest) await write({ path: `/channels/${started ?? target}/messages`, botToken, body: { content: part, allowed_mentions, flags: SUPPRESS_EMBEDS } })
+    for (const part of rest) await write({ path: `/channels/${target}/messages`, botToken, body: { content: part, allowed_mentions, flags: SUPPRESS_EMBEDS } })
     const base = `https://discord.com/channels/${info.guild_id ?? '@me'}`
-    return started ? { url: `${base}/${started}`, messageId: message, threadId: started } : { url: `${base}/${target}/${message}`, messageId: message }
+    return { url: `${base}/${target}/${message}`, messageId: message }
   },
 }
 

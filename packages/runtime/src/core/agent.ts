@@ -11,7 +11,7 @@ import { agentSubnet } from '../server/platform/network.ts'
 import type { RenderedChannel } from '../plugins/channels/index.ts'
 
 export type AgentCtx = {
-  agent: { id: string; name: string; instructions: string; slots: Slots; net: number; code_execution: boolean; web_browser: boolean; notify?: string | null; harness?: HarnessId }
+  agent: { id: string; name: string; instructions: string; slots: Slots; net: number; code_execution: boolean; web_browser: boolean; harness?: HarnessId }
   gateway: string
   token: string
   channelKey: string

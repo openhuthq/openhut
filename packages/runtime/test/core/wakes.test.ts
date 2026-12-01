@@ -4,9 +4,8 @@ import type { AddressInfo } from 'node:net'
 import { wakes } from '../../src/core/wakes.ts'
 import { asks } from '../../src/core/asks.ts'
 import { gatewayServer } from '../../src/server/gateway/gateway-server.ts'
-import { inboxService } from '../../src/server/inbox/inbox-service.ts'
+import { inbox } from '../../src/server/inbox/inbox.ts'
 import { threadService } from '../../src/server/threads/thread-service.ts'
-import { routineService } from '../../src/server/inbox/routines.ts'
 import { db, migrate } from '../../src/server/platform/db.ts'
 import { agentToken, seal } from '../../src/server/platform/secrets.ts'
 import { fakeAgentd, refresh, signIn } from '../server/agents/signed-in.ts'
@@ -34,14 +33,12 @@ test('the Hermes plugin is served the unanswered messages of WhatsApp, Slack and
   const fromWhatsApp = /ask_[a-z0-9]+/.exec(await asks.create({ agentId: 'ag_wakeagnt', kind: 'add_webhook', input: { name: 'Op' }, description: 'Needed for the job', origin: whatsapp }))?.[0] ?? ''
   await asks.decline({ actor: owner, id: fromApp })
   await asks.decline({ actor: owner, id: fromWhatsApp })
-  const routine = /rt_[a-z0-9]+/.exec(await routineService.schedule({ agentId: 'ag_wakeagnt', input: { name: 'Chase Acme', plan: 'Nudge.', cron: '0 9 * * *', origin: whatsapp } }))?.[0] ?? ''
-  await db.updateTable('inbox_source').set({ next_run_at: new Date(Date.now() - 60_000) }).where('id', '=', routine).execute()
-  await inboxService.tick()
+  await inbox.receive({ agentId: 'ag_wakeagnt', where: { ...whatsapp, chat_name: '' }, said: [{ ref: 'wa_chase1', at: new Date(Date.now() - 60_000), author: 'Mo', text: 'Chase Acme, please.' }] })
   const due = await wakes.due({ agentId: 'ag_wakeagnt' })
   assert.equal(due.length, 1, 'both WhatsApp messages wait in one thread')
   assert.match(due[0].id, /^inbox:[0-9a-f]{16}$/)
   assert.ok(due[0].text.startsWith(`[OpenHut ${due[0].id}] `))
-  assert.match(due[0].text, /Routine rt_[a-z0-9]+: time for "Chase Acme"[\s\S]*Not approved: Add a webhook named Op\./, 'oldest first: the run was due a minute ago')
+  assert.match(due[0].text, /Chase Acme, please\.[\s\S]*Not approved: Add a webhook named Op\./, 'oldest first: the message came a minute ago')
   assert.deepEqual(due[0].origin, whatsapp)
   const listed = await (await fetch(url('/wakes'), { headers })).json() as { data: { id: string }[] }
   assert.deepEqual(listed.data.map((wake) => wake.id), [due[0].id])
@@ -60,6 +57,4 @@ test('a report saves the reply as the closing record: picked changes nothing, sa
   const thread = (await threadService.hermesThreads('ag_wakeagnt'))[0]
   const said = await threadService.messages(thread)
   assert.deepEqual(said.filter((each) => each.message.role === 'assistant').map((each) => each.message.parts), [[{ type: 'text', text: 'Chased.' }]])
-  const routine = (await routineService.list({ actor: owner, agentId: 'ag_wakeagnt' }))[0]
-  assert.deepEqual([routine.last?.status, routine.last?.text], ['told', 'Chased.'], 'a routine\'s last run is read from its thread')
 })

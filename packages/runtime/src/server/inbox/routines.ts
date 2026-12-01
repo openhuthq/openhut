@@ -30,7 +30,6 @@ const MAX_FAILURES = 3
 const CRON_SAMPLE = 100
 const OFFSET = /(Z|[+-]\d\d:?\d\d)$/i
 const CHAT_SESSION = /^(ag_|th_|openhut-)\S+$/
-const PLATFORM_NAMES: Record<string, string> = { slack: 'Slack', whatsapp: 'WhatsApp', telegram: 'Telegram', discord: 'Discord' }
 
 export const Origin = z.looseObject({
   platform: z.string().check(z.minLength(1), z.maxLength(40)),
@@ -42,7 +41,6 @@ export const Origin = z.looseObject({
   user_name: z.optional(z.nullable(z.string())),
 })
 export type Origin = z.infer<typeof Origin>
-export const placeFor = (input: { agentId: string; origin: Origin }): Promise<string> => placeOf(input)
 type Stored = Origin & { place: string }
 type RoutineRow = Selectable<Database['inbox_source']>
 type ScheduleInput = { name: string; plan: string; at?: string; cron?: string; until?: string; origin?: unknown; replaces?: string }
@@ -63,10 +61,13 @@ export const routineService = {
     if (!!input.at === !!input.cron) throw new HttpError(400, 'Send either at (one time) or cron (repeating), not both.')
     const old = input.replaces ? await db.selectFrom('inbox_source').selectAll().where('id', '=', input.replaces).where('agent_id', '=', agentId).where('kind', '=', 'schedule').executeTakeFirst() : undefined
     if (input.replaces && !old) throw new HttpError(404, `No routine ${input.replaces}. Call list_routines to see yours.`)
-    const origin = old ? { success: true as const, data: hermesOrigin(originOf(old)) } : z.safeParse(Origin, input.origin)
-    if (!origin.success) throw new HttpError(400, 'You can only set up routines from a chat you\'re in.')
-    const place = await placeOf({ agentId, origin: origin.data })
+    const given = old ? { success: true as const, data: hermesOrigin(originOf(old)) } : z.safeParse(Origin, input.origin)
+    if (!given.success) throw new HttpError(400, 'You can only set up routines from a chat you\'re in.')
     if (!old && await openRun(agentId)) throw new HttpError(409, 'A routine can\'t set up another routine. Tell the person instead.')
+    const id = old?.id ?? newId('rt')
+    const here = !(await elsewhere(given.data))
+    const origin = here ? given.data : await ownThread({ agentId, id, name })
+    const place = await placeOf(origin)
     const active = await db.selectFrom('inbox_source').select((eb) => eb.fn.countAll<number>().as('n')).where('agent_id', '=', agentId).where('kind', '=', 'schedule').executeTakeFirstOrThrow()
     if (!old && Number(active.n) >= MAX_ACTIVE) throw new HttpError(409, `You already have ${MAX_ACTIVE} routines. Stop one with cancel_routine first.`)
     const now = new Date()
@@ -75,13 +76,13 @@ export const routineService = {
     const endless = !!old?.cron && !old.until && !!input.cron
     const until = input.cron && !endless ? untilOf({ value: input.until, now }) : null
     const nextRunAt = at ?? nextOf({ cron: checkedCron(input.cron ?? ''), after: now })
-    const fields = { name, plan, at, cron: input.cron ?? null, until, origin: JSON.stringify({ ...origin.data, place }), next_run_at: nextRunAt }
+    const fields = { name, plan, at, cron: input.cron ?? null, until, origin: JSON.stringify({ ...origin, place }), next_run_at: nextRunAt }
     const row = old
       ? await db.updateTable('inbox_source').set({ ...fields, failures: 0 }).where('id', '=', old.id).returningAll().executeTakeFirstOrThrow()
-      : await db.insertInto('inbox_source').values({ id: newId('rt'), agent_id: agentId, kind: 'schedule', ...fields }).returningAll().executeTakeFirstOrThrow()
+      : await db.insertInto('inbox_source').values({ id, agent_id: agentId, kind: 'schedule', ...fields }).returningAll().executeTakeFirstOrThrow()
     await upload(row)
     changed({ name: old ? 'routine.updated' : 'routine.scheduled', agentId, routineId: row.id, properties: { cron: row.cron, at: at?.toISOString() } })
-    return `${old ? 'Changed' : 'Scheduled'} ${row.id}, next ${nextRunAt ? shortTime(nextRunAt) : 'never'}${row.cron ? ` (its cron runs in ${settings.timeZone()})` : ''}. Reports go to ${place}.${endless ? ' No end date, as the owner set it.' : ''}`
+    return `${old ? 'Changed' : 'Scheduled'} ${row.id}, next ${nextRunAt ? shortTime(nextRunAt) : 'never'}${row.cron ? ` (its cron runs in ${settings.timeZone()})` : ''}. Each run reaches you ${here ? 'in this chat' : 'in its own thread'} in the OpenHut app. If people should see the result somewhere, the plan says where, and you post it with post_message.${endless ? ' No end date, as the owner set it.' : ''}`
   },
 
   async listForAgent({ agentId }: { agentId: string }): Promise<string> {
@@ -153,6 +154,13 @@ export const routineService = {
 
   tick: (now: Date): Promise<void> => tickOnce(now),
 
+  async moveToApp({ row, line }: { row: RoutineRow; line: string }): Promise<void> {
+    const origin = await ownThread({ agentId: row.agent_id, id: row.id, name: row.name })
+    const plan = row.plan.includes(line) ? row.plan : `${row.plan.trimEnd()}\n${line}`
+    const next = await db.updateTable('inbox_source').set({ plan, origin: JSON.stringify({ ...origin, place: await placeOf(origin) }) }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
+    await upload(next)
+  },
+
   async runNow({ actor, agentId, id }: { actor?: Caller; agentId?: string; id: string }): Promise<void> {
     const row = await db.selectFrom('inbox_source').selectAll().where('id', '=', id).where('kind', '=', 'schedule').$if(!!agentId, (qb) => qb.where('agent_id', '=', agentId ?? '')).executeTakeFirst()
     if (!row) throw new HttpError(404, agentId ? `No routine ${id}. Call list_routines to see yours.` : `There's no routine ${id}.`)
@@ -172,14 +180,12 @@ export const routineService = {
     return routineOf(row)
   },
 
-  async update({ actor, id, origin, until }: { actor: Caller; id: string; origin?: Origin; until?: string | null }): Promise<Routine> {
+  async update({ actor, id, until }: { actor: Caller; id: string; until?: string | null }): Promise<Routine> {
     const row = await db.selectFrom('inbox_source').selectAll().where('id', '=', id).where('kind', '=', 'schedule').executeTakeFirst()
     if (!row) throw new HttpError(404, `There's no routine ${id}.`)
     await editable({ actor, id: row.agent_id })
     if (until !== undefined && !row.cron) throw new HttpError(400, 'A one-time routine has no end date.')
-    const place = origin ? await placeOf({ agentId: row.agent_id, origin }) : originOf(row).place
     const next = await db.updateTable('inbox_source').set({
-      ...origin && { origin: JSON.stringify({ ...origin, place }) },
       ...until !== undefined && { until: until === null ? null : untilOf({ value: until, now: new Date(), most: null }) },
     }).where('id', '=', id).returningAll().executeTakeFirstOrThrow()
     await upload(next)
@@ -202,7 +208,7 @@ async function fire({ row, now, early = false }: { row: RoutineRow; now: Date; e
   if (agent?.wanted !== 'running') return false
   if (!underCap({ agentId: row.agent_id, now })) return false
   const origin = hermesOrigin(originOf(row))
-  const refused = await placeOf({ agentId: row.agent_id, origin }).then(() => null, (err: unknown) => messageOf(err))
+  const refused = await placeOf(origin).then(() => null, (err: unknown) => messageOf(err))
   if (refused) {
     const failed = await db.updateTable('inbox_source').set((eb) => ({ run_status: 'failed', run_text: refused, run_at: now, failures: eb('failures', '+', 1), next_run_at: nextRunOf({ row, now, early }) }))
       .where('id', '=', row.id).returningAll().executeTakeFirst()
@@ -250,7 +256,7 @@ async function lastRun(row: RoutineRow): Promise<Routine['last']> {
 
 const running = (last: Routine['last']): boolean => last?.status === 'open' && Date.now() - new Date(last.at).getTime() < RUN_MS
 
-const timeOfId = (id: string): number => parseInt(id.slice(4, 13), 36) || 0
+export const timeOfId = (id: string): number => parseInt(id.slice(4, 13), 36) || 0
 
 function underCap({ agentId, now }: { agentId: string; now: Date }): boolean {
   const day = now.toISOString().slice(0, 10)
@@ -270,41 +276,28 @@ async function openRun(agentId: string): Promise<boolean> {
   return (await Promise.all(rows.map(lastRun))).some(running)
 }
 
-async function placeOf({ agentId, origin }: { agentId: string; origin: Origin }): Promise<string> {
-  if (origin.platform === APP_PLATFORM) {
-    if (!CHAT_SESSION.test(origin.chat_id)) throw new HttpError(400, 'You can only set up routines from a chat you\'re in.')
-    return 'the OpenHut app'
-  }
-  const channel = await db.selectFrom('channel').selectAll().where('agent_id', '=', agentId).where('kind', '=', origin.platform as 'slack').where('status', '=', 'connected').executeTakeFirst()
-  if (!channel) throw new HttpError(400, `Can't post in ${PLATFORM_NAMES[origin.platform] ?? origin.platform} any more.`)
-  const allowed = channel.allowed.split(',').filter(Boolean)
-  if (channel.kind === 'slack') {
-    const dm = origin.chat_type === 'dm' && origin.chat_id.startsWith('D')
-    if (!dm && !allowed.includes(origin.chat_id)) throw new HttpError(400, `Can't post in ${origin.chat_name ? `#${origin.chat_name.replace(/^#/, '')}` : 'that channel'} any more.`)
-    return dm ? 'your Slack DM' : `#${(origin.chat_name ?? origin.chat_id).replace(/^#/, '')}`
-  }
-  if (channel.kind === 'discord') {
-    if (origin.chat_type === 'dm' || !allowed.length) throw new HttpError(400, `Can't post in ${origin.chat_name || 'that Discord chat'} any more.`)
-    return origin.chat_name || 'a Discord channel'
-  }
-  const owner = digits(channel.owner_address)
-  const chat = digits(origin.chat_id)
-  const ok = chat === owner || (!channel.open && allowed.some((address) => digits(address) === chat))
-  if (!ok) throw new HttpError(400, `Can't post in that ${PLATFORM_NAMES[channel.kind]} chat any more.`)
-  return chat === owner ? `your ${PLATFORM_NAMES[channel.kind]}` : origin.chat_name || `a ${PLATFORM_NAMES[channel.kind]} chat`
+async function placeOf(origin: Origin): Promise<string> {
+  if (origin.platform !== APP_PLATFORM || !CHAT_SESSION.test(origin.chat_id)) throw new HttpError(400, 'You can only set up routines from a chat you\'re in.')
+  return 'the OpenHut app'
 }
 
-export function targetOf(origin: Origin): string {
-  if (origin.platform === APP_PLATFORM) return 'app'
-  return sha(`${origin.platform}:${origin.chat_id}:${origin.thread_id ?? ''}`).slice(0, 12)
+export async function elsewhere(origin: Origin): Promise<string | undefined> {
+  if (origin.platform !== APP_PLATFORM) return (origin.place as string | undefined) || origin.chat_name || 'the chat it was set up in'
+  const row = await db.selectFrom('chat_thread').select(['channel', 'place']).where('id', '=', origin.chat_id.split('.')[0] ?? '').executeTakeFirst()
+  if (!row || row.channel === 'web') return undefined
+  return (row.place ? (JSON.parse(row.place) as { chat_name?: string }).chat_name : undefined) || 'the chat it was set up in'
+}
+
+async function ownThread({ agentId, id, name }: { agentId: string; id: string; name: string }): Promise<Origin> {
+  const threadId = await threadService.open({ agentId, key: `routine:${id}`, title: name, origin: { platform: 'routine', label: name } })
+  return { platform: APP_PLATFORM, chat_id: threadId }
 }
 
 async function routineOf(row: RoutineRow): Promise<Routine> {
-  const origin = originOf(row)
   const last = await lastRun(row).catch(() => null)
   return {
     id: row.id, object: 'routine', agentId: row.agent_id, name: row.name, plan: row.plan,
-    at: iso(row.at), cron: row.cron, until: iso(row.until), platform: origin.platform, target: targetOf(origin), place: origin.place,
+    at: iso(row.at), cron: row.cron, until: iso(row.until),
     nextRunAt: iso(row.next_run_at), stopped: stoppedOf(row),
     last,
     createdAt: new Date(row.created_at).toISOString(),
@@ -320,6 +313,7 @@ function runText({ row, last: before }: { row: RoutineRow; last: Routine['last']
   const end = row.cron ? ' When this is done for good, say so in one line, then call cancel_routine.' : ' This runs once and ends by itself.'
   const last = before?.status === 'told' && before.text ? `\nYour last post: """${before.text}"""` : ''
   return `Routine ${row.id}: time for "${row.name}". Your plan: ${row.plan}${last}\n`
+    + 'Your reply stays here in the OpenHut app. If the plan says to post somewhere, post there with post_message. '
     + 'Post only if something changed since your last post and a person needs to know or act. '
     + `Nothing found, no change, a blocker you already reported, or a problem with an outside cause: reply exactly [SILENT].${end}`
 }
@@ -377,7 +371,6 @@ function shortTime(date: Date): string {
   return date.toLocaleString('en-US', { timeZone: settings.timeZone(), weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZoneName: 'short' })
 }
 
-const digits = (value: string): string => value.replace(/@.*$/, '').replace(/\D/g, '')
 const iso = (value: Date | string | null): string | null => value ? new Date(value).toISOString() : null
 const dateOf = (value: string | null): Date | null => value ? new Date(value) : null
 

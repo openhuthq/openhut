@@ -16,9 +16,6 @@ export const Routine = z.object({
   at: z.nullable(Timestamp),
   cron: z.nullable(z.string()),
   until: z.nullable(Timestamp),
-  platform: z.string(),
-  target: z.string(),
-  place: z.string(),
   nextRunAt: z.nullable(Timestamp),
   stopped: z.nullable(z.string()),
   last: z.nullable(z.object({ status: RunStatus, at: Timestamp, text: z.nullable(z.string()) })),
@@ -28,7 +25,7 @@ export type Routine = z.infer<typeof Routine>
 
 export const ListRoutines = z.object({ agentId: z.string() })
 
-export const UpdateRoutine = z.object({ target: z.optional(z.string().check(z.maxLength(40))), until: z.optional(z.nullable(z.string().check(z.maxLength(40)))) })
+export const UpdateRoutine = z.object({ until: z.optional(z.nullable(z.string().check(z.maxLength(40)))) })
 export type UpdateRoutine = z.infer<typeof UpdateRoutine>
 export type ListRoutines = z.infer<typeof ListRoutines>
 

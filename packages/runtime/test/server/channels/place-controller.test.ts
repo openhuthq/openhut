@@ -69,18 +69,6 @@ test('send posts to the channel with the agent\'s bot, splits long text and wait
   assert.deepEqual(posts.slice(1).map((each) => each.body.content), ['a'.repeat(1500), 'b'.repeat(1500)])
 })
 
-test('send can start a thread from its message, and the rest of a long answer goes into it', async (t) => {
-  const calls = fakeDiscord(t)
-  const sent = await channelService.send({ agentId: 'ag_placeops', place: PLACE, text: `${'a'.repeat(1500)}\n${'b'.repeat(1500)}`, startThread: 'Disk alert' })
-  assert.deepEqual(sent, { url: `https://discord.com/channels/${GUILD}/7777777777777777777`, messageId: '100', threadId: '7777777777777777777' })
-  const posts = calls.filter((each) => each.method === 'POST')
-  assert.deepEqual(posts.map((each) => [each.path, each.body]), [
-    [`/channels/${OPS}/messages`, { content: 'a'.repeat(1500), allowed_mentions: { parse: [] }, flags: 1 << 2 }],
-    [`/channels/${OPS}/messages/100/threads`, { name: 'Disk alert' }],
-    ['/channels/7777777777777777777/messages', { content: 'b'.repeat(1500), allowed_mentions: { parse: [] }, flags: 1 << 2 }],
-  ])
-})
-
 test('send posts into a thread of a connected channel, and refuses another channel\'s thread or a channel the agent has not connected', async (t) => {
   const calls = fakeDiscord(t)
   await channelService.send({ agentId: 'ag_placeops', place: { ...PLACE, thread_id: '8888888888888888888' }, text: 'done' })

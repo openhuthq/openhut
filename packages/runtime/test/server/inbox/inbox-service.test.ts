@@ -146,18 +146,18 @@ test('add_webhook waits for approval; approving creates the webhook and tells th
   server.close()
 })
 
-test('a routine moves to another place the agent posts, and can run with no end date', async () => {
+test('a routine set up in Slack runs in its own thread in the app, and can run with no end date', async () => {
   const slack = { platform: 'slack', chat_id: 'C0ALERTS', chat_type: 'group', chat_name: 'db-alerts' }
   const reply = await routineService.schedule({ agentId: 'ag_hookpuls', input: { name: 'Check slow queries', plan: 'Look at pg_stat_statements.', cron: '0 9 * * *', origin: slack } })
+  assert.match(reply, /in its own thread in the OpenHut app/)
   const id = /rt_[a-z0-9]+/.exec(reply)?.[0] ?? ''
-  const targets = await inboxService.targets({ actor: owner, agentId: 'ag_hookpuls' })
-  assert.deepEqual(targets.map((each) => each.place), ['the OpenHut app', '#db-alerts'])
+  const row = await db.selectFrom('inbox_source').select('origin').where('id', '=', id).executeTakeFirstOrThrow()
+  const origin = JSON.parse(row.origin) as { platform: string; chat_id: string }
+  assert.equal(origin.platform, 'api_server')
+  assert.equal((await threadService.get({ id: origin.chat_id })).title, 'Check slow queries')
   const before = (await inboxService.routines({ actor: owner, agentId: 'ag_hookpuls' })).find((each) => each.id === id)
   assert.ok(before?.until)
-  const moved = await inboxService.updateRoutine({ actor: owner, id, target: 'app', until: null })
-  assert.equal(moved.place, 'the OpenHut app')
-  assert.equal(moved.until, null)
-  await assert.rejects(inboxService.updateRoutine({ actor: owner, id, target: 'nowhere' }), /Pick where it posts/)
+  assert.equal((await inboxService.updateRoutine({ actor: owner, id, until: null })).until, null)
 })
 
 test('the owner sees the last payload a webhook got', async () => {
@@ -183,25 +183,12 @@ test('a member who can chat with a whole-team agent can\'t touch its webhooks or
     inboxService.updateWebhook({ actor: member, id: hook.id, name: 'Renamed' }),
     inboxService.rotateSecret({ actor: member, id: hook.id }),
     inboxService.remove({ actor: member, id: hook.id }),
-    inboxService.targets({ actor: member, agentId: 'ag_hookpuls' }),
-    inboxService.updateRoutine({ actor: member, id: routine, target: 'app' }),
     inboxService.updateRoutine({ actor: member, id: routine, until: null }),
     inboxService.stopRoutine({ actor: member, id: routine }),
     asks.approve({ actor: member, id: 'chg_hookmmbr' }),
   ]) await assert.rejects(attempt, { status: 403 })
   assert.equal((await db.selectFrom('inbox_source').select('id').where('name', 'in', ['Mine', 'Sneaky', 'Renamed']).execute()).length, 0)
   assert.equal((await asks.approve({ actor: owner, id: 'chg_hookmmbr' })).status, 'done')
-})
-
-test('a webhook\'s channel is the app unless set to a place the agent posts in', async () => {
-  const humans = { platform: 'discord', chat_id: '777', chat_name: '#agents-humans' }
-  const places = mock.method(channelService, 'places', async () => [humans])
-  const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'Home' })
-  assert.equal(hook.channel, 'app')
-  assert.deepEqual((await inboxService.updateWebhook({ actor: owner, id: hook.id, channel: humans })).channel, humans)
-  await assert.rejects(inboxService.updateWebhook({ actor: owner, id: hook.id, channel: { ...humans, chat_id: '1' } }), /Pick a channel from the list/)
-  assert.equal((await inboxService.updateWebhook({ actor: owner, id: hook.id, channel: 'app' })).channel, 'app')
-  places.mock.restore()
 })
 
 const doAlert = ({ id, state, value, time }: { id: string; state: string; value: number; time: string }) => JSON.stringify({ id, subject: 'pulse-db', time, data: { alert_rule_name: 'CPU high', resource_name: 'pulse-db', state, value } })
@@ -368,39 +355,19 @@ test('changing thread mid-conversation keeps each thread: its last call\'s new k
   assert.notEqual(told[first + 2].threadId, threadId)
 })
 
-test('a webhook that runs in Discord makes a Discord thread, read only on the web; its first answer starts the Discord thread, named by titleBy, and later answers go into it', async () => {
-  const humans = { platform: 'discord', chat_id: '777', chat_name: '#agents-humans' }
-  const places = mock.method(channelService, 'places', async () => [humans])
-  let started = 900
-  const sent = mock.method(channelService, 'send', async ({ place }: { place: { thread_id?: string } }) => place.thread_id ? { url: '', messageId: '10' } : { url: `https://discord.com/channels/1/${started}`, messageId: '9', threadId: String(started++) })
-  const answer = async (threadId: string, text: string) => {
-    await threadService.post({ threadId, text })
-    await chat.flush(threadId)
-  }
-  const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'DO in Discord', channel: humans })
+test('a webhook\'s calls and answers stay in the app: no Discord thread per call, nothing posted', async () => {
+  const sent = mock.method(channelService, 'send', async () => ({ url: '', messageId: '9' }))
+  const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'DO alerts' })
   await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, thread: DO_THREAD, card: DO_CARD })
   const first = told.length
-  await doPost({ hook, body: doAlert({ id: 'd-1', state: 'STATE_TRIGGERED', value: 91, time: '2026-11-26T11:00:00Z' }) })
+  await doPost({ hook, body: doAlert({ id: 'a-1', state: 'STATE_TRIGGERED', value: 91, time: '2026-11-26T11:00:00Z' }) })
   await settle()
   const threadId = told[first].threadId ?? ''
-  assert.equal((await threadService.get({ id: threadId })).readOnly, true)
-  await answer(threadId, 'CPU is high.')
-  await doPost({ hook, body: doAlert({ id: 'd-2', state: 'STATE_RECOVERED', value: 30, time: '2026-11-26T11:20:00Z' }) })
-  await settle()
-  assert.equal(told[first + 1].threadId, threadId)
-  await answer(threadId, 'Recovered.')
-  const thread = { ...humans, thread_id: '900', url: 'https://discord.com/channels/1/900' }
-  assert.deepEqual(sent.mock.calls.map((call) => call.arguments[0]), [
-    { agentId: 'ag_hookpuls', place: humans, text: 'CPU is high.', startThread: 'CPU high · pulse-db' },
-    { agentId: 'ag_hookpuls', place: thread, text: 'Recovered.' },
-  ])
-  assert.equal((await threadService.get({ id: threadId })).continueUrl, 'https://discord.com/channels/1/900')
-  await inboxService.updateWebhook({ actor: owner, id: hook.id, threads: 'each' })
-  await doPost({ hook, body: doAlert({ id: 'd-3', state: 'STATE_TRIGGERED', value: 92, time: '2026-11-26T12:00:00Z' }) })
-  await settle()
-  assert.notEqual(told[first + 2].threadId, threadId)
-  await answer(told[first + 2].threadId ?? '', 'High again.')
-  assert.deepEqual(sent.mock.calls[2]?.arguments[0], { agentId: 'ag_hookpuls', place: humans, text: 'High again.', startThread: 'CPU high · pulse-db' })
+  const thread = await threadService.get({ id: threadId })
+  assert.equal(thread.readOnly, false)
+  assert.equal(thread.place, null)
+  await threadService.post({ threadId, text: 'CPU is high.' })
+  await chat.flush(threadId)
+  assert.equal(sent.mock.callCount(), 0)
   sent.mock.restore()
-  places.mock.restore()
 })

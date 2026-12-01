@@ -9,8 +9,6 @@ export type Origin = z.infer<typeof Origin>
 export const SourcedThread = z.extend(Thread, { origin: z.optional(Origin), place: z.optional(z.nullable(Place)), waiting: z.optional(z.boolean()), readOnly: z.optional(z.boolean()), continueUrl: z.optional(z.nullable(z.string())) })
 export type SourcedThread = z.infer<typeof SourcedThread>
 
-export const NotifySettings = z.object({ default: z.nullable(Place), rules: z.string() })
-export type NotifySettings = z.infer<typeof NotifySettings>
 
 export const Notified = z.array(z.object({ place: Place, text: z.string() }))
 export type Notified = z.infer<typeof Notified>

@@ -32,10 +32,6 @@ export const webhookController: FastifyPluginAsyncZod = async (app) => {
   app.delete('/:id', IdRequest, async (req) => inboxService.remove({ actor: await who(req), id: req.params.id }))
 }
 
-export const deliveryTargetController: FastifyPluginAsyncZod = async (app) => {
-  app.get('/', ListWebhooksRequest, async (req) => listOf({ req, data: await inboxService.targets({ actor: await who(req), agentId: req.query.agentId }) }))
-}
-
 export const inboxReceiver: FastifyPluginAsyncZod = async (app) => {
   app.removeAllContentTypeParsers()
   app.addContentTypeParser('*', { parseAs: 'buffer', bodyLimit: BODY_MAX }, (_req, body, done) => done(null, body))
