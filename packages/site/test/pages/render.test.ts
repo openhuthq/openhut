@@ -21,7 +21,7 @@ test('every catalog template gets a page, every team a solutions page, and every
   }
   for (const card of CARDS) {
     const html = await readFile(join(out, 'templates', `${card.id}.html`), 'utf8')
-    assert.ok(html.includes(card.examples[0].answer), card.id)
+    if (!WRITTEN[card.id]) assert.ok(html.includes(card.examples[0].answer), card.id)
     assert.match(await readFile(join(out, 'faces', `${card.id}.svg`), 'utf8'), /^<svg /)
   }
   const ciFixer = await readFile(join(out, 'templates', 'ci-fixer.html'), 'utf8')

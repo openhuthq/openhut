@@ -77,15 +77,12 @@ function hut({ size, cheeks }: { size: number; cheeks: boolean }) {
 
 export function nav({ transparent = false }: { transparent?: boolean } = {}) {
   const columns = TEAMS.map((team) => {
-    const count = teamCards(team).length
     const items = team.menu.map(([id, blurb]) => {
       const t = card(id)
-      const example = t.examples[0]
-      return `<a class="sn-item" href="/templates/${id}" data-id="${id}" data-name="${esc(t.name)}" data-ask="${esc(example.ask)}" data-answer="${esc(example.answer)}"><img src="${t.img}" alt="" width="36" height="36"><span><b>${esc(t.name)}</b><span>${esc(blurb)}</span></span></a>`
+      return `<a class="sn-item" href="/templates/${id}"><img src="${t.img}" alt="" width="36" height="36"><span><b>${esc(t.name)}</b><span>${esc(blurb)}</span></span></a>`
     }).join('')
-    return `<div class="sn-col"><a class="sn-head" href="/solutions/${team.slug}">${esc(team.name)}${ARROW}</a>${items}<a class="sn-more" href="/solutions/${team.slug}">All ${count} ${esc(team.name.toLowerCase())} templates${ARROW}</a></div>`
+    return `<div class="sn-col"><a class="sn-head" href="/solutions/${team.slug}">${esc(team.name)}${ARROW}</a>${items}</div>`
   }).join('')
-  const first = card(TEAMS[0].menu[0][0])
   return `<header class="sn${transparent ? ' sn-clear' : ''}">
   <div class="sn-bar">
     <a class="sn-logo" href="/">${hut({ size: 34, cheeks: true })}OpenHut</a>
@@ -94,15 +91,12 @@ export function nav({ transparent = false }: { transparent?: boolean } = {}) {
   <div class="sn-menu" id="solutions-menu" hidden>
     <div class="sn-panel">
       <div class="sn-cols">${columns}</div>
-      <div class="sn-strip">
-        <div class="sn-say"><img class="sn-cur-img" src="${first.img}" alt="" width="40" height="40"><div><p class="sn-you"><b>You</b><span class="sn-cur-ask">${esc(first.examples[0].ask)}</span></p><p class="sn-it"><b class="sn-cur-name">${esc(first.name)}</b><span class="sn-cur-answer">${esc(first.examples[0].answer)}</span></p></div></div>
-        <div class="sn-acts"><a class="sn-how" href="/templates/${first.id}">How ${esc(first.name)} works</a><a class="sn-all" href="/templates">All ${CARDS.length} templates${ARROW}</a></div>
-      </div>
     </div>
   </div>
-      <a href="/templates">Templates</a><a href="/docs/">Docs</a><a href="/changelog">Changelog</a>
+      <a href="/templates">Templates</a>
     </nav>
     <div class="sn-end">
+      <a class="sn-gh" href="/docs/">Docs</a>
       <a class="sn-gh" data-location="nav" href="https://github.com/openhuthq/openhut" target="_blank" rel="noopener">${GH_MARK}GitHub</a>
       <a class="sn-get" href="${GET}">Get started</a>
     </div>
@@ -248,7 +242,7 @@ ${footer()}`,
   }
 }
 
-export function document({ path, title, description, body, bodyClass = 'pg' }: Page) {
+export function document({ path, title, description, body, bodyClass = 'oh' }: Page) {
   const url = `${SITE}/${path}`
   return `<!doctype html>
 <html lang="en">

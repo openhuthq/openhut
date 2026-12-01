@@ -587,7 +587,7 @@ h3.ct{font-size:15px;font-weight:600;letter-spacing:-.01em}
 :root{--ease:cubic-bezier(.2,.8,.2,1);--t1:.2s;--t2:.4s}
 #collaborate .stage{min-height:488px}
 #collaborate .scene .msg{animation-play-state:paused}
-#collaborate.seen .scene .msg{animation-play-state:running}
+#collaborate.playing .scene .msg{animation-play-state:running}
 .v-band{padding-block:112px}
 .v-tint{background:var(--bg-2)}
 .v-head{max-width:620px;margin:0 auto 48px;text-align:center}
@@ -1656,7 +1656,7 @@ tabs.forEach(t => t.addEventListener('click', () => { showChan(t.dataset.go); ho
 
 
 /* ===== the new sections ===== */
-whenVisible($('#collaborate .stage'), () => $('#collaborate').classList.add('seen'))
+whenVisible($('#collaborate .stage'), () => $('#collaborate').classList.add('playing'))
 
 
 {
