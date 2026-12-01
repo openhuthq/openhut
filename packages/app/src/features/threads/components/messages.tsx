@@ -35,7 +35,7 @@ import { toast } from '@/lib/toast'
 import { TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import { ICONS } from '@/components/icons'
-import { LiveTitle, SeenBy, WorkStatus } from '@/features/threads/components/live'
+import { AnsweringFaces, LiveTitle, SeenBy, WorkStatus } from '@/features/threads/components/live'
 import { CallText, webhookOf, WebhookMessage } from '@/features/threads/components/webhook-message'
 import { callOf } from '@/lib/webhook-call'
 import { CallCardMessage } from '@/components/call-card'
@@ -106,11 +106,12 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step, m
   const plugins = found?.size ? [remarkGfm, linkHomeFiles(found)] : [remarkGfm]
   const agents = useAgents().data ?? []
   const mentions = z.safeParse(Addressed, message.metadata).data?.mentions
+  const thinking = live && !blocks.length && !step && !work?.calls.some((call) => call.status === 'running')
   return <div className="grid grid-cols-[34px_minmax(0,1fr)] gap-3">
-    <span className={live ? 'talking' : undefined}><Face agent={agent} size={34} /></span>
+    <span className={cn('relative h-fit', live && 'talking')}><Face agent={agent} size={34} />{live && liveThread && <span className="absolute bottom-0.5 left-0.5"><AnsweringFaces threadId={liveThread} badge /></span>}</span>
     <CopyMenu text={textOf(message)}><div className="flex min-w-0 flex-col gap-2 pt-1.5 pointer-coarse:select-none">
       {named && <span className="-mt-1.5 text-[13px] text-body">{agent.name}</span>}
-      {live && liveThread && <LiveTitle threadId={liveThread} />}
+      {live && liveThread && !thinking && <LiveTitle threadId={liveThread} />}
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
       {step && !work && <span className="flex min-w-0 items-center gap-2 text-[12.5px] text-mute" role="status">{!blocks.length && <Orb state="connecting" className="-mx-[3px]" />}<span className="truncate">{step === WAITING ? 'Waiting…' : step}</span></span>}
       {blocks.map((block, index) => block.type === 'text'
@@ -121,7 +122,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step, m
       {message.parts.map((part, index) => part.type === 'data-artifact' && <parts.Artifact key={index} agentId={agentId} threadId={threadId} data={part.data} />)}
       {message.parts.map((part, index) => part.type === 'data-tasks' && <parts.Task key={index} data={part.data} />)}
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
-      {live && !blocks.length && !step && !work?.calls.some((call) => call.status === 'running') && (liveThread ? <WorkStatus threadId={liveThread} /> : <Orb state="solving" label="Thinking" className="mt-1" />)}
+      {thinking && (liveThread ? <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><WorkStatus threadId={liveThread} /></span> : <Orb state="solving" label="Thinking" className="mt-1" />)}
       {!live && error !== undefined && <span className="flex flex-wrap items-center gap-2 text-[13.5px] text-mute-2 italic">{error}{onRetry && <RetryButton onRetry={onRetry} />}</span>}
     </div></CopyMenu>
   </div>

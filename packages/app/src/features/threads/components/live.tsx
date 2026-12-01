@@ -84,11 +84,26 @@ export function SeenBy({ threadId }: { threadId: string }) {
   </span>
 }
 
-export function LiveTitle({ threadId }: { threadId: string }) {
+export function AnsweringFaces({ threadId, badge = false }: { threadId: string; badge?: boolean }) {
   const { people, agent } = usePresence(threadId)
   const answering = agent.answering ?? []
+  if (!answering.length) return null
+  const label = `Answering ${answeringLine({ answering, people })}`
+  return <span role="img" aria-label={label} title={label} className="flex shrink-0 items-center">
+    {answering.slice(0, 3).map((who) => {
+      const person = people.find((each) => each.email === who)
+      const name = person ? nameOf(person) : personName(who)
+      return <span key={who} className="-ml-1 flex rounded-full bg-card shadow-[0_0_0_2px_var(--card)] first:ml-0"><PersonFace name={name} email={who} size={badge ? 14 : 16} /></span>
+    }).slice(0, badge ? 1 : 3)}
+  </span>
+}
+
+export function LiveTitle({ threadId, inline = false }: { threadId: string; inline?: boolean }) {
+  const me = useOwner()
+  const { people, agent } = usePresence(threadId)
+  const answering = (agent.answering ?? []).filter((who) => who !== me)
   return <span className="flex min-w-0 items-center gap-2 text-[12.5px]">
-    {answering.length > 0 && <span className="truncate text-body">Answering {answeringLine({ answering, people })}</span>}
+    {answering.length > 0 && <span className={cn('truncate', inline ? 'text-mute' : 'text-body')}>{inline && <span aria-hidden className="mr-2">·</span>}Answering {answeringLine({ answering, people })}</span>}
     {people.length > 1 && <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-subtle px-2 py-0.5 text-[11.5px] text-success-foreground"><i className="size-1.5 rounded-full bg-pass" />Live · {people.length} watching</span>}
   </span>
 }
@@ -97,7 +112,8 @@ export function useLiveLine(threadId: string): ReactNode {
   const me = useOwner()
   const { people, typing, agent } = usePresence(threadId)
   const others = typing.filter((person) => person.email !== me)
-  if (agent.state === 'replying') return <span className="min-w-0 truncate text-success-foreground">{agent.answering?.length ? `Answering ${answeringLine({ answering: agent.answering, people })}` : 'Answering…'}</span>
+  const answering = (agent.answering ?? []).filter((who) => who !== me)
+  if (agent.state === 'replying') return <span className="min-w-0 truncate text-success-foreground">{answering.length ? `Answering ${answeringLine({ answering, people })}` : 'Answering…'}</span>
   if (others.length) return <span className="flex min-w-0 items-center gap-1.5"><span className="truncate">{typingLine(others.map((person) => nameOf(person)))}</span><span className="shrink-0 opacity-60"><Dots /></span></span>
   return null
 }
