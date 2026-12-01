@@ -5,7 +5,7 @@ import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { ArrowLeft01Icon, ArrowRight01Icon, Cancel01Icon, Clock01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { DropdownMenuContent, DropdownMenuItem, FIELD_MENU, MenuCheck } from '@/components/ui/dropdown-menu'
 import { Meter } from '@/components/ui/meter'
 import { Spinner } from '@/components/ui/spinner'
 import { Glyph } from '@/components/glyph'
@@ -27,8 +27,6 @@ export const PILL = 'h-[26px] rounded-full px-2.5 text-[12px] font-normal'
 export const TINY_ICON = 'grid size-7 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-ink hover:bg-hover disabled:opacity-50'
 export const ICON_BUTTON = 'grid size-8 shrink-0 place-items-center rounded-lg border-0 bg-transparent p-0 text-body no-underline shadow-none outline-offset-0 hover:bg-hover hover:text-ink'
 export const HINT = 'm-0 text-[12px]/[16px] text-mute [&_b]:font-medium [&_b]:text-body [&_code]:font-mono [&_code]:text-[11.5px] [&_code]:text-ink'
-
-export const FIELD_MENU = 'w-[min(var(--anchor-width),360px)]'
 
 export const SOFT_TRIGGER = cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'min-w-[136px] max-w-full justify-between')
 
@@ -54,17 +52,16 @@ export function Section({ title, action, children }: { title: string; action?: R
   return <div className="flex flex-col gap-1.5"><div className={cn('flex items-center', inWindow ? 'px-2.5 text-[12px]/[16px] text-mute' : 'text-[12px]/[16px] text-mute')}>{title}<span className="ml-auto">{action}</span></div>{children}</div>
 }
 
-export function MenuCard({ title, align = 'start', children }: { title: string; align?: 'start' | 'end'; children: ReactNode }) {
-  return <DropdownMenuContent align={align} className="flex w-max min-w-[200px] max-w-[360px] flex-col rounded-lg p-1 shadow-pop">
-    <div className="flex h-7 items-center px-2 text-[12px] text-mute">{title}</div>{children}
-  </DropdownMenuContent>
+export function MenuCard({ label, children }: { label: string; children: ReactNode }) {
+  return <DropdownMenuContent aria-label={label} className={FIELD_MENU}>{children}</DropdownMenuContent>
 }
 
-export function Choice({ icon, name, note, selected = false, disabled, onClick }: { icon: ReactNode; name: string; note?: string; selected?: boolean; disabled?: boolean; onClick?: () => void }) {
-  return <DropdownMenuItem disabled={disabled} onClick={onClick} className={cn('gap-2 rounded-md data-highlighted:bg-tint [&_svg]:text-ink', selected && 'bg-tint')}>
-    <span className="grid size-4 shrink-0 place-items-center text-ink">{icon}</span>
-    <span className="flex min-w-0 flex-1 items-baseline gap-1.5"><span className="shrink-0 text-[14px]">{name}</span>{note && <span className="min-w-0 truncate text-[12px] text-mute">{note}</span>}</span>
-    {selected && <I icon={Tick02Icon} size={14} />}
+export function Choice({ icon, name, detail, selected = false, disabled, onClick }: { icon?: ReactNode; name: string; detail?: string; selected?: boolean; disabled?: boolean; onClick?: () => void }) {
+  return <DropdownMenuItem disabled={disabled} onClick={onClick} className="gap-2">
+    {icon && <span className="grid size-4 shrink-0 place-items-center">{icon}</span>}
+    <span className="min-w-0 truncate">{name}</span>
+    {detail && <span className="shrink-0 text-xs text-mute">{detail}</span>}
+    <MenuCheck on={selected} />
   </DropdownMenuItem>
 }
 

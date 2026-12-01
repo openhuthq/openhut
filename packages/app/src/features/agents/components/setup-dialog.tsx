@@ -192,8 +192,8 @@ function ArchiveRow({ agent, disabled, onPick }: { agent: Agent; disabled: boole
       <I icon={ArchiveIcon} size={15} className="shrink-0 text-mute" /><span className="shrink-0">Archive idle threads</span>
       <span className={ROW_VALUE}><span className="truncate">{archiveWord(agent.autoArchiveDays)}</span><I icon={UnfoldMoreIcon} size={12} className="text-mute" /></span>
     </DropdownMenuTrigger>
-    <MenuCard title="Archive idle threads" align="end">
-      {ARCHIVE_AFTER.map((days) => <Choice key={days ?? 'never'} icon={<I icon={days === null ? ArchiveOffIcon : ArchiveIcon} size={15} />} name={archiveWord(days)}
+    <MenuCard label="Archive idle threads">
+      {ARCHIVE_AFTER.map((days) => <Choice key={days ?? 'never'} icon={<I icon={days === null ? ArchiveOffIcon : ArchiveIcon} />} name={archiveWord(days)}
         selected={agent.autoArchiveDays === days} onClick={() => onPick(days)} />)}
     </MenuCard>
   </DropdownMenu>

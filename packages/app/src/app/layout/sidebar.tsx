@@ -59,8 +59,10 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
     <h1 className="m-0 hidden px-5 pt-1 pb-3 text-[32px]/[1.1] font-bold tracking-[-.02em] phone:block">Agents</h1>
     <nav className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-auto', SIDEBAR.nav)}>
       <SidebarSection title="Agents" className="mt-1 phone:hidden"
-        add={<Tooltip label="New agent"><Button type="button" variant="bare" aria-label="New agent" onClick={onNew} className={cn(SIDEBAR.sectionButton, HOVER)}><I icon={PlusSignIcon} size={16} /></Button></Tooltip>}
-        menu={<DropdownMenuItem onClick={() => open('templates')}><I icon={GridViewIcon} size={16} />From a template</DropdownMenuItem>} />
+        add={<>
+          <Tooltip label="From a template"><Button type="button" variant="bare" aria-label="From a template" onClick={() => open('templates')} className={cn(SIDEBAR.sectionButton, HOVER)}><I icon={GridViewIcon} size={16} /></Button></Tooltip>
+          <Tooltip label="New agent"><Button type="button" variant="bare" aria-label="New agent" onClick={onNew} className={cn(SIDEBAR.sectionButton, HOVER)}><I icon={PlusSignIcon} size={16} /></Button></Tooltip>
+        </>} />
       {!!contacts?.length && <div className="flex flex-col">
       {[...featured, ...rest].map(({ agent, threads }) => <AgentRow key={agent.id} agent={agent} threads={threads} active={agent.id === activeId} phone={phone} />)}
       </div>}
@@ -204,10 +206,10 @@ function You() {
     <DropdownMenuTrigger render={<Button type="button" variant="bare" aria-label={`You: ${name}`} title={name} className={cn(SURFACE, 'relative grid size-10 shrink-0 place-items-center rounded-lg')} />}>
       <PersonFace name={name} email={email} size={24} />
     </DropdownMenuTrigger>
-    <DropdownMenuContent side="top" align="start" className="flex w-[260px] flex-col gap-0.5 rounded-lg p-1.5 shadow-menu">
-      <div className="flex items-center gap-2.5 px-2 py-1.5"><PersonFace name={name} email={email} size={28} /><span className="grid min-w-0 leading-tight"><span className="truncate text-[13px] font-medium">{name}</span><span className="truncate text-[11.5px] text-mute">{email}</span></span></div>
+    <DropdownMenuContent side="top" align="start">
+      <div className="flex items-center gap-2 px-2 py-1.5"><PersonFace name={name} email={email} size={20} /><span className="grid min-w-0 leading-tight"><span className="truncate text-sm font-medium">{name}</span><span className="truncate text-xs text-mute">{email}</span></span></div>
       <DropdownMenuSeparator />
-      <DropdownMenuItem className="h-8 gap-2.5 px-2 text-[13px]" disabled={signOut.isPending} onClick={() => signOut.mutate(undefined, { onError: toastError })}><I icon={Logout01Icon} size={15} className="text-mute" />Sign out</DropdownMenuItem>
+      <DropdownMenuItem disabled={signOut.isPending} onClick={() => signOut.mutate(undefined, { onError: toastError })}><I icon={Logout01Icon} />Sign out</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
 }

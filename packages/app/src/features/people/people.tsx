@@ -56,9 +56,9 @@ function PersonRow({ person, you, admin }: { person: Person; you: boolean; admin
     <Badge variant="tag">{ROLE[person.role]}</Badge>
     {admin && person.role !== 'owner' && !you ? <DropdownMenu>
       <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label={`More options for ${person.name}`} title="More" disabled={setRole.isPending || remove.isPending} />}><I icon={MoreHorizontalIcon} size={16} /></DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="flex w-[200px] flex-col gap-0.5 rounded-xl p-1.5 text-[13px] shadow-menu">
-        <DropdownMenuItem className="h-8 px-2.5" onClick={() => setRole.mutate({ id: person.id, role: next }, { onSuccess: () => toast(`${person.name} is ${next === 'admin' ? 'an admin' : 'a member'} now`), onError: toastError })}>{next === 'admin' ? 'Make admin' : 'Make member'}</DropdownMenuItem>
-        <DropdownMenuItem className="h-8 px-2.5 text-fail" onClick={() => setAsking(true)}>Remove from team</DropdownMenuItem>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onClick={() => setRole.mutate({ id: person.id, role: next }, { onSuccess: () => toast(`${person.name} is ${next === 'admin' ? 'an admin' : 'a member'} now`), onError: toastError })}>{next === 'admin' ? 'Make admin' : 'Make member'}</DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onClick={() => setAsking(true)}>Remove from team</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu> : <span className="w-7" />}
     <ConfirmDialog open={asking} onOpenChange={setAsking} question={`Remove ${person.name}?`} detail={`${person.name} is signed out and can’t sign in again. Their agents stay.`} action="Remove"
@@ -79,7 +79,7 @@ function InviteButton() {
   })
   return <Popover open={opened} onOpenChange={(on) => open(on ? 'invite' : undefined)}>
     <PopoverTrigger render={<Button type="button" variant="primary" className={cn(PILL, 'gap-1')} />}><I icon={PlusSignIcon} size={14} />Invite</PopoverTrigger>
-    <PopoverContent className="flex w-[300px] flex-col gap-2.5 rounded-xl p-3 text-[13px]">
+    <PopoverContent className="w-[280px] gap-2.5 text-sm">
       <ToggleGroup variant="segmented" aria-label="Role" value={role} onPick={(picked) => setRole(picked === 'admin' ? 'admin' : 'member')} className="grid grid-cols-2">
         <ToggleGroupItem value="member" className="justify-center">Member</ToggleGroupItem>
         <ToggleGroupItem value="admin" className="justify-center">Admin</ToggleGroupItem>

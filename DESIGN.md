@@ -120,21 +120,20 @@ Outside Settings the same test holds: agent panel channels "Set up" is secondary
 
 Every variant and size is in `components/ui/button.tsx` (`buttonVariants` for links styled as buttons). A destructive trigger is `ConfirmButton`, which opens the `AlertDialog`; overflow menus are `DropdownMenu` with `DropdownMenuItem variant="destructive"`.
 
-### Menus, popovers and pickers (owner, 2026-12-01)
+### Menus, popovers and pickers (owner, 2026-12-01, shadcn)
 
-Measured against GitHub's and Linear's pickers: 32px one-line rows about 330px wide, a short muted detail inline at most.
+Measured against shadcn's Select and DropdownMenu (new-york): one-line 32px rows, nothing but the option's name.
 
-- Width hugs the content: at least 200px, at most 360px. No fixed widths; the @ picker is 320px (GitHub 329, Linear ~340).
-- One line per row, 32px tall, 14px text. No description line.
-- Something that tells two options apart (a model's speed, a person's email, where an agent runs) goes inline after the name, 12px, muted, truncated. Never a second line.
-- Icons 16px muted, faces 20px (an agent's creature 28px in the @ picker, where it reads like a 20px avatar), 8px gap. 4px inset around the list, 0 8px padding per row, 6px radius, so the highlight sits inside.
-- Group headers only when there are two or more groups: 1–2 words, 12px, muted, with a hairline between groups ("In this thread", "People").
-- Scroll after 8 rows; the @ picker shows 6.
-- No helper sentences and no keyboard hints in rows. A real shortcut sits right-aligned, 12px, muted.
-- Popovers size to their content, 12px padding, 240 to 320px wide. A popover that needs a paragraph should be a dialog.
-- The trigger keeps the secondary button style: soft fill, no border, darker fill on hover and while open; triggers stacked in one card share a 136px minimum width. Only the open list changes.
+1. A value picker (a field's dropdown: Model, Harness, Runs on, Access, Archive idle threads, a permission, Threads, Who can use it) opens below its trigger, start-aligned, exactly the trigger's width. Never wider. The Model menu's OpenRouter submenu is the one exception: 280px.
+2. An action menu (⋯, the You menu, long-press) hugs its content, 160 to 280px.
+3. Rows are one line: 32px (44px on a phone), 14px text, 16px muted icons, 8px gap, 8px side padding, 6px radius, a tint on hover. The check sits on the right in a 16px slot that stays when the row is unchecked, so nothing moves; checkbox menus too.
+4. No sentences in rows. A muted 12px detail after the name is allowed only when it is data that tells options apart (an email, a provider, "Offline", a count, a price), three words at most. No descriptions, no footer helper lines; a hint that prevents a mistake goes under the field, outside the menu.
+5. Group labels only when there are two or more groups, 12px muted, with a hairline between groups. Never a title that repeats the field's label.
+6. One shell: 4px inset, 8px radius, hairline border, card background, `shadow-menu`. Popovers use the same shell with 12px padding, 240 to 320px wide.
+7. Triggers are the secondary button at `sm`: soft fill, no border, chevron pinned right, text truncates. Pickers in one form share one width. A settings row that opens a picker (Setup › Runs on) is the trigger itself.
+8. A ⋯ menu holds two or more items; with one, it is an icon button.
 
-In code: `menuPopupClass` (min 200, max 360) and `menuItemVariants` (32px) in `components/ui/dropdown-menu.tsx`, `Choice` and `MenuCard` in `components/kit.tsx`, `PopoverContent` (`w-max min-w-[240px] max-w-[320px] p-3`) in `components/ui/popover.tsx`, and `PickList` in `features/threads/components/mention-picker.tsx`.
+In code: `menuPopupClass` (action menus), `FIELD_MENU` (value pickers), `menuItemVariants`, `MenuCheck` and `DropdownMenuCheckboxItem` in `components/ui/dropdown-menu.tsx`; `MenuCard` and `Choice` in `components/kit.tsx` build every value picker; `PopoverContent` in `components/ui/popover.tsx`; `ComboboxContent` in `components/ui/combobox.tsx`; and `PickList` in `features/threads/components/mention-picker.tsx`.
 
 ### Person avatars (owner, 2026-11-26)
 
@@ -280,7 +279,7 @@ From 0.4.0, agents on This Mac (or a Windows or Linux PC) are plain processes th
 | Where | This Mac / this PC | A server |
 |---|---|---|
 | Line under Runs on (agent panel) | Runs on this computer like any app, with your access. | Runs on beelink, sealed in its own box. |
-| Runs on menu, option note | With your access · while this computer is awake | Sealed in its own box · always on |
+| Runs on menu, option detail | Offline, when it is | Offline, when it is |
 | Settings › Devices, row note | Agents have your access · 2 agents · OpenHut 0.4.0 | Each agent sealed in its own box · 1 agent · OpenHut 0.4.0 |
 | Add a computer, row note | A Linux computer that stays on seals each agent in its own box and keeps answering while this computer sleeps. | |
 | Getting ready | Agents run on this computer like any app you install, with your access. | |
@@ -292,7 +291,7 @@ From 0.4.0, agents on This Mac (or a Windows or Linux PC) are plain processes th
 ### Rules
 
 1. Every agent says where it runs and what that means, in one 12px muted line under its Runs on row. It is the only place the agent page talks about this.
-2. The Runs on menu repeats it in each option's note, so moving an agent shows the trade before it happens.
+2. The Runs on menu lists computers by name only, with "Offline" after one that is (Menus rule 4); the line under Runs on says what the choice means.
 3. An agent on This Mac that is connected to Slack gets one note under that line: a `--tint` box with 12.5px `--body` text, "Dev is in your team's Slack. For team use, run it on a server.", and one tier-4 text action: "Move to beelink" when a server is online (it moves the agent in place, like the menu), else "Add a computer". No dismiss and no colour; it goes away when the agent moves or Slack is disconnected. WhatsApp and Telegram are personal chats and don't show it.
 4. The sidebar doesn’t say where an agent runs; Setup › General › Runs on does.
 5. Settings › Your devices puts the trade in each computer's note instead of "Online": the status dot already says online, and an offline row still says "Offline".
@@ -303,7 +302,7 @@ From 0.4.0, agents on This Mac (or a Windows or Linux PC) are plain processes th
 | Page | Control | Before | After |
 |---|---|---|---|
 | Agent panel | under Runs on | nothing | one muted line, rule 1 |
-| Agent panel | Runs on menu notes | Only while this Mac is awake / Always on | Runs as you · while this Mac is awake / Its own sandbox · always on |
+| Agent panel | Runs on menu | Only while this Mac is awake / Always on | Computer name, "Offline" when it is |
 | Agent panel | agent on This Mac in Slack | nothing | tinted note with Move to beelink or Add a computer, rule 3 |
 | Settings › Your devices | This Mac note | Online · 2 agents · OpenHut 0.3.2 | Agents run as you · 2 agents · OpenHut 0.4.0 |
 | Settings › Your devices | server note | Online · 1 agent · OpenHut 0.3.2 | Each agent in its own sandbox · 1 agent · OpenHut 0.4.0 |

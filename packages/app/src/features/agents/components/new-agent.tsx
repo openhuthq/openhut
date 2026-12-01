@@ -1,6 +1,5 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
-import { Cancel01Icon, CpuIcon, PlusSignIcon, Tick02Icon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
-import type { IconSvgElement } from '@hugeicons/react'
+import { Cancel01Icon, CpuIcon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
 import type { ProviderId } from '@openhut/common/models/provider.ts'
 import { Button } from '@/components/ui/button'
 import { useIsAdmin, useMe } from '@/lib/queries/people'
@@ -8,12 +7,12 @@ import { PersonFace } from '@/components/custom/person-face'
 import { DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { ErrorNote } from '@/components/error-note'
-import { DialogCard, I, FIELD_MENU, SOFT_TRIGGER } from '@/components/kit'
+import { DialogCard, I, SOFT_TRIGGER } from '@/components/kit'
 import { useCreateAgent } from '@/features/agents/api/agents'
 import { useAgents } from '@/lib/queries/agents'
 import { checkName, runsOnChoices } from '@/features/agents/form'
 import { firstModel, stepOf } from '@/lib/models'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { DEVICE_ICONS } from '@/components/custom/device'
 import { useComputers } from '@/lib/queries/computers'
 import { HERE, type Computer } from '@/lib/openhut'
@@ -21,11 +20,12 @@ import { useComputerProviders } from '@/lib/queries/models'
 import { ModelPicker } from '@/components/model-picker'
 import { FacePicker } from '@/features/agents/components/face-picker'
 import { AccessPicker, type Access } from '@/features/agents/components/access'
+import { ComputerMenu } from '@/features/agents/components/move'
 import { HarnessMenu, claudeCodeReady, modelFor, nameOf } from '@/features/agents/components/model-rows'
 import type { Harness } from '@openhut/common/agents/agent.ts'
 import { formValues } from '@/lib/form'
 import { TOUCH, useMedia } from '@/lib/media'
-import { navigate, open, useOpen } from '@/lib/router'
+import { open, useOpen } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
 const NAMES = ['Juniper', 'Scout', 'Pepper', 'Atlas', 'Maple', 'Biscuit', 'Nova', 'Otto']
@@ -109,23 +109,8 @@ function ComputerPicker({ computers, value, onPick, admin }: { computers: Comput
       <span className="min-w-0 flex-1 truncate text-left">{name}</span>
       <I icon={UnfoldMoreIcon} size={12} className="text-mute" />
     </DropdownMenuTrigger>
-    <DropdownMenuContent className={FIELD_MENU}>
-      {computers.map((computer) => <Pick key={computer.id} icon={DEVICE_ICONS.server} name={computer.name} selected={computer.id === value} onClick={() => onPick(computer.id)}>
-        <i title={computer.online ? 'Online' : 'Offline'} className={cn('size-1.5 shrink-0 rounded-full', computer.online ? 'bg-pass' : 'bg-mute-2')} />
-      </Pick>)}
-      {admin && <Pick icon={PlusSignIcon} name="Add a computer" onClick={() => navigate('/settings/computers?open=add-computer')} />}
-    </DropdownMenuContent>
+    <ComputerMenu computers={computers} value={value} admin={admin} onPick={onPick} />
   </DropdownMenu>
-}
-
-// One line per item: small icon, name, optional extra (status dot), check when selected.
-function Pick({ icon, name, selected = false, onClick, children }: { icon: IconSvgElement; name: string; selected?: boolean; onClick: () => void; children?: ReactNode }) {
-  return <DropdownMenuItem className="text-[13px]" onClick={onClick}>
-    <I icon={icon} size={14} />
-    <span className="min-w-0 truncate text-ink">{name}</span>
-    {children}
-    <span className="ml-auto grid w-3.5 shrink-0 place-items-center">{selected && <I icon={Tick02Icon} size={14} className="text-ink" />}</span>
-  </DropdownMenuItem>
 }
 
 function Row({ title, children }: { title: string; children: ReactNode }) {

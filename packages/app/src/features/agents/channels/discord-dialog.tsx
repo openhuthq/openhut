@@ -63,7 +63,7 @@ export function DiscordDialog({ agent, channel, onClose }: { agent: Agent; chann
       {joined && <ChannelPicker label="Discord channels" conversations={conversations.data ?? []} loading={conversations.isPending} value={chosen} onChange={setPicked}
         onOpenChange={(open) => { if (open) void conversations.refetch() }}
         note={(each) => servers.length > 1 && <span className="text-xs text-mute">{each.group}</span>}
-        blocked={(each) => !each.joined ? `Add ${channel?.account ?? 'its bot'} in the channel’s settings › Permissions.` : undefined} />}
+        blocked={(each) => each.joined ? undefined : 'No access'} />}
       {joined && <p className={HINT}>Private channels need {channel?.account ?? 'its bot'} added in Discord first.</p>}
     </Step>
   </SetupSheet>

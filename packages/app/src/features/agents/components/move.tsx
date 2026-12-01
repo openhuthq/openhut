@@ -5,11 +5,10 @@ import { Agent } from '@openhut/common/agents/agent.ts'
 import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Spinner } from '@/components/ui/spinner'
 import { Choice, I, MenuCard, ROW, ROW_VALUE } from '@/components/kit'
-import { DEVICE_HUE, DEVICE_ICONS } from '@/components/custom/device'
+import { DEVICE_ICONS } from '@/components/custom/device'
 import { nameOf, useComputers } from '@/lib/queries/computers'
-import { noteOf } from '@/lib/computers'
 import { request } from '@/lib/api-client'
-import type { OpenHutAgent } from '@/lib/openhut'
+import type { Computer, OpenHutAgent } from '@/lib/openhut'
 import { agentKey, AGENTS_KEY, COMPUTERS_KEY } from '@/lib/query-keys'
 import { navigate } from '@/lib/router'
 import { cn } from '@/lib/utils'
@@ -34,15 +33,21 @@ export function RunsOnRow({ agent }: { agent: Agent }) {
           : <>{here && !here.online && <i className="size-1.5 rounded-full bg-mute-2" />}<span className="text-right [overflow-wrap:anywhere]">{nameOf({ computers, id: from })}{here && !here.online && ' · Offline'}</span></>}
           <I icon={UnfoldMoreIcon} size={12} className="text-mute" /></span>
       </DropdownMenuTrigger>
-      <MenuCard title="Runs on" align="end">
-        {(computers ?? []).map((computer) => <Choice key={computer.id} icon={<I icon={DEVICE_ICONS.server} size={15} className={DEVICE_HUE} />} name={computer.id === from ? computer.name : `Move to ${computer.name}`}
-          note={noteOf(computer)} selected={computer.id === from} disabled={computer.id === from || !computer.online} onClick={() => go(computer.id)} />)}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem className="h-8 gap-2 text-[13px]" onClick={() => navigate('/settings/computers?open=add-computer')}><I icon={PlusSignIcon} size={14} className="text-pass" />Add a computer…</DropdownMenuItem>
-      </MenuCard>
+      <ComputerMenu computers={computers ?? []} value={from} admin onPick={go} />
     </DropdownMenu>
     {line && <p role="status" className="m-0 px-2.5 py-1 text-[12.5px]/[1.45] text-body">{line}</p>}
   </>
+}
+
+export function ComputerMenu({ computers, value, admin, onPick }: { computers: Computer[]; value: string; admin: boolean; onPick: (id: string) => void }) {
+  return <MenuCard label="Runs on">
+    {computers.map((computer) => <Choice key={computer.id} icon={<I icon={DEVICE_ICONS.server} />} name={computer.name} detail={computer.online ? undefined : 'Offline'}
+      selected={computer.id === value} disabled={!computer.online} onClick={() => computer.id !== value && onPick(computer.id)} />)}
+    {admin && <>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onClick={() => navigate('/settings/computers?open=add-computer')}><I icon={PlusSignIcon} />Add a computer</DropdownMenuItem>
+    </>}
+  </MenuCard>
 }
 
 function useMoveAgent(agentId: string) {

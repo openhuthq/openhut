@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { ErrorNote } from '@/components/error-note'
 import { ChannelPicker } from '@/features/agents/channels/channel-picker'
 import { useConversations, useUpdateChannel } from '@/features/agents/api/channels'
+import { HINT } from '@/components/kit'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
@@ -29,8 +30,8 @@ export function SlackChannels({ agent, channel, inset = false }: { agent: Agent;
     <ChannelPicker label="Slack channels" conversations={conversations.data ?? []} loading={conversations.isPending} value={picked} disabled={disabled}
       onChange={(next) => { pick(next); if (!isOpen.current) save() }}
       onOpenChange={(open) => { isOpen.current = open; if (!open) save() }}
-      note={(each) => <>{each.shared && <Badge variant="count" title="Shared with people outside this workspace">shared</Badge>}<span className="font-mono text-xs text-mute">{each.members}</span></>}
-      footer={<>Private channels and group DMs show up here once @{bot} is in them: type /invite @{bot} there.</>} />
+      note={(each) => <>{each.shared && <Badge variant="count" title="Shared with people outside this workspace">shared</Badge>}<span className="font-mono text-xs text-mute">{each.members}</span></>} />
+    <p className={HINT}>Private channels show up once @{bot} is in them: type /invite @{bot} there.</p>
     <ErrorNote message={conversations.error?.message} />
   </div>
 }

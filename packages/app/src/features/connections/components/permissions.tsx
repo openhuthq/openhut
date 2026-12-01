@@ -1,13 +1,13 @@
 import { Add01Icon, Delete02Icon, HelpCircleIcon, Settings02Icon, UnfoldMoreIcon, ViewIcon } from '@hugeicons/core-free-icons'
 import type { Permission, ToolGroup } from '@openhut/common/connections/connection.ts'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Choice, I, MenuCard } from '@/components/kit'
+import { Choice, I, MenuCard, SOFT_TRIGGER } from '@/components/kit'
 import { cn } from '@/lib/utils'
 
-export const PERMISSIONS: { value: Permission; label: string; state: string; line: string; dot: string }[] = [
-  { value: 'allow', label: 'Always allow', state: 'Always allow', line: 'Goes ahead without asking', dot: 'bg-hue-green' },
-  { value: 'ask', label: 'Ask first', state: 'Ask first', line: 'Waits for your OK each time', dot: 'bg-hue-amber' },
-  { value: 'deny', label: 'Never', state: 'Never', line: 'Not even if asked', dot: 'bg-hue-red' },
+export const PERMISSIONS: { value: Permission; label: string; state: string; dot: string }[] = [
+  { value: 'allow', label: 'Always allow', state: 'Always allow', dot: 'bg-hue-green' },
+  { value: 'ask', label: 'Ask first', state: 'Ask first', dot: 'bg-hue-amber' },
+  { value: 'deny', label: 'Never', state: 'Never', dot: 'bg-hue-red' },
 ]
 
 const choiceOf = (permission: Permission) => PERMISSIONS.find((each) => each.value === permission) ?? PERMISSIONS[1]
@@ -37,9 +37,9 @@ export function PermissionState({ permission }: { permission: Permission }) {
 export function PermissionPicker({ value, label, choices = PERMISSIONS.map((each) => each.value), disabled, onPick }: { value: Permission | undefined; label: string; choices?: Permission[]; disabled?: boolean; onPick: (permission: Permission) => void }) {
   if (disabled) return value ? <PermissionState permission={value} /> : null
   return <DropdownMenu>
-    <DropdownMenuTrigger aria-label={label} className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent px-2 text-[13px] text-ink hover:bg-hover data-popup-open:bg-hover">
-      {value ? <><Dot permission={value} />{stateOf(value)}</> : <span className="text-mute">Mixed</span>}<I icon={UnfoldMoreIcon} size={12} className="text-mute" />
+    <DropdownMenuTrigger aria-label={label} className={cn(SOFT_TRIGGER, 'w-44 shrink-0 gap-2')}>
+      {value ? <><Dot permission={value} /><span className="min-w-0 flex-1 truncate text-left">{stateOf(value)}</span></> : <span className="min-w-0 flex-1 truncate text-left text-mute">Mixed</span>}<I icon={UnfoldMoreIcon} size={12} className="text-mute" />
     </DropdownMenuTrigger>
-    <MenuCard title={label} align="end">{PERMISSIONS.filter((each) => choices.includes(each.value)).map((each) => <Choice key={each.value} icon={<Dot permission={each.value} />} name={each.state} note={each.line} selected={value === each.value} onClick={() => onPick(each.value)} />)}</MenuCard>
+    <MenuCard label={label}>{PERMISSIONS.filter((each) => choices.includes(each.value)).map((each) => <Choice key={each.value} icon={<Dot permission={each.value} />} name={each.state} selected={value === each.value} onClick={() => onPick(each.value)} />)}</MenuCard>
   </DropdownMenu>
 }

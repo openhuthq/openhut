@@ -92,7 +92,7 @@ export function CallCardMessage({ call, card, name, text }: { call: Call; card: 
 export function PreviewCard({ card, name }: { card: CallCard; name: string }) {
   return <Popover>
     <PopoverTrigger render={<Button type="button" variant="ghost" size="sm" className="-my-1 shrink-0 text-body data-popup-open:bg-soft data-popup-open:text-ink" />}><I icon={ViewIcon} size={13} />Preview card</PopoverTrigger>
-    <PopoverContent side="top" align="end" className="gap-2 px-3.5 py-3">
+    <PopoverContent side="top" align="end" className="gap-2">
       <span className="text-[12px] text-mute">From the last call</span>
       <CallCardBody card={card} name={name} />
     </PopoverContent>

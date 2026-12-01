@@ -3,20 +3,18 @@ import { ToolGroup, type Connection } from '@openhut/common/connections/connecti
 import type { OpenHutAgent } from '@/lib/openhut'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/empty-state'
-import { Button, buttonVariants } from '@/components/ui/button'
-import { Menu } from '@base-ui/react/menu'
-import { DropdownMenuContent, menuItemVariants } from '@/components/ui/dropdown-menu'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AgentFaces, Face } from '@/components/agent-face'
 import { ConfirmButton } from '@/components/confirm-button'
 import { Loaded } from '@/components/loaded'
-import { ArrowDown01Icon, RefreshIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { RefreshIcon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
 import { useCreateGrant, useDeleteGrant, useGrants } from '@/lib/queries/grants'
 import { useAgents } from '@/lib/queries/agents'
-import { agentPath } from '@/config/paths'
 import { openSignInTab, useAuthorizeConnection, useDeleteConnection, useReconnect } from '@/features/connections/api/connections'
 import { useConnections, useConnectionTools } from '@/lib/queries/connections'
 import { connectionBrand, integration, kindNote } from '@/config/catalog'
-import { I, PILL, Section, SetupSheet, AgentCheck } from '@/components/kit'
+import { I, MenuCard, Section, SetupSheet, SOFT_TRIGGER, AgentCheck } from '@/components/kit'
 import { Field, Success } from '@/components/sheet'
 import { Input } from '@/components/ui/input'
 import { fieldError, formError } from '@/lib/api-client'
@@ -44,25 +42,21 @@ export function AgentGrants({ connection, agents }: { connection: Connection; ag
   if (!agents.length) return <EmptyState inline line="No agents yet." />
   const granted = agents.filter((agent) => grants.data?.some((each) => each.agentId === agent.id))
   const summary = !granted.length ? 'No agents yet' : granted.length === 1 ? granted[0].name : `${granted[0].name} and ${granted.length - 1} more`
-  return <Menu.Root>
-    <Menu.Trigger aria-label="Who can use it" className="flex h-10 w-full items-center gap-2.5 rounded-lg border border-hair bg-card px-2.5 text-left text-[13px] text-ink hover:bg-hover data-popup-open:bg-hover">
-      {granted.length > 0 && <AgentFaces agents={granted} size={24} />}
-      <span className="min-w-0 flex-1 truncate">{summary}</span>
-      <I icon={ArrowDown01Icon} size={14} className="text-mute" />
-    </Menu.Trigger>
-    <DropdownMenuContent>{agents.map((agent) => {
+  return <DropdownMenu>
+    <DropdownMenuTrigger aria-label="Who can use it" className={cn(SOFT_TRIGGER, 'w-full gap-2')}>
+      {granted.length > 0 && <AgentFaces agents={granted} size={20} />}
+      <span className="min-w-0 flex-1 truncate text-left">{summary}</span>
+      <I icon={UnfoldMoreIcon} size={12} className="text-mute" />
+    </DropdownMenuTrigger>
+    <MenuCard label="Who can use it">{agents.map((agent) => {
       const grant = grants.data?.find((each) => each.agentId === agent.id)
-      return <div key={agent.id} className="flex items-center gap-1">
-        <Menu.CheckboxItem closeOnClick={false} checked={!!grant} disabled={!grants.data || !agent.canEdit || saving(agent.id)} className={cn(menuItemVariants(), 'min-w-0 flex-1')}
-          onCheckedChange={() => grant ? deleteGrant.mutate(grant, { onError: toastError }) : createGrant.mutate({ agentId: agent.id, connectionId: connection.id }, { onError: toastError })}>
-          <span className="grid size-4 shrink-0 place-items-center rounded-[4px] border border-mid data-checked:border-ink data-checked:bg-ink" data-checked={grant ? '' : undefined}><Menu.CheckboxItemIndicator className="flex text-card"><I icon={Tick02Icon} size={11} /></Menu.CheckboxItemIndicator></span>
-          <Face agent={agent} size={20} />
-          <span className="truncate text-ink">{agent.name}</span>
-        </Menu.CheckboxItem>
-        {grant && <a href={agentPath({ agentId: agent.id, dialog: 'apps', detail: connection.id })} className={cn(buttonVariants({ variant: 'ghost' }), PILL, 'shrink-0')}>Permissions</a>}
-      </div>
-    })}</DropdownMenuContent>
-  </Menu.Root>
+      return <DropdownMenuCheckboxItem key={agent.id} closeOnClick={false} checked={!!grant} disabled={!grants.data || !agent.canEdit || saving(agent.id)}
+        onCheckedChange={() => grant ? deleteGrant.mutate(grant, { onError: toastError }) : createGrant.mutate({ agentId: agent.id, connectionId: connection.id }, { onError: toastError })}>
+        <Face agent={agent} size={20} />
+        <span className="min-w-0 truncate">{agent.name}</span>
+      </DropdownMenuCheckboxItem>
+    })}</MenuCard>
+  </DropdownMenu>
 }
 
 export function ConnectionSheet({ connectionId, connected }: { connectionId: string; connected: boolean }) {

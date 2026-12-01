@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react'
-import { Cancel01Icon, Delete02Icon, RefreshIcon, Tick02Icon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, Delete02Icon, RefreshIcon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button } from '@/components/ui/button'
 import { DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Tooltip } from '@/components/ui/tooltip'
 import { CopyButton } from '@/components/copy-button'
 import { useConfirming } from '@/components/confirm-button'
 import { ErrorNote } from '@/components/error-note'
-import { DialogCard, I, Loading, TINY_ICON, SOFT_TRIGGER } from '@/components/kit'
+import { Choice, DialogCard, I, Loading, MenuCard, TINY_ICON, SOFT_TRIGGER } from '@/components/kit'
 import { Details, Quiet } from '@/components/request-card'
 import { PreviewCard } from '@/components/call-card'
 import { pretty } from '@/lib/webhook-call'
@@ -83,23 +83,20 @@ function WebhookItem({ agent, webhook }: { agent: Agent; webhook: Webhook }) {
 
 type Threads = Webhook['threads']
 
-const THREADS: Record<Threads, { name: string; note: string }> = {
-  group: { name: 'Keep related together', note: 'An alert and its recovery share a thread' },
-  each: { name: 'New thread each call', note: 'For forms, orders, signups' },
+const THREADS: Record<Threads, string> = {
+  group: 'Keep related together',
+  each: 'New thread each call',
 }
 
 function ThreadsPicker({ value, disabled, onPick }: { value: Threads; disabled: boolean; onPick: (threads: Threads) => void }) {
   return <DropdownMenu>
-    <DropdownMenuTrigger className={cn(SOFT_TRIGGER, 'w-[260px] gap-2')} disabled={disabled} aria-label={`Threads: ${THREADS[value].name}`}>
-      <span className="min-w-0 flex-1 truncate text-left">{THREADS[value].name}</span>
+    <DropdownMenuTrigger className={cn(SOFT_TRIGGER, 'w-[260px] gap-2')} disabled={disabled} aria-label={`Threads: ${THREADS[value]}`}>
+      <span className="min-w-0 flex-1 truncate text-left">{THREADS[value]}</span>
       <I icon={UnfoldMoreIcon} size={12} className="text-mute" />
     </DropdownMenuTrigger>
-    <DropdownMenuContent>
-      {(['group', 'each'] as const).map((each) => <DropdownMenuItem key={each} className="pr-3" onClick={() => each !== value && onPick(each)}>
-        <span className="grid w-3.5 shrink-0 place-items-center">{each === value && <I icon={Tick02Icon} size={14} className="text-ink" />}</span>
-        <span className="truncate text-ink">{THREADS[each].name}</span><span className="truncate text-[12px] text-mute">{THREADS[each].note}</span>
-      </DropdownMenuItem>)}
-    </DropdownMenuContent>
+    <MenuCard label="Threads">
+      {(['group', 'each'] as const).map((each) => <Choice key={each} name={THREADS[each]} selected={each === value} onClick={() => each !== value && onPick(each)} />)}
+    </MenuCard>
   </DropdownMenu>
 }
 
