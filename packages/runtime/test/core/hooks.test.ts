@@ -20,7 +20,7 @@ test('the manifest lists every local tool with its JSON schema, and which hooks 
   const { tools, hooks, slack_actions } = manifest()
   assert.deepEqual(tools.map((tool) => tool.name), ['post_message'])
   assert.equal(tools[0].parameters.type, 'object')
-  assert.deepEqual(tools[0].parameters.required, ['channel', 'message'])
+  assert.deepEqual(tools[0].parameters.required, ['message'])
   assert.equal('$schema' in tools[0].parameters, false)
   assert.deepEqual(hooks, ['pre_gateway_dispatch', 'transform_llm_output', 'subagent_start', 'subagent_stop'])
   assert.deepEqual(slack_actions, ['card:'])

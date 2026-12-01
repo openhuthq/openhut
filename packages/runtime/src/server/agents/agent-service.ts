@@ -1,6 +1,6 @@
 import { isStarter, starterInstructions } from '@openhut/common/asks/ask.ts'
 import type { Selectable } from 'kysely'
-import { AgentRecord, ControlRecord, SUMMARY_MAX, HIDDEN_CHARACTERS, canUse, inSidebar, type Access, type Agent, type CreateAgent, type AgentHealth, type AgentStatus, type Grant, type UpdateAgent } from '@openhut/common/agents/agent.ts'
+import { AgentRecord, ControlRecord, SUMMARY_MAX, HIDDEN_CHARACTERS, canUse, inSidebar, type Access, type Agent, type CreateAgent, type AgentHealth, type AgentStatus, type Grant, type Harness, type UpdateAgent } from '@openhut/common/agents/agent.ts'
 import type { Deleted } from '@openhut/common/api.ts'
 import { splitModelKey } from '@openhut/common/models/provider.ts'
 import { db, findRow } from '../platform/db.ts'
@@ -172,10 +172,10 @@ export const agentService = {
   },
 
   async byToken({ token, from }: { token: string; from?: string }): Promise<GatewayAgent | undefined> {
-    const row = await db.selectFrom('agent').select(['id', 'owner_id', 'net', 'token_epoch', 'runs_on']).where('id', '=', token.split('.')[0]).executeTakeFirst()
+    const row = await db.selectFrom('agent').select(['id', 'owner_id', 'net', 'token_epoch', 'runs_on', 'harness']).where('id', '=', token.split('.')[0]).executeTakeFirst()
     if (!row || !sameSecret({ given: token, expected: agentToken({ id: row.id, epoch: row.token_epoch }) })) return undefined
     if (from && (from !== (row.runs_on ?? HERE) || moving.has(row.id))) return undefined
-    return { id: row.id, owner_id: row.owner_id, net: row.net }
+    return { id: row.id, owner_id: row.owner_id, net: row.net, harness: row.harness }
   },
 
   async revokeToken({ actor, id }: { actor: Caller; id: string }): Promise<Agent> {
@@ -590,5 +590,5 @@ export function cleanName(name: string): string {
 }
 
 export type AgentRow = Selectable<Database['agent']>
-export type GatewayAgent = { id: string; owner_id: string; net: number }
+export type GatewayAgent = { id: string; owner_id: string; net: number; harness?: Harness }
 export type AgentFacts = { id: string; workspace: string; owner: string; personal: boolean; by: string | null; value: AgentRecord; control: ControlRecord | null; row: AgentRow | undefined }

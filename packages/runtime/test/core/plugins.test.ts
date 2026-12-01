@@ -32,8 +32,8 @@ test('migrate makes the core tables, then each plugin\'s, in list order', async 
 
 test('the plugins serve their own API routes', () => {
   const served = Object.fromEntries(plugins().filter((plugin) => plugin.routes).map((plugin) => [plugin.name, Object.keys(plugin.routes?.() ?? {})]))
-  assert.deepEqual(served.inbox, ['/api/routines', '/api/webhooks', '/api/delivery-targets', '/inbox', '/api/agents/:id/webhooks'])
-  assert.deepEqual(served.chat, ['/api/threads', '/api/agents/:id/notify'])
+  assert.deepEqual(served.inbox, ['/api/routines', '/api/webhooks', '/inbox', '/api/agents/:id/webhooks'])
+  assert.deepEqual(served.chat, ['/api/threads'])
   assert.deepEqual(served.github, ['/api/agent-faces', '/api/github-app'])
   assert.deepEqual(served.artifacts, ['/api/artifacts', '/api/share', '/a'])
   assert.deepEqual(served.tasks, ['/api/tasks'])

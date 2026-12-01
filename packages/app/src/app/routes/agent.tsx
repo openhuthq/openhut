@@ -28,7 +28,6 @@ import { AgentActions, DoesDialog, SyncFace } from '@/features/agents/components
 import { RoutinesDialog } from '@/features/routines/routines-dialog'
 import { ToolPermissionsDialog } from '@/features/connections/components/tool-permissions'
 import { WebhooksDialog } from '@/features/webhooks/webhooks-dialog'
-import { NotifyDialog, PlacePicker } from '@/features/agents/components/notify'
 import { ThreadsDialog } from '@/features/threads/components/threads-dialog'
 import { Chat } from '@/features/threads/components/chat'
 import { ChatMarkdown, ChatParts, type AskSlots } from '@/features/threads/components/messages'
@@ -136,9 +135,8 @@ function Dialogs({ agent, dialog, detail, onClose }: { agent: Agent; dialog: Age
     case 'apps': return detail ? <ToolPermissionsDialog agent={agent} connectionId={detail} onClose={close} /> : null
     case 'activity':
     case 'keys': return <SetupDialog agent={agent} tab={dialog} onClose={close}><SetupChild agent={agent} /></SetupDialog>
-    case 'webhooks': return <WebhooksDialog agent={agent} placePicker={(props) => <PlacePicker agentId={agent.id} none="Here in the web app" label="Runs in" className="w-[260px]" {...props} />} onClose={close} />
+    case 'webhooks': return <WebhooksDialog agent={agent} onClose={close} />
     case 'threads': return <ThreadsDialog agent={agent} onClose={close} />
-    case 'notify': return agent.canEdit ? <NotifyDialog agent={agent} onClose={close} /> : null
     case 'browser': return agent.browser && agent.canEdit ? <BrowserDialog agent={agent} onClose={close} /> : null
     default: return null
   }

@@ -17,6 +17,6 @@ test('the openhut plugin registers the tools and hooks its settings list, stamps
   writeFileSync(join(stub, 'tools/send_message_tool.py'), 'import json\nsent = []\n\ndef send_message_tool(args, **kw):\n    sent.append(args)\n    return json.dumps({"success": True})\n')
   writeFileSync(join(stub, 'tools/mcp_tool_loop.py'), 'reconnects = []\n\ndef reconnect_mcp_server(name):\n    reconnects.append(name)\n    return True\n')
   const out = execFileSync('python3', [join(import.meta.dirname, 'fixtures/openhut-plugin.py')], { env: { ...process.env, PYTHONPATH: `${stub}:${PLUGINS}` }, encoding: 'utf8' })
-  assert.match(out, /deny {2}\{"error": "You can only post in your own channels/)
+  assert.match(out, /deny {2}\{"error": "You can't post in #other/)
   assert.match(out, /openhut plugin check ok/)
 })

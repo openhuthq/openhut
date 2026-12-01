@@ -137,10 +137,3 @@ export const ListThreads = z.object({ archived: z.optional(z.enum(['true', 'fals
 export type ListThreads = z.infer<typeof ListThreads>
 
 
-export const NOTIFY_RULES_MAX = 2000
-
-export const AgentNotify = z.object({
-  default: z.nullable(Place),
-  rules: z.string().check(z.maxLength(NOTIFY_RULES_MAX)),
-})
-export type AgentNotify = z.infer<typeof AgentNotify>

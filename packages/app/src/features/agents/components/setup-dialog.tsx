@@ -31,8 +31,6 @@ import { useConnections } from '@/lib/queries/connections'
 import { byName, connectionBrand, integration, kindNote } from '@/config/catalog'
 import { useRoutines } from '@/lib/queries/routines'
 import { nextOf } from '@/lib/when'
-import { useNotify } from '@/features/agents/api/notify'
-import { placeName } from '@/lib/places'
 import { useWebhooks } from '@/lib/queries/webhooks'
 import { ago } from '@/lib/format'
 import { navigate, open } from '@/lib/router'
@@ -85,7 +83,7 @@ function Pane({ agent, tab }: { agent: Agent; tab: typeof SETUP_TABS[number]['sl
     case 'routines': return <RoutinesPane agent={agent} />
     case 'webhooks': return <WebhooksPane agent={agent} />
     case 'keys': return <><Head title="Vault" subtitle={`Keys and secrets ${agent.name} uses`} /><Body><KeysList agent={agent} /></Body></>
-    case 'activity': return <><Head title="Activity" subtitle={`What ${agent.name} did with your apps`} /><Body>{agent.canEdit && <div className="mb-2"><NotifyLine agent={agent} /></div>}<ActivityList agent={agent} /></Body></>
+    case 'activity': return <><Head title="Activity" subtitle={`What ${agent.name} did with your apps`} /><Body><ActivityList agent={agent} /></Body></>
     default: return <GeneralPane agent={agent} />
   }
 }
@@ -206,13 +204,6 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
     <h3 className="m-0 mb-1.5 text-[12px]/[16px] font-medium text-mute">{title}</h3>
     <div className={CARD}>{children}</div>
   </section>
-}
-
-function NotifyLine({ agent }: { agent: Agent }) {
-  const notify = useNotify(agent.id)
-  if (notify.isError) return null
-  const place = notify.data?.default
-  return <Go icon={Notification01Icon} label="Notify me" value={notify.data && <span className="truncate">{place ? placeName(place) : 'Here'}</span>} to="notify" />
 }
 
 function StopStart({ agent }: { agent: Agent }) {

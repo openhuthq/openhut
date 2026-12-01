@@ -4,9 +4,8 @@ import { sql, type Selectable } from 'kysely'
 import type { Deleted } from '@openhut/common/api.ts'
 import type { Routine } from '@openhut/common/routines/routine.ts'
 import type { WebhookCall } from '@openhut/common/webhooks/summary.ts'
-import type { DeliveryTarget, Webhook, WebhookCallMeta, WebhookCallRow, WebhookCard, WebhookChannel, WebhookThreads } from '@openhut/common/webhooks/webhook.ts'
+import type { Webhook, WebhookCallMeta, WebhookCallRow, WebhookCard, WebhookThreads } from '@openhut/common/webhooks/webhook.ts'
 import { agentService } from '../agents/agent-service.ts'
-import { channelService, type PostTarget } from '../channels/channel-service.ts'
 import { publicAddress } from '../platform/address.ts'
 import { db, isUniqueViolation } from '../platform/db.ts'
 import type { Database } from '../platform/db-schema.ts'
@@ -17,7 +16,7 @@ import { newId, newToken, sameSecret, seal, sha, unseal } from '../platform/secr
 import type { Caller } from '../team/identity.ts'
 import { APP_PLATFORM } from '../../core/plugin.ts'
 import { inbox } from './inbox.ts'
-import { placeFor, routineService, targetOf, type Origin } from './routines.ts'
+import { routineService, type Origin } from './routines.ts'
 import { threadService } from '../threads/thread-service.ts'
 import { attempt, evaluate } from './expressions.ts'
 
@@ -31,7 +30,7 @@ const SHOWN_BYTES = 8 * 1024
 const LINE_MAX = 160
 const TICK_MS = 60_000
 const PREVIEW_MAX = 4000
-const APP: Origin = { platform: APP_PLATFORM, chat_id: 'openhut-inbox' }
+export const WEBHOOK_ORIGIN: Origin = { platform: APP_PLATFORM, chat_id: 'openhut-inbox' }
 
 type SourceRow = Selectable<Database['inbox_source']>
 type ItemRow = Selectable<Database['inbox_item']>
@@ -81,27 +80,21 @@ export const inboxService = {
 
   routines: (input: { actor: Caller; agentId: string }): Promise<Routine[]> => routineService.list(input),
 
-  async createSource({ actor, agentId, name, channel = 'app', target, threads }: { actor: Caller; agentId: string; name: string; channel?: WebhookChannel; target?: string; threads?: WebhookThreads }): Promise<Webhook> {
+  async createSource({ actor, agentId, name, threads }: { actor: Caller; agentId: string; name: string; threads?: WebhookThreads }): Promise<Webhook> {
     await agentService.requireOwner({ actor, id: agentId })
-    const origin = target ? await placed({ agentId, origin: await originFor({ agentId, target }) }) : await originOfChannel({ agentId, channel })
-    const row = await db.insertInto('inbox_source').values({ id: newId('wh'), agent_id: agentId, kind: 'webhook', name: name.trim(), origin: JSON.stringify(origin), secret: seal(newToken('whsec')), ...threads && { threads } })
+    const row = await db.insertInto('inbox_source').values({ id: newId('wh'), agent_id: agentId, kind: 'webhook', name: name.trim(), origin: JSON.stringify(WEBHOOK_ORIGIN), secret: seal(newToken('whsec')), ...threads && { threads } })
       .returningAll().executeTakeFirstOrThrow()
     emit({ name: 'inbox.source_created', actor, target: { type: 'inbox_source', id: row.id, agentId, kind: 'webhook' } })
     return webhookOf({ row })
   },
 
-  async updateWebhook({ actor, id, name, channel, target, threads }: { actor: Caller; id: string; name?: string; channel?: WebhookChannel; target?: string; threads?: WebhookThreads }): Promise<Webhook> {
-    const row = await webhookRow({ actor, id })
-    const origin = target ? await placed({ agentId: row.agent_id, origin: await originFor({ agentId: row.agent_id, target }) }) : channel && await originOfChannel({ agentId: row.agent_id, channel })
-    const next = await db.updateTable('inbox_source').set({ ...name && { name: name.trim() }, ...origin && { origin: JSON.stringify(origin) }, ...threads && { threads } }).where('id', '=', id).returningAll().executeTakeFirstOrThrow()
+  async updateWebhook({ actor, id, name, threads }: { actor: Caller; id: string; name?: string; threads?: WebhookThreads }): Promise<Webhook> {
+    await webhookRow({ actor, id })
+    const next = await db.updateTable('inbox_source').set({ ...name && { name: name.trim() }, ...threads && { threads } }).where('id', '=', id).returningAll().executeTakeFirstOrThrow()
     return (await listed([next]))[0]
   },
 
-  async updateRoutine({ actor, id, target, until }: { actor: Caller; id: string; target?: string; until?: string | null }): Promise<Routine> {
-    const row = await db.selectFrom('inbox_source').select('agent_id').where('id', '=', id).executeTakeFirst()
-    if (!row) throw new HttpError(404, `There's no routine ${id}.`)
-    return routineService.update({ actor, id, until, origin: target ? await originFor({ agentId: row.agent_id, target }) : undefined })
-  },
+  updateRoutine: (input: { actor: Caller; id: string; until?: string | null }): Promise<Routine> => routineService.update(input),
 
   async rotateSecret({ actor, id }: { actor: Caller; id: string }): Promise<Webhook> {
     const row = await webhookRow({ actor, id })
@@ -124,13 +117,6 @@ export const inboxService = {
     await routineService.runNow({ actor, agentId, id })
     const after = await db.selectFrom('inbox_source').select('id').where('id', '=', id).executeTakeFirst()
     return after || !row ? routineService.get({ id }) : routineService.ran(row)
-  },
-
-  async targets({ actor, agentId }: { actor: Caller; agentId: string }): Promise<DeliveryTarget[]> {
-    await agentService.requireOwner({ actor, id: agentId })
-    const known = await knownOrigins(agentId)
-    const usable = await Promise.all(known.map(async (origin) => ({ origin, place: await placeFor({ agentId, origin }).catch(() => null) })))
-    return usable.flatMap(({ origin, place }) => place ? [{ id: targetOf(origin), object: 'delivery_target' as const, platform: origin.platform, place }] : [])
   },
 
   async tick({ now = new Date() }: { now?: Date } = {}): Promise<void> {
@@ -247,8 +233,7 @@ export function withSeen({ metadata, at, seen }: { metadata: Record<string, unkn
 }
 
 async function threadOf({ source, groupKey, title }: { source: SourceRow; groupKey: string | null; title: string }): Promise<string> {
-  const channel = channelOf(source)
-  const open = () => threadService.open({ agentId: source.agent_id, title, origin: { platform: 'webhook', label: source.name }, ...channel !== 'app' && { place: channel } })
+  const open = () => threadService.open({ agentId: source.agent_id, title, origin: { platform: 'webhook', label: source.name } })
   if (groupKey === null) return open()
   const held = await db.selectFrom('inbox_thread').innerJoin('chat_thread', 'chat_thread.id', 'inbox_thread.thread_id').select('chat_thread.id')
     .where('inbox_thread.source_id', '=', source.id).where('inbox_thread.group_key', '=', groupKey).executeTakeFirst()
@@ -347,37 +332,6 @@ async function webhookRow({ actor, id }: { actor: Caller; id: string }): Promise
   return row
 }
 
-async function knownOrigins(agentId: string): Promise<Origin[]> {
-  const [rows, posts] = await Promise.all([
-    db.selectFrom('inbox_source').select('origin').where('agent_id', '=', agentId).orderBy('created_at').execute(),
-    channelService.postTargets({ agentId }),
-  ])
-  const all = [APP, ...rows.map((row) => chatOf(originOf(row))), ...posts.map(originOfPost)]
-  return all.filter((origin, index) => all.findIndex((each) => targetOf(each) === targetOf(origin)) === index)
-}
-
-async function originFor({ agentId, target }: { agentId: string; target: string | undefined }): Promise<Origin> {
-  if (!target) return APP
-  const found = (await knownOrigins(agentId)).find((origin) => targetOf(origin) === target)
-  if (!found) throw new HttpError(400, 'Pick where it posts from the list.', { param: 'target' })
-  return found
-}
-
-function originOfPost(post: PostTarget): Origin {
-  const [platform, ...rest] = post.target.split(':')
-  const group = platform === 'slack' || platform === 'discord'
-  return { platform, chat_id: rest.join(':'), chat_type: group ? 'group' : 'dm', ...post.place.startsWith('#') && { chat_name: post.place.slice(1) } }
-}
-
-function originOf(row: Pick<SourceRow, 'origin'>): Origin & { place?: string } {
-  return JSON.parse(row.origin) as Origin & { place?: string }
-}
-
-function chatOf(origin: Origin & { place?: string }): Origin {
-  const { place: _place, ...rest } = origin
-  return rest
-}
-
 function payloadOf(body: string): unknown {
   try {
     return JSON.parse(body)
@@ -400,24 +354,9 @@ async function listed(rows: SourceRow[]): Promise<Webhook[]> {
   }))
 }
 
-function channelOf(row: Pick<SourceRow, 'origin'>): WebhookChannel {
-  const origin = originOf(row)
-  if (origin.platform === APP_PLATFORM) return 'app'
-  return { platform: origin.platform, chat_id: origin.chat_id, ...origin.thread_id && { thread_id: origin.thread_id }, chat_name: origin.place ?? origin.chat_name ?? '' }
-}
-
-const placed = async ({ agentId, origin }: { agentId: string; origin: Origin }): Promise<Origin & { place: string }> => ({ ...origin, place: await placeFor({ agentId, origin }) })
-
-async function originOfChannel({ agentId, channel }: { agentId: string; channel: WebhookChannel }): Promise<Origin & { place: string }> {
-  if (channel === 'app') return { ...APP, place: await placeFor({ agentId, origin: APP }) }
-  if (!(await channelService.places({ agentId })).some((each) => each.platform === channel.platform && each.chat_id === channel.chat_id)) throw new HttpError(400, 'Pick a channel from the list. The agent has to be in it.', { param: 'channel' })
-  return { platform: channel.platform, chat_id: channel.chat_id, chat_type: 'group', chat_name: channel.chat_name.replace(/^#/, ''), ...channel.thread_id && { thread_id: channel.thread_id }, place: channel.chat_name }
-}
-
 function webhookOf({ row, lastPayload, preview }: { row: SourceRow; lastPayload?: string; preview?: WebhookCard }): Webhook {
   return {
-    id: row.id, object: 'webhook', agentId: row.agent_id, name: row.name, url: urlOf(row.id), secret: unseal(row.secret ?? ''), channel: channelOf(row),
-    platform: originOf(row).platform, target: targetOf(chatOf(originOf(row))), place: originOf(row).place ?? '', threads: row.threads,
+    id: row.id, object: 'webhook', agentId: row.agent_id, name: row.name, url: urlOf(row.id), secret: unseal(row.secret ?? ''), threads: row.threads,
     lastAt: row.last_at ? new Date(row.last_at).toISOString() : null, lastPayload: lastPayload?.slice(0, PREVIEW_MAX) ?? null, preview: preview ?? null, filter: row.filter, skipped: row.skipped, createdAt: new Date(row.created_at).toISOString(),
   }
 }

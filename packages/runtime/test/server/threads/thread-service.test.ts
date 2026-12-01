@@ -467,9 +467,9 @@ test('a card in a wake reply is saved as a card, like a live reply, never as raw
   await assert.rejects(wake({ agentId: 'ag_chatwake', text: 'model down' }), /isn't ready/)
 })
 
-test('a webhook turn whose channel is Discord runs in its own thread, read only on the web; its saved reply is delivered there and starts a Discord thread', async () => {
+test('a webhook thread placed in Discord is read only on the web; its saved reply is delivered there, never in a new Discord thread', async () => {
   await db.insertInto('agent').values({ id: 'ag_chathook', name: 'Hooker', owner_id: 'usr_chatownr', instructions: '# Hooker', model: 'sonnet', net: 28, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
-  const posted = mock.method(channelService, 'send', async () => ({ url: 'https://discord.com/channels/1/777', messageId: '9', threadId: '777' }))
+  const posted = mock.method(channelService, 'send', async () => ({ url: 'https://discord.com/channels/1/111/9', messageId: '9' }))
   const place = { platform: 'discord', chat_id: '111', chat_name: '#alerts' }
   const id = await threadService.open({ agentId: 'ag_chathook', title: 'DO alerts', origin: { platform: 'webhook', label: 'DO alerts' }, place })
   const metadata = { source: { kind: 'webhook', id: 'wh_chatdoal', name: 'DO alerts' }, payload: { data: { alert_rule_name: 'CPU' } } }
@@ -478,9 +478,9 @@ test('a webhook turn whose channel is Discord runs in its own thread, read only 
   await chat.flush(id)
   assert.deepEqual((await messagesOf(id))[0].metadata, { ...metadata, author: 'OpenHut', ref: `wk${wakes}`, to: ['ag_chathook'] })
   assert.deepEqual((await messagesOf(id)).map((message) => [message.role, message.parts.filter((part) => part.type === 'text').map((part) => part.text).join('')]), [['user', 'Webhook called: cpu 99%'], ['assistant', 'Let me check.214 orders.']])
-  assert.deepEqual(posted.mock.calls.map((call) => call.arguments[0]), [{ agentId: 'ag_chathook', place, text: '214 orders.', startThread: 'DO alerts' }])
-  const listed = (await app.inject({ method: 'GET', url: '/api/threads', headers: as() })).json().data as { id: string; agentId: string; origin: { platform: string }; readOnly: boolean; continueUrl: string }[]
-  assert.deepEqual(listed.filter((thread) => thread.agentId === 'ag_chathook').map((thread) => [thread.id, thread.origin.platform, thread.readOnly, thread.continueUrl]), [[id, 'webhook', true, 'https://discord.com/channels/1/777']])
+  assert.deepEqual(posted.mock.calls.map((call) => call.arguments[0]), [{ agentId: 'ag_chathook', place, text: '214 orders.' }])
+  const listed = (await app.inject({ method: 'GET', url: '/api/threads', headers: as() })).json().data as { id: string; agentId: string; origin: { platform: string }; readOnly: boolean }[]
+  assert.deepEqual(listed.filter((thread) => thread.agentId === 'ag_chathook').map((thread) => [thread.id, thread.origin.platform, thread.readOnly]), [[id, 'webhook', true]])
   assert.equal(await threadService.bySession({ agentId: 'ag_chathook', session: id }), id, 'a routine set in this thread runs here again')
   const refused = await say(id, 'is it still high?')
   assert.deepEqual([refused.statusCode, refused.json().error.message], [409, 'This thread is in Discord. Reply there.'])

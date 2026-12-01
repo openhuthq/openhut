@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Deleted } from '@openhut/common/api.ts'
 import type { CreateWebhook, UpdateWebhook } from '@openhut/common/webhooks/webhook.ts'
-import type { Place } from '@openhut/common/channels/channel.ts'
 import { request } from '@/lib/api-client'
 import { webhooksKey } from '@/lib/query-keys'
 import { Webhook } from '@/lib/queries/webhooks'
@@ -18,7 +17,7 @@ function useWebhookMutation<T>({ agentId, send }: { agentId: string; send: (inpu
 
 export const useCreateWebhook = (agentId: string) => useWebhookMutation({ agentId, send: (body: Omit<CreateWebhook, 'agentId'>) => request({ schema: Webhook, of: agentId, path: '/api/webhooks', method: 'POST', body: { ...body, agentId } }) })
 
-export const useUpdateWebhook = (agentId: string) => useWebhookMutation({ agentId, send: ({ id, ...body }: { id: string } & UpdateWebhook & { channel?: Place | 'app' }) => request({ schema: Webhook, of: agentId, path: `/api/webhooks/${encodeURIComponent(id)}`, method: 'PATCH', body }) })
+export const useUpdateWebhook = (agentId: string) => useWebhookMutation({ agentId, send: ({ id, ...body }: { id: string } & UpdateWebhook) => request({ schema: Webhook, of: agentId, path: `/api/webhooks/${encodeURIComponent(id)}`, method: 'PATCH', body }) })
 
 export const useRotateWebhook = (agentId: string) => useWebhookMutation({ agentId, send: (id: string) => request({ schema: Webhook, of: agentId, path: `/api/webhooks/${encodeURIComponent(id)}/rotations`, method: 'POST' }) })
 

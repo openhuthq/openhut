@@ -53,14 +53,6 @@ export function agentSecretsKey(agentId: string) {
   return ['agent-secrets', agentId]
 }
 
-export function notifyKey(agentId: string) {
-  return ['notify', agentId]
-}
-
-export function placesKey(agentId: string) {
-  return ['places', agentId]
-}
-
 export function agentFaceKey(agentId: string) {
   return ['agent-face', agentId]
 }
@@ -135,9 +127,6 @@ export function connectionKey(connectionId: string) {
   return [...CONNECTIONS_KEY, connectionId]
 }
 
-export function deliveryTargetsKey(agentId: string) {
-  return ['delivery-targets', agentId]
-}
 
 export function homeFilesKey({ threadId, paths }: { threadId: string; paths: string[] }) {
   return [...THREADS_KEY, 'files', threadId, paths]
