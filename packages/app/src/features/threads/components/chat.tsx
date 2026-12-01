@@ -14,6 +14,7 @@ import { useOwner, usePeople } from '@/lib/queries/people'
 import { Glyph } from '@/components/glyph'
 import { personName } from '@/lib/format'
 import { membersOf, RenameField, ThreadFaces } from '@/features/threads/components/thread-list'
+import { shownTitle } from '@/features/threads/sidebar'
 import { usePhoneBack } from '@/lib/layout'
 import { agentState } from '@/components/status-badge'
 import { RetryApply, troubleOf } from '@/components/agent-status'
@@ -184,7 +185,7 @@ function ThreadHead({ thread }: { thread: SourcedThread }) {
     <ThreadFaces ids={ids} size={32} />
     {renaming
       ? <RenameField title={thread.title} onDone={done} className="h-8 max-w-[420px] text-center text-[16px] font-semibold" />
-      : <Button type="button" variant="bare" title="Rename" onClick={() => setRenaming(true)} className="h-8 max-w-full rounded-md px-2 text-[16px] font-semibold text-ink hover:bg-hover"><span className="truncate">{rename.isPending ? rename.variables : thread.title}</span></Button>}
+      : <Button type="button" variant="bare" title="Rename" onClick={() => setRenaming(true)} className="h-8 max-w-full rounded-md px-2 text-[16px] font-semibold text-ink hover:bg-hover"><span className="truncate">{rename.isPending ? rename.variables : shownTitle(thread.title)}</span></Button>}
     <span className="flex max-w-full min-w-0 items-center gap-1.5 text-[12.5px] text-mute">
       <span className="truncate">{[namesLine(names), starter && `started by ${starter}`, thread.archived && 'Archived'].filter(Boolean).join(' · ')}</span>
       {thread.archived && <Button type="button" variant="text" disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })} className="h-auto shrink-0 text-[12.5px]">Unarchive</Button>}

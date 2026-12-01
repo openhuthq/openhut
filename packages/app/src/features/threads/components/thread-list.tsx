@@ -1,14 +1,16 @@
 import { useState, type MouseEvent, type ReactElement } from 'react'
-import { ArchiveIcon, Link01Icon, PencilEdit02Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
+import { AlertCircleIcon, ArchiveIcon, CheckmarkCircle02Icon, Loading02Icon, Link01Icon, PencilEdit02Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
+import type { IconSvgElement } from '@hugeicons/react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip } from '@/components/ui/tooltip'
 import { DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { Face } from '@/components/agent-face'
 import { HOVER, I, PICKED } from '@/components/kit'
+import { SIDEBAR } from '@/components/sidebar-scale'
 import { agentPath, NEW_THREAD_PATH, threadRoute } from '@/config/paths'
 import { useArchiveThread, useListedThreads, useRenameThread, useUnarchiveThread } from '@/features/threads/api/threads'
-import { clusterSpots, needsCount, rowStatus, shown, sideThreads, type Row, type RowStatus } from '@/features/threads/sidebar'
+import { clusterSpots, needsCount, rowStatus, shown, shownTitle, sideThreads, type Row, type RowStatus } from '@/features/threads/sidebar'
 import type { SourcedThread } from '@/lib/places'
 import { useAgents } from '@/lib/queries/agents'
 import { busyNow, useLiveVersion } from '@/lib/thread-live'
@@ -41,7 +43,7 @@ const PILL: Record<Exclude<RowStatus, null>, { label: string; className: string 
 
 export function StatusPill({ status }: { status: Exclude<RowStatus, null> }) {
   const pill = PILL[status]
-  return <span className={cn('inline-flex h-[18px] shrink-0 items-center gap-1 rounded-full px-1.5 text-[11px]/[14px] font-medium whitespace-nowrap', pill.className)}>
+  return <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full whitespace-nowrap', SIDEBAR.pill, pill.className)}>
     {status === 'working'
       ? <i aria-hidden className="size-2 animate-spin rounded-full border-[1.5px] border-current border-t-transparent" />
       : <i aria-hidden className="size-1.5 rounded-full bg-current" />}
@@ -50,6 +52,18 @@ export function StatusPill({ status }: { status: Exclude<RowStatus, null> }) {
 }
 
 const CLUSTER = { 24: { box: 'size-6', small: 16, pair: 18, badge: 'size-[13px] text-[7.5px]' }, 32: { box: 'size-8', small: 21, pair: 24, badge: 'size-[18px] text-[9.5px]' } }
+
+const STATUS_ICON: Record<Exclude<RowStatus, null>, { icon: IconSvgElement; tone: string }> = {
+  needs: { icon: AlertCircleIcon, tone: 'text-wait' },
+  working: { icon: Loading02Icon, tone: 'text-hue-green animate-spin' },
+  done: { icon: CheckmarkCircle02Icon, tone: 'text-hue-violet' },
+}
+
+export function StatusIcon({ status }: { status: RowStatus }) {
+  if (!status) return <span aria-hidden className="size-3.5 shrink-0" />
+  const { icon, tone } = STATUS_ICON[status]
+  return <Tooltip label={PILL[status].label}><span role="img" aria-label={PILL[status].label} className={cn('grid size-3.5 shrink-0 place-items-center', tone)}><I icon={icon} size={14} /></span></Tooltip>
+}
 
 export function ThreadFaces({ ids, size = 24 }: { ids: string[]; size?: 24 | 32 }) {
   const agents = useAgents().data ?? []
@@ -62,6 +76,18 @@ export function ThreadFaces({ ids, size = 24 }: { ids: string[]; size?: 24 | 32 
     {faced.length > 3 && <span className={cn('absolute right-0 bottom-0 grid place-items-center rounded-full bg-mid font-semibold text-ink tabular-nums', look.badge)}>+{faced.length - 3}</span>}
   </span>
 }
+
+export function RowFaces({ ids }: { ids: string[] }) {
+  const agents = useAgents().data ?? []
+  const faced = ids.flatMap((id) => agents.find((agent) => agent.id === id) ?? [])
+  const names = faced.map((agent) => agent.name).join(', ')
+  return <span role="img" aria-label={names} title={names} className="flex shrink-0 items-center">
+    {faced.slice(0, 3).map((agent, index) => <span key={agent.id} className={cn('relative flex', STACK[index], index > 0 && SIDEBAR.threadFaceOverlap)}><Face agent={agent} size={SIDEBAR.threadFace} /></span>)}
+    {faced.length > 3 && <span className={cn('ml-0.5', SIDEBAR.meta)}>+{faced.length - 3}</span>}
+  </span>
+}
+
+const STACK = ['z-[3]', 'z-[2]', 'z-[1]']
 
 export function membersOf(thread: Pick<SourcedThread, 'lead' | 'members'>): string[] {
   return [thread.lead, ...thread.members.filter((id) => id !== thread.lead)]
@@ -87,7 +113,7 @@ export function useArchiveWithUndo(thread: SourcedThread) {
     run: () => archive.mutate(undefined, {
       onSuccess: () => {
         if (active) navigate(agentPath({ agentId: thread.agentId }))
-        toastUndo({ title: `Archived ${thread.title}`, onUndo: () => unarchive.mutate(undefined, { onError: toastError }) })
+        toastUndo({ title: `Archived ${shownTitle(thread.title)}`, onUndo: () => unarchive.mutate(undefined, { onError: toastError }) })
       },
       onError: toastError,
     }),
@@ -103,7 +129,7 @@ function ThreadMenu({ thread, onRename, onArchive, children }: { thread: Sourced
   </>}>{children}</LongPressMenu>
 }
 
-const ROW = 'group/thread relative flex h-8 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl'
+const ROW = cn('group/thread relative flex w-full shrink-0 items-center rounded-lg text-left', SIDEBAR.threadRow, 'text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl')
 
 function SideRow({ row, active }: { row: Row; active: boolean }) {
   const { thread, status } = row
@@ -119,17 +145,17 @@ function SideRow({ row, active }: { row: Row; active: boolean }) {
     setRenaming(false)
     if (title) rename.mutate(title, { onError: toastError })
   }
-  const loud = status === 'needs' || status === 'done'
   return <ThreadMenu thread={thread} onRename={() => setRenaming(true)} onArchive={archive.run}>
     <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} aria-current={active ? 'page' : undefined} className={cn(ROW, HOVER, active && PICKED)}>
-      <span className="flex w-8 shrink-0 justify-center"><ThreadFaces ids={membersOf(thread)} /></span>
+      <StatusIcon status={status} />
       {renaming
         ? <RenameField title={thread.title} onDone={done} />
-        : <span className={cn('min-w-0 flex-1 truncate text-[14px]/[20px] text-ink', loud ? 'font-semibold' : 'font-normal')}>{thread.title}</span>}
-      {!renaming && <span className="flex shrink-0 items-center group-hover/thread:invisible group-focus-within/thread:invisible">
-        {status ? <StatusPill status={status} /> : <time dateTime={thread.updatedAt} className="text-[12.5px] text-mute tabular-nums">{ago(thread.updatedAt)}</time>}
+        : <span className={cn('min-w-0 flex-1 truncate text-ink', SIDEBAR.title)}>{shownTitle(thread.title)}</span>}
+      {!renaming && <span className="flex shrink-0 items-center gap-1.5 group-hover/thread:invisible group-focus-within/thread:invisible">
+        <RowFaces ids={membersOf(thread)} />
+        <time dateTime={thread.updatedAt} className={SIDEBAR.meta}>{ago(thread.updatedAt)}</time>
       </span>}
-      {!renaming && <Tooltip label="Archive"><Button type="button" variant="bare" aria-label={`Archive ${thread.title}`} disabled={archive.pending} onClick={onArchive}
+      {!renaming && <Tooltip label="Archive"><Button type="button" variant="bare" aria-label={`Archive ${shownTitle(thread.title)}`} disabled={archive.pending} onClick={onArchive}
         className={cn('absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded-md text-mute opacity-0 transition-opacity hover:text-ink group-hover/thread:opacity-100 group-focus-within/thread:opacity-100', HOVER)}>
         <I icon={ArchiveIcon} size={16} />
       </Button></Tooltip>}
@@ -143,19 +169,18 @@ export function SidebarThreads() {
   const activeId = openThreadId(path)
   const picked = shown({ rows, open: activeId })
   const drafting = path === NEW_THREAD_PATH
-  return <section aria-label="Threads" className="mt-2.5 flex flex-col gap-0.5">
-    <h3 className="m-0 flex h-5 items-center justify-between pr-1.5 pl-[50px] text-[12px] font-normal text-mute">
-      <Button type="button" variant="bare" aria-label="All threads" onClick={() => open('threads')} className="h-5 p-0 text-[12px] font-normal text-mute hover:text-ink">Threads</Button>
-      <Tooltip label="New thread"><a href={NEW_THREAD_PATH} aria-label="New thread" className={cn('grid size-5 place-items-center rounded-md text-mute no-underline hover:text-ink', HOVER)}><I icon={PlusSignIcon} size={14} /></a></Tooltip>
+  return <section aria-label="Threads" className="flex flex-col">
+    <h3 className={cn('m-0', SIDEBAR.label)}>
+      <Button type="button" variant="bare" aria-label="All threads" onClick={() => open('threads')} className="h-4 p-0 text-[12px] font-medium text-mute hover:text-ink">Threads</Button>
+      <Tooltip label="New thread"><a href={NEW_THREAD_PATH} aria-label="New thread" className={cn('-mr-[3px] grid size-5 place-items-center rounded-md text-mute no-underline hover:text-ink', HOVER)}><I icon={PlusSignIcon} size={14} /></a></Tooltip>
     </h3>
     {drafting && <a href={NEW_THREAD_PATH} aria-current="page" className={cn(ROW, PICKED)}>
-      <span className="flex w-8 shrink-0 justify-center"><span className="grid size-6 place-items-center rounded-[28%] border-[1.5px] border-dashed border-mute-2" /></span>
-      <span className="min-w-0 flex-1 truncate text-[14px]/[20px] text-ink">New thread</span>
-      <span className="text-[12.5px] text-mute">now</span>
+      <span className={cn('min-w-0 flex-1 truncate text-ink', SIDEBAR.title)}>New thread</span>
+      <span className={SIDEBAR.meta}>now</span>
     </a>}
     {picked.rows.map((row) => <SideRow key={row.thread.id} row={row} active={row.thread.id === activeId} />)}
-    {loaded && !rows.length && !drafting && <p className="m-0 pt-0.5 pr-2 pb-2 pl-[50px] text-[13px]/[18px] text-mute">No threads yet</p>}
-    {picked.more > 0 && <Button type="button" variant="bare" onClick={() => open('threads')} className="ml-[50px] h-7 w-fit justify-start px-0 text-[13px] font-normal text-mute hover:text-ink">Show all</Button>}
+    {loaded && !rows.length && !drafting && <p className="m-0 pt-0.5 pr-2 pb-2 pl-2 text-[13px]/[18px] text-mute">No threads yet</p>}
+    {picked.more > 0 && <Button type="button" variant="bare" onClick={() => open('threads')} className="ml-2 h-7 w-fit justify-start px-0 text-[13px] font-normal text-mute hover:text-ink">Show all</Button>}
   </section>
 }
 

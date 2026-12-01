@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clusterSpots, groupsOf, needsCount, rowStatus, shown, sideThreads, type Row, type RowStatus } from '../../../src/features/threads/sidebar.ts'
+import { clusterSpots, groupsOf, shownTitle, needsCount, rowStatus, shown, sideThreads, type Row, type RowStatus } from '../../../src/features/threads/sidebar.ts'
 import type { SourcedThread } from '../../../src/lib/places.ts'
 
 const thread = (id: string, minutes: number, extra: Partial<SourcedThread> = {}): SourcedThread => ({
@@ -47,4 +47,11 @@ test('several agents share one square: one face fills it, two sit on the diagona
   assert.deepEqual(clusterSpots({ ...box, count: 3 }).map((spot) => [spot.left, spot.top]), [[0, 0], [11, 0], [5.5, 11]])
   assert.equal(clusterSpots({ ...box, count: 5 }).length, 3)
   assert.ok(clusterSpots({ ...box, count: 4 }).every((spot) => spot.left + spot.size <= 24 && spot.top + spot.size <= 24))
+})
+
+test('a title shows without the emoji or symbols it starts with', () => {
+  assert.equal(shownTitle('🚨 Alert for "Web" down'), 'Alert for "Web" down')
+  assert.equal(shownTitle('⚠️ Disk full'), 'Disk full')
+  assert.equal(shownTitle('Q1 pricing 🚀'), 'Q1 pricing 🚀')
+  assert.equal(shownTitle('🚨'), '🚨')
 })
