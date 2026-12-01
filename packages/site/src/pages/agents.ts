@@ -54,8 +54,8 @@ export const AGENTS: Record<string, AgentCopy> = {
     fix: 'Skip comments on test files unless a test is wrong.', remembered: 'Remembered: only comment on tests that are wrong',
   },
   'ai-qa': {
-    webhook: ['A pull request gets a preview link', 'Clicks through what changed in a real browser and posts what passed'],
-    routine: ['0 7 * * 1-5', 'Every weekday at 7:00', 'Runs sign-up and checkout on staging and posts the result in #qa'],
+    webhook: ['A pull request gets a preview link', 'Tests what changed in a real browser and posts what passed'],
+    routine: ['0 7 * * 1-5', 'Every weekday at 7:00', 'Tests sign-up and checkout on staging and posts the result in #qa'],
     mention: ['When someone tags it on a pull request', 'Tests the flow they name and posts screenshots'],
     post: { trigger: 'webhook · preview ready', channel: '#qa', time: '4:05 PM', text: 'Tested #812. Sign in and invite work. The invite link opens a blank page on Safari. The screenshot is on the pull request.' },
     fix: 'Test on Safari too, not just Chrome.', remembered: 'Remembered: test on Safari and Chrome',
@@ -86,7 +86,7 @@ export const AGENTS: Record<string, AgentCopy> = {
     routine: ['0 9 * * 5', 'Every Friday at 9:00', 'Lists pages that no longer match the product in #docs'],
     mention: ['When someone asks in Slack or GitHub', 'Writes or fixes the page they name'],
     post: { trigger: 'webhook · pull request merged', channel: '#docs', time: '5:20 PM', text: 'The new reports page shipped without docs. I wrote the page with two screenshots and opened #1802 for review.' },
-    fix: 'Use “workspace” only for Slack. We say team.', remembered: 'Remembered: say team, not workspace',
+    fix: 'Use our product names, not code names.', remembered: 'Remembered: product names, not code names',
   },
   'outbound-writer': {
     webhook: ['A new list of people is added', 'Writes a first email for each one and saves the drafts in Gmail'],
@@ -97,7 +97,7 @@ export const AGENTS: Record<string, AgentCopy> = {
   },
   'meeting-prep': {
     webhook: ['A sales call is added to your calendar', 'Writes a one-page brief on who’s coming and what they care about'],
-    routine: ['0 7 * * 1-5', 'Every weekday at 7:00', 'Sends a brief for each of today’s calls'],
+    routine: ['0 7 * * 1-5', 'Every weekday at 7:00', 'Posts a brief for each of today’s calls in #sales'],
     mention: ['When someone asks in Slack', 'Briefs you on a call or a company'],
     post: { trigger: 'routine · morning briefs', channel: '#sales', time: '7:00 AM', text: 'Your 2 pm call is three people from a 300-person retailer: the CFO, an IT lead and the buyer you met in March. Last time they asked about SSO and price per seat. Both answers are in the brief.' },
     fix: 'Put their open questions at the top.', remembered: 'Remembered: open questions go first',
@@ -110,14 +110,14 @@ export const AGENTS: Record<string, AgentCopy> = {
     fix: 'Don’t change the deal amount. Ask me first.', remembered: 'Remembered: ask before changing amounts',
   },
   'competitor-watch': {
-    webhook: ['A competitor’s page you track changes', 'Says what changed and why it matters to you'],
+    webhook: ['A page you track for a competitor changes', 'Says what changed and why it matters to you'],
     routine: ['0 9 * * 1', 'Every Monday at 9:00', 'Posts last week’s price changes, launches and job posts in #market'],
     mention: ['When someone asks in Slack', 'Compares you with the competitor they name'],
     post: { trigger: 'routine · weekly check', channel: '#market', time: '9:00 AM', text: 'One competitor changed their pricing. Their Team plan went from $20 to $25 per seat, and they added a free plan for up to 3 people. The old and new pages are in the thread.' },
     fix: 'Skip job posts outside engineering.', remembered: 'Remembered: only engineering job posts',
   },
   'growth-report': {
-    webhook: ['A launch or campaign goes live', 'Tracks signups from it for a week and posts how it did'],
+    webhook: ['A launch or campaign goes live', 'Posts how many signups it brought after a week'],
     routine: ['0 9 * * 1', 'Every Monday at 9:00', 'Posts what changed in signups, traffic and conversion in #growth'],
     mention: ['When someone asks in Slack', 'Answers with the number and where it came from'],
     post: { trigger: 'routine · Monday report', channel: '#growth', time: '9:00 AM', text: 'Signups are up 12% this week, mostly from the new pricing page. Activation is flat at 41%.' },
@@ -131,7 +131,7 @@ export const AGENTS: Record<string, AgentCopy> = {
     fix: 'No exclamation marks.', remembered: 'Remembered: no exclamation marks',
   },
   'social-listener': {
-    webhook: ['Your product is mentioned somewhere new', 'Sorts it into a question, a problem or praise'],
+    webhook: ['A new mention of your product comes in', 'Sorts it into a question, a problem or praise'],
     routine: ['0 9,15 * * 1-5', 'Every weekday at 9:00 and 15:00', 'Posts mentions that need a reply in #community'],
     mention: ['When someone asks in Slack', 'Finds what people say about a topic'],
     post: { trigger: 'routine · mention check', channel: '#community', time: '9:00 AM', text: 'Two mentions need a reply: a forum thread asking if we support SSO, and a post from someone stuck importing a CSV. Replies are drafted for both.' },
@@ -166,7 +166,7 @@ export const AGENTS: Record<string, AgentCopy> = {
     fix: 'Add the customer’s plan to every issue.', remembered: 'Remembered: add the plan to every issue',
   },
   'feedback-synthesizer': {
-    webhook: ['A ticket or call note mentions a request', 'Adds it to the right group with a quote'],
+    webhook: ['A new ticket or call note comes in', 'Adds each feature request to its group, with a quote'],
     routine: ['0 9 * * 5', 'Every Friday at 9:00', 'Posts the week’s most asked-for features in #product'],
     mention: ['When someone asks in Slack', 'Says who asked for a feature and how often'],
     post: { trigger: 'routine · weekly count', channel: '#product', time: '9:00 AM', text: 'Most asked for this week: bulk editing, from 14 customers. Then Slack alerts from 9 and dark mode from 6. Quotes for each are in the thread.' },
@@ -180,7 +180,7 @@ export const AGENTS: Record<string, AgentCopy> = {
     fix: 'Always add a section on what’s out of scope.', remembered: 'Remembered: always say what’s out of scope',
   },
   'data-analyst': {
-    webhook: ['A metric crosses a line you set', 'Finds what moved it and posts the query'],
+    webhook: ['Your analytics tool flags a big change', 'Finds what moved the number and posts the query'],
     routine: ['0 9 * * 1', 'Every Monday at 9:00', 'Posts the key numbers for last week in #data'],
     mention: ['When someone asks in Slack', 'Writes the query, runs it read-only and answers'],
     post: { trigger: 'routine · weekly numbers', channel: '#data', time: '9:00 AM', text: '1,284 teams used webhooks last month, up from 1,102. The query is in the thread so you can check it.' },
@@ -201,14 +201,14 @@ export const AGENTS: Record<string, AgentCopy> = {
     fix: 'Leave out names. Use the company only.', remembered: 'Remembered: company names only',
   },
   'roadmap-keeper': {
-    webhook: ['A roadmap project changes in your tracker', 'Checks whether its date still holds'],
+    webhook: ['A roadmap project changes in your issue tracker', 'Checks whether its date still holds'],
     routine: ['0 9 * * 1', 'Every Monday at 9:00', 'Flags projects that slipped or stalled in #product'],
     mention: ['When someone asks in Slack', 'Says where a project stands'],
     post: { trigger: 'routine · weekly check', channel: '#product', time: '9:00 AM', text: 'Two projects will miss their dates. The new onboarding is 3 weeks behind, and the mobile app has had no progress in 10 days.' },
     fix: 'Call a project stalled after 7 days, not 10.', remembered: 'Remembered: stalled after 7 days',
   },
   'standup-summary': {
-    webhook: ['A pull request has waited two days for review', 'Calls it out and tags who can review it'],
+    webhook: ['A pull request waits two days for review', 'Tags someone who can review it'],
     routine: ['0 9 * * 1-5', 'Every weekday at 9:00', 'Posts what shipped, what’s in review and what’s blocked in #team'],
     mention: ['When someone asks in Slack', 'Says what someone is working on'],
     post: { trigger: 'routine · morning standup', channel: '#team', time: '9:00 AM', text: 'Yesterday 9 pull requests merged, mostly the new billing page. 4 are waiting for review, and one is blocked on a design question about empty states.' },
@@ -224,14 +224,14 @@ export const AGENTS: Record<string, AgentCopy> = {
   'recruiting-coordinator': {
     webhook: ['A new application arrives', 'Compares it with the role and writes a short summary'],
     routine: ['0 10 * * 1-5', 'Every weekday at 10:00', 'Lists candidates waiting more than 3 days in #hiring'],
-    mention: ['When someone asks in Slack', 'Schedules an interview or says where a candidate stands'],
+    mention: ['When someone asks in Slack', 'Books an interview or says where a candidate stands'],
     post: { trigger: 'webhook · new application', channel: '#hiring', time: '10:30 AM', text: 'Four of 37 applicants for the support role look strong. Each has at least two years in software support and wrote a clear cover note. Short summaries are in the thread.' },
     fix: 'Never schedule interviews on Fridays.', remembered: 'Remembered: no interviews on Fridays',
   },
   'egghead': {
-    webhook: ['Work comes in that no agent owns yet', 'Passes it to the agent whose job it is'],
+    webhook: ['A request comes in from another tool', 'Passes it to the agent whose job it is'],
     routine: ['0 9 * * 1-5', 'Every weekday at 9:00', 'Posts what needs you and what’s still open across agents'],
-    mention: ['When someone asks for anything', 'Tags the agent that owns the work'],
+    mention: ['When someone asks in Slack', 'Tags the agent that owns the work'],
     post: { trigger: 'routine · morning digest', channel: '#team', time: '9:00 AM', text: 'main is red on migrations/0042 since 9:40, so I asked @CI Fixer to take it. Two pull requests wait for review, and one lead still needs a reply.' },
     fix: 'Send anything about invoices to Ops.', remembered: 'Remembered: invoices go to Ops',
   },

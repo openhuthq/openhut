@@ -173,7 +173,7 @@ function templatePage({ t, illustration }: { t: Card; illustration: string }): P
   <img class="ap-face" src="${t.img}" alt="" width="96" height="96">
   <div class="ap-head">
     <nav class="ap-crumbs" aria-label="Breadcrumb"><a href="/solutions">Solutions</a><span aria-hidden="true">/</span><a href="/solutions/${t.group.slug}">${esc(t.group.name)}</a></nav>
-    <h1>${esc(copy.h1 ?? t.summary)}</h1>
+    <h1>${esc((copy.h1 ?? t.summary).replace(/\.$/, ''))}</h1>
     <p class="ap-sub">${esc(copy.sub ?? t.about)}</p>
     <div class="ap-use"><a class="pg-pri" href="${GET}">Use ${esc(t.name)}</a><p class="ap-strip"><span>Works with</span>${strip}<span>and any MCP server</span></p></div>
   </div>
