@@ -31,14 +31,14 @@ export function MentionLayer({ box, className }: { box: RefObject<HTMLTextAreaEl
     at += length
     return { part, said }
   })
-  return <div ref={layer} aria-hidden className={cn('pointer-events-none absolute inset-0 overflow-hidden break-words whitespace-pre-wrap text-ink [scrollbar-gutter:stable]', className)}>
+  return <div ref={layer} aria-hidden className={cn('pointer-events-none absolute inset-0 overflow-hidden break-words whitespace-pre-wrap text-ink [scrollbar-gutter:stable] [word-spacing:2px]', className)}>
     {pieces.map(({ part, said }, index) => {
       if (typeof part === 'string') return <span key={index}>{said}</span>
       const agent = part.agentId ? agents.find((each) => each.id === part.agentId) : undefined
       const person = agent ? undefined : byName.get(part.chip.slice(1).toLowerCase())
-      return <span key={index} className="relative rounded-[5px] bg-tint shadow-[0_0_0_2px_var(--tint)]">
+      return <span key={index} className="relative rounded-[6px] bg-tint shadow-[-4px_0_0_2px_var(--tint),3px_0_0_2px_var(--tint)]">
         <span className="invisible">@</span>
-        <span className="absolute top-[0.775em] left-0 flex -translate-y-1/2">{agent ? <Face agent={agent} size={16} /> : person ? <PersonFace name={person.name} email={person.email} size={14} /> : null}</span>
+        <span className="absolute top-[0.6em] left-[0.4em] flex -translate-x-1/2 -translate-y-1/2">{agent ? <Face agent={agent} size={19} /> : person ? <PersonFace name={person.name} email={person.email} size={16} /> : null}</span>
         {said.slice(1)}
       </span>
     })}
