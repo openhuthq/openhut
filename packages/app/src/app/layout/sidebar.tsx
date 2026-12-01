@@ -44,8 +44,8 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
   const tasks = /^\/tasks(\/|$)/.test(usePath())
   const featured = contacts?.filter(({ agent }) => agent.featured) ?? []
   const rest = contacts?.filter(({ agent }) => !agent.featured) ?? []
-  return <aside className={cn('pushable still shrink-0 overflow-hidden border-r-[0.5px] border-hair transition-[width] duration-[240ms] ease-(--ease-spring)', collapsed ? 'w-[52px]' : 'w-[280px]', contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
-    {collapsed ? <Rail contacts={contacts} activeId={activeId} tasks={tasks} onExpand={onCollapse} onNew={onNew} /> : <div className="flex h-full w-[280px] flex-col phone:w-full animate-[fadein_160ms_ease-out]">
+  return <aside className={cn('pushable still shrink-0 overflow-hidden border-r-[0.5px] border-hair transition-[width] duration-[240ms] ease-(--ease-spring)', collapsed ? 'w-[52px]' : 'w-[304px]', contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
+    {collapsed ? <Rail contacts={contacts} activeId={activeId} tasks={tasks} onExpand={onCollapse} onNew={onNew} /> : <div className="flex h-full w-[304px] flex-col phone:w-full animate-[fadein_160ms_ease-out]">
     <div className={cn('flex h-[44px] shrink-0 items-center gap-1.5 pr-3 pl-[18px] phone:h-16 phone:px-4')}>
       <h2 className="m-0 flex items-center gap-2 pl-1 text-[15px]/[20px] font-semibold text-ink phone:hidden"><Mark className="size-[22px]" />Agents</h2>
       <a href="/settings/general" aria-label="Settings" className={cn(ICON_BUTTON, ROUND, 'hidden phone:grid')}><I icon={Settings02Icon} size={20} /></a>
@@ -56,8 +56,8 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
       </span>
     </div>
     <h1 className="m-0 hidden px-5 pt-1 pb-3 text-[32px]/[1.1] font-bold tracking-[-.02em] phone:block">Agents</h1>
-    <nav className="flex min-h-0 flex-col gap-0.5 overflow-auto px-2 pt-1 phone:gap-0">
-      {!!featured.length && <div className="flex flex-wrap justify-center gap-1 pb-2.5">
+    <nav className="no-scrollbar flex min-h-0 flex-col gap-0.5 overflow-auto px-2 pt-1 phone:gap-0">
+      {!!featured.length && <div className="flex flex-wrap justify-center gap-1 pb-1">
       {featured.map(({ agent, threads }) => <AgentTile key={agent.id} agent={agent} threads={threads} active={agent.id === activeId} />)}
       </div>}
       {!!rest.length && <div className="flex flex-col gap-0.5 phone:gap-0">
@@ -138,9 +138,9 @@ function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; thre
   const preview = previewOf({ agent, threads })
   const fresh = useHighlighted(agent.id)
   return <RowMenu agent={agent}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined}
-    className={cn('row flex w-full shrink-0 items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', HOVER, fresh && 'animate-[arrive_2.4s_ease-out]', !phone && active && PICKED)}
+    className={cn('row flex h-10 w-full shrink-0 items-center gap-2.5 rounded-[10px] px-2 text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', HOVER, fresh && 'animate-[arrive_2.4s_ease-out]', !phone && active && PICKED)}
     title={trouble}>
-    <AgentMark agent={agent} threads={threads} size={40} />
+    <span className="flex w-14 shrink-0 justify-center"><AgentMark agent={agent} threads={threads} size={32} /></span>
     <span className={cn('min-w-0 flex-1 truncate text-[15px]/[20px] font-medium', !agent.online && 'text-mute', agent.online && trouble && 'text-fail')}>{agent.name}</span>
     {preview.at && <time dateTime={preview.at} className="shrink-0 text-[12.5px] text-mute tabular-nums">{ago(preview.at)}</time>}
   </a></RowMenu>
