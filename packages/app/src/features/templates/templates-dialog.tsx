@@ -27,7 +27,7 @@ export function TemplatesDialog({ opened, onClose }: { opened: string; onClose: 
   const [category, setCategory] = useState<Category>('All')
   const body = useRef<HTMLDivElement>(null)
   const show = (id?: string) => { open(id ? `templates:${id}` : 'templates'); body.current?.scrollTo({ top: 0 }) }
-  return <Dialog size="window" label="Templates" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-[min(780px,calc(100vh-64px))] w-[min(1040px,calc(100vw-32px))] flex-col">
+  return <Dialog size="window" label="Templates" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-fit max-h-[calc(100vh-64px)] w-[min(920px,calc(100vw-32px))] flex-col pb-5">
     <Button type="button" size="icon-sm" aria-label="Close" title="Close (Esc)" className="absolute top-3.5 right-4 z-10 rounded-full text-mute" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
     <Header detail={detail} onBack={() => show()} />
     {detail ? <Detail key={detail.id} template={detail} body={body} onBack={() => show()} /> : <Library templates={[...TEMPLATES, ...team]} category={category} onCategory={setCategory} body={body} onOpen={show} />}
@@ -47,7 +47,6 @@ function Header({ detail, onBack }: { detail?: Template; onBack: () => void }) {
       </>
       : <>
         <DialogTitle className="text-[14px] font-medium">Templates</DialogTitle>
-        <span className="ml-1.5 truncate text-[14px] text-mute">Start from one, then make it yours.</span>
       </>}
   </header>
 }
@@ -62,7 +61,7 @@ function Library({ templates, category, onCategory, body, onOpen }: { templates:
         {CATEGORIES.map((each) => <ToggleGroupItem key={each} value={each}>{each}</ToggleGroupItem>)}
       </ToggleGroup>
     </div>
-    <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-8 pt-6 pb-12">
+    <div ref={body} className="h-[572px] max-h-[calc(100vh-220px)] min-h-0 overflow-y-auto px-8 pt-5 pb-3">
       {big.length > 0 && <div className="mb-4"><Grid>{big.map((template) => <Card key={template.id} template={template} onOpen={onOpen} big />)}</Grid></div>}
       <Grid>{rest.map((template) => <Card key={template.id} template={template} onOpen={onOpen} by={template.team?.sharedBy} />)}</Grid>
     </div>
@@ -70,18 +69,18 @@ function Library({ templates, category, onCategory, body, onOpen }: { templates:
 }
 
 function Grid({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-3 gap-4 phone:grid-cols-1">{children}</div>
+  return <div className="grid grid-cols-3 gap-3 phone:grid-cols-1">{children}</div>
 }
 
 function Card({ template, onOpen, big = false, by }: { template: Template; onOpen: (id: string) => void; big?: boolean; by?: string }) {
   return <Button type="button" variant="bare" aria-label={`About ${template.name}`} onClick={() => onOpen(template.id)}
-    className="group flex min-w-0 flex-col items-stretch overflow-hidden rounded-2xl border border-hair bg-card text-left transition-colors duration-150 hover:border-mute-2 focus-visible:border-mute-2">
+    className="group flex min-w-0 flex-col items-stretch overflow-hidden rounded-xl border border-hair bg-card text-left transition-colors duration-150 hover:border-mute-2 focus-visible:border-mute-2">
     {big
-      ? <span className="grid h-[200px] place-items-center bg-sidebar"><span className="transition-transform duration-200 ease-(--ease-spring) group-hover:scale-105"><Face agent={shown(template)} size={128} /></span></span>
-      : <span className="px-6 pt-6"><Face agent={shown(template)} size={56} /></span>}
-    <span className={cn('flex flex-col gap-1.5 px-6 pb-6', big ? 'pt-5' : 'pt-4')}>
-      <span className="text-[15px]/[20px] font-medium text-ink">{template.name}</span>
-      <span className="line-clamp-2 text-[13.5px]/[20px] text-mute">{template.summary}</span>
+      ? <span className="grid h-[132px] place-items-center bg-sidebar"><span className="transition-transform duration-200 ease-(--ease-spring) group-hover:scale-105"><Face agent={shown(template)} size={84} /></span></span>
+      : <span className="px-4 pt-4"><Face agent={shown(template)} size={40} /></span>}
+    <span className={cn('flex flex-col gap-1 px-4 pb-4', big ? 'pt-3.5' : 'pt-3')}>
+      <span className="text-[14px]/[20px] font-medium text-ink">{template.name}</span>
+      <span className="line-clamp-2 min-h-[36px] text-[13px]/[18px] font-book text-mute">{template.summary}</span>
       {by && <SharedBy email={by} className="mt-1" />}
     </span>
   </Button>
@@ -110,10 +109,10 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
   return <>
     <div ref={body} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8">
       <div className="mx-auto my-auto flex w-full max-w-[720px] flex-col py-8 animate-[fadein_160ms_ease-out]">
-        <div className="flex items-center gap-8 overflow-hidden rounded-2xl border border-hair bg-sidebar p-8 phone:flex-col phone:items-start">
-          <span className="shrink-0"><Face agent={shown(template)} size={144} /></span>
+        <div className="flex items-center gap-8 overflow-hidden rounded-xl border border-hair bg-sidebar p-6 phone:flex-col phone:items-start">
+          <span className="shrink-0"><Face agent={shown(template)} size={96} /></span>
           <div className="flex min-w-0 flex-col">
-            <h2 className="m-0 text-[24px]/[30px] font-semibold text-ink">{template.name}</h2>
+            <h2 className="m-0 text-[20px]/[26px] font-semibold text-ink">{template.name}</h2>
             <p className="m-0 mt-2 text-[15px]/[1.55] text-body">{template.summary}</p>
             <div className="mt-5 flex items-center gap-2"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>
             {template.apps.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-[13px] text-mute">Works with
@@ -143,7 +142,7 @@ function Shared({ team, onRemoved }: { team: NonNullable<Template['team']>; onRe
 
 function Examples({ template }: { template: Template }) {
   const me = useMe().data?.user
-  return <div className="flex flex-col gap-7 rounded-2xl border border-hair px-6 py-6">
+  return <div className="flex flex-col gap-6 rounded-xl border border-hair px-5 py-5">
     {template.examples.map((example) => <div key={example.ask} className="flex flex-col gap-4">
       <div className="flex gap-3">
         {me ? <PersonFace name={me.name} email={me.email} size={28} /> : <span className="size-7 shrink-0" />}

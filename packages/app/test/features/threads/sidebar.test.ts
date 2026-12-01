@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clusterSpots, groupsOf, shownTitle, needsCount, rowStatus, shown, sideThreads, type Row, type RowStatus } from '../../../src/features/threads/sidebar.ts'
+import { clusterSpots, groupsOf, shownTitle, needsCount, rowStatus, settle, sideThreads, unread, type Row, type RowStatus } from '../../../src/features/threads/sidebar.ts'
 import type { SourcedThread } from '../../../src/lib/places.ts'
 
 const thread = (id: string, minutes: number, extra: Partial<SourcedThread> = {}): SourcedThread => ({
@@ -18,16 +18,22 @@ test('a status is needs you first, then working, then done', () => {
   assert.equal(rowStatus({ thread: { waiting: false, status: null }, working: false }), null)
 })
 
-test('the sidebar orders needs you, then working, then newest, and shows 8 plus every thread that needs you', () => {
-  const rows = [row('old', 1), row('busy', 2, 'working'), row('new', 30, 'done'), row('ask', 0, 'needs')]
-  assert.deepEqual(shown({ rows }).rows.map((each) => each.thread.id), ['ask', 'busy', 'new', 'old'])
-  const many = [...Array.from({ length: 10 }, (_, index) => row(`t${index}`, index)), ...Array.from({ length: 9 }, (_, index) => row(`n${index}`, index, 'needs'))]
-  const picked = shown({ rows: many })
-  assert.equal(picked.rows.length, 9)
-  assert.ok(picked.rows.every((each) => each.status === 'needs'))
-  assert.equal(picked.more, 10)
-  assert.ok(shown({ rows: many, open: 't0' }).rows.some((each) => each.thread.id === 't0'))
-  assert.equal(needsCount(many), 9)
+test('finished threads you have seen settle at the bottom; anything working, waiting, finished unseen or with news stays up', () => {
+  const seen = (id: string, minutes: number, extra: Partial<SourcedThread> = {}) => thread(id, minutes, { seenAt: new Date(Date.UTC(2026, 11, 1, 10, 30)).toISOString(), ...extra })
+  const rows: Row[] = [
+    { thread: seen('quiet', 1), status: null },
+    { thread: seen('news', 40), status: null },
+    { thread: seen('busy', 2), status: 'working' },
+    { thread: seen('ask', 0, { waiting: true }), status: 'needs' },
+    { thread: seen('fresh', 3, { status: 'done' }), status: 'done' },
+  ]
+  const { active, settled } = settle({ rows })
+  assert.deepEqual(settle({ rows, keep: ['quiet'] }).settled, [])
+  assert.deepEqual(active.map((row) => row.thread.id), ['ask', 'busy', 'news', 'fresh'])
+  assert.deepEqual(settled.map((row) => row.thread.id), ['quiet'])
+  assert.equal(unread(seen('news', 40)), true)
+  assert.equal(unread(seen('quiet', 1)), false)
+  assert.equal(needsCount(rows), 1)
 })
 
 test('main threads stay out of the sidebar', () => {
@@ -41,12 +47,11 @@ test('show all groups by needs you, today and earlier', () => {
 })
 
 test('several agents share one square: one face fills it, two sit on the diagonal, three or more pack into the corners', () => {
-  const box = { box: 24, small: 13, pair: 15 }
+  const box = { box: 24 }
   assert.deepEqual(clusterSpots({ ...box, count: 1 }), [{ left: 0, top: 0, size: 24 }])
-  assert.deepEqual(clusterSpots({ ...box, count: 2 }), [{ left: 0, top: 0, size: 15 }, { left: 9, top: 9, size: 15 }])
-  assert.deepEqual(clusterSpots({ ...box, count: 3 }).map((spot) => [spot.left, spot.top]), [[0, 0], [11, 0], [5.5, 11]])
-  assert.equal(clusterSpots({ ...box, count: 5 }).length, 3)
-  assert.ok(clusterSpots({ ...box, count: 4 }).every((spot) => spot.left + spot.size <= 24 && spot.top + spot.size <= 24))
+  assert.deepEqual(clusterSpots({ ...box, count: 2 }), [{ left: 0, top: 0, size: 19 }, { left: 12, top: 12, size: 12 }])
+  assert.equal(clusterSpots({ ...box, count: 5 }).length, 2)
+  assert.ok(clusterSpots({ ...box, count: 3 }).every((spot) => spot.left + spot.size <= 24 && spot.top + spot.size <= 24))
 })
 
 test('a title shows without the emoji or symbols it starts with', () => {
@@ -54,4 +59,15 @@ test('a title shows without the emoji or symbols it starts with', () => {
   assert.equal(shownTitle('⚠️ Disk full'), 'Disk full')
   assert.equal(shownTitle('Q1 pricing 🚀'), 'Q1 pricing 🚀')
   assert.equal(shownTitle('🚨'), '🚨')
+})
+
+test('a finished thread settles by itself 5 minutes after its last activity, even unseen; one that needs you or works never does', () => {
+  const at = Date.UTC(2026, 11, 1, 10, 0)
+  const minutes = (count: number) => at + count * 60_000
+  const done: Row = { thread: thread('done', 0, { status: 'done', seenAt: null }), status: 'done' }
+  const ask: Row = { thread: thread('ask', 0, { waiting: true }), status: 'needs' }
+  const busy: Row = { thread: thread('busy', 0), status: 'working' }
+  const after = 5 * 60_000
+  assert.deepEqual(settle({ rows: [done, ask, busy], now: minutes(3), after }).settled, [])
+  assert.deepEqual(settle({ rows: [done, ask, busy], now: minutes(6), after }).settled.map((row) => row.thread.id), ['done'])
 })

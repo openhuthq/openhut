@@ -8,11 +8,11 @@ import { ConfirmDialog } from '@/components/confirm-button'
 import { Glyph } from '@/components/glyph'
 import { Hut } from '@/components/hut'
 import { SIDEBAR } from '@/components/sidebar-scale'
+import { SidebarSection } from '@/components/sidebar-section'
 import { GLASS, HOVER, I, ICON_BUTTON, PICKED, SURFACE } from '@/components/kit'
 import { PersonFace } from '@/components/custom/person-face'
 import { agentPath } from '@/config/paths'
 import type { SourcedThread } from '@/lib/places'
-import { AGENT_ORB, Orb } from '@/components/orb'
 import { useDeleteAgent } from '@/features/agents/api/agents'
 import { useUpdateAgent } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
@@ -48,21 +48,20 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
   return <aside className={cn('pushable still shrink-0 overflow-hidden border-r-[0.5px] border-hair transition-[width] duration-[240ms] ease-(--ease-spring)', collapsed ? 'w-[52px]' : SIDEBAR.width, contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
     {collapsed ? <Rail contacts={contacts} activeId={activeId} tasks={tasks} onExpand={onCollapse} onNew={onNew} /> : <div className={cn('flex h-full flex-col phone:w-full animate-[fadein_160ms_ease-out]', SIDEBAR.width)}>
     <div className={cn('flex shrink-0 items-center gap-1 phone:h-16 phone:px-4', SIDEBAR.header)}>
-      <h2 className={cn('m-0 flex items-center gap-2 pl-1 text-ink phone:hidden', SIDEBAR.headerTitle)}><Mark className="size-5" />Agents</h2>
+      <span className="flex items-center gap-2 pl-1 text-[14px]/[20px] font-medium text-ink phone:hidden"><Mark className="size-[22px]" />OpenHut</span>
       <a href="/settings/general" aria-label="Settings" className={cn(ICON_BUTTON, ROUND, 'hidden phone:grid')}><I icon={Settings02Icon} size={20} /></a>
       <span className="ml-auto flex gap-1">
-        <Button type="button" variant="bare" className={cn(ICON_BUTTON, 'phone:hidden')} aria-label="Hide sidebar" title="Hide sidebar ⌘\" onClick={onCollapse}><I icon={SidebarLeftIcon} size={16} /></Button>
         <Tooltip label="Templates"><Button type="button" variant="bare" className={cn(ICON_BUTTON, 'phone:hidden')} aria-label="Templates" onClick={() => open('templates')}><I icon={GridViewIcon} size={16} /></Button></Tooltip>
-        <Button type="button" variant="bare" className={cn(ICON_BUTTON, ROUND)} aria-label="New agent" title="New agent" onClick={onNew}><I icon={PlusSignIcon} size={phone ? 20 : 16} /></Button>
+        <Button type="button" variant="bare" className={cn(ICON_BUTTON, 'phone:hidden')} aria-label="Hide sidebar" title="Hide sidebar ⌘\" onClick={onCollapse}><I icon={SidebarLeftIcon} size={16} /></Button>
+        <Button type="button" variant="bare" className={cn(ICON_BUTTON, ROUND, 'hidden phone:grid')} aria-label="New agent" title="New agent" onClick={onNew}><I icon={PlusSignIcon} size={20} /></Button>
       </span>
     </div>
     <h1 className="m-0 hidden px-5 pt-1 pb-3 text-[32px]/[1.1] font-bold tracking-[-.02em] phone:block">Agents</h1>
-    <nav className={cn('no-scrollbar flex min-h-0 flex-col overflow-auto', SIDEBAR.nav)}>
-      {!!featured.length && <div className="flex flex-wrap justify-center gap-1">
-      {featured.map(({ agent, threads }) => <AgentTile key={agent.id} agent={agent} threads={threads} active={agent.id === activeId} />)}
-      </div>}
-      {!!rest.length && <div className="flex flex-col">
-      {rest.map(({ agent, threads }) => <AgentRow key={agent.id} agent={agent} threads={threads} active={agent.id === activeId} phone={phone} />)}
+    <nav className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-auto', SIDEBAR.nav)}>
+      <SidebarSection title="Agents" className="mt-1 phone:hidden"
+        add={<Tooltip label="New agent"><Button type="button" variant="bare" aria-label="New agent" onClick={onNew} className={cn(SIDEBAR.sectionButton, HOVER)}><I icon={PlusSignIcon} size={16} /></Button></Tooltip>} />
+      {!!contacts?.length && <div className="flex flex-col">
+      {[...featured, ...rest].map(({ agent, threads }) => <AgentRow key={agent.id} agent={agent} threads={threads} active={agent.id === activeId} phone={phone} />)}
       </div>}
       {contacts?.length === 0 && <Button type="button" variant="bare" onClick={onNew} className={cn('grid h-auto w-full grid-cols-[40px_1fr] items-center gap-3 rounded-lg px-2.5 py-2 text-left font-normal text-inherit', HOVER)}>
         <span className="grid size-10 place-items-center rounded-[24%] border-[1.5px] border-dashed border-mute-2 text-mute"><I icon={PlusSignIcon} size={16} /></span>
@@ -70,7 +69,7 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
       </Button>}
       {!!contacts?.length && <SidebarThreads />}
     </nav>
-    <footer className={cn('mt-auto flex flex-col items-start gap-2', SIDEBAR.footer)}>
+    <footer className={cn('flex shrink-0 flex-col items-start gap-2', SIDEBAR.footer)}>
       <UpdateEverything />
       <div className="flex w-full items-center gap-1">
         <You />
@@ -129,7 +128,6 @@ function AgentMark({ agent, threads, size }: { agent: OpenHutAgent; threads: Sou
   const waiting = live?.activity === 'waiting' || threads.some((each) => each.waiting)
   return <span className={cn('relative grid shrink-0 place-items-center', !agent.online && 'opacity-45')}>
     <Face agent={agent} size={size} />
-    {working && <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-card shadow-[0_0_0_1px_var(--hair)]"><Orb state={AGENT_ORB[live?.threads.find((each) => each.agent.state !== 'idle')?.agent.state ?? 'working']} size={14} label="Working" /></span>}
     {waiting && !working && <i role="img" aria-label="Waiting on you" title="Waiting on you" className="absolute right-0 bottom-0 size-2.5 rounded-full bg-wait" />}
   </span>
 }
@@ -138,25 +136,18 @@ function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; thre
   const trouble = agent.online ? troubleOf(agent) : 'Offline'
   const preview = previewOf({ agent, threads })
   const fresh = useHighlighted(agent.id)
+  const busy = agentWorking(useAgentsLive().get(agent.id))
   return <RowMenu agent={agent}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined}
     className={cn('row flex w-full shrink-0 items-center rounded-lg text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', SIDEBAR.agentRow, HOVER, fresh && 'animate-[arrive_2.4s_ease-out]', !phone && active && PICKED)}
     title={trouble}>
-    <AgentMark agent={agent} threads={threads} size={SIDEBAR.agentFace} />
-    <span className={cn('min-w-0 flex-1 truncate', SIDEBAR.name, !agent.online && 'text-mute', agent.online && trouble && 'text-fail')}>{agent.name}</span>
-    {preview.at && <time dateTime={preview.at} className={cn('shrink-0', SIDEBAR.meta)}>{ago(preview.at)}</time>}
-  </a></RowMenu>
-}
-
-function AgentTile({ agent, threads, active }: { agent: OpenHutAgent; threads: SourcedThread[]; active: boolean }) {
-  const fresh = useHighlighted(agent.id)
-  const trouble = agent.online ? troubleOf(agent) : 'Offline'
-  return <RowMenu agent={agent}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined} title={trouble}
-    className={cn('flex min-w-[calc((100%-8px)/3)] max-w-full flex-col items-center gap-1 rounded-[10px] px-1 text-inherit no-underline data-popup-open:bg-picked', SIDEBAR.tile, HOVER, fresh && 'animate-[arrive_2.4s_ease-out]', active && PICKED)}>
-    <span className="relative grid place-items-center">
-      <AgentMark agent={agent} threads={threads} size={SIDEBAR.tileFace} />
-      {agent.profile === 'egghead' && <span role="img" aria-label="From profile: Chief of Staff" className="absolute -top-0.5 -right-1.5 grid size-5 place-items-center rounded-full bg-wait text-white shadow-[0_0_0_2.5px_var(--sidebar)]"><I icon={StarIcon} size={11} className="[&_path]:fill-current" /></span>}
+    <span className="relative grid shrink-0 place-items-center">
+      <AgentMark agent={agent} threads={threads} size={SIDEBAR.agentFace} />
+      {agent.featured && <span role="img" aria-label="Featured" title="Featured" className="absolute -top-1 -left-1 grid size-3.5 place-items-center rounded-full bg-wait text-white shadow-[0_0_0_2px_var(--sidebar)]"><I icon={StarIcon} size={9} className="[&_path]:fill-current" /></span>}
     </span>
-    <span className={cn('w-full truncate text-center text-ink', SIDEBAR.tileName, !agent.online && 'text-mute', agent.online && trouble && 'text-fail')}>{agent.name}</span>
+    <span className={cn('min-w-0 flex-1 truncate', SIDEBAR.name, active && SIDEBAR.nameActive, !agent.online && 'text-mute', agent.online && trouble && 'text-fail')}>{agent.name}</span>
+    {busy
+      ? <span role="img" aria-label="Working" title="Working" className="mr-1 size-2 shrink-0 rounded-full bg-hue-blue" />
+      : preview.at && <time dateTime={preview.at} className={cn('shrink-0', SIDEBAR.meta)}>{ago(preview.at)}</time>}
   </a></RowMenu>
 }
 
