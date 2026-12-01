@@ -29,10 +29,10 @@ export const post = definePlugin({
   tools: {
     post_message: defineTool({
       local: true,
-      description: 'Post a message for people to see in one of your channels: a routine\'s result, a webhook alert, a report for the team. Where to post usually comes from your instructions or the routine\'s instructions; get_self\'s postTo lists every place you can post, and you can\'t post anywhere else. Don\'t use it to answer the chat you\'re in. Post only when a person needs to know something new or act. Never post "nothing to do", "no action needed", "outside cause", "still red, no change", "I\'m watching it" or "will confirm later".',
+      description: 'Post a message for people to see in one of your channels: a routine\'s result, a webhook alert, a report for the team. Where to post usually comes from your instructions or the routine\'s instructions; get_self\'s postTo lists every place you can post, and you can\'t post anywhere else. Don\'t use it to answer the chat you\'re in. Post only when a person needs to know something new or act. Never post "nothing to do", "no action needed", "outside cause", "still red, no change", "I\'m watching it" or "will confirm later". To post a card, which Discord and Slack show as a real card, end message with one ```spec block, the same card format as your chat replies. Post a digest, a report or anything with sections as a card, with one short line of text before it.',
       input: {
         place: z.string().trim().max(200).optional().describe('Where to post: a channel name like #alerts, or a chat from postTo. Leave it out only when your instructions name no place.'),
-        message: z.string().trim().min(1, 'Send the message to post.').max(8000).describe('What to post, in plain words. It may end with one ```spec card, like a reply.'),
+        message: z.string().trim().min(1, 'Send the message to post.').max(8000).describe('What to post, in plain words. For a card, end it with one ```spec block, the same format as a card in a chat reply.'),
         incident: z.string().trim().min(1).max(100).optional().describe('A short key for what this is about, like "Chat Evals on main" or "SRE-380". The first post with a key starts a thread; later posts with the same key go in it.'),
         resolved: z.boolean().optional().describe('True when this post says the incident is over. The next post with its key starts a new thread.'),
       },

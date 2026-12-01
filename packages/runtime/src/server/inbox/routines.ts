@@ -313,7 +313,7 @@ function runText({ row, last: before }: { row: RoutineRow; last: Routine['last']
   const end = row.cron ? ' When this is done for good, say so in one line, then call cancel_routine.' : ' This runs once and ends by itself.'
   const last = before?.status === 'told' && before.text ? `\nYour last post: """${before.text}"""` : ''
   return `Routine ${row.id}: time for "${row.name}". Your plan: ${row.plan}${last}\n`
-    + 'Your reply stays here in the OpenHut app. If the plan says to post somewhere, post there with post_message. '
+    + 'Your reply stays here in the OpenHut app. If the plan says to post somewhere, post there with post_message. A digest or report goes in one card: end message with a ```spec block. '
     + 'Post only if something changed since your last post and a person needs to know or act. '
     + `Nothing found, no change, a blocker you already reported, or a problem with an outside cause: reply exactly [SILENT].${end}`
 }
