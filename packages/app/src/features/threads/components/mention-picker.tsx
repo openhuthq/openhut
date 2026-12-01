@@ -5,9 +5,7 @@ import { PersonFace } from '@/components/custom/person-face'
 import type { OpenHutAgent } from '@/lib/openhut'
 import { useAgents } from '@/lib/queries/agents'
 import { useOwner, usePeople } from '@/lib/queries/people'
-import { agentWorking, useAgentsLive } from '@/lib/thread-live'
 import { matching, mentionAt } from '@/features/threads/members'
-import { StatusPill } from '@/features/threads/components/thread-list'
 import { cn } from '@/lib/utils'
 
 export type Choice =
@@ -43,23 +41,19 @@ export function useMentionGroups({ query, members, people = true, skip = [] }: {
 }
 
 export function PickList({ groups, at, label, onPick, onHover, className }: { groups: PickGroup[]; at: number; label: string; onPick: (pick: Choice) => void; onHover: (index: number) => void; className?: string }) {
-  const live = useAgentsLive()
   const headed = groups.length > 1
   let index = -1
   return <div role="listbox" aria-label={label} className={cn('z-20 flex w-[320px] max-w-full flex-col rounded-lg border border-hair bg-card p-1 text-[14px] shadow-menu', className)}>
-    {groups.map((group) => <div key={group.label} role="group" aria-label={group.label} className="flex flex-col [&+&]:mt-1 [&+&]:border-t [&+&]:border-hair [&+&]:pt-1">
-      {headed && <div className="flex h-7 items-center px-2 text-[12px] text-mute">{group.label}</div>}
+    {groups.map((group) => <div key={group.label} role="group" aria-label={group.label} className="flex flex-col [&+&]:mt-1.5">
+      {headed && <div className="flex h-6 items-center px-2 text-[12px] font-book text-mute">{group.label}</div>}
       {group.picks.map((pick) => {
         index += 1
         const mine = index
-        const board = pick.kind === 'agent' ? live.get(pick.id) : undefined
-        const status = board?.activity === 'waiting' ? 'needs' : agentWorking(board) ? 'working' : null
         return <Button key={`${pick.kind}:${pick.id}`} type="button" variant="bare" role="option" aria-selected={mine === at}
           className={cn('flex h-8 w-full items-center justify-start gap-2 rounded-md px-2 text-left font-normal', mine === at && 'bg-tint')}
           onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => onHover(mine)} onClick={() => onPick(pick)}>
-          {pick.kind === 'agent' ? <Face agent={pick.agent} size={28} className="-my-1" /> : <PersonFace name={pick.name} email={pick.email} size={20} className="mx-1" />}
-          <span className="flex min-w-0 flex-1 items-baseline gap-1.5"><span className="shrink-0 font-medium text-ink">{pick.name}</span>{pick.kind === 'person' && <span className="min-w-0 truncate text-[12px] text-mute">{pick.email}</span>}</span>
-          {status && <StatusPill status={status} />}
+          {pick.kind === 'agent' ? <Face agent={pick.agent} size={24} className="-my-1" /> : <PersonFace name={pick.name} email={pick.email} size={20} className="mx-1" />}
+          <span className="flex min-w-0 flex-1 items-baseline gap-1.5"><span className="shrink-0 font-book text-ink/85">{pick.name}</span>{pick.kind === 'person' && <span className="min-w-0 truncate text-[12px] font-book text-mute">{pick.email}</span>}</span>
         </Button>
       })}
     </div>)}
