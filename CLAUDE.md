@@ -82,7 +82,7 @@ An npm-workspaces monorepo run with Turborepo, laid out like Skyfleet.
 - **`packages/site`** — openhut.dev: the home page, the brand page and `/` for curl, served by a Cloudflare Worker with static assets
   (`wrangler.jsonc`, `src/worker.ts`) that `.github/workflows/deploy.yml` deploys after CI passes on `main`. `src/build.ts` also
   writes the nav and Solutions menu into the home and changelog pages and generates `/solutions/<team>` and
-  `/templates/<id>` (one per template in the app's `catalog.ts`, hand-written copy in `src/pages/copy.ts`), their faces, app logos
+  `/templates/<id>` (one per template in the app's `catalog.ts`, per-agent copy in `src/pages/agents.ts`, teams in `src/pages/copy.ts`), their faces, app logos
   and `sitemap.xml` (`src/pages/render.ts`). Its own npm package
   with its own lock, not a workspace (wrangler stays out of the root lock): `npm --prefix site ci`, then `run typecheck` and `test`.
 - **`packages/docs`** — openhut.dev/docs: Fumadocs on TanStack Start, prerendered to static files (`content/docs/*.mdx`, order in
