@@ -18,7 +18,7 @@ import { useMoreBelow } from '@/lib/more-below'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useAddNote, useMoveTask, useTask } from '@/features/tasks/api'
-import { activityLine, canReopen, issueTip, cardItems, cardLine, CHECKS_WORD, groupTasks, noteText, openCount, PR_WORD, prTip, savedCollapsed, STATE_LABEL, toggleCollapsed, when, type Teammate } from '@/features/tasks/model'
+import { activityLine, canReopen, issueTip, cardItems, cardLine, CHECKS_WORD, groupTasks, noteText, openCount, PR_WORD, prTip, savedCollapsed, STATE_LABEL, toggleCollapsed, when, exactly, type Teammate } from '@/features/tasks/model'
 import type { Task, TaskActivity, TaskDetail, TaskIssue, TaskPr, TaskPrState, TaskState } from '@openhut/common/tasks.ts'
 
 const STATE_ICON: Record<TaskState, { icon: IconSvgElement; tone: string }> = {
@@ -148,13 +148,12 @@ export function TaskPane({ agent, taskId, order, onStep, onList, onClose }: { ag
 }
 
 export function Detail({ agent, task, wide, notes = true }: { agent: Teammate; task: TaskDetail; wide: boolean; notes?: boolean }) {
-  const added = `Added by ${agent.name} ${when(task.createdAt)} · from ${task.origin.label}`
   return <div className={cn('mx-auto flex gap-12 px-8 pt-8 pb-6', wide ? 'max-w-[1040px]' : 'max-w-[640px]')}>
     <article className="flex min-w-0 flex-1 flex-col">
       <h1 className="m-0 text-[22px]/[30px] font-semibold text-ink">{task.title}</h1>
       <p className="m-0 mt-2 flex min-w-0 items-center gap-1.5 text-[13px] text-mute">
         {!wide && <span className="inline-flex shrink-0 items-center gap-1.5 text-ink"><StateIcon state={task.state} size={14} />{STATE_LABEL[task.state]}<span className="text-mute">·</span></span>}
-        <span className="truncate">{added}</span>
+        <span className="truncate">Added by {agent.name} <When at={task.createdAt} /> · from {task.origin.label}</span>
       </p>
       {task.state === 'blocked' && task.blockedOn && <p className="m-0 mt-3 flex items-center gap-2 text-[14px] text-ink"><StateIcon state="blocked" size={15} />{task.blockedOn}</p>}
       {task.details && <p className="m-0 mt-5 text-[14px]/[1.6] whitespace-pre-wrap text-ink">{task.details}</p>}
@@ -243,7 +242,7 @@ function EventRow({ badge, agent, by, text, at }: { badge: ReactNode; agent: Tea
     <span className="relative grid size-8 shrink-0 place-items-center rounded-full border border-hair bg-sidebar text-mute">{badge}</span>
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 pl-1">
       {by && <><ByFace agent={agent} by={by} size={16} /><span className="font-semibold text-ink">{by.name}</span></>}
-      <span>{text}</span><span aria-hidden>·</span><time dateTime={at}>{when(at)}</time>
+      <span>{text}</span><span aria-hidden>·</span><When at={at} />
     </span>
   </li>
 }
@@ -264,10 +263,14 @@ function ActivityRow({ agent, item }: { agent: Teammate; item: TaskActivity }) {
       <ByFace agent={agent} by={item.by} size={20} />
       <span className="font-semibold text-ink">{item.by.name}</span>
       {item.by.kind === 'agent' && <span className="rounded-full border border-hair px-1.5 text-[11px]/[16px] text-mute">Agent</span>}
-      <span className="text-mute">commented <time dateTime={item.at}>{when(item.at)}</time></span>
+      <span className="text-mute">commented <When at={item.at} /></span>
     </div>
     <div className="msg-t px-4 py-3 text-[14px]/[1.6]"><Markdown remarkPlugins={[remarkGfm]} components={{ a: NoteLink }}>{item.text ?? ''}</Markdown></div>
   </li>
+}
+
+function When({ at }: { at: string }) {
+  return <time dateTime={at} title={exactly(at)}>{when(at)}</time>
 }
 
 function NoteLink({ href, children }: { href?: string; children?: ReactNode }) {

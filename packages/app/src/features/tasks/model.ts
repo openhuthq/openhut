@@ -1,5 +1,6 @@
 import * as z from 'zod/mini'
 import type { Agent } from '@openhut/common/agents/agent.ts'
+import { dayOf, timeOf } from '../../lib/when.ts'
 import { TaskCardItem, type Task, type TaskActivity, type TaskIssue, type TaskPr, type TaskPrState, type TaskState } from '@openhut/common/tasks.ts'
 
 export const STATE_LABEL: Record<TaskState, string> = { blocked: 'Needs you', review: 'In review', doing: 'In progress', todo: 'To do', done: 'Done', canceled: 'Canceled' }
@@ -91,14 +92,15 @@ export function noteText(value: string) {
 }
 
 export function when(iso: string, now = Date.now()) {
-  const minutes = Math.floor((now - Date.parse(iso)) / 60_000)
-  if (minutes < 1) return 'just now'
-  if (minutes < 60) return `${minutes}m ago`
-  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h ago`
-  const days = Math.floor(minutes / (24 * 60))
-  if (days === 1) return 'yesterday'
-  if (days < 7) return `${days}d ago`
-  return new Date(iso).toLocaleDateString('en', { month: 'short', day: 'numeric' })
+  const at = new Date(iso)
+  const day = dayOf({ at, now: new Date(now) })
+  if (day === 'Today' || day === 'Yesterday') return `${day.toLowerCase()} at ${timeOf(at)}`
+  if (at.getFullYear() === new Date(now).getFullYear()) return `${day} at ${timeOf(at)}`
+  return `${at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} at ${timeOf(at)}`
+}
+
+export function exactly(iso: string) {
+  return new Date(iso).toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'medium', hour12: false })
 }
 
 export function activityLine(item: TaskActivity) {
