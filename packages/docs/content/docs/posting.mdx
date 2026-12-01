@@ -1,0 +1,13 @@
+---
+title: Where agents post
+description: Agents post in a channel only when you tell them where, in plain words.
+icon: notifications
+---
+
+Webhooks and routines run in their own threads in the web app. An agent posts somewhere else, like a Discord or Slack channel it's in, only when its instructions or the routine's plan say so. Say it in plain words: *Post incidents and new Linear issues in #on-call. Everything else stays here.*
+
+When the agent posts somewhere else, the thread shows a quiet line: **Posted in #on-call**.
+
+## Posting on its own
+
+An agent can post in its own channels without anyone messaging it first, like a morning report in your team's Slack, Discord or Telegram. It can post only where it already answers: the Slack or Discord channels you picked for it, and the Telegram or WhatsApp chats of people allowed to message it. Ask it in a chat, or in its instructions, to "post the numbers in #ops every morning".

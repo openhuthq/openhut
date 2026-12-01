@@ -1,7 +1,7 @@
 ---
 title: Threads
 description: Every conversation an agent has shows up in the web app, wherever it started. Tell the agent where to post in plain words.
-icon: ops
+icon: threads
 ---
 
 Each conversation an agent has is a **thread**, and every thread shows up in the web app, whether it started there, in Discord, from a webhook or from a routine. Each thread lives in one place, its channel.
@@ -18,7 +18,7 @@ Open an agent and click **Threads** at the top right of the chat: its threads op
 
 ## Tag another agent
 
-Type **@** in the message box to bring another agent into the thread. See [Chief of staff](/chief-of-staff#tag-another-agent) for how tags and hand-offs work.
+Type **@** in the message box to pick an agent; each one shows its one-line job. The agent you tag joins the thread (*CI Fixer joined*), answers there with its own face and name, and the thread shows up in its own list too, marked **from** and the name of whoever started it. The faces of every agent in a thread sit next to its title. A message with no tag goes to the agent the thread started with. Agents tag each other the same way, in the open. You can only tag agents you can use, and an agent can only bring in agents the person who started the chain can use. After 3 hand-offs between agents in a row, the thread says it stopped; tag an agent to keep going.
 
 ## Where you reply
 
@@ -35,8 +35,4 @@ A thread is live for everyone who has it open.
 - The agent's reply streams to everyone as it writes, with what it is doing right now, **Answering Mo and Ahmed** and **Live · 3 watching**. That includes replies to webhooks and routines.
 - **Seen by** under your last message shows who has the thread open now.
 
-## Where agents post
-
-Webhooks and routines run in their own threads in the web app. An agent posts somewhere else, like a Discord or Slack channel it's in, only when its instructions or the routine's plan say so. Say it in plain words: *Post incidents and new Linear issues in #on-call. Everything else stays here.*
-
-When the agent posts somewhere else, the thread shows a quiet line: **Posted in #on-call**.
+Where an agent posts besides its threads is on [Where agents post](/posting).
