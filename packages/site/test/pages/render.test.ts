@@ -4,7 +4,8 @@ import { cp, mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CARDS, writePages } from '../../src/pages/render.ts'
-import { TEAMS, WRITTEN } from '../../src/pages/copy.ts'
+import { TEAMS } from '../../src/pages/copy.ts'
+import { AGENTS } from '../../src/pages/agents.ts'
 
 test('every catalog template gets a page, every team a solutions page, and every page is in the sitemap', async () => {
   const out = await mkdtemp(join(tmpdir(), 'site-'))
@@ -21,13 +22,11 @@ test('every catalog template gets a page, every team a solutions page, and every
   }
   for (const card of CARDS) {
     const html = await readFile(join(out, 'templates', `${card.id}.html`), 'utf8')
-    if (!WRITTEN[card.id]) assert.ok(html.includes(card.examples[0].answer), card.id)
+    for (const text of [AGENTS[card.id].post.text, AGENTS[card.id].remembered, `POST /webhooks/${card.id}`]) assert.ok(html.includes(text.replace(/&/g, '&amp;')), `${card.id}: ${text}`)
     assert.match(await readFile(join(out, 'faces', `${card.id}.svg`), 'utf8'), /^<svg /)
   }
-  const ciFixer = await readFile(join(out, 'templates', 'ci-fixer.html'), 'utf8')
-  assert.ok(ciFixer.includes(WRITTEN['ci-fixer'].h1))
-  const dbKeeper = await readFile(join(out, 'templates', 'db-keeper.html'), 'utf8')
-  assert.match(dbKeeper, /DB Keeper [a-z]/)
+  assert.deepEqual(Object.keys(AGENTS).sort(), CARDS.map((card) => card.id).sort())
+  assert.ok((await readFile(join(out, 'templates', 'ci-fixer.html'), 'utf8')).includes(AGENTS['ci-fixer'].h1!))
   assert.match(await readFile(join(out, 'solutions', 'engineering.html'), 'utf8'), /class="si-test"/)
   for (const file of ['index.html', 'changelog.html']) {
     const html = await readFile(join(out, file), 'utf8')

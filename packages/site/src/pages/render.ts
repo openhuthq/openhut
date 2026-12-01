@@ -4,7 +4,8 @@ import { TEMPLATES, type Template } from '../../../app/src/features/templates/ca
 import { BRAND_ICONS, type BrandIcon } from '../../../app/src/components/brand-icons.ts'
 import { bgColor, faceArt, parseLook, SWATCHES } from '../../../app/src/lib/face.ts'
 import { CONNECTION_TITLES, type ConnectionKind } from '../../../common/src/connections/connection.ts'
-import { PEOPLE, RELATED_BLURBS, TEAMS, TIMES, WRITTEN, type Line, type Team } from './copy.ts'
+import { AGENTS } from './agents.ts'
+import { TEAMS, type Team } from './copy.ts'
 
 const SITE = 'https://openhut.dev'
 const GET = '/#start'
@@ -18,31 +19,17 @@ const CHEEKS = '<ellipse cx="37" cy="83" rx="4.3" ry="2.7" fill="#f5a48c"/><elli
 
 export type Page = { path: string; title: string; description: string; body: string; bodyClass?: string }
 
-type Card = Template & { group: Team; img: string; bg: string; does: string }
+type Card = Template & { group: Team; img: string }
 
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
-const sentence = (text: string) => /[.?!]$/.test(text) ? text : `${text}.`
 const teamOf = (category: string) => TEAMS.find((team) => team.categories.includes(category)) ?? TEAMS[0]
 const logoUrl = (kind: string) => `/logos/${kind}.svg`
 const appName = (kind: string) => kind === 'slack' ? 'Slack' : CONNECTION_TITLES[kind as ConnectionKind]
 
-function mix({ hex, white }: { hex: string; white: number }) {
-  const value = parseInt(hex.slice(1), 16)
-  return '#' + [value >> 16, (value >> 8) & 255, value & 255].map((channel) => Math.round(255 * white + channel * (1 - white)).toString(16).padStart(2, '0')).join('')
-}
-
-function doesOf(template: Template) {
-  const head = `# ${template.name}\n\n${template.about}\n\n`
-  if (!template.instructions.startsWith(head)) return template.about
-  const lines = template.instructions.slice(head.length).split('\n').filter((line) => line.startsWith('- ')).map((line) => sentence(line.slice(2)))
-  return [`${template.name} ${lowerFirst(lines[0])}`, ...lines.slice(1)].join(' ')
-}
-
 export const CARDS: Card[] = [...TEMPLATES.filter((t) => t.id !== 'egghead'), ...TEMPLATES.filter((t) => t.id === 'egghead')].map((template) => {
   const look = parseLook(JSON.parse(template.face))
   if (!look) throw new Error(`The template ${template.id} has no face.`)
-  return { ...template, group: teamOf(template.category), img: `/faces/${template.id}.svg`, bg: bgColor(look.bg) ?? bgColor(SWATCHES[look.body].id) ?? '#ffffff', does: doesOf(template) }
+  return { ...template, group: teamOf(template.category), img: `/faces/${template.id}.svg` }
 })
 const card = (id: string) => {
   const found = CARDS.find((each) => each.id === id)
@@ -75,7 +62,7 @@ function hut({ size, cheeks }: { size: number; cheeks: boolean }) {
   return `<svg viewBox="4 8 100 100" width="${size}" height="${size}" aria-hidden="true">${HUT_BODY}${cheeks ? CHEEKS : ''}${HUT_FACE}</svg>`
 }
 
-export function nav({ transparent = false }: { transparent?: boolean } = {}) {
+export function nav() {
   const columns = TEAMS.map((team) => {
     const items = team.menu.map(([id, blurb]) => {
       const t = card(id)
@@ -83,7 +70,7 @@ export function nav({ transparent = false }: { transparent?: boolean } = {}) {
     }).join('')
     return `<div class="sn-col"><a class="sn-head" href="/solutions/${team.slug}">${esc(team.name)}${ARROW}</a>${items}</div>`
   }).join('')
-  return `<header class="sn${transparent ? ' sn-clear' : ''}">
+  return `<header class="sn">
   <div class="sn-bar">
     <a class="sn-logo" href="/">${hut({ size: 34, cheeks: true })}OpenHut</a>
     <nav class="sn-links" aria-label="Site">
@@ -158,53 +145,68 @@ ${footer()}`,
   }
 }
 
-function templatePage(t: Card): Page {
-  const written = WRITTEN[t.id]
-  const index = CARDS.indexOf(t)
-  const lines: Line[] = written?.convo ?? t.examples.map((example, i) => ({ who: (index + i) % PEOPLE.length, time: TIMES[i % TIMES.length][0], replyTime: TIMES[i % TIMES.length][1], ask: example.ask, answer: example.answer }))
-  const related = written?.related ?? CARDS.filter((each) => each.group === t.group && each.id !== t.id).slice(0, 3).map((each) => each.id)
-  const tint = mix({ hex: t.bg, white: .5 })
-  const appWords = written?.appWords ?? (t.apps.length ? t.apps.map(appName).join(' and ') : '')
-  const ctaSub = appWords ? `Install OpenHut on your server, pick ${t.name} and connect ${appWords}. It takes about two minutes.` : `Install OpenHut on your server and pick ${t.name}. It takes about two minutes.`
-  const convo = lines.map((line) => {
-    const p = PEOPLE[line.who]
-    const link = line.link ? `<p class="up-link"><img src="${logoUrl(line.link.app)}" alt="" width="16" height="16"><b>${esc(line.link.title)}</b><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#12a150" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>${esc(line.link.meta)}</span></p>` : ''
-    return `<div class="up-pair">
-      <div class="up-msg"><span class="up-av" aria-hidden="true" style="background:${p.color}">${p.initial}</span><div><p class="up-who"><b>${p.person}</b><span>${line.time}</span></p><p class="up-text"><span class="up-at">@${esc(t.name)}</span>${esc(line.ask)}</p></div></div>
-      <div class="up-msg"><img class="up-av" src="${t.img}" alt="" width="38" height="38"><div><p class="up-who"><b>${esc(t.name)}</b><span class="up-tag">APP</span><span>${line.replyTime}</span></p><p class="up-text">${esc(line.answer)}</p>${link}</div></div>
-    </div>`
+const STRIP = ['github', 'slack', 'gmail', 'google', 'drive', 'postgres', 'clickhouse', 'posthog', 'linear', 'betterstack', 'whatsapp', 'telegram', 'discord', 'mcp']
+const STRIP_NAMES: Record<string, string> = { slack: 'Slack', whatsapp: 'WhatsApp', telegram: 'Telegram', discord: 'Discord', mcp: 'MCP' }
+const TRIGGER_ICONS = {
+  webhook: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  routine: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  mention: '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
+}
+
+function trigger({ kind, label, tech, when, does }: { kind: keyof typeof TRIGGER_ICONS; label: string; tech: string; when: string; does: string }) {
+  return `<li class="ap-trig"><span class="ap-ico ap-${kind}" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${TRIGGER_ICONS[kind]}</svg></span><div><p class="ap-kind"><span>${label}</span><code>${esc(tech)}</code></p><p class="ap-when">${esc(when)}</p><p class="ap-does">${ARROW}<span>${esc(does)}</span></p></div></li>`
+}
+
+function templatePage({ t, illustration }: { t: Card; illustration: string }): Page {
+  const copy = AGENTS[t.id]
+  if (!copy) throw new Error(`The template ${t.id} has no page copy in agents.ts.`)
+  const strip = STRIP.map((kind) => {
+    const name = STRIP_NAMES[kind] ?? appName(kind)
+    return `<img src="${logoUrl(kind)}" alt="${name}" title="${name}" width="18" height="18">`
   }).join('')
-  const rel = related.map(card).map((r) => `<li><img src="${r.img}" alt="" width="32" height="32"><span><a class="up-rel" href="/templates/${r.id}">${esc(r.name)}</a> ${esc(RELATED_BLURBS[r.id] ?? lowerFirst(r.summary))}.</span></li>`).join('')
   return {
     path: `templates/${t.id}`,
     title: `${t.name}: ${t.summary.replace(/\.$/, '')} · OpenHut`,
     description: t.about,
-    body: `<div class="up-top" style="--tint:${tint}">
-${nav({ transparent: true })}
-<header class="up-hero">
-  <nav class="up-crumbs" aria-label="Breadcrumb"><a href="/solutions">Solutions</a><span aria-hidden="true">/</span><a href="/solutions/${t.group.slug}">${esc(t.group.name)}</a></nav>
-  <img class="up-face" src="${t.img}" alt="" width="112" height="112">
-  <p class="up-name">${esc(t.name)}</p>
-  <h1>${esc(written?.h1 ?? t.summary)}</h1>
-  <p class="up-sub">${esc(written?.sub ?? t.about)}</p>
-  <a class="pg-pri up-use" href="${GET}">Use this template</a>
-  <p class="up-works"><span>Works with</span>${[...t.apps, 'slack'].map(app).join('')}</p>
+    body: `${nav()}
+<header class="ap-hero">
+  <img class="ap-face" src="${t.img}" alt="" width="96" height="96">
+  <div class="ap-head">
+    <nav class="ap-crumbs" aria-label="Breadcrumb"><a href="/solutions">Solutions</a><span aria-hidden="true">/</span><a href="/solutions/${t.group.slug}">${esc(t.group.name)}</a></nav>
+    <h1>${esc(copy.h1 ?? t.summary)}</h1>
+    <p class="ap-sub">${esc(copy.sub ?? t.about)}</p>
+    <div class="ap-use"><a class="pg-pri" href="${GET}">Use ${esc(t.name)}</a><p class="ap-strip"><span>Works with</span>${strip}<span>and any MCP server</span></p></div>
+  </div>
 </header>
-</div>
 <main>
-  <section class="up-thread" aria-labelledby="thread"><h2 id="thread">A day in #${written?.channel ?? t.group.channel}</h2><div class="up-convo">${convo}</div></section>
-  <article class="up-prose">
-    <div class="up-rule"></div>
-    <section><h2>What it does</h2><p>${esc(written?.does ?? t.does)}</p></section>
-    <section><h2>Yours to shape</h2><p>Tell it what you want in plain words, right in the chat. Correct it once and it remembers. It runs sealed in its own sandbox on your server, so your keys stay with you and agents never see them. OpenHut is free and open source, and you bring your own Claude or ChatGPT plan.</p></section>
-    <section><h2>Works well with</h2><ul class="up-related">${rel}</ul></section>
-  </article>
-  <section class="up-end">
-    <img src="${t.img}" alt="" width="64" height="64">
-    <h2>Put ${esc(t.name)} to work today</h2>
-    <p>${esc(ctaSub)}</p>
-    ${curl({ location: `template-${t.id}` })}
+  <section class="ap-own" aria-labelledby="own">
+    <div class="ap-own-head"><h2 id="own">Works on its own</h2><p>It doesn’t wait to be asked. It reacts to events, runs on a schedule, and answers when you mention it.</p></div>
+    <div class="ap-own-row">
+      <ul class="ap-trigs">
+        ${trigger({ kind: 'webhook', label: 'Webhook', tech: `POST /webhooks/${t.id}`, when: copy.webhook[0], does: copy.webhook[1] })}
+        ${trigger({ kind: 'routine', label: 'Routine', tech: `cron ${copy.routine[0]}`, when: copy.routine[1], does: copy.routine[2] })}
+        ${trigger({ kind: 'mention', label: 'Mention', tech: `@${t.name}`, when: copy.mention[0], does: copy.mention[1] })}
+      </ul>
+      <figure class="ap-post">
+        <figcaption><span class="ap-live"><span aria-hidden="true"></span>Nobody asked. It posted on its own.</span><span>Triggered by <code>${esc(copy.post.trigger)}</code></span></figcaption>
+        <div class="ap-msg-card">
+          <p class="ap-chan"><img src="${logoUrl('slack')}" alt="" width="14" height="14">${esc(copy.post.channel)}</p>
+          <div class="ap-msg"><img src="${t.img}" alt="" width="36" height="36"><div><p class="ap-who"><b>${esc(t.name)}</b><span class="ap-tag">APP</span><span>${esc(copy.post.time)}</span></p><p class="ap-text">${esc(copy.post.text)}</p></div></div>
+        </div>
+      </figure>
+    </div>
   </section>
+  <section class="ap-learn" aria-labelledby="improving">
+    <div class="ap-learn-row">
+      <div class="ap-illus">${illustration}</div>
+      <div class="ap-learn-text">
+        <h2 id="improving">It’s self-improving</h2>
+        <p>No setup screens. Correct it once in the chat and it remembers for next time.</p>
+        <div class="ap-fix"><span class="ap-bubble">${esc(copy.fix)}</span><span class="ap-chip"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>${esc(copy.remembered)}</span></div>
+      </div>
+    </div>
+  </section>
+  <section class="ap-end"><h2>Put ${esc(t.name)} to work in two minutes</h2>${curl({ location: `template-${t.id}` })}</section>
 </main>
 ${footer()}`,
   }
@@ -248,14 +250,14 @@ ${body}
 }
 
 export async function writePages({ out, illustration }: { out: string; illustration: string }) {
-  const pages = [...TEAMS.map((team) => teamPage({ team, illustration })), ...CARDS.map(templatePage)]
+  const pages = [...TEAMS.map((team) => teamPage({ team, illustration })), ...CARDS.map((t) => templatePage({ t, illustration }))]
   await mkdir(join(out, 'faces'), { recursive: true })
   await mkdir(join(out, 'logos'), { recursive: true })
   await mkdir(join(out, 'solutions'), { recursive: true })
   await mkdir(join(out, 'templates'), { recursive: true })
   for (const t of CARDS) await writeFile(join(out, 'faces', `${t.id}.svg`), faceSvg(t))
   const sprite = await readFile(join(import.meta.dirname, '..', '..', '..', 'app', 'src', 'logos.svg'), 'utf8')
-  for (const kind of new Set([...CARDS.flatMap((t) => t.apps), 'slack'])) await writeFile(join(out, 'logos', `${kind}.svg`), logoSvg({ icon: BRAND_ICONS[kind as keyof typeof BRAND_ICONS], sprite }))
+  for (const kind of new Set([...CARDS.flatMap((t) => t.apps), ...STRIP])) await writeFile(join(out, 'logos', `${kind}.svg`), logoSvg({ icon: BRAND_ICONS[kind as keyof typeof BRAND_ICONS], sprite }))
   for (const page of pages) await writeFile(join(out, `${page.path}.html`), document(page))
   for (const file of ['index.html', 'changelog.html']) {
     const html = await readFile(join(out, file), 'utf8')
