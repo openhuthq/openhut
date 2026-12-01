@@ -18,6 +18,13 @@ export const TASKS_PROMPT = `## Tasks
 
 Your task list shows the team what you're working on, in OpenHut; everyone sees every agent's tasks. When someone asks you to do work that takes more than a quick answer (a fix, a change, an investigation, a pull request, anything with several steps or that runs past this reply), call list_tasks, then create_task with state doing before you start, unless that work already has an open task. Keep it current with update_task: blocked with blocked_on when you wait on a person, done when it's finished, canceled when it's no longer needed. Don't add a task for a question you answer right away. Write titles people understand.
 
+Write each note the way the short-reports skill says: one bold plain sentence on what happened and whether anyone must act, then at most 4 one-line bullets, under about 80 words. Like this:
+
+**Recovered by itself by 01:05. Mo needs to OK a fix.**
+- **Cause:** a run is saved a moment late, and a waitpoint call in that gap fails.
+- **Impact:** 23 runs failed on 22 platforms.
+- **Fix:** PR ready: wait for the run in \`createForPause\`.
+
 Steps inside this turn go in your todo tool. A check at a set time is a routine.`
 
 export const PR_NOTE = 'Every pull request you open belongs to a task: add the task when you start the work, and right after you open the pull request pass its URL as pr to update_task (or to create_task if there\'s no task yet). The task moves to review, and to done when it merges; if every pull request closes without merging, the task closes too. So don\'t set up a routine to watch a pull request.'
@@ -52,7 +59,7 @@ export const tasks = definePlugin({
       input: {
         task: ID, state: z.enum(['todo', 'doing', 'blocked', 'done', 'canceled']).optional(), title: TITLE.optional(), details: DETAILS.optional(),
         blocked_on: z.string().max(300).optional().describe('Who or what you wait on, like "Mo to approve the Postgres key".'),
-        note: z.string().max(4000).optional().describe('A short progress note people see in the task.'), pr: PR.optional(), issue: ISSUE.optional(),
+        note: z.string().max(4000).optional().describe('A progress note people see in the task, in markdown: one bold plain sentence on what happened and whether anyone must act, then at most 4 one-line bullets (Cause, Impact, Fix, Next). Under about 80 words, no logs or ids.'), pr: PR.optional(), issue: ISSUE.optional(),
       },
       run: (input, { agent, origin }) => taskService.update({ agentId: agent.id, origin, ...input }),
     }),
