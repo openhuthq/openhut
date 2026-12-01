@@ -5,7 +5,7 @@ import { PersonFace } from '@/components/custom/person-face'
 import type { OpenHutAgent } from '@/lib/openhut'
 import { useAgents } from '@/lib/queries/agents'
 import { useOwner, usePeople } from '@/lib/queries/people'
-import { matching, mentionAt } from '@/features/threads/members'
+import { matching, mentionAt, mentionBefore } from '@/features/threads/members'
 import { cn } from '@/lib/utils'
 
 export type Choice =
@@ -67,6 +67,7 @@ export function useMentions({ members, onPicked }: { members: string[]; onPicked
   const [box, setBox] = useState<HTMLTextAreaElement | null>(null)
   const [people, setPeople] = useState<{ email: string; name: string }[]>([])
   const groups = useMentionGroups({ query: open?.query ?? null, members })
+  const names = [...(useAgents().data ?? []), ...(usePeople().data ?? [])].map((each) => each.name)
   const flat = groups.flatMap((group) => group.picks)
   const pick = (picked: Choice) => {
     if (!box || !open) return
@@ -79,12 +80,24 @@ export function useMentions({ members, onPicked }: { members: string[]; onPicked
     if (picked.kind === 'person') setPeople((was) => [...was.filter((each) => each.email !== picked.email), { email: picked.email, name: picked.name }])
     onPicked(box)
   }
+  const removeMention = (element: HTMLTextAreaElement): boolean => {
+    const caret = element.selectionStart
+    const start = caret === element.selectionEnd ? mentionBefore({ text: element.value, caret, names }) : null
+    if (start === null) return false
+    element.setRangeText('', start, caret, 'end')
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+    return true
+  }
   const watch = (element: HTMLTextAreaElement) => {
     setBox(element)
     const found = mentionAt({ text: element.value, caret: element.selectionStart })
     setOpen(found && { ...found, at: found.query === open?.query ? open.at : 0 })
   }
   const keys = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    if (event.key === 'Backspace' && removeMention(event.currentTarget)) {
+      event.preventDefault()
+      return true
+    }
     if (!open || !flat.length || event.nativeEvent.isComposing) return false
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
     if (step) setOpen({ ...open, at: (open.at + step + flat.length) % flat.length })

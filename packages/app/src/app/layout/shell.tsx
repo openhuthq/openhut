@@ -3,7 +3,7 @@ import { I, ICON_BUTTON } from '@/components/kit'
 import { Settings02Icon } from '@hugeicons/core-free-icons'
 import { PhonePage } from '@/app/layout/phone-page'
 import { type Route } from '@/app/routes'
-import { agentPath } from '@/config/paths'
+import { agentPath, NEW_THREAD_PATH } from '@/config/paths'
 import { useAgents, useShareLocalFaces } from '@/lib/queries/agents'
 import { AgentView } from '@/app/routes/agent'
 import { NewAgentDialog } from '@/features/agents/components/new-agent'
@@ -25,7 +25,7 @@ import { ThreadsDialog } from '@/features/threads/components/threads-dialog'
 
 export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'agent' } | { page: 'tasks' } | { page: 'new-thread' } | { page: 'missing' }>
 
-export function Shell({ route, overlay }: { route: ShellRoute; overlay: 'settings' | 'connections' | undefined }) {
+export function Shell({ route }: { route: ShellRoute }) {
   const agents = useAgents()
   useShareLocalFaces(agents.data)
   const threads = useThreads()
@@ -57,9 +57,9 @@ export function Shell({ route, overlay }: { route: ShellRoute; overlay: 'setting
       {route.page === 'agent' && (phone
         ? <PhonePage key={route.agentId}><AgentView agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} /></PhonePage>
         : <AgentView key={route.agentId} agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} />)}
-      {route.page === 'home' && agents.data && <Home first={contacts[0]?.agent.id} adding={route.adding} overlaid={!!overlay} />}
+      {route.page === 'home' && agents.data && <Home first={contacts[0]?.agent.id} adding={route.adding} />}
       {route.page === 'tasks' && (route.taskId ? <TaskPage key={route.taskId} taskId={route.taskId} /> : <TasksBoard />)}
-      {route.page === 'new-thread' && (phone ? <PhonePage><NewThread /></PhonePage> : <NewThread />)}
+      {route.page === 'new-thread' && (phone ? <PhonePage><NewThread lead={contacts[0]?.agent} /></PhonePage> : <NewThread lead={contacts[0]?.agent} />)}
       {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>
     {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} />}
@@ -67,11 +67,11 @@ export function Shell({ route, overlay }: { route: ShellRoute; overlay: 'setting
   </div>
 }
 
-function Home({ first, adding, overlaid }: { first: string | undefined; adding: boolean; overlaid: boolean }) {
+function Home({ first, adding }: { first: string | undefined; adding: boolean }) {
   const phone = useMedia(PHONE)
   if (first && phone) return adding ? <NewAgentDialog onClose={() => navigate('/')} modelSteps={NewAgentSteps} /> : null
-  if (first && overlaid) return <AgentView key={first} agentId={first} dialog={undefined} detail={undefined} />
-  if (first) return <Redirect to={agentPath({ agentId: first, dialog: adding ? 'new' : undefined })} />
+  if (first && adding) return <Redirect to={agentPath({ agentId: first, dialog: 'new' })} />
+  if (first) return <Redirect to={NEW_THREAD_PATH} />
   return <section className="relative flex min-w-0 flex-1 flex-col bg-card">
     <PhoneTop />
     <EmptyState mood="asleep" line="No agents yet" className="m-auto" action={<Button type="button" variant="text" onClick={() => open('templates')}>Start from a template</Button>} />

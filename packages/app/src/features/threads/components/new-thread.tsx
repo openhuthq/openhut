@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import type { Agent } from '@openhut/common/agents/agent.ts'
 import { ArrowUp02Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -12,11 +13,12 @@ import { useAgents } from '@/lib/queries/agents'
 import { TOUCH, useMedia } from '@/lib/media'
 import { toastError } from '@/lib/toast'
 
-export function NewThread() {
+export function NewThread({ lead }: { lead?: Pick<Agent, 'name'> }) {
   const agents = useAgents().data ?? []
   const create = useCreateThread()
   const touch = useMedia(TOUCH)
-  const [text, setText] = useState('')
+  const tag = lead ? `@${lead.name} ` : ''
+  const [text, setText] = useState(tag)
   const mentions = useMentions({ members: [], onPicked: (box) => setText(box.value) })
   const agentIds = taggedAgents({ text, agents })
   const ready = agentIds.length > 0 && !create.isPending
@@ -33,23 +35,20 @@ export function NewThread() {
   }
   return <section className="flex min-w-0 flex-1 flex-col bg-card">
     <title>New thread · OpenHut</title>
-    <div className="m-auto flex max-w-[520px] flex-col items-center gap-5 px-6 text-center">
-      <span aria-hidden className="flex">{agents.slice(0, 5).map((agent, index) => <span key={agent.id} className={cn('flex rounded-full bg-card', index > 0 && '-ml-3')}><Face agent={agent} size={44} /></span>)}</span>
-      <div className="flex flex-col gap-1">
-        <h1 className="m-0 text-[18px]/[26px] font-medium text-ink">Start a thread</h1>
-        <p className="m-0 text-[14px]/[20px] font-book text-mute">Tag the agents you want with @.</p>
-      </div>
-    </div>
-    <div className="shrink-0 px-8 pb-5 phone:px-3 phone:pb-3">
-      <form onSubmit={submit} className="relative mx-auto flex max-w-[840px] flex-col gap-2 rounded-xl border border-ink bg-sidebar px-3 pt-3 pb-2.5 shadow-[0_6px_24px_-12px_oklch(0%_0_0/.18)] dark:border-mid">
+    <div className="m-auto flex w-full max-w-[680px] flex-col items-center gap-6 px-8 pb-20 phone:px-3">
+      <span aria-hidden className="-mb-1 flex">{agents.slice(0, 5).map((agent, index) => <span key={agent.id} className={cn('flex rounded-full bg-card', index > 0 && '-ml-3')}><Face agent={agent} size={44} /></span>)}</span>
+      <h1 className="m-0 text-[26px]/[32px] font-medium tracking-[-0.01em] text-ink">What should we work on?</h1>
+      <form onSubmit={submit} className="relative flex w-full flex-col gap-2 rounded-xl border border-ink bg-sidebar px-3 pt-3 pb-2.5 shadow-[0_6px_24px_-12px_oklch(0%_0_0/.18)] dark:border-mid">
         {mentions.picker}
-        <Textarea variant="composer" name="text" rows={2} aria-label="Message" placeholder="Tag an agent with @ to start" autoFocus={!touch}
+        <Textarea variant="composer" name="text" rows={2} aria-label="Message" placeholder="Ask anything, or tag an agent with @" autoFocus={!touch} defaultValue={tag}
+          onFocus={(event) => event.currentTarget.setSelectionRange(event.currentTarget.value.length, event.currentTarget.value.length)}
           onInput={(event) => { setText(event.currentTarget.value); mentions.watch(event.currentTarget) }} onClick={(event) => mentions.watch(event.currentTarget)} onBlur={mentions.close} onKeyDown={keys}
           className="min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55]" />
         <div className="flex items-center justify-end">
-          <Button type="submit" variant="send" className="rounded-full" aria-label="Send" title={agentIds.length ? 'Send' : 'Tag an agent with @ first'} disabled={!ready}><I icon={ArrowUp02Icon} className="text-primary-foreground" /></Button>
+          <Button type="submit" variant="send" className="rounded-full" aria-label="Send" title={agentIds.length ? 'Send' : 'Tag an agent with @ first'} disabled={!ready || text.trim() === tag.trim()}><I icon={ArrowUp02Icon} className="text-primary-foreground" /></Button>
         </div>
       </form>
+      <p className="m-0 text-[12.5px]/[18px] font-book text-mute">Sending starts a new thread. Tag more agents with @.</p>
     </div>
   </section>
 }
