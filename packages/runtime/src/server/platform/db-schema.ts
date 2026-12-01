@@ -28,7 +28,8 @@ export interface Database {
   }
   tool_permission: { agent_id: string; connection_id: string; tool: string; state: 'allow' | 'ask' | 'deny'; changed_by: string; changed_at: Generated<Date> }
   record: { key: string; collection: string; id: string; workspace: string; parent: string | null; ver: number; value: string; secret: string | null; personal: boolean; deleted: boolean }
-  chat_thread: { id: string; agent_id: string; key: string | null; title: string; origin: string; channel: Generated<string>; place: ColumnType<string | null, string | null | undefined, string | null>; archived_at: ColumnType<Date | null, Date | null | undefined, Date | null>; created_at: Generated<Date> }
+  chat_thread: { id: string; agent_id: string; key: string | null; title: string; origin: string; channel: Generated<string>; place: ColumnType<string | null, string | null | undefined, string | null>; archived_at: ColumnType<Date | null, Date | null | undefined, Date | null>; title_by: Generated<'auto' | 'person'>; created_at: Generated<Date> }
+  thread_member: { thread_id: string; email: string; joined_at: Timestamp | null; seen_at: Timestamp | null; archived_at: Timestamp | null; mentioned_at: Timestamp | null }
   thread_turn: { id: string; thread_id: string; agent_id: string | null; created_at: Generated<Date> }
   thread_chunk: { turn_id: string; seq: number; chunk: ColumnType<unknown, string, string> }
   github_face: { agent_id: string; sha256: string; png: string; url: string | null }

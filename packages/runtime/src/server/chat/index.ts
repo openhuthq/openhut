@@ -54,9 +54,10 @@ const handoff = durable<{ threadId: string; messageId: string }>('chat-handoff',
   const stopped = !halted && hops >= MAX_HOPS && tagged.length > 0
   if (stopped) await threadService.stopChain({ threadId, id: `${messageId}-stop`, text: STOPPED_HOPS })
   const to = stopped || halted ? [] : (await Promise.all(tagged.map(async (agentId) => await mayReach({ by: metadata.by, from, place: where.place, agentId }) ? [agentId] : []))).flat()
-  await threadService.updateMetadata({ threadId, messageId, change: (each) => ({ ...each, handoff: 'done', ...to.length && { to } }) })
-  log.info({ event: 'chat.handoff', thread: threadId, from, to, stopped, halted })
-  await chat.flush(threadId)
+  const movedTo = to.length && threadId === where.agentId ? await threadService.moveReply({ threadId, messageId }) : undefined
+  await threadService.updateMetadata({ threadId, messageId, change: (each) => ({ ...each, handoff: 'done', ...movedTo ? { moved: movedTo } : to.length && { to } }) })
+  log.info({ event: 'chat.handoff', thread: threadId, from, to, stopped, halted, movedTo })
+  await chat.flush(movedTo ?? threadId)
 })
 
 export const chat = {

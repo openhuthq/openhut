@@ -7,12 +7,13 @@ import { threadService } from '../../server/threads/thread-service.ts'
 import { createTables } from './tables.ts'
 import { team } from './team.ts'
 import { teamActivity } from './activity.ts'
+import { nameThread } from './name-thread.ts'
 
 export const chat = definePlugin({
   name: 'chat',
   migrate: createTables,
   routes: () => ({ '/api/threads': threadController }),
-  tools: { team_activity: teamActivity },
+  tools: { team_activity: teamActivity, name_thread: nameThread },
   agent: ({ agent, channelKey }) => ({
     instructions: team.prompt(agent.id),
     native: {
@@ -27,6 +28,7 @@ export const chat = definePlugin({
   }),
   start: () => {
     team.start()
+    void threadService.backfillMembers()
     void threadService.recover().finally(() => hub.start())
   },
 })

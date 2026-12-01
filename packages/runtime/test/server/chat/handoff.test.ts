@@ -74,6 +74,25 @@ test('web: the lead tags another agent, which answers in the same thread; the th
   replies.clear()
 })
 
+test('a reply in an agent\'s main chat that tags another agent starts a thread with both instead of pulling it in, and the main chat notes the move', async () => {
+  replies.set('ag_hnddbkpr', () => '@CI Fixer the migration is yours.')
+  replies.set('ag_hndcifix', () => 'On it.')
+  calls.length = 0
+  await inbox.receive({ agentId: 'ag_hnddbkpr', where: 'ag_hnddbkpr', said: [said('mm1', 'why is migrations/0042 failing?')] })
+  const main = await threadService.messages('ag_hnddbkpr')
+  const note = main.at(-1)?.message
+  const movedTo = String((note?.metadata as { moved?: string }).moved)
+  assert.match(movedTo, /^th_/)
+  assert.equal((note?.parts[0] as { text?: string }).text, 'Moved to Why is migrations/0042 failing')
+  assert.deepEqual((await threadService.get({ id: 'ag_hnddbkpr' })).members, ['ag_hnddbkpr'])
+  assert.deepEqual(await replyRows(movedTo), [['lead', '@CI Fixer the migration is yours.'], ['ag_hndcifix', 'On it.']])
+  assert.deepEqual(calls.map((call) => [call.agentId, call.session]), [['ag_hnddbkpr', 'ag_hnddbkpr'], ['ag_hndcifix', movedTo]])
+  assert.ok((await threadService.list({ actor: { id: 'usr_hndownr', email: 'mo@example.com', role: 'owner' }, mine: true })).some((each) => each.id === movedTo), 'the person behind it gets the new thread')
+  await chat.sweep()
+  assert.equal((await threadService.messages('ag_hnddbkpr')).filter((each) => (each.message.metadata as { moved?: string }).moved).length, 2, 'a sweep moves nothing twice: the reply and its note')
+  replies.clear()
+})
+
 test('two agents tagged in one message each get their own turn, and only for what is addressed to them', async () => {
   const id = await webThread()
   calls.length = 0

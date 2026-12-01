@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { agentService } from '../agents/agent-service.ts'
-import { CreateThread, DeleteThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, ReadFile, SendChat, UploadFile } from '@openhut/common/threads/thread.ts'
+import { CreateThread, DeleteThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, MOVED, ReadFile, RenameThread, SendChat, UploadFile } from '@openhut/common/threads/thread.ts'
 import { IdParams, listOf } from '../platform/responses.ts'
 import { requireSignIn, who } from '../team/identity.ts'
 import { chat } from '../chat/index.ts'
@@ -12,17 +12,24 @@ import { threadService } from './thread-service.ts'
 export const threadController: FastifyPluginAsyncZod = async (app) => {
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_req, body, done) => done(null, body))
 
-  app.get('/', ListRequest, async (req) => {
-    const visible = await agentService.visibleIds({ actor: await who(req) })
-    return listOf({ req, data: (await threadService.list({ archived: req.query.archived === 'true' })).filter((thread) => visible.has(thread.agentId)) })
-  })
+  app.get('/', ListRequest, async (req) => listOf({ req, data: await threadService.list({ actor: await who(req), archived: req.query.archived === 'true', mine: !!req.query.mine }) }))
 
-  app.post('/', CreateRequest, async (req) => threadService.create({ actor: await who(req), agentId: req.body.agentId }))
+  app.post('/', CreateRequest, async (req) => {
+    const actor = await who(req)
+    const made = await threadService.create({ actor, body: req.body })
+    await inbox.receive({ agentId: made.agentId, where: made.id, said: [made.said] }).catch((err: unknown) => log.warn({ event: 'thread.chat_failed', thread: made.id, error: messageOf(err) }))
+    return threadService.view({ actor, id: made.id })
+  })
 
   app.get('/:id', { schema: { params: IdParams } }, async (req) => {
-    await agentService.requireVisible({ actor: await who(req), id: await threadService.agentIdOf(req.params.id) })
-    return threadService.get({ id: req.params.id })
+    const actor = await who(req)
+    await agentService.requireVisible({ actor, id: await threadService.agentIdOf(req.params.id) })
+    return threadService.get({ id: req.params.id, actor })
   })
+
+  app.patch('/:id', RenameRequest, async (req) => threadService.rename({ actor: await who(req), id: req.params.id, title: req.body.title }))
+
+  app.post('/:id/seen', IdRequest, async (req) => threadService.seen({ actor: await who(req), id: req.params.id }))
 
   app.get('/:id/stream', { schema: { params: IdParams } }, async (req, reply) => threadService.stream({ actor: await who(req), id: req.params.id, reply }))
 
@@ -34,6 +41,10 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/:id/chat', ChatRequest, async (req, reply) => {
     const sent = await threadService.chat({ actor: await who(req), id: req.params.id, body: req.body })
+    if (sent.movedTo && sent.said) {
+      await inbox.receive({ agentId: sent.agentId, where: sent.movedTo, said: [sent.said] }).catch((err: unknown) => log.warn({ event: 'thread.chat_failed', thread: sent.movedTo, error: messageOf(err) }))
+      return reply.header(MOVED, sent.movedTo).send()
+    }
     if (sent.stopped && sent.said) await inbox.receive({ agentId: sent.agentId, where: req.params.id, said: [sent.said] })
     if (sent.stopped) throw new HttpError(409, sent.stopped)
     const after = threadService.nextTurn(req.params.id)
@@ -56,6 +67,7 @@ const SignedIn = { onRequest: requireSignIn }
 const ListRequest = { schema: { querystring: ListThreads } }
 const CreateRequest = { schema: { body: CreateThread } }
 const IdRequest = { schema: { params: IdParams } }
+const RenameRequest = { schema: { params: IdParams, body: RenameThread } }
 const ChatRequest = { schema: { params: IdParams, body: SendChat } }
 const DeleteRequest = { schema: { params: IdParams, body: DeleteThread } }
 const UploadRequest = { onRequest: requireSignIn, bodyLimit: MAX_FILE_BYTES, schema: { params: IdParams, querystring: UploadFile } }
