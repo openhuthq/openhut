@@ -1,6 +1,6 @@
 export const SIDEBAR = {
   width: 'w-[256px]',
-  header: 'h-11 px-3',
+  header: 'h-11 pl-3 pr-2.5',
   nav: 'px-2',
   footer: 'p-2',
   footerButton: 'size-9',
@@ -10,7 +10,7 @@ export const SIDEBAR = {
   name: 'text-[14px]/[20px] font-book text-ink/75',
   nameActive: 'text-ink',
   meta: 'text-[12px] font-book text-[color-mix(in_oklch,var(--mute)_65%,var(--body))] tabular-nums',
-  section: 'mb-2 flex h-7 shrink-0 items-center justify-between pr-1 pl-2.5 text-[13px]/[20px] font-medium text-ink',
+  section: 'mb-2 flex h-7 shrink-0 items-center justify-between pr-1.5 pl-2.5 text-[13px]/[20px] font-medium text-ink',
   sectionBreak: 'mt-5',
   sectionButton: 'grid size-6 place-items-center rounded-md text-[color-mix(in_oklch,var(--mute)_65%,var(--body))] hover:text-ink',
   threadRow: 'px-2.5 py-2',
