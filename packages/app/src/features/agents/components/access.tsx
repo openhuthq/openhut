@@ -27,7 +27,7 @@ export function AccessPicker({ owner, value, onChange, disabled = false, title, 
         <I icon={UnfoldMoreIcon} size={12} className="shrink-0 text-mute" />
       </span>
     </DropdownMenuTrigger>
-    <MenuCard label="Access">
+    <MenuCard label="Access" row={Boolean(title)}>
       <DropdownMenuCheckboxItem closeOnClick={false} checked={value.shared} onCheckedChange={(shared) => onChange({ ...value, shared })}>
         <I icon={UserMultipleIcon} />
         <span className="min-w-0 truncate">Whole team</span>
