@@ -43,8 +43,6 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
 }) {
   const phone = useMedia(PHONE)
   const tasks = /^\/tasks(\/|$)/.test(usePath())
-  const featured = contacts?.filter(({ agent }) => agent.featured) ?? []
-  const rest = contacts?.filter(({ agent }) => !agent.featured) ?? []
   return <aside className={cn('pushable still shrink-0 overflow-hidden border-r-[0.5px] border-hair transition-[width] duration-[240ms] ease-(--ease-spring)', collapsed ? 'w-[52px]' : SIDEBAR.width, contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
     {collapsed ? <Rail contacts={contacts} activeId={activeId} tasks={tasks} onExpand={onCollapse} onNew={onNew} /> : <div className={cn('flex h-full flex-col phone:w-full animate-[fadein_160ms_ease-out]', SIDEBAR.width)}>
     <div className={cn('flex shrink-0 items-center gap-1 phone:h-16 phone:px-4', SIDEBAR.header)}>
@@ -63,11 +61,8 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
           <Tooltip label="From a template"><Button type="button" variant="bare" aria-label="From a template" onClick={() => open('templates')} className={cn(SIDEBAR.sectionButton, HOVER)}><I icon={GridViewIcon} size={16} /></Button></Tooltip>
           <Tooltip label="New agent"><Button type="button" variant="bare" aria-label="New agent" onClick={onNew} className={cn(SIDEBAR.sectionButton, HOVER)}><I icon={PlusSignIcon} size={16} /></Button></Tooltip>
         </>} />
-      {!!featured.length && <div className="mb-2 flex items-start justify-center gap-1">
-      {featured.map(({ agent, threads }) => <FeaturedAgent key={agent.id} agent={agent} threads={threads} active={agent.id === activeId} />)}
-      </div>}
-      {!!rest.length && <div className={SIDEBAR.rows}>
-      {rest.map(({ agent, threads }) => <AgentRow key={agent.id} agent={agent} threads={threads} active={agent.id === activeId} phone={phone} />)}
+      {!!contacts?.length && <div className={SIDEBAR.rows}>
+      {contacts.map(({ agent, threads }) => <AgentRow key={agent.id} agent={agent} threads={threads} active={agent.id === activeId} phone={phone} />)}
       </div>}
       {contacts?.length === 0 && <Button type="button" variant="bare" onClick={onNew} className={cn('grid h-auto w-full grid-cols-[40px_1fr] items-center gap-3 rounded-lg px-2.5 py-2 text-left font-normal text-inherit', HOVER)}>
         <span className="grid size-10 place-items-center rounded-[24%] border-[1.5px] border-dashed border-mute-2 text-mute"><I icon={PlusSignIcon} size={16} /></span>
@@ -163,16 +158,6 @@ function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; thre
     {busy
       ? <span role="img" aria-label="Working" title="Working" className="mr-1 size-2 shrink-0 rounded-full bg-hue-blue" />
       : preview.at && <time dateTime={preview.at} className={cn('shrink-0', SIDEBAR.meta)}>{ago(preview.at)}</time>}
-  </a></RowMenu>
-}
-
-function FeaturedAgent({ agent, threads, active }: { agent: OpenHutAgent; threads: SourcedThread[]; active: boolean }) {
-  const trouble = agent.online ? troubleOf(agent) : 'Offline'
-  const busy = agentWorking(useAgentsLive().get(agent.id))
-  return <RowMenu agent={agent}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined} title={trouble}
-    className={cn('row flex max-w-28 min-w-0 flex-1 flex-col items-center gap-2 rounded-xl px-1.5 pt-2.5 pb-2.5 text-inherit no-underline data-popup-open:bg-picked', HOVER, active && PICKED)}>
-    <span className="relative"><AgentMark agent={agent} threads={threads} size={60} />{busy && <span role="img" aria-label="Working" title="Working" className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-hue-blue shadow-[0_0_0_2px_var(--sidebar)]" />}</span>
-    <span className={cn('line-clamp-2 w-full text-center text-[12px]/[16px] font-book break-words', active ? 'text-ink' : 'text-ink/75', !agent.online && 'text-mute', agent.online && trouble && 'text-fail')}>{agent.name}</span>
   </a></RowMenu>
 }
 

@@ -22,6 +22,16 @@ export function mentionAt({ text, caret }: { text: string; caret: number }): { q
   return match ? { query: match[2], start: caret - match[2].length - 1 } : null
 }
 
+export function mentionBefore({ text, caret, names }: { text: string; caret: number; names: string[] }): number | null {
+  const before = text.slice(0, caret)
+  for (const name of [...names].sort((a, b) => b.length - a.length)) {
+    const tag = `@${name}`
+    const start = before.endsWith(`${tag} `) ? caret - tag.length - 1 : before.endsWith(tag) ? caret - tag.length : -1
+    if (name && start >= 0 && (start === 0 || /\s/.test(before[start - 1]))) return start
+  }
+  return null
+}
+
 export function matching<T extends { name: string }>({ agents, query }: { agents: T[]; query: string }): T[] {
   const word = query.toLowerCase()
   const starts = (agent: T) => agent.name.toLowerCase().split(/\s+/).some((part) => part.startsWith(word))

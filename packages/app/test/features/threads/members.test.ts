@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { joinsOf, matching, mentionAt, mentionParts, taggedAgents, withMentions } from '../../../src/features/threads/members.ts'
+import { joinsOf, matching, mentionAt, mentionBefore, mentionParts, taggedAgents, withMentions } from '../../../src/features/threads/members.ts'
 
 test('an agent joins once, where it is first tagged or first replies', () => {
   const joins = joinsOf({ lead: 'egg', messages: [
@@ -56,4 +56,14 @@ test('a new thread gets the agents tagged in its first message, first tagged lea
   const agents = [{ id: 'ag_ops', name: 'Ops', discordUserId: null }, { id: 'ag_growth', name: 'Growth', discordUserId: null }, { id: 'ag_cos', name: 'Chief of Staff', discordUserId: null }]
   assert.deepEqual(taggedAgents({ text: '@Growth and @Chief of Staff, ask @Growth again', agents }), ['ag_growth', 'ag_cos'])
   assert.deepEqual(taggedAgents({ text: 'mail me@Ops.com about @Sara', agents }), [])
+})
+
+test('Backspace right after a whole @mention takes the whole mention, with the space after it', () => {
+  const names = ['Chief of Staff', 'Chief', 'Ops']
+  assert.equal(mentionBefore({ text: '@Chief of Staff ', caret: 16, names }), 0)
+  assert.equal(mentionBefore({ text: '@Chief of Staff', caret: 15, names }), 0)
+  assert.equal(mentionBefore({ text: 'ask @Ops ', caret: 9, names }), 4)
+  assert.equal(mentionBefore({ text: '@Chief of Staff hi', caret: 18, names }), null)
+  assert.equal(mentionBefore({ text: 'mo@Ops', caret: 6, names }), null)
+  assert.equal(mentionBefore({ text: '@Chief of Staff  ', caret: 17, names }), null)
 })

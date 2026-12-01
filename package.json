@@ -4,7 +4,9 @@
   "license": "MIT",
   "type": "module",
   "packageManager": "npm@10.9.3",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "workspaces": [
     "packages/*"
   ],
@@ -24,6 +26,6 @@
     "typescript": "7.0.2"
   },
   "overrides": {
-    "ws": "^8.23.1"
+    "ws": "8.23.0"
   }
 }
