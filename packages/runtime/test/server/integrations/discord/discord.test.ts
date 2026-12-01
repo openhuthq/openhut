@@ -194,7 +194,7 @@ test('a post tags only bots of agents in the same workspace that are in the serv
   assert.deepEqual(posted[0]?.allowed_mentions, { parse: [], users: [FIXER] })
 })
 
-test('a card is its own message with the embed and link previews on, led by a line that pings everyone it names, and only them', async (t) => {
+test('a card is its own message with the embed and link previews on, led by a line that pings everyone it names; a text post tags people and roles by exact name; only those ping', async (t) => {
   const tokenOf = (id: string) => `${Buffer.from(id).toString('base64')}.GhTq2x.secret`
   const [ME, FIXER] = ['3000000000000000001', '3000000000000000002']
   const posted: Record<string, unknown>[] = []
@@ -212,8 +212,11 @@ test('a card is its own message with the embed and link previews on, led by a li
   const sent = await discord.post({ botToken: tokenOf(ME), channelId: SEEN, text: 'Here is today.', card })
   assert.equal(sent.messageId, 'm1')
   assert.deepEqual(posted[0], { content: 'Here is today.', allowed_mentions: { parse: [] }, flags: 1 << 2 })
-  assert.deepEqual(posted[1], { content: `<@4000000000000000009> <@${FIXER}> <@4000000000000000001> <@&r1>`, embeds: card.embeds, components: [], allowed_mentions: { parse: [], users: ['4000000000000000009', FIXER, '4000000000000000001'], roles: ['r1'] } })
+  assert.deepEqual(posted[1], { content: `<@${FIXER}> <@4000000000000000009> <@4000000000000000001> <@&r1>`, embeds: card.embeds, components: [], allowed_mentions: { parse: [], users: [FIXER, '4000000000000000009', '4000000000000000001'], roles: ['r1'] } })
   posted.length = 0
   assert.equal((await discord.post({ botToken: tokenOf(ME), channelId: SEEN, text: '', card: { embeds: [{ title: 'Quiet' }], components: [] } })).messageId, 'm1')
-  assert.deepEqual(posted, [{ content: '', embeds: [{ title: 'Quiet' }], components: [], allowed_mentions: { parse: [], users: [], roles: [] } }])
+  assert.deepEqual(posted, [{ content: '', embeds: [{ title: 'Quiet' }], components: [], allowed_mentions: { parse: [] } }])
+  posted.length = 0
+  await discord.post({ botToken: tokenOf(ME), channelId: SEEN, text: '@Mo please OK the fix. @On-call watch it. @Mona, @Nobody, @everyone and @here stay text. mo@example.com too.' })
+  assert.deepEqual(posted, [{ content: '<@4000000000000000001> please OK the fix. <@&r1> watch it. @Mona, @Nobody, @everyone and @here stay text. mo@example.com too.', allowed_mentions: { parse: [], users: ['4000000000000000001'], roles: ['r1'] }, flags: 1 << 2 }])
 })
