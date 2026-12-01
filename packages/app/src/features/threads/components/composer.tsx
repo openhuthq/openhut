@@ -68,7 +68,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
       <div className="relative flex">
       <MentionLayer box={box} className="px-1.5 py-0.5 text-[15px]/[1.55]" />
       <Textarea ref={box} variant="composer" name="text" rows={2} aria-label="Message" placeholder={ready && placeholder ? placeholder : placeholderOf(agent)} disabled={!ready} autoFocus={!touch}
-          className="relative min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent [scrollbar-gutter:stable]" onKeyDown={enter} onPaste={paste} onBlur={() => { typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
+          className="relative min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent [scrollbar-gutter:stable] [word-spacing:2px]" onKeyDown={enter} onPaste={paste} onBlur={() => { typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
           onInput={(event) => { const box = event.currentTarget; setEmpty(!box.value.trim()); if (box.value.trim()) typing.ping(); else typing.stop(); grow(box); mentions.watch(box) }} />
       </div>
       <div className="flex items-center gap-1">
