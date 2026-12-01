@@ -659,6 +659,9 @@ test('a title drops tags and greetings, keeps the first sentence and cuts at a w
   assert.equal(titleOf({ text: 'hi, can you @CI Fixer fix main. It is red', names }), 'Fix main')
   assert.equal(titleOf({ text: 'Please summarise every customer escalation from the last quarter by region', names }), 'Summarise every customer escalation from')
   assert.equal(titleOf({ text: '@Ops', names }), 'New thread')
+  assert.equal(titleOf({ text: '@Ops and @Growth plan the Q1 pricing test', names }), 'Plan the Q1 pricing test')
+  assert.equal(titleOf({ text: '@Ops, @Growth & @CI Fixer + hey, can you plan the launch', names }), 'Plan the launch')
+  assert.equal(titleOf({ text: 'Android and iOS release notes', names }), 'Android and iOS release notes')
 })
 
 test('an agent that isn\'t answering ends the turn with a sentence, not a hang', async () => {

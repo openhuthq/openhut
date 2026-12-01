@@ -783,12 +783,12 @@ function isWaiting({ id, said, waiting }: { id: string; said: Said[]; waiting: W
   }))
 }
 
-const GREETING = /^(?:(?:hey|hi|hello|can you|could you|please)\b[\s,!.:-]*)+/i
+const LEADING = /^(?:(?:(?:hey|hi|hello|and|can you|could you|please)\b|[&,+:!.-])\s*)+/i
 const TITLE_MAX = 40
 
 export function titleOf({ text, names }: { text: string; names: string[] }): string {
   const tagged = names.filter(Boolean).sort((a, b) => b.length - a.length).reduce((left, name) => left.replace(new RegExp(`@${escaped(name)}(?![\\p{L}\\p{N}_])`, 'giu'), ' '), text)
-  const rest = tagged.replace(/@\S+/g, ' ').replace(/[ \t]+/g, ' ').trim().replace(/^[\s,:-]+/, '').replace(GREETING, '')
+  const rest = tagged.replace(/@\S+/g, ' ').replace(/[ \t]+/g, ' ').trim().replace(LEADING, '')
   const sentence = rest.split(/[.?!](?:\s|$)|\n/).map((each) => each.trim()).find(Boolean) ?? ''
   const cut = sentence.length <= TITLE_MAX ? sentence : sentence.slice(0, TITLE_MAX + 1).replace(/\s+\S*$/, '') || sentence.slice(0, TITLE_MAX)
   const title = cut.replace(/[\s,;:-]+$/, '')
