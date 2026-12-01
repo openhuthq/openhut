@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { joinsOf, matching, mentionAt, mentionParts, withMentions } from '../../../src/features/threads/members.ts'
+import { joinsOf, matching, mentionAt, mentionParts, taggedAgents, withMentions } from '../../../src/features/threads/members.ts'
 
 test('an agent joins once, where it is first tagged or first replies', () => {
   const joins = joinsOf({ lead: 'egg', messages: [
@@ -50,4 +50,10 @@ test('mentions the server resolved chip whole: people, roles and channels', () =
   const mentions = [{ id: '1', kind: 'person' as const, name: 'Mo Abu' }, { id: '2', kind: 'role' as const, name: 'on-call' }, { id: '3', kind: 'channel' as const, name: 'eng-ops' }]
   assert.deepEqual(mentionParts({ text: '@Mo Abu pings <@&2> in <#3>, cc @Mo, mail mo@Mo Abu', agents: [], mentions }),
     [{ chip: '@Mo Abu' }, ' pings ', { chip: '@on-call' }, ' in ', { chip: '#eng-ops' }, ', cc @Mo, mail mo@Mo Abu'])
+})
+
+test('a new thread gets the agents tagged in its first message, first tagged leads', () => {
+  const agents = [{ id: 'ag_ops', name: 'Ops', discordUserId: null }, { id: 'ag_growth', name: 'Growth', discordUserId: null }, { id: 'ag_cos', name: 'Chief of Staff', discordUserId: null }]
+  assert.deepEqual(taggedAgents({ text: '@Growth and @Chief of Staff, ask @Growth again', agents }), ['ag_growth', 'ag_cos'])
+  assert.deepEqual(taggedAgents({ text: 'mail me@Ops.com about @Sara', agents }), [])
 })

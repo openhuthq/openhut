@@ -62,3 +62,7 @@ export function mentionParts({ text, agents, mentions = [] }: { text: string; ag
 export function withMentions({ text, agents, mentions }: { text: string; agents: Mentionable[]; mentions?: MessageMention[] }): string {
   return mentionParts({ text, agents, mentions }).map((part) => typeof part === 'string' ? part : `[${part.chip}](#@${part.agentId ?? ''})`).join('')
 }
+
+export function taggedAgents({ text, agents }: { text: string; agents: Mentionable[] }): string[] {
+  return [...new Set(mentionParts({ text, agents }).flatMap((part) => typeof part === 'string' || !part.agentId ? [] : [part.agentId]))]
+}
