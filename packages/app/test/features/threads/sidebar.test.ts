@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { groupsOf, needsCount, rowStatus, shown, sideThreads, type Row, type RowStatus } from '../../../src/features/threads/sidebar.ts'
+import { clusterSpots, groupsOf, needsCount, rowStatus, shown, sideThreads, type Row, type RowStatus } from '../../../src/features/threads/sidebar.ts'
 import type { SourcedThread } from '../../../src/lib/places.ts'
 
 const thread = (id: string, minutes: number, extra: Partial<SourcedThread> = {}): SourcedThread => ({
@@ -26,6 +26,7 @@ test('the sidebar orders needs you, then working, then newest, and shows 8 plus 
   assert.equal(picked.rows.length, 9)
   assert.ok(picked.rows.every((each) => each.status === 'needs'))
   assert.equal(picked.more, 10)
+  assert.ok(shown({ rows: many, open: 't0' }).rows.some((each) => each.thread.id === 't0'))
   assert.equal(needsCount(many), 9)
 })
 
@@ -37,4 +38,13 @@ test('show all groups by needs you, today and earlier', () => {
   const now = new Date(2026, 11, 1, 23, 0)
   const rows = [row('ask', 0, 'needs'), { thread: thread('old', 0, { updatedAt: '2026-11-20T10:00:00Z' }), status: null }, row('today', 5, 'done')]
   assert.deepEqual(groupsOf({ rows, now }).map((group) => [group.label, group.rows.map((each) => each.thread.id)]), [['Needs you', ['ask']], ['Today', ['today']], ['Earlier', ['old']]])
+})
+
+test('several agents share one square: one face fills it, two sit on the diagonal, three or more pack into the corners', () => {
+  const box = { box: 24, small: 13, pair: 15 }
+  assert.deepEqual(clusterSpots({ ...box, count: 1 }), [{ left: 0, top: 0, size: 24 }])
+  assert.deepEqual(clusterSpots({ ...box, count: 2 }), [{ left: 0, top: 0, size: 15 }, { left: 9, top: 9, size: 15 }])
+  assert.deepEqual(clusterSpots({ ...box, count: 3 }).map((spot) => [spot.left, spot.top]), [[0, 0], [11, 0], [5.5, 11]])
+  assert.equal(clusterSpots({ ...box, count: 5 }).length, 3)
+  assert.ok(clusterSpots({ ...box, count: 4 }).every((spot) => spot.left + spot.size <= 24 && spot.top + spot.size <= 24))
 })
