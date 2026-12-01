@@ -41,6 +41,7 @@ export const post = definePlugin({
         if (!found) return { text: `${place ? `You can't post in ${place}.` : 'Say where to post with place.'} ${targets.length ? `Pass place as one of: ${targets.map((each) => each.place).join(', ')}.` : 'You aren\'t in any channel you can post in. Ask your owner to add one.'}`, isError: true }
         log.info({ event: 'message.posted', agent: agent.id, channel: found.channel })
         const [platform, chatId = ''] = found.target.split(/:(.*)/)
+        if (platform !== 'discord' && (agent.harness ?? 'hermes') !== 'hermes') return { text: `You can post only in Discord channels, not in ${found.place}.`, isError: true }
         await db.deleteFrom('agent_post').where('created_at', '<', new Date(Date.now() - KEPT_MS)).execute()
         await db.insertInto('agent_post').values({ agent_id: agent.id, platform, chat_id: found.chat, place: found.place, text: message, incident: incident ?? null }).execute()
         if (platform !== 'discord') return { send: { target: found.target, message } }

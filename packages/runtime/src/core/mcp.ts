@@ -9,7 +9,7 @@ export function mcpOf(agent: GatewayAgent): McpServer {
   const server = new McpServer({ name: 'openhut', version: config.version })
   for (const plugin of plugins()) {
     for (const [name, tool] of Object.entries(plugin.tools ?? {})) {
-      if (tool.local) continue
+      if (tool.local && (agent.harness ?? 'hermes') === 'hermes') continue
       server.registerTool(name, { description: tool.description, inputSchema: z.object(tool.input).passthrough() }, async ({ origin, ...input }: Record<string, unknown>) => contentOf(await tool.run(input, { agent, origin })))
     }
   }
