@@ -11,8 +11,6 @@ import { agentPath } from '@/config/paths'
 import { Face } from '@/components/agent-face'
 import { useRunRoutine, useStopRoutine, useUpdateRoutine } from '@/features/routines/api'
 import { useRoutines } from '@/lib/queries/routines'
-import { TargetPicker } from '@/features/routines/target-picker'
-import { PlaceIcon } from '@/components/place-icon'
 import { Switch } from '@/components/ui/switch'
 import { dateOf, dayOf, nextOf, onceOf, scheduleOf, timeOf } from '@/lib/when'
 import { navigate } from '@/lib/router'
@@ -64,12 +62,11 @@ function Detail({ agent, routine, now }: { agent: Agent; routine: Routine; now: 
       <div className="grid gap-1.5">
         <h2 className="m-0 text-[18px]/[1.3] font-semibold text-balance">{routine.name}</h2>
         <p className="m-0 flex flex-wrap items-center gap-x-1.5 text-[13px] text-body">
-          <span>{routine.stopped ?? whenOf(routine)}</span><span className="text-mute-2">·</span>
-          <span className="inline-flex items-center gap-1"><PlaceIcon platform={routine.platform} size={13} />{routine.place}</span>
+          <span>{routine.stopped ?? whenOf(routine)}</span>
           {routine.until && !routine.stopped && <><span className="text-mute-2">·</span><span>until {dateOf(new Date(routine.until))}</span></>}
         </p>
       </div>
-      {agent.canEdit && !routine.stopped && <Settings agent={agent} routine={routine} />}
+      {agent.canEdit && !routine.stopped && routine.cron && <Settings agent={agent} routine={routine} />}
       <div className="flex gap-3">
         <Face agent={agent} size={28} className="mt-0.5 shrink-0" />
         <p className="m-0 max-w-[60ch] text-[14px]/[1.6] whitespace-pre-wrap text-ink">{routine.plan}</p>
@@ -90,7 +87,7 @@ function Detail({ agent, routine, now }: { agent: Agent; routine: Routine; now: 
         : <>
           <span className="text-[13px] text-body">{routine.stopped ? 'Want it running again?' : 'Want it different?'} <Button type="button" variant="link" onClick={() => navigate(agentPath({ agentId: agent.id }))}>Tell {agent.name}</Button>.</span>
           {agent.canEdit && <span className="ml-auto flex gap-2">
-            {!routine.stopped && <Button type="button" variant="secondary" disabled={running} onClick={() => run.mutate(routine.id, { onSuccess: () => toast('Started', `${agent.name} runs it now and posts in ${routine.place}.`), onError: toastError })}>{running ? 'Running…' : 'Run now'}</Button>}
+            {!routine.stopped && <Button type="button" variant="secondary" disabled={running} onClick={() => run.mutate(routine.id, { onSuccess: () => toast('Started', `${agent.name} runs it now.`), onError: toastError })}>{running ? 'Running…' : 'Run now'}</Button>}
             <Button type="button" variant="danger" onClick={() => setConfirming(true)}>{action}</Button>
           </span>}
         </>}
@@ -128,13 +125,8 @@ function Empty({ agent }: { agent: Agent }) {
 
 function Settings({ agent, routine }: { agent: Agent; routine: Routine }) {
   const update = useUpdateRoutine(agent.id)
-  return <div className="flex flex-col gap-2">
-    <div className="flex min-h-8 items-center gap-3 text-[13px]"><span className="w-24 shrink-0 text-mute">Posts in</span>
-      <TargetPicker agentId={agent.id} value={routine.target} place={routine.place} platform={routine.platform} disabled={update.isPending} onPick={(target) => update.mutate({ id: routine.id, target: target.id }, { onError: toastError })} />
-    </div>
-    {routine.cron && <label className="flex min-h-8 items-center gap-3 text-[13px]"><span className="w-24 shrink-0 text-mute">No end date</span>
-      <Switch checked={routine.until === null} aria-label="No end date" disabled={update.isPending}
-        onCheckedChange={(on) => update.mutate({ id: routine.id, until: on ? null : new Date(Date.now() + 90 * DAY_MS).toISOString() }, { onError: toastError })} />
-    </label>}
-  </div>
+  return <label className="flex min-h-8 items-center gap-3 text-[13px]"><span className="w-24 shrink-0 text-mute">No end date</span>
+    <Switch checked={routine.until === null} aria-label="No end date" disabled={update.isPending}
+      onCheckedChange={(on) => update.mutate({ id: routine.id, until: on ? null : new Date(Date.now() + 90 * DAY_MS).toISOString() }, { onError: toastError })} />
+  </label>
 }

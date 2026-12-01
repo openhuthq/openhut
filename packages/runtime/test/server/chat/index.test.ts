@@ -138,10 +138,10 @@ test('a reply into a channel or thread deleted in Discord is marked failed once,
 })
 
 test('post_message with an incident key starts a thread on its first post, later posts go in it, and resolved closes the key', async () => {
-  const target = mock.method(channelService, 'postTarget', async () => ({ channel: 'ch_hubdisco', chat: '100', place: '#general', target: 'discord:100' }))
+  const target = mock.method(channelService, 'postTargets', async () => [{ channel: 'ch_hubdisco', chat: '100', place: '#general', target: 'discord:100' }])
   let ref = 904
   const sent = mock.method(channelService, 'send', async () => ({ url: '', messageId: String(ref++) }))
-  const run = (input: Record<string, unknown>) => post.tools?.post_message?.run({ channel: 'ch_hubdisco', ...input } as never, { agent: { id: 'ag_hubagent', owner_id: 'usr_hubownr' }, origin: {} } as never)
+  const run = (input: Record<string, unknown>) => post.tools?.post_message?.run({ place: '#general', ...input } as never, { agent: { id: 'ag_hubagent', owner_id: 'usr_hubownr' }, origin: {} } as never)
   assert.equal(await run({ message: 'Chat Evals red on main.', incident: 'Chat Evals on main' }), 'Posted in #general.')
   assert.equal(await run({ message: 'Fix PR #17941 is up.', incident: 'chat evals on main' }), 'Posted in #general, in the thread for chat evals on main.')
   assert.equal(await run({ message: 'Green again.', incident: 'Chat Evals on main', resolved: true }), 'Posted in #general, in the thread for Chat Evals on main.')

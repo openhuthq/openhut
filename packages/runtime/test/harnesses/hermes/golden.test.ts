@@ -27,7 +27,7 @@ const cases: Record<string, { mode: 'test' | 'claude'; ctx: Omit<AgentCtx, 'gate
     mode: 'test',
     ctx: {
       ...base,
-      agent: { ...agent, code_execution: false, web_browser: true, notify: JSON.stringify({ default: { platform: 'slack', chat_id: 'C012ABCDEF', chat_name: 'deploys' }, rules: 'Tell me when a deploy fails.' }) },
+      agent: { ...agent, code_execution: false, web_browser: true },
       channels: [
         { kind: 'slack', audience: audience(['C012ABCDEF', 'G034GHIJKL']) },
         { kind: 'telegram', audience: audience(['123456789']) },

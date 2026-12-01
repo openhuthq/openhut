@@ -9,12 +9,14 @@ import { agentToken, seal } from '../../../src/server/platform/secrets.ts'
 import { routineService } from '../../../src/server/inbox/routines.ts'
 import { inboxService } from '../../../src/server/inbox/inbox-service.ts'
 import { activity } from '../../../src/server/gateway/activity.ts'
+import { appWakes } from '../../plugins/chat/app-wakes.ts'
 
 await migrate()
 await db.insertInto('person').values({ id: 'usr_rtgowner', email: 'rtg@example.com', role: 'owner', removed_at: null }).execute()
 await db.insertInto('agent').values({ id: 'ag_rtgagent', name: 'Dev', owner_id: 'usr_rtgowner', instructions: '#', model: 'claude:sonnet', net: 71, channel_key: seal('k'.repeat(48)), wanted: 'running' }).execute()
 await db.insertInto('channel').values({ id: 'ch_rtgwhats', agent_id: 'ag_rtgagent', kind: 'whatsapp', status: 'connected', account: null, owner_address: '15550002222', open: true, allowed: '', secrets: '' }).execute()
 
+const { told } = appWakes()
 const server = gatewayServer.create().listen(0, '127.0.0.1')
 await new Promise((resolve) => server.once('listening', resolve))
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -46,34 +48,22 @@ test('the agent sees four routine tools, and origin is not in the schema it gets
   await client.close()
 })
 
-test('a routine scheduled over MCP with the plugin\'s origin waits in its WhatsApp thread for the plugin, and the reply closes it', async () => {
+test('a routine scheduled over MCP from WhatsApp runs in its own app thread, and nothing waits for the plugin', async () => {
   const client = await mcp()
   const refused = await client.callTool({ name: 'schedule_routine', arguments: { name: 'Remind Mo', plan: 'Board update.', at: new Date(Date.now() + 600_000).toISOString() } })
   assert.equal(refused.isError, true)
   assert.match(textOf(refused), /chat you're in/)
-  const scheduled = await client.callTool({ name: 'schedule_routine', arguments: { name: 'Remind Mo', plan: 'Board update.', cron: '0 9 * * 5', origin } })
-  assert.match(textOf(scheduled), /^Scheduled rt_[a-z0-9]+, next .+\. Reports go to your WhatsApp\.$/)
+  const scheduled = await client.callTool({ name: 'schedule_routine', arguments: { name: 'Remind Mo', plan: 'Board update. Post it in your WhatsApp.', cron: '0 9 * * 5', origin } })
+  assert.match(textOf(scheduled), /^Scheduled rt_[a-z0-9]+, next .+\. Each run reaches you in its own thread in the OpenHut app\./)
   const id = /rt_[a-z0-9]+/.exec(textOf(scheduled))?.[0] ?? ''
   assert.match(textOf(await client.callTool({ name: 'list_routines', arguments: {} })), new RegExp(`^Times are in \\S+\\.\\n${id} Remind Mo · 0 9 \\* \\* 5 · next `))
-
   await db.updateTable('inbox_source').set({ next_run_at: new Date(Date.now() - 60_000) }).where('id', '=', id).execute()
   await inboxService.tick()
-  const due = await (await fetch(`${base}/wakes`, { headers })).json() as { data: { id: string; text: string; origin: unknown }[] }
-  assert.equal(due.data.length, 1)
-  assert.deepEqual(due.data[0].origin, origin)
-  assert.match(due.data[0].id, /^inbox:[0-9a-f]{16}$/)
-  assert.match(due.data[0].text, new RegExp(`^\\[OpenHut ${due.data[0].id}\\] Routine ${id}: time for "Remind Mo"`))
-  assert.match(due.data[0].text, /then call cancel_routine\.$/)
-  const runUrl = `${base}/wakes/${due.data[0].id}`
-  assert.equal((await fetch(`${base}/wakes/nope:ru_x`, { method: 'POST', headers, body: JSON.stringify({ picked: true }) })).status, 404)
-  assert.equal((await fetch(runUrl, { method: 'POST', headers, body: JSON.stringify({}) })).status, 400)
-  assert.equal((await fetch(runUrl, { method: 'POST', headers, body: JSON.stringify({ picked: true }) })).status, 200)
-  assert.equal((await fetch(runUrl, { method: 'POST', headers: { ...headers, authorization: 'Agent nope' }, body: JSON.stringify({ said: 'x' }) })).status, 401)
-  assert.equal((await fetch(runUrl, { method: 'POST', headers, body: JSON.stringify({ said: 'Reminded Mo.' }) })).status, 200)
-  assert.equal((await fetch(runUrl, { method: 'POST', headers, body: JSON.stringify({ said: 'again' }) })).status, 404)
-  const last = (await routineService.lastRun(await db.selectFrom('inbox_source').selectAll().where('id', '=', id).executeTakeFirstOrThrow()))
-  assert.deepEqual({ status: last?.status, text: last?.text }, { status: 'told', text: 'Reminded Mo.' })
-
+  assert.match(told[told.length - 1]?.text ?? '', new RegExp(`^Routine ${id}: time for "Remind Mo"`))
+  const due = await (await fetch(`${base}/wakes`, { headers })).json() as { data: unknown[] }
+  assert.deepEqual(due.data, [])
+  const last = await routineService.lastRun(await db.selectFrom('inbox_source').selectAll().where('id', '=', id).executeTakeFirstOrThrow())
+  assert.equal(last?.status, 'open')
   assert.equal(textOf(await client.callTool({ name: 'cancel_routine', arguments: { id, reason: 'Sent' } })), 'Stopped.')
   assert.equal(textOf(await client.callTool({ name: 'list_routines', arguments: {} })), 'No routines.')
   await client.close()

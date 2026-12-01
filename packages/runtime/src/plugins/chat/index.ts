@@ -6,16 +6,15 @@ import { threadController } from '../../server/threads/thread-controller.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
 import { createTables } from './tables.ts'
 import { team } from './team.ts'
-import { notified, notifyController, notifyPrompt, notifyTool } from './notify.ts'
+import { teamActivity } from './activity.ts'
 
 export const chat = definePlugin({
   name: 'chat',
   migrate: createTables,
-  routes: () => ({ '/api/threads': threadController, '/api/agents/:id/notify': notifyController }),
-  tools: { notify: notifyTool },
-  afterTurn: async (input) => notified(input),
+  routes: () => ({ '/api/threads': threadController }),
+  tools: { team_activity: teamActivity },
   agent: ({ agent, channelKey }) => ({
-    instructions: `${notifyPrompt(agent.notify)}${team.prompt(agent.id)}`,
+    instructions: team.prompt(agent.id),
     native: {
       hermes: {
         config: { platform_toolsets: { api_server: ['hermes-api-server', 'openhut', 'openhut-local'] } },

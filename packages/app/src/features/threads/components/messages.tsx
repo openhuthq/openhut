@@ -56,7 +56,7 @@ export const ChatAsks = createContext<AskSlots>({ Cards: () => null, Pending: ()
 export const ChatParts = createContext<{ Artifact: ComponentType<{ agentId: string; threadId: string; data: unknown }>; Task: ComponentType<{ data: unknown }> }>({ Artifact: () => null, Task: () => null })
 
 function NotifiedRow({ notified }: { notified: Notified[number] }) {
-  return <span className="inline-flex items-center gap-1.5 text-[12.5px] text-mute" title={notified.text}><PlaceIcon platform={notified.place.platform} size={12} />Notified {placeName(notified.place)}</span>
+  return <span className="inline-flex items-center gap-1.5 text-[12.5px] text-mute" title={notified.text}><PlaceIcon platform={notified.place.platform} size={12} />Posted in {placeName(notified.place)}</span>
 }
 
 export function Day({ iso }: { iso: string }) {

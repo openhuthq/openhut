@@ -29,8 +29,7 @@ const deliver = durable<{ threadId: string; messageId: string }>('chat-deliver',
   const place = where.place
   const author = typeof metadataOf(message).agentId === 'string' ? String(metadataOf(message).agentId) : where.agentId
   try {
-    const sent = await channelService.send({ agentId: author, place, text: textOf(message), ...!place.thread_id && where.origin === 'webhook' && { startThread: where.title } })
-    if (sent.threadId) await threadService.moved({ id: threadId, place: { ...place, thread_id: sent.threadId, url: sent.url } })
+    const sent = await channelService.send({ agentId: author, place, text: textOf(message) })
     await threadService.updateMetadata({ threadId, messageId, change: (metadata) => ({ ...metadata, delivery: 'sent', ref: sent.messageId }) })
   } catch (err) {
     const deleted = gone(err)

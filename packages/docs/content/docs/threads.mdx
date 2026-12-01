@@ -1,6 +1,6 @@
 ---
 title: Threads
-description: Every conversation an agent has shows up in the web app, wherever it started. Tell the agent where to notify you in plain words.
+description: Every conversation an agent has shows up in the web app, wherever it started. Tell the agent where to post in plain words.
 icon: ops
 ---
 
@@ -22,7 +22,7 @@ Type **@** in the message box to bring another agent into the thread. See [Chief
 
 ## Where you reply
 
-A thread stays where it started. A web thread continues in the web app. A Discord thread continues in Discord, and the web app shows it as it happens but has no message box: **Open in Discord ↗** takes you there. A webhook or routine that posts in a Discord channel makes a Discord thread too.
+A thread stays where it started. A web thread continues in the web app. A Discord thread continues in Discord, and the web app shows it as it happens but has no message box: **Open in Discord ↗** takes you there.
 
 Every message is saved in OpenHut before it goes anywhere. If Discord refuses a reply, the reply still stays in the thread.
 
@@ -35,11 +35,8 @@ A thread is live for everyone who has it open.
 - The agent's reply streams to everyone as it writes, with what it is doing right now, **Answering Mo and Ahmed** and **Live · 3 watching**. That includes replies to webhooks and routines.
 - **Seen by** under your last message shows who has the thread open now.
 
-## Notify me
+## Where agents post
 
-**Setup › General › Notify me** on the agent sets where the agent tells you about things it finds on its own:
+Webhooks and routines run in their own threads in the web app. An agent posts somewhere else, like a Discord or Slack channel it's in, only when its instructions or the routine's plan say so. Say it in plain words: *Post incidents and new Linear issues in #on-call. Everything else stays here.*
 
-- **Usually in**: one of the agent's channels, or **Only here in the web app**.
-- **Rules**: plain words the agent follows, like "Post incidents and new Linear issues in #on-call. Everything else stays here."
-
-When the agent tells you somewhere else, the thread shows a quiet line: **Notified #on-call**.
+When the agent posts somewhere else, the thread shows a quiet line: **Posted in #on-call**.

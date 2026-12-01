@@ -2,7 +2,7 @@ import asyncio, json, os, sys, threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 calls = []
 ANSWERS = {
-    "/tools/post_message": lambda body: (200, {"send": {"target": "slack:C0PULSE001", "message": body["args"]["message"]}}) if body["args"].get("channel") == "ch_ok" else (400, {"error": {"type": "invalid_request", "message": "You can only post in your own channels: ch_ok C0PULSE001 (#pulse)."}}),
+    "/tools/post_message": lambda body: (200, {"send": {"target": "slack:C0PULSE001", "message": body["args"]["message"]}}) if body["args"].get("place") == "#pulse" else (400, {"error": {"type": "invalid_request", "message": "You can't post in #other. Pass place as one of: #pulse."}}),
     "/tools/list_things": lambda body: (200, {"text": "two things"}),
     "/hooks/transform_llm_output": lambda body: (200, {"result": body["args"]["response_text"].replace("CARD", "card posted") if "CARD" in body["args"]["response_text"] else None}),
     "/hooks/pre_gateway_dispatch": lambda body: (200, {"result": {"action": "skip", "reason": "openhut invite"} if body["args"]["event"]["text"].startswith("/start ") else {"action": "allow", "reason": "openhut member"} if body["args"]["event"]["source"]["user_id"] == "555000111" else None}),
@@ -41,10 +41,10 @@ assert hooks["pre_llm_call"](is_first_turn=True) is None
 assert [p.pattern for p, _ in actions] == ["^card:"]
 stamped = {"action": "modify", "args": {"origin": {"platform": "slack", "chat_id": "C1"}}}
 assert [hooks["pre_tool_call"](tool_name=n) for n in ("mcp__openhut__list_routines", "mcp__openhut__any_new_tool", "terminal", "mcp__github__x")] == [stamped, stamped, None, None]
-print("ok   ", tools["post_message"]["handler"]({"channel": "ch_ok", "message": "DB is healthy."}))
+print("ok   ", tools["post_message"]["handler"]({"place": "#pulse", "message": "DB is healthy."}))
 assert sys.modules["tools.send_message_tool"].sent == [{"action": "send", "target": "slack:C0PULSE001", "message": "DB is healthy."}]
-assert calls[-1] == ("/tools/post_message", {"args": {"channel": "ch_ok", "message": "DB is healthy."}, "origin": {"platform": "slack", "chat_id": "C1"}}), calls[-1]
-print("deny ", tools["post_message"]["handler"]({"channel": "ch_other", "message": "hi"}))
+assert calls[-1] == ("/tools/post_message", {"args": {"place": "#pulse", "message": "DB is healthy."}, "origin": {"platform": "slack", "chat_id": "C1"}}), calls[-1]
+print("deny ", tools["post_message"]["handler"]({"place": "#other", "message": "hi"}))
 assert tools["list_things"]["handler"]({}) == "two things"
 assert len(sys.modules["tools.send_message_tool"].sent) == 1
 assert hooks["transform_llm_output"](response_text="Here. CARD", platform="slack") == "Here. card posted"
