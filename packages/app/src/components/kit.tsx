@@ -5,7 +5,7 @@ import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { ArrowLeft01Icon, ArrowRight01Icon, Cancel01Icon, Clock01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenuContent, DropdownMenuItem, FIELD_MENU, MenuCheck } from '@/components/ui/dropdown-menu'
+import { DropdownMenuContent, DropdownMenuItem, FIELD_MENU, MenuCheck, ROW_MENU } from '@/components/ui/dropdown-menu'
 import { Meter } from '@/components/ui/meter'
 import { Spinner } from '@/components/ui/spinner'
 import { Glyph } from '@/components/glyph'
@@ -52,8 +52,8 @@ export function Section({ title, action, children }: { title: string; action?: R
   return <div className="flex flex-col gap-1.5"><div className={cn('flex items-center', inWindow ? 'px-2.5 text-[12px]/[16px] text-mute' : 'text-[12px]/[16px] text-mute')}>{title}<span className="ml-auto">{action}</span></div>{children}</div>
 }
 
-export function MenuCard({ label, children }: { label: string; children: ReactNode }) {
-  return <DropdownMenuContent aria-label={label} className={FIELD_MENU}>{children}</DropdownMenuContent>
+export function MenuCard({ label, row = false, children }: { label: string; row?: boolean; children: ReactNode }) {
+  return <DropdownMenuContent aria-label={label} align={row ? 'end' : 'start'} className={row ? ROW_MENU : FIELD_MENU}>{children}</DropdownMenuContent>
 }
 
 export function Choice({ icon, name, detail, selected = false, disabled, onClick }: { icon?: ReactNode; name: string; detail?: string; selected?: boolean; disabled?: boolean; onClick?: () => void }) {

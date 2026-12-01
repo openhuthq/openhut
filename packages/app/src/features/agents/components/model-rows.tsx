@@ -36,7 +36,7 @@ export function ModelRows({ agent }: { agent: Agent }) {
   const providers = useAgentProviders(agent)
   const update = useUpdateAgent(agent.id)
   const model = (update.isPending ? update.variables.model : undefined) ?? agent.model
-  return <ModelPicker providers={providers} only={agent.harness === 'claude-code' ? 'claude' : undefined} value={model} onPick={(key) => key && update.mutate({ model: key }, { onError: toastError })} disabled={!agent.canEdit} className={ROW} label="Model">
+  return <ModelPicker providers={providers} only={agent.harness === 'claude-code' ? 'claude' : undefined} value={model} onPick={(key) => key && update.mutate({ model: key }, { onError: toastError })} disabled={!agent.canEdit} className={ROW} label="Model" row>
     <I icon={AiMagicIcon} size={15} className="text-mute" />Model<span className={ROW_VALUE}><ModelValue providers={providers} value={model} known={model === agent.model ? agent.modelName : null} /></span>
   </ModelPicker>
 }
@@ -54,12 +54,12 @@ export function HarnessRow({ agent }: { agent: Agent }) {
       <I icon={CpuIcon} size={15} className="shrink-0 text-mute" /><span className="shrink-0">Harness</span>
       <span className={ROW_VALUE}><span className="truncate">{nameOf(harness)}</span><I icon={UnfoldMoreIcon} size={12} className="text-mute" /></span>
     </DropdownMenuTrigger>
-    <HarnessMenu value={harness} ready={claudeCodeReady(providers)} onPick={pick} />
+    <HarnessMenu value={harness} ready={claudeCodeReady(providers)} onPick={pick} row />
   </DropdownMenu>
 }
 
-export function HarnessMenu({ value, ready, onPick }: { value: Harness; ready: boolean; onPick: (harness: Harness) => void }) {
-  return <MenuCard label="Harness">
+export function HarnessMenu({ value, ready, row, onPick }: { value: Harness; ready: boolean; row?: boolean; onPick: (harness: Harness) => void }) {
+  return <MenuCard label="Harness" row={row}>
     {HARNESSES.map((each) => {
       const off = each.id === 'claude-code' && !ready && value !== each.id
       return <Choice key={each.id} icon={each.id === 'claude-code' ? <Glyph name="claude" size={16} /> : <I icon={CpuIcon} />} name={each.name} detail={off ? 'Connect Claude' : undefined}

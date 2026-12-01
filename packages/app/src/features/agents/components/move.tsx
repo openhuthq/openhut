@@ -33,14 +33,14 @@ export function RunsOnRow({ agent }: { agent: Agent }) {
           : <>{here && !here.online && <i className="size-1.5 rounded-full bg-mute-2" />}<span className="text-right [overflow-wrap:anywhere]">{nameOf({ computers, id: from })}{here && !here.online && ' · Offline'}</span></>}
           <I icon={UnfoldMoreIcon} size={12} className="text-mute" /></span>
       </DropdownMenuTrigger>
-      <ComputerMenu computers={computers ?? []} value={from} admin onPick={go} />
+      <ComputerMenu computers={computers ?? []} value={from} admin row onPick={go} />
     </DropdownMenu>
     {line && <p role="status" className="m-0 px-2.5 py-1 text-[12.5px]/[1.45] text-body">{line}</p>}
   </>
 }
 
-export function ComputerMenu({ computers, value, admin, onPick }: { computers: Computer[]; value: string; admin: boolean; onPick: (id: string) => void }) {
-  return <MenuCard label="Runs on">
+export function ComputerMenu({ computers, value, admin, row, onPick }: { computers: Computer[]; value: string; admin: boolean; row?: boolean; onPick: (id: string) => void }) {
+  return <MenuCard label="Runs on" row={row}>
     {computers.map((computer) => <Choice key={computer.id} icon={<I icon={DEVICE_ICONS.server} />} name={computer.name} detail={computer.online ? undefined : 'Offline'}
       selected={computer.id === value} disabled={!computer.online} onClick={() => computer.id !== value && onPick(computer.id)} />)}
     {admin && <>

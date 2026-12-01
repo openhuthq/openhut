@@ -27,6 +27,7 @@ export function DropdownMenuContent({ className, side = 'bottom', align = 'start
 }
 
 export const FIELD_MENU = 'w-(--anchor-width) max-w-none min-w-0'
+export const ROW_MENU = 'w-max max-w-[min(var(--available-width),280px)] min-w-50'
 
 export const menuItemVariants = cva('flex cursor-default items-center rounded-md px-2 text-sm whitespace-nowrap outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-tint [&_svg]:shrink-0', {
   variants: {
