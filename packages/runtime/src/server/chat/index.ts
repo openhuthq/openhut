@@ -1,4 +1,6 @@
-import { replyText } from '@openhut/common/threads/reply.ts'
+import { SPEC_DATA_PART_TYPE } from '@json-render/core'
+import { parseCard, type CardSpec } from '@openhut/common/cards/card.ts'
+import { replyOf, replyText } from '@openhut/common/threads/reply.ts'
 import type { ChatMessage } from '@openhut/common/threads/thread.ts'
 import { durable } from '../../core/durable.ts'
 import { agentService } from '../agents/agent-service.ts'
@@ -29,7 +31,7 @@ const deliver = durable<{ threadId: string; messageId: string }>('chat-deliver',
   const place = where.place
   const author = typeof metadataOf(message).agentId === 'string' ? String(metadataOf(message).agentId) : where.agentId
   try {
-    const sent = await channelService.send({ agentId: author, place, text: textOf(message) })
+    const sent = await channelService.send({ agentId: author, place, text: textOf(message), ...cardSpread(message) })
     await threadService.updateMetadata({ threadId, messageId, change: (metadata) => ({ ...metadata, delivery: 'sent', ref: sent.messageId }) })
   } catch (err) {
     const deleted = gone(err)
@@ -70,9 +72,9 @@ export const chat = {
     for (const threadId of await threadService.all()) await chat.flush(threadId).catch((err: unknown) => log.warn({ event: 'chat.flush_failed', thread: threadId, error: messageOf(err) }))
   },
 
-  async send({ agentId, place, text }: { agentId: string; place: ThreadPlace; text: string }): Promise<string> {
+  async send({ agentId, place, text, card }: { agentId: string; place: ThreadPlace; text: string; card?: CardSpec }): Promise<string> {
     const threadId = await threadService.placeThread({ agentId, place })
-    const messageId = await threadService.post({ threadId, agentId, text })
+    const messageId = await threadService.post({ threadId, agentId, text, card })
     await chat.flush(threadId)
     return messageId
   },
@@ -114,3 +116,14 @@ async function mayReach({ by, from, place, agentId }: { by: unknown; from: strin
 const metadataOf = (message: ChatMessage): Record<string, unknown> => (message.metadata ?? {}) as Record<string, unknown>
 
 const textOf = (message: ChatMessage): string => replyText(message.parts)
+
+const cardSpread = (message: ChatMessage): { card?: CardSpec } => {
+  const card = cardIn(message)
+  return card ? { card } : {}
+}
+
+const cardIn = (message: ChatMessage): CardSpec | undefined => {
+  const part = replyOf(message.parts).reply.find((each) => each.type === SPEC_DATA_PART_TYPE)
+  const data = part && 'data' in part ? part.data as { type?: string; spec?: unknown } : undefined
+  return data?.type === 'flat' ? parseCard(data.spec) : undefined
+}

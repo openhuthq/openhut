@@ -193,3 +193,27 @@ test('a post tags only bots of agents in the same workspace that are in the serv
   assert.equal(posted[0]?.content, `<@${FIXER}> please fix it. cc @Outsider @Absent @Egghead @Mo`)
   assert.deepEqual(posted[0]?.allowed_mentions, { parse: [], users: [FIXER] })
 })
+
+test('a card is its own message with the embed and link previews on, led by a line that pings everyone it names, and only them', async (t) => {
+  const tokenOf = (id: string) => `${Buffer.from(id).toString('base64')}.GhTq2x.secret`
+  const [ME, FIXER] = ['3000000000000000001', '3000000000000000002']
+  const posted: Record<string, unknown>[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
+    const { pathname, searchParams } = new URL(String(url))
+    const path = pathname.replace('/api/v10', '')
+    if (path === `/channels/${SEEN}`) return Response.json({ id: SEEN, guild_id: 'g1' })
+    if (path === '/guilds/g1/roles') return Response.json([{ id: 'r1', name: 'On-call' }])
+    if (path === '/guilds/g1/members/search') return Response.json(searchParams.get('query') === 'mo' ? [{ nick: null, user: { id: '4000000000000000001', username: 'mo', global_name: 'Mo' } }, { user: { id: '4000000000000000002', username: 'mona' } }] : [])
+    if (path.startsWith('/guilds/g1/members/')) return Response.json({ user: { id: path.split('/').pop() } })
+    if (path === `/channels/${SEEN}/messages`) { posted.push(JSON.parse(String(init?.body)) as Record<string, unknown>); return Response.json({ id: `m${posted.length}` }) }
+    return Response.json({ message: 'Missing Access' }, { status: 403 })
+  })
+  const card = { embeds: [{ title: 'Morning digest', fields: [{ name: 'Needs you', value: '@Mo OK the fix. @CI Fixer rerun it. @On-call watch. @Nobody. <@4000000000000000009>' }] }], components: [] }
+  const sent = await discord.post({ botToken: tokenOf(ME), channelId: SEEN, text: 'Here is today.', card })
+  assert.equal(sent.messageId, 'm1')
+  assert.deepEqual(posted[0], { content: 'Here is today.', allowed_mentions: { parse: [] }, flags: 1 << 2 })
+  assert.deepEqual(posted[1], { content: `<@4000000000000000009> <@${FIXER}> <@4000000000000000001> <@&r1>`, embeds: card.embeds, components: [], allowed_mentions: { parse: [], users: ['4000000000000000009', FIXER, '4000000000000000001'], roles: ['r1'] } })
+  posted.length = 0
+  assert.equal((await discord.post({ botToken: tokenOf(ME), channelId: SEEN, text: '', card: { embeds: [{ title: 'Quiet' }], components: [] } })).messageId, 'm1')
+  assert.deepEqual(posted, [{ content: '', embeds: [{ title: 'Quiet' }], components: [], allowed_mentions: { parse: [], users: [], roles: [] } }])
+})

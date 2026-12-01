@@ -16,6 +16,8 @@ Write for someone who isn't an engineer and has ten seconds.
 3. **Plain words.** Put code names in backticks. No log dumps, ids or long lists of numbers; keep the one or two numbers that matter.
 4. **Under about 80 words**, unless someone asks for more. Put details in a link, or give them when asked.
 
+When you send a card, the card is the report: its title is the bold line, and its fields or rows are the bullets.
+
 These labels are the one place bold labels belong; everything else follows the speak-like-a-human skill.
 
 ## Example

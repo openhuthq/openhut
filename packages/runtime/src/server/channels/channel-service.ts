@@ -22,10 +22,16 @@ import type { Caller } from '../team/identity.ts'
 import { audienceOf } from './audience.ts'
 import { whatsappPairing } from './whatsapp-pairing.ts'
 import { telegramCodes, welcome, type Person } from './telegram-codes.ts'
+import type { CardSpec } from '@openhut/common/cards/card.ts'
+import { cardText } from '../cards/card-service.ts'
+import { discordCard } from '../integrations/discord/discord-card.ts'
 
 const CHANNEL_KINDS = new Set<ChannelKind>(['slack', 'discord'])
-const SENDERS: Record<string, (input: { botToken: string; place: Place; text: string }) => Promise<Sent>> = {
-  discord: ({ botToken, place, text }) => discord.post({ botToken, channelId: place.chat_id, threadId: place.thread_id, text }),
+const SENDERS: Record<string, (input: { botToken: string; place: Place; text: string; card?: CardSpec }) => Promise<Sent>> = {
+  discord: ({ botToken, place, text, card }) => {
+    const embed = card && discordCard(card)
+    return discord.post({ botToken, channelId: place.chat_id, threadId: place.thread_id, text: card && !embed ? [text, cardText(card)].filter(Boolean).join('\n\n') : text, card: embed })
+  },
 }
 const LABEL = { slack: 'Slack', whatsapp: 'WhatsApp', telegram: 'Telegram', discord: 'Discord' } as const
 
@@ -167,16 +173,16 @@ export const channelService = {
     return targets.map((each) => ({ platform: each.target.split(':')[0] ?? '', chat_id: each.chat, chat_name: each.place })).filter((place) => place.platform in SENDERS)
   },
 
-  async send({ agentId, place, text }: { agentId: string; place: Place; text: string }): Promise<Sent> {
+  async send({ agentId, place, text, card }: { agentId: string; place: Place; text: string; card?: CardSpec }): Promise<Sent> {
     const sender = SENDERS[place.platform]
     if (!sender) throw new HttpError(400, `OpenHut can't post to ${place.platform} yet. Pick a Discord channel.`)
-    if (!text.trim()) throw new HttpError(400, 'Send the text to post.')
+    if (!text.trim() && !card) throw new HttpError(400, 'Send the text to post.')
     const target = (await channelService.postTargets({ agentId })).find((each) => each.target === `${place.platform}:${place.chat_id}`)
     if (!target) throw new HttpError(400, `Can't post in ${place.chat_name || 'that channel'}. Connect it to the agent first.`)
     const row = await db.selectFrom('channel').select('secrets').where('id', '=', target.channel).executeTakeFirstOrThrow()
     const botToken = ChannelSecrets.parse(JSON.parse(unseal(row.secrets))).botToken
     if (!botToken) throw new HttpError(409, 'This channel has no bot token. Connect it again on the agent\'s page.')
-    return sender({ botToken, place, text })
+    return sender({ botToken, place, text, card })
   },
 
   async conversations({ id }: { actor: Caller; id: string }): Promise<Conversation[]> {
