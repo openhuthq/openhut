@@ -1,7 +1,7 @@
 ---
 title: Webhooks
 description: Give an agent an address other services call when something happens, like a DigitalOcean alert. Each call reaches the agent as a message.
-icon: ops
+icon: webhooks
 ---
 
 A **webhook** is an address on your OpenHut that another service calls when something happens: an alert fires, a deploy finishes, a form is sent. Each call reaches the agent in a thread in the web app, and the agent does what its instructions say about it, like posting in a channel. Related calls, like an alert and its recovery, share one thread. Each call shows as a card with the sender's logo, a title, a status like **Failure** or **Resolved** and a short line of what happened, with the raw payload under **Show payload**. See [Threads](/threads).

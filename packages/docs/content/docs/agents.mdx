@@ -9,7 +9,7 @@ icon: ops
 
 ### Make it
 
-Every team starts with a [chief of staff](/chief-of-staff), featured at the top of the sidebar. Ask it for anything and it passes the work to the right agent.
+Every team starts with a [chief of staff](#chief-of-staff), featured at the top of the sidebar. Ask it for anything and it passes the work to the right agent.
 
 **New agent** in the sidebar makes another. Pick a face and a name, like Support, Sales or Ops. Choose its **Model**, its **Harness**, where it **Runs on**, and **Access**: the people who can use it. Then **Create agent**. To skip the setup, start from one of the [Templates](/templates).
 
@@ -46,10 +46,47 @@ A step that failed says why, in red, and the line counts it (*1 failed*). A step
 
 **Access** is who can see and chat with an agent. Pick **Specific people** from your [team](/people); you, as its owner, always have access. Turn on **Whole team** to give everyone access. Admins can always open every agent. Only its owner or an admin changes Access.
 
-## Posting on its own
+## Chief of staff
 
-An agent can post in its own channels without anyone messaging it first, like a morning report in your team's Slack, Discord or Telegram. It can post only where it already answers: the Slack or Discord channels you picked for it, and the Telegram or WhatsApp chats of people allowed to message it. Ask it in a chat, or in its instructions, to "post the numbers in #ops every morning".
+Every team starts with a chief of staff, featured at the top of the sidebar. Ask it for anything:
 
-**Notify** sets where it tells people when nobody is talking to it, like after a webhook call or a routine: a default Discord channel and, in plain words, rules such as "outages go to #alerts, everything else to #ops". Each message it posts this way shows under its reply in the app.
+```txt
+Can someone fix the CI on main?
+```
 
-Harness, **Run code**, **Browser** and sub-agents are on [Code, browser and sub-agents](/code). The changes an agent asks you to approve are on [Permissions](/permissions#changes-it-asks-for).
+It knows each agent's job from the one line under its name, picks the agent that owns the work, and tags it in the thread with one line on why. That agent joins and answers there. If nobody owns the job, it proposes a new agent for it. It doesn't do the work itself.
+
+The chief of staff is made from a profile, shown as **From profile** in **Setup › General**. Rename it, change its instructions or model, or delete it like any other agent. Deleted, it doesn't come back.
+
+Give every agent a clear one-line job in **What it does**, like *Fixes red builds on main and PRs.*: that line is how the chief of staff picks who gets the work.
+
+### Digest
+
+A digest is a routine. Ask the chief of staff for one:
+
+```txt
+Weekdays at 8:00, read the Tasks board and what the team's agents did since yesterday, and post one digest in #ai-team. Sections: Needs you, Still broken, Done. Skip quiet days.
+```
+
+Each morning it reads what every shared agent posted, the routines and webhooks they finished and the tasks that moved, then posts one short summary that leads with what needs a person and who. Any agent can keep a digest for its own area the same way. See [Routines](/routines#where-it-posts).
+
+## Set up and change agents
+
+Any agent, not only the chief of staff, can propose a new agent or a change to another one: a name, a one-line job and instructions. Nothing happens until someone approves it. The proposal shows in the chat as a card: **For** and the agent it changes (or **New**), its name, job and instructions, with only the changed lines for new instructions behind **Show changes**. **Edit** lets you change the fields first, **Approve** applies them, **Not now** turns it down. The agent hears your answer in the same thread.
+
+Whoever answers in the chat approves it, and it runs exactly as if they did it in **Setup**:
+
+- A new agent belongs to the person who approved it, starts at once, and only that person sees it until they share it.
+- A change to an agent applies only if you may edit that agent, as its owner or an admin. Otherwise the card says who can, like *Only mo@example.com or an admin can change CI Fixer.*, and the request stays open for them.
+
+An agent can also ask to connect an app, or to add, change or remove a channel, for another agent the same way. An agent still changes its own name and instructions by itself, with **Undo** (see [Permissions](/permissions#changes-it-asks-for)).
+
+## The team list
+
+Every agent knows the shared agents on the team: their names, how to tag them and their one-line jobs. Agents only one person uses stay off that list.
+
+## Featured agents
+
+**Featured** in **Setup › General** (or **Feature** in the agent's right-click menu) puts it at the top of the sidebar, as a tile with its face. The chief of staff starts out featured. One or two tiles sit centered; up to three fit in a row.
+
+An agent runs on a [harness](/harness), and can also [browse the web](/browser), [run code](/run-code) or [hand work to sub-agents](/sub-agents). The changes it asks you to approve are on [Permissions](/permissions#changes-it-asks-for).
