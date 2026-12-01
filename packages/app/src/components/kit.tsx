@@ -23,9 +23,10 @@ export const ROW = 'flex h-8 w-full items-center gap-2.5 rounded-md border-0 bg-
 export const ROW_VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-[13px] text-ink'
 export const PICKED = 'bg-picked hover:bg-picked'
 export const SURFACE = 'border border-solid border-hair bg-card text-ink no-underline hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_3.5%)]'
-export const PILL = 'h-[26px] rounded-full px-2.5 text-[12px] font-normal'
-export const TINY_ICON = 'grid size-7 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-ink hover:bg-hover disabled:opacity-50'
-export const ICON_BUTTON = 'grid size-8 shrink-0 place-items-center rounded-lg border-0 bg-transparent p-0 text-body no-underline shadow-none outline-offset-0 hover:bg-hover hover:text-ink'
+export const PILL = 'h-[26px] rounded-full px-2.5 text-[12px] font-normal phone:h-11 phone:px-3.5'
+export const HIT_44 = 'relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
+export const TINY_ICON = 'grid size-7 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-ink hover:bg-hover disabled:opacity-50 relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
+export const ICON_BUTTON = 'grid size-8 shrink-0 place-items-center rounded-lg border-0 bg-transparent p-0 text-body no-underline shadow-none outline-offset-0 hover:bg-hover hover:text-ink relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
 export const HINT = 'm-0 text-[12px]/[16px] text-mute [&_b]:font-medium [&_b]:text-body [&_code]:font-mono [&_code]:text-[11.5px] [&_code]:text-ink'
 
 export const SOFT_TRIGGER = cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'min-w-[136px] max-w-full justify-between')
@@ -49,7 +50,7 @@ export function Status({ tone, children }: { tone: Tone; children: ReactNode }) 
 
 export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   const inWindow = useContext(InWindow)
-  return <div className="flex flex-col gap-1.5"><div className={cn('flex items-center', inWindow ? 'px-2.5 text-[12px]/[16px] text-mute' : 'text-[12px]/[16px] text-mute')}>{title}<span className="ml-auto">{action}</span></div>{children}</div>
+  return <div className="flex flex-col gap-1.5"><div className={cn('flex items-center', inWindow ? 'px-2.5 text-[12px]/[16px] text-mute phone:px-3.5' : 'text-[12px]/[16px] text-mute')}>{title}<span className="ml-auto">{action}</span></div>{children}</div>
 }
 
 export function MenuCard({ label, row = false, children }: { label: string; row?: boolean; children: ReactNode }) {
@@ -71,12 +72,14 @@ export function DialogCard({ onClose, dismissable, className, children }: { onCl
   return <Dialog size="narrow" dismissable={dismissable} onClose={onClose} className={cn('flex flex-col gap-4 rounded-xl p-5', className)}>{children}</Dialog>
 }
 
+export const PHONE_TABS = 'phone:mx-4 phone:mt-1 phone:w-auto phone:shrink-0 phone:flex-row phone:gap-5 phone:overflow-x-auto phone:border-b phone:border-hair phone:bg-transparent phone:p-0 phone:pr-8 phone:[mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] phone:[&>[role=tab],&>a]:shrink-0 phone:[&>[role=tab],&>a]:rounded-none phone:[&>[role=tab],&>a]:!bg-transparent phone:[&>[role=tab],&>a]:px-0 phone:[&>[role=tab],&>a]:py-3 phone:[&>[role=tab],&>a]:whitespace-nowrap phone:[&>[role=tab],&>a]:text-[15px] phone:[&>[role=tab],&>a]:text-mute phone:[&>[aria-current=page],&>[aria-selected=true]]:text-ink phone:[&>[aria-current=page],&>[aria-selected=true]]:shadow-[inset_0_-2px_0_var(--ink)] phone:[&_svg]:hidden'
+
 export function AppWindow({ label, nav, onClose, onEscape, children }: { label: string; nav?: ReactNode; onClose: () => void; onEscape?: () => void; children: ReactNode }) {
-  return <Dialog size="window" label={label} onClose={onClose} onEscape={onEscape} className="phone:flex-col phone:bg-sidebar phone:[&>nav]:mt-3 phone:[&>nav]:mr-16 phone:[&>nav]:ml-4 phone:[&>nav]:w-auto phone:[&>nav]:shrink-0 phone:[&>nav]:flex-row phone:[&>nav]:justify-between phone:[&>nav]:overflow-x-auto phone:[&>nav]:rounded-full phone:[&>nav]:bg-soft phone:[&>nav]:p-1 phone:[&>nav_[aria-current=page]]:bg-card phone:[&>nav_[aria-current=page]]:shadow-menu phone:[&>nav_a]:shrink-0 phone:[&>nav_a]:rounded-full phone:[&>nav_a]:px-3 phone:[&>nav_a]:whitespace-nowrap phone:[&>nav]:no-scrollbar phone:[&>nav_svg]:hidden">
+  return <Dialog size="window" label={label} onClose={onClose} onEscape={onEscape} className="phone:flex-col phone:bg-sidebar">
     <InWindow value>
       {nav}
-      <section aria-label={label} className={cn('relative flex min-w-0 flex-1 flex-col text-[13px]/[18px] phone:static', FLAT)}>
-        <Button type="button" size="icon" aria-label="Close" title="Close (Esc)" className="float absolute top-2.5 right-2.5 z-10 rounded-full phone:top-[18px] phone:right-4 phone:size-9 phone:bg-card" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
+      <section aria-label={label} className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col text-[13px]/[18px] phone:static', FLAT)}>
+        <Button type="button" size="icon" aria-label="Close" title="Close (Esc)" className="float absolute top-2.5 right-2.5 z-10 rounded-full phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
         {children}
       </section>
     </InWindow>
@@ -103,7 +106,7 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
   const inWindow = useContext(InWindow) && !modal
   const body = <>
     <div className={cn('flex items-start gap-3.5 px-5 pt-5 pb-4', inWindow && 'items-center px-8 pt-[26px] pr-14')}>
-      {inWindow && <Button type="button" data-back size="icon-sm" aria-label="Back" title="All connections" className="-ml-2" onClick={onClose}><I icon={ArrowLeft01Icon} size={16} /></Button>}
+      {inWindow && <Button type="button" data-back size="icon-sm" aria-label="Back" title="All connections" className="-ml-2 phone:-my-2 phone:-ml-3 phone:size-11" onClick={onClose}><I icon={ArrowLeft01Icon} size={16} /></Button>}
       {icon ?? <Glyph name={brand} size={inWindow ? 30 : 28} />}
       <div className="grid min-w-0 flex-1 gap-1">
         <div className="flex items-center gap-2"><DialogTitle className={inWindow ? 'text-[17px]/[24px] font-medium' : 'text-[15px]/[22px] font-medium'}>{title}</DialogTitle>{eta && <span className="inline-flex items-center gap-1 text-[11.5px] text-mute-2"><I icon={Clock01Icon} size={12} />{eta}</span>}</div>
@@ -151,31 +154,31 @@ export function Intro({ children }: { children: ReactNode }) {
 }
 
 export function ListNote({ children }: { children: ReactNode }) {
-  return <p className="m-0 -mt-1 px-2.5 text-[12px]/[16px] text-mute">{children}</p>
+  return <p className="m-0 -mt-1 px-2.5 text-[12px]/[16px] text-mute phone:px-3.5">{children}</p>
 }
 
-const SETTINGS_ROW = 'flex min-h-12 w-full items-start gap-4 rounded-lg! border-0 bg-transparent px-2.5 py-[9px] text-left text-ink no-underline'
+const SETTINGS_ROW = 'flex min-h-12 w-full items-start gap-x-4 gap-y-2 rounded-lg! border-0 bg-transparent px-2.5 py-[9px] text-left text-ink no-underline'
 
 const TOP = 'flex max-h-[34px] shrink-0 items-center self-stretch'
 
-export function Row({ icon, title, note, href, onClick, disabled, children }: { icon: ReactNode; title: ReactNode; note?: ReactNode; href?: string; onClick?: () => void; disabled?: boolean; children?: ReactNode }) {
+export function Row({ icon, title, note, href, onClick, disabled, wide, children }: { icon: ReactNode; title: ReactNode; note?: ReactNode; href?: string; onClick?: () => void; disabled?: boolean; wide?: boolean; children?: ReactNode }) {
   const body = <>
     <span className={cn(TOP, 'w-6 justify-center')}>{icon}</span>
     <span className="flex min-w-0 flex-1 flex-col self-center"><span className="truncate text-[13px]/[18px]">{title}</span>{note && <span className="text-[12px]/[16px] text-pretty text-mute">{note}</span>}</span>
-    {children && <span className={cn(TOP, 'gap-2 text-[13px]')}>{children}</span>}
+    {children && <span className={cn(TOP, 'gap-2 text-[13px] phone:max-h-none phone:self-center phone:-my-1.5', wide && 'phone:my-0 phone:basis-full phone:pl-10 phone:[&>*]:flex-1')}>{children}</span>}
   </>
-  if (href) return <a href={href} {...href.startsWith('http') && { target: '_blank', rel: 'noreferrer' }} className={cn(SETTINGS_ROW, 'cursor-pointer hover:bg-hover focus-visible:bg-hover')}>{body}</a>
-  if (onClick) return <Button type="button" variant="bare" disabled={disabled} className={cn(SETTINGS_ROW, 'not-disabled:hover:bg-hover')} onClick={onClick}>{body}</Button>
-  return <div className={SETTINGS_ROW}>{body}</div>
+  if (href) return <a href={href} {...href.startsWith('http') && { target: '_blank', rel: 'noreferrer' }} className={cn(SETTINGS_ROW, wide && 'phone:flex-wrap', 'cursor-pointer hover:bg-hover focus-visible:bg-hover')}>{body}</a>
+  if (onClick) return <Button type="button" variant="bare" disabled={disabled} className={cn(SETTINGS_ROW, wide && 'phone:flex-wrap', 'not-disabled:hover:bg-hover')} onClick={onClick}>{body}</Button>
+  return <div className={cn(SETTINGS_ROW, wide && 'phone:flex-wrap')}>{body}</div>
 }
 
 export function Rows({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-0.5 empty:hidden phone:rounded-2xl phone:bg-card phone:p-1">{children}</div>
+  return <div className="flex flex-col gap-0.5 empty:hidden phone:rounded-2xl phone:bg-card phone:p-1 dark:phone:bg-raised/40">{children}</div>
 }
 
 export function SubPage({ title, back, children }: { title: string; back: string; children: ReactNode }) {
   return <div className="flex flex-col gap-4">
-    <div className="-mt-1 flex items-center gap-1"><Button type="button" data-back variant="bare" className={ICON_BUTTON} aria-label="Back" title="Back" onClick={() => open(back)}><I icon={ArrowLeft01Icon} size={16} /></Button><span className="text-[14px] font-medium">{title}</span></div>
+    <div className="-mt-1 flex items-center gap-1"><Button type="button" data-back variant="bare" className={cn(ICON_BUTTON, 'phone:-my-1.5 phone:-ml-1.5 phone:size-11')} aria-label="Back" title="Back" onClick={() => open(back)}><I icon={ArrowLeft01Icon} size={16} /></Button><span className="text-[14px] font-medium">{title}</span></div>
     {children}
   </div>
 }

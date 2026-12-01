@@ -139,7 +139,7 @@ export function EmptyArt({ kind, className }: { kind: EmptyKind; className?: str
 }
 
 export function EmptyScene({ kind, title, line }: { kind: EmptyKind; title: string; line: string }) {
-  return <div className='flex flex-1 flex-col items-center justify-center gap-1.5 px-6 pb-10 text-center'>
+  return <div className='flex flex-1 flex-col items-center justify-center gap-1.5 px-6 pb-10 text-center phone:flex-none phone:justify-start phone:pt-16'>
     <EmptyArt kind={kind} className='mb-2 h-28 w-40' />
     <b className='text-[15px] font-semibold text-ink'>{title}</b>
     <p className='m-0 max-w-[480px] text-[13px]/[1.5] text-pretty text-mute'>{line}</p>

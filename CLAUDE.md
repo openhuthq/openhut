@@ -72,6 +72,12 @@ An npm-workspaces monorepo run with Turborepo, laid out like Skyfleet.
   and `components/`, agents' channel dialogs in `agents/channels/`) never imports `app/` or another feature, and gets another
   feature's piece as a slot or children from its route; shared code is `components/`, `lib/` (shared reads in `lib/queries/`, every
   query key in `lib/query-keys.ts`) and `config/` (paths, the app catalog), and imports neither. `test/boundaries.test.ts` enforces it.
+- **`packages/phone`** — the iPhone app: a Capacitor shell (`capacitor.config.ts`, `ios/`) whose bundle is the App's `dist`. On launch the App shows
+  its scan screen (`features/phone/scan-page.tsx`, native bits in `lib/native.ts`) and then opens the team's own address in the WebView, so the phone
+  runs that install's App same-origin with the normal session cookie. Settings › Phone (`features/settings/components/phone.tsx`) shows a QR code of
+  `POST /api/phone-sign-ins`' URL (the public address plus a one-time token, 5 minutes, only its hash kept in `phone_sign_in`); `GET
+  /api/phone-sign-ins/<token>` sets the cookie and redirects to `/` (any failure goes to `/login?error=phone`), and `/api/phones` lists and signs out
+  your phones. `packages/phone/build-sim.sh` builds it for the iOS Simulator with the dev-only `openhut://sign-in?url=` link (`VITE_PHONE_DEV_LINKS=1`).
 - **`packages/common`** — `@openhut/common`, the API contract: Zod Mini request schemas and response types.
 - **`packages/site`** — openhut.dev: the home page, the brand page and `/` for curl, served by a Cloudflare Worker with static assets
   (`wrangler.jsonc`, `src/worker.ts`) that `.github/workflows/deploy.yml` deploys after CI passes on `main`. `src/build.ts` also

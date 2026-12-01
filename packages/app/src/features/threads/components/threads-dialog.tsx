@@ -4,9 +4,9 @@ import { Dialog } from '@/components/ui/dialog'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ErrorNote } from '@/components/error-note'
 import { threadRoute } from '@/config/paths'
-import { useListedThreads, useUnarchiveThread } from '@/features/threads/api/threads'
+import { useListedThreads, useRenameThread, useUnarchiveThread } from '@/features/threads/api/threads'
 import { groupsOf, shownTitle, sideThreads, type Row } from '@/features/threads/sidebar'
-import { membersOf, RowFaces, StatusIcon, useRows } from '@/features/threads/components/thread-list'
+import { membersOf, RenameField, RowFaces, StatusIcon, ThreadMenu, useArchiveWithUndo, useRows } from '@/features/threads/components/thread-list'
 import type { SourcedThread } from '@/lib/places'
 import { useOwner, usePeople } from '@/lib/queries/people'
 import { ago, personName } from '@/lib/format'
@@ -59,15 +59,24 @@ function useStarter(thread: SourcedThread, shown: boolean): string | null {
 function DialogRow({ row, who }: { row: Row; who: boolean }) {
   const { thread, status } = row
   const starter = useStarter(thread, who)
-  return <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} className={ROW}>
-    <StatusIcon status={status} />
-    <span className="min-w-0 flex-1 truncate font-normal">{shownTitle(thread.title)}</span>
-    <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-mute tabular-nums">
-      {starter && <span className="mr-1">{starter}</span>}
-      <RowFaces ids={membersOf(thread)} />
-      <time dateTime={thread.updatedAt} className="min-w-7 text-right">{ago(thread.updatedAt)}</time>
-    </span>
-  </a>
+  const [renaming, setRenaming] = useState(false)
+  const rename = useRenameThread(thread)
+  const archive = useArchiveWithUndo(thread)
+  const done = (title: string | null) => {
+    setRenaming(false)
+    if (title) rename.mutate(title, { onError: toastError })
+  }
+  return <ThreadMenu thread={thread} onRename={() => setRenaming(true)} onArchive={archive.run}>
+    <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} className={ROW}>
+      <StatusIcon status={status} />
+      {renaming ? <RenameField title={thread.title} onDone={done} /> : <span className="min-w-0 flex-1 truncate font-normal">{shownTitle(thread.title)}</span>}
+      <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-mute tabular-nums">
+        {starter && <span className="mr-1">{starter}</span>}
+        <RowFaces ids={membersOf(thread)} />
+        <time dateTime={thread.updatedAt} className="min-w-7 text-right">{ago(thread.updatedAt)}</time>
+      </span>
+    </a>
+  </ThreadMenu>
 }
 
 function ArchivedRow({ thread, who }: { thread: SourcedThread; who: boolean }) {

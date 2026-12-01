@@ -20,6 +20,7 @@ import { addressController, googleSignInController, inviteController, meControll
 import { installSettingsService } from './team/install-settings-service.ts'
 import { startDurable } from '../core/durable.ts'
 import { runSet } from './agents/run-set.ts'
+import { phoneController, phoneSignInController } from './team/phone-sign-in-controller.ts'
 import { computerController } from './computers/computer-controller.ts'
 import { computerService } from './computers/computer-service.ts'
 import { listenLocally } from './team/identity.ts'
@@ -48,6 +49,8 @@ await app.register(sessionController, { prefix: '/api/sessions' })
 await app.register(inviteController, { prefix: '/api/invites' })
 await app.register(passwordResetController, { prefix: '/api/password-resets' })
 await app.register(googleSignInController, { prefix: '/api/google-sign-in' })
+await app.register(phoneSignInController, { prefix: '/api/phone-sign-ins' })
+await app.register(phoneController, { prefix: '/api/phones' })
 await app.register(installSettingsController, { prefix: '/api/install-settings' })
 await app.register(computerController, { prefix: '/api/computers' })
 await app.register(agentController, { prefix: '/api/agents' })

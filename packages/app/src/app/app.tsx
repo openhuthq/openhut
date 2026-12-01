@@ -5,6 +5,8 @@ import { Shell, type ShellRoute } from '@/app/layout/shell'
 import { useMe } from '@/lib/queries/people'
 import { navigate, Redirect, usePath } from '@/lib/router'
 import { RequestError } from '@/lib/api-client'
+import { ScanPage } from '@/features/phone/scan-page'
+import { isPhone, LAUNCHER } from '@/lib/native'
 import { SharePage } from '@/app/routes/share'
 import { InvitePage, ResetPage, SetupPage, SignInPage } from '@/features/auth/pages'
 
@@ -15,6 +17,8 @@ type Background = { path: string; route: ShellRoute }
 export function App() {
   const path = usePath()
   if (path === '/setup') return <SetupPage />
+  if (isPhone() && location.origin === LAUNCHER) return <ScanPage />
+  if (path === '/login' && isPhone() && !new URLSearchParams(location.search).has('password')) return <ScanPage expired={new URLSearchParams(location.search).get('error') === 'phone'} />
   if (path === '/login') return <SignInPage />
   if (path === '/reset') return <ResetPage />
   if (path.startsWith('/share/')) return <SharePage token={decodeURIComponent(path.slice('/share/'.length))} />

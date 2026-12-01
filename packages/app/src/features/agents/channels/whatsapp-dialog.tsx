@@ -5,7 +5,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Busy, SetupSheet, Step } from '@/components/kit'
 import { useCreateChannel, useUpdateChannel } from '@/features/agents/api/channels'
 import { changeOf, PeopleField, peopleOf } from '@/features/agents/channels/audience-fields'
-import { QrCode } from '@/features/agents/channels/qr-code'
+import { QrCode } from '@/components/qr-code'
 import { formError } from '@/lib/api-client'
 import { formValues } from '@/lib/form'
 

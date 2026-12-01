@@ -1,7 +1,8 @@
+import { isPhone } from '@/lib/native'
 export const DEV_LABEL: string | undefined = import.meta.env.OPENHUT_DEV_LABEL || (import.meta.env.DEV ? 'Dev' : undefined)
 
 export function DevPill() {
-  if (!DEV_LABEL) return null
+  if (!DEV_LABEL || isPhone()) return null
   const [, where] = DEV_LABEL.split(' · ')
   return <>
     <span className="pointer-events-none fixed inset-x-0 top-0 z-[100] h-[3px] bg-amber" />

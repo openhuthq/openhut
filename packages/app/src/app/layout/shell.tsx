@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { I, ICON_BUTTON } from '@/components/kit'
 import { Settings02Icon } from '@hugeicons/core-free-icons'
 import { PhonePage } from '@/app/layout/phone-page'
+import { shown } from '@/lib/native'
 import { type Route } from '@/app/routes'
 import { agentPath, NEW_THREAD_PATH } from '@/config/paths'
 import { useAgents, useShareLocalFaces } from '@/lib/queries/agents'
@@ -28,6 +29,7 @@ export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'agent' } | {
 export function Shell({ route }: { route: ShellRoute }) {
   const agents = useAgents()
   useShareLocalFaces(agents.data)
+  useEffect(() => { if (agents.data) shown() }, [agents.data])
   const threads = useThreads()
   const [collapsed, setCollapsed] = useState(savedCollapsed)
   useEffect(() => saveCollapsed(collapsed), [collapsed])

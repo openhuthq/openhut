@@ -96,7 +96,7 @@ export function AgentView({ agentId, threadId, artifactId, dialog, detail }: { a
     <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={setRow} className="relative flex min-w-0 flex-1">
     <div hidden={!!artifactId && enlarged} className="group/chat relative flex min-w-0 flex-1" data-threads={!phone && (side === 'browser' || side === 'tasks') ? '' : undefined}>
       <ErrorBoundary key={threadId}><Chat agent={agent.data} threadId={threadId ?? agent.data.id} asks={ASKS} actions={actions}
-        onTitle={phone ? () => navigate(agentPath({ agentId, dialog: 'setup', detail: 'general' })) : undefined} /></ErrorBoundary>
+        onTitle={phone ? () => navigate(agentPath({ agentId, dialog: 'setup' })) : undefined} /></ErrorBoundary>
       {!phone && side === 'tasks' && <FloatingCard label="Tasks" onClose={() => go({ type: 'closePopup' })}><TasksList agent={agent.data} tasks={tasks.data} error={tasks.error?.message} onOpen={(id) => go({ type: 'open', id })} onClose={() => go({ type: 'closePopup' })} /></FloatingCard>}
       {hasBrowser && dialog !== 'browser' && <BrowserCard agent={agent.data} open={side === 'browser'} onClose={() => setSide(null)} onBrowsing={setBrowsing} />}
     </div>

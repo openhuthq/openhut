@@ -18,6 +18,7 @@ import { useUpdateAgent } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
 import { troubleOf } from '@/components/agent-status'
 import { useSignOut } from '@/features/auth/api'
+import { isPhone } from '@/lib/native'
 import { useMe, useOwner } from '@/lib/queries/people'
 import { useConnections } from '@/lib/queries/connections'
 import { chipMarks } from '@/config/catalog'
@@ -33,7 +34,6 @@ import { agentWorking, useAgentsLive } from '@/lib/thread-live'
 import { previewOf } from '@/features/agents/progress'
 import { SidebarThreads, useNeedsYou } from '@/features/threads/components/thread-list'
 
-const ROUND = 'float phone:size-10 phone:rounded-full phone:bg-card phone:text-ink'
 
 
 export type Contact = { agent: OpenHutAgent; threads: SourcedThread[] }
@@ -45,18 +45,15 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
   const tasks = /^\/tasks(\/|$)/.test(usePath())
   return <aside className={cn('pushable still shrink-0 overflow-hidden border-r-[0.5px] border-hair transition-[width] duration-[240ms] ease-(--ease-spring)', collapsed ? 'w-[52px]' : SIDEBAR.width, contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
     {collapsed ? <Rail contacts={contacts} activeId={activeId} tasks={tasks} onExpand={onCollapse} onNew={onNew} /> : <div className={cn('flex h-full flex-col phone:w-full animate-[fadein_160ms_ease-out]', SIDEBAR.width)}>
-    <div className={cn('flex shrink-0 items-center gap-1 phone:h-16 phone:px-4', SIDEBAR.header)}>
-      <span className="flex min-w-0 items-center gap-2 pl-1.5 phone:hidden"><Mark className="size-[22px]" /><Company /></span>
-      <a href="/settings/general" aria-label="Settings" className={cn(ICON_BUTTON, ROUND, 'hidden phone:grid')}><I icon={Settings02Icon} size={20} /></a>
+    <div className={cn('flex shrink-0 items-center gap-1', SIDEBAR.header)}>
+      <span className="flex min-w-0 items-center gap-2 pl-1.5"><Mark className="size-[22px]" /><Company /></span>
       <span className="ml-auto flex gap-0.5">
-        <Tooltip label="New thread"><a href={NEW_THREAD_PATH} aria-label="New thread" className={cn(ICON_BUTTON, 'phone:hidden')}><I icon={PencilEdit02Icon} size={16} /></a></Tooltip>
+        <Tooltip label="New thread"><a href={NEW_THREAD_PATH} aria-label="New thread" className={ICON_BUTTON}><I icon={PencilEdit02Icon} size={16} /></a></Tooltip>
         <Button type="button" variant="bare" className={cn(ICON_BUTTON, 'phone:hidden')} aria-label="Hide sidebar" title="Hide sidebar ⌘\" onClick={onCollapse}><I icon={SidebarLeftIcon} size={16} /></Button>
-        <Button type="button" variant="bare" className={cn(ICON_BUTTON, ROUND, 'hidden phone:grid')} aria-label="New agent" title="New agent" onClick={onNew}><I icon={PlusSignIcon} size={20} /></Button>
       </span>
     </div>
-    <h1 className="m-0 hidden px-5 pt-1 pb-3 text-[32px]/[1.1] font-bold tracking-[-.02em] phone:block">Agents</h1>
     <nav className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-auto', SIDEBAR.nav)}>
-      <SidebarSection title="Agents" className="mt-1 phone:hidden"
+      <SidebarSection title="Agents" className="mt-1"
         add={<>
           <Tooltip label="From a template"><Button type="button" variant="bare" aria-label="From a template" onClick={() => open('templates')} className={cn(SIDEBAR.sectionButton, HOVER)}><I icon={GridViewIcon} size={16} /></Button></Tooltip>
           <Tooltip label="New agent"><Button type="button" variant="bare" aria-label="New agent" onClick={onNew} className={cn(SIDEBAR.sectionButton, HOVER)}><I icon={PlusSignIcon} size={16} /></Button></Tooltip>
@@ -181,7 +178,7 @@ function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElem
 }
 
 function Gear() {
-  return <a href="/settings/general" aria-label="Settings" title="Settings" className={cn(SURFACE, SIDEBAR.footerButton, 'grid phone:hidden shrink-0 place-items-center rounded-lg')}><I icon={Settings02Icon} size={17} /></a>
+  return <a href="/settings/general" aria-label="Settings" title="Settings" className={cn(SURFACE, SIDEBAR.footerButton, 'grid shrink-0 place-items-center rounded-lg')}><I icon={Settings02Icon} size={17} /></a>
 }
 
 function ConnectedMarks() {
@@ -195,16 +192,23 @@ function ConnectedMarks() {
 
 function You() {
   const email = useOwner()
-  const name = personName(email)
+  const name = useMe().data?.user.name || personName(email)
   const signOut = useSignOut()
-  return <DropdownMenu>
+  const [asking, setAsking] = useState(false)
+  const out = () => signOut.mutate(undefined, { onError: toastError })
+  return <>
+  <ConfirmDialog open={asking} onOpenChange={setAsking} question="Sign out?" detail="To sign in again, scan a new code from Settings › Phone." action="Sign out" onConfirm={out} />
+  <DropdownMenu>
     <DropdownMenuTrigger render={<Button type="button" variant="bare" aria-label={`You: ${name}`} title={name} className={cn(SURFACE, 'relative grid size-10 shrink-0 place-items-center rounded-lg')} />}>
       <PersonFace name={name} email={email} size={24} />
     </DropdownMenuTrigger>
     <DropdownMenuContent side="top" align="start">
       <div className="flex items-center gap-2 px-2 py-1.5"><PersonFace name={name} email={email} size={20} /><span className="grid min-w-0 leading-tight"><span className="truncate text-sm font-medium">{name}</span><span className="truncate text-xs text-mute">{email}</span></span></div>
       <DropdownMenuSeparator />
-      <DropdownMenuItem disabled={signOut.isPending} onClick={() => signOut.mutate(undefined, { onError: toastError })}><I icon={Logout01Icon} />Sign out</DropdownMenuItem>
+      {isPhone()
+        ? <DropdownMenuItem variant="destructive" disabled={signOut.isPending} onClick={() => setAsking(true)}><I icon={Logout01Icon} />Sign out</DropdownMenuItem>
+        : <DropdownMenuItem disabled={signOut.isPending} onClick={out}><I icon={Logout01Icon} />Sign out</DropdownMenuItem>}
     </DropdownMenuContent>
   </DropdownMenu>
+  </>
 }

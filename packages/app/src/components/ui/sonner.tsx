@@ -1,3 +1,4 @@
+import { PHONE, useMedia } from '@/lib/media'
 import type { CSSProperties } from 'react'
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 import { Alert02Icon, CheckmarkCircle02Icon, InformationCircleIcon } from '@hugeicons/core-free-icons'
@@ -14,5 +15,5 @@ const ICONS: ToasterProps['icons'] = {
 }
 
 export function Toaster(props: ToasterProps) {
-  return <Sonner theme={useLook()} position="bottom-right" className="toaster group" icons={ICONS} style={{ '--normal-bg': 'var(--card)', '--normal-text': 'var(--ink)', '--normal-border': 'var(--hair)', '--border-radius': 'var(--radius)' } as CSSProperties} toastOptions={{ classNames: { toast: '!flex-wrap !items-center !gap-x-3 [&_[data-button]~[data-button]]:!ml-1.5', content: '!grow !basis-[calc(100%-44px)]', icon: '!m-0 [&_svg]:!m-0 !size-8 !shrink-0 !items-center !justify-center', description: '!text-mute', actionButton: '!mt-1 !h-7 !rounded-full !bg-ink !px-3 !text-card', cancelButton: '!mt-1 !h-7 !rounded-full !bg-soft !px-3 !text-body' } }} {...props} />
+  return <Sonner theme={useLook()} position={useMedia(PHONE) ? 'top-center' : 'bottom-right'} mobileOffset={{ top: 'calc(env(safe-area-inset-top) + 68px)' }} className="toaster group" icons={ICONS} style={{ '--normal-bg': 'var(--card)', '--normal-text': 'var(--ink)', '--normal-border': 'var(--hair)', '--border-radius': 'var(--radius)' } as CSSProperties} toastOptions={{ classNames: { toast: '!flex-wrap !items-center !gap-x-3 [&_[data-button]~[data-button]]:!ml-1.5 phone:!flex-nowrap', content: '!grow !basis-[calc(100%-44px)] phone:!min-w-0 phone:!basis-auto [&_[data-title]]:truncate', icon: '!m-0 [&_svg]:!m-0 !size-8 !shrink-0 !items-center !justify-center', description: '!text-mute', actionButton: '!mt-1 phone:!mt-0 phone:!h-8 !h-7 !rounded-full !bg-ink !px-3 !text-card', cancelButton: '!mt-1 phone:!mt-0 !h-7 !rounded-full !bg-soft !px-3 !text-body' } }} {...props} />
 }

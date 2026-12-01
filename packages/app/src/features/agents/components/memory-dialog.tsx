@@ -68,7 +68,7 @@ function Entries({ agent, memory, head }: { agent: Agent; memory: Memory; head: 
   return <>
     {head()}
     {!agent.runsHere && <p className="m-0 mb-2 text-[13px] text-mute">On another computer. Run the agent here to change it.</p>}
-    <div className="mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute">{all.length === 1 ? '1 note' : `${all.length} notes`}
+    <div className="mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute">{all.length > 0 && (all.length === 1 ? '1 note' : `${all.length} notes`)}
       {agent.canEdit && saved && <Button type="button" variant="primary" className={cn(PILL, 'ml-auto gap-1')} onClick={() => { setAdding(true); setRemoving(false) }}><I icon={PlusSignIcon} size={14} />Add</Button>}
     </div>
     {!all.length && <EmptyScene kind="memory" title="Nothing saved yet" line={`${agent.name} saves what it learns about you and your work here.`} />}

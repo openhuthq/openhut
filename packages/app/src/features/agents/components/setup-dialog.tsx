@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import { AiBrain01Icon, CheckListIcon, TaskAdd01Icon, TaskEdit01Icon, ViewIcon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, Cancel01Icon, Delete02Icon, Globe02Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, SourceCodeIcon, StarIcon, StopIcon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, AiBrain01Icon, CheckListIcon, TaskAdd01Icon, TaskEdit01Icon, ViewIcon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, Cancel01Icon, Delete02Icon, Globe02Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, SourceCodeIcon, StarIcon, StopIcon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { ChannelKind } from '@openhut/common/channels/channel.ts'
 import { Button } from '@/components/ui/button'
@@ -9,7 +9,7 @@ import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog, useConfirming } from '@/components/confirm-button'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
-import { Choice, I, MenuCard, PILL, ROW, ROW_VALUE, Status } from '@/components/kit'
+import { Choice, I, MenuCard, PHONE_TABS, PILL, ROW, ROW_VALUE, Status } from '@/components/kit'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { agentPath } from '@/config/paths'
 import { AccessPicker } from '@/features/agents/components/access'
@@ -37,6 +37,7 @@ import { navigate, open } from '@/lib/router'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useMoreBelow } from '@/lib/more-below'
+import { PHONE, useMedia } from '@/lib/media'
 
 const SETUP_TABS = [
   { slug: 'general', name: 'General', icon: Settings02Icon, hue: 'text-hue-slate' },
@@ -52,13 +53,30 @@ const SETUP_TABS = [
 
 const LINE = 'flex h-[42px] w-full items-center gap-3 text-[13.5px] text-ink no-underline'
 const VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-[13.5px] text-body'
-const CARD = 'flex flex-col overflow-hidden rounded-lg border border-hair [&>*+*]:shadow-[inset_0_1px_0_var(--hair)] [&>*]:mx-0 [&>*]:flex [&>*]:h-auto [&>*]:min-h-10 [&>*]:w-full [&>*]:items-center [&>*]:gap-3 [&>*]:rounded-none [&>*]:px-3 [&>*]:text-[13.5px]'
+const CARD = 'flex flex-col overflow-hidden rounded-lg border border-hair phone:rounded-2xl phone:border-0 phone:bg-card dark:phone:bg-raised/40 [&>*+*]:shadow-[inset_0_1px_0_var(--hair)] [&>*]:mx-0 [&>*]:flex [&>*]:h-auto [&>*]:min-h-10 [&>*]:w-full [&>*]:items-center [&>*]:gap-3 [&>*]:rounded-none [&>*]:px-3 [&>*]:text-[13.5px]'
 const KINDS: Record<ChannelKind, string> = { slack: 'Slack', discord: 'Discord', whatsapp: 'WhatsApp', telegram: 'Telegram' }
 
 export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; tab: string | undefined; onClose: () => void; children?: ReactNode }) {
   const current = SETUP_TABS.find((each) => each.slug === tab) ?? SETUP_TABS[0]
-  return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex overflow-hidden phone:flex-col">
-    <nav role="tablist" aria-orientation="vertical" aria-label="Setup" className="no-scrollbar flex w-[198px] shrink-0 flex-col gap-0.5 overflow-y-auto bg-sidebar px-3 py-4 phone:w-full phone:flex-row phone:overflow-x-auto phone:py-3">
+  const phone = useMedia(PHONE)
+  const go = (detail?: string) => navigate(agentPath({ agentId: agent.id, dialog: 'setup', ...detail && { detail } }), true)
+  if (phone) return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex flex-col overflow-hidden bg-sidebar">
+    <DialogTitle className="sr-only">{`Setup · ${agent.name}`}</DialogTitle>
+    {tab && SETUP_TABS.some((each) => each.slug === tab)
+      ? <section key={current.slug} role="region" aria-label={current.name} className="flex min-h-0 flex-1 animate-[levelin_.2s_ease-out] flex-col pt-1 pl-4">
+        <Button type="button" data-back variant="bare" className="-ml-2 flex h-11 w-fit items-center gap-0.5 px-1 text-[16px] text-ink" onClick={() => go()}><I icon={ArrowLeft01Icon} size={20} />Setup</Button>
+        <Pane agent={agent} tab={current.slug} />
+      </section>
+      : <section aria-label="Setup" className="flex min-h-0 flex-1 animate-[levelback_.2s_ease-out] flex-col gap-4 overflow-y-auto px-4 pt-4 pb-6">
+        <div className="flex items-center gap-3 px-1"><Face agent={agent} size={44} /><span className="truncate text-[17px] font-semibold">{agent.name}</span></div>
+        <div className={CARD}>{SETUP_TABS.map(({ slug, name, icon, hue }) => <Button key={slug} type="button" variant="bare" onClick={() => go(slug)} className="min-h-11! text-[16px]!">
+          <I icon={icon} size={20} className={hue} /><span className="flex-1 text-left">{name}</span><I icon={ArrowRight01Icon} size={14} className="text-mute" />
+        </Button>)}</div>
+      </section>}
+    {children}
+  </Dialog>
+  return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex overflow-hidden phone:flex-col phone:bg-sidebar">
+    <nav role="tablist" aria-orientation="vertical" aria-label="Setup" className={cn('no-scrollbar flex w-[198px] shrink-0 flex-col gap-0.5 overflow-y-auto bg-sidebar px-3 py-4', PHONE_TABS)}>
       <DialogTitle className="sr-only">{`Setup · ${agent.name}`}</DialogTitle>
       {SETUP_TABS.map(({ slug, name, icon, hue }) => <Button key={slug} type="button" variant="bare" role="tab" aria-selected={slug === current.slug}
         onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'setup', detail: slug }), true)}
@@ -66,8 +84,8 @@ export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; t
         <I icon={icon} size={18} className={hue} />{name}
       </Button>)}
     </nav>
-    <section role="tabpanel" aria-label={current.name} className="relative flex min-h-0 min-w-0 flex-1 flex-col pt-[26px] pb-6 pl-[34px]">
-      <Button type="button" size="icon" aria-label="Close" title="Close (Esc)" className="absolute top-2.5 right-2.5 z-10 rounded-full text-mute" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
+    <section role="tabpanel" aria-label={current.name} className="relative flex min-h-0 min-w-0 flex-1 flex-col pt-[26px] pb-6 pl-[34px] phone:pt-4 phone:pl-4">
+      <Button type="button" size="icon" aria-label="Close" title="Close (Esc)" className="absolute top-2.5 right-2.5 z-10 rounded-full text-mute phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
       <Pane agent={agent} tab={current.slug} />
     </section>
     {children}
@@ -91,25 +109,25 @@ function Pane({ agent, tab }: { agent: Agent; tab: typeof SETUP_TABS[number]['sl
 function Head({ title, subtitle, count, action, crumb, bar }: { title: string; subtitle?: string; count?: string; action?: ReactNode; crumb?: Crumb; bar?: boolean }) {
   return <div className="flex shrink-0 flex-col">
     {crumb
-      ? <h2 className="m-0 flex min-w-0 items-center gap-1.5 pr-[52px] text-[15px]/[22px] font-medium"><Button type="button" variant="bare" className="h-auto p-0 text-[15px] font-medium text-mute hover:text-ink" onClick={crumb.onBack}>{title}</Button><I icon={ArrowRight01Icon} size={13} className="shrink-0 text-mute-2" /><span className="min-w-0 truncate">{crumb.label}</span></h2>
-      : <h2 className="m-0 pr-[52px] text-[15px]/[22px] font-medium">{title}</h2>}
-    {subtitle && <p className="m-0 pr-[52px] text-[12.5px]/[18px] text-mute">{subtitle}</p>}
-    {bar || count || action ? <div className="mt-[18px] mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute">{count}<span className="ml-auto">{action}</span></div> : <div className="h-[18px]" />}
+      ? <h2 className="m-0 flex min-w-0 items-center gap-1.5 pr-[52px] text-[15px]/[22px] font-medium phone:pr-4"><Button type="button" variant="bare" className="h-auto p-0 text-[15px] font-medium text-mute hover:text-ink" onClick={crumb.onBack}>{title}</Button><I icon={ArrowRight01Icon} size={13} className="shrink-0 text-mute-2" /><span className="min-w-0 truncate">{crumb.label}</span></h2>
+      : <h2 className="m-0 pr-[52px] text-[15px]/[22px] font-medium phone:pr-4">{title}</h2>}
+    {subtitle && <p className="m-0 pr-[52px] text-[12.5px]/[18px] text-mute phone:pr-4">{subtitle}</p>}
+    {bar || count || action ? <div className="mt-[18px] mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute phone:pr-4">{count}<span className="ml-auto">{action}</span></div> : <div className="h-[18px]" />}
   </div>
 }
 
 function Add({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
-  return <Button type="button" variant="primary" className={cn(PILL, 'gap-1')} disabled={disabled} onClick={onClick}><I icon={PlusSignIcon} size={14} />{label}</Button>
+  return <Button type="button" variant="primary" className={cn(PILL, 'relative gap-1 phone:after:absolute phone:after:-inset-y-2.5 phone:after:inset-x-0')} disabled={disabled} onClick={onClick}><I icon={PlusSignIcon} size={14} />{label}</Button>
 }
 
 function Body({ children }: { children: ReactNode }) {
   const { ref, more } = useMoreBelow<HTMLDivElement>()
-  return <div ref={ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 pb-2', more && 'fade-b')}>{children}</div>
+  return <div ref={ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 pb-2 phone:pr-4', more && 'fade-b')}>{children}</div>
 }
 
 function Go({ icon, label, value, to, chevron = 'go' }: { icon: IconSvgElement; label: string; value?: ReactNode; to: string; chevron?: 'go' | 'none' }) {
   return <Button type="button" variant="bare" className={cn(LINE, 'rounded-md hover:bg-hover -mx-2.5 w-[calc(100%+20px)] px-2.5')} onClick={() => open(to)}>
-    <I icon={icon} size={15} className="text-mute" /><span className="min-w-0 truncate">{label}</span>
+    <I icon={icon} size={15} className="text-mute" /><span className="shrink-0">{label}</span>
     <span className={VALUE}>{value}{chevron === 'go' && <I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" />}</span>
   </Button>
 }
@@ -125,7 +143,7 @@ function GeneralPane({ agent }: { agent: Agent }) {
     <Head title="General" subtitle={`How ${agent.name} works and who can use it`} />
     <Body>
       <div className="mb-5">
-        <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('customize')} className="flex w-full items-center gap-3 rounded-lg border border-hair px-3 py-2.5 text-left hover:bg-hover disabled:hover:bg-transparent">
+        <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('customize')} className="flex w-full items-center gap-3 rounded-lg border border-hair px-3 py-2.5 text-left hover:bg-hover disabled:hover:bg-transparent phone:rounded-2xl phone:border-0 phone:bg-card dark:phone:bg-raised/40">
           <Face agent={agent} size={44} />
           <span className="min-w-0 flex-1 truncate text-[15px]/[20px] font-medium text-ink">{agent.name}</span>
           {agent.canEdit && <span className={VALUE}>Edit<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>}
@@ -133,7 +151,7 @@ function GeneralPane({ agent }: { agent: Agent }) {
       </div>
       <Card title="Identity">
         <Go icon={PencilEdit02Icon} label="What it does" value={<span className="max-w-[300px] truncate">{agent.summary || 'Not set yet'}</span>} to="does" />
-        <label className={LINE}><I icon={StarIcon} size={15} className="text-mute" /><span className="flex min-w-0 gap-2">Featured<span className="truncate text-mute">At the top of the sidebar</span></span>
+        <label className={LINE}><I icon={StarIcon} size={15} className="text-mute" /><span className="flex min-w-0 gap-2">Featured<span className="truncate text-mute phone:hidden">At the top of the sidebar</span></span>
           <Switch className="ml-auto" checked={agent.featured} aria-label="Featured" disabled={!agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ featured: !agent.featured })} /></label>
       </Card>
       <Card title="Model and runtime">
@@ -148,8 +166,8 @@ function GeneralPane({ agent }: { agent: Agent }) {
       </Card>
       <Card title="Abilities">
         {agent.canManage && <label className={LINE}><I icon={SourceCodeIcon} size={15} className="text-mute" />Run code<Switch className="ml-auto" checked={agent.codeExecution} aria-label="Run code" disabled={!agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ codeExecution: !agent.codeExecution })} /></label>}
-        <label className={LINE} title={browser ? undefined : 'This computer can’t give agents a browser.'}><I icon={Globe02Icon} size={15} className="text-mute" />Browser
-          {!browser && <span className="ml-auto text-[12.5px] text-mute">Not on this computer</span>}
+        <label className={LINE} title={browser ? undefined : 'The computer it runs on can’t give agents a browser.'}><I icon={Globe02Icon} size={15} className="text-mute" />Browser
+          {!browser && <span className="ml-auto text-[12.5px] text-mute">Not available</span>}
           <Switch className={cn(browser && 'ml-auto')} checked={agent.browser} aria-label="Browser" disabled={!browser || !agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ browser: !agent.browser })} /></label>
         <Button type="button" variant="bare" className={cn(LINE, 'hover:bg-hover')} onClick={() => setTools(true)}>
           <I icon={CheckListIcon} size={15} className="text-mute" />Tasks<span className={VALUE}>{TASK_TOOLS.length} tools<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>
@@ -234,7 +252,7 @@ function ConnectionsPane({ agent }: { agent: Agent }) {
   const deleteGrant = useDeleteGrant()
   const busy = createGrant.isPending || deleteGrant.isPending
   return <>
-    <Head bar title="Connections" subtitle={`Apps ${agent.name} can read and use`} count={connections.data ? (connections.data.length ? countOf(grants.data?.length ?? 0, 'app on', 'apps on') : 'No apps yet') : undefined} action={agent.canEdit && <Add label="Add app" onClick={() => open('add-app')} />} />
+    <Head bar title="Connections" subtitle={`Apps ${agent.name} can read and use`} count={connections.data ? (connections.data.length ? countOf(grants.data?.length ?? 0, 'app on', 'apps on') : undefined) : undefined} action={agent.canEdit && <Add label="Add app" onClick={() => open('add-app')} />} />
     <Body>
       <ErrorNote message={(connections.error ?? grants.error)?.message} />
       {!connections.data && !connections.error && <SceneLoading />}
@@ -277,8 +295,8 @@ function ChannelsPane({ agent }: { agent: Agent }) {
           {channel?.outOfSync && <span title={channel.outOfSync}><Status tone="bad">Name out of sync</Status></span>}
           {channel?.status === 'connected' && <Switch checked aria-label={`Disconnect ${KINDS[kind]}`} disabled={!agent.canEdit} onCheckedChange={() => setLeaving(kind)} />}
           {channel?.status !== 'connected' && hermesOnly && <span className="text-[12.5px] text-mute" title="Claude Code agents can't use this channel yet.">Needs Hermes</span>}
-          {channel?.status !== 'connected' && !hermesOnly && kind === 'whatsapp' && !features.whatsapp && <span className="text-[12.5px] text-mute" title="This computer can’t run the WhatsApp bridge.">Not on this computer</span>}
-          {channel?.status !== 'connected' && !hermesOnly && (kind !== 'whatsapp' || features.whatsapp) && <Button type="button" variant="ghost" size="sm" disabled={!agent.canEdit} onClick={() => open(kind)}>{channel ? 'Finish' : 'Connect'}</Button>}
+          {channel?.status !== 'connected' && !hermesOnly && kind === 'whatsapp' && !features.whatsapp && <span className="text-[12.5px] text-mute phone:pr-3.5" title="The computer it runs on can’t run the WhatsApp bridge.">Not available</span>}
+          {channel?.status !== 'connected' && !hermesOnly && (kind !== 'whatsapp' || features.whatsapp) && <Button type="button" variant="ghost" className={PILL} disabled={!agent.canEdit} onClick={() => open(kind)}>{channel ? 'Finish' : 'Connect'}</Button>}
         </div>
       })}
     </Body>
@@ -326,6 +344,7 @@ function WebhooksPane({ agent }: { agent: Agent }) {
 }
 
 function countOf(n: number, one: string, many: string) {
+  if (!n) return undefined
   return n === 1 ? `1 ${one}` : `${n} ${many}`
 }
 
