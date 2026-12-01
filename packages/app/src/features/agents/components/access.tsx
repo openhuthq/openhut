@@ -1,8 +1,6 @@
-import { Menu } from '@base-ui/react/menu'
-import { Tick02Icon, UnfoldMoreIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger, menuItemVariants } from '@/components/ui/dropdown-menu'
-import { Switch } from '@/components/ui/switch'
-import { I, ROW_VALUE, FIELD_MENU } from '@/components/kit'
+import { UnfoldMoreIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { I, MenuCard, ROW_VALUE } from '@/components/kit'
 import { usePeople } from '@/lib/queries/people'
 import { cn } from '@/lib/utils'
 import { PersonFace } from '@/components/custom/person-face'
@@ -10,7 +8,6 @@ import { PersonFace } from '@/components/custom/person-face'
 export type Access = { shared: boolean; people: string[] }
 
 const SHOWN = 3
-const ITEM = cn(menuItemVariants(), 'h-8 gap-2 text-[13px]')
 
 type Member = { email: string; name: string }
 
@@ -30,21 +27,19 @@ export function AccessPicker({ owner, value, onChange, disabled = false, title, 
         <I icon={UnfoldMoreIcon} size={12} className="shrink-0 text-mute" />
       </span>
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" className={FIELD_MENU}>
-      <Menu.CheckboxItem closeOnClick={false} checked={value.shared} onCheckedChange={(shared) => onChange({ ...value, shared })} className={ITEM}>
-        <I icon={UserMultipleIcon} size={14} />
-        <span className="min-w-0 flex-1 truncate text-ink">Whole team</span>
-        <Switch checked={value.shared} tabIndex={-1} aria-hidden className="pointer-events-none" />
-      </Menu.CheckboxItem>
+    <MenuCard label="Access">
+      <DropdownMenuCheckboxItem closeOnClick={false} checked={value.shared} onCheckedChange={(shared) => onChange({ ...value, shared })}>
+        <I icon={UserMultipleIcon} />
+        <span className="min-w-0 truncate">Whole team</span>
+      </DropdownMenuCheckboxItem>
       <DropdownMenuSeparator />
-      {members.map((member) => <Menu.CheckboxItem key={member.email} closeOnClick={false} disabled={value.shared || member.email === owner} checked={value.shared || member.email === owner || value.people.includes(member.email)}
-          onCheckedChange={(on) => toggle(member.email, on)} className={ITEM}>
+      {members.map((member) => <DropdownMenuCheckboxItem key={member.email} closeOnClick={false} disabled={value.shared || member.email === owner} checked={value.shared || member.email === owner || value.people.includes(member.email)}
+          onCheckedChange={(on) => toggle(member.email, on)}>
           <PersonFace name={member.name} email={member.email} size={20} />
-          <span className="min-w-0 flex-1 truncate text-ink">{member.name}</span>
-          {member.email === owner && <span className="shrink-0 text-mute">Owner</span>}
-          <span className="grid w-3.5 shrink-0 place-items-center"><Menu.CheckboxItemIndicator><I icon={Tick02Icon} size={14} className="text-ink" /></Menu.CheckboxItemIndicator></span>
-        </Menu.CheckboxItem>)}
-    </DropdownMenuContent>
+          <span className="min-w-0 truncate">{member.name}</span>
+          {member.email === owner && <span className="shrink-0 text-xs text-mute">Owner</span>}
+        </DropdownMenuCheckboxItem>)}
+    </MenuCard>
   </DropdownMenu>
 }
 

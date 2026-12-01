@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowRight01Icon, Cancel01Icon, KanbanIcon, Search01Icon, Tick02Icon, UserIcon } from '@hugeicons/core-free-icons'
+import { ArrowRight01Icon, Cancel01Icon, KanbanIcon, Search01Icon, UserIcon } from '@hugeicons/core-free-icons'
 import type { Task } from '@openhut/common/tasks.ts'
 import { AgentFaces, Face } from '@/components/agent-face'
 import { Button } from '@/components/ui/button'
@@ -32,12 +32,12 @@ export function TasksBoard() {
         {filter.agent.length > 0 && <Chip icon={<I icon={UserIcon} size={13} />} field="Agent" values={filter.agent.flatMap((id) => { const agent = byId.get(id); return agent ? [{ id, name: agent.name, mark: <Face agent={agent} size={14} /> }] : [] })} many="agents" onRemove={() => setFilter({ ...filter, agent: [] })} />}
         <DropdownMenu>
           <DropdownMenuTrigger aria-label="Filter" title="Filter" className={cn(ICON_BUTTON, 'size-7 rounded-md data-popup-open:bg-picked', on && PICKED)}><svg aria-hidden viewBox="0 0 16 16" width={15} height={15} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M2.5 4.5h11M4.75 8h6.5M7 11.5h2" /></svg></DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-[200px]">
-            <FilterSub label="Status" icon={<BoardIcon state="todo" size={14} />} count={filter.status.length}>
-              {BOARD_STATES.map((state) => <Check key={state} label={BOARD_LABEL[state] ?? state} checked={filter.status.includes(state)} onChange={() => setFilter({ ...filter, status: toggled({ list: filter.status, value: state }) })}><BoardIcon state={state} size={14} /></Check>)}
+          <DropdownMenuContent align="end">
+            <FilterSub label="Status" icon={<BoardIcon state="todo" size={16} />} count={filter.status.length}>
+              {BOARD_STATES.map((state) => <Check key={state} label={BOARD_LABEL[state] ?? state} checked={filter.status.includes(state)} onChange={() => setFilter({ ...filter, status: toggled({ list: filter.status, value: state }) })}><BoardIcon state={state} size={16} /></Check>)}
             </FilterSub>
-            <FilterSub label="Agent" icon={<I icon={UserIcon} size={14} />} count={filter.agent.length}>
-              {[...byId.values()].sort((a, b) => a.name.localeCompare(b.name)).map((agent) => <Check key={agent.id} label={agent.name} checked={filter.agent.includes(agent.id)} onChange={() => setFilter({ ...filter, agent: toggled({ list: filter.agent, value: agent.id }) })}><Face agent={agent} size={18} /></Check>)}
+            <FilterSub label="Agent" icon={<I icon={UserIcon} />} count={filter.agent.length}>
+              {[...byId.values()].sort((a, b) => a.name.localeCompare(b.name)).map((agent) => <Check key={agent.id} label={agent.name} checked={filter.agent.includes(agent.id)} onChange={() => setFilter({ ...filter, agent: toggled({ list: filter.agent, value: agent.id }) })}><Face agent={agent} size={20} /></Check>)}
             </FilterSub>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -52,28 +52,27 @@ export function TasksBoard() {
 
 function FilterSub({ label, icon, count, children }: { label: string; icon: ReactNode; count: number; children: ReactNode }) {
   return <DropdownMenuFilter><DropdownMenuSub>
-    <DropdownMenuSubTrigger className="text-[13px] text-ink">
-      <span className="grid w-4 place-items-center text-mute">{icon}</span>
+    <DropdownMenuSubTrigger>
+      <span className="grid size-4 place-items-center text-mute">{icon}</span>
       <span className="min-w-0 flex-1">{label}</span>
-      {count > 0 && <span className="text-[12px] text-mute tabular-nums">{count}</span>}
-      <I icon={ArrowRight01Icon} size={14} />
+      {count > 0 && <span className="text-xs text-mute tabular-nums">{count}</span>}
+      <I icon={ArrowRight01Icon} />
     </DropdownMenuSubTrigger>
     <DropdownMenuContent side="right" align="start" sideOffset={6} className="flex max-h-(--available-height) w-[240px] flex-col overflow-hidden">
       <div className="relative mx-0.5 mt-0.5 mb-1 shrink-0">
-        <I icon={Search01Icon} size={14} className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-mute" />
-        <DropdownMenuInput placeholder={`Filter by ${label.toLowerCase()}…`} aria-label={`Filter by ${label.toLowerCase()}`} className="h-[30px] w-full rounded-lg border-0 bg-soft pr-2.5 pl-7 text-[13px] text-ink outline-none" />
+        <I icon={Search01Icon} className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-mute" />
+        <DropdownMenuInput placeholder={`Filter by ${label.toLowerCase()}…`} aria-label={`Filter by ${label.toLowerCase()}`} className="h-8 w-full rounded-md border-0 bg-soft pr-2 pl-8 text-sm text-ink outline-none" />
       </div>
       <DropdownMenuList className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</DropdownMenuList>
-      <DropdownMenuEmpty className="px-2 py-3 text-[13px] text-mute">Nothing matches.</DropdownMenuEmpty>
+      <DropdownMenuEmpty className="px-2 py-1.5 text-sm text-mute">Nothing matches</DropdownMenuEmpty>
     </DropdownMenuContent>
   </DropdownMenuSub></DropdownMenuFilter>
 }
 
 function Check({ label, checked, onChange, children }: { label: string; checked: boolean; onChange: () => void; children: ReactNode }) {
-  return <DropdownMenuCheckboxItem label={label} checked={checked} onCheckedChange={onChange} className="text-[13px] text-ink">
-    <span className={cn('grid size-3.5 shrink-0 place-items-center rounded-[4px] border border-mid', checked && 'border-ink bg-ink text-card')}>{checked && <I icon={Tick02Icon} size={11} className="text-card" />}</span>
-    <span className="grid w-[18px] shrink-0 place-items-center">{children}</span>
-    <span className="min-w-0 flex-1 truncate">{label}</span>
+  return <DropdownMenuCheckboxItem label={label} checked={checked} onCheckedChange={onChange}>
+    <span className="grid size-5 shrink-0 place-items-center">{children}</span>
+    <span className="min-w-0 truncate">{label}</span>
   </DropdownMenuCheckboxItem>
 }
 

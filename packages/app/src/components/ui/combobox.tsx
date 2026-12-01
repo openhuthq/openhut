@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react'
 import { Autocomplete as AutocompletePrimitive } from '@base-ui/react/autocomplete'
 import { Combobox as ComboboxPrimitive } from '@base-ui/react/combobox'
-import { menuItemVariants, menuPopupClass } from '@/components/ui/dropdown-menu'
+import { FIELD_MENU, menuItemVariants, menuPopupClass } from '@/components/ui/dropdown-menu'
 import { ICONS } from '@/components/icons'
 import { cn } from '@/lib/utils'
 
@@ -32,15 +32,15 @@ export function ComboboxChipsInput({ className, ...props }: ComponentProps<typeo
 export function ComboboxContent({ className, ...props }: ComponentProps<typeof ComboboxPrimitive.Popup>) {
   return <ComboboxPrimitive.Portal>
     <ComboboxPrimitive.Positioner className="z-50 outline-none" side="bottom" align="start" sideOffset={4}>
-      <ComboboxPrimitive.Popup className={cn(menuPopupClass, 'max-h-[min(var(--available-height),320px)] w-[min(max(var(--anchor-width),240px),360px)] overflow-auto', className)} {...props} />
+      <ComboboxPrimitive.Popup className={cn(menuPopupClass, FIELD_MENU, 'max-h-[min(var(--available-height),320px)] overflow-auto', className)} {...props} />
     </ComboboxPrimitive.Positioner>
   </ComboboxPrimitive.Portal>
 }
 
 export function ComboboxItem({ className, ...props }: ComponentProps<typeof ComboboxPrimitive.Item>) {
-  return <ComboboxPrimitive.Item className={cn(menuItemVariants(), 'gap-1.5 [&>svg]:size-3', className)} {...props} />
+  return <ComboboxPrimitive.Item className={cn(menuItemVariants(), '[&>svg]:size-4', className)} {...props} />
 }
 
 export function AutocompleteItem({ className, ...props }: ComponentProps<typeof AutocompletePrimitive.Item>) {
-  return <AutocompletePrimitive.Item className={cn(menuItemVariants(), 'gap-1.5', className)} {...props} />
+  return <AutocompletePrimitive.Item className={cn(menuItemVariants(), className)} {...props} />
 }

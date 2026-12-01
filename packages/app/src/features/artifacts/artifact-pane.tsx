@@ -217,12 +217,12 @@ function MoreMenu({ view, onDelete }: { view: ArtifactView; onDelete: () => void
   const copy = () => copyText(link).then((ok) => { if (ok) toast('Link copied') })
   return <DropdownMenu>
     <DropdownMenuTrigger className={HEAD_ICON} aria-label="More" title="More"><I icon={MoreHorizontalIcon} size={16} /></DropdownMenuTrigger>
-    <DropdownMenuContent align="end" className="min-w-[200px]">
-      <DropdownMenuItem onClick={() => window.open(view.src, '_blank', 'noopener')}><I icon={LinkSquare02Icon} size={15} />Open in new tab</DropdownMenuItem>
-      <DropdownMenuItem onClick={() => void copy()}><I icon={Copy01Icon} size={15} />Copy link</DropdownMenuItem>
+    <DropdownMenuContent align="end">
+      <DropdownMenuItem onClick={() => window.open(view.src, '_blank', 'noopener')}><I icon={LinkSquare02Icon} />Open in new tab</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => void copy()}><I icon={Copy01Icon} />Copy link</DropdownMenuItem>
       {view.canManage && <>
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onClick={onDelete}><I icon={Delete02Icon} size={15} />Delete</DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onClick={onDelete}><I icon={Delete02Icon} />Delete</DropdownMenuItem>
       </>}
     </DropdownMenuContent>
   </DropdownMenu>
@@ -251,7 +251,7 @@ function SharePopover({ agent, view, icon }: { agent: Agent; view: ArtifactView;
   const shown = view.shareUrl && `${location.host}${view.shareUrl}`
   return <Popover>
     <PopoverTrigger className={icon ? HEAD_ICON : cn(buttonVariants(), 'px-2.5 data-popup-open:bg-soft')} aria-label="Share" title={icon ? 'Share' : undefined}><I icon={Share03Icon} size={16} />{!icon && 'Share'}</PopoverTrigger>
-    <PopoverContent className="w-[320px] gap-3 rounded-2xl">
+    <PopoverContent className="w-80">
       <span className="text-[12px] text-mute">People with access</span>
       <form onSubmit={add} className="flex flex-col gap-1">
         <Input name="person" placeholder="Add people by name or email" autoComplete="off" className="border-0 bg-sidebar px-2.5 text-[13px]" disabled={update.isPending} />

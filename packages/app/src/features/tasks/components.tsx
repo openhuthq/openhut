@@ -2,11 +2,10 @@ import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } fro
 import type { IconSvgElement } from '@hugeicons/react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { AlertCircleIcon, ArrowDown01Icon, ArrowRight01Icon, ArrowUp01Icon, ArrowUp02Icon, ArrowUpRight01Icon, Cancel01Icon, CancelCircleIcon, CheckmarkCircle02Icon, CircleDotIcon, CircleIcon, GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestIcon, Loading02Icon, MoreHorizontalIcon, PlusSignIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { AlertCircleIcon, ArrowDown01Icon, ArrowRight01Icon, ArrowTurnBackwardIcon, ArrowUp01Icon, ArrowUp02Icon, ArrowUpRight01Icon, Cancel01Icon, CancelCircleIcon, CheckmarkCircle02Icon, CircleDotIcon, CircleIcon, GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestIcon, Loading02Icon, PlusSignIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { EmptyScene, SceneLoading } from '@/components/empty-art'
 import { ErrorNote } from '@/components/error-note'
 import { HOVER, I } from '@/components/kit'
@@ -130,14 +129,9 @@ export function TaskPane({ agent, taskId, order, onStep, onList, onClose }: { ag
       {at >= 0 && <span className="mr-1 text-[12px] text-mute tabular-nums">{at + 1} / {order.length}</span>}
       <Button type="button" variant="bare" aria-label="Next task" title="Next task" disabled={at < 0 || at >= order.length - 1} onClick={() => onStep(order[at + 1])} className={BAR_ICON}><I icon={ArrowDown01Icon} size={15} /></Button>
       <Button type="button" variant="bare" aria-label="Previous task" title="Previous task" disabled={at <= 0} onClick={() => onStep(order[at - 1])} className={BAR_ICON}><I icon={ArrowUp01Icon} size={15} /></Button>
-      {data && agent.canEdit && <DropdownMenu>
-        <DropdownMenuTrigger aria-label="More" title="More" className={BAR_ICON}><I icon={MoreHorizontalIcon} size={15} /></DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {canReopen(data.state)
-            ? <DropdownMenuItem disabled={move.isPending} onClick={() => move.mutate('todo', { onError: toastError })}>Reopen</DropdownMenuItem>
-            : <DropdownMenuItem disabled={move.isPending} onClick={() => move.mutate('canceled', { onError: toastError })}>Cancel task</DropdownMenuItem>}
-        </DropdownMenuContent>
-      </DropdownMenu>}
+      {data && agent.canEdit && (canReopen(data.state)
+        ? <Button type="button" variant="bare" aria-label="Reopen" title="Reopen" disabled={move.isPending} onClick={() => move.mutate('todo', { onError: toastError })} className={BAR_ICON}><I icon={ArrowTurnBackwardIcon} size={15} /></Button>
+        : <Button type="button" variant="bare" aria-label="Cancel task" title="Cancel task" disabled={move.isPending} onClick={() => move.mutate('canceled', { onError: toastError })} className={BAR_ICON}><I icon={CancelCircleIcon} size={15} /></Button>)}
       <Close onClose={onClose} />
     </header>
     <div ref={body} className="no-scrollbar min-h-0 flex-1 overflow-y-auto">

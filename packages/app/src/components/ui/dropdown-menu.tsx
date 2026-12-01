@@ -2,12 +2,14 @@ import type { ComponentProps, ReactElement, ReactNode } from 'react'
 import { ContextMenu } from '@base-ui/react/context-menu'
 import { Menu } from '@base-ui/react/menu'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 
 export const DropdownMenu = Menu.Root
 export const DropdownMenuTrigger = Menu.Trigger
 
-export const menuPopupClass = 'w-max max-w-[min(var(--available-width),360px)] min-w-[min(max(var(--anchor-width),200px),360px)] origin-(--transform-origin) rounded-lg border border-hair bg-card p-1 text-sm shadow-menu outline-none [transition:opacity_.1s,scale_.1s] data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0'
+export const menuPopupClass = 'w-max max-w-[min(var(--available-width),280px)] min-w-40 origin-(--transform-origin) rounded-lg border border-hair bg-card p-1 text-sm shadow-menu outline-none [transition:opacity_.1s,scale_.1s] data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0'
 
 export const PHONE_SHEET = {
   backdrop: 'fixed inset-0 z-50 hidden bg-[oklch(0%_0_0/.25)] transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 phone:block',
@@ -24,9 +26,11 @@ export function DropdownMenuContent({ className, side = 'bottom', align = 'start
   </Menu.Portal>
 }
 
-export const menuItemVariants = cva('flex cursor-default items-center rounded-md px-2 outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-tint [&_svg]:shrink-0', {
+export const FIELD_MENU = 'w-(--anchor-width) max-w-none min-w-0'
+
+export const menuItemVariants = cva('flex cursor-default items-center rounded-md px-2 text-sm whitespace-nowrap outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-tint [&_svg]:shrink-0', {
   variants: {
-    variant: { default: '[&_svg]:text-mute', destructive: 'text-fail [&_svg]:text-fail' },
+    variant: { default: "text-ink [&_svg:not([class*='text-'])]:text-mute", destructive: 'text-fail [&_svg]:text-fail' },
     size: { default: 'h-8 gap-2 phone:h-11 phone:rounded-xl phone:px-3' },
   },
   defaultVariants: { variant: 'default', size: 'default' },
@@ -36,12 +40,21 @@ export function DropdownMenuItem({ className, variant, size, ...props }: Compone
   return <Menu.Item className={cn(menuItemVariants({ variant, size }), className)} {...props} />
 }
 
-export function DropdownMenuCheckboxItem({ className, size, ...props }: ComponentProps<typeof Menu.CheckboxItem> & Pick<VariantProps<typeof menuItemVariants>, 'size'>) {
-  return <Menu.CheckboxItem className={cn(menuItemVariants({ size, variant: null }), className)} {...props} />
+export const MENU_TICK = <HugeiconsIcon icon={Tick02Icon} size={16} strokeWidth={1.6} className="text-ink" aria-hidden="true" />
+
+export function MenuCheck({ on }: { on: boolean }) {
+  return <span className="ml-auto grid size-4 shrink-0 place-items-center">{on && MENU_TICK}</span>
 }
 
-export function DropdownMenuLabel({ className, ...props }: ComponentProps<typeof Menu.GroupLabel>) {
-  return <Menu.GroupLabel className={cn('flex items-center gap-2 px-2 py-1.5 leading-[1.3]', className)} {...props} />
+export function DropdownMenuCheckboxItem({ className, size, children, ...props }: Omit<ComponentProps<typeof Menu.CheckboxItem>, 'children'> & Pick<VariantProps<typeof menuItemVariants>, 'size'> & { children: ReactNode }) {
+  return <Menu.CheckboxItem className={cn(menuItemVariants({ size }), className)} {...props}>
+    {children}
+    <span className="ml-auto grid size-4 shrink-0 place-items-center"><Menu.CheckboxItemIndicator className="flex">{MENU_TICK}</Menu.CheckboxItemIndicator></span>
+  </Menu.CheckboxItem>
+}
+
+export function DropdownMenuLabel({ className, ...props }: ComponentProps<'div'>) {
+  return <div className={cn('flex items-center gap-2 px-2 py-1.5 text-xs text-mute', className)} {...props} />
 }
 
 export function DropdownMenuSeparator({ className, ...props }: ComponentProps<typeof Menu.Separator>) {

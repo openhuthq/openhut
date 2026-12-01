@@ -91,7 +91,6 @@ function OwnerField({ owner, onChange, error }: { owner: string; onChange: (owne
       </span>
       <ComboboxContent>
         <ComboboxList>{(item: Owner) => <AutocompleteItem key={item.login} value={item}><Avatar url={item.avatarUrl} name={item.login} org={item.org} size={20} /><span className="truncate font-mono">{item.login}</span></AutocompleteItem>}</ComboboxList>
-        <p className="-mx-1 mt-1 -mb-1 border-t border-hair px-3 py-2 text-xs text-mute">Private organization? Type its name. <a href="https://github.com/settings/organizations" target="_blank" rel="noreferrer" className="text-ink underline-offset-2 hover:underline">Your organizations ↗</a></p>
       </ComboboxContent>
     </Autocomplete>
   </Field>
