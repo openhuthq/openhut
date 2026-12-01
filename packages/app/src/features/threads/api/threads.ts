@@ -95,7 +95,7 @@ function useSetArchived({ thread, action }: { thread: SourcedThread; action: 'ar
   const client = useQueryClient()
   return useMutation({
     mutationFn: () => request({ schema: SourcedThread, of: thread.agentId, path: `${threadPath(thread.id)}/${action}`, method: 'POST' }),
-    onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: THREADS_KEY, exact: true }), client.invalidateQueries({ queryKey: LISTED_THREADS_KEY })]),
+    onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: THREADS_KEY, exact: true }), client.invalidateQueries({ queryKey: LISTED_THREADS_KEY }), client.invalidateQueries({ queryKey: threadKey(thread.id) })]),
   })
 }
 

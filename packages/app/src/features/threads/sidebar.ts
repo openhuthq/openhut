@@ -18,8 +18,8 @@ export function ordered(rows: Row[]): Row[] {
   return [...rows].sort((a, b) => (RANK[a.status ?? ''] ?? 2) - (RANK[b.status ?? ''] ?? 2) || Date.parse(b.thread.updatedAt) - Date.parse(a.thread.updatedAt))
 }
 
-export function shown({ rows, limit = SHOWN }: { rows: Row[]; limit?: number }): { rows: Row[]; more: number } {
-  const picked = ordered(rows).filter((row, index) => index < limit || row.status === 'needs')
+export function shown({ rows, limit = SHOWN, open }: { rows: Row[]; limit?: number; open?: string }): { rows: Row[]; more: number } {
+  const picked = ordered(rows).filter((row, index) => index < limit || row.status === 'needs' || row.thread.id === open)
   return { rows: picked, more: rows.length - picked.length }
 }
 
@@ -41,4 +41,12 @@ export function groupsOf({ rows, now = new Date() }: { rows: Row[]; now?: Date }
     { label: 'Today', rows: rest.filter((row) => Date.parse(row.thread.updatedAt) >= midnight) },
     { label: 'Earlier', rows: rest.filter((row) => Date.parse(row.thread.updatedAt) < midnight) },
   ].filter((group) => group.rows.length > 0)
+}
+
+export function clusterSpots({ count, box, small, pair }: { count: number; box: number; small: number; pair: number }): { left: number; top: number; size: number }[] {
+  if (count <= 1) return [{ left: 0, top: 0, size: box }]
+  if (count === 2) return [{ left: 0, top: 0, size: pair }, { left: box - pair, top: box - pair, size: pair }]
+  const far = box - small
+  if (count === 3) return [{ left: 0, top: 0, size: small }, { left: far, top: 0, size: small }, { left: far / 2, top: far, size: small }]
+  return [{ left: 0, top: 0, size: small }, { left: far, top: 0, size: small }, { left: 0, top: far, size: small }]
 }

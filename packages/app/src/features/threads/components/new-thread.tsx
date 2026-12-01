@@ -33,7 +33,6 @@ export function NewThread() {
     <title>New thread · OpenHut</title>
     <div className="m-auto flex flex-col items-center gap-1.5 px-6 text-center">
       <h1 className="m-0 text-[20px]/[28px] font-semibold text-ink">New thread</h1>
-      <p className="m-0 text-[14px] text-mute">The first agent you tag leads it.</p>
     </div>
     <div className="shrink-0 px-8 pb-5 phone:px-3 phone:pb-3">
       <form onSubmit={submit} className="relative mx-auto flex max-w-[840px] flex-col gap-2 rounded-[22px] border border-ink bg-sidebar px-3 pt-3 pb-2.5 shadow-[0_6px_24px_-12px_oklch(0%_0_0/.18)] dark:border-mid">

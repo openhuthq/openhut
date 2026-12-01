@@ -23,7 +23,7 @@ import { joinsOf } from '@/features/threads/members'
 import { MOVED } from '@openhut/common/threads/thread.ts'
 import { agentPath, threadRoute } from '@/config/paths'
 import { navigate } from '@/lib/router'
-import { saveFile, useSeeThread, stopThread, threadPath, useRenameThread, useThread, useTouchThread, type ThreadWithMessages } from '@/features/threads/api/threads'
+import { saveFile, useSeeThread, stopThread, threadPath, useRenameThread, useThread, useUnarchiveThread, useTouchThread, type ThreadWithMessages } from '@/features/threads/api/threads'
 import { PLATFORM_WORD, placeName, sourceOf, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { saidAfter } from '@/lib/said-after'
@@ -41,7 +41,7 @@ import { useAttachments, fileDrop } from '@/features/threads/components/file-dro
 export function Chat({ agent, threadId, asks, actions, tools: after, onTitle }: { agent: Agent; threadId: string; asks: AskSlots; actions?: ReactNode; tools?: ReactNode; onTitle?: () => void }) {
   const tools = <>{actions}{after}</>
   const thread = useThread({ agentId: agent.id, threadId })
-  if (agentState(agent) === 'stopped') return <ChatFrame agent={agent} tools={tools} onTitle={onTitle}><Asleep agent={agent} /></ChatFrame>
+  if (agentState(agent) === 'stopped') return <ChatFrame agent={agent} thread={thread.data} tools={tools} onTitle={onTitle}><Asleep agent={agent} /></ChatFrame>
   if (!thread.data) return <ChatFrame agent={agent} tools={tools} onTitle={onTitle} composer={<ComposerSkeleton />}><div className="m-auto"><ErrorNote message={thread.error?.message} /></div></ChatFrame>
   return <ThreadView key={thread.data.id} thread={thread.data} fetchedAt={thread.dataUpdatedAt} agent={agent} asks={asks} actions={actions} tools={after} onTitle={onTitle} />
 }
@@ -169,6 +169,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children 
 function ThreadHead({ thread }: { thread: SourcedThread }) {
   const [renaming, setRenaming] = useState(false)
   const rename = useRenameThread(thread)
+  const unarchive = useUnarchiveThread(thread)
   const agents = useAgents().data
   const people = usePeople().data
   const me = useOwner()
@@ -180,12 +181,13 @@ function ThreadHead({ thread }: { thread: SourcedThread }) {
     if (title) rename.mutate(title, { onError: toastError })
   }
   return <span className="absolute top-3 left-1/2 flex w-[min(560px,60%)] -translate-x-1/2 flex-col items-center gap-1 phone:hidden">
-    <ThreadFaces ids={ids} size={24} />
+    <ThreadFaces ids={ids} size={32} />
     {renaming
       ? <RenameField title={thread.title} onDone={done} className="h-8 max-w-[420px] text-center text-[16px] font-semibold" />
       : <Button type="button" variant="bare" title="Rename" onClick={() => setRenaming(true)} className="h-8 max-w-full rounded-md px-2 text-[16px] font-semibold text-ink hover:bg-hover"><span className="truncate">{rename.isPending ? rename.variables : thread.title}</span></Button>}
     <span className="flex max-w-full min-w-0 items-center gap-1.5 text-[12.5px] text-mute">
-      <span className="truncate">{[namesLine(names), starter && `started by ${starter}`].filter(Boolean).join(' · ')}</span>
+      <span className="truncate">{[namesLine(names), starter && `started by ${starter}`, thread.archived && 'Archived'].filter(Boolean).join(' · ')}</span>
+      {thread.archived && <Button type="button" variant="text" disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })} className="h-auto shrink-0 text-[12.5px]">Unarchive</Button>}
       <SourceChip thread={thread} />
     </span>
   </span>
