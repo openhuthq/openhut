@@ -12,7 +12,7 @@ test('every catalog template gets a page, every team a solutions page, and every
   const pages = await writePages({ out, illustration: '<svg class="si-test"></svg>' })
   assert.equal(CARDS.length, 31)
   assert.deepEqual(TEAMS.map((team) => CARDS.filter((card) => card.group === team).length), [8, 8, 5, 10])
-  assert.equal(pages.length, CARDS.length + TEAMS.length + 1)
+  assert.equal(pages.length, CARDS.length + TEAMS.length)
   const sitemap = await readFile(join(out, 'sitemap.xml'), 'utf8')
   for (const page of pages) {
     const html = await readFile(join(out, `${page.path}.html`), 'utf8')

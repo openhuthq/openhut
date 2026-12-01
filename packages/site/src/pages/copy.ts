@@ -72,12 +72,6 @@ export const RELATED_BLURBS: Record<string, string> = {
   'egghead': 'passes work to the right agent',
 }
 
-export const FEATURED = [
-  { id: 'egghead', why: 'Your first agent. It knows every other agent’s job and hands each request to the right one.', tint: '#fbf1d6', ask: 'Can someone fix the CI on main?', answer: 'That’s CI Fixer’s job. I’ve passed it on.' },
-  { id: 'ci-fixer', why: 'When main goes red, it finds the commit, opens one small fix and proves it with a test.', tint: '#e2eefa', ask: 'Why is main red?', answer: 'Missing index in the test seed. Fix is in #17914.' },
-  { id: 'lead-researcher', why: 'Every new lead gets a short brief and a first reply, ready before you open the email.', tint: '#fde4dc', ask: 'Is this lead worth a call?', answer: 'Yes. They look like your best customers.' },
-]
-
 export type Person = { person: string; initial: string; color: string }
 
 export const PEOPLE: Person[] = [

@@ -20,25 +20,3 @@ if (header && button && menu) {
   })
 }
 
-const search = document.querySelector('.tg-search input')
-if (search) {
-  const cards = [...document.querySelectorAll('.tg-card')]
-  const start = document.querySelector('.tg-start')
-  const heading = document.querySelector('.tg-heading')
-  const count = document.querySelector('.tg-count')
-  const empty = document.querySelector('.tg-empty')
-  search.addEventListener('input', () => {
-    const query = search.value.trim()
-    const needle = query.toLowerCase()
-    let shown = 0
-    for (const card of cards) {
-      card.hidden = !card.dataset.search.includes(needle)
-      if (!card.hidden) shown++
-    }
-    start.hidden = Boolean(needle)
-    heading.textContent = needle ? 'Results' : 'All templates'
-    count.textContent = `· ${shown}`
-    empty.hidden = shown > 0
-    empty.querySelector('.tg-empty-title').textContent = `No template for “${query}” yet`
-  })
-}
