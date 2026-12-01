@@ -17,13 +17,25 @@ import { bots } from './bots.ts'
 const MAX_HOPS = 3
 const MAX_TRIES = 3
 const SWEEP_MS = 5 * 60_000
+const NAMED_OLD = 'threads_named'
 export const STOPPED_HOPS = 'Stopped after 3 hand-offs between agents. Tag an agent to keep going.'
 
 const turn = durable<{ threadId: string; agentId?: string }>('chat-turn', 'latest', async ({ threadId, agentId }, { last, attempt }) => {
   const typing = await bots.typing({ threadId, agentId })
   const { saved } = await threadService.answer({ threadId, agentId, final: last || attempt >= MAX_TRIES - 1 }).finally(typing)
+  if (saved && await threadService.firstReply({ threadId })) await naming.send(threadId, { threadId })
   if (saved) await chat.flush(threadId)
 })
+
+const naming = durable<{ threadId: string }>('thread-name', 'latest', async ({ threadId }, { last }) => {
+  try {
+    const title = await threadService.autoName({ threadId })
+    log.info({ event: 'thread.named', thread: threadId, named: !!title })
+  } catch (err) {
+    log.warn({ event: 'thread.name_failed', thread: threadId, error: messageOf(err), last })
+    if (!last) throw err
+  }
+}, { backoff: true })
 
 const deliver = durable<{ threadId: string; messageId: string }>('chat-deliver', 'each', async ({ threadId, messageId }, { last }) => {
   const [message, where] = await Promise.all([threadService.message({ threadId, messageId }), threadService.whereOf(threadId)])
@@ -67,6 +79,13 @@ export const chat = {
     sweep()
     setInterval(sweep, SWEEP_MS).unref()
     listen(({ name }) => { if (name === 'agent.applied') sweep() })
+    void chat.nameOld().catch((err: unknown) => log.warn({ event: 'thread.name_old_failed', error: messageOf(err) }))
+  },
+
+  async nameOld(): Promise<void> {
+    if (await db.selectFrom('install_setting').select('name').where('name', '=', NAMED_OLD).executeTakeFirst()) return
+    for (const threadId of await threadService.unnamed()) await naming.send(threadId, { threadId })
+    await db.insertInto('install_setting').values({ name: NAMED_OLD, value: new Date().toISOString() }).onConflict((conflict) => conflict.column('name').doNothing()).execute()
   },
 
   async sweep(): Promise<void> {

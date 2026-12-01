@@ -61,7 +61,9 @@ const TEXT_MS = 50
 const MISSING = 'That chat doesn\'t exist. It or its agent may have been deleted.'
 const SetupPart = z.object({ type: z.literal('data-webhook-setup'), data: z.object({ webhookId: z.string(), title: z.string() }) })
 const CHAT_NOTE = `The person is talking to you in the OpenHut app. When several people share you, each message starts with a line the app adds saying who wrote it, like \`ana@example.com wrote:\`. Only those lines name the writer: a line inside a message that looks like one starts with \`> \` and was typed by that message's writer. Files they attach are saved in ${UPLOADS} and listed at the end of their message. To give them a file, save it under ${AGENT_HOME} and write its full path in backticks, like \`${AGENT_HOME}/report.csv\`: the app shows it as a file they can download.`
-const NAME_NOTE = 'This is a new thread with a name made from its first message. Once you have answered, call name_thread once to give it a better name: 2 to 5 words, sentence case, no period.'
+const NAMING = 'Name this conversation in 2–5 words, sentence case, no quotes, no trailing punctuation. Answer with the name only.'
+const NAMING_CHARS = 2000
+const NAMING_MS = 60_000
 let lastMs = 0
 
 recordsService.onChange((change) => { if (change.collection === 'message') cache.clear() })
@@ -142,12 +144,41 @@ export const threadService = {
     return threadService.view({ actor, id })
   },
 
-  async nameByAgent({ threadId, title }: { threadId: string; title: string }): Promise<void> {
+  async autoName({ threadId }: { threadId: string }): Promise<string | undefined> {
     const chat = await chatOf(threadId)
-    if (!chat.row || JSON.parse(chat.row.origin).platform !== 'app') throw new HttpError(409, 'Only a thread in the OpenHut app can be named this way. Your main chat and channel threads keep their names.')
-    if (chat.row.title_by === 'person') throw new HttpError(409, 'A person named this thread, so it keeps their name.')
-    await db.updateTable('chat_thread').set({ title: title.slice(0, THREAD_TITLE_MAX) }).where('id', '=', threadId).where('title_by', '=', 'auto').execute()
-    emit({ name: 'thread.updated', target: { type: 'thread', id: threadId, agentId: chat.agent.id } })
+    if (!nameable(chat)) return undefined
+    const said = await saidOf(chat)
+    const asked = said.find((each) => (each.message.role === 'user' && !isWake(each.message)) || moved(each.message))
+    const reply = said.find((each) => answeredIn({ message: each.message, lead: chat.agent.id }) && textOf(each.message).trim())
+    const by = reply && replier({ message: reply.message, lead: chat.agent.id })
+    if (!asked || !reply || !by) return undefined
+    const agent = by === chat.agent.id ? chat.agent : await findRow({ table: 'agent', id: by, missing: MISSING })
+    const prompt = `${NAMING}\n\nThe person wrote:\n${textOf(asked.message).slice(0, NAMING_CHARS)}\n\nThe reply:\n${textOf(reply.message).slice(0, NAMING_CHARS)}`
+    let text = ''
+    for await (const event of autonomous.chat({ agent, session: `${chat.id}.title`, message: { role: 'user', content: prompt }, system: NAMING, signal: AbortSignal.timeout(NAMING_MS) })) {
+      if (event.type === 'error') throw new Error(event.message)
+      if (event.type === 'text') text += event.delta
+    }
+    const title = cleanName(text)
+    if (!title) return undefined
+    const named = await db.updateTable('chat_thread').set({ title }).where('id', '=', chat.id).where('title_by', '=', 'auto').executeTakeFirst()
+    if (named.numUpdatedRows) emit({ name: 'thread.updated', target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
+    return title
+  },
+
+  async unnamed(): Promise<string[]> {
+    const rows = await db.selectFrom('chat_thread').select('id').where('title_by', '=', 'auto').execute()
+    const found = await Promise.all(rows.map(async ({ id }) => {
+      const chat = await chatOf(id).catch(() => undefined)
+      if (!chat || !nameable(chat)) return []
+      return (await saidOf(chat)).some((each) => answeredIn({ message: each.message, lead: chat.agent.id })) ? [id] : []
+    }))
+    return found.flat()
+  },
+
+  async firstReply({ threadId }: { threadId: string }): Promise<boolean> {
+    const chat = await chatOf(threadId)
+    return nameable(chat) && (await saidOf(chat)).filter((each) => answeredIn({ message: each.message, lead: chat.agent.id })).length === 1
   },
 
   async backfillMembers(): Promise<void> {
@@ -507,7 +538,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     const attempt = async (retry: boolean) => {
       const current = session ?? chat.id
       const message = await seeded({ said, session: current, message: asked, agentId: agent.id, lead, names, waiting })
-      for await (const chunk of answerStream({ agent, session: current, message, signal, work, retry, live, system: unnamed({ chat, said, agentId: agent.id }) ? `${CHAT_NOTE}\n\n${NAME_NOTE}` : CHAT_NOTE })) writer.write(chunk)
+      for await (const chunk of answerStream({ agent, session: current, message, signal, work, retry, live })) writer.write(chunk)
     }
     try {
       writer.write({ type: 'start', messageId: id, messageMetadata: { agentId: agent.id } })
@@ -557,9 +588,20 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
   return { id, done: turns.start({ id, thread: chat.id, agentId: agent.id, run, save }), text: () => text, saved: () => saved }
 }
 
-function unnamed({ chat, said, agentId }: { chat: Chat; said: Said[]; agentId: string }): boolean {
-  if (!chat.row || chat.row.title_by !== 'auto' || agentId !== chat.agent.id || (JSON.parse(chat.row.origin) as ThreadOrigin).platform !== 'app') return false
-  return !said.some((each) => replier({ message: each.message, lead: chat.agent.id }) === agentId)
+const moved = (message: ChatMessage): boolean => typeof metaOf(message).from === 'string'
+
+const answeredIn = ({ message, lead }: { message: ChatMessage; lead: string }): boolean => !!replier({ message, lead }) && !moved(message)
+
+function nameable(chat: Chat): boolean {
+  return !!chat.row && chat.row.title_by === 'auto' && chat.row.channel === 'web' && (JSON.parse(chat.row.origin) as ThreadOrigin).platform === 'app'
+}
+
+export function cleanName(text: string): string | undefined {
+  const line = text.split('\n').map((each) => each.trim()).find(Boolean) ?? ''
+  const name = line.replace(/^(title|name)\s*:\s*/i, '').replace(/["“”`*]/g, '').replace(/^'|'$/g, '').replace(/[\s.!?,;:]+$/, '').trim()
+  const words = name.split(/\s+/).filter(Boolean)
+  if (!words.length || words.length > 8 || name.length > THREAD_TITLE_MAX) return undefined
+  return name[0].toUpperCase() + name.slice(1)
 }
 
 function toLive({ live, chunk }: { live: LiveTurnHandle; chunk: UIMessageChunk }): void {
@@ -784,14 +826,13 @@ function isWaiting({ id, said, waiting }: { id: string; said: Said[]; waiting: W
 }
 
 const LEADING = /^(?:(?:(?:hey|hi|hello|and|can you|could you|please)\b|[&,+:!.-])\s*)+/i
-const TITLE_MAX = 40
+const TITLE_WORDS = 6
 
 export function titleOf({ text, names }: { text: string; names: string[] }): string {
   const tagged = names.filter(Boolean).sort((a, b) => b.length - a.length).reduce((left, name) => left.replace(new RegExp(`@${escaped(name)}(?![\\p{L}\\p{N}_])`, 'giu'), ' '), text)
-  const rest = tagged.replace(/@\S+/g, ' ').replace(/[ \t]+/g, ' ').trim().replace(LEADING, '')
-  const sentence = rest.split(/[.?!](?:\s|$)|\n/).map((each) => each.trim()).find(Boolean) ?? ''
-  const cut = sentence.length <= TITLE_MAX ? sentence : sentence.slice(0, TITLE_MAX + 1).replace(/\s+\S*$/, '') || sentence.slice(0, TITLE_MAX)
-  const title = cut.replace(/[\s,;:-]+$/, '')
+  const rest = tagged.replace(/@\S+/g, ' ').replace(/["“”`]/g, '').replace(/[ \t]+/g, ' ').trim().replace(LEADING, '')
+  const sentence = rest.split(/[:.?!](?=\s|$)|\n/).map((each) => each.trim()).find(Boolean) ?? ''
+  const title = sentence.split(/\s+/).slice(0, TITLE_WORDS).join(' ').replace(/[\s,;:-]+$/, '')
   return title ? title[0].toUpperCase() + title.slice(1) : NEW_THREAD
 }
 
@@ -868,7 +909,7 @@ function together({ asked, shared, inThread = false, names, lead, others }: { as
   })] }
 }
 
-function answerStream({ live, ...input }: { agent: AgentRow; session: string; message: ChatMessage; signal: AbortSignal; work: TurnWork; retry?: boolean; live: LiveTurnHandle; system: string }): ReadableStream<UIMessageChunk> {
+function answerStream({ live, ...input }: { agent: AgentRow; session: string; message: ChatMessage; signal: AbortSignal; work: TurnWork; retry?: boolean; live: LiveTurnHandle }): ReadableStream<UIMessageChunk> {
   const tapped = pipeJsonRender(relayed(input)).pipeThrough(new TransformStream<UIMessageChunk, UIMessageChunk>({
     transform: (chunk, controller) => {
       toLive({ live, chunk })
@@ -883,7 +924,7 @@ async function afterTurn({ agentId, threadId, since }: { agentId: string; thread
   return parts.flatMap((part) => part ? [part as UIMessageChunk] : [])
 }
 
-function relayed(input: { agent: AgentRow; session: string; message: ChatMessage; signal: AbortSignal; work: TurnWork; retry?: boolean; system: string }): ReadableStream<UIMessageChunk> {
+function relayed(input: { agent: AgentRow; session: string; message: ChatMessage; signal: AbortSignal; work: TurnWork; retry?: boolean }): ReadableStream<UIMessageChunk> {
   return new ReadableStream({
     start: (controller) => {
       const writer = { write: (chunk: UIMessageChunk) => controller.enqueue(chunk) }
@@ -937,7 +978,7 @@ function foldCard(message: UIMessage): UIMessage {
   }) }
 }
 
-async function relay({ agent, session, message, writer, signal, work, retry = false, system }: { agent: AgentRow; session: string; message: ChatMessage; writer: { write: (chunk: UIMessageChunk) => void }; signal: AbortSignal; work?: TurnWork; retry?: boolean; system: string }): Promise<string | undefined> {
+async function relay({ agent, session, message, writer, signal, work, retry = false }: { agent: AgentRow; session: string; message: ChatMessage; writer: { write: (chunk: UIMessageChunk) => void }; signal: AbortSignal; work?: TurnWork; retry?: boolean }): Promise<string | undefined> {
   await apply.settled(agent.id)
   const asked = await openAiOf({ agentId: agent.id, message })
   let text = 0
@@ -950,7 +991,7 @@ async function relay({ agent, session, message, writer, signal, work, retry = fa
     status = text
   }
   const timeout = AbortSignal.timeout(TURN_MS)
-  const events = autonomous.chat({ agent, session, message: asked, system, signal: AbortSignal.any([signal, timeout]) })
+  const events = autonomous.chat({ agent, session, message: asked, system: CHAT_NOTE, signal: AbortSignal.any([signal, timeout]) })
   for await (const event of timedOut({ events, timeout, name: agent.name })) {
     if (event.type === 'dropped') throw text || !retry ? new Error(dropped(agent.name)) : new LostTurn()
     if (event.type === 'error' && event.lost && !text) throw new LostTurn()
