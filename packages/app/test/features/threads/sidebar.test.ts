@@ -5,7 +5,7 @@ import type { SourcedThread } from '../../../src/lib/places.ts'
 
 const thread = (id: string, minutes: number, extra: Partial<SourcedThread> = {}): SourcedThread => ({
   id, object: 'thread', agentId: 'ag_1', lead: 'ag_1', members: ['ag_1'], title: id, preview: '', origin: { platform: 'app', label: '' }, place: null, readOnly: false, continueUrl: null,
-  waiting: false, activeTurn: null, archivedAt: null, createdAt: '2026-12-01T08:00:00Z', updatedAt: new Date(Date.UTC(2026, 11, 1, 10, minutes)).toISOString(), ...extra,
+  waiting: false, activeTurn: null, archivedAt: null, archived: false, startedBy: null, status: null, seenAt: null, source: 'app', titleBy: 'auto', createdAt: '2026-12-01T08:00:00Z', updatedAt: new Date(Date.UTC(2026, 11, 1, 10, minutes)).toISOString(), ...extra,
 })
 const row = (id: string, minutes: number, status: RowStatus = null): Row => ({ thread: thread(id, minutes), status })
 
@@ -15,7 +15,7 @@ test('a status is needs you first, then working, then done', () => {
   assert.equal(rowStatus({ thread: { waiting: false, status: 'done' }, working: true }), 'working')
   assert.equal(rowStatus({ thread: { waiting: false, status: 'working' }, working: false }), 'working')
   assert.equal(rowStatus({ thread: { waiting: false, status: 'done' }, working: false }), 'done')
-  assert.equal(rowStatus({ thread: { waiting: false }, working: false }), null)
+  assert.equal(rowStatus({ thread: { waiting: false, status: null }, working: false }), null)
 })
 
 test('the sidebar orders needs you, then working, then newest, and shows 8 plus every thread that needs you', () => {

@@ -77,8 +77,10 @@ export function useRenameThread(thread: Pick<SourcedThread, 'id' | 'agentId'>) {
   })
 }
 
-export function seeThread({ agentId, threadId }: { agentId: string; threadId: string }) {
-  return request({ schema: SourcedThread, of: agentId, path: `${threadPath(threadId)}/seen`, method: 'POST' })
+export function useSeeThread() {
+  const client = useQueryClient()
+  return ({ agentId, threadId }: { agentId: string; threadId: string }) => request({ schema: SourcedThread, of: agentId, path: `${threadPath(threadId)}/seen`, method: 'POST' })
+    .then(() => client.invalidateQueries({ queryKey: LISTED_THREADS_KEY }), () => undefined)
 }
 
 export function useArchiveThread(thread: SourcedThread) {

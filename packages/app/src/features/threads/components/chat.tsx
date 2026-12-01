@@ -20,9 +20,10 @@ import { RetryApply, troubleOf } from '@/components/agent-status'
 import { useAgents, useUpdateAgent } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
 import { joinsOf } from '@/features/threads/members'
+import { MOVED } from '@openhut/common/threads/thread.ts'
 import { agentPath, threadRoute } from '@/config/paths'
 import { navigate } from '@/lib/router'
-import { saveFile, seeThread, stopThread, threadPath, useRenameThread, useThread, useTouchThread, type ThreadWithMessages } from '@/features/threads/api/threads'
+import { saveFile, useSeeThread, stopThread, threadPath, useRenameThread, useThread, useTouchThread, type ThreadWithMessages } from '@/features/threads/api/threads'
 import { PLATFORM_WORD, placeName, sourceOf, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { saidAfter } from '@/lib/said-after'
@@ -52,7 +53,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
     api: `${threadPath(thread.id)}/chat`,
     fetch: async (url, init) => {
       const response = await openhut.fetch({ path: String(url), init })
-      const moved = response.headers.get('x-moved-to')
+      const moved = response.headers.get(MOVED)
       if (moved) navigate(threadRoute({ agentId: agent.id, threadId: moved }))
       return response
     },
@@ -195,15 +196,16 @@ const SOURCE_ICON = { webhook: WebhookIcon, routine: Clock01Icon }
 function SourceChip({ thread }: { thread: SourcedThread }) {
   const source = sourceOf(thread)
   if (source.platform === 'app') return null
-  const text = thread.source ?? (source.label === source.word ? source.word : `${source.word} · ${source.label}`)
+  const text = source.label === source.word ? source.word : `${source.word} · ${source.label}`
   const body = <>{source.platform === 'discord' ? <Glyph name="discord" size={12} /> : <I icon={SOURCE_ICON[source.platform]} size={12} />}<span className="truncate">{text}</span></>
   const chip = 'inline-flex h-[22px] min-w-0 shrink items-center gap-1 rounded-full bg-soft px-2 text-[12px] text-body no-underline'
   return thread.origin?.url ? <a href={thread.origin.url} target="_blank" rel="noreferrer" className={cn(chip, 'hover:bg-mid')}>{body}</a> : <span className={chip}>{body}</span>
 }
 
 function useSeen({ agentId, threadId, count }: { agentId: string; threadId: string; count: number }) {
+  const seeThread = useSeeThread()
   useEffect(() => {
-    const see = () => { if (document.visibilityState === 'visible') void seeThread({ agentId, threadId }).catch(() => undefined) }
+    const see = () => { if (document.visibilityState === 'visible') void seeThread({ agentId, threadId }) }
     see()
     document.addEventListener('visibilitychange', see)
     return () => document.removeEventListener('visibilitychange', see)

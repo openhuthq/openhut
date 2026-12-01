@@ -8,7 +8,6 @@ export type Origin = z.infer<typeof Origin>
 
 export const SourcedThread = z.extend(Thread, {
   origin: z.optional(Origin), place: z.optional(z.nullable(Place)), waiting: z.optional(z.boolean()), readOnly: z.optional(z.boolean()), continueUrl: z.optional(z.nullable(z.string())),
-  startedBy: z.optional(z.nullable(z.string())), status: z.optional(z.nullable(z.enum(['needs', 'working', 'done']))), seenAt: z.optional(z.nullable(z.string())), archived: z.optional(z.boolean()), source: z.optional(z.nullable(z.string())),
 })
 export type SourcedThread = z.infer<typeof SourcedThread>
 
