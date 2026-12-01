@@ -4,6 +4,7 @@ import { config } from '../../platform/config.ts'
 import { db } from '../../platform/db.ts'
 import { HttpError, messageOf } from '../../platform/http-error.ts'
 import { unseal } from '../../platform/secrets.ts'
+import { cardWords, type DiscordCard } from './discord-card.ts'
 
 const Me = z.object({ username: z.string() })
 const App = z.object({ flags: z.optional(z.number()), bot_public: z.optional(z.boolean()) })
@@ -26,6 +27,8 @@ const Target = z.object({ guild_id: z.optional(z.string()), parent_id: z.optiona
 const Created = z.object({ id: z.string() })
 const Failure = z.object({ message: z.optional(z.string()), code: z.optional(z.number()), retry_after: z.optional(z.number()) })
 const GONE = /code\\*":\s*100(03|08)\b/
+const NAME_TAG = /(?<![\w@])@([\p{L}\p{N}_.-]+)/gu
+const EVERYONE = new Set(['everyone', 'here'])
 const DELETED = 'That channel or thread was deleted in Discord.'
 export const DiscordSecrets = z.object({ botToken: z.string() })
 
@@ -120,22 +123,30 @@ export const discord = {
     return failed
   },
 
-  async post({ botToken, channelId, threadId, text }: { botToken: string; channelId: string; threadId?: string; text: string }): Promise<Sent> {
+  async post({ botToken, channelId, threadId, text, card }: { botToken: string; channelId: string; threadId?: string; text: string; card?: DiscordCard }): Promise<Sent> {
     const target = threadId ?? channelId
     let found = await call({ path: `/channels/${target}`, botToken })
     if (threadId && z.safeParse(Failure, found.body).data?.code === 10003) {
-      await created(write({ path: `/channels/${channelId}/messages/${threadId}/threads`, botToken, body: { name: text.slice(0, 80) } }))
+      await created(write({ path: `/channels/${channelId}/messages/${threadId}/threads`, botToken, body: { name: (text.trim() || card?.embeds[0]?.title || 'Thread').slice(0, 80) } }))
       found = await call({ path: `/channels/${target}`, botToken })
     }
     const info = z.safeParse(Target, found.body).data
     if (z.safeParse(Failure, found.body).data?.code === 10003) throw new HttpError(410, DELETED)
     if (!found.ok || !info) throw new HttpError(400, `The bot can't see that channel (HTTP ${found.status}). In Discord, open the channel's settings, then Permissions, and add the bot.`)
     if (threadId && info.parent_id !== channelId) throw new HttpError(400, 'That thread isn\'t in the channel. Post in the channel instead.')
-    const tagged = mention({ text, bots: await botsIn({ botToken, guildId: info.guild_id, text }) })
-    const allowed_mentions = { parse: [], ...tagged.users.length && { users: tagged.users } }
-    const [first = '', ...rest] = split(tagged.text)
-    const message = await created(write({ path: `/channels/${target}/messages`, botToken, body: { content: first, allowed_mentions, flags: SUPPRESS_EMBEDS } }))
-    for (const part of rest) await write({ path: `/channels/${target}/messages`, botToken, body: { content: part, allowed_mentions, flags: SUPPRESS_EMBEDS } })
+    const words = card ? cardWords(card) : ''
+    const bots = await botsIn({ botToken, guildId: info.guild_id, text: `${text}\n${words}` })
+    const sent: string[] = []
+    if (text.trim()) {
+      const tagged = await tagsIn({ botToken, guildId: info.guild_id, text, bots })
+      for (const part of split(tagged.text)) sent.push(await created(write({ path: `/channels/${target}/messages`, botToken, body: { content: part, allowed_mentions: allowedOf(tagged), flags: SUPPRESS_EMBEDS } })))
+    }
+    if (card) {
+      const pings = await tagsIn({ botToken, guildId: info.guild_id, text: words, bots })
+      const content = [...pings.users.map((id) => `<@${id}>`), ...pings.roles.map((id) => `<@&${id}>`)].join(' ')
+      sent.push(await created(write({ path: `/channels/${target}/messages`, botToken, body: { content, embeds: card.embeds, components: card.components, allowed_mentions: allowedOf(pings) } })))
+    }
+    const message = sent[0] ?? ''
     const base = `https://discord.com/channels/${info.guild_id ?? '@me'}`
     return { url: `${base}/${target}/${message}`, messageId: message }
   },
@@ -151,6 +162,38 @@ export function mention({ text, bots }: { text: string; bots: { name: string; id
 }
 
 const tagOf = (name: string): RegExp => new RegExp(`@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'gi')
+
+export async function tagsIn({ botToken, guildId, text, bots }: { botToken: string; guildId?: string; text: string; bots: { name: string; id: string }[] }): Promise<{ text: string; users: string[]; roles: string[] }> {
+  const tagged = mention({ text, bots })
+  const users = new Set([...tagged.users, ...[...text.matchAll(/<@!?(\d+)>/g)].map((match) => match[1] ?? '')])
+  const roles = new Set([...text.matchAll(/<@&(\d+)>/g)].map((match) => match[1] ?? ''))
+  const nameOf = (raw: string) => raw.replace(/\.+$/, '')
+  const names = [...new Set([...tagged.text.matchAll(NAME_TAG)].map((match) => nameOf(match[1] ?? '').toLowerCase()))].filter((name) => name && !EVERYONE.has(name))
+  const found = new Map<string, string>()
+  if (guildId && names.length) {
+    const guildRoles = z.safeParse(z.array(z.object({ id: z.string(), name: z.string() })), (await call({ path: `/guilds/${guildId}/roles`, botToken }).catch(() => undefined))?.body).data ?? []
+    for (const name of names) {
+      const role = guildRoles.find((each) => each.name.toLowerCase() === name)
+      const member = role ? undefined : await memberNamed({ botToken, guildId, name })
+      if (role) { roles.add(role.id); found.set(name, `<@&${role.id}>`) }
+      if (member) { users.add(member); found.set(name, `<@${member}>`) }
+    }
+  }
+  const out = tagged.text.replace(NAME_TAG, (raw, name: string) => {
+    const tag = found.get(nameOf(name).toLowerCase())
+    return tag ? raw.replace(`@${nameOf(name)}`, tag) : raw
+  })
+  return { text: out, users: [...users], roles: [...roles] }
+}
+
+const allowedOf = ({ users, roles }: { users: string[]; roles: string[] }) => ({ parse: [], ...users.length && { users }, ...roles.length && { roles } })
+
+async function memberNamed({ botToken, guildId, name }: { botToken: string; guildId: string; name: string }): Promise<string | undefined> {
+  const res = await call({ path: `/guilds/${guildId}/members/search?${new URLSearchParams({ query: name, limit: '10' })}`, botToken }).catch(() => undefined)
+  const members = res?.ok ? z.safeParse(z.array(z.object({ nick: z.optional(z.nullable(z.string())), user: z.object({ id: z.string(), username: z.string(), global_name: z.optional(z.nullable(z.string())) }) })), res.body).data ?? [] : []
+  const exact = members.filter((member) => [member.nick, member.user.global_name, member.user.username].some((each) => each?.toLowerCase() === name))
+  return exact.length === 1 ? exact[0]?.user.id : undefined
+}
 
 async function botsIn({ botToken, guildId, text }: { botToken: string; guildId?: string; text: string }): Promise<{ name: string; id: string }[]> {
   if (!guildId || !text.includes('@')) return []

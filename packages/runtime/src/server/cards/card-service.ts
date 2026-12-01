@@ -11,14 +11,20 @@ const BROKEN = 'I tried to show this as a card, but the card was malformed.'
 
 export const cardService = {
   async render({ agent, text, channel, chatId, threadId }: { agent: GatewayAgent; text: string; channel: string; chatId?: string; threadId?: string }): Promise<{ text: string }> {
-    const block = SPEC_BLOCK.exec(text)
-    if (!block) return { text }
-    const card = parseCard(compiled(block[1]))
-    const rest = text.replace(block[0], '').replace(/\n{3,}/g, '\n\n').trim()
-    if (!card) return { text: rest || BROKEN }
+    const { rest, card, broken } = cardOf(text)
+    if (broken) return { text: rest || BROKEN }
+    if (!card) return { text }
     if (channel === 'slack' && chatId && await postedToSlack({ agent, card, chatId, threadId })) return { text: rest || cardText(card).split('\n')[0] }
-    return { text: text.replace(block[0], cardText(card)).trim() }
+    return { text: text.replace(SPEC_BLOCK, () => cardText(card)).trim() }
   },
+}
+
+export function cardOf(text: string): { rest: string; card?: CardSpec; broken?: true } {
+  const block = SPEC_BLOCK.exec(text)
+  if (!block) return { rest: text }
+  const card = parseCard(compiled(block[1]))
+  const rest = text.replace(block[0], '').replace(/\n{3,}/g, '\n\n').trim()
+  return card ? { rest, card } : { rest, broken: true }
 }
 
 export function cardText(card: CardSpec): string {

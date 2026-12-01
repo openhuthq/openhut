@@ -22,6 +22,18 @@ useFakeRecords({ by: HERE })
 await db.insertInto('person').values({ id: 'usr_hubownr', email: 'hub@example.com', role: 'owner', removed_at: null }).execute()
 await db.insertInto('agent').values({ id: 'ag_hubagent', name: 'Hubby', owner_id: 'usr_hubownr', instructions: '#', model: 'sonnet', net: 41, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: 'ws_hub' }).execute()
 
+const CARD_JSONL = [
+  '{"op":"add","path":"/root","value":"card"}',
+  '{"op":"add","path":"/elements/card","value":{"type":"Card","props":{"title":"Prod is up"},"children":["facts"]}}',
+  '{"op":"add","path":"/elements/facts","value":{"type":"Fields","props":{},"children":["f1"]}}',
+  '{"op":"add","path":"/elements/f1","value":{"type":"Field","props":{"label":"Errors","value":"0"}}}',
+].join('\n')
+const CARD = { root: 'card', elements: {
+  card: { type: 'Card', props: { title: 'Prod is up' }, children: ['facts'] },
+  facts: { type: 'Fields', props: {}, children: ['f1'] },
+  f1: { type: 'Field', props: { label: 'Errors', value: '0' } },
+} }
+
 const asked: { session: string; content: string; saved: string[] }[] = []
 const opened = () => { let resolve = () => {}; return { promise: new Promise<void>((done) => { resolve = done }), resolve: () => resolve() } }
 let gate = opened()
@@ -34,7 +46,7 @@ const hermes = createServer((req, res) => {
     const thread = await db.selectFrom('chat_thread').select('id').where('id', '=', session.split('.')[0] ?? '').executeTakeFirst()
     asked.push({ session, content, saved: thread ? (await threadService.get({ id: thread.id })).messages.map((message) => message.role) : [] })
     if (content.includes('slow')) await gate.promise
-    const reply = content.includes('nothing new') ? '[SILENT] No change since the last alert.' : `ECHO: ${content.split('\n').at(-1)}`
+    const reply = content.includes('nothing new') ? '[SILENT] No change since the last alert.' : content.includes('as a card') ? `Here it is.\n\n\`\`\`spec\n${CARD_JSONL}\n\`\`\`` : `ECHO: ${content.split('\n').at(-1)}`
     res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: reply } }] })}\n\ndata: [DONE]\n\n`)
   })
 })
@@ -182,5 +194,34 @@ test('a mention that arrives while the agent is answering the thread joins that 
   await Promise.all([first, second])
   assert.deepEqual(sent.mock.calls.map((call) => call.arguments[0]?.text), ['ECHO: and tag me on the PR'])
   assert.match(asked.at(-1)?.content ?? '', /own this slow CI run[\s\S]*and tag me on the PR/)
+  sent.mock.restore()
+})
+
+test('a reply with a card in a Discord thread is posted with its card, not just its text', async () => {
+  const sent = mock.method(channelService, 'send', async () => ({ url: '', messageId: '950' }))
+  const place = { ...general, thread_id: '950', url: 'https://discord.com/channels/1/950' }
+  await inbox.receive({ agentId: 'ag_hubagent', where: place, title: 'status', said: [said('950', 'show status as a card')] })
+  const [call] = sent.mock.calls.map((each) => each.arguments[0] as { text: string; card?: unknown })
+  assert.equal(call?.text.trim(), 'Here it is.')
+  assert.deepEqual(call?.card, CARD)
+  sent.mock.restore()
+})
+
+test('post_message posts a card in its message as a card, keeps incident threads on the first post, and refuses a broken card', async () => {
+  const target = mock.method(channelService, 'postTargets', async () => [{ channel: 'ch_hubdisco', chat: '100', place: '#general', target: 'discord:100' }])
+  let ref = 9700
+  const sent = mock.method(channelService, 'send', async () => ({ url: '', messageId: String(ref++) }))
+  const run = (input: Record<string, unknown>) => post.tools?.post_message?.run({ place: '#general', ...input } as never, { agent: { id: 'ag_hubagent', owner_id: 'usr_hubownr' }, origin: {} } as never)
+  assert.equal(await run({ message: `Digest for today.\n\n\`\`\`spec\n${CARD_JSONL}\n\`\`\``, incident: 'Digest' }), 'Posted in #general.')
+  assert.equal(await run({ message: `\`\`\`spec\n${CARD_JSONL}\n\`\`\``, incident: 'digest' }), 'Posted in #general, in the thread for digest.')
+  assert.deepEqual(await run({ message: 'Oops\n```spec\n{"op":"add","path":"/root","value":"x"}\n```' }), { text: 'The card in message isn\'t valid. Fix the spec block, or post plain text.', isError: true })
+  const top = { platform: 'discord', chat_id: '100', chat_name: '#general' }
+  assert.deepEqual(sent.mock.calls.map((call) => call.arguments[0]), [
+    { agentId: 'ag_hubagent', place: top, text: 'Digest for today.', card: CARD },
+    { agentId: 'ag_hubagent', place: { ...top, thread_id: '9700' }, text: '', card: CARD },
+  ])
+  const logged = await db.selectFrom('agent_post').select('text').where('agent_id', '=', 'ag_hubagent').orderBy('seq', 'desc').limit(2).execute()
+  assert.deepEqual(logged.map((row) => row.text), ['**Prod is up**\nErrors: 0', 'Digest for today.\n\n**Prod is up**\nErrors: 0'])
+  target.mock.restore()
   sent.mock.restore()
 })

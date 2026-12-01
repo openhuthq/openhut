@@ -3,6 +3,7 @@ import type { FastifyReply } from 'fastify'
 import type { Selectable } from 'kysely'
 import { pipeUIMessageStreamToResponse, type UIMessage, type UIMessageChunk } from 'ai'
 import { applySpecPatch, pipeJsonRender, SPEC_DATA_PART_TYPE, type JsonPatch } from '@json-render/core'
+import type { CardSpec } from '@openhut/common/cards/card.ts'
 import * as z from 'zod/mini'
 import { AGENT_HOME, ChatMessage, fileInHome, MAX_FILES, MessageValue, ToolProgress, UPLOADS, uploadName, Work, type ChatCall, type ChatFile, type HomeFile, type SendChat, type Thread, type ThreadOrigin, type ThreadWithMessages, type UploadFile } from '@openhut/common/threads/thread.ts'
 import type { Place } from '@openhut/common/channels/channel.ts'
@@ -220,10 +221,10 @@ export const threadService = {
     }
   },
 
-  async post({ threadId, agentId, text }: { threadId: string; agentId?: string; text: string }): Promise<string> {
+  async post({ threadId, agentId, text, card }: { threadId: string; agentId?: string; text: string; card?: CardSpec }): Promise<string> {
     const chat = await chatOf(threadId)
     const id = nextId()
-    await write({ chat, message: { id, role: 'assistant', parts: [{ type: 'text', text }], metadata: { ...agentId && agentId !== chat.agent.id && { agentId }, ...chat.row?.channel !== 'web' && { delivery: 'pending' } } } })
+    await write({ chat, message: { id, role: 'assistant', parts: [{ type: 'text', text }, ...card ? [{ type: SPEC_DATA_PART_TYPE, data: { type: 'flat', spec: card } }] : []], metadata: { ...agentId && agentId !== chat.agent.id && { agentId }, ...chat.row?.channel !== 'web' && { delivery: 'pending' } } } })
     return id
   },
 
