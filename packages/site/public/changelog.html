@@ -50,13 +50,8 @@ img{max-width:100%}
 @keyframes blink{0%,93%,100%{scale:1 1}96%{scale:1 .08}}
 
 /* page chrome: the home page's, rule for rule */
-.nav{display:flex;align-items:center;gap:20px;height:68px}
 .logo{display:inline-flex;align-items:center;gap:8px;font:600 22px/1 Fredoka,var(--sans);letter-spacing:-.01em}
 .logo svg{width:34px;height:34px}
-.links{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:14px;color:var(--body)}
-.links a{padding:6px 10px;border-radius:8px}
-.links a:hover{background:var(--hover);color:var(--ink)}
-.links .gh{display:inline-flex;align-items:center;gap:6px}
 .ghi{width:16px;height:16px;flex:none}
 .foot{padding:64px 0 32px;background:var(--bg);border-top:1px solid var(--hair);color:var(--ink)}
 .foot-grid{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr));gap:40px 32px}
@@ -74,11 +69,8 @@ img{max-width:100%}
 @media (max-width:820px){.foot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.foot-brand{grid-column:1/-1}}
 @media (max-width:420px){.foot-grid{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:720px){
-  .narrow-hide,.links a.narrow-hide{display:none}
-  .links a{padding:6px 8px;min-height:44px;display:inline-flex;align-items:center}
   .foot-col a{display:inline-block;padding-block:10px}
 }
-@media (hover:none){.links a:hover{background:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* changelog */
@@ -113,13 +105,12 @@ figcaption{margin-top:10px;font-size:13px;color:var(--mute)}
   .when{flex-direction:row;align-items:center;gap:10px;padding:0}
 }
 </style>
+<link rel="stylesheet" href="/site.css">
+<script src="/site.js" defer></script>
 <script src="/track.js" defer></script>
 </head>
 <body>
-<header class="wrap nav">
-  <a class="logo" href="/"><svg class="cr" viewBox="4 8 100 100" aria-hidden="true"><g class="c-body"><rect x="27" y="53" width="54" height="45" rx="10" fill="#fbe3c8" stroke="#0b0b0b" stroke-width="5.500"/><path d="M54 20 92 56q3 6-4 6H20q-7 0-4-6z" fill="#f7c948" stroke="#0b0b0b" stroke-width="5.500" stroke-linejoin="round"/><path d="M37 41q4.5 4 9 0t9 0 9 0 9 0M25 52q4.8 4 9.7 0t9.7 0 9.7 0 9.7 0 9.7 0 9.7 0" stroke="#c9952a" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g><g class="c-face"><ellipse cx="37" cy="83" rx="4.300" ry="2.700" fill="#f5a48c"/><ellipse cx="71" cy="83" rx="4.300" ry="2.700" fill="#f5a48c"/><g class="c-eyes"><ellipse cx="44" cy="76" rx="5.2" ry="6.2" fill="#0b0b0b"/><ellipse cx="64" cy="76" rx="5.2" ry="6.2" fill="#0b0b0b"/><circle cx="46.0" cy="73.5" r="2.1" fill="#fff"/><circle cx="66.0" cy="73.5" r="2.1" fill="#fff"/></g><g class="c-mouth"><path d="M49.500 85q4.500 4 9 0" stroke="#0b0b0b" stroke-width="3" fill="none" stroke-linecap="round"/></g></g><g class="c-hat"><path d="M54 20V9.500" stroke="#0b0b0b" stroke-width="3.400" stroke-linecap="round"/><path d="M55.500 9 69 13.500 55.500 18z" fill="#ff5a3c" stroke="#0b0b0b" stroke-width="3" stroke-linejoin="round"/></g></svg>OpenHut</a>
-  <nav class="links" aria-label="Site"><a href="/docs/">Docs</a><a class="narrow-hide" href="/changelog" aria-current="page">Changelog</a><a class="gh" data-location="nav" href="https://github.com/openhuthq/openhut" target="_blank" rel="noopener"><svg class="ghi" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span class="narrow-hide">GitHub</span></a></nav>
-</header>
+<!-- nav -->
 
 <main class="wrap">
   <section class="intro">
