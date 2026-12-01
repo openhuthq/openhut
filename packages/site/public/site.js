@@ -6,26 +6,10 @@ if (header && button && menu) {
     menu.hidden = !open
     button.setAttribute('aria-expanded', String(open))
   }
-  const pick = (item) => {
-    header.querySelectorAll('.sn-item[data-on]').forEach((each) => each.removeAttribute('data-on'))
-    item.setAttribute('data-on', '')
-    header.querySelector('.sn-cur-img').src = item.querySelector('img').src
-    header.querySelector('.sn-cur-ask').textContent = item.dataset.ask
-    header.querySelector('.sn-cur-name').textContent = item.dataset.name
-    header.querySelector('.sn-cur-answer').textContent = item.dataset.answer
-    const how = header.querySelector('.sn-how')
-    how.textContent = `How ${item.dataset.name} works`
-    how.href = item.getAttribute('href')
-  }
-  pick(header.querySelector('.sn-item'))
   button.addEventListener('mouseenter', () => set(true))
   button.addEventListener('click', () => set(menu.hidden))
   header.addEventListener('mouseleave', () => set(false))
   header.querySelectorAll('.sn-links > a').forEach((link) => link.addEventListener('mouseenter', () => set(false)))
-  header.querySelectorAll('.sn-item').forEach((item) => {
-    item.addEventListener('mouseenter', () => pick(item))
-    item.addEventListener('focus', () => pick(item))
-  })
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || menu.hidden) return
     set(false)
