@@ -11,7 +11,7 @@ import { SIDEBAR } from '@/components/sidebar-scale'
 import { SidebarSection } from '@/components/sidebar-section'
 import { GLASS, HOVER, I, ICON_BUTTON, PICKED, SURFACE } from '@/components/kit'
 import { PersonFace } from '@/components/custom/person-face'
-import { agentPath } from '@/config/paths'
+import { agentPath, NEW_THREAD_PATH } from '@/config/paths'
 import type { SourcedThread } from '@/lib/places'
 import { useDeleteAgent } from '@/features/agents/api/agents'
 import { useUpdateAgent } from '@/lib/queries/agents'
@@ -48,10 +48,10 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
   return <aside className={cn('pushable still shrink-0 overflow-hidden border-r-[0.5px] border-hair transition-[width] duration-[240ms] ease-(--ease-spring)', collapsed ? 'w-[52px]' : SIDEBAR.width, contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
     {collapsed ? <Rail contacts={contacts} activeId={activeId} tasks={tasks} onExpand={onCollapse} onNew={onNew} /> : <div className={cn('flex h-full flex-col phone:w-full animate-[fadein_160ms_ease-out]', SIDEBAR.width)}>
     <div className={cn('flex shrink-0 items-center gap-1 phone:h-16 phone:px-4', SIDEBAR.header)}>
-      <span className="flex items-center gap-2 pl-1 text-[14px]/[20px] font-medium text-ink phone:hidden"><Mark className="size-[22px]" />OpenHut</span>
+      <span className="flex min-w-0 items-center gap-2 pl-1.5 phone:hidden"><Mark className="size-[22px]" /><Company /></span>
       <a href="/settings/general" aria-label="Settings" className={cn(ICON_BUTTON, ROUND, 'hidden phone:grid')}><I icon={Settings02Icon} size={20} /></a>
-      <span className="ml-auto flex gap-1">
-        <Tooltip label="Templates"><Button type="button" variant="bare" className={cn(ICON_BUTTON, 'phone:hidden')} aria-label="Templates" onClick={() => open('templates')}><I icon={GridViewIcon} size={16} /></Button></Tooltip>
+      <span className="ml-auto flex gap-0.5">
+        <Tooltip label="New thread"><a href={NEW_THREAD_PATH} aria-label="New thread" className={cn(ICON_BUTTON, 'phone:hidden')}><I icon={PencilEdit02Icon} size={16} /></a></Tooltip>
         <Button type="button" variant="bare" className={cn(ICON_BUTTON, 'phone:hidden')} aria-label="Hide sidebar" title="Hide sidebar ⌘\" onClick={onCollapse}><I icon={SidebarLeftIcon} size={16} /></Button>
         <Button type="button" variant="bare" className={cn(ICON_BUTTON, ROUND, 'hidden phone:grid')} aria-label="New agent" title="New agent" onClick={onNew}><I icon={PlusSignIcon} size={20} /></Button>
       </span>
@@ -59,7 +59,8 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
     <h1 className="m-0 hidden px-5 pt-1 pb-3 text-[32px]/[1.1] font-bold tracking-[-.02em] phone:block">Agents</h1>
     <nav className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-auto', SIDEBAR.nav)}>
       <SidebarSection title="Agents" className="mt-1 phone:hidden"
-        add={<Tooltip label="New agent"><Button type="button" variant="bare" aria-label="New agent" onClick={onNew} className={cn(SIDEBAR.sectionButton, HOVER)}><I icon={PlusSignIcon} size={16} /></Button></Tooltip>} />
+        add={<Tooltip label="New agent"><Button type="button" variant="bare" aria-label="New agent" onClick={onNew} className={cn(SIDEBAR.sectionButton, HOVER)}><I icon={PlusSignIcon} size={16} /></Button></Tooltip>}
+        menu={<DropdownMenuItem onClick={() => open('templates')}><I icon={GridViewIcon} size={16} />From a template</DropdownMenuItem>} />
       {!!contacts?.length && <div className="flex flex-col">
       {[...featured, ...rest].map(({ agent, threads }) => <AgentRow key={agent.id} agent={agent} threads={threads} active={agent.id === activeId} phone={phone} />)}
       </div>}
@@ -113,6 +114,18 @@ function RailThreads({ onExpand }: { onExpand: () => void }) {
     <I icon={MessageMultiple01Icon} size={18} />
     {needs > 0 && <span className="absolute -top-0.5 -right-1 grid h-4 min-w-4 place-items-center rounded-full bg-wait px-1 text-[10.5px]/[1] font-semibold text-white tabular-nums">{needs}</span>}
   </Button></Tooltip></div>
+}
+
+function Company() {
+  const name = companyName(useMe().data?.website)
+  return <span className="truncate text-[14px]/[20px] font-medium text-ink">{name}</span>
+}
+
+export function companyName(website: string | null | undefined): string {
+  if (!website) return 'OpenHut'
+  const host = website.replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[/:?#]/)[0]
+  const label = host.split('.')[0] ?? ''
+  return label ? label[0].toUpperCase() + label.slice(1) : 'OpenHut'
 }
 
 function Mark({ className }: { className: string }) {

@@ -236,10 +236,7 @@ export function SidebarThreads() {
       <span className={SIDEBAR.threadMeta}>Tag an agent to start</span>
     </a>}
     {active.map((row) => <SideRow key={row.thread.id} row={row} active={row.thread.id === activeId} settled={false} onSettle={() => settleRow(row.thread)} />)}
-    {loaded && !active.length && !drafting && <div className="flex flex-col gap-0.5 px-2.5 pt-1 pb-2 text-[13px]/[18px] font-book">
-      <span className={SIDEBAR_MUTE}>{rows.length ? 'All caught up' : 'No threads yet'}</span>
-      {!rows.length && <a href={NEW_THREAD_PATH} className="w-fit text-ink/80 no-underline hover:text-ink">Start a thread</a>}
-    </div>}
+    {loaded && !active.length && !drafting && <p className={cn('m-0 px-2.5 pt-1 pb-2 text-[13px]/[18px] font-book', SIDEBAR_MUTE)}>{rows.length ? 'All caught up' : 'No threads yet'}</p>}
     {settled.length > 0 && <div className="mt-auto flex flex-col pt-3 pb-1">
       <Button type="button" variant="bare" aria-expanded={settledOpen} onClick={() => setSettledOpen(!settledOpen)} className={cn('w-fit justify-start font-normal hover:text-ink', SIDEBAR.settled)}>
         Settled<span className="ml-1 tabular-nums">{settled.length}</span><I icon={ArrowDown01Icon} size={12} className={cn('ml-0.5 transition-transform', !settledOpen && '-rotate-90')} />
