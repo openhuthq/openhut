@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { joinsOf, matching, mentionAt, mentionBefore, mentionParts, taggedAgents, withMentions } from '../../../src/features/threads/members.ts'
+import { joinsOf, matching, mentionAt, mentionAfter, mentionBefore, taggedPeople, mentionParts, taggedAgents, withMentions } from '../../../src/features/threads/members.ts'
 
 test('an agent joins once, where it is first tagged or first replies', () => {
   const joins = joinsOf({ lead: 'egg', messages: [
@@ -66,4 +66,26 @@ test('Backspace right after a whole @mention takes the whole mention, with the s
   assert.equal(mentionBefore({ text: '@Chief of Staff hi', caret: 18, names }), null)
   assert.equal(mentionBefore({ text: 'mo@Ops', caret: 6, names }), null)
   assert.equal(mentionBefore({ text: '@Chief of Staff  ', caret: 17, names }), null)
+})
+
+test('Delete right before a whole @mention takes the whole mention and the space after it', () => {
+  const names = ['Chief of Staff', 'Ops']
+  assert.equal(mentionAfter({ text: '@Chief of Staff hi', caret: 0, names }), 16)
+  assert.equal(mentionAfter({ text: 'ask @Ops', caret: 4, names }), 8)
+  assert.equal(mentionAfter({ text: 'ask @Opsy', caret: 4, names }), null)
+  assert.equal(mentionAfter({ text: 'mo@Ops', caret: 2, names }), null)
+})
+
+test('whole-tag removal matches chips: any case, and after punctuation like a bracket', () => {
+  const names = ['Ops']
+  assert.equal(mentionBefore({ text: 'ask @ops', caret: 8, names }), 4)
+  assert.equal(mentionBefore({ text: '(@Ops', caret: 5, names }), 1)
+  assert.equal(mentionAfter({ text: '(@OPS)', caret: 1, names }), 5)
+  assert.equal(mentionBefore({ text: 'a.@Ops', caret: 6, names }), null)
+  assert.equal(mentionBefore({ text: '@Opsy', caret: 4, names }), null)
+})
+
+test('a person typed out in full is tagged, not only one picked from the list', () => {
+  const people = [{ email: 'alice@x.dev', name: 'Alice' }, { email: 'bo@x.dev', name: 'Bo' }]
+  assert.deepEqual(taggedPeople({ text: 'hey @alice and @Alice, not mo@Bo', people }), ['alice@x.dev'])
 })

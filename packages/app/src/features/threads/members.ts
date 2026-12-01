@@ -22,14 +22,33 @@ export function mentionAt({ text, caret }: { text: string; caret: number }): { q
   return match ? { query: match[2], start: caret - match[2].length - 1 } : null
 }
 
+const WORD_BEFORE = /[\p{L}\p{N}_.]/u
+const WORD_AFTER = /[\p{L}\p{N}_]/u
+
 export function mentionBefore({ text, caret, names }: { text: string; caret: number; names: string[] }): number | null {
-  const before = text.slice(0, caret)
+  const before = text.slice(0, caret).toLowerCase()
   for (const name of [...names].sort((a, b) => b.length - a.length)) {
-    const tag = `@${name}`
-    const start = before.endsWith(`${tag} `) ? caret - tag.length - 1 : before.endsWith(tag) ? caret - tag.length : -1
-    if (name && start >= 0 && (start === 0 || /\s/.test(before[start - 1]))) return start
+    const tag = `@${name.toLowerCase()}`
+    const start = before.endsWith(`${tag} `) ? caret - tag.length - 1 : before.endsWith(tag) && !WORD_AFTER.test(text[caret] ?? '') ? caret - tag.length : -1
+    if (name && start >= 0 && (start === 0 || !WORD_BEFORE.test(before[start - 1]))) return start
   }
   return null
+}
+
+export function mentionAfter({ text, caret, names }: { text: string; caret: number; names: string[] }): number | null {
+  const after = text.slice(caret).toLowerCase()
+  if (caret > 0 && WORD_BEFORE.test(text[caret - 1])) return null
+  for (const name of [...names].sort((a, b) => b.length - a.length)) {
+    const tag = `@${name.toLowerCase()}`
+    if (name && after.startsWith(tag) && (after.length === tag.length || !WORD_AFTER.test(after[tag.length]))) return caret + tag.length + (after[tag.length] === ' ' ? 1 : 0)
+  }
+  return null
+}
+
+export function taggedPeople({ text, people }: { text: string; people: { email: string; name: string }[] }): string[] {
+  const byName = new Map(people.map((person) => [person.name.toLowerCase(), person.email]))
+  const parts = mentionParts({ text, agents: [], typed: true, mentions: people.map((person) => ({ id: person.email, kind: 'person', name: person.name })) })
+  return [...new Set(parts.flatMap((part) => typeof part === 'string' ? [] : byName.get(part.chip.slice(1).toLowerCase()) ?? []))]
 }
 
 export function matching<T extends { name: string }>({ agents, query }: { agents: T[]; query: string }): T[] {
@@ -44,14 +63,17 @@ export type Part = string | { chip: string; agentId?: string }
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-export function mentionParts({ text, agents, mentions = [] }: { text: string; agents: Mentionable[]; mentions?: MessageMention[] }): Part[] {
+export function mentionParts({ text, agents, mentions = [], typed = false }: { text: string; agents: Mentionable[]; mentions?: MessageMention[]; typed?: boolean }): Part[] {
   const said = new Map(mentions.map((mention) => [mention.id, mention]))
   const known = [...new Set([...agents.map((agent) => agent.name), ...mentions.flatMap((mention) => mention.kind === 'person' || mention.kind === 'agent' ? [mention.name] : [])])].filter(Boolean).sort((a, b) => b.length - a.length)
   const byDiscord = new Map(agents.flatMap((agent) => agent.discordUserId ? [[agent.discordUserId, agent.name] as const] : []))
   const byName = new Map(agents.map((agent) => [agent.name.toLowerCase(), agent.id]))
   const canonical = new Map(known.map((name) => [name.toLowerCase(), name]))
   const tags = known.map((name) => `@${escaped(name)}`)
-  const pattern = new RegExp(`<@!?(\\d+)>|<@&(\\d+)>|<#(\\d+)>${tags.length ? `|(?<![\\p{L}\\p{N}_.])(${tags.join('|')})(?![\\p{L}\\p{N}_])` : ''}`, 'giu')
+  const discord = typed ? [] : ['<@!?(\\d+)>', '<@&(\\d+)>', '<#(\\d+)>']
+  const named = tags.length ? [`(?<![\\p{L}\\p{N}_.])(${tags.join('|')})(?![\\p{L}\\p{N}_])`] : []
+  if (!discord.length && !named.length) return text ? [text] : []
+  const pattern = new RegExp(typed ? `()()()${named[0]}` : [...discord, ...named].join('|'), 'giu')
   const parts: Part[] = []
   let at = 0
   for (const match of text.matchAll(pattern)) {
