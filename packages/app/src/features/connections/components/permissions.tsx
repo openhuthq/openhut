@@ -37,7 +37,7 @@ export function PermissionState({ permission }: { permission: Permission }) {
 export function PermissionPicker({ value, label, choices = PERMISSIONS.map((each) => each.value), disabled, onPick }: { value: Permission | undefined; label: string; choices?: Permission[]; disabled?: boolean; onPick: (permission: Permission) => void }) {
   if (disabled) return value ? <PermissionState permission={value} /> : null
   return <DropdownMenu>
-    <DropdownMenuTrigger aria-label={label} className={cn(SOFT_TRIGGER, 'w-[136px] shrink-0 gap-2')}>
+    <DropdownMenuTrigger aria-label={label} className={cn(SOFT_TRIGGER, 'w-44 shrink-0 gap-2')}>
       {value ? <><Dot permission={value} /><span className="min-w-0 flex-1 truncate text-left">{stateOf(value)}</span></> : <span className="min-w-0 flex-1 truncate text-left text-mute">Mixed</span>}<I icon={UnfoldMoreIcon} size={12} className="text-mute" />
     </DropdownMenuTrigger>
     <MenuCard label={label}>{PERMISSIONS.filter((each) => choices.includes(each.value)).map((each) => <Choice key={each.value} icon={<Dot permission={each.value} />} name={each.state} selected={value === each.value} onClick={() => onPick(each.value)} />)}</MenuCard>
