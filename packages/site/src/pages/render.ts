@@ -4,7 +4,7 @@ import { TEMPLATES, type Template } from '../../../app/src/features/templates/ca
 import { BRAND_ICONS, type BrandIcon } from '../../../app/src/components/brand-icons.ts'
 import { bgColor, faceArt, parseLook, SWATCHES } from '../../../app/src/lib/face.ts'
 import { CONNECTION_TITLES, type ConnectionKind } from '../../../common/src/connections/connection.ts'
-import { FEATURED, PEOPLE, RELATED_BLURBS, TEAMS, TIMES, WRITTEN, type Line, type Team } from './copy.ts'
+import { PEOPLE, RELATED_BLURBS, TEAMS, TIMES, WRITTEN, type Line, type Team } from './copy.ts'
 
 const SITE = 'https://openhut.dev'
 const GET = '/#start'
@@ -93,7 +93,6 @@ export function nav({ transparent = false }: { transparent?: boolean } = {}) {
       <div class="sn-cols">${columns}</div>
     </div>
   </div>
-      <a href="/templates">Templates</a>
     </nav>
     <div class="sn-end">
       <a class="sn-gh" href="/docs/">Docs</a>
@@ -111,7 +110,7 @@ export function footer() {
     <div class="sf-brand"><a class="sf-logo" href="/">${hut({ size: 30, cheeks: false })}OpenHut</a><p>Self-improving agents for your team, on your own server.</p></div>
     <div class="sf-cols">
       ${col('Solutions', TEAMS.map((team) => [team.name, `/solutions/${team.slug}`]))}
-      ${col('Product', [['Templates', '/templates'], ['Docs', '/docs/'], ['Changelog', '/changelog'], ['Compare', '/#compare']])}
+      ${col('Product', [['Docs', '/docs/'], ['Changelog', '/changelog'], ['Compare', '/#compare']])}
       ${col('Open source', [['GitHub', 'https://github.com/openhuthq/openhut'], ['Hermes Agent', 'https://github.com/NousResearch/hermes-agent'], ['Privacy', '/privacy'], ['Terms', '/terms']])}
     </div>
   </div>
@@ -139,7 +138,7 @@ function teamPage({ team, illustration }: { team: Team; illustration: string }):
   </section>
   <section class="tp-agents" id="agents">
     <div class="pg-wrap">
-      <div class="tp-agents-head"><div><h2>Ready-made agents for ${esc(team.lower)}</h2><p>Start from one, then change anything by telling it in the chat.</p></div><a href="/templates">All ${CARDS.length} templates</a></div>
+      <div class="tp-agents-head"><div><h2>Ready-made agents for ${esc(team.lower)}</h2><p>Start from one, then change anything by telling it in the chat.</p></div></div>
       <div class="tp-grid">${grid}</div>
     </div>
   </section>
@@ -154,37 +153,6 @@ function teamPage({ team, illustration }: { team: Team; illustration: string }):
     <p>Free and open source. One command installs OpenHut on your server.</p>
     ${curl({ dark: true, location: `solutions-${team.slug}` })}
   </div></section>
-</main>
-${footer()}`,
-  }
-}
-
-function templatesPage(): Page {
-  const searchText = (t: Card) => [t.name, t.summary, t.group.name, ...t.apps.map(appName)].join(' ').toLowerCase()
-  const featured = FEATURED.map((f) => {
-    const t = card(f.id)
-    return `<a class="tg-feat" href="/templates/${t.id}" style="background:${f.tint}"><span class="tg-feat-top"><img src="${t.img}" alt="" width="56" height="56"><span>${esc(t.group.name)}</span></span><span class="tg-feat-text"><b>${esc(t.name)}</b><span>${esc(f.why)}</span></span><span class="tg-quote"><b>“${esc(f.ask)}”</b><span>${esc(f.answer)}</span></span></a>`
-  }).join('')
-  const grid = [card('egghead'), ...CARDS.filter((t) => t.id !== 'egghead')].map((t) => `<a class="tg-card" href="/templates/${t.id}" data-search="${esc(searchText(t))}"><span class="tg-card-top"><img src="${t.img}" alt="" width="44" height="44"><span><b>${esc(t.name)}</b><span>${esc(t.group.name)}</span></span></span><span class="tg-sum">${esc(t.summary)}</span><span class="pg-apps tg-apps">${appsLine(t)}</span></a>`).join('')
-  const teamWords = TEAMS.map((team) => team.name.toLowerCase())
-  return {
-    path: 'templates',
-    title: 'Templates · OpenHut',
-    description: `${CARDS.length} ready-made agents for engineering, sales, support and product teams.`,
-    body: `${nav()}
-<main class="pg-wrap tg">
-  <header class="tg-head">
-    <h1>Agents that already know the job</h1>
-    <p>${CARDS.length} templates for ${teamWords.slice(0, -1).join(', ')}, and ${teamWords.at(-1)}. Pick one, connect your apps, and talk to it in Slack, WhatsApp, Telegram or Discord.</p>
-  </header>
-  <label class="tg-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5f5f67" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="pg-sr">Search templates</span><input type="search" placeholder="Search templates" autocomplete="off"></label>
-  <section class="tg-start" aria-labelledby="start-here"><h2 id="start-here">Start here</h2><div class="tg-feats">${featured}</div></section>
-  <section class="tg-all" aria-labelledby="all-templates">
-    <h2 id="all-templates"><span class="tg-heading">All templates</span><span class="tg-count">· ${CARDS.length}</span></h2>
-    <div class="tg-grid">${grid}</div>
-    <div class="tg-empty" hidden><p class="tg-empty-title"></p><p>Start a blank agent and tell it the job in your own words. It learns the rest as you work together.</p><a class="pg-pri pg-pri-sm" href="${GET}">Start a blank agent</a></div>
-  </section>
-  <section class="tg-blank"><div><h2>Don’t see the job you need?</h2><p>Start a blank agent and describe the work. Correct it once and it remembers.</p></div><a class="pg-pri pg-pri-sm" href="${GET}">Start a blank agent</a></section>
 </main>
 ${footer()}`,
   }
@@ -214,7 +182,7 @@ function templatePage(t: Card): Page {
     body: `<div class="up-top" style="--tint:${tint}">
 ${nav({ transparent: true })}
 <header class="up-hero">
-  <nav class="up-crumbs" aria-label="Breadcrumb"><a href="/templates">Templates</a><span aria-hidden="true">/</span><a href="/solutions/${t.group.slug}">${esc(t.group.name)}</a></nav>
+  <nav class="up-crumbs" aria-label="Breadcrumb"><a href="/solutions">Solutions</a><span aria-hidden="true">/</span><a href="/solutions/${t.group.slug}">${esc(t.group.name)}</a></nav>
   <img class="up-face" src="${t.img}" alt="" width="112" height="112">
   <p class="up-name">${esc(t.name)}</p>
   <h1>${esc(written?.h1 ?? t.summary)}</h1>
@@ -280,7 +248,7 @@ ${body}
 }
 
 export async function writePages({ out, illustration }: { out: string; illustration: string }) {
-  const pages = [...TEAMS.map((team) => teamPage({ team, illustration })), templatesPage(), ...CARDS.map(templatePage)]
+  const pages = [...TEAMS.map((team) => teamPage({ team, illustration })), ...CARDS.map(templatePage)]
   await mkdir(join(out, 'faces'), { recursive: true })
   await mkdir(join(out, 'logos'), { recursive: true })
   await mkdir(join(out, 'solutions'), { recursive: true })

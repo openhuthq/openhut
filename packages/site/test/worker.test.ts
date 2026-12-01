@@ -21,6 +21,7 @@ test('openhut.dev/install.sh redirects to the stable install.sh', async () => {
   const lines = (await readFile(new URL('../public/_redirects', import.meta.url), 'utf8')).split('\n').map((line) => line.trim())
   assert.ok(lines.includes('/install.sh https://dl.openhut.dev/channels/stable/install.sh 302'))
   assert.ok(lines.includes('/install /docs/install/ 302'))
+  for (const from of ['/templates', '/templates/', '/solutions', '/solutions/']) assert.ok(lines.includes(`${from} /solutions/engineering 301`), from)
 })
 
 test('POST /api/events stores allow-listed events in Analytics Engine and drops everything else', async () => {
