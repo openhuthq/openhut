@@ -577,6 +577,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       ...agent.id !== lead && { agentId: agent.id }, answered, hops, ...by && { by },
       ...waiting.every((each) => isWake(each.message)) && { wake: true },
       ...silent && { silent: true },
+      ...failed && { failed: true },
       ...!silent && !web && { delivery: 'pending' },
       ...tags.length && { handoff: 'pending' },
     }

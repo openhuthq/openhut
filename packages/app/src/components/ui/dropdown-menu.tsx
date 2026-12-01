@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactElement, ReactNode } from 'react'
+import { useRef, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { ContextMenu } from '@base-ui/react/context-menu'
 import { Menu } from '@base-ui/react/menu'
 import { cva, type VariantProps } from 'class-variance-authority'
@@ -72,13 +72,14 @@ export function DropdownMenuSubTrigger({ className, size, ...props }: ComponentP
   return <Menu.SubmenuTrigger className={cn(menuItemVariants({ size }), 'data-popup-open:bg-tint', className)} {...props} />
 }
 
-export function LongPressMenu({ menu, children }: { menu: ReactNode; children: ReactElement }) {
+export function LongPressMenu({ menu, anchored = false, children }: { menu: ReactNode; anchored?: boolean; children: ReactElement }) {
+  const trigger = useRef<HTMLDivElement>(null)
   return <ContextMenu.Root>
-    <ContextMenu.Trigger render={children} />
+    <ContextMenu.Trigger ref={trigger} render={children} />
     <ContextMenu.Portal>
-      <ContextMenu.Backdrop className={PHONE_SHEET.backdrop} />
-      <ContextMenu.Positioner className={cn('z-50 outline-none', PHONE_SHEET.positioner)}>
-        <ContextMenu.Popup className={cn(menuPopupClass, PHONE_SHEET.popup)}>{menu}</ContextMenu.Popup>
+      <ContextMenu.Backdrop className={anchored ? 'fixed inset-0 z-50' : PHONE_SHEET.backdrop} />
+      <ContextMenu.Positioner className={cn('z-50 outline-none', !anchored && PHONE_SHEET.positioner)} {...anchored && { anchor: trigger, side: 'bottom', align: 'end', sideOffset: 8 }}>
+        <ContextMenu.Popup className={cn(menuPopupClass, anchored ? 'min-w-[220px] phone:rounded-xl phone:animate-[fadein_.15s_ease-out]' : PHONE_SHEET.popup)}>{menu}</ContextMenu.Popup>
       </ContextMenu.Positioner>
     </ContextMenu.Portal>
   </ContextMenu.Root>

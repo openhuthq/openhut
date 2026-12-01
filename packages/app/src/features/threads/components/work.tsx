@@ -88,7 +88,7 @@ function Row({ call, ms }: { call: ToolCall; ms?: number }) {
 }
 
 export function RetryButton({ onRetry }: { onRetry: () => void }) {
-  return <Button type="button" variant="secondary" className={PILL} onClick={onRetry}>Retry</Button>
+  return <Button type="button" variant="secondary" className={cn(PILL, 'not-italic')} onClick={onRetry}>Retry</Button>
 }
 
 function labelOf(call: ToolCall) {

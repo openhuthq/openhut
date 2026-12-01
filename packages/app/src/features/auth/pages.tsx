@@ -33,13 +33,18 @@ export function SetupPage() {
   </AuthForm>
 }
 
+const QUERY_ERRORS: Record<string, Error> = {
+  google: new Error('That Google account can’t sign in here. Use one on the team, or your email and password.'),
+  phone: new Error('That phone code expired or was already used. Make a new one in Settings › Phone, or sign in here.'),
+}
+
 export function SignInPage() {
   const setup = useSetup().data
   const createSession = useCreateSession()
   const [forgot, setForgot] = useState(false)
   if (setup?.open) return <Redirect to={`/setup${location.search}`} />
   if (forgot) return <ForgotPassword onBack={() => setForgot(false)} />
-  return <AuthForm title="Welcome back" line="Sign in to OpenHut." error={query('error') === 'google' && !createSession.error ? new Error('That Google account can’t sign in here. Use one on the team, or your email and password.') : createSession.error}
+  return <AuthForm title="Welcome back" line="Sign in to OpenHut." error={createSession.error ?? QUERY_ERRORS[query('error') ?? ''] ?? null}
     fields={['email', 'password']} busy={createSession.isPending} button="Sign in"
     foot={<span>No account? Ask the owner for an invite.{setup?.passwordReset && <> · <Button type="button" variant="text" className={QUIET} onClick={() => setForgot(true)}>Forgot password</Button></>}</span>}
     onSubmit={(event) => {

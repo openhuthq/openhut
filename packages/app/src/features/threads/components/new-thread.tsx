@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import type { OpenHutAgent } from '@/lib/openhut'
-import { ArrowUp02Icon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, ArrowUp02Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { I } from '@/components/kit'
+import { I, ICON_BUTTON } from '@/components/kit'
+import { focusNextComposer, usePhoneBack } from '@/lib/layout'
 import { Face } from '@/components/agent-face'
 import { cn } from '@/lib/utils'
 import { useCreateThread } from '@/features/threads/api/threads'
@@ -17,6 +18,7 @@ import { toastError } from '@/lib/toast'
 
 export function NewThread({ lead }: { lead?: OpenHutAgent }) {
   const agents = useAgents().data ?? []
+  const back = usePhoneBack()
   const create = useCreateThread()
   const touch = useMedia(TOUCH)
   const tag = lead ? `@${lead.name} ` : ''
@@ -32,6 +34,7 @@ export function NewThread({ lead }: { lead?: OpenHutAgent }) {
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const people = mentions.tagged(text)
+    if (ready) focusNextComposer()
     if (ready) create.mutate({ agentIds, text: text.trim(), ...(people.length ? { people } : {}) }, { onError: toastError })
   }
   const keys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -41,17 +44,20 @@ export function NewThread({ lead }: { lead?: OpenHutAgent }) {
     event.currentTarget.form?.requestSubmit()
   }
   return <section className="flex min-w-0 flex-1 flex-col bg-card">
+    <div className="hidden h-16 shrink-0 items-center px-4 phone:flex">
+      <Button type="button" variant="bare" aria-label="Back" className={cn(ICON_BUTTON, 'float size-10 rounded-full bg-card text-ink')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
+    </div>
     <title>New thread · OpenHut</title>
-    <div className="m-auto flex w-full max-w-[680px] flex-col items-center gap-6 px-8 pb-20 phone:px-3">
+    <div className="m-auto flex w-full max-w-[680px] flex-col items-center gap-6 px-8 pb-20 phone:mt-6 phone:mb-0 phone:px-4 phone:pb-0">
       <span aria-hidden className="-mb-1 flex">{agents.slice(0, 5).map((agent, index) => <span key={agent.id} className={cn('flex rounded-full bg-card', index > 0 && '-ml-3')}><Face agent={agent} size={44} /></span>)}</span>
       <h1 className="m-0 text-[26px]/[32px] font-medium tracking-[-0.01em] text-ink">What should we work on?</h1>
-      <form onSubmit={submit} className="relative flex w-full flex-col gap-2 rounded-xl border border-ink bg-sidebar px-3 pt-3 pb-2.5 shadow-[0_6px_24px_-12px_oklch(0%_0_0/.18)] dark:border-mid">
+      <form onSubmit={submit} className="relative flex w-full flex-col gap-2 rounded-xl border border-hair bg-sidebar px-3 pt-3 pb-2.5 shadow-[0_6px_24px_-12px_oklch(0%_0_0/.18)] focus-within:border-ink dark:focus-within:border-[color-mix(in_oklch,var(--ink)_60%,transparent)] phone:[&>[role=listbox]]:top-full phone:[&>[role=listbox]]:bottom-auto phone:[&>[role=listbox]]:mt-1.5 phone:[&>[role=listbox]]:mb-0 phone:[&>[role=listbox]]:w-full">
         {mentions.picker}
         <div className="relative flex">
           <MentionLayer box={box} className="px-1.5 py-0.5 text-[15px]/[1.55]" />
           <Textarea ref={box} variant="composer" name="text" rows={2} aria-label="Message" placeholder="Tag an agent with @ to start" autoFocus={!touch} defaultValue={tag}
             onInput={(event) => { setText(event.currentTarget.value); mentions.watch(event.currentTarget) }} onClick={(event) => mentions.watch(event.currentTarget)} onBlur={mentions.close} onKeyDown={keys}
-            className="relative min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent field-sizing-content [scrollbar-gutter:stable] [word-spacing:2px]" />
+            className="relative min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent field-sizing-content [scrollbar-gutter:stable]" />
         </div>
         <div className="flex items-center justify-end">
           <Button type="submit" variant="send" className="rounded-full" aria-label="Send" title={agentIds.length ? 'Send' : 'Tag an agent with @ first'} disabled={!ready}><I icon={ArrowUp02Icon} className="text-primary-foreground" /></Button>

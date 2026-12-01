@@ -54,7 +54,7 @@ export function ModelsSettings() {
       {none && <p className={cn(HINT, 'px-2.5')}>Connect one so your agents can think. Most people use Claude.</p>}
       <Section title="Subscriptions"><Rows>{SUBSCRIPTIONS.map((info) => row(info.id))}</Rows></Section>
       <Section title="API keys">
-        <ListNote>Your keys work on all your computers. Agents never see them.</ListNote>
+        <ListNote>Agents use your keys but never see them.</ListNote>
         <Rows>{KEYS.map((info) => row(info.id))}</Rows>
       </Section>
     </>}
@@ -71,7 +71,7 @@ function notesOf({ provider, testModel }: { provider: Provider; testModel: boole
 
 function ProviderRow({ provider, note, lead, used }: { provider: Provider; note: string; lead: boolean; used: boolean }) {
   const subscription = provider.kind === 'subscription'
-  return <Row icon={<Glyph name={provider.id} size={20} />} title={providerInfo(provider.id).short} note={used ? `${note} · In use` : note}>
+  return <Row icon={<Glyph name={provider.id} size={20} />} title={providerInfo(provider.id).short} note={<span className="phone:line-clamp-1">{used ? `${note} · In use` : note}</span>}>
     {provider.connected
       ? <><Status tone="on">{subscription ? 'Signed in' : 'Connected'}</Status><Button type="button" variant="ghost" className={PILL} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id) }}>Manage</Button></>
       : <Button type="button" variant={lead ? 'primary' : 'ghost'} className={PILL} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id === 'claude' ? 'seat' : provider.id) }}>{subscription ? 'Sign in' : 'Add key'}</Button>}

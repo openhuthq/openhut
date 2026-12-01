@@ -95,11 +95,12 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step, m
   const { agentId, threadId } = useContext(ChatFiles)
   const asks = useContext(ChatAsks)
   const parts = useContext(ChatParts)
-  const blocks = blocksOf(message)
+  const failed = (message.metadata as { failed?: boolean } | undefined)?.failed === true
+  const blocks = failed ? [] : blocksOf(message)
   const ids = changesOf(message)
   const stored = workOf(message)
   const work = stored && withoutCards(stored)
-  const error = errorUnder({ work, answered: blocks.length > 0 }) ?? (message.parts.some((part) => part.type !== 'step-start') ? undefined : 'Stopped.')
+  const error = failed ? textOf(message) : errorUnder({ work, answered: blocks.length > 0 }) ?? (message.parts.some((part) => part.type !== 'step-start') ? undefined : 'Stopped.')
   const { spec, hasSpec } = useJsonRenderMessage(message.parts)
   const paths = live ? [] : homePathsIn(blocks.flatMap((block) => block.type === 'text' ? [block.text] : []).join('\n'))
   const found = useHomeFiles({ agentId, threadId, paths })
@@ -109,12 +110,12 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step, m
   const thinking = live && !blocks.length && !step && !work?.calls.some((call) => call.status === 'running')
   return <div className="grid grid-cols-[34px_minmax(0,1fr)] gap-3">
     <span className={cn('relative h-fit', live && 'talking')}><Face agent={agent} size={34} />{live && liveThread && <span className="absolute right-0.5 bottom-0.5"><AnsweringFaces threadId={liveThread} badge /></span>}</span>
-    <CopyMenu text={textOf(message)}><div className="flex min-w-0 flex-col gap-2 pt-1.5 pointer-coarse:select-none">
+    <CopyMenu text={textOf(message)}><div className="flex min-w-0 flex-col gap-2 rounded-xl pt-1.5 transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-mx-2 data-popup-open:scale-[1.02] data-popup-open:bg-card data-popup-open:px-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
       {named && <span className="-mt-1.5 text-[13px] text-body">{agent.name}</span>}
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
       {step && !work && <span className="flex min-w-0 items-center gap-2 text-[12.5px] text-mute" role="status">{!blocks.length && <Orb state="connecting" className="-mx-[3px]" />}<span className="truncate">{step === WAITING ? 'Waiting…' : step}</span></span>}
       {blocks.map((block, index) => block.type === 'text'
-        ? <div key={index} className={cn('msg-t', named && 'max-w-[420px] self-start rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 [&_[data-chip]]:bg-mid', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
+        ? <div key={index} className={cn('msg-t', named && 'max-w-[420px] self-start rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 [&_[data-chip]]:bg-card', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} agentId={agentId} card={part.data} done={said?.(doneText(part.data)) ?? false} />)}
@@ -142,12 +143,12 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
     <span className="grid min-w-0 gap-1"><span className="text-[13px] text-body">{personName(author)}</span>
       {files.length > 0 && <span className="flex flex-wrap gap-1.5">{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</span>}
       {call?.card && <CallCardMessage call={call} card={call.card} name={author} text={text} />}
-      {text && !call?.card && <CopyMenu text={text}><span className="max-w-[420px] rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 [&_[data-chip]]:bg-mid text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</span></CopyMenu>}
+      {text && !call?.card && <CopyMenu text={text}><span className="max-w-[420px] rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 [&_[data-chip]]:bg-card text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</span></CopyMenu>}
     </span>
   </div>
   return <div className="flex flex-col items-end gap-1.5">
     {files.length > 0 && <div className="flex max-w-[78%] flex-wrap justify-end gap-1.5">{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</div>}
-    {text && <CopyMenu text={text}><div className="max-w-[78%] rounded-[12px_12px_4px_12px] bg-soft px-3.5 py-2 [&_[data-chip]]:bg-mid text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</div></CopyMenu>}
+    {text && <CopyMenu text={text}><div className="max-w-[78%] rounded-[12px_12px_4px_12px] bg-soft px-3.5 py-2 transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:bg-card data-popup-open:shadow-menu [&_[data-chip]]:bg-card data-popup-open:[&_[data-chip]]:bg-soft text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</div></CopyMenu>}
     {seen && <SeenBy threadId={seen} />}
   </div>
 }
@@ -166,7 +167,7 @@ function Chipped({ parts }: { parts: Part[] }) {
 function CopyMenu({ text, children }: { text: string; children: ReactElement }) {
   const touch = useMedia(TOUCH)
   if (!touch || !text) return children
-  return <LongPressMenu menu={<DropdownMenuItem onClick={() => void copyText(text).then((copied) => { if (copied) toast('Copied') })}><I icon={Copy01Icon} size={16} />Copy</DropdownMenuItem>}>{children}</LongPressMenu>
+  return <LongPressMenu anchored menu={<DropdownMenuItem onClick={() => void copyText(text).then((copied) => { if (copied) toast('Copied') })}><I icon={Copy01Icon} size={16} />Copy</DropdownMenuItem>}>{children}</LongPressMenu>
 }
 
 function SentFile({ name, path, mediaType }: { name: string; path: string; mediaType: string }) {

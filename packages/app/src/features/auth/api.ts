@@ -4,6 +4,7 @@ import * as z from 'zod/mini'
 import { inviteKey, SETUP_KEY } from '@/lib/query-keys'
 import { request } from '@/lib/api-client'
 import { navigate } from '@/lib/router'
+import { forgetInstance, isPhone } from '@/lib/native'
 
 const Reset = z.object({ object: z.literal('password_reset') })
 
@@ -34,6 +35,10 @@ export function useSignOut() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: () => request({ schema: z.object({ deleted: z.boolean() }), path: '/api/sessions/current', method: 'DELETE' }),
-    onSuccess: () => { client.clear(); navigate('/login', true) },
+    onSuccess: () => {
+      client.clear()
+      if (isPhone()) void forgetInstance()
+      else navigate('/login', true)
+    },
   })
 }

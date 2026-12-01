@@ -41,7 +41,7 @@ export function SkillsBrowser({ agent, head }: { agent: Agent; head: (crumb?: Cr
   const groups: [string, Skill[]][] = [['Learned', all.filter((skill) => !skill.builtIn)], ['Built in', all.filter((skill) => skill.builtIn)]]
   return <>
     {head()}
-    <div className="mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute">{all.length === 1 ? '1 skill' : `${all.length} skills`}</div>
+    <div className="mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute">{all.length > 0 && (all.length === 1 ? '1 skill' : `${all.length} skills`)}</div>
     <ErrorNote message={skills.error?.message} />
     {!skills.data && !skills.error && <SceneLoading />}
     {skills.data && !all.length && <EmptyScene kind="skills" title="No skills yet" line={`Show ${agent.name} how to do something once, and it remembers how.`} />}

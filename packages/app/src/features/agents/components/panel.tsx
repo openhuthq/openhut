@@ -21,7 +21,7 @@ export function SyncFace({ agent }: { agent: Agent }) {
 export function AgentActions({ agent, threads }: { agent: Agent; threads?: ReactNode }) {
   return <>
     {threads}
-    <Tooltip label="Setup"><a href={agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={`Set up ${agent.name}`} className={TINY_ICON}><I icon={Settings02Icon} size={16} /></a></Tooltip>
+    <Tooltip label="Setup"><a href={agentPath({ agentId: agent.id, dialog: 'setup' })} aria-label={`Set up ${agent.name}`} className={TINY_ICON}><I icon={Settings02Icon} size={16} /></a></Tooltip>
   </>
 }
 

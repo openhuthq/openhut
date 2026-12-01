@@ -56,12 +56,12 @@ function Library({ templates, category, onCategory, body, onOpen }: { templates:
   const big = category === 'All' ? picked.filter((template) => template.featured) : []
   const rest = picked.filter((template) => !big.includes(template))
   return <>
-    <div className="shrink-0 px-8 pt-4">
+    <div className="no-scrollbar shrink-0 overflow-x-auto px-8 pt-4 phone:px-4">
       <ToggleGroup value={category} onPick={(value) => { onCategory(value as Category); body.current?.scrollTo({ top: 0 }) }} aria-label="Category">
         {CATEGORIES.map((each) => <ToggleGroupItem key={each} value={each}>{each}</ToggleGroupItem>)}
       </ToggleGroup>
     </div>
-    <div ref={body} className="h-[572px] max-h-[calc(100vh-220px)] min-h-0 overflow-y-auto px-8 pt-5 pb-3">
+    <div ref={body} className="h-[572px] max-h-[calc(100vh-220px)] min-h-0 overflow-y-auto px-8 pt-5 pb-3 phone:h-auto phone:max-h-none phone:flex-1 phone:px-4">
       {big.length > 0 && <div className="mb-4"><Grid>{big.map((template) => <Card key={template.id} template={template} onOpen={onOpen} big />)}</Grid></div>}
       <Grid>{rest.map((template) => <Card key={template.id} template={template} onOpen={onOpen} by={template.team?.sharedBy} />)}</Grid>
     </div>
@@ -107,7 +107,7 @@ function CreateButton({ template }: { template: Template }) {
 function Detail({ template, body, onBack }: { template: Template; body: React.RefObject<HTMLDivElement | null>; onBack: () => void }) {
   const link = `${location.origin}${location.pathname}?open=${encodeURIComponent(`templates:${template.id}`)}`
   return <>
-    <div ref={body} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8">
+    <div ref={body} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 phone:px-4">
       <div className="mx-auto my-auto flex w-full max-w-[720px] flex-col py-8 animate-[fadein_160ms_ease-out]">
         <div className="flex items-center gap-8 overflow-hidden rounded-xl border border-hair bg-sidebar p-6 phone:flex-col phone:items-start">
           <span className="shrink-0"><Face agent={shown(template)} size={96} /></span>

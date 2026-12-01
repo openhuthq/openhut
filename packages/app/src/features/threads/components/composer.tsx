@@ -1,4 +1,5 @@
-import { useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { takeComposerFocus } from '@/lib/layout'
 import { ArrowUp02Icon, Attachment01Icon, EraserIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Alert } from '@/components/ui/alert'
@@ -8,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Orb } from '@/components/orb'
 import { Textarea } from '@/components/ui/textarea'
-import { HINT, I, ICON_BUTTON } from '@/components/kit'
+import { HINT, HIT_44, I, ICON_BUTTON } from '@/components/kit'
 import { agentState } from '@/components/status-badge'
 import { useClearChat } from '@/features/threads/api/threads'
 import { TOUCH, useMedia } from '@/lib/media'
@@ -20,7 +21,7 @@ import { useMentions } from '@/features/threads/components/mention-picker'
 import { MentionLayer } from '@/features/threads/components/mention-layer'
 
 export function ComposerSkeleton() {
-  return <div className="shrink-0 px-8 pb-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-3 phone:pb-3"><div className="mx-auto h-[108px] max-w-[840px] rounded-xl border border-hair bg-sidebar" /></div>
+  return <div className="shrink-0 px-8 pb-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-4 phone:pb-3"><div className="mx-auto h-[108px] max-w-[840px] rounded-xl border border-hair bg-sidebar phone:h-[82px]" /></div>
 }
 
 export function Composer({ agent, threadId, busy, quiet, attachments, clear, placeholder, members = [], onSend, onStop }: { agent: Agent; threadId: string; busy: boolean; quiet: boolean; attachments: Attachments; clear?: ReactNode; placeholder?: string; members?: string[]; onSend: (text: string, people: string[]) => void; onStop: () => void }) {
@@ -28,6 +29,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   const [empty, setEmpty] = useState(true)
   const picker = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => { if (takeComposerFocus()) box.current?.focus() }, [])
   const state = agentState(agent)
   const ready = !BLOCKED.includes(state)
   const starting = state === 'starting' || state === 'missing'
@@ -57,24 +59,24 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     event.preventDefault()
     attachments.add(Array.from(event.clipboardData.files))
   }
-  return <div className="shrink-0 px-8 pb-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-3 phone:pb-3">
+  return <div className="composer-dock shrink-0 px-8 pb-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-4 phone:pb-3">
     {(!ready || state === 'not_answering') && !busy && !quiet && <NotReady agent={agent} />}
     {starting && <p className={cn(HINT, 'mx-auto mb-2 flex max-w-[840px] items-center gap-1.5')} role="status"><Orb state="connecting" size={16} />Starting… your message will send.</p>}
-    <form className="relative mx-auto flex max-w-[840px] flex-col gap-2 rounded-xl border border-ink bg-sidebar dark:border-mid px-3 pt-3 pb-2.5 shadow-[0_6px_24px_-12px_oklch(0%_0_0/.18)] transition-[border-color,box-shadow] focus-within:shadow-[0_8px_28px_-12px_oklch(0%_0_0/.26)]" onSubmit={submit}>
+    <form className="relative mx-auto flex max-w-[840px] flex-col gap-2 rounded-xl border border-hair bg-sidebar px-3 pt-3 pb-2.5 focus-within:border-ink dark:focus-within:border-[color-mix(in_oklch,var(--ink)_60%,transparent)] phone:pt-2 phone:pb-2 shadow-[0_6px_24px_-12px_oklch(0%_0_0/.18)] transition-[border-color,box-shadow] focus-within:shadow-[0_8px_28px_-12px_oklch(0%_0_0/.26)]" onSubmit={submit}>
       {mentions.picker}
       <TypingNow threadId={threadId} />
       {attachments.items.length > 0 && <div className="flex flex-wrap gap-1.5">{attachments.items.map((each) => <FileChip key={each.key} name={each.name} image={each.image} thumb={each.thumb} busy={!each.file} onRemove={() => attachments.remove(each.key)} />)}</div>}
       <Input ref={picker} type="file" multiple hidden onChange={(event) => { attachments.add(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
       <div className="relative flex">
-      <MentionLayer box={box} className="px-1.5 py-0.5 text-[15px]/[1.55]" />
-      <Textarea ref={box} variant="composer" name="text" rows={2} aria-label="Message" placeholder={ready && placeholder ? placeholder : placeholderOf(agent)} disabled={!ready} autoFocus={!touch}
-          className="relative min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent [scrollbar-gutter:stable] [word-spacing:2px]" onKeyDown={enter} onPaste={paste} onBlur={() => { typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
+      <MentionLayer box={box} className="px-1.5 py-0.5 text-[15px]/[1.55] phone:text-[16px]/[1.55]" />
+      <Textarea ref={box} variant="composer" name="text" rows={touch ? 1 : 2} aria-label="Message" placeholder={ready && placeholder ? placeholder : placeholderOf(agent)} disabled={!ready} autoFocus={!touch}
+          className="relative min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55] phone:min-h-0 phone:text-[16px]/[1.55] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent [scrollbar-gutter:stable]" onKeyDown={enter} onPaste={paste} onBlur={() => { typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
           onInput={(event) => { const box = event.currentTarget; setEmpty(!box.value.trim()); if (box.value.trim()) typing.ping(); else typing.stop(); grow(box); mentions.watch(box) }} />
       </div>
       <div className="flex items-center gap-1">
         <Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Attach files" title="Attach files" disabled={!ready} onClick={() => picker.current?.click()}><I icon={Attachment01Icon} size={16} /></Button>
         {clear}
-        <span className="ml-auto flex items-center gap-2"><PresenceFaces agent={agent} threadId={threadId} members={members} /><Button type="submit" variant="send" className="rounded-full" onMouseDown={(event) => event.preventDefault()} aria-label={busy ? 'Stop' : 'Send'} title={busy ? 'Stop' : 'Send (Enter). Shift+Enter for a new line'} disabled={!busy && (!ready || nothing || attachments.uploading)}>{busy ? <span className="size-2.5 rounded-[2px] bg-primary-foreground" /> : <I icon={ArrowUp02Icon} className="text-primary-foreground" />}</Button></span>
+        <span className="ml-auto flex items-center gap-2"><PresenceFaces agent={agent} threadId={threadId} members={members} /><Button type="submit" variant="send" className={cn('rounded-full', HIT_44)} onMouseDown={(event) => event.preventDefault()} aria-label={busy ? 'Stop' : 'Send'} title={busy ? 'Stop' : 'Send (Enter). Shift+Enter for a new line'} disabled={!busy && (!ready || nothing || attachments.uploading)}>{busy ? <span className="size-2.5 rounded-[2px] bg-primary-foreground" /> : <I icon={ArrowUp02Icon} className="text-primary-foreground" />}</Button></span>
       </div>
     </form>
   </div>

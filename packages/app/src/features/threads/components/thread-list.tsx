@@ -3,6 +3,8 @@ import { AlertCircleIcon, ArchiveIcon, ArrowDown01Icon, CheckmarkCircle02Icon, D
 import type { IconSvgElement } from '@hugeicons/react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Dialog, DialogFoot, DialogTitle } from '@/components/ui/dialog'
+import { PHONE, useMedia } from '@/lib/media'
 import { Tooltip } from '@/components/ui/tooltip'
 import { DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { Face } from '@/components/agent-face'
@@ -58,8 +60,8 @@ const CLUSTER = { 24: { box: 'size-6', badge: 'size-3 text-[7px]' }, 32: { box: 
 
 const STATUS_ICON: Record<Exclude<RowStatus, null>, { icon: IconSvgElement; tone: string }> = {
   needs: { icon: AlertCircleIcon, tone: 'text-wait' },
-  working: { icon: Loading02Icon, tone: 'text-hue-green animate-spin' },
-  done: { icon: CheckmarkCircle02Icon, tone: 'text-hue-violet' },
+  working: { icon: DashedLineCircleIcon, tone: 'text-hue-blue animate-spin [animation-duration:2.5s]' },
+  done: { icon: CheckmarkCircle02Icon, tone: 'text-hue-green' },
 }
 
 export function StatusIcon({ status }: { status: RowStatus }) {
@@ -100,6 +102,17 @@ export function membersOf(thread: Pick<SourcedThread, 'lead' | 'members'>): stri
 
 export function RenameField({ title, onDone, className }: { title: string; onDone: (title: string | null) => void; className?: string }) {
   const finish = (value: string) => onDone(value.trim() && value.trim() !== title ? value.trim().slice(0, 80) : null)
+  const phone = useMedia(PHONE)
+  if (phone) return <>
+    <span className="min-w-0 flex-1 truncate">{shownTitle(title)}</span>
+    <Dialog size="confirm" label="Rename thread" onClose={() => onDone(null)}>
+      <form className="flex flex-col" onSubmit={(event) => { event.preventDefault(); finish(new FormData(event.currentTarget).get('title')?.toString() ?? '') }}>
+        <div className="flex flex-col gap-3 px-5 pt-5 pb-2"><DialogTitle className="text-[17px] font-semibold">Rename thread</DialogTitle>
+          <Input autoFocus name="title" defaultValue={title} aria-label="Thread name" maxLength={80} className="h-11 text-[16px]" onFocus={(event) => event.currentTarget.select()} /></div>
+        <DialogFoot><Button type="button" variant="secondary" onClick={() => onDone(null)}>Cancel</Button><Button type="submit" variant="primary">Save</Button></DialogFoot>
+      </form>
+    </Dialog>
+  </>
   return <Input autoFocus defaultValue={title} aria-label="Thread name" maxLength={80} className={cn('h-7 min-w-0 flex-1 px-1.5 text-[14px]', className)}
     onFocus={(event) => event.currentTarget.select()} onClick={(event) => event.preventDefault()}
     onBlur={(event) => finish(event.currentTarget.value)}
@@ -125,7 +138,7 @@ export function useArchiveWithUndo(thread: SourcedThread) {
   }
 }
 
-function ThreadMenu({ thread, onRename, onArchive, children }: { thread: SourcedThread; onRename: () => void; onArchive: () => void; children: ReactElement }) {
+export function ThreadMenu({ thread, onRename, onArchive, children }: { thread: SourcedThread; onRename: () => void; onArchive: () => void; children: ReactElement }) {
   const link = () => void copyText(`${location.origin}${threadRoute({ agentId: thread.agentId, threadId: thread.id })}`).then((copied) => copied && toast('Link copied'))
   return <LongPressMenu menu={<>
     <DropdownMenuItem onClick={onRename}><I icon={PencilEdit02Icon} size={16} />Rename</DropdownMenuItem>

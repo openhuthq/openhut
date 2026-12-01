@@ -16,6 +16,7 @@ import { personName } from '@/lib/format'
 import { membersOf, RenameField, ThreadFaces } from '@/features/threads/components/thread-list'
 import { shownTitle } from '@/features/threads/sidebar'
 import { usePhoneBack } from '@/lib/layout'
+import { PHONE, useMedia } from '@/lib/media'
 import { agentState } from '@/components/status-badge'
 import { RetryApply, troubleOf } from '@/components/agent-status'
 import { useAgents, useUpdateAgent } from '@/lib/queries/agents'
@@ -95,9 +96,10 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const nameOf = (id: string) => agents?.find((each) => each.id === id)?.name
   const joins = joinsOf({ messages: shown, lead: thread.lead })
   const lead = nameOf(thread.lead)
-  const placeholder = thread.members.length > 1 && lead ? `Message ${lead}, or tag an agent with @` : undefined
+  const phone = useMedia(PHONE)
+  const placeholder = thread.members.length > 1 && lead ? (phone ? `Message ${lead}` : `Message ${lead}, or tag an agent with @`) : undefined
   const joined = (ids: string[]) => ids.map((id) => { const name = nameOf(id); return name && <JoinedLine key={id} name={name} /> })
-  const clear = agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />
+  const clear = !phone && agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />
   return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { if (busy) return false; send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={() => void stopThread({ agentId: agent.id, threadId: thread.id }).catch(toastError)} />}>
     {shown.length ? <>
       {thread.id === agent.id && <><Welcome agent={agent} /><Day iso={thread.updatedAt} /></>}
@@ -136,21 +138,22 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children 
     setAway(false)
     stick()
   }, [thread?.id])
-  return <section className="flex min-w-0 flex-1 flex-col bg-card" {...fileDrop(onFiles)}>
+  const head = thread && thread.id !== agent.id
+  return <section data-thread-view className="flex min-w-0 flex-1 flex-col bg-card" {...fileDrop(onFiles)}>
     <title>{`${agent.name} · OpenHut`}</title>
-    <div className={cn('still relative flex h-[116px] shrink-0 items-start gap-2 px-4 pt-3 phone:grid phone:items-center phone:pt-0 phone:h-16 phone:grid-cols-[1fr_auto_1fr] phone:px-3')}>
+    <div className={cn('still relative flex h-[116px] shrink-0 items-start gap-2 px-4 pt-3 phone:grid phone:grid-cols-[1fr_auto_1fr] phone:px-4', head ? 'phone:h-auto phone:grid-cols-[44px_minmax(0,1fr)_44px] phone:items-start phone:pb-2' : 'phone:h-16 phone:items-center phone:pt-0')}>
       <Button type="button" variant="bare" aria-label="All agents" className={cn(ICON_BUTTON, 'float hidden size-10 justify-self-start rounded-full bg-card text-ink phone:grid')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
-      {onTitle
+      {onTitle && !head
         ? <Button type="button" variant="bare" className="float flex h-10 min-w-0 items-center gap-2 rounded-full bg-card pr-4 pl-1.5 text-ink" onClick={onTitle}><Face agent={agent} size={28} /><span className="truncate text-[16px] font-semibold">{agent.name}</span></Button>
         : <>{agent.applyError && <RetryApply agent={agent} />}</>}
-      {!onTitle && thread && thread.id !== agent.id && <ThreadHead thread={thread} />}
+      {head && <ThreadHead thread={thread} />}
       {!onTitle && (!thread || thread.id === agent.id) && <span className="absolute top-3 left-1/2 flex max-w-[50%] -translate-x-1/2 flex-col items-center gap-2 phone:hidden">
         <a href={agentPath(agent.canEdit ? { agentId: agent.id, dialog: 'customize' } : { agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={agent.canEdit ? `Customize ${agent.name}` : `Set up ${agent.name}`} title={agent.canEdit ? 'Customize' : undefined} className="rounded-full"><Face agent={agent} size={56} /></a>
         <a href={agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={`Set up ${agent.name}`} className="max-w-full truncate rounded-full bg-soft px-3.5 py-1 text-[14px] font-medium text-ink no-underline hover:bg-mid">{agent.name}</a>
       </span>}
-      <span className="float ml-auto flex items-center gap-0.5 phone:h-10 phone:justify-self-end phone:rounded-full phone:bg-card phone:px-1">{tools}</span>
+      <span className="float ml-auto flex items-center gap-0.5 phone:col-start-3 phone:h-10 phone:justify-self-end phone:rounded-full phone:bg-card phone:px-1">{tools}</span>
     </div>
-    <div ref={log} className="fade-t flex flex-1 flex-col overflow-auto px-8 py-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-4" aria-live="polite" onScroll={(event) => {
+    <div ref={log} className="fade-t flex flex-1 flex-col overflow-auto px-8 py-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-4" aria-live="polite" onTouchMove={closeKeyboard} onScroll={(event) => {
       const element = event.currentTarget
       pinned.current = stillPinned({ pinned: pinned.current, scrollHeight: element.scrollHeight, scrollTop: element.scrollTop, clientHeight: element.clientHeight, lastTop: lastTop.current })
       lastTop.current = element.scrollTop
@@ -180,13 +183,13 @@ function ThreadHead({ thread }: { thread: SourcedThread }) {
     setRenaming(false)
     if (title) rename.mutate(title, { onError: toastError })
   }
-  return <span className="absolute top-3 left-1/2 flex w-[min(560px,60%)] -translate-x-1/2 flex-col items-center gap-1 phone:hidden">
+  return <span className="absolute top-3 left-1/2 flex w-[min(560px,60%)] -translate-x-1/2 flex-col items-center gap-1 phone:static phone:col-start-2 phone:w-auto phone:min-w-0 phone:translate-x-0">
     <ThreadFaces ids={ids} size={40} />
     {renaming
       ? <RenameField title={thread.title} onDone={done} className="h-8 max-w-[420px] text-center text-[16px] font-semibold" />
       : <Button type="button" variant="bare" title="Rename" onClick={() => setRenaming(true)} className="h-8 max-w-full rounded-md px-2 text-[16px] font-semibold text-ink hover:bg-hover"><span className="truncate">{rename.isPending ? rename.variables : shownTitle(thread.title)}</span></Button>}
-    <span className="flex max-w-full min-w-0 items-center gap-1.5 text-[12.5px] text-mute">
-      <span className="truncate">{[names.length > 1 ? `${names[0]} leads, with ${namesLine(names.slice(1))}` : names[0], starter && `started by ${starter}`, thread.archived && 'Archived'].filter(Boolean).join(' · ')}</span>
+    <span className="flex max-w-full min-w-0 items-center gap-1.5 text-[12.5px] text-mute phone:flex-wrap phone:justify-center">
+      <span className="truncate phone:line-clamp-2 phone:text-center phone:whitespace-normal">{[names.length > 1 ? `${names[0]} leads, with ${namesLine(names.slice(1))}` : names[0], starter && `started by ${starter}`, thread.archived && 'Archived'].filter(Boolean).join(' · ')}</span>
       {thread.archived && <Button type="button" variant="text" disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })} className="h-auto shrink-0 text-[12.5px]">Unarchive</Button>}
       <SourceChip thread={thread} />
     </span>
@@ -279,4 +282,8 @@ function Details({ text }: { text: string }) {
     <CollapsibleTrigger className="group/details inline-flex cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-mute hover:text-ink">Details<span className="[transition:transform_.15s] group-data-panel-open/details:rotate-90">›</span></CollapsibleTrigger>
     <CollapsibleContent><p className="m-0 max-w-[400px] rounded-lg bg-tint px-3 py-2 text-left font-mono text-[12px]/[1.5] [overflow-wrap:anywhere] text-body">{text}</p></CollapsibleContent>
   </Collapsible>
+}
+
+function closeKeyboard() {
+  if (document.documentElement.hasAttribute('data-keyboard') && document.activeElement instanceof HTMLElement) document.activeElement.blur()
 }
