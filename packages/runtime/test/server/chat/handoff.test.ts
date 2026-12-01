@@ -32,6 +32,7 @@ const hermes = createServer((req, res) => {
   req.on('data', (chunk) => { raw += chunk })
   req.on('end', () => {
     const agentId = byKey.get(String(req.headers.authorization)) ?? '?'
+    if (String(req.headers['x-hermes-session-id']).endsWith('.title')) return res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: 'Named thread' } }] })}\n\ndata: [DONE]\n\n`)
     const asked = String((JSON.parse(raw || '{"messages":[]}') as { messages: { content: unknown }[] }).messages.at(-1)?.content)
     calls.push({ agentId, session: String(req.headers['x-hermes-session-id']), asked })
     const text = replies.get(agentId)?.(asked) ?? `${agentId} done.`
@@ -84,6 +85,7 @@ test('a reply in an agent\'s main chat that tags another agent starts a thread w
   const movedTo = String((note?.metadata as { moved?: string }).moved)
   assert.match(movedTo, /^th_/)
   assert.equal((note?.parts[0] as { text?: string }).text, 'Moved to Why is migrations/0042 failing')
+  assert.equal((await threadService.get({ id: movedTo })).title, 'Named thread', 'a moved thread is named after the first reply in it, whoever wrote it')
   assert.deepEqual((await threadService.get({ id: 'ag_hnddbkpr' })).members, ['ag_hnddbkpr'])
   assert.deepEqual(await replyRows(movedTo), [['lead', '@CI Fixer the migration is yours.'], ['ag_hndcifix', 'On it.']])
   assert.deepEqual(calls.map((call) => [call.agentId, call.session]), [['ag_hnddbkpr', 'ag_hnddbkpr'], ['ag_hndcifix', movedTo]])

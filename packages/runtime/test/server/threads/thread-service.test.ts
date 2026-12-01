@@ -11,7 +11,7 @@ import { answerErrors, HttpError } from '../../../src/server/platform/http-error
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { validatorCompiler } from 'fastify-type-provider-zod'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
-import { imageTypeOf, LostTurn, safeFileName, shownCall, threadService, timedOut, titleOf } from '../../../src/server/threads/thread-service.ts'
+import { imageTypeOf, LostTurn, safeFileName, shownCall, threadService, timedOut, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
 import { HERE } from '../../../src/server/team/home.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
 import { connectionService } from '../../../src/server/connections/connection-service.ts'
@@ -37,6 +37,8 @@ await db.insertInto('agent').values([
 ]).execute()
 
 const lost = new Set<string>()
+const named: string[] = []
+let naming = '"SMB churn jump."'
 const full = new Set<string>()
 let lostAll = false
 const dropsOnce = new Set<string>()
@@ -45,6 +47,10 @@ const hermes = createServer((req, res) => {
   let raw = ''
   req.on('data', (chunk) => { raw += chunk })
   req.on('end', async () => {
+    if (String(req.headers['x-hermes-session-id']).endsWith('.title')) {
+      named.push(JSON.parse(raw).messages.at(-1).content)
+      return res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: naming } }] })}\n\ndata: [DONE]\n\n`)
+    }
     seen.auth = req.headers.authorization
     seen.session = String(req.headers['x-hermes-session-id'])
     seen.body = JSON.parse(raw)
@@ -607,19 +613,22 @@ test('a thread starts on its first message: named from it, listed as mine with w
   assert.equal(made.statusCode, 200, made.body)
   const thread = made.json()
   assert.match(thread.id, /^th_/)
-  assert.deepEqual([thread.title, thread.titleBy, thread.source, thread.startedBy, thread.status, thread.readOnly], ['Why did SMB churn jump in October', 'auto', 'app', 'owner@example.com', 'done', false])
-  assert.match(String(seen.body?.messages[0].content), /call name_thread once/, 'the lead is asked to name a new thread after its first reply')
+  assert.deepEqual([thread.title, thread.titleBy, thread.source, thread.startedBy, thread.status, thread.readOnly], ['SMB churn jump', 'auto', 'app', 'owner@example.com', 'done', false])
+  assert.match(named.at(-1) ?? '', /Name this conversation in 2–5 words[\s\S]*why did SMB churn jump in October\?[\s\S]*214 orders\./, 'the first message and the first reply are named once')
+  const asks = named.length
+  await say(thread.id, 'And in November?')
+  assert.equal(named.length, asks, 'later replies leave the name alone')
   const mine = async () => ((await app.inject({ method: 'GET', url: '/api/threads?mine=1', headers: as() })).json().data as { id: string; status: string | null; title: string }[])
   assert.deepEqual((await mine()).map((each) => each.id), [thread.id], 'mine lists the threads I started, never main chats')
   const opened = await app.inject({ method: 'POST', url: `/api/threads/${thread.id}/seen`, headers: as() })
   assert.equal(opened.json().status, null)
   assert.ok(opened.json().seenAt)
   assert.deepEqual((await threadService.list({ actor: { id: 'usr_chatmate', email: 'mate@example.com', role: 'member' }, mine: true })).map((each) => each.id), [], 'a teammate\'s mine leaves it out')
-  await threadService.nameByAgent({ threadId: thread.id, title: 'SMB churn jump' })
-  assert.equal((await mine())[0].title, 'SMB churn jump')
   const renamed = await app.inject({ method: 'PATCH', url: `/api/threads/${thread.id}`, headers: as(), payload: { title: 'October churn' } })
   assert.deepEqual([renamed.json().title, renamed.json().titleBy], ['October churn', 'person'])
-  await assert.rejects(threadService.nameByAgent({ threadId: thread.id, title: 'Other' }), /A person named this thread/)
+  assert.equal(await threadService.autoName({ threadId: thread.id }), undefined)
+  await chat.nameOld()
+  assert.equal((await mine())[0].title, 'October churn', 'a name a person gave is never replaced')
   assert.equal((await app.inject({ method: 'PATCH', url: '/api/threads/ag_chatnewt', headers: as(), payload: { title: 'x' } })).statusCode, 400)
   assert.equal((await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_nobody'], text: 'hi' } })).statusCode, 404)
   assert.equal((await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatnewt'], text: '  ' } })).statusCode, 400)
@@ -628,7 +637,6 @@ test('a thread starts on its first message: named from it, listed as mine with w
 test('a teammate tagged by name gets the thread in their list as needing them until they open it, and a waiting ask needs its agent\'s owner', async () => {
   const mate = { id: 'usr_chatmate', email: 'mate@example.com', role: 'member' as const }
   const made = (await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatnewt'], text: '@Mattie can you check the deploy' } })).json()
-  assert.equal(made.title, 'Check the deploy')
   const theirs = async () => (await threadService.list({ actor: mate, mine: true })).find((each) => each.id === made.id)
   assert.equal((await theirs())?.status, 'needs')
   await threadService.seen({ actor: mate, id: made.id })
@@ -653,15 +661,23 @@ test('a message in a main chat that tags another agent moves to a new thread wit
   assert.deepEqual((await threadService.get({ id: 'ag_chatrunn' })).members, ['ag_chatrunn'], 'a main chat only ever has its own agent')
 })
 
-test('a title drops tags and greetings, keeps the first sentence and cuts at a word within 40 characters', () => {
+test('until the model names it, a thread is named from its first message: no tags, joiners, greetings or quotes, cut at the first : . ? ! or 6 words', () => {
   const names = ['Ops', 'Growth', 'CI Fixer']
-  assert.equal(titleOf({ text: '@Ops @Growth why did SMB churn jump in October?', names }), 'Why did SMB churn jump in October')
+  assert.equal(titleOf({ text: 'Release check: please just reply "ok"', names }), 'Release check')
+  assert.equal(titleOf({ text: '@Ops @Growth why did SMB churn jump in October?', names }), 'Why did SMB churn jump in')
   assert.equal(titleOf({ text: 'hi, can you @CI Fixer fix main. It is red', names }), 'Fix main')
-  assert.equal(titleOf({ text: 'Please summarise every customer escalation from the last quarter by region', names }), 'Summarise every customer escalation from')
+  assert.equal(titleOf({ text: '"Deploy v1.2 at 10:30" today', names }), 'Deploy v1.2 at 10:30 today')
   assert.equal(titleOf({ text: '@Ops', names }), 'New thread')
   assert.equal(titleOf({ text: '@Ops and @Growth plan the Q1 pricing test', names }), 'Plan the Q1 pricing test')
   assert.equal(titleOf({ text: '@Ops, @Growth & @CI Fixer + hey, can you plan the launch', names }), 'Plan the launch')
   assert.equal(titleOf({ text: 'Android and iOS release notes', names }), 'Android and iOS release notes')
+})
+
+test('a model\'s name is kept to its first line, without quotes or a period, and a rambling answer is dropped', () => {
+  assert.equal(cleanName('"SMB churn jump."'), 'SMB churn jump')
+  assert.equal(cleanName('Title: deploy check\nmore'), 'Deploy check')
+  assert.equal(cleanName('Sure! Here is a good name for this conversation about many things at once'), undefined)
+  assert.equal(cleanName('   '), undefined)
 })
 
 test('an agent that isn\'t answering ends the turn with a sentence, not a hang', async () => {
