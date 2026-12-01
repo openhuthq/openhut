@@ -19,6 +19,14 @@ export type ThreadOrigin = z.infer<typeof ThreadOrigin>
 export const MessageMention = z.object({ id: z.string(), kind: z.enum(['agent', 'person', 'role', 'channel']), name: z.string() })
 export type MessageMention = z.infer<typeof MessageMention>
 
+export const ThreadStatus = z.enum(['needs', 'working', 'done'])
+export type ThreadStatus = z.infer<typeof ThreadStatus>
+
+export const ThreadSource = z.enum(['app', 'routine', 'webhook', 'discord', 'slack', 'telegram', 'whatsapp'])
+export type ThreadSource = z.infer<typeof ThreadSource>
+
+export const THREAD_TITLE_MAX = 80
+
 export const Thread = z.object({
   id: z.string(),
   object: z.literal('thread'),
@@ -34,6 +42,12 @@ export const Thread = z.object({
   activeTurn: z.nullable(z.string()),
   preview: z.string(),
   archivedAt: z.nullable(Timestamp),
+  archived: z.boolean(),
+  startedBy: z.nullable(z.string()),
+  status: z.nullable(ThreadStatus),
+  seenAt: z.nullable(Timestamp),
+  source: ThreadSource,
+  titleBy: z.enum(['auto', 'person']),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })
@@ -45,9 +59,12 @@ export type ThreadWithMessages = z.infer<typeof ThreadWithMessages>
 export const MessageValue = z.object({ message: ChatMessage, session: z.optional(z.string().check(z.maxLength(120))) })
 export type MessageValue = z.infer<typeof MessageValue>
 
+const People = z.array(z.email().check(z.maxLength(254), z.toLowerCase())).check(z.maxLength(20))
+
 export const SendChat = z.object({
   trigger: z.enum(['submit-message', 'regenerate-message']),
   message: z.optional(ChatMessage),
+  people: z.optional(People),
 })
 export type SendChat = z.infer<typeof SendChat>
 
@@ -130,10 +147,23 @@ export function fileInHome(path: string): string | undefined {
   return segments.length <= MAX_HOME_DEPTH && segments.every((segment) => segment && segment !== '.' && segment !== '..' && !segment.includes('\0')) ? segments.join('/') : undefined
 }
 
-export const CreateThread = z.object({ agentId: z.string().check(z.maxLength(64)) })
+export const ThreadFile = z.object({ path: z.string().check(z.minLength(1), z.maxLength(1024)), name: z.optional(z.string().check(z.maxLength(255))), mediaType: z.string().check(z.maxLength(100)) })
+export type ThreadFile = z.infer<typeof ThreadFile>
+
+export const CreateThread = z.object({
+  agentIds: z.array(z.string().check(z.maxLength(64))).check(z.minLength(1), z.maxLength(10)),
+  text: z.string().check(z.maxLength(100_000)),
+  files: z.optional(z.array(ThreadFile).check(z.maxLength(MAX_FILES))),
+  people: z.optional(People),
+})
 export type CreateThread = z.infer<typeof CreateThread>
 
-export const ListThreads = z.object({ archived: z.optional(z.enum(['true', 'false'])) })
+export const RenameThread = z.object({ title: z.string().check(z.trim(), z.minLength(1), z.maxLength(THREAD_TITLE_MAX)) })
+export type RenameThread = z.infer<typeof RenameThread>
+
+export const MOVED = 'x-moved-to'
+
+export const ListThreads = z.object({ archived: z.optional(z.enum(['true', 'false'])), mine: z.optional(z.enum(['1', 'true'])) })
 export type ListThreads = z.infer<typeof ListThreads>
 
 
