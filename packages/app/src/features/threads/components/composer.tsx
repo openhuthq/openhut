@@ -22,7 +22,7 @@ export function ComposerSkeleton() {
   return <div className="shrink-0 px-8 pb-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-3 phone:pb-3"><div className="mx-auto h-[108px] max-w-[840px] rounded-[22px] border border-hair bg-sidebar" /></div>
 }
 
-export function Composer({ agent, threadId, busy, quiet, attachments, clear, placeholder, lead, onSend, onStop }: { agent: Agent; threadId: string; busy: boolean; quiet: boolean; attachments: Attachments; clear?: ReactNode; placeholder?: string; lead?: string; onSend: (text: string) => void; onStop: () => void }) {
+export function Composer({ agent, threadId, busy, quiet, attachments, clear, placeholder, lead, members = [], onSend, onStop }: { agent: Agent; threadId: string; busy: boolean; quiet: boolean; attachments: Attachments; clear?: ReactNode; placeholder?: string; lead?: string; members?: string[]; onSend: (text: string) => void; onStop: () => void }) {
   const touch = useMedia(TOUCH)
   const [empty, setEmpty] = useState(true)
   const picker = useRef<HTMLInputElement>(null)
@@ -68,7 +68,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
       <div className="flex items-center gap-1">
         <Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Attach files" title="Attach files" disabled={!ready} onClick={() => picker.current?.click()}><I icon={Attachment01Icon} size={16} /></Button>
         {clear}
-        <span className="ml-auto flex items-center gap-2"><PresenceFaces agent={agent} threadId={threadId} /><Button type="submit" variant="send" className="rounded-full" onMouseDown={(event) => event.preventDefault()} aria-label={busy ? 'Stop' : 'Send'} title={busy ? 'Stop' : 'Send (Enter). Shift+Enter for a new line'} disabled={!busy && (!ready || nothing || attachments.uploading)}>{busy ? <span className="size-2.5 rounded-[2px] bg-primary-foreground" /> : <I icon={ArrowUp02Icon} className="text-primary-foreground" />}</Button></span>
+        <span className="ml-auto flex items-center gap-2"><PresenceFaces agent={agent} threadId={threadId} members={members} /><Button type="submit" variant="send" className="rounded-full" onMouseDown={(event) => event.preventDefault()} aria-label={busy ? 'Stop' : 'Send'} title={busy ? 'Stop' : 'Send (Enter). Shift+Enter for a new line'} disabled={!busy && (!ready || nothing || attachments.uploading)}>{busy ? <span className="size-2.5 rounded-[2px] bg-primary-foreground" /> : <I icon={ArrowUp02Icon} className="text-primary-foreground" />}</Button></span>
       </div>
     </form>
   </div>

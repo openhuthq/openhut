@@ -32,21 +32,26 @@ export function useWorkingAgent({ threadId, fallback }: { threadId: string; fall
   return useAgents().data?.find((each) => each.id === id) ?? fallback
 }
 
-export function PresenceFaces({ agent: viewed, threadId }: { agent: Agent; threadId: string }) {
+export function PresenceFaces({ agent: viewed, threadId, members }: { agent: Agent; threadId: string; members: string[] }) {
   const { people, agent: live } = usePresence(threadId)
   const agent = useWorkingAgent({ threadId, fallback: viewed })
+  const all = useAgents().data ?? []
   const me = useOwner()
-  const others = people.filter((person) => person.email !== me)
-  if (!others.length) return null
-  const extra = others.length - 3
+  const agents = members.length > 1 ? members.flatMap((id) => all.find((each) => each.id === id) ?? []) : []
+  const faces = [
+    ...agents.map((each) => ({ key: each.id, name: each.name, face: <Face agent={each} size={22} label={each.name} /> })),
+    ...people.filter((person) => person.email !== me).map((person) => ({ key: person.id, name: nameOf(person), face: <PersonFace name={nameOf(person)} email={person.email} size={22} /> })),
+  ]
+  if (!faces.length) return null
+  const shown = faces.length > 3 ? faces.slice(0, 2) : faces
   return <Popover>
-    <PopoverTrigger render={<Button type="button" variant="bare" className="flex h-8 items-center gap-1 rounded-full transition-opacity hover:opacity-75" aria-label={`Here: ${namesLine(others.map(nameOf))}`} title={namesLine(others.map(nameOf))} />}>
-      {others.slice(0, extra > 0 ? 2 : 3).map((person) => <PersonFace key={person.id} name={nameOf(person)} email={person.email} size={28} />)}
-      {extra > 0 && <span className="grid size-7 place-items-center rounded-full bg-soft text-[11px] font-semibold text-body">+{extra + 1}</span>}
+    <PopoverTrigger render={<Button type="button" variant="bare" className="flex h-8 items-center gap-1 rounded-full px-1 transition-opacity hover:opacity-75" aria-label={`Here: ${namesLine(faces.map((each) => each.name))}`} />}>
+      {shown.map((each) => <span key={each.key} title={each.name} className="flex">{each.face}</span>)}
+      {faces.length > 3 && <span title={namesLine(faces.slice(2).map((each) => each.name))} className="grid size-[22px] place-items-center rounded-full bg-soft text-[10.5px] font-semibold text-body">+{faces.length - 2}</span>}
     </PopoverTrigger>
     <PopoverContent className="w-[280px] gap-0 p-2">
       <p className="m-0 px-2 pt-1 pb-1.5 text-[12px] text-mute">In this thread</p>
-      <Row face={<Face agent={agent} size={24} />} name={agent.name} state={AGENT_WORD[live.state]} tone={live.state === 'replying' ? 'text-success-foreground' : undefined} />
+      {(agents.length ? agents : [agent]).map((each) => <Row key={each.id} face={<Face agent={each} size={24} />} name={each.name} state={each.id === agent.id ? AGENT_WORD[live.state] : AGENT_WORD.idle} tone={each.id === agent.id && live.state === 'replying' ? 'text-success-foreground' : undefined} />)}
       {people.map((person) => <Row key={person.id} face={<PersonFace name={nameOf(person)} email={person.email} size={24} />} name={nameOf(person)} you={person.email === me} state={PERSON_WORD[person.state]} />)}
     </PopoverContent>
   </Popover>
