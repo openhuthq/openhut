@@ -75,7 +75,7 @@ function Grid({ children }: { children: ReactNode }) {
 
 function Card({ template, onOpen, big = false, by }: { template: Template; onOpen: (id: string) => void; big?: boolean; by?: string }) {
   return <Button type="button" variant="bare" aria-label={`About ${template.name}`} onClick={() => onOpen(template.id)}
-    className="group flex min-w-0 flex-col items-stretch overflow-hidden rounded-2xl border border-hair bg-card text-left transition-[border-color,transform] duration-200 ease-(--ease-spring) hover:-translate-y-0.5 hover:border-hair-strong">
+    className="group flex min-w-0 flex-col items-stretch overflow-hidden rounded-2xl border border-hair bg-card text-left transition-colors duration-150 hover:border-mute-2 focus-visible:border-mute-2">
     {big
       ? <span className="grid h-[200px] place-items-center bg-sidebar"><span className="transition-transform duration-200 ease-(--ease-spring) group-hover:scale-105"><Face agent={shown(template)} size={128} /></span></span>
       : <span className="px-6 pt-6"><Face agent={shown(template)} size={56} /></span>}
