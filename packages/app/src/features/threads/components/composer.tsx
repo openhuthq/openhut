@@ -22,7 +22,7 @@ export function ComposerSkeleton() {
   return <div className="shrink-0 px-8 pb-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-3 phone:pb-3"><div className="mx-auto h-[108px] max-w-[840px] rounded-[22px] border border-hair bg-sidebar" /></div>
 }
 
-export function Composer({ agent, threadId, busy, quiet, attachments, clear, placeholder, lead, members = [], onSend, onStop }: { agent: Agent; threadId: string; busy: boolean; quiet: boolean; attachments: Attachments; clear?: ReactNode; placeholder?: string; lead?: string; members?: string[]; onSend: (text: string) => void; onStop: () => void }) {
+export function Composer({ agent, threadId, busy, quiet, attachments, clear, placeholder, members = [], onSend, onStop }: { agent: Agent; threadId: string; busy: boolean; quiet: boolean; attachments: Attachments; clear?: ReactNode; placeholder?: string; members?: string[]; onSend: (text: string, people: string[]) => void; onStop: () => void }) {
   const touch = useMedia(TOUCH)
   const [empty, setEmpty] = useState(true)
   const picker = useRef<HTMLInputElement>(null)
@@ -31,13 +31,14 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   const starting = state === 'starting' || state === 'missing'
   const nothing = empty && !attachments.items.length
   const typing = useTyping(threadId)
-  const mentions = useMentions({ skip: lead ?? agent.id, onPicked: (box) => { setEmpty(false); grow(box) } })
+  const mentions = useMentions({ members: members.length ? members : [agent.id], onPicked: (box) => { setEmpty(false); grow(box) } })
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const box = event.currentTarget.elements.namedItem('text')
     if (busy) return onStop()
     if (!(box instanceof HTMLTextAreaElement) || attachments.uploading || (!box.value.trim() && !attachments.items.length)) return
-    onSend(box.value.trim())
+    onSend(box.value.trim(), mentions.tagged(box.value))
+    mentions.reset()
     typing.stop()
     box.value = ''
     box.style.height = ''

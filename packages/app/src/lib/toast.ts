@@ -10,6 +10,10 @@ export function toastError(error: Error) {
   sonner.error(plainError(error.message))
 }
 
+export function toastUndo({ title, onUndo }: { title: string; onUndo: () => void }) {
+  sonner(title, { duration: 5000, action: { label: 'Undo', onClick: onUndo } })
+}
+
 export function toastFailed(title: string, note?: string) {
   sonner.error(title, { description: note })
 }

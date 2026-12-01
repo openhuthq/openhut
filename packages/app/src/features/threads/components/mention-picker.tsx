@@ -1,26 +1,88 @@
 import { useState, type KeyboardEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Face } from '@/components/agent-face'
+import { PersonFace } from '@/components/custom/person-face'
+import type { OpenHutAgent } from '@/lib/openhut'
 import { useAgents } from '@/lib/queries/agents'
+import { useOwner, usePeople } from '@/lib/queries/people'
+import { agentWorking, useAgentsLive } from '@/lib/thread-live'
 import { matching, mentionAt } from '@/features/threads/members'
+import { StatusPill } from '@/features/threads/components/thread-list'
 import { cn } from '@/lib/utils'
+
+export type Choice =
+  | { kind: 'agent'; id: string; name: string; agent: OpenHutAgent }
+  | { kind: 'person'; id: string; name: string; email: string }
+
+export type PickGroup = { label: string; picks: Choice[] }
+
+const LIMIT = 6
+
+export function limitGroups(groups: PickGroup[], limit = LIMIT): PickGroup[] {
+  let left = limit
+  return groups.map((group) => {
+    const picks = group.picks.slice(0, left)
+    left -= picks.length
+    return { ...group, picks }
+  }).filter((group) => group.picks.length > 0)
+}
+
+export function useMentionGroups({ query, members, people = true, skip = [] }: { query: string | null; members: string[]; people?: boolean; skip?: string[] }): PickGroup[] {
+  const agents = useAgents().data ?? []
+  const team = usePeople().data ?? []
+  const me = useOwner()
+  if (query === null) return []
+  const asPick = (agent: OpenHutAgent): Choice => ({ kind: 'agent', id: agent.id, name: agent.name, agent })
+  const found = matching({ agents: agents.filter((agent) => !skip.includes(agent.id)), query })
+  const persons = people ? matching({ agents: team.filter((person) => person.email !== me && !skip.includes(person.email)), query }) : []
+  return limitGroups([
+    { label: 'In this thread', picks: found.filter((agent) => members.includes(agent.id)).map(asPick) },
+    { label: members.length ? 'Add to this thread' : 'Agents', picks: found.filter((agent) => !members.includes(agent.id)).map(asPick) },
+    { label: 'People', picks: persons.map((person): Choice => ({ kind: 'person', id: person.email, name: person.name, email: person.email })) },
+  ])
+}
+
+export function PickList({ groups, at, label, onPick, onHover, className }: { groups: PickGroup[]; at: number; label: string; onPick: (pick: Choice) => void; onHover: (index: number) => void; className?: string }) {
+  const live = useAgentsLive()
+  const headed = groups.length > 1
+  let index = -1
+  return <div role="listbox" aria-label={label} className={cn('z-20 flex w-[320px] max-w-full flex-col rounded-lg border border-hair bg-card p-1 text-[14px] shadow-menu', className)}>
+    {groups.map((group) => <div key={group.label} role="group" aria-label={group.label} className="flex flex-col [&+&]:mt-1 [&+&]:border-t [&+&]:border-hair [&+&]:pt-1">
+      {headed && <div className="flex h-7 items-center px-2 text-[12px] text-mute">{group.label}</div>}
+      {group.picks.map((pick) => {
+        index += 1
+        const mine = index
+        const board = pick.kind === 'agent' ? live.get(pick.id) : undefined
+        const status = board?.activity === 'waiting' ? 'needs' : agentWorking(board) ? 'working' : null
+        return <Button key={`${pick.kind}:${pick.id}`} type="button" variant="bare" role="option" aria-selected={mine === at}
+          className={cn('flex h-8 w-full items-center justify-start gap-2 rounded-md px-2 text-left font-normal', mine === at && 'bg-tint')}
+          onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => onHover(mine)} onClick={() => onPick(pick)}>
+          {pick.kind === 'agent' ? <Face agent={pick.agent} size={28} className="-my-1" /> : <PersonFace name={pick.name} email={pick.email} size={20} className="mx-1" />}
+          <span className="flex min-w-0 flex-1 items-baseline gap-1.5"><span className="shrink-0 font-medium text-ink">{pick.name}</span>{pick.kind === 'person' && <span className="min-w-0 truncate text-[12px] text-mute">{pick.email}</span>}</span>
+          {status && <StatusPill status={status} />}
+        </Button>
+      })}
+    </div>)}
+  </div>
+}
 
 type Open = { query: string; start: number; at: number }
 
-export function useMentions({ skip, onPicked }: { skip: string; onPicked: (box: HTMLTextAreaElement) => void }) {
-  const agents = useAgents().data ?? []
+export function useMentions({ members, onPicked }: { members: string[]; onPicked: (box: HTMLTextAreaElement) => void }) {
   const [open, setOpen] = useState<Open | null>(null)
   const [box, setBox] = useState<HTMLTextAreaElement | null>(null)
-  const shown = open ? matching({ agents: agents.filter((each) => each.id !== skip), query: open.query }).slice(0, 6) : []
-  const pick = (name: string) => {
+  const [people, setPeople] = useState<{ email: string; name: string }[]>([])
+  const groups = useMentionGroups({ query: open?.query ?? null, members })
+  const flat = groups.flatMap((group) => group.picks)
+  const pick = (picked: Choice) => {
     if (!box || !open) return
     const caret = box.selectionStart
-    const value = `${box.value.slice(0, open.start)}@${name} ${box.value.slice(caret)}`
-    box.value = value
-    const at = open.start + name.length + 2
+    box.value = `${box.value.slice(0, open.start)}@${picked.name} ${box.value.slice(caret)}`
+    const at = open.start + picked.name.length + 2
     box.setSelectionRange(at, at)
     box.focus()
     setOpen(null)
+    if (picked.kind === 'person') setPeople((was) => [...was.filter((each) => each.email !== picked.email), { email: picked.email, name: picked.name }])
     onPicked(box)
   }
   const watch = (element: HTMLTextAreaElement) => {
@@ -29,23 +91,16 @@ export function useMentions({ skip, onPicked }: { skip: string; onPicked: (box: 
     setOpen(found && { ...found, at: found.query === open?.query ? open.at : 0 })
   }
   const keys = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => {
-    if (!open || !shown.length || event.nativeEvent.isComposing) return false
+    if (!open || !flat.length || event.nativeEvent.isComposing) return false
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-    if (step) setOpen({ ...open, at: (open.at + step + shown.length) % shown.length })
-    else if (event.key === 'Enter' || event.key === 'Tab') pick(shown[open.at]?.name ?? shown[0].name)
+    if (step) setOpen({ ...open, at: (open.at + step + flat.length) % flat.length })
+    else if (event.key === 'Enter' || event.key === 'Tab') pick(flat[open.at] ?? flat[0])
     else if (event.key === 'Escape') setOpen(null)
     else return false
     event.preventDefault()
     return true
   }
-  const picker = shown.length > 0 && open && <div role="listbox" aria-label="Agents" className="absolute bottom-full left-0 z-20 mb-1.5 flex w-[420px] max-w-full flex-col rounded-lg border border-hair bg-card p-1 text-sm shadow-menu">
-    <div className="px-2 pt-1.5 pb-1 text-[12px] text-mute">Agents</div>
-    {shown.map((agent, index) => <Button key={agent.id} type="button" variant="bare" role="option" aria-selected={index === open.at}
-      className={cn('flex h-auto min-h-9 w-full items-center justify-start gap-2.5 rounded-md px-2 py-1.5 text-left font-normal', index === open.at && 'bg-tint')}
-      onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setOpen({ ...open, at: index })} onClick={() => pick(agent.name)}>
-      <Face agent={agent} size={24} />
-      <span className="flex min-w-0 flex-1 items-baseline gap-2"><span className="shrink-0 font-medium text-ink">{agent.name}</span>{agent.about && <span className="min-w-0 truncate text-[12.5px] text-mute">{agent.about}</span>}</span>
-    </Button>)}
-  </div>
-  return { picker, watch, keys, close: () => setOpen(null) }
+  const picker = flat.length > 0 && open && <PickList groups={groups} at={open.at} label="Mention" className="absolute bottom-full left-0 mb-1.5" onPick={pick} onHover={(at) => setOpen({ ...open, at })} />
+  const tagged = (text: string) => people.filter((person) => text.includes(`@${person.name}`)).map((person) => person.email)
+  return { picker, watch, keys, close: () => setOpen(null), tagged, reset: () => setPeople([]) }
 }

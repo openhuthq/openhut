@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CheckListIcon, Globe02Icon, InformationCircleIcon, MessageMultiple01Icon } from '@hugeicons/core-free-icons'
+import { CheckListIcon, Globe02Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button } from '@/components/ui/button'
-import { Dialog } from '@/components/ui/dialog'
-import { GLASS, I, ICON_BUTTON, TINY_ICON } from '@/components/kit'
+import { I, TINY_ICON } from '@/components/kit'
 import { Tooltip } from '@/components/ui/tooltip'
-import { PanelThreads, FloatingThreads } from '@/features/threads/components/thread-list'
 import { cn } from '@/lib/utils'
 import { ErrorNote } from '@/components/error-note'
 import { ErrorBoundary } from '@/components/error-boundary'
@@ -28,7 +26,6 @@ import { AgentActions, DoesDialog, SyncFace } from '@/features/agents/components
 import { RoutinesDialog } from '@/features/routines/routines-dialog'
 import { ToolPermissionsDialog } from '@/features/connections/components/tool-permissions'
 import { WebhooksDialog } from '@/features/webhooks/webhooks-dialog'
-import { ThreadsDialog } from '@/features/threads/components/threads-dialog'
 import { Chat } from '@/features/threads/components/chat'
 import { ChatMarkdown, ChatParts, type AskSlots } from '@/features/threads/components/messages'
 import { AskCards, PendingAsks } from '@/features/asks/card'
@@ -79,7 +76,6 @@ export function AgentView({ agentId, threadId, artifactId, dialog, detail }: { a
   const goRef = useRef(go)
   goRef.current = go
   const parts = useMemo(() => ({ Artifact: ArtifactCardLink, Task: ({ data }: { data: unknown }) => <TaskCards data={data} onOpen={(id) => goRef.current({ type: 'open', id })} /> }), [])
-  const [details, setDetails] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   useEffect(() => { if (browsing) setSide((open) => open ?? 'browser') }, [browsing])
   const flip = (card: Side) => {
@@ -88,32 +84,26 @@ export function AgentView({ agentId, threadId, artifactId, dialog, detail }: { a
   }
   if (away) return <Redirect to={away} />
   if (!agent.data) return <section className="grid flex-1 place-items-center bg-card">{!gone && <ErrorNote message={agent.error?.message} />}</section>
-  const threadsToggle = <Tooltip label="Threads"><Button type="button" variant="bare" data-threads-toggle aria-label="Threads" aria-pressed={!phone && side === 'threads'} onClick={() => phone ? setDetails(true) : flip('threads')} className={cn(TINY_ICON, 'aria-pressed:bg-picked')}><I icon={MessageMultiple01Icon} size={16} /></Button></Tooltip>
   const dialogs = dialog || !linked ? <Dialogs agent={agent.data} dialog={dialog} detail={detail} /> : <Dialogs agent={agent.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
   const hasBrowser = !phone && agent.data.browser && agent.data.canEdit
   const browserToggle = hasBrowser && <Tooltip label="Browser"><Button type="button" variant="bare" aria-label="Browser" aria-pressed={side === 'browser'} onClick={() => flip('browser')} className={cn(TINY_ICON, 'relative aria-pressed:bg-picked')}><I icon={Globe02Icon} size={16} />{browsing && <i aria-label="Live" className="absolute top-[5px] right-[5px] size-1.5 rounded-full bg-pass shadow-[0_0_0_2px_var(--card)]" />}</Button></Tooltip>
   const needs = needsYou(tasks.data ?? [])
   const tasksToggle = !phone && <Tooltip label={needs ? `Tasks · ${needs} needs you` : 'Tasks'}><Button type="button" variant="bare" aria-label="Tasks" aria-pressed={!phone && side === 'tasks'} onClick={() => go({ type: 'icon' })} className={cn(TINY_ICON, 'relative aria-pressed:bg-picked')}><I icon={CheckListIcon} size={16} />
     {needs > 0 && <i aria-label="Needs you" className="absolute top-[5px] right-[5px] size-1.5 rounded-full bg-fail shadow-[0_0_0_2px_var(--card)]" />}</Button></Tooltip>
-  const actions = <AgentActions agent={agent.data} threads={<>{browserToggle}{tasksToggle}{threadsToggle}</>} />
+  const actions = <AgentActions agent={agent.data} threads={<>{browserToggle}{tasksToggle}</>} />
   return <>
     <SyncFace agent={agent.data} />
     <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={setRow} className="relative flex min-w-0 flex-1">
-    <div hidden={!!artifactId && enlarged} className="group/chat relative flex min-w-0 flex-1" data-threads={!phone && (side === 'threads' || side === 'browser' || side === 'tasks') ? '' : undefined}>
+    <div hidden={!!artifactId && enlarged} className="group/chat relative flex min-w-0 flex-1" data-threads={!phone && (side === 'browser' || side === 'tasks') ? '' : undefined}>
       <ErrorBoundary key={threadId}><Chat agent={agent.data} threadId={threadId ?? agent.data.id} asks={ASKS} actions={actions}
-        tools={phone && <Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Details" title="Details" onClick={() => setDetails(true)}><I icon={InformationCircleIcon} size={20} /></Button>}
-        onTitle={phone ? () => setDetails(true) : undefined} /></ErrorBoundary>
+        onTitle={phone ? () => navigate(agentPath({ agentId, dialog: 'setup', detail: 'general' })) : undefined} /></ErrorBoundary>
       {!phone && side === 'tasks' && <FloatingCard label="Tasks" onClose={() => go({ type: 'closePopup' })}><TasksList agent={agent.data} tasks={tasks.data} error={tasks.error?.message} onOpen={(id) => go({ type: 'open', id })} onClose={() => go({ type: 'closePopup' })} /></FloatingCard>}
-      {!phone && side === 'threads' && <FloatingThreads agent={agent.data} threadId={threadId} onClose={() => setSide(null)} />}
       {hasBrowser && dialog !== 'browser' && <BrowserCard agent={agent.data} open={side === 'browser'} onClose={() => setSide(null)} onBrowsing={setBrowsing} />}
     </div>
     {taskPane.mounted && shownTask && <SplitDock row={row} label="Task" closing={taskPane.closing} onClose={() => go({ type: 'closeTask' })}>{() =>
       <TaskPane agent={agent.data} taskId={shownTask} order={stepOrder(tasks.data ?? [])} onStep={(id) => go({ type: 'open', id })} onList={() => go({ type: 'crumb' })} onClose={() => go({ type: 'closeTask' })} />}</SplitDock>}
     {artifactPane.mounted && shownArtifact && <ArtifactDock key={shownArtifact} agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} onEnlarge={setEnlarged} onClose={leave} />}
     </div></ChatParts></NotesMarkdown>
-    {phone && details && <Dialog size="window" label={agent.data.name} className="phone:bg-sidebar" onClose={() => setDetails(false)}>
-      <div className={cn('flex flex-1 flex-col p-6', GLASS)}><PanelThreads agent={agent.data} threadId={threadId} /></div>
-    </Dialog>}
     {dialogs}
   </>
 }
@@ -136,7 +126,6 @@ function Dialogs({ agent, dialog, detail, onClose }: { agent: Agent; dialog: Age
     case 'activity':
     case 'keys': return <SetupDialog agent={agent} tab={dialog} onClose={close}><SetupChild agent={agent} /></SetupDialog>
     case 'webhooks': return <WebhooksDialog agent={agent} onClose={close} />
-    case 'threads': return <ThreadsDialog agent={agent} onClose={close} />
     case 'browser': return agent.browser && agent.canEdit ? <BrowserDialog agent={agent} onClose={close} /> : null
     default: return null
   }
@@ -150,4 +139,4 @@ function SetupChild({ agent }: { agent: Agent }) {
   return dialog ? <Dialogs agent={agent} dialog={dialog} detail={detail} onClose={back} /> : null
 }
 
-type Side = 'threads' | 'browser' | 'tasks' | 'artifact' | null
+type Side = 'browser' | 'tasks' | 'artifact' | null

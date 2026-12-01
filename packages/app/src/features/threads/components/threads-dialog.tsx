@@ -1,70 +1,83 @@
-import { useEffect, useState, type KeyboardEvent } from 'react'
-import { PlusSignIcon } from '@hugeicons/core-free-icons'
-import type { Agent } from '@openhut/common/agents/agent.ts'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ErrorNote } from '@/components/error-note'
-import { I } from '@/components/kit'
 import { threadRoute } from '@/config/paths'
-import { useCreateThread, useThreads } from '@/features/threads/api/threads'
-import { startedIn, threadsOf, type SourcedThread } from '@/lib/places'
-import { SourceIcon, ThreadMark, titleOf, useThreadStatus } from '@/features/threads/components/thread-list'
-import { ago } from '@/lib/format'
-import { navigate } from '@/lib/router'
+import { useListedThreads, useUnarchiveThread } from '@/features/threads/api/threads'
+import { groupsOf, sideThreads, type Row } from '@/features/threads/sidebar'
+import { membersOf, StatusPill, ThreadFaces, useRows } from '@/features/threads/components/thread-list'
+import type { SourcedThread } from '@/lib/places'
+import { useOwner, usePeople } from '@/lib/queries/people'
+import { ago, personName } from '@/lib/format'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useMoreBelow } from '@/lib/more-below'
 
-const ROW = 'flex h-10 w-full shrink-0 items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[14px] text-ink no-underline hover:bg-soft'
+const ROW = 'flex h-11 w-full shrink-0 items-center gap-3 rounded-[10px] px-2.5 text-left text-[14px] text-ink no-underline hover:bg-hover'
 
-export function ThreadsDialog({ agent, onClose }: { agent: Agent; onClose: () => void }) {
-  const threads = useThreads()
-  const create = useCreateThread(agent.id)
-  const [query, setQuery] = useState('')
-  const [picked, setPicked] = useState(0)
+export function ThreadsDialog({ onClose }: { onClose: () => void }) {
+  const [scope, setScope] = useState('mine')
+  const mine = scope === 'mine'
+  const open = useListedThreads({ mine })
+  const archived = useListedThreads({ mine, archived: true })
+  const rows = useRows(sideThreads(open.data ?? []))
   const list = useMoreBelow<HTMLDivElement>()
-  const words = query.trim().toLowerCase()
-  const shown = threadsOf({ threads: threads.data ?? [], agent }).filter((thread) => `${titleOf({ agentId: agent.id, thread })} ${thread.preview}`.toLowerCase().includes(words))
-  const newThread = () => create.mutate(undefined, { onError: toastError })
-  useEffect(() => setPicked(0), [words])
-  useEffect(() => {
-    const key = (event: globalThis.KeyboardEvent) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'j') { event.preventDefault(); newThread() } }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  })
-  const onKey = (event: KeyboardEvent) => {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault()
-      setPicked((at) => Math.min(shown.length, Math.max(0, at + (event.key === 'ArrowDown' ? 1 : -1))))
-    }
-    if (event.key !== 'Enter') return
-    const thread = shown[picked - 1]
-    if (thread) navigate(threadRoute({ agentId: agent.id, threadId: thread.id }))
-    else newThread()
-  }
-  return <Dialog label={`${agent.name} threads`} onClose={onClose} className="mt-[120px] mb-auto flex h-[min(448px,calc(100vh-160px))] w-[min(720px,calc(100vw-32px))] flex-col rounded-[24px] border border-hair p-0.5 text-[14px]/[20px] shadow-[0_12px_40px_oklch(0%_0_0/.18)]">
-    <Input type="search" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={onKey} placeholder={`Search ${agent.name} threads`} aria-label={`Search ${agent.name} threads`}
-      className="h-[54px] shrink-0 rounded-none border-0 bg-transparent px-5 text-[15px] font-medium placeholder:text-mute focus:border-0" />
-    <div ref={list.ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-2', list.more && 'fade-b-lg')}>
-      <Button type="button" variant="bare" className={cn(ROW, picked === 0 && 'bg-soft')} disabled={create.isPending || !agent.canEdit} onMouseEnter={() => setPicked(0)} onClick={newThread}>
-        <I icon={PlusSignIcon} size={16} className="text-mute" /><span className="min-w-0 flex-1 truncate">New thread</span>
-        <span className="flex gap-1">{['⌘', 'J'].map((key) => <kbd key={key} className="grid h-5 min-w-5 place-items-center rounded-[5px] bg-mid px-[5px] font-sans text-[11.5px] text-body">{key}</kbd>)}</span>
-      </Button>
-      <h3 className="m-0 mt-3 mb-0.5 flex h-6 items-center px-2.5 text-[14px] font-medium text-mute">Threads</h3>
-      <ErrorNote message={threads.error?.message} />
-      {shown.map((thread, index) => <PaletteRow key={thread.id} agentId={agent.id} thread={thread} picked={picked === index + 1} onHover={() => setPicked(index + 1)} />)}
-      {threads.data && !shown.length && <p className="m-0 px-2.5 py-3 text-[14px] text-mute">{words ? 'No thread matches that.' : 'No threads here yet.'}</p>}
+  const groups = groupsOf({ rows })
+  const gone = sideThreads(archived.data ?? [])
+  return <Dialog label="Threads" onClose={onClose} className="mt-[96px] mb-auto flex h-fit max-h-[min(600px,calc(100vh-128px))] w-[min(568px,calc(100vw-32px))] flex-col rounded-xl border border-hair p-0">
+    <div className="flex h-14 shrink-0 items-center justify-between px-5">
+      <h2 className="m-0 text-[16px] font-semibold">Threads</h2>
+      <ToggleGroup aria-label="Whose threads" value={scope} onPick={setScope}>
+        <ToggleGroupItem value="mine">Mine</ToggleGroupItem>
+        <ToggleGroupItem value="everyone">Everyone</ToggleGroupItem>
+      </ToggleGroup>
+    </div>
+    <div ref={list.ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-3', list.more && 'fade-b')}>
+      <ErrorNote message={open.error?.message} />
+      {groups.map((group) => <Group key={group.label} label={group.label}>{group.rows.map((row) => <DialogRow key={row.thread.id} row={row} who={!mine} />)}</Group>)}
+      {gone.length > 0 && <Group label="Archived">{gone.map((thread) => <ArchivedRow key={thread.id} thread={thread} who={!mine} />)}</Group>}
+      {open.data && archived.data && !groups.length && !gone.length && <p className="m-0 px-2.5 py-3 text-[14px] text-mute">No threads yet.</p>}
     </div>
   </Dialog>
 }
 
-function PaletteRow({ agentId, thread, picked, onHover }: { agentId: string; thread: SourcedThread; picked: boolean; onHover: () => void }) {
-  const status = useThreadStatus({ agentId, thread })
-  return <a href={threadRoute({ agentId, threadId: thread.id })} onMouseEnter={onHover} className={cn(ROW, picked && 'bg-soft')}>
-    <ThreadMark status={status} />
-    <span className="min-w-0 flex-1 truncate font-book">{titleOf({ agentId, thread })}</span>
-    <SourceIcon thread={thread} size={14} label={startedIn(thread)} />
-    <span className="min-w-7 shrink-0 text-right text-mute tabular-nums">{ago(thread.updatedAt)}</span>
+function Group({ label, children }: { label: string; children: ReactNode }) {
+  return <section aria-label={label} className="flex flex-col [&+&]:mt-2">
+    <h3 className="m-0 flex h-7 items-center px-2.5 text-[12px] font-normal text-mute">{label}</h3>
+    {children}
+  </section>
+}
+
+function useStarter(thread: SourcedThread, shown: boolean): string | null {
+  const me = useOwner()
+  const people = usePeople().data
+  if (!shown || !thread.startedBy || thread.startedBy === me) return null
+  return people?.find((person) => person.email === thread.startedBy)?.name ?? personName(thread.startedBy)
+}
+
+function DialogRow({ row, who }: { row: Row; who: boolean }) {
+  const { thread, status } = row
+  const starter = useStarter(thread, who)
+  return <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} className={ROW}>
+    <span className="flex w-10 shrink-0 justify-center"><ThreadFaces ids={membersOf(thread)} /></span>
+    <span className={cn('min-w-0 flex-1 truncate', status === 'needs' || status === 'done' ? 'font-semibold' : 'font-normal')}>{thread.title}</span>
+    <span className="flex shrink-0 items-center gap-2 text-[12.5px] text-mute tabular-nums">
+      {starter && <span>{starter}</span>}
+      {status ? <StatusPill status={status} /> : <time dateTime={thread.updatedAt}>{ago(thread.updatedAt)}</time>}
+    </span>
   </a>
+}
+
+function ArchivedRow({ thread, who }: { thread: SourcedThread; who: boolean }) {
+  const unarchive = useUnarchiveThread(thread)
+  const starter = useStarter(thread, who)
+  return <div className={cn(ROW, 'pr-1.5')}>
+    <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} className="flex min-w-0 flex-1 items-center gap-3 text-ink no-underline">
+      <span className="flex w-10 shrink-0 justify-center"><ThreadFaces ids={membersOf(thread)} /></span>
+      <span className="min-w-0 flex-1 truncate">{thread.title}</span>
+      {starter && <span className="shrink-0 text-[12.5px] text-mute">{starter}</span>}
+    </a>
+    <Button type="button" variant="secondary" size="sm" disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })}>Unarchive</Button>
+  </div>
 }

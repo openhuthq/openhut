@@ -36,11 +36,13 @@ const joined = new Map<string, number>()
 const listeners = new Set<() => void>()
 let wire: Wire | undefined
 let frame: number | undefined
+let version = 0
 
 function notify() {
   if (frame !== undefined) return
   const run = () => {
     frame = undefined
+    version += 1
     for (const listener of listeners) listener()
   }
   frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : (setTimeout(run, 0) as unknown as number)
@@ -146,8 +148,16 @@ export function busyOf({ live, board }: { live: ThreadLive | undefined; board: L
   return [live, board].some((each) => !!each && each.agent.state !== 'idle')
 }
 
+export function busyNow(thread: string): boolean {
+  return busyOf({ live: liveThreads.joined(thread) ? liveThreads.get(thread) : undefined, board: liveThreads.board(thread) })
+}
+
 export function useWorking(thread: string): boolean {
-  return useSyncExternalStore(liveThreads.subscribe, () => busyOf({ live: liveThreads.joined(thread) ? liveThreads.get(thread) : undefined, board: liveThreads.board(thread) }))
+  return useSyncExternalStore(liveThreads.subscribe, () => busyNow(thread))
+}
+
+export function useLiveVersion(): number {
+  return useSyncExternalStore(liveThreads.subscribe, () => version)
 }
 
 export function agentWorking(board: LiveAgentBoard | undefined): boolean {

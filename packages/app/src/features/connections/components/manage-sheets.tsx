@@ -53,11 +53,11 @@ export function AgentGrants({ connection, agents }: { connection: Connection; ag
     <DropdownMenuContent>{agents.map((agent) => {
       const grant = grants.data?.find((each) => each.agentId === agent.id)
       return <div key={agent.id} className="flex items-center gap-1">
-        <Menu.CheckboxItem closeOnClick={false} checked={!!grant} disabled={!grants.data || !agent.canEdit || saving(agent.id)} className={cn(menuItemVariants({ size: 'tall' }), 'min-w-0 flex-1')}
+        <Menu.CheckboxItem closeOnClick={false} checked={!!grant} disabled={!grants.data || !agent.canEdit || saving(agent.id)} className={cn(menuItemVariants(), 'min-w-0 flex-1')}
           onCheckedChange={() => grant ? deleteGrant.mutate(grant, { onError: toastError }) : createGrant.mutate({ agentId: agent.id, connectionId: connection.id }, { onError: toastError })}>
           <span className="grid size-4 shrink-0 place-items-center rounded-[4px] border border-mid data-checked:border-ink data-checked:bg-ink" data-checked={grant ? '' : undefined}><Menu.CheckboxItemIndicator className="flex text-card"><I icon={Tick02Icon} size={11} /></Menu.CheckboxItemIndicator></span>
-          <Face agent={agent} size={24} />
-          <span className="grid min-w-0 leading-tight"><span className="truncate text-[13px] text-ink">{agent.name}</span>{agent.about && <span className="truncate text-[11.5px] text-mute">{agent.about}</span>}</span>
+          <Face agent={agent} size={20} />
+          <span className="truncate text-ink">{agent.name}</span>
         </Menu.CheckboxItem>
         {grant && <a href={agentPath({ agentId: agent.id, dialog: 'apps', detail: connection.id })} className={cn(buttonVariants({ variant: 'ghost' }), PILL, 'shrink-0')}>Permissions</a>}
       </div>

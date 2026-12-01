@@ -1,130 +1,159 @@
-import { useState, type MouseEvent, type ReactElement, type ReactNode } from 'react'
-import { ArchiveIcon, ArrowRight01Icon, Cancel01Icon, Unarchive03Icon, GlobalIcon, HistoryIcon, PlusSignIcon, WebhookIcon } from '@hugeicons/core-free-icons'
-import type { Agent } from '@openhut/common/agents/agent.ts'
+import { useState, type MouseEvent, type ReactElement } from 'react'
+import { ArchiveIcon, Link01Icon, PencilEdit02Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
-import { FloatingCard } from '@/components/floating-card'
-import { Glyph } from '@/components/glyph'
-import { ErrorNote } from '@/components/error-note'
-import { HOVER, I, PICKED } from '@/components/kit'
-import { agentPath, threadRoute } from '@/config/paths'
-import { useArchivedThreads, useArchiveThread, useCreateThread, useThreads, useUnarchiveThread } from '@/features/threads/api/threads'
-import { byDay, sourceOf, startedIn, threadsOf, type SourcedThread } from '@/lib/places'
-import { ago } from '@/lib/format'
-import { navigate } from '@/lib/router'
-import { useWorking } from '@/lib/thread-live'
-import { toastError } from '@/lib/toast'
-import { cn } from '@/lib/utils'
-import { useMoreBelow } from '@/lib/more-below'
-import { useAgents } from '@/lib/queries/agents'
+import { Input } from '@/components/ui/input'
+import { Tooltip } from '@/components/ui/tooltip'
+import { DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { Face } from '@/components/agent-face'
-import { Orb } from '@/components/orb'
+import { HOVER, I, PICKED } from '@/components/kit'
+import { agentPath, NEW_THREAD_PATH, threadRoute } from '@/config/paths'
+import { useArchiveThread, useListedThreads, useRenameThread, useUnarchiveThread } from '@/features/threads/api/threads'
+import { needsCount, rowStatus, shown, sideThreads, type Row, type RowStatus } from '@/features/threads/sidebar'
+import type { SourcedThread } from '@/lib/places'
+import { useAgents } from '@/lib/queries/agents'
+import { busyNow, useLiveVersion } from '@/lib/thread-live'
+import { copyText } from '@/lib/clipboard'
+import { ago } from '@/lib/format'
+import { navigate, open, usePath } from '@/lib/router'
+import { toast, toastError, toastUndo } from '@/lib/toast'
+import { cn } from '@/lib/utils'
 
-export type ThreadStatus = 'main' | 'working' | 'waiting' | 'idle'
-
-const MARK: Record<Exclude<ThreadStatus, 'working'>, ReactElement> = {
-  main: <><circle cx="8" cy="8" r="6" fill="none" stroke="var(--ink)" strokeWidth="1.6" /><circle cx="8" cy="8" r="3" fill="var(--ink)" /></>,
-  waiting: <circle cx="8" cy="8" r="4" fill="var(--wait)" />,
-  idle: <circle cx="8" cy="8" r="5.8" fill="none" stroke="var(--mute-2)" strokeWidth="1.6" strokeDasharray="2.4 2.15" />,
+export function useRows(threads: SourcedThread[]): Row[] {
+  useLiveVersion()
+  return threads.map((thread) => ({ thread, status: rowStatus({ thread, working: busyNow(thread.id) }) }))
 }
 
-const MARK_LABEL: Record<ThreadStatus, string> = { main: 'Main thread', working: 'Working', waiting: 'Waiting on you', idle: 'Idle' }
-
-export function ThreadMark({ status, size = 16 }: { status: ThreadStatus; size?: number }) {
-  if (status === 'working') return <Orb state="working" size={size} label={MARK_LABEL.working} />
-  return <svg role="img" aria-label={MARK_LABEL[status]} width={size} height={size} viewBox="0 0 16 16" className="block shrink-0">{MARK[status]}</svg>
+export function useMyRows(): { rows: Row[]; loaded: boolean } {
+  const threads = useListedThreads({ mine: true })
+  return { rows: useRows(sideThreads(threads.data ?? [])), loaded: !!threads.data }
 }
 
-const SOURCE_ICON = { app: GlobalIcon, webhook: WebhookIcon, routine: HistoryIcon }
+export function openThreadId(path: string): string | undefined {
+  const match = /^\/agents\/[^/]+\/threads\/([^/]+)/.exec(path)
+  return match ? decodeURIComponent(match[1]) : undefined
+}
 
-export function ThreadRow({ agentId, thread, active, archived = false }: { agentId: string; thread: SourcedThread; active: boolean; archived?: boolean }) {
+const PILL: Record<Exclude<RowStatus, null>, { label: string; className: string }> = {
+  needs: { label: 'Needs you', className: 'text-wait bg-[color-mix(in_oklch,var(--wait)_16%,transparent)]' },
+  working: { label: 'Working', className: 'text-hue-blue bg-[color-mix(in_oklch,var(--hue-blue)_16%,transparent)]' },
+  done: { label: 'Done', className: 'text-hue-green bg-[color-mix(in_oklch,var(--hue-green)_16%,transparent)]' },
+}
+
+export function StatusPill({ status }: { status: Exclude<RowStatus, null> }) {
+  const pill = PILL[status]
+  return <span className={cn('inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-[12px]/[16px] font-medium whitespace-nowrap', pill.className)}>
+    {status === 'working'
+      ? <i aria-hidden className="size-2.5 animate-spin rounded-full border-[1.5px] border-current border-t-transparent" />
+      : <i aria-hidden className="size-1.5 rounded-full bg-current" />}
+    {pill.label}
+  </span>
+}
+
+const STACK = ['z-[3]', 'z-[2]', 'z-[1]']
+
+export function ThreadFaces({ ids, size = 26 }: { ids: string[]; size?: number }) {
+  const agents = useAgents().data ?? []
+  const faced = ids.flatMap((id) => agents.find((agent) => agent.id === id) ?? []).slice(0, 3)
+  return <span className="flex shrink-0 items-center">
+    {faced.map((agent, index) => <span key={agent.id} className={cn('relative flex', STACK[index], index > 0 && '-ml-[11px]')}><Face agent={agent} size={size} label={agent.name} /></span>)}
+  </span>
+}
+
+export function membersOf(thread: Pick<SourcedThread, 'lead' | 'members'>): string[] {
+  return [thread.lead, ...thread.members.filter((id) => id !== thread.lead)]
+}
+
+export function RenameField({ title, onDone, className }: { title: string; onDone: (title: string | null) => void; className?: string }) {
+  const finish = (value: string) => onDone(value.trim() && value.trim() !== title ? value.trim().slice(0, 80) : null)
+  return <Input autoFocus defaultValue={title} aria-label="Thread name" maxLength={80} className={cn('h-7 min-w-0 flex-1 px-1.5 text-[14px]', className)}
+    onFocus={(event) => event.currentTarget.select()} onClick={(event) => event.preventDefault()}
+    onBlur={(event) => finish(event.currentTarget.value)}
+    onKeyDown={(event) => {
+      if (event.key === 'Enter') { event.preventDefault(); finish(event.currentTarget.value) }
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onDone(null) }
+    }} />
+}
+
+export function useArchiveWithUndo(thread: SourcedThread) {
   const archive = useArchiveThread(thread)
   const unarchive = useUnarchiveThread(thread)
-  const toggle = archived ? unarchive : archive
-  const main = thread.id === agentId
-  const where = startedIn(thread)
-  const title = titleOf({ agentId, thread })
-  const status = useThreadStatus({ agentId, thread })
-  const leader = useAgents().data?.find((each) => each.id === thread.lead && each.id !== agentId)
+  const active = openThreadId(usePath()) === thread.id
+  return {
+    pending: archive.isPending,
+    run: () => archive.mutate(undefined, {
+      onSuccess: () => {
+        if (active) navigate(agentPath({ agentId: thread.agentId }))
+        toastUndo({ title: `Archived ${thread.title}`, onUndo: () => unarchive.mutate(undefined, { onError: toastError }) })
+      },
+      onError: toastError,
+    }),
+  }
+}
+
+function ThreadMenu({ thread, onRename, onArchive, children }: { thread: SourcedThread; onRename: () => void; onArchive: () => void; children: ReactElement }) {
+  const link = () => void copyText(`${location.origin}${threadRoute({ agentId: thread.agentId, threadId: thread.id })}`).then((copied) => copied && toast('Link copied'))
+  return <LongPressMenu menu={<>
+    <DropdownMenuItem onClick={onRename}><I icon={PencilEdit02Icon} size={16} />Rename</DropdownMenuItem>
+    <DropdownMenuItem onClick={onArchive}><I icon={ArchiveIcon} size={16} />Archive</DropdownMenuItem>
+    <DropdownMenuItem onClick={link}><I icon={Link01Icon} size={16} />Copy link</DropdownMenuItem>
+  </>}>{children}</LongPressMenu>
+}
+
+const ROW = 'group/thread relative flex h-11 w-full shrink-0 items-center gap-3 rounded-[10px] pr-2.5 pl-2.5 text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl'
+
+function SideRow({ row, active }: { row: Row; active: boolean }) {
+  const { thread, status } = row
+  const [renaming, setRenaming] = useState(false)
+  const rename = useRenameThread(thread)
+  const archive = useArchiveWithUndo(thread)
   const onArchive = (event: MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
-    if (archived) unarchive.mutate(undefined, { onError: toastError })
-    else archive.mutate(undefined, { onSuccess: () => active && navigate(agentPath({ agentId })), onError: toastError })
+    archive.run()
   }
-  return <div className="group/thread relative">
-    <a href={threadRoute({ agentId, threadId: thread.id })} aria-current={active ? 'page' : undefined} className={cn('flex h-[38px] items-center gap-2.5 rounded-md px-2.5 text-[13px] text-ink no-underline', HOVER, active && PICKED)}>
-      <ThreadMark status={status} />
-      <span className="min-w-0 flex-1 truncate">{title}</span>
-      <span className={cn('flex shrink-0 items-center gap-1.5 text-[12px] text-mute tabular-nums', !main && 'group-hover/thread:invisible group-focus-within/thread:invisible')}>
-        {leader ? <span className="flex items-center gap-1.5"><Face agent={leader} size={14} />from {leader.name}</span> : <SourceIcon thread={thread} size={13} label={where} />}
-        <span className="min-w-6 text-right">{ago(thread.updatedAt)}</span>
-      </span>
+  const done = (title: string | null) => {
+    setRenaming(false)
+    if (title) rename.mutate(title, { onError: toastError })
+  }
+  const loud = status === 'needs' || status === 'done'
+  return <ThreadMenu thread={thread} onRename={() => setRenaming(true)} onArchive={archive.run}>
+    <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} aria-current={active ? 'page' : undefined} className={cn(ROW, HOVER, active && PICKED)}>
+      <span className="flex w-10 shrink-0 justify-center"><ThreadFaces ids={membersOf(thread)} /></span>
+      {renaming
+        ? <RenameField title={thread.title} onDone={done} />
+        : <span className={cn('min-w-0 flex-1 truncate text-[14px]/[20px] text-ink', loud ? 'font-semibold' : 'font-normal')}>{thread.title}</span>}
+      {!renaming && <span className="flex shrink-0 items-center group-hover/thread:invisible group-focus-within/thread:invisible">
+        {status ? <StatusPill status={status} /> : <time dateTime={thread.updatedAt} className="text-[12.5px] text-mute tabular-nums">{ago(thread.updatedAt)}</time>}
+      </span>}
+      {!renaming && <Tooltip label="Archive"><Button type="button" variant="bare" aria-label={`Archive ${thread.title}`} disabled={archive.pending} onClick={onArchive}
+        className={cn('absolute top-1/2 right-2 grid size-7 -translate-y-1/2 place-items-center rounded-md text-mute opacity-0 transition-opacity hover:text-ink group-hover/thread:opacity-100 group-focus-within/thread:opacity-100', HOVER)}>
+        <I icon={ArchiveIcon} size={16} />
+      </Button></Tooltip>}
     </a>
-    {!main && <Button type="button" variant="bare" aria-label={`${archived ? 'Unarchive' : 'Archive'} ${thread.title}`} title={archived ? 'Unarchive' : 'Archive'} disabled={toggle.isPending} onClick={onArchive}
-      className={cn('absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded-md text-mute opacity-0 transition-opacity group-hover/thread:opacity-100 group-focus-within/thread:opacity-100', HOVER)}>
-      <I icon={archived ? Unarchive03Icon : ArchiveIcon} size={14} />
-    </Button>}
-  </div>
+  </ThreadMenu>
 }
 
-export function titleOf({ agentId, thread }: { agentId: string; thread: SourcedThread }): string {
-  return thread.id === agentId ? 'Main thread' : thread.title
-}
-
-export function useThreadStatus({ agentId, thread }: { agentId: string; thread: SourcedThread }): ThreadStatus {
-  const working = useWorking(thread.id)
-  if (thread.waiting) return 'waiting'
-  if (working) return 'working'
-  return thread.id === agentId ? 'main' : 'idle'
-}
-
-export function SourceIcon({ thread, size, label }: { thread: SourcedThread; size: number; label: string }) {
-  const { platform } = sourceOf(thread)
-  return <span role="img" aria-label={label} title={label} className="grid place-items-center text-mute">{platform === 'discord' ? <Glyph name="discord" size={size} /> : <I icon={SOURCE_ICON[platform]} size={size} />}</span>
-}
-
-export function PanelThreads({ agent, threadId, onClose }: { agent: Agent; threadId: string | undefined; onClose?: () => void }) {
-  const threads = useThreads()
-  const create = useCreateThread(agent.id)
-  const [main, ...rest] = threadsOf({ threads: threads.data ?? [], agent })
-  const { today, earlier } = byDay({ threads: rest })
-  const open = threadId ?? agent.id
-  const list = useMoreBelow<HTMLDivElement>()
-  return <div className="flex min-h-0 flex-1 flex-col gap-2.5">
-    <div className="flex items-center text-[12px]/[16px] text-mute">Threads<span className="ml-auto flex items-center gap-3.5">
-      <Button type="button" variant="bare" className="inline-flex h-auto items-center gap-1 p-0 text-[12px] font-medium text-ink hover:underline" disabled={create.isPending || !agent.canEdit} onClick={() => create.mutate(undefined, { onError: toastError })}><I icon={PlusSignIcon} size={12} />New</Button>
-      <a href={agentPath({ agentId: agent.id, dialog: 'threads' })} className="text-[12px] font-medium text-ink no-underline hover:underline">View all</a>
-      {onClose && <Button type="button" variant="bare" aria-label="Close" title="Close" onClick={onClose} className={cn('-my-1 -mr-1.5 grid size-6 place-items-center rounded-md text-mute hover:text-ink', HOVER)}><I icon={Cancel01Icon} size={14} /></Button>}
-    </span></div>
-    <ErrorNote message={threads.error?.message} />
-    <div ref={list.ref} className={cn('no-scrollbar -mx-2.5 flex min-h-0 flex-1 flex-col gap-px overflow-y-auto', list.more && '[mask-image:linear-gradient(to_bottom,#000_calc(100%-56px),transparent)]')}>
-      {main && <Group label="Pinned"><ThreadRow agentId={agent.id} thread={main} active={main.id === open} /></Group>}
-      {today.length > 0 && <Group label="Today">{today.map((thread) => <ThreadRow key={thread.id} agentId={agent.id} thread={thread} active={thread.id === open} />)}</Group>}
-      {earlier.length > 0 && <Group label="Earlier">{earlier.map((thread) => <ThreadRow key={thread.id} agentId={agent.id} thread={thread} active={thread.id === open} />)}</Group>}
-      <Archived agentId={agent.id} open={open} />
-    </div>
-  </div>
-}
-
-function Group({ label, children }: { label: string; children: ReactNode }) {
-  return <section aria-label={label} className="flex flex-col gap-px [&+&]:mt-2.5">
-    <h3 className="m-0 flex h-6 items-center px-2.5 text-[12px] font-normal text-mute">{label}</h3>
-    {children}
+export function SidebarThreads() {
+  const path = usePath()
+  const { rows, loaded } = useMyRows()
+  const picked = shown({ rows })
+  const activeId = openThreadId(path)
+  const drafting = path === NEW_THREAD_PATH
+  return <section aria-label="Threads" className="mt-3 flex flex-col gap-0.5 phone:gap-0">
+    <h3 className="m-0 flex h-8 items-center justify-between pr-1 pl-2.5 text-[13px] font-medium text-mute">Threads
+      <Tooltip label="New thread"><a href={NEW_THREAD_PATH} aria-label="New thread" className={cn('grid size-7 place-items-center rounded-md text-mute no-underline hover:text-ink', HOVER)}><I icon={PlusSignIcon} size={16} /></a></Tooltip>
+    </h3>
+    {drafting && <a href={NEW_THREAD_PATH} aria-current="page" className={cn(ROW, PICKED)}>
+      <span className="flex w-10 shrink-0 justify-center"><span className="grid size-[22px] place-items-center rounded-[28%] border-[1.5px] border-dashed border-mute-2" /></span>
+      <span className="min-w-0 flex-1 truncate text-[14px]/[20px] text-ink">New thread</span>
+      <span className="text-[12.5px] text-mute">now</span>
+    </a>}
+    {picked.rows.map((row) => <SideRow key={row.thread.id} row={row} active={row.thread.id === activeId} />)}
+    {loaded && !rows.length && !drafting && <p className="m-0 px-2.5 pt-0.5 pb-2 text-[13px]/[18px] text-mute">Threads with one or more agents show up here.</p>}
+    {rows.length > 0 && <Button type="button" variant="bare" onClick={() => open('threads')} className="h-8 w-fit justify-start px-2.5 text-[13px] font-normal text-mute hover:text-ink">Show all</Button>}
   </section>
 }
 
-function Archived({ agentId, open }: { agentId: string; open: string }) {
-  const archived = useArchivedThreads(agentId)
-  const [shown, setShown] = useState(false)
-  if (!archived.data?.length) return null
-  return <section aria-label="Archived" className="mt-2.5 flex flex-col gap-px">
-    <Button type="button" variant="bare" aria-expanded={shown} onClick={() => setShown(!shown)} className={cn('flex h-[30px] items-center gap-1.5 rounded-md px-2.5 text-left text-[12px] text-mute', HOVER)}>
-      <I icon={ArrowRight01Icon} size={12} className={cn('transition-transform', shown && 'rotate-90')} />Archived<span className="ml-auto tabular-nums">{archived.data.length}</span>
-    </Button>
-    {shown && archived.data.map((thread) => <ThreadRow key={thread.id} agentId={agentId} thread={thread} active={thread.id === open} archived />)}
-  </section>
-}
-
-export function FloatingThreads({ agent, threadId, onClose }: { agent: Agent; threadId: string | undefined; onClose: () => void }) {
-  return <FloatingCard label="Threads" onClose={onClose}><PanelThreads agent={agent} threadId={threadId} onClose={onClose} /></FloatingCard>
+export function useNeedsYou(): number {
+  return needsCount(useMyRows().rows)
 }

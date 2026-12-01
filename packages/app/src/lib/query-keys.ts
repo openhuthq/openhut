@@ -76,7 +76,11 @@ export function webhookSetupKey({ agentId, webhookId }: { agentId: string; webho
 
 export const THREAD_KEY = [...THREADS_KEY, 'thread']
 
-export const ARCHIVED_THREADS_KEY = [...THREADS_KEY, 'archived']
+export const LISTED_THREADS_KEY = [...THREADS_KEY, 'listed']
+
+export function listedThreadsKey({ mine, archived }: { mine: boolean; archived: boolean }) {
+  return [...LISTED_THREADS_KEY, mine ? 'mine' : 'everyone', archived ? 'archived' : 'open']
+}
 
 export function threadKey(threadId: string) {
   return [...THREAD_KEY, threadId]
