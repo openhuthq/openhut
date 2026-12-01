@@ -5,6 +5,7 @@ export const SIDEBAR = {
   footer: 'p-2',
   footerButton: 'size-9',
   footerPill: 'h-9',
+  rows: 'flex flex-col gap-0.5',
   agentRow: 'gap-3 px-2.5 py-1',
   agentFace: 40,
   name: 'text-[14px]/[20px] font-book text-ink/75',

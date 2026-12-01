@@ -224,8 +224,8 @@ export function SidebarThreads() {
   const see = useSeeThread()
   const drafting = path === NEW_THREAD_PATH
   const markRead = () => void Promise.all(rows.filter((row) => unread(row.thread)).map((row) => see({ agentId: row.thread.agentId, threadId: row.thread.id })))
-  return <section aria-label="Threads" className={cn('flex flex-1 flex-col', SIDEBAR.sectionBreak)}>
-    <SidebarSection title="Threads"
+  return <section aria-label="Threads" className={cn('flex-1', SIDEBAR.rows, SIDEBAR.sectionBreak)}>
+    <SidebarSection title="Threads" className="mb-1.5"
       add={<Tooltip label="New thread"><a href={NEW_THREAD_PATH} aria-label="New thread" className={cn(SIDEBAR.sectionButton, HOVER, 'no-underline')}><I icon={PlusSignIcon} size={16} /></a></Tooltip>}
       menu={<>
         <DropdownMenuItem onClick={markRead}><I icon={CheckmarkCircle02Icon} size={16} />Mark all as read</DropdownMenuItem>
@@ -237,7 +237,7 @@ export function SidebarThreads() {
     </a>}
     {active.map((row) => <SideRow key={row.thread.id} row={row} active={row.thread.id === activeId} settled={false} onSettle={() => settleRow(row.thread)} />)}
     {loaded && !active.length && !drafting && <p className={cn('m-0 px-2.5 pt-1 pb-2 text-[13px]/[18px] font-book', SIDEBAR_MUTE)}>{rows.length ? 'All caught up' : 'No threads yet'}</p>}
-    {settled.length > 0 && <div className="mt-auto flex flex-col pt-3 pb-1">
+    {settled.length > 0 && <div className={cn('mt-auto pt-3 pb-1', SIDEBAR.rows)}>
       <Button type="button" variant="bare" aria-expanded={settledOpen} onClick={() => setSettledOpen(!settledOpen)} className={cn('w-fit justify-start font-normal hover:text-ink', SIDEBAR.settled)}>
         Settled<span className="ml-1 tabular-nums">{settled.length}</span><I icon={ArrowDown01Icon} size={12} className={cn('ml-0.5 transition-transform', !settledOpen && '-rotate-90')} />
       </Button>
