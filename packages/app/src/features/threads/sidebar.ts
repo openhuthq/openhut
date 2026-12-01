@@ -50,3 +50,7 @@ export function clusterSpots({ count, box, small, pair }: { count: number; box: 
   if (count === 3) return [{ left: 0, top: 0, size: small }, { left: far, top: 0, size: small }, { left: far / 2, top: far, size: small }]
   return [{ left: 0, top: 0, size: small }, { left: far, top: 0, size: small }, { left: 0, top: far, size: small }]
 }
+
+export function shownTitle(title: string): string {
+  return title.replace(/^[\p{Extended_Pictographic}\p{So}\p{Sk}\u200d\ufe0f\u20e3\s]+/u, '') || title
+}

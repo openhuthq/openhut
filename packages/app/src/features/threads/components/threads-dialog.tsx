@@ -5,8 +5,8 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ErrorNote } from '@/components/error-note'
 import { threadRoute } from '@/config/paths'
 import { useListedThreads, useUnarchiveThread } from '@/features/threads/api/threads'
-import { groupsOf, sideThreads, type Row } from '@/features/threads/sidebar'
-import { membersOf, StatusPill, ThreadFaces, useRows } from '@/features/threads/components/thread-list'
+import { groupsOf, shownTitle, sideThreads, type Row } from '@/features/threads/sidebar'
+import { membersOf, RowFaces, StatusIcon, useRows } from '@/features/threads/components/thread-list'
 import type { SourcedThread } from '@/lib/places'
 import { useOwner, usePeople } from '@/lib/queries/people'
 import { ago, personName } from '@/lib/format'
@@ -14,7 +14,7 @@ import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useMoreBelow } from '@/lib/more-below'
 
-const ROW = 'flex h-11 w-full shrink-0 items-center gap-3 rounded-[10px] px-2.5 text-left text-[14px] text-ink no-underline hover:bg-hover'
+const ROW = 'flex h-9 w-full shrink-0 items-center gap-2 rounded-lg px-2.5 text-left text-[14px] text-ink no-underline hover:bg-hover'
 
 export function ThreadsDialog({ onClose }: { onClose: () => void }) {
   const [scope, setScope] = useState('mine')
@@ -60,11 +60,12 @@ function DialogRow({ row, who }: { row: Row; who: boolean }) {
   const { thread, status } = row
   const starter = useStarter(thread, who)
   return <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} className={ROW}>
-    <span className="flex w-10 shrink-0 justify-center"><ThreadFaces ids={membersOf(thread)} /></span>
-    <span className={cn('min-w-0 flex-1 truncate', status === 'needs' || status === 'done' ? 'font-semibold' : 'font-normal')}>{thread.title}</span>
-    <span className="flex shrink-0 items-center gap-2 text-[12.5px] text-mute tabular-nums">
-      {starter && <span>{starter}</span>}
-      {status ? <StatusPill status={status} /> : <time dateTime={thread.updatedAt}>{ago(thread.updatedAt)}</time>}
+    <StatusIcon status={status} />
+    <span className="min-w-0 flex-1 truncate font-normal">{shownTitle(thread.title)}</span>
+    <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-mute tabular-nums">
+      {starter && <span className="mr-1">{starter}</span>}
+      <RowFaces ids={membersOf(thread)} />
+      <time dateTime={thread.updatedAt} className="min-w-7 text-right">{ago(thread.updatedAt)}</time>
     </span>
   </a>
 }
@@ -73,10 +74,11 @@ function ArchivedRow({ thread, who }: { thread: SourcedThread; who: boolean }) {
   const unarchive = useUnarchiveThread(thread)
   const starter = useStarter(thread, who)
   return <div className={cn(ROW, 'pr-1.5')}>
-    <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} className="flex min-w-0 flex-1 items-center gap-3 text-ink no-underline">
-      <span className="flex w-10 shrink-0 justify-center"><ThreadFaces ids={membersOf(thread)} /></span>
-      <span className="min-w-0 flex-1 truncate">{thread.title}</span>
-      {starter && <span className="shrink-0 text-[12.5px] text-mute">{starter}</span>}
+    <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} className="flex min-w-0 flex-1 items-center gap-2 text-ink no-underline">
+      <StatusIcon status={null} />
+      <span className="min-w-0 flex-1 truncate">{shownTitle(thread.title)}</span>
+      {starter && <span className="shrink-0 text-[12px] text-mute">{starter}</span>}
+      <RowFaces ids={membersOf(thread)} />
     </a>
     <Button type="button" variant="secondary" size="sm" disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })}>Unarchive</Button>
   </div>
