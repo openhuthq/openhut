@@ -21,6 +21,8 @@ export const AskDescription = z.string()
   .max(120, 'Keep the description to one short sentence under 120 characters, like "Push the changelog fix to openhuthq/openhut".')
   .describe('One short sentence for your owner, in plain words, about what this is for: no tool names, no jargon. Like "Push the changelog fix to openhuthq/openhut".')
 
+export const TargetAgent = z.string().min(1).max(60).describe('The agent\'s name, as your team list shows it.')
+
 export type AskOf<I> = { id: string; agentId: string; input: I; description: string; origin: Origin }
 
 export type AskKind<I extends z.ZodObject = z.ZodObject, A extends z.ZodObject | undefined = undefined> = {
@@ -30,6 +32,7 @@ export type AskKind<I extends z.ZodObject = z.ZodObject, A extends z.ZodObject |
   title(x: { agentId: string; input: z.infer<I>; applied?: boolean }): string | Promise<string>
   run(x: { actor: Caller; ask: AskOf<z.infer<I>>; answer: A extends z.ZodObject ? z.infer<A> : undefined }): Promise<string | void>
   declined?(x: { actor: Caller; ask: AskOf<z.infer<I>> }): Promise<void>
+  anyone?(input: z.infer<I>): boolean
   auto?: {
     before(x: { agentId: string }): Promise<Record<string, unknown>>
     undo(x: { actor: Caller; ask: AskOf<z.infer<I>>; before: Record<string, unknown> }): Promise<void>

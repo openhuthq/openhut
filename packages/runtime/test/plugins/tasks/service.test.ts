@@ -63,8 +63,9 @@ test('the agent adds and moves its own tasks; blocked needs a reason, review onl
   await tasks.tools.update_task.run({ task: id, state: 'doing' }, agent())
   row = await db.selectFrom('task').selectAll().where('id', '=', id).executeTakeFirstOrThrow()
   assert.deepEqual([row.state, row.closed_at], ['doing', null])
-  assert.match(await tasks.tools.list_tasks.run({}, agent()) as string, new RegExp(`${id} · In progress · Fix the Safari login redirect`))
-  assert.equal(await tasks.tools.list_tasks.run({}, agent('ag_tktwoaaa')), 'You have no open tasks.')
+  assert.match(await tasks.tools.list_tasks.run({}, agent()) as string, new RegExp(`${id} · yours · In progress · Fix the Safari login redirect`))
+  assert.equal(await tasks.tools.list_tasks.run({ agent: 'Growth' }, agent('ag_tktwoaaa')), 'You have no open tasks.')
+  assert.match(await tasks.tools.list_tasks.run({}, agent('ag_tktwoaaa')) as string, new RegExp(`${id} · Ops · In progress`))
   assert.match(await tasks.tools.get_task.run({ task: id }, agent()) as string, /Ops: "Shipped"/)
 })
 
@@ -83,14 +84,16 @@ test('several PRs per task: linking moves it to review, the card says what chang
   assert.equal((await db.selectFrom('task').select('state').where('id', '=', made).executeTakeFirstOrThrow()).state, 'review')
 })
 
-test('over HTTP: people who can use the agent see, cancel, reopen and add notes; others get 404', async () => {
+test('over HTTP: everyone sees every task; only people who can use the agent cancel, reopen and add notes', async () => {
   const id = idIn(await tasks.tools.create_task.run({ title: 'Write the launch post' }, agent()) as string)
   const list = (await app.inject({ url: '/api/tasks?agent=ag_tkoneaaa', headers: as('own') })).json()
   assert.deepEqual([list.object, list.url, list.hasMore], ['list', '/api/tasks', false])
   assert.ok(list.data.some((task: { id: string; origin: { label: string } }) => task.id === id && task.origin.label === 'this chat'))
-  assert.equal((await app.inject({ url: '/api/tasks?agent=ag_tkoneaaa', headers: as('out') })).statusCode, 404)
-  assert.equal((await app.inject({ url: `/api/tasks/${id}`, headers: as('out') })).statusCode, 404)
-  assert.equal((await app.inject({ method: 'POST', url: `/api/tasks/${id}/notes`, headers: as('out'), payload: { text: 'hi' } })).statusCode, 404)
+  const theirs = (await app.inject({ url: '/api/tasks?agent=ag_tkoneaaa', headers: as('out') })).json()
+  assert.ok(theirs.data.some((task: { id: string; agentName: string }) => task.id === id && task.agentName === 'Ops'))
+  assert.equal((await app.inject({ url: `/api/tasks/${id}`, headers: as('out') })).json().id, id)
+  assert.equal((await app.inject({ method: 'POST', url: `/api/tasks/${id}/notes`, headers: as('out'), payload: { text: 'hi' } })).statusCode, 403)
+  assert.equal((await app.inject({ method: 'PATCH', url: `/api/tasks/${id}`, headers: as('out'), payload: { state: 'canceled' } })).statusCode, 403)
   assert.equal((await app.inject({ method: 'PATCH', url: `/api/tasks/${id}`, headers: as('own'), payload: { state: 'done' } })).statusCode, 400)
   assert.equal((await app.inject({ method: 'PATCH', url: `/api/tasks/${id}`, headers: as('own'), payload: { state: 'todo' } })).statusCode, 409)
   const canceled = (await app.inject({ method: 'PATCH', url: `/api/tasks/${id}`, headers: as('own'), payload: { state: 'canceled' } })).json()
@@ -187,7 +190,7 @@ test('the plugin is on, its tools clash with none, the PR line needs GitHub, and
   assert.deepEqual(await taskChip({ agentId: 'ag_nobody', since }), {})
 })
 
-test('with no agent, the list holds tasks from every agent the person can use, filtered by state', async () => {
+test('with no agent, the list holds every agent\'s tasks for everyone, filtered by state; agents list and read each other\'s', async () => {
   const one = idIn(await tasks.tools.create_task.run({ title: 'Audit the cron schedules' }, agent()) as string)
   const two = idIn(await tasks.tools.create_task.run({ title: 'Draft the pricing email' }, agent('ag_tktwoaaa')) as string)
   await tasks.tools.update_task.run({ task: two, state: 'doing' }, agent('ag_tktwoaaa'))
@@ -198,6 +201,13 @@ test('with no agent, the list holds tasks from every agent the person can use, f
   assert.ok(doing.some((task) => task.id === two) && doing.every((task) => task.state === 'doing'))
   const both = await list('?state=doing&state=todo')
   assert.ok(both.some((task) => task.id === one) && both.every((task) => ['doing', 'todo'].includes(task.state)))
-  assert.deepEqual(await list('', 'out'), [])
+  assert.ok((await list('', 'out')).some((task) => task.id === two))
+  const listed = await tasks.tools.list_tasks.run({}, agent()) as string
+  assert.ok(listed.includes(`${one} · yours`) && listed.includes(`${two} · Growth`))
+  const growth = await tasks.tools.list_tasks.run({ agent: 'growth' }, agent()) as string
+  assert.ok(growth.includes(two) && !growth.includes(one))
+  await assert.rejects(tasks.tools.list_tasks.run({ agent: 'Nobody' }, agent()), /No agent on your team is called Nobody/)
+  assert.match(await tasks.tools.get_task.run({ task: two }, agent()) as string, /Draft the pricing email" · In progress · Growth/)
+  await assert.rejects(tasks.tools.update_task.run({ task: two, state: 'done' }, agent()), /You have no task/)
   assert.equal((await app.inject({ url: '/api/tasks?state=lost', headers: as('own') })).statusCode, 400)
 })

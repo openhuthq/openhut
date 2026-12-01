@@ -18,7 +18,7 @@ import { useMoreBelow } from '@/lib/more-below'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useAddNote, useMoveTask, useTask } from '@/features/tasks/api'
-import { activityLine, canReopen, issueTip, cardItems, cardLine, CHECKS_WORD, groupTasks, noteText, openCount, PR_WORD, prTip, savedCollapsed, STATE_LABEL, toggleCollapsed, when } from '@/features/tasks/model'
+import { activityLine, canReopen, issueTip, cardItems, cardLine, CHECKS_WORD, groupTasks, noteText, openCount, PR_WORD, prTip, savedCollapsed, STATE_LABEL, toggleCollapsed, when, type Teammate } from '@/features/tasks/model'
 import type { Task, TaskActivity, TaskDetail, TaskIssue, TaskPr, TaskPrState, TaskState } from '@openhut/common/tasks.ts'
 
 const STATE_ICON: Record<TaskState, { icon: IconSvgElement; tone: string }> = {
@@ -147,7 +147,7 @@ export function TaskPane({ agent, taskId, order, onStep, onList, onClose }: { ag
   </div>
 }
 
-export function Detail({ agent, task, wide }: { agent: Agent; task: TaskDetail; wide: boolean }) {
+export function Detail({ agent, task, wide, notes = true }: { agent: Teammate; task: TaskDetail; wide: boolean; notes?: boolean }) {
   const added = `Added by ${agent.name} ${when(task.createdAt)} · from ${task.origin.label}`
   return <div className={cn('mx-auto flex gap-12 px-8 pt-8 pb-6', wide ? 'max-w-[1040px]' : 'max-w-[640px]')}>
     <article className="flex min-w-0 flex-1 flex-col">
@@ -167,7 +167,7 @@ export function Detail({ agent, task, wide }: { agent: Agent; task: TaskDetail; 
             <EventRow badge={<I icon={PlusSignIcon} size={16} />} by={{ kind: 'agent', id: agent.id, name: agent.name }} agent={agent} text="added this task" at={task.createdAt} />
             {task.activity.map((item) => <ActivityRow key={item.id} agent={agent} item={item} />)}
           </ol>
-          <NoteBox key={task.id} taskId={task.id} />
+          {notes && <NoteBox key={task.id} taskId={task.id} />}
         </div>
       </section>
     </article>
@@ -234,11 +234,11 @@ function IssueRows({ issues, side }: { issues: TaskIssue[]; side?: boolean }) {
 
 type By = TaskActivity['by']
 
-function ByFace({ agent, by, size }: { agent: Agent; by: By; size: number }) {
+function ByFace({ agent, by, size }: { agent: Teammate; by: By; size: number }) {
   return by.kind === 'user' ? <PersonFace name={by.name} email={by.id ?? by.name} size={size} /> : <Face agent={agent} size={size} />
 }
 
-function EventRow({ badge, agent, by, text, at }: { badge: ReactNode; agent: Agent; by?: By; text: string; at: string }) {
+function EventRow({ badge, agent, by, text, at }: { badge: ReactNode; agent: Teammate; by?: By; text: string; at: string }) {
   return <li className="flex min-h-10 items-center gap-2 py-1 pl-4 text-[13px]/[20px] text-mute">
     <span className="relative grid size-8 shrink-0 place-items-center rounded-full border border-hair bg-sidebar text-mute">{badge}</span>
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 pl-1">
@@ -248,7 +248,7 @@ function EventRow({ badge, agent, by, text, at }: { badge: ReactNode; agent: Age
   </li>
 }
 
-function ActivityRow({ agent, item }: { agent: Agent; item: TaskActivity }) {
+function ActivityRow({ agent, item }: { agent: Teammate; item: TaskActivity }) {
   const line = activityLine(item)
   const named = line.startsWith(`${item.by.name} `)
   const by = named ? item.by : undefined

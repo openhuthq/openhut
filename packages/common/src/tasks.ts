@@ -22,7 +22,7 @@ export const TaskOrigin = z.object({ threadId: z.nullable(z.string()), label: z.
 export type TaskOrigin = z.infer<typeof TaskOrigin>
 
 export const Task = z.object({
-  id: z.string(), agentId: z.string(), title: z.string(), details: z.nullable(z.string()),
+  id: z.string(), agentId: z.string(), agentName: z.string(), title: z.string(), details: z.nullable(z.string()),
   state: TaskState, blockedOn: z.nullable(z.string()), origin: TaskOrigin, prs: z.array(TaskPr), issues: z.array(TaskIssue),
   createdAt: z.string(), updatedAt: z.string(), closedAt: z.nullable(z.string()),
 })

@@ -15,3 +15,23 @@ test('an agent without a written job shows the first sentence of its instruction
   assert.equal(jobOf({ name: 'Oak', instructions: 'You are Oak. Answer billing questions from customers.' }), 'Answer billing questions from customers.')
   assert.match(teamPrompt([{ name: 'CI Fixer', summary: 'Fixes red CI on main.' }]), /- CI Fixer \(@CI Fixer\): Fixes red CI on main\./)
 })
+
+test('every agent\'s team list names the shared agents only, never a private one, and never itself', async () => {
+  const { db, migrate } = await import('../../../src/server/platform/db.ts')
+  const { seal } = await import('../../../src/server/platform/secrets.ts')
+  const { apply } = await import('../../../src/server/agents/apply.ts')
+  const { team } = await import('../../../src/plugins/chat/team.ts')
+  apply.use(async () => undefined)
+  await migrate()
+  await db.insertInto('person').values({ id: 'usr_teamown', email: 'team@example.com', role: 'owner', removed_at: null }).execute()
+  const agents = [['ag_teamshrd', 'CI Fixer', true], ['ag_teamprvt', 'Secret Diary', false], ['ag_teamaskr', 'Helper', false]] as const
+  for (const [index, [id, name, shared]] of agents.entries()) {
+    await db.insertInto('agent').values({ id, name, owner_id: 'usr_teamown', owner: 'team@example.com', shared, summary: `${name} job.`, instructions: '#', model: 'sonnet', net: 150 + index, channel_key: seal('k'.repeat(48)) }).execute()
+  }
+  await team.load()
+  const helper = team.prompt('ag_teamaskr')
+  assert.match(helper, /- CI Fixer \(@CI Fixer\): CI Fixer job\./)
+  assert.doesNotMatch(helper, /Secret Diary|Helper \(@/)
+  assert.doesNotMatch(team.prompt('ag_teamshrd'), /CI Fixer \(@|Secret Diary/)
+  assert.match(team.prompt('ag_teamshrd'), /No other agents yet/)
+})

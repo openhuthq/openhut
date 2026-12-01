@@ -1,7 +1,8 @@
 import * as z from 'zod'
 import { CreateChannel, type Audience, type ChannelKind } from '@openhut/common/channels/channel.ts'
 import * as mini from 'zod/mini'
-import { defineAsk, definePlugin } from '../../core/plugin.ts'
+import { defineAsk, definePlugin, TargetAgent } from '../../core/plugin.ts'
+import { agentService } from '../../server/agents/agent-service.ts'
 import { db } from '../../server/platform/db.ts'
 import { config } from '../../server/platform/config.ts'
 import { WHATSAPP_PORT_BASE } from '../../agentd/network/ports.ts'
@@ -23,6 +24,8 @@ export type RenderedChannel =
   | { kind: Extract<ChannelKind, 'telegram'>; audience: Audience }
   | { kind: Extract<ChannelKind, 'discord'>; audience: Audience }
   | { kind: Extract<ChannelKind, 'whatsapp'>; audience: Audience }
+
+const FOR = TargetAgent.optional().describe('Another agent on your team whose channel this is, by name. Leave it out for your own.')
 
 export const channels = definePlugin({
   name: 'channels',
@@ -47,35 +50,48 @@ export const channels = definePlugin({
         open: z.boolean().optional().describe('WhatsApp and Telegram: true lets anyone message you; false only your owner and allowed.'),
         allowed: z.array(z.string().max(40)).max(50).default([]).describe('Other numbers or Telegram IDs that may message you. For Discord: the channel IDs to answer in.'),
         botToken: z.string().max(200).optional().describe('For Telegram: the token BotFather gave, like 123456789:AAE…. For Discord: the bot token from the Developer Portal\'s Bot page.'),
+        agent: FOR,
       }),
+      anyone: targeted,
       tool: 'Ask to add WhatsApp, Telegram or Discord, so people can message you there. Slack needs a Slack app, so your owner adds it in OpenHut.',
-      title: async ({ agentId, input }) => {
-        newChannel({ agentId, input })
-        if (await db.selectFrom('channel').select('id').where('agent_id', '=', agentId).where('kind', '=', input.kind).executeTakeFirst()) throw new HttpError(409, `You already have ${LABEL[input.kind]}. Ask your owner to remove it in OpenHut first, or ask to change it with update_channel.`)
-        return `Add ${LABEL[input.kind]}${input.open ? ', open to anyone' : ''}`
+      title: async ({ agentId, input: { agent, ...input } }) => {
+        const target = await targetOf({ agentId, agent })
+        newChannel({ agentId: target.id, input })
+        if (await db.selectFrom('channel').select('id').where('agent_id', '=', target.id).where('kind', '=', input.kind).executeTakeFirst()) throw new HttpError(409, `${agent ? `${target.name} already has` : 'You already have'} ${LABEL[input.kind]}. Ask its owner to remove it in OpenHut first, or ask to change it with update_channel.`)
+        return `Add ${LABEL[input.kind]}${input.open ? ', open to anyone' : ''}${forOf({ agent, target })}`
       },
-      run: async ({ actor, ask: { agentId, input } }) => {
-        await channelService.create({ actor, ...newChannel({ agentId, input }) }).catch(alreadyDone(409))
+      run: async ({ actor, ask: { agentId, input: { agent, ...input } } }) => {
+        const target = await targetOf({ agentId, agent })
+        await channelService.create({ actor, ...newChannel({ agentId: target.id, input }) }).catch(alreadyDone(409))
         return input.kind === 'whatsapp' ? 'WhatsApp links once your owner scans the QR code on your page in OpenHut.' : 'You have already restarted with it.'
       },
     }),
     update_channel: defineAsk({
-      input: z.object({ id: z.string().max(40), open: z.boolean().optional(), allowed: z.array(z.string().max(20)).max(50).optional().describe('The whole new list.') })
+      input: z.object({ id: z.string().max(40), open: z.boolean().optional(), allowed: z.array(z.string().max(20)).max(50).optional().describe('The whole new list.'), agent: FOR })
         .refine((change) => change.open !== undefined || change.allowed !== undefined, 'Send open, allowed, or both.'),
+      anyone: targeted,
       tool: 'Ask to change who can message you on one of your channels.',
-      title: async ({ agentId, input }) => `Change who can message it on ${LABEL[(await ownChannel({ agentId, id: input.id })).kind]}`,
-      run: async ({ actor, ask: { agentId, input: { id, ...patch } } }) => {
-        await ownChannel({ agentId, id })
+      title: async ({ agentId, input: { agent, id } }) => {
+        const target = await targetOf({ agentId, agent })
+        return `Change who can message it on ${LABEL[(await ownChannel({ agentId: target.id, id })).kind]}${forOf({ agent, target })}`
+      },
+      run: async ({ actor, ask: { agentId, input: { id, agent, ...patch } } }) => {
+        await ownChannel({ agentId: (await targetOf({ agentId, agent })).id, id })
         await channelService.update({ actor, id, patch })
         return 'It\'s already in effect.'
       },
     }),
     remove_channel: defineAsk({
-      input: z.object({ id: z.string().max(40) }),
+      input: z.object({ id: z.string().max(40), agent: FOR }),
+      anyone: targeted,
       tool: 'Ask to remove one of your channels.',
-      title: async ({ agentId, input }) => `Remove ${LABEL[(await ownChannel({ agentId, id: input.id })).kind]}`,
-      run: async ({ actor, ask: { agentId, input: { id } } }) => {
-        await ownChannel({ agentId, id }).then(() => channelService.delete({ actor, id })).catch(alreadyDone(404))
+      title: async ({ agentId, input: { agent, id } }) => {
+        const target = await targetOf({ agentId, agent })
+        return `Remove ${LABEL[(await ownChannel({ agentId: target.id, id })).kind]}${forOf({ agent, target })}`
+      },
+      run: async ({ actor, ask: { agentId, input: { id, agent } } }) => {
+        const target = await targetOf({ agentId, agent })
+        await ownChannel({ agentId: target.id, id }).then(() => channelService.delete({ actor, id })).catch(alreadyDone(404))
         return 'You have already restarted with it.'
       },
     }),
@@ -94,6 +110,18 @@ export const channels = definePlugin({
     },
   },
 })
+
+function targeted(input: { agent?: string }): boolean {
+  return input.agent !== undefined
+}
+
+async function targetOf({ agentId, agent }: { agentId: string; agent: string | undefined }): Promise<{ id: string; name: string }> {
+  return agent === undefined ? { id: agentId, name: '' } : agentService.named({ from: agentId, name: agent })
+}
+
+function forOf({ agent, target }: { agent: string | undefined; target: { name: string } }): string {
+  return agent === undefined ? '' : ` for ${target.name}`
+}
 
 const LABEL = { slack: 'Slack', whatsapp: 'WhatsApp', telegram: 'Telegram', discord: 'Discord' } as const
 

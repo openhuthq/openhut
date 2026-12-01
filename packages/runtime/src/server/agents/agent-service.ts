@@ -86,6 +86,16 @@ export const agentService = {
     return facts
   },
 
+  async named({ from, name }: { from: string; name: string }): Promise<{ id: string; name: string }> {
+    const rows = await db.selectFrom('agent').select(['id', 'name', 'owner', 'shared']).execute()
+    const owner = rows.find((row) => row.id === from)?.owner
+    const wanted = name.trim().replace(/^@/, '').toLowerCase()
+    const found = rows.filter((row) => (row.shared || row.owner === owner) && (row.id === name.trim() || row.name.toLowerCase() === wanted))
+    if (found.length > 1) throw new HttpError(409, `Two agents are called ${name}. Ask the person which one they mean.`)
+    if (!found[0]) throw new HttpError(404, `No agent on your team is called ${name}. Check the names in your team list.`)
+    return { id: found[0].id, name: found[0].name }
+  },
+
   async create({ actor, id = newId('ag'), name, instructions, model, face, workspace, shared = false, people = [], sidebars = [], runsOn = HERE, summary, harness, profile, featured = false }: { actor: Caller; id?: string; name: string; instructions?: string; profile?: string; featured?: boolean } & Pick<CreateAgent, 'model' | 'face' | 'workspace' | 'shared' | 'people' | 'sidebars' | 'runsOn' | 'summary' | 'harness'>): Promise<Agent> {
     const clean = cleanName(name)
     requireModel(model)
