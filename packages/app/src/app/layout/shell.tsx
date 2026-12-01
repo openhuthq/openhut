@@ -59,7 +59,7 @@ export function Shell({ route }: { route: ShellRoute }) {
         : <AgentView key={route.agentId} agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} />)}
       {route.page === 'home' && agents.data && <Home first={contacts[0]?.agent.id} adding={route.adding} />}
       {route.page === 'tasks' && (route.taskId ? <TaskPage key={route.taskId} taskId={route.taskId} /> : <TasksBoard />)}
-      {route.page === 'new-thread' && (phone ? <PhonePage><NewThread lead={contacts[0]?.agent} /></PhonePage> : <NewThread lead={contacts[0]?.agent} />)}
+      {route.page === 'new-thread' && agents.data && (phone ? <PhonePage><NewThread key={contacts[0]?.agent.id} lead={contacts[0]?.agent} /></PhonePage> : <NewThread key={contacts[0]?.agent.id} lead={contacts[0]?.agent} />)}
       {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>
     {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} />}

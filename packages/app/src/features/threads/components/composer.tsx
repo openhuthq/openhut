@@ -17,6 +17,7 @@ import { useTyping } from '@/lib/thread-live'
 import { PresenceFaces, TypingNow } from '@/features/threads/components/live'
 import { FileChip, type Attachments } from '@/features/threads/components/file-drop'
 import { useMentions } from '@/features/threads/components/mention-picker'
+import { MentionLayer } from '@/features/threads/components/mention-layer'
 
 export function ComposerSkeleton() {
   return <div className="shrink-0 px-8 pb-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-3 phone:pb-3"><div className="mx-auto h-[108px] max-w-[840px] rounded-xl border border-hair bg-sidebar" /></div>
@@ -26,6 +27,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   const touch = useMedia(TOUCH)
   const [empty, setEmpty] = useState(true)
   const picker = useRef<HTMLInputElement>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
   const state = agentState(agent)
   const ready = !BLOCKED.includes(state)
   const starting = state === 'starting' || state === 'missing'
@@ -38,10 +40,10 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     if (busy) return onStop()
     if (!(box instanceof HTMLTextAreaElement) || attachments.uploading || (!box.value.trim() && !attachments.items.length)) return
     onSend(box.value.trim(), mentions.tagged(box.value))
-    mentions.reset()
     typing.stop()
     box.value = ''
     box.style.height = ''
+    box.dispatchEvent(new Event('input', { bubbles: true }))
     setEmpty(true)
   }
   const enter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -63,9 +65,12 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
       <TypingNow threadId={threadId} />
       {attachments.items.length > 0 && <div className="flex flex-wrap gap-1.5">{attachments.items.map((each) => <FileChip key={each.key} name={each.name} image={each.image} thumb={each.thumb} busy={!each.file} onRemove={() => attachments.remove(each.key)} />)}</div>}
       <Input ref={picker} type="file" multiple hidden onChange={(event) => { attachments.add(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
-      <Textarea variant="composer" name="text" rows={2} aria-label="Message" placeholder={ready && placeholder ? placeholder : placeholderOf(agent)} disabled={!ready} autoFocus={!touch}
-          className="min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55]" onKeyDown={enter} onPaste={paste} onBlur={() => { typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
+      <div className="relative flex">
+      <MentionLayer box={box} className="px-1.5 py-0.5 text-[15px]/[1.55]" />
+      <Textarea ref={box} variant="composer" name="text" rows={2} aria-label="Message" placeholder={ready && placeholder ? placeholder : placeholderOf(agent)} disabled={!ready} autoFocus={!touch}
+          className="relative min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent [scrollbar-gutter:stable]" onKeyDown={enter} onPaste={paste} onBlur={() => { typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
           onInput={(event) => { const box = event.currentTarget; setEmpty(!box.value.trim()); if (box.value.trim()) typing.ping(); else typing.stop(); grow(box); mentions.watch(box) }} />
+      </div>
       <div className="flex items-center gap-1">
         <Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Attach files" title="Attach files" disabled={!ready} onClick={() => picker.current?.click()}><I icon={Attachment01Icon} size={16} /></Button>
         {clear}

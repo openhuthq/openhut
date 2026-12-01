@@ -5,7 +5,7 @@ import { PersonFace } from '@/components/custom/person-face'
 import type { OpenHutAgent } from '@/lib/openhut'
 import { useAgents } from '@/lib/queries/agents'
 import { useOwner, usePeople } from '@/lib/queries/people'
-import { matching, mentionAt, mentionBefore } from '@/features/threads/members'
+import { matching, mentionAfter, mentionAt, mentionBefore, taggedPeople } from '@/features/threads/members'
 import { cn } from '@/lib/utils'
 
 export type Choice =
@@ -65,27 +65,35 @@ type Open = { query: string; start: number; at: number }
 export function useMentions({ members, onPicked }: { members: string[]; onPicked: (box: HTMLTextAreaElement) => void }) {
   const [open, setOpen] = useState<Open | null>(null)
   const [box, setBox] = useState<HTMLTextAreaElement | null>(null)
-  const [people, setPeople] = useState<{ email: string; name: string }[]>([])
   const groups = useMentionGroups({ query: open?.query ?? null, members })
-  const names = [...(useAgents().data ?? []), ...(usePeople().data ?? [])].map((each) => each.name)
+  const me = useOwner()
+  const team = (usePeople().data ?? []).filter((person) => person.email !== me)
+  const names = [...(useAgents().data ?? []), ...team].map((each) => each.name)
   const flat = groups.flatMap((group) => group.picks)
   const pick = (picked: Choice) => {
     if (!box || !open) return
     const caret = box.selectionStart
-    box.value = `${box.value.slice(0, open.start)}@${picked.name} ${box.value.slice(caret)}`
-    const at = open.start + picked.name.length + 2
-    box.setSelectionRange(at, at)
+    const tag = `@${picked.name} `
     box.focus()
+    box.setSelectionRange(open.start, caret)
+    if (!document.execCommand('insertText', false, tag)) {
+      box.setRangeText(tag, open.start, caret, 'end')
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    }
     setOpen(null)
-    if (picked.kind === 'person') setPeople((was) => [...was.filter((each) => each.email !== picked.email), { email: picked.email, name: picked.name }])
     onPicked(box)
   }
-  const removeMention = (element: HTMLTextAreaElement): boolean => {
+  const removeMention = (element: HTMLTextAreaElement, forward: boolean): boolean => {
     const caret = element.selectionStart
-    const start = caret === element.selectionEnd ? mentionBefore({ text: element.value, caret, names }) : null
-    if (start === null) return false
-    element.setRangeText('', start, caret, 'end')
-    element.dispatchEvent(new Event('input', { bubbles: true }))
+    if (caret !== element.selectionEnd) return false
+    const start = forward ? caret : mentionBefore({ text: element.value, caret, names })
+    const end = forward ? mentionAfter({ text: element.value, caret, names }) : caret
+    if (start === null || end === null) return false
+    element.setSelectionRange(start, end)
+    if (!document.execCommand('delete')) {
+      element.setRangeText('', start, end, 'end')
+      element.dispatchEvent(new Event('input', { bubbles: true }))
+    }
     return true
   }
   const watch = (element: HTMLTextAreaElement) => {
@@ -94,7 +102,8 @@ export function useMentions({ members, onPicked }: { members: string[]; onPicked
     setOpen(found && { ...found, at: found.query === open?.query ? open.at : 0 })
   }
   const keys = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => {
-    if (event.key === 'Backspace' && removeMention(event.currentTarget)) {
+    const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.nativeEvent.isComposing
+    if (plain && (event.key === 'Backspace' || event.key === 'Delete') && removeMention(event.currentTarget, event.key === 'Delete')) {
       event.preventDefault()
       return true
     }
@@ -108,6 +117,6 @@ export function useMentions({ members, onPicked }: { members: string[]; onPicked
     return true
   }
   const picker = flat.length > 0 && open && <PickList groups={groups} at={open.at} label="Mention" className="absolute bottom-full left-0 mb-1.5" onPick={pick} onHover={(at) => setOpen({ ...open, at })} />
-  const tagged = (text: string) => people.filter((person) => text.includes(`@${person.name}`)).map((person) => person.email)
-  return { picker, watch, keys, close: () => setOpen(null), tagged, reset: () => setPeople([]) }
+  const tagged = (text: string) => taggedPeople({ text, people: team })
+  return { picker, watch, keys, close: () => setOpen(null), tagged }
 }
