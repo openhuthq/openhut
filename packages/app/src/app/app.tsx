@@ -32,7 +32,7 @@ function SignedIn({ path }: { path: string }) {
   const settings = route.page === 'settings' ? route.tab : route.page === 'connections' ? 'apps' : undefined
   if (me.error instanceof RequestError && me.error.status === 401) return <Redirect to="/login" />
   return <Gate me={me}>
-    <Shell route={route.page === 'settings' || route.page === 'connections' ? background.current.route : route} overlay={route.page === 'settings' || route.page === 'connections' ? route.page : undefined} />
+    <Shell route={route.page === 'settings' || route.page === 'connections' ? background.current.route : route} />
     {settings && <Suspense fallback={null}><SettingsView tab={settings} onClose={close} /></Suspense>}
   </Gate>
 }

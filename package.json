@@ -4,7 +4,9 @@
   "license": "MIT",
   "type": "module",
   "packageManager": "npm@10.9.3",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "workspaces": [
     "packages/*"
   ],
@@ -22,5 +24,8 @@
     "playwright-core": "1.65.0",
     "turbo": "2.5.4",
     "typescript": "7.0.2"
+  },
+  "overrides": {
+    "ws": "8.23.0"
   }
 }
