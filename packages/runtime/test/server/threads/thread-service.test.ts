@@ -625,6 +625,11 @@ test('a turn that starts after Stop, like a Retry tapped just before it, ends as
   assert.deepEqual((await messagesOf('ag_chatlate')).at(-1)?.parts.filter((part) => part.type === 'text').map((part) => part.text), ['Late.'])
 })
 
+test('a queued answer for an agent with nothing left to answer starts no turn, so the thread never looks busy', async () => {
+  assert.deepEqual(await threadService.answer({ threadId: 'ag_chatlate' }), { text: '', saved: false })
+  assert.equal((await app.inject({ method: 'GET', url: '/api/threads/ag_chatlate', headers: as() })).json().activeTurn, null)
+})
+
 test('a message to an agent that is starting or restarting waits for it, then gets the reply', async () => {
   const port = (hermes.address() as AddressInfo).port
   await new Promise((resolve) => hermes.close(resolve))
