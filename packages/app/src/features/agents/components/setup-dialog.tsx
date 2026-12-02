@@ -64,7 +64,7 @@ export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; t
   const go = (detail?: string) => navigate(agentPath({ agentId: agent.id, dialog: 'setup', ...detail && { detail } }), true)
   if (phone) return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex flex-col overflow-hidden bg-sidebar">
     <DialogTitle className="sr-only">{`Setup · ${agent.name}`}</DialogTitle>
-    <Button type="button" variant="bare" className="absolute top-4 right-3 z-30 h-11 px-2 text-[16px] font-semibold text-hue-blue" onClick={onClose}>Done</Button>
+    <Button type="button" variant="bare" className="absolute top-4 right-4 z-30 h-11 px-0 text-[16px] font-semibold text-hue-blue" onClick={onClose}>Done</Button>
     {tab && SETUP_TABS.some((each) => each.slug === tab)
       ? <PushPage key={current.slug} back="Setup" label={current.name} onBack={() => go()}><div className="flex min-h-0 flex-1 flex-col px-4"><Pane agent={agent} tab={current.slug} /></div></PushPage>
       : <PushList head={<><Face agent={agent} size={44} /><span className="truncate text-[17px] font-semibold">{agent.name}</span></>} items={SETUP_TABS} onPick={go} />}

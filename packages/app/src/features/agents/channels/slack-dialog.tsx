@@ -39,7 +39,7 @@ export function SlackDialog({ agent, channel, onClose }: { agent: Agent; channel
   }
   const foot = live || channel
     ? <Button type="button" variant={live ? 'primary' : 'secondary'} onClick={onClose}>{live ? 'Done' : 'Close'}</Button>
-    : createChannel.isPending ? <Busy label="Checking with Slack…" /> : <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+    : createChannel.isPending ? <Busy label="Checking with Slack…" /> : <Button type="button" data-cancel variant="secondary" onClick={onClose}>Cancel</Button>
   return <SetupSheet brand="slack" title={channel ? `${agent.name} on Slack` : `Connect ${agent.name} to Slack`} blurb={live ? `${channel.account ?? 'Its app'} is live.` : `${agent.name} gets its own Slack app.`} eta={channel ? undefined : '3 minutes'}
     safe="Only people in its channels can talk to it." error={formError(createChannel.error, [])} foot={foot} onClose={onClose}>
     <Step n={1} title="Create the Slack app" state={channel || opened ? 'done' : 'now'}>

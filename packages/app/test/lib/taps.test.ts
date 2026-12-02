@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blocks, isTap, opened, settling } from '../../src/lib/taps.ts'
+import { backs, blocks, isTap, opened, settling } from '../../src/lib/taps.ts'
 
 const motion = ({ playState = 'running', endTime = 300, frames = [{ transform: 'translateY(100%)' }] }: { playState?: string; endTime?: number; frames?: object[] } = {}) =>
   ({ playState, effect: { getComputedTiming: () => ({ endTime }), getKeyframes: () => frames } })
@@ -31,4 +31,11 @@ test('a held tap is dropped when a sheet or menu opened while it waited, so it n
   assert.equal(opened({ before: 0, after: 1 }), true)
   assert.equal(opened({ before: 1, after: 1 }), false)
   assert.equal(opened({ before: 1, after: 0 }), false)
+})
+
+test('an edge swipe goes back past 30% of the width, or on a quick flick', () => {
+  assert.equal(backs({ dx: 130, width: 400, speed: 0.1 }), true)
+  assert.equal(backs({ dx: 60, width: 400, speed: 0.8 }), true)
+  assert.equal(backs({ dx: 60, width: 400, speed: 0.2 }), false)
+  assert.equal(backs({ dx: 10, width: 400, speed: 2 }), false)
 })

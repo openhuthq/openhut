@@ -130,7 +130,7 @@ function ConnectDialog({ agent, ask, wanted, onClose }: { agent: Agent; ask: Ask
   }
   return <SetupSheet {...sheet} error={answer.error?.message ?? authorize.error?.message} safe={`${agent.name} gets access as soon as you connect.`}
     onSubmit={(event) => connect(fieldsOf({ wanted, field: formValues(event) }))}
-    foot={<><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={answer.isPending}>Connect</Button></>}>
+    foot={<><Button type="button" data-cancel variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={answer.isPending}>Connect</Button></>}>
     <div className="flex flex-col gap-1.5">
       {existing.map((connection) => <Button key={connection.id} type="button" variant="bare" aria-pressed={chosen === connection.id} onClick={() => setChoice(connection.id)} className={cn(OPTION, chosen === connection.id ? PICKED : IDLE)}>
         <Glyph name={connectionBrand(connection)} size={20} />

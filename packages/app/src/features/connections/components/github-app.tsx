@@ -186,7 +186,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
         event.preventDefault()
         start()
       },
-      foot: <><Button type="button" variant="secondary" onClick={cancel}>Cancel</Button><Button type="submit" variant="primary" disabled={!name.trim() || create.isPending}>Continue on GitHub</Button></>,
+      foot: <><Button type="button" data-cancel variant="secondary" onClick={cancel}>Cancel</Button><Button type="submit" variant="primary" disabled={!name.trim() || create.isPending}>Continue on GitHub</Button></>,
       children: <>
         <OwnerField owner={owner} onChange={setOwner} error={fieldError(create.error, 'owner')} />
         <Field label="Name" error={fieldError(create.error, 'name')}>

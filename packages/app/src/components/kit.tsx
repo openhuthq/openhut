@@ -1,5 +1,5 @@
-import { PhoneTitle } from '@/components/push-list'
-import { createContext, useContext, type FormEvent, type ReactNode } from 'react'
+import { PhoneTitle, useEdgeBack } from '@/components/push-list'
+import { createContext, useContext, useRef, type FormEvent, type ReactNode } from 'react'
 import { Checkbox as CheckboxPrimitive } from '@base-ui/react/checkbox'
 
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
@@ -25,7 +25,7 @@ export const ROW_VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-
 export const PICKED = 'bg-picked hover:bg-picked'
 export const SURFACE = 'border border-solid border-hair bg-card text-ink no-underline hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_3.5%)]'
 export const PILL = 'h-[26px] rounded-full px-2.5 text-[12px] font-normal phone:h-11 phone:px-3.5'
-export const TINT = 'phone:bg-transparent phone:px-1 phone:text-[16px] phone:font-normal phone:text-hue-blue phone:shadow-none phone:not-disabled:hover:bg-transparent'
+export const TINT = 'phone:-mr-1 phone:bg-transparent phone:px-1 phone:text-[16px] phone:font-normal phone:text-hue-blue phone:shadow-none phone:not-disabled:hover:bg-transparent'
 export const HIT_44 = 'relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
 export const TINY_ICON = 'grid size-7 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-ink hover:bg-hover disabled:opacity-50 relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
 export const ICON_BUTTON = 'grid size-8 shrink-0 place-items-center rounded-lg border-0 bg-transparent p-0 text-body no-underline shadow-none outline-offset-0 hover:bg-hover hover:text-ink relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
@@ -79,6 +79,7 @@ export const PHONE_TABS = 'phone:mx-4 phone:mt-1 phone:w-auto phone:shrink-0 pho
 export function AppWindow({ label, back = 'Back', nav, onClose, onEscape, children }: { label: string; back?: string; nav?: ReactNode; onClose: () => void; onEscape?: () => void; children: ReactNode }) {
   return <Dialog size="window" label={label} onClose={onClose} onEscape={onEscape} className="phone:flex-col phone:bg-sidebar">
     <InWindow value={back}>
+      <Button type="button" variant="bare" className="absolute top-4 right-4 z-30 hidden h-11 px-0 text-[16px] font-semibold text-hue-blue phone:block" onClick={onClose}>Done</Button>
       {nav}
       <section aria-label={label} className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col text-[13px]/[18px] phone:static', FLAT)}>
         <Button type="button" size="icon" aria-label="Close" title="Close (Esc)" className="float absolute top-2.5 right-2.5 z-10 rounded-full phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
@@ -107,6 +108,8 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
 }) {
   const back = useContext(InWindow)
   const inWindow = !!back && !modal
+  const page = useRef<HTMLDivElement>(null)
+  useEdgeBack({ page, onBack: onClose })
   const body = <>
     {inWindow && <div className="hidden pt-1 phone:block"><PhoneTitle back={back} title={title} onBack={onClose} /></div>}
     <div className={cn('flex items-start gap-3.5 px-5 pt-5 pb-4 phone:px-4', inWindow && 'items-center px-8 pt-[26px] pr-14 phone:px-4 phone:pt-0')}>
@@ -123,11 +126,11 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
     {error && <p role="alert" className="m-0 border-t border-hair bg-[color-mix(in_oklch,var(--fail)_8%,transparent)] px-5 py-2.5 text-[13px] text-ink">{error}</p>}
     <div className={cn('flex items-center gap-3 border-t-[0.5px] border-hair px-5 py-3 [&_button]:text-[13px] phone:flex-col phone:items-stretch phone:px-4 phone:pb-[calc(var(--safe-bottom)+12px)] phone:[&_button]:text-[16px]', inWindow && 'px-8 phone:px-4')}>
       {safe && <span className="min-w-0 flex-1 text-[12px]/[16px] text-mute">{safe}</span>}
-      <span className="ml-auto flex shrink-0 gap-2 phone:ml-0 phone:flex-col-reverse phone:[&>*]:h-12 phone:[&>*]:w-full phone:[&>*]:justify-center phone:[&>*]:rounded-xl">{foot}</span>
+      <span className={cn('ml-auto flex shrink-0 gap-2 phone:ml-0 phone:flex-col-reverse phone:[&>*]:h-12 phone:[&>*]:w-full phone:[&>*]:justify-center phone:[&>*]:rounded-xl', inWindow && 'phone:[&>[data-cancel]]:hidden')}>{foot}</span>
     </div>
   </>
   const content = onSubmit ? <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>{body}</form> : body
-  if (inWindow) return <div className="flex min-h-0 flex-1 flex-col">{content}</div>
+  if (inWindow) return <div ref={page} className="flex min-h-0 flex-1 flex-col">{content}</div>
   return <DialogCard onClose={onClose} className={cn('max-h-[min(640px,calc(100vh-48px))] w-[540px] gap-0 overflow-hidden p-0', className)}>{content}</DialogCard>
 }
 

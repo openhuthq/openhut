@@ -285,7 +285,7 @@
 @keyframes levelback { from { translate: -6% 0 } }
 
 [data-ending-style] { pointer-events: none !important }
-form[data-incomplete] [type='submit'] { opacity: .45; pointer-events: none }
+form[data-incomplete] [type='submit'] { opacity: .45 }
 :is(input, textarea, select):user-invalid { border-color: var(--fail) }
 
 @media (pointer: coarse) {
@@ -296,6 +296,7 @@ form[data-incomplete] [type='submit'] { opacity: .45; pointer-events: none }
   @keyframes msgin { from { transform: translateY(6px) } }
   :is([data-starting-style], [data-ending-style]) { opacity: 1 !important; scale: none !important }
   [role='presentation'] { cursor: pointer }
+  :is(button, a, [role=button], [role=menuitem], [role=tab]):active:not(:disabled) { opacity: .6 }
   :is(.c-body, .c-eyes, .c-mouth, .c-prop, .c-prop *, .c-hat path) { animation: none !important }
 }
 [data-popup-open] [data-chip] { background-color: var(--soft) }

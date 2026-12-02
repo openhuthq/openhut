@@ -2,7 +2,7 @@ export const SIDEBAR = {
   width: 'w-[256px]',
   header: 'h-11 pl-3 pr-2.5',
   nav: 'px-2',
-  footer: 'p-2',
+  footer: 'p-2 phone:px-4',
   footerButton: 'size-9',
   footerPill: 'h-9',
   rows: 'flex flex-col gap-0.5',

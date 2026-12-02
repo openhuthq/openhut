@@ -106,8 +106,11 @@ async function stopRun({ agent, run }: { agent: { id: string; net: number; chann
   }
 }
 
+const DOWN = new Map<string, number>()
+
 async function call({ agent, session, message, system, signal, onStarting }: { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal; onStarting: () => void }): Promise<ReadableStream<Uint8Array>> {
-  const until = Date.now() + config.startWaitMs
+  const down = (DOWN.get(agent.id) ?? 0) > Date.now() - config.startWaitMs
+  const until = Date.now() + (down ? 0 : config.startWaitMs)
   const ask = async (): Promise<Response> => {
     const late = new AbortController()
     const timer = setTimeout(() => late.abort(), Math.max(1, until - Date.now()))
@@ -126,7 +129,7 @@ async function call({ agent, session, message, system, signal, onStarting }: { a
     await new Promise((resolve) => setTimeout(resolve, POLL_MS))
     return ask()
   }
-  const res = await ask().catch(() => { throw new HttpError(502, signal.aborted ? 'Stopped.' : `${agent.name} isn't answering. Try again, or stop it and start it again.`) })
+  const res = await ask().then((answer) => { DOWN.delete(agent.id); return answer }, () => { if (!signal.aborted) DOWN.set(agent.id, Date.now()); throw new HttpError(502, signal.aborted ? 'Stopped.' : `${agent.name} isn't answering. Try again, or stop it and start it again.`) })
   if (!res.ok || !res.body) throw new HttpError(502, `${agent.name} couldn't answer. Try again, or stop it and start it again.`)
   return res.body
 }

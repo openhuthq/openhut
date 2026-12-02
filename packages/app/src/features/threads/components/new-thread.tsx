@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import type { OpenHutAgent } from '@/lib/openhut'
-import { ArrowUp02Icon } from '@hugeicons/core-free-icons'
-import { BackButton } from '@/components/push-list'
+import { ArrowLeft01Icon, ArrowUp02Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { I, ICON_BUTTON } from '@/components/kit'
@@ -45,7 +44,9 @@ export function NewThread({ lead }: { lead?: OpenHutAgent }) {
     event.currentTarget.form?.requestSubmit()
   }
   return <section className="flex min-w-0 flex-1 flex-col bg-card">
-    <div className="hidden h-14 shrink-0 items-center phone:flex"><BackButton label="OpenHut" onBack={back} /></div>
+    <div className="hidden h-16 shrink-0 items-center px-4 phone:flex">
+      <Button type="button" variant="bare" aria-label="Back" className={cn(ICON_BUTTON, 'float size-10 rounded-full bg-card text-ink')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
+    </div>
     <title>New thread · OpenHut</title>
     <div className="m-auto flex w-full max-w-[680px] flex-col items-center gap-6 px-8 pb-20 phone:mt-6 phone:mb-0 phone:px-4 phone:pb-0">
       <span aria-hidden className="-mb-1 flex">{agents.slice(0, 5).map((agent, index) => <span key={agent.id} className={cn('flex rounded-full bg-card', index > 0 && '-ml-3')}><Face agent={agent} size={44} /></span>)}</span>
@@ -54,7 +55,7 @@ export function NewThread({ lead }: { lead?: OpenHutAgent }) {
         {mentions.picker}
         <div className="relative flex">
           <MentionLayer box={box} className="px-1.5 py-0.5 text-[15px]/[1.55]" />
-          <Textarea ref={box} variant="composer" name="text" rows={2} aria-label="Message" placeholder="Tag an agent with @ to start" autoFocus={!touch} defaultValue={tag}
+          <Textarea ref={box} variant="composer" name="text" rows={2} aria-label="Message" placeholder="Tag an agent with @ to start" autoFocus defaultValue={tag}
             onInput={(event) => { setText(event.currentTarget.value); mentions.watch(event.currentTarget) }} onClick={(event) => mentions.watch(event.currentTarget)} onBlur={mentions.close} onKeyDown={keys}
             className="relative min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent field-sizing-content [scrollbar-gutter:stable]" />
         </div>

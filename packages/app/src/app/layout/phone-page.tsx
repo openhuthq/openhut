@@ -35,7 +35,7 @@ export function PhonePage({ children }: { children: ReactNode }) {
     const fast = moved / Math.max(1, event.timeStamp - drag.current.at) > 0.5
     drag.current = null
     drop()
-    if (moved > page.current.offsetWidth / 3 || (fast && moved > 30)) back()
+    if (moved > page.current.offsetWidth * 0.3 || (fast && moved > 20)) back()
     else slide({ element: page.current, to: '0 0' })
   }
   return <PhoneBack value={back}>

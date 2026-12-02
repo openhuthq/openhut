@@ -4,10 +4,10 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Glyph } from '@/components/glyph'
-import { I, InWindow } from '@/components/kit'
-import { GROUPED, PushPage } from '@/components/push-list'
+import { I, InWindow, PILL, Row, Rows, TINT } from '@/components/kit'
+import { PushPage } from '@/components/push-list'
 import { useConnections } from '@/lib/queries/connections'
-import { INTEGRATIONS, type Integration } from '@/config/catalog'
+import { byName, INTEGRATIONS, type Integration } from '@/config/catalog'
 import { ConnectSheet, useQuickConnect } from '@/features/connections/components/connect-sheets'
 import { useMe } from '@/lib/queries/people'
 import { useMoreBelow } from '@/lib/more-below'
@@ -31,11 +31,9 @@ export function AddAppDialog({ onClose }: { onClose: () => void }) {
         <I icon={Search01Icon} size={16} />
         <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search apps" aria-label="Search apps" className="h-auto min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 text-[16px] focus:border-0" />
       </label>
-      {items.length > 0 && <div className={GROUPED}>{items.map((item) => <div key={item.name} className="flex min-h-[60px] items-center gap-3 px-3">
-        <Glyph name={item.name} size={26} />
-        <span className="grid min-w-0 flex-1 gap-0.5"><b className="truncate text-[16px] font-normal">{item.title}</b><small className="truncate text-[13px] text-mute">{item.short}</small></span>
-        <Button type="button" variant="bare" className="h-11 px-1 text-[16px] text-hue-blue" disabled={quick.pending} onClick={() => connect(item)}>Connect</Button>
-      </div>)}</div>}
+      <Rows>{byName(items, (item) => item.title).map((item) => <Row key={item.name} icon={<Glyph name={item.name} size={20} />} title={item.title} note={item.short}>
+        <Button type="button" variant="ghost" className={cn(PILL, TINT)} disabled={quick.pending} onClick={() => connect(item)}>Connect</Button>
+      </Row>)}</Rows>
       {!items.length && <p className="m-0 py-6 text-center text-[15px] text-mute">No app matches “{query.trim()}”.</p>}
     </div>
   </PushPage>

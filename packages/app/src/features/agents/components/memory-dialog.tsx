@@ -50,7 +50,7 @@ function Entries({ agent, memory, head }: { agent: Agent; memory: Memory; head: 
     <RadioGroup name="kind" variant="segmented" className="mb-3 w-[200px]">{KINDS.map((kind) => <RadioGroupItem key={kind.target} value={kind.target} disabled={!memory[kind.target].saved}
       defaultChecked={kind.target === KINDS.find((each) => memory[each.target].saved)?.target}><I icon={kind.icon} size={13} />{kind.one}</RadioGroupItem>)}</RadioGroup>
     <Textarea name="text" className="min-h-[160px] flex-1 resize-none text-[14px]/[1.6]" aria-label="New memory entry" required autoFocus placeholder={`What should ${agent.name} remember?`} />
-    <Foot><span className="ml-auto flex gap-2"><Button type="button" variant="secondary" onClick={back}>Cancel</Button><Button type="submit" variant="primary" disabled={update.isPending}>Save</Button></span></Foot>
+    <Foot><span className="ml-auto flex gap-2"><Button type="button" data-cancel variant="secondary" onClick={back}>Cancel</Button><Button type="submit" variant="primary" disabled={update.isPending}>Save</Button></span></Foot>
   </form>
   if (selected) return <form key={`${selected.key}:${selected.text}`} className="flex min-h-0 flex-1 flex-col pr-8 phone:pr-0"
     onSubmit={(event) => save({ target: selected.kind.target, list: memory[selected.kind.target].entries.map((each, j) => j === selected.index ? formValues(event)('text') : each), done: back })}>

@@ -22,7 +22,7 @@ export function TelegramDialog({ agent, channel, onClose }: { agent: Agent; chan
   const owner = connected ? nameOf(channel, channel.ownerAddress) : undefined
   const foot = connected || linking
     ? <Button type="button" variant={connected ? 'primary' : 'secondary'} onClick={onClose}>{connected ? 'Done' : 'Close'}</Button>
-    : createChannel.isPending ? <Busy label="Checking with Telegram…" /> : <><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="telegram-main" variant="primary">Next</Button></>
+    : createChannel.isPending ? <Busy label="Checking with Telegram…" /> : <><Button type="button" data-cancel variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="telegram-main" variant="primary">Next</Button></>
   return <SetupSheet brand="telegram" title={connected ? `${agent.name} on Telegram` : `Connect ${agent.name} to Telegram`} blurb={connected ? `${channel.account ?? 'Its bot'} is live.` : `${agent.name} gets its own Telegram bot.`}
     eta={channel ? undefined : '2 minutes'} safe="Only people you let in can message it." error={formError(createChannel.error, ['botToken'])} foot={foot} onClose={onClose}>
     <form id="telegram-main" className="contents" onSubmit={(event) => {

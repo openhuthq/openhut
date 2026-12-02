@@ -19,7 +19,7 @@ export function WhatsappDialog({ agent, channel, onClose }: { agent: Agent; chan
   const pending = createChannel.isPending || updateChannel.isPending
   const foot = linking
     ? <Button type="button" variant="secondary" onClick={onClose}>Close</Button>
-    : pending ? <Busy label={connected ? 'Saving…' : 'Starting WhatsApp…'} /> : <><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="wa-main" variant="primary">{connected ? 'Save' : 'Show the code'}</Button></>
+    : pending ? <Busy label={connected ? 'Saving…' : 'Starting WhatsApp…'} /> : <><Button type="button" data-cancel variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="wa-main" variant="primary">{connected ? 'Save' : 'Show the code'}</Button></>
   return <SetupSheet brand="whatsapp" title={connected ? `${agent.name} on WhatsApp` : `Connect ${agent.name} to WhatsApp`} blurb={connected ? `Linked to ${channel.account ?? 'its number'}.` : `${agent.name} gets its own number, linked like WhatsApp Web.`}
     eta={connected ? undefined : '1 minute'} safe="Only these people can message it." error={formError(createChannel.error ?? updateChannel.error, FIELDS)} foot={foot} onClose={onClose}>
     <form id="wa-main" className="contents" onSubmit={(event) => {

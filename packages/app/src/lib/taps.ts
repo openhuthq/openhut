@@ -22,3 +22,7 @@ export function blocks({ trusted, held, type, stale, repeat }: { trusted: boolea
 export function opened({ before, after }: { before: number; after: number }): boolean {
   return after > before
 }
+
+export function backs({ dx, width, speed }: { dx: number; width: number; speed: number }): boolean {
+  return dx > width * 0.3 || (speed > 0.5 && dx > 20)
+}

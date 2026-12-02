@@ -101,7 +101,7 @@ function useGiveGithub({ agent, ask, onClose }: { agent: Agent; ask: Ask; onClos
   const [groups, setGroups] = useState(GROUPS)
   const permissions: Groups = Object.fromEntries(groups.map(({ group, permission }) => [group, permission]))
   const title = 'Connect GitHub'
-  const cancel = <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+  const cancel = <Button type="button" data-cancel variant="secondary" onClick={onClose}>Cancel</Button>
   const give = (body: CreateGithubConnection) => {
     client.setQueryData<Ask[]>(asksKey(agent.id), (all) => all?.map((each) => each.id === ask.id ? { ...each, status: 'done' } : each))
     onClose()

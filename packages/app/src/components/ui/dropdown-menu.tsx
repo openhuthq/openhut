@@ -82,9 +82,9 @@ export function LongPressMenu({ menu, children }: { menu: ReactNode; children: R
   return <ContextMenu.Root onOpenChange={(open) => setHole(open ? trigger.current?.getBoundingClientRect() : undefined)}>
     <ContextMenu.Trigger ref={trigger} render={children} />
     <ContextMenu.Portal>
-      <ContextMenu.Backdrop className="fixed inset-0 z-50 bg-[oklch(0%_0_0/.25)] transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 pointer-fine:bg-transparent" style={hole && { clipPath: cutout(hole) }} />
+      <ContextMenu.Backdrop className="fixed inset-0 z-50 bg-[oklch(0%_0_0/.12)] backdrop-blur-[10px] pointer-fine:backdrop-blur-none transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 pointer-fine:bg-transparent" style={hole && { clipPath: cutout(hole) }} />
       <ContextMenu.Positioner className="z-50 outline-none" {...touch && { anchor: trigger, side: 'bottom', align: 'end', sideOffset: 8, collisionPadding: 12, collisionAvoidance: { side: 'flip', align: 'shift', fallbackAxisSide: 'none' } }}>
-        <ContextMenu.Popup className={cn(menuPopupClass, 'min-w-[220px] phone:rounded-xl phone:animate-[fadein_.15s_ease-out]')}>{menu}</ContextMenu.Popup>
+        <ContextMenu.Popup className={cn(menuPopupClass, 'min-w-[220px] phone:rounded-xl phone:animate-[fadein_.15s_ease-out] pointer-coarse:p-0 pointer-coarse:[&>[role=menuitem]]:rounded-none pointer-coarse:[&>[role=menuitem]+[role=menuitem]]:shadow-[inset_0_1px_0_var(--hair)]')}>{menu}</ContextMenu.Popup>
       </ContextMenu.Positioner>
     </ContextMenu.Portal>
   </ContextMenu.Root>

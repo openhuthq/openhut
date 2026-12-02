@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft01Icon, QrCodeIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
 import { I } from '@/components/kit'
 import { Hut } from '@/components/hut'
@@ -40,9 +41,9 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   if (!ready) return <div className="h-dvh bg-sidebar" />
   const wrong = problem === 'wrong'
   const unreachable = new URLSearchParams(location.search).get('unreachable')
-  if (unreachable && !problem && !asking) return <Unreachable host={unreachable} onScan={() => { location.replace(`${LAUNCHER}/?scan`) }} />
+  if (unreachable && !problem && !asking) return <Unreachable host={unreachable} onScan={() => { location.replace(`${LAUNCHER}/?scan`) }} onChange={() => setAsking(true)} />
   const title = expired ? 'This code expired' : wrong ? 'That’s not a sign-in code' : 'Welcome to OpenHut'
-  const line = expired ? 'Each code works once, for 5 minutes. Make a new one in Settings › Phone.' : 'Scan the code in Settings › Phone on your computer.'
+  const line = expired ? 'Each code works once, for 5 minutes. Make a new one in Settings › Phone on your computer.' : 'Scan the code in Settings › Phone on your computer.'
   return <div className={cn('rides-keyboard flex h-dvh flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[calc(env(safe-area-inset-bottom)+var(--kb,0px))] text-center text-ink', asking && 'justify-center')}>
     <title>{`${title} · OpenHut`}</title>
     <div className={cn('flex min-h-0 flex-col items-center px-8', asking ? 'pb-4' : 'flex-1 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0 in-data-keyboard:pb-4')}>
@@ -75,11 +76,12 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
 
 function originOf(text: string): string | undefined {
   const typed = text.trim()
-  const url = /^https?:\/\//.test(typed) ? typed : `https://${typed}`
+  const local = /^(localhost|127\.|10\.|192\.168\.|\[?::1)|\.local(:|\/|$)/.test(typed)
+  const url = /^https?:\/\//.test(typed) ? typed : `${local ? 'http' : 'https'}://${typed}`
   return URL.canParse(url) && new URL(url).hostname.includes('.') ? new URL(url).origin : undefined
 }
 
-function Unreachable({ host, onScan }: { host: string; onScan: () => void }) {
+function Unreachable({ host, onScan, onChange }: { host: string; onScan: () => void; onChange: () => void }) {
   const [trying, setTrying] = useState(false)
   return <div className="flex h-dvh flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-center text-ink">
     <title>{`Couldn’t reach ${host} · OpenHut`}</title>
@@ -89,7 +91,8 @@ function Unreachable({ host, onScan }: { host: string; onScan: () => void }) {
       <p className="m-0 mt-2 max-w-[300px] text-[16px]/[23px] text-balance text-body">Check your connection, then try again.</p>
     </div>
     <div className="flex shrink-0 flex-col items-center gap-4 px-6 pt-4 pb-6">
-      <Button type="button" variant="primary" className={BIG} disabled={trying} onClick={() => { setTrying(true); void savedInstance().then((instance) => { if (instance) location.replace(`${instance}/`); else onScan() }) }}>{trying ? 'Trying…' : 'Try again'}</Button>
+      <Button type="button" variant="primary" className={BIG} disabled={trying} onClick={() => { setTrying(true); void savedInstance().then((instance) => { if (instance) location.replace(`${instance}/`); else onScan() }) }}>{trying ? <><Spinner className="mt-0 border-card/40 border-t-card" />Trying…</> : 'Try again'}</Button>
+      <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={onChange}>Change address</Button>
       <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={onScan}>Scan a new code</Button>
     </div>
   </div>

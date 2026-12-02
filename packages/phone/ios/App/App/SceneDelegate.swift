@@ -78,7 +78,7 @@ final class NavigationGuard: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        if navigationResponse.isForMainFrame, let response = navigationResponse.response as? HTTPURLResponse, response.statusCode >= 500, let host = response.url?.host, response.url?.scheme != "capacitor" {
+        if navigationResponse.isForMainFrame, let response = navigationResponse.response as? HTTPURLResponse, response.statusCode >= 500, let url = response.url, url.scheme != "capacitor", let host = NavigationGuard.place(url) {
             decisionHandler(.cancel)
             onUnreachable?(host)
             return
@@ -90,7 +90,12 @@ final class NavigationGuard: NSObject, WKNavigationDelegate {
         let failure = error as NSError
         if failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled { return }
         if failure.domain == "WebKitErrorDomain" && failure.code == 102 { return }
-        guard let url = failure.userInfo[NSURLErrorFailingURLErrorKey] as? URL, url.scheme != "capacitor", let host = url.host else { return }
+        guard let url = failure.userInfo[NSURLErrorFailingURLErrorKey] as? URL, url.scheme != "capacitor", let host = NavigationGuard.place(url) else { return }
         onUnreachable?(host)
+    }
+
+    static func place(_ url: URL) -> String? {
+        guard let host = url.host else { return nil }
+        return url.port.map { "\(host):\($0)" } ?? host
     }
 }

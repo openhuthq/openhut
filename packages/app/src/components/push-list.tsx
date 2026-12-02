@@ -1,9 +1,10 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
 import { ArrowLeft01Icon, ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { I } from '@/components/kit'
 import { slide } from '@/lib/media'
+import { backs } from '@/lib/taps'
 import { cn } from '@/lib/utils'
 
 export type PushItem = { slug: string; name: string; icon: IconSvgElement; hue: string }
@@ -31,25 +32,30 @@ export function PhoneTitle({ back, title, onBack }: { back: string; title: strin
   </>
 }
 
-export function PushPage({ back, label, onBack, children }: { back: string; label: string; onBack: () => void; children: ReactNode }) {
-  const page = useRef<HTMLElement>(null)
+export function useEdgeBack({ page, onBack }: { page: RefObject<HTMLElement | null>; onBack: () => void }) {
   const done = useRef(onBack)
   done.current = onBack
   useEffect(() => {
     const element = page.current
     if (!element) return
     let start: { x: number; y: number } | null = null
+    let last = { x: 0, at: 0 }
+    let speed = 0
     let dragging = false
     const down = (event: TouchEvent) => {
       const touch = event.touches[0]
-      start = touch && touch.clientX < 28 ? { x: touch.clientX, y: touch.clientY } : null
+      start = touch && touch.clientX < 24 ? { x: touch.clientX, y: touch.clientY } : null
+      last = { x: touch?.clientX ?? 0, at: event.timeStamp }
+      speed = 0
       dragging = false
     }
     const move = (event: TouchEvent) => {
       const touch = event.touches[0]
       if (!start || !touch) return
       const dx = touch.clientX - start.x
-      if (!dragging && (dx < 8 || Math.abs(touch.clientY - start.y) > dx)) { if (dx < 0) start = null; return }
+      speed = (touch.clientX - last.x) / Math.max(1, event.timeStamp - last.at)
+      last = { x: touch.clientX, at: event.timeStamp }
+      if (!dragging && (dx < 6 || Math.abs(touch.clientY - start.y) > dx)) { if (dx < 0) start = null; return }
       dragging = true
       event.preventDefault()
       element.style.transition = 'none'
@@ -60,7 +66,7 @@ export function PushPage({ back, label, onBack, children }: { back: string; labe
       const dx = (event.changedTouches[0]?.clientX ?? start.x) - start.x
       start = null
       dragging = false
-      if (dx > element.offsetWidth / 3) done.current()
+      if (backs({ dx, width: element.offsetWidth, speed })) done.current()
       else slide({ element, to: '0 0' })
     }
     element.addEventListener('touchstart', down, { passive: true })
@@ -73,7 +79,12 @@ export function PushPage({ back, label, onBack, children }: { back: string; labe
       element.removeEventListener('touchend', up)
       element.removeEventListener('touchcancel', up)
     }
-  }, [])
+  }, [page])
+}
+
+export function PushPage({ back, label, onBack, children }: { back: string; label: string; onBack: () => void; children: ReactNode }) {
+  const page = useRef<HTMLElement>(null)
+  useEdgeBack({ page, onBack })
   return <section ref={page} role="region" aria-label={label} className="flex min-h-0 flex-1 animate-[levelin_.2s_ease-out] flex-col pt-1">
     <PhoneTitle back={back} title={label} onBack={onBack} />
     {children}

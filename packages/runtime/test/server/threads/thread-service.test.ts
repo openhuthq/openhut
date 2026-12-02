@@ -689,6 +689,12 @@ test('an agent that isn\'t answering says it is starting, then ends the turn wit
   const error = res.body.split('\n\n').filter((line) => line.startsWith('data: {')).map((line) => JSON.parse(line.slice(6))).find((chunk) => chunk.type === 'error')
   assert.match(error.errorText, /^Runner isn't answering\. Try again, or stop it and start it again\.$/)
   assert.ok(res.body.includes('Starting Runner…'))
+  config.startWaitMs = 60_000
+  const started = Date.now()
+  const next = await say(thread.id, 'still there?')
+  assert.ok(next.body.includes("Runner isn't answering"))
+  assert.ok(Date.now() - started < 5_000, 'a turn right after a failed start fails at once instead of waiting again')
+  config.startWaitMs = 300
 })
 
 test('removing a chip deletes that upload from the agent\'s uploads folder, and nothing else can be deleted that way', async () => {
