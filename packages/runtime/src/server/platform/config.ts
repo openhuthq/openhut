@@ -60,6 +60,7 @@ export const config = {
   claudeHostBin: env.get('OPENHUT_CLAUDE').default('claude').asString(), // the Claude CLI the server runs itself for the seat sign-in
   path: env.get('PATH').default('/usr/bin:/bin').asString(), // the PATH Claude sign-in runs with
   started: Math.floor(Date.now() / 1000),
+  demoFailDelayMs: env.get('OPENHUT_DEMO_FAIL_DELAY_MS').default('0').asInt(), // the demo only: how long a known-down agent's turn waits before it fails, so the app's pending state shows
   startWaitMs: 180_000, // how long a chat message waits for its agent to start or restart before it fails; tests shorten it
   durableInline: env.get('OPENHUT_DURABLE_INLINE').default('false').asBool(), // tests only: a durable task runs inside send(), once
   quietMs: 10_000, // how long an agent's gateway stays quiet before a restart for new access; tests shorten it

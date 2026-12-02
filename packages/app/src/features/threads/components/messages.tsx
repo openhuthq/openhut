@@ -161,7 +161,7 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
   </div>
   return <div className="flex flex-col items-end gap-1.5">
     {files.length > 0 && <div className="flex max-w-[78%] flex-wrap justify-end gap-1.5">{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</div>}
-    {text && <CopyMenu text={text}><div className="max-w-[78%] rounded-[12px_12px_4px_12px] bg-soft px-3.5 py-2 transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:bg-card data-popup-open:shadow-menu [&_[data-chip]]:bg-card data-popup-open:[&_[data-chip]]:bg-soft text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</div></CopyMenu>}
+    {text && <CopyMenu text={text}><div className="max-w-[78%] rounded-[12px_12px_4px_12px] bg-soft px-3.5 py-2 transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:bg-[color-mix(in_oklch,var(--ink)_6%,var(--card))] data-popup-open:shadow-menu [&_[data-chip]]:bg-card data-popup-open:[&_[data-chip]]:bg-soft text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</div></CopyMenu>}
     {seen && <SeenBy threadId={seen} />}
   </div>
 }

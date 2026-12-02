@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 const DATA = mkdtempSync(join(tmpdir(), 'openhut-demo-'))
-const env = { ...process.env, OPENHUT_DATA: DATA, OPENHUT_FAKE_SANDBOX: 'true', OPENHUT_FAKE_AGENTS: 'true', OPENHUT_MODEL: 'test', OPENHUT_DEV_HOST: '127.0.0.1' }
+const env = { ...process.env, OPENHUT_DATA: DATA, OPENHUT_FAKE_SANDBOX: 'true', OPENHUT_FAKE_AGENTS: 'true', OPENHUT_MODEL: 'test', OPENHUT_DEV_HOST: '127.0.0.1', OPENHUT_DEMO_FAIL_DELAY_MS: '2500' }
 const dev = spawn(process.execPath, ['scripts/dev.ts'], { env, stdio: ['ignore', 'pipe', 'inherit'] })
 let said = ''
 const found = new Promise<{ runtime: string; app: string }>((resolve) => {

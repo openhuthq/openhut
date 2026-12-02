@@ -163,7 +163,7 @@ export function ListNote({ children }: { children: ReactNode }) {
   return <p className="m-0 -mt-1 px-2.5 text-[12px]/[16px] text-mute phone:px-3.5">{children}</p>
 }
 
-const SETTINGS_ROW = 'flex min-h-12 w-full items-start gap-x-4 gap-y-2 rounded-lg! phone:rounded-none! border-0 bg-transparent px-2.5 py-[9px] text-left text-ink no-underline'
+const SETTINGS_ROW = 'flex min-h-12 w-full items-start gap-x-4 gap-y-2 rounded-lg! phone:rounded-none! border-0 bg-transparent px-2.5 phone:px-3.5 py-[9px] text-left text-ink no-underline'
 
 const TOP = 'flex max-h-[34px] shrink-0 items-center self-stretch'
 
@@ -179,7 +179,7 @@ export function Row({ icon, title, note, href, onClick, disabled, wide, children
 }
 
 export function Rows({ children }: { children: ReactNode }) {
-  return <div className="flex shrink-0 flex-col gap-0.5 empty:hidden phone:gap-0 phone:overflow-hidden phone:rounded-2xl phone:bg-card phone:px-1 dark:phone:bg-raised/40 phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[52px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair phone:[&>*]:rounded-none!">{children}</div>
+  return <div className="flex shrink-0 flex-col gap-0.5 empty:hidden phone:gap-0 phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/40 phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[58px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair phone:[&>*]:rounded-none!">{children}</div>
 }
 
 export function SubPage({ title, back, children }: { title: string; back: string; children: ReactNode }) {

@@ -341,4 +341,6 @@
 @media (max-width: 640px) {
   :root[data-theme='dark'] :is([role=dialog][data-size], [role=dialog][data-size] .bg-sidebar) { background-color: #262726 !important }
 }
-@media (pointer: coarse) { *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important } }
+@media (pointer: coarse) {
+  *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important }
+}

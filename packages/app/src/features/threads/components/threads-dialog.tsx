@@ -44,7 +44,7 @@ export function ThreadsDialog({ onClose }: { onClose: () => void }) {
     <div ref={list.ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-3', list.more && 'fade-b')}>
       <ErrorNote message={open.error?.message} />
       {groups.map((group) => <Group key={group.label} label={group.label}>{group.rows.map((row) => <DialogRow key={row.thread.id} row={row} who={!mine} />)}</Group>)}
-      {gone.length > 0 && <Group label="Archived">{gone.map((thread) => <ArchivedRow key={thread.id} thread={thread} who={!mine} />)}</Group>}
+      {gone.length > 0 && <Group label="Archived"><div className="phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/40 phone:[&>*+*]:shadow-[inset_0_1px_0_var(--hair)]">{gone.map((thread) => <ArchivedRow key={thread.id} thread={thread} who={!mine} />)}</div></Group>}
       {open.data && archived.data && !groups.length && !gone.length && <p className="m-0 px-2.5 py-3 text-[14px] text-mute">No threads yet.</p>}
     </div>
   </Dialog>

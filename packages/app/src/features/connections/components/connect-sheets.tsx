@@ -63,9 +63,9 @@ function PostgresSheet({ item, close, returned }: FlowProps) {
     }}
     foot={FOOT(close, create.isPending, 'Test and connect')}>
     {name(fieldError(create.error, 'name'))}
-    <ToggleGroup variant="segmented" aria-label="How to enter it" className="w-fit" value={mode} onPick={setMode}>
-      <ToggleGroupItem className="text-[13px]" value="dsn">Connection string</ToggleGroupItem>
-      <ToggleGroupItem className="text-[13px]" value="fields">Host and port</ToggleGroupItem>
+    <ToggleGroup variant="segmented" aria-label="How to enter it" className="w-fit phone:grid phone:h-8 phone:w-full phone:grid-cols-2" value={mode} onPick={setMode}>
+      <ToggleGroupItem className="text-[13px] phone:justify-center" value="dsn">Connection string</ToggleGroupItem>
+      <ToggleGroupItem className="text-[13px] phone:justify-center" value="fields">Host and port</ToggleGroupItem>
     </ToggleGroup>
     {mode === 'dsn'
       ? <Field label="Connection string" error={fieldError(create.error, 'dsn')}><Input mono name="dsn" required placeholder="e.g. postgres://openhut_reader:…@host:5432/db" autoComplete="off" /></Field>
@@ -93,9 +93,9 @@ function ClickHouseSheet({ item, close, returned }: FlowProps) {
     }}
     foot={FOOT(close, create.isPending, 'Test and connect')}>
     {name(fieldError(create.error, 'name'))}
-    <ToggleGroup variant="segmented" aria-label="How to enter it" className="w-fit" value={mode} onPick={setMode}>
-      <ToggleGroupItem className="text-[13px]" value="fields">Address</ToggleGroupItem>
-      <ToggleGroupItem className="text-[13px]" value="dsn">Connection string</ToggleGroupItem>
+    <ToggleGroup variant="segmented" aria-label="How to enter it" className="w-fit phone:grid phone:h-8 phone:w-full phone:grid-cols-2" value={mode} onPick={setMode}>
+      <ToggleGroupItem className="text-[13px] phone:justify-center" value="fields">Address</ToggleGroupItem>
+      <ToggleGroupItem className="text-[13px] phone:justify-center" value="dsn">Connection string</ToggleGroupItem>
     </ToggleGroup>
     {mode === 'dsn'
       ? <Field label="Connection string" error={fieldError(create.error, 'dsn')}><Input mono name="dsn" required placeholder="e.g. https://openhut_reader:…@abc.clickhouse.cloud:8443/default" autoComplete="off" /></Field>
@@ -163,10 +163,10 @@ function McpSheet({ item, close, returned }: FlowProps) {
     foot={FOOT(close, create.isPending || authorize.isPending, 'Connect')}>
     {name(fieldError(error, 'name'))}
     <Field label="URL" error={fieldError(error, 'url')}><Input mono name="url" type="url" required placeholder="e.g. https://mcp.example.com/mcp" autoComplete="off" /></Field>
-    <ToggleGroup variant="segmented" aria-label="How it signs in" className="w-fit" value={auth} onPick={setAuth}>
-      <ToggleGroupItem className="text-[13px]" value="none">Public</ToggleGroupItem>
-      <ToggleGroupItem className="text-[13px]" value="header">Header</ToggleGroupItem>
-      <ToggleGroupItem className="text-[13px]" value="oauth">Sign in</ToggleGroupItem>
+    <ToggleGroup variant="segmented" aria-label="How it signs in" className="w-fit phone:grid phone:h-8 phone:w-full phone:grid-cols-3" value={auth} onPick={setAuth}>
+      <ToggleGroupItem className="text-[13px] phone:justify-center" value="none">Public</ToggleGroupItem>
+      <ToggleGroupItem className="text-[13px] phone:justify-center" value="header">Header</ToggleGroupItem>
+      <ToggleGroupItem className="text-[13px] phone:justify-center" value="oauth">Sign in</ToggleGroupItem>
     </ToggleGroup>
     {auth === 'header' && <div className="grid grid-cols-[170px_minmax(0,1fr)] gap-2.5">
       <Field label="Header" error={fieldError(error, 'header')}><Input name="headerName" defaultValue="Authorization" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></Field>
