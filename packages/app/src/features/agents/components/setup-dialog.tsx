@@ -106,7 +106,7 @@ function Head({ title, subtitle, count, action, crumb, bar }: { title: string; s
       ? <h2 className="m-0 flex min-w-0 items-center gap-1.5 pr-[52px] text-[15px]/[22px] font-medium phone:pr-0"><Button type="button" variant="bare" className="h-auto p-0 text-[15px] font-medium text-mute hover:text-ink" onClick={crumb.onBack}>{title}</Button><I icon={ArrowRight01Icon} size={13} className="shrink-0 text-mute-2" /><span className="min-w-0 truncate">{crumb.label}</span></h2>
       : <h2 className="m-0 pr-[52px] text-[15px]/[22px] font-medium phone:sr-only">{title}</h2>}
     {subtitle && <p className="m-0 pr-[52px] text-[12.5px]/[18px] text-mute phone:pr-0">{subtitle}</p>}
-    {bar || count || action ? <div className="mt-[18px] mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute phone:pr-0">{count}<span className="ml-auto">{action}</span></div> : <div className="h-[18px]" />}
+    {bar || count || action ? <div className="mt-[18px] mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute phone:px-3.5 phone:text-[13px]">{count}<span className="ml-auto">{action}</span></div> : <div className="h-[18px]" />}
   </div>
 }
 
@@ -250,7 +250,7 @@ function ConnectionsPane({ agent }: { agent: Agent }) {
     <Body>
       <ErrorNote message={(connections.error ?? grants.error)?.message} />
       {!connections.data && !connections.error && <SceneLoading />}
-      {connections.data && !connections.data.length && <EmptyScene kind="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${agent.name} can use it.`} />}
+      {connections.data && !connections.data.length && <EmptyScene kind="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${agent.name} can use it.`} action={agent.canEdit && <Button type="button" variant="primary" className="h-11 rounded-xl px-5 text-[16px]" onClick={() => open('add-app')}>Add an app</Button>} />}
       {byName(connections.data ?? [], (each) => each.name).map((connection) => {
         const grant = grants.data?.find((each) => each.connectionId === connection.id)
         const label = <><span className="truncate text-[14px] font-medium">{connection.name}</span><span className="truncate text-[12.5px] text-mute">{integration(connection.kind)?.short ?? kindNote(connection)}</span></>
@@ -288,7 +288,7 @@ function ChannelsPane({ agent }: { agent: Agent }) {
           {channel?.offline && <span title={channel.offline}><Status tone="bad">Offline</Status></span>}
           {channel?.outOfSync && <span title={channel.outOfSync}><Status tone="bad">Name out of sync</Status></span>}
           {channel?.status === 'connected' && <Switch checked aria-label={`Disconnect ${KINDS[kind]}`} disabled={!agent.canEdit} onCheckedChange={() => setLeaving(kind)} />}
-          {channel?.status !== 'connected' && hermesOnly && <span className="text-[12.5px] text-mute phone:text-[15px]" title="Claude Code agents can't use this channel yet.">Needs Hermes</span>}
+          {channel?.status !== 'connected' && hermesOnly && <span className="text-[12.5px] text-mute phone:text-[15px]" title="Claude Code agents can’t use this channel yet.">Needs Hermes</span>}
           {channel?.status !== 'connected' && !hermesOnly && kind === 'whatsapp' && !features.whatsapp && <span className="text-[12.5px] text-mute phone:text-[15px]" title="The computer it runs on can’t run the WhatsApp bridge.">Not available</span>}
           {channel?.status !== 'connected' && !hermesOnly && (kind !== 'whatsapp' || features.whatsapp) && <Button type="button" variant="ghost" className={cn(PILL, TINT)} disabled={!agent.canEdit} onClick={() => open(kind)}>{channel ? 'Finish' : 'Connect'}</Button>}
         </div>

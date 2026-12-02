@@ -91,9 +91,9 @@ const BLOCKED: string[] = ['stopped', 'no_seat', 'setup_failed']
 
 function placeholderOf(agent: Agent) {
   const state = agentState(agent)
-  if (!BLOCKED.includes(state)) return `Ask ${agent.name} anything…`
+  if (!BLOCKED.includes(state)) return `Message ${agent.name}`
   if (state === 'stopped') return `${agent.name} is stopped`
-  return `${agent.name} isn't ready yet`
+  return `${agent.name} isn’t ready yet`
 }
 
 function NotReady({ agent }: { agent: Agent }) {
@@ -107,7 +107,7 @@ function NotReady({ agent }: { agent: Agent }) {
     missing: 'It comes back by itself within 30 seconds.',
     running: '',
   }[state]
-  return <Alert variant="warning" className="max-w-[840px]" role="status" title={agent.healthDetail || undefined}><b>{agent.name} isn't ready.</b> {reason} {state === 'no_seat' && <a href="/settings/models">Open Settings › Models</a>}</Alert>
+  return <Alert variant="warning" className="max-w-[840px]" role="status" title={agent.healthDetail || undefined}><b>{agent.name} isn’t ready.</b> {reason} {state === 'no_seat' && <a href="/settings/models">Open Settings › Models</a>}</Alert>
 }
 
 export function ClearChat({ agent, threadId, attachments, disabled }: { agent: Agent; threadId: string; attachments: Attachments; disabled: boolean }) {

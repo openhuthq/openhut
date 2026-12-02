@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 
 export type EmptyKind = 'webhooks' | 'routines' | 'memory' | 'skills' | 'vault' | 'activity' | 'connections'
 
@@ -132,17 +132,18 @@ const scenes: Record<EmptyKind, ReactElement> = {
 }
 
 export function EmptyArt({ kind, className }: { kind: EmptyKind; className?: string }): ReactElement {
-  return <svg viewBox='0 0 160 112' width='160' height='112' className={className} role='img' aria-hidden='true' fill='none' stroke={ink} strokeWidth='3' strokeLinecap='round' strokeLinejoin='round'>
+  return <svg data-art viewBox='0 0 160 112' width='160' height='112' className={className} role='img' aria-hidden='true' fill='none' stroke={ink} strokeWidth='3' strokeLinecap='round' strokeLinejoin='round'>
     <ellipse cx='80' cy='95' rx='61' ry='3' fill={ink} fillOpacity='.07' stroke='none' />
     {scenes[kind]}
   </svg>
 }
 
-export function EmptyScene({ kind, title, line }: { kind: EmptyKind; title: string; line: string }) {
+export function EmptyScene({ kind, title, line, action }: { kind: EmptyKind; title: string; line: string; action?: ReactNode }) {
   return <div className='flex flex-1 flex-col items-center justify-center gap-1.5 px-6 pb-10 text-center phone:flex-none phone:justify-start phone:pt-16'>
     <EmptyArt kind={kind} className='mb-2 h-28 w-40' />
     <b className='text-[15px] font-semibold text-ink'>{title}</b>
     <p className='m-0 max-w-[480px] text-[13px]/[1.5] text-pretty text-mute'>{line}</p>
+    {action && <div className='mt-4'>{action}</div>}
   </div>
 }
 

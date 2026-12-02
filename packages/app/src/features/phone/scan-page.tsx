@@ -93,7 +93,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
           {problem === 'address' && <p role="alert" className="m-0 px-1 text-[15px] text-body">Enter the address you open OpenHut at, like agents.example.com.</p>}
           <Button type="submit" variant="primary" className={BIG} disabled={!address.trim()}>Continue</Button>
         </form>
-        : <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={() => { if (location.origin === LAUNCHER) setAsking(true); else location.assign('/login?password') }}>Sign in with a password</Button>}
+        : <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={() => { if (location.origin === LAUNCHER) { setProblem(undefined); setAsking(true) } else location.assign('/login?password') }}>Sign in with a password</Button>}
     </div>
   </div>
 }

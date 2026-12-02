@@ -13,3 +13,15 @@ export function forward({ shown, next }: { shown: Stage | undefined; next: Stage
   if (!shown) return next
   return ORDER.indexOf(next) >= ORDER.indexOf(shown) ? next : shown
 }
+
+const SHOWN = new Map<string, Stage>()
+
+export function advance({ key, next }: { key: string; next: Stage }): Stage {
+  const stage = forward({ shown: SHOWN.get(key), next })
+  SHOWN.set(key, stage)
+  return stage
+}
+
+export function forget(key: string): void {
+  SHOWN.delete(key)
+}

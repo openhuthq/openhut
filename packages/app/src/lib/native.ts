@@ -102,7 +102,7 @@ function keepTaps() {
   const SETTLE_MS = 500
   const FIELD = 'input, textarea, select, [contenteditable]'
   const SURFACES = '[role=dialog], [role=alertdialog], [role=menu], [role=listbox]'
-  let down: { x: number; y: number; at: number; target: Element | null } | undefined
+  let down: { x: number; y: number; at: number; target: Element | null; surfaces: number } | undefined
   let owed: { timer: ReturnType<typeof setTimeout>; pressed: boolean; fire: (pressed: boolean) => void } | undefined
   let held = false
   let pending = 0
@@ -127,7 +127,7 @@ function keepTaps() {
   }
   document.addEventListener('pointerdown', (event) => {
     settle()
-    if (event.pointerType === 'touch') down = { x: event.clientX, y: event.clientY, at: event.timeStamp, target: event.target instanceof Element ? event.target : null }
+    if (event.pointerType === 'touch') down = { x: event.clientX, y: event.clientY, at: event.timeStamp, target: event.target instanceof Element ? event.target : null, surfaces: surfaces() }
   }, true)
   document.addEventListener('pointerup', (event) => {
     const start = down
@@ -135,13 +135,11 @@ function keepTaps() {
     const { clientX: x, clientY: y } = event
     if (!start || event.pointerType !== 'touch' || !isTap({ down: start, up: { x, y, at: event.timeStamp } })) return
     if (pending || settling(document.getAnimations()).length) {
-      const before = surfaces()
       pending += 1
       held = true
       queue = queue.then(quiet).then(frames).then(quiet).then(() => {
         pending -= 1
         held = pending > 0
-        if (opened({ before, after: surfaces() })) return
         const target = document.elementFromPoint(x, y)
         const field = target?.closest<HTMLElement>(FIELD)
         if (field) field.focus()
@@ -149,9 +147,13 @@ function keepTaps() {
       })
       return
     }
+    const before = start.surfaces
     const target = start.target?.isConnected ? start.target : document.elementFromPoint(x, y)
     if (!target || target.closest(FIELD)) return
-    const pay = (pressed: boolean) => fire({ target, x, y, pressed })
+    const pay = (pressed: boolean) => {
+      const now = opened({ before, after: surfaces() }) ? document.elementFromPoint(x, y) : target
+      if (now) fire({ target: now, x, y, pressed: pressed && now === target })
+    }
     owed = { timer: setTimeout(() => { const pressed = owed?.pressed ?? false; owed = undefined; pay(pressed) }, WAIT_MS), pressed: false, fire: pay }
   }, true)
   const guard = (event: Event) => {

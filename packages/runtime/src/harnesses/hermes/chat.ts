@@ -129,8 +129,8 @@ async function call({ agent, session, message, system, signal, onStarting }: { a
     await new Promise((resolve) => setTimeout(resolve, POLL_MS))
     return ask()
   }
-  const res = await ask().then((answer) => { DOWN.delete(agent.id); return answer }, () => { if (!signal.aborted) DOWN.set(agent.id, Date.now()); throw new HttpError(502, signal.aborted ? 'Stopped.' : `${agent.name} isn't answering. Try again, or stop it and start it again.`) })
-  if (!res.ok || !res.body) throw new HttpError(502, `${agent.name} couldn't answer. Try again, or stop it and start it again.`)
+  const res = await ask().then((answer) => { DOWN.delete(agent.id); return answer }, () => { if (!signal.aborted) DOWN.set(agent.id, Date.now()); throw new HttpError(502, signal.aborted ? 'Stopped.' : `${agent.name} isn’t answering. Try again, or stop it and start it again.`) })
+  if (!res.ok || !res.body) throw new HttpError(502, `${agent.name} couldn’t answer. Try again, or stop it and start it again.`)
   return res.body
 }
 

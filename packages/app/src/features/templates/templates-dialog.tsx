@@ -65,7 +65,7 @@ function Library({ templates, category, onCategory, body, onOpen }: { templates:
   const rest = picked.filter((template) => !big.includes(template))
   return <>
     <div className="no-scrollbar shrink-0 overflow-x-auto px-8 pt-4 phone:px-4 phone:[mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]">
-      <ToggleGroup value={category} onPick={(value) => { onCategory(value as Category); body.current?.scrollTo({ top: 0 }) }} aria-label="Category">
+      <ToggleGroup variant={phone ? 'segmented' : undefined} value={category} onPick={(value) => { onCategory(value as Category); body.current?.scrollTo({ top: 0 }) }} aria-label="Category">
         {CATEGORIES.map((each) => <ToggleGroupItem key={each} value={each}>{each}</ToggleGroupItem>)}
       </ToggleGroup>
     </div>
@@ -122,12 +122,13 @@ function CreateButton({ template }: { template: Template }) {
 }
 
 function Detail({ template, body, onBack }: { template: Template; body: React.RefObject<HTMLDivElement | null>; onBack: () => void }) {
+  const phone = useMedia(PHONE)
   const link = `${location.origin}${location.pathname}?open=${encodeURIComponent(`templates:${template.id}`)}`
   return <>
     <div ref={body} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 phone:px-4">
-      <div className="mx-auto my-auto flex w-full max-w-[720px] flex-col py-8 animate-[fadein_160ms_ease-out]">
-        <div className="flex items-center gap-8 overflow-hidden rounded-xl border border-hair bg-sidebar p-6 phone:flex-col phone:items-start">
-          <span className="shrink-0"><Face agent={shown(template)} size={96} /></span>
+      <div className="mx-auto my-auto flex w-full max-w-[720px] flex-col py-8 animate-[fadein_160ms_ease-out] phone:my-0 phone:pt-2">
+        <div className="flex items-center gap-8 overflow-hidden rounded-xl border border-hair bg-sidebar p-6 phone:flex-col phone:items-start phone:gap-4 phone:rounded-none phone:border-0 phone:bg-transparent phone:p-0">
+          <span className="shrink-0"><Face agent={shown(template)} size={phone ? 64 : 96} /></span>
           <div className="flex min-w-0 flex-col phone:w-full">
             <h2 className="m-0 text-[20px]/[26px] font-semibold text-ink phone:hidden">{template.name}</h2>
             <p className="m-0 mt-2 text-[15px]/[1.55] text-body">{template.summary}</p>

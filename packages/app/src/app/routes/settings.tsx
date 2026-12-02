@@ -41,7 +41,7 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
           <div className="flex flex-col gap-9"><Tab tab={tab} opened={opened} /></div>
         </div>
       </PushPage>
-      : <PushList head={<h2 className="m-0 text-[22px]/[28px] font-semibold">Settings</h2>} items={tabs} onPick={(slug) => { const href = tabs.find((each) => each.slug === slug)?.href ?? `/settings/${slug}`; navigate(href, true) }} />}
+      : <PushList head={<h2 className="m-0 text-[22px]/[28px] font-semibold">Settings</h2>} items={tabs} onPick={(slug) => navigate(`/settings/${slug}`, true)} />}
   </AppWindow>
   return <AppWindow label="Settings" back={step ? 'Models' : 'Apps'} nav={phone ? undefined : nav} onClose={onClose}>
     {step && <ModelsStep id={step} />}

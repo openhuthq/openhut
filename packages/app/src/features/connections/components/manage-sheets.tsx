@@ -63,7 +63,7 @@ export function ConnectionSheet({ connectionId, connected }: { connectionId: str
   const connections = useConnections()
   const agents = useAgents()
   const connection = connections.data?.find((each) => each.id === connectionId)
-  if (connections.data && !connection) return <SetupSheet brand="mcp" title="Connection" blurb="That connection doesn't exist anymore." onClose={close} foot={<Button variant="secondary" onClick={close}>Close</Button>} />
+  if (connections.data && !connection) return <SetupSheet brand="mcp" title="Connection" blurb="That connection doesn’t exist anymore." onClose={close} foot={<Button variant="secondary" onClick={close}>Close</Button>} />
   if (!connection || !agents.data) return null
   const props = { connection, agents: agents.data }
   return connected ? <AccessSheet {...props} /> : <ManageSheet {...props} />
@@ -156,7 +156,7 @@ function Tools({ connection }: { connection: Connection }) {
         <span className="flex items-center gap-1.5 text-[12.5px] text-ink" title={GROUPS[group].line}><GroupIcon group={group} />{GROUPS[group].label}</span>
         <div className="flex flex-wrap gap-1">{members.map((tool) => <Badge key={tool.name} variant="tag" title={tool.description}>{tool.label}</Badge>)}</div>
       </div>)}
-      {catchAll && !actions && <p className="m-0 text-[12.5px] text-mute">{catchAll.label}. Agents haven't used one yet.</p>}
+      {catchAll && !actions && <p className="m-0 text-[12.5px] text-mute">{catchAll.label}. Agents haven’t used one yet.</p>}
       {!list.length && <p className="m-0 text-[12.5px] text-mute">It lists no tools.</p>}
     </div>}</Loaded>
   </Section>

@@ -130,7 +130,7 @@ function BoardIcon({ state, size }: { state: Task['state']; size: number }) {
   </svg>
 }
 
-// A task opened from the board: a full page whose top bar is the board's own header, so "Tasks" leads back.
+// A task opened from the board: a full page whose top bar is the board’s own header, so "Tasks" leads back.
 export function TaskPage({ taskId }: { taskId: string }) {
   const task = useTask(taskId)
   const usable = useAgents().data?.find((each) => each.id === task.data?.agentId)

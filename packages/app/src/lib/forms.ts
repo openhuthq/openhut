@@ -8,7 +8,7 @@ const mark = (form: HTMLFormElement) => {
 
 function nameOf(field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): string {
   const label = field.labels?.[0]?.textContent?.trim() || field.getAttribute('aria-label') || ''
-  if (!label || label.split(' ').length > 4) return ''
+  if (!label || label.split(' ').length > 4) return field.name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
   return /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label
 }
 
@@ -18,7 +18,7 @@ function hint(field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement)
   line.dataset.hint = ''
   line.className = 'm-0 pt-1 text-[13px] text-fail'
   const name = nameOf(field)
-  line.textContent = field.validity.valueMissing ? (name ? `Enter the ${name}.` : 'Fill this in.') : field.title || field.validationMessage
+  line.textContent = field.validity.valueMissing ? `Enter the ${name || 'value'}.` : field.title || field.validationMessage
   field.insertAdjacentElement('afterend', line)
   field.addEventListener('input', () => line.remove(), { once: true })
   setTimeout(() => line.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350)

@@ -1,5 +1,5 @@
 import { lazyRetry } from '@/components/error-boundary'
-import { createContext, lazy, Suspense, useContext, useRef, useState, type ReactElement, type ReactNode, type ComponentType } from 'react'
+import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode, type ComponentType } from 'react'
 import * as z from 'zod/mini'
 import { threadRoute } from '@/config/paths'
 import type { UIMessage } from 'ai'
@@ -9,7 +9,7 @@ import type { SpecDataPart } from '@json-render/core'
 import { useJsonRenderMessage } from '@json-render/react'
 import { AlertCircleIcon, ArrowUpRight01Icon, Copy01Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
-import { forward, stageOf, type Stage } from '@/lib/stage'
+import { advance, forget, stageOf, type Stage } from '@/lib/stage'
 import { ChatCall, fileInHome, ToolProgress, WAITING, Work, type ChatMessage, type TurnStatus } from '@openhut/common/threads/thread.ts'
 import { DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
@@ -69,7 +69,7 @@ export function Day({ iso }: { iso: string }) {
   return <div className="flex items-center gap-3 text-[11.5px] text-mute-2"><span className="h-px flex-1 bg-hair" />{label}<span className="h-px flex-1 bg-hair" /></div>
 }
 
-export function Message({ agent, thread, message, said, seen, live, step, onRetry }: { agent: Agent; thread: SourcedThread; message: AgentMessage; said: (text: string) => boolean; seen: boolean; live: boolean; step?: string; onRetry?: () => void }) {
+export function Message({ agent, thread, message, said, seen, live, step, failure, onRetry }: { agent: Agent; thread: SourcedThread; message: AgentMessage; said: (text: string) => boolean; seen: boolean; live: boolean; step?: string; failure?: string; onRetry?: () => void }) {
   const agents = useAgents().data
   const webhook = webhookOf(message.metadata)
   if (webhook && !callOf(message.metadata) && message.role === 'user') return <WebhookMessage webhook={webhook} at={thread.createdAt} />
@@ -78,7 +78,7 @@ export function Message({ agent, thread, message, said, seen, live, step, onRetr
   if (moved) return <MovedLine agentId={agent.id} threadId={moved} text={message.parts.flatMap((part) => part.type === 'text' ? [part.text] : []).join('')} />
   const author = z.safeParse(Addressed, message.metadata).data?.agentId ?? thread.lead
   const other = author === agent.id ? undefined : agents?.find((each) => each.id === author)
-  return <AgentReply agent={other ?? agent} named={!!other} threadId={thread.id} message={message} said={said} live={live} step={step} onRetry={onRetry} />
+  return <AgentReply agent={other ?? agent} named={!!other} threadId={thread.id} message={message} said={said} live={live} step={step} failure={failure} onRetry={onRetry} />
 }
 
 const Moved = z.object({ moved: z.string() })
@@ -95,16 +95,16 @@ export function JoinedLine({ name }: { name: string }) {
 
 const STAGE_GRACE_MS = 1500
 
-export function AgentReply({ agent, named = false, threadId: liveThread, step, message, said, live, onRetry }: { agent: Agent; named?: boolean; threadId?: string; step?: string; message: AgentMessage; said?: (text: string) => boolean; live: boolean; onRetry?: () => void }) {
+export function AgentReply({ agent, named = false, threadId: liveThread, step, message, said, live, failure, onRetry }: { agent: Agent; named?: boolean; threadId?: string; step?: string; message: AgentMessage; said?: (text: string) => boolean; live: boolean; failure?: string; onRetry?: () => void }) {
   const { agentId, threadId } = useContext(ChatFiles)
   const asks = useContext(ChatAsks)
   const parts = useContext(ChatParts)
   const failed = (message.metadata as { failed?: boolean } | undefined)?.failed === true
-  const blocks = failed ? [] : blocksOf(message)
+  const blocks = failed || failure ? [] : blocksOf(message)
   const ids = changesOf(message)
   const stored = workOf(message)
   const work = stored && withoutCards(stored)
-  const error = failed ? textOf(message) : errorUnder({ work, answered: blocks.length > 0 }) ?? (message.parts.some((part) => part.type !== 'step-start') ? undefined : 'Stopped.')
+  const error = failure ?? (failed ? textOf(message) : errorUnder({ work, answered: blocks.length > 0 }) ?? (message.parts.some((part) => part.type !== 'step-start') ? undefined : 'Stopped.'))
   const { spec, hasSpec } = useJsonRenderMessage(message.parts)
   const paths = live ? [] : homePathsIn(blocks.flatMap((block) => block.type === 'text' ? [block.text] : []).join('\n'))
   const found = useHomeFiles({ agentId, threadId, paths })
@@ -115,7 +115,10 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step, m
   const born = useRef(Date.now())
   const next = stageOf({ step, spoke: blocks.length > 0 })
   const sure = next !== 'thinking' || Date.now() - born.current > STAGE_GRACE_MS
-  stage.current = live && sure ? forward({ shown: stage.current, next }) : stage.current
+  const key = `${threadId}:${agent.id}`
+  if (live && sure) stage.current = advance({ key, next })
+  const finished = !live && (blocks.length > 0 || error !== undefined)
+  useEffect(() => { if (finished) forget(key) }, [finished, key])
   const shownStep = stage.current === 'thinking' && stageOf({ step, spoke: false }) !== 'thinking' ? undefined : step
   const thinking = live && !blocks.length && !shownStep && !work?.calls.some((call) => call.status === 'running')
   return <div className="grid grid-cols-[34px_minmax(0,1fr)] gap-3">

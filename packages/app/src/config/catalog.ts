@@ -75,7 +75,7 @@ export const SHELVES: { shelf: string; items: Integration[] }[] = [
       safe: SIGNED_IN('Google'),
     },
     {
-      name: 'google_contacts', short: 'Contacts and directory', safeLine: 'Read-only.', eta: 'One approval', title: 'Google Contacts', blurb: "Look people up in your contacts and your organization's directory.",
+      name: 'google_contacts', short: 'Contacts and directory', safeLine: 'Read-only.', eta: 'One approval', title: 'Google Contacts', blurb: "Look people up in your contacts and your organization’s directory.",
       gets: ['Search contacts and the directory', 'Read profiles: names, emails and phone numbers'],
       safe: ['Read-only: agents can’t add or change contacts.', ...SIGNED_IN('Google')],
     },

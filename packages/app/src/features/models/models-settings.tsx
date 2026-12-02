@@ -198,7 +198,7 @@ function Manage({ provider, notice, clearNotice }: { provider: Provider; notice:
           </div>
           <ToggleGroup variant={phone ? 'segmented' : undefined} value={only ? 'on' : 'all'} onPick={(value) => setOnly(value === 'on')} aria-label="Filter"><ToggleGroupItem value="all">All</ToggleGroupItem><ToggleGroupItem value="on">On</ToggleGroupItem></ToggleGroup>
         </div>
-        <p className={cn(HINT, 'px-2.5 pt-2.5 pb-1')}>Models you turn off are hidden when you choose an agent's model.</p>
+        <p className={cn(HINT, 'px-2.5 pt-2.5 pb-1')}>Models you turn off are hidden when you choose an agent’s model.</p>
         <Rows>
           {visible.map((model) => <ModelRow key={model.id} provider={provider} model={model} onSwitch={toggle} />)}
           {!shown.length && <p className="m-0 px-2.5 py-1 text-[12px] text-mute">No models match.</p>}

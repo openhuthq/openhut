@@ -39,7 +39,7 @@ export function RequestCard({ agent, change, icon, action, title, description = 
     {children}
     {change.note && <span className="text-[13px] text-mute">You said: {change.note}</span>}
     {!pending && decided && <div className="flex flex-wrap items-center gap-3"><Outcome decided={decided} />{after}</div>}
-    {pending && (agent.canEdit || change.anyone ? actions && <div className="flex flex-wrap items-center gap-1">{actions}</div> : <span className="text-[13px] text-mute">Waiting for {agent.name}'s owner.</span>)}
+    {pending && (agent.canEdit || change.anyone ? actions && <div className="flex flex-wrap items-center gap-1">{actions}</div> : <span className="text-[13px] text-mute">Waiting for {agent.name}’s owner.</span>)}
     <ErrorNote message={error} />
   </div>
 }

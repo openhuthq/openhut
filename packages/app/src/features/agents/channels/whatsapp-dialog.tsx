@@ -30,12 +30,12 @@ export function WhatsappDialog({ agent, channel, onClose }: { agent: Agent; chan
       <Step n={1} title="Who can message it" state={linking ? 'done' : 'now'}>
         {!linking && <PeopleField kind="whatsapp" channel={channel} error={createChannel.error ?? updateChannel.error} />}
       </Step>
-      {!connected && <Step n={2} title="Scan the code with the agent's phone" state={linking ? 'now' : 'next'}>
+      {!connected && <Step n={2} title="Scan the code with the agent’s phone" state={linking ? 'now' : 'next'}>
         {linking && <div className="flex items-center gap-5">
           <span className="grid size-[176px] shrink-0 place-items-center rounded-xl border border-hair bg-white p-2 [&_canvas]:size-full!">{channel.qr ? <QrCode text={channel.qr} /> : <Spinner className="size-5" />}</span>
           <div className="flex flex-col gap-3">
             <ol className="m-0 flex list-decimal flex-col gap-1.5 pl-4 text-[13px]/[18px] text-body">
-              <li>Open WhatsApp on the agent's phone</li>
+              <li>Open WhatsApp on the agent’s phone</li>
               <li><b className="font-medium text-ink">Settings › Linked devices</b></li>
               <li><b className="font-medium text-ink">Link a device</b>, then point it here</li>
             </ol>

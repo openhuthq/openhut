@@ -29,7 +29,7 @@ export function boardColumns({ tasks, now = Date.now() }: { tasks: Task[]; now?:
     state, label: BOARD_LABEL[state] ?? STATE_LABEL[state],
     tasks: newest.filter((task) => task.state === state && (state !== 'done' || now - Date.parse(task.closedAt ?? task.updatedAt) < WEEK)),
   }))
-  // Empty columns don't show, except Needs you: people must never miss it.
+  // Empty columns don’t show, except Needs you: people must never miss it.
   return columns.filter((column) => column.tasks.length || column.state === 'blocked')
 }
 

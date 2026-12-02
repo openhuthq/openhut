@@ -37,7 +37,7 @@ function KeyRow({ agent, secret }: { agent: Agent; secret: AgentSecret }) {
       </span>
       {agent.canEdit && !replacing && <span className="flex shrink-0 gap-1">
         <Button type="button" variant="ghost" size="sm" onClick={() => setReplacing(true)}>Replace</Button>
-        <ConfirmButton size="sm" question={`Remove ${secret.name}?`} detail={`${agent.name} can't call ${secret.hosts.join(', ')} with it anymore.`} action="Remove"
+        <ConfirmButton size="sm" question={`Remove ${secret.name}?`} detail={`${agent.name} can’t call ${secret.hosts.join(', ')} with it anymore.`} action="Remove"
           onConfirm={() => remove.mutateAsync(secret.id).catch(toastError)}>Remove</ConfirmButton>
       </span>}
     </div>
