@@ -320,6 +320,7 @@ export const threadService = {
   async answer({ threadId, agentId, final = true }: { threadId: string; agentId?: string; final?: boolean }): Promise<{ text: string; saved: boolean }> {
     const chat = await chatOf(threadId)
     const agent = agentId && agentId !== chat.agent.id ? await findRow({ table: 'agent', id: agentId, missing: MISSING }) : chat.agent
+    if (!unanswered({ said: await saidOf(chat), agentId: agent.id, lead: chat.agent.id }).length) return { text: '', saved: false }
     const turn = startTurn({ chat, agent, final })
     await turn.done
     return { text: turn.text(), saved: turn.saved() }
