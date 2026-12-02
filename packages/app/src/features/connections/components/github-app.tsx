@@ -1,4 +1,4 @@
-import { isPhone } from '@/lib/native'
+import { closeInApp, isPhone, openInApp } from '@/lib/native'
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { CheckmarkCircle02Icon, CircleIcon } from '@hugeicons/core-free-icons'
 import { useMutation, useQueries } from '@tanstack/react-query'
@@ -88,7 +88,7 @@ function OwnerField({ owner, onChange, error }: { owner: string; onChange: (owne
     <Autocomplete items={items} value={owner} onValueChange={(value) => onChange(value)} itemToStringValue={(item: Owner) => item.login} openOnInputClick>
       <span className="relative flex items-center">
         <span className="pointer-events-none absolute left-2 flex">{login ? <Avatar key={login} url={avatarUrl(login)} name={login} org size={20} /> : <Glyph name="github" size={20} />}</span>
-        <AutocompleteInput render={<Input className="pl-9" />} placeholder="Your account or organization" aria-label="Owner" autoComplete="off" spellCheck={false} autoFocus />
+        <AutocompleteInput render={<Input className="pl-9" />} placeholder="Empty for your own account" aria-label="Owner" autoComplete="off" spellCheck={false} autoFocus />
       </span>
       <ComboboxContent>
         <ComboboxList>{(item: Owner) => <AutocompleteItem key={item.login} value={item}><Avatar url={item.avatarUrl} name={item.login} org={item.org} size={20} /><span className="truncate">{item.login}</span></AutocompleteItem>}</ComboboxList>
@@ -125,7 +125,13 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
   const login = owner.trim()
   const name = named ?? appName({ owner: login, host: location.hostname })
   const remove = useGithubAppChange(removeGithubApp)
+  const unlisten = useRef<() => void>(undefined)
   const go = (url: string) => {
+    if (isPhone()) {
+      unlisten.current?.()
+      unlisten.current = openInApp({ url, onClosed: () => { void query.refetch().then(({ data }) => { if (setupStage({ started: true, app: data?.app }) !== 'done') setLost(true) }) } })
+      return
+    }
     if (tab.current && !tab.current.closed) tab.current.location.href = url
     else setBlocked(url)
   }
@@ -138,7 +144,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
     },
   })
   const start = () => {
-    tab.current = window.open('', 'openhut-github', 'popup,width=1020,height=780')
+    if (!isPhone()) tab.current = window.open('', 'openhut-github', 'popup,width=1020,height=780')
     setLost(false)
     setBlocked(undefined)
     setStarted(true)
@@ -149,10 +155,12 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
   useEffect(() => {
     if (stage !== 'done') return
     tab.current?.close()
+    if (isPhone()) closeInApp()
+    unlisten.current?.()
     onDone?.()
   }, [stage])
   useEffect(() => {
-    if (!started || stage === 'done') return
+    if (!started || stage === 'done' || isPhone()) return
     let closedAt = 0
     const timer = setInterval(() => {
       if (!tab.current?.closed) return
@@ -171,7 +179,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
   const following = () => {
     if (lost) return primary('Try again')
     if (blocked) return openGithub(blocked)
-    return <Button type="button" variant="secondary" onClick={() => tab.current?.focus()}>Show GitHub</Button>
+    return <Button type="button" variant="secondary" onClick={() => tab.current?.focus()} className={isPhone() ? 'hidden' : undefined}>Show GitHub</Button>
   }
   const pending = <Skeleton className="size-5 rounded-full" />
   const idle = <I icon={CircleIcon} size={20} className="text-mute-2" />

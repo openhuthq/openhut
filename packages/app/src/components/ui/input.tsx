@@ -16,5 +16,6 @@ export const inputVariants = cva('w-full border border-hair bg-card px-3 py-0 te
 })
 
 export function Input({ className, variant, mono, ...props }: ComponentProps<'input'> & VariantProps<typeof inputVariants>) {
-  return <input data-slot="input" className={cn(inputVariants({ variant, mono }), className)} {...props} />
+  const technical = mono || props.type === 'password' || props.type === 'url'
+  return <input data-slot="input" className={cn(inputVariants({ variant, mono }), className)} {...technical && { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false }} {...props} />
 }

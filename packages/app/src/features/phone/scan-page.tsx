@@ -16,6 +16,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   const [problem, setProblem] = useState<'wrong' | 'camera' | 'address'>()
   const [asking, setAsking] = useState(false)
   const [address, setAddress] = useState('')
+  const [signing, setSigning] = useState(false)
   const [ready, setReady] = useState(location.origin !== LAUNCHER || new URLSearchParams(location.search).has('scan'))
   useEffect(() => {
     if (ready) return
@@ -23,7 +24,9 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   }, [ready])
   useEffect(() => onLink((link) => {
     const url = DEV_LINKS && URL.canParse(link) ? signInUrl(new URL(link).searchParams.get('url') ?? '') : undefined
-    if (url) void signIn(url)
+    if (!url) return
+    setSigning(true)
+    void signIn(url)
   }), [])
   const tap = async () => {
     setProblem(undefined)
@@ -34,19 +37,25 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
     })
     if (!text) return
     const url = signInUrl(text)
-    if (url) await signIn(url)
-    else setProblem('wrong')
+    if (!url) return setProblem('wrong')
+    setSigning(true)
+    await signIn(url)
   }
   useEffect(() => { if (ready) shown() }, [ready])
   if (!ready) return <div className="h-dvh bg-sidebar" />
+  if (signing) return <div role="status" className="flex h-dvh flex-col items-center bg-sidebar px-8 pt-[calc(50dvh-48px)] text-center text-ink">
+    <Hut className="still mb-7 size-24" />
+    <span className="flex items-center gap-2 text-[17px] text-body"><Spinner className="mt-0" />Signing in…</span>
+  </div>
   const wrong = problem === 'wrong'
   const unreachable = new URLSearchParams(location.search).get('unreachable')
   if (unreachable && !problem && !asking) return <Unreachable host={unreachable} onScan={() => { location.replace(`${LAUNCHER}/?scan`) }} onChange={() => setAsking(true)} />
   const title = expired ? 'This code expired' : wrong ? 'That’s not a sign-in code' : 'Welcome to OpenHut'
   const line = expired ? 'Each code works once, for 5 minutes. Make a new one in Settings › Phone on your computer.' : 'Scan the code in Settings › Phone on your computer.'
-  return <div className={cn('rides-keyboard flex h-dvh flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[calc(env(safe-area-inset-bottom)+var(--kb,0px))] text-center text-ink', asking && 'justify-center')}>
+  const busy = asking || !!problem
+  return <div className={cn('rides-keyboard flex h-dvh flex-col overflow-y-auto bg-sidebar pt-[env(safe-area-inset-top)] pb-[calc(env(safe-area-inset-bottom)+var(--kb,0px))] text-center text-ink', busy && 'justify-center')}>
     <title>{`${title} · OpenHut`}</title>
-    <div className={cn('flex min-h-0 flex-col items-center px-8', asking ? 'pb-4' : 'flex-1 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0 in-data-keyboard:pb-4')}>
+    <div className={cn('flex shrink-0 flex-col items-center px-8', busy ? 'pt-6 pb-4' : 'flex-1 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0 in-data-keyboard:pb-4')}>
       <Hut mood={expired || wrong ? 'worried' : undefined} className={cn('still mb-7 size-24', asking && 'in-data-keyboard:hidden')} />
       <h1 className="m-0 text-[28px]/[34px] font-bold tracking-[-.03em] text-balance">{title}</h1>
       <p className="m-0 mt-2 max-w-[300px] text-[16px]/[23px] text-balance text-body">{line}</p>
@@ -120,5 +129,6 @@ export function NotSetUp() {
     <Hut mood="building" className="still mb-7 size-24" />
     <h1 className="m-0 text-[28px]/[34px] font-bold tracking-[-.03em] text-balance">Not set up yet</h1>
     <p className="m-0 mt-2 max-w-[300px] text-[16px]/[23px] text-balance text-body">Finish setting up OpenHut on your computer first.</p>
+    <Button type="button" variant="secondary" className={cn(BIG, 'mt-8')} onClick={() => location.replace(`${LAUNCHER}/?scan`)}><I icon={QrCodeIcon} size={20} />Scan QR code instead</Button>
   </div>
 }

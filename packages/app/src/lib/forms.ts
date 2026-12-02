@@ -1,9 +1,14 @@
 const FIELD = 'input, textarea, select'
 
-const mark = (form: HTMLFormElement) => form.toggleAttribute('data-incomplete', [...form.elements].some((field) => 'validity' in field && !(field as HTMLInputElement).validity.valid))
+const mark = (form: HTMLFormElement) => {
+  const incomplete = [...form.elements].some((field) => field.matches(FIELD) && !(field as HTMLInputElement).validity.valid)
+  form.toggleAttribute('data-incomplete', incomplete)
+  if (form.id) for (const button of document.querySelectorAll(`[type=submit][form="${CSS.escape(form.id)}"]`)) button.toggleAttribute('data-incomplete', incomplete)
+}
 
 function nameOf(field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): string {
   const label = field.labels?.[0]?.textContent?.trim() || field.getAttribute('aria-label') || ''
+  if (!label || label.split(' ').length > 4) return ''
   return /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label
 }
 
@@ -13,7 +18,7 @@ function hint(field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement)
   line.dataset.hint = ''
   line.className = 'm-0 pt-1 text-[13px] text-fail'
   const name = nameOf(field)
-  line.textContent = field.validity.valueMissing ? `Enter ${name ? `the ${name}` : 'this'}.` : field.validationMessage
+  line.textContent = field.validity.valueMissing ? (name ? `Enter the ${name}.` : 'Fill this in.') : field.title || field.validationMessage
   field.insertAdjacentElement('afterend', line)
   field.addEventListener('input', () => line.remove(), { once: true })
 }
@@ -37,7 +42,7 @@ export function guardForms() {
   document.addEventListener('invalid', (event) => {
     event.preventDefault()
     const field = event.target as HTMLInputElement
-    const first = field.form?.querySelector<HTMLInputElement>(':invalid')
+    const first = field.form?.querySelector<HTMLInputElement>('input:invalid, textarea:invalid, select:invalid')
     if (first !== field) return
     field.focus()
     hint(field)
@@ -45,6 +50,6 @@ export function guardForms() {
   document.addEventListener('focusin', (event) => {
     const field = event.target as HTMLElement
     if (!field.matches?.(FIELD) || !matchMedia('(pointer: coarse)').matches) return
-    setTimeout(() => field.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300)
+    setTimeout(() => field.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 300)
   })
 }

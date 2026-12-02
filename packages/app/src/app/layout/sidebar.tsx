@@ -71,7 +71,7 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
       <UpdateEverything />
       <div className="flex w-full items-center gap-1">
         <You />
-        <a href="/connections" className={cn(SURFACE, 'flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium', SIDEBAR.footerPill)}>
+        <a href="/connections" className={cn(SURFACE, 'flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium phone:justify-center phone:rounded-full phone:font-semibold', SIDEBAR.footerPill)}>
           <ConnectedMarks />
         </a>
         <Tooltip label="Tasks"><a href="/tasks" aria-label="Tasks" aria-current={tasks ? 'page' : undefined} className={cn(SURFACE, 'grid phone:hidden shrink-0 place-items-center rounded-lg', SIDEBAR.footerButton, tasks && PICKED)}><I icon={KanbanIcon} size={17} /></a></Tooltip>

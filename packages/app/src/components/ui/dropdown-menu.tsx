@@ -27,7 +27,7 @@ export function DropdownMenuContent({ className, side = 'bottom', align = 'start
   </Menu.Portal>
 }
 
-const CLEAR_STATUS_BAR = { top: 64, right: 12, bottom: 12, left: 12 }
+const CLEAR_STATUS_BAR = { top: 64, right: 16, bottom: 16, left: 16 }
 
 export const FIELD_MENU = 'w-(--anchor-width) max-w-none min-w-0'
 export const ROW_MENU = 'w-max max-w-[min(var(--available-width),280px)] min-w-50'
@@ -83,7 +83,7 @@ export function LongPressMenu({ menu, children }: { menu: ReactNode; children: R
     <ContextMenu.Trigger ref={trigger} render={children} />
     <ContextMenu.Portal>
       <ContextMenu.Backdrop className="fixed inset-0 z-50 bg-[oklch(0%_0_0/.12)] backdrop-blur-[10px] pointer-fine:backdrop-blur-none transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 pointer-fine:bg-transparent" style={hole && { clipPath: cutout(hole) }} />
-      <ContextMenu.Positioner className="z-50 outline-none" {...touch && { anchor: trigger, side: 'bottom', align: 'end', sideOffset: 8, collisionPadding: 12, collisionAvoidance: { side: 'flip', align: 'shift', fallbackAxisSide: 'none' } }}>
+      <ContextMenu.Positioner className="z-50 outline-none" {...touch && { anchor: trigger, side: 'bottom', align: 'end', sideOffset: 8, collisionPadding: 16, collisionAvoidance: { side: 'flip', align: 'shift', fallbackAxisSide: 'none' } }}>
         <ContextMenu.Popup className={cn(menuPopupClass, 'min-w-[220px] phone:rounded-xl phone:animate-[fadein_.15s_ease-out] pointer-coarse:p-0 pointer-coarse:[&>[role=menuitem]]:rounded-none pointer-coarse:[&>[role=menuitem]+[role=menuitem]]:shadow-[inset_0_1px_0_var(--hair)]')}>{menu}</ContextMenu.Popup>
       </ContextMenu.Positioner>
     </ContextMenu.Portal>

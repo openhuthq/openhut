@@ -45,7 +45,7 @@ function InviteRow({ invite }: { invite: Invite }) {
   const [asking, setAsking] = useState(false)
   return <Row icon={<I icon={Link01Icon} size={16} className="text-mute" />} title={`${ROLE[invite.role]} invite link`}
     note={`Made ${shortDate.format(new Date(invite.createdAt))} · expires ${shortDate.format(new Date(invite.expiresAt))}`}>
-    <Button type="button" variant="ghost" className="h-7 px-2.5 text-[13px] text-fail phone:h-11 phone:bg-transparent phone:px-1 phone:text-[16px]" disabled={revoke.isPending} onClick={() => setAsking(true)}>Revoke</Button>
+    <Button type="button" variant="ghost" className="h-7 px-2.5 text-[13px] text-fail phone:-mr-1 phone:h-11 phone:bg-transparent phone:px-1 phone:text-[16px]" disabled={revoke.isPending} onClick={() => setAsking(true)}>Revoke</Button>
     <ConfirmDialog open={asking} onOpenChange={setAsking} question="Revoke this invite link?" detail="Anyone who has it can’t join with it anymore." action="Revoke"
       onConfirm={() => revoke.mutate({ id: invite.id }, { onSuccess: () => toast('Invite link revoked', 'It no longer works.'), onError: toastError })} />
   </Row>

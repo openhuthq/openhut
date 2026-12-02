@@ -1,5 +1,5 @@
 import { lazyRetry } from '@/components/error-boundary'
-import { createContext, lazy, Suspense, useContext, useState, type ReactElement, type ReactNode, type ComponentType } from 'react'
+import { createContext, lazy, Suspense, useContext, useRef, useState, type ReactElement, type ReactNode, type ComponentType } from 'react'
 import * as z from 'zod/mini'
 import { threadRoute } from '@/config/paths'
 import type { UIMessage } from 'ai'
@@ -9,6 +9,7 @@ import type { SpecDataPart } from '@json-render/core'
 import { useJsonRenderMessage } from '@json-render/react'
 import { ArrowUpRight01Icon, Copy01Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
+import { forward, stageOf, type Stage } from '@/lib/stage'
 import { ChatCall, fileInHome, ToolProgress, WAITING, Work, type ChatMessage, type TurnStatus } from '@openhut/common/threads/thread.ts'
 import { DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
@@ -92,6 +93,8 @@ export function JoinedLine({ name }: { name: string }) {
   return <div className="flex justify-center text-[11.5px] text-mute-2">{name} joined</div>
 }
 
+const STAGE_GRACE_MS = 1500
+
 export function AgentReply({ agent, named = false, threadId: liveThread, step, message, said, live, onRetry }: { agent: Agent; named?: boolean; threadId?: string; step?: string; message: AgentMessage; said?: (text: string) => boolean; live: boolean; onRetry?: () => void }) {
   const { agentId, threadId } = useContext(ChatFiles)
   const asks = useContext(ChatAsks)
@@ -108,13 +111,19 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step, m
   const plugins = found?.size ? [remarkGfm, linkHomeFiles(found)] : [remarkGfm]
   const agents = useAgents().data ?? []
   const mentions = z.safeParse(Addressed, message.metadata).data?.mentions
-  const thinking = live && !blocks.length && !step && !work?.calls.some((call) => call.status === 'running')
+  const stage = useRef<Stage>(undefined)
+  const born = useRef(Date.now())
+  const next = stageOf({ step, spoke: blocks.length > 0 })
+  const sure = next !== 'thinking' || Date.now() - born.current > STAGE_GRACE_MS
+  stage.current = live && sure ? forward({ shown: stage.current, next }) : stage.current
+  const shownStep = stage.current === 'thinking' && stageOf({ step, spoke: false }) !== 'thinking' ? undefined : step
+  const thinking = live && !blocks.length && !shownStep && !work?.calls.some((call) => call.status === 'running')
   return <div className="grid grid-cols-[34px_minmax(0,1fr)] gap-3">
     <span className={cn('relative h-fit', live && 'talking')}><Face agent={agent} size={34} />{live && liveThread && <span className="absolute right-0.5 bottom-0.5"><AnsweringFaces threadId={liveThread} badge /></span>}</span>
     <CopyMenu text={textOf(message)}><div className="flex min-w-0 flex-col gap-2 rounded-xl pt-1.5 transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-mx-2 data-popup-open:scale-[1.02] data-popup-open:bg-card data-popup-open:px-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
       {named && <span className="-mt-1.5 text-[13px] text-body">{agent.name}</span>}
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
-      {step && !work && <span className="flex min-w-0 items-center gap-2 text-[12.5px] text-mute" role="status">{!blocks.length && <Orb state="connecting" className="-mx-[3px]" />}<span className="truncate">{step === WAITING ? 'Waiting…' : step}</span></span>}
+      {shownStep && !work && <span className="flex min-w-0 items-center gap-2 text-[12.5px] text-mute" role="status">{!blocks.length && <Orb state="connecting" className="-mx-[3px]" />}<span className="truncate">{shownStep === WAITING ? 'Waiting…' : shownStep}</span></span>}
       {blocks.map((block, index) => block.type === 'text'
         ? <div key={index} className={cn('msg-t', named && 'max-w-[420px] self-start rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 [&_[data-chip]]:bg-card', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}

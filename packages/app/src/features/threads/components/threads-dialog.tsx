@@ -5,13 +5,13 @@ import { Dialog } from '@/components/ui/dialog'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ErrorNote } from '@/components/error-note'
 import { threadRoute } from '@/config/paths'
-import { useListedThreads, useRenameThread, useUnarchiveThread } from '@/features/threads/api/threads'
+import { useArchiveThread, useListedThreads, useRenameThread, useUnarchiveThread } from '@/features/threads/api/threads'
 import { groupsOf, shownTitle, sideThreads, type Row } from '@/features/threads/sidebar'
 import { LIFTED, membersOf, RenameField, RowFaces, StatusIcon, ThreadMenu, useArchiveWithUndo, useRows } from '@/features/threads/components/thread-list'
 import type { SourcedThread } from '@/lib/places'
 import { useOwner, usePeople } from '@/lib/queries/people'
 import { ago, personName } from '@/lib/format'
-import { toastError } from '@/lib/toast'
+import { toastError, toastUndo } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useMoreBelow } from '@/lib/more-below'
 import { PHONE, useMedia } from '@/lib/media'
@@ -84,6 +84,7 @@ function DialogRow({ row, who }: { row: Row; who: boolean }) {
 
 function ArchivedRow({ thread, who }: { thread: SourcedThread; who: boolean }) {
   const unarchive = useUnarchiveThread(thread)
+  const archive = useArchiveThread(thread)
   const starter = useStarter(thread, who)
   return <div className={cn(ROW, 'pr-1.5')}>
     <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} className="flex min-w-0 flex-1 items-center gap-2 text-ink no-underline">
@@ -92,6 +93,6 @@ function ArchivedRow({ thread, who }: { thread: SourcedThread; who: boolean }) {
       {starter && <span className="shrink-0 text-[12px] text-mute">{starter}</span>}
       <RowFaces ids={membersOf(thread)} />
     </a>
-    <Button type="button" variant="secondary" size="sm" className={TINT} disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })}>Unarchive</Button>
+    <Button type="button" variant="secondary" size="sm" className={TINT} disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onSuccess: () => toastUndo({ title: `Unarchived ${shownTitle(thread.title)}`, onUndo: () => archive.mutate(undefined, { onError: toastError }) }), onError: toastError })}>Unarchive</Button>
   </div>
 }

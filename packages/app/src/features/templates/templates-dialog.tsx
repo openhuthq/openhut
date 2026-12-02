@@ -31,14 +31,15 @@ export function TemplatesDialog({ opened, onClose }: { opened: string; onClose: 
   const show = (id?: string) => { open(id ? `templates:${id}` : 'templates'); body.current?.scrollTo({ top: 0 }) }
   return <Dialog size="window" label="Templates" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-fit max-h-[calc(100vh-64px)] w-[min(920px,calc(100vw-32px))] flex-col pb-5">
     <Button type="button" size="icon-sm" aria-label="Close" title="Close (Esc)" className="absolute top-3.5 right-4 z-10 rounded-full text-mute" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
-    <Header detail={detail} onBack={() => show()} />
+    <Header detail={detail} onBack={() => show()} onClose={onClose} />
     {detail ? <Detail key={detail.id} template={detail} body={body} onBack={() => show()} /> : <Library templates={[...TEMPLATES, ...team]} category={category} onCategory={setCategory} body={body} onOpen={show} />}
   </Dialog>
 }
 
-function Header({ detail, onBack }: { detail?: Template; onBack: () => void }) {
+function Header({ detail, onBack, onClose }: { detail?: Template; onBack: () => void; onClose: () => void }) {
   const phone = useMedia(PHONE)
-  if (phone) return <header className="shrink-0 pt-1">
+  if (phone) return <header className="relative shrink-0 pt-1">
+    <Button type="button" variant="bare" className="absolute top-0 right-4 z-30 h-11 px-0 text-[16px] font-semibold text-hue-blue" onClick={onClose}>Done</Button>
     {detail ? <PhoneTitle back="Templates" title={detail.name} onBack={onBack} /> : <h2 className="m-0 px-4 pt-3 pb-3 text-[22px]/[28px] font-semibold">Templates</h2>}
     <DialogTitle className="sr-only">{detail?.name ?? 'Templates'}</DialogTitle>
   </header>
@@ -63,7 +64,7 @@ function Library({ templates, category, onCategory, body, onOpen }: { templates:
   const big = category === 'All' ? picked.filter((template) => template.featured) : []
   const rest = picked.filter((template) => !big.includes(template))
   return <>
-    <div className="no-scrollbar shrink-0 overflow-x-auto px-8 pt-4 phone:px-4">
+    <div className="no-scrollbar shrink-0 overflow-x-auto px-8 pt-4 phone:px-4 phone:[mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]">
       <ToggleGroup value={category} onPick={(value) => { onCategory(value as Category); body.current?.scrollTo({ top: 0 }) }} aria-label="Category">
         {CATEGORIES.map((each) => <ToggleGroupItem key={each} value={each}>{each}</ToggleGroupItem>)}
       </ToggleGroup>

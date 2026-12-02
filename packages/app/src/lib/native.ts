@@ -176,3 +176,13 @@ function keepTaps() {
   document.addEventListener('mousedown', guard, true)
   document.addEventListener('click', guard, true)
 }
+
+export function openInApp({ url, onClosed }: { url: string; onClosed: () => void }): () => void {
+  const listener = Browser.addListener('browserFinished', onClosed)
+  void Browser.open({ url, presentationStyle: 'popover' })
+  return () => void listener.then((it) => it.remove())
+}
+
+export function closeInApp(): void {
+  void Browser.close().catch(() => undefined)
+}
