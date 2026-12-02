@@ -229,9 +229,8 @@ function You() {
         {huts.map((hut) => <DropdownMenuItem key={hut.origin} className={cn(YOU_ROW, hut.origin === location.origin && 'bg-hover')} onClick={() => { if (hut.origin !== location.origin) void openHut(hut.origin) }}>
           <HutMark website={hut.website} className="size-[18px]" />
           <span className="min-w-0 truncate">{hut.name}</span>
-          {hut.origin === location.origin
-            ? <I icon={Tick02Icon} size={16} className="ml-auto shrink-0 text-ink" />
-            : <span className="ml-auto min-w-0 shrink truncate pl-2 text-[13px] text-mute">{new URL(hut.origin).host}</span>}
+          {(hut.origin !== location.origin || huts.some((each) => each.origin !== hut.origin && each.name === hut.name)) && <span className="ml-auto min-w-0 shrink truncate pl-2 text-[13px] text-mute">{new URL(hut.origin).host}</span>}
+          {hut.origin === location.origin && <I icon={Tick02Icon} size={16} className="ml-auto shrink-0 text-ink [span+&]:ml-0" />}
         </DropdownMenuItem>)}
         <DropdownMenuItem className={YOU_ROW} onClick={addHut}><I icon={PlusSignIcon} size={18} />Add a hut</DropdownMenuItem>
       </div>
