@@ -12,7 +12,7 @@ import { Glyph } from '@/components/glyph'
 import { isBrand } from '@/components/brand-icons'
 import { CONNECTION_TITLES } from '@openhut/common/connections/connection.ts'
 import { personName } from '@/lib/format'
-import { I } from '@/components/kit'
+import { I, Row, Rows } from '@/components/kit'
 import { PhoneTitle } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
 import { open } from '@/lib/router'
@@ -61,6 +61,7 @@ function Header({ detail, onBack, onClose }: { detail?: Template; onBack: () => 
 
 function Library({ templates, category, onCategory, body, onOpen }: { templates: Template[]; category: Category; onCategory: (category: Category) => void; body: React.RefObject<HTMLDivElement | null>; onOpen: (id: string) => void }) {
   const picked = inCategory({ templates, category })
+  const phone = useMedia(PHONE)
   const big = category === 'All' ? picked.filter((template) => template.featured) : []
   const rest = picked.filter((template) => !big.includes(template))
   return <>
@@ -70,8 +71,9 @@ function Library({ templates, category, onCategory, body, onOpen }: { templates:
       </ToggleGroup>
     </div>
     <div ref={body} className="h-[572px] max-h-[calc(100vh-220px)] min-h-0 overflow-y-auto px-8 pt-5 pb-3 phone:h-auto phone:max-h-none phone:flex-1 phone:px-4">
-      {big.length > 0 && <div className="mb-4"><Grid>{big.map((template) => <Card key={template.id} template={template} onOpen={onOpen} big />)}</Grid></div>}
-      <Grid>{rest.map((template) => <Card key={template.id} template={template} onOpen={onOpen} by={template.team?.sharedBy} />)}</Grid>
+      {phone && <Rows>{picked.map((template) => <Row key={template.id} icon={<Face agent={shown(template)} size={28} />} title={template.name} note={template.summary} onClick={() => onOpen(template.id)} />)}</Rows>}
+      {!phone && big.length > 0 && <div className="mb-4"><Grid>{big.map((template) => <Card key={template.id} template={template} onOpen={onOpen} big />)}</Grid></div>}
+      {!phone && <Grid>{rest.map((template) => <Card key={template.id} template={template} onOpen={onOpen} by={template.team?.sharedBy} />)}</Grid>}
     </div>
   </>
 }
@@ -97,6 +99,14 @@ function Card({ template, onOpen, big = false, by }: { template: Template; onOpe
 function CreateButton({ template }: { template: Template }) {
   const create = useCreateFromTemplate()
   const make = (shared: boolean, customize = false) => create.mutate({ template, shared, customize }, { onError: toastError })
+  const phone = useMedia(PHONE)
+  if (phone) return <span className="flex w-full flex-col gap-2">
+    <Button type="button" variant="primary" className="h-12 w-full justify-center rounded-xl text-[16px]" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
+    <span className="grid grid-cols-2 gap-2">
+      <Button type="button" variant="secondary" className="h-11 justify-center rounded-xl text-[15px]" disabled={create.isPending} onClick={() => make(true)}>For the team</Button>
+      <Button type="button" variant="secondary" className="h-11 justify-center rounded-xl text-[15px]" disabled={create.isPending} onClick={() => make(false, true)}>Customize first</Button>
+    </span>
+  </span>
   return <span className="inline-flex">
     <Button type="button" variant="primary" className="rounded-r-none" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
     <DropdownMenu>
@@ -119,10 +129,10 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
       <div className="mx-auto my-auto flex w-full max-w-[720px] flex-col py-8 animate-[fadein_160ms_ease-out]">
         <div className="flex items-center gap-8 overflow-hidden rounded-xl border border-hair bg-sidebar p-6 phone:flex-col phone:items-start">
           <span className="shrink-0"><Face agent={shown(template)} size={96} /></span>
-          <div className="flex min-w-0 flex-col">
-            <h2 className="m-0 text-[20px]/[26px] font-semibold text-ink">{template.name}</h2>
+          <div className="flex min-w-0 flex-col phone:w-full">
+            <h2 className="m-0 text-[20px]/[26px] font-semibold text-ink phone:hidden">{template.name}</h2>
             <p className="m-0 mt-2 text-[15px]/[1.55] text-body">{template.summary}</p>
-            <div className="mt-5 flex items-center gap-2"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>
+            <div className="mt-5 flex items-center gap-2 phone:flex-col phone:items-stretch"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>
             {template.apps.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-[13px] text-mute">Works with
               {template.apps.filter(isBrand).map((kind) => <span key={kind} role="img" aria-label={CONNECTION_TITLES[kind]} title={CONNECTION_TITLES[kind]} className="inline-flex"><Glyph name={kind} size={16} /></span>)}</p>}
             {template.team && <Shared team={template.team} onRemoved={onBack} />}

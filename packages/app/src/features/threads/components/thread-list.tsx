@@ -43,6 +43,7 @@ export function openThreadId(path: string): string | undefined {
 const PILL: Record<Exclude<RowStatus, null>, { label: string; className: string }> = {
   needs: { label: 'Needs you', className: 'text-wait bg-[color-mix(in_oklch,var(--wait)_16%,transparent)]' },
   working: { label: 'Working', className: 'text-hue-blue bg-[color-mix(in_oklch,var(--hue-blue)_16%,transparent)]' },
+  failed: { label: 'Failed', className: 'text-fail bg-[color-mix(in_oklch,var(--fail)_14%,transparent)]' },
   done: { label: 'Done', className: 'text-hue-green bg-[color-mix(in_oklch,var(--hue-green)_16%,transparent)]' },
 }
 
@@ -61,6 +62,7 @@ const CLUSTER = { 24: { box: 'size-6', badge: 'size-3 text-[7px]' }, 32: { box: 
 const STATUS_ICON: Record<Exclude<RowStatus, null>, { icon: IconSvgElement; tone: string }> = {
   needs: { icon: AlertCircleIcon, tone: 'text-wait' },
   working: { icon: DashedLineCircleIcon, tone: 'text-hue-blue animate-spin [animation-duration:2.5s]' },
+  failed: { icon: AlertCircleIcon, tone: 'text-fail' },
   done: { icon: CheckmarkCircle02Icon, tone: 'text-hue-green' },
 }
 
@@ -169,8 +171,9 @@ function RowLead({ ids }: { ids: string[] }) {
 function RowState({ thread, status }: Row) {
   if (status === 'working') return <span className="flex items-center gap-1 text-hue-blue" title="Working"><I icon={DashedLineCircleIcon} size={13} className="animate-spin [animation-duration:2.5s]" /><span>{ago(thread.updatedAt)}</span></span>
   if (status === 'needs') return <span role="img" aria-label="Needs you" title="Needs you" className="flex text-wait"><I icon={AlertCircleIcon} size={15} /></span>
+  if (status === 'failed') return <span role="img" aria-label="Failed" title="Failed" className="flex text-fail"><I icon={AlertCircleIcon} size={15} /></span>
   if (status === 'done') return <span role="img" aria-label="Done" title="Done" className="flex text-hue-green"><I icon={CheckmarkCircle02Icon} size={15} /></span>
-  return <time dateTime={thread.updatedAt} className={SIDEBAR_MUTE}>{ago(thread.updatedAt)}</time>
+  return <time dateTime={thread.updatedAt} className={SIDEBAR_MUTE}>{ago(thread.updatedAt)}<span className="hidden phone:inline"> ago</span></time>
 }
 
 function SideRow({ row, active, settled, onSettle: settleRow }: { row: Row; active: boolean; settled: boolean; onSettle: () => void }) {

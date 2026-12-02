@@ -7,7 +7,7 @@ import Markdown, { type ExtraProps } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { SpecDataPart } from '@json-render/core'
 import { useJsonRenderMessage } from '@json-render/react'
-import { ArrowUpRight01Icon, Copy01Icon } from '@hugeicons/core-free-icons'
+import { AlertCircleIcon, ArrowUpRight01Icon, Copy01Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { forward, stageOf, type Stage } from '@/lib/stage'
 import { ChatCall, fileInHome, ToolProgress, WAITING, Work, type ChatMessage, type TurnStatus } from '@openhut/common/threads/thread.ts'
@@ -133,7 +133,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step, m
       {message.parts.map((part, index) => part.type === 'data-tasks' && <parts.Task key={index} data={part.data} />)}
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
       {thinking && (liveThread ? <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><WorkStatus threadId={liveThread} /></span> : <Orb state="solving" label="Thinking" className="mt-1" />)}
-      {!live && error !== undefined && <span className="flex flex-wrap items-center gap-2 text-[13.5px] text-mute-2 italic">{error}{onRetry && <RetryButton onRetry={onRetry} />}</span>}
+      {!live && error !== undefined && <span role="alert" className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[14px]/[20px] text-body"><I icon={AlertCircleIcon} size={15} className="shrink-0 text-fail" /><span className="min-w-0 flex-1">{error}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
     </div></CopyMenu>
   </div>
 }

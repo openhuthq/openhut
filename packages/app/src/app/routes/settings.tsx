@@ -30,6 +30,10 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
   const step = tab === 'models' ? stepOf(opened) : undefined
   const [section, sheet] = usePath().split('/').slice(1)
   const apps = section === 'connections' && Boolean(sheet)
+  if (phone && section === 'connections' && !sheet) return <AppWindow label="Apps" onClose={onClose}>
+    <h2 className="m-0 px-4 pt-6 pb-3 text-[22px]/[28px] font-semibold">Apps</h2>
+    <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-[calc(var(--safe-bottom)+40px)]"><Tab tab="apps" opened={opened} /></div>
+  </AppWindow>
   if (phone && !step && !apps) return <AppWindow label="Settings" onClose={onClose}>
     {tabs.some(({ slug }) => slug === tab) && current
       ? <PushPage key={tab} back="Settings" label={current.name} onBack={() => navigate('/settings', true)}>

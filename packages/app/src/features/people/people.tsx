@@ -99,7 +99,7 @@ function InviteButton() {
   if (phone) return <>
     {trigger}
     {opened && <Dialog size="narrow" label="Invite someone" onClose={close} className="flex flex-col gap-4 px-4 pt-2 pb-[calc(var(--safe-bottom)+16px)]">
-      <DialogTitle className="text-[20px]/[26px] font-semibold">Invite someone</DialogTitle>
+      <div className="flex items-center justify-between"><DialogTitle className="text-[20px]/[26px] font-semibold">Invite someone</DialogTitle><Button type="button" variant="bare" className="h-11 px-0 text-[16px] font-semibold text-hue-blue" onClick={close}>Done</Button></div>
       {link
         ? <>
           <p className="m-0 rounded-xl bg-soft px-3 py-3 font-mono text-[14px] break-all text-ink">{link}</p>

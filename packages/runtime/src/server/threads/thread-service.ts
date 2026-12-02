@@ -430,14 +430,14 @@ export const threadService = {
     const agent = await runner({ actor, id: chat.agent.id })
     const stored = await saidOf(chat)
     if (body.message) checkFiles(body.message)
-    const trailing = body.trigger === 'regenerate-message' && stored.at(-1)?.message.role === 'assistant' ? stored.at(-1) : undefined
+    const trailing = body.trigger === 'regenerate-message' ? retriedReplies(stored) : []
     const asked = body.message && body.trigger === 'submit-message' ? body.message : undefined
-    if (!asked && (trailing ? stored.at(-2) : stored.at(-1))?.message.role !== 'user') throw new HttpError(400, 'Send a message first.', { param: 'message' })
-    if (trailing) {
-      answeredHere.delete(`${chat.id}:${replier({ message: trailing.message, lead: chat.agent.id })}`)
-      await recordsService.remove({ collection: 'message', workspace: workspaceOf(chat.agent), id: trailing.id, queue: true })
-      cache.delete(chat.id)
+    if (!asked && stored.at(-1 - trailing.length)?.message.role !== 'user') throw new HttpError(400, 'Send a message first.', { param: 'message' })
+    for (const reply of trailing) {
+      answeredHere.delete(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id })}`)
+      await recordsService.remove({ collection: 'message', workspace: workspaceOf(chat.agent), id: reply.id, queue: true })
     }
+    if (trailing.length) cache.delete(chat.id)
     const stopped = agent.wanted === 'running' ? undefined : `${agent.name} is stopped. Start it and try again.`
     if (!asked && stopped) throw new HttpError(409, stopped)
     if (!asked) return { agentId: chat.agent.id }
@@ -590,6 +590,18 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     saved = true
   }
   return { id, done: turns.start({ id, thread: chat.id, agentId: agent.id, run, save }), text: () => text, saved: () => saved }
+}
+
+function retriedReplies(stored: Said[]): Said[] {
+  const last = stored.at(-1)
+  if (last?.message.role !== 'assistant') return []
+  if (metaOf(last.message).failed !== true) return [last]
+  const failed: Said[] = []
+  for (const each of stored.toReversed()) {
+    if (each.message.role !== 'assistant' || metaOf(each.message).failed !== true) break
+    failed.push(each)
+  }
+  return failed
 }
 
 const moved = (message: ChatMessage): boolean => typeof metaOf(message).from === 'string'
@@ -808,6 +820,7 @@ function statusOf({ id, said, view, member }: { id: string; said: Said[]; view: 
   if (waitsOn({ id, view }) || (member?.mentioned_at && new Date(member.mentioned_at).getTime() > seen)) return 'needs'
   if (turns.current(id)) return 'working'
   const last = said.findLast((each) => !metaOf(each.message).silent && !isWake(each.message))
+  if (last?.message.role === 'assistant' && metaOf(last.message).failed === true) return 'failed'
   return last?.message.role === 'assistant' && timeOf(last.id) > seen ? 'done' : null
 }
 
@@ -817,8 +830,8 @@ function mineFor({ thread, view }: { thread: Thread; view: View }): boolean {
   return view.owned.has(thread.agentId) && (thread.source === 'routine' || thread.source === 'webhook')
 }
 
-const RANKS: Record<ThreadStatus, number> = { needs: 0, working: 1, done: 2 }
-const rankOf = (thread: Thread): number => thread.status === 'needs' || thread.status === 'working' ? RANKS[thread.status] : 2
+const RANKS: Record<ThreadStatus, number> = { needs: 0, failed: 0, working: 1, done: 2 }
+const rankOf = (thread: Thread): number => thread.status ? RANKS[thread.status] : 2
 
 function isWaiting({ id, said, waiting }: { id: string; said: Said[]; waiting: Waiting }): boolean {
   if (waiting.asks.has(id)) return true

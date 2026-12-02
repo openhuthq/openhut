@@ -30,12 +30,17 @@ export function ThreadsDialog({ onClose }: { onClose: () => void }) {
   const gone = sideThreads(archived.data ?? [])
   return <Dialog label="Threads" onClose={onClose} className="mt-[96px] mb-auto flex h-fit max-h-[min(600px,calc(100vh-128px))] w-[min(568px,calc(100vw-32px))] flex-col rounded-xl border border-hair p-0">
     <div className="flex h-14 shrink-0 items-center justify-between px-5">
-      <h2 className="m-0 text-[16px] font-semibold">Threads</h2>
-      <ToggleGroup aria-label="Whose threads" variant={phone ? 'segmented' : undefined} value={scope} onPick={setScope}>
+      <h2 className="m-0 text-[16px] font-semibold phone:text-[20px]/[26px]">Threads</h2>
+      {!phone && <ToggleGroup aria-label="Whose threads" value={scope} onPick={setScope}>
         <ToggleGroupItem value="mine">Mine</ToggleGroupItem>
         <ToggleGroupItem value="everyone">Everyone</ToggleGroupItem>
-      </ToggleGroup>
+      </ToggleGroup>}
+      {phone && <Button type="button" variant="bare" className="h-11 px-0 text-[16px] font-semibold text-hue-blue" onClick={onClose}>Done</Button>}
     </div>
+    {phone && <div className="shrink-0 px-4 pb-2"><ToggleGroup aria-label="Whose threads" variant="segmented" value={scope} onPick={setScope} className="grid w-full grid-cols-2">
+      <ToggleGroupItem value="mine" className="justify-center">Mine</ToggleGroupItem>
+      <ToggleGroupItem value="everyone" className="justify-center">Everyone</ToggleGroupItem>
+    </ToggleGroup></div>}
     <div ref={list.ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-3', list.more && 'fade-b')}>
       <ErrorNote message={open.error?.message} />
       {groups.map((group) => <Group key={group.label} label={group.label}>{group.rows.map((row) => <DialogRow key={row.thread.id} row={row} who={!mine} />)}</Group>)}
@@ -76,7 +81,7 @@ function DialogRow({ row, who }: { row: Row; who: boolean }) {
       <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-mute tabular-nums">
         {starter && <span className="mr-1">{starter}</span>}
         <RowFaces ids={membersOf(thread)} />
-        <time dateTime={thread.updatedAt} className="min-w-7 text-right">{ago(thread.updatedAt)}</time>
+        <time dateTime={thread.updatedAt} className="min-w-7 text-right">{ago(thread.updatedAt)}<span className="hidden phone:inline"> ago</span></time>
       </span>
     </a>
   </ThreadMenu>

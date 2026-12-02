@@ -1,14 +1,15 @@
 import type { SourcedThread } from '@/lib/places'
 
-export type RowStatus = 'needs' | 'working' | 'done' | null
+export type RowStatus = 'needs' | 'working' | 'failed' | 'done' | null
 
 export type Row = { thread: SourcedThread; status: RowStatus }
 
-const RANK: Record<string, number> = { needs: 0, working: 1 }
+const RANK: Record<string, number> = { needs: 0, failed: 0, working: 1 }
 
 export function rowStatus({ thread, working }: { thread: Pick<SourcedThread, 'waiting' | 'status'>; working: boolean }): RowStatus {
   if (thread.waiting || thread.status === 'needs') return 'needs'
   if (working || thread.status === 'working') return 'working'
+  if (thread.status === 'failed') return 'failed'
   return thread.status === 'done' ? 'done' : null
 }
 
@@ -17,12 +18,12 @@ export function ordered(rows: Row[]): Row[] {
 }
 
 export function unread(thread: Pick<SourcedThread, 'status' | 'waiting' | 'seenAt' | 'updatedAt'>): boolean {
-  if (thread.waiting || thread.status === 'needs' || thread.status === 'done') return true
+  if (thread.waiting || thread.status === 'needs' || thread.status === 'failed' || thread.status === 'done') return true
   return !!thread.seenAt && Date.parse(thread.updatedAt) > Date.parse(thread.seenAt)
 }
 
 export function settle({ rows, keep = [], now = Date.now(), after = Infinity }: { rows: Row[]; keep?: string[]; now?: number; after?: number }): { active: Row[]; settled: Row[] } {
-  const finished = (row: Row) => row.status !== 'needs' && row.status !== 'working' && !row.thread.waiting
+  const finished = (row: Row) => row.status !== 'needs' && row.status !== 'working' && row.status !== 'failed' && !row.thread.waiting
   const quiet = (row: Row) => (row.status === null && !unread(row.thread)) || now - Date.parse(row.thread.updatedAt) > after
   const calm = (row: Row) => finished(row) && quiet(row) && !keep.includes(row.thread.id)
   const sorted = ordered(rows)

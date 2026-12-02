@@ -94,9 +94,9 @@ function SmtpSheet({ settings }: { settings: InstallSettings }) {
     }}
     foot={<>{smtp.set && <Button type="button" variant="ghost" disabled={test.isPending} onClick={() => test.mutate()}>{test.isPending ? 'Sending…' : 'Send test email'}</Button>}<Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>{update.isPending ? <Busy label="Saving…" /> : <Button type="submit" variant="primary">Save</Button>}</>}>
     <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-2.5">
-      <Field label="Host" error={fieldError(error, 'smtpHost')}><Input mono name="smtpHost" required defaultValue={smtp.host ?? ''} placeholder="smtp.example.com" autoComplete="off" /></Field>
+      <Field label="Host" error={fieldError(error, 'smtpHost')}><Input mono name="smtpHost" required defaultValue={smtp.host ?? ''} placeholder="e.g. smtp.example.com" autoComplete="off" /></Field>
       <Field label="Port" error={fieldError(error, 'smtpPort')}><Input mono name="smtpPort" defaultValue={String(smtp.port ?? 587)} inputMode="numeric" autoComplete="off" /></Field>
-      <Field label="Username"><Input mono name="smtpUser" defaultValue={smtp.user ?? ''} placeholder="apikey" autoComplete="off" /></Field>
+      <Field label="Username"><Input mono name="smtpUser" defaultValue={smtp.user ?? ''} placeholder="e.g. apikey" autoComplete="off" /></Field>
       <span />
       <Field label="Password"><Input mono name="smtpPassword" type="password" placeholder={smtp.set ? 'Unchanged' : '••••••••'} autoComplete="off" /></Field>
       <span />

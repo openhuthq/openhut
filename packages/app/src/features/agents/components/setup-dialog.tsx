@@ -53,7 +53,7 @@ const SETUP_TABS = [
 ] as const
 
 const LINE = 'flex h-[42px] w-full items-center gap-3 text-[13.5px] text-ink no-underline'
-const PHONE_GROUP = 'flex flex-col phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/40 phone:[&>*+*]:shadow-[inset_0_1px_0_var(--hair)] phone:[&>*]:h-auto phone:[&>*]:min-h-12 phone:[&>*]:px-3 phone:[&>*]:text-[16px]'
+const PHONE_GROUP = 'flex flex-col phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/40 phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[44px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair phone:[&>*]:h-auto phone:[&>*]:min-h-12 phone:[&>*]:px-3 phone:[&>*]:text-[16px]'
 const VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-[13.5px] text-body'
 const CARD = 'flex flex-col overflow-hidden rounded-lg border border-hair phone:rounded-2xl phone:border-0 phone:bg-card dark:phone:bg-raised/40 [&>*+*]:shadow-[inset_0_1px_0_var(--hair)] [&>*]:mx-0 [&>*]:flex [&>*]:h-auto [&>*]:min-h-10 [&>*]:w-full [&>*]:items-center [&>*]:gap-3 [&>*]:rounded-none [&>*]:px-3 [&>*]:text-[13.5px]'
 const KINDS: Record<ChannelKind, string> = { slack: 'Slack', discord: 'Discord', whatsapp: 'WhatsApp', telegram: 'Telegram' }

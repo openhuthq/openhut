@@ -129,7 +129,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
   const go = (url: string) => {
     if (isPhone()) {
       unlisten.current?.()
-      unlisten.current = openInApp({ url, onClosed: () => { void query.refetch().then(({ data }) => { if (setupStage({ started: true, app: data?.app }) !== 'done') setLost(true) }) } })
+      unlisten.current = openInApp({ url, onClosed: () => { void query.refetch().then(({ data }) => { if (setupStage({ started: true, app: data?.app }) !== 'done') setStarted(false) }) } })
       return
     }
     if (tab.current && !tab.current.closed) tab.current.location.href = url

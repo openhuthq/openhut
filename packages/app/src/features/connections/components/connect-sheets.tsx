@@ -68,11 +68,11 @@ function PostgresSheet({ item, close, returned }: FlowProps) {
       <ToggleGroupItem className="text-[13px]" value="fields">Host and port</ToggleGroupItem>
     </ToggleGroup>
     {mode === 'dsn'
-      ? <Field label="Connection string" error={fieldError(create.error, 'dsn')}><Input mono name="dsn" required placeholder="postgres://openhut_reader:…@host:5432/db" autoComplete="off" /></Field>
+      ? <Field label="Connection string" error={fieldError(create.error, 'dsn')}><Input mono name="dsn" required placeholder="e.g. postgres://openhut_reader:…@host:5432/db" autoComplete="off" /></Field>
       : <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-2.5">
-        <Field label="Host"><Input mono name="host" required placeholder="db.acme.internal" autoComplete="off" /></Field>
+        <Field label="Host"><Input mono name="host" required placeholder="e.g. db.acme.internal" autoComplete="off" /></Field>
         <Field label="Port"><Input mono name="port" defaultValue="5432" inputMode="numeric" autoComplete="off" /></Field>
-        <Field label="Database"><Input mono name="database" required placeholder="billing" autoComplete="off" /></Field>
+        <Field label="Database"><Input mono name="database" required placeholder="e.g. billing" autoComplete="off" /></Field>
         <span />
         <Field label="User"><Input mono name="user" required defaultValue="openhut_reader" autoComplete="off" /></Field>
         <span />
@@ -98,12 +98,12 @@ function ClickHouseSheet({ item, close, returned }: FlowProps) {
       <ToggleGroupItem className="text-[13px]" value="dsn">Connection string</ToggleGroupItem>
     </ToggleGroup>
     {mode === 'dsn'
-      ? <Field label="Connection string" error={fieldError(create.error, 'dsn')}><Input mono name="dsn" required placeholder="https://openhut_reader:…@abc.clickhouse.cloud:8443/default" autoComplete="off" /></Field>
+      ? <Field label="Connection string" error={fieldError(create.error, 'dsn')}><Input mono name="dsn" required placeholder="e.g. https://openhut_reader:…@abc.clickhouse.cloud:8443/default" autoComplete="off" /></Field>
       : <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2.5">
-        <div className="col-span-2"><Field label="Address" error={fieldError(create.error, 'dsn')}><Input mono name="url" type="url" required placeholder="https://abc.clickhouse.cloud:8443" autoComplete="off" /></Field></div>
+        <div className="col-span-2"><Field label="Address" error={fieldError(create.error, 'dsn')}><Input mono name="url" type="url" required placeholder="e.g. https://abc.clickhouse.cloud:8443" autoComplete="off" /></Field></div>
         <Field label="User"><Input mono name="user" required defaultValue="openhut_reader" autoComplete="off" /></Field>
         <Field label="Password"><Input mono name="password" type="password" placeholder="••••••••" autoComplete="off" /></Field>
-        <Field label="Database"><Input mono name="database" placeholder="default" autoComplete="off" /></Field>
+        <Field label="Database"><Input mono name="database" placeholder="e.g. default" autoComplete="off" /></Field>
       </div>}
     <span className="flex items-center gap-2 text-[12px] text-mute">Use a user that can only read.<CopyButton text={CLICKHOUSE_SQL} label="Copy SQL" className={PILL} /></span>
   </SetupSheet>
@@ -142,7 +142,7 @@ function ConvexSheet({ item, close, returned }: FlowProps) {
     }}
     foot={FOOT(close, create.isPending, 'Test and connect')}>
     {name(fieldError(create.error, 'name'))}
-    <Field label="Deploy key" error={fieldError(create.error, 'deployKey')}><Input mono name="deployKey" type="password" required placeholder="prod:happy-otter-123|eyJ…" autoComplete="off" /></Field>
+    <Field label="Deploy key" error={fieldError(create.error, 'deployKey')}><Input mono name="deployKey" type="password" required placeholder="e.g. prod:happy-otter-123|eyJ…" autoComplete="off" /></Field>
     <span className="flex items-center gap-2 text-[12px] text-mute">From Settings › Deploy keys. Convex’s official MCP server runs on this computer with it.<a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href="https://dashboard.convex.dev" target="_blank" rel="noreferrer">Open Convex</a></span>
   </SetupSheet>
 }
@@ -162,7 +162,7 @@ function McpSheet({ item, close, returned }: FlowProps) {
     }}
     foot={FOOT(close, create.isPending || authorize.isPending, 'Connect')}>
     {name(fieldError(error, 'name'))}
-    <Field label="URL" error={fieldError(error, 'url')}><Input mono name="url" type="url" required placeholder="https://mcp.example.com/mcp" autoComplete="off" /></Field>
+    <Field label="URL" error={fieldError(error, 'url')}><Input mono name="url" type="url" required placeholder="e.g. https://mcp.example.com/mcp" autoComplete="off" /></Field>
     <ToggleGroup variant="segmented" aria-label="How it signs in" className="w-fit" value={auth} onPick={setAuth}>
       <ToggleGroupItem className="text-[13px]" value="none">Public</ToggleGroupItem>
       <ToggleGroupItem className="text-[13px]" value="header">Header</ToggleGroupItem>
@@ -170,7 +170,7 @@ function McpSheet({ item, close, returned }: FlowProps) {
     </ToggleGroup>
     {auth === 'header' && <div className="grid grid-cols-[170px_minmax(0,1fr)] gap-2.5">
       <Field label="Header" error={fieldError(error, 'header')}><Input mono name="headerName" defaultValue="Authorization" autoComplete="off" /></Field>
-      <Field label="Value"><Input mono name="headerValue" type="password" placeholder="Bearer …" autoComplete="off" /></Field>
+      <Field label="Value"><Input mono name="headerValue" type="password" placeholder="e.g. Bearer …" autoComplete="off" /></Field>
     </div>}
   </SetupSheet>
 }

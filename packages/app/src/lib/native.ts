@@ -186,3 +186,16 @@ export function openInApp({ url, onClosed }: { url: string; onClosed: () => void
 export function closeInApp(): void {
   void Browser.close().catch(() => undefined)
 }
+
+let camera = 'unasked'
+window.addEventListener('openhut:camera', (event) => { camera = String((event as CustomEvent<string>).detail) })
+
+export function cameraDenied(): boolean {
+  return camera === 'denied'
+}
+
+export function onCameraAllowed(handler: () => void): () => void {
+  const listen = (event: Event) => { if ((event as CustomEvent<string>).detail === 'allowed') handler() }
+  window.addEventListener('openhut:camera', listen)
+  return () => window.removeEventListener('openhut:camera', listen)
+}

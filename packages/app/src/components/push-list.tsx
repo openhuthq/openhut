@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 
 export type PushItem = { slug: string; name: string; icon: IconSvgElement; hue: string }
 
-export const GROUPED = 'flex shrink-0 flex-col overflow-hidden rounded-2xl bg-card dark:bg-raised/40 [&>*+*]:shadow-[inset_0_1px_0_var(--hair)]'
+export const GROUPED = 'flex shrink-0 flex-col overflow-hidden rounded-2xl bg-card dark:bg-raised/40 [&>*+*]:relative [&>*+*]:before:absolute [&>*+*]:before:top-0 [&>*+*]:before:right-0 [&>*+*]:before:left-[44px] [&>*+*]:before:h-px [&>*+*]:before:bg-hair'
 
 export function PushList({ head, items, onPick }: { head: ReactNode; items: readonly PushItem[]; onPick: (slug: string) => void }) {
   return <section aria-label="Sections" className="flex min-h-0 flex-1 animate-[levelback_.2s_ease-out] flex-col gap-4 overflow-y-auto px-4 pt-4 pb-[calc(var(--safe-bottom)+24px)]">

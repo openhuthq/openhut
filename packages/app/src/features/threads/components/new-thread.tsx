@@ -51,7 +51,7 @@ export function NewThread({ lead }: { lead?: OpenHutAgent }) {
     <div className="m-auto flex w-full max-w-[680px] flex-col items-center gap-6 px-8 pb-20 phone:mt-6 phone:mb-0 phone:px-4 phone:pb-0">
       <span aria-hidden className="-mb-1 flex">{agents.slice(0, 5).map((agent, index) => <span key={agent.id} className={cn('flex rounded-full bg-card', index > 0 && '-ml-3')}><Face agent={agent} size={44} /></span>)}</span>
       <h1 className="m-0 text-[26px]/[32px] font-medium tracking-[-0.01em] text-ink">What should we work on?</h1>
-      <form onSubmit={submit} className="relative flex w-full flex-col gap-2 rounded-xl border border-hair bg-sidebar px-3 pt-3 pb-2.5 shadow-[0_6px_24px_-12px_oklch(0%_0_0/.18)] focus-within:border-ink dark:focus-within:border-[color-mix(in_oklch,var(--ink)_60%,transparent)] phone:[&>[role=listbox]]:top-full phone:[&>[role=listbox]]:bottom-auto phone:[&>[role=listbox]]:mt-1.5 phone:[&>[role=listbox]]:mb-0 phone:[&>[role=listbox]]:w-full">
+      <form onSubmit={submit} className="relative flex w-full flex-col gap-2 rounded-xl border border-hair bg-sidebar px-3 pt-3 pb-2.5 shadow-[0_6px_24px_-12px_oklch(0%_0_0/.18)] focus-within:border-ink dark:focus-within:border-[color-mix(in_oklch,var(--ink)_60%,transparent)] phone:focus-within:border-[color-mix(in_oklch,var(--ink)_40%,transparent)] phone:focus-within:shadow-[0_0_0_.5px_color-mix(in_oklch,var(--ink)_40%,transparent)] phone:[&>[role=listbox]]:top-full phone:[&>[role=listbox]]:bottom-auto phone:[&>[role=listbox]]:mt-1.5 phone:[&>[role=listbox]]:mb-0 phone:[&>[role=listbox]]:w-full">
         {mentions.picker}
         <div className="relative flex">
           <MentionLayer box={box} className="px-1.5 py-0.5 text-[15px]/[1.55]" />

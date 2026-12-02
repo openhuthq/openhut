@@ -10,7 +10,7 @@ const config: CapacitorConfig = {
   loggingBehavior: 'debug',
   plugins: {
     Keyboard: { resize: 'none' },
-    SplashScreen: { launchAutoHide: true, launchShowDuration: 10000, launchFadeOutDuration: 200 },
+    SplashScreen: { launchAutoHide: true, launchShowDuration: 10000, launchFadeOutDuration: 0 },
   },
 }
 

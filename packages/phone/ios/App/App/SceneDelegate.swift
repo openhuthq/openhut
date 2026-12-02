@@ -1,6 +1,7 @@
 import UIKit
 import Capacitor
 import WebKit
+import AVFoundation
 
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
@@ -52,6 +53,13 @@ class AppViewController: CAPBridgeViewController {
             webView.scrollView.topEdgeEffect.isHidden = true
             webView.scrollView.bottomEdgeEffect.isHidden = true
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(cameraCheck), name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+
+    @objc private func cameraCheck() {
+        let status = AVCaptureDevice.authorizationStatus(for: .video)
+        let word = status == .authorized ? "allowed" : status == .notDetermined ? "unasked" : "denied"
+        webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('openhut:camera', { detail: '\(word)' }))")
     }
 }
 

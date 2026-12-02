@@ -695,6 +695,13 @@ test('an agent that isn\'t answering says it is starting, then ends the turn wit
   assert.ok(next.body.includes("Runner isn't answering"))
   assert.ok(Date.now() - started < 5_000, 'a turn right after a failed start fails at once instead of waiting again')
   config.startWaitMs = 300
+  const made = (await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatrunn'], text: 'are you there?' } })).json()
+  let listed: { id: string; status: string | null } | undefined
+  for (let tries = 0; tries < 40 && listed?.status !== 'failed'; tries += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    listed = (await app.inject({ method: 'GET', url: '/api/threads?mine=1', headers: as() })).json().data.find((each: { id: string }) => each.id === made.id)
+  }
+  assert.equal(listed?.status, 'failed', 'a thread whose last reply failed says so, instead of looking done')
 })
 
 test('removing a chip deletes that upload from the agent\'s uploads folder, and nothing else can be deleted that way', async () => {

@@ -155,7 +155,7 @@ function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; thre
     <span className={cn('min-w-0 flex-1 truncate', SIDEBAR.name, active && SIDEBAR.nameActive, (!agent.online || stopped) && 'text-mute', agent.online && !stopped && trouble && 'text-fail')}>{agent.name}</span>
     {busy && <span role="img" aria-label="Working" title="Working" className="mr-1 size-2 shrink-0 rounded-full bg-hue-blue" />}
     {!busy && stopped && <span className={cn('shrink-0', SIDEBAR.meta)}>Stopped</span>}
-    {!busy && !stopped && preview.at && <time dateTime={preview.at} className={cn('shrink-0', SIDEBAR.meta)}>{ago(preview.at)}</time>}
+    {!busy && !stopped && preview.at && <time dateTime={preview.at} className={cn('shrink-0', SIDEBAR.meta)}>{ago(preview.at)}<span className="hidden phone:inline"> ago</span></time>}
   </a></RowMenu>
 }
 

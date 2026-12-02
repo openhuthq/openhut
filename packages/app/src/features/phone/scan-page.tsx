@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { I } from '@/components/kit'
 import { Hut } from '@/components/hut'
 import { Input } from '@/components/ui/input'
-import { LAUNCHER, onLink, openInstance, savedInstance, scan, shown, signIn, signInUrl } from '@/lib/native'
+import { cameraDenied, LAUNCHER, onCameraAllowed, onLink, openInstance, savedInstance, scan, shown, signIn, signInUrl } from '@/lib/native'
 
 const DEV_LINKS = import.meta.env.DEV || import.meta.env.VITE_PHONE_DEV_LINKS === '1'
 const CAMERA_OPENS_MS = 1500
@@ -29,6 +29,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
     void signIn(url)
   }), [])
   const tap = async () => {
+    if (cameraDenied()) return setProblem('camera')
     setProblem(undefined)
     const started = Date.now()
     const text = await scan().catch((error: unknown) => {
@@ -42,6 +43,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
     await signIn(url)
   }
   useEffect(() => { if (ready) shown() }, [ready])
+  useEffect(() => problem === 'camera' ? onCameraAllowed(() => void tap()) : undefined, [problem])
   if (!ready) return <div className="h-dvh bg-sidebar" />
   if (signing) return <div role="status" className="flex h-dvh flex-col items-center bg-sidebar px-8 pt-[calc(50dvh-48px)] text-center text-ink">
     <Hut className="still mb-7 size-24" />
@@ -61,11 +63,11 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
       <p className="m-0 mt-2 max-w-[300px] text-[16px]/[23px] text-balance text-body">{line}</p>
     </div>
     <div className="flex shrink-0 flex-col items-center gap-4 px-6 pt-4 pb-6">
-      <Button type="button" variant={asking ? 'secondary' : 'primary'} className={BIG} onClick={() => void tap()}><I icon={QrCodeIcon} size={20} />{expired || problem ? 'Scan again' : 'Scan QR code'}</Button>
       {problem === 'camera' && <>
-        <p role="alert" className="m-0 text-[15px]/[21px] text-balance text-body">Couldn’t open the camera. Let OpenHut use it in Settings, then try again.</p>
-        <Button type="button" variant="text" className="h-11 text-[16px]" onClick={() => { location.href = 'app-settings:' }}>Open Settings</Button>
+        <p role="alert" className="m-0 text-[15px]/[21px] text-balance text-body">Couldn’t open the camera. Let OpenHut use it in Settings, then come back.</p>
+        <Button type="button" variant="primary" className={BIG} onClick={() => { location.href = 'app-settings:' }}>Open Settings</Button>
       </>}
+      <Button type="button" variant={asking || problem === 'camera' ? 'secondary' : 'primary'} className={BIG} onClick={() => void tap()}><I icon={QrCodeIcon} size={20} />{expired || problem ? 'Scan again' : 'Scan QR code'}</Button>
       {asking
         ? <form className="flex w-full flex-col gap-3 text-left" onSubmit={(event) => {
           event.preventDefault()

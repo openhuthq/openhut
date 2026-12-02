@@ -34,7 +34,7 @@ export function TelegramDialog({ agent, channel, onClose }: { agent: Agent; chan
           <div><a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href="https://t.me/BotFather" target="_blank" rel="noreferrer"><I icon={LinkSquare02Icon} size={12} />Open BotFather</a></div>
           <p className="m-0 text-[12px]/[16px] text-mute">Send <b className="font-medium text-body">/newbot</b>, give it a name, then a username ending in <b className="font-medium text-body">bot</b>.</p>
           <Field label={<span className="text-xs font-medium text-mute">Then paste the token BotFather sends</span>} error={fieldError(createChannel.error, 'botToken')}>{(control) =>
-            <Input {...control} mono name="botToken" required pattern="\d{6,}:[\w\-]{30,}" title="Paste the token BotFather gave you." placeholder="123456789:AAE…" autoComplete="off" />}</Field>
+            <Input {...control} mono name="botToken" required pattern="\d{6,}:[\w\-]{30,}" title="Paste the token BotFather gave you." placeholder="e.g. 123456789:AAE…" autoComplete="off" />}</Field>
         </>}
       </Step>
     </form>

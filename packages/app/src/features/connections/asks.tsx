@@ -162,8 +162,8 @@ function ConnectDialog({ agent, ask, wanted, onClose }: { agent: Agent; ask: Ask
 }
 
 function KeyFields({ wanted }: { wanted: Wanted }) {
-  if (wanted.app === 'postgres') return <Field label="Connection string"><Input mono name="dsn" type="password" required autoComplete="off" placeholder="postgres://reader:…@host:5432/db" /></Field>
-  if (wanted.app === 'clickhouse') return <Field label="Connection string"><Input mono name="dsn" type="password" required autoComplete="off" placeholder="https://reader:…@host:8443/default" /></Field>
+  if (wanted.app === 'postgres') return <Field label="Connection string"><Input mono name="dsn" type="password" required autoComplete="off" placeholder="e.g. postgres://reader:…@host:5432/db" /></Field>
+  if (wanted.app === 'clickhouse') return <Field label="Connection string"><Input mono name="dsn" type="password" required autoComplete="off" placeholder="e.g. https://reader:…@host:8443/default" /></Field>
   if (wanted.app === 'betterstack') return <Field label="Telemetry API token"><Input mono name="token" type="password" required autoComplete="off" placeholder="Paste the token" /></Field>
   if (wanted.app === 'convex') return <Field label="Deploy key"><Input mono name="deployKey" type="password" required autoComplete="off" /></Field>
   if (wanted.app !== 'mcp') return null
