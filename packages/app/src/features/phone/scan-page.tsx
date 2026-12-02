@@ -73,7 +73,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   if (unreachable && !problem && !asking) return <Unreachable host={unreachable} onScan={() => { location.replace(`${LAUNCHER}/?scan`) }} onChange={() => setAsking(true)} />
   const title = expired ? 'This code expired' : wrong ? 'That’s not a sign-in code' : 'Welcome to OpenHut'
   const line = expired ? 'Each code works once, for 5 minutes. Make a new one in Settings › Phone on your computer.' : 'Scan the code in Settings › Phone on your computer.'
-  const busy = asking || !!problem
+  const busy = asking
   return <div className={cn('rides-keyboard flex h-dvh flex-col overflow-y-auto bg-sidebar pt-[env(safe-area-inset-top)] pb-[calc(env(safe-area-inset-bottom)+var(--kb,0px))] text-center text-ink', busy && 'justify-center')}>
     <title>{`${title} · OpenHut`}</title>
     <div className={cn('flex shrink-0 flex-col items-center px-8', busy ? 'pt-6 pb-4' : 'flex-1 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0 in-data-keyboard:pb-4')}>

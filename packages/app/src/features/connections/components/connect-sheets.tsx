@@ -18,7 +18,7 @@ import { CopyButton } from '@/components/copy-button'
 import { Busy, PILL, SetupSheet } from '@/components/kit'
 import { fieldError, formError } from '@/lib/api-client'
 import { formValues } from '@/lib/form'
-import { navigate } from '@/lib/router'
+import { leave } from '@/lib/router'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
@@ -31,7 +31,7 @@ type FlowProps = { me: Me; item: Integration; close: () => void; returned: strin
 
 export function ConnectSheet({ me, item, onClose }: { me: Me; item: Integration; onClose?: () => void }) {
   const returned = new URLSearchParams(location.search).get('error') ?? undefined
-  const close = onClose ?? (() => navigate('/connections'))
+  const close = onClose ?? (() => leave('/connections'))
   const props = { me, item, returned, close }
   if (GOOGLE_KINDS.some((kind) => kind === item.name)) return <GoogleSheet {...props} />
   switch (item.name) {
@@ -69,7 +69,7 @@ function PostgresSheet({ item, close, returned }: FlowProps) {
     </ToggleGroup>
     {mode === 'dsn'
       ? <Field label="Connection string" error={fieldError(create.error, 'dsn')}><Input mono name="dsn" required placeholder="e.g. postgres://openhut_reader:…@host:5432/db" autoComplete="off" /></Field>
-      : <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-2.5">
+      : <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-2.5 phone:grid-cols-1 phone:[&>span:empty]:hidden">
         <Field label="Host"><Input mono name="host" required placeholder="e.g. db.acme.internal" autoComplete="off" /></Field>
         <Field label="Port"><Input mono name="port" defaultValue="5432" inputMode="numeric" autoComplete="off" /></Field>
         <Field label="Database"><Input mono name="database" required placeholder="e.g. billing" autoComplete="off" /></Field>
@@ -99,8 +99,8 @@ function ClickHouseSheet({ item, close, returned }: FlowProps) {
     </ToggleGroup>
     {mode === 'dsn'
       ? <Field label="Connection string" error={fieldError(create.error, 'dsn')}><Input mono name="dsn" required placeholder="e.g. https://openhut_reader:…@abc.clickhouse.cloud:8443/default" autoComplete="off" /></Field>
-      : <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2.5">
-        <div className="col-span-2"><Field label="Address" error={fieldError(create.error, 'dsn')}><Input mono name="url" type="url" required placeholder="e.g. https://abc.clickhouse.cloud:8443" autoComplete="off" /></Field></div>
+      : <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2.5 phone:grid-cols-1">
+        <div className="col-span-2 phone:col-span-1"><Field label="Address" error={fieldError(create.error, 'dsn')}><Input mono name="url" type="url" required placeholder="e.g. https://abc.clickhouse.cloud:8443" autoComplete="off" /></Field></div>
         <Field label="User"><Input mono name="user" required defaultValue="openhut_reader" autoComplete="off" /></Field>
         <Field label="Password"><Input mono name="password" type="password" placeholder="••••••••" autoComplete="off" /></Field>
         <Field label="Database"><Input mono name="database" placeholder="e.g. default" autoComplete="off" /></Field>

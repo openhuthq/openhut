@@ -21,10 +21,10 @@ import { fieldError, formError } from '@/lib/api-client'
 import { GROUPS, GroupIcon } from '@/features/connections/components/permissions'
 import { shortDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { navigate } from '@/lib/router'
+import { leave } from '@/lib/router'
 import { toast, toastError } from '@/lib/toast'
 
-const close = () => navigate('/connections')
+const close = () => leave('/connections')
 
 const KEY_FIELDS: Partial<Record<Connection['kind'], { name: 'dsn' | 'deployKey' | 'token'; label: string; placeholder: string }>> = {
   postgres: { name: 'dsn', label: 'New connection string', placeholder: 'postgres://reader:…@host:5432/db' },

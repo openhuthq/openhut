@@ -435,6 +435,7 @@ export const threadService = {
     const asked = body.message && body.trigger === 'submit-message' ? body.message : undefined
     if (!asked && stored.at(-1 - retried.length)?.message.role !== 'user') throw new HttpError(400, 'Send a message first.', { param: 'message' })
     if (body.messageId && !trailing.length) throw new HttpError(400, 'That reply can’t be retried. Send a new message instead.', { param: 'messageId' })
+    if (body.messageId && trailing.length === 1 && stored.at(-1)?.id !== trailing[0].id) keptPlace.set(`${chat.id}:${replier({ message: trailing[0].message, lead: chat.agent.id }) ?? chat.agent.id}`, timeOf(trailing[0].id))
     for (const reply of trailing) {
       answeredHere.delete(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id })}`)
       await recordsService.remove({ collection: 'message', workspace: workspaceOf(chat.agent), id: reply.id, queue: true })
@@ -515,7 +516,9 @@ export const threadService = {
 }
 
 function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final: boolean }): { id: string; done: Promise<void>; text: () => string; saved: () => boolean } {
-  const id = nextId()
+  const place = keptPlace.get(`${chat.id}:${agent.id}`)
+  keptPlace.delete(`${chat.id}:${agent.id}`)
+  const id = place === undefined ? nextId() : placedId(place)
   const lead = chat.agent.id
   const web = !chat.row || chat.row.channel === 'web'
   let waiting: Said[] = []
@@ -888,6 +891,12 @@ function textOf(message: UIMessage | ChatMessage): string {
 function workspaceOf(agent: AgentRow): string {
   return agent.workspace ?? HOME
 }
+
+export function placedId(ms: number): string {
+  return idAt({ ms, tail: randomBytes(6).toString('base64url') })
+}
+
+const keptPlace = new Map<string, number>()
 
 function nextId(): string {
   lastMs = Math.max(Date.now(), lastMs + 1)

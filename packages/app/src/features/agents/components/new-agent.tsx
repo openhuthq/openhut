@@ -87,7 +87,7 @@ function AgentForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onC
     <FacePicker initial={null} compact />
     <Input name="name" required maxLength={40} defaultValue={name} placeholder={name} aria-label="Name" onInput={(event) => checkName(event.currentTarget)} autoFocus={!touch} autoComplete="off" spellCheck={false} enterKeyHint="go"
       className="h-auto w-full rounded-none border-0 bg-transparent p-0 text-center text-[22px]/[1.3] font-semibold shadow-none focus-visible:ring-0 text-ink outline-none placeholder:text-mute-2" />
-    <div className="flex w-full flex-col divide-y divide-hair border-y border-hair text-left phone:overflow-hidden phone:rounded-2xl phone:border-0 phone:bg-card phone:px-3.5 dark:phone:bg-raised/40">
+    <div className="flex w-full flex-col divide-y divide-hair border-y border-hair text-left phone:overflow-hidden phone:rounded-2xl phone:border-0 phone:bg-card phone:px-0 dark:phone:bg-raised/40">
       <Row title="Model"><ModelPicker providers={providers} only={harness === 'claude-code' ? 'claude' : undefined} value={model} onPick={setPicked} onSetUp={admin ? setUp : undefined} label="Model" className={PICKER} /></Row>
       <Row title="Harness"><DropdownMenu>
         <DropdownMenuTrigger className={PICKER} aria-label={`Harness: ${nameOf(harness)}`}>
@@ -119,7 +119,7 @@ function ComputerPicker({ computers, value, onPick, admin }: { computers: Comput
 }
 
 function Row({ title, children }: { title: string; children: ReactNode }) {
-  return <div className="flex min-h-12 items-center justify-between gap-3 py-2 phone:min-h-11 phone:py-0">
+  return <div className="flex min-h-12 items-center justify-between gap-3 py-2 phone:ml-3.5 phone:min-h-11 phone:py-0 phone:pr-3.5">
     <span className="w-[72px] shrink-0 text-[13px] font-medium whitespace-nowrap phone:w-auto phone:text-[16px] phone:font-normal">{title}</span>
     {children}
   </div>

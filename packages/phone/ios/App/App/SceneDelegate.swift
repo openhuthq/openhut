@@ -73,6 +73,7 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         cover.backgroundColor = view.backgroundColor
         cover.translatesAutoresizingMaskIntoConstraints = false
         cover.layer.zPosition = 1000
+        cover.isUserInteractionEnabled = false
         let hut = UIImageView(image: UIImage(named: "Splash"))
         hut.translatesAutoresizingMaskIntoConstraints = false
         let spinner = UIActivityIndicatorView(style: .medium)

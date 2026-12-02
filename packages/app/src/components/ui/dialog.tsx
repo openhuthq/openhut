@@ -4,6 +4,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { Button } from '@/components/ui/button'
 import { ICONS } from '@/components/icons'
 import { PHONE, slide, TOUCH } from '@/lib/media'
+import { sharing } from '@/lib/share'
 import { cn } from '@/lib/utils'
 
 const SHEET = 'rides-keyboard phone:data-ending-style:translate-y-full phone:origin-top phone:data-nested-dialog-open:scale-[.94] phone:data-nested-dialog-open:-translate-y-[10px] phone:data-nested-dialog-open:brightness-90 phone:mx-0 phone:mb-(--kb) phone:mt-auto phone:max-h-[calc(100dvh-env(safe-area-inset-top)-10px-var(--kb))] phone:w-screen phone:max-w-none phone:rounded-t-[22px] phone:rounded-b-none phone:border-0 phone:pt-3 phone:pb-(--safe-bottom) phone:shadow-[0_-8px_40px_oklch(0%_0_0/.18)] phone:animate-[sheetup_.42s_var(--ease-spring)]'
@@ -53,7 +54,7 @@ export function Dialog({ size = 'default', dismissable = true, nested = false, l
   useSwipeDown({ sheet, onClose, on: size !== 'confirm' })
   return <DialogPrimitive.Root open disablePointerDismissal={!dismissable} onOpenChange={(open, details) => {
     if (open) return
-    if (details.reason === 'outside-press' && details.event.target instanceof Element && details.event.target.closest('[data-toasts]')) return
+    if (details.reason === 'outside-press' && (sharing() || (details.event.target instanceof Element && details.event.target.closest('[data-toasts]')))) return
     const back = popup.current?.querySelector<HTMLElement>('[data-back]')
     if (details.reason === 'escape-key' && onEscape) onEscape()
     // Esc steps back one view inside the dialog (a sheet over Apps, a Models step) before it closes the dialog.

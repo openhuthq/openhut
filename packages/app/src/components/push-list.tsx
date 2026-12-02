@@ -36,7 +36,7 @@ export function PushList({ head, items, onPick }: { head: ReactNode; items: read
 }
 
 export function BackButton({ label, onBack, className }: { label: string; onBack: () => void; className?: string }) {
-  return <Button type="button" data-back variant="bare" className={cn('ml-2 flex h-11 w-fit items-center gap-0.5 px-1 text-[16px] text-ink', className)} onClick={onBack}><I icon={ArrowLeft01Icon} size={20} />{label}</Button>
+  return <Button type="button" data-back variant="bare" className={cn('ml-2 flex h-11 w-fit items-center gap-0.5 px-1 text-[16px] text-hue-blue', className)} onClick={onBack}><I icon={ArrowLeft01Icon} size={20} />{label}</Button>
 }
 
 export function PhoneTitle({ back, title, onBack }: { back: string; title: string; onBack: () => void }) {

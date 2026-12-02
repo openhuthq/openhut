@@ -18,7 +18,7 @@ export function FieldDescription({ className, ...props }: ComponentProps<'span'>
 }
 
 export function FieldError({ className, ...props }: ComponentProps<'span'>) {
-  return <span role="alert" className={cn('text-xs text-fail', className)} {...props} />
+  return <span role="alert" className={cn('text-xs text-fail phone:text-[14px]', className)} {...props} />
 }
 
 export function Field({ label, hint, error, strong, className, children }: {

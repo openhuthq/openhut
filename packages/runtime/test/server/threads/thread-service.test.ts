@@ -11,7 +11,7 @@ import { answerErrors, HttpError } from '../../../src/server/platform/http-error
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { validatorCompiler } from 'fastify-type-provider-zod'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
-import { imageTypeOf, LostTurn, retriedOnly, retriedReplies, safeFileName, shownCall, threadService, timedOut, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
+import { imageTypeOf, LostTurn, placedId, retriedOnly, retriedReplies, safeFileName, shownCall, threadService, timedOut, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
 import { HERE } from '../../../src/server/team/home.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
 import { connectionService } from '../../../src/server/connections/connection-service.ts'
@@ -811,4 +811,12 @@ test('Retry on one failed reply re-runs only that reply; Retry without one re-ru
   assert.deepEqual(retriedOnly({ retried, messageId: 'm_cos' }).map((each) => each.id), ['m_cos'])
   assert.deepEqual(retriedOnly({ retried }).map((each) => each.id), ['m_ops', 'm_cos'])
   assert.deepEqual(retriedOnly({ retried, messageId: 'm_ask' }), [])
+})
+
+test('a reply retried on its own takes the place of the one it replaces, so rows keep their order', () => {
+  const ops = placedId(1_000)
+  const chief = placedId(2_000)
+  const retried = placedId(1_000)
+  assert.deepEqual([chief, retried].sort(), [retried, chief])
+  assert.ok(retried.slice(0, 13) === ops.slice(0, 13))
 })

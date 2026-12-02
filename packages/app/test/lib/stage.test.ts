@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, forget, forward, stageOf } from '../../src/lib/stage.ts'
+import { advance, forget, forward, liveStage, LIVE_WORD, stageOf } from '../../src/lib/stage.ts'
 
 test('a reply\'s status only moves forward: once it says Thinking it never goes back to Starting', () => {
   assert.equal(forward({ shown: 'thinking', next: stageOf({ step: 'Starting Ops…', spoke: false }) }), 'thinking')
@@ -17,4 +17,13 @@ test('a reply that remounts or replays its stream mid-turn (a reconnect, a refet
   assert.equal(advance({ key, next: stageOf({ step: 'Starting Ops…', spoke: false }) }), 'thinking', 'a replayed Starting status after a reconnect')
   forget(key)
   assert.equal(advance({ key, next: stageOf({ step: 'Starting Ops…', spoke: false }) }), 'starting', 'a new turn starts fresh')
+})
+
+test('the reply shown right after sending or Retry says Starting, so the server\'s Starting and then Thinking only move forward', () => {
+  forget('t:optimistic')
+  assert.equal(LIVE_WORD.idle, 'Starting')
+  assert.equal(advance({ key: 't:optimistic', next: liveStage('idle') }), 'starting')
+  assert.equal(advance({ key: 't:optimistic', next: stageOf({ step: 'Starting Chief of Staff…', spoke: false }) }), 'starting')
+  assert.equal(advance({ key: 't:optimistic', next: liveStage('thinking') }), 'thinking')
+  assert.equal(advance({ key: 't:optimistic', next: stageOf({ step: 'Starting Chief of Staff…', spoke: false }) }), 'thinking')
 })

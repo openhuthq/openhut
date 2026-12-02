@@ -18,6 +18,7 @@ import { shortDate } from '@/lib/format'
 import { copyText } from '@/lib/clipboard'
 import { open, useOpen } from '@/lib/router'
 import { toast, toastError, toastFailed } from '@/lib/toast'
+import { share } from '@/lib/share'
 import { cn } from '@/lib/utils'
 
 const ROLE = { owner: 'Owner', admin: 'Admin', member: 'Member' }
@@ -103,7 +104,7 @@ function InviteButton() {
       {link
         ? <>
           <p className="m-0 rounded-xl bg-soft px-3 py-3 text-[15px] break-all text-ink">{link}</p>
-          {typeof navigator.share === 'function' && <Button type="button" variant="primary" className="h-12 w-full justify-center rounded-xl text-[16px]" onClick={() => void navigator.share({ url: link }).catch(() => undefined)}>Share</Button>}
+          {typeof navigator.share === 'function' && <Button type="button" variant="primary" className="h-12 w-full justify-center rounded-xl text-[16px]" onClick={() => void share({ url: link })}>Share</Button>}
           <Button type="button" variant="secondary" className="h-12 w-full justify-center rounded-xl text-[16px]" onClick={() => void copy(link)}>Copy link</Button>
         </>
         : <>
