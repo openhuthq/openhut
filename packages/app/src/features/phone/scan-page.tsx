@@ -12,6 +12,16 @@ const DEV_LINKS = import.meta.env.DEV || import.meta.env.VITE_PHONE_DEV_LINKS ==
 const CAMERA_OPENS_MS = 1500
 const BIG = 'h-[52px] w-full justify-center gap-2 rounded-[14px] text-[17px] phone:h-[52px]'
 
+const RETURN_KEY = 'openhut.scanOnReturn'
+
+function stored(key: string): string | null {
+  try { return localStorage.getItem(key) } catch { return null }
+}
+
+function store(key: string, value: string | null) {
+  try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value) } catch { return }
+}
+
 export function ScanPage({ expired = false }: { expired?: boolean }) {
   const [problem, setProblem] = useState<'wrong' | 'camera' | 'address'>()
   const [asking, setAsking] = useState(false)
@@ -43,7 +53,10 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
     await signIn(url)
   }
   useEffect(() => { if (ready) shown() }, [ready])
-  useEffect(() => problem === 'camera' ? onCameraAllowed(() => void tap()) : undefined, [problem])
+  useEffect(() => {
+    const waiting = problem === 'camera' || stored(RETURN_KEY) === '1'
+    return waiting ? onCameraAllowed(() => { store(RETURN_KEY, null); void tap() }) : undefined
+  }, [problem])
   if (!ready) return <div className="h-dvh bg-sidebar" />
   if (signing) return <div role="status" className="flex h-dvh flex-col items-center bg-sidebar px-8 pt-[calc(50dvh-48px)] text-center text-ink">
     <Hut className="still mb-7 size-24" />
@@ -65,7 +78,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
     <div className="flex shrink-0 flex-col items-center gap-4 px-6 pt-4 pb-6">
       {problem === 'camera' && <>
         <p role="alert" className="m-0 text-[15px]/[21px] text-balance text-body">Couldn’t open the camera. Let OpenHut use it in Settings, then come back.</p>
-        <Button type="button" variant="primary" className={BIG} onClick={() => { location.href = 'app-settings:' }}>Open Settings</Button>
+        <Button type="button" variant="primary" className={BIG} onClick={() => { store(RETURN_KEY, '1'); location.href = 'app-settings:' }}>Open Settings</Button>
       </>}
       <Button type="button" variant={asking || problem === 'camera' ? 'secondary' : 'primary'} className={BIG} onClick={() => void tap()}><I icon={QrCodeIcon} size={20} />{expired || problem ? 'Scan again' : 'Scan QR code'}</Button>
       {asking

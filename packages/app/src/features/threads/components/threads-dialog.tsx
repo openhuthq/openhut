@@ -30,7 +30,7 @@ export function ThreadsDialog({ onClose }: { onClose: () => void }) {
   const gone = sideThreads(archived.data ?? [])
   return <Dialog label="Threads" onClose={onClose} className="mt-[96px] mb-auto flex h-fit max-h-[min(600px,calc(100vh-128px))] w-[min(568px,calc(100vw-32px))] flex-col rounded-xl border border-hair p-0">
     <div className="flex h-14 shrink-0 items-center justify-between px-5">
-      <h2 className="m-0 text-[16px] font-semibold phone:text-[20px]/[26px]">Threads</h2>
+      <h2 className="m-0 text-[16px] font-semibold phone:text-[22px]/[28px]">Threads</h2>
       {!phone && <ToggleGroup aria-label="Whose threads" value={scope} onPick={setScope}>
         <ToggleGroupItem value="mine">Mine</ToggleGroupItem>
         <ToggleGroupItem value="everyone">Everyone</ToggleGroupItem>
@@ -98,6 +98,6 @@ function ArchivedRow({ thread, who }: { thread: SourcedThread; who: boolean }) {
       {starter && <span className="shrink-0 text-[12px] text-mute">{starter}</span>}
       <RowFaces ids={membersOf(thread)} />
     </a>
-    <Button type="button" variant="secondary" size="sm" className={TINT} disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onSuccess: () => toastUndo({ title: `Unarchived ${shownTitle(thread.title)}`, onUndo: () => archive.mutate(undefined, { onError: toastError }) }), onError: toastError })}>Unarchive</Button>
+    <Button type="button" variant="secondary" size="sm" className={TINT} disabled={unarchive.isPending} onClick={() => void unarchive.mutateAsync(undefined).then(() => toastUndo({ title: `Unarchived ${shownTitle(thread.title)}`, onUndo: () => void archive.mutateAsync(undefined).catch(toastError) }), toastError)}>Unarchive</Button>
   </div>
 }

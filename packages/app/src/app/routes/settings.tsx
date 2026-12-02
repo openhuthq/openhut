@@ -1,7 +1,7 @@
 import { PhoneSettings } from '@/features/settings/components/phone'
 import { isPhone } from '@/lib/native'
 import { PHONE, useMedia } from '@/lib/media'
-import { PushList, PushPage } from '@/components/push-list'
+import { PushList, PushPage, SheetTitle } from '@/components/push-list'
 import { ComputersSettings } from '@/features/settings/components/computers'
 import { ModelsSettings, ModelsStep } from '@/features/models/models-settings'
 import { stepOf } from '@/lib/models'
@@ -31,7 +31,7 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
   const [section, sheet] = usePath().split('/').slice(1)
   const apps = section === 'connections' && Boolean(sheet)
   if (phone && section === 'connections' && !sheet) return <AppWindow label="Apps" onClose={onClose}>
-    <h2 className="m-0 px-4 pt-6 pb-3 text-[22px]/[28px] font-semibold">Apps</h2>
+    <div className="pt-2"><SheetTitle title="Apps" /></div>
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-[calc(var(--safe-bottom)+40px)]"><Tab tab="apps" opened={opened} /></div>
   </AppWindow>
   if (phone && !step && !apps) return <AppWindow label="Settings" onClose={onClose}>
@@ -41,7 +41,7 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
           <div className="flex flex-col gap-9"><Tab tab={tab} opened={opened} /></div>
         </div>
       </PushPage>
-      : <PushList head={<h2 className="m-0 text-[28px]/[34px] font-bold">Settings</h2>} items={tabs} onPick={(slug) => { const href = tabs.find((each) => each.slug === slug)?.href ?? `/settings/${slug}`; navigate(href, true) }} />}
+      : <PushList head={<h2 className="m-0 text-[22px]/[28px] font-semibold">Settings</h2>} items={tabs} onPick={(slug) => { const href = tabs.find((each) => each.slug === slug)?.href ?? `/settings/${slug}`; navigate(href, true) }} />}
   </AppWindow>
   return <AppWindow label="Settings" back={step ? 'Models' : 'Apps'} nav={phone ? undefined : nav} onClose={onClose}>
     {step && <ModelsStep id={step} />}

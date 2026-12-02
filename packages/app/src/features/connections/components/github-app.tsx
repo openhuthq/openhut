@@ -1,6 +1,6 @@
 import { closeInApp, isPhone, openInApp } from '@/lib/native'
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
-import { CheckmarkCircle02Icon, CircleIcon } from '@hugeicons/core-free-icons'
+import { AlertCircleIcon, CheckmarkCircle02Icon, CircleIcon } from '@hugeicons/core-free-icons'
 import { useMutation, useQueries } from '@tanstack/react-query'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -183,6 +183,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
   }
   const pending = <Skeleton className="size-5 rounded-full" />
   const idle = <I icon={CircleIcon} size={20} className="text-mute-2" />
+  const stopped = <I icon={AlertCircleIcon} size={20} className="text-fail" />
   if (stage === 'form') return {
     started,
     sheet: {
@@ -206,12 +207,12 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
   if (!app) return {
     started,
     sheet: {
-      icon: <Skeleton className="size-7 rounded-[6px]" />,
+      icon: lost ? <Glyph name="github" size={28} /> : <Skeleton className="size-7 rounded-[6px]" />,
       title: `${slugOf(name)}[bot]`,
       blurb: `on ${login || 'your account'}`,
       safe: blocked && !lost ? 'Your browser blocked the window.' : undefined,
       foot: following(),
-      children: lost ? <Status icon={idle}>{CLOSED_EARLY}</Status> : <Status icon={pending}>Creating app…</Status>,
+      children: lost ? <Status icon={stopped}>{CLOSED_EARLY}</Status> : <Status icon={pending}>Creating app…</Status>,
     },
   }
   const installed = stage === 'done' || (!started && !!app.repositories)
@@ -219,7 +220,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
   const line = () => {
     if (installed) return <Status icon={<I icon={CheckmarkCircle02Icon} size={20} className="text-hue-green" />}><a href={app.installUrl} target="_blank" rel="noreferrer" className="text-ink underline-offset-2 hover:underline">Installed on {repos(app.repositories, '')}</a></Status>
     if (live && !lost) return <Status icon={pending}>Installing…</Status>
-    if (lost) return <Status icon={idle}>{CLOSED_EARLY}</Status>
+    if (lost) return <Status icon={stopped}>{CLOSED_EARLY}</Status>
     return <Status icon={idle}>{app.repositories === null ? 'GitHub didn’t answer' : 'Not installed yet'}</Status>
   }
   const action = () => {

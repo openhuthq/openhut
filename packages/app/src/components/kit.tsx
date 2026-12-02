@@ -1,4 +1,4 @@
-import { PhoneTitle, useEdgeBack } from '@/components/push-list'
+import { PhoneTitle, SheetClose, useEdgeBack } from '@/components/push-list'
 import { createContext, useContext, useRef, type FormEvent, type ReactNode } from 'react'
 import { Checkbox as CheckboxPrimitive } from '@base-ui/react/checkbox'
 
@@ -78,14 +78,13 @@ export const PHONE_TABS = 'phone:mx-4 phone:mt-1 phone:w-auto phone:shrink-0 pho
 
 export function AppWindow({ label, back = 'Back', nav, onClose, onEscape, children }: { label: string; back?: string; nav?: ReactNode; onClose: () => void; onEscape?: () => void; children: ReactNode }) {
   return <Dialog size="window" label={label} onClose={onClose} onEscape={onEscape} className="phone:flex-col phone:bg-sidebar">
-    <InWindow value={back}>
-      <Button type="button" variant="bare" className="absolute top-4 right-4 z-30 hidden h-11 px-0 text-[16px] font-semibold text-hue-blue phone:block" onClick={onClose}>Done</Button>
+    <InWindow value={back}><SheetClose value={onClose}>
       {nav}
       <section aria-label={label} className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col text-[13px]/[18px] phone:static', FLAT)}>
         <Button type="button" size="icon" aria-label="Close" title="Close (Esc)" className="float absolute top-2.5 right-2.5 z-10 rounded-full phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
         {children}
       </section>
-    </InWindow>
+    </SheetClose></InWindow>
   </Dialog>
 }
 

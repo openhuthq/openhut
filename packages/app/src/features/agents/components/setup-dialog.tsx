@@ -14,7 +14,7 @@ import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu
 import { agentPath } from '@/config/paths'
 import { AccessPicker } from '@/features/agents/components/access'
 import { Face } from '@/components/agent-face'
-import { PushList, PushPage } from '@/components/push-list'
+import { PushList, PushPage, SheetClose } from '@/components/push-list'
 import { MemoryEditor } from '@/features/agents/components/memory-dialog'
 import { EmptyScene, SceneLoading } from '@/components/empty-art'
 import { KeysList } from '@/features/agents/components/secrets'
@@ -55,20 +55,19 @@ const SETUP_TABS = [
 const LINE = 'flex h-[42px] w-full items-center gap-3 text-[13.5px] text-ink no-underline'
 const PHONE_GROUP = 'flex flex-col phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/40 phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[44px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair phone:[&>*]:h-auto phone:[&>*]:min-h-12 phone:[&>*]:px-3 phone:[&>*]:text-[16px]'
 const VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-[13.5px] text-body'
-const CARD = 'flex flex-col overflow-hidden rounded-lg border border-hair phone:rounded-2xl phone:border-0 phone:bg-card dark:phone:bg-raised/40 [&>*+*]:shadow-[inset_0_1px_0_var(--hair)] [&>*]:mx-0 [&>*]:flex [&>*]:h-auto [&>*]:min-h-10 [&>*]:w-full [&>*]:items-center [&>*]:gap-3 [&>*]:rounded-none [&>*]:px-3 [&>*]:text-[13.5px]'
+const CARD = 'flex flex-col overflow-hidden rounded-lg border border-hair phone:rounded-2xl phone:border-0 phone:bg-card dark:phone:bg-raised/40 [&>*+*]:shadow-[inset_0_1px_0_var(--hair)] phone:[&>*+*]:shadow-none phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[40px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair [&>*]:mx-0 [&>*]:flex [&>*]:h-auto [&>*]:min-h-10 [&>*]:w-full [&>*]:items-center [&>*]:gap-3 [&>*]:rounded-none [&>*]:px-3 [&>*]:text-[13.5px]'
 const KINDS: Record<ChannelKind, string> = { slack: 'Slack', discord: 'Discord', whatsapp: 'WhatsApp', telegram: 'Telegram' }
 
 export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; tab: string | undefined; onClose: () => void; children?: ReactNode }) {
   const current = SETUP_TABS.find((each) => each.slug === tab) ?? SETUP_TABS[0]
   const phone = useMedia(PHONE)
   const go = (detail?: string) => navigate(agentPath({ agentId: agent.id, dialog: 'setup', ...detail && { detail } }), true)
-  if (phone) return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex flex-col overflow-hidden bg-sidebar">
+  if (phone) return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex flex-col overflow-hidden bg-sidebar"><SheetClose value={onClose}>
     <DialogTitle className="sr-only">{`Setup · ${agent.name}`}</DialogTitle>
-    <Button type="button" variant="bare" className="absolute top-4 right-4 z-30 h-11 px-0 text-[16px] font-semibold text-hue-blue" onClick={onClose}>Done</Button>
     {tab && SETUP_TABS.some((each) => each.slug === tab)
       ? <PushPage key={current.slug} back="Setup" label={current.name} onBack={() => go()}><div className="flex min-h-0 flex-1 flex-col px-4"><Pane agent={agent} tab={current.slug} /></div></PushPage>
       : <PushList head={<><Face agent={agent} size={44} /><span className="truncate text-[17px] font-semibold">{agent.name}</span></>} items={SETUP_TABS} onPick={go} />}
-    <InWindow value={current?.name ?? 'Setup'}><div className="absolute inset-x-0 top-3 bottom-0 z-20 flex flex-col overflow-hidden bg-sidebar empty:hidden">{children}</div></InWindow>
+    <InWindow value={current?.name ?? 'Setup'}><div className="absolute inset-x-0 top-3 bottom-0 z-20 flex flex-col overflow-hidden bg-sidebar empty:hidden">{children}</div></InWindow></SheetClose>
   </Dialog>
   return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex overflow-hidden phone:flex-col phone:bg-sidebar">
     <nav role="tablist" aria-orientation="vertical" aria-label="Setup" className={cn('no-scrollbar flex w-[198px] shrink-0 flex-col gap-0.5 overflow-y-auto bg-sidebar px-3 py-4', PHONE_TABS)}>

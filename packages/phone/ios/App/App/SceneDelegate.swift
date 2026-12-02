@@ -37,6 +37,7 @@ class AppViewController: CAPBridgeViewController {
             welcome?.queryItems = [URLQueryItem(name: "scan", value: nil), URLQueryItem(name: "unreachable", value: host)]
             if let url = welcome?.url { webView?.load(URLRequest(url: url)) }
         }
+        guardian.onLoaded = { [weak self] in DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self?.cameraCheck() } }
         webView.navigationDelegate = guardian
         if let instance = UserDefaults.standard.string(forKey: "CapacitorStorage.instance"), let url = URL(string: instance + "/") {
             webView.load(URLRequest(url: url))
@@ -66,6 +67,7 @@ class AppViewController: CAPBridgeViewController {
 final class NavigationGuard: NSObject, WKNavigationDelegate {
     weak var inner: WKNavigationDelegate?
     var onUnreachable: ((String) -> Void)?
+    var onLoaded: (() -> Void)?
 
     override func responds(to selector: Selector!) -> Bool {
         super.responds(to: selector) || (inner?.responds(to: selector) ?? false)
@@ -73,6 +75,11 @@ final class NavigationGuard: NSObject, WKNavigationDelegate {
 
     override func forwardingTarget(for selector: Selector!) -> Any? {
         inner
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        inner?.webView?(webView, didFinish: navigation)
+        onLoaded?()
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

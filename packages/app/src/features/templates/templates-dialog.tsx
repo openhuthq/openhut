@@ -13,7 +13,7 @@ import { isBrand } from '@/components/brand-icons'
 import { CONNECTION_TITLES } from '@openhut/common/connections/connection.ts'
 import { personName } from '@/lib/format'
 import { I, Row, Rows } from '@/components/kit'
-import { PhoneTitle } from '@/components/push-list'
+import { PhoneTitle, SheetClose, SheetTitle } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
 import { open } from '@/lib/router'
 import { toastError } from '@/lib/toast'
@@ -31,7 +31,7 @@ export function TemplatesDialog({ opened, onClose }: { opened: string; onClose: 
   const show = (id?: string) => { open(id ? `templates:${id}` : 'templates'); body.current?.scrollTo({ top: 0 }) }
   return <Dialog size="window" label="Templates" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-fit max-h-[calc(100vh-64px)] w-[min(920px,calc(100vw-32px))] flex-col pb-5">
     <Button type="button" size="icon-sm" aria-label="Close" title="Close (Esc)" className="absolute top-3.5 right-4 z-10 rounded-full text-mute" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
-    <Header detail={detail} onBack={() => show()} onClose={onClose} />
+    <SheetClose value={onClose}><Header detail={detail} onBack={() => show()} onClose={onClose} /></SheetClose>
     {detail ? <Detail key={detail.id} template={detail} body={body} onBack={() => show()} /> : <Library templates={[...TEMPLATES, ...team]} category={category} onCategory={setCategory} body={body} onOpen={show} />}
   </Dialog>
 }
@@ -39,8 +39,7 @@ export function TemplatesDialog({ opened, onClose }: { opened: string; onClose: 
 function Header({ detail, onBack, onClose }: { detail?: Template; onBack: () => void; onClose: () => void }) {
   const phone = useMedia(PHONE)
   if (phone) return <header className="relative shrink-0 pt-1">
-    <Button type="button" variant="bare" className="absolute top-0 right-4 z-30 h-11 px-0 text-[16px] font-semibold text-hue-blue" onClick={onClose}>Done</Button>
-    {detail ? <PhoneTitle back="Templates" title={detail.name} onBack={onBack} /> : <h2 className="m-0 px-4 pt-3 pb-3 text-[22px]/[28px] font-semibold">Templates</h2>}
+    {detail ? <PhoneTitle back="Templates" title={detail.name} onBack={onBack} /> : <div className="pt-2"><SheetTitle title="Templates" /></div>}
     <DialogTitle className="sr-only">{detail?.name ?? 'Templates'}</DialogTitle>
   </header>
   return <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-hair px-4 pr-14">

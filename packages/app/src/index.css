@@ -286,7 +286,6 @@
 
 [data-ending-style] { pointer-events: none !important }
 :is(input, textarea)::placeholder { font-family: var(--sans); color: var(--mute); opacity: .8 }
-:is(form[data-incomplete] [type='submit'], [type='submit'][data-incomplete]) { opacity: .45 }
 :is(input, textarea, select):user-invalid { border-color: var(--fail) }
 
 @media (pointer: coarse) {
