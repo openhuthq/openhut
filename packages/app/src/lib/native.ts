@@ -124,7 +124,7 @@ export function onLink(handler: (url: string) => void): () => void {
 }
 
 export function shown(): void {
-  if (isPhone()) requestAnimationFrame(() => { shell()?.postMessage('shown'); void SplashScreen.hide({ fadeOutDuration: 200 }) })
+  if (isPhone()) requestAnimationFrame(() => { shell()?.postMessage('shown'); void SplashScreen.hide({ fadeOutDuration: 0 }) })
 }
 
 

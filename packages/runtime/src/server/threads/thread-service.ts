@@ -46,6 +46,7 @@ const JPEG = Buffer.from([0xff, 0xd8, 0xff])
 const MEDIA_TYPE = /^[\w.+-]+\/[\w.+-]+$/
 const cache = new Map<string, Promise<Said[]>>()
 const answeredHere = new Map<string, string>()
+const stops = new Map<string, string>()
 export const SILENT = /^\s*(\[(SILENT|NO[_ ]REPLY)\]|(SILENT|NO[_ ]REPLY)\s*$)/i
 const Authored = z.object({ metadata: z.object({ author: z.string() }) })
 const Woken = z.object({ metadata: z.object({ wake: z.literal(true) }) })
@@ -117,6 +118,8 @@ export const threadService = {
   async stop({ actor, id, agentId }: { actor: Caller; id: string; agentId?: string }): Promise<Thread> {
     const chat = await chatOf(id)
     await runner({ actor, id: chat.agent.id })
+    const asked = (await saidOf(chat)).findLast((each) => each.message.role === 'user')
+    if (asked) stops.set(agentId ? `${chat.id}:${agentId}` : chat.id, asked.id)
     turns.stop(chat.id, agentId)
     return threadService.view({ actor, id })
   },
@@ -438,6 +441,8 @@ export const threadService = {
     if (body.messageId && !trailing.length) throw new HttpError(400, 'That reply can’t be retried. Send a new message instead.', { param: 'messageId' })
     if (body.messageId && trailing.length === 1 && stored.at(-1)?.id !== trailing[0].id) keptPlace.set(`${chat.id}:${replier({ message: trailing[0].message, lead: chat.agent.id }) ?? chat.agent.id}`, timeOf(trailing[0].id))
     for (const reply of trailing) {
+      stops.delete(chat.id)
+      stops.delete(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id }) ?? chat.agent.id}`)
       answeredHere.delete(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id })}`)
       await recordsService.remove({ collection: 'message', workspace: workspaceOf(chat.agent), id: reply.id, queue: true })
     }
@@ -532,6 +537,12 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     const said = await saidOf(chat)
     waiting = unanswered({ said, agentId: agent.id, lead })
     if (!waiting.length || answeredHere.get(`${chat.id}:${agent.id}`) === waiting.at(-1)?.id) return
+    const cut = [stops.get(chat.id), stops.get(`${chat.id}:${agent.id}`)].filter((each) => each !== undefined).sort().at(-1)
+    if (cut !== undefined && (waiting.at(-1)?.id ?? '') <= cut) {
+      aborted = true
+      send({ type: 'start', messageId: id, messageMetadata: { agentId: agent.id } })
+      return
+    }
     session = sessionOf({ said, base: chat.id, agentId: agent.id, lead })
     const started = Date.now()
     const work = turnWork({ agent, started })

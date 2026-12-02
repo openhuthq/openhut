@@ -14,7 +14,7 @@ import { isBrand } from '@/components/brand-icons'
 import { CONNECTION_TITLES } from '@openhut/common/connections/connection.ts'
 import { personName } from '@/lib/format'
 import { I, Row, Rows } from '@/components/kit'
-import { PhoneTitle, SheetClose, SheetTitle } from '@/components/push-list'
+import { PhoneTitle, SheetClose, SheetTitle, useEdgeBack } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
 import { open } from '@/lib/router'
 import { toastError } from '@/lib/toast'
@@ -131,6 +131,7 @@ function CreateButton({ template }: { template: Template }) {
 function Detail({ template, body, onBack }: { template: Template; body: React.RefObject<HTMLDivElement | null>; onBack: () => void }) {
   const phone = useMedia(PHONE)
   const link = `${location.origin}${location.pathname}?open=${encodeURIComponent(`templates:${template.id}`)}`
+  useEdgeBack({ page: body, onBack })
   return <>
     <div ref={body} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 phone:px-4">
       <div className="mx-auto my-auto flex w-full max-w-[720px] flex-col py-8 animate-[fadein_160ms_ease-out] phone:my-0 phone:pt-2">

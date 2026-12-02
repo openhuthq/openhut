@@ -609,6 +609,22 @@ test('a reply stopped before it said anything is kept as a stopped reply, so it 
   assert.deepEqual(last?.parts.filter((part) => part.type === 'text'), [])
 })
 
+test('a turn that starts after Stop, like a Retry tapped just before it, ends as a stopped reply without asking the agent; a later Retry runs', async () => {
+  await db.insertInto('agent').values({ id: 'ag_chatlate', name: 'Late', owner_id: 'usr_chatownr', instructions: '# Late', model: 'sonnet', net: 34, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  await threadService.add({ threadId: 'ag_chatlate', messages: [{ id: threadService.inboundId({ threadId: 'ag_chatlate', at: new Date(), ref: 'late1' }), role: 'user', parts: [{ type: 'text', text: 'quiet start' }], metadata: { author: 'mo@example.com', to: ['ag_chatlate'] } }] })
+  assert.equal((await app.inject({ method: 'POST', url: '/api/threads/ag_chatlate/stop', headers: as() })).statusCode, 200)
+  const asked = seen.session
+  await threadService.answer({ threadId: 'ag_chatlate' })
+  assert.equal(seen.session, asked)
+  const stopped = (await messagesOf('ag_chatlate')).at(-1)
+  assert.equal(stopped?.role, 'assistant')
+  assert.deepEqual(stopped?.parts.filter((part) => part.type === 'text'), [])
+  const retried = await app.inject({ method: 'POST', url: '/api/threads/ag_chatlate/chat', headers: { ...as(), 'content-type': 'application/json' }, payload: { trigger: 'regenerate-message', messageId: stopped?.id } })
+  assert.equal(retried.statusCode, 200)
+  while ((await app.inject({ method: 'GET', url: '/api/threads/ag_chatlate', headers: as() })).json().activeTurn) await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.deepEqual((await messagesOf('ag_chatlate')).at(-1)?.parts.filter((part) => part.type === 'text').map((part) => part.text), ['Late.'])
+})
+
 test('a message to an agent that is starting or restarting waits for it, then gets the reply', async () => {
   const port = (hermes.address() as AddressInfo).port
   await new Promise((resolve) => hermes.close(resolve))

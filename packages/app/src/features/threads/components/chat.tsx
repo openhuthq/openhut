@@ -39,7 +39,7 @@ import { webhookOf } from '@/features/threads/components/webhook-message'
 import { ChatAsks, ChatFiles, Day, JoinedLine, Message, AgentReply, Authored, changesOf, workOf, uiMessageOf, type AgentMessage, type AskSlots } from '@/features/threads/components/messages'
 import { Composer, ComposerSkeleton, ClearChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop } from '@/features/threads/components/file-drop'
-import { failedReply, retryOf } from '@/features/threads/retry'
+import { failedReply, retryOf, withSaved } from '@/features/threads/retry'
 import { pendingAgents } from '@/features/threads/pending'
 
 export function Chat({ agent, threadId, asks, actions, tools: after, onTitle }: { agent: Agent; threadId: string; asks: AskSlots; actions?: ReactNode; tools?: ReactNode; onTitle?: () => void }) {
@@ -111,10 +111,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
     attachments.clear()
   }
   const retry = () => void (thread.activeTurn ? chat.resumeStream() : chat.regenerate())
-  const known = new Set(chat.messages.map((message) => message.id))
-  const saved = streaming ? thread.messages.filter((message) => message.role === 'assistant' && !known.has(message.id)).map(uiMessageOf) : []
-  const tail = chat.messages.at(-1)?.role === 'assistant' ? chat.messages.length - 1 : chat.messages.length
-  const all = saved.length ? [...chat.messages.slice(0, tail), ...saved, ...chat.messages.slice(tail)] : chat.messages
+  const { all, saved } = withSaved({ live: chat.messages, stored: thread.messages.map(uiMessageOf), streaming, kept: retrying?.kept ?? [] })
   const listed = agent.runsHere ? all : all.filter((message, index) => message.role === 'user' || message.parts.some((part) => part.type !== 'step-start') || !(streaming && index === all.length - 1))
   const shown = listed
   const last = shown.at(-1)
