@@ -1,4 +1,5 @@
 import { ComputerIcon, Globe02Icon, Moon02Icon, SmartPhone01Icon, Sun03Icon } from '@hugeicons/core-free-icons'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -22,8 +23,8 @@ export function GeneralSettings() {
   return <Rows>
     {useIsAdmin() && <WebsiteRow />}
     <Row icon={<I icon={look === 'dark' ? Moon02Icon : Sun03Icon} size={20} className="text-hue-slate" />} title="Theme" note={isPhone() ? 'On this phone' : 'In this browser'} wide>
-      <ToggleGroup variant="segmented" aria-label="Theme" value={theme} onPick={(value) => setTheme(value as Theme)}>
-        {THEMES.map(({ value, name, icon }) => <ToggleGroupItem key={value} value={value} className="text-[13px]"><I icon={icon} size={14} />{name}</ToggleGroupItem>)}
+      <ToggleGroup variant="segmented" aria-label="Theme" value={theme} onPick={(value) => setTheme(value as Theme)} className="phone:grid phone:w-full phone:grid-cols-3">
+        {THEMES.map(({ value, name, icon }) => <ToggleGroupItem key={value} value={value} className="text-[13px] phone:justify-center phone:text-[15px]"><I icon={icon} size={14} />{name}</ToggleGroupItem>)}
       </ToggleGroup>
     </Row>
   </Rows>
@@ -35,8 +36,9 @@ function WebsiteRow() {
   const website = settings.data?.website ?? ''
   return <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-blue" />} title="Website" note={isPhone() ? 'Its logo shows at the top of the agent list' : 'Its logo shows at the top of the sidebar'} wide>
     <form key={website} className="flex min-w-0 items-center gap-1.5" onSubmit={(event) => update.mutate({ website: formValues(event)('website') }, { onError: toastError })}>
-      <Input name="website" aria-label="Website" defaultValue={website.replace(/^https?:\/\//, '')} placeholder="example.com" autoComplete="off" className="w-[200px] phone:w-auto phone:min-w-0 phone:flex-1" />
-      <Button type="submit" variant="ghost" className={PILL} disabled={update.isPending}>Save</Button>
+      <Input name="website" aria-label="Website" defaultValue={website.replace(/^https?:\/\//, '')} placeholder="example.com" autoComplete="off" enterKeyHint="done" className="w-[200px] phone:w-auto phone:min-w-0 phone:flex-1"
+        onBlur={(event) => { if (isPhone() && event.currentTarget.value.trim() !== website.replace(/^https?:\/\//, '')) event.currentTarget.form?.requestSubmit() }} />
+      <Button type="submit" variant="ghost" className={cn(PILL, 'phone:hidden')} disabled={update.isPending}>Save</Button>
     </form>
   </Row>
 }

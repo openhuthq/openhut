@@ -15,7 +15,7 @@ import type { BrandName } from '@/components/brand-icons'
 import { open } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
-const InWindow = createContext(false)
+export const InWindow = createContext('')
 const FLAT = '[&_[data-slot=item-group]]:flex [&_[data-slot=item-group]]:flex-col [&_[data-slot=item-group]]:gap-2 [&_[data-slot=item-group]]:border-0 [&_[data-slot=item-group]]:bg-transparent [&_[data-slot=item-group]]:shadow-none [&_[data-slot=item-group]>*]:border-0 [&_[data-slot=item]]:px-0 [&_[data-slot=item-title]]:text-[13px] [&_[data-slot=item-title]]:font-normal [&_[data-slot=item-description]]:text-[12px] [&_[data-slot=button]]:rounded-full'
 
 export const GLASS = 'bg-sidebar'
@@ -25,6 +25,7 @@ export const ROW_VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-
 export const PICKED = 'bg-picked hover:bg-picked'
 export const SURFACE = 'border border-solid border-hair bg-card text-ink no-underline hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_3.5%)]'
 export const PILL = 'h-[26px] rounded-full px-2.5 text-[12px] font-normal phone:h-11 phone:px-3.5'
+export const TINT = 'phone:bg-transparent phone:px-1 phone:text-[16px] phone:font-normal phone:text-hue-blue phone:shadow-none phone:not-disabled:hover:bg-transparent'
 export const HIT_44 = 'relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
 export const TINY_ICON = 'grid size-7 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-ink hover:bg-hover disabled:opacity-50 relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
 export const ICON_BUTTON = 'grid size-8 shrink-0 place-items-center rounded-lg border-0 bg-transparent p-0 text-body no-underline shadow-none outline-offset-0 hover:bg-hover hover:text-ink relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
@@ -55,7 +56,7 @@ export function Section({ title, action, children }: { title: string; action?: R
 }
 
 export function MenuCard({ label, row = false, children }: { label: string; row?: boolean; children: ReactNode }) {
-  return <DropdownMenuContent aria-label={label} align={row ? 'end' : 'start'} className={row ? ROW_MENU : FIELD_MENU}>{children}</DropdownMenuContent>
+  return <DropdownMenuContent aria-label={label} align={row ? 'end' : 'start'} anchored={row} className={row ? ROW_MENU : FIELD_MENU}>{children}</DropdownMenuContent>
 }
 
 export function Choice({ icon, name, detail, selected = false, disabled, onClick }: { icon?: ReactNode; name: string; detail?: string; selected?: boolean; disabled?: boolean; onClick?: () => void }) {
@@ -75,9 +76,9 @@ export function DialogCard({ onClose, dismissable, className, children }: { onCl
 
 export const PHONE_TABS = 'phone:mx-4 phone:mt-1 phone:w-auto phone:shrink-0 phone:flex-row phone:gap-5 phone:overflow-x-auto phone:border-b phone:border-hair phone:bg-transparent phone:p-0 phone:pr-8 phone:[mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] phone:[&>[role=tab],&>a]:shrink-0 phone:[&>[role=tab],&>a]:rounded-none phone:[&>[role=tab],&>a]:!bg-transparent phone:[&>[role=tab],&>a]:px-0 phone:[&>[role=tab],&>a]:py-3 phone:[&>[role=tab],&>a]:whitespace-nowrap phone:[&>[role=tab],&>a]:text-[15px] phone:[&>[role=tab],&>a]:text-mute phone:[&>[aria-current=page],&>[aria-selected=true]]:text-ink phone:[&>[aria-current=page],&>[aria-selected=true]]:shadow-[inset_0_-2px_0_var(--ink)] phone:[&_svg]:hidden'
 
-export function AppWindow({ label, nav, onClose, onEscape, children }: { label: string; nav?: ReactNode; onClose: () => void; onEscape?: () => void; children: ReactNode }) {
+export function AppWindow({ label, back = 'Back', nav, onClose, onEscape, children }: { label: string; back?: string; nav?: ReactNode; onClose: () => void; onEscape?: () => void; children: ReactNode }) {
   return <Dialog size="window" label={label} onClose={onClose} onEscape={onEscape} className="phone:flex-col phone:bg-sidebar">
-    <InWindow value>
+    <InWindow value={back}>
       {nav}
       <section aria-label={label} className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col text-[13px]/[18px] phone:static', FLAT)}>
         <Button type="button" size="icon" aria-label="Close" title="Close (Esc)" className="float absolute top-2.5 right-2.5 z-10 rounded-full phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
@@ -104,9 +105,10 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
   brand: BrandName; icon?: ReactNode; className?: string; title: string; blurb: ReactNode; action?: ReactNode; eta?: string; safe?: ReactNode; error?: string; foot: ReactNode
   onSubmit?: (event: FormEvent<HTMLFormElement>) => void; onClose: () => void; modal?: boolean; children?: ReactNode
 }) {
-  const inWindow = useContext(InWindow) && !modal
+  const back = useContext(InWindow)
+  const inWindow = !!back && !modal
   const body = <>
-    {inWindow && <div className="hidden pt-1 phone:block"><PhoneTitle back="Apps" title={title} onBack={onClose} /></div>}
+    {inWindow && <div className="hidden pt-1 phone:block"><PhoneTitle back={back} title={title} onBack={onClose} /></div>}
     <div className={cn('flex items-start gap-3.5 px-5 pt-5 pb-4 phone:px-4', inWindow && 'items-center px-8 pt-[26px] pr-14 phone:px-4 phone:pt-0')}>
       {inWindow && <Button type="button" data-back size="icon-sm" aria-label="Back" title="All connections" className="-ml-2 phone:hidden" onClick={onClose}><I icon={ArrowLeft01Icon} size={16} /></Button>}
       {icon ?? <Glyph name={brand} size={inWindow ? 30 : 28} />}

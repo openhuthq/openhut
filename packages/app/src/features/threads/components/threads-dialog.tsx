@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { TINT } from '@/components/kit'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -15,7 +16,7 @@ import { cn } from '@/lib/utils'
 import { useMoreBelow } from '@/lib/more-below'
 import { PHONE, useMedia } from '@/lib/media'
 
-const ROW = cn('flex h-9 w-full shrink-0 items-center gap-2 rounded-lg px-2.5 text-left text-[14px] text-ink no-underline hover:bg-hover phone:h-11', LIFTED)
+const ROW = cn('flex h-9 w-full shrink-0 items-center gap-2 rounded-lg px-2.5 text-left text-[14px] text-ink no-underline hover:bg-hover phone:h-11 phone:[&_[data-blank]]:hidden', LIFTED)
 
 export function ThreadsDialog({ onClose }: { onClose: () => void }) {
   const [scope, setScope] = useState('mine')
@@ -91,6 +92,6 @@ function ArchivedRow({ thread, who }: { thread: SourcedThread; who: boolean }) {
       {starter && <span className="shrink-0 text-[12px] text-mute">{starter}</span>}
       <RowFaces ids={membersOf(thread)} />
     </a>
-    <Button type="button" variant="secondary" size="sm" className="phone:bg-transparent phone:px-1 phone:text-hue-blue" disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })}>Unarchive</Button>
+    <Button type="button" variant="secondary" size="sm" className={TINT} disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })}>Unarchive</Button>
   </div>
 }

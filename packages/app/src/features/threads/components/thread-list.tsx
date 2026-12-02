@@ -65,7 +65,7 @@ const STATUS_ICON: Record<Exclude<RowStatus, null>, { icon: IconSvgElement; tone
 }
 
 export function StatusIcon({ status }: { status: RowStatus }) {
-  if (!status) return <span aria-hidden className="size-3.5 shrink-0" />
+  if (!status) return <span aria-hidden data-blank className="size-3.5 shrink-0" />
   const { icon, tone } = STATUS_ICON[status]
   return <Tooltip label={PILL[status].label}><span role="img" aria-label={PILL[status].label} className={cn('grid size-3.5 shrink-0 place-items-center', tone)}><I icon={icon} size={14} /></span></Tooltip>
 }
@@ -236,6 +236,7 @@ export function SidebarThreads() {
     toastUndo({ title: `Settled ${shownTitle(thread.title)}`, onUndo: () => setKept((was) => [...was, thread.id]) })
   }
   const [settledOpen, setSettledOpen] = useSettledOpen()
+  const archived = useListedThreads({ mine: true, archived: true }).data?.length ?? 0
   const see = useSeeThread()
   const markRead = () => void Promise.all(rows.filter((row) => unread(row.thread)).map((row) => see({ agentId: row.thread.agentId, threadId: row.thread.id })))
   return <section aria-label="Threads" className={cn('flex-1', SIDEBAR.rows, SIDEBAR.sectionBreak)}>
@@ -246,7 +247,10 @@ export function SidebarThreads() {
         <DropdownMenuItem onClick={() => open('threads')}><I icon={Menu01Icon} size={16} />View all threads</DropdownMenuItem>
       </>} />
     {active.map((row) => <SideRow key={row.thread.id} row={row} active={row.thread.id === activeId} settled={false} onSettle={() => settleRow(row.thread)} />)}
-    {loaded && !active.length && <p className={cn('m-0 px-2.5 pt-1 pb-2 text-[13px]/[18px] font-book', SIDEBAR_MUTE)}>{rows.length ? 'All caught up' : 'No threads yet'}</p>}
+    {loaded && !active.length && <p className={cn('m-0 px-2.5 pt-1 pb-2 text-[13px]/[18px] font-book', SIDEBAR_MUTE)}>{rows.length || archived ? 'All caught up' : 'No threads yet'}</p>}
+    {loaded && !rows.length && archived > 0 && <Button type="button" variant="bare" onClick={() => open('threads')} className={cn('w-fit justify-start font-normal hover:text-ink', SIDEBAR.settled)}>
+      Archived<span className="ml-1 tabular-nums">{archived}</span><I icon={ArrowDown01Icon} size={12} className="ml-0.5 -rotate-90" />
+    </Button>}
     {settled.length > 0 && <div className={cn('mt-auto pt-3 pb-1 phone:mt-0', SIDEBAR.rows)}>
       <Button type="button" variant="bare" aria-expanded={settledOpen} onClick={() => setSettledOpen(!settledOpen)} className={cn('w-fit justify-start font-normal hover:text-ink', SIDEBAR.settled)}>
         Settled<span className="ml-1 tabular-nums">{settled.length}</span><I icon={ArrowDown01Icon} size={12} className={cn('ml-0.5 transition-transform', !settledOpen && '-rotate-90')} />

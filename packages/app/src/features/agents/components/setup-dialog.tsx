@@ -9,7 +9,7 @@ import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog, useConfirming } from '@/components/confirm-button'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
-import { Choice, I, MenuCard, PHONE_TABS, PILL, ROW, ROW_VALUE, Status } from '@/components/kit'
+import { Choice, I, InWindow, MenuCard, PHONE_TABS, PILL, ROW, ROW_VALUE, Status, TINT } from '@/components/kit'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { agentPath } from '@/config/paths'
 import { AccessPicker } from '@/features/agents/components/access'
@@ -66,7 +66,7 @@ export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; t
     {tab && SETUP_TABS.some((each) => each.slug === tab)
       ? <PushPage key={current.slug} back="Setup" label={current.name} onBack={() => go()}><div className="flex min-h-0 flex-1 flex-col px-4"><Pane agent={agent} tab={current.slug} /></div></PushPage>
       : <PushList head={<><Face agent={agent} size={44} /><span className="truncate text-[17px] font-semibold">{agent.name}</span></>} items={SETUP_TABS} onPick={go} />}
-    {children}
+    <InWindow value={current?.name ?? 'Setup'}><div className="absolute inset-x-0 top-3 bottom-0 z-20 flex flex-col overflow-hidden bg-sidebar empty:hidden">{children}</div></InWindow>
   </Dialog>
   return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex overflow-hidden phone:flex-col phone:bg-sidebar">
     <nav role="tablist" aria-orientation="vertical" aria-label="Setup" className={cn('no-scrollbar flex w-[198px] shrink-0 flex-col gap-0.5 overflow-y-auto bg-sidebar px-3 py-4', PHONE_TABS)}>
@@ -110,7 +110,7 @@ function Head({ title, subtitle, count, action, crumb, bar }: { title: string; s
 }
 
 function Add({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
-  return <Button type="button" variant="primary" className={cn(PILL, 'gap-1 phone:bg-transparent phone:px-1 phone:text-[16px] phone:font-normal phone:text-hue-blue phone:not-disabled:hover:bg-transparent')} disabled={disabled} onClick={onClick}><I icon={PlusSignIcon} size={14} />{label}</Button>
+  return <Button type="button" variant="primary" className={cn(PILL, 'gap-1', TINT)} disabled={disabled} onClick={onClick}><I icon={PlusSignIcon} size={14} />{label}</Button>
 }
 
 function Body({ children }: { children: ReactNode }) {

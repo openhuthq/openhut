@@ -94,16 +94,28 @@ export function shown(): void {
 function keepTaps() {
   const TAP_MS = 500
   const WAIT_MS = 80
+  const SETTLE_MS = 500
+  const FIELD = 'input, textarea, select, [contenteditable]'
   let down: { x: number; y: number; at: number; target: Element | null } | undefined
-  let owed: { timer: ReturnType<typeof setTimeout>; fire: () => void } | undefined
+  let owed: { timer: ReturnType<typeof setTimeout>; pressed: boolean; fire: (pressed: boolean) => void } | undefined
+  let held = false
   let sent: { target: Element; until: number } | undefined
+  const fire = ({ target, x, y, pressed = false }: { target: Element; x: number; y: number; pressed?: boolean }) => {
+    sent = { target, until: Date.now() + 1000 }
+    for (const type of pressed ? ['click'] : ['mousedown', 'mouseup', 'click']) target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, view: window, detail: 1 }))
+  }
   const settle = () => {
     if (!owed) return
     clearTimeout(owed.timer)
-    const { fire } = owed
+    const { fire, pressed } = owed
     owed = undefined
-    fire()
+    fire(pressed)
   }
+  const moving = () => document.getAnimations().filter((animation) => {
+    const effect = animation.effect
+    return animation.playState === 'running' && effect instanceof KeyframeEffect && effect.getComputedTiming().endTime !== Infinity
+      && effect.getKeyframes().some((frame) => 'transform' in frame || 'translate' in frame)
+  })
   document.addEventListener('pointerdown', (event) => {
     settle()
     if (event.pointerType === 'touch') down = { x: event.clientX, y: event.clientY, at: event.timeStamp, target: event.target instanceof Element ? event.target : null }
@@ -112,25 +124,44 @@ function keepTaps() {
     const start = down
     down = undefined
     if (!start || event.pointerType !== 'touch' || event.timeStamp - start.at > TAP_MS || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) return
-    const target = start.target?.isConnected ? start.target : document.elementFromPoint(event.clientX, event.clientY)
-    if (!target || target.closest('input, textarea, select, [contenteditable]')) return
-    const fire = () => {
-      sent = { target, until: Date.now() + 1000 }
-      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY, view: window }))
+    const { clientX: x, clientY: y } = event
+    const settling = moving()
+    if (settling.length) {
+      held = true
+      void Promise.race([Promise.all(settling.map((animation) => animation.finished.catch(() => undefined))), new Promise((resolve) => setTimeout(resolve, SETTLE_MS))]).then(() => {
+        held = false
+        const target = document.elementFromPoint(x, y)
+        const field = target?.closest<HTMLElement>(FIELD)
+        if (field) field.focus()
+        else if (target) fire({ target, x, y })
+      })
+      return
     }
-    owed = { timer: setTimeout(() => { owed = undefined; fire() }, WAIT_MS), fire }
+    const target = start.target?.isConnected ? start.target : document.elementFromPoint(x, y)
+    if (!target || target.closest(FIELD)) return
+    const pay = (pressed: boolean) => fire({ target, x, y, pressed })
+    owed = { timer: setTimeout(() => { const pressed = owed?.pressed ?? false; owed = undefined; pay(pressed) }, WAIT_MS), pressed: false, fire: pay }
   }, true)
-  document.addEventListener('click', (event) => {
-    if (event.isTrusted && owed) {
-      clearTimeout(owed.timer)
-      owed = undefined
+  const guard = (event: Event) => {
+    const trusted = event.isTrusted
+    if (trusted && held) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      return
     }
     const target = event.target instanceof Element ? event.target : null
-    const stale = !!target?.closest('[data-ending-style]')
-    const repeat = event.isTrusted && !!sent && Date.now() < sent.until && !!target && sent.target.contains(target)
-    if (event.isTrusted) sent = undefined
+    const repeat = trusted && !!sent && Date.now() < sent.until && !!target && sent.target.contains(target)
+    if (trusted && owed && event.type === 'mousedown') owed.pressed = true
+    if (trusted && event.type === 'click') {
+      if (owed) clearTimeout(owed.timer)
+      owed = undefined
+      sent = undefined
+    }
+    const stale = event.type === 'click' && !!target?.closest('[data-ending-style]')
     if (!stale && !repeat) return
     event.preventDefault()
     event.stopImmediatePropagation()
-  }, true)
+  }
+  document.addEventListener('mousedown', guard, true)
+  document.addEventListener('click', guard, true)
 }

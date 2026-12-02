@@ -287,12 +287,13 @@
 [data-ending-style] { pointer-events: none !important }
 
 @media (pointer: coarse) {
-  @keyframes grow { from { transform: scale(.94) translateY(8px) } }
+  @keyframes grow { from { transform: translateY(12px) } }
   @keyframes sheetin { from { transform: translateX(2.5rem) } }
   @keyframes fadein { from { opacity: 1 } }
   @keyframes stepin { from { translate: 12px 0 } }
   @keyframes msgin { from { transform: translateY(6px) } }
-  [data-starting-style] { opacity: 1 !important }
+  :is([data-starting-style], [data-ending-style]) { opacity: 1 !important; scale: none !important }
+  [role='presentation'] { cursor: pointer }
   :is(.c-body, .c-eyes, .c-mouth, .c-prop, .c-prop *, .c-hat path) { animation: none !important }
 }
 [data-popup-open] [data-chip] { background-color: var(--soft) }

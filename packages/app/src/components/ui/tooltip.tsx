@@ -1,7 +1,10 @@
 import type { ReactElement } from 'react'
 import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip'
+import { TOUCH, useMedia } from '@/lib/media'
 
 export function Tooltip({ label, side = 'bottom', children }: { label: string; side?: 'bottom' | 'right'; children: ReactElement<Record<string, unknown>> }) {
+  const touch = useMedia(TOUCH)
+  if (touch) return children
   return <TooltipPrimitive.Root>
     <TooltipPrimitive.Trigger delay={300} render={children} />
     <TooltipPrimitive.Portal>

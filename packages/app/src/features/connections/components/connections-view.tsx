@@ -6,7 +6,7 @@ import { appRows, INTEGRATIONS, integration, type Integration } from '@/config/c
 import { ConnectSheet, useQuickConnect } from '@/features/connections/components/connect-sheets'
 import { ConnectionSheet } from '@/features/connections/components/manage-sheets'
 import { useMe } from '@/lib/queries/people'
-import { PILL, Row, Rows } from '@/components/kit'
+import { PILL, Row, Rows, TINT } from '@/components/kit'
 import { StatusBadge } from '@/components/status-badge'
 import { usePath, useSearch } from '@/lib/router'
 import { cn } from '@/lib/utils'
@@ -36,6 +36,6 @@ export function AppsSettings() {
 }
 
 function ConnectAction({ item, quick }: { item: Integration; quick: ReturnType<typeof useQuickConnect> }) {
-  if (quick.direct(item)) return <Button type="button" variant="ghost" className={PILL} disabled={quick.pending} onClick={() => quick.connect(item)}>Connect</Button>
-  return <a href={`/connections/new/${item.name}`} className={cn(buttonVariants({ variant: 'ghost' }), PILL)}>Connect</a>
+  if (quick.direct(item)) return <Button type="button" variant="ghost" className={cn(PILL, TINT)} disabled={quick.pending} onClick={() => quick.connect(item)}>Connect</Button>
+  return <a href={`/connections/new/${item.name}`} className={cn(buttonVariants({ variant: 'ghost' }), PILL, TINT)}>Connect</a>
 }

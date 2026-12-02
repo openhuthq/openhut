@@ -13,7 +13,7 @@ import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { useAgents } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
-import { Busy, DialogCard, HINT, I, PILL, SetupSheet, Section, Status, CardTitle, ListNote, Row, Rows } from '@/components/kit'
+import { Busy, DialogCard, HINT, I, PILL, SetupSheet, Section, Status, CardTitle, ListNote, Row, Rows, TINT } from '@/components/kit'
 import { useConfirming } from '@/components/confirm-button'
 import { useCodexSignIn, useConnectProvider, useDisconnectProvider, useFoundNotice, useRefreshProvider, useSetModel, useAdmin, useCompleteSeatSignIn, useSeatUsage, useStartSeatSignIn } from '@/features/models/api'
 import { useProviders } from '@/lib/queries/models'
@@ -71,10 +71,10 @@ function notesOf({ provider, testModel }: { provider: Provider; testModel: boole
 
 function ProviderRow({ provider, note, lead, used }: { provider: Provider; note: string; lead: boolean; used: boolean }) {
   const subscription = provider.kind === 'subscription'
-  return <Row icon={<Glyph name={provider.id} size={20} />} title={providerInfo(provider.id).short} note={<span className="phone:line-clamp-2">{used ? `${note} · In use` : note}</span>}>
+  return <Row icon={<Glyph name={provider.id} size={20} />} title={providerInfo(provider.id).short} note={<span className="phone:line-clamp-2">{used ? `${note} · In use` : note}{provider.connected && <span className="hidden phone:inline">{` · ${subscription ? 'Signed in' : 'Connected'}`}</span>}</span>}>
     {provider.connected
-      ? <><Status tone="on">{subscription ? 'Signed in' : 'Connected'}</Status><Button type="button" variant="ghost" className={cn(PILL, 'phone:text-hue-blue')} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id) }}>Manage</Button></>
-      : <Button type="button" variant={lead ? 'primary' : 'ghost'} className={cn(PILL, !lead && 'phone:text-hue-blue')} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id === 'claude' ? 'seat' : provider.id) }}>{subscription ? 'Sign in' : 'Add key'}</Button>}
+      ? <><span className="phone:hidden"><Status tone="on">{subscription ? 'Signed in' : 'Connected'}</Status></span><Button type="button" variant="ghost" className={cn(PILL, TINT)} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id) }}>Manage</Button></>
+      : <Button type="button" variant={lead ? 'primary' : 'ghost'} className={cn(PILL, TINT)} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id === 'claude' ? 'seat' : provider.id) }}>{subscription ? 'Sign in' : 'Add key'}</Button>}
   </Row>
 }
 

@@ -13,6 +13,7 @@ const BIG = 'h-[52px] w-full justify-center gap-2 rounded-[14px] text-[17px] pho
 export function ScanPage({ expired = false }: { expired?: boolean }) {
   const [problem, setProblem] = useState<'wrong' | 'camera' | 'address'>()
   const [asking, setAsking] = useState(false)
+  const [address, setAddress] = useState('')
   const [ready, setReady] = useState(location.origin !== LAUNCHER || new URLSearchParams(location.search).has('scan'))
   useEffect(() => {
     if (ready) return
@@ -43,13 +44,13 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   const line = expired ? 'Each code works once, for 5 minutes. Make a new one in Settings › Phone.' : 'Scan the code in Settings › Phone on your computer.'
   return <div className="rides-keyboard flex h-dvh flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[calc(env(safe-area-inset-bottom)+var(--kb,0px))] text-center text-ink">
     <title>{`${title} · OpenHut`}</title>
-    <div className="flex min-h-0 flex-1 flex-col items-center px-8 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0">
+    <div className="flex min-h-0 flex-1 flex-col items-center px-8 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0 in-data-keyboard:pb-4">
       <Hut mood={expired || wrong ? 'worried' : undefined} className="still mb-7 size-24" />
       <h1 className="m-0 text-[28px]/[34px] font-bold tracking-[-.03em] text-balance">{title}</h1>
       <p className="m-0 mt-2 max-w-[300px] text-[16px]/[23px] text-balance text-body">{line}</p>
     </div>
     <div className="flex shrink-0 flex-col items-center gap-4 px-6 pt-4 pb-6">
-      <Button type="button" variant="primary" className={BIG} onClick={() => void tap()}><I icon={QrCodeIcon} size={20} />{expired || problem ? 'Scan again' : 'Scan QR code'}</Button>
+      <Button type="button" variant={asking ? 'secondary' : 'primary'} className={BIG} onClick={() => void tap()}><I icon={QrCodeIcon} size={20} />{expired || problem ? 'Scan again' : 'Scan QR code'}</Button>
       {problem === 'camera' && <>
         <p role="alert" className="m-0 text-[15px]/[21px] text-balance text-body">Couldn’t open the camera. Let OpenHut use it in Settings, then try again.</p>
         <Button type="button" variant="text" className="h-11 text-[16px]" onClick={() => { location.href = 'app-settings:' }}>Open Settings</Button>
@@ -62,9 +63,9 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
           else setProblem('address')
         }}>
           <label className="px-1 text-[15px] text-body" htmlFor="address">Your OpenHut address</label>
-          <Input id="address" name="address" type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" autoFocus required placeholder="agents.example.com" className="h-11 text-[16px]" />
+          <Input id="address" name="address" type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" autoFocus required placeholder="agents.example.com" className="h-11 text-[16px]" value={address} onChange={(event) => setAddress(event.target.value)} />
           {problem === 'address' && <p role="alert" className="m-0 px-1 text-[15px] text-body">Enter the address you open OpenHut at, like agents.example.com.</p>}
-          <Button type="submit" variant="secondary" className={BIG}>Continue</Button>
+          <Button type="submit" variant="primary" className={BIG} disabled={!address.trim()}>Continue</Button>
         </form>
         : <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={() => { if (location.origin === LAUNCHER) setAsking(true); else location.assign('/login?password') }}>Sign in with a password</Button>}
     </div>
@@ -105,7 +106,7 @@ export function WithEscape({ children }: { children: ReactNode }) {
   }, [])
   return <>
     {children}
-    <Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50 flex h-11 items-center gap-0.5 px-2 text-[16px] text-ink" onClick={away}><I icon={ArrowLeft01Icon} size={20} />Back</Button>
+    <Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50 flex h-11 items-center gap-0.5 px-1 text-[16px] text-ink" onClick={away}><I icon={ArrowLeft01Icon} size={20} />Back</Button>
   </>
 }
 

@@ -20,7 +20,7 @@ export const PHONE_SHEET = {
 
 export function DropdownMenuContent({ className, side = 'bottom', align = 'start', sideOffset = 4, anchored = false, ...props }: ComponentProps<typeof Menu.Popup> & Pick<ComponentProps<typeof Menu.Positioner>, 'align' | 'side' | 'sideOffset'> & { anchored?: boolean }) {
   return <Menu.Portal>
-    <Menu.Backdrop className={anchored ? 'fixed inset-0 z-50 pointer-coarse:cursor-pointer' : PHONE_SHEET.backdrop} />
+    <Menu.Backdrop className={anchored ? 'fixed inset-0 z-50' : PHONE_SHEET.backdrop} />
     <Menu.Positioner className={cn('z-50 outline-none', !anchored && PHONE_SHEET.positioner)} side={side} align={align} sideOffset={sideOffset} collisionPadding={12}>
       <Menu.Popup className={cn(menuPopupClass, anchored ? 'min-w-[220px] phone:rounded-xl' : PHONE_SHEET.popup, className)} {...props} />
     </Menu.Positioner>

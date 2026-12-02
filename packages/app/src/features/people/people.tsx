@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Badge } from '@/components/ui/badge'
 import { ErrorNote } from '@/components/error-note'
-import { I, Loading, PILL, Section, Row, Rows } from '@/components/kit'
+import { I, Loading, PILL, Section, Row, Rows, TINT } from '@/components/kit'
 import { PersonFace } from '@/components/custom/person-face'
 import { useCreateInvite, useInvites, useRemovePerson, useRevokeInvite, useSetRole } from '@/features/people/api'
 import { useIsAdmin, useMe, usePeople } from '@/lib/queries/people'
@@ -60,7 +60,7 @@ function PersonRow({ person, you, admin }: { person: Person; you: boolean; admin
         <DropdownMenuItem onClick={() => setRole.mutate({ id: person.id, role: next }, { onSuccess: () => toast(`${person.name} is ${next === 'admin' ? 'an admin' : 'a member'} now`), onError: toastError })}>{next === 'admin' ? 'Make admin' : 'Make member'}</DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onClick={() => setAsking(true)}>Remove from team</DropdownMenuItem>
       </DropdownMenuContent>
-    </DropdownMenu> : <span className="w-7" />}
+    </DropdownMenu> : <span className="w-7 phone:hidden" />}
     <ConfirmDialog open={asking} onOpenChange={setAsking} question={`Remove ${person.name}?`} detail={`${person.name} is signed out and can’t sign in again. Their agents stay.`} action="Remove"
       onConfirm={() => remove.mutate({ id: person.id }, { onSuccess: () => toast(`${person.name} removed`), onError: toastError })} />
   </Row>
@@ -78,7 +78,7 @@ function InviteButton() {
     },
   })
   return <Popover open={opened} onOpenChange={(on) => open(on ? 'invite' : undefined)}>
-    <PopoverTrigger render={<Button type="button" variant="primary" className={cn(PILL, 'gap-1 phone:bg-transparent phone:px-1 phone:text-[16px] phone:font-normal phone:text-hue-blue phone:not-disabled:hover:bg-transparent')} />}><I icon={PlusSignIcon} size={14} />Invite</PopoverTrigger>
+    <PopoverTrigger render={<Button type="button" variant="primary" className={cn(PILL, 'gap-1', TINT)} />}><I icon={PlusSignIcon} size={14} />Invite</PopoverTrigger>
     <PopoverContent className="w-[280px] gap-2.5 text-sm">
       <ToggleGroup variant="segmented" aria-label="Role" value={role} onPick={(picked) => setRole(picked === 'admin' ? 'admin' : 'member')} className="grid grid-cols-2">
         <ToggleGroupItem value="member" className="justify-center">Member</ToggleGroupItem>
