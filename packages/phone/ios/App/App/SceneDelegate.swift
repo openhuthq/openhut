@@ -36,6 +36,7 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
     private let guardian = NavigationGuard()
     private var signing: UIView?
     private var signingSince = Date.distantPast
+    private var opening: DispatchWorkItem?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -107,7 +108,7 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
     }
 
     private func hideSigning() {
-        let left = 0.8 - Date().timeIntervalSince(signingSince)
+        let left = signing?.isUserInteractionEnabled == true ? 0 : 0.8 - Date().timeIntervalSince(signingSince)
         if left > 0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + left) { [weak self] in self?.hideSigning() }
             return
@@ -118,11 +119,17 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.body as? String == "shown" {
+            opening?.cancel()
+            opening = nil
             hideSigning()
             return
         }
         if let body = message.body as? String, body.hasPrefix("opening:"), let window = view.window {
-            showSigning(in: window, text: "Opening \(body.dropFirst("opening:".count))…", blocking: true)
+            let text = "Opening \(body.dropFirst("opening:".count))…"
+            let later = DispatchWorkItem { [weak self] in self?.showSigning(in: window, text: text, blocking: true) }
+            opening?.cancel()
+            opening = later
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: later)
             return
         }
         if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
