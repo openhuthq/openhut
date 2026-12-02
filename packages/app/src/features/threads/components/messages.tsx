@@ -78,7 +78,7 @@ export function Message({ agent, thread, message, said, seen, live, step, failur
   if (moved) return <MovedLine agentId={agent.id} threadId={moved} text={message.parts.flatMap((part) => part.type === 'text' ? [part.text] : []).join('')} />
   const author = z.safeParse(Addressed, message.metadata).data?.agentId ?? thread.lead
   const other = author === agent.id ? undefined : agents?.find((each) => each.id === author)
-  return <AgentReply agent={other ?? agent} named={!!other} threadId={thread.id} message={message} said={said} live={live} step={step} failure={failure} onRetry={onRetry} />
+  return <AgentReply agent={other ?? agent} named={!!other || thread.members.length > 1} threadId={thread.id} message={message} said={said} live={live} step={step} failure={failure} onRetry={onRetry} />
 }
 
 const Moved = z.object({ moved: z.string() })
@@ -121,7 +121,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step, m
   useEffect(() => { if (finished) forget(key) }, [finished, key])
   const shownStep = stage.current === 'thinking' && stageOf({ step, spoke: false }) !== 'thinking' ? undefined : step
   const thinking = live && !blocks.length && !shownStep && !work?.calls.some((call) => call.status === 'running')
-  return <div className="grid grid-cols-[34px_minmax(0,1fr)] gap-3">
+  return <div data-reply={message.id} className="grid grid-cols-[34px_minmax(0,1fr)] gap-3">
     <span className={cn('relative h-fit', live && 'talking')}><Face agent={agent} size={34} />{live && liveThread && <span className="absolute right-0.5 bottom-0.5"><AnsweringFaces threadId={liveThread} badge /></span>}</span>
     <CopyMenu text={textOf(message)}><div className="flex min-w-0 flex-col gap-2 rounded-xl pt-1.5 transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-mx-2 data-popup-open:scale-[1.02] data-popup-open:bg-card data-popup-open:px-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
       {named && <span className="-mt-1.5 text-[13px] text-body">{agent.name}</span>}

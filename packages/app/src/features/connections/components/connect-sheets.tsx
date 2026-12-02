@@ -53,7 +53,7 @@ const FOOT = (close: () => void, busy: boolean, label: string) => <><Button type
 
 function PostgresSheet({ item, close, returned }: FlowProps) {
   const create = useCreateConnection()
-  const [mode, setMode] = useState('dsn')
+  const [mode, setMode] = useState('fields')
   const name = useNameField(item)
   return <SetupSheet {...sheetOf(item)} onClose={close} error={formError(create.error, ['dsn', 'name']) ?? returned}
     onSubmit={(event) => {
@@ -64,8 +64,8 @@ function PostgresSheet({ item, close, returned }: FlowProps) {
     foot={FOOT(close, create.isPending, 'Test and connect')}>
     {name(fieldError(create.error, 'name'))}
     <ToggleGroup variant="segmented" aria-label="How to enter it" className="w-fit phone:grid phone:h-8 phone:w-full phone:grid-cols-2" value={mode} onPick={setMode}>
+      <ToggleGroupItem className="text-[13px] phone:justify-center" value="fields">Address</ToggleGroupItem>
       <ToggleGroupItem className="text-[13px] phone:justify-center" value="dsn">Connection string</ToggleGroupItem>
-      <ToggleGroupItem className="text-[13px] phone:justify-center" value="fields">Host and port</ToggleGroupItem>
     </ToggleGroup>
     {mode === 'dsn'
       ? <Field label="Connection string" error={fieldError(create.error, 'dsn')}><Input mono name="dsn" required placeholder="e.g. postgres://openhut_reader:…@host:5432/db" autoComplete="off" /></Field>

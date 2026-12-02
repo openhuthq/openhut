@@ -23,6 +23,7 @@ import { copyText } from '@/lib/clipboard'
 import { ago } from '@/lib/format'
 import { navigate, open, usePath } from '@/lib/router'
 import { toast, toastError, toastUndo } from '@/lib/toast'
+import { Orb } from '@/components/orb'
 import { cn } from '@/lib/utils'
 
 export function useRows(threads: SourcedThread[]): Row[] {
@@ -68,6 +69,7 @@ const STATUS_ICON: Record<Exclude<RowStatus, null>, { icon: IconSvgElement; tone
 
 export function StatusIcon({ status }: { status: RowStatus }) {
   if (!status) return <span aria-hidden data-blank className="size-3.5 shrink-0" />
+  if (status === 'working') return <Tooltip label={PILL[status].label}><span role="img" aria-label={PILL[status].label} className="grid size-3.5 shrink-0 place-items-center"><Orb state="solving" size={14} /></span></Tooltip>
   const { icon, tone } = STATUS_ICON[status]
   return <Tooltip label={PILL[status].label}><span role="img" aria-label={PILL[status].label} className={cn('grid size-3.5 shrink-0 place-items-center', tone)}><I icon={icon} size={14} /></span></Tooltip>
 }
@@ -174,7 +176,7 @@ function RowLead({ ids }: { ids: string[] }) {
 }
 
 function RowState({ thread, status }: Row) {
-  if (status === 'working') return <span className="flex items-center gap-1 text-hue-blue" title="Working"><I icon={DashedLineCircleIcon} size={13} className="animate-spin [animation-duration:2.5s] phone:size-[15px]" /><span className="phone:hidden">{ago(thread.updatedAt)}</span></span>
+  if (status === 'working') return <span className="flex items-center gap-1 text-hue-blue" title="Working"><Orb state="solving" size={16} /><span className="phone:hidden">{ago(thread.updatedAt)}</span></span>
   if (status === 'needs') return <span role="img" aria-label="Needs you" title="Needs you" className="flex text-wait"><I icon={AlertCircleIcon} size={15} /></span>
   if (status === 'failed') return <span role="img" aria-label="Failed" title="Failed" className="flex text-fail"><I icon={AlertCircleIcon} size={15} /></span>
   if (status === 'done') return <span role="img" aria-label="Done" title="Done" className="flex text-hue-green"><I icon={CheckmarkCircle02Icon} size={15} /></span>

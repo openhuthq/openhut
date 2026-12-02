@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ToolGroup, type Connection } from '@openhut/common/connections/connection.ts'
 import type { OpenHutAgent } from '@/lib/openhut'
 import { Badge } from '@/components/ui/badge'
@@ -74,12 +74,15 @@ function AccessSheet({ connection, agents }: { connection: Connection; agents: O
   const editable = agents.filter((agent) => agent.canEdit)
   const [picked, setPicked] = useState<string[]>(editable.slice(0, 1).map((agent) => agent.id))
   const item = integration(connection.kind)
-  const done = () => Promise.all(picked.map((agentId) => createGrant.mutateAsync({ agentId, connectionId: connection.id }))).then(close, toastError)
+  const chosen = useRef(picked)
+  chosen.current = picked
+  useEffect(() => () => { for (const agentId of chosen.current) createGrant.mutate({ agentId, connectionId: connection.id }, { onError: toastError }) }, [])
+  const done = close
   return <SetupSheet brand={connectionBrand(connection)} title={`Who can use ${connection.name}`} blurb={item?.short ?? ''} onClose={close}
-    foot={<Button variant="primary" disabled={createGrant.isPending} onClick={() => void done()}>Done</Button>}>
+    foot={<Button data-cancel variant="primary" onClick={done}>Done</Button>}>
     <Success>{successLine(connection)}</Success>
     <div className="flex animate-grow flex-col gap-3">
-      <div className="flex flex-col gap-0.5 rounded-lg border border-hair bg-card p-1">
+      <div className="flex flex-col gap-0.5 rounded-lg border border-hair bg-card p-1 phone:gap-0 phone:overflow-hidden phone:rounded-2xl phone:border-0 phone:p-0 phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[54px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair">
         {editable.length ? editable.map((agent) => <AgentCheck key={agent.id} agent={agent} checked={picked.includes(agent.id)} onChange={() => setPicked(picked.includes(agent.id) ? picked.filter((id) => id !== agent.id) : [...picked, agent.id])} />)
           : <EmptyState inline line="No agents yet. Come back here once you make one." />}
       </div>
@@ -129,7 +132,7 @@ function ManageSheet({ connection, agents }: { connection: Connection; agents: O
     safe={`Added ${shortDate.format(new Date(connection.createdAt))}`}
     foot={<>
       <ConfirmButton variant="danger" disabled={!connection.canDelete} question={`Delete ${connection.name}?`} detail="Every agent stops being able to use it." action="Delete" onConfirm={() => remove.mutate(undefined, { onError: toastError })}>Delete</ConfirmButton>
-      <Button variant={keying ? 'secondary' : 'primary'} onClick={close}>Done</Button>
+      <Button data-cancel variant={keying ? 'secondary' : 'primary'} onClick={close}>Done</Button>
     </>}>
     {keying && field && <form onSubmit={save} className="flex animate-grow flex-col gap-2 rounded-lg border border-hair bg-tint p-3">
       <Field label={problem ? `${problem.title}. ${field.label}` : field.label} error={fieldError(reconnect.error, field.name)}>
@@ -150,6 +153,7 @@ function Tools({ connection }: { connection: Connection }) {
   const actions = list.filter((tool) => tool.kind === 'action').length
   const groups = ToolGroup.options.map((group) => ({ group, members: shown.filter((tool) => tool.group === group) })).filter((each) => each.members.length)
   const count = catchAll ? `reaches ${actions} ${actions === 1 ? 'action' : 'actions'}` : tools.data?.length
+  if (!list.length) return null
   return <Section title="What agents can do" action={<span className="font-medium text-mute">{count}</span>}>
     <Loaded query={tools}>{() => <div className="flex flex-col gap-3 px-0.5">
       {groups.map(({ group, members }) => <div key={group} className="flex flex-col gap-1.5">

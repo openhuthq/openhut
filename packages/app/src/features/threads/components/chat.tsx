@@ -74,11 +74,11 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const streaming = chat.status === 'submitted' || chat.status === 'streaming'
   const ready = !streaming
   const busy = streaming || !!thread.activeTurn
-  const [retrying, setRetrying] = useState<{ agentId: string; kept: AgentMessage[] }>()
+  const [retrying, setRetrying] = useState<{ agentId: string; kept: AgentMessage[]; height: number }>()
   const queued = useRef<string | undefined>(undefined)
   const rerun = (messageId: string) => {
     const { agentId, kept } = retryOf({ messages: chat.messages, messageId, lead: thread.lead })
-    setRetrying({ agentId, kept })
+    setRetrying({ agentId, kept, height: document.querySelector(`[data-reply="${CSS.escape(messageId)}"]`)?.getBoundingClientRect().height ?? 0 })
     void Promise.all([chat.regenerate({ messageId }), new Promise((resolve) => setTimeout(resolve, 800))]).finally(() => {
       chat.setMessages((now) => [...now, ...kept.filter((message) => !now.some((each) => each.id === message.id))])
       setRetrying(undefined)
@@ -130,9 +130,9 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { if (busy) return false; send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={() => void stopThread({ agentId: agent.id, threadId: thread.id }).catch(toastError)} />}>
     {shown.length ? <>
       {thread.id === agent.id && <><Welcome agent={agent} /><Day iso={thread.updatedAt} /></>}
-      {shown.map((message, index) => <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={message === last && (chat.status === 'streaming' || (busy && message.role === 'assistant'))} step={message === last && status ? status : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={retryFor(message)} />{joined(joins[index]?.after ?? [])}</Fragment>)}
+      {shown.map((message, index) => <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<div className="contents" style={retrying && message === last && message.role === 'assistant' ? { display: 'block', minHeight: retrying.height } : undefined}><Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={message === last && (chat.status === 'streaming' || (busy && message.role === 'assistant'))} step={message === last && status ? status : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={retryFor(message)} /></div>{joined(joins[index]?.after ?? [])}</Fragment>)}
     </> : !waiting && thread.id === agent.id && <ChatEmpty agent={agent} />}
-    {waiting && <AgentReply agent={retried ?? working} named={(retried ?? working).id !== agent.id} threadId={thread.id} message={{ id: 'waiting', role: 'assistant', parts: [] }} step={status || undefined} live />}
+    {waiting && <div style={retrying ? { minHeight: retrying.height } : undefined}><AgentReply agent={retried ?? working} named={(retried ?? working).id !== agent.id || thread.members.length > 1} threadId={thread.id} message={{ id: 'waiting', role: 'assistant', parts: [] }} step={status || undefined} live /></div>}
     {retrying?.kept.map((kept) => <Message key={kept.id} agent={agent} thread={thread} message={kept} said={() => false} seen={false} live={false} onRetry={retryFor(kept)} />)}
     <asks.Pending agent={agent} shown={new Set(chat.messages.flatMap(changesOf))} />
     {!agent.runsHere && !busy && last?.role === 'user' && !troubleOf(agent) && <p className="m-0 text-right text-[12.5px] text-mute">{agent.runsNowhere ? `No computer runs ${agent.name} now. ${agent.canManage ? 'Run it here to get an answer.' : `Ask an admin to run ${agent.name} on their computer.`}` : `Sent to ${agent.runsOnName ?? 'your other computer'}. ${agent.name} answers when it’s on.`}</p>}

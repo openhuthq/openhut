@@ -210,9 +210,9 @@ export function Progress({ rows }: { rows: [string, string, 'done' | 'now' | 'ne
 }
 
 export function Check({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: () => void; children: ReactNode }) {
-  return <label className={cn('flex items-center gap-2.5 rounded-lg px-2 py-1.5', disabled ? 'opacity-50' : 'cursor-pointer hover:bg-tint')}>
-    <CheckboxPrimitive.Root checked={checked} disabled={disabled} onCheckedChange={onChange} className="grid size-4 shrink-0 place-items-center rounded-[4px] border border-mid bg-card p-0 data-checked:border-ink data-checked:bg-ink">
-      <CheckboxPrimitive.Indicator className="flex text-card"><I icon={Tick02Icon} size={11} /></CheckboxPrimitive.Indicator>
+  return <label className={cn('flex items-center gap-2.5 rounded-lg px-2 py-1.5 phone:min-h-14 phone:gap-3 phone:rounded-none phone:px-3.5', disabled ? 'opacity-50' : 'cursor-pointer hover:bg-tint phone:hover:bg-transparent phone:active:bg-tint')}>
+    <CheckboxPrimitive.Root checked={checked} disabled={disabled} onCheckedChange={onChange} className="grid size-4 shrink-0 place-items-center rounded-[4px] border border-mid bg-card p-0 data-checked:border-ink data-checked:bg-ink phone:order-last phone:ml-auto phone:size-6 phone:border-0 phone:bg-transparent phone:data-checked:border-0 phone:data-checked:bg-transparent">
+      <CheckboxPrimitive.Indicator className="flex text-card phone:text-hue-blue"><I icon={Tick02Icon} size={11} className="phone:size-5" /></CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
     {children}
   </label>
@@ -221,6 +221,6 @@ export function Check({ checked, disabled, onChange, children }: { checked: bool
 export function AgentCheck({ agent, checked, disabled, onChange }: { agent: { id: string; name: string; instructions: string; about: string }; checked: boolean; disabled?: boolean; onChange: () => void }) {
   return <Check checked={checked} disabled={disabled} onChange={onChange}>
     <Face agent={agent} size={28} />
-    <span className="grid min-w-0 leading-tight"><span className="text-[13px] font-medium">{agent.name}</span>{agent.about && <span className="truncate text-[11.5px] text-mute">{agent.about}</span>}</span>
+    <span className="grid min-w-0 leading-tight"><span className="text-[13px] font-medium phone:text-[16px] phone:font-normal">{agent.name}</span>{agent.about && <span className="truncate text-[11.5px] text-mute phone:text-[13px]">{agent.about}</span>}</span>
   </Check>
 }

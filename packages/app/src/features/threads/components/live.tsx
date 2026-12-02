@@ -25,7 +25,7 @@ function answeringLine({ answering, people }: { answering: string[]; people: Liv
   }))
 }
 
-const AGENT_WORD: Record<AgentLive['state'], string> = { idle: 'Idle', thinking: 'Working', working: 'Working', replying: 'Replying' }
+const AGENT_WORD: Record<AgentLive['state'], string> = { idle: 'Idle', starting: 'Starting', thinking: 'Working', working: 'Working', replying: 'Replying' }
 const PERSON_WORD: Record<LivePerson['state'], string> = { viewing: 'Viewing', typing: 'Typing' }
 
 export function useWorkingAgent({ threadId, fallback }: { threadId: string; fallback: Agent }): Agent {

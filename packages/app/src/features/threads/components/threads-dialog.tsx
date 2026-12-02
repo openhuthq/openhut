@@ -44,7 +44,7 @@ export function ThreadsDialog({ onClose }: { onClose: () => void }) {
     <div ref={list.ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-3 phone:px-4', list.more && 'fade-b')}>
       <ErrorNote message={open.error?.message} />
       {groups.map((group) => <Group key={group.label} label={group.label}>{group.rows.map((row) => <DialogRow key={row.thread.id} row={row} who={!mine} />)}</Group>)}
-      {gone.length > 0 && <Group label="Archived"><div className="phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/40 phone:[&>*+*]:shadow-[inset_0_1px_0_var(--hair)]">{gone.map((thread) => <ArchivedRow key={thread.id} thread={thread} who={!mine} />)}</div></Group>}
+      {gone.length > 0 && <Group label="Archived"><div>{gone.map((thread) => <ArchivedRow key={thread.id} thread={thread} who={!mine} />)}</div></Group>}
       {open.data && archived.data && !groups.length && !gone.length && <p className="m-0 px-2.5 py-3 text-[14px] text-mute">No threads yet.</p>}
     </div>
   </Dialog>
@@ -91,7 +91,7 @@ function ArchivedRow({ thread, who }: { thread: SourcedThread; who: boolean }) {
   const unarchive = useUnarchiveThread(thread)
   const archive = useArchiveThread(thread)
   const starter = useStarter(thread, who)
-  return <div className={cn(ROW, 'pr-1.5 phone:px-3.5')}>
+  return <div className={cn(ROW, 'pr-1.5')}>
     <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} className="flex min-w-0 flex-1 items-center gap-2 text-ink no-underline">
       <StatusIcon status={null} />
       <span className="min-w-0 flex-1 truncate">{shownTitle(thread.title)}</span>

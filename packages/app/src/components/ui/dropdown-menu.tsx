@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { ContextMenu } from '@base-ui/react/context-menu'
 import { Menu } from '@base-ui/react/menu'
 import { cva, type VariantProps } from 'class-variance-authority'
@@ -6,11 +6,12 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { TOUCH, useMedia } from '@/lib/media'
+import { usePath } from '@/lib/router'
 
 export const DropdownMenu = Menu.Root
 export const DropdownMenuTrigger = Menu.Trigger
 
-export const menuPopupClass = 'pointer-coarse:p-0 pointer-coarse:overflow-hidden pointer-coarse:[&>[role=menuitem]]:rounded-none pointer-coarse:[&>[role=menuitem]:not(:has([data-check]))]:flex-row-reverse pointer-coarse:[&>[role=menuitem]:not(:has([data-check]))]:justify-between pointer-coarse:[&>[role=menuitem]+[role=menuitem]]:shadow-[inset_0_1px_0_var(--hair)] pointer-coarse:[&>[role=separator]]:m-0 w-max max-w-[min(var(--available-width),280px)] min-w-40 origin-(--transform-origin) rounded-lg border border-hair bg-card p-1 text-sm shadow-menu outline-none [transition:opacity_.1s,scale_.1s] data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0'
+export const menuPopupClass = 'pointer-coarse:p-0 pointer-coarse:overflow-hidden pointer-coarse:[&>[role=menuitem]]:rounded-none pointer-coarse:[&>[role=menuitem]:not(:has([data-check]))]:flex-row-reverse pointer-coarse:[&>[role=menuitem]:not(:has([data-check]))]:justify-between pointer-coarse:[&>[role=menuitem]+[role=menuitem]]:shadow-[inset_0_1px_0_var(--hair)] pointer-coarse:[&>[role=separator]]:m-0 w-max max-w-[min(var(--available-width),280px)] min-w-40 origin-(--transform-origin) rounded-lg border border-hair bg-card dark:bg-[color-mix(in_oklch,var(--raised)_55%,var(--card))] dark:border-mid p-1 text-sm shadow-menu outline-none [transition:opacity_.1s,scale_.1s] data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0'
 
 export const PHONE_SHEET = {
   backdrop: 'fixed inset-0 z-50 hidden bg-[oklch(0%_0_0/.25)] transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 phone:block',
@@ -80,15 +81,39 @@ export function LongPressMenu({ menu, children }: { menu: ReactNode; children: R
   const trigger = useRef<HTMLDivElement>(null)
   const [hole, setHole] = useState<DOMRect>()
   const touch = useMedia(TOUCH)
-  return <ContextMenu.Root onOpenChange={(open) => setHole(open ? trigger.current?.getBoundingClientRect() : undefined)}>
+  const path = usePath()
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    setOpen(false)
+    const hidden = () => { if (document.hidden) setOpen(false) }
+    document.addEventListener('visibilitychange', hidden)
+    return () => document.removeEventListener('visibilitychange', hidden)
+  }, [path])
+  const change = (next: boolean) => {
+    const rect = trigger.current?.getBoundingClientRect()
+    if (next && (!rect || location.pathname !== path || Date.now() - lastMove < SETTLE_MS || rect.right <= 0 || rect.left >= innerWidth)) return
+    setOpen(next)
+    setHole(next && rect ? inside(rect) : undefined)
+  }
+  return <ContextMenu.Root open={open} onOpenChange={change}>
     <ContextMenu.Trigger ref={trigger} render={children} />
     <ContextMenu.Portal>
-      <ContextMenu.Backdrop className="fixed inset-0 z-50 bg-[oklch(0%_0_0/.12)] backdrop-blur-[10px] pointer-fine:backdrop-blur-none transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 pointer-fine:bg-transparent" style={hole && { clipPath: cutout(hole) }} />
+      <ContextMenu.Backdrop className="fixed inset-0 z-50 data-ending-style:pointer-events-none bg-[oklch(0%_0_0/.12)] backdrop-blur-[10px] pointer-fine:backdrop-blur-none transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 pointer-fine:bg-transparent" style={hole && { clipPath: cutout(hole) }} />
       <ContextMenu.Positioner className="z-50 outline-none" {...touch && { anchor: trigger, side: 'bottom', align: 'end', sideOffset: 8, collisionPadding: 16, collisionAvoidance: { side: 'flip', align: 'shift', fallbackAxisSide: 'none' } }}>
         <ContextMenu.Popup className={cn(menuPopupClass, 'min-w-[220px] phone:rounded-xl phone:animate-[fadein_.15s_ease-out] pointer-coarse:p-0 pointer-coarse:[&>[role=menuitem]]:rounded-none pointer-coarse:[&>[role=menuitem]+[role=menuitem]]:shadow-[inset_0_1px_0_var(--hair)] pointer-coarse:[&>[role=menuitem]:not(:has([data-check]))]:flex-row-reverse pointer-coarse:[&>[role=menuitem]:not(:has([data-check]))]:justify-between')}>{menu}</ContextMenu.Popup>
       </ContextMenu.Positioner>
     </ContextMenu.Portal>
   </ContextMenu.Root>
+}
+
+const SETTLE_MS = 1000
+let lastMove = Date.now()
+if (typeof window !== 'undefined') for (const type of ['popstate', 'openhut:navigate', 'pageshow']) addEventListener(type, () => { lastMove = Date.now() })
+
+function inside(rect: DOMRect): DOMRect {
+  const left = Math.max(rect.left, 0)
+  const top = Math.max(rect.top, 0)
+  return new DOMRect(left, top, Math.min(rect.right, innerWidth) - left, Math.min(rect.bottom, innerHeight) - top)
 }
 
 function cutout(rect: DOMRect): string {

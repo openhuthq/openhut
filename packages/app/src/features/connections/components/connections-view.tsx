@@ -40,13 +40,13 @@ export function AppsSettings() {
     <ErrorNote message={returned} />
     <AppSearch value={query} onChange={search} />
     {!rows.length && <p className="m-0 py-6 text-center text-[15px] text-mute">No app matches “{query.trim()}”.</p>}
-    <Rows>{rows.map((row) => <Row key={row.key} icon={<Glyph name={row.brand} size={20} />} title={row.title} note={row.note} href={row.href}>
+    <Rows>{rows.map((row) => <Row key={row.key} icon={<Glyph name={row.brand} size={20} />} title={row.title} note={row.note} href={row.href ?? (row.item && `/connections/new/${row.item.name}`)}>
       {row.connection ? <StatusBadge status={row.connection.status} /> : row.item && <ConnectAction item={row.item} quick={quick} />}
     </Row>)}</Rows>
   </div>
 }
 
 function ConnectAction({ item, quick }: { item: Integration; quick: ReturnType<typeof useQuickConnect> }) {
-  if (quick.direct(item)) return <Button type="button" variant="ghost" className={cn(PILL, TINT)} disabled={quick.pending} onClick={() => quick.connect(item)}>Connect</Button>
-  return <a href={`/connections/new/${item.name}`} className={cn(buttonVariants({ variant: 'ghost' }), PILL, TINT)}>Connect</a>
+  if (quick.direct(item)) return <Button type="button" variant="ghost" className={cn(PILL, TINT)} disabled={quick.pending} onClick={(event) => { event.preventDefault(); event.stopPropagation(); quick.connect(item) }}>Connect</Button>
+  return <span className={cn(buttonVariants({ variant: 'ghost' }), PILL, TINT)}>Connect</span>
 }

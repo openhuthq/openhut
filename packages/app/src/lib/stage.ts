@@ -26,9 +26,9 @@ export function forget(key: string): void {
   SHOWN.delete(key)
 }
 
-export const LIVE_WORD = { idle: 'Starting', thinking: 'Thinking', working: 'Working', replying: 'Writing' } as const
+export const LIVE_WORD = { idle: 'Starting', starting: 'Starting', thinking: 'Thinking', working: 'Working', replying: 'Writing' } as const
 
 export function liveStage(state: keyof typeof LIVE_WORD): Stage {
-  if (state === 'idle') return 'starting'
+  if (state === 'idle' || state === 'starting') return 'starting'
   return state === 'replying' ? 'writing' : 'thinking'
 }

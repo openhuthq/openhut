@@ -101,9 +101,9 @@ function CreateButton({ template }: { template: Template }) {
   const phone = useMedia(PHONE)
   if (phone) return <span className="flex w-full flex-col gap-2">
     <Button type="button" variant="primary" className="h-12 w-full justify-center rounded-xl text-[16px]" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
-    <span className="grid grid-cols-2 gap-2">
-      <Button type="button" variant="secondary" className="h-11 justify-center rounded-xl text-[15px]" disabled={create.isPending} onClick={() => make(true)}>For the team</Button>
-      <Button type="button" variant="secondary" className="h-11 justify-center rounded-xl text-[15px]" disabled={create.isPending} onClick={() => make(false, true)}>Customize first</Button>
+    <span className="grid grid-cols-2">
+      <Button type="button" variant="bare" className="h-11 justify-center text-center text-[16px] text-hue-blue" disabled={create.isPending} onClick={() => make(true)}>For the team</Button>
+      <Button type="button" variant="bare" className="h-11 justify-center text-center text-[16px] text-hue-blue" disabled={create.isPending} onClick={() => make(false, true)}>Customize first</Button>
     </span>
   </span>
   return <span className="inline-flex">
@@ -132,7 +132,7 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
           <div className="flex min-w-0 flex-col phone:w-full">
             <h2 className="m-0 text-[20px]/[26px] font-semibold text-ink phone:hidden">{template.name}</h2>
             <p className="m-0 mt-2 text-[15px]/[1.55] text-body">{template.summary}</p>
-            <div className="mt-5 flex items-center gap-2 phone:flex-col phone:items-stretch"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" className="phone:h-12 phone:justify-center phone:rounded-xl" /></div>
+            <div className="mt-5 flex items-center gap-2 phone:flex-col phone:items-stretch"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" className="phone:h-11 phone:justify-center phone:text-[16px] phone:text-hue-blue phone:hover:bg-transparent" /></div>
             {template.apps.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-[13px] text-mute">Works with
               {template.apps.filter(isBrand).map((kind) => <span key={kind} role="img" aria-label={CONNECTION_TITLES[kind]} title={CONNECTION_TITLES[kind]} className="inline-flex"><Glyph name={kind} size={16} /></span>)}</p>}
             {template.team && <Shared team={template.team} onRemoved={onBack} />}

@@ -34,3 +34,17 @@ test('an app page opened straight from a link falls back to the Apps root', () =
   leave('/connections')
   assert.equal(location.pathname, '/connections')
 })
+
+test('Settings › Apps › an app › its Who can use page: back pops exactly one page each time', () => {
+  entries.splice(0, entries.length, { path: '/', state: null })
+  at = 0
+  navigate('/settings')
+  navigate('/settings/apps', true)
+  navigate('/connections/c_excalidraw?connected=1', location.pathname.startsWith('/connections/new/'))
+  leave('/connections')
+  assert.equal(location.pathname, '/settings/apps')
+  navigate('/connections/new/clickhouse')
+  navigate('/connections/c_clickhouse?connected=1', location.pathname.startsWith('/connections/new/'))
+  leave('/connections')
+  assert.equal(location.pathname, '/settings/apps')
+})

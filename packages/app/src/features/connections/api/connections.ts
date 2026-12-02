@@ -23,7 +23,7 @@ export function useCreateConnection() {
     onSuccess: (connection) => {
       void client.invalidateQueries({ queryKey: CONNECTIONS_KEY })
       client.setQueryData(connectionKey(connection.id), connection)
-      navigate(`/connections/${connection.id}?connected=1`, true)
+      navigate(`/connections/${connection.id}?connected=1`, location.pathname.startsWith('/connections/new/'))
     },
   })
 }
@@ -74,7 +74,7 @@ export function useAuthorizeConnection({ stay = false }: { stay?: boolean } = {}
       if (!done?.connectionId) return
       void client.invalidateQueries({ queryKey: CONNECTIONS_KEY })
       if (stay) return
-      navigate(`/connections/${done.connectionId}?connected=1`, true)
+      navigate(`/connections/${done.connectionId}?connected=1`, location.pathname.startsWith('/connections/new/'))
     },
   })
   return { ...mutation, url }

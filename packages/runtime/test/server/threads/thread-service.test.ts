@@ -11,7 +11,7 @@ import { answerErrors, HttpError } from '../../../src/server/platform/http-error
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { validatorCompiler } from 'fastify-type-provider-zod'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
-import { imageTypeOf, LostTurn, placedId, retriedOnly, retriedReplies, safeFileName, shownCall, threadService, timedOut, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
+import { imageTypeOf, LostTurn, placedId, toLive, retriedOnly, retriedReplies, safeFileName, shownCall, threadService, timedOut, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
 import { HERE } from '../../../src/server/team/home.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
 import { connectionService } from '../../../src/server/connections/connection-service.ts'
@@ -819,4 +819,16 @@ test('a reply retried on its own takes the place of the one it replaces, so rows
   const retried = placedId(1_000)
   assert.deepEqual([chief, retried].sort(), [retried, chief])
   assert.ok(retried.slice(0, 13) === ops.slice(0, 13))
+})
+
+test('a reply stays Starting while the agent is still starting, and thinks only once the agent answers (the logged send and retry)', () => {
+  const said: string[] = []
+  const live = { thinking: () => said.push('thinking'), replying: () => said.push('replying'), step: (label: string) => said.push(label), end: () => undefined }
+  const chunks = [{ type: 'start' }, { type: 'data-status', data: { text: 'Starting Chief of Staff…' } }, { type: 'data-status', data: { text: '' } }, { type: 'text-delta', id: 't', delta: 'Hi' }] as const
+  for (const chunk of chunks) toLive({ live, chunk: chunk as never })
+  assert.deepEqual(said, ['thinking', 'thinking', 'replying'])
+  said.length = 0
+  toLive({ live, chunk: { type: 'start' } as never })
+  toLive({ live, chunk: { type: 'data-status', data: { text: 'Starting Chief of Staff…' } } as never })
+  assert.deepEqual(said, [])
 })
