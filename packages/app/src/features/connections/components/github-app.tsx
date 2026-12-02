@@ -1,6 +1,6 @@
-import { isPhone } from '@/lib/native'
+import { closeInApp, isPhone, openInApp } from '@/lib/native'
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
-import { CheckmarkCircle02Icon, CircleIcon } from '@hugeicons/core-free-icons'
+import { AlertCircleIcon, CheckmarkCircle02Icon, CircleIcon } from '@hugeicons/core-free-icons'
 import { useMutation, useQueries } from '@tanstack/react-query'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -88,7 +88,7 @@ function OwnerField({ owner, onChange, error }: { owner: string; onChange: (owne
     <Autocomplete items={items} value={owner} onValueChange={(value) => onChange(value)} itemToStringValue={(item: Owner) => item.login} openOnInputClick>
       <span className="relative flex items-center">
         <span className="pointer-events-none absolute left-2 flex">{login ? <Avatar key={login} url={avatarUrl(login)} name={login} org size={20} /> : <Glyph name="github" size={20} />}</span>
-        <AutocompleteInput render={<Input className="pl-9" />} placeholder="Your account or organization" aria-label="Owner" autoComplete="off" spellCheck={false} autoFocus />
+        <AutocompleteInput render={<Input className="pl-9" />} placeholder="Empty for your own account" aria-label="Owner" autoComplete="off" spellCheck={false} autoFocus />
       </span>
       <ComboboxContent>
         <ComboboxList>{(item: Owner) => <AutocompleteItem key={item.login} value={item}><Avatar url={item.avatarUrl} name={item.login} org={item.org} size={20} /><span className="truncate">{item.login}</span></AutocompleteItem>}</ComboboxList>
@@ -125,7 +125,13 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
   const login = owner.trim()
   const name = named ?? appName({ owner: login, host: location.hostname })
   const remove = useGithubAppChange(removeGithubApp)
+  const unlisten = useRef<() => void>(undefined)
   const go = (url: string) => {
+    if (isPhone()) {
+      unlisten.current?.()
+      unlisten.current = openInApp({ url, onClosed: () => { void query.refetch().then(({ data }) => { if (setupStage({ started: true, app: data?.app }) !== 'done') setStarted(false) }) } })
+      return
+    }
     if (tab.current && !tab.current.closed) tab.current.location.href = url
     else setBlocked(url)
   }
@@ -138,7 +144,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
     },
   })
   const start = () => {
-    tab.current = window.open('', 'openhut-github', 'popup,width=1020,height=780')
+    if (!isPhone()) tab.current = window.open('', 'openhut-github', 'popup,width=1020,height=780')
     setLost(false)
     setBlocked(undefined)
     setStarted(true)
@@ -149,10 +155,12 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
   useEffect(() => {
     if (stage !== 'done') return
     tab.current?.close()
+    if (isPhone()) closeInApp()
+    unlisten.current?.()
     onDone?.()
   }, [stage])
   useEffect(() => {
-    if (!started || stage === 'done') return
+    if (!started || stage === 'done' || isPhone()) return
     let closedAt = 0
     const timer = setInterval(() => {
       if (!tab.current?.closed) return
@@ -171,10 +179,11 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
   const following = () => {
     if (lost) return primary('Try again')
     if (blocked) return openGithub(blocked)
-    return <Button type="button" variant="secondary" onClick={() => tab.current?.focus()}>Show GitHub</Button>
+    return <Button type="button" variant="secondary" onClick={() => tab.current?.focus()} className={isPhone() ? 'hidden' : undefined}>Show GitHub</Button>
   }
   const pending = <Skeleton className="size-5 rounded-full" />
   const idle = <I icon={CircleIcon} size={20} className="text-mute-2" />
+  const stopped = <I icon={AlertCircleIcon} size={20} className="text-fail" />
   if (stage === 'form') return {
     started,
     sheet: {
@@ -186,7 +195,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
         event.preventDefault()
         start()
       },
-      foot: <><Button type="button" variant="secondary" onClick={cancel}>Cancel</Button><Button type="submit" variant="primary" disabled={!name.trim() || create.isPending}>Continue on GitHub</Button></>,
+      foot: <><Button type="button" data-cancel variant="secondary" onClick={cancel}>Cancel</Button><Button type="submit" variant="primary" disabled={!name.trim() || create.isPending}>Continue on GitHub</Button></>,
       children: <>
         <OwnerField owner={owner} onChange={setOwner} error={fieldError(create.error, 'owner')} />
         <Field label="Name" error={fieldError(create.error, 'name')}>
@@ -198,12 +207,12 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
   if (!app) return {
     started,
     sheet: {
-      icon: <Skeleton className="size-7 rounded-[6px]" />,
-      title: `${slugOf(name)}[bot]`,
+      icon: lost ? <Glyph name="github" size={28} /> : <Skeleton className="size-7 rounded-[6px]" />,
+      title: `${slugOf(name).replaceAll('-', '\u2011')}[bot]`,
       blurb: `on ${login || 'your account'}`,
       safe: blocked && !lost ? 'Your browser blocked the window.' : undefined,
       foot: following(),
-      children: lost ? <Status icon={idle}>{CLOSED_EARLY}</Status> : <Status icon={pending}>Creating app…</Status>,
+      children: lost ? <Status icon={stopped}>{CLOSED_EARLY}</Status> : <Status icon={pending}>Creating app…</Status>,
     },
   }
   const installed = stage === 'done' || (!started && !!app.repositories)
@@ -211,7 +220,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
   const line = () => {
     if (installed) return <Status icon={<I icon={CheckmarkCircle02Icon} size={20} className="text-hue-green" />}><a href={app.installUrl} target="_blank" rel="noreferrer" className="text-ink underline-offset-2 hover:underline">Installed on {repos(app.repositories, '')}</a></Status>
     if (live && !lost) return <Status icon={pending}>Installing…</Status>
-    if (lost) return <Status icon={idle}>{CLOSED_EARLY}</Status>
+    if (lost) return <Status icon={stopped}>{CLOSED_EARLY}</Status>
     return <Status icon={idle}>{app.repositories === null ? 'GitHub didn’t answer' : 'Not installed yet'}</Status>
   }
   const action = () => {
@@ -222,7 +231,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
     started,
     sheet: {
       icon: <Avatar url={app.avatarUrl} name={app.slug} org size={28} />,
-      title: `${app.slug}[bot]`,
+      title: `${app.slug.replaceAll('-', '\u2011')}[bot]`,
       blurb: `on ${app.owner}`,
       safe: live ? (blocked && !lost ? 'Your browser blocked the window.' : undefined) : <ConfirmButton variant="danger" size="sm" question="Remove GitHub?" detail="Agents lose access to GitHub." action="Remove"
         onConfirm={() => remove.mutateAsync(undefined).then(onClose)}>Remove</ConfirmButton>,

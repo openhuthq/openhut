@@ -1,25 +1,30 @@
-import { lazy, Suspense, useRef } from 'react'
+import { lazyRetry } from '@/components/error-boundary'
+import { Suspense, useRef } from 'react'
 import { routeOf } from '@/app/routes'
 import { Gate } from '@/app/gate'
 import { Shell, type ShellRoute } from '@/app/layout/shell'
 import { useMe } from '@/lib/queries/people'
 import { navigate, Redirect, usePath } from '@/lib/router'
 import { RequestError } from '@/lib/api-client'
-import { ScanPage } from '@/features/phone/scan-page'
+import { NotSetUp, ScanPage, useSignInLink, WithEscape } from '@/features/phone/scan-page'
 import { isPhone, LAUNCHER } from '@/lib/native'
 import { SharePage } from '@/app/routes/share'
 import { InvitePage, ResetPage, SetupPage, SignInPage } from '@/features/auth/pages'
 
-const SettingsView = lazy(() => import('@/app/routes/settings').then((module) => ({ default: module.SettingsView })))
+const SettingsView = lazyRetry(() => import('@/app/routes/settings').then((module) => module.SettingsView))
 
 type Background = { path: string; route: ShellRoute }
 
 export function App() {
   const path = usePath()
-  if (path === '/setup') return <SetupPage />
+  useSignInLink()
   if (isPhone() && location.origin === LAUNCHER) return <ScanPage />
+  if (path === '/setup' && isPhone()) return <WithEscape><NotSetUp /></WithEscape>
+  if (path === '/setup') return <SetupPage />
   if (path === '/login' && isPhone() && !new URLSearchParams(location.search).has('password')) return <ScanPage expired={new URLSearchParams(location.search).get('error') === 'phone'} />
+  if (path === '/login' && isPhone()) return <WithEscape><SignInPage /></WithEscape>
   if (path === '/login') return <SignInPage />
+  if (path === '/reset' && isPhone()) return <WithEscape><ResetPage /></WithEscape>
   if (path === '/reset') return <ResetPage />
   if (path.startsWith('/share/')) return <SharePage token={decodeURIComponent(path.slice('/share/'.length))} />
   if (path.startsWith('/invite/')) return <InvitePage token={decodeURIComponent(path.slice('/invite/'.length))} />
@@ -37,6 +42,6 @@ function SignedIn({ path }: { path: string }) {
   if (me.error instanceof RequestError && me.error.status === 401) return <Redirect to="/login" />
   return <Gate me={me}>
     <Shell route={route.page === 'settings' || route.page === 'connections' ? background.current.route : route} />
-    {settings && <Suspense fallback={null}><SettingsView tab={settings} onClose={close} /></Suspense>}
+    {settings !== undefined && <Suspense fallback={null}><SettingsView tab={settings} onClose={close} /></Suspense>}
   </Gate>
 }

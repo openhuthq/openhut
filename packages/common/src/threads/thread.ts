@@ -19,7 +19,7 @@ export type ThreadOrigin = z.infer<typeof ThreadOrigin>
 export const MessageMention = z.object({ id: z.string(), kind: z.enum(['agent', 'person', 'role', 'channel']), name: z.string() })
 export type MessageMention = z.infer<typeof MessageMention>
 
-export const ThreadStatus = z.enum(['needs', 'working', 'done'])
+export const ThreadStatus = z.enum(['needs', 'working', 'failed', 'done'])
 export type ThreadStatus = z.infer<typeof ThreadStatus>
 
 export const ThreadSource = z.enum(['app', 'routine', 'webhook', 'discord', 'slack', 'telegram', 'whatsapp'])
@@ -64,6 +64,7 @@ const People = z.array(z.email().check(z.maxLength(254), z.toLowerCase())).check
 export const SendChat = z.object({
   trigger: z.enum(['submit-message', 'regenerate-message']),
   message: z.optional(ChatMessage),
+  messageId: z.optional(z.string()),
   people: z.optional(People),
 })
 export type SendChat = z.infer<typeof SendChat>
@@ -107,6 +108,9 @@ export const UPLOADS = `${AGENT_HOME}/uploads`
 export const MAX_FILE_BYTES = 25 << 20
 export const MAX_FILES = 10
 export const MAX_HOME_DEPTH = 32
+
+export const StopThread = z.object({ agentId: z.optional(z.string()) })
+export type StopThread = z.infer<typeof StopThread>
 
 export const UploadFile = z.object({
   name: z.string().check(z.minLength(1), z.maxLength(255)),

@@ -2,9 +2,9 @@ export const SIDEBAR = {
   width: 'w-[256px]',
   header: 'h-11 pl-3 pr-2.5',
   nav: 'px-2',
-  footer: 'p-2',
-  footerButton: 'size-9',
-  footerPill: 'h-9',
+  footer: 'p-2 phone:px-4',
+  footerButton: 'size-9 phone:size-11',
+  footerPill: 'h-9 phone:h-11',
   rows: 'flex flex-col gap-0.5',
   agentRow: 'gap-3 px-2.5 py-1',
   agentFace: 40,
@@ -22,7 +22,7 @@ export const SIDEBAR = {
   title: 'text-[14px]/[20px] font-book',
   titleLoud: 'text-ink',
   titleQuiet: 'text-ink/80 group-hover/thread:text-ink',
-  settled: 'h-8 gap-1 px-2.5 text-[12px] font-book text-[color-mix(in_oklch,var(--mute)_65%,var(--body))]',
+  settled: 'h-8 phone:h-11 gap-1 px-2.5 text-[12px] font-book text-[color-mix(in_oklch,var(--mute)_65%,var(--body))]',
 } as const
 
 export const SIDEBAR_MUTE = 'text-[color-mix(in_oklch,var(--mute)_65%,var(--body))]'

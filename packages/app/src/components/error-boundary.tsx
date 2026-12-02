@@ -1,15 +1,47 @@
-import { Component, type ReactNode } from 'react'
-import { ErrorNote } from '@/components/error-note'
+import { Component, lazy, useState, type ComponentType, type ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
+import { BackButton } from '@/components/push-list'
+import { InWindow } from '@/components/kit'
+import { navigate } from '@/lib/router'
 
-export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+type Props = { children: ReactNode; page?: boolean; onRetry?: () => void; onBack?: () => void }
+
+const leave = () => history.length > 1 ? history.back() : navigate('/')
+
+export class ErrorBoundary extends Component<Props, { failed: boolean }> {
+  static contextType = InWindow
+  declare context: string
   state = { failed: false }
 
   static getDerivedStateFromError() {
     return { failed: true }
   }
 
+  retry = () => {
+    this.props.onRetry?.()
+    this.setState({ failed: false })
+  }
+
   render() {
     if (!this.state.failed) return this.props.children
-    return <div className="m-auto p-6"><ErrorNote message="This part didn’t load. Reload the page to try again." /></div>
+    return <div role="alert" data-error className="flex min-h-0 flex-1 flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-ink in-[[role=dialog]]:pt-0">
+      {(this.props.page || this.props.onBack) && <div className="hidden pt-4 phone:block"><BackButton label={this.context || 'Back'} onBack={this.props.onBack ?? leave} /></div>}
+      <div className="m-auto flex max-w-[320px] flex-col items-center gap-3 p-6 text-center">
+        <p className="m-0 text-[15px]/[21px] text-body">This part didn’t load.</p>
+        <Button type="button" variant="secondary" onClick={this.retry}>Try again</Button>
+      </div>
+    </div>
+  }
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+export function lazyRetry<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
+  const attempt = () => load().catch(() => wait(400).then(load)).then((component) => ({ default: component }))
+  let Lazy = lazy(attempt)
+  return function Loaded(props: P) {
+    const [, setTries] = useState(0)
+    const onBack = (props as { onClose?: () => void }).onClose
+    return <ErrorBoundary onBack={onBack} onRetry={() => { Lazy = lazy(attempt); setTries((tries) => tries + 1) }}><Lazy {...props} /></ErrorBoundary>
   }
 }

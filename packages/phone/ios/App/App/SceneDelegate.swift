@@ -1,5 +1,7 @@
 import UIKit
 import Capacitor
+import WebKit
+import AVFoundation
 
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
@@ -10,20 +12,47 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window = UIWindow(windowScene: windowScene)
         window?.rootViewController = AppViewController()
         window?.makeKeyAndVisible()
+        signing(connectionOptions.urlContexts)
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        signing(URLContexts)
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)
     }
+
+    private func signing(_ contexts: Set<UIOpenURLContext>) {
+        guard contexts.contains(where: { $0.url.scheme == "openhut" && $0.url.host == "sign-in" }), let window else { return }
+        (window.rootViewController as? AppViewController)?.showSigning(in: window)
+    }
 }
 
-class AppViewController: CAPBridgeViewController {
+class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
+    private let guardian = NavigationGuard()
+    private var signing: UIView?
+    private var signingSince = Date.distantPast
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        guard let webView else { return }
+        guardian.inner = webView.navigationDelegate
+        guardian.onUnreachable = { [weak webView] host in
+            var welcome = URLComponents(string: "capacitor://localhost/")
+            welcome?.queryItems = [URLQueryItem(name: "scan", value: nil), URLQueryItem(name: "unreachable", value: host)]
+            if let url = welcome?.url { webView?.load(URLRequest(url: url)) }
+        }
+        guardian.onLoaded = { [weak self] in DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self?.cameraCheck() } }
+        webView.navigationDelegate = guardian
+        if let instance = UserDefaults.standard.string(forKey: "CapacitorStorage.instance"), let url = URL(string: instance + "/") {
+            webView.load(URLRequest(url: url))
+        }
+    }
+
     override func capacitorDidLoad() {
         guard let webView else { return }
         webView.isOpaque = false
@@ -34,5 +63,125 @@ class AppViewController: CAPBridgeViewController {
             webView.scrollView.topEdgeEffect.isHidden = true
             webView.scrollView.bottomEdgeEffect.isHidden = true
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(cameraCheck), name: UIApplication.didBecomeActiveNotification, object: nil)
+        webView.configuration.userContentController.add(self, name: "openhut")
+    }
+
+    func showSigning(in window: UIWindow) {
+        guard signing == nil else { return }
+        window.endEditing(true)
+        webView?.evaluateJavaScript("document.activeElement?.blur()")
+        let cover = UIView()
+        cover.backgroundColor = view.backgroundColor
+        cover.translatesAutoresizingMaskIntoConstraints = false
+        cover.layer.zPosition = 1000
+        cover.isUserInteractionEnabled = false
+        let hut = UIImageView(image: UIImage(named: "Splash"))
+        hut.translatesAutoresizingMaskIntoConstraints = false
+        let spinner = UIActivityIndicatorView(style: .medium)
+        spinner.startAnimating()
+        let label = UILabel()
+        label.text = "Signing in…"
+        label.font = .systemFont(ofSize: 17)
+        label.textColor = .secondaryLabel
+        let row = UIStackView(arrangedSubviews: [spinner, label])
+        row.spacing = 8
+        row.alignment = .center
+        row.translatesAutoresizingMaskIntoConstraints = false
+        cover.addSubview(hut)
+        cover.addSubview(row)
+        window.addSubview(cover)
+        NSLayoutConstraint.activate([
+            cover.topAnchor.constraint(equalTo: window.topAnchor),
+            cover.bottomAnchor.constraint(equalTo: window.bottomAnchor),
+            cover.leadingAnchor.constraint(equalTo: window.leadingAnchor),
+            cover.trailingAnchor.constraint(equalTo: window.trailingAnchor),
+            hut.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+            hut.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
+            row.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+            row.centerYAnchor.constraint(equalTo: cover.centerYAnchor, constant: 88),
+        ])
+        signing = cover
+        signingSince = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.hideSigning() }
+    }
+
+    private func hideSigning() {
+        let left = 0.8 - Date().timeIntervalSince(signingSince)
+        if left > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + left) { [weak self] in self?.hideSigning() }
+            return
+        }
+        signing?.removeFromSuperview()
+        signing = nil
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.body as? String == "shown" {
+            hideSigning()
+            return
+        }
+        if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+            AVCaptureDevice.requestAccess(for: .video) { _ in DispatchQueue.main.async { self.cameraCheck() } }
+        } else {
+            cameraCheck()
+        }
+    }
+
+    @objc private func cameraCheck() {
+        let status = AVCaptureDevice.authorizationStatus(for: .video)
+        let word = status == .authorized ? "allowed" : status == .notDetermined ? "unasked" : "denied"
+        webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('openhut:camera', { detail: '\(word)' }))")
+    }
+}
+
+final class NavigationGuard: NSObject, WKNavigationDelegate {
+    weak var inner: WKNavigationDelegate?
+    var onUnreachable: ((String) -> Void)?
+    var onLoaded: (() -> Void)?
+
+    override func responds(to selector: Selector!) -> Bool {
+        super.responds(to: selector) || (inner?.responds(to: selector) ?? false)
+    }
+
+    override func forwardingTarget(for selector: Selector!) -> Any? {
+        inner
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        inner?.webView?(webView, didFinish: navigation)
+        onLoaded?()
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        inner?.webView?(webView, didFailProvisionalNavigation: navigation, withError: error)
+        unreachable(error: error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        inner?.webView?(webView, didFail: navigation, withError: error)
+        unreachable(error: error)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if navigationResponse.isForMainFrame, let response = navigationResponse.response as? HTTPURLResponse, response.statusCode >= 500, let url = response.url, url.scheme != "capacitor", let host = NavigationGuard.place(url) {
+            decisionHandler(.cancel)
+            onUnreachable?(host)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    private func unreachable(error: Error) {
+        let failure = error as NSError
+        if failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled { return }
+        if failure.domain == "WebKitErrorDomain" && failure.code == 102 { return }
+        guard let url = failure.userInfo[NSURLErrorFailingURLErrorKey] as? URL, url.scheme != "capacitor", let host = NavigationGuard.place(url) else { return }
+        onUnreachable?(host)
+    }
+
+    static func place(_ url: URL) -> String? {
+        guard let host = url.host else { return nil }
+        return url.port.map { "\(host):\($0)" } ?? host
     }
 }

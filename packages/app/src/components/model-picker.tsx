@@ -75,7 +75,7 @@ function ProviderMenu({ provider, value, onPick }: { provider: Provider; value: 
       <DropdownMenuContent side="right" align="start" sideOffset={6} className="flex max-h-(--available-height) w-[280px] flex-col overflow-hidden">
         {models.length > SEARCH_FROM && <div className="relative mx-0.5 mt-0.5 mb-1 shrink-0">
           <I icon={Search01Icon} className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-mute" />
-          <DropdownMenuInput placeholder={`Search ${provider.name} models`} aria-label="Search models" className="h-8 w-full rounded-md border-0 bg-soft pr-2 pl-8 text-sm outline-none" />
+          <DropdownMenuInput type="search" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={`Search ${provider.name} models`} aria-label="Search models" className="h-8 w-full rounded-md border-0 bg-soft pr-2 pl-8 text-sm outline-none" />
         </div>}
         <DropdownMenuList className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {labs.map((group, index) => <div key={labOf(group[0])} className={cn(index > 0 && 'mt-1 border-t border-hair pt-1')}>

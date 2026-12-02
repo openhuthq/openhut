@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Glyph } from '@/components/glyph'
 import { STEP_ICONS } from '@/components/icons'
-import { I, PILL } from '@/components/kit'
+import { HIT_44, I, PILL } from '@/components/kit'
 import { Orb } from '@/components/orb'
 import { agentPath } from '@/config/paths'
 import { navigate } from '@/lib/router'
@@ -85,6 +85,10 @@ function Row({ call, ms }: { call: ToolCall; ms?: number }) {
       {call.output && <Detail title="Output" text={call.output} />}
     </div></CollapsibleContent>
   </Collapsible></li>
+}
+
+export function StopButton({ name, onStop }: { name: string; onStop: () => void }) {
+  return <Button type="button" variant="bare" size="none" aria-label={`Stop ${name}`} title={`Stop ${name}`} className={cn(HIT_44, 'ml-auto grid size-7 shrink-0 place-items-center rounded-full bg-soft not-disabled:hover:bg-mid')} onClick={onStop}><span className="block size-2 rounded-[1.5px] bg-ink" /></Button>
 }
 
 export function RetryButton({ onRetry }: { onRetry: () => void }) {

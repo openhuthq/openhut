@@ -71,3 +71,10 @@ test('a finished thread settles by itself 5 minutes after its last activity, eve
   assert.deepEqual(settle({ rows: [done, ask, busy], now: minutes(3), after }).settled, [])
   assert.deepEqual(settle({ rows: [done, ask, busy], now: minutes(6), after }).settled.map((row) => row.thread.id), ['done'])
 })
+
+test('a thread whose last reply failed is marked failed, never settles and never counts as caught up', () => {
+  assert.equal(rowStatus({ thread: { status: 'failed', waiting: false }, working: false }), 'failed')
+  assert.equal(rowStatus({ thread: { status: 'failed', waiting: false }, working: true }), 'working')
+  const { active, settled } = settle({ rows: [row('a', 600, 'failed')], after: 0 })
+  assert.deepEqual([active.map((each) => each.thread.id), settled.length], [['a'], 0])
+})

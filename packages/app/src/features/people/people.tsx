@@ -5,10 +5,12 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Dialog, DialogTitle } from '@/components/ui/dialog'
+import { PHONE, useMedia } from '@/lib/media'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Badge } from '@/components/ui/badge'
 import { ErrorNote } from '@/components/error-note'
-import { I, Loading, PILL, Section, Row, Rows } from '@/components/kit'
+import { I, Loading, PILL, Section, Row, Rows, TINT } from '@/components/kit'
 import { PersonFace } from '@/components/custom/person-face'
 import { useCreateInvite, useInvites, useRemovePerson, useRevokeInvite, useSetRole } from '@/features/people/api'
 import { useIsAdmin, useMe, usePeople } from '@/lib/queries/people'
@@ -16,6 +18,7 @@ import { shortDate } from '@/lib/format'
 import { copyText } from '@/lib/clipboard'
 import { open, useOpen } from '@/lib/router'
 import { toast, toastError, toastFailed } from '@/lib/toast'
+import { share } from '@/lib/share'
 import { cn } from '@/lib/utils'
 
 const ROLE = { owner: 'Owner', admin: 'Admin', member: 'Member' }
@@ -40,10 +43,12 @@ export function PeopleSettings() {
 
 function InviteRow({ invite }: { invite: Invite }) {
   const revoke = useRevokeInvite()
+  const [asking, setAsking] = useState(false)
   return <Row icon={<I icon={Link01Icon} size={16} className="text-mute" />} title={`${ROLE[invite.role]} invite link`}
     note={`Made ${shortDate.format(new Date(invite.createdAt))} · expires ${shortDate.format(new Date(invite.expiresAt))}`}>
-    <Button type="button" variant="ghost" className="h-7 px-2.5 text-[13px] text-fail" disabled={revoke.isPending}
-      onClick={() => revoke.mutate({ id: invite.id }, { onSuccess: () => toast('Invite link revoked', 'It no longer works.'), onError: toastError })}>Revoke</Button>
+    <Button type="button" variant="ghost" className="h-7 px-2.5 text-[13px] text-fail phone:-mr-1 phone:h-11 phone:bg-transparent phone:px-1 phone:text-[16px]" disabled={revoke.isPending} onClick={() => setAsking(true)}>Revoke</Button>
+    <ConfirmDialog open={asking} onOpenChange={setAsking} question="Revoke this invite link?" detail="Anyone who has it can’t join with it anymore." action="Revoke"
+      onConfirm={() => revoke.mutate({ id: invite.id }, { onSuccess: () => toast('Invite link revoked', 'It no longer works.'), onError: toastError })} />
   </Row>
 }
 
@@ -60,7 +65,7 @@ function PersonRow({ person, you, admin }: { person: Person; you: boolean; admin
         <DropdownMenuItem onClick={() => setRole.mutate({ id: person.id, role: next }, { onSuccess: () => toast(`${person.name} is ${next === 'admin' ? 'an admin' : 'a member'} now`), onError: toastError })}>{next === 'admin' ? 'Make admin' : 'Make member'}</DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onClick={() => setAsking(true)}>Remove from team</DropdownMenuItem>
       </DropdownMenuContent>
-    </DropdownMenu> : <span className="w-7" />}
+    </DropdownMenu> : <span className="w-7 phone:hidden" />}
     <ConfirmDialog open={asking} onOpenChange={setAsking} question={`Remove ${person.name}?`} detail={`${person.name} is signed out and can’t sign in again. Their agents stay.`} action="Remove"
       onConfirm={() => remove.mutate({ id: person.id }, { onSuccess: () => toast(`${person.name} removed`), onError: toastError })} />
   </Row>
@@ -68,24 +73,53 @@ function PersonRow({ person, you, admin }: { person: Person; you: boolean; admin
 
 function InviteButton() {
   const opened = useOpen() === 'invite'
+  const phone = useMedia(PHONE)
   const invite = useCreateInvite()
   const [role, setRole] = useState<MemberRole>('member')
+  const [link, setLink] = useState('')
+  const close = () => { setLink(''); invite.reset(); open() }
+  const copy = async (made: string) => {
+    if (!await copyText(made)) return toastFailed('Couldn’t copy the link', made)
+    toast('Invite link copied', 'Send it to them yourself. It works once, for 7 days.')
+  }
   const make = () => invite.mutate({ role }, {
-    onSuccess: async ({ link = '' }) => {
+    onSuccess: async ({ link: made = '' }) => {
+      if (phone) return setLink(made)
       open()
-      if (!await copyText(link)) return toastFailed('Couldn’t copy the link', link)
-      toast('Invite link copied', 'Send it to them yourself. It works once, for 7 days.')
+      await copy(made)
     },
   })
+  const roles = <>
+    <ToggleGroup variant="segmented" aria-label="Role" value={role} onPick={(picked) => setRole(picked === 'admin' ? 'admin' : 'member')} className="grid grid-cols-2">
+      <ToggleGroupItem value="member" className="justify-center">Member</ToggleGroupItem>
+      <ToggleGroupItem value="admin" className="justify-center">Admin</ToggleGroupItem>
+    </ToggleGroup>
+    <span className="text-[12px] text-body phone:text-[15px]">{role === 'admin' ? 'Also invites people and changes settings.' : 'Chats with the agents the team shares, and makes their own.'}</span>
+  </>
+  const trigger = <Button type="button" variant="primary" className={cn(PILL, 'gap-1', TINT)} onClick={phone ? () => open('invite') : undefined}><I icon={PlusSignIcon} size={14} />Invite</Button>
+  if (phone) return <>
+    {trigger}
+    {opened && <Dialog size="narrow" label="Invite someone" onClose={close} className="flex flex-col gap-4 px-4 pt-2 pb-[calc(var(--safe-bottom)+16px)]">
+      <div className="flex items-center justify-between"><DialogTitle className="text-[22px]/[28px] font-semibold">Invite someone</DialogTitle><Button type="button" variant="bare" className="h-11 px-0 text-[16px] font-semibold text-hue-blue" onClick={close}>Done</Button></div>
+      {link
+        ? <>
+          <p className="m-0 rounded-xl bg-soft px-3 py-3 text-[15px] break-all text-ink">{link}</p>
+          {typeof navigator.share === 'function' && <Button type="button" variant="primary" className="h-12 w-full justify-center rounded-xl text-[16px]" onClick={() => void share({ url: link })}>Share</Button>}
+          <Button type="button" variant="secondary" className="h-12 w-full justify-center rounded-xl text-[16px]" onClick={() => void copy(link)}>Copy link</Button>
+        </>
+        : <>
+          {roles}
+          <Button type="button" variant="primary" className="h-12 w-full justify-center gap-1.5 rounded-xl text-[16px]" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={16} />{invite.isPending ? 'Making the link…' : 'Make invite link'}</Button>
+        </>}
+      <ErrorNote message={invite.error?.message} />
+      <span className="text-[14px] text-mute">Works once, for 7 days. They pick their name and password.</span>
+    </Dialog>}
+  </>
   return <Popover open={opened} onOpenChange={(on) => open(on ? 'invite' : undefined)}>
-    <PopoverTrigger render={<Button type="button" variant="primary" className={cn(PILL, 'gap-1')} />}><I icon={PlusSignIcon} size={14} />Invite</PopoverTrigger>
+    <PopoverTrigger render={<Button type="button" variant="primary" className={cn(PILL, 'gap-1', TINT)} />}><I icon={PlusSignIcon} size={14} />Invite</PopoverTrigger>
     <PopoverContent className="w-[280px] gap-2.5 text-sm">
-      <ToggleGroup variant="segmented" aria-label="Role" value={role} onPick={(picked) => setRole(picked === 'admin' ? 'admin' : 'member')} className="grid grid-cols-2">
-        <ToggleGroupItem value="member" className="justify-center">Member</ToggleGroupItem>
-        <ToggleGroupItem value="admin" className="justify-center">Admin</ToggleGroupItem>
-      </ToggleGroup>
-      <span className="text-[12px] text-body">{role === 'admin' ? 'Also invites people and changes settings.' : 'Chats with the agents the team shares, and makes their own.'}</span>
-      <Button type="button" variant="primary" className="h-8 w-full gap-1.5 phone:h-11 phone:justify-center" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={14} />{invite.isPending ? 'Making the link…' : 'Copy invite link'}</Button>
+      {roles}
+      <Button type="button" variant="primary" className="h-8 w-full gap-1.5" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={14} />{invite.isPending ? 'Making the link…' : 'Copy invite link'}</Button>
       <ErrorNote message={invite.error?.message} />
       <span className="text-[12px] text-mute">Works once, for 7 days. They pick their name and password.</span>
     </PopoverContent>

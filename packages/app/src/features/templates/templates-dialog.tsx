@@ -1,10 +1,11 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Cancel01Icon, GridViewIcon, PencilEdit02Icon, UserGroupIcon, UserIcon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Cancel01Icon, GridViewIcon, Link01Icon, PencilEdit02Icon, UserGroupIcon, UserIcon } from '@hugeicons/core-free-icons'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { CopyButton } from '@/components/copy-button'
+import { copyText } from '@/lib/clipboard'
 import { Face } from '@/components/agent-face'
 import { PersonFace } from '@/components/custom/person-face'
 import { useMe, usePeople } from '@/lib/queries/people'
@@ -12,7 +13,9 @@ import { Glyph } from '@/components/glyph'
 import { isBrand } from '@/components/brand-icons'
 import { CONNECTION_TITLES } from '@openhut/common/connections/connection.ts'
 import { personName } from '@/lib/format'
-import { I } from '@/components/kit'
+import { I, Row, Rows } from '@/components/kit'
+import { PhoneTitle, SheetClose, SheetTitle } from '@/components/push-list'
+import { PHONE, useMedia } from '@/lib/media'
 import { open } from '@/lib/router'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -27,14 +30,19 @@ export function TemplatesDialog({ opened, onClose }: { opened: string; onClose: 
   const [category, setCategory] = useState<Category>('All')
   const body = useRef<HTMLDivElement>(null)
   const show = (id?: string) => { open(id ? `templates:${id}` : 'templates'); body.current?.scrollTo({ top: 0 }) }
-  return <Dialog size="window" label="Templates" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-fit max-h-[calc(100vh-64px)] w-[min(920px,calc(100vw-32px))] flex-col pb-5">
+  return <Dialog size="window" label="Templates" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-fit max-h-[calc(100vh-64px)] w-[min(920px,calc(100vw-32px))] flex-col pb-5 phone:bg-sidebar">
     <Button type="button" size="icon-sm" aria-label="Close" title="Close (Esc)" className="absolute top-3.5 right-4 z-10 rounded-full text-mute" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
-    <Header detail={detail} onBack={() => show()} />
+    <SheetClose value={onClose}><Header detail={detail} onBack={() => show()} onClose={onClose} /></SheetClose>
     {detail ? <Detail key={detail.id} template={detail} body={body} onBack={() => show()} /> : <Library templates={[...TEMPLATES, ...team]} category={category} onCategory={setCategory} body={body} onOpen={show} />}
   </Dialog>
 }
 
-function Header({ detail, onBack }: { detail?: Template; onBack: () => void }) {
+function Header({ detail, onBack, onClose }: { detail?: Template; onBack: () => void; onClose: () => void }) {
+  const phone = useMedia(PHONE)
+  if (phone) return <header className="relative shrink-0">
+    {detail ? <div className="pt-4"><PhoneTitle back="Templates" title={detail.name} onBack={onBack} /></div> : <div className="pt-4"><SheetTitle title="Templates" /></div>}
+    <DialogTitle className="sr-only">{detail?.name ?? 'Templates'}</DialogTitle>
+  </header>
   return <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-hair px-4 pr-14">
     {detail
       ? <Button type="button" data-back size="icon-sm" aria-label="Back to Templates" title="Back" onClick={onBack}><I icon={ArrowLeft01Icon} size={16} /></Button>
@@ -53,17 +61,19 @@ function Header({ detail, onBack }: { detail?: Template; onBack: () => void }) {
 
 function Library({ templates, category, onCategory, body, onOpen }: { templates: Template[]; category: Category; onCategory: (category: Category) => void; body: React.RefObject<HTMLDivElement | null>; onOpen: (id: string) => void }) {
   const picked = inCategory({ templates, category })
+  const phone = useMedia(PHONE)
   const big = category === 'All' ? picked.filter((template) => template.featured) : []
   const rest = picked.filter((template) => !big.includes(template))
   return <>
-    <div className="no-scrollbar shrink-0 overflow-x-auto px-8 pt-4 phone:px-4">
-      <ToggleGroup value={category} onPick={(value) => { onCategory(value as Category); body.current?.scrollTo({ top: 0 }) }} aria-label="Category">
-        {CATEGORIES.map((each) => <ToggleGroupItem key={each} value={each}>{each}</ToggleGroupItem>)}
+    <div className="no-scrollbar shrink-0 overflow-x-auto px-8 pt-4 phone:px-4 phone:[mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]">
+      <ToggleGroup variant={phone ? 'pill' : undefined} className={phone ? 'w-max flex-nowrap pr-4' : undefined} value={category} onPick={(value) => { onCategory(value as Category); body.current?.scrollTo({ top: 0 }) }} aria-label="Category">
+        {CATEGORIES.map((each) => <ToggleGroupItem key={each} value={each} className="phone:h-9 phone:shrink-0 phone:px-4 phone:text-[15px]">{each}</ToggleGroupItem>)}
       </ToggleGroup>
     </div>
     <div ref={body} className="h-[572px] max-h-[calc(100vh-220px)] min-h-0 overflow-y-auto px-8 pt-5 pb-3 phone:h-auto phone:max-h-none phone:flex-1 phone:px-4">
-      {big.length > 0 && <div className="mb-4"><Grid>{big.map((template) => <Card key={template.id} template={template} onOpen={onOpen} big />)}</Grid></div>}
-      <Grid>{rest.map((template) => <Card key={template.id} template={template} onOpen={onOpen} by={template.team?.sharedBy} />)}</Grid>
+      {phone && <Rows>{picked.map((template) => <Row key={template.id} icon={<span className="-m-1.5 grid"><Face agent={shown(template)} size={40} /></span>} title={template.name} note={template.summary} onClick={() => onOpen(template.id)} />)}</Rows>}
+      {!phone && big.length > 0 && <div className="mb-4"><Grid>{big.map((template) => <Card key={template.id} template={template} onOpen={onOpen} big />)}</Grid></div>}
+      {!phone && <Grid>{rest.map((template) => <Card key={template.id} template={template} onOpen={onOpen} by={template.team?.sharedBy} />)}</Grid>}
     </div>
   </>
 }
@@ -86,6 +96,20 @@ function Card({ template, onOpen, big = false, by }: { template: Template; onOpe
   </Button>
 }
 
+function PhoneActions({ template, link }: { template: Template; link: string }) {
+  const create = useCreateFromTemplate()
+  const make = (shared: boolean, customize = false) => create.mutate({ template, shared, customize }, { onError: toastError })
+  const [copied, setCopied] = useState(false)
+  return <div className="mt-4 flex flex-col gap-4">
+    <Button type="button" variant="primary" className="h-12 w-full justify-center rounded-xl text-[16px]" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
+    <Rows>
+      <Row icon={<I icon={UserGroupIcon} size={20} className="text-hue-blue" />} title="Create for the team" disabled={create.isPending} onClick={() => make(true)} />
+      <Row icon={<I icon={PencilEdit02Icon} size={20} className="text-hue-blue" />} title="Customize first" disabled={create.isPending} onClick={() => make(false, true)} />
+      <Row icon={<I icon={Link01Icon} size={20} className="text-hue-blue" />} title={copied ? 'Copied' : 'Copy link'} onClick={() => void copyText(link).then((ok) => { if (ok) { setCopied(true); setTimeout(() => setCopied(false), 1500) } })} />
+    </Rows>
+  </div>
+}
+
 function CreateButton({ template }: { template: Template }) {
   const create = useCreateFromTemplate()
   const make = (shared: boolean, customize = false) => create.mutate({ template, shared, customize }, { onError: toastError })
@@ -105,22 +129,24 @@ function CreateButton({ template }: { template: Template }) {
 }
 
 function Detail({ template, body, onBack }: { template: Template; body: React.RefObject<HTMLDivElement | null>; onBack: () => void }) {
+  const phone = useMedia(PHONE)
   const link = `${location.origin}${location.pathname}?open=${encodeURIComponent(`templates:${template.id}`)}`
   return <>
     <div ref={body} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 phone:px-4">
-      <div className="mx-auto my-auto flex w-full max-w-[720px] flex-col py-8 animate-[fadein_160ms_ease-out]">
-        <div className="flex items-center gap-8 overflow-hidden rounded-xl border border-hair bg-sidebar p-6 phone:flex-col phone:items-start">
-          <span className="shrink-0"><Face agent={shown(template)} size={96} /></span>
-          <div className="flex min-w-0 flex-col">
-            <h2 className="m-0 text-[20px]/[26px] font-semibold text-ink">{template.name}</h2>
-            <p className="m-0 mt-2 text-[15px]/[1.55] text-body">{template.summary}</p>
-            <div className="mt-5 flex items-center gap-2"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>
+      <div className="mx-auto my-auto flex w-full max-w-[720px] flex-col py-8 animate-[fadein_160ms_ease-out] phone:my-0 phone:pt-2">
+        <div className="flex items-center gap-8 overflow-hidden rounded-xl border border-hair bg-sidebar p-6 phone:gap-3.5 phone:rounded-2xl phone:border-0 phone:bg-card phone:p-4 dark:phone:bg-raised/75">
+          <span className="shrink-0"><Face agent={shown(template)} size={phone ? 56 : 96} /></span>
+          <div className="flex min-w-0 flex-col phone:w-full">
+            <h2 className="m-0 text-[20px]/[26px] font-semibold text-ink phone:sr-only">{template.name}</h2>
+            <p className="m-0 mt-2 text-[15px]/[1.55] text-body phone:mt-0 phone:text-[15px]/[20px]">{template.summary}</p>
+            {!phone && <div className="mt-5 flex items-center gap-2"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>}
             {template.apps.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-[13px] text-mute">Works with
               {template.apps.filter(isBrand).map((kind) => <span key={kind} role="img" aria-label={CONNECTION_TITLES[kind]} title={CONNECTION_TITLES[kind]} className="inline-flex"><Glyph name={kind} size={16} /></span>)}</p>}
             {template.team && <Shared team={template.team} onRemoved={onBack} />}
           </div>
         </div>
-        {template.about && <Section title="What it does"><p className="m-0 text-[15px]/[1.6] text-body">{template.about}</p></Section>}
+        {phone && <PhoneActions template={template} link={link} />}
+        {template.about && <Section title="What it does"><p className="m-0 text-[15px]/[1.6] text-body phone:text-[15px]/[21px]">{template.about}</p></Section>}
         {template.examples.length > 0 && <Section title="Examples"><Examples template={template} /></Section>}
       </div>
     </div>
@@ -160,7 +186,7 @@ function Examples({ template }: { template: Template }) {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section className="mt-9 flex flex-col gap-3">
-    <h3 className="m-0 flex items-center text-[14px]/[20px] font-medium text-ink">{title}</h3>
+    <h3 className="m-0 flex items-center text-[14px]/[20px] font-medium text-ink phone:text-[17px]/[22px] phone:font-semibold">{title}</h3>
     {children}
   </section>
 }

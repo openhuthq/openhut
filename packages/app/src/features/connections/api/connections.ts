@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Deleted } from '@openhut/common/api.ts'
 import { Connection, ConnectionAuthorization, type CreateConnection, type CreateConnectionAuthorization, type ReconnectConnection } from '@openhut/common/connections/connection.ts'
 import { request, RequestError } from '@/lib/api-client'
 import { connectionKey, CONNECTIONS_KEY, connectionToolsKey, GRANTS_KEY } from '@/lib/query-keys'
 import { navigate } from '@/lib/router'
+import { connectedPath, ForAgent } from '@/features/connections/for-agent'
 
 const DELETED_CONNECTION = Deleted('connection')
 
@@ -18,12 +19,13 @@ export function useReconnect(connection: Connection) {
 
 export function useCreateConnection() {
   const client = useQueryClient()
+  const agentId = useContext(ForAgent)
   return useMutation({
     mutationFn: (body: CreateConnection) => request({ schema: Connection, path: '/api/connections', method: 'POST', body }),
     onSuccess: (connection) => {
       void client.invalidateQueries({ queryKey: CONNECTIONS_KEY })
       client.setQueryData(connectionKey(connection.id), connection)
-      navigate(`/connections/${connection.id}?connected=1`, true)
+      navigate(connectedPath({ connectionId: connection.id, agentId }), location.pathname.startsWith('/connections/new/'))
     },
   })
 }
@@ -41,6 +43,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export function useAuthorizeConnection({ stay = false }: { stay?: boolean } = {}) {
   const client = useQueryClient()
+  const agentId = useContext(ForAgent)
   const live = useRef(true)
   const [url, setUrl] = useState<string>()
   useEffect(() => {
@@ -74,7 +77,7 @@ export function useAuthorizeConnection({ stay = false }: { stay?: boolean } = {}
       if (!done?.connectionId) return
       void client.invalidateQueries({ queryKey: CONNECTIONS_KEY })
       if (stay) return
-      navigate(`/connections/${done.connectionId}?connected=1`, true)
+      navigate(connectedPath({ connectionId: done.connectionId, agentId }), location.pathname.startsWith('/connections/new/'))
     },
   })
   return { ...mutation, url }

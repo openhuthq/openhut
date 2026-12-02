@@ -100,7 +100,7 @@ export function BrowserDialog({ agent, onClose }: { agent: Agent; onClose: () =>
     <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-hair px-4">
       <Face agent={agent} size={30} />
       <DialogTitle className="min-w-0 truncate text-[15px] font-semibold">Browser</DialogTitle>
-      {mine ? <Badge variant="pill-ink">You're in control</Badge>
+      {mine ? <Badge variant="pill-ink">You’re in control</Badge>
         : <Badge variant="pill"><i className={cn('size-[7px] rounded-full', live.state === 'live' ? 'animate-[blive_1.6s_ease-in-out_infinite] bg-fail' : 'bg-mute-2')} />{live.state === 'live' ? 'Live' : live.state === 'closed' ? 'No page open' : 'Connecting'}</Badge>}
       <span className="flex-1" />
       <Button type="button" variant="primary" disabled={!mine && live.state !== 'live'} onClick={() => live.hold(!mine)}>{mine ? `Hand back to ${name}` : 'Take over'}</Button>
@@ -115,9 +115,9 @@ export function BrowserDialog({ agent, onClose }: { agent: Agent; onClose: () =>
           </div>
         </div>
         <div className={cn('flex h-[34px] min-w-0 shrink-0 items-center border-b px-3 text-[12.5px]', mine ? 'border-b-transparent bg-ink font-medium text-card' : 'border-hair bg-soft text-mute')} role="status">
-          <span className="truncate">{mine ? `${name} is paused · hands back in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} if idle` : live.held ? `Someone in another window is using ${name}'s browser. Take over to use it here.` : `${name} is driving. Take over to use the page yourself.`}</span>
+          <span className="truncate">{mine ? `${name} is paused · hands back in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} if idle` : live.held ? `Someone in another window is using ${name}’s browser. Take over to use it here.` : `${name} is driving. Take over to use the page yourself.`}</span>
         </div>
-        <div className={cn('relative min-h-0 bg-tint leading-[0] outline-none', mine ? 'cursor-crosshair' : 'cursor-not-allowed')} ref={screen} tabIndex={mine ? 0 : -1} role="application" aria-label={`${name}'s page`}
+        <div className={cn('relative min-h-0 bg-tint leading-[0] outline-none', mine ? 'cursor-crosshair' : 'cursor-not-allowed')} ref={screen} tabIndex={mine ? 0 : -1} role="application" aria-label={`${name}’s page`}
           onMouseDown={mouse('down')} onMouseUp={mouse('up')} onMouseMove={mouse('move')} onContextMenu={(event) => mine && event.preventDefault()}
           onWheel={(event) => { if (!mine) return; const { x, y } = point(event); live.mouse({ action: 'wheel', x, y, deltaX: Math.round(event.deltaX), deltaY: Math.round(event.deltaY) }); touched() }}
           onKeyDown={key('down')} onKeyUp={key('up')}
@@ -125,7 +125,7 @@ export function BrowserDialog({ agent, onClose }: { agent: Agent; onClose: () =>
           <canvas ref={canvas} hidden={live.state !== 'live'} className="mx-auto block h-auto max-h-[calc(min(860px,100vh_-_48px)_-_170px)] w-auto max-w-full select-none" aria-label={`The page ${name} has open: ${live.page.title}`} />
           {live.state !== 'live' && <div className="flex aspect-[16/10] w-full flex-col items-center justify-center gap-3 p-6 text-center leading-[1.5] text-mute">
             <Face agent={agent} size={48} />
-            <p className="m-0 max-w-[36ch]">{live.state === 'closed' ? `${name} hasn't opened a page yet. This view starts as soon as it does.` : 'Connecting to the browser…'}</p>
+            <p className="m-0 max-w-[36ch]">{live.state === 'closed' ? `${name} hasn’t opened a page yet. This view starts as soon as it does.` : 'Connecting to the browser…'}</p>
           </div>}
           {ripples.map((ripple) => <span key={ripple.id} className="pointer-events-none absolute -mt-3.5 -ml-3.5 size-7 animate-[bripple_.6s_ease-out_forwards] rounded-full border-2 border-ink" style={{ left: ripple.x, top: ripple.y }} />)}
         </div>
@@ -136,9 +136,9 @@ export function BrowserDialog({ agent, onClose }: { agent: Agent; onClose: () =>
           {live.actions.length ? <ol className="m-0 min-h-0 list-none overflow-auto p-0">{live.actions.map((action, index) => <li className="flex min-w-0 flex-col gap-0.5 border-t border-hair px-3.5 py-2.5 text-[13px] first:border-t-0" key={`${action.at}-${index}`}>
             <span className="flex justify-between gap-2"><b className="font-medium">{ACTION_WORDS[action.action] ?? action.action}</b><span className="text-xs text-mute">{ago(action.at)}</span></span>
             {action.url && <span className="truncate text-xs text-mute" title={action.url}>{addressOf(action.url).host}{addressOf(action.url).rest}</span>}
-          </li>)}</ol> : <p className="m-0 p-3.5 text-[12.5px]/[1.5] text-mute">Nothing yet. {name}'s clicks and page loads appear here.</p>}
+          </li>)}</ol> : <p className="m-0 p-3.5 text-[12.5px]/[1.5] text-mute">Nothing yet. {name}’s clicks and page loads appear here.</p>}
         </div>
-        <p className="m-0 rounded-lg border border-hair bg-card px-3.5 py-3 text-[12.5px]/[1.5] text-body"><b>Take over</b> to log in or get past a check. {name} can't act until you hand back, close this, or after 2 minutes without input.</p>
+        <p className="m-0 rounded-lg border border-hair bg-card px-3.5 py-3 text-[12.5px]/[1.5] text-body"><b>Take over</b> to log in or get past a check. {name} can’t act until you hand back, close this, or after 2 minutes without input.</p>
         {live.error && <ErrorNote message={live.error} />}
       </aside>
     </div>

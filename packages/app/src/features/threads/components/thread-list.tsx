@@ -23,6 +23,7 @@ import { copyText } from '@/lib/clipboard'
 import { ago } from '@/lib/format'
 import { navigate, open, usePath } from '@/lib/router'
 import { toast, toastError, toastUndo } from '@/lib/toast'
+import { Orb } from '@/components/orb'
 import { cn } from '@/lib/utils'
 
 export function useRows(threads: SourcedThread[]): Row[] {
@@ -43,6 +44,7 @@ export function openThreadId(path: string): string | undefined {
 const PILL: Record<Exclude<RowStatus, null>, { label: string; className: string }> = {
   needs: { label: 'Needs you', className: 'text-wait bg-[color-mix(in_oklch,var(--wait)_16%,transparent)]' },
   working: { label: 'Working', className: 'text-hue-blue bg-[color-mix(in_oklch,var(--hue-blue)_16%,transparent)]' },
+  failed: { label: 'Failed', className: 'text-fail bg-[color-mix(in_oklch,var(--fail)_14%,transparent)]' },
   done: { label: 'Done', className: 'text-hue-green bg-[color-mix(in_oklch,var(--hue-green)_16%,transparent)]' },
 }
 
@@ -61,11 +63,13 @@ const CLUSTER = { 24: { box: 'size-6', badge: 'size-3 text-[7px]' }, 32: { box: 
 const STATUS_ICON: Record<Exclude<RowStatus, null>, { icon: IconSvgElement; tone: string }> = {
   needs: { icon: AlertCircleIcon, tone: 'text-wait' },
   working: { icon: DashedLineCircleIcon, tone: 'text-hue-blue animate-spin [animation-duration:2.5s]' },
+  failed: { icon: AlertCircleIcon, tone: 'text-fail' },
   done: { icon: CheckmarkCircle02Icon, tone: 'text-hue-green' },
 }
 
 export function StatusIcon({ status }: { status: RowStatus }) {
-  if (!status) return <span aria-hidden className="size-3.5 shrink-0" />
+  if (!status) return <span aria-hidden data-blank className="size-3.5 shrink-0" />
+  if (status === 'working') return <Tooltip label={PILL[status].label}><span role="img" aria-label={PILL[status].label} className="grid size-3.5 shrink-0 place-items-center"><Orb state="solving" size={14} /></span></Tooltip>
   const { icon, tone } = STATUS_ICON[status]
   return <Tooltip label={PILL[status].label}><span role="img" aria-label={PILL[status].label} className={cn('grid size-3.5 shrink-0 place-items-center', tone)}><I icon={icon} size={14} /></span></Tooltip>
 }
@@ -94,6 +98,8 @@ export function RowFaces({ ids }: { ids: string[] }) {
   </span>
 }
 
+export const LIFTED = 'pointer-coarse:transition-[scale,box-shadow,background-color] pointer-coarse:data-popup-open:scale-[.96] pointer-coarse:data-popup-open:bg-card pointer-coarse:data-popup-open:shadow-menu'
+
 const STACK = ['z-[3]', 'z-[2]', 'z-[1]']
 
 export function membersOf(thread: Pick<SourcedThread, 'lead' | 'members'>): string[] {
@@ -106,9 +112,12 @@ export function RenameField({ title, onDone, className }: { title: string; onDon
   if (phone) return <>
     <span className="min-w-0 flex-1 truncate">{shownTitle(title)}</span>
     <Dialog size="confirm" label="Rename thread" onClose={() => onDone(null)}>
-      <form className="flex flex-col" onSubmit={(event) => { event.preventDefault(); finish(new FormData(event.currentTarget).get('title')?.toString() ?? '') }}>
+      <form className="flex flex-col" onSubmit={(event) => {
+        event.preventDefault()
+        finish((event.currentTarget.elements.namedItem('title') as HTMLInputElement).value)
+      }}>
         <div className="flex flex-col gap-3 px-5 pt-5 pb-2"><DialogTitle className="text-[17px] font-semibold">Rename thread</DialogTitle>
-          <Input autoFocus name="title" defaultValue={title} aria-label="Thread name" maxLength={80} className="h-11 text-[16px]" onFocus={(event) => event.currentTarget.select()} /></div>
+          <Input autoFocus name="title" autoCorrect="off" defaultValue={title} aria-label="Thread name" maxLength={80} className="h-11 text-[16px]" onFocus={(event) => event.currentTarget.select()} /></div>
         <DialogFoot><Button type="button" variant="secondary" onClick={() => onDone(null)}>Cancel</Button><Button type="submit" variant="primary">Save</Button></DialogFoot>
       </form>
     </Dialog>
@@ -128,13 +137,10 @@ export function useArchiveWithUndo(thread: SourcedThread) {
   const active = openThreadId(usePath()) === thread.id
   return {
     pending: archive.isPending,
-    run: () => archive.mutate(undefined, {
-      onSuccess: () => {
-        if (active) navigate(agentPath({ agentId: thread.agentId }))
-        toastUndo({ title: `Archived ${shownTitle(thread.title)}`, onUndo: () => unarchive.mutate(undefined, { onError: toastError }) })
-      },
-      onError: toastError,
-    }),
+    run: () => void archive.mutateAsync(undefined).then(() => {
+      if (active) navigate(agentPath({ agentId: thread.agentId }))
+      toastUndo({ title: `Archived ${shownTitle(thread.title)}`, onUndo: () => void unarchive.mutateAsync(undefined).catch(toastError) })
+    }, toastError),
   }
 }
 
@@ -147,7 +153,7 @@ export function ThreadMenu({ thread, onRename, onArchive, children }: { thread: 
   </>}>{children}</LongPressMenu>
 }
 
-const ROW = cn('group/thread relative block w-full shrink-0 rounded-lg text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', SIDEBAR.threadRow)
+const ROW = cn('group/thread relative block w-full shrink-0 rounded-lg text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', LIFTED, SIDEBAR.threadRow)
 
 const SOURCE_WORD: Record<string, string> = { routine: 'Routine', webhook: 'Webhook', discord: 'Discord', slack: 'Slack', telegram: 'Telegram', whatsapp: 'WhatsApp' }
 
@@ -157,22 +163,29 @@ function RowSource({ source }: { source: SourcedThread['source'] }) {
   return <span className="flex min-w-0 items-center gap-1">{mark}<span className="truncate">{SOURCE_WORD[source]}</span></span>
 }
 
+function LeadFace({ id }: { id: string }) {
+  const lead = useAgents().data?.find((agent) => agent.id === id)
+  return <span className="hidden size-10 place-items-center phone:row-span-2 phone:grid">{lead && <Face agent={lead} size={SIDEBAR.agentFace} />}</span>
+}
+
 function RowLead({ ids }: { ids: string[] }) {
   const agents = useAgents().data ?? []
   const lead = agents.find((agent) => agent.id === ids[0])
   if (!lead) return null
-  return <span className="flex min-w-0 items-center gap-1.5"><Face agent={lead} size={SIDEBAR.threadFace} /><span className="truncate">{lead.name}</span>{ids.length > 1 && <span className="shrink-0 tabular-nums">+{ids.length - 1}</span>}</span>
+  return <span className="flex min-w-0 items-center gap-1.5"><span className="contents phone:hidden"><Face agent={lead} size={SIDEBAR.threadFace} /></span><span className="truncate">{lead.name}</span>{ids.length > 1 && <span className="shrink-0 tabular-nums">+{ids.length - 1}</span>}</span>
 }
 
 function RowState({ thread, status }: Row) {
-  if (status === 'working') return <span className="flex items-center gap-1 text-hue-blue" title="Working"><I icon={DashedLineCircleIcon} size={13} className="animate-spin [animation-duration:2.5s]" /><span>{ago(thread.updatedAt)}</span></span>
+  if (status === 'working') return <span className="flex items-center gap-1 text-hue-blue" title="Working"><Orb state="solving" size={16} /><span className="phone:hidden">{ago(thread.updatedAt)}</span></span>
   if (status === 'needs') return <span role="img" aria-label="Needs you" title="Needs you" className="flex text-wait"><I icon={AlertCircleIcon} size={15} /></span>
+  if (status === 'failed') return <span role="img" aria-label="Failed" title="Failed" className="flex text-fail"><I icon={AlertCircleIcon} size={15} /></span>
   if (status === 'done') return <span role="img" aria-label="Done" title="Done" className="flex text-hue-green"><I icon={CheckmarkCircle02Icon} size={15} /></span>
-  return <time dateTime={thread.updatedAt} className={SIDEBAR_MUTE}>{ago(thread.updatedAt)}</time>
+  return <time dateTime={thread.updatedAt} className={SIDEBAR_MUTE}>{ago(thread.updatedAt)}<span className="hidden phone:inline"> ago</span></time>
 }
 
 function SideRow({ row, active, settled, onSettle: settleRow }: { row: Row; active: boolean; settled: boolean; onSettle: () => void }) {
   const { thread, status } = row
+  const phone = useMedia(PHONE)
   const [renaming, setRenaming] = useState(false)
   const rename = useRenameThread(thread)
   const archive = useArchiveWithUndo(thread)
@@ -187,12 +200,13 @@ function SideRow({ row, active, settled, onSettle: settleRow }: { row: Row; acti
     if (title) rename.mutate(title, { onError: toastError })
   }
   return <ThreadMenu thread={thread} onRename={() => setRenaming(true)} onArchive={archive.run}>
-    <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} aria-current={active ? 'page' : undefined} className={cn(ROW, HOVER, active && PICKED)}>
+    <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} aria-current={active ? 'page' : undefined} className={cn(ROW, HOVER, active && PICKED, 'phone:grid phone:grid-cols-[40px_minmax(0,1fr)] phone:items-center phone:gap-x-3')}>
+      <LeadFace id={thread.lead} />
       <span className={SIDEBAR.threadLine}>
         {renaming
           ? <RenameField title={thread.title} onDone={done} />
           : <span className={cn('min-w-0 flex-1 truncate', SIDEBAR.title, loud || active ? SIDEBAR.titleLoud : SIDEBAR.titleQuiet)}>{shownTitle(thread.title)}</span>}
-        {!renaming && <span className={cn('relative', SIDEBAR.statusSlot)}>
+        {(!renaming || phone) && <span className={cn('relative', SIDEBAR.statusSlot)}>
           <span className={cn('inline-flex justify-end transition-opacity', status !== 'working' && 'group-hover/thread:opacity-0 group-has-[:focus-visible]/thread:opacity-0')}><RowState thread={thread} status={status} /></span>
           {status !== 'working' && <Tooltip label={settled ? 'Un-settle' : 'Settle'}><Button type="button" variant="bare" aria-label={`${settled ? 'Un-settle' : 'Settle'} ${shownTitle(thread.title)}`} onClick={onSettle}
             className="pointer-events-none absolute inset-y-0 right-0 -mr-2 inline-flex h-auto cursor-pointer items-center rounded-md border-0 bg-transparent px-2 text-mute opacity-0 transition-opacity group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 hover:text-ink focus-visible:pointer-events-auto focus-visible:opacity-100">
@@ -234,6 +248,7 @@ export function SidebarThreads() {
     toastUndo({ title: `Settled ${shownTitle(thread.title)}`, onUndo: () => setKept((was) => [...was, thread.id]) })
   }
   const [settledOpen, setSettledOpen] = useSettledOpen()
+  const archived = useListedThreads({ mine: true, archived: true }).data?.length ?? 0
   const see = useSeeThread()
   const markRead = () => void Promise.all(rows.filter((row) => unread(row.thread)).map((row) => see({ agentId: row.thread.agentId, threadId: row.thread.id })))
   return <section aria-label="Threads" className={cn('flex-1', SIDEBAR.rows, SIDEBAR.sectionBreak)}>
@@ -244,8 +259,11 @@ export function SidebarThreads() {
         <DropdownMenuItem onClick={() => open('threads')}><I icon={Menu01Icon} size={16} />View all threads</DropdownMenuItem>
       </>} />
     {active.map((row) => <SideRow key={row.thread.id} row={row} active={row.thread.id === activeId} settled={false} onSettle={() => settleRow(row.thread)} />)}
-    {loaded && !active.length && <p className={cn('m-0 px-2.5 pt-1 pb-2 text-[13px]/[18px] font-book', SIDEBAR_MUTE)}>{rows.length ? 'All caught up' : 'No threads yet'}</p>}
-    {settled.length > 0 && <div className={cn('mt-auto pt-3 pb-1', SIDEBAR.rows)}>
+    {loaded && !active.length && <p className={cn('m-0 px-2.5 pt-1 pb-2 text-[13px]/[18px] font-book', SIDEBAR_MUTE)}>{rows.length || archived ? 'All caught up' : 'No threads yet'}</p>}
+    {loaded && !rows.length && archived > 0 && <Button type="button" variant="bare" onClick={() => open('threads')} className={cn('w-fit justify-start font-normal hover:text-ink', SIDEBAR.settled)}>
+      Archived<span className="ml-1 tabular-nums">{archived}</span><I icon={ArrowDown01Icon} size={12} className="ml-0.5 -rotate-90" />
+    </Button>}
+    {settled.length > 0 && <div className={cn('mt-auto pt-3 pb-1 phone:mt-0', SIDEBAR.rows)}>
       <Button type="button" variant="bare" aria-expanded={settledOpen} onClick={() => setSettledOpen(!settledOpen)} className={cn('w-fit justify-start font-normal hover:text-ink', SIDEBAR.settled)}>
         Settled<span className="ml-1 tabular-nums">{settled.length}</span><I icon={ArrowDown01Icon} size={12} className={cn('ml-0.5 transition-transform', !settledOpen && '-rotate-90')} />
       </Button>

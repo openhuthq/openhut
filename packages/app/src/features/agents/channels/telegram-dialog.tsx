@@ -22,7 +22,7 @@ export function TelegramDialog({ agent, channel, onClose }: { agent: Agent; chan
   const owner = connected ? nameOf(channel, channel.ownerAddress) : undefined
   const foot = connected || linking
     ? <Button type="button" variant={connected ? 'primary' : 'secondary'} onClick={onClose}>{connected ? 'Done' : 'Close'}</Button>
-    : createChannel.isPending ? <Busy label="Checking with Telegram…" /> : <><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="telegram-main" variant="primary">Next</Button></>
+    : createChannel.isPending ? <Busy label="Checking with Telegram…" /> : <><Button type="button" data-cancel variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="telegram-main" variant="primary">Next</Button></>
   return <SetupSheet brand="telegram" title={connected ? `${agent.name} on Telegram` : `Connect ${agent.name} to Telegram`} blurb={connected ? `${channel.account ?? 'Its bot'} is live.` : `${agent.name} gets its own Telegram bot.`}
     eta={channel ? undefined : '2 minutes'} safe="Only people you let in can message it." error={formError(createChannel.error, ['botToken'])} foot={foot} onClose={onClose}>
     <form id="telegram-main" className="contents" onSubmit={(event) => {
@@ -34,7 +34,7 @@ export function TelegramDialog({ agent, channel, onClose }: { agent: Agent; chan
           <div><a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href="https://t.me/BotFather" target="_blank" rel="noreferrer"><I icon={LinkSquare02Icon} size={12} />Open BotFather</a></div>
           <p className="m-0 text-[12px]/[16px] text-mute">Send <b className="font-medium text-body">/newbot</b>, give it a name, then a username ending in <b className="font-medium text-body">bot</b>.</p>
           <Field label={<span className="text-xs font-medium text-mute">Then paste the token BotFather sends</span>} error={fieldError(createChannel.error, 'botToken')}>{(control) =>
-            <Input {...control} mono name="botToken" required pattern="\d{6,}:[\w\-]{30,}" title="Paste the token BotFather gave you." placeholder="123456789:AAE…" autoComplete="off" />}</Field>
+            <Input {...control} mono name="botToken" required pattern="\d{6,}:[\w\-]{30,}" title="Paste the token BotFather gave you." placeholder="e.g. 123456789:AAE…" autoComplete="off" />}</Field>
         </>}
       </Step>
     </form>

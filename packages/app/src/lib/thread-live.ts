@@ -7,7 +7,7 @@ import { Subagent } from '@openhut/common/agents/subagent.ts'
 export type { AgentLive, LiveAgentBoard, LivePerson }
 
 const Person = z.object({ id: z.string(), name: z.string(), email: z.string(), state: z.enum(['viewing', 'typing']) })
-const AgentState = z.object({ state: z.enum(['idle', 'thinking', 'working', 'replying']), step: z.optional(z.string()), turnId: z.optional(z.string()), answering: z.optional(z.array(z.string())) })
+const AgentState = z.object({ state: z.enum(['idle', 'starting', 'thinking', 'working', 'replying']), step: z.optional(z.string()), turnId: z.optional(z.string()), answering: z.optional(z.array(z.string())) })
 export const ThreadEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('presence'), thread: z.string(), people: z.array(Person), agent: AgentState }),
   z.object({ type: z.literal('agents'), agents: z.array(z.object({

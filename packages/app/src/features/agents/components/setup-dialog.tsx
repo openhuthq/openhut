@@ -9,11 +9,12 @@ import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog, useConfirming } from '@/components/confirm-button'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
-import { Choice, I, MenuCard, PHONE_TABS, PILL, ROW, ROW_VALUE, Status } from '@/components/kit'
+import { Choice, I, InWindow, MenuCard, PHONE_TABS, PILL, ROW, ROW_VALUE, Row, Rows, Status, TINT } from '@/components/kit'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { agentPath } from '@/config/paths'
 import { AccessPicker } from '@/features/agents/components/access'
 import { Face } from '@/components/agent-face'
+import { PushList, PushPage, SheetClose } from '@/components/push-list'
 import { MemoryEditor } from '@/features/agents/components/memory-dialog'
 import { EmptyScene, SceneLoading } from '@/components/empty-art'
 import { KeysList } from '@/features/agents/components/secrets'
@@ -52,28 +53,21 @@ const SETUP_TABS = [
 ] as const
 
 const LINE = 'flex h-[42px] w-full items-center gap-3 text-[13.5px] text-ink no-underline'
+const PHONE_GROUP = 'flex flex-col phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/75 phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[58px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair phone:[&>*]:h-auto phone:[&>*]:min-h-12 phone:[&>*]:px-3.5 phone:[&>*]:gap-4 phone:[&>*]:text-[16px]'
 const VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-[13.5px] text-body'
-const CARD = 'flex flex-col overflow-hidden rounded-lg border border-hair phone:rounded-2xl phone:border-0 phone:bg-card dark:phone:bg-raised/40 [&>*+*]:shadow-[inset_0_1px_0_var(--hair)] [&>*]:mx-0 [&>*]:flex [&>*]:h-auto [&>*]:min-h-10 [&>*]:w-full [&>*]:items-center [&>*]:gap-3 [&>*]:rounded-none [&>*]:px-3 [&>*]:text-[13.5px]'
+const CARD = 'flex flex-col overflow-hidden rounded-lg border border-hair phone:rounded-2xl phone:border-0 phone:bg-card dark:phone:bg-raised/75 [&>*+*]:shadow-[inset_0_1px_0_var(--hair)] phone:[&>*+*]:shadow-none phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[40px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair [&>*]:mx-0 [&>*]:flex [&>*]:h-auto [&>*]:min-h-10 [&>*]:w-full [&>*]:items-center [&>*]:gap-3 [&>*]:rounded-none [&>*]:px-3 [&>*]:text-[13.5px]'
 const KINDS: Record<ChannelKind, string> = { slack: 'Slack', discord: 'Discord', whatsapp: 'WhatsApp', telegram: 'Telegram' }
 
 export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; tab: string | undefined; onClose: () => void; children?: ReactNode }) {
   const current = SETUP_TABS.find((each) => each.slug === tab) ?? SETUP_TABS[0]
   const phone = useMedia(PHONE)
   const go = (detail?: string) => navigate(agentPath({ agentId: agent.id, dialog: 'setup', ...detail && { detail } }), true)
-  if (phone) return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex flex-col overflow-hidden bg-sidebar">
+  if (phone) return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex flex-col overflow-hidden bg-sidebar"><SheetClose value={onClose}>
     <DialogTitle className="sr-only">{`Setup · ${agent.name}`}</DialogTitle>
     {tab && SETUP_TABS.some((each) => each.slug === tab)
-      ? <section key={current.slug} role="region" aria-label={current.name} className="flex min-h-0 flex-1 animate-[levelin_.2s_ease-out] flex-col pt-1 pl-4">
-        <Button type="button" data-back variant="bare" className="-ml-2 flex h-11 w-fit items-center gap-0.5 px-1 text-[16px] text-ink" onClick={() => go()}><I icon={ArrowLeft01Icon} size={20} />Setup</Button>
-        <Pane agent={agent} tab={current.slug} />
-      </section>
-      : <section aria-label="Setup" className="flex min-h-0 flex-1 animate-[levelback_.2s_ease-out] flex-col gap-4 overflow-y-auto px-4 pt-4 pb-6">
-        <div className="flex items-center gap-3 px-1"><Face agent={agent} size={44} /><span className="truncate text-[17px] font-semibold">{agent.name}</span></div>
-        <div className={CARD}>{SETUP_TABS.map(({ slug, name, icon, hue }) => <Button key={slug} type="button" variant="bare" onClick={() => go(slug)} className="min-h-11! text-[16px]!">
-          <I icon={icon} size={20} className={hue} /><span className="flex-1 text-left">{name}</span><I icon={ArrowRight01Icon} size={14} className="text-mute" />
-        </Button>)}</div>
-      </section>}
-    {children}
+      ? <PushPage key={current.slug} back="Setup" label={current.name} onBack={() => go()}><div className="flex min-h-0 flex-1 flex-col px-4"><Pane agent={agent} tab={current.slug} /></div></PushPage>
+      : <PushList head={<><Face agent={agent} size={44} /><span className="truncate text-[17px] font-semibold">{agent.name}</span></>} items={SETUP_TABS} onPick={go} />}
+    <InWindow value={current?.name ?? 'Setup'}><div className="absolute inset-x-0 top-3 bottom-0 z-20 flex flex-col overflow-hidden bg-sidebar empty:hidden">{children}</div></InWindow></SheetClose>
   </Dialog>
   return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex overflow-hidden phone:flex-col phone:bg-sidebar">
     <nav role="tablist" aria-orientation="vertical" aria-label="Setup" className={cn('no-scrollbar flex w-[198px] shrink-0 flex-col gap-0.5 overflow-y-auto bg-sidebar px-3 py-4', PHONE_TABS)}>
@@ -109,20 +103,20 @@ function Pane({ agent, tab }: { agent: Agent; tab: typeof SETUP_TABS[number]['sl
 function Head({ title, subtitle, count, action, crumb, bar }: { title: string; subtitle?: string; count?: string; action?: ReactNode; crumb?: Crumb; bar?: boolean }) {
   return <div className="flex shrink-0 flex-col">
     {crumb
-      ? <h2 className="m-0 flex min-w-0 items-center gap-1.5 pr-[52px] text-[15px]/[22px] font-medium phone:pr-4"><Button type="button" variant="bare" className="h-auto p-0 text-[15px] font-medium text-mute hover:text-ink" onClick={crumb.onBack}>{title}</Button><I icon={ArrowRight01Icon} size={13} className="shrink-0 text-mute-2" /><span className="min-w-0 truncate">{crumb.label}</span></h2>
-      : <h2 className="m-0 pr-[52px] text-[15px]/[22px] font-medium phone:pr-4">{title}</h2>}
-    {subtitle && <p className="m-0 pr-[52px] text-[12.5px]/[18px] text-mute phone:pr-4">{subtitle}</p>}
-    {bar || count || action ? <div className="mt-[18px] mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute phone:pr-4">{count}<span className="ml-auto">{action}</span></div> : <div className="h-[18px]" />}
+      ? <h2 className="m-0 flex min-w-0 items-center gap-1.5 pr-[52px] text-[15px]/[22px] font-medium phone:pr-0"><Button type="button" variant="bare" className="h-auto p-0 text-[15px] font-medium text-mute hover:text-ink" onClick={crumb.onBack}>{title}</Button><I icon={ArrowRight01Icon} size={13} className="shrink-0 text-mute-2" /><span className="min-w-0 truncate">{crumb.label}</span></h2>
+      : <h2 className="m-0 pr-[52px] text-[15px]/[22px] font-medium phone:sr-only">{title}</h2>}
+    {subtitle && <p className="m-0 pr-[52px] text-[12.5px]/[18px] text-mute phone:pr-0">{subtitle}</p>}
+    {bar || count || action ? <div className="mt-[18px] mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute phone:px-3.5 phone:text-[13px]">{count}<span className="ml-auto">{action}</span></div> : <div className="h-[18px]" />}
   </div>
 }
 
 function Add({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
-  return <Button type="button" variant="primary" className={cn(PILL, 'relative gap-1 phone:after:absolute phone:after:-inset-y-2.5 phone:after:inset-x-0')} disabled={disabled} onClick={onClick}><I icon={PlusSignIcon} size={14} />{label}</Button>
+  return <Button type="button" variant="primary" className={cn(PILL, 'gap-1', TINT)} disabled={disabled} onClick={onClick}><I icon={PlusSignIcon} size={14} />{label}</Button>
 }
 
 function Body({ children }: { children: ReactNode }) {
   const { ref, more } = useMoreBelow<HTMLDivElement>()
-  return <div ref={ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 pb-2 phone:pr-4', more && 'fade-b')}>{children}</div>
+  return <div ref={ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 pb-2 phone:pr-0 phone:pb-[calc(var(--safe-bottom)+24px)]', more && 'fade-b')}>{children}</div>
 }
 
 function Go({ icon, label, value, to, chevron = 'go' }: { icon: IconSvgElement; label: string; value?: ReactNode; to: string; chevron?: 'go' | 'none' }) {
@@ -143,7 +137,7 @@ function GeneralPane({ agent }: { agent: Agent }) {
     <Head title="General" subtitle={`How ${agent.name} works and who can use it`} />
     <Body>
       <div className="mb-5">
-        <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('customize')} className="flex w-full items-center gap-3 rounded-lg border border-hair px-3 py-2.5 text-left hover:bg-hover disabled:hover:bg-transparent phone:rounded-2xl phone:border-0 phone:bg-card dark:phone:bg-raised/40">
+        <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('customize')} className="flex w-full items-center gap-3 rounded-lg border border-hair px-3 py-2.5 text-left hover:bg-hover disabled:hover:bg-transparent phone:rounded-2xl phone:border-0 phone:bg-card dark:phone:bg-raised/75">
           <Face agent={agent} size={44} />
           <span className="min-w-0 flex-1 truncate text-[15px]/[20px] font-medium text-ink">{agent.name}</span>
           {agent.canEdit && <span className={VALUE}>Edit<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>}
@@ -219,7 +213,7 @@ function ArchiveRow({ agent, disabled, onPick }: { agent: Agent; disabled: boole
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return <section className="flex flex-col [&+&]:mt-5">
-    <h3 className="m-0 mb-1.5 text-[12px]/[16px] font-medium text-mute">{title}</h3>
+    <h3 className="m-0 mb-1.5 text-[12px]/[16px] font-medium text-mute phone:px-3.5 phone:text-[13px] phone:font-normal">{title}</h3>
     <div className={CARD}>{children}</div>
   </section>
 }
@@ -252,23 +246,19 @@ function ConnectionsPane({ agent }: { agent: Agent }) {
   const deleteGrant = useDeleteGrant()
   const busy = createGrant.isPending || deleteGrant.isPending
   return <>
-    <Head bar title="Connections" subtitle={`Apps ${agent.name} can read and use`} count={connections.data ? (connections.data.length ? countOf(grants.data?.length ?? 0, 'app on', 'apps on') : undefined) : undefined} action={agent.canEdit && <Add label="Add app" onClick={() => open('add-app')} />} />
+    <Head bar title="Connections" subtitle={`Apps ${agent.name} can read and use`} count={connections.data ? (connections.data.length ? countOf(grants.data?.length ?? 0, 'app on', 'apps on') : undefined) : undefined} action={agent.canEdit && !!connections.data?.length && <Add label="Add app" onClick={() => open('add-app')} />} />
     <Body>
       <ErrorNote message={(connections.error ?? grants.error)?.message} />
       {!connections.data && !connections.error && <SceneLoading />}
-      {connections.data && !connections.data.length && <EmptyScene kind="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${agent.name} can use it.`} />}
-      {byName(connections.data ?? [], (each) => each.name).map((connection) => {
+      {connections.data && !connections.data.length && <EmptyScene kind="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${agent.name} can use it.`} action={agent.canEdit && <Button type="button" variant="primary" className="h-11 rounded-xl px-5 text-[16px]" onClick={() => open('add-app')}>Add an app</Button>} />}
+      <Rows>{byName(connections.data ?? [], (each) => each.name).map((connection) => {
         const grant = grants.data?.find((each) => each.connectionId === connection.id)
-        const label = <><span className="truncate text-[14px] font-medium">{connection.name}</span><span className="truncate text-[12.5px] text-mute">{integration(connection.kind)?.short ?? kindNote(connection)}</span></>
-        return <div key={connection.id} className="flex min-h-[54px] items-center gap-3.5">
-          <Glyph name={connectionBrand(connection)} size={22} />
-          {grant
-            ? <Button type="button" variant="bare" className="grid min-w-0 flex-1 gap-0.5 text-left" onClick={() => open(`apps:${connection.id}`)} title="Permissions">{label}</Button>
-            : <span className="grid min-w-0 flex-1 gap-0.5">{label}</span>}
+        const title = grant ? <Button type="button" variant="bare" className="h-auto max-w-full truncate p-0 text-left font-[inherit] text-[inherit]" onClick={() => open(`apps:${connection.id}`)} title="Permissions">{connection.name}</Button> : connection.name
+        return <Row key={connection.id} icon={<Glyph name={connectionBrand(connection)} size={22} />} title={title} note={integration(connection.kind)?.short ?? kindNote(connection)}>
           <Switch checked={!!grant} aria-label={`${agent.name} can use ${connection.name}`} disabled={!agent.canEdit || busy}
             onCheckedChange={(on) => on ? createGrant.mutate({ agentId: agent.id, connectionId: connection.id }, { onError: toastError }) : grant && deleteGrant.mutate(grant, { onError: toastError })} />
-        </div>
-      })}
+        </Row>
+      })}</Rows>
     </Body>
   </>
 }
@@ -283,22 +273,22 @@ function ChannelsPane({ agent }: { agent: Agent }) {
     <Head bar title="Channels" subtitle={`Where people talk to ${agent.name}`} count={channels.data ? countOf(channels.data.filter((each) => each.status === 'connected').length, 'connected', 'connected') : undefined} />
     <Body>
       <ErrorNote message={channels.error?.message} />
-      {ORDER.map((kind) => {
+      <div className={PHONE_GROUP}>{ORDER.map((kind) => {
         const channel = channels.data?.find((each) => each.kind === kind)
         const hermesOnly = agent.harness === 'claude-code' && kind !== 'discord'
         return <div key={kind} className={LINE}>
-          <Glyph name={kind} size={18} />
+          <span className="phone:[&_svg]:size-7"><Glyph name={kind} size={18} /></span>
           {channel?.status === 'connected'
             ? <Button type="button" variant="bare" aria-label={`${KINDS[kind]} details`} className="flex min-w-0 flex-1 items-center gap-1.5 text-left" onClick={() => open(kind)}><span className="shrink-0">{KINDS[kind]}</span>{channel.account && <span className="truncate text-mute">· {channel.account}{kind === 'discord' ? ` · ${countOf(channel.allowed.length, 'channel', 'channels')}` : ''}</span>}</Button>
             : <span className="min-w-0 flex-1 truncate">{KINDS[kind]}</span>}
           {channel?.offline && <span title={channel.offline}><Status tone="bad">Offline</Status></span>}
           {channel?.outOfSync && <span title={channel.outOfSync}><Status tone="bad">Name out of sync</Status></span>}
           {channel?.status === 'connected' && <Switch checked aria-label={`Disconnect ${KINDS[kind]}`} disabled={!agent.canEdit} onCheckedChange={() => setLeaving(kind)} />}
-          {channel?.status !== 'connected' && hermesOnly && <span className="text-[12.5px] text-mute" title="Claude Code agents can't use this channel yet.">Needs Hermes</span>}
-          {channel?.status !== 'connected' && !hermesOnly && kind === 'whatsapp' && !features.whatsapp && <span className="text-[12.5px] text-mute phone:pr-3.5" title="The computer it runs on can’t run the WhatsApp bridge.">Not available</span>}
-          {channel?.status !== 'connected' && !hermesOnly && (kind !== 'whatsapp' || features.whatsapp) && <Button type="button" variant="ghost" className={PILL} disabled={!agent.canEdit} onClick={() => open(kind)}>{channel ? 'Finish' : 'Connect'}</Button>}
+          {channel?.status !== 'connected' && hermesOnly && <span className="text-[12.5px] text-mute phone:text-[15px]" title="Claude Code agents can’t use this channel yet.">Needs Hermes</span>}
+          {channel?.status !== 'connected' && !hermesOnly && kind === 'whatsapp' && !features.whatsapp && <span className="text-[12.5px] text-mute phone:text-[15px]" title="The computer it runs on can’t run the WhatsApp bridge.">Not available</span>}
+          {channel?.status !== 'connected' && !hermesOnly && (kind !== 'whatsapp' || features.whatsapp) && <Button type="button" variant="ghost" className={cn(PILL, TINT)} disabled={!agent.canEdit} onClick={() => open(kind)}>{channel ? 'Finish' : 'Connect'}</Button>}
         </div>
-      })}
+      })}</div>
     </Body>
     <ConfirmDialog open={!!gone} onOpenChange={(on) => !on && setLeaving(undefined)} question={`Disconnect ${leaving ? KINDS[leaving] : ''}?`} detail={`${agent.name} stops answering there. Connecting again takes new tokens.`} action="Disconnect"
       onConfirm={() => gone && deleteChannel.mutate(gone, { onError: toastError })} />

@@ -34,11 +34,13 @@ import { plainError, toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { stillPinned } from '@/lib/more-below'
 import { namesLine, useJoinThread } from '@/lib/thread-live'
-import { useWorkingAgent } from '@/features/threads/components/live'
+import { endTurnTimer, useWorkingAgent } from '@/features/threads/components/live'
 import { webhookOf } from '@/features/threads/components/webhook-message'
 import { ChatAsks, ChatFiles, Day, JoinedLine, Message, AgentReply, Authored, changesOf, workOf, uiMessageOf, type AgentMessage, type AskSlots } from '@/features/threads/components/messages'
 import { Composer, ComposerSkeleton, ClearChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop } from '@/features/threads/components/file-drop'
+import { failedReply, retryOf } from '@/features/threads/retry'
+import { pendingAgents } from '@/features/threads/pending'
 
 export function Chat({ agent, threadId, asks, actions, tools: after, onTitle }: { agent: Agent; threadId: string; asks: AskSlots; actions?: ReactNode; tools?: ReactNode; onTitle?: () => void }) {
   const tools = <>{actions}{after}</>
@@ -59,10 +61,10 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
       if (moved) navigate(threadRoute({ agentId: agent.id, threadId: moved }))
       return response
     },
-    prepareSendMessagesRequest: ({ messages, trigger }) => {
+    prepareSendMessagesRequest: ({ messages, trigger, messageId }) => {
       const people = tagged.current
       tagged.current = []
-      return { body: { trigger, message: trigger === 'submit-message' ? messages.at(-1) : undefined, ...(people.length ? { people } : {}) } }
+      return { body: { trigger, message: trigger === 'submit-message' ? messages.at(-1) : undefined, ...(trigger === 'regenerate-message' && messageId ? { messageId } : {}), ...(people.length ? { people } : {}) } }
     },
     prepareReconnectToStreamRequest: () => ({ api: `${threadPath(thread.id)}/stream` }),
   }), [thread.id, agent.id])
@@ -73,6 +75,29 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const streaming = chat.status === 'submitted' || chat.status === 'streaming'
   const ready = !streaming
   const busy = streaming || !!thread.activeTurn
+  const [retrying, setRetrying] = useState<{ agentId: string; kept: AgentMessage[]; height: number }>()
+  const queued = useRef<string | undefined>(undefined)
+  const rerun = (messageId: string) => {
+    const { agentId, kept } = retryOf({ messages: chat.messages, messageId, lead: thread.lead })
+    setRetrying({ agentId, kept, height: document.querySelector(`[data-reply="${CSS.escape(messageId)}"]`)?.getBoundingClientRect().height ?? 0 })
+    void Promise.all([chat.regenerate({ messageId }), new Promise((resolve) => setTimeout(resolve, 800))]).finally(() => {
+      chat.setMessages((now) => [...now, ...kept.filter((message) => !now.some((each) => each.id === message.id))])
+      setRetrying(undefined)
+    })
+  }
+  const latest = useRef(rerun)
+  latest.current = rerun
+  useEffect(() => {
+    const next = queued.current
+    if (busy || retrying || !next) return
+    queued.current = undefined
+    latest.current(next)
+  }, [busy, retrying])
+  const retryFor = (message: AgentMessage) => {
+    const empty = message.role === 'assistant' && !message.parts.some((part) => part.type !== 'step-start')
+    if (thread.readOnly || !(failedReply(message) || empty || (message.role === 'assistant' && message.id === chat.messages.at(-1)?.id && !busy))) return undefined
+    return () => { if (busy || retrying) queued.current = message.id; else rerun(message.id) }
+  }
   useJoinThread(thread.id)
   const me = useOwner()
   useEffect(() => { if (ready) chat.setMessages(thread.messages.map(uiMessageOf)) }, [thread.messages])
@@ -86,29 +111,38 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
     attachments.clear()
   }
   const retry = () => void (thread.activeTurn ? chat.resumeStream() : chat.regenerate())
-  const shown = agent.runsHere ? chat.messages : chat.messages.filter((message) => message.role === 'user' || message.parts.some((part) => part.type !== 'step-start'))
+  const listed = agent.runsHere ? chat.messages : chat.messages.filter((message, index) => message.role === 'user' || message.parts.some((part) => part.type !== 'step-start') || !(busy && index === chat.messages.length - 1))
+  const shown = listed
   const last = shown.at(-1)
-  const waiting = busy && !(last?.role === 'assistant' && (streaming || last.id === thread.activeTurn))
+  const streamFailure = chat.error && !busy && last?.role === 'assistant' ? plainError(chat.error.message) : undefined
+  const waiting = (busy || retrying) && !(last?.role === 'assistant' && (streaming || last.id === thread.activeTurn))
   const mine = [...shown].reverse().find((message) => message.role === 'user' && !webhookOf(message.metadata) && (z.safeParse(Authored, message.metadata).data?.author ?? me) === me)
   const said = saidAfter(shown)
   const working = useWorkingAgent({ threadId: thread.id, fallback: agent })
   const agents = useAgents().data
   const nameOf = (id: string) => agents?.find((each) => each.id === id)?.name
+  const retried = retrying && agents?.find((each) => each.id === retrying.agentId)
+  const shownIds = new Set([...(waiting ? [(retried ?? working).id] : []), ...(last?.role === 'assistant' && busy ? [authorOf(last, thread.lead)] : [])])
+  const others = busy && !retrying ? pendingAgents({ messages: thread.messages, lead: thread.lead }).filter((id) => !shownIds.has(id)).flatMap((id) => agents?.find((each) => each.id === id) ?? []) : []
   const joins = joinsOf({ messages: shown, lead: thread.lead })
   const lead = nameOf(thread.lead)
   const phone = useMedia(PHONE)
+  useEffect(() => { if (!busy) endTurnTimer(thread.id) }, [busy, thread.id])
   const placeholder = thread.members.length > 1 && lead ? (phone ? `Message ${lead}` : `Message ${lead}, or tag an agent with @`) : undefined
   const joined = (ids: string[]) => ids.map((id) => { const name = nameOf(id); return name && <JoinedLine key={id} name={name} /> })
+  const stopOne = thread.members.length > 1 ? (only: string) => void stopThread({ agentId: agent.id, threadId: thread.id, only }).catch(toastError) : undefined
   const clear = !phone && agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />
   return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { if (busy) return false; send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={() => void stopThread({ agentId: agent.id, threadId: thread.id }).catch(toastError)} />}>
     {shown.length ? <>
       {thread.id === agent.id && <><Welcome agent={agent} /><Day iso={thread.updatedAt} /></>}
-      {shown.map((message, index) => <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={message === last && (chat.status === 'streaming' || (busy && message.role === 'assistant'))} step={message === last && status ? status : undefined} onRetry={!busy && !thread.readOnly && message === last ? () => void chat.regenerate() : undefined} />{joined(joins[index]?.after ?? [])}</Fragment>)}
+      {shown.map((message, index) => <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<div className="contents" style={retrying && message === last && message.role === 'assistant' ? { display: 'block', minHeight: retrying.height } : undefined}><Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={message === last && (chat.status === 'streaming' || (busy && message.role === 'assistant'))} step={message === last && status ? status : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={retryFor(message)} onStop={message === last && busy ? stopOne : undefined} /></div>{joined(joins[index]?.after ?? [])}</Fragment>)}
     </> : !waiting && thread.id === agent.id && <ChatEmpty agent={agent} />}
-    {waiting && <AgentReply agent={working} named={working.id !== agent.id} threadId={thread.id} message={{ id: 'waiting', role: 'assistant', parts: [] }} step={status || undefined} live />}
+    {waiting && <div style={retrying ? { minHeight: retrying.height } : undefined}><AgentReply agent={retried ?? working} named={(retried ?? working).id !== agent.id || thread.members.length > 1} threadId={thread.id} message={{ id: 'waiting', role: 'assistant', parts: [] }} step={status || undefined} live onStop={stopOne && (() => stopOne((retried ?? working).id))} /></div>}
+    {others.map((other) => <AgentReply key={other.id} agent={other} named={thread.members.length > 1} threadId={thread.id} message={{ id: `pending-${other.id}`, role: 'assistant', parts: [] }} step="Starting…" live onStop={stopOne && (() => stopOne(other.id))} />)}
+    {retrying?.kept.map((kept) => <Message key={kept.id} agent={agent} thread={thread} message={kept} said={() => false} seen={false} live={false} onRetry={retryFor(kept)} />)}
     <asks.Pending agent={agent} shown={new Set(chat.messages.flatMap(changesOf))} />
     {!agent.runsHere && !busy && last?.role === 'user' && !troubleOf(agent) && <p className="m-0 text-right text-[12.5px] text-mute">{agent.runsNowhere ? `No computer runs ${agent.name} now. ${agent.canManage ? 'Run it here to get an answer.' : `Ask an admin to run ${agent.name} on their computer.`}` : `Sent to ${agent.runsOnName ?? 'your other computer'}. ${agent.name} answers when it’s on.`}</p>}
-    {chat.error && !busy && !(last && workOf(last)?.error) && <Alert variant="error-outline" role="alert"><span>{plainError(chat.error.message)}</span><Button type="button" variant="secondary" size="sm" className="ml-auto" onClick={retry}>Try again</Button></Alert>}
+    {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="error-outline" role="alert"><span>{plainError(chat.error.message)}</span><Button type="button" variant="secondary" size="sm" className="ml-auto" onClick={retry}>Try again</Button></Alert>}
   </ChatFrame></CardReply></ChatFiles></ChatAsks>
 }
 
@@ -118,6 +152,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children 
   const pinned = useRef(true)
   const lastTop = useRef(0)
   const [away, setAway] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
   const stick = () => {
     const element = log.current
     if (!element || !pinned.current) return
@@ -141,8 +176,8 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children 
   const head = thread && thread.id !== agent.id
   return <section data-thread-view className="flex min-w-0 flex-1 flex-col bg-card" {...fileDrop(onFiles)}>
     <title>{`${agent.name} · OpenHut`}</title>
-    <div className={cn('still relative flex h-[116px] shrink-0 items-start gap-2 px-4 pt-3 phone:grid phone:grid-cols-[1fr_auto_1fr] phone:px-4', head ? 'phone:h-auto phone:grid-cols-[44px_minmax(0,1fr)_44px] phone:items-start phone:pb-2' : 'phone:h-16 phone:items-center phone:pt-0')}>
-      <Button type="button" variant="bare" aria-label="All agents" className={cn(ICON_BUTTON, 'float hidden size-10 justify-self-start rounded-full bg-card text-ink phone:grid')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
+    <div data-compact={scrolled || undefined} className={cn('group/head still relative flex h-[116px] shrink-0 items-start gap-2 px-4 pt-3 phone:grid phone:grid-cols-[1fr_auto_1fr] phone:px-4', head ? 'phone:h-auto phone:grid-cols-[44px_minmax(0,1fr)_44px] phone:items-start phone:pb-2 phone:data-compact:items-center phone:in-data-keyboard:items-center' : 'phone:h-16 phone:items-center phone:pt-0')}>
+      <Button type="button" variant="bare" aria-label="All agents" className={cn(ICON_BUTTON, 'float hidden size-11 justify-self-start rounded-full bg-card text-ink phone:grid')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
       {onTitle && !head
         ? <Button type="button" variant="bare" className="float flex h-10 min-w-0 items-center gap-2 rounded-full bg-card pr-4 pl-1.5 text-ink" onClick={onTitle}><Face agent={agent} size={28} /><span className="truncate text-[16px] font-semibold">{agent.name}</span></Button>
         : <>{agent.applyError && <RetryApply agent={agent} />}</>}
@@ -151,13 +186,14 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children 
         <a href={agentPath(agent.canEdit ? { agentId: agent.id, dialog: 'customize' } : { agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={agent.canEdit ? `Customize ${agent.name}` : `Set up ${agent.name}`} title={agent.canEdit ? 'Customize' : undefined} className="rounded-full"><Face agent={agent} size={56} /></a>
         <a href={agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={`Set up ${agent.name}`} className="max-w-full truncate rounded-full bg-soft px-3.5 py-1 text-[14px] font-medium text-ink no-underline hover:bg-mid">{agent.name}</a>
       </span>}
-      <span className="float ml-auto flex items-center gap-0.5 phone:col-start-3 phone:h-10 phone:justify-self-end phone:rounded-full phone:bg-card phone:px-1">{tools}</span>
+      <span className="float ml-auto flex items-center gap-0.5 phone:col-start-3 phone:h-11 phone:min-w-11 phone:justify-center phone:justify-self-end phone:rounded-full phone:bg-card phone:px-0 phone:[&>*]:size-11">{tools}</span>
     </div>
-    <div ref={log} className="fade-t flex flex-1 flex-col overflow-auto px-8 py-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-4" aria-live="polite" onTouchMove={closeKeyboard} onScroll={(event) => {
+    <div ref={log} className="fade-t flex flex-1 flex-col overflow-auto px-8 py-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-4" aria-live="polite" onTouchMove={closeKeyboard} onClick={(event) => { if (!(event.target as Element).closest('a, button, input, textarea, [role=button], [role=menuitem]')) closeKeyboard() }} onScroll={(event) => {
       const element = event.currentTarget
       pinned.current = stillPinned({ pinned: pinned.current, scrollHeight: element.scrollHeight, scrollTop: element.scrollTop, clientHeight: element.clientHeight, lastTop: lastTop.current })
       lastTop.current = element.scrollTop
       setAway(!pinned.current)
+      setScrolled(element.scrollTop > 8)
     }}>
       <div className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-4">{children}</div>
     </div>
@@ -183,13 +219,15 @@ function ThreadHead({ thread }: { thread: SourcedThread }) {
     setRenaming(false)
     if (title) rename.mutate(title, { onError: toastError })
   }
+  const full = 'phone:group-data-compact/head:hidden phone:in-data-keyboard:hidden'
   return <span className="absolute top-3 left-1/2 flex w-[min(560px,60%)] -translate-x-1/2 flex-col items-center gap-1 phone:static phone:col-start-2 phone:w-auto phone:min-w-0 phone:translate-x-0">
-    <ThreadFaces ids={ids} size={40} />
+    <span className="hidden h-11 max-w-full min-w-0 items-center gap-2 phone:group-data-compact/head:flex phone:in-data-keyboard:flex"><ThreadFaces ids={ids} size={24} /><span className="truncate text-[16px] font-semibold text-ink">{shownTitle(thread.title)}</span></span>
+    <span className={cn('contents', full)}><ThreadFaces ids={ids} size={40} /></span>
     {renaming
       ? <RenameField title={thread.title} onDone={done} className="h-8 max-w-[420px] text-center text-[16px] font-semibold" />
-      : <Button type="button" variant="bare" title="Rename" onClick={() => setRenaming(true)} className="h-8 max-w-full rounded-md px-2 text-[16px] font-semibold text-ink hover:bg-hover"><span className="truncate">{rename.isPending ? rename.variables : shownTitle(thread.title)}</span></Button>}
-    <span className="flex max-w-full min-w-0 items-center gap-1.5 text-[12.5px] text-mute phone:flex-wrap phone:justify-center">
-      <span className="truncate phone:line-clamp-2 phone:text-center phone:whitespace-normal">{[names.length > 1 ? `${names[0]} leads, with ${namesLine(names.slice(1))}` : names[0], starter && `started by ${starter}`, thread.archived && 'Archived'].filter(Boolean).join(' · ')}</span>
+      : <Button type="button" variant="bare" title="Rename" onClick={() => setRenaming(true)} className={cn('h-8 max-w-full rounded-md px-2 text-[16px] font-semibold text-ink hover:bg-hover', full)}><span className="truncate">{rename.isPending ? rename.variables : shownTitle(thread.title)}</span></Button>}
+    <span className={cn('flex max-w-full min-w-0 items-center gap-1.5 text-[12.5px] text-mute phone:flex-wrap phone:justify-center', full)}>
+      <span className="truncate phone:line-clamp-2 phone:text-center phone:whitespace-normal phone:text-balance">{[names.length > 1 ? `${names[0]} leads, with ${namesLine(names.slice(1))}` : names[0], starter && `started by ${starter}`, thread.archived && 'Archived'].filter(Boolean).join(' · ')}</span>
       {thread.archived && <Button type="button" variant="text" disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })} className="h-auto shrink-0 text-[12.5px]">Unarchive</Button>}
       <SourceChip thread={thread} />
     </span>
@@ -237,12 +275,12 @@ function useOffline(agent: Agent) {
 function ChatEmpty({ agent }: { agent: Agent }) {
   const state = agentState(agent)
   const offline = useOffline(agent)
-  const note = offline ? `${agent.name}'s computer is offline. It answers when it's back.` : {
+  const note = offline ? `${agent.name}’s computer is offline. It answers when it’s back.` : {
     running: '',
     starting: `Starting ${agent.name}. You can type now.`,
     no_seat: `${agent.name} needs a model to answer.`,
-    setup_failed: `${agent.name} couldn't start. OpenHut keeps trying.`,
-    not_answering: `${agent.name} isn't answering. It restarts on its own.`,
+    setup_failed: `${agent.name} couldn’t start. OpenHut keeps trying.`,
+    not_answering: `${agent.name} isn’t answering. It restarts on its own.`,
     stopped: '',
     missing: `${agent.name} stopped. It comes back within 30 seconds.`,
   }[state]
@@ -263,8 +301,8 @@ function Welcome({ agent, children }: { agent: Agent; children?: ReactNode }) {
 
 function Asleep({ agent }: { agent: Agent }) {
   const updateAgent = useUpdateAgent(agent.id)
-  return <Centered agent={agent} title={`${agent.name} is stopped`} line="It won't answer here or on its channels until you start it. Its memory and chats are kept." dim>
-    <Button type="button" variant="primary" className="mt-1 gap-1.5" disabled={!agent.canEdit || updateAgent.isPending} onClick={() => updateAgent.mutate({ wanted: 'running' }, { onError: toastError })}><I icon={PlayIcon} size={14} />Start</Button>
+  return <Centered agent={agent} title={`${agent.name} is stopped`} line="It won’t answer here or on its channels until you start it. Its memory and chats are kept." dim>
+    <Button type="button" variant="primary" className="mt-1 gap-1.5 phone:h-11 phone:rounded-xl phone:px-5" disabled={!agent.canEdit || updateAgent.isPending} onClick={() => updateAgent.mutate({ wanted: 'running' }, { onError: toastError })}><I icon={PlayIcon} size={14} />Start</Button>
   </Centered>
 }
 
@@ -286,4 +324,10 @@ function Details({ text }: { text: string }) {
 
 function closeKeyboard() {
   if (document.documentElement.hasAttribute('data-keyboard') && document.activeElement instanceof HTMLElement) document.activeElement.blur()
+}
+
+
+function authorOf(message: { metadata?: unknown }, lead: string): string {
+  const id = (message.metadata as { agentId?: unknown } | undefined)?.agentId
+  return typeof id === 'string' ? id : lead
 }

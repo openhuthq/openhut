@@ -5,9 +5,15 @@ const MOVED = 'openhut:navigate'
 
 export function navigate(to: string, replace = false) {
   if (isStale()) return location.assign(to)
-  if (replace) history.replaceState(null, '', to)
-  else history.pushState(null, '', to)
+  if (replace) history.replaceState(history.state, '', to)
+  else history.pushState({ from: `${location.pathname}${location.search}` }, '', to)
   dispatchEvent(new Event(MOVED))
+}
+
+export function leave(fallback: string) {
+  const from = (history.state as { from?: unknown } | null)?.from
+  if (typeof from === 'string') history.back()
+  else navigate(fallback)
 }
 
 export function usePath() {

@@ -10,5 +10,5 @@ export const queryClient = new QueryClient({
 })
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  return <QueryClientProvider client={queryClient}><ErrorBoundary>{children}</ErrorBoundary><DevPill /><Toaster /></QueryClientProvider>
+  return <QueryClientProvider client={queryClient}><ErrorBoundary page>{children}</ErrorBoundary><DevPill /><Toaster /></QueryClientProvider>
 }

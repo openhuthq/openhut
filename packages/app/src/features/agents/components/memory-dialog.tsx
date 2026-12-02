@@ -41,7 +41,7 @@ function Entries({ agent, memory, head }: { agent: Agent; memory: Memory; head: 
   const saved = KINDS.some((kind) => memory[kind.target].saved)
   const back = () => { setPicked(null); setAdding(false); setRemoving(false) }
   const save = ({ target, list, done }: { target: MemoryTarget; list: string[]; done: () => void }) => update.mutate({ [target]: list }, { onSuccess: done, onError: toastError })
-  if (adding) return <form className="flex min-h-0 flex-1 flex-col pr-8" onSubmit={(event) => {
+  if (adding) return <form className="flex min-h-0 flex-1 flex-col pr-8 phone:pr-0" onSubmit={(event) => {
     const value = formValues(event)
     const target = value('kind') === 'notes' ? 'notes' : 'people'
     save({ target, list: [...memory[target].entries, value('text')], done: back })
@@ -50,9 +50,9 @@ function Entries({ agent, memory, head }: { agent: Agent; memory: Memory; head: 
     <RadioGroup name="kind" variant="segmented" className="mb-3 w-[200px]">{KINDS.map((kind) => <RadioGroupItem key={kind.target} value={kind.target} disabled={!memory[kind.target].saved}
       defaultChecked={kind.target === KINDS.find((each) => memory[each.target].saved)?.target}><I icon={kind.icon} size={13} />{kind.one}</RadioGroupItem>)}</RadioGroup>
     <Textarea name="text" className="min-h-[160px] flex-1 resize-none text-[14px]/[1.6]" aria-label="New memory entry" required autoFocus placeholder={`What should ${agent.name} remember?`} />
-    <Foot><span className="ml-auto flex gap-2"><Button type="button" variant="secondary" onClick={back}>Cancel</Button><Button type="submit" variant="primary" disabled={update.isPending}>Save</Button></span></Foot>
+    <Foot><span className="ml-auto flex gap-2"><Button type="button" data-cancel variant="secondary" onClick={back}>Cancel</Button><Button type="submit" variant="primary" disabled={update.isPending}>Save</Button></span></Foot>
   </form>
-  if (selected) return <form key={`${selected.key}:${selected.text}`} className="flex min-h-0 flex-1 flex-col pr-8"
+  if (selected) return <form key={`${selected.key}:${selected.text}`} className="flex min-h-0 flex-1 flex-col pr-8 phone:pr-0"
     onSubmit={(event) => save({ target: selected.kind.target, list: memory[selected.kind.target].entries.map((each, j) => j === selected.index ? formValues(event)('text') : each), done: back })}>
     {head({ label: selected.kind.one, onBack: back })}
     <Textarea name="text" className="min-h-[160px] flex-1 resize-none text-[14px]/[1.6]" aria-label="Memory entry" required readOnly={!agent.canEdit} defaultValue={selected.text} />
@@ -68,11 +68,11 @@ function Entries({ agent, memory, head }: { agent: Agent; memory: Memory; head: 
   return <>
     {head()}
     {!agent.runsHere && <p className="m-0 mb-2 text-[13px] text-mute">On another computer. Run the agent here to change it.</p>}
-    <div className="mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute">{all.length > 0 && (all.length === 1 ? '1 note' : `${all.length} notes`)}
+    <div className="mb-1.5 flex min-h-[26px] items-center pr-8 phone:pr-0 text-[12px]/[16px] text-mute">{all.length > 0 && (all.length === 1 ? '1 note' : `${all.length} notes`)}
       {agent.canEdit && saved && <Button type="button" variant="primary" className={cn(PILL, 'ml-auto gap-1')} onClick={() => { setAdding(true); setRemoving(false) }}><I icon={PlusSignIcon} size={14} />Add</Button>}
     </div>
     {!all.length && <EmptyScene kind="memory" title="Nothing saved yet" line={`${agent.name} saves what it learns about you and your work here.`} />}
-    {all.length > 0 && <div className="no-scrollbar -ml-2.5 flex min-h-0 flex-1 flex-col overflow-y-auto pr-8">
+    {all.length > 0 && <div className="no-scrollbar -ml-2.5 flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 phone:pr-0">
       {all.map((entry) => <Button key={entry.key} type="button" variant="bare" onClick={() => setPicked(entry.key)}
         className="flex h-[42px] w-full shrink-0 items-center gap-3 rounded-md px-2.5 text-left text-[13.5px] text-ink hover:bg-hover">
         <I icon={entry.kind.icon} size={15} className="shrink-0 text-mute" /><span className="min-w-0 truncate">{entry.text}</span>

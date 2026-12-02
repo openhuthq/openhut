@@ -11,7 +11,7 @@ import { answerErrors, HttpError } from '../../../src/server/platform/http-error
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { validatorCompiler } from 'fastify-type-provider-zod'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
-import { imageTypeOf, LostTurn, safeFileName, shownCall, threadService, timedOut, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
+import { answersToLastAsk, imageTypeOf, LostTurn, placedId, toLive, retriedOnly, retriedReplies, safeFileName, shownCall, threadService, timedOut, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
 import { HERE } from '../../../src/server/team/home.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
 import { connectionService } from '../../../src/server/connections/connection-service.ts'
@@ -85,6 +85,10 @@ const hermes = createServer((req, res) => {
       res.write(chunk('Halfway, '))
       await new Promise((resolve) => setTimeout(resolve, 300))
       return res.end(`${chunk('then done.')}data: [DONE]\n\n`)
+    }
+    if (seen.body?.messages.at(-1)?.content === 'quiet start') {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return res.end(`${chunk('Late.')}data: [DONE]\n\n`)
     }
     if (seen.body?.messages.at(-1)?.content === 'card') return res.end(`${['Deploy is ready.\n\n```spec\n{"op":"add","path":"/root","value":"c"}\n', '{"op":"add","path":"/elements/c","value":{"type":"Card","props":{"title":"Deploy"}}}\n', '```\n\nApprove?'].map(chunk).join('')}data: [DONE]\n\n`)
     const tool = (data: Record<string, string>) => `event: hermes.tool.progress\ndata: ${JSON.stringify(data)}\n\n`
@@ -593,6 +597,18 @@ test('a turn keeps going when the person leaves mid-reply and is saved whole; on
   assert.equal((await app.inject({ method: 'GET', url: '/api/threads/ag_chatgone', headers: as() })).json().activeTurn, null)
 })
 
+test('a reply stopped before it said anything is kept as a stopped reply, so it shows with Retry after a reload', async () => {
+  await db.insertInto('agent').values({ id: 'ag_chathush', name: 'Hush', owner_id: 'usr_chatownr', instructions: '# Hush', model: 'sonnet', net: 33, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  const stopped = say('ag_chathush', 'quiet start')
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  assert.equal((await app.inject({ method: 'POST', url: '/api/threads/ag_chathush/stop', headers: as() })).statusCode, 200)
+  await stopped
+  while ((await app.inject({ method: 'GET', url: '/api/threads/ag_chathush', headers: as() })).json().activeTurn) await new Promise((resolve) => setTimeout(resolve, 20))
+  const last = (await messagesOf('ag_chathush')).at(-1)
+  assert.equal(last?.role, 'assistant')
+  assert.deepEqual(last?.parts.filter((part) => part.type === 'text'), [])
+})
+
 test('a message to an agent that is starting or restarting waits for it, then gets the reply', async () => {
   const port = (hermes.address() as AddressInfo).port
   await new Promise((resolve) => hermes.close(resolve))
@@ -681,13 +697,27 @@ test('a model\'s name is kept to its first line, without quotes or a period, and
   assert.equal(cleanName('   '), undefined)
 })
 
-test('an agent that isn\'t answering ends the turn with a sentence, not a hang', async () => {
+test('an agent that isn\'t answering says it is starting, then ends the turn with a sentence, not a hang', async () => {
   config.startWaitMs = 300
   await new Promise((resolve) => hermes.close(resolve))
   const thread = { id: 'ag_chatrunn' }
   const res = await say(thread.id, 'hi')
   const error = res.body.split('\n\n').filter((line) => line.startsWith('data: {')).map((line) => JSON.parse(line.slice(6))).find((chunk) => chunk.type === 'error')
-  assert.match(error.errorText, /^Runner isn't answering\. Try again, or stop it and start it again\.$/)
+  assert.match(error.errorText, /^Runner isn’t answering\. Try again, or stop it and start it again\.$/)
+  assert.ok(res.body.includes('Starting Runner…'))
+  config.startWaitMs = 60_000
+  const started = Date.now()
+  const next = await say(thread.id, 'still there?')
+  assert.ok(next.body.includes("Runner isn’t answering"))
+  assert.ok(Date.now() - started < 5_000, 'a turn right after a failed start fails at once instead of waiting again')
+  config.startWaitMs = 300
+  const made = (await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatrunn'], text: 'are you there?' } })).json()
+  let listed: { id: string; status: string | null } | undefined
+  for (let tries = 0; tries < 40 && listed?.status !== 'failed'; tries += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    listed = (await app.inject({ method: 'GET', url: '/api/threads?mine=1', headers: as() })).json().data.find((each: { id: string }) => each.id === made.id)
+  }
+  assert.equal(listed?.status, 'failed', 'a thread whose last reply failed says so, instead of looking done')
 })
 
 test('removing a chip deletes that upload from the agent\'s uploads folder, and nothing else can be deleted that way', async () => {
@@ -787,4 +817,41 @@ test('a turn that runs out of time says so instead of a raw abort', async () => 
   await assert.rejects((async () => { for await (const event of timedOut({ events: events(), timeout, name: 'Ops' })) seen.push(event) })(), /^Error: Stopped: Ops worked on this for 2 hours without finishing\./)
   assert.deepEqual(seen, [1])
   await assert.rejects((async () => { for await (const _ of timedOut({ events: events(), timeout: new AbortController().signal, name: 'Ops' })) undefined })(), /^Error: aborted$/)
+})
+
+test('Retry on one failed reply re-runs only that reply; Retry without one re-runs every trailing failure', () => {
+  const said = (id: string, role: 'user' | 'assistant', failed = false) => ({ id, message: { id, role, parts: [], metadata: { failed, agentId: id === 'm_ops' ? 'ag_ops' : 'ag_cos' } } })
+  const stored = [said('m_ask', 'user'), said('m_cos', 'assistant', true), said('m_ops', 'assistant', true)]
+  const retried = retriedReplies(stored)
+  assert.deepEqual(retried.map((each) => each.id), ['m_ops', 'm_cos'])
+  assert.deepEqual(retriedOnly({ retried, messageId: 'm_cos' }).map((each) => each.id), ['m_cos'])
+  assert.deepEqual(retriedOnly({ retried }).map((each) => each.id), ['m_ops', 'm_cos'])
+  assert.deepEqual(retriedOnly({ retried, messageId: 'm_ask' }), [])
+})
+
+test('a reply retried on its own takes the place of the one it replaces, so rows keep their order', () => {
+  const ops = placedId(1_000)
+  const chief = placedId(2_000)
+  const retried = placedId(1_000)
+  assert.deepEqual([chief, retried].sort(), [retried, chief])
+  assert.ok(retried.slice(0, 13) === ops.slice(0, 13))
+})
+
+test('a reply stays Starting while the agent is still starting, and thinks only once the agent answers (the logged send and retry)', () => {
+  const said: string[] = []
+  const live = { thinking: () => said.push('thinking'), replying: () => said.push('replying'), step: (label: string) => said.push(label), end: () => undefined }
+  const chunks = [{ type: 'start' }, { type: 'data-status', data: { text: 'Starting Chief of Staff…' } }, { type: 'data-status', data: { text: '' } }, { type: 'text-delta', id: 't', delta: 'Hi' }] as const
+  for (const chunk of chunks) toLive({ live, chunk: chunk as never })
+  assert.deepEqual(said, ['thinking', 'thinking', 'replying'])
+  said.length = 0
+  toLive({ live, chunk: { type: 'start' } as never })
+  toLive({ live, chunk: { type: 'data-status', data: { text: 'Starting Chief of Staff…' } } as never })
+  assert.deepEqual(said, [])
+})
+
+test('Retry on one reply works when a sibling reply was stopped rather than failed', () => {
+  const said = (id: string, role: 'user' | 'assistant', failed = false) => ({ id, message: { id, role, parts: [], metadata: { failed } } })
+  const stored = [said('m_old', 'assistant'), said('m_ask', 'user'), said('m_ops', 'assistant'), said('m_cos', 'assistant', true)]
+  assert.deepEqual(retriedOnly({ retried: answersToLastAsk(stored), messageId: 'm_cos' }).map((each) => each.id), ['m_cos'])
+  assert.deepEqual(retriedOnly({ retried: answersToLastAsk(stored), messageId: 'm_ops' }).map((each) => each.id), ['m_ops'])
 })

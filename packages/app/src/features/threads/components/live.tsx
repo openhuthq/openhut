@@ -10,6 +10,7 @@ import { useOwner } from '@/lib/queries/people'
 import { useAgents } from '@/lib/queries/agents'
 import { namesLine, typingLine, usePresence, type AgentLive, type LivePerson } from '@/lib/thread-live'
 import { personName } from '@/lib/format'
+import { LIVE_WORD } from '@/lib/stage'
 import { cn } from '@/lib/utils'
 
 function nameOf(person: Pick<LivePerson, 'name' | 'email'>): string {
@@ -24,7 +25,7 @@ function answeringLine({ answering, people }: { answering: string[]; people: Liv
   }))
 }
 
-const AGENT_WORD: Record<AgentLive['state'], string> = { idle: 'Idle', thinking: 'Working', working: 'Working', replying: 'Replying' }
+const AGENT_WORD: Record<AgentLive['state'], string> = { idle: 'Idle', starting: 'Starting', thinking: 'Working', working: 'Working', replying: 'Replying' }
 const PERSON_WORD: Record<LivePerson['state'], string> = { viewing: 'Viewing', typing: 'Typing' }
 
 export function useWorkingAgent({ threadId, fallback }: { threadId: string; fallback: Agent }): Agent {
@@ -119,11 +120,15 @@ export function useLiveLine(threadId: string): ReactNode {
 }
 
 const STARTED = new Map<string, number>()
-const STATE_WORD: Record<AgentLive['state'], string> = { idle: 'Waiting', thinking: 'Thinking', working: 'Working', replying: 'Writing' }
+
+export function endTurnTimer(threadId: string) {
+  STARTED.delete(threadId)
+}
+export const STATUS_ROW = 'flex h-5 min-w-0 items-center gap-2 text-[13px] text-mute phone:h-auto phone:min-h-5 phone:text-[15px]'
 
 export function WorkStatus({ threadId }: { threadId: string }) {
   const { agent } = usePresence(threadId)
-  const key = agent.turnId ?? threadId
+  const key = threadId
   if (!STARTED.has(key)) STARTED.set(key, Date.now())
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -131,10 +136,10 @@ export function WorkStatus({ threadId }: { threadId: string }) {
     return () => clearInterval(timer)
   }, [])
   const seconds = Math.max(0, Math.floor((now - (STARTED.get(key) ?? now)) / 1000))
-  return <span className="flex min-w-0 items-center gap-2 pt-1 text-[13px] text-mute" role="status">
+  return <span className={STATUS_ROW} role="status">
     <Orb state={AGENT_ORB[agent.state]} className="-mx-[3px]" />
-    <span className="truncate text-body">{agent.step ?? STATE_WORD[agent.state]}…</span>
-    <span className="shrink-0 tabular-nums">{elapsed(seconds)}</span>
+    <span className="truncate text-body">{agent.step ?? LIVE_WORD[agent.state]}…</span>
+    {seconds >= 5 && <span className="shrink-0 tabular-nums">{elapsed(seconds)}</span>}
   </span>
 }
 

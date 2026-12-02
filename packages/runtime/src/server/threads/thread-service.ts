@@ -114,10 +114,10 @@ export const threadService = {
     pipeUIMessageStreamToResponse({ response: reply.raw, stream })
   },
 
-  async stop({ actor, id }: { actor: Caller; id: string }): Promise<Thread> {
+  async stop({ actor, id, agentId }: { actor: Caller; id: string; agentId?: string }): Promise<Thread> {
     const chat = await chatOf(id)
     await runner({ actor, id: chat.agent.id })
-    turns.stop(chat.id)
+    turns.stop(chat.id, agentId)
     return threadService.view({ actor, id })
   },
 
@@ -430,17 +430,21 @@ export const threadService = {
     const agent = await runner({ actor, id: chat.agent.id })
     const stored = await saidOf(chat)
     if (body.message) checkFiles(body.message)
-    const trailing = body.trigger === 'regenerate-message' && stored.at(-1)?.message.role === 'assistant' ? stored.at(-1) : undefined
+    const regenerate = body.trigger === 'regenerate-message'
+    const retried = regenerate ? (body.messageId ? answersToLastAsk(stored) : retriedReplies(stored)) : []
+    const trailing = retriedOnly({ retried, messageId: body.messageId })
     const asked = body.message && body.trigger === 'submit-message' ? body.message : undefined
-    if (!asked && (trailing ? stored.at(-2) : stored.at(-1))?.message.role !== 'user') throw new HttpError(400, 'Send a message first.', { param: 'message' })
-    if (trailing) {
-      answeredHere.delete(`${chat.id}:${replier({ message: trailing.message, lead: chat.agent.id })}`)
-      await recordsService.remove({ collection: 'message', workspace: workspaceOf(chat.agent), id: trailing.id, queue: true })
-      cache.delete(chat.id)
+    if (!asked && (body.messageId ? !stored.some((each) => each.message.role === 'user') : stored.at(-1 - retried.length)?.message.role !== 'user')) throw new HttpError(400, 'Send a message first.', { param: 'message' })
+    if (body.messageId && !trailing.length) throw new HttpError(400, 'That reply can’t be retried. Send a new message instead.', { param: 'messageId' })
+    if (body.messageId && trailing.length === 1 && stored.at(-1)?.id !== trailing[0].id) keptPlace.set(`${chat.id}:${replier({ message: trailing[0].message, lead: chat.agent.id }) ?? chat.agent.id}`, timeOf(trailing[0].id))
+    for (const reply of trailing) {
+      answeredHere.delete(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id })}`)
+      await recordsService.remove({ collection: 'message', workspace: workspaceOf(chat.agent), id: reply.id, queue: true })
     }
+    if (trailing.length) cache.delete(chat.id)
     const stopped = agent.wanted === 'running' ? undefined : `${agent.name} is stopped. Start it and try again.`
     if (!asked && stopped) throw new HttpError(409, stopped)
-    if (!asked) return { agentId: chat.agent.id }
+    if (!asked) return { agentId: (trailing.length === 1 && replier({ message: trailing[0].message, lead: chat.agent.id })) || chat.agent.id }
     const text = textOf(asked)
     const to = await taggedFor({ actor, text })
     const people = await mentionedPeople({ text, given: body.people })
@@ -513,13 +517,17 @@ export const threadService = {
 }
 
 function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final: boolean }): { id: string; done: Promise<void>; text: () => string; saved: () => boolean } {
-  const id = nextId()
+  const place = keptPlace.get(`${chat.id}:${agent.id}`)
+  keptPlace.delete(`${chat.id}:${agent.id}`)
+  const id = place === undefined ? nextId() : placedId(place)
   const lead = chat.agent.id
   const web = !chat.row || chat.row.channel === 'web'
   let waiting: Said[] = []
   let session: string | undefined
   let text = ''
   let saved = false
+  let noAnswer = false
+  let aborted = false
   const run = async ({ signal, write: send }: TurnRun): Promise<void> => {
     const said = await saidOf(chat)
     waiting = unanswered({ said, agentId: agent.id, lead })
@@ -528,6 +536,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     const started = Date.now()
     const work = turnWork({ agent, started })
     const live = liveThreads.turn({ thread: chat.id, agentId: agent.id, turnId: id, answering: authorsOf(waiting) })
+    signal.addEventListener('abort', () => live.end(), { once: true })
     const members = membersOf({ said, lead })
     const names = await namesOf(members)
     const asked = together({ asked: waiting.map((each) => each.message), names, lead, others: members.filter((each) => each !== agent.id).map((each) => names.get(each) ?? each), shared: !web || agent.shared || peopleOf(agent.people).length > 0, inThread: !!chat.row?.place && !!(JSON.parse(chat.row.place) as ThreadPlace).thread_id })
@@ -550,6 +559,8 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
         await attempt(false)
       }).then(() => undefined, (err: unknown) => err)
       const error = failed === undefined ? undefined : messageOf(failed)
+      noAnswer = failed instanceof HttpError && failed.status === 502 && !spoke
+      aborted = signal.aborted
       const done = work.done({ error: signal.aborted ? STOPPED : error })
       if (done) writer.write({ type: 'data-work', id: 'work', data: done })
       if (failed !== undefined && !done && !spoke && !signal.aborted) stopped({ writer, reason: error ?? '' })
@@ -563,13 +574,14 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
   }
   const save = async ({ message, failed }: TurnEnd): Promise<void> => {
     const answered = waiting.at(-1)?.id
-    if (!answered || (failed && !web && !final)) return
+    if (!answered || (failed && !web && !final && !noAnswer)) return
     const said = await saidOf(chat)
     if (cutOf({ said, agentId: agent.id, lead }) >= answered) return
     if (!web && !failed && unanswered({ said, agentId: agent.id, lead }).at(-1)?.id !== answered) return
     const answer = foldCard(message)
     text = textOf(answer)
-    const silent = !answer.parts.some((part) => part.type !== 'step-start') || SILENT.test(text)
+    const empty = !answer.parts.some((part) => part.type !== 'step-start')
+    const silent = (empty && !aborted) || SILENT.test(text)
     const hops = Math.max(0, ...waiting.map((each) => hopsOf(each.message))) + 1
     const by = byOf(waiting)
     const tags = silent ? [] : taggedIn({ text, names: await workspaceNames(chat.agent) }).filter((each) => each !== agent.id)
@@ -578,7 +590,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       ...waiting.every((each) => isWake(each.message)) && { wake: true },
       ...silent && { silent: true },
       ...failed && { failed: true },
-      ...!silent && !web && { delivery: 'pending' },
+      ...!silent && !empty && !web && { delivery: 'pending' },
       ...tags.length && { handoff: 'pending' },
     }
     const stored = z.safeParse(ChatMessage, { ...answer, ...silent && { parts: [] }, id, metadata }).data
@@ -588,6 +600,27 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     saved = true
   }
   return { id, done: turns.start({ id, thread: chat.id, agentId: agent.id, run, save }), text: () => text, saved: () => saved }
+}
+
+export function answersToLastAsk<T extends { message: ChatMessage }>(stored: T[]): T[] {
+  const asked = stored.map((each) => each.message.role).lastIndexOf('user')
+  return stored.slice(asked + 1).filter((each) => each.message.role === 'assistant')
+}
+
+export function retriedOnly<T extends { id: string }>({ retried, messageId }: { retried: T[]; messageId?: string }): T[] {
+  return messageId ? retried.filter((each) => each.id === messageId) : retried
+}
+
+export function retriedReplies<T extends { message: ChatMessage }>(stored: T[]): T[] {
+  const last = stored.at(-1)
+  if (last?.message.role !== 'assistant') return []
+  if (metaOf(last.message).failed !== true) return [last]
+  const failed: T[] = []
+  for (const each of stored.toReversed()) {
+    if (each.message.role !== 'assistant' || metaOf(each.message).failed !== true) break
+    failed.push(each)
+  }
+  return failed
 }
 
 const moved = (message: ChatMessage): boolean => typeof metaOf(message).from === 'string'
@@ -606,7 +639,8 @@ export function cleanName(text: string): string | undefined {
   return name[0].toUpperCase() + name.slice(1)
 }
 
-function toLive({ live, chunk }: { live: LiveTurnHandle; chunk: UIMessageChunk }): void {
+export function toLive({ live, chunk }: { live: LiveTurnHandle; chunk: UIMessageChunk }): void {
+  if (chunk.type === 'data-status' ? !(chunk.data as { text?: string }).text : chunk.type !== 'start' && chunk.type !== 'start-step') live.thinking()
   if (chunk.type === 'text-delta') return live.replying()
   if (chunk.type !== 'data-work') return
   const calls = z.safeParse(Work, chunk.data).data?.calls ?? []
@@ -806,6 +840,7 @@ function statusOf({ id, said, view, member }: { id: string; said: Said[]; view: 
   if (waitsOn({ id, view }) || (member?.mentioned_at && new Date(member.mentioned_at).getTime() > seen)) return 'needs'
   if (turns.current(id)) return 'working'
   const last = said.findLast((each) => !metaOf(each.message).silent && !isWake(each.message))
+  if (last?.message.role === 'assistant' && metaOf(last.message).failed === true) return 'failed'
   return last?.message.role === 'assistant' && timeOf(last.id) > seen ? 'done' : null
 }
 
@@ -815,8 +850,8 @@ function mineFor({ thread, view }: { thread: Thread; view: View }): boolean {
   return view.owned.has(thread.agentId) && (thread.source === 'routine' || thread.source === 'webhook')
 }
 
-const RANKS: Record<ThreadStatus, number> = { needs: 0, working: 1, done: 2 }
-const rankOf = (thread: Thread): number => thread.status === 'needs' || thread.status === 'working' ? RANKS[thread.status] : 2
+const RANKS: Record<ThreadStatus, number> = { needs: 0, failed: 0, working: 1, done: 2 }
+const rankOf = (thread: Thread): number => thread.status ? RANKS[thread.status] : 2
 
 function isWaiting({ id, said, waiting }: { id: string; said: Said[]; waiting: Waiting }): boolean {
   if (waiting.asks.has(id)) return true
@@ -867,6 +902,12 @@ function textOf(message: UIMessage | ChatMessage): string {
 function workspaceOf(agent: AgentRow): string {
   return agent.workspace ?? HOME
 }
+
+export function placedId(ms: number): string {
+  return idAt({ ms, tail: randomBytes(6).toString('base64url') })
+}
+
+const keptPlace = new Map<string, number>()
 
 function nextId(): string {
   lastMs = Math.max(Date.now(), lastMs + 1)

@@ -64,7 +64,7 @@ const ConnectRow: AskRow = ({ agent, ask, compact }) => {
       {ask.status === 'expired' && <span className="text-[13px] text-mute">Expired</span>}
       {ask.status === 'open' && (agent.canEdit || ask.anyone
         ? <Button type="button" variant="secondary" className={PILL} onClick={() => open(`connect:${ask.id}`)}>{wanted.token ? 'Add key' : 'Connect'}</Button>
-        : <span className="text-[12.5px] text-mute">Waiting for {agent.name}'s owner</span>)}
+        : <span className="text-[12.5px] text-mute">Waiting for {agent.name}’s owner</span>)}
     </div>
     {opened && ask.status === 'open' && <ConnectDialog agent={agent} ask={ask} wanted={wanted} onClose={() => open()} />}
   </>
@@ -88,7 +88,7 @@ const ToolAsk: AskExtra = ({ agent, ask }) => {
   const choices = toolChoices(ask)
   return <RequestCard agent={agent} change={ask} error={answer.error?.message} icon={<AppIcon brand={brand} size={28} />} title={ask.title}
     actions={choices.map((choice, index) => <Button key={choice} type="button" variant={variantOf({ choice, index })} size="sm" disabled={answer.isPending} onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice) })}>{LABEL[choice]}</Button>)}>
-    {undoable(ask) && <span className="inline-flex items-center gap-1.5 text-[13px] text-ink"><I icon={AlertCircleIcon} size={14} className="text-hue-red" />This can't be undone.</span>}
+    {undoable(ask) && <span className="inline-flex items-center gap-1.5 text-[13px] text-ink"><I icon={AlertCircleIcon} size={14} className="text-hue-red" />This can’t be undone.</span>}
     <Details>
       <pre className="m-0 overflow-hidden rounded-lg bg-canvas px-2.5 py-2 font-mono text-[11.5px]/[1.55] [overflow-wrap:anywhere] whitespace-pre-wrap text-body">{lines.slice(0, 5).join('\n')}{lines.length > 5 && <span className="block text-mute-2">+{lines.length - 5} more lines</span>}</pre>
     </Details>
@@ -130,7 +130,7 @@ function ConnectDialog({ agent, ask, wanted, onClose }: { agent: Agent; ask: Ask
   }
   return <SetupSheet {...sheet} error={answer.error?.message ?? authorize.error?.message} safe={`${agent.name} gets access as soon as you connect.`}
     onSubmit={(event) => connect(fieldsOf({ wanted, field: formValues(event) }))}
-    foot={<><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={answer.isPending}>Connect</Button></>}>
+    foot={<><Button type="button" data-cancel variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={answer.isPending}>Connect</Button></>}>
     <div className="flex flex-col gap-1.5">
       {existing.map((connection) => <Button key={connection.id} type="button" variant="bare" aria-pressed={chosen === connection.id} onClick={() => setChoice(connection.id)} className={cn(OPTION, chosen === connection.id ? PICKED : IDLE)}>
         <Glyph name={connectionBrand(connection)} size={20} />
@@ -162,8 +162,8 @@ function ConnectDialog({ agent, ask, wanted, onClose }: { agent: Agent; ask: Ask
 }
 
 function KeyFields({ wanted }: { wanted: Wanted }) {
-  if (wanted.app === 'postgres') return <Field label="Connection string"><Input mono name="dsn" type="password" required autoComplete="off" placeholder="postgres://reader:…@host:5432/db" /></Field>
-  if (wanted.app === 'clickhouse') return <Field label="Connection string"><Input mono name="dsn" type="password" required autoComplete="off" placeholder="https://reader:…@host:8443/default" /></Field>
+  if (wanted.app === 'postgres') return <Field label="Connection string"><Input mono name="dsn" type="password" required autoComplete="off" placeholder="e.g. postgres://reader:…@host:5432/db" /></Field>
+  if (wanted.app === 'clickhouse') return <Field label="Connection string"><Input mono name="dsn" type="password" required autoComplete="off" placeholder="e.g. https://reader:…@host:8443/default" /></Field>
   if (wanted.app === 'betterstack') return <Field label="Telemetry API token"><Input mono name="token" type="password" required autoComplete="off" placeholder="Paste the token" /></Field>
   if (wanted.app === 'convex') return <Field label="Deploy key"><Input mono name="deployKey" type="password" required autoComplete="off" /></Field>
   if (wanted.app !== 'mcp') return null

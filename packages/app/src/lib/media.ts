@@ -14,9 +14,11 @@ export function useMedia(query: string) {
 const EASE = 'translate .34s cubic-bezier(.22, 1, .36, 1), scale .4s cubic-bezier(.22, 1, .36, 1), filter .4s cubic-bezier(.22, 1, .36, 1), padding-bottom .32s cubic-bezier(.25, .9, .3, 1), margin-bottom .32s cubic-bezier(.25, .9, .3, 1), max-height .32s cubic-bezier(.25, .9, .3, 1), height .32s cubic-bezier(.25, .9, .3, 1)'
 
 export function slide({ element, to, done }: { element: HTMLElement; to: string; done?: () => void }) {
-  element.style.transition = EASE
+  const still = matchMedia(TOUCH).matches
+  element.style.transition = still ? 'none' : EASE
   element.style.translate = to
   if (!done) return
+  if (still) return done()
   const finished = (event: Event) => {
     if (event.target !== element) return
     element.removeEventListener('transitionend', finished)

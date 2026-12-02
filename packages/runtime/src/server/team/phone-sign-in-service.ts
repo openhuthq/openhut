@@ -18,7 +18,7 @@ export const phoneSignInService = {
     await db.deleteFrom('phone_sign_in').where('person_id', '=', actor.id).where('session_hash', 'is', null).execute()
     await db.updateTable('phone_sign_in').set({ expires_at: new Date() }).where('person_id', '=', actor.id).where('expires_at', '>', new Date()).execute()
     await db.insertInto('phone_sign_in').values({ hash: sha(token), person_id: actor.id, expires_at: expiresAt }).execute()
-    return { object: 'phone_sign_in', url: `${publicAddress()}/api/phone-sign-ins/${token}`, expiresAt: expiresAt.toISOString() }
+    return { object: 'phone_sign_in', url: `${publicAddress()}/api/phone-sign-ins/${token}`, expiresAt: expiresAt.toISOString(), expiresIn: PHONE_CODE_MS / 1000 }
   },
 
   async redeem({ token, userAgent }: { token: string; userAgent: string | undefined }): Promise<string> {

@@ -6,7 +6,7 @@ export function FieldSet({ className, ...props }: ComponentProps<'div'>) {
 }
 
 export function FieldLabel({ className, strong = false, ...props }: ComponentProps<'label'> & { strong?: boolean }) {
-  return <label className={cn(strong && 'text-sm font-medium', className)} {...props} />
+  return <label className={cn(strong && 'text-sm font-medium', 'phone:text-[14px] phone:font-normal phone:text-mute', className)} {...props} />
 }
 
 export function FieldTitle({ className, ...props }: ComponentProps<'span'>) {
@@ -18,7 +18,7 @@ export function FieldDescription({ className, ...props }: ComponentProps<'span'>
 }
 
 export function FieldError({ className, ...props }: ComponentProps<'span'>) {
-  return <span role="alert" className={cn('text-xs text-fail', className)} {...props} />
+  return <span role="alert" className={cn('text-xs text-fail phone:text-[14px]', className)} {...props} />
 }
 
 export function Field({ label, hint, error, strong, className, children }: {

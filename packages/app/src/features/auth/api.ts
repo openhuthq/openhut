@@ -36,9 +36,9 @@ export function useSignOut() {
   return useMutation({
     mutationFn: () => request({ schema: z.object({ deleted: z.boolean() }), path: '/api/sessions/current', method: 'DELETE' }),
     onSuccess: () => {
+      if (isPhone()) return forgetInstance().then(() => new Promise<void>(() => {}))
       client.clear()
-      if (isPhone()) void forgetInstance()
-      else navigate('/login', true)
+      navigate('/login', true)
     },
   })
 }

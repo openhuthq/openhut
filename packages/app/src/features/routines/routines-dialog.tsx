@@ -81,7 +81,7 @@ function Detail({ agent, routine, now }: { agent: Agent; routine: Routine; now: 
     </div>
     <div ref={box} className="flex items-center gap-2 border-t border-hair px-5 py-3">
       {confirming
-        ? <><span className="text-[13px]">{routine.stopped ? 'Takes it off the list.' : `${agent.name} won't run it again.`}</span>
+        ? <><span className="text-[13px]">{routine.stopped ? 'Takes it off the list.' : `${agent.name} won’t run it again.`}</span>
           <span className="ml-auto flex gap-2"><Button type="button" variant="secondary" autoFocus onClick={() => setConfirming(false)}>Cancel</Button>
             <Button type="button" variant="danger" disabled={stop.isPending || !agent.canEdit} onClick={() => stop.mutate(routine.id, { onSuccess: () => navigate(agentPath({ agentId: agent.id, dialog: 'routines' }), true), onError: toastError })}>{action}</Button></span></>
         : <>

@@ -1,5 +1,5 @@
 import { PHONE, useMedia } from '@/lib/media'
-import type { CSSProperties } from 'react'
+import { useEffect, type CSSProperties } from 'react'
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 import { Alert02Icon, CheckmarkCircle02Icon, InformationCircleIcon } from '@hugeicons/core-free-icons'
 import { I } from '@/components/kit'
@@ -14,6 +14,33 @@ const ICONS: ToasterProps['icons'] = {
   loading: <Spinner className="mt-0 size-5" />,
 }
 
+const DOCKS = '.composer-dock, footer, [data-slot=dialog-footer], [data-dock]'
+const ACTIONS = 'button, a[href], [role=button], input, textarea'
+const NEAR_BOTTOM = 160
+const SHORT_SHEET = 0.35
+
+export function dockHeight(): number {
+  const layers = [...document.querySelectorAll<HTMLElement>('[role=dialog]')]
+  const top = layers.at(-1) ?? document.body
+  const seen = (selector: string) => [...top.querySelectorAll<HTMLElement>(selector)].filter((each) => top !== document.body || !each.closest('[role=dialog]')).map((each) => each.getBoundingClientRect()).filter((rect) => rect.height > 0 && rect.top < innerHeight)
+  const docks = seen(DOCKS)
+  if (docks.length || top === document.body) return docks.length ? Math.max(0, innerHeight - Math.min(...docks.map((rect) => rect.top))) : 0
+  const sheet = top.getBoundingClientRect()
+  if (sheet.top > innerHeight * SHORT_SHEET) return innerHeight - sheet.top + 8
+  const near = seen(ACTIONS).filter((rect) => rect.bottom > innerHeight - NEAR_BOTTOM).map((rect) => rect.top)
+  return near.length ? innerHeight - Math.max(...near) : 0
+}
+
 export function Toaster(props: ToasterProps) {
-  return <Sonner theme={useLook()} position={useMedia(PHONE) ? 'top-center' : 'bottom-right'} mobileOffset={{ top: 'calc(env(safe-area-inset-top) + 68px)' }} className="toaster group" icons={ICONS} style={{ '--normal-bg': 'var(--card)', '--normal-text': 'var(--ink)', '--normal-border': 'var(--hair)', '--border-radius': 'var(--radius)' } as CSSProperties} toastOptions={{ classNames: { toast: '!flex-wrap !items-center !gap-x-3 [&_[data-button]~[data-button]]:!ml-1.5 phone:!flex-nowrap', content: '!grow !basis-[calc(100%-44px)] phone:!min-w-0 phone:!basis-auto [&_[data-title]]:truncate', icon: '!m-0 [&_svg]:!m-0 !size-8 !shrink-0 !items-center !justify-center', description: '!text-mute', actionButton: '!mt-1 phone:!mt-0 phone:!h-8 !h-7 !rounded-full !bg-ink !px-3 !text-card', cancelButton: '!mt-1 phone:!mt-0 !h-7 !rounded-full !bg-soft !px-3 !text-body' } }} {...props} />
+  const phone = useMedia(PHONE)
+  useEffect(() => {
+    if (!phone) return
+    const place = () => document.documentElement.style.setProperty('--dock', `${dockHeight()}px`)
+    const section = document.querySelector('section[aria-label^="Notifications"]')
+    if (!section) return
+    const watch = new MutationObserver((changes) => { if (changes.some((change) => [...change.addedNodes].some((node) => node instanceof HTMLElement && node.matches('[data-sonner-toast], [data-sonner-toaster]')))) place() })
+    watch.observe(section, { childList: true, subtree: true })
+    return () => watch.disconnect()
+  }, [phone])
+  return <Sonner theme={useLook()} position={phone ? 'bottom-center' : 'bottom-right'} mobileOffset={{ bottom: 'calc(max(var(--dock, 0px), env(safe-area-inset-bottom) + var(--kb, 0px) + 8px) + 8px)', left: '0px', right: '0px' }} duration={phone ? 2500 : undefined} swipeDirections={['bottom', 'right']} className="toaster group" icons={ICONS} style={{ '--normal-bg': 'var(--card)', '--normal-text': 'var(--ink)', '--normal-border': 'var(--hair)', '--border-radius': 'var(--radius)' } as CSSProperties} toastOptions={{ classNames: { toast: '!flex-wrap !items-center !gap-x-3 [&_[data-button]~[data-button]]:!ml-1.5 phone:!flex-nowrap', content: '!grow !basis-[calc(100%-44px)] phone:!min-w-0 phone:!basis-auto [&_[data-title]]:truncate', icon: '!m-0 [&_svg]:!m-0 !size-8 phone:!size-5 !shrink-0 !items-center !justify-center', description: '!text-mute', actionButton: '!mt-1 phone:!mt-0 phone:!h-8 !h-7 !rounded-full !bg-ink !px-3 !text-card phone:!bg-transparent phone:!px-1 phone:!text-[15px] phone:!font-semibold phone:!text-hue-blue', cancelButton: '!mt-1 phone:!mt-0 !h-7 !rounded-full !bg-soft !px-3 !text-body' } }} {...props} />
 }

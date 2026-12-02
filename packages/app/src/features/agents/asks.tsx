@@ -54,7 +54,7 @@ const SelfChange: AskExtra = ({ agent, ask }) => {
   const pick = (verb: 'approvals' | 'declines' | 'undos') => answer.mutate({ id: ask.id, verb, body: {} })
   if (ask.status === 'undone') return <div className="flex max-w-[560px] min-w-0 items-center gap-3 rounded-xl bg-sidebar px-4 py-3">
     <span className="shrink-0 opacity-70"><Face agent={agent} size={24} /></span>
-    <span className="text-[13px] text-mute">You undid {agent.name}'s {instructions === undefined ? 'name' : 'instruction'} change. It's back to how it was.</span>
+    <span className="text-[13px] text-mute">You undid {agent.name}’s {instructions === undefined ? 'name' : 'instruction'} change. It’s back to how it was.</span>
   </div>
   const diff = instructions === undefined ? undefined : changedLines({ before: open ? agent.instructions : before.instructions ?? '', after: instructions })
   const count = diff ? diff.removed + diff.added : 0

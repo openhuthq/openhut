@@ -62,7 +62,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   return <div className="composer-dock shrink-0 px-8 pb-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-4 phone:pb-3">
     {(!ready || state === 'not_answering') && !busy && !quiet && <NotReady agent={agent} />}
     {starting && <p className={cn(HINT, 'mx-auto mb-2 flex max-w-[840px] items-center gap-1.5')} role="status"><Orb state="connecting" size={16} />Starting… your message will send.</p>}
-    <form className="relative mx-auto flex max-w-[840px] flex-col gap-2 rounded-xl border border-hair bg-sidebar px-3 pt-3 pb-2.5 focus-within:border-ink dark:focus-within:border-[color-mix(in_oklch,var(--ink)_60%,transparent)] phone:pt-2 phone:pb-2 shadow-[0_6px_24px_-12px_oklch(0%_0_0/.18)] transition-[border-color,box-shadow] focus-within:shadow-[0_8px_28px_-12px_oklch(0%_0_0/.26)]" onSubmit={submit}>
+    <form className="relative mx-auto flex max-w-[840px] flex-col gap-2 rounded-xl border border-hair bg-sidebar px-3 pt-3 pb-2.5 focus-within:border-ink dark:focus-within:border-[color-mix(in_oklch,var(--ink)_60%,transparent)] phone:focus-within:border-[color-mix(in_oklch,var(--ink)_22%,transparent)] phone:focus-within:shadow-[0_6px_24px_-12px_oklch(0%_0_0/.18)] phone:pt-2 phone:pb-2 shadow-[0_6px_24px_-12px_oklch(0%_0_0/.18)] transition-[border-color,box-shadow] focus-within:shadow-[0_8px_28px_-12px_oklch(0%_0_0/.26)]" onSubmit={submit}>
       {mentions.picker}
       <TypingNow threadId={threadId} />
       {attachments.items.length > 0 && <div className="flex flex-wrap gap-1.5">{attachments.items.map((each) => <FileChip key={each.key} name={each.name} image={each.image} thumb={each.thumb} busy={!each.file} onRemove={() => attachments.remove(each.key)} />)}</div>}
@@ -91,9 +91,9 @@ const BLOCKED: string[] = ['stopped', 'no_seat', 'setup_failed']
 
 function placeholderOf(agent: Agent) {
   const state = agentState(agent)
-  if (!BLOCKED.includes(state)) return `Ask ${agent.name} anything…`
+  if (!BLOCKED.includes(state)) return `Message ${agent.name}`
   if (state === 'stopped') return `${agent.name} is stopped`
-  return `${agent.name} isn't ready yet`
+  return `${agent.name} isn’t ready yet`
 }
 
 function NotReady({ agent }: { agent: Agent }) {
@@ -107,7 +107,7 @@ function NotReady({ agent }: { agent: Agent }) {
     missing: 'It comes back by itself within 30 seconds.',
     running: '',
   }[state]
-  return <Alert variant="warning" className="max-w-[840px]" role="status" title={agent.healthDetail || undefined}><b>{agent.name} isn't ready.</b> {reason} {state === 'no_seat' && <a href="/settings/models">Open Settings › Models</a>}</Alert>
+  return <Alert variant="warning" className="max-w-[840px]" role="status" title={agent.healthDetail || undefined}><b>{agent.name} isn’t ready.</b> {reason} {state === 'no_seat' && <a href="/settings/models">Open Settings › Models</a>}</Alert>
 }
 
 export function ClearChat({ agent, threadId, attachments, disabled }: { agent: Agent; threadId: string; attachments: Attachments; disabled: boolean }) {

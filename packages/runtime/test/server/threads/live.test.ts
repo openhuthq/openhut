@@ -32,17 +32,19 @@ test('typing shows on everyone\'s presence and ends by itself 5 s after the last
   }
 })
 
-test('a turn shows thinking, working and replying to viewers, and idle once it ends', () => {
+test('a turn shows starting, thinking, working and replying to viewers, and idle once it ends', () => {
   const ana = viewer('ana')
   liveThreads.join({ thread: 'th_batch', agentId: 'ag_live', ...ana })
   const turn = liveThreads.turn({ thread: 'th_batch', agentId: 'ag_live', turnId: 'msg_1', answering: ['ana@example.com'] })
+  turn.thinking()
+  turn.thinking()
   turn.replying()
   turn.replying()
   turn.step('Search the web')
   turn.replying()
   turn.end()
   const agents = ana.heard.flatMap((each) => each.type === 'presence' ? [[each.agent.state, each.agent.step].filter(Boolean).join(':')] : [])
-  assert.deepEqual(agents, ['idle', 'thinking', 'replying', 'working:Search the web', 'replying', 'idle'])
+  assert.deepEqual(agents, ['idle', 'starting', 'thinking', 'replying', 'working:Search the web', 'replying', 'idle'])
   liveThreads.drop(ana.key)
 })
 

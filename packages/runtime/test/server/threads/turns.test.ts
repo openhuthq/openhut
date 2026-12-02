@@ -71,6 +71,25 @@ test('stop aborts the running turn, and what it said so far is still saved', asy
   assert.deepEqual(saved[0].message.parts.flatMap((part) => part.type === 'text' ? [part.text] : []), ['Half'])
 })
 
+test('stopping one agent in a shared thread ends only that agent\'s turn', async () => {
+  const both = [gate(), gate()]
+  const ended: string[] = []
+  const run = (agentId: string, ready: ReturnType<typeof gate>) => turns.start({
+    id: `msg_${agentId}`, thread: 'th_pair', agentId,
+    run: async ({ signal }) => {
+      ready.open()
+      await new Promise((resolve) => { signal.addEventListener('abort', resolve); setTimeout(resolve, 200) })
+      ended.push(`${agentId}:${signal.aborted ? 'stopped' : 'ran'}`)
+    },
+    save: async () => undefined,
+  })
+  const done = [run('ag_one', both[0]), run('ag_two', both[1])]
+  await Promise.all(both.map((each) => each.opened))
+  turns.stop('th_pair', 'ag_one')
+  await Promise.all(done)
+  assert.deepEqual(ended, ['ag_one:stopped', 'ag_two:ran'])
+})
+
 test('a second turn for the same agent waits for the first, says so in its stream, and already counts as the thread\'s working turn', async () => {
   const first = gate()
   const order: string[] = []

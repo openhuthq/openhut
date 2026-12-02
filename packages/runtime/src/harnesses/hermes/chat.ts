@@ -26,7 +26,13 @@ export async function* chat({ agent, session, message, system, signal }: { agent
   if (signal.aborted) open.abort(signal.reason)
   signal.addEventListener('abort', stop, { once: true })
   try {
-    const body = await call({ agent, session, message, system, signal: open.signal })
+    let starting = () => {}
+    const startingSeen = new Promise<boolean>((resolve) => { starting = () => resolve(true) })
+    const pending = call({ agent, session, message, system, signal: open.signal, onStarting: () => starting() })
+    const slow = await Promise.race([pending.then(() => false, () => false), startingSeen])
+    if (slow) yield { type: 'status', text: `Starting ${agent.name}…` }
+    const body = await pending
+    if (slow) yield { type: 'status', text: '' }
     let finish: string | null | undefined
     let heard = false
     let waiting = false
@@ -100,16 +106,22 @@ async function stopRun({ agent, run }: { agent: { id: string; net: number; chann
   }
 }
 
-async function call({ agent, session, message, system, signal }: { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal }): Promise<ReadableStream<Uint8Array>> {
-  const until = Date.now() + config.startWaitMs
+const DOWN = new Map<string, number>()
+
+async function call({ agent, session, message, system, signal, onStarting }: { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal; onStarting: () => void }): Promise<ReadableStream<Uint8Array>> {
+  const down = (DOWN.get(agent.id) ?? 0) > Date.now() - config.startWaitMs
+  const until = Date.now() + (down ? 0 : config.startWaitMs)
   const ask = async (): Promise<Response> => {
+    const late = new AbortController()
+    const timer = setTimeout(() => late.abort(), Math.max(1, until - Date.now()))
     const res = await forward.fetch({ agent, path: '/v1/chat/completions', init: {
       method: 'POST',
       headers: { authorization: `Bearer ${unseal(agent.channel_key)}`, 'content-type': 'application/json', 'x-hermes-session-id': session },
       body: JSON.stringify({ model: 'hermes-agent', stream: true, messages: [{ role: 'system', content: system }, message] }),
-      signal,
-    } }).catch((err: unknown) => err instanceof Error ? err : new Error(String(err)))
+      signal: AbortSignal.any([signal, late.signal]),
+    } }).catch((err: unknown) => err instanceof Error ? err : new Error(String(err))).finally(() => clearTimeout(timer))
     const starting = res instanceof Error || STARTING_STATUS.includes(res.status)
+    if (starting) onStarting()
     if (!starting || signal.aborted || Date.now() > until) {
       if (res instanceof Error) throw res
       return res
@@ -117,8 +129,9 @@ async function call({ agent, session, message, system, signal }: { agent: { id: 
     await new Promise((resolve) => setTimeout(resolve, POLL_MS))
     return ask()
   }
-  const res = await ask().catch(() => { throw new HttpError(502, signal.aborted ? 'Stopped.' : `${agent.name} isn't answering. Try again, or stop it and start it again.`) })
-  if (!res.ok || !res.body) throw new HttpError(502, `${agent.name} couldn't answer. Try again, or stop it and start it again.`)
+  if (down && config.demoFailDelayMs) await new Promise((resolve) => setTimeout(resolve, config.demoFailDelayMs))
+  const res = await ask().then((answer) => { DOWN.delete(agent.id); return answer }, () => { if (!signal.aborted) DOWN.set(agent.id, Date.now()); throw new HttpError(502, signal.aborted ? 'Stopped.' : `${agent.name} isn’t answering. Try again, or stop it and start it again.`) })
+  if (!res.ok || !res.body) throw new HttpError(502, `${agent.name} couldn’t answer. Try again, or stop it and start it again.`)
   return res.body
 }
 

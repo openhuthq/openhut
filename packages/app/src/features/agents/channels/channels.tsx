@@ -1,12 +1,13 @@
-import { lazy, Suspense } from 'react'
+import { lazyRetry } from '@/components/error-boundary'
+import { Suspense } from 'react'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Channel, ChannelKind } from '@openhut/common/channels/channel.ts'
 import { useChannels } from '@/features/agents/api/channels'
 
-const SlackDialog = lazy(() => import('@/features/agents/channels/slack-dialog').then((module) => ({ default: module.SlackDialog })))
-const TelegramDialog = lazy(() => import('@/features/agents/channels/telegram-dialog').then((module) => ({ default: module.TelegramDialog })))
-const DiscordDialog = lazy(() => import('@/features/agents/channels/discord-dialog').then((module) => ({ default: module.DiscordDialog })))
-const WhatsappDialog = lazy(() => import('@/features/agents/channels/whatsapp-dialog').then((module) => ({ default: module.WhatsappDialog })))
+const SlackDialog = lazyRetry(() => import('@/features/agents/channels/slack-dialog').then((module) => module.SlackDialog))
+const TelegramDialog = lazyRetry(() => import('@/features/agents/channels/telegram-dialog').then((module) => module.TelegramDialog))
+const DiscordDialog = lazyRetry(() => import('@/features/agents/channels/discord-dialog').then((module) => module.DiscordDialog))
+const WhatsappDialog = lazyRetry(() => import('@/features/agents/channels/whatsapp-dialog').then((module) => module.WhatsappDialog))
 
 export function ChannelDialog({ agent, kind, onClose }: { agent: Agent; kind: ChannelKind; onClose: () => void }) {
   const channels = useChannels(agent.id)

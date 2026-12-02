@@ -41,11 +41,11 @@ export function SkillsBrowser({ agent, head }: { agent: Agent; head: (crumb?: Cr
   const groups: [string, Skill[]][] = [['Learned', all.filter((skill) => !skill.builtIn)], ['Built in', all.filter((skill) => skill.builtIn)]]
   return <>
     {head()}
-    <div className="mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute">{all.length > 0 && (all.length === 1 ? '1 skill' : `${all.length} skills`)}</div>
+    <div className="mb-1.5 flex min-h-[26px] items-center pr-8 phone:pr-0 text-[12px]/[16px] text-mute">{all.length > 0 && (all.length === 1 ? '1 skill' : `${all.length} skills`)}</div>
     <ErrorNote message={skills.error?.message} />
     {!skills.data && !skills.error && <SceneLoading />}
     {skills.data && !all.length && <EmptyScene kind="skills" title="No skills yet" line={`Show ${agent.name} how to do something once, and it remembers how.`} />}
-    {all.length > 0 && <nav aria-label="Skills" className="no-scrollbar -ml-2.5 flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 pb-2">
+    {all.length > 0 && <nav aria-label="Skills" className="no-scrollbar -ml-2.5 flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 phone:pr-0 pb-2">
       {groups.filter(([, list]) => list.length).map(([label, list]) => <section key={label} className="flex flex-col not-first:mt-4">
         <h3 className="m-0 px-2.5 pb-1 text-[12px] font-medium text-mute">{label}</h3>
         {list.map((skill) => <Button key={skill.id} type="button" variant="bare" onClick={() => setPicked(skill)}
@@ -75,7 +75,7 @@ function SkillDetail({ agent, skillId, draft, setDraft, onDeleted }: { agent: Ag
   const body = draft ?? saved
   const editable = !!skill.data && !skill.data.builtIn && agent.canEdit
   const changed = draft !== undefined && draft !== saved
-  return <div className="flex min-h-0 flex-1 flex-col pr-8">
+  return <div className="flex min-h-0 flex-1 flex-col pr-8 phone:pr-0">
     <div className="mb-3 flex min-h-[26px] items-center gap-2">
       <ToggleGroup aria-label="View" value={view} onPick={(value) => setView(VIEWS.find(([id]) => id === value)?.[0] ?? view)}>
         {VIEWS.map(([id, label]) => <ToggleGroupItem key={id} value={id}>{label}</ToggleGroupItem>)}
