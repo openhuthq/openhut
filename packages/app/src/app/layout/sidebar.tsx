@@ -209,11 +209,12 @@ function You() {
     if (!isPhone() || !me) return
     void rememberHut({ origin: location.origin, name: companyName(website), website }).then(savedHuts).then(setHuts)
   }, [me, website])
-  const here = companyName(website)
+  const label = (hut: { origin: string; name: string }) => huts.filter((each) => each.name === hut.name).length > 1 ? `${hut.name} (${new URL(hut.origin).hostname})` : hut.name
+  const here = label({ origin: location.origin, name: companyName(website) })
   const next = huts.find((hut) => hut.origin !== location.origin)
   const out = () => signOut.mutateAsync(undefined)
   return <>
-  <ConfirmDialog open={asking} onOpenChange={setAsking} question={next ? `Sign out of ${here}?` : 'Sign out?'} detail={next ? `You\u2019ll stay signed in to ${next.name}, and it opens next.` : 'To sign in again, scan a new code from Settings\u00a0› Phone on your computer.'} action="Sign out" onConfirm={out} />
+  <ConfirmDialog open={asking} onOpenChange={setAsking} question={next ? `Sign out of ${here}?` : 'Sign out?'} detail={next ? `You\u2019ll stay signed in to ${label(next)}, and it opens next.` : 'To sign in again, scan a new code from Settings\u00a0› Phone on your computer.'} action="Sign out" onConfirm={out} />
   <DropdownMenu>
     <DropdownMenuTrigger render={<Button type="button" variant="bare" aria-label={`You: ${name}`} title={name} className={cn(SURFACE, 'relative grid size-10 shrink-0 place-items-center rounded-lg phone:size-11')} />}>
       <PersonFace name={name} email={email} size={24} />
@@ -225,10 +226,8 @@ function You() {
         {huts.map((hut) => <DropdownMenuItem key={hut.origin} onClick={() => { if (hut.origin !== location.origin) void openHut(hut.origin) }}>
           <span className="flex w-full min-w-0 items-center gap-2">
             <HutMark website={hut.website} className="size-[18px]" />
-            <span className="min-w-0 truncate">{hut.name}</span>
-            {hut.origin === location.origin
-              ? <I icon={Tick02Icon} size={16} className="ml-auto shrink-0 text-ink" />
-              : <span className="ml-auto min-w-0 truncate pl-2 text-[13px] text-mute">{new URL(hut.origin).host}</span>}
+            <span className="grid min-w-0 flex-1 leading-tight"><span className="truncate">{hut.name}</span><span className="truncate text-[13px] text-mute">{new URL(hut.origin).host}</span></span>
+            {hut.origin === location.origin && <I icon={Tick02Icon} size={16} className="ml-auto shrink-0 text-ink" />}
           </span>
         </DropdownMenuItem>)}
         <DropdownMenuItem onClick={addHut}><span className="flex w-full items-center gap-2"><I icon={PlusSignIcon} />Add a hut</span></DropdownMenuItem>

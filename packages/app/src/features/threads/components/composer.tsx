@@ -29,7 +29,14 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   const [empty, setEmpty] = useState(true)
   const picker = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => { if (takeComposerFocus()) box.current?.focus() }, [])
+  useEffect(() => {
+    const kept = draftOf(threadId)
+    if (box.current && kept) {
+      box.current.value = kept
+      box.current.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    if (takeComposerFocus()) box.current?.focus()
+  }, [threadId])
   const state = agentState(agent)
   const ready = !BLOCKED.includes(state)
   const starting = state === 'starting' || state === 'missing'
@@ -44,6 +51,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     onSend(box.value.trim(), mentions.tagged(box.value))
     typing.stop()
     box.value = ''
+    keepDraft({ threadId, text: '' })
     box.style.height = ''
     box.dispatchEvent(new Event('input', { bubbles: true }))
     setEmpty(true)
@@ -71,7 +79,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
       <MentionLayer box={box} className="px-1.5 py-0.5 text-[15px]/[1.55] phone:text-[16px]/[1.55]" />
       <Textarea ref={box} variant="composer" name="text" rows={touch ? 1 : 2} aria-label="Message" placeholder={ready && placeholder ? placeholder : placeholderOf(agent)} disabled={!ready} autoFocus={!touch}
           className="relative min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55] phone:min-h-0 phone:text-[16px]/[1.55] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent [scrollbar-gutter:stable]" onKeyDown={enter} onPaste={paste} onBlur={() => { typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
-          onInput={(event) => { const box = event.currentTarget; setEmpty(!box.value.trim()); if (box.value.trim()) typing.ping(); else typing.stop(); grow(box); mentions.watch(box) }} />
+          onInput={(event) => { const box = event.currentTarget; keepDraft({ threadId, text: box.value }); setEmpty(!box.value.trim()); if (box.value.trim()) typing.ping(); else typing.stop(); grow(box); mentions.watch(box) }} />
       </div>
       <div className="flex items-center gap-1">
         <Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Attach files" title="Attach files" disabled={!ready} onClick={() => picker.current?.click()}><I icon={Attachment01Icon} size={16} /></Button>
@@ -80,6 +88,19 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
       </div>
     </form>
   </div>
+}
+
+const drafts = new Map<string, string>()
+const DRAFT = 'openhut.draft.'
+
+function draftOf(threadId: string): string {
+  try { return drafts.get(threadId) ?? sessionStorage.getItem(DRAFT + threadId) ?? '' } catch { return drafts.get(threadId) ?? '' }
+}
+
+function keepDraft({ threadId, text }: { threadId: string; text: string }) {
+  if (text) drafts.set(threadId, text)
+  else drafts.delete(threadId)
+  try { if (text) sessionStorage.setItem(DRAFT + threadId, text); else sessionStorage.removeItem(DRAFT + threadId) } catch { return }
 }
 
 function grow(box: HTMLTextAreaElement) {
