@@ -197,6 +197,9 @@ function ConnectedMarks() {
   </>
 }
 
+const YOU_MENU = 'w-[calc(100vw-16px)] min-w-0 max-w-none rounded-[22px] border border-hair p-2 shadow-[0_6px_18px_oklch(0%_0_0/.06),0_1px_1px_oklch(0%_0_0/.05)] phone:rounded-[22px] pointer-coarse:p-2'
+const YOU_ROW = 'h-11 gap-2 rounded-xl px-3 text-[16px] [&_svg]:size-[18px] phone:rounded-xl'
+
 function You() {
   const email = useOwner()
   const me = useMe().data
@@ -219,24 +222,28 @@ function You() {
     <DropdownMenuTrigger render={<Button type="button" variant="bare" aria-label={`You: ${name}`} title={name} className={cn(SURFACE, 'relative grid size-10 shrink-0 place-items-center rounded-lg phone:size-11')} />}>
       <PersonFace name={name} email={email} size={24} />
     </DropdownMenuTrigger>
-    <DropdownMenuContent side="top" align="start">
+    {isPhone() ? <DropdownMenuContent side="top" align="start" sideOffset={8} edge={8} className={YOU_MENU}>
+      <div className="flex h-11 items-center gap-2 px-3"><span className="grid w-[18px] shrink-0 place-items-center"><PersonFace name={name} email={email} size={18} /></span><span className="grid min-w-0 leading-tight"><span className="truncate text-[16px]/[20px] font-medium">{name}</span><span className="truncate text-[13px]/[17px] text-mute">{email}</span></span></div>
+      <div className="-mx-1 my-1 h-px bg-hair" />
+      <div className="flex flex-col">
+        {huts.map((hut) => <DropdownMenuItem key={hut.origin} className={cn(YOU_ROW, hut.origin === location.origin && 'bg-hover')} onClick={() => { if (hut.origin !== location.origin) void openHut(hut.origin) }}>
+          <HutMark website={hut.website} className="size-[18px]" />
+          <span className="min-w-0 truncate">{hut.name}</span>
+          {hut.origin === location.origin
+            ? <I icon={Tick02Icon} size={16} className="ml-auto shrink-0 text-ink" />
+            : <span className="ml-auto min-w-0 shrink truncate pl-2 text-[13px] text-mute">{new URL(hut.origin).host}</span>}
+        </DropdownMenuItem>)}
+        <DropdownMenuItem className={YOU_ROW} onClick={addHut}><I icon={PlusSignIcon} size={18} />Add a hut</DropdownMenuItem>
+      </div>
+      <div className="-mx-1 my-1 h-px bg-hair" />
+      <div className="flex flex-col">
+        <DropdownMenuItem variant="destructive" className={YOU_ROW} disabled={signOut.isPending} onClick={() => setAsking(true)}><I icon={Logout01Icon} size={18} />{`Sign out of ${here}`}</DropdownMenuItem>
+      </div>
+    </DropdownMenuContent> : <DropdownMenuContent side="top" align="start">
       <div className="flex items-center gap-2 px-2 py-1.5"><PersonFace name={name} email={email} size={20} /><span className="grid min-w-0 leading-tight"><span className="truncate text-sm font-medium">{name}</span><span className="truncate text-xs text-mute">{email}</span></span></div>
       <DropdownMenuSeparator />
-      {isPhone() && <>
-        {huts.map((hut) => <DropdownMenuItem key={hut.origin} onClick={() => { if (hut.origin !== location.origin) void openHut(hut.origin) }}>
-          <span className="flex w-full min-w-0 items-center gap-2">
-            <HutMark website={hut.website} className="size-[18px]" />
-            <span className="grid min-w-0 flex-1 leading-tight"><span className="truncate">{hut.name}</span><span className="truncate text-[13px] text-mute">{new URL(hut.origin).host}</span></span>
-            {hut.origin === location.origin && <I icon={Tick02Icon} size={16} className="ml-auto shrink-0 text-ink" />}
-          </span>
-        </DropdownMenuItem>)}
-        <DropdownMenuItem onClick={addHut}><span className="flex w-full items-center gap-2"><I icon={PlusSignIcon} />Add a hut</span></DropdownMenuItem>
-        <DropdownMenuSeparator />
-      </>}
-      {isPhone()
-        ? <DropdownMenuItem variant="destructive" disabled={signOut.isPending} onClick={() => setAsking(true)}><I icon={Logout01Icon} />{next ? `Sign out of ${here}` : 'Sign out'}</DropdownMenuItem>
-        : <DropdownMenuItem disabled={signOut.isPending} onClick={out}><I icon={Logout01Icon} />Sign out</DropdownMenuItem>}
-    </DropdownMenuContent>
+      <DropdownMenuItem disabled={signOut.isPending} onClick={out}><I icon={Logout01Icon} />Sign out</DropdownMenuItem>
+    </DropdownMenuContent>}
   </DropdownMenu>
   </>
 }

@@ -19,11 +19,11 @@ export const PHONE_SHEET = {
   popup: 'phone:max-h-[min(70dvh,var(--available-height,70dvh))] phone:w-full phone:max-w-none phone:min-w-0 phone:origin-bottom phone:overflow-auto phone:rounded-[22px] phone:shadow-[0_-8px_40px_oklch(0%_0_0/.18)] phone:animate-[sheetup_.36s_var(--ease-spring)] phone:data-ending-style:translate-y-full phone:data-ending-style:scale-100',
 }
 
-export function DropdownMenuContent({ className, side = 'bottom', align = 'start', sideOffset = 4, anchored: pinned = false, ...props }: ComponentProps<typeof Menu.Popup> & Pick<ComponentProps<typeof Menu.Positioner>, 'align' | 'side' | 'sideOffset'> & { anchored?: boolean }) {
+export function DropdownMenuContent({ className, side = 'bottom', align = 'start', sideOffset = 4, anchored: pinned = false, edge, ...props }: ComponentProps<typeof Menu.Popup> & Pick<ComponentProps<typeof Menu.Positioner>, 'align' | 'side' | 'sideOffset'> & { anchored?: boolean; edge?: number }) {
   const anchored = useMedia(TOUCH) || pinned
   return <Menu.Portal>
     <Menu.Backdrop className={anchored ? 'fixed inset-0 z-50' : PHONE_SHEET.backdrop} />
-    <Menu.Positioner className={cn('z-50 outline-none', !anchored && PHONE_SHEET.positioner)} side={side} align={align} sideOffset={sideOffset} collisionPadding={anchored ? CLEAR_STATUS_BAR : 12}>
+    <Menu.Positioner className={cn('z-50 outline-none', !anchored && PHONE_SHEET.positioner)} side={side} align={align} sideOffset={sideOffset} collisionPadding={anchored ? { ...CLEAR_STATUS_BAR, ...edge !== undefined && { left: edge, right: edge } } : 12}>
       <Menu.Popup className={cn(menuPopupClass, anchored ? 'min-w-[220px] phone:rounded-xl' : PHONE_SHEET.popup, className)} {...props} />
     </Menu.Positioner>
   </Menu.Portal>
