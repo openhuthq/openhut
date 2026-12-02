@@ -47,7 +47,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   return <div className={cn('rides-keyboard flex h-dvh flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[calc(env(safe-area-inset-bottom)+var(--kb,0px))] text-center text-ink', asking && 'justify-center')}>
     <title>{`${title} · OpenHut`}</title>
     <div className={cn('flex min-h-0 flex-col items-center px-8', asking ? 'pb-4' : 'flex-1 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0 in-data-keyboard:pb-4')}>
-      <Hut mood={expired || wrong ? 'worried' : undefined} className="still mb-7 size-24" />
+      <Hut mood={expired || wrong ? 'worried' : undefined} className={cn('still mb-7 size-24', asking && 'in-data-keyboard:hidden')} />
       <h1 className="m-0 text-[28px]/[34px] font-bold tracking-[-.03em] text-balance">{title}</h1>
       <p className="m-0 mt-2 max-w-[300px] text-[16px]/[23px] text-balance text-body">{line}</p>
     </div>
@@ -65,7 +65,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
           else setProblem('address')
         }}>
           <label className="px-1 text-[15px] text-body" htmlFor="address">Your OpenHut address</label>
-          <Input id="address" name="address" type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" autoFocus required placeholder="agents.example.com" className="h-11 text-[16px]" value={address} onChange={(event) => setAddress(event.target.value)} />
+          <Input id="address" name="address" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" autoFocus required placeholder="agents.example.com" className="h-11 text-[16px]" value={address} onChange={(event) => setAddress(event.target.value)} />
           {problem === 'address' && <p role="alert" className="m-0 px-1 text-[15px] text-body">Enter the address you open OpenHut at, like agents.example.com.</p>}
           <Button type="submit" variant="primary" className={BIG} disabled={!address.trim()}>Continue</Button>
         </form>
