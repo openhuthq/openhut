@@ -169,7 +169,7 @@ const TOP = 'flex max-h-[34px] shrink-0 items-center self-stretch'
 
 export function Row({ icon, title, note, href, onClick, disabled, wide, children }: { icon: ReactNode; title: ReactNode; note?: ReactNode; href?: string; onClick?: () => void; disabled?: boolean; wide?: boolean; children?: ReactNode }) {
   const body = <>
-    <span className={cn(TOP, 'w-6 justify-center')}>{icon}</span>
+    <span className={cn(TOP, 'w-6 justify-center phone:w-7 phone:[&_svg]:size-7 phone:[&_img]:size-7')}>{icon}</span>
     <span className="flex min-w-0 flex-1 flex-col self-center"><span className="truncate text-[13px]/[18px]">{title}</span>{note && <span className="text-[12px]/[16px] text-pretty text-mute phone:[text-wrap:wrap]">{note}</span>}</span>
     {children && <span className={cn(TOP, 'gap-2 text-[13px] phone:max-h-none phone:self-center phone:-my-1.5', wide && 'phone:my-0 phone:basis-full phone:pl-10 phone:[&>*]:flex-1')}>{children}</span>}
   </>

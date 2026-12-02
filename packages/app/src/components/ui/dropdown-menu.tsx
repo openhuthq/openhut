@@ -14,7 +14,7 @@ export const menuPopupClass = 'w-max max-w-[min(var(--available-width),280px)] m
 
 export const PHONE_SHEET = {
   backdrop: 'fixed inset-0 z-50 hidden bg-[oklch(0%_0_0/.25)] transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 phone:block',
-  positioner: 'phone:!inset-auto phone:!right-2 phone:!bottom-[calc(8px+var(--safe-bottom)+var(--kb))] phone:!left-2 phone:!transform-none',
+  positioner: 'phone:!inset-auto phone:!right-4 phone:!bottom-[calc(8px+var(--safe-bottom)+var(--kb))] phone:!left-4 phone:!transform-none',
   popup: 'phone:max-h-[min(70dvh,var(--available-height,70dvh))] phone:w-full phone:max-w-none phone:min-w-0 phone:origin-bottom phone:overflow-auto phone:rounded-[22px] phone:p-2 phone:shadow-[0_-8px_40px_oklch(0%_0_0/.18)] phone:animate-[sheetup_.36s_var(--ease-spring)] phone:data-ending-style:translate-y-full phone:data-ending-style:scale-100',
 }
 
@@ -84,7 +84,7 @@ export function LongPressMenu({ menu, children }: { menu: ReactNode; children: R
     <ContextMenu.Portal>
       <ContextMenu.Backdrop className="fixed inset-0 z-50 bg-[oklch(0%_0_0/.12)] backdrop-blur-[10px] pointer-fine:backdrop-blur-none transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 pointer-fine:bg-transparent" style={hole && { clipPath: cutout(hole) }} />
       <ContextMenu.Positioner className="z-50 outline-none" {...touch && { anchor: trigger, side: 'bottom', align: 'end', sideOffset: 8, collisionPadding: 16, collisionAvoidance: { side: 'flip', align: 'shift', fallbackAxisSide: 'none' } }}>
-        <ContextMenu.Popup className={cn(menuPopupClass, 'min-w-[220px] phone:rounded-xl phone:animate-[fadein_.15s_ease-out] pointer-coarse:p-0 pointer-coarse:[&>[role=menuitem]]:rounded-none pointer-coarse:[&>[role=menuitem]+[role=menuitem]]:shadow-[inset_0_1px_0_var(--hair)]')}>{menu}</ContextMenu.Popup>
+        <ContextMenu.Popup className={cn(menuPopupClass, 'min-w-[220px] phone:rounded-xl phone:animate-[fadein_.15s_ease-out] pointer-coarse:p-0 pointer-coarse:[&>[role=menuitem]]:rounded-none pointer-coarse:[&>[role=menuitem]+[role=menuitem]]:shadow-[inset_0_1px_0_var(--hair)] pointer-coarse:[&>[role=menuitem]]:flex-row-reverse pointer-coarse:[&>[role=menuitem]]:justify-between')}>{menu}</ContextMenu.Popup>
       </ContextMenu.Positioner>
     </ContextMenu.Portal>
   </ContextMenu.Root>

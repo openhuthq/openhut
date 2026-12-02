@@ -1,4 +1,4 @@
-import { blocks, isTap, opened, settling } from '@/lib/taps'
+import { isTap } from '@/lib/taps'
 import { Capacitor } from '@capacitor/core'
 import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
@@ -16,7 +16,7 @@ export function isPhone(): boolean {
 }
 
 if (isPhone()) {
-  keepTaps()
+  clickOnTap()
   document.documentElement.dataset.native = ''
   document.addEventListener('dragstart', (event) => event.preventDefault())
   void Keyboard.setAccessoryBarVisible({ isVisible: false })
@@ -97,87 +97,6 @@ export function shown(): void {
   if (isPhone()) requestAnimationFrame(() => void SplashScreen.hide({ fadeOutDuration: 200 }))
 }
 
-function keepTaps() {
-  const WAIT_MS = 80
-  const SETTLE_MS = 500
-  const FIELD = 'input, textarea, select, [contenteditable]'
-  const SURFACES = '[role=dialog], [role=alertdialog], [role=menu], [role=listbox]'
-  let down: { x: number; y: number; at: number; target: Element | null; surfaces: number } | undefined
-  let owed: { timer: ReturnType<typeof setTimeout>; pressed: boolean; fire: (pressed: boolean) => void } | undefined
-  let held = false
-  let pending = 0
-  let queue: Promise<unknown> = Promise.resolve()
-  const surfaces = () => document.querySelectorAll(SURFACES).length
-  const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-  const quiet = () => {
-    const moving = settling(document.getAnimations())
-    return moving.length ? Promise.race([Promise.all(moving.map((animation) => animation.finished.catch(() => undefined))), new Promise((resolve) => setTimeout(resolve, SETTLE_MS))]) : undefined
-  }
-  let sent: { target: Element; until: number } | undefined
-  const fire = ({ target, x, y, pressed = false }: { target: Element; x: number; y: number; pressed?: boolean }) => {
-    sent = { target, until: Date.now() + 1000 }
-    for (const type of pressed ? ['click'] : ['mousedown', 'mouseup', 'click']) target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, view: window, detail: 1 }))
-  }
-  const settle = () => {
-    if (!owed) return
-    clearTimeout(owed.timer)
-    const { fire, pressed } = owed
-    owed = undefined
-    fire(pressed)
-  }
-  document.addEventListener('pointerdown', (event) => {
-    settle()
-    if (event.pointerType === 'touch') down = { x: event.clientX, y: event.clientY, at: event.timeStamp, target: event.target instanceof Element ? event.target : null, surfaces: surfaces() }
-  }, true)
-  document.addEventListener('pointerup', (event) => {
-    const start = down
-    down = undefined
-    const { clientX: x, clientY: y } = event
-    if (!start || event.pointerType !== 'touch' || !isTap({ down: start, up: { x, y, at: event.timeStamp } })) return
-    if (pending || settling(document.getAnimations()).length) {
-      pending += 1
-      held = true
-      queue = queue.then(quiet).then(frames).then(quiet).then(() => {
-        pending -= 1
-        held = pending > 0
-        const target = document.elementFromPoint(x, y)
-        const field = target?.closest<HTMLElement>(FIELD)
-        if (field) field.focus()
-        else if (target) fire({ target, x, y })
-      })
-      return
-    }
-    const before = start.surfaces
-    const target = start.target?.isConnected ? start.target : document.elementFromPoint(x, y)
-    if (!target || target.closest(FIELD)) return
-    const pay = (pressed: boolean) => {
-      const now = opened({ before, after: surfaces() }) ? document.elementFromPoint(x, y) : target
-      if (now) fire({ target: now, x, y, pressed: pressed && now === target })
-    }
-    owed = { timer: setTimeout(() => { const pressed = owed?.pressed ?? false; owed = undefined; pay(pressed) }, WAIT_MS), pressed: false, fire: pay }
-  }, true)
-  const guard = (event: Event) => {
-    const trusted = event.isTrusted
-    if (blocks({ trusted, held, type: event.type, stale: false, repeat: false })) {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      return
-    }
-    const target = event.target instanceof Element ? event.target : null
-    const repeat = trusted && !!sent && Date.now() < sent.until && !!target && sent.target.contains(target)
-    if (trusted && owed && event.type === 'mousedown') owed.pressed = true
-    if (trusted && event.type === 'click') {
-      if (owed) clearTimeout(owed.timer)
-      owed = undefined
-      sent = undefined
-    }
-    if (!blocks({ trusted, held, type: event.type, stale: !!target?.closest('[data-ending-style]'), repeat })) return
-    event.preventDefault()
-    event.stopImmediatePropagation()
-  }
-  document.addEventListener('mousedown', guard, true)
-  document.addEventListener('click', guard, true)
-}
 
 export function openInApp({ url, onClosed }: { url: string; onClosed: () => void }): () => void {
   const listener = Browser.addListener('browserFinished', onClosed)
@@ -200,4 +119,32 @@ export function onCameraAllowed(handler: () => void): () => void {
   const listen = (event: Event) => { if ((event as CustomEvent<string>).detail === 'allowed') handler() }
   window.addEventListener('openhut:camera', listen)
   return () => window.removeEventListener('openhut:camera', listen)
+}
+
+function clickOnTap() {
+  const FIELD = 'input, textarea, select, label, [contenteditable]'
+  let down: { x: number; y: number; at: number; id: number } | undefined
+  let sent: { x: number; y: number; until: number } | undefined
+  document.addEventListener('pointerdown', (event) => {
+    down = event.pointerType === 'touch' && event.isPrimary ? { x: event.clientX, y: event.clientY, at: event.timeStamp, id: event.pointerId } : undefined
+  }, true)
+  document.addEventListener('pointerup', (event) => {
+    const start = down
+    down = undefined
+    if (!start || event.pointerId !== start.id) return
+    const up = { x: event.clientX, y: event.clientY, at: event.timeStamp }
+    const target = document.elementFromPoint(up.x, up.y)
+    if (!isTap({ down: start, up }) || !target || target.closest(FIELD)) return
+    const focused = document.activeElement
+    if (focused instanceof HTMLElement && focused.matches(FIELD) && !focused.contains(target)) focused.blur()
+    sent = { x: up.x, y: up.y, until: Date.now() + 700 }
+    for (const type of ['mousedown', 'mouseup', 'click']) target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: up.x, clientY: up.y, view: window, detail: 1 }))
+  }, true)
+  const echo = (event: MouseEvent) => {
+    if (!event.isTrusted || !sent || Date.now() > sent.until || Math.hypot(event.clientX - sent.x, event.clientY - sent.y) > 12) return
+    if (event.type === 'click') sent = undefined
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  for (const type of ['mousedown', 'mouseup', 'click'] as const) document.addEventListener(type, echo, true)
 }

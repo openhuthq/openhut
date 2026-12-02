@@ -29,7 +29,7 @@ export function ThreadsDialog({ onClose }: { onClose: () => void }) {
   const groups = groupsOf({ rows })
   const gone = sideThreads(archived.data ?? [])
   return <Dialog label="Threads" onClose={onClose} className="mt-[96px] mb-auto flex h-fit max-h-[min(600px,calc(100vh-128px))] w-[min(568px,calc(100vw-32px))] flex-col rounded-xl border border-hair p-0">
-    <div className="flex h-14 shrink-0 items-center justify-between px-5">
+    <div className="flex h-14 shrink-0 items-center justify-between px-5 phone:px-4">
       <h2 className="m-0 text-[16px] font-semibold phone:text-[22px]/[28px]">Threads</h2>
       {!phone && <ToggleGroup aria-label="Whose threads" value={scope} onPick={setScope}>
         <ToggleGroupItem value="mine">Mine</ToggleGroupItem>

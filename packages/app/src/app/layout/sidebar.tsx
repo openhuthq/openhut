@@ -198,7 +198,7 @@ function You() {
   const [asking, setAsking] = useState(false)
   const out = () => signOut.mutateAsync(undefined)
   return <>
-  <ConfirmDialog open={asking} onOpenChange={setAsking} question="Sign out?" detail="To sign in again, scan a new code from Settings › Phone on your computer." action="Sign out" onConfirm={out} />
+  <ConfirmDialog open={asking} onOpenChange={setAsking} question="Sign out?" detail={'To sign in again, scan a new code from Settings\u00a0› Phone on your computer.'} action="Sign out" onConfirm={out} />
   <DropdownMenu>
     <DropdownMenuTrigger render={<Button type="button" variant="bare" aria-label={`You: ${name}`} title={name} className={cn(SURFACE, 'relative grid size-10 shrink-0 place-items-center rounded-lg')} />}>
       <PersonFace name={name} email={email} size={24} />

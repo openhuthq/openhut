@@ -73,6 +73,11 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const streaming = chat.status === 'submitted' || chat.status === 'streaming'
   const ready = !streaming
   const busy = streaming || !!thread.activeTurn
+  const [retrying, setRetrying] = useState(false)
+  const rerun = () => {
+    setRetrying(true)
+    void Promise.all([chat.regenerate(), new Promise((resolve) => setTimeout(resolve, 800))]).finally(() => setRetrying(false))
+  }
   useJoinThread(thread.id)
   const me = useOwner()
   useEffect(() => { if (ready) chat.setMessages(thread.messages.map(uiMessageOf)) }, [thread.messages])
@@ -86,11 +91,12 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
     attachments.clear()
   }
   const retry = () => void (thread.activeTurn ? chat.resumeStream() : chat.regenerate())
-  const shown = agent.runsHere ? chat.messages : chat.messages.filter((message) => message.role === 'user' || message.parts.some((part) => part.type !== 'step-start'))
+  const listed = agent.runsHere ? chat.messages : chat.messages.filter((message) => message.role === 'user' || message.parts.some((part) => part.type !== 'step-start'))
+  const shown = retrying ? listed.slice(0, trailingFailed(listed)) : listed
   const last = shown.at(-1)
   const failedSince = trailingFailed(shown)
   const streamFailure = chat.error && !busy && last?.role === 'assistant' ? plainError(chat.error.message) : undefined
-  const waiting = busy && !(last?.role === 'assistant' && (streaming || last.id === thread.activeTurn))
+  const waiting = (busy || retrying) && !(last?.role === 'assistant' && (streaming || last.id === thread.activeTurn))
   const mine = [...shown].reverse().find((message) => message.role === 'user' && !webhookOf(message.metadata) && (z.safeParse(Authored, message.metadata).data?.author ?? me) === me)
   const said = saidAfter(shown)
   const working = useWorkingAgent({ threadId: thread.id, fallback: agent })
@@ -106,7 +112,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { if (busy) return false; send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={() => void stopThread({ agentId: agent.id, threadId: thread.id }).catch(toastError)} />}>
     {shown.length ? <>
       {thread.id === agent.id && <><Welcome agent={agent} /><Day iso={thread.updatedAt} /></>}
-      {shown.map((message, index) => <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={message === last && (chat.status === 'streaming' || (busy && message.role === 'assistant'))} step={message === last && status ? status : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={!busy && !thread.readOnly && (message === last || index >= failedSince) ? () => void chat.regenerate() : undefined} />{joined(joins[index]?.after ?? [])}</Fragment>)}
+      {shown.map((message, index) => <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={message === last && (chat.status === 'streaming' || (busy && message.role === 'assistant'))} step={message === last && status ? status : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={!busy && !retrying && !thread.readOnly && (message === last || index >= failedSince) ? rerun : undefined} />{joined(joins[index]?.after ?? [])}</Fragment>)}
     </> : !waiting && thread.id === agent.id && <ChatEmpty agent={agent} />}
     {waiting && <AgentReply agent={working} named={working.id !== agent.id} threadId={thread.id} message={{ id: 'waiting', role: 'assistant', parts: [] }} step={status || undefined} live />}
     <asks.Pending agent={agent} shown={new Set(chat.messages.flatMap(changesOf))} />

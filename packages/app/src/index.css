@@ -261,7 +261,7 @@
 
 @layer base {
   * { scrollbar-width: thin; scrollbar-color: transparent transparent }
-  *:hover { scrollbar-color: color-mix(in oklch, var(--ink) 20%, transparent) transparent }
+  @media (hover: hover) { *:hover { scrollbar-color: color-mix(in oklch, var(--ink) 20%, transparent) transparent } }
   body:has([role=dialog], [role=alertdialog]) #root :focus-visible { outline: none }
   [data-pointer] :focus-visible { outline: none }
   @media (max-width: 640px) {
@@ -327,6 +327,10 @@
   [data-sonner-toast] { left: 0 !important; right: 0 !important; margin-inline: auto; width: fit-content !important; max-width: calc(100vw - 32px); min-width: 0 !important; min-height: 0 !important; padding: 8px 16px !important; border-radius: 999px !important; flex-wrap: nowrap !important }
   [data-sonner-toast] [data-description] { display: none }
   [data-sonner-toast] [data-icon] { width: 18px !important; height: 18px !important }
+  [data-sonner-toast] { gap: 8px !important }
+  [data-sonner-toast] [data-icon] { margin: 0 !important }
+  [data-sonner-toaster] { left: 0 !important; right: 0 !important; transform: none !important; width: 100% !important }
+  html:has([role=dialog]) [data-sonner-toaster] { top: calc(env(safe-area-inset-top) + 150px) !important }
   .float { box-shadow: 0 4px 14px -2px oklch(0% 0 0 / .1), 0 1px 3px oklch(0% 0 0 / .06) }
   :root[data-theme='dark'] .float { background-color: oklch(100% 0 0 / .09); box-shadow: inset 0 0 0 .5px oklch(100% 0 0 / .12) }
   html[data-keyboard] .composer-dock { padding-bottom: 4px }
@@ -334,3 +338,7 @@
   html[data-native] :is(.msg-t, .msg-t *, [data-selectable], [data-selectable] *, input, textarea, [contenteditable]) { -webkit-user-select: text; user-select: text }
 }
 :root[data-theme='dark'] svg[data-art] { stroke: oklch(88% 0 0) }
+@media (max-width: 640px) {
+  :root[data-theme='dark'] :is([role=dialog][data-size], [role=dialog][data-size] .bg-sidebar) { background-color: #262726 !important }
+}
+@media (pointer: coarse) { *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important } }

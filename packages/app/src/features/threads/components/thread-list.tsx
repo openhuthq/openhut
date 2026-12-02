@@ -110,7 +110,12 @@ export function RenameField({ title, onDone, className }: { title: string; onDon
   if (phone) return <>
     <span className="min-w-0 flex-1 truncate">{shownTitle(title)}</span>
     <Dialog size="confirm" label="Rename thread" onClose={() => onDone(null)}>
-      <form className="flex flex-col" onSubmit={(event) => { event.preventDefault(); finish(new FormData(event.currentTarget).get('title')?.toString() ?? '') }}>
+      <form className="flex flex-col" onSubmit={(event) => {
+        event.preventDefault()
+        const field = event.currentTarget.elements.namedItem('title') as HTMLInputElement
+        field.blur()
+        setTimeout(() => finish(field.value), 60)
+      }}>
         <div className="flex flex-col gap-3 px-5 pt-5 pb-2"><DialogTitle className="text-[17px] font-semibold">Rename thread</DialogTitle>
           <Input autoFocus name="title" defaultValue={title} aria-label="Thread name" maxLength={80} className="h-11 text-[16px]" onFocus={(event) => event.currentTarget.select()} /></div>
         <DialogFoot><Button type="button" variant="secondary" onClick={() => onDone(null)}>Cancel</Button><Button type="submit" variant="primary">Save</Button></DialogFoot>
@@ -175,6 +180,7 @@ function RowState({ thread, status }: Row) {
 
 function SideRow({ row, active, settled, onSettle: settleRow }: { row: Row; active: boolean; settled: boolean; onSettle: () => void }) {
   const { thread, status } = row
+  const phone = useMedia(PHONE)
   const [renaming, setRenaming] = useState(false)
   const rename = useRenameThread(thread)
   const archive = useArchiveWithUndo(thread)
@@ -194,7 +200,7 @@ function SideRow({ row, active, settled, onSettle: settleRow }: { row: Row; acti
         {renaming
           ? <RenameField title={thread.title} onDone={done} />
           : <span className={cn('min-w-0 flex-1 truncate', SIDEBAR.title, loud || active ? SIDEBAR.titleLoud : SIDEBAR.titleQuiet)}>{shownTitle(thread.title)}</span>}
-        {!renaming && <span className={cn('relative', SIDEBAR.statusSlot)}>
+        {(!renaming || phone) && <span className={cn('relative', SIDEBAR.statusSlot)}>
           <span className={cn('inline-flex justify-end transition-opacity', status !== 'working' && 'group-hover/thread:opacity-0 group-has-[:focus-visible]/thread:opacity-0')}><RowState thread={thread} status={status} /></span>
           {status !== 'working' && <Tooltip label={settled ? 'Un-settle' : 'Settle'}><Button type="button" variant="bare" aria-label={`${settled ? 'Un-settle' : 'Settle'} ${shownTitle(thread.title)}`} onClick={onSettle}
             className="pointer-events-none absolute inset-y-0 right-0 -mr-2 inline-flex h-auto cursor-pointer items-center rounded-md border-0 bg-transparent px-2 text-mute opacity-0 transition-opacity group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 hover:text-ink focus-visible:pointer-events-auto focus-visible:opacity-100">

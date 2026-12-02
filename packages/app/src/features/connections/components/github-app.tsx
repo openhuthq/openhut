@@ -208,7 +208,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
     started,
     sheet: {
       icon: lost ? <Glyph name="github" size={28} /> : <Skeleton className="size-7 rounded-[6px]" />,
-      title: `${slugOf(name)}[bot]`,
+      title: `${slugOf(name).replaceAll('-', '\u2011')}[bot]`,
       blurb: `on ${login || 'your account'}`,
       safe: blocked && !lost ? 'Your browser blocked the window.' : undefined,
       foot: following(),
@@ -231,7 +231,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
     started,
     sheet: {
       icon: <Avatar url={app.avatarUrl} name={app.slug} org size={28} />,
-      title: `${app.slug}[bot]`,
+      title: `${app.slug.replaceAll('-', '\u2011')}[bot]`,
       blurb: `on ${app.owner}`,
       safe: live ? (blocked && !lost ? 'Your browser blocked the window.' : undefined) : <ConfirmButton variant="danger" size="sm" question="Remove GitHub?" detail="Agents lose access to GitHub." action="Remove"
         onConfirm={() => remove.mutateAsync(undefined).then(onClose)}>Remove</ConfirmButton>,

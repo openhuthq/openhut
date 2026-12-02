@@ -246,7 +246,7 @@ function ConnectionsPane({ agent }: { agent: Agent }) {
   const deleteGrant = useDeleteGrant()
   const busy = createGrant.isPending || deleteGrant.isPending
   return <>
-    <Head bar title="Connections" subtitle={`Apps ${agent.name} can read and use`} count={connections.data ? (connections.data.length ? countOf(grants.data?.length ?? 0, 'app on', 'apps on') : undefined) : undefined} action={agent.canEdit && <Add label="Add app" onClick={() => open('add-app')} />} />
+    <Head bar title="Connections" subtitle={`Apps ${agent.name} can read and use`} count={connections.data ? (connections.data.length ? countOf(grants.data?.length ?? 0, 'app on', 'apps on') : undefined) : undefined} action={agent.canEdit && !!connections.data?.length && <Add label="Add app" onClick={() => open('add-app')} />} />
     <Body>
       <ErrorNote message={(connections.error ?? grants.error)?.message} />
       {!connections.data && !connections.error && <SceneLoading />}
@@ -281,7 +281,7 @@ function ChannelsPane({ agent }: { agent: Agent }) {
         const channel = channels.data?.find((each) => each.kind === kind)
         const hermesOnly = agent.harness === 'claude-code' && kind !== 'discord'
         return <div key={kind} className={LINE}>
-          <Glyph name={kind} size={18} />
+          <span className="phone:[&_svg]:size-7"><Glyph name={kind} size={18} /></span>
           {channel?.status === 'connected'
             ? <Button type="button" variant="bare" aria-label={`${KINDS[kind]} details`} className="flex min-w-0 flex-1 items-center gap-1.5 text-left" onClick={() => open(kind)}><span className="shrink-0">{KINDS[kind]}</span>{channel.account && <span className="truncate text-mute">· {channel.account}{kind === 'discord' ? ` · ${countOf(channel.allowed.length, 'channel', 'channels')}` : ''}</span>}</Button>
             : <span className="min-w-0 flex-1 truncate">{KINDS[kind]}</span>}

@@ -43,7 +43,7 @@ export function useMentionGroups({ query, members, people = true, skip = [] }: {
 export function PickList({ groups, at, label, onPick, onHover, className }: { groups: PickGroup[]; at: number; label: string; onPick: (pick: Choice) => void; onHover: (index: number) => void; className?: string }) {
   const headed = groups.length > 1
   let index = -1
-  return <div role="listbox" aria-label={label} className={cn('z-20 flex w-[320px] max-w-full flex-col rounded-lg border border-hair bg-card p-1 text-[14px] shadow-menu', className)}>
+  return <div role="listbox" aria-label={label} className={cn('z-20 flex w-[320px] max-w-full flex-col rounded-lg border border-hair bg-card p-1 text-[14px] shadow-menu phone:rounded-2xl phone:border-0 phone:p-1.5 phone:text-[16px] phone:shadow-[0_8px_30px_oklch(0%_0_0/.16)]', className)}>
     {groups.map((group) => <div key={group.label} role="group" aria-label={group.label} className="flex flex-col [&+&]:mt-1.5">
       {headed && <div className="flex h-6 items-center px-2 text-[12px] font-book text-mute">{group.label}</div>}
       {group.picks.map((pick) => {
@@ -51,7 +51,7 @@ export function PickList({ groups, at, label, onPick, onHover, className }: { gr
         const mine = index
         return <Button key={`${pick.kind}:${pick.id}`} type="button" variant="bare" role="option" aria-selected={mine === at}
           className={cn('flex h-8 w-full phone:h-11 items-center justify-start gap-2 rounded-md px-2 text-left font-normal', mine === at && 'bg-tint')}
-          onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => onHover(mine)} onClick={() => onPick(pick)}>
+          onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => { if (matchMedia("(hover: hover)").matches) onHover(mine) }} onClick={() => onPick(pick)}>
           {pick.kind === 'agent' ? <Face agent={pick.agent} size={24} className="-my-1" /> : <PersonFace name={pick.name} email={pick.email} size={20} className="mx-1" />}
           <span className="flex min-w-0 flex-1 items-baseline gap-1.5"><span className="shrink-0 font-book text-ink/85">{pick.name}</span>{pick.kind === 'person' && <span className="min-w-0 truncate text-[12px] font-book text-mute">{pick.email}</span>}{pick.kind === 'agent' && pick.agent.wanted === 'stopped' && <span className="text-[12px] font-book text-mute">Stopped</span>}</span>
         </Button>
