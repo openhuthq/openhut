@@ -78,3 +78,9 @@ test('a thread whose last reply failed is marked failed, never settles and never
   const { active, settled } = settle({ rows: [row('a', 600, 'failed')], after: 0 })
   assert.deepEqual([active.map((each) => each.thread.id), settled.length], [['a'], 0])
 })
+
+test('a thread whose agents were stopped stays up with the ones that need you, never in Settled', () => {
+  assert.equal(rowStatus({ thread: { waiting: false, status: 'stopped' }, working: false }), 'stopped')
+  const stopped = { thread: thread('stopped', 1, { status: 'stopped', seenAt: new Date(Date.UTC(2026, 11, 1, 10, 30)).toISOString() }), status: 'stopped' as const }
+  assert.deepEqual(settle({ rows: [stopped], now: Date.UTC(2026, 11, 2), after: 60_000 }).settled, [])
+})

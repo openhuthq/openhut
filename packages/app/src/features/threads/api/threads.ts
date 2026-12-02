@@ -103,7 +103,7 @@ export function useRetryReply({ agentId, threadId }: { agentId: string; threadId
   const client = useQueryClient()
   return useMutation({
     mutationFn: (messageId: string) => request({ schema: THREAD_WITH_MESSAGES, of: agentId, path: `${threadPath(threadId)}/retry`, method: 'POST', body: { messageId } }),
-    onSuccess: (thread) => client.setQueryData(threadKey(threadId), thread),
+    onSettled: () => client.invalidateQueries({ queryKey: threadKey(threadId) }),
   })
 }
 

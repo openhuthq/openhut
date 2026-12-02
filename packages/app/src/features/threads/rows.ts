@@ -9,12 +9,11 @@ export const authorOf = (message: Said, lead: string): string => typeof metaOf(m
 export function threadRows<T extends Said>({ stored, live, optimistic, lead, turns, busy }: { stored: T[]; live?: T; optimistic: T[]; lead: string; turns: Turn[]; busy: boolean }): ThreadRow<T>[] {
   const base = [...stored, ...optimistic]
   const asked = base.map((message) => message.role).lastIndexOf('user')
-  const head: ThreadRow<T>[] = base.slice(0, asked + 1).map((message) => ({ kind: 'message', message, live: false }))
+  const head: ThreadRow<T>[] = inOrder({ said: base.slice(0, asked + 1), lead }).map((message) => ({ kind: 'message', message, live: false }))
   const replies = base.slice(asked + 1)
   if (asked < 0) return [...head, ...replies.map((message) => ({ kind: 'message' as const, message, live: false })), ...live ? [{ kind: 'message' as const, message: live, live: true }] : []]
-  const to = metaOf(base[asked]).to
-  const addressed = Array.isArray(to) && to.length ? to.filter((id): id is string => typeof id === 'string') : [lead]
-  const rank = (agentId: string) => addressed.includes(agentId) ? addressed.indexOf(agentId) : addressed.length
+  const addressed = addressedBy(base[asked], lead)
+  const rank = rankIn(addressed)
   const answered = new Set(replies.map((message) => authorOf(message, lead)))
   const streamed = live && !answered.has(authorOf(live, lead)) ? live : undefined
   const tail: { agentId: string; at: number; row: ThreadRow<T> }[] = replies.map((message, at) => ({ agentId: authorOf(message, lead), at, row: { kind: 'message', message, live: false } }))
@@ -28,4 +27,26 @@ export function threadRows<T extends Said>({ stored, live, optimistic, lead, tur
   }
   tail.sort((a, b) => rank(a.agentId) - rank(b.agentId) || a.at - b.at)
   return [...head, ...tail.map((each) => each.row)]
+}
+
+function addressedBy(message: Said, lead: string): string[] {
+  const to = metaOf(message).to
+  return Array.isArray(to) && to.length ? to.filter((id): id is string => typeof id === 'string') : [lead]
+}
+
+const rankIn = (addressed: string[]) => (agentId: string) => addressed.includes(agentId) ? addressed.indexOf(agentId) : addressed.length
+
+function inOrder<T extends Said>({ said, lead }: { said: T[]; lead: string }): T[] {
+  const out: T[] = []
+  let group: T[] = []
+  let rank = rankIn([lead])
+  const flush = () => { out.push(...group.map((message, at) => ({ message, at })).sort((a, b) => rank(authorOf(a.message, lead)) - rank(authorOf(b.message, lead)) || a.at - b.at).map((each) => each.message)); group = [] }
+  for (const message of said) {
+    if (message.role !== 'user') { group.push(message); continue }
+    flush()
+    out.push(message)
+    rank = rankIn(addressedBy(message, lead))
+  }
+  flush()
+  return out
 }

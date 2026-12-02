@@ -25,3 +25,12 @@ test('a message just sent shows at once with its agent starting', () => {
   const sent: Said = { id: 'local1', role: 'user' }
   assert.deepEqual(threadRows({ stored: [], optimistic: [sent], lead: 'chief', turns: [], busy: true }).map((row) => row.kind === 'pending' ? row.agentId : row.message.id), ['local1', 'chief'])
 })
+
+test('replies to an earlier message keep the order it addressed them in, even after a retry saved one later', () => {
+  const ask = { id: 'm1', role: 'user', metadata: { to: ['ag_chief', 'ag_ops'] } }
+  const ops = { id: 'm2', role: 'assistant', metadata: { agentId: 'ag_ops' } }
+  const chief = { id: 'm3', role: 'assistant', metadata: {} }
+  const next = { id: 'm4', role: 'user', metadata: { to: ['ag_chief'] } }
+  const rows = threadRows({ stored: [ask, ops, chief, next], optimistic: [], lead: 'ag_chief', turns: [], busy: false })
+  assert.deepEqual(rows.map((row) => row.kind === 'message' ? row.message.id : row.agentId), ['m1', 'm3', 'm2', 'm4'])
+})

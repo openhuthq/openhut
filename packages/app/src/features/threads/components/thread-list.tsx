@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent, type ReactElement } from 'react'
-import { AlertCircleIcon, ArchiveIcon, ArrowDown01Icon, CheckmarkCircle02Icon, DashedLineCircleIcon, HistoryIcon, WebhookIcon, Loading02Icon, Menu01Icon, Link01Icon, PencilEdit02Icon, PlusSignIcon, Tick02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
+import { AlertCircleIcon, StopCircleIcon, ArchiveIcon, ArrowDown01Icon, CheckmarkCircle02Icon, DashedLineCircleIcon, HistoryIcon, WebhookIcon, Loading02Icon, Menu01Icon, Link01Icon, PencilEdit02Icon, PlusSignIcon, Tick02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -45,6 +45,7 @@ const PILL: Record<Exclude<RowStatus, null>, { label: string; className: string 
   needs: { label: 'Needs you', className: 'text-wait bg-[color-mix(in_oklch,var(--wait)_16%,transparent)]' },
   working: { label: 'Working', className: 'text-hue-blue bg-[color-mix(in_oklch,var(--hue-blue)_16%,transparent)]' },
   failed: { label: 'Failed', className: 'text-fail bg-[color-mix(in_oklch,var(--fail)_14%,transparent)]' },
+  stopped: { label: 'Stopped', className: 'text-mute bg-soft' },
   done: { label: 'Done', className: 'text-hue-green bg-[color-mix(in_oklch,var(--hue-green)_16%,transparent)]' },
 }
 
@@ -64,6 +65,7 @@ const STATUS_ICON: Record<Exclude<RowStatus, null>, { icon: IconSvgElement; tone
   needs: { icon: AlertCircleIcon, tone: 'text-wait' },
   working: { icon: DashedLineCircleIcon, tone: 'text-hue-blue animate-spin [animation-duration:2.5s]' },
   failed: { icon: AlertCircleIcon, tone: 'text-fail' },
+  stopped: { icon: StopCircleIcon, tone: 'text-mute' },
   done: { icon: CheckmarkCircle02Icon, tone: 'text-hue-green' },
 }
 

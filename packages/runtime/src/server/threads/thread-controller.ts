@@ -10,6 +10,8 @@ import { HttpError, messageOf } from '../platform/http-error.ts'
 import { threadService } from './thread-service.ts'
 
 export const threadController: FastifyPluginAsyncZod = async (app) => {
+  const arrived = new WeakMap<object, number>()
+  app.addHook('onRequest', async (req) => { arrived.set(req, threadService.tick()) })
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_req, body, done) => done(null, body))
 
   app.get('/', ListRequest, async (req) => listOf({ req, data: await threadService.list({ actor: await who(req), archived: req.query.archived === 'true', mine: !!req.query.mine }) }))
@@ -54,12 +56,12 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/:id/retry', RetryRequest, async (req) => {
     const actor = await who(req)
-    await threadService.chat({ actor, id: req.params.id, body: { trigger: 'regenerate-message', messageId: req.body.messageId } })
+    await threadService.chat({ actor, id: req.params.id, body: { trigger: 'regenerate-message', messageId: req.body.messageId }, at: arrived.get(req) })
     await chat.flush(req.params.id).catch((err: unknown) => log.warn({ event: 'thread.retry_failed', thread: req.params.id, error: messageOf(err) }))
     return threadService.get({ id: req.params.id, actor })
   })
 
-  app.post('/:id/stop', StopRequest, async (req) => threadService.stop({ actor: await who(req), id: req.params.id, agentId: req.query.agentId }))
+  app.post('/:id/stop', StopRequest, async (req) => threadService.stop({ actor: await who(req), id: req.params.id, agentId: req.query.agentId, at: arrived.get(req) }))
 
   app.post('/:id/files', UploadRequest, async (req) => threadService.upload({ actor: await who(req), id: req.params.id, file: req.query, body: req.body }))
 

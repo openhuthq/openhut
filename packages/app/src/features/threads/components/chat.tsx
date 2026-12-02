@@ -78,7 +78,9 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const retryReply = useRetryReply({ agentId: agent.id, threadId: thread.id })
   const retryFor = (message: AgentMessage) => {
     const empty = message.role === 'assistant' && !message.parts.some((part) => part.type !== 'step-start')
-    if (thread.readOnly || message.role !== 'assistant' || !(failedReply(message) || empty || message.id === thread.messages.at(-1)?.id)) return undefined
+    const at = thread.messages.findIndex((each) => each.id === message.id)
+    const latest = at > thread.messages.map((each) => each.role).lastIndexOf('user')
+    if (thread.readOnly || message.role !== 'assistant' || !latest || !(failedReply(message) || empty || message.id === thread.messages.at(-1)?.id)) return undefined
     return () => retryReply.mutateAsync(message.id).catch(toastError)
   }
   useJoinThread(thread.id)

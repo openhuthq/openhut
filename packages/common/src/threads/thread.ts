@@ -19,7 +19,7 @@ export type ThreadOrigin = z.infer<typeof ThreadOrigin>
 export const MessageMention = z.object({ id: z.string(), kind: z.enum(['agent', 'person', 'role', 'channel']), name: z.string() })
 export type MessageMention = z.infer<typeof MessageMention>
 
-export const ThreadStatus = z.enum(['needs', 'working', 'failed', 'done'])
+export const ThreadStatus = z.enum(['needs', 'working', 'failed', 'stopped', 'done'])
 export type ThreadStatus = z.infer<typeof ThreadStatus>
 
 export const ThreadSource = z.enum(['app', 'routine', 'webhook', 'discord', 'slack', 'telegram', 'whatsapp'])
