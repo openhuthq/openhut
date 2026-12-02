@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import type { OpenHutAgent } from '@/lib/openhut'
-import { ArrowLeft01Icon, ArrowUp02Icon } from '@hugeicons/core-free-icons'
+import { ArrowUp02Icon } from '@hugeicons/core-free-icons'
+import { BackButton } from '@/components/push-list'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { I, ICON_BUTTON } from '@/components/kit'
@@ -44,9 +45,7 @@ export function NewThread({ lead }: { lead?: OpenHutAgent }) {
     event.currentTarget.form?.requestSubmit()
   }
   return <section className="flex min-w-0 flex-1 flex-col bg-card">
-    <div className="hidden h-16 shrink-0 items-center px-4 phone:flex">
-      <Button type="button" variant="bare" aria-label="Back" className={cn(ICON_BUTTON, 'float size-10 rounded-full bg-card text-ink')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
-    </div>
+    <div className="hidden h-14 shrink-0 items-center phone:flex"><BackButton label="OpenHut" onBack={back} /></div>
     <title>New thread · OpenHut</title>
     <div className="m-auto flex w-full max-w-[680px] flex-col items-center gap-6 px-8 pb-20 phone:mt-6 phone:mb-0 phone:px-4 phone:pb-0">
       <span aria-hidden className="-mb-1 flex">{agents.slice(0, 5).map((agent, index) => <span key={agent.id} className={cn('flex rounded-full bg-card', index > 0 && '-ml-3')}><Face agent={agent} size={44} /></span>)}</span>

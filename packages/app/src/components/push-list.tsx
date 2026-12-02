@@ -4,10 +4,11 @@ import { ArrowLeft01Icon, ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { I } from '@/components/kit'
 import { slide } from '@/lib/media'
+import { cn } from '@/lib/utils'
 
 export type PushItem = { slug: string; name: string; icon: IconSvgElement; hue: string }
 
-export const GROUPED = 'flex flex-col overflow-hidden rounded-2xl bg-card dark:bg-raised/40 [&>*+*]:shadow-[inset_0_1px_0_var(--hair)]'
+export const GROUPED = 'flex shrink-0 flex-col overflow-hidden rounded-2xl bg-card dark:bg-raised/40 [&>*+*]:shadow-[inset_0_1px_0_var(--hair)]'
 
 export function PushList({ head, items, onPick }: { head: ReactNode; items: readonly PushItem[]; onPick: (slug: string) => void }) {
   return <section aria-label="Sections" className="flex min-h-0 flex-1 animate-[levelback_.2s_ease-out] flex-col gap-4 overflow-y-auto px-4 pt-4 pb-[calc(var(--safe-bottom)+24px)]">
@@ -19,9 +20,13 @@ export function PushList({ head, items, onPick }: { head: ReactNode; items: read
   </section>
 }
 
+export function BackButton({ label, onBack, className }: { label: string; onBack: () => void; className?: string }) {
+  return <Button type="button" data-back variant="bare" className={cn('ml-2 flex h-11 w-fit items-center gap-0.5 px-1 text-[16px] text-ink', className)} onClick={onBack}><I icon={ArrowLeft01Icon} size={20} />{label}</Button>
+}
+
 export function PhoneTitle({ back, title, onBack }: { back: string; title: string; onBack: () => void }) {
   return <>
-    <Button type="button" data-back variant="bare" className="ml-2 flex h-11 w-fit items-center gap-0.5 px-1 text-[16px] text-ink" onClick={onBack}><I icon={ArrowLeft01Icon} size={20} />{back}</Button>
+    <BackButton label={back} onBack={onBack} />
     <h2 className="m-0 px-4 pt-1 pb-3 text-[22px]/[28px] font-semibold">{title}</h2>
   </>
 }

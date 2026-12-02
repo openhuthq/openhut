@@ -265,7 +265,7 @@ function Welcome({ agent, children }: { agent: Agent; children?: ReactNode }) {
 function Asleep({ agent }: { agent: Agent }) {
   const updateAgent = useUpdateAgent(agent.id)
   return <Centered agent={agent} title={`${agent.name} is stopped`} line="It won't answer here or on its channels until you start it. Its memory and chats are kept." dim>
-    <Button type="button" variant="primary" className="mt-1 gap-1.5" disabled={!agent.canEdit || updateAgent.isPending} onClick={() => updateAgent.mutate({ wanted: 'running' }, { onError: toastError })}><I icon={PlayIcon} size={14} />Start</Button>
+    <Button type="button" variant="primary" className="mt-1 gap-1.5 phone:h-11 phone:rounded-xl phone:px-5" disabled={!agent.canEdit || updateAgent.isPending} onClick={() => updateAgent.mutate({ wanted: 'running' }, { onError: toastError })}><I icon={PlayIcon} size={14} />Start</Button>
   </Centered>
 }
 

@@ -21,11 +21,13 @@ export const PHONE_SHEET = {
 export function DropdownMenuContent({ className, side = 'bottom', align = 'start', sideOffset = 4, anchored = false, ...props }: ComponentProps<typeof Menu.Popup> & Pick<ComponentProps<typeof Menu.Positioner>, 'align' | 'side' | 'sideOffset'> & { anchored?: boolean }) {
   return <Menu.Portal>
     <Menu.Backdrop className={anchored ? 'fixed inset-0 z-50' : PHONE_SHEET.backdrop} />
-    <Menu.Positioner className={cn('z-50 outline-none', !anchored && PHONE_SHEET.positioner)} side={side} align={align} sideOffset={sideOffset} collisionPadding={12}>
+    <Menu.Positioner className={cn('z-50 outline-none', !anchored && PHONE_SHEET.positioner)} side={side} align={align} sideOffset={sideOffset} collisionPadding={anchored ? CLEAR_STATUS_BAR : 12}>
       <Menu.Popup className={cn(menuPopupClass, anchored ? 'min-w-[220px] phone:rounded-xl' : PHONE_SHEET.popup, className)} {...props} />
     </Menu.Positioner>
   </Menu.Portal>
 }
+
+const CLEAR_STATUS_BAR = { top: 64, right: 12, bottom: 12, left: 12 }
 
 export const FIELD_MENU = 'w-(--anchor-width) max-w-none min-w-0'
 export const ROW_MENU = 'w-max max-w-[min(var(--available-width),280px)] min-w-50'

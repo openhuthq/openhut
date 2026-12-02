@@ -285,6 +285,8 @@
 @keyframes levelback { from { translate: -6% 0 } }
 
 [data-ending-style] { pointer-events: none !important }
+form[data-incomplete] [type='submit'] { opacity: .45; pointer-events: none }
+:is(input, textarea, select):user-invalid { border-color: var(--fail) }
 
 @media (pointer: coarse) {
   @keyframes grow { from { transform: translateY(12px) } }

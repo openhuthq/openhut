@@ -53,6 +53,7 @@ const SETUP_TABS = [
 ] as const
 
 const LINE = 'flex h-[42px] w-full items-center gap-3 text-[13.5px] text-ink no-underline'
+const PHONE_GROUP = 'flex flex-col phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/40 phone:[&>*+*]:shadow-[inset_0_1px_0_var(--hair)] phone:[&>*]:h-auto phone:[&>*]:min-h-12 phone:[&>*]:px-3 phone:[&>*]:text-[16px]'
 const VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-[13.5px] text-body'
 const CARD = 'flex flex-col overflow-hidden rounded-lg border border-hair phone:rounded-2xl phone:border-0 phone:bg-card dark:phone:bg-raised/40 [&>*+*]:shadow-[inset_0_1px_0_var(--hair)] [&>*]:mx-0 [&>*]:flex [&>*]:h-auto [&>*]:min-h-10 [&>*]:w-full [&>*]:items-center [&>*]:gap-3 [&>*]:rounded-none [&>*]:px-3 [&>*]:text-[13.5px]'
 const KINDS: Record<ChannelKind, string> = { slack: 'Slack', discord: 'Discord', whatsapp: 'WhatsApp', telegram: 'Telegram' }
@@ -63,6 +64,7 @@ export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; t
   const go = (detail?: string) => navigate(agentPath({ agentId: agent.id, dialog: 'setup', ...detail && { detail } }), true)
   if (phone) return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex flex-col overflow-hidden bg-sidebar">
     <DialogTitle className="sr-only">{`Setup · ${agent.name}`}</DialogTitle>
+    <Button type="button" variant="bare" className="absolute top-4 right-3 z-30 h-11 px-2 text-[16px] font-semibold text-hue-blue" onClick={onClose}>Done</Button>
     {tab && SETUP_TABS.some((each) => each.slug === tab)
       ? <PushPage key={current.slug} back="Setup" label={current.name} onBack={() => go()}><div className="flex min-h-0 flex-1 flex-col px-4"><Pane agent={agent} tab={current.slug} /></div></PushPage>
       : <PushList head={<><Face agent={agent} size={44} /><span className="truncate text-[17px] font-semibold">{agent.name}</span></>} items={SETUP_TABS} onPick={go} />}
@@ -212,7 +214,7 @@ function ArchiveRow({ agent, disabled, onPick }: { agent: Agent; disabled: boole
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return <section className="flex flex-col [&+&]:mt-5">
-    <h3 className="m-0 mb-1.5 text-[12px]/[16px] font-medium text-mute">{title}</h3>
+    <h3 className="m-0 mb-1.5 text-[12px]/[16px] font-medium text-mute phone:px-3.5 phone:text-[13px] phone:font-normal">{title}</h3>
     <div className={CARD}>{children}</div>
   </section>
 }
@@ -276,7 +278,7 @@ function ChannelsPane({ agent }: { agent: Agent }) {
     <Head bar title="Channels" subtitle={`Where people talk to ${agent.name}`} count={channels.data ? countOf(channels.data.filter((each) => each.status === 'connected').length, 'connected', 'connected') : undefined} />
     <Body>
       <ErrorNote message={channels.error?.message} />
-      {ORDER.map((kind) => {
+      <div className={PHONE_GROUP}>{ORDER.map((kind) => {
         const channel = channels.data?.find((each) => each.kind === kind)
         const hermesOnly = agent.harness === 'claude-code' && kind !== 'discord'
         return <div key={kind} className={LINE}>
@@ -287,11 +289,11 @@ function ChannelsPane({ agent }: { agent: Agent }) {
           {channel?.offline && <span title={channel.offline}><Status tone="bad">Offline</Status></span>}
           {channel?.outOfSync && <span title={channel.outOfSync}><Status tone="bad">Name out of sync</Status></span>}
           {channel?.status === 'connected' && <Switch checked aria-label={`Disconnect ${KINDS[kind]}`} disabled={!agent.canEdit} onCheckedChange={() => setLeaving(kind)} />}
-          {channel?.status !== 'connected' && hermesOnly && <span className="text-[12.5px] text-mute" title="Claude Code agents can't use this channel yet.">Needs Hermes</span>}
-          {channel?.status !== 'connected' && !hermesOnly && kind === 'whatsapp' && !features.whatsapp && <span className="text-[12.5px] text-mute phone:pr-3.5" title="The computer it runs on can’t run the WhatsApp bridge.">Not available</span>}
-          {channel?.status !== 'connected' && !hermesOnly && (kind !== 'whatsapp' || features.whatsapp) && <Button type="button" variant="ghost" className={PILL} disabled={!agent.canEdit} onClick={() => open(kind)}>{channel ? 'Finish' : 'Connect'}</Button>}
+          {channel?.status !== 'connected' && hermesOnly && <span className="text-[12.5px] text-mute phone:text-[15px]" title="Claude Code agents can't use this channel yet.">Needs Hermes</span>}
+          {channel?.status !== 'connected' && !hermesOnly && kind === 'whatsapp' && !features.whatsapp && <span className="text-[12.5px] text-mute phone:text-[15px]" title="The computer it runs on can’t run the WhatsApp bridge.">Not available</span>}
+          {channel?.status !== 'connected' && !hermesOnly && (kind !== 'whatsapp' || features.whatsapp) && <Button type="button" variant="ghost" className={cn(PILL, TINT)} disabled={!agent.canEdit} onClick={() => open(kind)}>{channel ? 'Finish' : 'Connect'}</Button>}
         </div>
-      })}
+      })}</div>
     </Body>
     <ConfirmDialog open={!!gone} onOpenChange={(on) => !on && setLeaving(undefined)} question={`Disconnect ${leaving ? KINDS[leaving] : ''}?`} detail={`${agent.name} stops answering there. Connecting again takes new tokens.`} action="Disconnect"
       onConfirm={() => gone && deleteChannel.mutate(gone, { onError: toastError })} />

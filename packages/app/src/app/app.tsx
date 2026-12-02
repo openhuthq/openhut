@@ -1,4 +1,5 @@
-import { lazy, Suspense, useRef } from 'react'
+import { lazyRetry } from '@/components/error-boundary'
+import { Suspense, useRef } from 'react'
 import { routeOf } from '@/app/routes'
 import { Gate } from '@/app/gate'
 import { Shell, type ShellRoute } from '@/app/layout/shell'
@@ -10,7 +11,7 @@ import { isPhone, LAUNCHER } from '@/lib/native'
 import { SharePage } from '@/app/routes/share'
 import { InvitePage, ResetPage, SetupPage, SignInPage } from '@/features/auth/pages'
 
-const SettingsView = lazy(() => import('@/app/routes/settings').then((module) => ({ default: module.SettingsView })))
+const SettingsView = lazyRetry(() => import('@/app/routes/settings').then((module) => module.SettingsView))
 
 type Background = { path: string; route: ShellRoute }
 

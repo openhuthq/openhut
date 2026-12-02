@@ -13,6 +13,8 @@ import { isBrand } from '@/components/brand-icons'
 import { CONNECTION_TITLES } from '@openhut/common/connections/connection.ts'
 import { personName } from '@/lib/format'
 import { I } from '@/components/kit'
+import { PhoneTitle } from '@/components/push-list'
+import { PHONE, useMedia } from '@/lib/media'
 import { open } from '@/lib/router'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -35,6 +37,11 @@ export function TemplatesDialog({ opened, onClose }: { opened: string; onClose: 
 }
 
 function Header({ detail, onBack }: { detail?: Template; onBack: () => void }) {
+  const phone = useMedia(PHONE)
+  if (phone) return <header className="shrink-0 pt-1">
+    {detail ? <PhoneTitle back="Templates" title={detail.name} onBack={onBack} /> : <h2 className="m-0 px-4 pt-3 pb-3 text-[22px]/[28px] font-semibold">Templates</h2>}
+    <DialogTitle className="sr-only">{detail?.name ?? 'Templates'}</DialogTitle>
+  </header>
   return <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-hair px-4 pr-14">
     {detail
       ? <Button type="button" data-back size="icon-sm" aria-label="Back to Templates" title="Back" onClick={onBack}><I icon={ArrowLeft01Icon} size={16} /></Button>

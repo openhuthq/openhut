@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft01Icon, QrCodeIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { I } from '@/components/kit'
 import { Hut } from '@/components/hut'
 import { Input } from '@/components/ui/input'
@@ -42,9 +43,9 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   if (unreachable && !problem && !asking) return <Unreachable host={unreachable} onScan={() => { location.replace(`${LAUNCHER}/?scan`) }} />
   const title = expired ? 'This code expired' : wrong ? 'That’s not a sign-in code' : 'Welcome to OpenHut'
   const line = expired ? 'Each code works once, for 5 minutes. Make a new one in Settings › Phone.' : 'Scan the code in Settings › Phone on your computer.'
-  return <div className="rides-keyboard flex h-dvh flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[calc(env(safe-area-inset-bottom)+var(--kb,0px))] text-center text-ink">
+  return <div className={cn('rides-keyboard flex h-dvh flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[calc(env(safe-area-inset-bottom)+var(--kb,0px))] text-center text-ink', asking && 'justify-center')}>
     <title>{`${title} · OpenHut`}</title>
-    <div className="flex min-h-0 flex-1 flex-col items-center px-8 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0 in-data-keyboard:pb-4">
+    <div className={cn('flex min-h-0 flex-col items-center px-8', asking ? 'pb-4' : 'flex-1 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0 in-data-keyboard:pb-4')}>
       <Hut mood={expired || wrong ? 'worried' : undefined} className="still mb-7 size-24" />
       <h1 className="m-0 text-[28px]/[34px] font-bold tracking-[-.03em] text-balance">{title}</h1>
       <p className="m-0 mt-2 max-w-[300px] text-[16px]/[23px] text-balance text-body">{line}</p>

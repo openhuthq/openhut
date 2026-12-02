@@ -41,12 +41,12 @@ export function PhonePage({ children }: { children: ReactNode }) {
   return <PhoneBack value={back}>
     <div ref={page} className="rides-keyboard fixed inset-0 z-10 flex animate-[pushin_.42s_var(--ease-spring)] bg-card pt-[env(safe-area-inset-top)] pb-[calc(var(--safe-bottom)+var(--kb))] shadow-[-12px_0_32px_oklch(0%_0_0/.1)]">
       {children}
-      <div aria-hidden className="absolute inset-y-0 left-0 z-30 w-7 touch-none"
-        onPointerDown={(event) => {
-          event.currentTarget.setPointerCapture(event.pointerId)
-          drag.current = { x: event.clientX, at: event.timeStamp }
-        }}
-        onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
     </div>
+    <div aria-hidden className="fixed inset-y-0 left-0 z-20 w-7 touch-none"
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId)
+        drag.current = { x: event.clientX, at: event.timeStamp }
+      }}
+      onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
   </PhoneBack>
 }

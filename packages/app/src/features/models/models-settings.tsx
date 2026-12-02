@@ -13,6 +13,8 @@ import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { useAgents } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
+import { PhoneTitle } from '@/components/push-list'
+import { PHONE, useMedia } from '@/lib/media'
 import { Busy, DialogCard, HINT, I, PILL, SetupSheet, Section, Status, CardTitle, ListNote, Row, Rows, TINT } from '@/components/kit'
 import { useConfirming } from '@/components/confirm-button'
 import { useCodexSignIn, useConnectProvider, useDisconnectProvider, useFoundNotice, useRefreshProvider, useSetModel, useAdmin, useCompleteSeatSignIn, useSeatUsage, useStartSeatSignIn } from '@/features/models/api'
@@ -96,9 +98,12 @@ export function leave(id: ProviderId) {
 }
 
 function StepTitle({ id, children }: { id: ProviderId; children: string }) {
-  return <h2 className="m-0 flex shrink-0 items-center gap-2 pt-[26px] pr-[52px] pb-1.5 pl-[26px] text-[15px]/[22px] font-medium">
-    <Button type="button" data-back size="icon-sm" aria-label="Back to Models" title="Back" onClick={() => leave(id)}><I icon={ArrowLeft01Icon} size={16} /></Button>{children}
-  </h2>
+  return <>
+    <div className="hidden shrink-0 pt-1 phone:block"><PhoneTitle back="Models" title={children} onBack={() => leave(id)} /></div>
+    <h2 className="m-0 flex shrink-0 items-center gap-2 pt-[26px] pr-[52px] pb-1.5 pl-[26px] text-[15px]/[22px] font-medium phone:hidden">
+      <Button type="button" data-back size="icon-sm" aria-label="Back to Models" title="Back" onClick={() => leave(id)}><I icon={ArrowLeft01Icon} size={16} /></Button>{children}
+    </h2>
+  </>
 }
 
 function ConnectKey({ provider, onConnected }: { provider: Provider; onConnected: () => void }) {
@@ -167,10 +172,11 @@ function Manage({ provider, notice, clearNotice }: { provider: Provider; notice:
   const shown = provider.models.filter((model) => (!only || model.on) && matches({ model, query }))
   const visible = query.trim() || all ? shown : shown.slice(0, FIRST_SHOWN)
   const updated = updatedAgo(provider.updatedAt)
+  const phone = useMedia(PHONE)
   return <div className="flex min-h-0 flex-1 flex-col">
     <StepTitle id={provider.id}>{provider.name}</StepTitle>
-    <div className="no-scrollbar fade-b flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-6 pt-[18px] pb-10">
-      <div ref={box}><Row icon={<Glyph name={provider.id} size={20} />} title={confirming ? `${off}${subscription ? ' of' : ''} ${info.short}?` : provider.name}
+    <div className="no-scrollbar fade-b flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-6 pt-[18px] pb-10 phone:gap-5 phone:px-4 phone:pt-2 phone:pb-[calc(var(--safe-bottom)+24px)]">
+      <div ref={box}><Rows><Row icon={<Glyph name={provider.id} size={20} />} title={confirming ? `${off}${subscription ? ' of' : ''} ${info.short}?` : provider.name}
         note={confirming ? effect : <>{provider.keyHint && <span className="font-mono">{provider.keyHint}</span>}{provider.keyHint && updated && ' · '}{updated && `updated ${updated}`}</>}>
         {confirming
           ? <>
@@ -181,16 +187,16 @@ function Manage({ provider, notice, clearNotice }: { provider: Provider; notice:
             {!fixed && <Button type="button" variant="ghost" className={PILL} disabled={refresh.isPending} onClick={() => { clearNotice(); refresh.mutate(provider.id, { onError: toastError }) }}>{refresh.isPending ? 'Refreshing…' : 'Refresh models'}</Button>}
             {!keepsSignedIn && <Button type="button" variant="danger" className={PILL} onClick={() => setConfirming(true)}>{off}</Button>}
           </>}
-      </Row></div>
+      </Row></Rows></div>
       {notice && <p role="status" className="m-0 flex items-center gap-2 px-2.5 text-[13px]/[18px] text-body"><I icon={Tick02Icon} size={16} className="text-success-foreground" />{notice}</p>}
       {refresh.isSuccess && !notice && <p role="status" className="m-0 flex items-center gap-2 px-2.5 text-[13px]/[18px] text-body"><I icon={Tick02Icon} size={16} className="text-success-foreground" />Up to date. {plural({ count: provider.models.length, one: 'model', many: 'models' })}.</p>}
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <I icon={Search01Icon} size={16} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-mute" />
-            <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${plural({ count: provider.models.length, one: 'model', many: 'models' })}`} autoComplete="off" aria-label="Search models" className="h-9 pl-8" />
+            <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${plural({ count: provider.models.length, one: 'model', many: 'models' })}`} autoComplete="off" aria-label="Search models" className="h-9 pl-8 phone:h-11 phone:text-[16px]" />
           </div>
-          <ToggleGroup value={only ? 'on' : 'all'} onPick={(value) => setOnly(value === 'on')} aria-label="Filter"><ToggleGroupItem value="all">All</ToggleGroupItem><ToggleGroupItem value="on">On</ToggleGroupItem></ToggleGroup>
+          <ToggleGroup variant={phone ? 'segmented' : undefined} value={only ? 'on' : 'all'} onPick={(value) => setOnly(value === 'on')} aria-label="Filter"><ToggleGroupItem value="all">All</ToggleGroupItem><ToggleGroupItem value="on">On</ToggleGroupItem></ToggleGroup>
         </div>
         <p className={cn(HINT, 'px-2.5 pt-2.5 pb-1')}>Models you turn off are hidden when you choose an agent's model.</p>
         <Rows>

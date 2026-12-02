@@ -1,3 +1,4 @@
+import { blocks, isTap, opened, settling } from '@/lib/taps'
 import { Capacitor } from '@capacitor/core'
 import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
@@ -21,6 +22,11 @@ if (isPhone()) {
   void Keyboard.setAccessoryBarVisible({ isVisible: false })
   void Keyboard.addListener('keyboardWillShow', ({ keyboardHeight }) => keyboard(keyboardHeight))
   void Keyboard.addListener('keyboardWillHide', () => keyboard(0))
+  const typing = () => document.activeElement instanceof HTMLElement && document.activeElement.matches('input, textarea, [contenteditable]')
+  const settleKeyboard = () => setTimeout(() => { if (!typing()) keyboard(0) }, 150)
+  document.addEventListener('focusout', settleKeyboard)
+  window.addEventListener('resize', settleKeyboard)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) keyboard(0) })
   document.addEventListener('click', (event) => {
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="http"]') : null
     if (!link || link.origin === location.origin) return
@@ -92,13 +98,21 @@ export function shown(): void {
 }
 
 function keepTaps() {
-  const TAP_MS = 500
   const WAIT_MS = 80
   const SETTLE_MS = 500
   const FIELD = 'input, textarea, select, [contenteditable]'
+  const SURFACES = '[role=dialog], [role=alertdialog], [role=menu], [role=listbox]'
   let down: { x: number; y: number; at: number; target: Element | null } | undefined
   let owed: { timer: ReturnType<typeof setTimeout>; pressed: boolean; fire: (pressed: boolean) => void } | undefined
   let held = false
+  let pending = 0
+  let queue: Promise<unknown> = Promise.resolve()
+  const surfaces = () => document.querySelectorAll(SURFACES).length
+  const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  const quiet = () => {
+    const moving = settling(document.getAnimations())
+    return moving.length ? Promise.race([Promise.all(moving.map((animation) => animation.finished.catch(() => undefined))), new Promise((resolve) => setTimeout(resolve, SETTLE_MS))]) : undefined
+  }
   let sent: { target: Element; until: number } | undefined
   const fire = ({ target, x, y, pressed = false }: { target: Element; x: number; y: number; pressed?: boolean }) => {
     sent = { target, until: Date.now() + 1000 }
@@ -111,11 +125,6 @@ function keepTaps() {
     owed = undefined
     fire(pressed)
   }
-  const moving = () => document.getAnimations().filter((animation) => {
-    const effect = animation.effect
-    return animation.playState === 'running' && effect instanceof KeyframeEffect && effect.getComputedTiming().endTime !== Infinity
-      && effect.getKeyframes().some((frame) => 'transform' in frame || 'translate' in frame)
-  })
   document.addEventListener('pointerdown', (event) => {
     settle()
     if (event.pointerType === 'touch') down = { x: event.clientX, y: event.clientY, at: event.timeStamp, target: event.target instanceof Element ? event.target : null }
@@ -123,13 +132,16 @@ function keepTaps() {
   document.addEventListener('pointerup', (event) => {
     const start = down
     down = undefined
-    if (!start || event.pointerType !== 'touch' || event.timeStamp - start.at > TAP_MS || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) return
     const { clientX: x, clientY: y } = event
-    const settling = moving()
-    if (settling.length) {
+    if (!start || event.pointerType !== 'touch' || !isTap({ down: start, up: { x, y, at: event.timeStamp } })) return
+    if (pending || settling(document.getAnimations()).length) {
+      const before = surfaces()
+      pending += 1
       held = true
-      void Promise.race([Promise.all(settling.map((animation) => animation.finished.catch(() => undefined))), new Promise((resolve) => setTimeout(resolve, SETTLE_MS))]).then(() => {
-        held = false
+      queue = queue.then(quiet).then(frames).then(quiet).then(() => {
+        pending -= 1
+        held = pending > 0
+        if (opened({ before, after: surfaces() })) return
         const target = document.elementFromPoint(x, y)
         const field = target?.closest<HTMLElement>(FIELD)
         if (field) field.focus()
@@ -144,7 +156,7 @@ function keepTaps() {
   }, true)
   const guard = (event: Event) => {
     const trusted = event.isTrusted
-    if (trusted && held) {
+    if (blocks({ trusted, held, type: event.type, stale: false, repeat: false })) {
       event.preventDefault()
       event.stopImmediatePropagation()
       return
@@ -157,8 +169,7 @@ function keepTaps() {
       owed = undefined
       sent = undefined
     }
-    const stale = event.type === 'click' && !!target?.closest('[data-ending-style]')
-    if (!stale && !repeat) return
+    if (!blocks({ trusted, held, type: event.type, stale: !!target?.closest('[data-ending-style]'), repeat })) return
     event.preventDefault()
     event.stopImmediatePropagation()
   }
