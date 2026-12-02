@@ -117,11 +117,13 @@ export const threadService = {
     pipeUIMessageStreamToResponse({ response: reply.raw, stream })
   },
 
-  async stop({ actor, id, agentId }: { actor: Caller; id: string; agentId?: string }): Promise<Thread> {
+  tick: (): number => ++stopClock,
+
+  async stop({ actor, id, agentId, at = ++stopClock }: { actor: Caller; id: string; agentId?: string; at?: number }): Promise<Thread> {
     const chat = await chatOf(id)
     await runner({ actor, id: chat.agent.id })
     const asked = (await saidOf(chat)).findLast((each) => each.message.role === 'user')
-    if (asked) stops.set(agentId ? `${chat.id}:${agentId}` : chat.id, { cut: asked.id, at: ++stopClock })
+    if (asked) stops.set(agentId ? `${chat.id}:${agentId}` : chat.id, { cut: asked.id, at })
     turns.stop(chat.id, agentId)
     return threadService.view({ actor, id })
   },
@@ -430,7 +432,7 @@ export const threadService = {
     return reply.header('content-type', 'application/octet-stream').header('x-content-type-options', 'nosniff').header('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}`).send(body)
   },
 
-  async chat({ actor, id, body }: { actor: Caller; id: string; body: SendChat }): Promise<{ agentId: string; stopped?: string; movedTo?: string; said?: Inbound }> {
+  async chat({ actor, id, body, at = ++stopClock }: { actor: Caller; id: string; body: SendChat; at?: number }): Promise<{ agentId: string; stopped?: string; movedTo?: string; said?: Inbound }> {
     const chat = await chatOf(id)
     if (chat.row && chat.row.channel !== 'web') throw new HttpError(409, `This thread is in ${LABELS[chat.row.channel] ?? chat.row.channel}. Reply there.`)
     const agent = await runner({ actor, id: chat.agent.id })
@@ -444,7 +446,7 @@ export const threadService = {
     if (body.messageId && !trailing.length) throw new HttpError(400, 'That reply can’t be retried. Send a new message instead.', { param: 'messageId' })
     if (body.messageId && trailing.length === 1 && stored.at(-1)?.id !== trailing[0].id) keptPlace.set(`${chat.id}:${replier({ message: trailing[0].message, lead: chat.agent.id }) ?? chat.agent.id}`, timeOf(trailing[0].id))
     for (const reply of trailing) {
-      resumed.set(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id }) ?? chat.agent.id}`, ++stopClock)
+      resumed.set(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id }) ?? chat.agent.id}`, at)
       answeredHere.delete(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id })}`)
       await recordsService.remove({ collection: 'message', workspace: workspaceOf(chat.agent), id: reply.id, queue: true })
     }
@@ -609,6 +611,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       ...waiting.every((each) => isWake(each.message)) && { wake: true },
       ...silent && { silent: true },
       ...failed && { failed: true },
+      ...aborted && !silent && { stopped: true },
       ...!silent && !empty && !web && { delivery: 'pending' },
       ...tags.length && { handoff: 'pending' },
     }
@@ -860,6 +863,7 @@ function statusOf({ id, said, view, member }: { id: string; said: Said[]; view: 
   if (turns.current(id)) return 'working'
   const last = said.findLast((each) => !metaOf(each.message).silent && !isWake(each.message))
   if (last?.message.role === 'assistant' && metaOf(last.message).failed === true) return 'failed'
+  if (last?.message.role === 'assistant' && metaOf(last.message).stopped === true) return 'stopped'
   return last?.message.role === 'assistant' && timeOf(last.id) > seen ? 'done' : null
 }
 
@@ -869,7 +873,7 @@ function mineFor({ thread, view }: { thread: Thread; view: View }): boolean {
   return view.owned.has(thread.agentId) && (thread.source === 'routine' || thread.source === 'webhook')
 }
 
-const RANKS: Record<ThreadStatus, number> = { needs: 0, failed: 0, working: 1, done: 2 }
+const RANKS: Record<ThreadStatus, number> = { needs: 0, failed: 0, stopped: 0, working: 1, done: 2 }
 const rankOf = (thread: Thread): number => thread.status ? RANKS[thread.status] : 2
 
 function isWaiting({ id, said, waiting }: { id: string; said: Said[]; waiting: Waiting }): boolean {

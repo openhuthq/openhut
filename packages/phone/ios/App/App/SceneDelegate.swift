@@ -67,7 +67,7 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         webView.configuration.userContentController.add(self, name: "openhut")
     }
 
-    func showSigning(in window: UIWindow) {
+    func showSigning(in window: UIWindow, text: String = "Signing in…", blocking: Bool = false) {
         guard signing == nil else { return }
         window.endEditing(true)
         webView?.evaluateJavaScript("document.activeElement?.blur()")
@@ -75,13 +75,13 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         cover.backgroundColor = view.backgroundColor
         cover.translatesAutoresizingMaskIntoConstraints = false
         cover.layer.zPosition = 1000
-        cover.isUserInteractionEnabled = false
+        cover.isUserInteractionEnabled = blocking
         let hut = UIImageView(image: UIImage(named: "Splash"))
         hut.translatesAutoresizingMaskIntoConstraints = false
         let spinner = UIActivityIndicatorView(style: .medium)
         spinner.startAnimating()
         let label = UILabel()
-        label.text = "Signing in…"
+        label.text = text
         label.font = .systemFont(ofSize: 17)
         label.textColor = .secondaryLabel
         let row = UIStackView(arrangedSubviews: [spinner, label])
@@ -119,6 +119,10 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.body as? String == "shown" {
             hideSigning()
+            return
+        }
+        if let body = message.body as? String, body.hasPrefix("opening:"), let window = view.window {
+            showSigning(in: window, text: "Opening \(body.dropFirst("opening:".count))…", blocking: true)
             return
         }
         if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {

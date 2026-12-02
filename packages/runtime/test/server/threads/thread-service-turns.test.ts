@@ -81,6 +81,8 @@ const SEQUENCES: { name: string; steps: (threadId: string, running: Promise<unkn
       await stop(threadId)
       await pause(300)
       assert.deepEqual((await view(threadId)).turns, [])
+      await settled(threadId)
+      assert.equal(((await view(threadId)) as unknown as { status: string | null }).status, 'stopped')
     },
     rows: ['lead:stopped', 'other:stopped'],
   },
@@ -111,6 +113,30 @@ const SEQUENCES: { name: string; steps: (threadId: string, running: Promise<unkn
       assert.deepEqual(await order(), before)
     },
     rows: ['other:answered', 'lead:stopped'],
+  },
+  {
+    name: 'retry and stop all arriving in the same tick: the stop wins and nothing keeps running',
+    steps: async (threadId, running) => {
+      await stop(threadId)
+      await settled(threadId)
+      const messageId = (await replyOf(threadId, other))?.id
+      const retried = app.inject({ method: 'POST', url: `/api/threads/${threadId}/retry`, headers: as(), payload: { messageId } })
+      const stopped = stop(threadId)
+      running.push(retried, stopped)
+      await Promise.all([retried, stopped])
+    },
+    rows: ['lead:stopped', 'other:stopped'],
+  },
+  {
+    name: 'retry, then stop all once the retried turn is queued: the stop wins',
+    steps: async (threadId, running) => {
+      await stop(threadId)
+      await settled(threadId)
+      running.push((await retry(threadId, other)).sent)
+      for (let tries = 0; tries < 50 && !(await view(threadId)).turns.length; tries++) await pause(5)
+      await stop(threadId)
+    },
+    rows: ['lead:stopped', 'other:stopped'],
   },
 ]
 
