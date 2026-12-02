@@ -82,6 +82,8 @@ export const turns = {
 
   current: (thread: string): string | null => active.get(thread)?.[0]?.id ?? null,
 
+  states: (thread: string): { agentId: string; state: 'queued' | 'running' }[] => (active.get(thread) ?? []).map((turn) => ({ agentId: turn.agentId, state: turn.running ? 'running' : 'queued' })),
+
   stop(thread: string, agentId?: string): void {
     for (const turn of active.get(thread) ?? []) if (!agentId || turn.agentId === agentId) turn.abort.abort()
   },

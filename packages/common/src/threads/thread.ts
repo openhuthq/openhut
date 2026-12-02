@@ -27,6 +27,12 @@ export type ThreadSource = z.infer<typeof ThreadSource>
 
 export const THREAD_TITLE_MAX = 80
 
+export const AgentTurn = z.object({ agentId: z.string(), state: z.enum(['queued', 'running']) })
+export type AgentTurn = z.infer<typeof AgentTurn>
+
+export const RetryReply = z.object({ messageId: z.string() })
+export type RetryReply = z.infer<typeof RetryReply>
+
 export const Thread = z.object({
   id: z.string(),
   object: z.literal('thread'),
@@ -40,6 +46,7 @@ export const Thread = z.object({
   continueUrl: z.nullable(z.string()),
   waiting: z.boolean(),
   activeTurn: z.nullable(z.string()),
+  turns: z.array(AgentTurn),
   preview: z.string(),
   archivedAt: z.nullable(Timestamp),
   archived: z.boolean(),

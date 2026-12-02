@@ -7,7 +7,7 @@ export type LiveTurnHandle = { thinking: () => void; replying: () => void; step:
 const IDLE: AgentLive = { state: 'idle' }
 const rooms = new Map<string, Map<object, Viewer>>()
 const typists = new Map<string, Map<string, NodeJS.Timeout>>()
-const agents = new Map<string, AgentLive>()
+const agents = new Map<string, Map<string, AgentLive>>()
 const turns = new Map<string, string>()
 const owners = new Map<string, string>()
 const subagents = new Map<string, Subagent[]>()
@@ -60,26 +60,30 @@ export const liveThreads = {
   },
 
   turn({ thread, agentId, turnId, answering }: { thread: string; agentId: string; turnId: string; answering: string[] }): LiveTurnHandle {
-    turns.set(thread, turnId)
-    owners.set(thread, agentId)
-    const mine = () => turns.get(thread) === turnId
+    const key = `${thread}\n${agentId}`
+    turns.set(key, turnId)
+    const mine = () => turns.get(key) === turnId
     const setAgent = (agent: AgentLive) => {
-      const now = agents.get(thread)
+      const running = agents.get(thread) ?? new Map<string, AgentLive>()
+      const now = running.get(agentId)
       if (!mine() || (now?.state === agent.state && now.step === agent.step)) return
-      agents.set(thread, agent)
+      running.delete(agentId)
+      running.set(agentId, agent)
+      agents.set(thread, running)
       presence(thread)
       changed()
     }
     const base = { turnId, agentId, ...answering.length && { answering } }
     setAgent({ state: 'starting', ...base })
     return {
-      thinking: () => { if (agents.get(thread)?.state === 'starting') setAgent({ state: 'thinking', ...base }) },
+      thinking: () => { if (agents.get(thread)?.get(agentId)?.state === 'starting') setAgent({ state: 'thinking', ...base }) },
       replying: () => setAgent({ state: 'replying', ...base }),
       step: (label) => setAgent({ state: 'working', step: label, ...base }),
       end: () => {
         if (!mine()) return
-        turns.delete(thread)
-        agents.delete(thread)
+        turns.delete(key)
+        agents.get(thread)?.delete(agentId)
+        if (!agents.get(thread)?.size) agents.delete(thread)
         presence(thread)
         forget(thread)
         changed()
@@ -94,10 +98,10 @@ export const liveThreads = {
       board.set(agentId, found)
       return found
     }
+    for (const [thread, running] of agents) for (const [agentId, agent] of running) of(agentId).threads.push({ id: thread, agent, typing: agentId === owners.get(thread) ? typingPeople(thread) : [] })
     for (const [thread, agentId] of owners) {
       const typing = typingPeople(thread)
-      const agent = agents.get(thread) ?? IDLE
-      if (agent.state !== 'idle' || typing.length) of(agentId).threads.push({ id: thread, agent, typing })
+      if (typing.length && !agents.get(thread)?.has(agentId)) of(agentId).threads.push({ id: thread, agent: IDLE, typing })
     }
     for (const [agentId, list] of subagents) of(agentId).subagents = list
     return board
@@ -123,7 +127,7 @@ function typingPeople(thread: string): Omit<LivePerson, 'state'>[] {
 }
 
 function forget(thread: string): void {
-  if (!rooms.has(thread) && !turns.has(thread)) owners.delete(thread)
+  if (!rooms.has(thread) && !agents.has(thread)) owners.delete(thread)
 }
 
 function changed(): void {
@@ -143,7 +147,7 @@ function presence(thread: string): void {
   const typing = typists.get(thread)
   const people = new Map<string, LivePerson>()
   for (const { person } of room.values()) people.set(person.id, { ...person, state: typing?.has(person.id) ? 'typing' : 'viewing' })
-  broadcast({ thread, message: { type: 'presence', thread, people: [...people.values()], agent: agents.get(thread) ?? IDLE } })
+  broadcast({ thread, message: { type: 'presence', thread, people: [...people.values()], agent: [...agents.get(thread)?.values() ?? []].at(-1) ?? IDLE } })
 }
 
 function broadcast({ thread, message }: { thread: string; message: LiveDown }): void {

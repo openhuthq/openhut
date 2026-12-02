@@ -46,7 +46,9 @@ const JPEG = Buffer.from([0xff, 0xd8, 0xff])
 const MEDIA_TYPE = /^[\w.+-]+\/[\w.+-]+$/
 const cache = new Map<string, Promise<Said[]>>()
 const answeredHere = new Map<string, string>()
-const stops = new Map<string, string>()
+const stops = new Map<string, { cut: string; at: number }>()
+const resumed = new Map<string, number>()
+let stopClock = 0
 export const SILENT = /^\s*(\[(SILENT|NO[_ ]REPLY)\]|(SILENT|NO[_ ]REPLY)\s*$)/i
 const Authored = z.object({ metadata: z.object({ author: z.string() }) })
 const Woken = z.object({ metadata: z.object({ wake: z.literal(true) }) })
@@ -119,7 +121,7 @@ export const threadService = {
     const chat = await chatOf(id)
     await runner({ actor, id: chat.agent.id })
     const asked = (await saidOf(chat)).findLast((each) => each.message.role === 'user')
-    if (asked) stops.set(agentId ? `${chat.id}:${agentId}` : chat.id, asked.id)
+    if (asked) stops.set(agentId ? `${chat.id}:${agentId}` : chat.id, { cut: asked.id, at: ++stopClock })
     turns.stop(chat.id, agentId)
     return threadService.view({ actor, id })
   },
@@ -442,8 +444,7 @@ export const threadService = {
     if (body.messageId && !trailing.length) throw new HttpError(400, 'That reply can’t be retried. Send a new message instead.', { param: 'messageId' })
     if (body.messageId && trailing.length === 1 && stored.at(-1)?.id !== trailing[0].id) keptPlace.set(`${chat.id}:${replier({ message: trailing[0].message, lead: chat.agent.id }) ?? chat.agent.id}`, timeOf(trailing[0].id))
     for (const reply of trailing) {
-      stops.delete(chat.id)
-      stops.delete(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id }) ?? chat.agent.id}`)
+      resumed.set(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id }) ?? chat.agent.id}`, ++stopClock)
       answeredHere.delete(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id })}`)
       await recordsService.remove({ collection: 'message', workspace: workspaceOf(chat.agent), id: reply.id, queue: true })
     }
@@ -534,12 +535,18 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
   let saved = false
   let noAnswer = false
   let aborted = false
+  let skipped = false
   const run = async ({ signal, write: send }: TurnRun): Promise<void> => {
     const said = await saidOf(chat)
     waiting = unanswered({ said, agentId: agent.id, lead })
     if (!waiting.length || answeredHere.get(`${chat.id}:${agent.id}`) === waiting.at(-1)?.id) return
-    const cut = [stops.get(chat.id), stops.get(`${chat.id}:${agent.id}`)].filter((each) => each !== undefined).sort().at(-1)
-    if (cut !== undefined && (waiting.at(-1)?.id ?? '') <= cut) {
+    const since = resumed.get(`${chat.id}:${agent.id}`) ?? 0
+    const held = [stops.get(chat.id), stops.get(`${chat.id}:${agent.id}`)].some((stop) => stop !== undefined && stop.at > since && (waiting.at(-1)?.id ?? '') <= stop.cut)
+    if (held) {
+      if (turns.states(chat.id).filter((each) => each.agentId === agent.id).length > 1) {
+        skipped = true
+        return
+      }
       aborted = true
       send({ type: 'start', messageId: id, messageMetadata: { agentId: agent.id } })
       return
@@ -586,7 +593,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
   }
   const save = async ({ message, failed }: TurnEnd): Promise<void> => {
     const answered = waiting.at(-1)?.id
-    if (!answered || (failed && !web && !final && !noAnswer)) return
+    if (skipped || !answered || (failed && !web && !final && !noAnswer)) return
     const said = await saidOf(chat)
     if (cutOf({ said, agentId: agent.id, lead }) >= answered) return
     if (!web && !failed && unanswered({ said, agentId: agent.id, lead }).at(-1)?.id !== answered) return
@@ -1177,7 +1184,7 @@ function threadOf({ chat: { id, agent, row }, said, view }: { chat: Chat; said: 
   const first = said.find((each) => each.message.role === 'user' && !isWake(each.message))
   const author = first && metaOf(first.message).author
   return {
-    id, object: 'thread', agentId: agent.id, lead: agent.id, members: membersOf({ said, lead: agent.id }), title: row?.title ?? agent.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, said, waiting: view.waiting }), activeTurn: turns.current(id), preview: previewOf(said), archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
+    id, object: 'thread', agentId: agent.id, lead: agent.id, members: membersOf({ said, lead: agent.id }), title: row?.title ?? agent.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, said, waiting: view.waiting }), activeTurn: turns.current(id), turns: turns.states(id), preview: previewOf(said), archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
     archived: !!row && !!(row.archived_at || member?.archived_at), startedBy: typeof author === 'string' && view.people.has(author) ? author : null, status: statusOf({ id, said, view, member }),
     seenAt: member?.seen_at ? new Date(member.seen_at).toISOString() : null, source: origin.platform as ThreadSource, titleBy: row?.title_by ?? 'auto',
     createdAt: at(said[0]?.id), updatedAt: activeAt({ chat: { id, agent, row }, said }).toISOString(),

@@ -99,6 +99,14 @@ function useSetArchived({ thread, action }: { thread: SourcedThread; action: 'ar
   })
 }
 
+export function useRetryReply({ agentId, threadId }: { agentId: string; threadId: string }) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (messageId: string) => request({ schema: THREAD_WITH_MESSAGES, of: agentId, path: `${threadPath(threadId)}/retry`, method: 'POST', body: { messageId } }),
+    onSuccess: (thread) => client.setQueryData(threadKey(threadId), thread),
+  })
+}
+
 export function stopThread({ agentId, threadId, only }: { agentId: string; threadId: string; only?: string }) {
   return request({ schema: SourcedThread, of: agentId, path: `${threadPath(threadId)}/stop${only ? `?agentId=${encodeURIComponent(only)}` : ''}`, method: 'POST' })
 }

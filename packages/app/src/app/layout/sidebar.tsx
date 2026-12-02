@@ -150,7 +150,7 @@ function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; thre
   const trouble = agent.online ? troubleOf(agent) : 'Offline'
   const preview = previewOf({ agent, threads })
   const fresh = useHighlighted(agent.id)
-  const busy = agentWorking(useAgentsLive().get(agent.id)) || threads.some((each) => each.status === 'working' || !!each.activeTurn)
+  const busy = agentWorking(useAgentsLive().get(agent.id)) || threads.some((each) => each.turns.some((turn) => turn.agentId === agent.id))
   const stopped = agent.wanted === 'stopped'
   const failed = threads.reduce<SourcedThread | undefined>((newest, each) => !newest || Date.parse(each.updatedAt) > Date.parse(newest.updatedAt) ? each : newest, undefined)?.status === 'failed'
   return <RowMenu agent={agent}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined}
@@ -229,9 +229,10 @@ function You() {
         {huts.map((hut) => <DropdownMenuItem key={hut.origin} className={cn(YOU_ROW, hut.origin === location.origin && 'bg-hover')} onClick={() => { if (hut.origin !== location.origin) void openHut(hut.origin) }}>
           <HutMark website={hut.website} className="size-[18px]" />
           <span className="min-w-0 truncate">{hut.name}</span>
-          {hut.origin === location.origin
-            ? <I icon={Tick02Icon} size={16} className="ml-auto shrink-0 text-ink" />
-            : <span className="ml-auto min-w-0 shrink truncate pl-2 text-[13px] text-mute">{new URL(hut.origin).host}</span>}
+          <span className="ml-auto flex min-w-0 shrink items-center gap-2 pl-2">
+            {(hut.origin !== location.origin || huts.some((each) => each.origin !== hut.origin && each.name === hut.name)) && <span className="min-w-0 truncate text-[13px] text-mute">{new URL(hut.origin).host}</span>}
+            {hut.origin === location.origin && <I icon={Tick02Icon} size={16} className="shrink-0 text-ink" />}
+          </span>
         </DropdownMenuItem>)}
         <DropdownMenuItem className={YOU_ROW} onClick={addHut}><I icon={PlusSignIcon} size={18} />Add a hut</DropdownMenuItem>
       </div>

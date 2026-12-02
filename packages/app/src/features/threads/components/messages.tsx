@@ -69,7 +69,7 @@ export function Day({ iso }: { iso: string }) {
   return <div className="flex items-center gap-3 text-[11.5px] text-mute-2"><span className="h-px flex-1 bg-hair" />{label}<span className="h-px flex-1 bg-hair" /></div>
 }
 
-export function Message({ agent, thread, message, said, seen, live, step, failure, onRetry, onStop }: { agent: Agent; thread: SourcedThread; message: AgentMessage; said: (text: string) => boolean; seen: boolean; live: boolean; step?: string; failure?: string; onRetry?: () => void; onStop?: (agentId: string) => void }) {
+export function Message({ agent, thread, message, said, seen, live, step, failure, onRetry, onStop }: { agent: Agent; thread: SourcedThread; message: AgentMessage; said: (text: string) => boolean; seen: boolean; live: boolean; step?: string; failure?: string; onRetry?: () => unknown; onStop?: (agentId: string) => void }) {
   const agents = useAgents().data
   const webhook = webhookOf(message.metadata)
   if (webhook && !callOf(message.metadata) && message.role === 'user') return <WebhookMessage webhook={webhook} at={thread.createdAt} />
@@ -95,7 +95,7 @@ export function JoinedLine({ name }: { name: string }) {
 
 const STAGE_GRACE_MS = 1500
 
-export function AgentReply({ agent, named = false, threadId: liveThread, step: given, message, said, live, failure, onRetry, onStop }: { agent: Agent; named?: boolean; threadId?: string; step?: string; message: AgentMessage; said?: (text: string) => boolean; live: boolean; failure?: string; onRetry?: () => void; onStop?: () => void }) {
+export function AgentReply({ agent, named = false, threadId: liveThread, step: given, message, said, live, failure, onRetry, onStop }: { agent: Agent; named?: boolean; threadId?: string; step?: string; message: AgentMessage; said?: (text: string) => boolean; live: boolean; failure?: string; onRetry?: () => unknown; onStop?: () => void }) {
   const { agentId, threadId } = useContext(ChatFiles)
   const asks = useContext(ChatAsks)
   const parts = useContext(ChatParts)
