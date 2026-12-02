@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { agentService } from '../agents/agent-service.ts'
-import { CreateThread, DeleteThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, MOVED, ReadFile, RenameThread, SendChat, UploadFile } from '@openhut/common/threads/thread.ts'
+import { CreateThread, DeleteThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, MOVED, ReadFile, RenameThread, SendChat, StopThread, UploadFile } from '@openhut/common/threads/thread.ts'
 import { IdParams, listOf } from '../platform/responses.ts'
 import { requireSignIn, who } from '../team/identity.ts'
 import { chat } from '../chat/index.ts'
@@ -52,7 +52,7 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
     return threadService.follow({ id: req.params.id, after, reply })
   })
 
-  app.post('/:id/stop', IdRequest, async (req) => threadService.stop({ actor: await who(req), id: req.params.id }))
+  app.post('/:id/stop', StopRequest, async (req) => threadService.stop({ actor: await who(req), id: req.params.id, agentId: req.query.agentId }))
 
   app.post('/:id/files', UploadRequest, async (req) => threadService.upload({ actor: await who(req), id: req.params.id, file: req.query, body: req.body }))
 
@@ -67,6 +67,7 @@ const SignedIn = { onRequest: requireSignIn }
 const ListRequest = { schema: { querystring: ListThreads } }
 const CreateRequest = { schema: { body: CreateThread } }
 const IdRequest = { schema: { params: IdParams } }
+const StopRequest = { schema: { params: IdParams, querystring: StopThread } }
 const RenameRequest = { schema: { params: IdParams, body: RenameThread } }
 const ChatRequest = { schema: { params: IdParams, body: SendChat } }
 const DeleteRequest = { schema: { params: IdParams, body: DeleteThread } }

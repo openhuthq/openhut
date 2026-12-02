@@ -69,6 +69,8 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
 
     func showSigning(in window: UIWindow) {
         guard signing == nil else { return }
+        window.endEditing(true)
+        webView?.evaluateJavaScript("document.activeElement?.blur()")
         let cover = UIView()
         cover.backgroundColor = view.backgroundColor
         cover.translatesAutoresizingMaskIntoConstraints = false

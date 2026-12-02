@@ -51,7 +51,7 @@ function Outcome({ decided }: { decided: Decided }) {
 
 export function Details({ label = 'Details', open, children }: { label?: string; open?: boolean; children: ReactNode }) {
   return <Collapsible defaultOpen={open} className="flex flex-col gap-2 text-[12.5px]">
-    <CollapsibleTrigger className="group/details -ml-1 inline-flex w-fit cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-1 py-0.5 text-mute hover:text-ink">{label}<span className="[transition:transform_.15s] group-data-panel-open/details:rotate-90">›</span></CollapsibleTrigger>
+    <CollapsibleTrigger className="group/details -ml-1 inline-flex w-fit cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-1 py-0.5 text-mute hover:text-ink phone:-my-2.5 phone:min-h-11 phone:w-full">{label}<span className="[transition:transform_.15s] group-data-panel-open/details:rotate-90">›</span></CollapsibleTrigger>
     <CollapsibleContent><div className="flex flex-col gap-1.5 pl-1 text-[12.5px]/[1.5] text-body [overflow-wrap:anywhere]">{children}</div></CollapsibleContent>
   </Collapsible>
 }

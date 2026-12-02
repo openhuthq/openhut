@@ -80,8 +80,8 @@ export const turns = {
 
   current: (thread: string): string | null => active.get(thread)?.[0]?.id ?? null,
 
-  stop(thread: string): void {
-    for (const turn of active.get(thread) ?? []) turn.abort.abort()
+  stop(thread: string, agentId?: string): void {
+    for (const turn of active.get(thread) ?? []) if (!agentId || turn.agentId === agentId) turn.abort.abort()
   },
 
   stopAgent(agentId: string): void {

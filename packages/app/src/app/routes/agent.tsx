@@ -36,6 +36,7 @@ import { PHONE, useMedia } from '@/lib/media'
 import { navigate, open, Redirect, useOpen, useSearch } from '@/lib/router'
 import { SetupDialog } from '@/features/agents/components/setup-dialog'
 import { AddAppDialog } from '@/features/connections/components/add-app'
+import { ForAgent } from '@/features/connections/for-agent'
 
 const ASKS: AskSlots = {
   Cards: (props) => <AskCards kinds={ASK_KINDS} {...props} />,
@@ -139,7 +140,7 @@ function Dialogs({ agent, dialog, detail, onClose }: { agent: Agent; dialog: Age
 function SetupChild({ agent }: { agent: Agent }) {
   const [name = '', detail] = (useOpen() ?? '').split(':')
   const back = () => open()
-  if (name === 'add-app') return <AddAppDialog onClose={back} />
+  if (name === 'add-app') return <ForAgent.Provider value={agent.id}><AddAppDialog onClose={back} /></ForAgent.Provider>
   const dialog = AGENT_DIALOGS.find((each) => each === name && each !== 'setup')
   return dialog ? <Dialogs agent={agent} dialog={dialog} detail={detail} onClose={back} /> : null
 }

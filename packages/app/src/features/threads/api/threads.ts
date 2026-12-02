@@ -99,8 +99,8 @@ function useSetArchived({ thread, action }: { thread: SourcedThread; action: 'ar
   })
 }
 
-export function stopThread({ agentId, threadId }: { agentId: string; threadId: string }) {
-  return request({ schema: SourcedThread, of: agentId, path: `${threadPath(threadId)}/stop`, method: 'POST' })
+export function stopThread({ agentId, threadId, only }: { agentId: string; threadId: string; only?: string }) {
+  return request({ schema: SourcedThread, of: agentId, path: `${threadPath(threadId)}/stop${only ? `?agentId=${encodeURIComponent(only)}` : ''}`, method: 'POST' })
 }
 
 export function threadPath(threadId: string) {

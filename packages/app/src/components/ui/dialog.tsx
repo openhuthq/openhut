@@ -7,7 +7,7 @@ import { PHONE, slide, TOUCH } from '@/lib/media'
 import { sharing } from '@/lib/share'
 import { cn } from '@/lib/utils'
 
-const SHEET = 'rides-keyboard phone:data-ending-style:translate-y-full phone:origin-top phone:data-nested-dialog-open:scale-[.94] phone:data-nested-dialog-open:-translate-y-[10px] phone:data-nested-dialog-open:brightness-90 phone:mx-0 phone:mb-(--kb) phone:mt-auto phone:max-h-[calc(100dvh-env(safe-area-inset-top)-10px-var(--kb))] phone:w-screen phone:max-w-none phone:rounded-t-[22px] phone:rounded-b-none phone:border-0 phone:pt-3 phone:pb-(--safe-bottom) phone:shadow-[0_-8px_40px_oklch(0%_0_0/.18)] phone:animate-[sheetup_.42s_var(--ease-spring)]'
+const SHEET = 'rides-keyboard phone:data-ending-style:translate-y-full data-ending-style:pointer-events-none phone:origin-top phone:data-nested-dialog-open:scale-[.94] phone:data-nested-dialog-open:-translate-y-[10px] phone:data-nested-dialog-open:brightness-90 phone:mx-0 phone:mb-(--kb) phone:mt-auto phone:max-h-[calc(100dvh-env(safe-area-inset-top)-10px-var(--kb))] phone:w-screen phone:max-w-none phone:rounded-t-[22px] phone:rounded-b-none phone:border-0 phone:pt-3 phone:pb-(--safe-bottom) phone:shadow-[0_-8px_40px_oklch(0%_0_0/.18)] phone:animate-[sheetup_.42s_var(--ease-spring)]'
 const TALL = 'phone:h-[calc(100dvh-env(safe-area-inset-top)-10px-var(--kb))]'
 const FITS = 'phone:h-fit'
 
@@ -17,7 +17,7 @@ const popupVariants = cva('group/dialog fixed inset-0 z-50 overflow-auto border-
       default: [SHEET, FITS, 'm-auto h-fit w-[min(880px,calc(100vw-32px))] rounded-xl shadow-dialog animate-grow'],
       narrow: [SHEET, FITS, 'm-auto h-fit w-[min(560px,calc(100vw-32px))] rounded-xl shadow-dialog animate-grow'],
       window: [SHEET, TALL, 'phone:pb-0 m-auto flex h-[min(700px,calc(100vh-96px))] max-h-[calc(100vh-32px)] w-[min(900px,calc(100vw-32px))] overflow-hidden rounded-xl shadow-dialog outline-none animate-grow'],
-      confirm: 'rides-keyboard m-auto h-fit w-[min(440px,calc(100vw-32px))] rounded-xl shadow-dialog animate-grow phone:transition-[translate] phone:duration-300 phone:data-ending-style:translate-y-[120%] phone:mb-[calc(8px+var(--safe-bottom)+var(--kb))] phone:w-[calc(100vw-16px)] phone:rounded-[22px] phone:animate-[sheetup_.42s_var(--ease-spring)]',
+      confirm: 'rides-keyboard m-auto h-fit w-[min(440px,calc(100vw-32px))] rounded-xl shadow-dialog animate-grow phone:transition-[translate] phone:duration-300 phone:data-ending-style:translate-y-[120%] data-ending-style:pointer-events-none phone:mb-[calc(8px+var(--safe-bottom)+var(--kb))] phone:w-[calc(100vw-16px)] phone:rounded-[22px] phone:animate-[sheetup_.42s_var(--ease-spring)]',
       sheet: [SHEET, TALL, 'my-0 mr-0 ml-auto h-dvh max-h-dvh w-[min(560px,100vw)] rounded-none border-l border-hair shadow-sheet animate-sheetin'],
     },
   },
@@ -27,7 +27,7 @@ const popupVariants = cva('group/dialog fixed inset-0 z-50 overflow-auto border-
 export type DialogSize = NonNullable<VariantProps<typeof popupVariants>['size']>
 
 export function backdropClass(size: DialogSize, nested = false) {
-  return cn('fixed inset-0 z-50 phone:transition-opacity phone:duration-300 phone:data-ending-style:opacity-0', size === 'sheet' ? 'bg-[oklch(0%_0_0/.1)] backdrop-blur-[4px]' : 'bg-[oklch(0%_0_0/.32)] backdrop-blur-[3px]', nested && 'bg-[oklch(0%_0_0/.18)] backdrop-blur-none', 'phone:bg-[oklch(0%_0_0/.25)] phone:backdrop-blur-none')
+  return cn('fixed inset-0 z-50 phone:transition-opacity phone:duration-300 phone:data-ending-style:opacity-0 data-ending-style:pointer-events-none', size === 'sheet' ? 'bg-[oklch(0%_0_0/.1)] backdrop-blur-[4px]' : 'bg-[oklch(0%_0_0/.32)] backdrop-blur-[3px]', nested && 'bg-[oklch(0%_0_0/.18)] backdrop-blur-none', 'phone:bg-[oklch(0%_0_0/.25)] phone:backdrop-blur-none')
 }
 
 export function popupClass(size: DialogSize, className?: string) {

@@ -9,7 +9,7 @@ import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog, useConfirming } from '@/components/confirm-button'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
-import { Choice, I, InWindow, MenuCard, PHONE_TABS, PILL, ROW, ROW_VALUE, Status, TINT } from '@/components/kit'
+import { Choice, I, InWindow, MenuCard, PHONE_TABS, PILL, ROW, ROW_VALUE, Row, Rows, Status, TINT } from '@/components/kit'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { agentPath } from '@/config/paths'
 import { AccessPicker } from '@/features/agents/components/access'
@@ -251,18 +251,14 @@ function ConnectionsPane({ agent }: { agent: Agent }) {
       <ErrorNote message={(connections.error ?? grants.error)?.message} />
       {!connections.data && !connections.error && <SceneLoading />}
       {connections.data && !connections.data.length && <EmptyScene kind="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${agent.name} can use it.`} action={agent.canEdit && <Button type="button" variant="primary" className="h-11 rounded-xl px-5 text-[16px]" onClick={() => open('add-app')}>Add an app</Button>} />}
-      {byName(connections.data ?? [], (each) => each.name).map((connection) => {
+      <Rows>{byName(connections.data ?? [], (each) => each.name).map((connection) => {
         const grant = grants.data?.find((each) => each.connectionId === connection.id)
-        const label = <><span className="truncate text-[14px] font-medium">{connection.name}</span><span className="truncate text-[12.5px] text-mute">{integration(connection.kind)?.short ?? kindNote(connection)}</span></>
-        return <div key={connection.id} className="flex min-h-[54px] items-center gap-3.5">
-          <Glyph name={connectionBrand(connection)} size={22} />
-          {grant
-            ? <Button type="button" variant="bare" className="grid min-w-0 flex-1 gap-0.5 text-left" onClick={() => open(`apps:${connection.id}`)} title="Permissions">{label}</Button>
-            : <span className="grid min-w-0 flex-1 gap-0.5">{label}</span>}
+        const title = grant ? <Button type="button" variant="bare" className="h-auto max-w-full truncate p-0 text-left font-[inherit] text-[inherit]" onClick={() => open(`apps:${connection.id}`)} title="Permissions">{connection.name}</Button> : connection.name
+        return <Row key={connection.id} icon={<Glyph name={connectionBrand(connection)} size={22} />} title={title} note={integration(connection.kind)?.short ?? kindNote(connection)}>
           <Switch checked={!!grant} aria-label={`${agent.name} can use ${connection.name}`} disabled={!agent.canEdit || busy}
             onCheckedChange={(on) => on ? createGrant.mutate({ agentId: agent.id, connectionId: connection.id }, { onError: toastError }) : grant && deleteGrant.mutate(grant, { onError: toastError })} />
-        </div>
-      })}
+        </Row>
+      })}</Rows>
     </Body>
   </>
 }

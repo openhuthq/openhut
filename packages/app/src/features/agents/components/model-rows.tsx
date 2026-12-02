@@ -62,10 +62,14 @@ export function HarnessMenu({ value, ready, row, onPick }: { value: Harness; rea
   return <MenuCard label="Harness" row={row}>
     {HARNESSES.map((each) => {
       const off = each.id === 'claude-code' && !ready && value !== each.id
-      return <Choice key={each.id} icon={each.id === 'claude-code' ? <Glyph name="claude" size={16} /> : <I icon={CpuIcon} />} name={each.name} detail={off ? 'Connect Claude' : undefined}
+      return <Choice key={each.id} icon={<HarnessIcon harness={each.id} />} name={each.name} detail={off ? 'Connect Claude' : undefined}
         selected={value === each.id} onClick={() => off ? navigate('/settings/models') : onPick(each.id)} />
     })}
   </MenuCard>
+}
+
+export function HarnessIcon({ harness, size = 16 }: { harness: Harness; size?: number }) {
+  return harness === 'claude-code' ? <Glyph name="claude" size={size} /> : <I icon={CpuIcon} size={size} />
 }
 
 export function nameOf(harness: Harness): string {

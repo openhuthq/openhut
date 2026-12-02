@@ -43,7 +43,7 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
       </PushPage>
       : <PushList head={<h2 className="m-0 text-[22px]/[28px] font-semibold">Settings</h2>} items={tabs} onPick={(slug) => navigate(`/settings/${slug}`, true)} />}
   </AppWindow>
-  return <AppWindow label="Settings" back={step ? 'Models' : 'Apps'} nav={phone ? undefined : nav} onClose={onClose}>
+  return <AppWindow label="Settings" back={step ? 'Models' : new URLSearchParams(location.search).has('for') ? 'Add an app' : 'Apps'} nav={phone ? undefined : nav} onClose={onClose}>
     {step && <ModelsStep id={step} />}
     {!step && apps && <AppsSheet />}
     {!step && !apps && <>

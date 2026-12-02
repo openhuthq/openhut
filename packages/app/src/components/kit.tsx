@@ -1,5 +1,5 @@
 import { PhoneTitle, SheetClose, useEdgeBack } from '@/components/push-list'
-import { createContext, useContext, useRef, type FormEvent, type ReactNode } from 'react'
+import { createContext, useContext, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Checkbox as CheckboxPrimitive } from '@base-ui/react/checkbox'
 
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
@@ -108,6 +108,7 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
   const back = useContext(InWindow)
   const inWindow = !!back && !modal
   const page = useRef<HTMLDivElement>(null)
+  const [under, setUnder] = useState(false)
   useEdgeBack({ page, onBack: onClose })
   const body = <>
     {inWindow && <div className="hidden pt-4 phone:block"><PhoneTitle back={back} title={title} onBack={onClose} /></div>}
@@ -122,7 +123,7 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
       {!inWindow && <Button type="button" size="icon-sm" aria-label="Close" tabIndex={-1} className="-mt-1 -mr-1" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>}
     </div>
     {!children && <div className="flex-1" />}
-    {children && <div className={cn('flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-5 pt-1 pb-5 phone:px-4 phone:[&_input]:h-11 phone:[&_input]:text-[16px] phone:pb-10 phone:in-data-keyboard:pb-40', inWindow && 'no-scrollbar fade-b px-8 pb-6 phone:px-4')}>{children}</div>}
+    {children && <div onScroll={(event) => setUnder(event.currentTarget.scrollTop > 0)} className={cn('flex min-h-0 flex-1 flex-col gap-5 overflow-auto border-t-[0.5px] border-transparent transition-[border-color] px-5 pt-1 pb-5', under && 'border-hair', ' phone:px-4 phone:[&_input]:h-11 phone:[&_input]:text-[16px] phone:pb-10 phone:in-data-keyboard:pb-40', inWindow && 'no-scrollbar fade-b px-8 pb-6 phone:px-4')}>{children}</div>}
     {error && <p role="alert" className="m-0 border-t border-hair bg-[color-mix(in_oklch,var(--fail)_8%,transparent)] px-5 py-2.5 text-[13px] text-ink">{error}</p>}
     <div className={cn('flex items-center gap-3 border-t-[0.5px] border-hair px-5 py-3 [&_button]:text-[13px] phone:flex-col phone:items-stretch phone:px-4 phone:pb-[calc(var(--safe-bottom)+12px)] phone:[&_button]:text-[16px]', inWindow && 'px-8 phone:px-4 phone:[&:not(:has(button:not([data-cancel]),a[href]))]:hidden')}>
       {safe && <span className="min-w-0 flex-1 text-[12px]/[16px] text-mute">{safe}</span>}

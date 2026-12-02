@@ -98,7 +98,7 @@ export function RowFaces({ ids }: { ids: string[] }) {
   </span>
 }
 
-export const LIFTED = 'pointer-coarse:transition-[scale,box-shadow,background-color] pointer-coarse:data-popup-open:scale-[1.02] pointer-coarse:data-popup-open:bg-card pointer-coarse:data-popup-open:shadow-menu'
+export const LIFTED = 'pointer-coarse:transition-[scale,box-shadow,background-color] pointer-coarse:data-popup-open:scale-[.96] pointer-coarse:data-popup-open:bg-card pointer-coarse:data-popup-open:shadow-menu'
 
 const STACK = ['z-[3]', 'z-[2]', 'z-[1]']
 

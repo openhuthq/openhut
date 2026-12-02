@@ -114,10 +114,10 @@ export const threadService = {
     pipeUIMessageStreamToResponse({ response: reply.raw, stream })
   },
 
-  async stop({ actor, id }: { actor: Caller; id: string }): Promise<Thread> {
+  async stop({ actor, id, agentId }: { actor: Caller; id: string; agentId?: string }): Promise<Thread> {
     const chat = await chatOf(id)
     await runner({ actor, id: chat.agent.id })
-    turns.stop(chat.id)
+    turns.stop(chat.id, agentId)
     return threadService.view({ actor, id })
   },
 
@@ -536,6 +536,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     const started = Date.now()
     const work = turnWork({ agent, started })
     const live = liveThreads.turn({ thread: chat.id, agentId: agent.id, turnId: id, answering: authorsOf(waiting) })
+    signal.addEventListener('abort', () => live.end(), { once: true })
     const members = membersOf({ said, lead })
     const names = await namesOf(members)
     const asked = together({ asked: waiting.map((each) => each.message), names, lead, others: members.filter((each) => each !== agent.id).map((each) => names.get(each) ?? each), shared: !web || agent.shared || peopleOf(agent.people).length > 0, inThread: !!chat.row?.place && !!(JSON.parse(chat.row.place) as ThreadPlace).thread_id })

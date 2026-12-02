@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
-import { Cancel01Icon, CpuIcon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
 import type { ProviderId } from '@openhut/common/models/provider.ts'
 import { Button } from '@/components/ui/button'
 import { useIsAdmin, useMe } from '@/lib/queries/people'
@@ -21,7 +21,7 @@ import { ModelPicker } from '@/components/model-picker'
 import { FacePicker } from '@/features/agents/components/face-picker'
 import { AccessPicker, type Access } from '@/features/agents/components/access'
 import { ComputerMenu } from '@/features/agents/components/move'
-import { HarnessMenu, claudeCodeReady, modelFor, nameOf } from '@/features/agents/components/model-rows'
+import { HarnessIcon, HarnessMenu, claudeCodeReady, modelFor, nameOf } from '@/features/agents/components/model-rows'
 import type { Harness } from '@openhut/common/agents/agent.ts'
 import { formValues } from '@/lib/form'
 import { TOUCH, useMedia } from '@/lib/media'
@@ -91,7 +91,7 @@ function AgentForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onC
       <Row title="Model"><ModelPicker providers={providers} only={harness === 'claude-code' ? 'claude' : undefined} value={model} onPick={setPicked} onSetUp={admin ? setUp : undefined} label="Model" className={PICKER} /></Row>
       <Row title="Harness"><DropdownMenu>
         <DropdownMenuTrigger className={PICKER} aria-label={`Harness: ${nameOf(harness)}`}>
-          <I icon={CpuIcon} size={14} className="shrink-0 text-mute" />
+          <span className="shrink-0 text-mute"><HarnessIcon harness={harness} size={14} /></span>
           <span className="min-w-0 flex-1 truncate text-left">{nameOf(harness)}</span>
           <I icon={UnfoldMoreIcon} size={12} className="text-mute" />
         </DropdownMenuTrigger>

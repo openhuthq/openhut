@@ -22,6 +22,7 @@ import { GROUPS, GroupIcon } from '@/features/connections/components/permissions
 import { shortDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { leave } from '@/lib/router'
+import { firstPicks } from '@/features/connections/for-agent'
 import { toast, toastError } from '@/lib/toast'
 
 const close = () => leave('/connections')
@@ -72,7 +73,7 @@ export function ConnectionSheet({ connectionId, connected }: { connectionId: str
 function AccessSheet({ connection, agents }: { connection: Connection; agents: OpenHutAgent[] }) {
   const createGrant = useCreateGrant()
   const editable = agents.filter((agent) => agent.canEdit)
-  const [picked, setPicked] = useState<string[]>(editable.slice(0, 1).map((agent) => agent.id))
+  const [picked, setPicked] = useState(() => firstPicks({ editable: editable.map((agent) => agent.id), forAgent: new URLSearchParams(location.search).get('for') }))
   const item = integration(connection.kind)
   const chosen = useRef(picked)
   chosen.current = picked

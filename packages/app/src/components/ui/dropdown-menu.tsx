@@ -11,10 +11,10 @@ import { usePath } from '@/lib/router'
 export const DropdownMenu = Menu.Root
 export const DropdownMenuTrigger = Menu.Trigger
 
-export const menuPopupClass = 'pointer-coarse:p-0 pointer-coarse:overflow-hidden pointer-coarse:[&>[role^=menuitem]]:rounded-none pointer-coarse:[&>[role^=menuitem]:not(:has([data-check]))]:flex-row-reverse pointer-coarse:[&>[role^=menuitem]:not(:has([data-check]))]:justify-between pointer-coarse:[&>[role^=menuitem]+[role^=menuitem]]:shadow-[inset_0_1px_0_var(--hair)] pointer-coarse:[&>[role=separator]]:m-0 w-max max-w-[min(var(--available-width),280px)] min-w-40 origin-(--transform-origin) rounded-lg border border-hair bg-card dark:bg-[color-mix(in_oklch,var(--raised)_55%,var(--card))] dark:border-mid p-1 text-sm shadow-menu outline-none [transition:opacity_.1s,scale_.1s] data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0'
+export const menuPopupClass = 'pointer-coarse:p-0 pointer-coarse:overflow-hidden pointer-coarse:[&>[role^=menuitem]]:rounded-none pointer-coarse:[&>[role^=menuitem]:not(:has([data-check]))]:flex-row-reverse pointer-coarse:[&>[role^=menuitem]:not(:has([data-check]))]:justify-between pointer-coarse:[&>[role^=menuitem]+[role^=menuitem]]:shadow-[inset_0_1px_0_var(--hair)] pointer-coarse:[&>[role=separator]]:m-0 w-max max-w-[min(var(--available-width),280px)] min-w-40 origin-(--transform-origin) rounded-lg border border-hair bg-card dark:bg-[color-mix(in_oklch,var(--raised)_55%,var(--card))] dark:border-mid p-1 text-sm shadow-menu outline-none [transition:opacity_.1s,scale_.1s] data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:pointer-events-none data-starting-style:scale-95 data-starting-style:opacity-0'
 
 export const PHONE_SHEET = {
-  backdrop: 'fixed inset-0 z-50 hidden bg-[oklch(0%_0_0/.25)] transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 phone:block',
+  backdrop: 'fixed inset-0 z-50 hidden bg-[oklch(0%_0_0/.25)] transition-opacity duration-200 data-ending-style:opacity-0 data-ending-style:pointer-events-none data-starting-style:opacity-0 phone:block',
   positioner: 'phone:!inset-auto phone:!right-4 phone:!bottom-[calc(8px+var(--safe-bottom)+var(--kb))] phone:!left-4 phone:!transform-none',
   popup: 'phone:max-h-[min(70dvh,var(--available-height,70dvh))] phone:w-full phone:max-w-none phone:min-w-0 phone:origin-bottom phone:overflow-auto phone:rounded-[22px] phone:shadow-[0_-8px_40px_oklch(0%_0_0/.18)] phone:animate-[sheetup_.36s_var(--ease-spring)] phone:data-ending-style:translate-y-full phone:data-ending-style:scale-100',
 }
@@ -110,10 +110,12 @@ const SETTLE_MS = 1000
 let lastMove = Date.now()
 if (typeof window !== 'undefined') for (const type of ['popstate', 'openhut:navigate', 'pageshow']) addEventListener(type, () => { lastMove = Date.now() })
 
+const GUTTER = 16
+
 function inside(rect: DOMRect): DOMRect {
-  const left = Math.max(rect.left, 0)
+  const left = Math.max(rect.left, GUTTER)
   const top = Math.max(rect.top, 0)
-  return new DOMRect(left, top, Math.min(rect.right, innerWidth) - left, Math.min(rect.bottom, innerHeight) - top)
+  return new DOMRect(left, top, Math.min(rect.right, innerWidth - GUTTER) - left, Math.min(rect.bottom, innerHeight) - top)
 }
 
 function cutout(rect: DOMRect): string {

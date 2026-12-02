@@ -137,8 +137,8 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
         <div className="flex items-center gap-8 overflow-hidden rounded-xl border border-hair bg-sidebar p-6 phone:gap-3.5 phone:rounded-2xl phone:border-0 phone:bg-card phone:p-4 dark:phone:bg-raised/75">
           <span className="shrink-0"><Face agent={shown(template)} size={phone ? 56 : 96} /></span>
           <div className="flex min-w-0 flex-col phone:w-full">
-            <h2 className="m-0 text-[20px]/[26px] font-semibold text-ink phone:text-[17px]/[22px]">{template.name}</h2>
-            <p className="m-0 mt-2 text-[15px]/[1.55] text-body phone:mt-0.5 phone:text-[14px]/[1.4]">{template.summary}</p>
+            <h2 className="m-0 text-[20px]/[26px] font-semibold text-ink phone:sr-only">{template.name}</h2>
+            <p className="m-0 mt-2 text-[15px]/[1.55] text-body phone:mt-0 phone:text-[15px]/[20px]">{template.summary}</p>
             {!phone && <div className="mt-5 flex items-center gap-2"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>}
             {template.apps.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-[13px] text-mute">Works with
               {template.apps.filter(isBrand).map((kind) => <span key={kind} role="img" aria-label={CONNECTION_TITLES[kind]} title={CONNECTION_TITLES[kind]} className="inline-flex"><Glyph name={kind} size={16} /></span>)}</p>}
@@ -146,7 +146,7 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
           </div>
         </div>
         {phone && <PhoneActions template={template} link={link} />}
-        {template.about && <Section title="What it does"><p className="m-0 text-[15px]/[1.6] text-body">{template.about}</p></Section>}
+        {template.about && <Section title="What it does"><p className="m-0 text-[15px]/[1.6] text-body phone:text-[15px]/[21px]">{template.about}</p></Section>}
         {template.examples.length > 0 && <Section title="Examples"><Examples template={template} /></Section>}
       </div>
     </div>
@@ -186,7 +186,7 @@ function Examples({ template }: { template: Template }) {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section className="mt-9 flex flex-col gap-3">
-    <h3 className="m-0 flex items-center text-[14px]/[20px] font-medium text-ink">{title}</h3>
+    <h3 className="m-0 flex items-center text-[14px]/[20px] font-medium text-ink phone:text-[17px]/[22px] phone:font-semibold">{title}</h3>
     {children}
   </section>
 }

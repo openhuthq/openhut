@@ -29,7 +29,7 @@ import { PlaceIcon } from '@/components/place-icon'
 import { doneText, WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
 import { homePathsIn, linkHomeFiles } from '@/features/threads/files'
 import { errorUnder, legacyWork, withoutCards } from '@/features/threads/steps'
-import { RetryButton, WorkLine } from '@/features/threads/components/work'
+import { RetryButton, StopButton, WorkLine } from '@/features/threads/components/work'
 import { MessageCard } from '@/features/threads/components/card'
 import { bullets, media, settled } from '@/features/threads/markdown'
 import { copyText } from '@/lib/clipboard'
@@ -69,7 +69,7 @@ export function Day({ iso }: { iso: string }) {
   return <div className="flex items-center gap-3 text-[11.5px] text-mute-2"><span className="h-px flex-1 bg-hair" />{label}<span className="h-px flex-1 bg-hair" /></div>
 }
 
-export function Message({ agent, thread, message, said, seen, live, step, failure, onRetry }: { agent: Agent; thread: SourcedThread; message: AgentMessage; said: (text: string) => boolean; seen: boolean; live: boolean; step?: string; failure?: string; onRetry?: () => void }) {
+export function Message({ agent, thread, message, said, seen, live, step, failure, onRetry, onStop }: { agent: Agent; thread: SourcedThread; message: AgentMessage; said: (text: string) => boolean; seen: boolean; live: boolean; step?: string; failure?: string; onRetry?: () => void; onStop?: (agentId: string) => void }) {
   const agents = useAgents().data
   const webhook = webhookOf(message.metadata)
   if (webhook && !callOf(message.metadata) && message.role === 'user') return <WebhookMessage webhook={webhook} at={thread.createdAt} />
@@ -78,7 +78,7 @@ export function Message({ agent, thread, message, said, seen, live, step, failur
   if (moved) return <MovedLine agentId={agent.id} threadId={moved} text={message.parts.flatMap((part) => part.type === 'text' ? [part.text] : []).join('')} />
   const author = z.safeParse(Addressed, message.metadata).data?.agentId ?? thread.lead
   const other = author === agent.id ? undefined : agents?.find((each) => each.id === author)
-  return <AgentReply agent={other ?? agent} named={!!other || thread.members.length > 1} threadId={thread.id} message={message} said={said} live={live} step={step} failure={failure} onRetry={onRetry} />
+  return <AgentReply agent={other ?? agent} named={!!other || thread.members.length > 1} threadId={thread.id} message={message} said={said} live={live} step={step} failure={failure} onRetry={onRetry} onStop={onStop && (() => onStop(author))} />
 }
 
 const Moved = z.object({ moved: z.string() })
@@ -95,7 +95,7 @@ export function JoinedLine({ name }: { name: string }) {
 
 const STAGE_GRACE_MS = 1500
 
-export function AgentReply({ agent, named = false, threadId: liveThread, step, message, said, live, failure, onRetry }: { agent: Agent; named?: boolean; threadId?: string; step?: string; message: AgentMessage; said?: (text: string) => boolean; live: boolean; failure?: string; onRetry?: () => void }) {
+export function AgentReply({ agent, named = false, threadId: liveThread, step, message, said, live, failure, onRetry, onStop }: { agent: Agent; named?: boolean; threadId?: string; step?: string; message: AgentMessage; said?: (text: string) => boolean; live: boolean; failure?: string; onRetry?: () => void; onStop?: () => void }) {
   const { agentId, threadId } = useContext(ChatFiles)
   const asks = useContext(ChatAsks)
   const parts = useContext(ChatParts)
@@ -123,10 +123,10 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step, m
   const thinking = live && !blocks.length && !shownStep && !work?.calls.some((call) => call.status === 'running')
   return <div data-reply={message.id} className="grid grid-cols-[34px_minmax(0,1fr)] gap-3">
     <span className={cn('relative h-fit', live && 'talking')}><Face agent={agent} size={34} />{live && liveThread && <span className="absolute right-0.5 bottom-0.5"><AnsweringFaces threadId={liveThread} badge /></span>}</span>
-    <CopyMenu text={textOf(message)}><div className="flex min-w-0 flex-col gap-2 rounded-xl pt-1.5 transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-mx-2 data-popup-open:scale-[1.02] data-popup-open:bg-card data-popup-open:px-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
+    <CopyMenu text={textOf(message)}><div className="flex min-w-0 flex-col gap-2 rounded-xl pt-1.5 transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
       {named && <span className="-mt-1.5 text-[13px] text-body">{agent.name}</span>}
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
-      {shownStep && !work && <span className={STATUS_ROW} role="status">{!blocks.length && <Orb state="connecting" className="-mx-[3px]" />}<span className="truncate text-body">{shownStep === WAITING ? 'Waiting…' : <Patient step={shownStep} />}</span></span>}
+      {shownStep && !work && <span className={STATUS_ROW} role="status">{!blocks.length && <Orb state="connecting" className="-mx-[3px]" />}<span className="min-w-0 flex-1 truncate text-body phone:whitespace-normal">{shownStep === WAITING ? 'Waiting…' : <Patient step={shownStep} />}</span>{live && onStop && <StopButton name={agent.name} onStop={onStop} />}</span>}
       {blocks.map((block, index) => block.type === 'text'
         ? <div key={index} className={cn('msg-t', named && 'max-w-[420px] self-start rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 [&_[data-chip]]:bg-card', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
@@ -135,7 +135,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step, m
       {message.parts.map((part, index) => part.type === 'data-artifact' && <parts.Artifact key={index} agentId={agentId} threadId={threadId} data={part.data} />)}
       {message.parts.map((part, index) => part.type === 'data-tasks' && <parts.Task key={index} data={part.data} />)}
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
-      {thinking && (liveThread ? <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><WorkStatus threadId={liveThread} /></span> : <Orb state="solving" label="Thinking" className="mt-1" />)}
+      {thinking && (liveThread ? <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><WorkStatus threadId={liveThread} />{onStop && <StopButton name={agent.name} onStop={onStop} />}</span> : <Orb state="solving" label="Thinking" className="mt-1" />)}
       {!live && error !== undefined && <span role={error === 'Stopped.' ? 'status' : 'alert'} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[14px]/[20px] text-body phone:-mt-1.5 phone:text-[15px]/[20px] phone:min-h-[34px] phone:[&>button]:-my-[5px]">{error !== 'Stopped.' && <I icon={AlertCircleIcon} size={15} className="shrink-0 text-fail" />}<span className="min-w-0 flex-1">{error}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
     </div></CopyMenu>
   </div>
@@ -152,7 +152,7 @@ function Patient({ step }: { step: string }) {
     const timer = setTimeout(() => tick(1), Math.max(0, PATIENT_MS - (Date.now() - since.current)))
     return () => clearTimeout(timer)
   }, [starting])
-  return starting && Date.now() - since.current >= PATIENT_MS ? `${step} this can take a minute` : step
+  return starting && Date.now() - since.current >= PATIENT_MS ? `${step} (can take a minute)` : step
 }
 
 export const Authored = z.object({ author: z.string() })
@@ -175,7 +175,7 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
   </div>
   return <div className="flex flex-col items-end gap-1.5">
     {files.length > 0 && <div className="flex max-w-[78%] flex-wrap justify-end gap-1.5">{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</div>}
-    {text && <CopyMenu text={text}><div className="max-w-[78%] rounded-[12px_12px_4px_12px] bg-soft px-3.5 py-2 transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:bg-[color-mix(in_oklch,var(--ink)_6%,var(--card))] data-popup-open:shadow-menu [&_[data-chip]]:bg-card data-popup-open:[&_[data-chip]]:bg-soft text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</div></CopyMenu>}
+    {text && <CopyMenu text={text}><div className="max-w-[78%] rounded-[12px_12px_4px_12px] bg-soft px-3.5 py-2 transition-[scale,box-shadow] origin-bottom-right data-popup-open:scale-[1.03] data-popup-open:bg-[color-mix(in_oklch,var(--ink)_6%,var(--card))] data-popup-open:shadow-menu [&_[data-chip]]:bg-card data-popup-open:[&_[data-chip]]:bg-soft text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</div></CopyMenu>}
     {seen && <SeenBy threadId={seen} />}
   </div>
 }
