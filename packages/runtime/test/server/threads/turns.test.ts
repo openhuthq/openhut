@@ -90,6 +90,21 @@ test('stopping one agent in a shared thread ends only that agent\'s turn', async
   assert.deepEqual(ended, ['ag_one:stopped', 'ag_two:ran'])
 })
 
+test('stopping a turn still queued behind the agent\'s other turn ends it at once, without waiting for that turn', async () => {
+  const first = gate()
+  const busy = turns.start({ id: 'msg_busy', thread: 'th_busy', agentId: 'ag_queued', run: async () => { first.open(); await new Promise((resolve) => setTimeout(resolve, 2000)) }, save: async () => undefined })
+  await first.opened
+  let ran = ''
+  const queued = turns.start({ id: 'msg_waits', thread: 'th_waits', agentId: 'ag_queued', run: async ({ signal }) => { ran = signal.aborted ? 'stopped' : 'ran' }, save: async () => undefined })
+  const started = Date.now()
+  turns.stop('th_waits', 'ag_queued')
+  await queued
+  assert.equal(ran, 'stopped')
+  assert.ok(Date.now() - started < 1000)
+  assert.equal(turns.current('th_waits'), null)
+  await busy
+})
+
 test('a second turn for the same agent waits for the first, says so in its stream, and already counts as the thread\'s working turn', async () => {
   const first = gate()
   const order: string[] = []
