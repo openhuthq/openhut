@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { I } from '@/components/kit'
 import { Hut } from '@/components/hut'
 import { Input } from '@/components/ui/input'
-import { cameraAllowed, cameraDenied, LAUNCHER, onCameraAllowed, onLink, openInstance, savedInstance, scan, shown, signIn, signInUrl } from '@/lib/native'
+import { cameraAllowed, cameraDenied, LAUNCHER, onCameraAllowed, onLink, openHut, openInstance, savedHuts, savedInstance, scan, shown, signIn, signInUrl, type Hut as SavedHut } from '@/lib/native'
 
 const DEV_LINKS = import.meta.env.DEV || import.meta.env.VITE_PHONE_DEV_LINKS === '1'
 const CAMERA_OPENS_MS = 1500
@@ -39,7 +39,8 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   const [problem, setProblem] = useState<'wrong' | 'camera' | 'address'>()
   const [asking, setAsking] = useState(() => new URLSearchParams(location.search).has('address'))
   const [address, setAddress] = useState('')
-  useEffect(() => { if (asking) void savedInstance().then((instance) => { if (instance) setAddress((typed) => typed || instance.replace(/^https:\/\//, '')) }) }, [])
+  const adding = new URLSearchParams(location.search).get('add')
+  useEffect(() => { if (asking && !adding) void savedInstance().then((instance) => { if (instance) setAddress((typed) => typed || instance.replace(/^https:\/\//, '')) }) }, [])
   const [signing, setSigning] = useState(false)
   const [opening, setOpening] = useState(false)
   const [ready, setReady] = useState(location.origin !== LAUNCHER || new URLSearchParams(location.search).has('scan'))
@@ -75,11 +76,12 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   const wrong = problem === 'wrong'
   const unreachable = new URLSearchParams(location.search).get('unreachable')
   if (unreachable && !problem && !asking) return <Unreachable host={unreachable} onScan={() => { location.replace(`${LAUNCHER}/?scan`) }} onChange={() => setAsking(true)} />
-  const title = expired ? 'This code expired' : wrong ? 'That’s not a sign-in code' : 'Welcome to OpenHut'
-  const line = expired ? 'Each code works once, for 5 minutes. Make a new one in Settings › Phone on your computer.' : 'Scan the code in Settings › Phone on your computer.'
+  const title = expired ? 'This code expired' : wrong ? 'That’s not a sign-in code' : adding ? 'Add a hut' : 'Welcome to OpenHut'
+  const line = expired ? 'Each code works once, for 5 minutes. Make a new one in Settings › Phone on your computer.' : adding ? 'Scan the code in Settings › Phone on that hut, on your computer.' : 'Scan the code in Settings › Phone on your computer.'
   const busy = asking
   return <div className={cn('rides-keyboard flex h-dvh flex-col overflow-y-auto bg-sidebar pt-[env(safe-area-inset-top)] pb-[calc(env(safe-area-inset-bottom)+var(--kb,0px))] text-center text-ink', busy && 'justify-center')}>
     <title>{`${title} · OpenHut`}</title>
+    {adding && URL.canParse(adding) && <Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50 flex h-11 items-center gap-0.5 px-1 text-[16px] text-ink" onClick={() => void openHut(new URL(adding).origin)}><I icon={ArrowLeft01Icon} size={20} />Back</Button>}
     <div className={cn('flex shrink-0 flex-col items-center px-8', busy ? 'pt-6 pb-4' : 'flex-1 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0 in-data-keyboard:pb-4')}>
       <Hut mood={expired || wrong ? 'worried' : undefined} className={cn('still mb-7 size-24', asking && 'in-data-keyboard:hidden')} />
       <h1 className="m-0 text-[28px]/[34px] font-bold tracking-[-.03em] text-balance">{title}</h1>
@@ -118,6 +120,8 @@ function originOf(text: string): string | undefined {
 
 function Unreachable({ host, onScan, onChange }: { host: string; onScan: () => void; onChange: () => void }) {
   const [trying, setTrying] = useState(false)
+  const [other, setOther] = useState<SavedHut>()
+  useEffect(() => { void savedHuts().then((huts) => setOther(huts.find((hut) => new URL(hut.origin).host !== host))) }, [host])
   return <div className="flex h-dvh flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-center text-ink">
     <title>{`Couldn’t reach ${host} · OpenHut`}</title>
     <div className="flex min-h-0 flex-1 flex-col items-center px-8 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0">
@@ -127,8 +131,9 @@ function Unreachable({ host, onScan, onChange }: { host: string; onScan: () => v
     </div>
     <div className="flex shrink-0 flex-col items-center gap-4 px-6 pt-4 pb-6">
       <Button type="button" variant="primary" className={BIG} disabled={trying} onClick={() => { setTrying(true); void savedInstance().then((instance) => { if (instance) location.replace(`${instance}/`); else onScan() }) }}>{trying ? <><Spinner className="mt-0 border-card/40 border-t-card" />Trying…</> : 'Try again'}</Button>
+      {other && <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={() => void openHut(other.origin)}>Open {other.name}</Button>}
       <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={onChange}>Change address</Button>
-      <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={onScan}>Scan a new code</Button>
+      {!other && <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={onScan}>Scan a new code</Button>}
     </div>
   </div>
 }
