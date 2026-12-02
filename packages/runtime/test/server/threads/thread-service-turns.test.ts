@@ -104,7 +104,8 @@ const SEQUENCES: { name: string; steps: (threadId: string, running: Promise<unkn
       const kept = await replyOf(threadId, lead)
       const order = async () => (await view(threadId)).messages.filter((message) => message.role === 'assistant').map((message) => message.metadata?.agentId === other ? 'other' : 'lead')
       const before = await order()
-      await (await retry(threadId, other)).sent
+      const answered = (await (await retry(threadId, other)).sent).json() as { messages?: unknown[] }
+      assert.ok(Array.isArray(answered.messages))
       await settled(threadId)
       assert.equal((await replyOf(threadId, lead))?.id, kept?.id)
       assert.deepEqual(await order(), before)

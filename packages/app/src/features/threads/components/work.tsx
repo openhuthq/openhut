@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { Alert02Icon, ArrowRight01Icon, SquareLock02Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { ToolCall, Work } from '@openhut/common/threads/thread.ts'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Glyph } from '@/components/glyph'
 import { STEP_ICONS } from '@/components/icons'
@@ -17,7 +19,7 @@ import { durationOf, hintOf, inputShown, kindOf, orbOf, splitLive, summaryOf, tr
 
 const LIVE = 'text-mute'
 
-export function WorkLine({ agent, work: all, notes = [], live, answered, onRetry }: { agent: Agent; work: Work; notes?: string[]; live: boolean; answered: boolean; onRetry?: () => void }) {
+export function WorkLine({ agent, work: all, notes = [], live, answered, onRetry }: { agent: Agent; work: Work; notes?: string[]; live: boolean; answered: boolean; onRetry?: () => unknown }) {
   const { finished: work, running } = splitLive({ work: all, live })
   const { failed, blocked } = troubleOf(work)
   const marks = [...new Map(work.calls.map((call) => [call.connectionId ?? kindOf(call.tool), call])).values()].slice(0, 3)
@@ -91,8 +93,13 @@ export function StopButton({ name, onStop }: { name: string; onStop: () => void 
   return <Button type="button" variant="bare" size="none" aria-label={`Stop ${name}`} title={`Stop ${name}`} className={cn(HIT_44, 'ml-auto grid size-7 shrink-0 place-items-center rounded-full bg-soft not-disabled:hover:bg-mid')} onClick={onStop}><span className="block size-2 rounded-[1.5px] bg-ink" /></Button>
 }
 
-export function RetryButton({ onRetry }: { onRetry: () => void }) {
-  return <Button type="button" variant="secondary" className={cn(PILL, 'not-italic')} onClick={onRetry}>Retry</Button>
+export function RetryButton({ onRetry }: { onRetry: () => unknown }) {
+  const [pressed, setPressed] = useState(false)
+  const press = () => {
+    setPressed(true)
+    void Promise.resolve(onRetry()).finally(() => setPressed(false))
+  }
+  return <Button type="button" variant="secondary" className={cn(PILL, 'gap-1.5 not-italic')} disabled={pressed} aria-busy={pressed} onClick={press}>{pressed && <Spinner className="mt-0" />}Retry</Button>
 }
 
 function labelOf(call: ToolCall) {

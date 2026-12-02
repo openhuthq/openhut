@@ -56,7 +56,7 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
     const actor = await who(req)
     await threadService.chat({ actor, id: req.params.id, body: { trigger: 'regenerate-message', messageId: req.body.messageId } })
     await chat.flush(req.params.id).catch((err: unknown) => log.warn({ event: 'thread.retry_failed', thread: req.params.id, error: messageOf(err) }))
-    return threadService.view({ actor, id: req.params.id })
+    return threadService.get({ id: req.params.id, actor })
   })
 
   app.post('/:id/stop', StopRequest, async (req) => threadService.stop({ actor: await who(req), id: req.params.id, agentId: req.query.agentId }))
