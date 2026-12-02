@@ -76,7 +76,7 @@ function PostgresSheet({ item, close, returned }: FlowProps) {
         <span />
         <Field label="User"><Input mono name="user" required defaultValue="openhut_reader" autoComplete="off" /></Field>
         <span />
-        <Field label="Password"><Input mono name="password" type="password" required placeholder="••••••••" autoComplete="off" /></Field>
+        <Field label="Password"><Input mono name="password" type="password" required autoComplete="off" /></Field>
       </div>}
     <span className="flex items-center gap-2 text-[12px] text-mute">Use a read-only role.<CopyButton text={ROLE_SQL} label="Copy SQL" className={PILL} /></span>
   </SetupSheet>
@@ -102,7 +102,7 @@ function ClickHouseSheet({ item, close, returned }: FlowProps) {
       : <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2.5 phone:grid-cols-1">
         <div className="col-span-2 phone:col-span-1"><Field label="Address" error={fieldError(create.error, 'dsn')}><Input mono name="url" type="url" required placeholder="e.g. https://abc.clickhouse.cloud:8443" autoComplete="off" /></Field></div>
         <Field label="User"><Input mono name="user" required defaultValue="openhut_reader" autoComplete="off" /></Field>
-        <Field label="Password"><Input mono name="password" type="password" placeholder="••••••••" autoComplete="off" /></Field>
+        <Field label="Password"><Input mono name="password" type="password" autoComplete="off" /></Field>
         <Field label="Database"><Input mono name="database" placeholder="e.g. default" autoComplete="off" /></Field>
       </div>}
     <span className="flex items-center gap-2 text-[12px] text-mute">Use a user that can only read.<CopyButton text={CLICKHOUSE_SQL} label="Copy SQL" className={PILL} /></span>

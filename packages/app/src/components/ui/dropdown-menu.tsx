@@ -11,7 +11,7 @@ import { usePath } from '@/lib/router'
 export const DropdownMenu = Menu.Root
 export const DropdownMenuTrigger = Menu.Trigger
 
-export const menuPopupClass = 'pointer-coarse:p-0 pointer-coarse:overflow-hidden pointer-coarse:[&>[role=menuitem]]:rounded-none pointer-coarse:[&>[role=menuitem]:not(:has([data-check]))]:flex-row-reverse pointer-coarse:[&>[role=menuitem]:not(:has([data-check]))]:justify-between pointer-coarse:[&>[role=menuitem]+[role=menuitem]]:shadow-[inset_0_1px_0_var(--hair)] pointer-coarse:[&>[role=separator]]:m-0 w-max max-w-[min(var(--available-width),280px)] min-w-40 origin-(--transform-origin) rounded-lg border border-hair bg-card dark:bg-[color-mix(in_oklch,var(--raised)_55%,var(--card))] dark:border-mid p-1 text-sm shadow-menu outline-none [transition:opacity_.1s,scale_.1s] data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0'
+export const menuPopupClass = 'pointer-coarse:p-0 pointer-coarse:overflow-hidden pointer-coarse:[&>[role^=menuitem]]:rounded-none pointer-coarse:[&>[role^=menuitem]:not(:has([data-check]))]:flex-row-reverse pointer-coarse:[&>[role^=menuitem]:not(:has([data-check]))]:justify-between pointer-coarse:[&>[role^=menuitem]+[role^=menuitem]]:shadow-[inset_0_1px_0_var(--hair)] pointer-coarse:[&>[role=separator]]:m-0 w-max max-w-[min(var(--available-width),280px)] min-w-40 origin-(--transform-origin) rounded-lg border border-hair bg-card dark:bg-[color-mix(in_oklch,var(--raised)_55%,var(--card))] dark:border-mid p-1 text-sm shadow-menu outline-none [transition:opacity_.1s,scale_.1s] data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0'
 
 export const PHONE_SHEET = {
   backdrop: 'fixed inset-0 z-50 hidden bg-[oklch(0%_0_0/.25)] transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 phone:block',
@@ -55,7 +55,7 @@ export function MenuCheck({ on }: { on: boolean }) {
 export function DropdownMenuCheckboxItem({ className, size, children, ...props }: Omit<ComponentProps<typeof Menu.CheckboxItem>, 'children'> & Pick<VariantProps<typeof menuItemVariants>, 'size'> & { children: ReactNode }) {
   return <Menu.CheckboxItem className={cn(menuItemVariants({ size }), className)} {...props}>
     {children}
-    <span className="ml-auto grid size-4 shrink-0 place-items-center"><Menu.CheckboxItemIndicator className="flex">{MENU_TICK}</Menu.CheckboxItemIndicator></span>
+    <span data-check className="ml-auto grid size-4 shrink-0 place-items-center pointer-coarse:order-first pointer-coarse:ml-0"><Menu.CheckboxItemIndicator className="flex">{MENU_TICK}</Menu.CheckboxItemIndicator></span>
   </Menu.CheckboxItem>
 }
 
@@ -100,7 +100,7 @@ export function LongPressMenu({ menu, children }: { menu: ReactNode; children: R
     <ContextMenu.Portal>
       <ContextMenu.Backdrop className="fixed inset-0 z-50 data-ending-style:pointer-events-none bg-[oklch(0%_0_0/.12)] backdrop-blur-[10px] pointer-fine:backdrop-blur-none transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 pointer-fine:bg-transparent" style={hole && { clipPath: cutout(hole) }} />
       <ContextMenu.Positioner className="z-50 outline-none" {...touch && { anchor: trigger, side: 'bottom', align: 'end', sideOffset: 8, collisionPadding: 16, collisionAvoidance: { side: 'flip', align: 'shift', fallbackAxisSide: 'none' } }}>
-        <ContextMenu.Popup className={cn(menuPopupClass, 'min-w-[220px] phone:rounded-xl phone:animate-[fadein_.15s_ease-out] pointer-coarse:p-0 pointer-coarse:[&>[role=menuitem]]:rounded-none pointer-coarse:[&>[role=menuitem]+[role=menuitem]]:shadow-[inset_0_1px_0_var(--hair)] pointer-coarse:[&>[role=menuitem]:not(:has([data-check]))]:flex-row-reverse pointer-coarse:[&>[role=menuitem]:not(:has([data-check]))]:justify-between')}>{menu}</ContextMenu.Popup>
+        <ContextMenu.Popup className={cn(menuPopupClass, 'min-w-[220px] phone:rounded-xl phone:animate-[fadein_.15s_ease-out] pointer-coarse:p-0 pointer-coarse:[&>[role^=menuitem]]:rounded-none pointer-coarse:[&>[role^=menuitem]+[role^=menuitem]]:shadow-[inset_0_1px_0_var(--hair)] pointer-coarse:[&>[role^=menuitem]:not(:has([data-check]))]:flex-row-reverse pointer-coarse:[&>[role^=menuitem]:not(:has([data-check]))]:justify-between')}>{menu}</ContextMenu.Popup>
       </ContextMenu.Positioner>
     </ContextMenu.Portal>
   </ContextMenu.Root>

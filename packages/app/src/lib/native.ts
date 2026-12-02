@@ -138,17 +138,32 @@ export function onCameraAllowed(handler: () => void): () => void {
   return () => window.removeEventListener('openhut:camera', listen)
 }
 
+const LONG_PRESS_MS = 450
+
 function clickOnTap() {
   const FIELD = 'input, textarea, select, label, [contenteditable]'
   let down: { x: number; y: number; at: number; id: number } | undefined
   let sent: Sent[] = []
+  let hold: ReturnType<typeof setTimeout> | undefined
+  let held = false
+  const release = () => { clearTimeout(hold); hold = undefined }
   document.addEventListener('pointerdown', (event) => {
+    release()
+    held = false
     down = event.pointerType === 'touch' && event.isPrimary ? { x: event.clientX, y: event.clientY, at: event.timeStamp, id: event.pointerId } : undefined
+    const target = event.target instanceof Element ? event.target : undefined
+    if (down && target && !target.closest(FIELD)) hold = setTimeout(() => {
+      held = true
+      target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY, view: window }))
+    }, LONG_PRESS_MS)
   }, true)
+  document.addEventListener('pointermove', (event) => { if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 10) release() }, true)
+  document.addEventListener('pointercancel', release, true)
   document.addEventListener('pointerup', (event) => {
+    release()
     const start = down
     down = undefined
-    if (!start || event.pointerId !== start.id) return
+    if (!start || event.pointerId !== start.id || held) return
     const up = { x: event.clientX, y: event.clientY, at: event.timeStamp }
     const target = document.elementFromPoint(up.x, up.y)
     if (!isTap({ down: start, up }) || !target || target.closest(FIELD)) return

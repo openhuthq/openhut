@@ -53,9 +53,9 @@ const SETUP_TABS = [
 ] as const
 
 const LINE = 'flex h-[42px] w-full items-center gap-3 text-[13.5px] text-ink no-underline'
-const PHONE_GROUP = 'flex flex-col phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/40 phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[58px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair phone:[&>*]:h-auto phone:[&>*]:min-h-12 phone:[&>*]:px-3.5 phone:[&>*]:gap-4 phone:[&>*]:text-[16px]'
+const PHONE_GROUP = 'flex flex-col phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/75 phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[58px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair phone:[&>*]:h-auto phone:[&>*]:min-h-12 phone:[&>*]:px-3.5 phone:[&>*]:gap-4 phone:[&>*]:text-[16px]'
 const VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-[13.5px] text-body'
-const CARD = 'flex flex-col overflow-hidden rounded-lg border border-hair phone:rounded-2xl phone:border-0 phone:bg-card dark:phone:bg-raised/40 [&>*+*]:shadow-[inset_0_1px_0_var(--hair)] phone:[&>*+*]:shadow-none phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[40px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair [&>*]:mx-0 [&>*]:flex [&>*]:h-auto [&>*]:min-h-10 [&>*]:w-full [&>*]:items-center [&>*]:gap-3 [&>*]:rounded-none [&>*]:px-3 [&>*]:text-[13.5px]'
+const CARD = 'flex flex-col overflow-hidden rounded-lg border border-hair phone:rounded-2xl phone:border-0 phone:bg-card dark:phone:bg-raised/75 [&>*+*]:shadow-[inset_0_1px_0_var(--hair)] phone:[&>*+*]:shadow-none phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[40px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair [&>*]:mx-0 [&>*]:flex [&>*]:h-auto [&>*]:min-h-10 [&>*]:w-full [&>*]:items-center [&>*]:gap-3 [&>*]:rounded-none [&>*]:px-3 [&>*]:text-[13.5px]'
 const KINDS: Record<ChannelKind, string> = { slack: 'Slack', discord: 'Discord', whatsapp: 'WhatsApp', telegram: 'Telegram' }
 
 export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; tab: string | undefined; onClose: () => void; children?: ReactNode }) {
@@ -137,7 +137,7 @@ function GeneralPane({ agent }: { agent: Agent }) {
     <Head title="General" subtitle={`How ${agent.name} works and who can use it`} />
     <Body>
       <div className="mb-5">
-        <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('customize')} className="flex w-full items-center gap-3 rounded-lg border border-hair px-3 py-2.5 text-left hover:bg-hover disabled:hover:bg-transparent phone:rounded-2xl phone:border-0 phone:bg-card dark:phone:bg-raised/40">
+        <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('customize')} className="flex w-full items-center gap-3 rounded-lg border border-hair px-3 py-2.5 text-left hover:bg-hover disabled:hover:bg-transparent phone:rounded-2xl phone:border-0 phone:bg-card dark:phone:bg-raised/75">
           <Face agent={agent} size={44} />
           <span className="min-w-0 flex-1 truncate text-[15px]/[20px] font-medium text-ink">{agent.name}</span>
           {agent.canEdit && <span className={VALUE}>Edit<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>}

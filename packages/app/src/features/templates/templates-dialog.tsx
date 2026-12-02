@@ -1,10 +1,11 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Cancel01Icon, GridViewIcon, PencilEdit02Icon, UserGroupIcon, UserIcon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Cancel01Icon, GridViewIcon, Link01Icon, PencilEdit02Icon, UserGroupIcon, UserIcon } from '@hugeicons/core-free-icons'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { CopyButton } from '@/components/copy-button'
+import { copyText } from '@/lib/clipboard'
 import { Face } from '@/components/agent-face'
 import { PersonFace } from '@/components/custom/person-face'
 import { useMe, usePeople } from '@/lib/queries/people'
@@ -95,17 +96,23 @@ function Card({ template, onOpen, big = false, by }: { template: Template; onOpe
   </Button>
 }
 
+function PhoneActions({ template, link }: { template: Template; link: string }) {
+  const create = useCreateFromTemplate()
+  const make = (shared: boolean, customize = false) => create.mutate({ template, shared, customize }, { onError: toastError })
+  const [copied, setCopied] = useState(false)
+  return <div className="mt-4 flex flex-col gap-4">
+    <Button type="button" variant="primary" className="h-12 w-full justify-center rounded-xl text-[16px]" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
+    <Rows>
+      <Row icon={<I icon={UserGroupIcon} size={20} className="text-hue-blue" />} title="Create for the team" disabled={create.isPending} onClick={() => make(true)} />
+      <Row icon={<I icon={PencilEdit02Icon} size={20} className="text-hue-blue" />} title="Customize first" disabled={create.isPending} onClick={() => make(false, true)} />
+      <Row icon={<I icon={Link01Icon} size={20} className="text-hue-blue" />} title={copied ? 'Copied' : 'Copy link'} onClick={() => void copyText(link).then((ok) => { if (ok) { setCopied(true); setTimeout(() => setCopied(false), 1500) } })} />
+    </Rows>
+  </div>
+}
+
 function CreateButton({ template }: { template: Template }) {
   const create = useCreateFromTemplate()
   const make = (shared: boolean, customize = false) => create.mutate({ template, shared, customize }, { onError: toastError })
-  const phone = useMedia(PHONE)
-  if (phone) return <span className="flex w-full flex-col gap-2">
-    <Button type="button" variant="primary" className="h-12 w-full justify-center rounded-xl text-[16px]" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
-    <span className="grid grid-cols-2">
-      <Button type="button" variant="bare" className="h-11 justify-center text-center text-[16px] text-hue-blue" disabled={create.isPending} onClick={() => make(true)}>For the team</Button>
-      <Button type="button" variant="bare" className="h-11 justify-center text-center text-[16px] text-hue-blue" disabled={create.isPending} onClick={() => make(false, true)}>Customize first</Button>
-    </span>
-  </span>
   return <span className="inline-flex">
     <Button type="button" variant="primary" className="rounded-r-none" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
     <DropdownMenu>
@@ -127,17 +134,18 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
   return <>
     <div ref={body} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 phone:px-4">
       <div className="mx-auto my-auto flex w-full max-w-[720px] flex-col py-8 animate-[fadein_160ms_ease-out] phone:my-0 phone:pt-2">
-        <div className="flex items-center gap-8 overflow-hidden rounded-xl border border-hair bg-sidebar p-6 phone:flex-col phone:items-start phone:gap-4 phone:rounded-none phone:border-0 phone:bg-transparent phone:p-0">
-          <span className="shrink-0"><Face agent={shown(template)} size={phone ? 64 : 96} /></span>
+        <div className="flex items-center gap-8 overflow-hidden rounded-xl border border-hair bg-sidebar p-6 phone:gap-3.5 phone:rounded-2xl phone:border-0 phone:bg-card phone:p-4 dark:phone:bg-raised/75">
+          <span className="shrink-0"><Face agent={shown(template)} size={phone ? 56 : 96} /></span>
           <div className="flex min-w-0 flex-col phone:w-full">
-            <h2 className="m-0 text-[20px]/[26px] font-semibold text-ink phone:hidden">{template.name}</h2>
-            <p className="m-0 mt-2 text-[15px]/[1.55] text-body">{template.summary}</p>
-            <div className="mt-5 flex items-center gap-2 phone:flex-col phone:items-stretch"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" className="phone:h-11 phone:justify-center phone:text-[16px] phone:text-hue-blue phone:hover:bg-transparent" /></div>
+            <h2 className="m-0 text-[20px]/[26px] font-semibold text-ink phone:text-[17px]/[22px]">{template.name}</h2>
+            <p className="m-0 mt-2 text-[15px]/[1.55] text-body phone:mt-0.5 phone:text-[14px]/[1.4]">{template.summary}</p>
+            {!phone && <div className="mt-5 flex items-center gap-2"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>}
             {template.apps.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-[13px] text-mute">Works with
               {template.apps.filter(isBrand).map((kind) => <span key={kind} role="img" aria-label={CONNECTION_TITLES[kind]} title={CONNECTION_TITLES[kind]} className="inline-flex"><Glyph name={kind} size={16} /></span>)}</p>}
             {template.team && <Shared team={template.team} onRemoved={onBack} />}
           </div>
         </div>
+        {phone && <PhoneActions template={template} link={link} />}
         {template.about && <Section title="What it does"><p className="m-0 text-[15px]/[1.6] text-body">{template.about}</p></Section>}
         {template.examples.length > 0 && <Section title="Examples"><Examples template={template} /></Section>}
       </div>

@@ -36,7 +36,7 @@ export function MentionLayer({ box, className }: { box: RefObject<HTMLTextAreaEl
       if (typeof part === 'string') return <span key={index}>{said}</span>
       const agent = part.agentId ? agents.find((each) => each.id === part.agentId) : undefined
       const person = agent ? undefined : byName.get(part.chip.slice(1).toLowerCase())
-      return <span key={index} className="relative rounded-[5px] bg-tint shadow-[-1px_0_0_1px_var(--tint),1px_0_0_1px_var(--tint),0_-1.5px_0_1px_var(--tint),0_1.5px_0_1px_var(--tint)]">
+      return <span key={index} className="relative rounded-[5px] bg-tint shadow-[-1px_0_0_1px_var(--tint),4px_0_0_1px_var(--tint),0_-1.5px_0_1px_var(--tint),0_1.5px_0_1px_var(--tint)]">
         <span className="relative"><span className="invisible">@</span><span className="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2">{agent ? <Face agent={agent} size={16} /> : person ? <PersonFace name={person.name} email={person.email} size={15} /> : null}</span></span>
         {said.slice(1)}
       </span>

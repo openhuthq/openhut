@@ -124,7 +124,7 @@ const STARTED = new Map<string, number>()
 export function endTurnTimer(threadId: string) {
   STARTED.delete(threadId)
 }
-export const STATUS_ROW = 'flex h-5 min-w-0 items-center gap-2 text-[13px] text-mute'
+export const STATUS_ROW = 'flex h-5 min-w-0 items-center gap-2 text-[13px] text-mute phone:text-[15px]'
 
 export function WorkStatus({ threadId }: { threadId: string }) {
   const { agent } = usePresence(threadId)

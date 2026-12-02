@@ -146,7 +146,7 @@ export function WithEscape({ children }: { children: ReactNode }) {
 }
 
 export function NotSetUp() {
-  return <div className="flex h-dvh flex-col items-center justify-center bg-sidebar px-8 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-center text-ink">
+  return <div className="flex h-dvh flex-col items-center justify-center bg-sidebar px-6 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-center text-ink">
     <title>Finish setting up · OpenHut</title>
     <Hut mood="building" className="still mb-7 size-24" />
     <h1 className="m-0 text-[28px]/[34px] font-bold tracking-[-.03em] text-balance">Not set up yet</h1>

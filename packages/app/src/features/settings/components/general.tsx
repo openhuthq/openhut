@@ -36,7 +36,7 @@ function WebsiteRow() {
   const website = settings.data?.website ?? ''
   return <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-blue" />} title="Website" note={isPhone() ? 'Its logo shows at the top of the agent list' : 'Its logo shows at the top of the sidebar'} wide>
     <form key={website} className="flex min-w-0 items-center gap-1.5" onSubmit={(event) => update.mutate({ website: formValues(event)('website') }, { onError: toastError })}>
-      <Input name="website" aria-label="Website" defaultValue={website.replace(/^https?:\/\//, '')} placeholder="example.com" autoComplete="off" enterKeyHint="done" className="w-[200px] phone:w-auto phone:min-w-0 phone:flex-1"
+      <Input name="website" aria-label="Website" defaultValue={website.replace(/^https?:\/\//, '')} placeholder="example.com" autoComplete="off" enterKeyHint="done" className="w-[200px] phone:h-11 phone:w-auto phone:min-w-0 phone:flex-1 phone:text-[16px]"
         onBlur={(event) => { if (isPhone() && event.currentTarget.value.trim() !== website.replace(/^https?:\/\//, '')) event.currentTarget.form?.requestSubmit() }} />
       <Button type="submit" variant="ghost" className={cn(PILL, 'phone:hidden')} disabled={update.isPending}>Save</Button>
     </form>

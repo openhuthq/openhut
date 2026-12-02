@@ -43,7 +43,7 @@ export function AgentGrants({ connection, agents }: { connection: Connection; ag
   const granted = agents.filter((agent) => grants.data?.some((each) => each.agentId === agent.id))
   const summary = !granted.length ? 'No agents yet' : granted.length === 1 ? granted[0].name : `${granted[0].name} and ${granted.length - 1} more`
   return <DropdownMenu>
-    <DropdownMenuTrigger aria-label="Who can use it" className={cn(SOFT_TRIGGER, 'w-full gap-2')}>
+    <DropdownMenuTrigger aria-label="Who can use it" className={cn(SOFT_TRIGGER, 'w-full gap-2 phone:h-12 phone:rounded-2xl phone:bg-card phone:px-3.5 phone:text-[16px] phone:font-normal dark:phone:bg-raised/75')}>
       {granted.length > 0 && <AgentFaces agents={granted} size={20} />}
       <span className="min-w-0 flex-1 truncate text-left">{summary}</span>
       <I icon={UnfoldMoreIcon} size={12} className="text-mute" />
@@ -155,10 +155,11 @@ function Tools({ connection }: { connection: Connection }) {
   const count = catchAll ? `reaches ${actions} ${actions === 1 ? 'action' : 'actions'}` : tools.data?.length
   if (!list.length) return null
   return <Section title="What agents can do" action={<span className="font-medium text-mute">{count}</span>}>
-    <Loaded query={tools}>{() => <div className="flex flex-col gap-3 px-0.5">
-      {groups.map(({ group, members }) => <div key={group} className="flex flex-col gap-1.5">
-        <span className="flex items-center gap-1.5 text-[12.5px] text-ink" title={GROUPS[group].line}><GroupIcon group={group} />{GROUPS[group].label}</span>
-        <div className="flex flex-wrap gap-1">{members.map((tool) => <Badge key={tool.name} variant="tag" title={tool.description}>{tool.label}</Badge>)}</div>
+    <Loaded query={tools}>{() => <div className="flex flex-col gap-3 px-0.5 phone:gap-0 phone:overflow-hidden phone:rounded-2xl phone:bg-card phone:px-0 dark:phone:bg-raised/75 phone:[&>*+*]:shadow-[inset_0_1px_0_var(--hair)]">
+      {groups.map(({ group, members }) => <div key={group} className="flex flex-col gap-1.5 phone:gap-1 phone:px-3.5 phone:py-3">
+        <span className="flex items-center gap-1.5 text-[12.5px] text-ink phone:gap-2.5 phone:text-[16px]" title={GROUPS[group].line}><GroupIcon group={group} />{GROUPS[group].label}</span>
+        <div className="flex flex-wrap gap-1 phone:hidden">{members.map((tool) => <Badge key={tool.name} variant="tag" title={tool.description}>{tool.label}</Badge>)}</div>
+        <span className="hidden text-[14px] text-mute phone:block">{members.map((tool) => tool.label).join(', ')}</span>
       </div>)}
       {catchAll && !actions && <p className="m-0 text-[12.5px] text-mute">{catchAll.label}. Agents haven’t used one yet.</p>}
       {!list.length && <p className="m-0 text-[12.5px] text-mute">It lists no tools.</p>}

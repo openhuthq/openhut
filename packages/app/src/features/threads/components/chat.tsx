@@ -40,6 +40,7 @@ import { ChatAsks, ChatFiles, Day, JoinedLine, Message, AgentReply, Authored, ch
 import { Composer, ComposerSkeleton, ClearChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop } from '@/features/threads/components/file-drop'
 import { failedReply, retryOf } from '@/features/threads/retry'
+import { pendingAgents } from '@/features/threads/pending'
 
 export function Chat({ agent, threadId, asks, actions, tools: after, onTitle }: { agent: Agent; threadId: string; asks: AskSlots; actions?: ReactNode; tools?: ReactNode; onTitle?: () => void }) {
   const tools = <>{actions}{after}</>
@@ -120,6 +121,8 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const agents = useAgents().data
   const nameOf = (id: string) => agents?.find((each) => each.id === id)?.name
   const retried = retrying && agents?.find((each) => each.id === retrying.agentId)
+  const shownIds = new Set([...(waiting ? [(retried ?? working).id] : []), ...(last?.role === 'assistant' && busy ? [authorOf(last, thread.lead)] : [])])
+  const others = busy && !retrying ? pendingAgents({ messages: thread.messages, lead: thread.lead }).filter((id) => !shownIds.has(id)).flatMap((id) => agents?.find((each) => each.id === id) ?? []) : []
   const joins = joinsOf({ messages: shown, lead: thread.lead })
   const lead = nameOf(thread.lead)
   const phone = useMedia(PHONE)
@@ -133,6 +136,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
       {shown.map((message, index) => <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<div className="contents" style={retrying && message === last && message.role === 'assistant' ? { display: 'block', minHeight: retrying.height } : undefined}><Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={message === last && (chat.status === 'streaming' || (busy && message.role === 'assistant'))} step={message === last && status ? status : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={retryFor(message)} /></div>{joined(joins[index]?.after ?? [])}</Fragment>)}
     </> : !waiting && thread.id === agent.id && <ChatEmpty agent={agent} />}
     {waiting && <div style={retrying ? { minHeight: retrying.height } : undefined}><AgentReply agent={retried ?? working} named={(retried ?? working).id !== agent.id || thread.members.length > 1} threadId={thread.id} message={{ id: 'waiting', role: 'assistant', parts: [] }} step={status || undefined} live /></div>}
+    {others.map((other) => <AgentReply key={other.id} agent={other} named={thread.members.length > 1} threadId={thread.id} message={{ id: `pending-${other.id}`, role: 'assistant', parts: [] }} step="Starting…" live />)}
     {retrying?.kept.map((kept) => <Message key={kept.id} agent={agent} thread={thread} message={kept} said={() => false} seen={false} live={false} onRetry={retryFor(kept)} />)}
     <asks.Pending agent={agent} shown={new Set(chat.messages.flatMap(changesOf))} />
     {!agent.runsHere && !busy && last?.role === 'user' && !troubleOf(agent) && <p className="m-0 text-right text-[12.5px] text-mute">{agent.runsNowhere ? `No computer runs ${agent.name} now. ${agent.canManage ? 'Run it here to get an answer.' : `Ask an admin to run ${agent.name} on their computer.`}` : `Sent to ${agent.runsOnName ?? 'your other computer'}. ${agent.name} answers when it’s on.`}</p>}
@@ -146,6 +150,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children 
   const pinned = useRef(true)
   const lastTop = useRef(0)
   const [away, setAway] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
   const stick = () => {
     const element = log.current
     if (!element || !pinned.current) return
@@ -169,7 +174,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children 
   const head = thread && thread.id !== agent.id
   return <section data-thread-view className="flex min-w-0 flex-1 flex-col bg-card" {...fileDrop(onFiles)}>
     <title>{`${agent.name} · OpenHut`}</title>
-    <div className={cn('still relative flex h-[116px] shrink-0 items-start gap-2 px-4 pt-3 phone:grid phone:grid-cols-[1fr_auto_1fr] phone:px-4', head ? 'phone:h-auto phone:grid-cols-[44px_minmax(0,1fr)_44px] phone:items-start phone:pb-2' : 'phone:h-16 phone:items-center phone:pt-0')}>
+    <div data-compact={scrolled || undefined} className={cn('group/head still relative flex h-[116px] shrink-0 items-start gap-2 px-4 pt-3 phone:grid phone:grid-cols-[1fr_auto_1fr] phone:px-4', head ? 'phone:h-auto phone:grid-cols-[44px_minmax(0,1fr)_44px] phone:items-start phone:pb-2 phone:data-compact:items-center phone:in-data-keyboard:items-center' : 'phone:h-16 phone:items-center phone:pt-0')}>
       <Button type="button" variant="bare" aria-label="All agents" className={cn(ICON_BUTTON, 'float hidden size-11 justify-self-start rounded-full bg-card text-ink phone:grid')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
       {onTitle && !head
         ? <Button type="button" variant="bare" className="float flex h-10 min-w-0 items-center gap-2 rounded-full bg-card pr-4 pl-1.5 text-ink" onClick={onTitle}><Face agent={agent} size={28} /><span className="truncate text-[16px] font-semibold">{agent.name}</span></Button>
@@ -186,6 +191,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children 
       pinned.current = stillPinned({ pinned: pinned.current, scrollHeight: element.scrollHeight, scrollTop: element.scrollTop, clientHeight: element.clientHeight, lastTop: lastTop.current })
       lastTop.current = element.scrollTop
       setAway(!pinned.current)
+      setScrolled(element.scrollTop > 8)
     }}>
       <div className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-4">{children}</div>
     </div>
@@ -211,12 +217,14 @@ function ThreadHead({ thread }: { thread: SourcedThread }) {
     setRenaming(false)
     if (title) rename.mutate(title, { onError: toastError })
   }
+  const full = 'phone:group-data-compact/head:hidden phone:in-data-keyboard:hidden'
   return <span className="absolute top-3 left-1/2 flex w-[min(560px,60%)] -translate-x-1/2 flex-col items-center gap-1 phone:static phone:col-start-2 phone:w-auto phone:min-w-0 phone:translate-x-0">
-    <ThreadFaces ids={ids} size={40} />
+    <span className="hidden h-11 max-w-full min-w-0 items-center gap-2 phone:group-data-compact/head:flex phone:in-data-keyboard:flex"><ThreadFaces ids={ids} size={24} /><span className="truncate text-[16px] font-semibold text-ink">{shownTitle(thread.title)}</span></span>
+    <span className={cn('contents', full)}><ThreadFaces ids={ids} size={40} /></span>
     {renaming
       ? <RenameField title={thread.title} onDone={done} className="h-8 max-w-[420px] text-center text-[16px] font-semibold" />
-      : <Button type="button" variant="bare" title="Rename" onClick={() => setRenaming(true)} className="h-8 max-w-full rounded-md px-2 text-[16px] font-semibold text-ink hover:bg-hover"><span className="truncate">{rename.isPending ? rename.variables : shownTitle(thread.title)}</span></Button>}
-    <span className="flex max-w-full min-w-0 items-center gap-1.5 text-[12.5px] text-mute phone:flex-wrap phone:justify-center">
+      : <Button type="button" variant="bare" title="Rename" onClick={() => setRenaming(true)} className={cn('h-8 max-w-full rounded-md px-2 text-[16px] font-semibold text-ink hover:bg-hover', full)}><span className="truncate">{rename.isPending ? rename.variables : shownTitle(thread.title)}</span></Button>}
+    <span className={cn('flex max-w-full min-w-0 items-center gap-1.5 text-[12.5px] text-mute phone:flex-wrap phone:justify-center', full)}>
       <span className="truncate phone:line-clamp-2 phone:text-center phone:whitespace-normal phone:text-balance">{[names.length > 1 ? `${names[0]} leads, with ${namesLine(names.slice(1))}` : names[0], starter && `started by ${starter}`, thread.archived && 'Archived'].filter(Boolean).join(' · ')}</span>
       {thread.archived && <Button type="button" variant="text" disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })} className="h-auto shrink-0 text-[12.5px]">Unarchive</Button>}
       <SourceChip thread={thread} />
@@ -316,3 +324,8 @@ function closeKeyboard() {
   if (document.documentElement.hasAttribute('data-keyboard') && document.activeElement instanceof HTMLElement) document.activeElement.blur()
 }
 
+
+function authorOf(message: { metadata?: unknown }, lead: string): string {
+  const id = (message.metadata as { agentId?: unknown } | undefined)?.agentId
+  return typeof id === 'string' ? id : lead
+}
