@@ -1,6 +1,6 @@
 import { PHONE, useMedia } from '@/lib/media'
 import { useEffect, type CSSProperties } from 'react'
-import { Toaster as Sonner, type ToasterProps } from 'sonner'
+import { Toaster as Sonner, toast, type ToasterProps } from 'sonner'
 import { Alert02Icon, CheckmarkCircle02Icon, InformationCircleIcon } from '@hugeicons/core-free-icons'
 import { I } from '@/components/kit'
 import { Spinner } from '@/components/ui/spinner'
@@ -40,7 +40,9 @@ export function Toaster(props: ToasterProps) {
     if (!section) return
     const watch = new MutationObserver((changes) => { if (changes.some((change) => [...change.addedNodes].some((node) => node instanceof HTMLElement && node.matches('[data-sonner-toast], [data-sonner-toaster]')))) place() })
     watch.observe(section, { childList: true, subtree: true })
-    return () => watch.disconnect()
+    const sheets = new MutationObserver((changes) => { if (changes.some((change) => [...change.addedNodes].some((node) => node instanceof HTMLElement && (node.matches('[role=dialog]') || !!node.querySelector('[role=dialog]'))))) toast.dismiss() })
+    sheets.observe(document.body, { childList: true })
+    return () => { watch.disconnect(); sheets.disconnect() }
   }, [phone])
   return <Sonner theme={useLook()} position={phone ? 'bottom-center' : 'bottom-right'} mobileOffset={{ bottom: 'calc(max(var(--dock, 0px), env(safe-area-inset-bottom) + var(--kb, 0px) + 8px) + 8px)', left: '0px', right: '0px' }} duration={phone ? 2500 : undefined} swipeDirections={['bottom', 'right']} className="toaster group phone:pointer-events-none" icons={ICONS} style={{ '--normal-bg': 'var(--card)', '--normal-text': 'var(--ink)', '--normal-border': 'var(--hair)', '--border-radius': 'var(--radius)' } as CSSProperties} toastOptions={{ classNames: { toast: 'phone:!pointer-events-auto !flex-wrap !items-center !gap-x-3 [&_[data-button]~[data-button]]:!ml-1.5 phone:!flex-nowrap', content: '!grow !basis-[calc(100%-44px)] phone:!min-w-0 phone:!basis-auto [&_[data-title]]:[overflow-wrap:anywhere]', icon: '!m-0 [&_svg]:!m-0 !size-8 phone:!size-5 !shrink-0 !items-center !justify-center', description: '!text-mute', actionButton: '!mt-1 phone:!mt-0 phone:!h-8 !h-7 !rounded-full !bg-ink !px-3 !text-card phone:!bg-transparent phone:!px-1 phone:!text-[15px] phone:!font-semibold phone:!text-hue-blue', cancelButton: '!mt-1 phone:!mt-0 !h-7 !rounded-full !bg-soft !px-3 !text-body' } }} {...props} />
 }

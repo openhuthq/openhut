@@ -74,8 +74,8 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const files = useMemo(() => ({ agentId: agent.id, threadId: thread.id, save: (path: string) => void saveFile({ agentId: agent.id, threadId: thread.id, path }).catch(toastError) }), [agent.id, thread.id])
   const streaming = chat.status === 'submitted' || chat.status === 'streaming'
   const ready = !streaming
-  const busy = streaming || !!thread.activeTurn || thread.turns.length > 0
   const retryReply = useRetryReply({ agentId: agent.id, threadId: thread.id })
+  const busy = streaming || !!thread.activeTurn || thread.turns.length > 0 || retryReply.isPending
   const retryFor = (message: AgentMessage) => {
     const empty = message.role === 'assistant' && !message.parts.some((part) => part.type !== 'step-start')
     const at = thread.messages.findIndex((each) => each.id === message.id)
