@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { Delete02Icon, GridViewIcon, StarIcon, KanbanIcon, Logout01Icon, Message01Icon, MessageMultiple01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, Share08Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
+import { AlertCircleIcon, Delete02Icon, GridViewIcon, StarIcon, KanbanIcon, Logout01Icon, Message01Icon, MessageMultiple01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, Share08Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
 import type { OpenHutAgent } from '@/lib/openhut'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -148,6 +148,7 @@ function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; thre
   const fresh = useHighlighted(agent.id)
   const busy = agentWorking(useAgentsLive().get(agent.id))
   const stopped = agent.wanted === 'stopped'
+  const failed = threads.find((each) => each.id === agent.id)?.status === 'failed'
   return <RowMenu agent={agent}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined}
     className={cn('row flex w-full shrink-0 items-center rounded-lg text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', SIDEBAR.agentRow, HOVER, fresh && 'animate-[arrive_2.4s_ease-out]', !phone && active && PICKED)}
     title={trouble}>
@@ -155,7 +156,8 @@ function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; thre
     <span className={cn('min-w-0 flex-1 truncate', SIDEBAR.name, active && SIDEBAR.nameActive, (!agent.online || stopped) && 'text-mute', agent.online && !stopped && trouble && 'text-fail')}>{agent.name}</span>
     {busy && <span role="img" aria-label="Working" title="Working" className="mr-1 size-2 shrink-0 rounded-full bg-hue-blue" />}
     {!busy && stopped && <span className={cn('shrink-0', SIDEBAR.meta)}>Stopped</span>}
-    {!busy && !stopped && preview.at && <time dateTime={preview.at} className={cn('shrink-0', SIDEBAR.meta)}>{ago(preview.at)}<span className="hidden phone:inline"> ago</span></time>}
+    {!busy && !stopped && failed && <span role="img" aria-label="Failed" title="Failed" className="flex shrink-0 text-fail"><I icon={AlertCircleIcon} size={15} /></span>}
+    {!busy && !stopped && !failed && preview.at && <time dateTime={preview.at} className={cn('shrink-0', SIDEBAR.meta)}>{ago(preview.at)}<span className="hidden phone:inline"> ago</span></time>}
   </a></RowMenu>
 }
 

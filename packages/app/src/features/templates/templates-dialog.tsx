@@ -65,8 +65,8 @@ function Library({ templates, category, onCategory, body, onOpen }: { templates:
   const rest = picked.filter((template) => !big.includes(template))
   return <>
     <div className="no-scrollbar shrink-0 overflow-x-auto px-8 pt-4 phone:px-4 phone:[mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]">
-      <ToggleGroup variant={phone ? 'segmented' : undefined} value={category} onPick={(value) => { onCategory(value as Category); body.current?.scrollTo({ top: 0 }) }} aria-label="Category">
-        {CATEGORIES.map((each) => <ToggleGroupItem key={each} value={each}>{each}</ToggleGroupItem>)}
+      <ToggleGroup variant={phone ? 'pill' : undefined} className={phone ? 'w-max flex-nowrap pr-4' : undefined} value={category} onPick={(value) => { onCategory(value as Category); body.current?.scrollTo({ top: 0 }) }} aria-label="Category">
+        {CATEGORIES.map((each) => <ToggleGroupItem key={each} value={each} className="phone:h-9 phone:shrink-0 phone:px-4 phone:text-[15px]">{each}</ToggleGroupItem>)}
       </ToggleGroup>
     </div>
     <div ref={body} className="h-[572px] max-h-[calc(100vh-220px)] min-h-0 overflow-y-auto px-8 pt-5 pb-3 phone:h-auto phone:max-h-none phone:flex-1 phone:px-4">

@@ -151,7 +151,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children 
   return <section data-thread-view className="flex min-w-0 flex-1 flex-col bg-card" {...fileDrop(onFiles)}>
     <title>{`${agent.name} · OpenHut`}</title>
     <div className={cn('still relative flex h-[116px] shrink-0 items-start gap-2 px-4 pt-3 phone:grid phone:grid-cols-[1fr_auto_1fr] phone:px-4', head ? 'phone:h-auto phone:grid-cols-[44px_minmax(0,1fr)_44px] phone:items-start phone:pb-2' : 'phone:h-16 phone:items-center phone:pt-0')}>
-      <Button type="button" variant="bare" aria-label="All agents" className={cn(ICON_BUTTON, 'float hidden size-10 justify-self-start rounded-full bg-card text-ink phone:grid')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
+      <Button type="button" variant="bare" aria-label="All agents" className={cn(ICON_BUTTON, 'float hidden size-11 justify-self-start rounded-full bg-card text-ink phone:grid')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
       {onTitle && !head
         ? <Button type="button" variant="bare" className="float flex h-10 min-w-0 items-center gap-2 rounded-full bg-card pr-4 pl-1.5 text-ink" onClick={onTitle}><Face agent={agent} size={28} /><span className="truncate text-[16px] font-semibold">{agent.name}</span></Button>
         : <>{agent.applyError && <RetryApply agent={agent} />}</>}
@@ -160,7 +160,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children 
         <a href={agentPath(agent.canEdit ? { agentId: agent.id, dialog: 'customize' } : { agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={agent.canEdit ? `Customize ${agent.name}` : `Set up ${agent.name}`} title={agent.canEdit ? 'Customize' : undefined} className="rounded-full"><Face agent={agent} size={56} /></a>
         <a href={agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={`Set up ${agent.name}`} className="max-w-full truncate rounded-full bg-soft px-3.5 py-1 text-[14px] font-medium text-ink no-underline hover:bg-mid">{agent.name}</a>
       </span>}
-      <span className="float ml-auto flex items-center gap-0.5 phone:col-start-3 phone:h-10 phone:justify-self-end phone:rounded-full phone:bg-card phone:px-1">{tools}</span>
+      <span className="float ml-auto flex items-center gap-0.5 phone:col-start-3 phone:h-11 phone:min-w-11 phone:justify-center phone:justify-self-end phone:rounded-full phone:bg-card phone:px-0 phone:[&>*]:size-11">{tools}</span>
     </div>
     <div ref={log} className="fade-t flex flex-1 flex-col overflow-auto px-8 py-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-4" aria-live="polite" onTouchMove={closeKeyboard} onScroll={(event) => {
       const element = event.currentTarget

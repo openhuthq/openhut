@@ -94,7 +94,7 @@ export function onLink(handler: (url: string) => void): () => void {
 }
 
 export function shown(): void {
-  if (isPhone()) requestAnimationFrame(() => void SplashScreen.hide({ fadeOutDuration: 200 }))
+  if (isPhone()) requestAnimationFrame(() => { shell()?.postMessage('shown'); void SplashScreen.hide({ fadeOutDuration: 200 }) })
 }
 
 
@@ -113,6 +113,23 @@ window.addEventListener('openhut:camera', (event) => { camera = String((event as
 
 export function cameraDenied(): boolean {
   return camera === 'denied'
+}
+
+function shell(): { postMessage: (body: string) => void } | undefined {
+  return (window as unknown as { webkit?: { messageHandlers?: { openhut?: { postMessage: (body: string) => void } } } }).webkit?.messageHandlers?.openhut
+}
+
+export function cameraAllowed(): Promise<boolean> {
+  const bridge = shell()
+  if (!bridge) return Promise.resolve(true)
+  return new Promise((resolve) => {
+    const settle = (event: Event) => {
+      window.removeEventListener('openhut:camera', settle)
+      resolve((event as CustomEvent<string>).detail === 'allowed')
+    }
+    window.addEventListener('openhut:camera', settle)
+    bridge.postMessage('camera')
+  })
 }
 
 export function onCameraAllowed(handler: () => void): () => void {
@@ -135,8 +152,6 @@ function clickOnTap() {
     const up = { x: event.clientX, y: event.clientY, at: event.timeStamp }
     const target = document.elementFromPoint(up.x, up.y)
     if (!isTap({ down: start, up }) || !target || target.closest(FIELD)) return
-    const focused = document.activeElement
-    if (focused instanceof HTMLElement && focused.matches(FIELD) && !focused.contains(target)) focused.blur()
     sent = { x: up.x, y: up.y, until: Date.now() + 700 }
     for (const type of ['mousedown', 'mouseup', 'click']) target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: up.x, clientY: up.y, view: window, detail: 1 }))
   }, true)

@@ -12,21 +12,30 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window = UIWindow(windowScene: windowScene)
         window?.rootViewController = AppViewController()
         window?.makeKeyAndVisible()
+        signing(connectionOptions.urlContexts)
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        signing(URLContexts)
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)
     }
+
+    private func signing(_ contexts: Set<UIOpenURLContext>) {
+        guard contexts.contains(where: { $0.url.scheme == "openhut" && $0.url.host == "sign-in" }), let window else { return }
+        (window.rootViewController as? AppViewController)?.showSigning(in: window)
+    }
 }
 
-class AppViewController: CAPBridgeViewController {
+class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
     private let guardian = NavigationGuard()
+    private var shown = false
+    private var signing: UIView?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -55,6 +64,47 @@ class AppViewController: CAPBridgeViewController {
             webView.scrollView.bottomEdgeEffect.isHidden = true
         }
         NotificationCenter.default.addObserver(self, selector: #selector(cameraCheck), name: UIApplication.didBecomeActiveNotification, object: nil)
+        webView.configuration.userContentController.add(self, name: "openhut")
+    }
+
+    func showSigning(in window: UIWindow) {
+        guard !shown, signing == nil else { return }
+        let spinner = UIActivityIndicatorView(style: .medium)
+        spinner.startAnimating()
+        let label = UILabel()
+        label.text = "Signing in…"
+        label.font = .systemFont(ofSize: 17)
+        label.textColor = .secondaryLabel
+        let row = UIStackView(arrangedSubviews: [spinner, label])
+        row.spacing = 8
+        row.alignment = .center
+        row.translatesAutoresizingMaskIntoConstraints = false
+        row.layer.zPosition = 1000
+        window.addSubview(row)
+        NSLayoutConstraint.activate([
+            row.centerXAnchor.constraint(equalTo: window.centerXAnchor),
+            row.centerYAnchor.constraint(equalTo: window.centerYAnchor, constant: 88),
+        ])
+        signing = row
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.hideSigning() }
+    }
+
+    private func hideSigning() {
+        signing?.removeFromSuperview()
+        signing = nil
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.body as? String == "shown" {
+            shown = true
+            hideSigning()
+            return
+        }
+        if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+            AVCaptureDevice.requestAccess(for: .video) { _ in DispatchQueue.main.async { self.cameraCheck() } }
+        } else {
+            cameraCheck()
+        }
     }
 
     @objc private func cameraCheck() {

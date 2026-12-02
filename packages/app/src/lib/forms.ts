@@ -54,3 +54,46 @@ export function guardForms() {
     setTimeout(() => field.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 300)
   })
 }
+
+const composing = new WeakSet<EventTarget>()
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('compositionstart', (event) => { if (event.target) composing.add(event.target) }, true)
+  document.addEventListener('compositionend', (event) => { if (event.target) composing.delete(event.target) }, true)
+  const settled = new WeakSet<HTMLFormElement>()
+  document.addEventListener('submit', (event) => {
+    const form = event.target
+    const field = document.activeElement
+    if (!matchMedia('(pointer: coarse)').matches || !(form instanceof HTMLFormElement) || !form.closest('[role=dialog]') || !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) || !form.contains(field)) return
+    if (settled.delete(form)) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    const { submitter } = event as SubmitEvent
+    void committedValue(field).then(() => {
+      if (!form.isConnected) return
+      settled.add(form)
+      form.requestSubmit(submitter)
+    })
+  }, true)
+}
+
+function committedValue(field: HTMLInputElement | HTMLTextAreaElement): Promise<string> {
+  return new Promise((resolve) => {
+    let quiet: ReturnType<typeof setTimeout> | undefined
+    const done = () => {
+      clearTimeout(quiet)
+      clearTimeout(limit)
+      field.removeEventListener('input', wait)
+      field.removeEventListener('compositionend', wait)
+      resolve(field.value)
+    }
+    const wait = () => {
+      clearTimeout(quiet)
+      quiet = setTimeout(done, composing.has(field) ? 500 : 200)
+    }
+    const limit = setTimeout(done, 2000)
+    field.addEventListener('input', wait)
+    field.addEventListener('compositionend', wait)
+    wait()
+  })
+}

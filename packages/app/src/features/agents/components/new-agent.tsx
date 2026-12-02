@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useIsAdmin, useMe } from '@/lib/queries/people'
 import { PersonFace } from '@/components/custom/person-face'
 import { DialogTitle } from '@/components/ui/dialog'
+import { SheetClose, SheetTitle } from '@/components/push-list'
 import { Input } from '@/components/ui/input'
 import { ErrorNote } from '@/components/error-note'
 import { DialogCard, I, SOFT_TRIGGER } from '@/components/kit'
@@ -30,14 +31,15 @@ import { cn } from '@/lib/utils'
 
 const NAMES = ['Juniper', 'Scout', 'Pepper', 'Atlas', 'Maple', 'Biscuit', 'Nova', 'Otto']
 
-const PICKER = cn(SOFT_TRIGGER, 'w-[270px] min-w-0 max-w-full gap-2 phone:w-auto phone:flex-1')
+const PICKER = cn(SOFT_TRIGGER, 'w-[270px] min-w-0 max-w-full gap-2 phone:h-11 phone:w-auto phone:min-w-0 phone:max-w-[70%] phone:justify-end phone:border-0 phone:bg-transparent phone:px-0 phone:text-[16px] phone:text-mute phone:shadow-none phone:[&>span]:flex-initial phone:[&>span]:text-right')
 
 export type ModelSteps = ComponentType<{ step: ProviderId | undefined; signing: boolean; prepare: boolean; onSigned: () => void }>
 
 export function NewAgentDialog({ onClose, modelSteps }: { onClose: () => void; modelSteps: ModelSteps }) {
-  return <DialogCard onClose={onClose} className="max-h-[calc(100vh-32px)] w-[480px] p-6">
-    <Button type="button" size="icon-sm" aria-label="Close" title="Close" className="absolute top-3 right-3 rounded-full" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
-    <DialogTitle className="text-[15px]/[22px] font-medium">New agent</DialogTitle>
+  return <DialogCard onClose={onClose} className="max-h-[calc(100vh-32px)] w-[480px] p-6 phone:bg-sidebar phone:px-4 phone:pt-2">
+    <Button type="button" size="icon-sm" aria-label="Close" title="Close" className="absolute top-3 right-3 rounded-full phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
+    <SheetClose value={onClose}><div className="-mx-4 hidden phone:block"><SheetTitle title="New agent" /></div></SheetClose>
+    <DialogTitle className="text-[15px]/[22px] font-medium phone:sr-only">New agent</DialogTitle>
     <AgentForm modelSteps={modelSteps} />
   </DialogCard>
 }
@@ -82,7 +84,7 @@ function AgentForm({ modelSteps: Steps }: { modelSteps: ModelSteps }) {
     <FacePicker initial={null} compact />
     <Input name="name" required maxLength={40} defaultValue={name} placeholder={name} aria-label="Name" onInput={(event) => checkName(event.currentTarget)} autoFocus={!touch} autoComplete="off" spellCheck={false} enterKeyHint="go"
       className="h-auto w-full rounded-none border-0 bg-transparent p-0 text-center text-[22px]/[1.3] font-semibold shadow-none focus-visible:ring-0 text-ink outline-none placeholder:text-mute-2" />
-    <div className="flex w-full flex-col divide-y divide-hair border-y border-hair text-left">
+    <div className="flex w-full flex-col divide-y divide-hair border-y border-hair text-left phone:overflow-hidden phone:rounded-2xl phone:border-0 phone:bg-card phone:px-3.5 dark:phone:bg-raised/40">
       <Row title="Model"><ModelPicker providers={providers} only={harness === 'claude-code' ? 'claude' : undefined} value={model} onPick={setPicked} onSetUp={admin ? setUp : undefined} label="Model" className={PICKER} /></Row>
       <Row title="Harness"><DropdownMenu>
         <DropdownMenuTrigger className={PICKER} aria-label={`Harness: ${nameOf(harness)}`}>
@@ -96,7 +98,7 @@ function AgentForm({ modelSteps: Steps }: { modelSteps: ModelSteps }) {
       <Row title="Access"><AccessPicker owner={me?.email ?? ''} value={access} onChange={setAccess} className={PICKER} /></Row>
       <Row title="Owner"><span className={cn(PICKER, 'pointer-events-none')}>{me && <PersonFace name={me.name} email={me.email} size={16} />}<span className="min-w-0 flex-1 truncate text-left">{me?.name ?? ''}</span></span></Row>
     </div>
-    <Button type="submit" variant="primary" className="h-10 w-full justify-center rounded-[10px] text-[15px]" disabled={createAgent.isPending || !model}>{createAgent.isPending ? 'Creating…' : 'Create agent'}</Button>
+    <Button type="submit" variant="primary" className="h-10 w-full justify-center rounded-[10px] text-[15px] phone:h-12 phone:rounded-xl phone:text-[16px]" disabled={createAgent.isPending || !model}>{createAgent.isPending ? 'Creating…' : 'Create agent'}</Button>
     <ErrorNote message={createAgent.error?.message} />
   </form>
 }
@@ -114,8 +116,8 @@ function ComputerPicker({ computers, value, onPick, admin }: { computers: Comput
 }
 
 function Row({ title, children }: { title: string; children: ReactNode }) {
-  return <div className="flex min-h-12 items-center justify-between gap-3 py-2">
-    <span className="w-[72px] shrink-0 text-[13px] font-medium whitespace-nowrap">{title}</span>
+  return <div className="flex min-h-12 items-center justify-between gap-3 py-2 phone:min-h-11 phone:py-0">
+    <span className="w-[72px] shrink-0 text-[13px] font-medium whitespace-nowrap phone:w-auto phone:text-[16px] phone:font-normal">{title}</span>
     {children}
   </div>
 }

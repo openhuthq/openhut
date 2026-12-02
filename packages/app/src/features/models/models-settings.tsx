@@ -123,7 +123,7 @@ function ConnectKey({ provider, onConnected }: { provider: Provider; onConnected
       if (apiKey.length >= MIN_KEY) connect.mutate({ id: provider.id, apiKey, baseUrl }, { onSuccess: onConnected })
     }}
     foot={<>
-      <Button type="button" variant="secondary" onClick={() => leave(provider.id)}>Cancel</Button>
+      <Button type="button" data-cancel variant="secondary" onClick={() => leave(provider.id)}>Cancel</Button>
       {connect.isPending ? <Busy label="Connecting…" /> : <Button type="submit" variant="primary">Connect</Button>}
     </>}>
     {provider.id === 'compatible' && <Field label="Base URL" strong hint="The address before /chat/completions." error={baseError}>

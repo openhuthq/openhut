@@ -24,7 +24,7 @@ export const ROW = 'flex h-8 w-full items-center gap-2.5 rounded-md border-0 bg-
 export const ROW_VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-[13px] text-ink'
 export const PICKED = 'bg-picked hover:bg-picked'
 export const SURFACE = 'border border-solid border-hair bg-card text-ink no-underline hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_3.5%)]'
-export const PILL = 'h-[26px] rounded-full px-2.5 text-[12px] font-normal phone:h-11 phone:px-3.5'
+export const PILL = 'h-[26px] rounded-full px-2.5 text-[12px] font-normal phone:h-11 phone:rounded-xl phone:px-3.5'
 export const TINT = 'phone:-mr-1 phone:bg-transparent phone:px-1 phone:text-[16px] phone:font-normal phone:text-hue-blue phone:shadow-none phone:not-disabled:hover:bg-transparent'
 export const HIT_44 = 'relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
 export const TINY_ICON = 'grid size-7 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-ink hover:bg-hover disabled:opacity-50 relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
@@ -61,8 +61,8 @@ export function MenuCard({ label, row = false, children }: { label: string; row?
 
 export function Choice({ icon, name, detail, selected = false, disabled, onClick }: { icon?: ReactNode; name: string; detail?: string; selected?: boolean; disabled?: boolean; onClick?: () => void }) {
   return <DropdownMenuItem disabled={disabled} onClick={onClick} className="gap-2">
-    {icon && <span className="grid size-4 shrink-0 place-items-center">{icon}</span>}
-    <span className="min-w-0 truncate">{name}</span>
+    {icon && <span className="grid size-4 shrink-0 place-items-center pointer-coarse:order-last">{icon}</span>}
+    <span className="min-w-0 truncate pointer-coarse:flex-1">{name}</span>
     {detail && <span className="shrink-0 text-xs text-mute">{detail}</span>}
     <MenuCheck on={selected} />
   </DropdownMenuItem>

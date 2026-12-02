@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { I } from '@/components/kit'
 import { Hut } from '@/components/hut'
 import { Input } from '@/components/ui/input'
-import { cameraDenied, LAUNCHER, onCameraAllowed, onLink, openInstance, savedInstance, scan, shown, signIn, signInUrl } from '@/lib/native'
+import { cameraAllowed, cameraDenied, LAUNCHER, onCameraAllowed, onLink, openInstance, savedInstance, scan, shown, signIn, signInUrl } from '@/lib/native'
 
 const DEV_LINKS = import.meta.env.DEV || import.meta.env.VITE_PHONE_DEV_LINKS === '1'
 const CAMERA_OPENS_MS = 1500
@@ -27,6 +27,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   const [asking, setAsking] = useState(false)
   const [address, setAddress] = useState('')
   const [signing, setSigning] = useState(false)
+  const [opening, setOpening] = useState(false)
   const [ready, setReady] = useState(location.origin !== LAUNCHER || new URLSearchParams(location.search).has('scan'))
   useEffect(() => {
     if (ready) return
@@ -39,7 +40,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
     void signIn(url)
   }), [])
   const tap = async () => {
-    if (cameraDenied()) return setProblem('camera')
+    if (cameraDenied() || !await cameraAllowed()) return setProblem('camera')
     setProblem(undefined)
     const started = Date.now()
     const text = await scan().catch((error: unknown) => {
@@ -80,18 +81,19 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
         <p role="alert" className="m-0 text-[15px]/[21px] text-balance text-body">Couldn’t open the camera. Let OpenHut use it in Settings, then come back.</p>
         <Button type="button" variant="primary" className={BIG} onClick={() => { store(RETURN_KEY, '1'); location.href = 'app-settings:' }}>Open Settings</Button>
       </>}
-      <Button type="button" variant={asking || problem === 'camera' ? 'secondary' : 'primary'} className={BIG} onClick={() => void tap()}><I icon={QrCodeIcon} size={20} />{expired || problem ? 'Scan again' : 'Scan QR code'}</Button>
+      {problem !== 'camera' && <Button type="button" variant={asking ? 'secondary' : 'primary'} className={BIG} onClick={() => void tap()}><I icon={QrCodeIcon} size={20} />{expired || problem ? 'Scan again' : 'Scan QR code'}</Button>}
       {asking
         ? <form className="flex w-full flex-col gap-3 text-left" onSubmit={(event) => {
           event.preventDefault()
           const origin = originOf(new FormData(event.currentTarget).get('address')?.toString() ?? '')
-          if (origin) void openInstance(origin)
-          else setProblem('address')
+          if (!origin) return setProblem('address')
+          setOpening(true)
+          void openInstance(origin)
         }}>
           <label className="px-1 text-[15px] text-body" htmlFor="address">Your OpenHut address</label>
           <Input id="address" name="address" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" autoFocus required placeholder="agents.example.com" className="h-11 text-[16px]" value={address} onChange={(event) => setAddress(event.target.value)} />
           {problem === 'address' && <p role="alert" className="m-0 px-1 text-[15px] text-body">Enter the address you open OpenHut at, like agents.example.com.</p>}
-          <Button type="submit" variant="primary" className={BIG} disabled={!address.trim()}>Continue</Button>
+          <Button type="submit" variant="primary" className={BIG} disabled={!address.trim() || opening}>{opening ? <><Spinner className="mt-0 border-card/40 border-t-card" />Opening…</> : 'Continue'}</Button>
         </form>
         : <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={() => { if (location.origin === LAUNCHER) { setProblem(undefined); setAsking(true) } else location.assign('/login?password') }}>Sign in with a password</Button>}
     </div>

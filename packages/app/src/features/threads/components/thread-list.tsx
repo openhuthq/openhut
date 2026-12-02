@@ -112,12 +112,10 @@ export function RenameField({ title, onDone, className }: { title: string; onDon
     <Dialog size="confirm" label="Rename thread" onClose={() => onDone(null)}>
       <form className="flex flex-col" onSubmit={(event) => {
         event.preventDefault()
-        const field = event.currentTarget.elements.namedItem('title') as HTMLInputElement
-        field.blur()
-        setTimeout(() => finish(field.value), 60)
+        finish((event.currentTarget.elements.namedItem('title') as HTMLInputElement).value)
       }}>
         <div className="flex flex-col gap-3 px-5 pt-5 pb-2"><DialogTitle className="text-[17px] font-semibold">Rename thread</DialogTitle>
-          <Input autoFocus name="title" defaultValue={title} aria-label="Thread name" maxLength={80} className="h-11 text-[16px]" onFocus={(event) => event.currentTarget.select()} /></div>
+          <Input autoFocus name="title" autoCorrect="off" defaultValue={title} aria-label="Thread name" maxLength={80} className="h-11 text-[16px]" onFocus={(event) => event.currentTarget.select()} /></div>
         <DialogFoot><Button type="button" variant="secondary" onClick={() => onDone(null)}>Cancel</Button><Button type="submit" variant="primary">Save</Button></DialogFoot>
       </form>
     </Dialog>
