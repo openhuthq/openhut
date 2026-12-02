@@ -64,6 +64,7 @@ const People = z.array(z.email().check(z.maxLength(254), z.toLowerCase())).check
 export const SendChat = z.object({
   trigger: z.enum(['submit-message', 'regenerate-message']),
   message: z.optional(ChatMessage),
+  messageId: z.optional(z.string()),
   people: z.optional(People),
 })
 export type SendChat = z.infer<typeof SendChat>

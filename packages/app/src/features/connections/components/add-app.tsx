@@ -27,10 +27,7 @@ export function AddAppDialog({ onClose }: { onClose: () => void }) {
   if (back && connecting && me) return <InWindow value="Add an app"><ConnectSheet me={me} item={connecting} onClose={() => setConnecting(undefined)} /></InWindow>
   if (back) return <PushPage back={back} label="Add an app" onBack={onClose}>
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-[calc(var(--safe-bottom)+24px)]">
-      <label className="flex h-11 shrink-0 items-center gap-2.5 rounded-[10px] bg-soft px-3 text-mute">
-        <I icon={Search01Icon} size={16} />
-        <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search apps" aria-label="Search apps" className="h-auto min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 text-[16px] focus:border-0" />
-      </label>
+      <AppSearch value={query} onChange={setQuery} />
       <Rows>{byName(items, (item) => item.title).map((item) => <Row key={item.name} icon={<Glyph name={item.name} size={20} />} title={item.title} note={item.short}>
         <Button type="button" variant="ghost" className={cn(PILL, TINT)} disabled={quick.pending} onClick={() => connect(item)}>Connect</Button>
       </Row>)}</Rows>
@@ -56,4 +53,11 @@ export function AddAppDialog({ onClose }: { onClose: () => void }) {
     </div>
     {connecting && me && <ConnectSheet me={me} item={connecting} onClose={() => setConnecting(undefined)} />}
   </Dialog>
+}
+
+export function AppSearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return <label className="flex h-11 shrink-0 items-center gap-2.5 rounded-[10px] bg-soft px-3 text-mute">
+    <I icon={Search01Icon} size={16} />
+    <Input type="search" value={value} onChange={(event) => onChange(event.target.value)} placeholder="Search apps" aria-label="Search apps" className="h-auto min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 text-[16px] focus:border-0" />
+  </label>
 }

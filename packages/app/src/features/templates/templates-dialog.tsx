@@ -38,8 +38,8 @@ export function TemplatesDialog({ opened, onClose }: { opened: string; onClose: 
 
 function Header({ detail, onBack, onClose }: { detail?: Template; onBack: () => void; onClose: () => void }) {
   const phone = useMedia(PHONE)
-  if (phone) return <header className="relative shrink-0 pt-1">
-    {detail ? <PhoneTitle back="Templates" title={detail.name} onBack={onBack} /> : <div className="pt-4"><SheetTitle title="Templates" /></div>}
+  if (phone) return <header className="relative shrink-0">
+    {detail ? <div className="pt-4"><PhoneTitle back="Templates" title={detail.name} onBack={onBack} /></div> : <div className="pt-4"><SheetTitle title="Templates" /></div>}
     <DialogTitle className="sr-only">{detail?.name ?? 'Templates'}</DialogTitle>
   </header>
   return <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-hair px-4 pr-14">
@@ -132,7 +132,7 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
           <div className="flex min-w-0 flex-col phone:w-full">
             <h2 className="m-0 text-[20px]/[26px] font-semibold text-ink phone:hidden">{template.name}</h2>
             <p className="m-0 mt-2 text-[15px]/[1.55] text-body">{template.summary}</p>
-            <div className="mt-5 flex items-center gap-2 phone:flex-col phone:items-stretch"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>
+            <div className="mt-5 flex items-center gap-2 phone:flex-col phone:items-stretch"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" className="phone:h-12 phone:justify-center phone:rounded-xl" /></div>
             {template.apps.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-[13px] text-mute">Works with
               {template.apps.filter(isBrand).map((kind) => <span key={kind} role="img" aria-label={CONNECTION_TITLES[kind]} title={CONNECTION_TITLES[kind]} className="inline-flex"><Glyph name={kind} size={16} /></span>)}</p>}
             {template.team && <Shared team={template.team} onRemoved={onBack} />}

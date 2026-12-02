@@ -146,7 +146,7 @@ function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; thre
   const trouble = agent.online ? troubleOf(agent) : 'Offline'
   const preview = previewOf({ agent, threads })
   const fresh = useHighlighted(agent.id)
-  const busy = agentWorking(useAgentsLive().get(agent.id))
+  const busy = agentWorking(useAgentsLive().get(agent.id)) || threads.some((each) => each.status === 'working' || !!each.activeTurn)
   const stopped = agent.wanted === 'stopped'
   const failed = threads.reduce<SourcedThread | undefined>((newest, each) => !newest || Date.parse(each.updatedAt) > Date.parse(newest.updatedAt) ? each : newest, undefined)?.status === 'failed'
   return <RowMenu agent={agent}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined}
@@ -202,7 +202,7 @@ function You() {
   return <>
   <ConfirmDialog open={asking} onOpenChange={setAsking} question="Sign out?" detail={'To sign in again, scan a new code from Settings\u00a0› Phone on your computer.'} action="Sign out" onConfirm={out} />
   <DropdownMenu>
-    <DropdownMenuTrigger render={<Button type="button" variant="bare" aria-label={`You: ${name}`} title={name} className={cn(SURFACE, 'relative grid size-10 shrink-0 place-items-center rounded-lg')} />}>
+    <DropdownMenuTrigger render={<Button type="button" variant="bare" aria-label={`You: ${name}`} title={name} className={cn(SURFACE, 'relative grid size-10 shrink-0 place-items-center rounded-lg phone:size-11')} />}>
       <PersonFace name={name} email={email} size={24} />
     </DropdownMenuTrigger>
     <DropdownMenuContent side="top" align="start">

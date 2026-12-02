@@ -430,9 +430,11 @@ export const threadService = {
     const agent = await runner({ actor, id: chat.agent.id })
     const stored = await saidOf(chat)
     if (body.message) checkFiles(body.message)
-    const trailing = body.trigger === 'regenerate-message' ? retriedReplies(stored) : []
+    const retried = body.trigger === 'regenerate-message' ? retriedReplies(stored) : []
+    const trailing = retriedOnly({ retried, messageId: body.messageId })
     const asked = body.message && body.trigger === 'submit-message' ? body.message : undefined
-    if (!asked && stored.at(-1 - trailing.length)?.message.role !== 'user') throw new HttpError(400, 'Send a message first.', { param: 'message' })
+    if (!asked && stored.at(-1 - retried.length)?.message.role !== 'user') throw new HttpError(400, 'Send a message first.', { param: 'message' })
+    if (body.messageId && !trailing.length) throw new HttpError(400, 'That reply can’t be retried. Send a new message instead.', { param: 'messageId' })
     for (const reply of trailing) {
       answeredHere.delete(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id })}`)
       await recordsService.remove({ collection: 'message', workspace: workspaceOf(chat.agent), id: reply.id, queue: true })
@@ -440,7 +442,7 @@ export const threadService = {
     if (trailing.length) cache.delete(chat.id)
     const stopped = agent.wanted === 'running' ? undefined : `${agent.name} is stopped. Start it and try again.`
     if (!asked && stopped) throw new HttpError(409, stopped)
-    if (!asked) return { agentId: chat.agent.id }
+    if (!asked) return { agentId: (trailing.length === 1 && replier({ message: trailing[0].message, lead: chat.agent.id })) || chat.agent.id }
     const text = textOf(asked)
     const to = await taggedFor({ actor, text })
     const people = await mentionedPeople({ text, given: body.people })
@@ -592,11 +594,15 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
   return { id, done: turns.start({ id, thread: chat.id, agentId: agent.id, run, save }), text: () => text, saved: () => saved }
 }
 
-function retriedReplies(stored: Said[]): Said[] {
+export function retriedOnly<T extends { id: string }>({ retried, messageId }: { retried: T[]; messageId?: string }): T[] {
+  return messageId ? retried.filter((each) => each.id === messageId) : retried
+}
+
+export function retriedReplies<T extends { message: ChatMessage }>(stored: T[]): T[] {
   const last = stored.at(-1)
   if (last?.message.role !== 'assistant') return []
   if (metaOf(last.message).failed !== true) return [last]
-  const failed: Said[] = []
+  const failed: T[] = []
   for (const each of stored.toReversed()) {
     if (each.message.role !== 'assistant' || metaOf(each.message).failed !== true) break
     failed.push(each)

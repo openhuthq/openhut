@@ -123,6 +123,8 @@ const STARTED = new Map<string, number>()
 export function endTurnTimer(threadId: string) {
   STARTED.delete(threadId)
 }
+export const STATUS_ROW = 'flex h-5 min-w-0 items-center gap-2 text-[13px] text-mute'
+
 const STATE_WORD: Record<AgentLive['state'], string> = { idle: 'Waiting', thinking: 'Thinking', working: 'Working', replying: 'Writing' }
 
 export function WorkStatus({ threadId }: { threadId: string }) {
@@ -135,7 +137,7 @@ export function WorkStatus({ threadId }: { threadId: string }) {
     return () => clearInterval(timer)
   }, [])
   const seconds = Math.max(0, Math.floor((now - (STARTED.get(key) ?? now)) / 1000))
-  return <span className="flex min-w-0 items-center gap-2 pt-1 text-[13px] text-mute" role="status">
+  return <span className={STATUS_ROW} role="status">
     <Orb state={AGENT_ORB[agent.state]} className="-mx-[3px]" />
     <span className="truncate text-body">{agent.step ?? (seconds < 2 && agent.state === 'idle' ? 'Thinking' : STATE_WORD[agent.state])}…</span>
     {seconds >= 5 && <span className="shrink-0 tabular-nums">{elapsed(seconds)}</span>}

@@ -23,14 +23,14 @@ export function SheetTitle({ title, done = true }: { title: ReactNode; done?: bo
 
 export type PushItem = { slug: string; name: string; icon: IconSvgElement; hue: string }
 
-export const GROUPED = 'flex shrink-0 flex-col overflow-hidden rounded-2xl bg-card dark:bg-raised/40 [&>*+*]:relative [&>*+*]:before:absolute [&>*+*]:before:top-0 [&>*+*]:before:right-0 [&>*+*]:before:left-[44px] [&>*+*]:before:h-px [&>*+*]:before:bg-hair'
+export const GROUPED = 'flex shrink-0 flex-col overflow-hidden rounded-2xl bg-card dark:bg-raised/40 [&>*+*]:relative [&>*+*]:before:absolute [&>*+*]:before:top-0 [&>*+*]:before:right-0 [&>*+*]:before:left-[58px] [&>*+*]:before:h-px [&>*+*]:before:bg-hair'
 
 export function PushList({ head, items, onPick }: { head: ReactNode; items: readonly PushItem[]; onPick: (slug: string) => void }) {
   return <section aria-label="Sections" className="flex min-h-0 flex-1 animate-[levelback_.2s_ease-out] flex-col gap-4 overflow-y-auto px-4 pt-4 pb-[calc(var(--safe-bottom)+24px)]">
     <div className="flex min-h-11 items-center gap-3">{head}<DoneButton /></div>
     <div className={GROUPED}>{items.map(({ slug, name, icon, hue }) => <Button key={slug} type="button" variant="bare" onClick={() => onPick(slug)}
-      className="flex min-h-11 w-full items-center gap-3 rounded-none! px-3 text-[16px]! text-ink">
-      <I icon={icon} size={20} className={hue} /><span className="flex-1 text-left">{name}</span><I icon={ArrowRight01Icon} size={14} className="text-mute" />
+      className="flex min-h-11 w-full items-center gap-4 rounded-none! px-3.5 text-[16px]! text-ink">
+      <span className="grid w-7 shrink-0 place-items-center"><I icon={icon} size={20} className={hue} /></span><span className="flex-1 text-left">{name}</span><I icon={ArrowRight01Icon} size={14} className="text-mute" />
     </Button>)}</div>
   </section>
 }

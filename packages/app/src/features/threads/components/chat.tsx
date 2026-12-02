@@ -59,10 +59,10 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
       if (moved) navigate(threadRoute({ agentId: agent.id, threadId: moved }))
       return response
     },
-    prepareSendMessagesRequest: ({ messages, trigger }) => {
+    prepareSendMessagesRequest: ({ messages, trigger, messageId }) => {
       const people = tagged.current
       tagged.current = []
-      return { body: { trigger, message: trigger === 'submit-message' ? messages.at(-1) : undefined, ...(people.length ? { people } : {}) } }
+      return { body: { trigger, message: trigger === 'submit-message' ? messages.at(-1) : undefined, ...(trigger === 'regenerate-message' && messageId ? { messageId } : {}), ...(people.length ? { people } : {}) } }
     },
     prepareReconnectToStreamRequest: () => ({ api: `${threadPath(thread.id)}/stream` }),
   }), [thread.id, agent.id])
@@ -73,10 +73,19 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const streaming = chat.status === 'submitted' || chat.status === 'streaming'
   const ready = !streaming
   const busy = streaming || !!thread.activeTurn
-  const [retrying, setRetrying] = useState(false)
-  const rerun = () => {
-    setRetrying(true)
-    void Promise.all([chat.regenerate(), new Promise((resolve) => setTimeout(resolve, 800))]).finally(() => setRetrying(false))
+  const [retrying, setRetrying] = useState<{ after: string | undefined; kept: AgentMessage[] }>()
+  const rerun = (messageId: string) => {
+    const at = chat.messages.findIndex((message) => message.id === messageId)
+    const after = chat.messages[at - 1]?.id
+    const kept = chat.messages.slice(at + 1)
+    setRetrying({ after, kept })
+    void Promise.all([chat.regenerate({ messageId }), new Promise((resolve) => setTimeout(resolve, 800))]).finally(() => {
+      chat.setMessages((now) => {
+        const cut = now.findIndex((message) => message.id === after) + 1
+        return [...now.slice(0, cut), ...kept.filter((message) => !now.some((each) => each.id === message.id)), ...now.slice(cut)]
+      })
+      setRetrying(undefined)
+    })
   }
   useJoinThread(thread.id)
   const me = useOwner()
@@ -92,9 +101,8 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   }
   const retry = () => void (thread.activeTurn ? chat.resumeStream() : chat.regenerate())
   const listed = agent.runsHere ? chat.messages : chat.messages.filter((message) => message.role === 'user' || message.parts.some((part) => part.type !== 'step-start'))
-  const shown = retrying ? listed.slice(0, trailingFailed(listed)) : listed
+  const shown = listed
   const last = shown.at(-1)
-  const failedSince = trailingFailed(shown)
   const streamFailure = chat.error && !busy && last?.role === 'assistant' ? plainError(chat.error.message) : undefined
   const waiting = (busy || retrying) && !(last?.role === 'assistant' && (streaming || last.id === thread.activeTurn))
   const mine = [...shown].reverse().find((message) => message.role === 'user' && !webhookOf(message.metadata) && (z.safeParse(Authored, message.metadata).data?.author ?? me) === me)
@@ -112,7 +120,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { if (busy) return false; send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={() => void stopThread({ agentId: agent.id, threadId: thread.id }).catch(toastError)} />}>
     {shown.length ? <>
       {thread.id === agent.id && <><Welcome agent={agent} /><Day iso={thread.updatedAt} /></>}
-      {shown.map((message, index) => <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={message === last && (chat.status === 'streaming' || (busy && message.role === 'assistant'))} step={message === last && status ? status : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={!busy && !retrying && !thread.readOnly && (message === last || index >= failedSince) ? rerun : undefined} />{joined(joins[index]?.after ?? [])}</Fragment>)}
+      {shown.map((message, index) => <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={message === last && (chat.status === 'streaming' || (busy && message.role === 'assistant'))} step={message === last && status ? status : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={!busy && !retrying && !thread.readOnly && (message === last || failedReply(message)) ? () => rerun(message.id) : undefined} />{joined(joins[index]?.after ?? [])}{retrying && message.id === retrying.after && retrying.kept.map((kept) => <Message key={kept.id} agent={agent} thread={thread} message={kept} said={() => false} seen={false} live={false} />)}</Fragment>)}
     </> : !waiting && thread.id === agent.id && <ChatEmpty agent={agent} />}
     {waiting && <AgentReply agent={working} named={working.id !== agent.id} threadId={thread.id} message={{ id: 'waiting', role: 'assistant', parts: [] }} step={status || undefined} live />}
     <asks.Pending agent={agent} shown={new Set(chat.messages.flatMap(changesOf))} />
@@ -297,8 +305,6 @@ function closeKeyboard() {
   if (document.documentElement.hasAttribute('data-keyboard') && document.activeElement instanceof HTMLElement) document.activeElement.blur()
 }
 
-function trailingFailed(messages: { role: string; metadata?: unknown }[]): number {
-  let at = messages.length
-  while (at > 0 && messages[at - 1].role === 'assistant' && (messages[at - 1].metadata as { failed?: boolean } | undefined)?.failed === true) at -= 1
-  return at
+function failedReply(message: { role: string; metadata?: unknown }): boolean {
+  return message.role === 'assistant' && (message.metadata as { failed?: boolean } | undefined)?.failed === true
 }

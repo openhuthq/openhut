@@ -37,7 +37,7 @@ import { toast } from '@/lib/toast'
 import { TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import { ICONS } from '@/components/icons'
-import { AnsweringFaces, SeenBy, WorkStatus } from '@/features/threads/components/live'
+import { AnsweringFaces, SeenBy, STATUS_ROW, WorkStatus } from '@/features/threads/components/live'
 import { CallText, webhookOf, WebhookMessage } from '@/features/threads/components/webhook-message'
 import { callOf } from '@/lib/webhook-call'
 import { CallCardMessage } from '@/components/call-card'
@@ -126,7 +126,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step, m
     <CopyMenu text={textOf(message)}><div className="flex min-w-0 flex-col gap-2 rounded-xl pt-1.5 transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-mx-2 data-popup-open:scale-[1.02] data-popup-open:bg-card data-popup-open:px-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
       {named && <span className="-mt-1.5 text-[13px] text-body">{agent.name}</span>}
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
-      {shownStep && !work && <span className="flex min-w-0 items-center gap-2 text-[12.5px] text-mute" role="status">{!blocks.length && <Orb state="connecting" className="-mx-[3px]" />}<span className="truncate">{shownStep === WAITING ? 'Waiting…' : <Patient step={shownStep} />}</span></span>}
+      {shownStep && !work && <span className={STATUS_ROW} role="status">{!blocks.length && <Orb state="connecting" className="-mx-[3px]" />}<span className="truncate text-body">{shownStep === WAITING ? 'Waiting…' : <Patient step={shownStep} />}</span></span>}
       {blocks.map((block, index) => block.type === 'text'
         ? <div key={index} className={cn('msg-t', named && 'max-w-[420px] self-start rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 [&_[data-chip]]:bg-card', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
@@ -136,7 +136,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step, m
       {message.parts.map((part, index) => part.type === 'data-tasks' && <parts.Task key={index} data={part.data} />)}
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
       {thinking && (liveThread ? <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><WorkStatus threadId={liveThread} /></span> : <Orb state="solving" label="Thinking" className="mt-1" />)}
-      {!live && error !== undefined && <span role={error === 'Stopped.' ? 'status' : 'alert'} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[14px]/[20px] text-body">{error !== 'Stopped.' && <I icon={AlertCircleIcon} size={15} className="shrink-0 text-fail" />}<span className="min-w-0 flex-1">{error}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
+      {!live && error !== undefined && <span role={error === 'Stopped.' ? 'status' : 'alert'} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[14px]/[20px] text-body phone:-mt-1.5 phone:min-h-[34px] phone:[&>button]:-my-[5px]">{error !== 'Stopped.' && <I icon={AlertCircleIcon} size={15} className="shrink-0 text-fail" />}<span className="min-w-0 flex-1">{error}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
     </div></CopyMenu>
   </div>
 }

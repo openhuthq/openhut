@@ -11,7 +11,7 @@ import { answerErrors, HttpError } from '../../../src/server/platform/http-error
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { validatorCompiler } from 'fastify-type-provider-zod'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
-import { imageTypeOf, LostTurn, safeFileName, shownCall, threadService, timedOut, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
+import { imageTypeOf, LostTurn, retriedOnly, retriedReplies, safeFileName, shownCall, threadService, timedOut, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
 import { HERE } from '../../../src/server/team/home.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
 import { connectionService } from '../../../src/server/connections/connection-service.ts'
@@ -801,4 +801,14 @@ test('a turn that runs out of time says so instead of a raw abort', async () => 
   await assert.rejects((async () => { for await (const event of timedOut({ events: events(), timeout, name: 'Ops' })) seen.push(event) })(), /^Error: Stopped: Ops worked on this for 2 hours without finishing\./)
   assert.deepEqual(seen, [1])
   await assert.rejects((async () => { for await (const _ of timedOut({ events: events(), timeout: new AbortController().signal, name: 'Ops' })) undefined })(), /^Error: aborted$/)
+})
+
+test('Retry on one failed reply re-runs only that reply; Retry without one re-runs every trailing failure', () => {
+  const said = (id: string, role: 'user' | 'assistant', failed = false) => ({ id, message: { id, role, parts: [], metadata: { failed, agentId: id === 'm_ops' ? 'ag_ops' : 'ag_cos' } } })
+  const stored = [said('m_ask', 'user'), said('m_cos', 'assistant', true), said('m_ops', 'assistant', true)]
+  const retried = retriedReplies(stored)
+  assert.deepEqual(retried.map((each) => each.id), ['m_ops', 'm_cos'])
+  assert.deepEqual(retriedOnly({ retried, messageId: 'm_cos' }).map((each) => each.id), ['m_cos'])
+  assert.deepEqual(retriedOnly({ retried }).map((each) => each.id), ['m_ops', 'm_cos'])
+  assert.deepEqual(retriedOnly({ retried, messageId: 'm_ask' }), [])
 })

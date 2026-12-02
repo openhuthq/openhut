@@ -1,4 +1,4 @@
-import { isTap } from '@/lib/taps'
+import { echoOf, isTap, type Sent } from '@/lib/taps'
 import { Capacitor } from '@capacitor/core'
 import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
@@ -141,7 +141,7 @@ export function onCameraAllowed(handler: () => void): () => void {
 function clickOnTap() {
   const FIELD = 'input, textarea, select, label, [contenteditable]'
   let down: { x: number; y: number; at: number; id: number } | undefined
-  let sent: { x: number; y: number; until: number } | undefined
+  let sent: Sent[] = []
   document.addEventListener('pointerdown', (event) => {
     down = event.pointerType === 'touch' && event.isPrimary ? { x: event.clientX, y: event.clientY, at: event.timeStamp, id: event.pointerId } : undefined
   }, true)
@@ -152,12 +152,13 @@ function clickOnTap() {
     const up = { x: event.clientX, y: event.clientY, at: event.timeStamp }
     const target = document.elementFromPoint(up.x, up.y)
     if (!isTap({ down: start, up }) || !target || target.closest(FIELD)) return
-    sent = { x: up.x, y: up.y, until: Date.now() + 700 }
+    sent = [...sent.filter((each) => each.until >= Date.now()), { x: up.x, y: up.y, until: Date.now() + 700 }]
     for (const type of ['mousedown', 'mouseup', 'click']) target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: up.x, clientY: up.y, view: window, detail: 1 }))
   }, true)
   const echo = (event: MouseEvent) => {
-    if (!event.isTrusted || !sent || Date.now() > sent.until || Math.hypot(event.clientX - sent.x, event.clientY - sent.y) > 12) return
-    if (event.type === 'click') sent = undefined
+    const at = event.isTrusted ? echoOf({ sent, x: event.clientX, y: event.clientY, now: Date.now() }) : -1
+    if (at < 0) return
+    if (event.type === 'click') sent = sent.filter((_, index) => index !== at)
     event.preventDefault()
     event.stopImmediatePropagation()
   }

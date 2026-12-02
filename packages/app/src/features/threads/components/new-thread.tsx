@@ -45,7 +45,7 @@ export function NewThread({ lead }: { lead?: OpenHutAgent }) {
   }
   return <section className="flex min-w-0 flex-1 flex-col bg-card">
     <div className="hidden h-16 shrink-0 items-center px-4 phone:flex">
-      <Button type="button" variant="bare" aria-label="Back" className={cn(ICON_BUTTON, 'float size-10 rounded-full bg-card text-ink')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
+      <Button type="button" variant="bare" aria-label="Back" className={cn(ICON_BUTTON, 'float size-11 rounded-full bg-card text-ink')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
     </div>
     <title>New thread · OpenHut</title>
     <div className="m-auto flex w-full max-w-[680px] flex-col items-center gap-6 px-8 pb-20 phone:mt-6 phone:mb-0 phone:px-4 phone:pb-0">

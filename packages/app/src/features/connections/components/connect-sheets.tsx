@@ -168,7 +168,7 @@ function McpSheet({ item, close, returned }: FlowProps) {
       <ToggleGroupItem className="text-[13px] phone:justify-center" value="header">Header</ToggleGroupItem>
       <ToggleGroupItem className="text-[13px] phone:justify-center" value="oauth">Sign in</ToggleGroupItem>
     </ToggleGroup>
-    {auth === 'header' && <div className="grid grid-cols-[170px_minmax(0,1fr)] gap-2.5">
+    {auth === 'header' && <div className="grid grid-cols-[170px_minmax(0,1fr)] gap-2.5 phone:grid-cols-2">
       <Field label="Header" error={fieldError(error, 'header')}><Input name="headerName" defaultValue="Authorization" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></Field>
       <Field label="Value"><Input mono name="headerValue" type="password" placeholder="e.g. Bearer …" autoComplete="off" /></Field>
     </div>}

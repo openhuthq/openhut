@@ -21,7 +21,7 @@ function hint(field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement)
   line.textContent = field.validity.valueMissing ? `Enter the ${name || 'value'}.` : field.title || field.validationMessage
   field.insertAdjacentElement('afterend', line)
   field.addEventListener('input', () => line.remove(), { once: true })
-  setTimeout(() => line.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350)
+  for (const wait of [350, 800]) setTimeout(() => { if (line.isConnected) line.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, wait)
 }
 
 export function guardForms() {
