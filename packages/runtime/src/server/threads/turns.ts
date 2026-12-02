@@ -32,8 +32,10 @@ export const turns = {
     waiters.delete(thread)
     const queued = db.insertInto('thread_turn').values({ id, thread_id: thread, agent_id: agentId }).execute()
       .catch((err: unknown) => log.warn({ event: 'turn.queue_failed', thread, error: messageOf(err) }))
-    const done = Promise.all([queued, lanes.get(agentId)]).then(() => go({ turn, run, save, deadlineMs, graceMs }))
-    const lane = done.catch(() => undefined)
+    const before = lanes.get(agentId)
+    const stopped = new Promise<void>((resolve) => turn.abort.signal.addEventListener('abort', () => resolve(), { once: true }))
+    const done = Promise.all([queued, Promise.race([before, stopped])]).then(() => go({ turn, run, save, deadlineMs, graceMs }))
+    const lane = Promise.all([before, done.catch(() => undefined)]).then(() => undefined)
     lanes.set(agentId, lane)
     void lane.then(() => { if (lanes.get(agentId) === lane) lanes.delete(agentId) })
     return done

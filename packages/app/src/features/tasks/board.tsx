@@ -120,7 +120,7 @@ const BOARD_TONE: Partial<Record<Task['state'], string>> = {
   blocked: 'text-[color-mix(in_oklch,var(--hue-red),var(--hue-amber))]', todo: 'text-mute', doing: 'text-hue-amber', review: 'text-hue-green', done: 'text-hue-violet',
 }
 
-function BoardIcon({ state, size }: { state: Task['state']; size: number }) {
+export function BoardIcon({ state, size }: { state: Task['state']; size: number }) {
   return <svg aria-hidden viewBox="0 0 14 14" width={size} height={size} className={cn('shrink-0', BOARD_TONE[state])}>
     {state === 'blocked' || state === 'done' ? <circle cx="7" cy="7" r="7" fill="currentColor" /> : <circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" />}
     {state === 'blocked' && <><rect x="6.25" y="3.25" width="1.5" height="4.75" rx=".75" fill="var(--card)" /><circle cx="7" cy="10.1" r=".9" fill="var(--card)" /></>}

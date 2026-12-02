@@ -22,12 +22,16 @@ function store(key: string, value: string | null) {
   try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value) } catch { return }
 }
 
-export function useSignInLink(onStart?: () => void) {
+export function useSignInLink({ onStart, onWrong }: { onStart?: () => void; onWrong?: () => void } = {}) {
   useEffect(() => onLink((link) => {
     const url = DEV_LINKS && URL.canParse(link) ? signInUrl(new URL(link).searchParams.get('url') ?? '') : undefined
-    if (!url) return
-    onStart?.()
-    void signIn(url)
+    if (url) {
+      onStart?.()
+      return void signIn(url)
+    }
+    shown()
+    if (onWrong) onWrong()
+    else if (location.origin !== LAUNCHER) location.replace('/login?error=phone')
   }), [])
 }
 
@@ -43,7 +47,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
     if (ready) return
     void savedInstance().then((instance) => { if (instance) location.replace(`${instance}/`); else setReady(true) })
   }, [ready])
-  useSignInLink(() => setSigning(true))
+  useSignInLink({ onStart: () => setSigning(true), onWrong: () => setProblem('wrong') })
   const tap = async () => {
     if (cameraDenied() || !await cameraAllowed()) return setProblem('camera')
     setProblem(undefined)

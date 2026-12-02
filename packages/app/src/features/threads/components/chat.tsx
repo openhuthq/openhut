@@ -111,7 +111,11 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
     attachments.clear()
   }
   const retry = () => void (thread.activeTurn ? chat.resumeStream() : chat.regenerate())
-  const listed = agent.runsHere ? chat.messages : chat.messages.filter((message, index) => message.role === 'user' || message.parts.some((part) => part.type !== 'step-start') || !(busy && index === chat.messages.length - 1))
+  const known = new Set(chat.messages.map((message) => message.id))
+  const saved = streaming ? thread.messages.filter((message) => message.role === 'assistant' && !known.has(message.id)).map(uiMessageOf) : []
+  const tail = chat.messages.at(-1)?.role === 'assistant' ? chat.messages.length - 1 : chat.messages.length
+  const all = saved.length ? [...chat.messages.slice(0, tail), ...saved, ...chat.messages.slice(tail)] : chat.messages
+  const listed = agent.runsHere ? all : all.filter((message, index) => message.role === 'user' || message.parts.some((part) => part.type !== 'step-start') || !(busy && index === all.length - 1))
   const shown = listed
   const last = shown.at(-1)
   const streamFailure = chat.error && !busy && last?.role === 'assistant' ? plainError(chat.error.message) : undefined
