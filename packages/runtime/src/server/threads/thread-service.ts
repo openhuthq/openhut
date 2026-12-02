@@ -430,10 +430,11 @@ export const threadService = {
     const agent = await runner({ actor, id: chat.agent.id })
     const stored = await saidOf(chat)
     if (body.message) checkFiles(body.message)
-    const retried = body.trigger === 'regenerate-message' ? retriedReplies(stored) : []
+    const regenerate = body.trigger === 'regenerate-message'
+    const retried = regenerate ? (body.messageId ? answersToLastAsk(stored) : retriedReplies(stored)) : []
     const trailing = retriedOnly({ retried, messageId: body.messageId })
     const asked = body.message && body.trigger === 'submit-message' ? body.message : undefined
-    if (!asked && stored.at(-1 - retried.length)?.message.role !== 'user') throw new HttpError(400, 'Send a message first.', { param: 'message' })
+    if (!asked && (body.messageId ? !stored.some((each) => each.message.role === 'user') : stored.at(-1 - retried.length)?.message.role !== 'user')) throw new HttpError(400, 'Send a message first.', { param: 'message' })
     if (body.messageId && !trailing.length) throw new HttpError(400, 'That reply can’t be retried. Send a new message instead.', { param: 'messageId' })
     if (body.messageId && trailing.length === 1 && stored.at(-1)?.id !== trailing[0].id) keptPlace.set(`${chat.id}:${replier({ message: trailing[0].message, lead: chat.agent.id }) ?? chat.agent.id}`, timeOf(trailing[0].id))
     for (const reply of trailing) {
@@ -595,6 +596,11 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     saved = true
   }
   return { id, done: turns.start({ id, thread: chat.id, agentId: agent.id, run, save }), text: () => text, saved: () => saved }
+}
+
+export function answersToLastAsk<T extends { message: ChatMessage }>(stored: T[]): T[] {
+  const asked = stored.map((each) => each.message.role).lastIndexOf('user')
+  return stored.slice(asked + 1).filter((each) => each.message.role === 'assistant')
 }
 
 export function retriedOnly<T extends { id: string }>({ retried, messageId }: { retried: T[]; messageId?: string }): T[] {

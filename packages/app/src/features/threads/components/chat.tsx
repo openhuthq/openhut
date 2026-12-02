@@ -94,7 +94,8 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
     latest.current(next)
   }, [busy, retrying])
   const retryFor = (message: AgentMessage) => {
-    if (thread.readOnly || !(failedReply(message) || (message.role === 'assistant' && message.id === chat.messages.at(-1)?.id && !busy))) return undefined
+    const empty = message.role === 'assistant' && !message.parts.some((part) => part.type !== 'step-start')
+    if (thread.readOnly || !(failedReply(message) || empty || (message.role === 'assistant' && message.id === chat.messages.at(-1)?.id && !busy))) return undefined
     return () => { if (busy || retrying) queued.current = message.id; else rerun(message.id) }
   }
   useJoinThread(thread.id)

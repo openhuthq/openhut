@@ -11,7 +11,7 @@ import { answerErrors, HttpError } from '../../../src/server/platform/http-error
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { validatorCompiler } from 'fastify-type-provider-zod'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
-import { imageTypeOf, LostTurn, placedId, toLive, retriedOnly, retriedReplies, safeFileName, shownCall, threadService, timedOut, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
+import { answersToLastAsk, imageTypeOf, LostTurn, placedId, toLive, retriedOnly, retriedReplies, safeFileName, shownCall, threadService, timedOut, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
 import { HERE } from '../../../src/server/team/home.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
 import { connectionService } from '../../../src/server/connections/connection-service.ts'
@@ -831,4 +831,11 @@ test('a reply stays Starting while the agent is still starting, and thinks only 
   toLive({ live, chunk: { type: 'start' } as never })
   toLive({ live, chunk: { type: 'data-status', data: { text: 'Starting Chief of Staff…' } } as never })
   assert.deepEqual(said, [])
+})
+
+test('Retry on one reply works when a sibling reply was stopped rather than failed', () => {
+  const said = (id: string, role: 'user' | 'assistant', failed = false) => ({ id, message: { id, role, parts: [], metadata: { failed } } })
+  const stored = [said('m_old', 'assistant'), said('m_ask', 'user'), said('m_ops', 'assistant'), said('m_cos', 'assistant', true)]
+  assert.deepEqual(retriedOnly({ retried: answersToLastAsk(stored), messageId: 'm_cos' }).map((each) => each.id), ['m_cos'])
+  assert.deepEqual(retriedOnly({ retried: answersToLastAsk(stored), messageId: 'm_ops' }).map((each) => each.id), ['m_ops'])
 })
