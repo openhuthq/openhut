@@ -100,7 +100,8 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step: g
   const asks = useContext(ChatAsks)
   const parts = useContext(ChatParts)
   const [stopping, setStopping] = useState(false)
-  const step = live && stopping ? 'Stopping…' : given
+  const wanted = stopping ? 'Stopping…' : given
+  const step = live ? wanted : undefined
   const stop = onStop && !stopping ? () => { setStopping(true); onStop() } : undefined
   const failed = (message.metadata as { failed?: boolean } | undefined)?.failed === true
   const blocks = failed || failure ? [] : blocksOf(message)

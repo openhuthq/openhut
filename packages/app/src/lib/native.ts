@@ -8,7 +8,10 @@ import { Preferences } from '@capacitor/preferences'
 import { SplashScreen } from '@capacitor/splash-screen'
 
 const INSTANCE = 'instance'
+const HUTS = 'huts'
 const LAST_LINK = 'last-link'
+
+export type Hut = { origin: string; name: string; website: string | null }
 export const LAUNCHER = 'capacitor://localhost'
 
 export function isPhone(): boolean {
@@ -80,6 +83,33 @@ export async function savedInstance(): Promise<string | undefined> {
 export async function forgetInstance(): Promise<void> {
   await Preferences.remove({ key: INSTANCE })
   location.replace(`${LAUNCHER}/?scan`)
+}
+
+export async function savedHuts(): Promise<Hut[]> {
+  const value = (await Preferences.get({ key: HUTS })).value
+  try { return value ? JSON.parse(value) as Hut[] : [] } catch { return [] }
+}
+
+export async function rememberHut(hut: Hut): Promise<void> {
+  const others = (await savedHuts()).filter((each) => each.origin !== hut.origin)
+  await Preferences.set({ key: HUTS, value: JSON.stringify([hut, ...others]) })
+}
+
+export async function openHut(origin: string): Promise<void> {
+  await Preferences.set({ key: INSTANCE, value: origin })
+  location.href = `${origin}/`
+}
+
+export function addHut(): void {
+  location.href = `${LAUNCHER}/?scan&add=${encodeURIComponent(location.origin)}`
+}
+
+export async function leaveHut(origin: string): Promise<void> {
+  const left = (await savedHuts()).filter((each) => each.origin !== origin)
+  await Preferences.set({ key: HUTS, value: JSON.stringify(left) })
+  const next = left[0]
+  if (next) return openHut(next.origin)
+  return forgetInstance()
 }
 
 export function onLink(handler: (url: string) => void): () => void {

@@ -1,5 +1,5 @@
-import { useState, type ReactElement } from 'react'
-import { AlertCircleIcon, Delete02Icon, GridViewIcon, StarIcon, KanbanIcon, Logout01Icon, Message01Icon, MessageMultiple01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, Share08Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
+import { useEffect, useState, type ReactElement } from 'react'
+import { AlertCircleIcon, Delete02Icon, GridViewIcon, StarIcon, KanbanIcon, Tick02Icon, Logout01Icon, Message01Icon, MessageMultiple01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, Share08Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
 import type { OpenHutAgent } from '@/lib/openhut'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -18,7 +18,7 @@ import { useUpdateAgent } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
 import { troubleOf } from '@/components/agent-status'
 import { useSignOut } from '@/features/auth/api'
-import { isPhone } from '@/lib/native'
+import { addHut, isPhone, openHut, rememberHut, savedHuts, type Hut as SavedHut } from '@/lib/native'
 import { useMe, useOwner } from '@/lib/queries/people'
 import { useConnections } from '@/lib/queries/connections'
 import { chipMarks } from '@/config/catalog'
@@ -127,7 +127,10 @@ export function companyName(website: string | null | undefined): string {
 }
 
 function Mark({ className }: { className: string }) {
-  const website = useMe().data?.website
+  return <HutMark website={useMe().data?.website} className={className} />
+}
+
+function HutMark({ website, className }: { website: string | null | undefined; className: string }) {
   const [failed, setFailed] = useState<string | null>(null)
   if (!website || failed === website) return <Hut className={className} />
   return <img src={`https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=128&url=${encodeURIComponent(website)}`} alt="" onError={() => setFailed(website)} onLoad={(event) => { if (event.currentTarget.naturalWidth < 32) setFailed(website) }} className={cn('block shrink-0 rounded-[6px] object-contain', className)} />
@@ -196,12 +199,21 @@ function ConnectedMarks() {
 
 function You() {
   const email = useOwner()
-  const name = useMe().data?.user.name || personName(email)
+  const me = useMe().data
+  const name = me?.user.name || personName(email)
   const signOut = useSignOut()
   const [asking, setAsking] = useState(false)
+  const [huts, setHuts] = useState<SavedHut[]>([])
+  const website = me?.website ?? null
+  useEffect(() => {
+    if (!isPhone() || !me) return
+    void rememberHut({ origin: location.origin, name: companyName(website), website }).then(savedHuts).then(setHuts)
+  }, [me, website])
+  const here = companyName(website)
+  const next = huts.find((hut) => hut.origin !== location.origin)
   const out = () => signOut.mutateAsync(undefined)
   return <>
-  <ConfirmDialog open={asking} onOpenChange={setAsking} question="Sign out?" detail={'To sign in again, scan a new code from Settings\u00a0› Phone on your computer.'} action="Sign out" onConfirm={out} />
+  <ConfirmDialog open={asking} onOpenChange={setAsking} question={next ? `Sign out of ${here}?` : 'Sign out?'} detail={next ? `You\u2019ll stay signed in to ${next.name}, and it opens next.` : 'To sign in again, scan a new code from Settings\u00a0› Phone on your computer.'} action="Sign out" onConfirm={out} />
   <DropdownMenu>
     <DropdownMenuTrigger render={<Button type="button" variant="bare" aria-label={`You: ${name}`} title={name} className={cn(SURFACE, 'relative grid size-10 shrink-0 place-items-center rounded-lg phone:size-11')} />}>
       <PersonFace name={name} email={email} size={24} />
@@ -209,8 +221,21 @@ function You() {
     <DropdownMenuContent side="top" align="start">
       <div className="flex items-center gap-2 px-2 py-1.5"><PersonFace name={name} email={email} size={20} /><span className="grid min-w-0 leading-tight"><span className="truncate text-sm font-medium">{name}</span><span className="truncate text-xs text-mute">{email}</span></span></div>
       <DropdownMenuSeparator />
+      {isPhone() && <>
+        {huts.map((hut) => <DropdownMenuItem key={hut.origin} onClick={() => { if (hut.origin !== location.origin) void openHut(hut.origin) }}>
+          <span className="flex w-full min-w-0 items-center gap-2">
+            <HutMark website={hut.website} className="size-[18px]" />
+            <span className="min-w-0 truncate">{hut.name}</span>
+            {hut.origin === location.origin
+              ? <I icon={Tick02Icon} size={16} className="ml-auto shrink-0 text-ink" />
+              : <span className="ml-auto min-w-0 truncate pl-2 text-[13px] text-mute">{new URL(hut.origin).host}</span>}
+          </span>
+        </DropdownMenuItem>)}
+        <DropdownMenuItem onClick={addHut}><span className="flex w-full items-center gap-2"><I icon={PlusSignIcon} />Add a hut</span></DropdownMenuItem>
+        <DropdownMenuSeparator />
+      </>}
       {isPhone()
-        ? <DropdownMenuItem variant="destructive" disabled={signOut.isPending} onClick={() => setAsking(true)}><I icon={Logout01Icon} />Sign out</DropdownMenuItem>
+        ? <DropdownMenuItem variant="destructive" disabled={signOut.isPending} onClick={() => setAsking(true)}><I icon={Logout01Icon} />{next ? `Sign out of ${here}` : 'Sign out'}</DropdownMenuItem>
         : <DropdownMenuItem disabled={signOut.isPending} onClick={out}><I icon={Logout01Icon} />Sign out</DropdownMenuItem>}
     </DropdownMenuContent>
   </DropdownMenu>
