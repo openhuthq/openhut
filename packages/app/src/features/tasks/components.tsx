@@ -142,7 +142,7 @@ export function TaskPane({ agent, taskId, order, onStep, onList, onClose }: { ag
 }
 
 export function Detail({ agent, task, wide, notes = true }: { agent: Teammate; task: TaskDetail; wide: boolean; notes?: boolean }) {
-  return <div className={cn('mx-auto flex gap-12 px-8 pt-8 pb-6', wide ? 'max-w-[1040px]' : 'max-w-[640px]')}>
+  return <div className={cn('mx-auto flex gap-12 px-8 pt-8 pb-6 phone:px-4 phone:pt-5', wide ? 'max-w-[1040px]' : 'max-w-[640px]')}>
     <article className="flex min-w-0 flex-1 flex-col">
       <h1 className="m-0 text-[22px]/[30px] font-semibold text-ink">{task.title}</h1>
       <p className="m-0 mt-2 flex min-w-0 items-center gap-1.5 text-[13px] text-mute">

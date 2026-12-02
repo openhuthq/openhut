@@ -21,6 +21,7 @@ import { TemplatesDialog } from '@/features/templates/templates-dialog'
 import { cn } from '@/lib/utils'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { TaskPage, TasksBoard } from '@/features/tasks/board'
+import { PhoneTask, PhoneTasks } from '@/features/tasks/phone'
 import { NewThread } from '@/features/threads/components/new-thread'
 import { ThreadsDialog } from '@/features/threads/components/threads-dialog'
 
@@ -60,7 +61,9 @@ export function Shell({ route }: { route: ShellRoute }) {
         ? <PhonePage key={route.agentId}><AgentView agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} /></PhonePage>
         : <AgentView key={route.agentId} agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} />)}
       {route.page === 'home' && agents.data && <Home first={contacts[0]?.agent.id} adding={route.adding} />}
-      {route.page === 'tasks' && (route.taskId ? <TaskPage key={route.taskId} taskId={route.taskId} /> : <TasksBoard />)}
+      {route.page === 'tasks' && !phone && (route.taskId ? <TaskPage key={route.taskId} taskId={route.taskId} /> : <TasksBoard />)}
+      {route.page === 'tasks' && phone && <PhonePage grouped><PhoneTasks /></PhonePage>}
+      {route.page === 'tasks' && phone && route.taskId && <PhonePage key={route.taskId} to="/tasks" grouped><PhoneTask taskId={route.taskId} /></PhonePage>}
       {route.page === 'new-thread' && agents.data && (phone ? <PhonePage><NewThread key={contacts[0]?.agent.id} lead={contacts[0]?.agent} /></PhonePage> : <NewThread key={contacts[0]?.agent.id} lead={contacts[0]?.agent} />)}
       {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>
