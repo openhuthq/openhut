@@ -527,6 +527,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
   let text = ''
   let saved = false
   let noAnswer = false
+  let aborted = false
   const run = async ({ signal, write: send }: TurnRun): Promise<void> => {
     const said = await saidOf(chat)
     waiting = unanswered({ said, agentId: agent.id, lead })
@@ -558,6 +559,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       }).then(() => undefined, (err: unknown) => err)
       const error = failed === undefined ? undefined : messageOf(failed)
       noAnswer = failed instanceof HttpError && failed.status === 502 && !spoke
+      aborted = signal.aborted
       const done = work.done({ error: signal.aborted ? STOPPED : error })
       if (done) writer.write({ type: 'data-work', id: 'work', data: done })
       if (failed !== undefined && !done && !spoke && !signal.aborted) stopped({ writer, reason: error ?? '' })
@@ -577,7 +579,8 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     if (!web && !failed && unanswered({ said, agentId: agent.id, lead }).at(-1)?.id !== answered) return
     const answer = foldCard(message)
     text = textOf(answer)
-    const silent = !answer.parts.some((part) => part.type !== 'step-start') || SILENT.test(text)
+    const empty = !answer.parts.some((part) => part.type !== 'step-start')
+    const silent = (empty && !aborted) || SILENT.test(text)
     const hops = Math.max(0, ...waiting.map((each) => hopsOf(each.message))) + 1
     const by = byOf(waiting)
     const tags = silent ? [] : taggedIn({ text, names: await workspaceNames(chat.agent) }).filter((each) => each !== agent.id)
@@ -586,7 +589,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       ...waiting.every((each) => isWake(each.message)) && { wake: true },
       ...silent && { silent: true },
       ...failed && { failed: true },
-      ...!silent && !web && { delivery: 'pending' },
+      ...!silent && !empty && !web && { delivery: 'pending' },
       ...tags.length && { handoff: 'pending' },
     }
     const stored = z.safeParse(ChatMessage, { ...answer, ...silent && { parts: [] }, id, metadata }).data

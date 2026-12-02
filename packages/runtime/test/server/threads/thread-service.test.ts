@@ -86,6 +86,10 @@ const hermes = createServer((req, res) => {
       await new Promise((resolve) => setTimeout(resolve, 300))
       return res.end(`${chunk('then done.')}data: [DONE]\n\n`)
     }
+    if (seen.body?.messages.at(-1)?.content === 'quiet start') {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return res.end(`${chunk('Late.')}data: [DONE]\n\n`)
+    }
     if (seen.body?.messages.at(-1)?.content === 'card') return res.end(`${['Deploy is ready.\n\n```spec\n{"op":"add","path":"/root","value":"c"}\n', '{"op":"add","path":"/elements/c","value":{"type":"Card","props":{"title":"Deploy"}}}\n', '```\n\nApprove?'].map(chunk).join('')}data: [DONE]\n\n`)
     const tool = (data: Record<string, string>) => `event: hermes.tool.progress\ndata: ${JSON.stringify(data)}\n\n`
     res.write(`: keepalive\n\n${chunk('Let me ')}${chunk('check.')}${tool({ tool: 'mcp__openhut__get_self', toolCallId: 'a', status: 'running' })}${tool({ tool: 'web_search', label: 'orders table', toolCallId: 'b', status: 'running' })}${tool({ tool: 'web_search', toolCallId: 'b', status: 'completed' })}`)
@@ -591,6 +595,18 @@ test('a turn keeps going when the person leaves mid-reply and is saved whole; on
   assert.doesNotMatch((await stopped).body, /then done/)
   assert.ok(Date.now() - started < 300)
   assert.equal((await app.inject({ method: 'GET', url: '/api/threads/ag_chatgone', headers: as() })).json().activeTurn, null)
+})
+
+test('a reply stopped before it said anything is kept as a stopped reply, so it shows with Retry after a reload', async () => {
+  await db.insertInto('agent').values({ id: 'ag_chathush', name: 'Hush', owner_id: 'usr_chatownr', instructions: '# Hush', model: 'sonnet', net: 33, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  const stopped = say('ag_chathush', 'quiet start')
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  assert.equal((await app.inject({ method: 'POST', url: '/api/threads/ag_chathush/stop', headers: as() })).statusCode, 200)
+  await stopped
+  while ((await app.inject({ method: 'GET', url: '/api/threads/ag_chathush', headers: as() })).json().activeTurn) await new Promise((resolve) => setTimeout(resolve, 20))
+  const last = (await messagesOf('ag_chathush')).at(-1)
+  assert.equal(last?.role, 'assistant')
+  assert.deepEqual(last?.parts.filter((part) => part.type === 'text'), [])
 })
 
 test('a message to an agent that is starting or restarting waits for it, then gets the reply', async () => {
