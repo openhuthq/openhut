@@ -22,10 +22,20 @@ function store(key: string, value: string | null) {
   try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value) } catch { return }
 }
 
+export function useSignInLink(onStart?: () => void) {
+  useEffect(() => onLink((link) => {
+    const url = DEV_LINKS && URL.canParse(link) ? signInUrl(new URL(link).searchParams.get('url') ?? '') : undefined
+    if (!url) return
+    onStart?.()
+    void signIn(url)
+  }), [])
+}
+
 export function ScanPage({ expired = false }: { expired?: boolean }) {
   const [problem, setProblem] = useState<'wrong' | 'camera' | 'address'>()
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useState(() => new URLSearchParams(location.search).has('address'))
   const [address, setAddress] = useState('')
+  useEffect(() => { if (asking) void savedInstance().then((instance) => { if (instance) setAddress((typed) => typed || instance.replace(/^https:\/\//, '')) }) }, [])
   const [signing, setSigning] = useState(false)
   const [opening, setOpening] = useState(false)
   const [ready, setReady] = useState(location.origin !== LAUNCHER || new URLSearchParams(location.search).has('scan'))
@@ -33,12 +43,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
     if (ready) return
     void savedInstance().then((instance) => { if (instance) location.replace(`${instance}/`); else setReady(true) })
   }, [ready])
-  useEffect(() => onLink((link) => {
-    const url = DEV_LINKS && URL.canParse(link) ? signInUrl(new URL(link).searchParams.get('url') ?? '') : undefined
-    if (!url) return
-    setSigning(true)
-    void signIn(url)
-  }), [])
+  useSignInLink(() => setSigning(true))
   const tap = async () => {
     if (cameraDenied() || !await cameraAllowed()) return setProblem('camera')
     setProblem(undefined)
@@ -125,7 +130,7 @@ function Unreachable({ host, onScan, onChange }: { host: string; onScan: () => v
 }
 
 export function WithEscape({ children }: { children: ReactNode }) {
-  const away = () => location.replace(`${LAUNCHER}/?scan`)
+  const away = () => location.replace(`${LAUNCHER}/?scan&address`)
   useEffect(() => {
     let start: number | undefined
     const down = (event: TouchEvent) => { start = (event.touches[0]?.clientX ?? 99) < 24 ? event.touches[0]?.clientX : undefined }

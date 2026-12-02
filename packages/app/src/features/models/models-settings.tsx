@@ -99,7 +99,7 @@ export function leave(id: ProviderId) {
 
 function StepTitle({ id, children }: { id: ProviderId; children: string }) {
   return <>
-    <div className="hidden shrink-0 pt-1 phone:block"><PhoneTitle back="Models" title={children} onBack={() => leave(id)} /></div>
+    <div className="hidden shrink-0 pt-4 phone:block"><PhoneTitle back="Models" title={children} onBack={() => leave(id)} /></div>
     <h2 className="m-0 flex shrink-0 items-center gap-2 pt-[26px] pr-[52px] pb-1.5 pl-[26px] text-[15px]/[22px] font-medium phone:hidden">
       <Button type="button" data-back size="icon-sm" aria-label="Back to Models" title="Back" onClick={() => leave(id)}><I icon={ArrowLeft01Icon} size={16} /></Button>{children}
     </h2>
@@ -109,7 +109,7 @@ function StepTitle({ id, children }: { id: ProviderId; children: string }) {
 function ConnectKey({ provider, onConnected }: { provider: Provider; onConnected: () => void }) {
   const info = providerInfo(provider.id)
   const connect = useConnectProvider()
-  const [short, setShort] = useState(false)
+  const [problem, setProblem] = useState<string>()
   const keyField = useRef<HTMLInputElement>(null)
   const baseError = fieldError(connect.error, 'baseUrl')
   const keyError = baseError === undefined ? connect.error?.message : undefined
@@ -118,7 +118,7 @@ function ConnectKey({ provider, onConnected }: { provider: Provider; onConnected
     onSubmit={(event) => {
       const field = formValues(event)
       const apiKey = field('key').trim()
-      setShort(apiKey.length < MIN_KEY)
+      setProblem(apiKey ? (apiKey.length < MIN_KEY ? KEY_MESSAGE : undefined) : 'Enter the key.')
       const baseUrl = provider.id === 'compatible' ? field('baseUrl').trim() : undefined
       if (apiKey.length >= MIN_KEY) connect.mutate({ id: provider.id, apiKey, baseUrl }, { onSuccess: onConnected })
     }}
@@ -129,8 +129,8 @@ function ConnectKey({ provider, onConnected }: { provider: Provider; onConnected
     {provider.id === 'compatible' && <Field label="Base URL" strong hint="The address before /chat/completions." error={baseError}>
       {(control) => <Input {...control} mono type="url" name="baseUrl" required defaultValue={provider.baseUrl ?? ''} maxLength={300} autoComplete="off" spellCheck={false} placeholder="e.g. https://api.x.ai/v1" />}
     </Field>}
-    <Field label="API key" strong hint="Stays on this server. Agents never see it." error={short ? KEY_MESSAGE : keyError}>
-      {(control) => <Input {...control} ref={keyField} mono type="password" name="key" maxLength={MAX_KEY} autoComplete="off" spellCheck={false} placeholder={info.keyHint ?? undefined} onInput={() => { setShort(false); connect.reset() }} />}
+    <Field label="API key" strong hint="Stays on this server. Agents never see it." error={problem ?? keyError}>
+      {(control) => <Input {...control} ref={keyField} mono type="password" name="key" maxLength={MAX_KEY} autoComplete="off" spellCheck={false} placeholder={info.keyHint ?? undefined} onInput={() => { setProblem(undefined); connect.reset() }} />}
     </Field>
   </SetupSheet>
 }
@@ -194,7 +194,7 @@ function Manage({ provider, notice, clearNotice }: { provider: Provider; notice:
         <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <I icon={Search01Icon} size={16} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-mute" />
-            <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${plural({ count: provider.models.length, one: 'model', many: 'models' })}`} autoComplete="off" aria-label="Search models" className="h-9 pl-8 phone:h-11 phone:text-[16px]" />
+            <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${plural({ count: provider.models.length, one: 'model', many: 'models' })}`} autoComplete="off" aria-label="Search models" className="h-9 pl-8 phone:h-11 phone:text-[16px]" />
           </div>
           <ToggleGroup variant={phone ? 'segmented' : undefined} value={only ? 'on' : 'all'} onPick={(value) => setOnly(value === 'on')} aria-label="Filter"><ToggleGroupItem value="all">All</ToggleGroupItem><ToggleGroupItem value="on">On</ToggleGroupItem></ToggleGroup>
         </div>

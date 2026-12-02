@@ -31,7 +31,7 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
   const [section, sheet] = usePath().split('/').slice(1)
   const apps = section === 'connections' && Boolean(sheet)
   if (phone && section === 'connections' && !sheet) return <AppWindow label="Apps" onClose={onClose}>
-    <div className="pt-2"><SheetTitle title="Apps" /></div>
+    <div className="pt-4"><SheetTitle title="Apps" /></div>
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-[calc(var(--safe-bottom)+40px)]"><Tab tab="apps" opened={opened} /></div>
   </AppWindow>
   if (phone && !step && !apps) return <AppWindow label="Settings" onClose={onClose}>

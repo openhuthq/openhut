@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { AlertCircleIcon, Delete02Icon, GridViewIcon, StarIcon, KanbanIcon, Logout01Icon, Message01Icon, MessageMultiple01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, Share08Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
+import { AlertCircleIcon, DashedLineCircleIcon, Delete02Icon, GridViewIcon, StarIcon, KanbanIcon, Logout01Icon, Message01Icon, MessageMultiple01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, Share08Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
 import type { OpenHutAgent } from '@/lib/openhut'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -32,7 +32,7 @@ import { useShareAsTemplate } from '@/features/templates/api'
 import { cn } from '@/lib/utils'
 import { agentWorking, useAgentsLive } from '@/lib/thread-live'
 import { previewOf } from '@/features/agents/progress'
-import { SidebarThreads, useNeedsYou } from '@/features/threads/components/thread-list'
+import { LIFTED, SidebarThreads, useNeedsYou } from '@/features/threads/components/thread-list'
 
 
 
@@ -148,13 +148,13 @@ function AgentRow({ agent, threads, active, phone }: { agent: OpenHutAgent; thre
   const fresh = useHighlighted(agent.id)
   const busy = agentWorking(useAgentsLive().get(agent.id))
   const stopped = agent.wanted === 'stopped'
-  const failed = threads.find((each) => each.id === agent.id)?.status === 'failed'
+  const failed = threads.reduce<SourcedThread | undefined>((newest, each) => !newest || Date.parse(each.updatedAt) > Date.parse(newest.updatedAt) ? each : newest, undefined)?.status === 'failed'
   return <RowMenu agent={agent}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined}
-    className={cn('row flex w-full shrink-0 items-center rounded-lg text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', SIDEBAR.agentRow, HOVER, fresh && 'animate-[arrive_2.4s_ease-out]', !phone && active && PICKED)}
+    className={cn('row flex w-full shrink-0 items-center rounded-lg text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', LIFTED, SIDEBAR.agentRow, HOVER, fresh && 'animate-[arrive_2.4s_ease-out]', !phone && active && PICKED)}
     title={trouble}>
     <AgentMark agent={agent} threads={threads} size={SIDEBAR.agentFace} />
     <span className={cn('min-w-0 flex-1 truncate', SIDEBAR.name, active && SIDEBAR.nameActive, (!agent.online || stopped) && 'text-mute', agent.online && !stopped && trouble && 'text-fail')}>{agent.name}</span>
-    {busy && <span role="img" aria-label="Working" title="Working" className="mr-1 size-2 shrink-0 rounded-full bg-hue-blue" />}
+    {busy && <span role="img" aria-label="Working" title="Working" className="mr-1 size-2 shrink-0 rounded-full bg-hue-blue phone:hidden" />}{busy && <span role="img" aria-label="Working" title="Working" className="hidden shrink-0 text-hue-blue phone:flex"><I icon={DashedLineCircleIcon} size={15} className="animate-spin [animation-duration:2.5s]" /></span>}
     {!busy && stopped && <span className={cn('shrink-0', SIDEBAR.meta)}>Stopped</span>}
     {!busy && !stopped && failed && <span role="img" aria-label="Failed" title="Failed" className="flex shrink-0 text-fail"><I icon={AlertCircleIcon} size={15} /></span>}
     {!busy && !stopped && !failed && preview.at && <time dateTime={preview.at} className={cn('shrink-0', SIDEBAR.meta)}>{ago(preview.at)}<span className="hidden phone:inline"> ago</span></time>}

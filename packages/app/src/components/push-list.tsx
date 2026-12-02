@@ -14,10 +14,10 @@ export function DoneButton() {
   return <Button type="button" variant="bare" className="ml-auto h-11 shrink-0 px-0 text-[16px] font-semibold text-hue-blue" onClick={close}>Done</Button>
 }
 
-export function SheetTitle({ title }: { title: ReactNode }) {
+export function SheetTitle({ title, done = true }: { title: ReactNode; done?: boolean }) {
   return <div className="flex min-h-11 items-start gap-3 px-4 pb-2">
     <h2 className="m-0 min-w-0 flex-1 pt-2 text-[22px]/[28px] font-semibold text-balance">{title}</h2>
-    <DoneButton />
+    {done && <DoneButton />}
   </div>
 }
 
@@ -41,8 +41,8 @@ export function BackButton({ label, onBack, className }: { label: string; onBack
 
 export function PhoneTitle({ back, title, onBack }: { back: string; title: string; onBack: () => void }) {
   return <>
-    <BackButton label={back} onBack={onBack} />
-    <SheetTitle title={title} />
+    <div className="flex items-center pr-4"><BackButton label={back} onBack={onBack} /><DoneButton /></div>
+    <SheetTitle title={title} done={false} />
   </>
 }
 
@@ -53,7 +53,7 @@ export function useEdgeBack({ page, onBack }: { page: RefObject<HTMLElement | nu
 export function PushPage({ back, label, onBack, children }: { back: string; label: string; onBack: () => void; children: ReactNode }) {
   const page = useRef<HTMLElement>(null)
   useEdgeBack({ page, onBack })
-  return <section ref={page} role="region" aria-label={label} className="flex min-h-0 flex-1 animate-[levelin_.2s_ease-out] flex-col pt-1">
+  return <section ref={page} role="region" aria-label={label} className="flex min-h-0 flex-1 animate-[levelin_.2s_ease-out] flex-col pt-4">
     <PhoneTitle back={back} title={label} onBack={onBack} />
     {children}
   </section>

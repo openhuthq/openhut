@@ -161,15 +161,20 @@ function RowSource({ source }: { source: SourcedThread['source'] }) {
   return <span className="flex min-w-0 items-center gap-1">{mark}<span className="truncate">{SOURCE_WORD[source]}</span></span>
 }
 
+function LeadFace({ id }: { id: string }) {
+  const lead = useAgents().data?.find((agent) => agent.id === id)
+  return <span className="hidden size-10 place-items-center phone:row-span-2 phone:grid">{lead && <Face agent={lead} size={SIDEBAR.agentFace} />}</span>
+}
+
 function RowLead({ ids }: { ids: string[] }) {
   const agents = useAgents().data ?? []
   const lead = agents.find((agent) => agent.id === ids[0])
   if (!lead) return null
-  return <span className="flex min-w-0 items-center gap-1.5"><Face agent={lead} size={SIDEBAR.threadFace} /><span className="truncate">{lead.name}</span>{ids.length > 1 && <span className="shrink-0 tabular-nums">+{ids.length - 1}</span>}</span>
+  return <span className="flex min-w-0 items-center gap-1.5"><span className="contents phone:hidden"><Face agent={lead} size={SIDEBAR.threadFace} /></span><span className="truncate">{lead.name}</span>{ids.length > 1 && <span className="shrink-0 tabular-nums">+{ids.length - 1}</span>}</span>
 }
 
 function RowState({ thread, status }: Row) {
-  if (status === 'working') return <span className="flex items-center gap-1 text-hue-blue" title="Working"><I icon={DashedLineCircleIcon} size={13} className="animate-spin [animation-duration:2.5s]" /><span>{ago(thread.updatedAt)}</span></span>
+  if (status === 'working') return <span className="flex items-center gap-1 text-hue-blue" title="Working"><I icon={DashedLineCircleIcon} size={13} className="animate-spin [animation-duration:2.5s] phone:size-[15px]" /><span className="phone:hidden">{ago(thread.updatedAt)}</span></span>
   if (status === 'needs') return <span role="img" aria-label="Needs you" title="Needs you" className="flex text-wait"><I icon={AlertCircleIcon} size={15} /></span>
   if (status === 'failed') return <span role="img" aria-label="Failed" title="Failed" className="flex text-fail"><I icon={AlertCircleIcon} size={15} /></span>
   if (status === 'done') return <span role="img" aria-label="Done" title="Done" className="flex text-hue-green"><I icon={CheckmarkCircle02Icon} size={15} /></span>
@@ -193,7 +198,8 @@ function SideRow({ row, active, settled, onSettle: settleRow }: { row: Row; acti
     if (title) rename.mutate(title, { onError: toastError })
   }
   return <ThreadMenu thread={thread} onRename={() => setRenaming(true)} onArchive={archive.run}>
-    <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} aria-current={active ? 'page' : undefined} className={cn(ROW, HOVER, active && PICKED)}>
+    <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} aria-current={active ? 'page' : undefined} className={cn(ROW, HOVER, active && PICKED, 'phone:grid phone:grid-cols-[40px_minmax(0,1fr)] phone:items-center phone:gap-x-3')}>
+      <LeadFace id={thread.lead} />
       <span className={SIDEBAR.threadLine}>
         {renaming
           ? <RenameField title={thread.title} onDone={done} />

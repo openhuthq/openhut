@@ -16,7 +16,7 @@ import { open } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
 export const InWindow = createContext('')
-const FLAT = '[&_[data-slot=item-group]]:flex [&_[data-slot=item-group]]:flex-col [&_[data-slot=item-group]]:gap-2 [&_[data-slot=item-group]]:border-0 [&_[data-slot=item-group]]:bg-transparent [&_[data-slot=item-group]]:shadow-none [&_[data-slot=item-group]>*]:border-0 [&_[data-slot=item]]:px-0 [&_[data-slot=item-title]]:text-[13px] [&_[data-slot=item-title]]:font-normal [&_[data-slot=item-description]]:text-[12px] [&_[data-slot=button]]:rounded-full'
+const FLAT = '[&_[data-slot=item-group]]:flex [&_[data-slot=item-group]]:flex-col [&_[data-slot=item-group]]:gap-2 [&_[data-slot=item-group]]:border-0 [&_[data-slot=item-group]]:bg-transparent [&_[data-slot=item-group]]:shadow-none [&_[data-slot=item-group]>*]:border-0 [&_[data-slot=item]]:px-0 [&_[data-slot=item-title]]:text-[13px] [&_[data-slot=item-title]]:font-normal [&_[data-slot=item-description]]:text-[12px] min-[641px]:[&_[data-slot=button]]:rounded-full'
 
 export const GLASS = 'bg-sidebar'
 export const HOVER = 'hover:bg-hover'
@@ -110,7 +110,7 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
   const page = useRef<HTMLDivElement>(null)
   useEdgeBack({ page, onBack: onClose })
   const body = <>
-    {inWindow && <div className="hidden pt-1 phone:block"><PhoneTitle back={back} title={title} onBack={onClose} /></div>}
+    {inWindow && <div className="hidden pt-4 phone:block"><PhoneTitle back={back} title={title} onBack={onClose} /></div>}
     <div className={cn('flex items-start gap-3.5 px-5 pt-5 pb-4 phone:px-4', inWindow && 'items-center px-8 pt-[26px] pr-14 phone:px-4 phone:pt-0')}>
       {inWindow && <Button type="button" data-back size="icon-sm" aria-label="Back" title="All connections" className="-ml-2 phone:hidden" onClick={onClose}><I icon={ArrowLeft01Icon} size={16} /></Button>}
       {icon ?? <Glyph name={brand} size={inWindow ? 30 : 28} />}
@@ -169,7 +169,7 @@ const TOP = 'flex max-h-[34px] shrink-0 items-center self-stretch'
 
 export function Row({ icon, title, note, href, onClick, disabled, wide, children }: { icon: ReactNode; title: ReactNode; note?: ReactNode; href?: string; onClick?: () => void; disabled?: boolean; wide?: boolean; children?: ReactNode }) {
   const body = <>
-    <span className={cn(TOP, 'w-6 justify-center phone:w-7 phone:[&_svg]:size-7 phone:[&_img]:size-7')}>{icon}</span>
+    <span className={cn(TOP, 'w-6 justify-center phone:w-7 phone:[&>svg]:size-7 phone:[&>img]:size-7')}>{icon}</span>
     <span className="flex min-w-0 flex-1 flex-col self-center"><span className="truncate text-[13px]/[18px]">{title}</span>{note && <span className="text-[12px]/[16px] text-pretty text-mute phone:[text-wrap:wrap]">{note}</span>}</span>
     {children && <span className={cn(TOP, 'gap-2 text-[13px] phone:max-h-none phone:self-center phone:-my-1.5', wide && 'phone:my-0 phone:basis-full phone:pl-10 phone:[&>*]:flex-1')}>{children}</span>}
   </>

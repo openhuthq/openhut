@@ -6,7 +6,7 @@ import { Shell, type ShellRoute } from '@/app/layout/shell'
 import { useMe } from '@/lib/queries/people'
 import { navigate, Redirect, usePath } from '@/lib/router'
 import { RequestError } from '@/lib/api-client'
-import { NotSetUp, ScanPage, WithEscape } from '@/features/phone/scan-page'
+import { NotSetUp, ScanPage, useSignInLink, WithEscape } from '@/features/phone/scan-page'
 import { isPhone, LAUNCHER } from '@/lib/native'
 import { SharePage } from '@/app/routes/share'
 import { InvitePage, ResetPage, SetupPage, SignInPage } from '@/features/auth/pages'
@@ -17,6 +17,7 @@ type Background = { path: string; route: ShellRoute }
 
 export function App() {
   const path = usePath()
+  useSignInLink()
   if (isPhone() && location.origin === LAUNCHER) return <ScanPage />
   if (path === '/setup' && isPhone()) return <WithEscape><NotSetUp /></WithEscape>
   if (path === '/setup') return <SetupPage />

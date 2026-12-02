@@ -137,7 +137,7 @@ export function WorkStatus({ threadId }: { threadId: string }) {
   const seconds = Math.max(0, Math.floor((now - (STARTED.get(key) ?? now)) / 1000))
   return <span className="flex min-w-0 items-center gap-2 pt-1 text-[13px] text-mute" role="status">
     <Orb state={AGENT_ORB[agent.state]} className="-mx-[3px]" />
-    <span className="truncate text-body">{agent.step ?? (seconds < 2 ? '' : STATE_WORD[agent.state])}…</span>
+    <span className="truncate text-body">{agent.step ?? (seconds < 2 && agent.state === 'idle' ? 'Thinking' : STATE_WORD[agent.state])}…</span>
     {seconds >= 5 && <span className="shrink-0 tabular-nums">{elapsed(seconds)}</span>}
   </span>
 }

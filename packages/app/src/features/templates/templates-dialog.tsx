@@ -29,7 +29,7 @@ export function TemplatesDialog({ opened, onClose }: { opened: string; onClose: 
   const [category, setCategory] = useState<Category>('All')
   const body = useRef<HTMLDivElement>(null)
   const show = (id?: string) => { open(id ? `templates:${id}` : 'templates'); body.current?.scrollTo({ top: 0 }) }
-  return <Dialog size="window" label="Templates" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-fit max-h-[calc(100vh-64px)] w-[min(920px,calc(100vw-32px))] flex-col pb-5">
+  return <Dialog size="window" label="Templates" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-fit max-h-[calc(100vh-64px)] w-[min(920px,calc(100vw-32px))] flex-col pb-5 phone:bg-sidebar">
     <Button type="button" size="icon-sm" aria-label="Close" title="Close (Esc)" className="absolute top-3.5 right-4 z-10 rounded-full text-mute" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
     <SheetClose value={onClose}><Header detail={detail} onBack={() => show()} onClose={onClose} /></SheetClose>
     {detail ? <Detail key={detail.id} template={detail} body={body} onBack={() => show()} /> : <Library templates={[...TEMPLATES, ...team]} category={category} onCategory={setCategory} body={body} onOpen={show} />}
@@ -39,7 +39,7 @@ export function TemplatesDialog({ opened, onClose }: { opened: string; onClose: 
 function Header({ detail, onBack, onClose }: { detail?: Template; onBack: () => void; onClose: () => void }) {
   const phone = useMedia(PHONE)
   if (phone) return <header className="relative shrink-0 pt-1">
-    {detail ? <PhoneTitle back="Templates" title={detail.name} onBack={onBack} /> : <div className="pt-2"><SheetTitle title="Templates" /></div>}
+    {detail ? <PhoneTitle back="Templates" title={detail.name} onBack={onBack} /> : <div className="pt-4"><SheetTitle title="Templates" /></div>}
     <DialogTitle className="sr-only">{detail?.name ?? 'Templates'}</DialogTitle>
   </header>
   return <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-hair px-4 pr-14">
@@ -70,7 +70,7 @@ function Library({ templates, category, onCategory, body, onOpen }: { templates:
       </ToggleGroup>
     </div>
     <div ref={body} className="h-[572px] max-h-[calc(100vh-220px)] min-h-0 overflow-y-auto px-8 pt-5 pb-3 phone:h-auto phone:max-h-none phone:flex-1 phone:px-4">
-      {phone && <Rows>{picked.map((template) => <Row key={template.id} icon={<Face agent={shown(template)} size={28} />} title={template.name} note={template.summary} onClick={() => onOpen(template.id)} />)}</Rows>}
+      {phone && <Rows>{picked.map((template) => <Row key={template.id} icon={<span className="-m-1.5 grid"><Face agent={shown(template)} size={40} /></span>} title={template.name} note={template.summary} onClick={() => onOpen(template.id)} />)}</Rows>}
       {!phone && big.length > 0 && <div className="mb-4"><Grid>{big.map((template) => <Card key={template.id} template={template} onOpen={onOpen} big />)}</Grid></div>}
       {!phone && <Grid>{rest.map((template) => <Card key={template.id} template={template} onOpen={onOpen} by={template.team?.sharedBy} />)}</Grid>}
     </div>

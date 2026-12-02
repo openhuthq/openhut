@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button'
 import { useIsAdmin, useMe } from '@/lib/queries/people'
 import { PersonFace } from '@/components/custom/person-face'
 import { DialogTitle } from '@/components/ui/dialog'
-import { SheetClose, SheetTitle } from '@/components/push-list'
 import { Input } from '@/components/ui/input'
 import { ErrorNote } from '@/components/error-note'
 import { DialogCard, I, SOFT_TRIGGER } from '@/components/kit'
@@ -38,13 +37,12 @@ export type ModelSteps = ComponentType<{ step: ProviderId | undefined; signing: 
 export function NewAgentDialog({ onClose, modelSteps }: { onClose: () => void; modelSteps: ModelSteps }) {
   return <DialogCard onClose={onClose} className="max-h-[calc(100vh-32px)] w-[480px] p-6 phone:bg-sidebar phone:px-4 phone:pt-2">
     <Button type="button" size="icon-sm" aria-label="Close" title="Close" className="absolute top-3 right-3 rounded-full phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
-    <SheetClose value={onClose}><div className="-mx-4 hidden phone:block"><SheetTitle title="New agent" /></div></SheetClose>
     <DialogTitle className="text-[15px]/[22px] font-medium phone:sr-only">New agent</DialogTitle>
-    <AgentForm modelSteps={modelSteps} />
+    <AgentForm modelSteps={modelSteps} onClose={onClose} />
   </DialogCard>
 }
 
-function AgentForm({ modelSteps: Steps }: { modelSteps: ModelSteps }) {
+function AgentForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onClose: () => void }) {
   const createAgent = useCreateAgent()
   const touch = useMedia(TOUCH)
   const providers = useComputerProviders('local')
@@ -80,6 +78,11 @@ function AgentForm({ modelSteps: Steps }: { modelSteps: ModelSteps }) {
     const field = formValues(event)
     if (model) createAgent.mutate({ name: field('name').trim() || name, face: field('face'), model, runsOn, harness, ...access })
   }}>
+    <div className="-mx-1 mt-2 hidden h-11 w-[calc(100%+8px)] items-center phone:flex">
+      <Button type="button" variant="bare" className="h-11 flex-1 px-1 text-[16px] text-hue-blue" onClick={onClose}>Cancel</Button>
+      <h2 className="m-0 text-[17px] font-semibold">New agent</h2>
+      <span className="flex flex-1 justify-end"><Button type="submit" variant="bare" className="h-11 px-1 text-[16px] font-semibold text-hue-blue disabled:text-mute" disabled={createAgent.isPending || !model}>{createAgent.isPending ? 'Creating…' : 'Create'}</Button></span>
+    </div>
     <Steps step={setup} signing={signing} prepare={none && admin} onSigned={() => setSigning(false)} />
     <FacePicker initial={null} compact />
     <Input name="name" required maxLength={40} defaultValue={name} placeholder={name} aria-label="Name" onInput={(event) => checkName(event.currentTarget)} autoFocus={!touch} autoComplete="off" spellCheck={false} enterKeyHint="go"
@@ -98,7 +101,7 @@ function AgentForm({ modelSteps: Steps }: { modelSteps: ModelSteps }) {
       <Row title="Access"><AccessPicker owner={me?.email ?? ''} value={access} onChange={setAccess} className={PICKER} /></Row>
       <Row title="Owner"><span className={cn(PICKER, 'pointer-events-none')}>{me && <PersonFace name={me.name} email={me.email} size={16} />}<span className="min-w-0 flex-1 truncate text-left">{me?.name ?? ''}</span></span></Row>
     </div>
-    <Button type="submit" variant="primary" className="h-10 w-full justify-center rounded-[10px] text-[15px] phone:h-12 phone:rounded-xl phone:text-[16px]" disabled={createAgent.isPending || !model}>{createAgent.isPending ? 'Creating…' : 'Create agent'}</Button>
+    <Button type="submit" variant="primary" className="h-10 w-full justify-center rounded-[10px] text-[15px] phone:hidden" disabled={createAgent.isPending || !model}>{createAgent.isPending ? 'Creating…' : 'Create agent'}</Button>
     <ErrorNote message={createAgent.error?.message} />
   </form>
 }

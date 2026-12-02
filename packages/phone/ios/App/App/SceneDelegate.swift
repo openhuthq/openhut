@@ -34,8 +34,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
     private let guardian = NavigationGuard()
-    private var shown = false
     private var signing: UIView?
+    private var signingSince = Date.distantPast
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -68,7 +68,13 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
     }
 
     func showSigning(in window: UIWindow) {
-        guard !shown, signing == nil else { return }
+        guard signing == nil else { return }
+        let cover = UIView()
+        cover.backgroundColor = view.backgroundColor
+        cover.translatesAutoresizingMaskIntoConstraints = false
+        cover.layer.zPosition = 1000
+        let hut = UIImageView(image: UIImage(named: "Splash"))
+        hut.translatesAutoresizingMaskIntoConstraints = false
         let spinner = UIActivityIndicatorView(style: .medium)
         spinner.startAnimating()
         let label = UILabel()
@@ -79,24 +85,36 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         row.spacing = 8
         row.alignment = .center
         row.translatesAutoresizingMaskIntoConstraints = false
-        row.layer.zPosition = 1000
-        window.addSubview(row)
+        cover.addSubview(hut)
+        cover.addSubview(row)
+        window.addSubview(cover)
         NSLayoutConstraint.activate([
-            row.centerXAnchor.constraint(equalTo: window.centerXAnchor),
-            row.centerYAnchor.constraint(equalTo: window.centerYAnchor, constant: 88),
+            cover.topAnchor.constraint(equalTo: window.topAnchor),
+            cover.bottomAnchor.constraint(equalTo: window.bottomAnchor),
+            cover.leadingAnchor.constraint(equalTo: window.leadingAnchor),
+            cover.trailingAnchor.constraint(equalTo: window.trailingAnchor),
+            hut.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+            hut.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
+            row.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+            row.centerYAnchor.constraint(equalTo: cover.centerYAnchor, constant: 88),
         ])
-        signing = row
+        signing = cover
+        signingSince = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.hideSigning() }
     }
 
     private func hideSigning() {
+        let left = 0.8 - Date().timeIntervalSince(signingSince)
+        if left > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + left) { [weak self] in self?.hideSigning() }
+            return
+        }
         signing?.removeFromSuperview()
         signing = nil
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.body as? String == "shown" {
-            shown = true
             hideSigning()
             return
         }

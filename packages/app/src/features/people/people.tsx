@@ -102,7 +102,7 @@ function InviteButton() {
       <div className="flex items-center justify-between"><DialogTitle className="text-[22px]/[28px] font-semibold">Invite someone</DialogTitle><Button type="button" variant="bare" className="h-11 px-0 text-[16px] font-semibold text-hue-blue" onClick={close}>Done</Button></div>
       {link
         ? <>
-          <p className="m-0 rounded-xl bg-soft px-3 py-3 font-mono text-[14px] break-all text-ink">{link}</p>
+          <p className="m-0 rounded-xl bg-soft px-3 py-3 text-[15px] break-all text-ink">{link}</p>
           {typeof navigator.share === 'function' && <Button type="button" variant="primary" className="h-12 w-full justify-center rounded-xl text-[16px]" onClick={() => void navigator.share({ url: link }).catch(() => undefined)}>Share</Button>}
           <Button type="button" variant="secondary" className="h-12 w-full justify-center rounded-xl text-[16px]" onClick={() => void copy(link)}>Copy link</Button>
         </>

@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Face } from '@/components/agent-face'
 import { PersonFace } from '@/components/custom/person-face'
@@ -40,10 +40,10 @@ export function useMentionGroups({ query, members, people = true, skip = [] }: {
   ])
 }
 
-export function PickList({ groups, at, label, onPick, onHover, className }: { groups: PickGroup[]; at: number; label: string; onPick: (pick: Choice) => void; onHover: (index: number) => void; className?: string }) {
+export function PickList({ groups, at, label, onPick, onHover, className, style }: { groups: PickGroup[]; at: number; label: string; onPick: (pick: Choice) => void; onHover: (index: number) => void; className?: string; style?: CSSProperties }) {
   const headed = groups.length > 1
   let index = -1
-  return <div role="listbox" aria-label={label} className={cn('z-20 flex w-[320px] max-w-full flex-col rounded-lg border border-hair bg-card p-1 text-[14px] shadow-menu phone:rounded-2xl phone:border-0 phone:p-1.5 phone:text-[16px] phone:shadow-[0_8px_30px_oklch(0%_0_0/.16)]', className)}>
+  return <div role="listbox" aria-label={label} style={style} className={cn('z-20 flex w-[320px] max-w-full flex-col rounded-lg border border-hair bg-card p-1 text-[14px] shadow-menu phone:rounded-2xl phone:border-0 phone:p-1.5 phone:text-[16px] phone:shadow-[0_8px_30px_oklch(0%_0_0/.16)]', className)}>
     {groups.map((group) => <div key={group.label} role="group" aria-label={group.label} className="flex flex-col [&+&]:mt-1.5">
       {headed && <div className="flex h-6 items-center px-2 text-[12px] font-book text-mute">{group.label}</div>}
       {group.picks.map((pick) => {
@@ -65,10 +65,12 @@ type Open = { query: string; start: number; at: number }
 export function useMentions({ members, onPicked }: { members: string[]; onPicked: (box: HTMLTextAreaElement) => void }) {
   const [open, setOpen] = useState<Open | null>(null)
   const [box, setBox] = useState<HTMLTextAreaElement | null>(null)
-  const groups = useMentionGroups({ query: open?.query ?? null, members })
   const me = useOwner()
   const team = (usePeople().data ?? []).filter((person) => person.email !== me)
-  const names = [...(useAgents().data ?? []), ...team].map((each) => each.name)
+  const everyone = [...(useAgents().data ?? []).map((agent) => ({ id: agent.id, name: agent.name })), ...team.map((person) => ({ id: person.email, name: person.name }))]
+  const names = everyone.map((each) => each.name)
+  const text = box && open ? box.value.slice(0, open.start) + box.value.slice(box.selectionStart) : ''
+  const groups = useMentionGroups({ query: open?.query ?? null, members, skip: everyone.filter((each) => text.includes(`@${each.name}`)).map((each) => each.id) })
   const flat = groups.flatMap((group) => group.picks)
   const pick = (picked: Choice) => {
     if (!box || !open) return
@@ -116,7 +118,8 @@ export function useMentions({ members, onPicked }: { members: string[]; onPicked
     event.preventDefault()
     return true
   }
-  const picker = flat.length > 0 && open && <PickList groups={groups} at={open.at} label="Mention" className="absolute bottom-full left-0 mb-1.5" onPick={pick} onHover={(at) => setOpen({ ...open, at })} />
+  const room = box?.closest('form')?.getBoundingClientRect().top
+  const picker = flat.length > 0 && open && <PickList groups={groups} at={open.at} label="Mention" className="absolute bottom-full left-0 mb-1.5 overflow-y-auto overscroll-contain [&>*]:shrink-0" style={room === undefined ? undefined : { maxHeight: `calc(${room}px - env(safe-area-inset-top) - 72px)` }} onPick={pick} onHover={(at) => setOpen({ ...open, at })} />
   const tagged = (text: string) => taggedPeople({ text, people: team })
   return { picker, watch, keys, close: () => setOpen(null), tagged }
 }
