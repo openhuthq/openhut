@@ -891,7 +891,16 @@ test('each agent\'s end carries when its own last turn ended, so one agent reply
     ],
   })
   assert.deepEqual(ends, [
-    { agentId: 'ag_ops', outcome: 'stopped', at: '2026-12-01T10:01:00.000Z' },
-    { agentId: 'ag_cos', outcome: 'failed', at: '2026-12-01T11:00:00.000Z' },
+    { agentId: 'ag_ops', outcome: 'stopped', at: '2026-12-01T10:01:00.000Z', failedInARow: 0 },
+    { agentId: 'ag_cos', outcome: 'failed', at: '2026-12-01T11:00:00.000Z', failedInARow: 1 },
   ])
+})
+
+test('failedInARow counts an agent\'s failed turns since its last good one, retries it replaced included', () => {
+  const id = (minute: number) => `msg_${Date.UTC(2026, 11, 1, 10, minute).toString(36).padStart(9, '0')}tail`
+  const reply = (minute: number, metadata: Record<string, unknown>) => ({ id: id(minute), message: { id: id(minute), role: 'assistant' as const, parts: [], metadata } })
+  const failedInARow = (said: ReturnType<typeof reply>[]) => endsOf({ lead: 'ag_cos', said }).map((each) => [each.agentId, each.failedInARow])
+  assert.deepEqual(failedInARow([reply(1, { failed: true }), reply(2, { failed: true, failedBefore: 2 }), reply(3, { agentId: 'ag_ops', failed: true })]), [['ag_cos', 4], ['ag_ops', 1]])
+  assert.deepEqual(failedInARow([reply(1, { failed: true }), reply(2, { failedBefore: 3 })]), [['ag_cos', 0]])
+  assert.deepEqual(failedInARow([reply(1, { failed: true }), reply(2, { stopped: true }), reply(3, { failed: true })]), [['ag_cos', 1]])
 })
