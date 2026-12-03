@@ -21,8 +21,10 @@ export function toastError(error: Error) {
   one(sonner.error(plainError(error.message)), 4000)
 }
 
+const UNDO_MS = 8000
+
 export function toastUndo({ title, onUndo }: { title: string; onUndo: () => void }) {
-  one(sonner(title, { duration: 5000, action: { label: 'Undo', onClick: onUndo } }), 5000)
+  one(sonner(title, { duration: UNDO_MS, action: { label: 'Undo', onClick: onUndo } }), UNDO_MS)
 }
 
 export function toastFailed(title: string, note?: string) {
