@@ -69,10 +69,14 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         guard let window = view.window, watcher.view == nil else { return }
-        watcher.onTap = { [weak self] touch in
-            guard let self, let webView = self.webView, self.signing?.isUserInteractionEnabled == true else { return }
+        watcher.covered = { [weak self] in self?.signing?.isUserInteractionEnabled == true }
+        watcher.onTap = { [weak self] touch, beganCovered in
+            guard let self, let webView = self.webView else { return }
+            let covered = self.signing?.isUserInteractionEnabled == true
+            guard covered || beganCovered else { return }
             self.tapped = (touch.location(in: webView), Date())
             NSLog("openhut-cover held a tap")
+            if !covered { self.replayTapped() }
         }
         window.addGestureRecognizer(watcher)
     }
@@ -173,6 +177,10 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         signing?.removeFromSuperview()
         signing = nil
         signingLabel = nil
+        replayTapped()
+    }
+
+    private func replayTapped() {
         guard let tap = tapped, Date().timeIntervalSince(tap.at) < 5 else { return }
         tapped = nil
         let replay = "(() => { const x = \(tap.point.x), y = \(tap.point.y); const under = document.elementFromPoint(x, y); const target = under?.closest('button, a[href], [role=button], [role=menuitem], [role=tab]'); let tries = 0; const go = () => { const under = document.elementFromPoint(x, y); const target = under?.closest('button, a[href], [role=button], [role=menuitem], [role=tab]'); if (!under || !target) { if (++tries < 20) setTimeout(go, 100); return } const press = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerType: 'touch', isPrimary: true, pointerId: 1 }; under.dispatchEvent(new PointerEvent('pointerdown', press)); under.dispatchEvent(new PointerEvent('pointerup', press)) }; go(); return 'scheduled' })()"
@@ -307,8 +315,9 @@ final class NavigationGuard: NSObject, WKNavigationDelegate {
 }
 
 final class TapWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
-    var onTap: ((UITouch) -> Void)?
-    private var start: (point: CGPoint, at: Date)?
+    var onTap: ((UITouch, Bool) -> Void)?
+    var covered: (() -> Bool)?
+    private var start: (point: CGPoint, at: Date, covered: Bool)?
 
     init() {
         super.init(target: nil, action: nil)
@@ -320,7 +329,7 @@ final class TapWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         guard start == nil, touches.count == 1, let touch = touches.first else { return }
-        start = (touch.location(in: nil), Date())
+        start = (touch.location(in: nil), Date(), covered?() ?? false)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -330,7 +339,7 @@ final class TapWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-        if let start, let touch = touches.first, Date().timeIntervalSince(start.at) <= 0.5 { onTap?(touch) }
+        if let start, let touch = touches.first, Date().timeIntervalSince(start.at) <= 0.5 { onTap?(touch, start.covered) }
         state = .failed
     }
 

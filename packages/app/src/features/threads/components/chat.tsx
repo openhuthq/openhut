@@ -132,7 +132,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
           const other = agents?.find((each) => each.id === row.agentId) ?? (row.agentId === agent.id ? agent : undefined)
           if (!other) return null
           const watched = livePresence.agentId === row.agentId && livePresence.state !== 'idle'
-          return <AgentReply key={`pending-${row.agentId}`} agent={other} named={thread.members.length > 1} threadId={thread.id} startedAt={thread.turns.find((turn) => turn.agentId === row.agentId)?.startedAt} message={{ id: `pending-${row.agentId}`, role: 'assistant', parts: [] }} step={row.state === 'queued' ? WAITING : watched ? status || undefined : 'Starting…'} live onStop={stopOne && (() => stopOne(row.agentId))} />
+          return <AgentReply key={`pending-${row.agentId}`} agent={other} named={thread.members.length > 1} threadId={thread.id} startedAt={thread.turns.find((turn) => turn.agentId === row.agentId)?.startedAt} message={{ id: `pending-${row.agentId}`, role: 'assistant', parts: [] }} step={row.state === 'queued' ? WAITING : watched ? status || undefined : `Starting ${other.name}…`} live onStop={stopOne && (() => stopOne(row.agentId))} />
         }
         const message = row.message
         const index = shown.indexOf(message)

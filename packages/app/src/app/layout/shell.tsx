@@ -54,7 +54,8 @@ export function Shell({ route }: { route: ShellRoute }) {
   const all = [...threads.data ?? [], ...everything.data?.filter((thread) => !threads.data?.some((each) => each.id === thread.id)) ?? []]
   const created: Contact[] = byCreation((agents.data ?? []).map((agent) => {
     const mine = all.filter((thread) => memberOf({ thread, agentId: agent.id }))
-    return { agent, threads: threads.data?.filter((thread) => memberOf({ thread, agentId: agent.id })) ?? [], end: lastEnd({ agentId: agent.id, threads: mine }), last: previewOf({ agent, threads: mine }).at }
+    const open = threads.data?.filter((thread) => memberOf({ thread, agentId: agent.id })) ?? []
+    return { agent, threads: open, end: lastEnd({ agentId: agent.id, threads: mine }), failed: lastEnd({ agentId: agent.id, threads: open })?.outcome === 'failed', last: previewOf({ agent, threads: mine }).at }
   }))
   const contacts = [...created.filter(({ agent }) => agent.featured), ...created.filter(({ agent }) => !agent.featured)]
   const newAgent = () => navigate(activeId ? agentPath({ agentId: activeId, dialog: 'new' }) : '/new')

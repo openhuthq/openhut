@@ -121,7 +121,7 @@ export function useLiveLine(threadId: string): ReactNode {
 
 export const STATUS_ROW = 'flex h-5 min-w-0 items-center gap-2 text-[13px] text-mute phone:h-auto phone:min-h-5 phone:text-[15px]'
 
-export function WorkStatus({ threadId, from }: { threadId: string; from: number }) {
+export function WorkStatus({ threadId, from, name }: { threadId: string; from: number; name: string }) {
   const { agent } = usePresence(threadId)
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -131,7 +131,7 @@ export function WorkStatus({ threadId, from }: { threadId: string; from: number 
   const seconds = Math.max(0, Math.floor((now - from) / 1000))
   return <span className={cn(STATUS_ROW, 'flex-1')} role="status">
     <Orb state={AGENT_ORB[agent.state]} className="-mx-[3px]" />
-    <span className="min-w-0 flex-1 truncate text-body">{agent.step ?? LIVE_WORD[agent.state]}…</span>
+    <span className="min-w-0 flex-1 truncate text-body">{agent.step ?? (LIVE_WORD[agent.state] === 'Starting' ? `Starting ${name}` : LIVE_WORD[agent.state])}…</span>
     {seconds >= 5 && <span className="shrink-0 tabular-nums">{elapsed(seconds)}</span>}
   </span>
 }

@@ -162,3 +162,8 @@ export function withoutRetry(error: string): string {
 export function stillFailing(error: string): string {
   return error.replace(/ isn’t answering\b/, ' still isn’t answering').replace(/ couldn’t answer\b/, ' still couldn’t answer')
 }
+
+export function errorParts(error: string): { head: string; hint: string } {
+  const at = error.search(/(?<=[.!?])\s+Retry\b/)
+  return at < 0 ? { head: error, hint: '' } : { head: error.slice(0, at), hint: error.slice(at).trim() }
+}
