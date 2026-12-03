@@ -154,3 +154,7 @@ export function inputShown(input: string) {
   const text = input.trim()
   return text && text !== '{}' && text !== hintOf(input) ? input : undefined
 }
+
+export function withoutRetry(error: string): string {
+  return error.replace(/\s*Retry, or (\w)/, (_, first: string) => ` ${first.toUpperCase()}`).replace(/\s*Retry\.$/, '')
+}

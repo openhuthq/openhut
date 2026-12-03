@@ -32,7 +32,7 @@ export function useCreateFromTemplate() {
       client.setQueryData(agentKey(agent.id), agent)
       client.setQueryData<OpenHutAgent[]>(AGENTS_KEY, (agents) => agents && [...agents, { ...agent, computer: agent.runsOn ?? 'here', online: true }])
       highlight(agent.id)
-      navigate(agentPath({ agentId: agent.id, dialog: customize ? 'customize' : undefined }))
+      navigate(agentPath({ agentId: agent.id, dialog: customize ? 'customize' : undefined, detail: customize ? 'draft' : undefined }))
     },
   })
 }

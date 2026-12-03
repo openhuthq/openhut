@@ -41,12 +41,14 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
     private var leavingTo: String?
     private var firstShown = false
     private var launchSpinner: UIActivityIndicatorView?
+    private let watcher = TapWatcher()
 
     override func viewDidLoad() {
         super.viewDidLoad()
         guard let webView else { return }
         guardian.inner = webView.navigationDelegate
-        guardian.onUnreachable = { [weak webView] host in
+        guardian.onUnreachable = { [weak self, weak webView] host in
+            self?.leavingTo = nil
             var welcome = URLComponents(string: "capacitor://localhost/")
             welcome?.queryItems = [URLQueryItem(name: "scan", value: nil), URLQueryItem(name: "unreachable", value: host)]
             if let url = welcome?.url { webView?.load(URLRequest(url: url)) }
@@ -62,6 +64,17 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
             webView.load(URLRequest(url: url))
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.showLaunchSpinner() }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard let window = view.window, watcher.view == nil else { return }
+        watcher.onTap = { [weak self] touch in
+            guard let self, let webView = self.webView, self.signing?.isUserInteractionEnabled == true else { return }
+            self.tapped = (touch.location(in: webView), Date())
+            NSLog("openhut-cover held a tap")
+        }
+        window.addGestureRecognizer(watcher)
     }
 
     override func capacitorDidLoad() {
@@ -88,6 +101,7 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         let cover = UIView()
         cover.backgroundColor = view.backgroundColor
         cover.translatesAutoresizingMaskIntoConstraints = false
+        cover.frame = window.bounds
         cover.layer.zPosition = 1000
         cover.isUserInteractionEnabled = blocking
         let hut = UIImageView(image: UIImage(named: "Splash"))
@@ -105,6 +119,21 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         row.translatesAutoresizingMaskIntoConstraints = false
         cover.addSubview(hut)
         cover.addSubview(row)
+        if blocking {
+            let cancel = UIButton(type: .system)
+            cancel.setTitle("Cancel", for: .normal)
+            cancel.titleLabel?.font = .systemFont(ofSize: 17)
+            cancel.isHidden = true
+            cancel.translatesAutoresizingMaskIntoConstraints = false
+            cancel.addTarget(self, action: #selector(cancelLoad), for: .touchUpInside)
+            cover.addSubview(cancel)
+            NSLayoutConstraint.activate([
+                cancel.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+                cancel.topAnchor.constraint(equalTo: row.bottomAnchor, constant: 24),
+                cancel.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            ])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak cancel] in cancel?.isHidden = false }
+        }
         window.addSubview(cover)
         NSLayoutConstraint.activate([
             cover.topAnchor.constraint(equalTo: window.topAnchor),
@@ -116,7 +145,6 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
             row.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
             row.centerYAnchor.constraint(equalTo: cover.centerYAnchor, constant: 88),
         ])
-        if blocking { cover.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(heldTap))) }
         tapped = nil
         signing = cover
         signingSince = Date()
@@ -143,6 +171,14 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         }
     }
 
+    @objc private func cancelLoad() {
+        NSLog("openhut-cover cancelled")
+        webView?.stopLoading()
+        webView?.evaluateJavaScript("window.dispatchEvent(new Event('openhut:cancelled'))")
+        tapped = nil
+        hideSigning()
+    }
+
     private func showLaunchSpinner() {
         guard !firstShown, launchSpinner == nil, let window = view.window else { return }
         let spinner = UIActivityIndicatorView(style: .medium)
@@ -155,12 +191,6 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
             spinner.centerYAnchor.constraint(equalTo: window.centerYAnchor, constant: 88),
         ])
         launchSpinner = spinner
-    }
-
-    @objc private func heldTap(_ gesture: UITapGestureRecognizer) {
-        guard let webView else { return }
-        tapped = (gesture.location(in: webView), Date())
-        NSLog("openhut-cover held a tap")
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -258,5 +288,46 @@ final class NavigationGuard: NSObject, WKNavigationDelegate {
     static func place(_ url: URL) -> String? {
         guard let host = url.host else { return nil }
         return url.port.map { "\(host):\($0)" } ?? host
+    }
+}
+
+final class TapWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    var onTap: ((UITouch) -> Void)?
+    private var start: (point: CGPoint, at: Date)?
+
+    init() {
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+        delegate = self
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard start == nil, touches.count == 1, let touch = touches.first else { return }
+        start = (touch.location(in: nil), Date())
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let start, let touch = touches.first else { return }
+        let now = touch.location(in: nil)
+        if hypot(now.x - start.point.x, now.y - start.point.y) > 10 { self.start = nil }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let start, let touch = touches.first, Date().timeIntervalSince(start.at) <= 0.5 { onTap?(touch) }
+        state = .failed
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        state = .failed
+    }
+
+    override func reset() {
+        start = nil
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        true
     }
 }

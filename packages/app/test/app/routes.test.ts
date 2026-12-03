@@ -47,3 +47,7 @@ test('an open artifact lives in the path, beside the thread it was opened from',
   assert.deepEqual(routeOf(artifactPath({ agentId: 'ag_1', threadId: 'th_1', artifactId: 'art 1' })).artifactId, 'art 1')
   assert.deepEqual(routeOf('/agents/ag_1/a'), { page: 'missing' })
 })
+
+test('Customize first opens a draft agent in Customize, which a dismiss deletes', () => {
+  assert.deepEqual(routeOf(agentPath({ agentId: 'ag_1', dialog: 'customize', detail: 'draft' })), { page: 'agent', agentId: 'ag_1', dialog: 'customize', detail: 'draft' })
+})
