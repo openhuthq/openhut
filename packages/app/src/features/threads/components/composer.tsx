@@ -58,6 +58,10 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     keepDraft({ threadId, text: '' })
     box.style.height = ''
     box.dispatchEvent(new Event('input', { bubbles: true }))
+    if (touch && document.activeElement === box) {
+      box.blur()
+      box.focus({ preventScroll: true })
+    }
     setEmpty(true)
   }
   const enter = (event: KeyboardEvent<HTMLTextAreaElement>) => {

@@ -14,7 +14,7 @@ const ICONS: ToasterProps['icons'] = {
   loading: <Spinner className="mt-0 size-5" />,
 }
 
-const PRESSES = ['pointerdown', 'mousedown', 'touchstart'] as const
+const PRESSES = ['pointerdown', 'mousedown', 'touchstart', 'click'] as const
 const DOCKS = '.composer-dock, footer, [data-slot=dialog-footer], [data-dock]'
 const ACTIONS = 'button, a[href], [role=button], input, textarea'
 const NEAR_BOTTOM = 160
@@ -48,7 +48,18 @@ export function Toaster(props: ToasterProps) {
       setTimeout(place, 400)
     })
     sheets.observe(document.body, { childList: true })
-    const keep = (event: Event) => { if (event.target instanceof Element && event.target.closest('[data-sonner-toast]') && document.querySelector('[role=dialog]')) event.stopPropagation() }
+    const keep = (event: Event) => {
+      const shown = event.target instanceof Element ? event.target.closest('[data-sonner-toast]') : null
+      if (!shown || !document.querySelector('[role=dialog]')) return
+      event.stopPropagation()
+      if (event.type !== 'click' || !(event.target instanceof Element) || !event.target.closest('[data-button]')) return
+      const title = shown.querySelector('[data-title]')?.textContent
+      const found = toast.getToasts().find((each) => 'title' in each && each.title === title && 'action' in each && each.action)
+      const action = found && 'action' in found ? found.action : undefined
+      if (!found || !action || typeof action !== 'object' || !('onClick' in action)) return
+      action.onClick(event as unknown as Parameters<typeof action.onClick>[0])
+      toast.dismiss(found.id)
+    }
     for (const type of PRESSES) window.addEventListener(type, keep, true)
     return () => { watch.disconnect(); sheets.disconnect(); for (const type of PRESSES) window.removeEventListener(type, keep, true) }
   }, [phone])

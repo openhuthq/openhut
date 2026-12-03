@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ArrowLeft01Icon, QrCodeIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -6,7 +6,9 @@ import { cn } from '@/lib/utils'
 import { I } from '@/components/kit'
 import { Hut } from '@/components/hut'
 import { Input } from '@/components/ui/input'
-import { cameraAllowed, cameraDenied, LAUNCHER, onCameraAllowed, onLink, openHut, openInstance, savedHuts, savedInstance, scan, shown, signIn, signInUrl, type Hut as SavedHut } from '@/lib/native'
+import { toast } from '@/lib/toast'
+import { useEdgeSwipe } from '@/lib/edge'
+import { cameFrom, cameraAllowed, cameraDenied, coverLoad, LAUNCHER, onCameraAllowed, onLink, openHut, openInstance, savedHuts, savedInstance, scan, shown, signIn, signInUrl, type Hut as SavedHut } from '@/lib/native'
 
 const DEV_LINKS = import.meta.env.DEV || import.meta.env.VITE_PHONE_DEV_LINKS === '1'
 const CAMERA_OPENS_MS = 1500
@@ -25,6 +27,10 @@ function store(key: string, value: string | null) {
 export function useSignInLink({ onStart, onWrong }: { onStart?: () => void; onWrong?: () => void } = {}) {
   useEffect(() => onLink((link) => {
     const url = DEV_LINKS && URL.canParse(link) ? signInUrl(new URL(link).searchParams.get('url') ?? '') : undefined
+    if (url && new URL(url).origin === location.origin && location.origin !== LAUNCHER && location.pathname !== '/login') {
+      shown()
+      return void savedHuts().then((huts) => toast(`You’re already signed in to ${huts.find((hut) => hut.origin === location.origin)?.name ?? location.host}`))
+    }
     if (url) {
       onStart?.()
       return void signIn(url)
@@ -38,9 +44,10 @@ export function useSignInLink({ onStart, onWrong }: { onStart?: () => void; onWr
 export function ScanPage({ expired = false }: { expired?: boolean }) {
   const [problem, setProblem] = useState<'wrong' | 'camera' | 'address'>()
   const [asking, setAsking] = useState(() => new URLSearchParams(location.search).has('address'))
-  const [address, setAddress] = useState('')
+  const [address, setAddress] = useState(() => new URLSearchParams(location.search).get('address') ?? '')
   const adding = new URLSearchParams(location.search).get('add')
   const [back, setBack] = useState(() => backOf(adding))
+  const page = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (back) return
     const down = new URLSearchParams(location.search).get('unreachable')
@@ -85,12 +92,13 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   const wrong = problem === 'wrong'
   const unreachable = new URLSearchParams(location.search).get('unreachable')
   if (unreachable && !problem && !asking) return <Unreachable host={unreachable} onScan={() => { location.replace(`${LAUNCHER}/?scan`) }} onChange={() => setAsking(true)} />
-  const title = expired ? 'This code expired' : wrong ? 'That’s not a sign-in code' : adding ? 'Add a hut' : 'Welcome to OpenHut'
-  const line = expired ? 'Each code works once, for 5 minutes. Make a new one in Settings › Phone on your computer.' : adding ? 'Scan the code in Settings › Phone on that hut, on your computer.' : 'Scan the code in Settings › Phone on your computer.'
+  const another = !!adding || (!!unreachable && !!back)
+  const title = expired ? 'This code expired' : wrong ? 'That’s not a sign-in code' : another ? 'Add a hut' : 'Welcome to OpenHut'
+  const line = expired ? 'Each code works once, for 5 minutes. Make a new one in Settings › Phone on your computer.' : another ? 'Scan the code in Settings › Phone on that hut, on your computer.' : 'Scan the code in Settings › Phone on your computer.'
   const busy = asking
-  return <div className={cn('rides-keyboard flex h-dvh flex-col overflow-y-auto bg-sidebar pt-[env(safe-area-inset-top)] pb-[calc(env(safe-area-inset-bottom)+var(--kb,0px))] text-center text-ink', busy && 'justify-center')}>
+  return <div ref={page} className={cn('rides-keyboard flex h-dvh flex-col overflow-y-auto bg-sidebar pt-[env(safe-area-inset-top)] pb-[calc(env(safe-area-inset-bottom)+var(--kb,0px))] text-center text-ink', busy && 'justify-center')}>
     <title>{`${title} · OpenHut`}</title>
-    {back && (adding || expired || wrong || asking) && <Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50 flex h-11 items-center gap-0.5 px-1 text-[16px] text-ink" onClick={() => void openHut(back)}><I icon={ArrowLeft01Icon} size={20} />Back</Button>}
+    {back && (adding || expired || wrong || asking) && <><Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50 flex h-11 items-center gap-0.5 px-1 text-[16px] text-ink" onClick={() => void openHut(back)}><I icon={ArrowLeft01Icon} size={20} />Back</Button><EdgeBack page={page} onBack={() => void openHut(back)} /></>}
     <div className={cn('flex shrink-0 flex-col items-center px-8', busy ? 'pt-6 pb-4' : 'flex-1 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0 in-data-keyboard:pb-4')}>
       <Hut mood={expired || wrong ? 'worried' : undefined} className={cn('still mb-7 size-24', asking && 'in-data-keyboard:hidden')} />
       <h1 className="m-0 text-[28px]/[34px] font-bold tracking-[-.03em] text-balance">{title}</h1>
@@ -115,9 +123,14 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
           {problem === 'address' && <p role="alert" className="m-0 px-1 text-[15px] text-body">Enter the address you open OpenHut at, like agents.example.com.</p>}
           <Button type="submit" variant="primary" className={BIG} disabled={!address.trim() || opening}>{opening ? <><Spinner className="mt-0 border-card/40 border-t-card" />Opening…</> : 'Continue'}</Button>
         </form>
-        : <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={() => { if (location.origin === LAUNCHER) { setProblem(undefined); setAsking(true) } else location.assign('/login?password') }}>Sign in with a password</Button>}
+        : <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={() => { if (location.origin === LAUNCHER) { setProblem(undefined); setAsking(true) } else { coverLoad(); location.assign('/login?password') } }}>Sign in with a password</Button>}
     </div>
   </div>
+}
+
+function EdgeBack({ page, onBack }: { page: RefObject<HTMLElement | null>; onBack: () => void }) {
+  useEdgeSwipe({ page, onBack })
+  return null
 }
 
 function backOf(adding: string | null): string | undefined {
@@ -153,10 +166,12 @@ function Unreachable({ host, onScan, onChange }: { host: string; onScan: () => v
 }
 
 export function WithEscape({ children }: { children: ReactNode }) {
-  const away = () => void savedHuts().then((huts) => {
-    const other = huts.find((hut) => hut.origin !== location.origin)
-    location.replace(`${LAUNCHER}/?scan&address${other ? `&add=${encodeURIComponent(other.origin)}` : ''}`)
+  const away = () => void Promise.all([savedHuts(), cameFrom()]).then(([huts, from]) => {
+    const other = huts.find((hut) => hut.origin === from)?.origin ?? huts.find((hut) => hut.origin !== location.origin)?.origin
+    coverLoad()
+    location.replace(`${LAUNCHER}/?scan&address=${encodeURIComponent(location.host)}${other ? `&add=${encodeURIComponent(other)}` : ''}`)
   })
+  useEffect(() => { shown() }, [])
   useEffect(() => {
     let start: number | undefined
     const down = (event: TouchEvent) => { start = (event.touches[0]?.clientX ?? 99) < 24 ? event.touches[0]?.clientX : undefined }

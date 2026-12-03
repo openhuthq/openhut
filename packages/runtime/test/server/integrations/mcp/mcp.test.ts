@@ -17,3 +17,7 @@ test('a hidden tool is neither listed nor callable', async () => {
   assert.equal((await connector.call({ ...ctx, tool: 'create_view', args: {} })).isError, true)
   assert.deepEqual(await connector.call({ ...ctx, tool: 'export_to_excalidraw', args: {} }), { text: 'export_to_excalidraw ran', isError: false })
 })
+
+test('a server address that does not resolve says so in a sentence, not a DNS error', async () => {
+  await assert.rejects(mcp.probe({ url: 'https://no-such-host.invalid/mcp', headers: undefined }), { message: 'Couldn’t find that server. Check the address.' })
+})

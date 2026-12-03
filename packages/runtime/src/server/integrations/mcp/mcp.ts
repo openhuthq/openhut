@@ -91,6 +91,7 @@ async function withClient<T>({ url, headers, oauth, redirectUrl, stdio }: Target
     return await fn(client)
   } catch (err) {
     if (provider?.authorizationUrl) throw new Expired(url)
+    if (!stdio && /ENOTFOUND|EAI_AGAIN/.test(messageOf(err))) throw new HttpError(400, 'Couldn’t find that server. Check the address.', { param: 'url' })
     throw err
   } finally {
     await client.close().catch(() => undefined)

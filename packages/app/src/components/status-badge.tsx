@@ -26,6 +26,7 @@ export function agentState(agent: Agent) {
     if (agent.health && agent.health !== 'answering') return agent.health
     return 'running'
   }
+  if (agent.status === 'stopped' && agent.wanted === 'running') return 'starting'
   if (agent.status !== 'running' || agent.health === null || agent.health === 'answering') return agent.status
   return agent.health
 }
