@@ -121,7 +121,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
         <p role="alert" className="m-0 text-[15px]/[21px] text-balance text-body">Couldn’t open the camera. Let OpenHut use it in Settings, then come back.</p>
         <Button type="button" variant="primary" className={BIG} onClick={() => { store(RETURN_KEY, '1'); location.href = 'app-settings:' }}>Open Settings</Button>
       </>}
-      {problem !== 'camera' && <Button type="button" variant={asking ? 'secondary' : 'primary'} className={BIG} onClick={() => void tap()}><I icon={QrCodeIcon} size={20} />{expired || problem ? 'Scan again' : 'Scan QR code'}</Button>}
+      {problem !== 'camera' && <Button type="button" variant={asking ? 'secondary' : 'primary'} className={BIG} onClick={() => void tap()}><I icon={QrCodeIcon} size={20} />{expired || problem === 'wrong' ? 'Scan again' : 'Scan QR code'}</Button>}
       {asking
         ? <form className="flex w-full flex-col gap-3 text-left" onSubmit={(event) => {
           event.preventDefault()
@@ -132,7 +132,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
         }}>
           <label className="px-1 text-[15px] text-body" htmlFor="address">Your OpenHut address</label>
           <Input id="address" name="address" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" autoFocus required placeholder="agents.example.com" className="h-11 text-[16px]" value={address} onChange={(event) => setAddress(event.target.value)} />
-          {problem === 'address' && <p role="alert" className="m-0 px-1 text-[15px] text-body">Enter the address you open OpenHut at, like agents.example.com.</p>}
+          {problem === 'address' && <p role="alert" className="m-0 px-1 text-[15px] text-fail">That isn’t a web address. Enter it like agents.example.com or localhost:8787.</p>}
           <Button type="submit" variant="primary" className={BIG} disabled={!address.trim() || opening} onPointerDown={(event) => event.preventDefault()}>{opening ? <><Spinner className="mt-0 border-card/40 border-t-card" />Opening…</> : 'Continue'}</Button>
         </form>
         : <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={() => { if (location.origin === LAUNCHER || adding) { setProblem(undefined); setAsking(true) } else { coverLoad(); location.assign('/login?password') } }}>Sign in with a password</Button>}
@@ -154,7 +154,7 @@ function originOf(text: string): string | undefined {
   const typed = text.trim()
   const local = /^(localhost|127\.|10\.|192\.168\.|\[?::1)|\.local(:|\/|$)/.test(typed)
   const url = /^https?:\/\//.test(typed) ? typed : `${local ? 'http' : 'https'}://${typed}`
-  return URL.canParse(url) && new URL(url).hostname.includes('.') ? new URL(url).origin : undefined
+  return URL.canParse(url) && (local || new URL(url).hostname.includes('.')) ? new URL(url).origin : undefined
 }
 
 function Unreachable({ host, onScan, onChange }: { host: string; onScan: () => void; onChange: () => void }) {
