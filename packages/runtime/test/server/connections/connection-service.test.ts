@@ -4,6 +4,8 @@ import { asks } from '../../../src/core/asks.ts'
 import { connectionService, problemOf, statusOf, toolsShown, type AgentTool } from '../../../src/server/connections/connection-service.ts'
 import { permissions } from '../../../src/server/permissions/permissions.ts'
 import { postgres } from '../../../src/server/integrations/postgres/postgres.ts'
+import { mcp } from '../../../src/server/integrations/mcp/mcp.ts'
+import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
@@ -167,4 +169,13 @@ test('an app page names its tools plainly: lookups hidden behind a catch-all, wh
     [['catch_all', 'Any DigitalOcean action', 'other'], ['action', 'List droplets', 'read'], ['action', 'Delete a droplet', 'delete']])
   assert.deepEqual(toolsShown({ connection: { kind: 'linear', name: 'Linear' }, tools: [spec('list_issues'), spec('find_user')], discovered: [] }).map((each) => [each.kind, each.label, each.name]),
     [['tool', 'List issues', 'linear_list_issues'], ['tool', 'Find user', 'linear_find_user']])
+})
+
+test('a custom MCP server suggests Sign in only when it asked for one, and its error reads as one sentence', async (t) => {
+  const failing = (err: Error) => t.mock.method(mcp, 'probe', async () => { throw err })
+  const create = () => connectionService.create({ actor: owner, kind: 'mcp', name: 'Tools', url: 'https://tools.example.com/mcp' })
+  failing(new UnauthorizedError())
+  await assert.rejects(create(), { message: 'tools.example.com needs a sign-in. Choose Sign in, or check the header.' })
+  failing(new Error('Unexpected content type: text/html.'))
+  await assert.rejects(create(), { message: 'tools.example.com didn’t answer as an MCP server: Unexpected content type: text/html. Check the address.' })
 })

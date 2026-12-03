@@ -398,7 +398,8 @@ async function keyedConfig({ kind, dsn, deployKey, token, url, header }: Omit<Cr
     const headers = mcp.parseHeader(header)
     const tools = await mcp.probe({ url, headers }).catch((err: unknown) => {
       if (err instanceof HttpError) throw err
-      throw new HttpError(400, `${new URL(url).host} didn't answer as an MCP server: ${messageOf(err)}. If it needs a sign-in, choose Sign in instead.`, { param: 'url' })
+      const host = new URL(url).host
+      throw new HttpError(400, mcp.askedForSignIn(err) ? `${host} needs a sign-in. Choose Sign in, or check the header.` : `${host} didn’t answer as an MCP server: ${messageOf(err).replace(/\.+$/, '')}. Check the address.`, { param: 'url' })
     })
     return { config: { url, headers }, account: `${new URL(url).host} · ${tools} tools` }
   }

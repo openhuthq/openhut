@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { auth, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js'
+import { auth, UnauthorizedError, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js'
 import { StdioClientTransport, type StdioServerParameters } from '@modelcontextprotocol/sdk/client/stdio.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { StreamableHTTPClientTransport, StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { OAuthClientInformationFullSchema, OAuthTokensSchema, type OAuthClientInformationFull, type OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
 import * as z from 'zod/mini'
 import { log } from '../../platform/events.ts'
@@ -63,6 +63,10 @@ export const mcp = {
     return { clientInformation: flow.clientInformation, tokens: flow.tokens }
   },
 
+  askedForSignIn(err: unknown): boolean {
+    return err instanceof UnauthorizedError || (err instanceof StreamableHTTPError && (err.code === 401 || err.code === 403))
+  },
+
   parseHeader(header: string | undefined): Record<string, string> | undefined {
     if (!header?.trim()) return undefined
     const [, name, value] = HEADER.exec(header.trim()) ?? []
@@ -91,11 +95,18 @@ async function withClient<T>({ url, headers, oauth, redirectUrl, stdio }: Target
     return await fn(client)
   } catch (err) {
     if (provider?.authorizationUrl) throw new Expired(url)
-    if (!stdio && /ENOTFOUND|EAI_AGAIN/.test(messageOf(err))) throw new HttpError(400, 'Couldn’t find that server. Check the address.', { param: 'url' })
-    throw err
+    throw stdio ? err : unreachable(url, err) ?? err
   } finally {
     await client.close().catch(() => undefined)
   }
+}
+
+function unreachable(url: string, err: unknown): HttpError | undefined {
+  const host = new URL(url).host
+  const reason = `${messageOf(err)} ${(err as { cause?: { code?: string } }).cause?.code ?? ''}`
+  if (/ENOTFOUND|EAI_AGAIN/.test(reason)) return new HttpError(400, 'Couldn’t find that server. Check the address.', { param: 'url' })
+  if (/^Refused address/.test(reason)) return new HttpError(400, `Couldn’t connect to ${host}. OpenHut doesn’t connect to this computer, its agents or local addresses. Use the server’s public address.`, { param: 'url' })
+  if (/ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT|^bad port/.test(reason)) return new HttpError(400, `Couldn’t connect to ${host}. Check the address and that the server is running.`, { param: 'url' })
 }
 
 async function renewed({ url, redirectUrl, stored }: { url: string; redirectUrl: string; stored: z.infer<typeof Stored> }): Promise<SignIn> {
