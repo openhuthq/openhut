@@ -35,6 +35,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
     private let guardian = NavigationGuard()
     private var signing: UIView?
+    private var signingLabel: UILabel?
     private var signingSince = Date.distantPast
     private var tapped: (point: CGPoint, at: Date)?
     private var firstShown = false
@@ -48,6 +49,10 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
             var welcome = URLComponents(string: "capacitor://localhost/")
             welcome?.queryItems = [URLQueryItem(name: "scan", value: nil), URLQueryItem(name: "unreachable", value: host)]
             if let url = welcome?.url { webView?.load(URLRequest(url: url)) }
+        }
+        guardian.onLeave = { [weak self] in
+            guard let self, self.firstShown, let window = self.view.window else { return }
+            self.showSigning(in: window, text: "Opening…", blocking: true)
         }
         guardian.onLoaded = { [weak self] in DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self?.cameraCheck() } }
         webView.navigationDelegate = guardian
@@ -72,7 +77,10 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
     }
 
     func showSigning(in window: UIWindow, text: String = "Signing in…", blocking: Bool = false) {
-        guard signing == nil else { return }
+        if signing != nil {
+            if text != "Opening…" { signingLabel?.text = text }
+            return
+        }
         window.endEditing(true)
         webView?.evaluateJavaScript("document.activeElement?.blur()")
         let cover = UIView()
@@ -86,6 +94,7 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         spinner.startAnimating()
         let label = UILabel()
         label.text = text
+        signingLabel = label
         label.font = .systemFont(ofSize: 17)
         label.textColor = .secondaryLabel
         let row = UIStackView(arrangedSubviews: [spinner, label])
@@ -120,6 +129,7 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         }
         signing?.removeFromSuperview()
         signing = nil
+        signingLabel = nil
         guard let tap = tapped, Date().timeIntervalSince(tap.at) < 3 else { return }
         tapped = nil
         webView?.evaluateJavaScript("document.elementFromPoint(\(tap.point.x), \(tap.point.y))?.closest('button, a[href], [role=button], [role=menuitem], [role=tab]')?.click()")
@@ -175,6 +185,17 @@ final class NavigationGuard: NSObject, WKNavigationDelegate {
     weak var inner: WKNavigationDelegate?
     var onUnreachable: ((String) -> Void)?
     var onLoaded: (() -> Void)?
+    var onLeave: (() -> Void)?
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let page = { (url: URL?) in url?.absoluteString.components(separatedBy: "#").first }
+        let leaving = navigationAction.targetFrame?.isMainFrame == true && webView.url != nil && navigationAction.request.url?.scheme != "about" && page(navigationAction.request.url) != page(webView.url)
+        let decide: (WKNavigationActionPolicy) -> Void = { [weak self] policy in
+            if policy == .allow && leaving { self?.onLeave?() }
+            decisionHandler(policy)
+        }
+        if inner?.webView?(webView, decidePolicyFor: navigationAction, decisionHandler: decide) == nil { decide(.allow) }
+    }
 
     override func responds(to selector: Selector!) -> Bool {
         super.responds(to: selector) || (inner?.responds(to: selector) ?? false)

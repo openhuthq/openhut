@@ -153,7 +153,7 @@ function AgentRow({ agent, threads, last, active, phone }: { agent: OpenHutAgent
   const fresh = useHighlighted(agent.id)
   const busy = agentWorking(useAgentsLive().get(agent.id)) || threads.some((each) => each.turns.some((turn) => turn.agentId === agent.id))
   const stopped = agent.wanted === 'stopped'
-  const failed = threads.reduce<SourcedThread | undefined>((newest, each) => !newest || Date.parse(each.updatedAt) > Date.parse(newest.updatedAt) ? each : newest, undefined)?.status === 'failed'
+  const failed = threads.reduce<SourcedThread | undefined>((newest, each) => !newest || Date.parse(each.updatedAt) > Date.parse(newest.updatedAt) ? each : newest, undefined)?.ends.find((end) => end.agentId === agent.id)?.outcome === 'failed'
   return <RowMenu agent={agent}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined}
     className={cn('row flex w-full shrink-0 items-center rounded-lg text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', LIFTED, SIDEBAR.agentRow, HOVER, fresh && 'animate-[arrive_2.4s_ease-out]', !phone && active && PICKED)}
     title={trouble}>

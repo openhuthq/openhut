@@ -14,7 +14,7 @@ const ICONS: ToasterProps['icons'] = {
   loading: <Spinner className="mt-0 size-5" />,
 }
 
-const PRESSES = ['pointerdown', 'mousedown', 'touchstart', 'click'] as const
+const PRESSES = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'click'] as const
 const DOCKS = '.composer-dock, footer, [data-slot=dialog-footer], [data-dock]'
 const ACTIONS = 'button, a[href], [role=button], input, textarea'
 const NEAR_BOTTOM = 160

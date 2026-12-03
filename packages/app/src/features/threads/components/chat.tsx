@@ -40,7 +40,7 @@ import { webhookOf } from '@/features/threads/components/webhook-message'
 import { ChatAsks, ChatFiles, Day, JoinedLine, Message, AgentReply, Authored, changesOf, workOf, uiMessageOf, type AgentMessage, type AskSlots } from '@/features/threads/components/messages'
 import { Composer, ComposerSkeleton, ClearChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop } from '@/features/threads/components/file-drop'
-import { failedReply } from '@/features/threads/retry'
+import { retryableReply } from '@/features/threads/retry'
 import { threadRows } from '@/features/threads/rows'
 
 export function Chat({ agent, threadId, asks, actions, tools: after, onTitle }: { agent: Agent; threadId: string; asks: AskSlots; actions?: ReactNode; tools?: ReactNode; onTitle?: () => void }) {
@@ -82,7 +82,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
     const empty = message.role === 'assistant' && !message.parts.some((part) => part.type !== 'step-start')
     const at = thread.messages.findIndex((each) => each.id === message.id)
     const latest = at > thread.messages.map((each) => each.role).lastIndexOf('user')
-    if (thread.readOnly || message.role !== 'assistant' || !latest || !(failedReply(message) || empty || message.id === thread.messages.at(-1)?.id)) return undefined
+    if (thread.readOnly || message.role !== 'assistant' || !latest || !(retryableReply(message) || empty || message.id === thread.messages.at(-1)?.id)) return undefined
     return () => {
       flushSync(() => setRetrying((count) => count + 1))
       return retryReply.mutateAsync(message.id).catch(toastError).finally(() => setRetrying((count) => count - 1))

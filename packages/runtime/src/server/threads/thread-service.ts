@@ -5,7 +5,7 @@ import { pipeUIMessageStreamToResponse, type UIMessage, type UIMessageChunk } fr
 import { applySpecPatch, pipeJsonRender, SPEC_DATA_PART_TYPE, type JsonPatch } from '@json-render/core'
 import type { CardSpec } from '@openhut/common/cards/card.ts'
 import * as z from 'zod/mini'
-import { AGENT_HOME, ChatMessage, fileInHome, MAX_FILES, MessageValue, THREAD_TITLE_MAX, ToolProgress, UPLOADS, uploadName, Work, type ChatCall, type ChatFile, type CreateThread, type HomeFile, type SendChat, type Thread, type ThreadOrigin, type ThreadSource, type ThreadStatus, type ThreadWithMessages, type UploadFile } from '@openhut/common/threads/thread.ts'
+import { AGENT_HOME, ChatMessage, fileInHome, MAX_FILES, MessageValue, THREAD_TITLE_MAX, ToolProgress, UPLOADS, uploadName, Work, type AgentEnd, type ChatCall, type ChatFile, type CreateThread, type HomeFile, type SendChat, type Thread, type ThreadOrigin, type ThreadSource, type ThreadStatus, type ThreadWithMessages, type UploadFile } from '@openhut/common/threads/thread.ts'
 import type { Place } from '@openhut/common/channels/channel.ts'
 import { replyText, STEP } from '@openhut/common/threads/reply.ts'
 import type { Deleted } from '@openhut/common/api.ts'
@@ -1188,11 +1188,26 @@ function threadOf({ chat: { id, agent, row }, said, view }: { chat: Chat; said: 
   const first = said.find((each) => each.message.role === 'user' && !isWake(each.message))
   const author = first && metaOf(first.message).author
   return {
-    id, object: 'thread', agentId: agent.id, lead: agent.id, members: membersOf({ said, lead: agent.id }), title: row?.title ?? agent.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, said, waiting: view.waiting }), activeTurn: turns.current(id), turns: turns.states(id), preview: previewOf(said), archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
+    id, object: 'thread', agentId: agent.id, lead: agent.id, members: membersOf({ said, lead: agent.id }), title: row?.title ?? agent.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, said, waiting: view.waiting }), activeTurn: turns.current(id), turns: turns.states(id), ends: endsOf({ said, lead: agent.id }), preview: previewOf(said), archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
     archived: !!row && !!(row.archived_at || member?.archived_at), startedBy: typeof author === 'string' && view.people.has(author) ? author : null, status: statusOf({ id, said, view, member }),
     seenAt: member?.seen_at ? new Date(member.seen_at).toISOString() : null, source: origin.platform as ThreadSource, titleBy: row?.title_by ?? 'auto',
     createdAt: at(said[0]?.id), updatedAt: activeAt({ chat: { id, agent, row }, said }).toISOString(),
   }
+}
+
+function endsOf({ said, lead }: { said: Said[]; lead: string }): AgentEnd[] {
+  const ends = new Map<string, AgentEnd['outcome']>()
+  for (const { message } of said) {
+    const agentId = replier({ message, lead })
+    if (agentId && !metaOf(message).silent) ends.set(agentId, outcomeOf(message))
+  }
+  return [...ends].map(([agentId, outcome]) => ({ agentId, outcome }))
+}
+
+function outcomeOf(message: ChatMessage): AgentEnd['outcome'] {
+  if (metaOf(message).failed === true) return 'failed'
+  if (metaOf(message).stopped === true) return 'stopped'
+  return 'answered'
 }
 
 function activeAt({ chat: { agent, row }, said }: { chat: Chat; said: Said[] }): Date {

@@ -397,6 +397,7 @@ async function keyedConfig({ kind, dsn, deployKey, token, url, header }: Omit<Cr
     if (!url) throw new HttpError(400, 'Paste the MCP server URL.', { param: 'url' })
     const headers = mcp.parseHeader(header)
     const tools = await mcp.probe({ url, headers }).catch((err: unknown) => {
+      if (err instanceof HttpError) throw err
       throw new HttpError(400, `${new URL(url).host} didn't answer as an MCP server: ${messageOf(err)}. If it needs a sign-in, choose Sign in instead.`, { param: 'url' })
     })
     return { config: { url, headers }, account: `${new URL(url).host} · ${tools} tools` }

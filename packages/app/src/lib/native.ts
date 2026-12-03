@@ -6,13 +6,13 @@ import { Keyboard } from '@capacitor/keyboard'
 import { CapacitorBarcodeScanner, CapacitorBarcodeScannerTypeHint } from '@capacitor/barcode-scanner'
 import { Preferences } from '@capacitor/preferences'
 import { SplashScreen } from '@capacitor/splash-screen'
+import { withHut, withoutHut, type Hut } from './huts.ts'
 
 const INSTANCE = 'instance'
 const HUTS = 'huts'
-const CAME_FROM = 'cameFrom'
 const LAST_LINK = 'last-link'
 
-export type Hut = { origin: string; name: string; website: string | null }
+export type { Hut } from './huts.ts'
 export const LAUNCHER = 'capacitor://localhost'
 
 export function isPhone(): boolean {
@@ -68,19 +68,11 @@ let signingIn = ''
 export async function signIn(url: URL): Promise<void> {
   if (signingIn === url.href) return
   signingIn = url.href
-  await Preferences.set({ key: INSTANCE, value: url.origin })
   location.href = url.href
 }
 
-export async function openInstance(origin: string): Promise<void> {
-  const from = await savedInstance()
-  if (from && (await savedHuts()).some((hut) => hut.origin === from)) await Preferences.set({ key: CAME_FROM, value: from })
-  await Preferences.set({ key: INSTANCE, value: origin })
+export function openInstance(origin: string): void {
   location.href = `${origin}/login?password`
-}
-
-export async function cameFrom(): Promise<string | undefined> {
-  return (await Preferences.get({ key: CAME_FROM })).value ?? undefined
 }
 
 export async function savedInstance(): Promise<string | undefined> {
@@ -98,8 +90,8 @@ export async function savedHuts(): Promise<Hut[]> {
 }
 
 export async function rememberHut(hut: Hut): Promise<void> {
-  const others = (await savedHuts()).filter((each) => each.origin !== hut.origin)
-  await Preferences.set({ key: HUTS, value: JSON.stringify([hut, ...others]) })
+  await Preferences.set({ key: HUTS, value: JSON.stringify(withHut({ huts: await savedHuts(), hut })) })
+  await Preferences.set({ key: INSTANCE, value: hut.origin })
 }
 
 export async function openHut(origin: string): Promise<void> {
@@ -121,7 +113,7 @@ export function addHut(): void {
 }
 
 export async function leaveHut(origin: string): Promise<void> {
-  const left = (await savedHuts()).filter((each) => each.origin !== origin)
+  const left = withoutHut({ huts: await savedHuts(), origin })
   await Preferences.set({ key: HUTS, value: JSON.stringify(left) })
   const next = left[0]
   if (next) return openHut(next.origin)
