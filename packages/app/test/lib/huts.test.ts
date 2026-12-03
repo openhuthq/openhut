@@ -5,8 +5,9 @@ import { returnTo, withHut, withoutHut, type Hut } from '../../src/lib/huts.ts'
 const a: Hut = { origin: 'http://127.0.0.1:8799', name: 'OpenHut', website: null }
 const b: Hut = { origin: 'http://localhost:8800', name: 'OpenHut', website: null }
 
-test('a signed-in hut goes first and is never listed twice; signing out removes only that hut', () => {
-  assert.deepEqual(withHut({ huts: [a, b], hut: b }), [b, a])
+test('huts stay in the order they were added, a known one is updated in place, and signing out removes only that hut', () => {
+  assert.deepEqual(withHut({ huts: [a, b], hut: { ...b, name: 'Ops' } }), [a, { ...b, name: 'Ops' }])
+  assert.deepEqual(withHut({ huts: [a], hut: b }), [a, b])
   assert.deepEqual(withoutHut({ huts: [a, b], origin: a.origin }), [b])
   assert.deepEqual(withoutHut({ huts: [b], origin: a.origin }), [b])
 })

@@ -23,6 +23,7 @@ export function isPhone(): boolean {
 if (isPhone()) {
   clickOnTap()
   scrollStrayDrags()
+  commitBeforeSubmit()
   document.documentElement.dataset.native = ''
   document.addEventListener('dragstart', (event) => event.preventDefault())
   void Keyboard.setAccessoryBarVisible({ isVisible: false })
@@ -265,9 +266,31 @@ function scrollerOf(from: Element | null): HTMLElement | null {
   return null
 }
 
+let committedFrom: Element | null = null
+
+function commitBeforeSubmit() {
+  document.addEventListener('submit', (event) => {
+    const form = event.target
+    const field = document.activeElement
+    if (committedFrom || !(form instanceof HTMLFormElement) || !(field instanceof HTMLElement) || !form.contains(field) || !field.matches('input, textarea, [contenteditable]')) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    const submitter = event instanceof SubmitEvent ? event.submitter : null
+    void commitTyping().then(() => {
+      committedFrom = field
+      form.requestSubmit(submitter instanceof HTMLElement && form.contains(submitter) ? submitter : undefined)
+      committedFrom = null
+    })
+  }, true)
+}
+
+export function wasTypingIn(element: Element | null): boolean {
+  return !!element && (document.activeElement === element || committedFrom === element)
+}
+
 const COMMIT_WAIT_MS = 300
 
-export function commitTyping(): Promise<void> {
+function commitTyping(): Promise<void> {
   const bridge = shell()
   if (!bridge) return Promise.resolve()
   return new Promise((resolve) => {

@@ -1,7 +1,7 @@
 export type Hut = { origin: string; name: string; website: string | null }
 
 export function withHut({ huts, hut }: { huts: Hut[]; hut: Hut }): Hut[] {
-  return [hut, ...huts.filter((each) => each.origin !== hut.origin)]
+  return huts.some((each) => each.origin === hut.origin) ? huts.map((each) => each.origin === hut.origin ? hut : each) : [...huts, hut]
 }
 
 export function withoutHut({ huts, origin }: { huts: Hut[]; origin: string }): Hut[] {
