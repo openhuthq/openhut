@@ -18,6 +18,7 @@ const CASES: { name: string; input: Parameters<typeof threadRows<Said>>[0]; rows
   { name: 'a stream for an agent that already replied never adds a second row', input: { stored: [ask, ops('m2')], live: ops('m2b'), optimistic: [], lead: 'chief', turns: [], busy: true }, rows: ['chief:starting', 'ops:m2'] },
   { name: 'a stopped agent tagged with a running one never shows as starting, and keeps its row once the other is stopped', input: { stored: [ask], optimistic: [], lead: 'chief', turns: [{ agentId: 'chief', state: 'running' }], busy: true, stopped: ['ops'] }, rows: ['chief:starting', 'ops:asleep'] },
   { name: 'stop the running agent next to a stopped one: one row each, Stopped and asleep', input: { stored: [ask, chief('m3')], optimistic: [], lead: 'chief', turns: [], busy: false, stopped: ['ops'] }, rows: ['chief:m3', 'ops:asleep'] },
+  { name: 'a stopped agent asked earlier keeps its row after a newer message to someone else', input: { stored: [{ id: 'm0', role: 'user', metadata: { to: ['ops'] } }, { id: 'm1', role: 'user', metadata: { to: ['chief'] } }], optimistic: [], lead: 'chief', turns: [], busy: false, stopped: ['ops'] }, rows: ['user:m1', 'ops:asleep'] },
   { name: 'idle with nobody turning: no pending rows', input: { stored: [ask], optimistic: [], lead: 'chief', turns: [], busy: false }, rows: [] },
 ]
 

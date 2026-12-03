@@ -462,7 +462,7 @@ export const threadService = {
     const others = chat.row ? [] : to.filter((each) => each !== chat.agent.id)
     if (!others.length) return { agentId: to[0] ?? chat.agent.id, ...stopped && { stopped }, ...!stopped && !(await anyRunning({ actor, ids: to })) && { asleep: true }, said }
     const movedTo = await moveOut({ chat, title: titleOf({ text, names: await namesNear(chat.agent) }), from: nextId(), said: stored })
-    return { agentId: others[0], movedTo, said: { ...said, meta: { ...said.meta, to: others, from: chat.id } } }
+    return { agentId: chat.agent.id, movedTo, said: { ...said, meta: { ...said.meta, to: [chat.agent.id, ...others], from: chat.id } } }
   },
 
   async moveReply({ threadId, messageId }: { threadId: string; messageId: string }): Promise<string> {
