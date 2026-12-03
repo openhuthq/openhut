@@ -9,6 +9,8 @@ import { log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { threadService } from './thread-service.ts'
 
+const RETRY_WAIT_MS = 3000
+
 export const threadController: FastifyPluginAsyncZod = async (app) => {
   const arrived = new WeakMap<object, number>()
   app.addHook('onRequest', async (req) => { arrived.set(req, threadService.tick()) })
@@ -56,8 +58,10 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/:id/retry', RetryRequest, async (req) => {
     const actor = await who(req)
+    const started = threadService.nextTurn(req.params.id, RETRY_WAIT_MS)
     await threadService.chat({ actor, id: req.params.id, body: { trigger: 'regenerate-message', messageId: req.body.messageId }, at: arrived.get(req) })
     await chat.flush(req.params.id).catch((err: unknown) => log.warn({ event: 'thread.retry_failed', thread: req.params.id, error: messageOf(err) }))
+    await started
     return threadService.get({ id: req.params.id, actor })
   })
 
