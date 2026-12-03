@@ -1,12 +1,12 @@
 type Said = { id: string; role: string; metadata?: unknown }
 type Turn = { agentId: string; state: 'queued' | 'running' }
 
-export type ThreadRow<T extends Said> = { kind: 'message'; message: T; live: boolean } | { kind: 'pending'; agentId: string; state: 'queued' | 'starting' }
+export type ThreadRow<T extends Said> = { kind: 'message'; message: T; live: boolean } | { kind: 'pending'; agentId: string; state: 'queued' | 'starting' } | { kind: 'asleep'; agentId: string }
 
 const metaOf = (message: Said) => (message.metadata ?? {}) as { to?: unknown; agentId?: unknown }
 export const authorOf = (message: Said, lead: string): string => typeof metaOf(message).agentId === 'string' ? String(metaOf(message).agentId) : lead
 
-export function threadRows<T extends Said>({ stored, live, optimistic, lead, turns, busy }: { stored: T[]; live?: T; optimistic: T[]; lead: string; turns: Turn[]; busy: boolean }): ThreadRow<T>[] {
+export function threadRows<T extends Said>({ stored, live, optimistic, lead, turns, busy, stopped = [] }: { stored: T[]; live?: T; optimistic: T[]; lead: string; turns: Turn[]; busy: boolean; stopped?: string[] }): ThreadRow<T>[] {
   const base = [...stored, ...optimistic]
   const asked = base.map((message) => message.role).lastIndexOf('user')
   const head: ThreadRow<T>[] = inOrder({ said: base.slice(0, asked + 1), lead }).map((message) => ({ kind: 'message', message, live: false }))
@@ -21,6 +21,10 @@ export function threadRows<T extends Said>({ stored, live, optimistic, lead, tur
   for (const agentId of addressed) {
     if (answered.has(agentId) || (streamed && authorOf(streamed, lead) === agentId)) continue
     const mine = turns.filter((turn) => turn.agentId === agentId)
+    if (!mine.length && stopped.includes(agentId)) {
+      tail.push({ agentId, at: tail.length, row: { kind: 'asleep', agentId } })
+      continue
+    }
     if (!busy && !mine.length) continue
     const state = mine.length && mine.every((turn) => turn.state === 'queued') ? 'queued' : 'starting'
     tail.push({ agentId, at: tail.length, row: { kind: 'pending', agentId, state } })

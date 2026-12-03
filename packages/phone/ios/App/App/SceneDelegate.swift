@@ -42,6 +42,7 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
     private var firstShown = false
     private var launchSpinner: UIActivityIndicatorView?
     private let watcher = TapWatcher()
+    private var blocked: Bool { signing?.isUserInteractionEnabled == true || !firstShown }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -69,10 +70,10 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         guard let window = view.window, watcher.view == nil else { return }
-        watcher.covered = { [weak self] in self?.signing?.isUserInteractionEnabled == true }
+        watcher.covered = { [weak self] in self?.blocked == true }
         watcher.onTap = { [weak self] touch, beganCovered in
             guard let self, let webView = self.webView else { return }
-            let covered = self.signing?.isUserInteractionEnabled == true
+            let covered = self.blocked
             guard covered || beganCovered else { return }
             self.tapped = (touch.location(in: webView), Date())
             NSLog("openhut-cover held a tap")
