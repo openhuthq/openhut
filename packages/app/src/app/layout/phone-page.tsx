@@ -15,7 +15,7 @@ export function PhonePage({ to = '/', grouped = false, children }: { to?: string
   const back = () => {
     if (page.current) page.current.style.pointerEvents = 'none'
     if (document.querySelectorAll('[data-slide]').length <= 1) delete document.documentElement.dataset.pushed
-    const go = () => to === '/' ? navigate(to) : leave(to)
+    const go = () => to === '/' && !fromOtherPage() ? navigate(to) : leave(to)
     if (page.current) slide({ element: page.current, to: '100% 0', done: go })
     else go()
   }
@@ -34,4 +34,10 @@ export function PhonePage({ to = '/', grouped = false, children }: { to?: string
       {children}
     </div>
   </PhoneBack>
+}
+
+function fromOtherPage(): boolean {
+  const from = (history.state as { from?: unknown } | null)?.from
+  const here = location.pathname.split('/').slice(0, 3).join('/')
+  return typeof from === 'string' && from.startsWith('/agents/') && from !== here && !from.startsWith(`${here}/`)
 }

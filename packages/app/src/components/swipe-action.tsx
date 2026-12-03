@@ -27,7 +27,7 @@ export function SwipeAction({ label, tone = 'bg-fail', onAction, children }: { l
         if (Math.hypot(dx, dy) < 8) return
         start.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
       }
-      if (start.axis !== 'x') return
+      if (start.axis !== 'x' || (start.base === 0 && dx > 0)) return
       event.preventDefault()
       setShift(Math.min(0, Math.max(-WIDTH * 1.5, start.base + dx)))
     }
