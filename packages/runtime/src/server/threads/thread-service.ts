@@ -447,6 +447,7 @@ export const threadService = {
     if (body.messageId && trailing.length === 1 && stored.at(-1)?.id !== trailing[0].id) keptPlace.set(`${chat.id}:${replier({ message: trailing[0].message, lead: chat.agent.id }) ?? chat.agent.id}`, timeOf(trailing[0].id))
     for (const reply of trailing) {
       resumed.set(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id }) ?? chat.agent.id}`, at)
+      failedBefore.set(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id }) ?? chat.agent.id}`, failsOf(reply.message))
       answeredHere.delete(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id })}`)
       await recordsService.remove({ collection: 'message', workspace: workspaceOf(chat.agent), id: reply.id, queue: true })
     }
@@ -528,6 +529,8 @@ export const threadService = {
 function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final: boolean }): { id: string; done: Promise<void>; text: () => string; saved: () => boolean } {
   const place = keptPlace.get(`${chat.id}:${agent.id}`)
   keptPlace.delete(`${chat.id}:${agent.id}`)
+  const carried = failedBefore.get(`${chat.id}:${agent.id}`) ?? 0
+  failedBefore.delete(`${chat.id}:${agent.id}`)
   const id = place === undefined ? nextId() : placedId(place)
   const lead = chat.agent.id
   const web = !chat.row || chat.row.channel === 'web'
@@ -611,6 +614,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       ...waiting.every((each) => isWake(each.message)) && { wake: true },
       ...silent && { silent: true },
       ...failed && { failed: true },
+      ...carried && { failedBefore: carried },
       ...aborted && !silent && { stopped: true },
       ...!silent && !empty && !web && { delivery: 'pending' },
       ...tags.length && { handoff: 'pending' },
@@ -931,6 +935,7 @@ export function placedId(ms: number): string {
 }
 
 const keptPlace = new Map<string, number>()
+const failedBefore = new Map<string, number>()
 
 function nextId(): string {
   lastMs = Math.max(Date.now(), lastMs + 1)
@@ -1199,9 +1204,17 @@ export function endsOf({ said, lead }: { said: Pick<Said, 'id' | 'message'>[]; l
   const ends = new Map<string, AgentEnd>()
   for (const { id, message } of said) {
     const agentId = replier({ message, lead })
-    if (agentId && !metaOf(message).silent) ends.set(agentId, { agentId, outcome: outcomeOf(message), at: new Date(timeOf(id)).toISOString() })
+    if (!agentId || metaOf(message).silent) continue
+    const outcome = outcomeOf(message)
+    const failedInARow = outcome === 'failed' ? (ends.get(agentId)?.failedInARow ?? 0) + failsOf(message) : 0
+    ends.set(agentId, { agentId, outcome, at: new Date(timeOf(id)).toISOString(), failedInARow })
   }
   return [...ends.values()]
+}
+
+function failsOf(message: ChatMessage): number {
+  const before = metaOf(message).failedBefore
+  return metaOf(message).failed === true ? 1 + (typeof before === 'number' ? before : 0) : 0
 }
 
 function outcomeOf(message: ChatMessage): AgentEnd['outcome'] {

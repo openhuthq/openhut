@@ -1,5 +1,5 @@
 import { readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai'
-import { WAITING, type TurnStatus } from '@openhut/common/threads/thread.ts'
+import { WAITING, type AgentTurn, type TurnStatus } from '@openhut/common/threads/thread.ts'
 import { db } from '../platform/db.ts'
 import { emit, log } from '../platform/events.ts'
 import { messageOf } from '../platform/http-error.ts'
@@ -11,7 +11,7 @@ const KEPT_MS = 60_000
 const ABANDONED = 'Stopped: this reply stopped responding, so OpenHut ended it. Ask again.'
 
 type Listener = (chunk?: UIMessageChunk) => void
-type Turn = { id: string; thread: string; agentId: string; chunks: UIMessageChunk[]; saved: number; saving: Promise<void>; ended: boolean; running: boolean; abort: AbortController; listeners: Set<Listener> }
+type Turn = { id: string; thread: string; agentId: string; chunks: UIMessageChunk[]; saved: number; saving: Promise<void>; ended: boolean; running: boolean; abort: AbortController; listeners: Set<Listener>; startedAt: string }
 export type TurnRun = { signal: AbortSignal; write: (chunk: UIMessageChunk) => void }
 export type TurnEnd = { message: UIMessage; failed: boolean }
 
@@ -24,7 +24,7 @@ const waiters = new Map<string, Set<(id: string) => void>>()
 
 export const turns = {
   start({ id, thread, agentId, run, save, deadlineMs = DEADLINE_MS, graceMs = GRACE_MS }: { id: string; thread: string; agentId: string; run: (turn: TurnRun) => Promise<void>; save: (end: TurnEnd) => Promise<void>; deadlineMs?: number; graceMs?: number }): Promise<void> {
-    const turn: Turn = { id, thread, agentId, chunks: [], saved: 0, saving: Promise.resolve(), ended: false, running: false, abort: new AbortController(), listeners: new Set() }
+    const turn: Turn = { id, thread, agentId, chunks: [], saved: 0, saving: Promise.resolve(), ended: false, running: false, abort: new AbortController(), listeners: new Set(), startedAt: new Date().toISOString() }
     active.set(thread, [...active.get(thread) ?? [], turn])
     if (lanes.has(agentId)) send({ turn, chunk: statusChunk(WAITING) })
     changed(turn)
@@ -82,7 +82,7 @@ export const turns = {
 
   current: (thread: string): string | null => active.get(thread)?.[0]?.id ?? null,
 
-  states: (thread: string): { agentId: string; state: 'queued' | 'running' }[] => (active.get(thread) ?? []).map((turn) => ({ agentId: turn.agentId, state: turn.running ? 'running' : 'queued' })),
+  states: (thread: string): AgentTurn[] => (active.get(thread) ?? []).map((turn) => ({ agentId: turn.agentId, state: turn.running ? 'running' : 'queued', startedAt: turn.startedAt })),
 
   stop(thread: string, agentId?: string): void {
     for (const turn of active.get(thread) ?? []) if (!agentId || turn.agentId === agentId) turn.abort.abort()

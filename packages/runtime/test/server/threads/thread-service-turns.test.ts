@@ -160,7 +160,7 @@ test('stop all ends a turn queued behind the same agent in another thread at onc
   const threadId = await pair()
   const queued = threadService.answer({ threadId, agentId: lead }).catch(() => undefined)
   await pause(80)
-  assert.deepEqual((await view(threadId)).turns, [{ agentId: lead, state: 'queued' }])
+  assert.deepEqual((await view(threadId)).turns.map(({ agentId, state }) => ({ agentId, state })), [{ agentId: lead, state: 'queued' }])
   const started = Date.now()
   await stop(threadId)
   await queued

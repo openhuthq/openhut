@@ -159,3 +159,17 @@ test('a hung turn can\'t hold the agent\'s queue: a stop, the agent stopping or 
   await assert.rejects(third, /stopped responding/)
   assert.equal(turns.current('th_hung3'), null)
 })
+
+test('each live turn says when it started, queued or running, so a timer reads the same on any device', async () => {
+  const ready = gate()
+  const release = gate()
+  const before = Date.now()
+  const start = (id: string) => turns.start({ id, thread: 'th_timed', agentId: 'ag_timed', run: async () => { ready.open(); await release.opened }, save: async () => undefined })
+  const done = [start('msg_timed1'), start('msg_timed2')]
+  await ready.opened
+  const states = turns.states('th_timed')
+  assert.deepEqual(states.map((each) => each.state), ['running', 'queued'])
+  for (const each of states) assert.ok(Date.parse(each.startedAt) >= before && Date.parse(each.startedAt) <= Date.now())
+  release.open()
+  await Promise.all(done)
+})
