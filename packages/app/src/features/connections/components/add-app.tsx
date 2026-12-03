@@ -26,8 +26,8 @@ export function AddAppDialog({ onClose }: { onClose: () => void }) {
   const back = useContext(InWindow)
   if (back && connecting && me) return <InWindow value="Add an app"><ConnectSheet me={me} item={connecting} onClose={() => setConnecting(undefined)} /></InWindow>
   if (back) return <PushPage back={back} label="Add an app" onBack={onClose}>
+    <div className="shrink-0 px-4 pb-3"><AppSearch value={query} onChange={setQuery} /></div>
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-[calc(var(--safe-bottom)+24px)]">
-      <AppSearch value={query} onChange={setQuery} />
       <Rows>{byName(items, (item) => item.title).map((item) => <Row key={item.name} icon={<Glyph name={item.name} size={20} />} title={item.title} note={item.short} disabled={quick.pending} onClick={() => connect(item)}>
         <span className={cn(PILL, TINT, 'inline-flex items-center')}>Connect</span>
       </Row>)}</Rows>
