@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { byCreation, previewOf } from '../../../src/features/agents/progress.ts'
+import { byCreation, lastActive, previewOf } from '../../../src/features/agents/progress.ts'
 
 test('an agent row shows its newest message and when it came, the main thread included', () => {
   const agent = { id: 'ag_1', name: 'CI Police', instructions: '# CI Police' }
@@ -21,4 +21,13 @@ test('the sidebar keeps agents in the order they were made, oldest first, whatev
   const contact = (id: string, createdAt: string, busyAt: string) => ({ agent: { id, createdAt }, threads: [{ updatedAt: busyAt }] })
   const list = [contact('ag_c', '2026-11-03T00:00:00Z', '2026-11-27T10:00:00Z'), contact('ag_a', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z'), contact('ag_b', '2026-11-01T00:00:00Z', '2026-11-27T11:00:00Z')]
   assert.deepEqual(byCreation(list).map((each) => each.agent.id), ['ag_a', 'ag_b', 'ag_c'])
+})
+
+test('an agent row shows that agent’s own last turn, not when its shared thread last changed', () => {
+  const threads = [
+    { ends: [{ agentId: 'ops', at: '2026-12-03T01:00:00.000Z' }, { agentId: 'chief', at: '2026-12-03T05:00:00.000Z' }] },
+    { ends: [{ agentId: 'ops', at: '2026-12-03T02:00:00.000Z' }] },
+  ]
+  assert.equal(lastActive({ agentId: 'ops', threads }), '2026-12-03T02:00:00.000Z')
+  assert.equal(lastActive({ agentId: 'growth', threads }), undefined)
 })

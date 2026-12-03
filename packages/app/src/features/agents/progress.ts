@@ -14,3 +14,7 @@ export function plainText({ text, name }: { text: string; name: string }): strin
 export function byCreation<T extends { agent: { id: string; createdAt: string } }>(contacts: T[]): T[] {
   return [...contacts].sort((a, b) => Date.parse(a.agent.createdAt) - Date.parse(b.agent.createdAt) || a.agent.id.localeCompare(b.agent.id))
 }
+
+export function lastActive({ agentId, threads }: { agentId: string; threads: { ends: { agentId: string; at: string }[] }[] }): string | undefined {
+  return threads.flatMap((thread) => thread.ends).filter((end) => end.agentId === agentId).map((end) => end.at).sort().at(-1)
+}
