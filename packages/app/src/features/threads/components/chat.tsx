@@ -40,7 +40,7 @@ import { ChatAsks, ChatFiles, Day, JoinedLine, Message, AgentReply, Authored, ch
 import { Composer, ComposerSkeleton, ClearChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop } from '@/features/threads/components/file-drop'
 import { retryableReply } from '@/features/threads/retry'
-import { threadRows } from '@/features/threads/rows'
+import { leadAsked, threadRows } from '@/features/threads/rows'
 
 export function Chat({ agent, threadId, asks, actions, tools: after, onTitle }: { agent: Agent; threadId: string; asks: AskSlots; actions?: ReactNode; tools?: ReactNode; onTitle?: () => void }) {
   const tools = <>{actions}{after}</>
@@ -154,7 +154,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   </ChatFrame></CardReply></ChatFiles></ChatAsks>
 }
 
-function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children }: { agent: Agent; thread?: SourcedThread; composer?: ReactNode; tools?: ReactNode; onTitle?: () => void; onFiles?: (files: File[]) => void; children: ReactNode }) {
+function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children }: { agent: Agent; thread?: ThreadWithMessages; composer?: ReactNode; tools?: ReactNode; onTitle?: () => void; onFiles?: (files: File[]) => void; children: ReactNode }) {
   const back = usePhoneBack()
   const log = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -213,7 +213,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children 
   </section>
 }
 
-function ThreadHead({ thread }: { thread: SourcedThread }) {
+function ThreadHead({ thread }: { thread: ThreadWithMessages }) {
   const [renaming, setRenaming] = useState(false)
   const rename = useRenameThread(thread)
   const unarchive = useUnarchiveThread(thread)
@@ -222,6 +222,8 @@ function ThreadHead({ thread }: { thread: SourcedThread }) {
   const me = useOwner()
   const ids = membersOf(thread)
   const names = ids.flatMap((id) => agents?.find((each) => each.id === id)?.name ?? [])
+  const crewed = leadAsked({ said: thread.messages, lead: thread.lead }) ? `${names[0]} leads, with ${namesLine(names.slice(1))}` : `${namesLine(names.slice(1))}, with ${names[0]}`
+  const crew = names.length > 1 ? crewed : names[0]
   const starter = thread.startedBy && (thread.startedBy === me ? 'you' : people?.find((person) => person.email === thread.startedBy)?.name ?? personName(thread.startedBy))
   const done = (title: string | null) => {
     setRenaming(false)
@@ -235,7 +237,7 @@ function ThreadHead({ thread }: { thread: SourcedThread }) {
       ? <RenameField title={thread.title} onDone={done} className="h-8 max-w-[420px] text-center text-[16px] font-semibold" />
       : <Button type="button" variant="bare" title="Rename" onClick={() => setRenaming(true)} className={cn('h-8 max-w-full rounded-md px-2 text-[16px] font-semibold text-ink hover:bg-hover', full)}><span className="truncate">{rename.isPending ? rename.variables : shownTitle(thread.title)}</span></Button>}
     <span className={cn('flex max-w-full min-w-0 items-center gap-1.5 text-[12.5px] text-mute phone:flex-wrap phone:justify-center', full)}>
-      <span className="truncate phone:line-clamp-2 phone:text-center phone:whitespace-normal phone:text-balance">{[names.length > 1 ? `${names[0]} leads, with ${namesLine(names.slice(1))}` : names[0], starter && `started by ${starter}`, thread.archived && 'Archived'].filter(Boolean).join(' · ')}</span>
+      <span className="truncate phone:line-clamp-2 phone:text-center phone:whitespace-normal phone:text-balance">{[crew, starter && `started by ${starter}`, thread.archived && 'Archived'].filter(Boolean).join(' · ')}</span>
       {thread.archived && <Button type="button" variant="text" disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })} className="h-auto shrink-0 text-[12.5px]">Unarchive</Button>}
       <SourceChip thread={thread} />
     </span>

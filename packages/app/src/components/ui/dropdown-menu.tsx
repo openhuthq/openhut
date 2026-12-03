@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { ContextMenu } from '@base-ui/react/context-menu'
+import { toast } from 'sonner'
 import { Menu } from '@base-ui/react/menu'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { HugeiconsIcon } from '@hugeicons/react'
@@ -92,6 +93,7 @@ export function LongPressMenu({ menu, children }: { menu: ReactNode; children: R
   const change = (next: boolean) => {
     const rect = trigger.current?.getBoundingClientRect()
     if (next && (!rect || location.pathname !== path || pressedOn !== path || rect.right <= 0 || rect.left >= innerWidth)) return
+    if (next) toast.dismiss()
     setOpen(next)
     setHole(next && rect ? inside(rect) : undefined)
   }

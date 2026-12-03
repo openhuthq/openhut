@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { threadRows, type ThreadRow } from '../../../src/features/threads/rows.ts'
+import { leadAsked, threadRows, type ThreadRow } from '../../../src/features/threads/rows.ts'
 
 type Said = { id: string; role: string; metadata?: unknown }
 const ask: Said = { id: 'm1', role: 'user', metadata: { to: ['chief', 'ops'] } }
@@ -18,6 +18,7 @@ const CASES: { name: string; input: Parameters<typeof threadRows<Said>>[0]; rows
   { name: 'a stream for an agent that already replied never adds a second row', input: { stored: [ask, ops('m2')], live: ops('m2b'), optimistic: [], lead: 'chief', turns: [], busy: true }, rows: ['chief:starting', 'ops:m2'] },
   { name: 'a stopped agent tagged with a running one never shows as starting, and keeps its row once the other is stopped', input: { stored: [ask], optimistic: [], lead: 'chief', turns: [{ agentId: 'chief', state: 'running' }], busy: true, stopped: ['ops'] }, rows: ['chief:starting', 'ops:asleep'] },
   { name: 'stop the running agent next to a stopped one: one row each, Stopped and asleep', input: { stored: [ask, chief('m3')], optimistic: [], lead: 'chief', turns: [], busy: false, stopped: ['ops'] }, rows: ['chief:m3', 'ops:asleep'] },
+  { name: 'a stopped agent asked earlier keeps its row after a newer message to someone else', input: { stored: [{ id: 'm0', role: 'user', metadata: { to: ['ops'] } }, { id: 'm1', role: 'user', metadata: { to: ['chief'] } }], optimistic: [], lead: 'chief', turns: [], busy: false, stopped: ['ops'] }, rows: ['user:m1', 'ops:asleep'] },
   { name: 'idle with nobody turning: no pending rows', input: { stored: [ask], optimistic: [], lead: 'chief', turns: [], busy: false }, rows: [] },
 ]
 
@@ -35,4 +36,12 @@ test('replies to an earlier message keep the order it addressed them in, even af
   const next = { id: 'm4', role: 'user', metadata: { to: ['ag_chief'] } }
   const rows = threadRows({ stored: [ask, ops, chief, next], optimistic: [], lead: 'ag_chief', turns: [], busy: false })
   assert.deepEqual(rows.map((row) => row.kind === 'message' ? row.message.id : row.agentId), ['m1', 'm3', 'm2', 'm4'])
+})
+
+test('a thread says its lead leads only once the lead was asked or has answered', () => {
+  const tagged: Said = { id: 'm1', role: 'user', metadata: { to: ['growth'] } }
+  const growth: Said = { id: 'm2', role: 'assistant', metadata: { agentId: 'growth' } }
+  assert.equal(leadAsked({ said: [tagged, growth], lead: 'ops' }), false)
+  assert.equal(leadAsked({ said: [tagged, growth, { id: 'm3', role: 'user' }], lead: 'ops' }), true)
+  assert.equal(leadAsked({ said: [tagged, { id: 'm4', role: 'assistant', metadata: { agentId: 'ops' } }], lead: 'ops' }), true)
 })

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
 import { ArrowLeft01Icon, AiBrain01Icon, CheckListIcon, TaskAdd01Icon, TaskEdit01Icon, ViewIcon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, Cancel01Icon, Delete02Icon, Globe02Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, SourceCodeIcon, StarIcon, StopIcon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
@@ -223,7 +223,9 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 function StopStart({ agent }: { agent: Agent }) {
   const updateAgent = useUpdateAgent(agent.id)
   const running = agent.wanted === 'running'
-  return <Button type="button" variant="bare" className={cn(LINE, 'rounded-md hover:bg-hover -mx-2.5 w-[calc(100%+20px)] px-2.5')} disabled={updateAgent.isPending}
+  const row = useRef<HTMLButtonElement>(null)
+  useEffect(() => { if (location.hash === '#start') requestAnimationFrame(() => row.current?.scrollIntoView({ block: 'center' })) }, [])
+  return <Button ref={row} type="button" variant="bare" className={cn(LINE, 'rounded-md hover:bg-hover -mx-2.5 w-[calc(100%+20px)] px-2.5')} disabled={updateAgent.isPending}
     onClick={() => updateAgent.mutate({ wanted: running ? 'stopped' : 'running' }, { onError: toastError })}>
     <I icon={running ? StopIcon : PlayIcon} size={15} className={running ? 'text-hue-red' : 'text-hue-green'} />{running ? 'Stop' : 'Start'}
     <span className={VALUE}>{running ? 'Running' : 'Stopped'}</span>

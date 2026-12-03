@@ -82,6 +82,11 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         window.addGestureRecognizer(watcher)
     }
 
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        if builder.system == .context { builder.remove(menu: .format) }
+    }
+
     override var preferredStatusBarStyle: UIStatusBarStyle {
         traitCollection.userInterfaceStyle == .dark ? .lightContent : .darkContent
     }

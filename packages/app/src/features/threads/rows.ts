@@ -30,7 +30,19 @@ export function threadRows<T extends Said>({ stored, live, optimistic, lead, tur
     tail.push({ agentId, at: tail.length, row: { kind: 'pending', agentId, state } })
   }
   tail.sort((a, b) => rank(a.agentId) - rank(b.agentId) || a.at - b.at)
-  return [...head, ...tail.map((each) => each.row)]
+  const shown = new Set(tail.map((each) => each.agentId))
+  const waiting = stopped.filter((agentId) => !shown.has(agentId) && waitsOn({ said: base, agentId, lead }))
+  return [...head, ...tail.map((each) => each.row), ...waiting.map((agentId) => ({ kind: 'asleep' as const, agentId }))]
+}
+
+export function leadAsked({ said, lead }: { said: Said[]; lead: string }): boolean {
+  return said.some((message) => message.role === 'user' ? addressedBy(message, lead).includes(lead) : authorOf(message, lead) === lead)
+}
+
+function waitsOn({ said, agentId, lead }: { said: Said[]; agentId: string; lead: string }): boolean {
+  const asked = said.map((message) => message.role === 'user' && addressedBy(message, lead).includes(agentId)).lastIndexOf(true)
+  const answered = said.map((message) => message.role !== 'user' && authorOf(message, lead) === agentId).lastIndexOf(true)
+  return asked > answered
 }
 
 function addressedBy(message: Said, lead: string): string[] {
