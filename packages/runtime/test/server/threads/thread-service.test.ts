@@ -724,7 +724,7 @@ test('an agent that isn\'t answering says it is starting, then ends the turn wit
   const thread = { id: 'ag_chatrunn' }
   const res = await say(thread.id, 'hi')
   const error = res.body.split('\n\n').filter((line) => line.startsWith('data: {')).map((line) => JSON.parse(line.slice(6))).find((chunk) => chunk.type === 'error')
-  assert.match(error.errorText, /^Runner isn’t answering\. Try again, or stop it and start it again\.$/)
+  assert.match(error.errorText, /^Runner isn’t answering\. Retry, or check it in Setup\.$/)
   assert.ok(res.body.includes('Starting Runner…'))
   config.startWaitMs = 60_000
   const started = Date.now()

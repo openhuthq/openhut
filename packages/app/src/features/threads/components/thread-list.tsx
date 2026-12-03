@@ -25,6 +25,7 @@ import { navigate, open, usePath } from '@/lib/router'
 import { toast, toastError, toastUndo } from '@/lib/toast'
 import { Orb } from '@/components/orb'
 import { cn } from '@/lib/utils'
+import { hasDraft } from '@/features/threads/components/composer'
 
 export function useRows(threads: SourcedThread[]): Row[] {
   useLiveVersion()
@@ -216,7 +217,7 @@ function SideRow({ row, active, settled, onSettle: settleRow }: { row: Row; acti
           </Button></Tooltip>}
         </span>}
       </span>
-      <span className={SIDEBAR.threadMeta}><RowLead ids={membersOf(thread)} /><RowSource source={thread.source} /></span>
+      <span className={SIDEBAR.threadMeta}>{hasDraft(thread.id) && <span className="shrink-0 font-medium text-fail">Draft</span>}<RowLead ids={membersOf(thread)} /><RowSource source={thread.source} /></span>
     </a>
   </ThreadMenu>
 }

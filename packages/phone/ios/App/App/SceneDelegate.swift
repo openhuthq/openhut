@@ -137,7 +137,7 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         signingLabel = nil
         guard let tap = tapped, Date().timeIntervalSince(tap.at) < 5 else { return }
         tapped = nil
-        let replay = "(() => { const x = \(tap.point.x), y = \(tap.point.y); const under = document.elementFromPoint(x, y); const target = under?.closest('button, a[href], [role=button], [role=menuitem], [role=tab]'); if (!under || !target) return 'nothing'; const press = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerType: 'touch', isPrimary: true, pointerId: 1 }; under.dispatchEvent(new PointerEvent('pointerdown', press)); under.dispatchEvent(new PointerEvent('pointerup', press)); return target.getAttribute('aria-label') || target.textContent })()"
+        let replay = "(() => { const x = \(tap.point.x), y = \(tap.point.y); const under = document.elementFromPoint(x, y); const target = under?.closest('button, a[href], [role=button], [role=menuitem], [role=tab]'); let tries = 0; const go = () => { const under = document.elementFromPoint(x, y); const target = under?.closest('button, a[href], [role=button], [role=menuitem], [role=tab]'); if (!under || !target) { if (++tries < 20) setTimeout(go, 100); return } const press = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerType: 'touch', isPrimary: true, pointerId: 1 }; under.dispatchEvent(new PointerEvent('pointerdown', press)); under.dispatchEvent(new PointerEvent('pointerup', press)) }; go(); return 'scheduled' })()"
         webView?.evaluateJavaScript(replay) { result, _ in
             NSLog("openhut-cover replayed tap at %.0f,%.0f on %@", tap.point.x, tap.point.y, String(describing: result ?? "nothing"))
         }
@@ -179,7 +179,9 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
             return
         }
         if let body = message.body as? String, body.hasPrefix("opening:"), let window = view.window {
-            let name = body.dropFirst("opening:".count)
+            let parts = body.dropFirst("opening:".count).split(separator: "\n", omittingEmptySubsequences: false)
+            let name = parts.first.map(String.init) ?? ""
+            if parts.count > 1, let url = URL(string: String(parts[1])), let place = NavigationGuard.place(url) { leavingTo = "\(url.scheme ?? ""):\(place)" }
             showSigning(in: window, text: name.isEmpty ? "Opening…" : "Opening \(name)…", blocking: true)
             return
         }

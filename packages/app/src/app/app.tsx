@@ -19,6 +19,7 @@ export function App() {
   const path = usePath()
   useSignInLink()
   if (isPhone() && location.origin === LAUNCHER) return <ScanPage />
+  if (path === '/add-hut' && isPhone()) return <ScanPage />
   if (path === '/setup' && isPhone()) return <WithEscape><NotSetUp /></WithEscape>
   if (path === '/setup') return <SetupPage />
   if (path === '/login' && isPhone() && !new URLSearchParams(location.search).has('password')) return <ScanPage expired={new URLSearchParams(location.search).get('error') === 'phone'} />

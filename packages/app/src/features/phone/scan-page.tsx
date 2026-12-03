@@ -8,6 +8,7 @@ import { Hut } from '@/components/hut'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/lib/toast'
 import { useEdgeSwipe } from '@/lib/edge'
+import { navigate } from '@/lib/router'
 import { returnTo } from '@/lib/huts'
 import { cameraAllowed, cameraDenied, coverLoad, LAUNCHER, onCameraAllowed, onLink, openHut, openInstance, savedHuts, savedInstance, scan, shown, signIn, signInUrl, type Hut as SavedHut } from '@/lib/native'
 
@@ -109,7 +110,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   const busy = asking
   return <div ref={page} className={cn('rides-keyboard flex h-dvh flex-col overflow-y-auto bg-sidebar pt-[env(safe-area-inset-top)] pb-[calc(env(safe-area-inset-bottom)+var(--kb,0px))] text-center text-ink', busy && 'justify-center')}>
     <title>{`${title} · OpenHut`}</title>
-    {back && (adding || expired || wrong || asking) && <><Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50 flex h-11 items-center gap-0.5 px-1 text-[16px] text-ink" onClick={() => void openHut(back)}><I icon={ArrowLeft01Icon} size={20} />Back</Button><EdgeBack page={page} onBack={() => void openHut(back)} /></>}
+    {back && (adding || expired || wrong || asking) && <><Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50 flex h-11 items-center gap-0.5 px-1 text-[16px] text-ink" onClick={() => goBack(back)}><I icon={ArrowLeft01Icon} size={20} />Back</Button><EdgeBack page={page} onBack={() => goBack(back)} /></>}
     <div className={cn('flex shrink-0 flex-col items-center px-8', busy ? 'pt-6 pb-4' : 'flex-1 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0 in-data-keyboard:pb-4')}>
       <Hut mood={expired || wrong ? 'worried' : undefined} className={cn('still mb-7 size-24', asking && 'in-data-keyboard:hidden')} />
       <h1 className="m-0 text-[28px]/[34px] font-bold tracking-[-.03em] text-balance">{title}</h1>
@@ -132,11 +133,16 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
           <label className="px-1 text-[15px] text-body" htmlFor="address">Your OpenHut address</label>
           <Input id="address" name="address" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" autoFocus required placeholder="agents.example.com" className="h-11 text-[16px]" value={address} onChange={(event) => setAddress(event.target.value)} />
           {problem === 'address' && <p role="alert" className="m-0 px-1 text-[15px] text-body">Enter the address you open OpenHut at, like agents.example.com.</p>}
-          <Button type="submit" variant="primary" className={BIG} disabled={!address.trim() || opening}>{opening ? <><Spinner className="mt-0 border-card/40 border-t-card" />Opening…</> : 'Continue'}</Button>
+          <Button type="submit" variant="primary" className={BIG} disabled={!address.trim() || opening} onPointerDown={(event) => event.preventDefault()}>{opening ? <><Spinner className="mt-0 border-card/40 border-t-card" />Opening…</> : 'Continue'}</Button>
         </form>
-        : <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={() => { if (location.origin === LAUNCHER) { setProblem(undefined); setAsking(true) } else { coverLoad(); location.assign('/login?password') } }}>Sign in with a password</Button>}
+        : <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={() => { if (location.origin === LAUNCHER || adding) { setProblem(undefined); setAsking(true) } else { coverLoad(); location.assign('/login?password') } }}>Sign in with a password</Button>}
     </div>
   </div>
+}
+
+function goBack(origin: string) {
+  if (origin === location.origin) return navigate('/', true)
+  void openHut(origin)
 }
 
 function EdgeBack({ page, onBack }: { page: RefObject<HTMLElement | null>; onBack: () => void }) {

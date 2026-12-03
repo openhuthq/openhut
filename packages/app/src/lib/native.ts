@@ -1,4 +1,5 @@
 import { echoOf, isTap, type Sent } from '@/lib/taps'
+import { navigate } from '@/lib/router'
 import { Capacitor } from '@capacitor/core'
 import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
@@ -95,11 +96,11 @@ export async function rememberHut(hut: Hut): Promise<void> {
 }
 
 export async function openHut(origin: string): Promise<void> {
-  coverLoad()
+  shell()?.postMessage(`opening:\n${origin}`)
   const huts = await savedHuts()
   const name = huts.find((each) => each.origin === origin)?.name
   const shared = huts.filter((each) => each.name === name).length > 1
-  shell()?.postMessage(`opening:${name ? `${name}${shared ? ` (${new URL(origin).hostname})` : ''}` : new URL(origin).host}`)
+  shell()?.postMessage(`opening:${name ? `${name}${shared ? ` (${new URL(origin).hostname})` : ''}` : new URL(origin).host}\n${origin}`)
   await Preferences.set({ key: INSTANCE, value: origin })
   location.href = `${origin}/`
 }
@@ -109,8 +110,7 @@ export function coverLoad(): void {
 }
 
 export function addHut(): void {
-  coverLoad()
-  location.href = `${LAUNCHER}/?scan&add=${encodeURIComponent(location.origin)}`
+  navigate(`/add-hut?add=${encodeURIComponent(location.origin)}`)
 }
 
 export async function leaveHut(origin: string): Promise<void> {

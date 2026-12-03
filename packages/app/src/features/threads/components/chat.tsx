@@ -35,7 +35,7 @@ import { plainError, toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { stillPinned } from '@/lib/more-below'
 import { namesLine, useJoinThread, usePresence } from '@/lib/thread-live'
-import { endTurnTimer } from '@/features/threads/components/live'
+import { endTurnTimer, restartRow } from '@/features/threads/components/live'
 import { webhookOf } from '@/features/threads/components/webhook-message'
 import { ChatAsks, ChatFiles, Day, JoinedLine, Message, AgentReply, Authored, changesOf, workOf, uiMessageOf, type AgentMessage, type AskSlots } from '@/features/threads/components/messages'
 import { Composer, ComposerSkeleton, ClearChat } from '@/features/threads/components/composer'
@@ -84,6 +84,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
     const latest = at > thread.messages.map((each) => each.role).lastIndexOf('user')
     if (thread.readOnly || message.role !== 'assistant' || !latest || !(retryableReply(message) || empty || message.id === thread.messages.at(-1)?.id)) return undefined
     return () => {
+      restartRow({ threadId: thread.id, agentId: typeof (message.metadata as { agentId?: unknown } | undefined)?.agentId === 'string' ? String((message.metadata as { agentId: string }).agentId) : thread.lead })
       flushSync(() => setRetrying((count) => count + 1))
       return retryReply.mutateAsync(message.id).catch(toastError).finally(() => setRetrying((count) => count - 1))
     }
@@ -121,7 +122,10 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   useEffect(() => { if (!busy) endTurnTimer(thread.id) }, [busy, thread.id])
   const placeholder = thread.members.length > 1 && lead ? (phone ? `Message ${lead}` : `Message ${lead}, or tag an agent with @`) : undefined
   const joined = (ids: string[]) => ids.map((id) => { const name = nameOf(id); return name && <JoinedLine key={id} name={name} /> })
-  const stopOne = thread.members.length > 1 ? (only: string) => void stopThread({ agentId: agent.id, threadId: thread.id, only }).catch(toastError) : undefined
+  const stopOne = thread.members.length > 1 ? (only: string) => {
+    restartRow({ threadId: thread.id, agentId: only })
+    void stopThread({ agentId: agent.id, threadId: thread.id, only }).catch(toastError)
+  } : undefined
   const clear = !phone && agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />
   return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { if (busy) return false; send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={() => void stopThread({ agentId: agent.id, threadId: thread.id }).catch(toastError)} />}>
     {rows.length ? <>

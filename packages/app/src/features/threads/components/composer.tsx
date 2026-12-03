@@ -103,6 +103,10 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
 const drafts = new Map<string, string>()
 const DRAFT = 'openhut.draft.'
 
+export function hasDraft(threadId: string): boolean {
+  return !!draftOf(threadId).trim()
+}
+
 function draftOf(threadId: string): string {
   try { return drafts.get(threadId) ?? localStorage.getItem(DRAFT + threadId) ?? '' } catch { return drafts.get(threadId) ?? '' }
 }
