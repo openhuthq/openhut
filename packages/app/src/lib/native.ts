@@ -9,6 +9,7 @@ import { SplashScreen } from '@capacitor/splash-screen'
 
 const INSTANCE = 'instance'
 const HUTS = 'huts'
+const CAME_FROM = 'cameFrom'
 const LAST_LINK = 'last-link'
 
 export type Hut = { origin: string; name: string; website: string | null }
@@ -72,8 +73,14 @@ export async function signIn(url: URL): Promise<void> {
 }
 
 export async function openInstance(origin: string): Promise<void> {
+  const from = await savedInstance()
+  if (from && (await savedHuts()).some((hut) => hut.origin === from)) await Preferences.set({ key: CAME_FROM, value: from })
   await Preferences.set({ key: INSTANCE, value: origin })
   location.href = `${origin}/login?password`
+}
+
+export async function cameFrom(): Promise<string | undefined> {
+  return (await Preferences.get({ key: CAME_FROM })).value ?? undefined
 }
 
 export async function savedInstance(): Promise<string | undefined> {
@@ -104,7 +111,12 @@ export async function openHut(origin: string): Promise<void> {
   location.href = `${origin}/`
 }
 
+export function coverLoad(): void {
+  shell()?.postMessage('opening:')
+}
+
 export function addHut(): void {
+  coverLoad()
   location.href = `${LAUNCHER}/?scan&add=${encodeURIComponent(location.origin)}`
 }
 

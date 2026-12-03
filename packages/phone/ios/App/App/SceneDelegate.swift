@@ -37,6 +37,8 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
     private var signing: UIView?
     private var signingSince = Date.distantPast
     private var tapped: (point: CGPoint, at: Date)?
+    private var firstShown = false
+    private var launchSpinner: UIActivityIndicatorView?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -52,6 +54,7 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         if let instance = UserDefaults.standard.string(forKey: "CapacitorStorage.instance"), let url = URL(string: instance + "/") {
             webView.load(URLRequest(url: url))
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.showLaunchSpinner() }
     }
 
     override func capacitorDidLoad() {
@@ -122,6 +125,20 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         webView?.evaluateJavaScript("document.elementFromPoint(\(tap.point.x), \(tap.point.y))?.closest('button, a[href], [role=button], [role=menuitem], [role=tab]')?.click()")
     }
 
+    private func showLaunchSpinner() {
+        guard !firstShown, launchSpinner == nil, let window = view.window else { return }
+        let spinner = UIActivityIndicatorView(style: .medium)
+        spinner.translatesAutoresizingMaskIntoConstraints = false
+        spinner.layer.zPosition = 1001
+        spinner.startAnimating()
+        window.addSubview(spinner)
+        NSLayoutConstraint.activate([
+            spinner.centerXAnchor.constraint(equalTo: window.centerXAnchor),
+            spinner.centerYAnchor.constraint(equalTo: window.centerYAnchor, constant: 88),
+        ])
+        launchSpinner = spinner
+    }
+
     @objc private func heldTap(_ gesture: UITapGestureRecognizer) {
         guard let webView else { return }
         tapped = (gesture.location(in: webView), Date())
@@ -129,11 +146,15 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.body as? String == "shown" {
+            firstShown = true
+            launchSpinner?.removeFromSuperview()
+            launchSpinner = nil
             hideSigning()
             return
         }
         if let body = message.body as? String, body.hasPrefix("opening:"), let window = view.window {
-            showSigning(in: window, text: "Opening \(body.dropFirst("opening:".count))…", blocking: true)
+            let name = body.dropFirst("opening:".count)
+            showSigning(in: window, text: name.isEmpty ? "Opening…" : "Opening \(name)…", blocking: true)
             return
         }
         if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
