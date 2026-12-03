@@ -34,6 +34,7 @@ import { RequestError } from '@/lib/api-client'
 import { AGENTS_KEY } from '@/lib/query-keys'
 import { PHONE, useMedia } from '@/lib/media'
 import { navigate, open, Redirect, useOpen, useSearch } from '@/lib/router'
+import { fromOtherPage } from '@/app/layout/phone-page'
 import { SetupDialog } from '@/features/agents/components/setup-dialog'
 import { AddAppDialog } from '@/features/connections/components/add-app'
 import { ForAgent } from '@/features/connections/for-agent'
@@ -115,7 +116,7 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
 }
 
 function Dialogs({ agent, dialog, detail, onClose }: { agent: Agent; dialog: AgentDialog | undefined; detail: string | undefined; onClose?: () => void }) {
-  const close = onClose ?? (() => navigate(threadRoute({ agentId: agent.id, threadId: LAST_THREAD.get(agent.id) ?? agent.id })))
+  const close = onClose ?? (() => fromOtherPage() ? history.back() : navigate(threadRoute({ agentId: agent.id, threadId: LAST_THREAD.get(agent.id) ?? agent.id })))
   switch (dialog) {
     case 'setup': return <SetupDialog agent={agent} tab={detail} onClose={close}><SetupChild agent={agent} /></SetupDialog>
     case 'new': return <NewAgentDialog onClose={close} modelSteps={NewAgentSteps} />

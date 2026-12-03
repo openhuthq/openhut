@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { ICONS } from '@/components/icons'
 import { PHONE, slide, TOUCH } from '@/lib/media'
@@ -49,7 +50,7 @@ export function firstFocusable(popup: HTMLElement | null) {
 export function Dialog({ size = 'default', dismissable = true, nested = false, label, onClose, onEscape, className, children }: { size?: DialogSize; dismissable?: boolean; nested?: boolean; label?: string; onClose: () => void; onEscape?: () => void; className?: string; children: ReactNode }) {
   const popup = useRef<HTMLDivElement>(null)
   const backdrop = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => () => leaveAfter({ sheet: popup.current, backdrop: backdrop.current }), [])
+  useLayoutEffect(() => { toast.dismiss(); return () => leaveAfter({ sheet: popup.current, backdrop: backdrop.current }) }, [])
   const [sheet, setSheet] = useState<HTMLDivElement | null>(null)
   useSwipeDown({ sheet, onClose, on: size !== 'confirm' })
   return <DialogPrimitive.Root open disablePointerDismissal={!dismissable} onOpenChange={(open, details) => {
