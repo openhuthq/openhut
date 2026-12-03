@@ -5,6 +5,7 @@ import { Connection, ConnectionAuthorization, type CreateConnection, type Create
 import { request, RequestError } from '@/lib/api-client'
 import { connectionKey, CONNECTIONS_KEY, connectionToolsKey, GRANTS_KEY } from '@/lib/query-keys'
 import { navigate } from '@/lib/router'
+import { closeInApp, isPhone, openInApp } from '@/lib/native'
 import { connectedPath, ForAgent } from '@/features/connections/for-agent'
 
 const DELETED_CONNECTION = Deleted('connection')
@@ -35,6 +36,7 @@ const SIGN_IN_WAIT_MS = 15 * 60_000
 const CLOSED_GRACE_MS = 4000
 
 export function openSignInTab(): Window | null {
+  if (isPhone()) return null
   const tab = window.open('', '_blank')
   if (tab) tab.opener = null
   return tab
@@ -57,25 +59,33 @@ export function useAuthorizeConnection({ stay = false }: { stay?: boolean } = {}
         throw err
       })
       setUrl(started.authorizationUrl)
-      if (tab && !tab.closed) tab.location.href = started.authorizationUrl
-      else window.open(started.authorizationUrl, '_blank', 'noopener')
       let closedAt: number | undefined
-      for (let waited = 0; live.current && waited < SIGN_IN_WAIT_MS; waited += SIGN_IN_POLL_MS) {
-        await sleep(SIGN_IN_POLL_MS)
-        const now = await request({ schema: ConnectionAuthorization, path: `/api/connection-authorizations/${encodeURIComponent(started.id)}` }).catch((err: unknown) => {
-          if (err instanceof RequestError && err.status < 500) throw err
-          return undefined
-        })
-        if (now?.status === 'failed') throw new Error(now.error ?? 'The sign-in didn’t finish. Try again.')
-        if (now?.status === 'done') return now
-        if (tab?.closed) closedAt ??= Date.now()
-        if (closedAt && Date.now() - closedAt > CLOSED_GRACE_MS) throw new Error('The sign-in tab was closed before it finished. Sign in again.')
+      const phone = isPhone()
+      const unlisten = phone ? openInApp({ url: started.authorizationUrl, onClosed: () => { closedAt ??= Date.now() } }) : undefined
+      if (!phone && tab && !tab.closed) tab.location.href = started.authorizationUrl
+      else if (!phone) window.open(started.authorizationUrl, '_blank', 'noopener')
+      try {
+        for (let waited = 0; live.current && waited < SIGN_IN_WAIT_MS; waited += SIGN_IN_POLL_MS) {
+          await sleep(SIGN_IN_POLL_MS)
+          const now = await request({ schema: ConnectionAuthorization, path: `/api/connection-authorizations/${encodeURIComponent(started.id)}` }).catch((err: unknown) => {
+            if (err instanceof RequestError && err.status < 500) throw err
+            return undefined
+          })
+          if (now?.status === 'failed') throw new Error(now.error ?? 'The sign-in didn’t finish. Try again.')
+          if (now?.status === 'done') return now
+          if (tab?.closed) closedAt ??= Date.now()
+          if (phone && closedAt) return null
+          if (closedAt && Date.now() - closedAt > CLOSED_GRACE_MS) throw new Error('The sign-in tab was closed before it finished. Sign in again.')
+        }
+        return null
+      } finally {
+        unlisten?.()
+        if (phone) closeInApp()
       }
-      return null
     },
     onSuccess: (done) => {
-      if (!done?.connectionId) return
       void client.invalidateQueries({ queryKey: CONNECTIONS_KEY })
+      if (!done?.connectionId) return
       if (stay) return
       navigate(connectedPath({ connectionId: done.connectionId, agentId }), location.pathname.startsWith('/connections/new/'))
     },
