@@ -54,14 +54,19 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     if (!(box instanceof HTMLTextAreaElement) || attachments.uploading || (!box.value.trim() && !attachments.items.length)) return
     onSend(box.value.trim(), mentions.tagged(box.value))
     typing.stop()
-    box.value = ''
+    const focused = touch && document.activeElement === box
+    if (focused) {
+      box.setAttribute('autocorrect', 'off')
+      box.blur()
+    }
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(box, '')
     keepDraft({ threadId, text: '' })
     box.style.height = ''
     box.dispatchEvent(new Event('input', { bubbles: true }))
-    if (touch && document.activeElement === box) {
-      box.blur()
+    if (focused) requestAnimationFrame(() => {
+      box.removeAttribute('autocorrect')
       box.focus({ preventScroll: true })
-    }
+    })
     setEmpty(true)
   }
   const enter = (event: KeyboardEvent<HTMLTextAreaElement>) => {

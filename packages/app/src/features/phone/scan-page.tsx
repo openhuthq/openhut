@@ -56,7 +56,12 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
       setBack(returnTo({ huts, instance, avoid: down ? huts.find((hut) => new URL(hut.origin).host === down)?.origin : undefined }))
     })
   }, [])
-  useEffect(() => { if (asking && !adding) void savedInstance().then((instance) => { if (instance) setAddress((typed) => typed || instance.replace(/^https:\/\//, '')) }) }, [asking])
+  useEffect(() => {
+    if (!asking) return
+    const failed = new URLSearchParams(location.search).get('unreachable')
+    if (failed) return setAddress((typed) => typed || failed)
+    if (!adding) void savedInstance().then((instance) => { if (instance) setAddress((typed) => typed || instance.replace(/^https:\/\//, '')) })
+  }, [asking])
   const [signing, setSigning] = useState(false)
   const [opening, setOpening] = useState(false)
   const [ready, setReady] = useState(location.origin !== LAUNCHER || new URLSearchParams(location.search).has('scan'))
