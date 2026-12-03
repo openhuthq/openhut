@@ -32,7 +32,7 @@ import { useShareAsTemplate } from '@/features/templates/api'
 import { Orb } from '@/components/orb'
 import { cn } from '@/lib/utils'
 import { agentWorking, useAgentsLive } from '@/lib/thread-live'
-import { previewOf } from '@/features/agents/progress'
+import { lastActive } from '@/features/agents/progress'
 import { LIFTED, SidebarThreads, useNeedsYou } from '@/features/threads/components/thread-list'
 
 
@@ -148,8 +148,7 @@ function AgentMark({ agent, threads, size }: { agent: OpenHutAgent; threads: Sou
 
 function AgentRow({ agent, threads, last, active, phone }: { agent: OpenHutAgent; threads: SourcedThread[]; last?: string; active: boolean; phone: boolean }) {
   const trouble = agent.online ? troubleOf(agent) : 'Offline'
-  const preview = previewOf({ agent, threads })
-  const at = preview.at ?? last
+  const at = lastActive({ agentId: agent.id, threads }) ?? last
   const fresh = useHighlighted(agent.id)
   const busy = agentWorking(useAgentsLive().get(agent.id)) || threads.some((each) => each.turns.some((turn) => turn.agentId === agent.id))
   const stopped = agent.wanted === 'stopped'
