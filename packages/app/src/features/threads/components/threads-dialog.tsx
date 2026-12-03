@@ -13,6 +13,7 @@ import { useOwner, usePeople } from '@/lib/queries/people'
 import { ago, personName } from '@/lib/format'
 import { toastError, toastUndo } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { SwipeAction } from '@/components/swipe-action'
 import { useMoreBelow } from '@/lib/more-below'
 import { PHONE, useMedia } from '@/lib/media'
 
@@ -76,7 +77,7 @@ function DialogRow({ row, who }: { row: Row; who: boolean }) {
     setRenaming(false)
     if (title) rename.mutate(title, { onError: toastError })
   }
-  return <ThreadMenu thread={thread} onRename={() => setRenaming(true)} onArchive={archive.run}>
+  return <SwipeAction label="Archive" onAction={archive.run}><ThreadMenu thread={thread} onRename={() => setRenaming(true)} onArchive={archive.run}>
     <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} className={ROW}>
       <StatusIcon status={status} />
       {renaming ? <RenameField title={thread.title} onDone={done} /> : <span className="min-w-0 flex-1 truncate font-normal">{shownTitle(thread.title)}</span>}
@@ -86,20 +87,21 @@ function DialogRow({ row, who }: { row: Row; who: boolean }) {
         <time dateTime={thread.updatedAt} className="min-w-7 text-right">{ago(thread.updatedAt)}<span className="hidden phone:inline"> ago</span></time>
       </span>
     </a>
-  </ThreadMenu>
+  </ThreadMenu></SwipeAction>
 }
 
 function ArchivedRow({ thread, who }: { thread: SourcedThread; who: boolean }) {
   const unarchive = useUnarchiveThread(thread)
   const archive = useArchiveThread(thread)
   const starter = useStarter(thread, who)
-  return <div className={cn(ROW, 'pr-1.5 phone:pr-3.5 phone:[&>:first-child]:order-none')}>
+  const restore = () => void unarchive.mutateAsync(undefined).then(() => toastUndo({ title: `Unarchived ${shownTitle(thread.title)}`, onUndo: () => void archive.mutateAsync(undefined).catch(toastError) }), toastError)
+  return <SwipeAction label="Unarchive" tone="bg-hue-blue" onAction={restore}><div className={cn(ROW, 'pr-1.5 phone:pr-3.5 phone:[&>:first-child]:order-none')}>
     <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} className="flex min-w-0 flex-1 items-center gap-2 text-ink no-underline">
       <StatusIcon status={null} />
       <span className="min-w-0 flex-1 truncate">{shownTitle(thread.title)}</span>
       {starter && <span className="shrink-0 text-[12px] text-mute">{starter}</span>}
       <RowFaces ids={membersOf(thread)} />
     </a>
-    <Button type="button" variant="secondary" size="sm" className={TINT} disabled={unarchive.isPending} onClick={() => void unarchive.mutateAsync(undefined).then(() => toastUndo({ title: `Unarchived ${shownTitle(thread.title)}`, onUndo: () => void archive.mutateAsync(undefined).catch(toastError) }), toastError)}>Unarchive</Button>
-  </div>
+    <Button type="button" variant="secondary" size="sm" className={TINT} disabled={unarchive.isPending} onClick={restore}>Unarchive</Button>
+  </div></SwipeAction>
 }

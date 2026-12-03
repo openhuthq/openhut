@@ -167,3 +167,7 @@ export function errorParts(error: string): { head: string; hint: string } {
   const at = error.search(/(?<=[.!?])\s+Retry\b/)
   return at < 0 ? { head: error, hint: '' } : { head: error.slice(0, at), hint: error.slice(at).trim() }
 }
+
+export function agentRowHeight({ named, answered }: { named: boolean; answered: boolean }): string {
+  return named && !answered ? 'phone:h-[84px]' : ''
+}

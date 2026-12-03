@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ToolCall } from '@openhut/common/threads/thread.ts'
-import { attachCalls, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts } from '../../../src/features/threads/steps.ts'
+import { attachCalls, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts, agentRowHeight } from '../../../src/features/threads/steps.ts'
 
 test('pairs Hermes start and finish events, merges repeats and names call_tool by its app tool', () => {
   const steps = stepsOf([
@@ -140,4 +140,10 @@ test('an error splits into its one-line head and the Retry hint under it', () =>
   assert.deepEqual(errorParts('Chief of Staff still isn’t answering. Retry, or check it in Setup.'), { head: 'Chief of Staff still isn’t answering.', hint: 'Retry, or check it in Setup.' })
   assert.deepEqual(errorParts('Ops couldn’t answer. Retry.'), { head: 'Ops couldn’t answer.', hint: 'Retry.' })
   assert.deepEqual(errorParts('Something broke.'), { head: 'Something broke.', hint: '' })
+})
+
+test('every unanswered agent row in a multi-agent thread has one fixed height, whatever it says', () => {
+  assert.match(agentRowHeight({ named: true, answered: false }), /^phone:h-\[\d+px\]$/)
+  assert.equal(agentRowHeight({ named: true, answered: true }), '')
+  assert.equal(agentRowHeight({ named: false, answered: false }), '')
 })

@@ -41,3 +41,7 @@ export type Role = 'send' | 'stop'
 export function pressHolds({ pressed, role, changedAt, now }: { pressed: Role | undefined; role: Role; changedAt: number; now: number }): boolean {
   return pressed === role && now - changedAt >= 500
 }
+
+export function swipeEnd({ shift, width }: { shift: number; width: number }): number {
+  return shift < -width / 2 ? -width : 0
+}
