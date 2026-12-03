@@ -7,6 +7,7 @@ import { I } from '@/components/kit'
 import { Hut } from '@/components/hut'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/lib/toast'
+import { openhut } from '@/lib/openhut'
 import { useEdgeSwipe } from '@/lib/edge'
 import { navigate } from '@/lib/router'
 import { returnTo } from '@/lib/huts'
@@ -27,12 +28,13 @@ function store(key: string, value: string | null) {
 }
 
 export function useSignInLink({ onStart, onWrong }: { onStart?: () => void; onWrong?: () => void } = {}) {
-  useEffect(() => onLink((link) => {
+  useEffect(() => onLink(async (link) => {
     const url = DEV_LINKS && URL.canParse(link) ? signInUrl(new URL(link).searchParams.get('url') ?? '') : undefined
-    if (url && new URL(url).origin === location.origin && location.origin !== LAUNCHER && location.pathname !== '/login') {
+    const hut = url && url.origin === location.origin ? (await savedHuts()).find((each) => each.origin === location.origin) : undefined
+    if (url && hut && await openhut.account.me().then(() => true, () => false)) {
       shown()
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-      return void savedHuts().then((huts) => setTimeout(() => toast(`You’re already signed in to ${huts.find((hut) => hut.origin === location.origin)?.name ?? location.host}`), 300))
+      return void setTimeout(() => toast(`You’re already signed in to ${hut.name}`), 300)
     }
     if (url) {
       onStart?.()
@@ -74,6 +76,11 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   }, [asking])
   const [signing, setSigning] = useState(false)
   const [opening, setOpening] = useState(false)
+  useEffect(() => {
+    const cancelled = () => setOpening(false)
+    addEventListener('openhut:cancelled', cancelled)
+    return () => removeEventListener('openhut:cancelled', cancelled)
+  }, [])
   const [ready, setReady] = useState(location.origin !== LAUNCHER || new URLSearchParams(location.search).has('scan'))
   useEffect(() => {
     if (ready) return
@@ -135,7 +142,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
           void openInstance(origin)
         }}>
           <label className="px-1 text-[15px] text-body" htmlFor="address">Your OpenHut address</label>
-          <Input id="address" name="address" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" autoFocus required placeholder="agents.example.com" className="h-11 text-[16px]" value={address} onChange={(event) => setAddress(event.target.value)} />
+          <Input id="address" name="address" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" autoFocus required placeholder="agents.example.com" className="h-11 text-[16px]" value={address} onChange={(event) => { setAddress(event.target.value); if (problem === 'address') setProblem(undefined) }} />
           {problem === 'address' && <p role="alert" className="m-0 px-1 text-[15px] text-fail">That isn’t a web address. Enter it like agents.example.com or localhost:8787.</p>}
           <Button type="submit" variant="primary" className={BIG} disabled={!address.trim() || opening} onPointerDown={(event) => event.preventDefault()}>{opening ? <><Spinner className="mt-0 border-card/40 border-t-card" />Opening…</> : 'Continue'}</Button>
         </form>

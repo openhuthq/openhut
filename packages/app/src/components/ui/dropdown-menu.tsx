@@ -91,7 +91,7 @@ export function LongPressMenu({ menu, children }: { menu: ReactNode; children: R
   }, [path])
   const change = (next: boolean) => {
     const rect = trigger.current?.getBoundingClientRect()
-    if (next && (!rect || location.pathname !== path || pressedAt < lastMove || rect.right <= 0 || rect.left >= innerWidth)) return
+    if (next && (!rect || location.pathname !== path || pressedOn !== path || rect.right <= 0 || rect.left >= innerWidth)) return
     setOpen(next)
     setHole(next && rect ? inside(rect) : undefined)
   }
@@ -106,18 +106,8 @@ export function LongPressMenu({ menu, children }: { menu: ReactNode; children: R
   </ContextMenu.Root>
 }
 
-let lastMove = Date.now()
-let pressedAt = 0
-if (typeof window !== 'undefined') {
-  let lastPage = `${location.pathname}${location.search}`
-  for (const type of ['popstate', 'openhut:navigate', 'pageshow']) addEventListener(type, () => {
-    const page = `${location.pathname}${location.search}`
-    if (page === lastPage) return
-    lastPage = page
-    lastMove = Date.now()
-  })
-  addEventListener('pointerdown', () => { pressedAt = Date.now() }, true)
-}
+let pressedOn = ''
+if (typeof window !== 'undefined') addEventListener('pointerdown', () => { pressedOn = location.pathname }, true)
 
 const GUTTER = 16
 

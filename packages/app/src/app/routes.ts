@@ -9,7 +9,7 @@ export type Route =
   | { page: 'settings'; tab: string }
   | { page: 'missing' }
 
-const DETAILED = new Set<AgentDialog>(['skills', 'routines', 'apps', 'setup'])
+const DETAILED = new Set<AgentDialog>(['skills', 'routines', 'apps', 'setup', 'customize'])
 
 const MISSING: Route = { page: 'missing' }
 

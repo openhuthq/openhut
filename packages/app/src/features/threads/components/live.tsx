@@ -121,18 +121,35 @@ export function useLiveLine(threadId: string): ReactNode {
 
 export function endTurnTimer(threadId: string) {
   for (const key of ROWS.keys()) if (key.startsWith(`${threadId}:`)) ROWS.delete(key)
+  keepRows()
 }
 
-const ROWS = new Map<string, number>()
+const ROWS_KEY = 'openhut.turnRows'
+const ROW_MAX_MS = 2 * 60 * 60 * 1000
+const ROWS = new Map<string, number>(storedRows())
+
+function storedRows(): [string, number][] {
+  try {
+    const rows = Object.entries(JSON.parse(localStorage.getItem(ROWS_KEY) ?? '{}') as Record<string, number>)
+    return rows.filter(([, at]) => typeof at === 'number' && Date.now() - at < ROW_MAX_MS)
+  } catch { return [] }
+}
+
+function keepRows() {
+  try { localStorage.setItem(ROWS_KEY, JSON.stringify(Object.fromEntries(ROWS))) } catch { return }
+}
 
 export function restartRow({ threadId, agentId }: { threadId: string; agentId: string }) {
   ROWS.delete(`${threadId}:${agentId}`)
+  keepRows()
 }
 
 export function rowStart(key: string): number {
-  const at = ROWS.get(key) ?? Date.now()
-  ROWS.set(key, at)
-  return at
+  const at = ROWS.get(key)
+  if (at !== undefined) return at
+  ROWS.set(key, Date.now())
+  keepRows()
+  return ROWS.get(key) ?? Date.now()
 }
 export const STATUS_ROW = 'flex h-5 min-w-0 items-center gap-2 text-[13px] text-mute phone:h-auto phone:min-h-5 phone:text-[15px]'
 

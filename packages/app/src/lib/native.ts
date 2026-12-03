@@ -193,7 +193,8 @@ function clickOnTap() {
     const target = event.target instanceof Element ? event.target : undefined
     if (down && target && !target.closest(FIELD)) hold = setTimeout(() => {
       held = true
-      target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY, view: window }))
+      const under = target.isConnected ? target : document.elementFromPoint(event.clientX, event.clientY)
+      under?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY, view: window }))
     }, LONG_PRESS_MS)
   }, true)
   document.addEventListener('pointermove', (event) => { if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 10) release() }, true)

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ToolCall } from '@openhut/common/threads/thread.ts'
-import { attachCalls, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf } from '../../../src/features/threads/steps.ts'
+import { attachCalls, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, withoutRetry } from '../../../src/features/threads/steps.ts'
 
 test('pairs Hermes start and finish events, merges repeats and names call_tool by its app tool', () => {
   const steps = stepsOf([
@@ -123,4 +123,10 @@ test('a call\'s input folds away when it only repeats the hint beside its label'
 
 test('a web, browser or search step shows the searching orb, anything else the working orb', () => {
   assert.deepEqual(['web_search', 'browser_navigate', 'mcp__openhut__list_tools', 'terminal', 'write_file'].map(orbOf), ['searching', 'searching', 'searching', 'working', 'working'])
+})
+
+test('an error row without a Retry button keeps the next step and drops Retry', () => {
+  assert.equal(withoutRetry('Chief of Staff isn’t answering. Retry, or check it in Setup.'), 'Chief of Staff isn’t answering. Check it in Setup.')
+  assert.equal(withoutRetry('Ops couldn’t answer. Retry.'), 'Ops couldn’t answer.')
+  assert.equal(withoutRetry('Stopped.'), 'Stopped.')
 })
