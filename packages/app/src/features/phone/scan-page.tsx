@@ -29,7 +29,8 @@ function store(key: string, value: string | null) {
 
 export function useSignInLink({ onStart, onWrong }: { onStart?: () => void; onWrong?: () => void } = {}) {
   useEffect(() => onLink(async (link) => {
-    const url = DEV_LINKS && URL.canParse(link) ? signInUrl(new URL(link).searchParams.get('url') ?? '') : undefined
+    if (!DEV_LINKS) return shown()
+    const url = URL.canParse(link) ? signInUrl(new URL(link).searchParams.get('url') ?? '') : undefined
     const hut = url && url.origin === location.origin ? (await savedHuts()).find((each) => each.origin === location.origin) : undefined
     if (url && hut && await openhut.account.me().then(() => true, () => false)) {
       shown()

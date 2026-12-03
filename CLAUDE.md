@@ -77,7 +77,7 @@ An npm-workspaces monorepo run with Turborepo, laid out like Skyfleet.
   runs that install's App same-origin with the normal session cookie. Settings › Phone (`features/settings/components/phone.tsx`) shows a QR code of
   `POST /api/phone-sign-ins`' URL (the public address plus a one-time token, 5 minutes, only its hash kept in `phone_sign_in`); `GET
   /api/phone-sign-ins/<token>` sets the cookie and redirects to `/` (any failure goes to `/login?error=phone`), and `/api/phones` lists and signs out
-  your phones. `packages/phone/build-sim.sh` builds it for the iOS Simulator with the dev-only `openhut://sign-in?url=` link (`VITE_PHONE_DEV_LINKS=1`).
+  your phones. `packages/phone/build-sim.sh` builds it for the iOS Simulator with the dev-only `openhut://sign-in?url=` link (`VITE_PHONE_DEV_LINKS=1`); a signed-in phone runs the hut's own App, so build the App that hut serves with the same flag, or the link is ignored there.
 - **`packages/common`** — `@openhut/common`, the API contract: Zod Mini request schemas and response types.
 - **`packages/site`** — openhut.dev: the home page, the brand page and `/` for curl, served by a Cloudflare Worker with static assets
   (`wrangler.jsonc`, `src/worker.ts`) that `.github/workflows/deploy.yml` deploys after CI passes on `main`. `src/build.ts` also
