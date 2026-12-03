@@ -41,8 +41,15 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   const [address, setAddress] = useState('')
   const adding = new URLSearchParams(location.search).get('add')
   const [back, setBack] = useState(() => backOf(adding))
-  useEffect(() => { if (!back) void savedInstance().then((instance) => { if (instance) setBack(instance) }) }, [])
-  useEffect(() => { if (asking && !adding) void savedInstance().then((instance) => { if (instance) setAddress((typed) => typed || instance.replace(/^https:\/\//, '')) }) }, [])
+  useEffect(() => {
+    if (back) return
+    const down = new URLSearchParams(location.search).get('unreachable')
+    void Promise.all([savedHuts(), savedInstance()]).then(([huts, instance]) => {
+      if (down) setBack(huts.find((hut) => new URL(hut.origin).host !== down)?.origin)
+      else if (!asking) setBack(instance)
+    })
+  }, [])
+  useEffect(() => { if (asking && !adding) void savedInstance().then((instance) => { if (instance) setAddress((typed) => typed || instance.replace(/^https:\/\//, '')) }) }, [asking])
   const [signing, setSigning] = useState(false)
   const [opening, setOpening] = useState(false)
   const [ready, setReady] = useState(location.origin !== LAUNCHER || new URLSearchParams(location.search).has('scan'))
@@ -83,7 +90,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   const busy = asking
   return <div className={cn('rides-keyboard flex h-dvh flex-col overflow-y-auto bg-sidebar pt-[env(safe-area-inset-top)] pb-[calc(env(safe-area-inset-bottom)+var(--kb,0px))] text-center text-ink', busy && 'justify-center')}>
     <title>{`${title} · OpenHut`}</title>
-    {back && (adding || expired || wrong) && <Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50 flex h-11 items-center gap-0.5 px-1 text-[16px] text-ink" onClick={() => void openHut(back)}><I icon={ArrowLeft01Icon} size={20} />Back</Button>}
+    {back && (adding || expired || wrong || asking) && <Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50 flex h-11 items-center gap-0.5 px-1 text-[16px] text-ink" onClick={() => void openHut(back)}><I icon={ArrowLeft01Icon} size={20} />Back</Button>}
     <div className={cn('flex shrink-0 flex-col items-center px-8', busy ? 'pt-6 pb-4' : 'flex-1 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0 in-data-keyboard:pb-4')}>
       <Hut mood={expired || wrong ? 'worried' : undefined} className={cn('still mb-7 size-24', asking && 'in-data-keyboard:hidden')} />
       <h1 className="m-0 text-[28px]/[34px] font-bold tracking-[-.03em] text-balance">{title}</h1>

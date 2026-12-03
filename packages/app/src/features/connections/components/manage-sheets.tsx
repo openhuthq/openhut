@@ -154,6 +154,9 @@ function Tools({ connection }: { connection: Connection }) {
   const actions = list.filter((tool) => tool.kind === 'action').length
   const groups = ToolGroup.options.map((group) => ({ group, members: shown.filter((tool) => tool.group === group) })).filter((each) => each.members.length)
   const count = catchAll ? `reaches ${actions} ${actions === 1 ? 'action' : 'actions'}` : tools.data?.length
+  if (tools.isPending) return <Section title="What agents can do"><div aria-hidden className="flex flex-col gap-3 phone:gap-0 phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/75 phone:[&>*+*]:shadow-[inset_0_1px_0_var(--hair)]">
+    {[0, 1, 2].map((row) => <div key={row} className="flex flex-col gap-2 phone:px-3.5 phone:py-3"><span className="h-4 w-32 animate-pulse rounded bg-soft phone:h-5" /><span className="h-3.5 w-48 animate-pulse rounded bg-soft phone:h-4" /></div>)}
+  </div></Section>
   if (!list.length) return null
   return <Section title="What agents can do" action={<span className="font-medium text-mute">{count}</span>}>
     <Loaded query={tools}>{() => <div className="flex flex-col gap-3 px-0.5 phone:gap-0 phone:overflow-hidden phone:rounded-2xl phone:bg-card phone:px-0 dark:phone:bg-raised/75 phone:[&>*+*]:shadow-[inset_0_1px_0_var(--hair)]">

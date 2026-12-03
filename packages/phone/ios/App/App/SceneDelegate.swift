@@ -36,7 +36,7 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
     private let guardian = NavigationGuard()
     private var signing: UIView?
     private var signingSince = Date.distantPast
-    private var opening: DispatchWorkItem?
+    private var tapped: (point: CGPoint, at: Date)?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -102,6 +102,8 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
             row.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
             row.centerYAnchor.constraint(equalTo: cover.centerYAnchor, constant: 88),
         ])
+        if blocking { cover.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(heldTap))) }
+        tapped = nil
         signing = cover
         signingSince = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.hideSigning() }
@@ -115,21 +117,23 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         }
         signing?.removeFromSuperview()
         signing = nil
+        guard let tap = tapped, Date().timeIntervalSince(tap.at) < 3 else { return }
+        tapped = nil
+        webView?.evaluateJavaScript("document.elementFromPoint(\(tap.point.x), \(tap.point.y))?.closest('button, a[href], [role=button], [role=menuitem], [role=tab]')?.click()")
+    }
+
+    @objc private func heldTap(_ gesture: UITapGestureRecognizer) {
+        guard let webView else { return }
+        tapped = (gesture.location(in: webView), Date())
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.body as? String == "shown" {
-            opening?.cancel()
-            opening = nil
             hideSigning()
             return
         }
         if let body = message.body as? String, body.hasPrefix("opening:"), let window = view.window {
-            let text = "Opening \(body.dropFirst("opening:".count))…"
-            let later = DispatchWorkItem { [weak self] in self?.showSigning(in: window, text: text, blocking: true) }
-            opening?.cancel()
-            opening = later
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: later)
+            showSigning(in: window, text: "Opening \(body.dropFirst("opening:".count))…", blocking: true)
             return
         }
         if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
