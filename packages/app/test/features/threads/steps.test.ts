@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ToolCall } from '@openhut/common/threads/thread.ts'
-import { attachCalls, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry } from '../../../src/features/threads/steps.ts'
+import { attachCalls, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts } from '../../../src/features/threads/steps.ts'
 
 test('pairs Hermes start and finish events, merges repeats and names call_tool by its app tool', () => {
   const steps = stepsOf([
@@ -134,4 +134,10 @@ test('an error row without a Retry button keeps the next step and drops Retry', 
 test('a retry that fails again says still', () => {
   assert.equal(stillFailing('Ops isn’t answering. Retry, or check it in Setup.'), 'Ops still isn’t answering. Retry, or check it in Setup.')
   assert.equal(stillFailing('Ops couldn’t answer. Retry, or check it in Setup.'), 'Ops still couldn’t answer. Retry, or check it in Setup.')
+})
+
+test('an error splits into its one-line head and the Retry hint under it', () => {
+  assert.deepEqual(errorParts('Chief of Staff still isn’t answering. Retry, or check it in Setup.'), { head: 'Chief of Staff still isn’t answering.', hint: 'Retry, or check it in Setup.' })
+  assert.deepEqual(errorParts('Ops couldn’t answer. Retry.'), { head: 'Ops couldn’t answer.', hint: 'Retry.' })
+  assert.deepEqual(errorParts('Something broke.'), { head: 'Something broke.', hint: '' })
 })

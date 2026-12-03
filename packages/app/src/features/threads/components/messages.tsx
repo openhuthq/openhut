@@ -28,7 +28,7 @@ import { Notified, placeName, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { doneText, WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
 import { homePathsIn, linkHomeFiles } from '@/features/threads/files'
-import { errorUnder, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
+import { errorParts, errorUnder, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
 import { RetryButton, StopButton, WorkLine } from '@/features/threads/components/work'
 import { MessageCard } from '@/features/threads/components/card'
 import { bullets, media, settled } from '@/features/threads/markdown'
@@ -85,6 +85,18 @@ export function Message({ agent, thread, message, said, seen, live, step, failur
 
 const Moved = z.object({ moved: z.string() })
 
+function ErrorLines({ agentId, error, onRetry }: { agentId: string; error: string; onRetry?: () => unknown }) {
+  const { head, hint } = errorParts(error)
+  const shown = onRetry ? hint : withoutRetry(hint)
+  return <span role="alert" className="flex flex-col text-[14px]/[20px] text-body phone:-mt-1.5 phone:text-[15px]/[20px]">
+    <span className="flex items-start gap-2"><I icon={AlertCircleIcon} size={15} className="mt-[3px] shrink-0 text-fail" /><span className="min-w-0 flex-1">{head}</span></span>
+    {(shown || onRetry) && <span className="flex min-h-[34px] items-center gap-2 pl-[23px] text-mute">
+      <span className="min-w-0 flex-1 truncate">{shown.split(/(Setup)/).map((part, index) => part === 'Setup' ? <a key={index} href={agentPath({ agentId, dialog: 'setup' })} className="text-hue-blue no-underline">Setup</a> : part)}</span>
+      {onRetry && <RetryButton onRetry={onRetry} />}
+    </span>}
+  </span>
+}
+
 function MovedLine({ agentId, threadId, text }: { agentId: string; threadId: string; text: string }) {
   return <div className="flex justify-center text-[12.5px] text-mute">
     <a href={threadRoute({ agentId, threadId })} className="max-w-full truncate text-mute underline-offset-2 hover:text-ink hover:underline">{text || 'Moved to a new thread'} ›</a>
@@ -128,12 +140,13 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   useEffect(() => { if (finished) forget(key) }, [finished, key])
   const shownStep = stage.current === 'thinking' && stageOf({ step, spoke: false }) !== 'thinking' ? undefined : step
   const thinking = live && !blocks.length && !shownStep && !work?.calls.some((call) => call.status === 'running')
+  const held = named && !blocks.length && 'phone:min-h-[58px] phone:items-start'
   return <div data-reply={message.id} className="grid grid-cols-[34px_minmax(0,1fr)] gap-3">
     <span className={cn('relative h-fit', live && 'talking')}><Face agent={agent} size={34} />{live && liveThread && <span className="absolute right-0.5 bottom-0.5"><AnsweringFaces threadId={liveThread} badge /></span>}</span>
     <CopyMenu text={textOf(message)}><div className="flex min-w-0 flex-col gap-2 rounded-xl pt-1.5 transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
       {named && <span className="-mt-1.5 text-[13px] text-body">{agent.name}</span>}
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
-      {shownStep && !work && <span className={STATUS_ROW} role="status">{!blocks.length && <Orb state="connecting" className="-mx-[3px]" />}<span className="min-w-0 flex-1 truncate text-body phone:whitespace-normal">{shownStep === WAITING ? 'Waiting…' : <Patient step={shownStep} />}</span>{live && !blocks.length && <Since from={startedAt ? Date.parse(startedAt) : born.current} />}{live && stop && <StopButton name={agent.name} onStop={stop} />}</span>}
+      {shownStep && !work && <span className={cn(STATUS_ROW, held)} role="status">{!blocks.length && <Orb state="connecting" className="-mx-[3px]" />}<span className="min-w-0 flex-1 truncate text-body phone:whitespace-normal">{shownStep === WAITING ? 'Waiting…' : <Patient step={shownStep} />}</span>{live && !blocks.length && <Since from={startedAt ? Date.parse(startedAt) : born.current} />}{live && stop && <StopButton name={agent.name} onStop={stop} />}</span>}
       {blocks.map((block, index) => block.type === 'text'
         ? <div key={index} className={cn('msg-t', named && 'max-w-[420px] self-start rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 [&_[data-chip]]:bg-card', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
@@ -142,8 +155,9 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
       {message.parts.map((part, index) => part.type === 'data-artifact' && <parts.Artifact key={index} agentId={agentId} threadId={threadId} data={part.data} />)}
       {message.parts.map((part, index) => part.type === 'data-tasks' && <parts.Task key={index} data={part.data} />)}
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
-      {thinking && (liveThread ? <span className="flex min-w-0 items-center gap-2"><WorkStatus threadId={liveThread} from={startedAt ? Date.parse(startedAt) : born.current} />{stop && <StopButton name={agent.name} onStop={stop} />}</span> : <Orb state="solving" label="Thinking" className="mt-1" />)}
-      {!live && error !== undefined && <span role={error === 'Stopped.' ? 'status' : 'alert'} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[14px]/[20px] text-body phone:-mt-1.5 phone:text-[15px]/[20px] phone:min-h-[34px] phone:[&>button]:-my-[5px]">{error !== 'Stopped.' && <I icon={AlertCircleIcon} size={15} className="shrink-0 text-fail" />}<span className="min-w-0 flex-1">{onRetry ? shownError : withoutRetry(shownError)}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
+      {thinking && (liveThread ? <span className={cn('flex min-w-0 items-center gap-2', held)}><WorkStatus threadId={liveThread} name={agent.name} from={startedAt ? Date.parse(startedAt) : born.current} />{stop && <StopButton name={agent.name} onStop={stop} />}</span> : <Orb state="solving" label="Thinking" className="mt-1" />)}
+      {!live && error === 'Stopped.' && <span role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[14px]/[20px] text-body phone:-mt-1.5 phone:text-[15px]/[20px] phone:min-h-[34px] phone:[&>button]:-my-[5px]"><span className="min-w-0 flex-1">{error}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
+      {!live && error !== undefined && error !== 'Stopped.' && <ErrorLines agentId={agent.id} error={shownError} onRetry={onRetry} />}
     </div></CopyMenu>
   </div>
 }
