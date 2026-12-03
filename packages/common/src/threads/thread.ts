@@ -30,7 +30,7 @@ export const THREAD_TITLE_MAX = 80
 export const AgentTurn = z.object({ agentId: z.string(), state: z.enum(['queued', 'running']) })
 export type AgentTurn = z.infer<typeof AgentTurn>
 
-export const AgentEnd = z.object({ agentId: z.string(), outcome: z.enum(['answered', 'failed', 'stopped']) })
+export const AgentEnd = z.object({ agentId: z.string(), outcome: z.enum(['answered', 'failed', 'stopped']), at: Timestamp })
 export type AgentEnd = z.infer<typeof AgentEnd>
 
 export const RetryReply = z.object({ messageId: z.string() })
