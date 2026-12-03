@@ -432,7 +432,7 @@ export const threadService = {
     return reply.header('content-type', 'application/octet-stream').header('x-content-type-options', 'nosniff').header('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}`).send(body)
   },
 
-  async chat({ actor, id, body, at = ++stopClock }: { actor: Caller; id: string; body: SendChat; at?: number }): Promise<{ agentId: string; stopped?: string; movedTo?: string; said?: Inbound }> {
+  async chat({ actor, id, body, at = ++stopClock }: { actor: Caller; id: string; body: SendChat; at?: number }): Promise<{ agentId: string; stopped?: string; asleep?: boolean; movedTo?: string; said?: Inbound }> {
     const chat = await chatOf(id)
     if (chat.row && chat.row.channel !== 'web') throw new HttpError(409, `This thread is in ${LABELS[chat.row.channel] ?? chat.row.channel}. Reply there.`)
     const agent = await runner({ actor, id: chat.agent.id })
@@ -460,7 +460,7 @@ export const threadService = {
     const people = await mentionedPeople({ text, given: body.people })
     const said = { ref: asked.id.replace(/[^\w-]/g, '').slice(0, 40), at: new Date(), author: actor.email, text, parts: asked.parts, meta: { to, ...people.length && { people } } }
     const others = chat.row ? [] : to.filter((each) => each !== chat.agent.id)
-    if (!others.length) return { agentId: to[0] ?? chat.agent.id, ...stopped && { stopped }, said }
+    if (!others.length) return { agentId: to[0] ?? chat.agent.id, ...stopped && { stopped }, ...!stopped && !(await anyRunning({ actor, ids: to })) && { asleep: true }, said }
     const movedTo = await moveOut({ chat, title: titleOf({ text, names: await namesNear(chat.agent) }), from: nextId(), said: stored })
     return { agentId: others[0], movedTo, said: { ...said, meta: { ...said.meta, to: others, from: chat.id } } }
   },
@@ -771,6 +771,11 @@ async function taggedFor({ actor, text }: { actor: Caller; text: string }): Prom
 
 function deliveryOf(message: ChatMessage): unknown {
   return (message.metadata as { delivery?: unknown } | undefined)?.delivery
+}
+
+async function anyRunning({ actor, ids }: { actor: Caller; ids: string[] }): Promise<boolean> {
+  const agents = await Promise.all(ids.map((id) => agentService.requireUse({ actor, id }).catch(() => undefined)))
+  return !ids.length || agents.some((agent) => agent?.wanted === 'running')
 }
 
 async function runner({ actor, id }: { actor: Caller; id: string }): Promise<AgentRow> {

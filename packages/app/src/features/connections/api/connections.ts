@@ -61,12 +61,13 @@ export function useAuthorizeConnection({ stay = false }: { stay?: boolean } = {}
       setUrl(started.authorizationUrl)
       let closedAt: number | undefined
       const phone = isPhone()
-      const unlisten = phone ? openInApp({ url: started.authorizationUrl, onClosed: () => { closedAt ??= Date.now() } }) : undefined
+      let wake = () => {}
+      const unlisten = phone ? openInApp({ url: started.authorizationUrl, onClosed: () => { closedAt ??= Date.now(); wake() } }) : undefined
       if (!phone && tab && !tab.closed) tab.location.href = started.authorizationUrl
       else if (!phone) window.open(started.authorizationUrl, '_blank', 'noopener')
       try {
         for (let waited = 0; live.current && waited < SIGN_IN_WAIT_MS; waited += SIGN_IN_POLL_MS) {
-          await sleep(SIGN_IN_POLL_MS)
+          await Promise.race([sleep(SIGN_IN_POLL_MS), new Promise<void>((resolve) => { wake = resolve })])
           const now = await request({ schema: ConnectionAuthorization, path: `/api/connection-authorizations/${encodeURIComponent(started.id)}` }).catch((err: unknown) => {
             if (err instanceof RequestError && err.status < 500) throw err
             return undefined

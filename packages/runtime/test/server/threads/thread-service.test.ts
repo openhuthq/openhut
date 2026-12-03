@@ -264,6 +264,19 @@ test('threads need the enrolled key, and a stopped agent says so before anything
   assert.deepEqual(kept.messages.map((message: { role: string }) => message.role), ['user'])
 })
 
+test('a message in a thread that tags only a stopped agent is saved and answered at once, never left waiting for a turn', async () => {
+  const made = (await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatrunn'], text: 'kickoff' } })).json()
+  const started = Date.now()
+  const res = await say(made.id, '@Sleeper join us')
+  assert.equal(res.statusCode, 200)
+  assert.ok(Date.now() - started < 5_000, 'no turn will start for a stopped agent, so the reply ends at once')
+  const kept = (await app.inject({ method: 'GET', url: `/api/threads/${made.id}`, headers: as() })).json()
+  const last = kept.messages.at(-1)
+  assert.equal(last.role, 'user')
+  assert.deepEqual(last.metadata.to, ['ag_chatstop'])
+  await app.inject({ method: 'POST', url: `/api/threads/${made.id}/archive`, headers: as() })
+})
+
 const PNG = Buffer.from('89504e470d0a1a0a', 'hex')
 const saved = new Map<string, Buffer>()
 const inHome = (path: string) => path.slice('home/'.length)

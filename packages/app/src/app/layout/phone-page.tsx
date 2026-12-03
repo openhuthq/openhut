@@ -36,7 +36,7 @@ export function PhonePage({ to = '/', grouped = false, children }: { to?: string
   </PhoneBack>
 }
 
-function fromOtherPage(): boolean {
+export function fromOtherPage(): boolean {
   const from = (history.state as { from?: unknown } | null)?.from
   const here = location.pathname.split('/').slice(0, 3).join('/')
   return typeof from === 'string' && from.startsWith('/agents/') && from !== here && !from.startsWith(`${here}/`)
