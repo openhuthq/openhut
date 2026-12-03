@@ -56,11 +56,14 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
     addEventListener('pageshow', restored)
     return () => removeEventListener('pageshow', restored)
   }, [])
+  const [lapsed, setLapsed] = useState<SavedHut>()
   useEffect(() => {
     if (back) return
     const down = new URLSearchParams(location.search).get('unreachable')
     void Promise.all([savedHuts(), savedInstance()]).then(([huts, instance]) => {
-      setBack(returnTo({ huts, instance, avoid: down ? huts.find((hut) => new URL(hut.origin).host === down)?.origin : undefined }))
+      const here = location.origin !== LAUNCHER && !expired ? huts.find((hut) => hut.origin === location.origin) : undefined
+      setLapsed(here)
+      setBack(returnTo({ huts, instance, avoid: here?.origin ?? (down ? huts.find((hut) => new URL(hut.origin).host === down)?.origin : undefined) }))
     })
   }, [])
   useEffect(() => {
@@ -105,12 +108,13 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   const unreachable = new URLSearchParams(location.search).get('unreachable')
   if (unreachable && !problem && !asking) return <Unreachable host={unreachable} onScan={() => { location.replace(`${LAUNCHER}/?scan`) }} onChange={() => setAsking(true)} />
   const another = !!adding || (!!unreachable && !!back)
-  const title = expired ? 'This code expired' : wrong ? 'That’s not a sign-in code' : another ? 'Add a hut' : 'Welcome to OpenHut'
-  const line = expired ? 'Each code works once, for 5 minutes. Make a new one in Settings › Phone on your computer.' : another ? 'Scan the code in Settings › Phone on that hut, on your computer.' : 'Scan the code in Settings › Phone on your computer.'
+  const again = lapsed && !wrong && !asking
+  const title = expired ? 'This code expired' : wrong ? 'That’s not a sign-in code' : again ? `Sign in again to ${lapsed.name}` : another ? 'Add a hut' : 'Welcome to OpenHut'
+  const line = expired ? 'Each code works once, for 5 minutes. Make a new one in Settings › Phone on your computer.' : again ? `You’re signed out of ${location.host}. Scan the code in Settings › Phone there.` : another ? 'Scan the code in Settings › Phone on that hut, on your computer.' : 'Scan the code in Settings › Phone on your computer.'
   const busy = asking
   return <div ref={page} className={cn('rides-keyboard flex h-dvh flex-col overflow-y-auto bg-sidebar pt-[env(safe-area-inset-top)] pb-[calc(env(safe-area-inset-bottom)+var(--kb,0px))] text-center text-ink', busy && 'justify-center')}>
     <title>{`${title} · OpenHut`}</title>
-    {back && (adding || expired || wrong || asking) && <><Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50 flex h-11 items-center gap-0.5 px-1 text-[16px] text-ink" onClick={() => goBack(back)}><I icon={ArrowLeft01Icon} size={20} />Back</Button><EdgeBack page={page} onBack={() => goBack(back)} /></>}
+    {back && (adding || expired || wrong || asking || lapsed) && <><Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50 flex h-11 items-center gap-0.5 px-1 text-[16px] text-ink" onClick={() => goBack(back)}><I icon={ArrowLeft01Icon} size={20} />Back</Button><EdgeBack page={page} onBack={() => goBack(back)} /></>}
     <div className={cn('flex shrink-0 flex-col items-center px-8', busy ? 'pt-6 pb-4' : 'flex-1 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0 in-data-keyboard:pb-4')}>
       <Hut mood={expired || wrong ? 'worried' : undefined} className={cn('still mb-7 size-24', asking && 'in-data-keyboard:hidden')} />
       <h1 className="m-0 text-[28px]/[34px] font-bold tracking-[-.03em] text-balance">{title}</h1>
