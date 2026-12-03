@@ -246,7 +246,7 @@ function ConnectionsPane({ agent }: { agent: Agent }) {
   const deleteGrant = useDeleteGrant()
   const busy = createGrant.isPending || deleteGrant.isPending
   return <>
-    <Head bar title="Connections" subtitle={`Apps ${agent.name} can read and use`} count={connections.data ? (connections.data.length ? countOf(grants.data?.length ?? 0, 'app on', 'apps on') : undefined) : undefined} action={agent.canEdit && !!connections.data?.length && <Add label="Add app" onClick={() => open('add-app')} />} />
+    <Head bar title="Connections" subtitle={`Apps ${agent.name} can read and use`} count={connections.data ? (connections.data.length ? (countOf(grants.data?.length ?? 0, 'app on', 'apps on') ?? 'No apps on') : undefined) : undefined} action={agent.canEdit && !!connections.data?.length && <Add label="Add app" onClick={() => open('add-app')} />} />
     <Body>
       <ErrorNote message={(connections.error ?? grants.error)?.message} />
       {!connections.data && !connections.error && <SceneLoading />}

@@ -186,14 +186,25 @@ function elapsed(seconds: number): string {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }
 
-const RETRIED = new Set<string>()
+const RETRIED_KEY = 'openhut.retried'
+const RETRIED = new Set<string>(storedRetried())
+
+function storedRetried(): string[] {
+  try { return (JSON.parse(localStorage.getItem(RETRIED_KEY) ?? '[]') as unknown[]).filter((key): key is string => typeof key === 'string') } catch { return [] }
+}
+
+function keepRetried() {
+  try { localStorage.setItem(RETRIED_KEY, JSON.stringify([...RETRIED])) } catch { return }
+}
 
 export function markRetried({ threadId, agentId }: { threadId: string; agentId: string }) {
   RETRIED.add(`${threadId}:${agentId}`)
+  keepRetried()
 }
 
 export function clearRetried(threadId: string) {
   for (const key of RETRIED) if (key.startsWith(`${threadId}:`)) RETRIED.delete(key)
+  keepRetried()
 }
 
 export function failedAgain({ threadId, agentId }: { threadId: string; agentId: string }): boolean {

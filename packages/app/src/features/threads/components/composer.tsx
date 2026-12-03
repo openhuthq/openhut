@@ -19,6 +19,7 @@ import { PresenceFaces, TypingNow } from '@/features/threads/components/live'
 import { FileChip, type Attachments } from '@/features/threads/components/file-drop'
 import { useMentions } from '@/features/threads/components/mention-picker'
 import { MentionLayer } from '@/features/threads/components/mention-layer'
+import { commitTyping } from '@/lib/native'
 
 export function ComposerSkeleton() {
   return <div className="shrink-0 px-8 pb-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-4 phone:pb-3"><div className="mx-auto h-[108px] max-w-[840px] rounded-xl border border-hair bg-sidebar phone:h-[82px]" /></div>
@@ -59,8 +60,8 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     if (busy) return onStop()
     if (!(box instanceof HTMLTextAreaElement) || attachments.uploading) return
     const focused = document.activeElement === box
-    box.blur()
-    setTimeout(() => {
+    void commitTyping().then(() => {
+      box.blur()
       if (!box.value.trim() && !attachments.items.length) return void (focused && box.focus())
       onSend(box.value.trim(), mentions.tagged(box.value))
       typing.stop()
