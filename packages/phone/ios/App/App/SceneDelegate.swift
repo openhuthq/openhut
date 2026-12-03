@@ -38,6 +38,7 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
     private var signingLabel: UILabel?
     private var signingSince = Date.distantPast
     private var tapped: (point: CGPoint, at: Date)?
+    private var leavingTo: String?
     private var firstShown = false
     private var launchSpinner: UIActivityIndicatorView?
 
@@ -50,8 +51,9 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
             welcome?.queryItems = [URLQueryItem(name: "scan", value: nil), URLQueryItem(name: "unreachable", value: host)]
             if let url = welcome?.url { webView?.load(URLRequest(url: url)) }
         }
-        guardian.onLeave = { [weak self] in
+        guardian.onLeave = { [weak self] url in
             guard let self, self.firstShown, let window = self.view.window else { return }
+            self.leavingTo = url.flatMap(NavigationGuard.place).map { "\(url?.scheme ?? ""):\($0)" }
             self.showSigning(in: window, text: "Opening…", blocking: true)
         }
         guardian.onLoaded = { [weak self] in DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self?.cameraCheck() } }
@@ -118,6 +120,7 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         tapped = nil
         signing = cover
         signingSince = Date()
+        NSLog("openhut-cover shown: %@", text)
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.hideSigning() }
     }
 
@@ -127,12 +130,17 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
             DispatchQueue.main.asyncAfter(deadline: .now() + left) { [weak self] in self?.hideSigning() }
             return
         }
+        if signing != nil { NSLog("openhut-cover hidden") }
+        leavingTo = nil
         signing?.removeFromSuperview()
         signing = nil
         signingLabel = nil
         guard let tap = tapped, Date().timeIntervalSince(tap.at) < 3 else { return }
         tapped = nil
-        webView?.evaluateJavaScript("document.elementFromPoint(\(tap.point.x), \(tap.point.y))?.closest('button, a[href], [role=button], [role=menuitem], [role=tab]')?.click()")
+        let replay = "(() => { const x = \(tap.point.x), y = \(tap.point.y); const under = document.elementFromPoint(x, y); const target = under?.closest('button, a[href], [role=button], [role=menuitem], [role=tab]'); if (!under || !target) return 'nothing'; const press = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerType: 'touch', isPrimary: true, pointerId: 1 }; under.dispatchEvent(new PointerEvent('pointerdown', press)); under.dispatchEvent(new PointerEvent('pointerup', press)); return target.getAttribute('aria-label') || target.textContent })()"
+        webView?.evaluateJavaScript(replay) { result, _ in
+            NSLog("openhut-cover replayed tap at %.0f,%.0f on %@", tap.point.x, tap.point.y, String(describing: result ?? "nothing"))
+        }
     }
 
     private func showLaunchSpinner() {
@@ -152,10 +160,18 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
     @objc private func heldTap(_ gesture: UITapGestureRecognizer) {
         guard let webView else { return }
         tapped = (gesture.location(in: webView), Date())
+        NSLog("openhut-cover held a tap")
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.body as? String == "shown" {
+            let from = message.frameInfo.securityOrigin
+            let page = "\(from.protocol):\(from.port == 0 ? from.host : "\(from.host):\(from.port)")"
+            if let leavingTo, leavingTo != page {
+                NSLog("openhut-cover kept: shown came from %@ while opening %@", page, leavingTo)
+                return
+            }
+            leavingTo = nil
             firstShown = true
             launchSpinner?.removeFromSuperview()
             launchSpinner = nil
@@ -185,13 +201,13 @@ final class NavigationGuard: NSObject, WKNavigationDelegate {
     weak var inner: WKNavigationDelegate?
     var onUnreachable: ((String) -> Void)?
     var onLoaded: (() -> Void)?
-    var onLeave: (() -> Void)?
+    var onLeave: ((URL?) -> Void)?
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let page = { (url: URL?) in url?.absoluteString.components(separatedBy: "#").first }
         let leaving = navigationAction.targetFrame?.isMainFrame == true && webView.url != nil && navigationAction.request.url?.scheme != "about" && page(navigationAction.request.url) != page(webView.url)
         let decide: (WKNavigationActionPolicy) -> Void = { [weak self] policy in
-            if policy == .allow && leaving { self?.onLeave?() }
+            if policy == .allow && leaving { self?.onLeave?(navigationAction.request.url) }
             decisionHandler(policy)
         }
         if inner?.webView?(webView, decidePolicyFor: navigationAction, decisionHandler: decide) == nil { decide(.allow) }
