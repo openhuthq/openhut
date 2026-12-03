@@ -219,3 +219,16 @@ function clickOnTap() {
   }
   for (const type of ['mousedown', 'mouseup', 'click'] as const) document.addEventListener(type, echo, true)
 }
+
+const COMMIT_WAIT_MS = 300
+
+export function commitTyping(): Promise<void> {
+  const bridge = shell()
+  if (!bridge) return Promise.resolve()
+  return new Promise((resolve) => {
+    const done = () => { removeEventListener('openhut:committed', done); resolve() }
+    addEventListener('openhut:committed', done)
+    setTimeout(done, COMMIT_WAIT_MS)
+    bridge.postMessage('commit')
+  })
+}

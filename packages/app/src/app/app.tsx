@@ -12,6 +12,8 @@ import { SharePage } from '@/app/routes/share'
 import { InvitePage, ResetPage, SetupPage, SignInPage } from '@/features/auth/pages'
 
 const SettingsView = lazyRetry(() => import('@/app/routes/settings').then((module) => module.SettingsView))
+const PRELOAD_MS = 1500
+if (typeof window !== 'undefined') setTimeout(() => void import('@/app/routes/settings').catch(() => undefined), PRELOAD_MS)
 
 type Background = { path: string; route: ShellRoute }
 

@@ -208,6 +208,11 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
             hideSigning()
             return
         }
+        if message.body as? String == "commit" {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            DispatchQueue.main.async { [weak self] in self?.webView?.evaluateJavaScript("window.dispatchEvent(new Event('openhut:committed'))") }
+            return
+        }
         if let body = message.body as? String, body.hasPrefix("opening:"), let window = view.window {
             let parts = body.dropFirst("opening:".count).split(separator: "\n", omittingEmptySubsequences: false)
             let name = parts.first.map(String.init) ?? ""
