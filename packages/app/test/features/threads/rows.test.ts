@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { threadRows, type ThreadRow } from '../../../src/features/threads/rows.ts'
+import { leadAsked, threadRows, type ThreadRow } from '../../../src/features/threads/rows.ts'
 
 type Said = { id: string; role: string; metadata?: unknown }
 const ask: Said = { id: 'm1', role: 'user', metadata: { to: ['chief', 'ops'] } }
@@ -36,4 +36,12 @@ test('replies to an earlier message keep the order it addressed them in, even af
   const next = { id: 'm4', role: 'user', metadata: { to: ['ag_chief'] } }
   const rows = threadRows({ stored: [ask, ops, chief, next], optimistic: [], lead: 'ag_chief', turns: [], busy: false })
   assert.deepEqual(rows.map((row) => row.kind === 'message' ? row.message.id : row.agentId), ['m1', 'm3', 'm2', 'm4'])
+})
+
+test('a thread says its lead leads only once the lead was asked or has answered', () => {
+  const tagged: Said = { id: 'm1', role: 'user', metadata: { to: ['growth'] } }
+  const growth: Said = { id: 'm2', role: 'assistant', metadata: { agentId: 'growth' } }
+  assert.equal(leadAsked({ said: [tagged, growth], lead: 'ops' }), false)
+  assert.equal(leadAsked({ said: [tagged, growth, { id: 'm3', role: 'user' }], lead: 'ops' }), true)
+  assert.equal(leadAsked({ said: [tagged, { id: 'm4', role: 'assistant', metadata: { agentId: 'ops' } }], lead: 'ops' }), true)
 })

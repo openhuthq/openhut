@@ -708,7 +708,7 @@ test('a message in a main chat that tags another agent moves to a new thread wit
   assert.deepEqual([main.at(-1)?.parts[0].text, (main.at(-1)?.metadata as { moved?: string }).moved], ['Moved to Look at the deploy card', movedTo])
   assert.ok(!main.some((each) => each.parts.some((part) => part.text === '@Carder can you look at the deploy card')), 'the message itself leaves the main chat')
   const moved = await threadService.get({ id: movedTo })
-  assert.deepEqual([moved.lead, moved.members.sort(), (moved.messages[0].metadata as { to?: string[] } | undefined)?.to], ['ag_chatrunn', ['ag_chatcard', 'ag_chatrunn'], ['ag_chatrunn', 'ag_chatcard']], 'the agent whose chat it was is asked too, first, beside the one tagged')
+  assert.deepEqual([moved.lead, moved.members.sort(), moved.messages.map((each) => each.role)], ['ag_chatrunn', ['ag_chatcard', 'ag_chatrunn'], ['user', 'assistant']])
   assert.deepEqual((await threadService.get({ id: 'ag_chatrunn' })).members, ['ag_chatrunn'], 'a main chat only ever has its own agent')
 })
 

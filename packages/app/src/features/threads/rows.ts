@@ -35,6 +35,10 @@ export function threadRows<T extends Said>({ stored, live, optimistic, lead, tur
   return [...head, ...tail.map((each) => each.row), ...waiting.map((agentId) => ({ kind: 'asleep' as const, agentId }))]
 }
 
+export function leadAsked({ said, lead }: { said: Said[]; lead: string }): boolean {
+  return said.some((message) => message.role === 'user' ? addressedBy(message, lead).includes(lead) : authorOf(message, lead) === lead)
+}
+
 function waitsOn({ said, agentId, lead }: { said: Said[]; agentId: string; lead: string }): boolean {
   const asked = said.map((message) => message.role === 'user' && addressedBy(message, lead).includes(agentId)).lastIndexOf(true)
   const answered = said.map((message) => message.role !== 'user' && authorOf(message, lead) === agentId).lastIndexOf(true)
