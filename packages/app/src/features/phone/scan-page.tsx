@@ -61,7 +61,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
     if (back) return
     const down = new URLSearchParams(location.search).get('unreachable')
     void Promise.all([savedHuts(), savedInstance()]).then(([huts, instance]) => {
-      const here = location.origin !== LAUNCHER && !expired ? huts.find((hut) => hut.origin === location.origin) : undefined
+      const here = location.origin !== LAUNCHER && location.pathname === '/login' && !expired ? huts.find((hut) => hut.origin === location.origin) : undefined
       setLapsed(here)
       setBack(returnTo({ huts, instance, avoid: here?.origin ?? (down ? huts.find((hut) => new URL(hut.origin).host === down)?.origin : undefined) }))
     })
