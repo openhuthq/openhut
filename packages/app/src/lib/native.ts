@@ -95,16 +95,13 @@ export async function rememberHut(hut: Hut): Promise<void> {
 }
 
 export async function openHut(origin: string): Promise<void> {
+  coverLoad()
   const huts = await savedHuts()
   const name = huts.find((each) => each.origin === origin)?.name
   const shared = huts.filter((each) => each.name === name).length > 1
   shell()?.postMessage(`opening:${name ? `${name}${shared ? ` (${new URL(origin).hostname})` : ''}` : new URL(origin).host}`)
   await Preferences.set({ key: INSTANCE, value: origin })
   location.href = `${origin}/`
-}
-
-export function endTextInput(): void {
-  shell()?.postMessage('resign')
 }
 
 export function coverLoad(): void {

@@ -37,7 +37,7 @@ import { toast } from '@/lib/toast'
 import { TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import { ICONS } from '@/components/icons'
-import { AnsweringFaces, SeenBy, Since, STATUS_ROW, WorkStatus } from '@/features/threads/components/live'
+import { AnsweringFaces, rowStart, SeenBy, Since, STATUS_ROW, WorkStatus } from '@/features/threads/components/live'
 import { CallText, webhookOf, WebhookMessage } from '@/features/threads/components/webhook-message'
 import { callOf } from '@/lib/webhook-call'
 import { CallCardMessage } from '@/components/call-card'
@@ -130,7 +130,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step: g
     <CopyMenu text={textOf(message)}><div className="flex min-w-0 flex-col gap-2 rounded-xl pt-1.5 transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
       {named && <span className="-mt-1.5 text-[13px] text-body">{agent.name}</span>}
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
-      {shownStep && !work && <span className={STATUS_ROW} role="status">{!blocks.length && <Orb state="connecting" className="-mx-[3px]" />}<span className="min-w-0 flex-1 truncate text-body phone:whitespace-normal">{shownStep === WAITING ? 'Waiting…' : <Patient step={shownStep} />}</span>{live && !blocks.length && <Since from={born.current} />}{live && stop && <StopButton name={agent.name} onStop={stop} />}</span>}
+      {shownStep && !work && <span className={STATUS_ROW} role="status">{!blocks.length && <Orb state="connecting" className="-mx-[3px]" />}<span className="min-w-0 flex-1 truncate text-body phone:whitespace-normal">{shownStep === WAITING ? 'Waiting…' : <Patient step={shownStep} />}</span>{live && !blocks.length && <Since from={liveThread ? rowStart(`${liveThread}:${agent.id}`) : born.current} />}{live && stop && <StopButton name={agent.name} onStop={stop} />}</span>}
       {blocks.map((block, index) => block.type === 'text'
         ? <div key={index} className={cn('msg-t', named && 'max-w-[420px] self-start rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 [&_[data-chip]]:bg-card', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}

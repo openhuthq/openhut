@@ -135,7 +135,7 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         signing?.removeFromSuperview()
         signing = nil
         signingLabel = nil
-        guard let tap = tapped, Date().timeIntervalSince(tap.at) < 3 else { return }
+        guard let tap = tapped, Date().timeIntervalSince(tap.at) < 5 else { return }
         tapped = nil
         let replay = "(() => { const x = \(tap.point.x), y = \(tap.point.y); const under = document.elementFromPoint(x, y); const target = under?.closest('button, a[href], [role=button], [role=menuitem], [role=tab]'); if (!under || !target) return 'nothing'; const press = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerType: 'touch', isPrimary: true, pointerId: 1 }; under.dispatchEvent(new PointerEvent('pointerdown', press)); under.dispatchEvent(new PointerEvent('pointerup', press)); return target.getAttribute('aria-label') || target.textContent })()"
         webView?.evaluateJavaScript(replay) { result, _ in
@@ -176,10 +176,6 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
             launchSpinner?.removeFromSuperview()
             launchSpinner = nil
             hideSigning()
-            return
-        }
-        if message.body as? String == "resign" {
-            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             return
         }
         if let body = message.body as? String, body.hasPrefix("opening:"), let window = view.window {

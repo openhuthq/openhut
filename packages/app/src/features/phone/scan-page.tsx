@@ -31,7 +31,7 @@ export function useSignInLink({ onStart, onWrong }: { onStart?: () => void; onWr
     if (url && new URL(url).origin === location.origin && location.origin !== LAUNCHER && location.pathname !== '/login') {
       shown()
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-      return void savedHuts().then((huts) => toast(`You’re already signed in to ${huts.find((hut) => hut.origin === location.origin)?.name ?? location.host}`))
+      return void savedHuts().then((huts) => setTimeout(() => toast(`You’re already signed in to ${huts.find((hut) => hut.origin === location.origin)?.name ?? location.host}`), 300))
     }
     if (url) {
       onStart?.()
@@ -50,6 +50,11 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   const adding = new URLSearchParams(location.search).get('add')
   const [back, setBack] = useState(() => adding && URL.canParse(adding) ? new URL(adding).origin : undefined)
   const page = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) location.reload() }
+    addEventListener('pageshow', restored)
+    return () => removeEventListener('pageshow', restored)
+  }, [])
   useEffect(() => {
     if (back) return
     const down = new URLSearchParams(location.search).get('unreachable')

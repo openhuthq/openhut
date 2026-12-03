@@ -123,6 +123,15 @@ const STARTED = new Map<string, number>()
 
 export function endTurnTimer(threadId: string) {
   STARTED.delete(threadId)
+  for (const key of ROWS.keys()) if (key.startsWith(`${threadId}:`)) ROWS.delete(key)
+}
+
+const ROWS = new Map<string, number>()
+
+export function rowStart(key: string): number {
+  const at = ROWS.get(key) ?? Date.now()
+  ROWS.set(key, at)
+  return at
 }
 export const STATUS_ROW = 'flex h-5 min-w-0 items-center gap-2 text-[13px] text-mute phone:h-auto phone:min-h-5 phone:text-[15px]'
 
