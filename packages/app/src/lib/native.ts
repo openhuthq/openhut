@@ -26,6 +26,10 @@ if (isPhone()) {
   commitBeforeSubmit()
   document.documentElement.dataset.native = ''
   document.addEventListener('dragstart', (event) => event.preventDefault())
+  document.addEventListener('keydown', (event) => {
+    const field = event.target instanceof Element && event.target.closest('input, textarea, [contenteditable]')
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a' && !field) event.preventDefault()
+  }, true)
   void Keyboard.setAccessoryBarVisible({ isVisible: false })
   void Keyboard.addListener('keyboardWillShow', ({ keyboardHeight }) => keyboard(keyboardHeight))
   void Keyboard.addListener('keyboardWillHide', () => keyboard(0))
@@ -187,14 +191,17 @@ function clickOnTap() {
   let sent: Sent[] = []
   let hold: ReturnType<typeof setTimeout> | undefined
   let held = false
+  let swallowUntil = 0
   const release = () => { clearTimeout(hold); hold = undefined }
   document.addEventListener('pointerdown', (event) => {
     release()
     held = false
+    swallowUntil = 0
     down = event.pointerType === 'touch' && event.isPrimary ? { x: event.clientX, y: event.clientY, at: event.timeStamp, id: event.pointerId } : undefined
     const target = event.target instanceof Element ? event.target : undefined
     if (down && target && !target.closest(FIELD)) hold = setTimeout(() => {
       held = true
+      swallowUntil = Date.now() + 1500
       const under = target.isConnected ? target : document.elementFromPoint(event.clientX, event.clientY)
       under?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY, view: window }))
     }, LONG_PRESS_MS)
@@ -213,6 +220,11 @@ function clickOnTap() {
     for (const type of ['mousedown', 'mouseup', 'click']) target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: up.x, clientY: up.y, view: window, detail: 1 }))
   }, true)
   const echo = (event: MouseEvent) => {
+    if (event.isTrusted && Date.now() < swallowUntil) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      return
+    }
     const at = event.isTrusted ? echoOf({ sent, x: event.clientX, y: event.clientY, now: Date.now() }) : -1
     if (at < 0) return
     if (event.type === 'click') sent = sent.filter((_, index) => index !== at)

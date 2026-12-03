@@ -25,6 +25,7 @@ import { navigate, open, usePath } from '@/lib/router'
 import { toast, toastError, toastUndo } from '@/lib/toast'
 import { Orb } from '@/components/orb'
 import { cn } from '@/lib/utils'
+import { SwipeAction } from '@/components/swipe-action'
 import { hasDraft } from '@/features/threads/components/composer'
 
 export function useRows(threads: SourcedThread[]): Row[] {
@@ -206,7 +207,7 @@ function SideRow({ row, active, settled, onSettle: settleRow }: { row: Row; acti
     setRenaming(false)
     if (title) rename.mutate(title, { onError: toastError })
   }
-  return <ThreadMenu thread={thread} onRename={() => setRenaming(true)} onArchive={archive.run}>
+  return <SwipeAction label="Archive" onAction={archive.run}><ThreadMenu thread={thread} onRename={() => setRenaming(true)} onArchive={archive.run}>
     <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} aria-current={active ? 'page' : undefined} className={cn(ROW, HOVER, active && PICKED, 'phone:grid phone:grid-cols-[40px_minmax(0,1fr)] phone:items-center phone:gap-x-3')}>
       <LeadFace id={thread.lead} />
       <span className={SIDEBAR.threadLine}>
@@ -223,7 +224,7 @@ function SideRow({ row, active, settled, onSettle: settleRow }: { row: Row; acti
       </span>
       <span className={SIDEBAR.threadMeta}>{hasDraft(thread.id) && <span className="shrink-0 font-medium text-fail">Draft</span>}<RowLead ids={membersOf(thread)} /><RowSource source={thread.source} /></span>
     </a>
-  </ThreadMenu>
+  </ThreadMenu></SwipeAction>
 }
 
 function useMinute(): number {

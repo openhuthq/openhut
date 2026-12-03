@@ -11,10 +11,13 @@ import { useCreateThread } from '@/features/threads/api/threads'
 import { useMentions } from '@/features/threads/components/mention-picker'
 import { mentionParts, taggedAgents } from '@/features/threads/members'
 import { MentionLayer } from '@/features/threads/components/mention-layer'
+import { draftOf, keepDraft } from '@/features/threads/components/composer'
 import { useAgents } from '@/lib/queries/agents'
 import { useOwner, usePeople } from '@/lib/queries/people'
 import { TOUCH, useMedia } from '@/lib/media'
 import { toastError } from '@/lib/toast'
+
+const NEW_DRAFT = 'new-thread'
 
 export function NewThread({ lead }: { lead?: OpenHutAgent }) {
   const agents = useAgents().data ?? []
@@ -22,9 +25,10 @@ export function NewThread({ lead }: { lead?: OpenHutAgent }) {
   const create = useCreateThread()
   const touch = useMedia(TOUCH)
   const tag = lead ? `@${lead.name} ` : ''
-  const [text, setText] = useState(tag)
+  const [first] = useState(() => draftOf(NEW_DRAFT) || tag)
+  const [text, setText] = useState(first)
   const box = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => { box.current?.setSelectionRange(tag.length, tag.length) }, [tag])
+  useEffect(() => { box.current?.setSelectionRange(first.length, first.length) }, [first])
   const mentions = useMentions({ members: [], below: true, onPicked: (element) => setText(element.value) })
   const agentIds = taggedAgents({ text, agents })
   const me = useOwner()
@@ -35,8 +39,10 @@ export function NewThread({ lead }: { lead?: OpenHutAgent }) {
     event.preventDefault()
     const typed = box.current?.value ?? text
     const people = mentions.tagged(typed)
-    if (ready) focusNextComposer()
-    if (ready) create.mutate({ agentIds, text: typed.trim(), ...(people.length ? { people } : {}) }, { onError: toastError })
+    if (!ready) return
+    focusNextComposer()
+    keepDraft({ threadId: NEW_DRAFT, text: '' })
+    create.mutate({ agentIds, text: typed.trim(), ...(people.length ? { people } : {}) }, { onError: (error) => { keepDraft({ threadId: NEW_DRAFT, text: typed }); toastError(error) } })
   }
   const keys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (mentions.keys(event)) return
@@ -56,8 +62,8 @@ export function NewThread({ lead }: { lead?: OpenHutAgent }) {
         {mentions.picker}
         <div className="relative flex">
           <MentionLayer box={box} className="px-1.5 py-0.5 text-[15px]/[1.55]" />
-          <Textarea ref={box} variant="composer" name="text" rows={2} aria-label="Message" placeholder="Tag an agent with @ to start" autoFocus defaultValue={tag}
-            onInput={(event) => { setText(event.currentTarget.value); mentions.watch(event.currentTarget) }} onClick={(event) => mentions.watch(event.currentTarget)} onBlur={mentions.close} onKeyDown={keys}
+          <Textarea ref={box} variant="composer" name="text" rows={2} aria-label="Message" placeholder="Tag an agent with @ to start" autoFocus defaultValue={first}
+            onInput={(event) => { setText(event.currentTarget.value); keepDraft({ threadId: NEW_DRAFT, text: event.currentTarget.value === tag ? '' : event.currentTarget.value }); mentions.watch(event.currentTarget) }} onClick={(event) => mentions.watch(event.currentTarget)} onBlur={mentions.close} onKeyDown={keys}
             className="relative min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent field-sizing-content [scrollbar-gutter:stable]" />
         </div>
         <div className="flex items-center justify-end">

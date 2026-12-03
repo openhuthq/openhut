@@ -116,11 +116,11 @@ export function hasDraft(threadId: string): boolean {
   return !!draftOf(threadId).trim()
 }
 
-function draftOf(threadId: string): string {
+export function draftOf(threadId: string): string {
   try { return drafts.get(threadId) ?? localStorage.getItem(DRAFT + threadId) ?? '' } catch { return drafts.get(threadId) ?? '' }
 }
 
-function keepDraft({ threadId, text }: { threadId: string; text: string }) {
+export function keepDraft({ threadId, text }: { threadId: string; text: string }) {
   if (text) drafts.set(threadId, text)
   else drafts.delete(threadId)
   try { if (text) localStorage.setItem(DRAFT + threadId, text); else localStorage.removeItem(DRAFT + threadId) } catch { return }
