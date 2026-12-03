@@ -19,7 +19,6 @@ import { PresenceFaces, TypingNow } from '@/features/threads/components/live'
 import { FileChip, type Attachments } from '@/features/threads/components/file-drop'
 import { useMentions } from '@/features/threads/components/mention-picker'
 import { MentionLayer } from '@/features/threads/components/mention-layer'
-import { endTextInput } from '@/lib/native'
 
 export function ComposerSkeleton() {
   return <div className="shrink-0 px-8 pb-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-4 phone:pb-3"><div className="mx-auto h-[108px] max-w-[840px] rounded-xl border border-hair bg-sidebar phone:h-[82px]" /></div>
@@ -30,6 +29,13 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   const [empty, setEmpty] = useState(true)
   const picker = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
+  const [sent, setSent] = useState(0)
+  const refocus = useRef(false)
+  useEffect(() => {
+    if (!refocus.current) return
+    refocus.current = false
+    box.current?.focus({ preventScroll: true })
+  }, [sent])
   useEffect(() => {
     const kept = draftOf(threadId)
     if (box.current && kept) {
@@ -37,8 +43,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
       box.current.dispatchEvent(new Event('input', { bubbles: true }))
     }
     if (takeComposerFocus()) box.current?.focus()
-    const element = box.current
-    const save = () => { if (element) keepDraft({ threadId, text: element.value }) }
+    const save = () => { if (box.current) keepDraft({ threadId, text: box.current.value }) }
     addEventListener('pagehide', save)
     return () => { removeEventListener('pagehide', save); save() }
   }, [threadId])
@@ -55,22 +60,11 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     if (!(box instanceof HTMLTextAreaElement) || attachments.uploading || (!box.value.trim() && !attachments.items.length)) return
     onSend(box.value.trim(), mentions.tagged(box.value))
     typing.stop()
-    const focused = document.activeElement === box
-    if (touch) {
-      box.setAttribute('autocorrect', 'off')
-      if (!focused) box.focus({ preventScroll: true })
-      box.blur()
-    }
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(box, '')
+    refocus.current = document.activeElement === box
+    box.blur()
     keepDraft({ threadId, text: '' })
-    box.style.height = ''
-    box.dispatchEvent(new Event('input', { bubbles: true }))
-    if (touch) requestAnimationFrame(() => {
-      box.removeAttribute('autocorrect')
-      if (focused) box.focus({ preventScroll: true })
-      else endTextInput()
-    })
     setEmpty(true)
+    setSent((count) => count + 1)
   }
   const enter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (mentions.keys(event)) return
@@ -91,7 +85,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
       <TypingNow threadId={threadId} />
       {attachments.items.length > 0 && <div className="flex flex-wrap gap-1.5">{attachments.items.map((each) => <FileChip key={each.key} name={each.name} image={each.image} thumb={each.thumb} busy={!each.file} onRemove={() => attachments.remove(each.key)} />)}</div>}
       <Input ref={picker} type="file" multiple hidden onChange={(event) => { attachments.add(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
-      <div className="relative flex">
+      <div key={sent} className="relative flex">
       <MentionLayer box={box} className="px-1.5 py-0.5 text-[15px]/[1.55] phone:text-[16px]/[1.55]" />
       <Textarea ref={box} variant="composer" name="text" rows={touch ? 1 : 2} aria-label="Message" placeholder={ready && placeholder ? placeholder : placeholderOf(agent)} disabled={!ready} autoFocus={!touch}
           className="relative min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55] phone:min-h-0 phone:text-[16px]/[1.55] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent [scrollbar-gutter:stable]" onKeyDown={enter} onPaste={paste} onBlur={(event) => { keepDraft({ threadId, text: event.currentTarget.value }); typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
