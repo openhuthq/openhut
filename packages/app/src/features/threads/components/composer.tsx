@@ -19,6 +19,7 @@ import { PresenceFaces, TypingNow } from '@/features/threads/components/live'
 import { FileChip, type Attachments } from '@/features/threads/components/file-drop'
 import { useMentions } from '@/features/threads/components/mention-picker'
 import { MentionLayer } from '@/features/threads/components/mention-layer'
+import { endTextInput } from '@/lib/native'
 
 export function ComposerSkeleton() {
   return <div className="shrink-0 px-8 pb-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-4 phone:pb-3"><div className="mx-auto h-[108px] max-w-[840px] rounded-xl border border-hair bg-sidebar phone:h-[82px]" /></div>
@@ -54,18 +55,20 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     if (!(box instanceof HTMLTextAreaElement) || attachments.uploading || (!box.value.trim() && !attachments.items.length)) return
     onSend(box.value.trim(), mentions.tagged(box.value))
     typing.stop()
-    const focused = touch && document.activeElement === box
-    if (focused) {
+    const focused = document.activeElement === box
+    if (touch) {
       box.setAttribute('autocorrect', 'off')
+      if (!focused) box.focus({ preventScroll: true })
       box.blur()
     }
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(box, '')
     keepDraft({ threadId, text: '' })
     box.style.height = ''
     box.dispatchEvent(new Event('input', { bubbles: true }))
-    if (focused) requestAnimationFrame(() => {
+    if (touch) requestAnimationFrame(() => {
       box.removeAttribute('autocorrect')
-      box.focus({ preventScroll: true })
+      if (focused) box.focus({ preventScroll: true })
+      else endTextInput()
     })
     setEmpty(true)
   }
@@ -107,13 +110,13 @@ const drafts = new Map<string, string>()
 const DRAFT = 'openhut.draft.'
 
 function draftOf(threadId: string): string {
-  try { return drafts.get(threadId) ?? sessionStorage.getItem(DRAFT + threadId) ?? '' } catch { return drafts.get(threadId) ?? '' }
+  try { return drafts.get(threadId) ?? localStorage.getItem(DRAFT + threadId) ?? '' } catch { return drafts.get(threadId) ?? '' }
 }
 
 function keepDraft({ threadId, text }: { threadId: string; text: string }) {
   if (text) drafts.set(threadId, text)
   else drafts.delete(threadId)
-  try { if (text) sessionStorage.setItem(DRAFT + threadId, text); else sessionStorage.removeItem(DRAFT + threadId) } catch { return }
+  try { if (text) localStorage.setItem(DRAFT + threadId, text); else localStorage.removeItem(DRAFT + threadId) } catch { return }
 }
 
 function grow(box: HTMLTextAreaElement) {

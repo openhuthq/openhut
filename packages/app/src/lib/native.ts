@@ -103,6 +103,10 @@ export async function openHut(origin: string): Promise<void> {
   location.href = `${origin}/`
 }
 
+export function endTextInput(): void {
+  shell()?.postMessage('resign')
+}
+
 export function coverLoad(): void {
   shell()?.postMessage('opening:')
 }

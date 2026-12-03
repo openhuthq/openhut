@@ -143,6 +143,16 @@ export function WorkStatus({ threadId }: { threadId: string }) {
   </span>
 }
 
+export function Since({ from }: { from: number }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const seconds = Math.max(0, Math.floor((now - from) / 1000))
+  return seconds >= 5 ? <span className="shrink-0 tabular-nums">{elapsed(seconds)}</span> : null
+}
+
 function elapsed(seconds: number): string {
   if (seconds < 60) return `${seconds}s`
   const minutes = Math.floor(seconds / 60)
