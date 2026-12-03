@@ -57,14 +57,18 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     event.preventDefault()
     const box = event.currentTarget.elements.namedItem('text')
     if (busy) return onStop()
-    if (!(box instanceof HTMLTextAreaElement) || attachments.uploading || (!box.value.trim() && !attachments.items.length)) return
-    onSend(box.value.trim(), mentions.tagged(box.value))
-    typing.stop()
-    refocus.current = document.activeElement === box
+    if (!(box instanceof HTMLTextAreaElement) || attachments.uploading) return
+    const focused = document.activeElement === box
     box.blur()
-    keepDraft({ threadId, text: '' })
-    setEmpty(true)
-    setSent((count) => count + 1)
+    setTimeout(() => {
+      if (!box.value.trim() && !attachments.items.length) return void (focused && box.focus())
+      onSend(box.value.trim(), mentions.tagged(box.value))
+      typing.stop()
+      refocus.current = focused
+      keepDraft({ threadId, text: '' })
+      setEmpty(true)
+      setSent((count) => count + 1)
+    })
   }
   const enter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (mentions.keys(event)) return

@@ -28,7 +28,7 @@ import { Notified, placeName, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { doneText, WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
 import { homePathsIn, linkHomeFiles } from '@/features/threads/files'
-import { errorUnder, legacyWork, withoutCards, withoutRetry } from '@/features/threads/steps'
+import { errorUnder, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
 import { RetryButton, StopButton, WorkLine } from '@/features/threads/components/work'
 import { MessageCard } from '@/features/threads/components/card'
 import { bullets, media, settled } from '@/features/threads/markdown'
@@ -37,7 +37,7 @@ import { toast } from '@/lib/toast'
 import { TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import { ICONS } from '@/components/icons'
-import { AnsweringFaces, rowStart, SeenBy, Since, STATUS_ROW, WorkStatus } from '@/features/threads/components/live'
+import { AnsweringFaces, failedAgain, rowStart, SeenBy, Since, STATUS_ROW, WorkStatus } from '@/features/threads/components/live'
 import { CallText, webhookOf, WebhookMessage } from '@/features/threads/components/webhook-message'
 import { callOf } from '@/lib/webhook-call'
 import { CallCardMessage } from '@/components/call-card'
@@ -109,6 +109,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step: g
   const stored = workOf(message)
   const work = stored && withoutCards(stored)
   const error = failure ?? (failed ? textOf(message) : errorUnder({ work, answered: blocks.length > 0 }) ?? (message.parts.some((part) => part.type !== 'step-start') ? undefined : 'Stopped.'))
+  const again = error !== undefined && error !== 'Stopped.' && onRetry && liveThread && failedAgain({ threadId: liveThread, agentId: agent.id }) ? stillFailing(error) : error ?? ''
   const { spec, hasSpec } = useJsonRenderMessage(message.parts)
   const paths = live ? [] : homePathsIn(blocks.flatMap((block) => block.type === 'text' ? [block.text] : []).join('\n'))
   const found = useHomeFiles({ agentId, threadId, paths })
@@ -140,7 +141,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, step: g
       {message.parts.map((part, index) => part.type === 'data-tasks' && <parts.Task key={index} data={part.data} />)}
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
       {thinking && (liveThread ? <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><WorkStatus threadId={liveThread} agentId={agent.id} />{stop && <StopButton name={agent.name} onStop={stop} />}</span> : <Orb state="solving" label="Thinking" className="mt-1" />)}
-      {!live && error !== undefined && <span role={error === 'Stopped.' ? 'status' : 'alert'} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[14px]/[20px] text-body phone:-mt-1.5 phone:text-[15px]/[20px] phone:min-h-[34px] phone:[&>button]:-my-[5px]">{error !== 'Stopped.' && <I icon={AlertCircleIcon} size={15} className="shrink-0 text-fail" />}<span className="min-w-0 flex-1">{onRetry ? error : withoutRetry(error)}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
+      {!live && error !== undefined && <span role={error === 'Stopped.' ? 'status' : 'alert'} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[14px]/[20px] text-body phone:-mt-1.5 phone:text-[15px]/[20px] phone:min-h-[34px] phone:[&>button]:-my-[5px]">{error !== 'Stopped.' && <I icon={AlertCircleIcon} size={15} className="shrink-0 text-fail" />}<span className="min-w-0 flex-1">{onRetry ? again : withoutRetry(again)}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
     </div></CopyMenu>
   </div>
 }
