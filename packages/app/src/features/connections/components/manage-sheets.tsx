@@ -132,7 +132,7 @@ function ManageSheet({ connection, agents }: { connection: Connection; agents: O
   return <SetupSheet brand={connectionBrand(connection)} title={connection.name} blurb={blurb} action={action} error={returned ?? formError(reconnect.error, field ? [field.name] : [])} onClose={close}
     safe={`Added ${shortDate.format(new Date(connection.createdAt))}`}
     foot={<>
-      <ConfirmButton variant="danger" disabled={!connection.canDelete} question={`Delete ${connection.name}?`} detail="Every agent stops being able to use it." action="Delete" onConfirm={() => remove.mutate(undefined, { onError: toastError })}>Delete</ConfirmButton>
+      <ConfirmButton variant="danger" disabled={!connection.canDelete} question={`Delete ${connection.name}?`} detail="Every agent stops being able to use it." action="Delete" onConfirm={() => remove.mutate(undefined, { onSuccess: close, onError: toastError })}>Delete</ConfirmButton>
       <Button data-cancel variant={keying ? 'secondary' : 'primary'} onClick={close}>Done</Button>
     </>}>
     {keying && field && <form onSubmit={save} className="flex animate-grow flex-col gap-2 rounded-lg border border-hair bg-tint p-3">
