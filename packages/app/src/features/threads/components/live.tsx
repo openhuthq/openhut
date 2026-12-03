@@ -119,43 +119,10 @@ export function useLiveLine(threadId: string): ReactNode {
   return null
 }
 
-export function endTurnTimer(threadId: string) {
-  for (const key of ROWS.keys()) if (key.startsWith(`${threadId}:`)) ROWS.delete(key)
-  keepRows()
-}
-
-const ROWS_KEY = 'openhut.turnRows'
-const ROW_MAX_MS = 2 * 60 * 60 * 1000
-const ROWS = new Map<string, number>(storedRows())
-
-function storedRows(): [string, number][] {
-  try {
-    const rows = Object.entries(JSON.parse(localStorage.getItem(ROWS_KEY) ?? '{}') as Record<string, number>)
-    return rows.filter(([, at]) => typeof at === 'number' && Date.now() - at < ROW_MAX_MS)
-  } catch { return [] }
-}
-
-function keepRows() {
-  try { localStorage.setItem(ROWS_KEY, JSON.stringify(Object.fromEntries(ROWS))) } catch { return }
-}
-
-export function restartRow({ threadId, agentId }: { threadId: string; agentId: string }) {
-  ROWS.delete(`${threadId}:${agentId}`)
-  keepRows()
-}
-
-export function rowStart(key: string): number {
-  const at = ROWS.get(key)
-  if (at !== undefined) return at
-  ROWS.set(key, Date.now())
-  keepRows()
-  return ROWS.get(key) ?? Date.now()
-}
 export const STATUS_ROW = 'flex h-5 min-w-0 items-center gap-2 text-[13px] text-mute phone:h-auto phone:min-h-5 phone:text-[15px]'
 
-export function WorkStatus({ threadId, agentId }: { threadId: string; agentId: string }) {
+export function WorkStatus({ threadId, from }: { threadId: string; from: number }) {
   const { agent } = usePresence(threadId)
-  const from = rowStart(`${threadId}:${agentId}`)
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
@@ -184,29 +151,4 @@ function elapsed(seconds: number): string {
   const minutes = Math.floor(seconds / 60)
   if (minutes < 60) return `${minutes}m ${seconds % 60}s`
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
-}
-
-const RETRIED_KEY = 'openhut.retried'
-const RETRIED = new Set<string>(storedRetried())
-
-function storedRetried(): string[] {
-  try { return (JSON.parse(localStorage.getItem(RETRIED_KEY) ?? '[]') as unknown[]).filter((key): key is string => typeof key === 'string') } catch { return [] }
-}
-
-function keepRetried() {
-  try { localStorage.setItem(RETRIED_KEY, JSON.stringify([...RETRIED])) } catch { return }
-}
-
-export function markRetried({ threadId, agentId }: { threadId: string; agentId: string }) {
-  RETRIED.add(`${threadId}:${agentId}`)
-  keepRetried()
-}
-
-export function clearRetried(threadId: string) {
-  for (const key of RETRIED) if (key.startsWith(`${threadId}:`)) RETRIED.delete(key)
-  keepRetried()
-}
-
-export function failedAgain({ threadId, agentId }: { threadId: string; agentId: string }): boolean {
-  return RETRIED.has(`${threadId}:${agentId}`)
 }
