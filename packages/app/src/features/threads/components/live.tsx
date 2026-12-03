@@ -119,14 +119,15 @@ export function useLiveLine(threadId: string): ReactNode {
   return null
 }
 
-const STARTED = new Map<string, number>()
-
 export function endTurnTimer(threadId: string) {
-  STARTED.delete(threadId)
   for (const key of ROWS.keys()) if (key.startsWith(`${threadId}:`)) ROWS.delete(key)
 }
 
 const ROWS = new Map<string, number>()
+
+export function restartRow({ threadId, agentId }: { threadId: string; agentId: string }) {
+  ROWS.delete(`${threadId}:${agentId}`)
+}
 
 export function rowStart(key: string): number {
   const at = ROWS.get(key) ?? Date.now()
@@ -135,16 +136,15 @@ export function rowStart(key: string): number {
 }
 export const STATUS_ROW = 'flex h-5 min-w-0 items-center gap-2 text-[13px] text-mute phone:h-auto phone:min-h-5 phone:text-[15px]'
 
-export function WorkStatus({ threadId }: { threadId: string }) {
+export function WorkStatus({ threadId, agentId }: { threadId: string; agentId: string }) {
   const { agent } = usePresence(threadId)
-  const key = threadId
-  if (!STARTED.has(key)) STARTED.set(key, Date.now())
+  const from = rowStart(`${threadId}:${agentId}`)
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
-  const seconds = Math.max(0, Math.floor((now - (STARTED.get(key) ?? now)) / 1000))
+  const seconds = Math.max(0, Math.floor((now - from) / 1000))
   return <span className={STATUS_ROW} role="status">
     <Orb state={AGENT_ORB[agent.state]} className="-mx-[3px]" />
     <span className="truncate text-body">{agent.step ?? LIVE_WORD[agent.state]}…</span>
