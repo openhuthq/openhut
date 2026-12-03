@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent, type ReactElement } from 'react'
+import { useEffect, useState, type MouseEvent, type ReactElement, type SyntheticEvent } from 'react'
 import { AlertCircleIcon, StopCircleIcon, ArchiveIcon, ArrowDown01Icon, CheckmarkCircle02Icon, DashedLineCircleIcon, HistoryIcon, WebhookIcon, Loading02Icon, Menu01Icon, Link01Icon, PencilEdit02Icon, PlusSignIcon, Tick02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { Button } from '@/components/ui/button'
@@ -109,21 +109,25 @@ export function membersOf(thread: Pick<SourcedThread, 'lead' | 'members'>): stri
   return [thread.lead, ...thread.members.filter((id) => id !== thread.lead)]
 }
 
+function stop(event: SyntheticEvent) {
+  event.stopPropagation()
+}
+
 export function RenameField({ title, onDone, className }: { title: string; onDone: (title: string | null) => void; className?: string }) {
   const finish = (value: string) => onDone(value.trim() && value.trim() !== title ? value.trim().slice(0, 80) : null)
   const phone = useMedia(PHONE)
   if (phone) return <>
     <span className="min-w-0 flex-1 truncate">{shownTitle(title)}</span>
-    <Dialog size="confirm" label="Rename thread" onClose={() => onDone(null)}>
+    <span className="contents" onPointerDown={stop} onTouchStart={stop} onMouseDown={stop} onClick={stop} onContextMenu={stop}><Dialog size="confirm" label="Rename thread" onClose={() => onDone(null)}>
       <form className="flex flex-col" onSubmit={(event) => {
         event.preventDefault()
         finish((event.currentTarget.elements.namedItem('title') as HTMLInputElement).value)
       }}>
         <div className="flex flex-col gap-3 px-5 pt-5 pb-2"><DialogTitle className="text-[17px] font-semibold">Rename thread</DialogTitle>
-          <Input autoFocus name="title" autoCorrect="off" defaultValue={title} aria-label="Thread name" maxLength={80} className="h-11 text-[16px]" onFocus={(event) => event.currentTarget.select()} /></div>
+          <Input autoFocus name="title" defaultValue={title} aria-label="Thread name" maxLength={80} className="h-11 text-[16px]" onFocus={(event) => event.currentTarget.select()} /></div>
         <DialogFoot><Button type="button" variant="secondary" onClick={() => onDone(null)}>Cancel</Button><Button type="submit" variant="primary">Save</Button></DialogFoot>
       </form>
-    </Dialog>
+    </Dialog></span>
   </>
   return <Input autoFocus defaultValue={title} aria-label="Thread name" maxLength={80} className={cn('h-7 min-w-0 flex-1 px-1.5 text-[14px]', className)}
     onFocus={(event) => event.currentTarget.select()} onClick={(event) => event.preventDefault()}

@@ -97,6 +97,7 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
             webView.scrollView.bottomEdgeEffect.isHidden = true
         }
         NotificationCenter.default.addObserver(self, selector: #selector(cameraCheck), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { _ in UserDefaults.standard.synchronize() }
         webView.configuration.userContentController.add(self, name: "openhut")
     }
 

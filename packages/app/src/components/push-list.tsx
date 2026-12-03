@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, type ReactNode, type RefObject } from 'react'
+import { createContext, useContext, useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
 import { ArrowLeft01Icon, ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
@@ -50,11 +50,31 @@ export function useEdgeBack({ page, onBack }: { page: RefObject<HTMLElement | nu
   useEdgeSwipe({ page, onBack })
 }
 
+const scrolled = new Map<string, number>()
+
+function scrollerIn(page: HTMLElement): HTMLElement | undefined {
+  return [...page.querySelectorAll<HTMLElement>('*')].find((element) => element.scrollHeight > element.clientHeight && ['auto', 'scroll'].includes(getComputedStyle(element).overflowY))
+}
+
 export function PushPage({ back, label, onBack, children }: { back: string; label: string; onBack: () => void; children: ReactNode }) {
   const page = useRef<HTMLElement>(null)
-  useEdgeBack({ page, onBack })
-  return <section ref={page} role="region" aria-label={label} className="flex min-h-0 flex-1 animate-[levelin_.2s_ease-out] flex-col pt-4">
-    <PhoneTitle back={back} title={label} onBack={onBack} />
+  const key = `${back}›${label}`
+  const leave = () => { scrolled.delete(key); onBack() }
+  useEdgeBack({ page, onBack: leave })
+  useEffect(() => {
+    const top = scrolled.get(key)
+    const element = page.current
+    if (!top || !element) return
+    const restore = () => { const scroller = scrollerIn(element); if (scroller) scroller.scrollTop = top; return !!scroller && scroller.scrollTop >= top - 1 }
+    if (restore()) return
+    const watch = new ResizeObserver(() => { if (restore()) watch.disconnect() })
+    watch.observe(element, { box: 'border-box' })
+    for (const child of element.querySelectorAll('*')) watch.observe(child)
+    const quit = setTimeout(() => watch.disconnect(), 1500)
+    return () => { watch.disconnect(); clearTimeout(quit) }
+  }, [key])
+  return <section ref={page} role="region" aria-label={label} className="flex min-h-0 flex-1 animate-[levelin_.2s_ease-out] flex-col pt-4" onScrollCapture={(event) => { if (event.target instanceof HTMLElement && event.target !== page.current) scrolled.set(key, event.target.scrollTop) }}>
+    <PhoneTitle back={back} title={label} onBack={leave} />
     {children}
   </section>
 }
