@@ -142,7 +142,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
       {message.parts.map((part, index) => part.type === 'data-artifact' && <parts.Artifact key={index} agentId={agentId} threadId={threadId} data={part.data} />)}
       {message.parts.map((part, index) => part.type === 'data-tasks' && <parts.Task key={index} data={part.data} />)}
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
-      {thinking && (liveThread ? <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><WorkStatus threadId={liveThread} from={startedAt ? Date.parse(startedAt) : born.current} />{stop && <StopButton name={agent.name} onStop={stop} />}</span> : <Orb state="solving" label="Thinking" className="mt-1" />)}
+      {thinking && (liveThread ? <span className="flex min-w-0 items-center gap-2"><WorkStatus threadId={liveThread} from={startedAt ? Date.parse(startedAt) : born.current} />{stop && <StopButton name={agent.name} onStop={stop} />}</span> : <Orb state="solving" label="Thinking" className="mt-1" />)}
       {!live && error !== undefined && <span role={error === 'Stopped.' ? 'status' : 'alert'} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[14px]/[20px] text-body phone:-mt-1.5 phone:text-[15px]/[20px] phone:min-h-[34px] phone:[&>button]:-my-[5px]">{error !== 'Stopped.' && <I icon={AlertCircleIcon} size={15} className="shrink-0 text-fail" />}<span className="min-w-0 flex-1">{onRetry ? shownError : withoutRetry(shownError)}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
     </div></CopyMenu>
   </div>

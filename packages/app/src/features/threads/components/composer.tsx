@@ -20,6 +20,7 @@ import { FileChip, type Attachments } from '@/features/threads/components/file-d
 import { useMentions } from '@/features/threads/components/mention-picker'
 import { MentionLayer } from '@/features/threads/components/mention-layer'
 import { wasTypingIn } from '@/lib/native'
+import { pressHolds, type Role } from '@/lib/taps'
 
 export function ComposerSkeleton() {
   return <div className="shrink-0 px-8 pb-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-4 phone:pb-3"><div className="mx-auto h-[108px] max-w-[840px] rounded-xl border border-hair bg-sidebar phone:h-[82px]" /></div>
@@ -32,6 +33,9 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   const box = useRef<HTMLTextAreaElement>(null)
   const [sent, setSent] = useState(0)
   const refocus = useRef(false)
+  const pressed = useRef<Role | undefined>(undefined)
+  const changed = useRef(0)
+  useEffect(() => { changed.current = Date.now() }, [busy])
   useEffect(() => {
     if (!refocus.current) return
     refocus.current = false
@@ -57,6 +61,8 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const box = event.currentTarget.elements.namedItem('text')
+    const tapped = (event.nativeEvent as SubmitEvent).submitter
+    if (tapped && !pressHolds({ pressed: pressed.current, role: busy ? 'stop' : 'send', changedAt: changed.current, now: Date.now() })) return
     if (busy) { keepComposerDown(); return onStop() }
     if (!(box instanceof HTMLTextAreaElement) || attachments.uploading) return
     const focused = wasTypingIn(box)
@@ -97,7 +103,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
       <div className="flex items-center gap-1">
         <Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Attach files" title="Attach files" disabled={!ready} onClick={() => picker.current?.click()}><I icon={Attachment01Icon} size={16} /></Button>
         {clear}
-        <span className="ml-auto flex items-center gap-2"><PresenceFaces agent={agent} threadId={threadId} members={members} /><Button type="submit" variant="send" className={cn('rounded-full', HIT_44)} onMouseDown={(event) => event.preventDefault()} aria-label={busy ? 'Stop' : 'Send'} title={busy ? 'Stop' : 'Send (Enter). Shift+Enter for a new line'} disabled={!busy && (!ready || nothing || attachments.uploading)}>{busy ? <span className="size-2.5 rounded-[2px] bg-primary-foreground" /> : <I icon={ArrowUp02Icon} className="text-primary-foreground" />}</Button></span>
+        <span className="ml-auto flex items-center gap-2"><PresenceFaces agent={agent} threadId={threadId} members={members} /><Button type="submit" variant="send" className={cn('rounded-full', HIT_44)} onMouseDown={(event) => event.preventDefault()} onPointerDown={() => { pressed.current = busy ? 'stop' : 'send' }} aria-label={busy ? 'Stop' : 'Send'} title={busy ? 'Stop' : 'Send (Enter). Shift+Enter for a new line'} disabled={!busy && (!ready || nothing || attachments.uploading)}>{busy ? <span className="size-2.5 rounded-[2px] bg-primary-foreground" /> : <I icon={ArrowUp02Icon} className="text-primary-foreground" />}</Button></span>
       </div>
     </form>
   </div>

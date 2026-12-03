@@ -35,3 +35,9 @@ export function strays({ drag, ended }: { drag: Drag; ended: boolean }): boolean
   if (drag.sideways || drag.native) return false
   return drag.stray || (!drag.taken && (drag.past >= 2 || (ended && drag.past > 0)))
 }
+
+export type Role = 'send' | 'stop'
+
+export function pressHolds({ pressed, role, changedAt, now }: { pressed: Role | undefined; role: Role; changedAt: number; now: number }): boolean {
+  return pressed === role && now - changedAt >= 500
+}

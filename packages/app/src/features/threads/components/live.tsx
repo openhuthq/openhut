@@ -129,9 +129,9 @@ export function WorkStatus({ threadId, from }: { threadId: string; from: number 
     return () => clearInterval(timer)
   }, [])
   const seconds = Math.max(0, Math.floor((now - from) / 1000))
-  return <span className={STATUS_ROW} role="status">
+  return <span className={cn(STATUS_ROW, 'flex-1')} role="status">
     <Orb state={AGENT_ORB[agent.state]} className="-mx-[3px]" />
-    <span className="truncate text-body">{agent.step ?? LIVE_WORD[agent.state]}…</span>
+    <span className="min-w-0 flex-1 truncate text-body">{agent.step ?? LIVE_WORD[agent.state]}…</span>
     {seconds >= 5 && <span className="shrink-0 tabular-nums">{elapsed(seconds)}</span>}
   </span>
 }
