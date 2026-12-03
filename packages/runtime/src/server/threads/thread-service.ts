@@ -488,7 +488,7 @@ export const threadService = {
     else reply.raw.end()
   },
 
-  nextTurn: (id: string): Promise<string | undefined> => turns.next({ thread: id }),
+  nextTurn: (id: string, ms?: number): Promise<string | undefined> => turns.next({ thread: id, ms }),
 
   recover: (): Promise<void> => turns.recover(async ({ thread, id, agentId, message }) => {
     const chat = await chatOf(thread)

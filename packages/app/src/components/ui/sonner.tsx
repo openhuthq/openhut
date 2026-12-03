@@ -14,6 +14,7 @@ const ICONS: ToasterProps['icons'] = {
   loading: <Spinner className="mt-0 size-5" />,
 }
 
+const PRESSES = ['pointerdown', 'mousedown', 'touchstart'] as const
 const DOCKS = '.composer-dock, footer, [data-slot=dialog-footer], [data-dock]'
 const ACTIONS = 'button, a[href], [role=button], input, textarea'
 const NEAR_BOTTOM = 160
@@ -40,9 +41,16 @@ export function Toaster(props: ToasterProps) {
     if (!section) return
     const watch = new MutationObserver((changes) => { if (changes.some((change) => [...change.addedNodes].some((node) => node instanceof HTMLElement && node.matches('[data-sonner-toast], [data-sonner-toaster]')))) place() })
     watch.observe(section, { childList: true, subtree: true })
-    const sheets = new MutationObserver((changes) => { if (changes.some((change) => [...change.addedNodes].some((node) => node instanceof HTMLElement && (node.matches('[role=dialog]') || !!node.querySelector('[role=dialog]'))))) toast.dismiss() })
+    const sheets = new MutationObserver((changes) => {
+      if (!changes.some((change) => [...change.addedNodes].some((node) => node instanceof HTMLElement && (node.matches('[role=dialog]') || !!node.querySelector('[role=dialog]'))))) return
+      for (const each of toast.getToasts()) if (!('action' in each && each.action)) toast.dismiss(each.id)
+      requestAnimationFrame(place)
+      setTimeout(place, 400)
+    })
     sheets.observe(document.body, { childList: true })
-    return () => { watch.disconnect(); sheets.disconnect() }
+    const keep = (event: Event) => { if (event.target instanceof Element && event.target.closest('[data-sonner-toast]') && document.querySelector('[role=dialog]')) event.stopPropagation() }
+    for (const type of PRESSES) window.addEventListener(type, keep, true)
+    return () => { watch.disconnect(); sheets.disconnect(); for (const type of PRESSES) window.removeEventListener(type, keep, true) }
   }, [phone])
   return <Sonner theme={useLook()} position={phone ? 'bottom-center' : 'bottom-right'} mobileOffset={{ bottom: 'calc(max(var(--dock, 0px), env(safe-area-inset-bottom) + var(--kb, 0px) + 8px) + 8px)', left: '0px', right: '0px' }} duration={phone ? 2500 : undefined} swipeDirections={['bottom', 'right']} className="toaster group phone:pointer-events-none" icons={ICONS} style={{ '--normal-bg': 'var(--card)', '--normal-text': 'var(--ink)', '--normal-border': 'var(--hair)', '--border-radius': 'var(--radius)' } as CSSProperties} toastOptions={{ classNames: { toast: 'phone:!pointer-events-auto !flex-wrap !items-center !gap-x-3 [&_[data-button]~[data-button]]:!ml-1.5 phone:!flex-nowrap', content: '!grow !basis-[calc(100%-44px)] phone:!min-w-0 phone:!basis-auto [&_[data-title]]:[overflow-wrap:anywhere]', icon: '!m-0 [&_svg]:!m-0 !size-8 phone:!size-5 !shrink-0 !items-center !justify-center', description: '!text-mute', actionButton: '!mt-1 phone:!mt-0 phone:!h-8 !h-7 !rounded-full !bg-ink !px-3 !text-card phone:!bg-transparent phone:!px-1 phone:!text-[15px] phone:!font-semibold phone:!text-hue-blue', cancelButton: '!mt-1 phone:!mt-0 !h-7 !rounded-full !bg-soft !px-3 !text-body' } }} {...props} />
 }

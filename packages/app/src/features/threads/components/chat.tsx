@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import * as z from 'zod/mini'
 import { useChat } from '@ai-sdk/react'
 import { DefaultChatTransport } from 'ai'
@@ -75,13 +76,17 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const streaming = chat.status === 'submitted' || chat.status === 'streaming'
   const ready = !streaming
   const retryReply = useRetryReply({ agentId: agent.id, threadId: thread.id })
-  const busy = streaming || !!thread.activeTurn || thread.turns.length > 0 || retryReply.isPending
+  const [retrying, setRetrying] = useState(0)
+  const busy = streaming || !!thread.activeTurn || thread.turns.length > 0 || retrying > 0 || retryReply.isPending
   const retryFor = (message: AgentMessage) => {
     const empty = message.role === 'assistant' && !message.parts.some((part) => part.type !== 'step-start')
     const at = thread.messages.findIndex((each) => each.id === message.id)
     const latest = at > thread.messages.map((each) => each.role).lastIndexOf('user')
     if (thread.readOnly || message.role !== 'assistant' || !latest || !(failedReply(message) || empty || message.id === thread.messages.at(-1)?.id)) return undefined
-    return () => retryReply.mutateAsync(message.id).catch(toastError)
+    return () => {
+      flushSync(() => setRetrying((count) => count + 1))
+      return retryReply.mutateAsync(message.id).catch(toastError).finally(() => setRetrying((count) => count - 1))
+    }
   }
   useJoinThread(thread.id)
   const me = useOwner()
