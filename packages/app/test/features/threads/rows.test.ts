@@ -6,7 +6,7 @@ type Said = { id: string; role: string; metadata?: unknown }
 const ask: Said = { id: 'm1', role: 'user', metadata: { to: ['chief', 'ops'] } }
 const chief = (id: string): Said => ({ id, role: 'assistant', metadata: {} })
 const ops = (id: string): Said => ({ id, role: 'assistant', metadata: { agentId: 'ops' } })
-const show = (rows: ThreadRow<Said>[]) => rows.slice(1).map((row) => row.kind === 'pending' ? `${row.agentId}:${row.state}` : `${row.message.role === 'assistant' ? (row.message.metadata as { agentId?: string }).agentId ?? 'chief' : 'user'}:${row.live ? 'live' : row.message.id}`)
+const show = (rows: ThreadRow<Said>[]) => rows.slice(1).map((row) => row.kind === 'asleep' ? `${row.agentId}:asleep` : row.kind === 'pending' ? `${row.agentId}:${row.state}` : `${row.message.role === 'assistant' ? (row.message.metadata as { agentId?: string }).agentId ?? 'chief' : 'user'}:${row.live ? 'live' : row.message.id}`)
 
 const CASES: { name: string; input: Parameters<typeof threadRows<Said>>[0]; rows: string[] }[] = [
   { name: 'both agents start: one starting row each, in the order the message tagged them', input: { stored: [ask], optimistic: [], lead: 'chief', turns: [{ agentId: 'ops', state: 'running' }, { agentId: 'chief', state: 'running' }], busy: true }, rows: ['chief:starting', 'ops:starting'] },
@@ -16,6 +16,8 @@ const CASES: { name: string; input: Parameters<typeof threadRows<Said>>[0]; rows
   { name: 'retry Ops with a stopped Chief: Chief once, Ops pending in its place', input: { stored: [ask, chief('m3')], optimistic: [], lead: 'chief', turns: [{ agentId: 'ops', state: 'running' }], busy: true }, rows: ['chief:m3', 'ops:starting'] },
   { name: 'a streamed reply takes its agent row; the other agent keeps its pending row', input: { stored: [ask], live: ops('t9'), optimistic: [], lead: 'chief', turns: [{ agentId: 'ops', state: 'running' }, { agentId: 'chief', state: 'queued' }], busy: true }, rows: ['chief:queued', 'ops:live'] },
   { name: 'a stream for an agent that already replied never adds a second row', input: { stored: [ask, ops('m2')], live: ops('m2b'), optimistic: [], lead: 'chief', turns: [], busy: true }, rows: ['chief:starting', 'ops:m2'] },
+  { name: 'a stopped agent tagged with a running one never shows as starting, and keeps its row once the other is stopped', input: { stored: [ask], optimistic: [], lead: 'chief', turns: [{ agentId: 'chief', state: 'running' }], busy: true, stopped: ['ops'] }, rows: ['chief:starting', 'ops:asleep'] },
+  { name: 'stop the running agent next to a stopped one: one row each, Stopped and asleep', input: { stored: [ask, chief('m3')], optimistic: [], lead: 'chief', turns: [], busy: false, stopped: ['ops'] }, rows: ['chief:m3', 'ops:asleep'] },
   { name: 'idle with nobody turning: no pending rows', input: { stored: [ask], optimistic: [], lead: 'chief', turns: [], busy: false }, rows: [] },
 ]
 

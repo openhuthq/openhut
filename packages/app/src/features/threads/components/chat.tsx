@@ -109,13 +109,13 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const tail = chat.messages.at(-1)
   const live = streaming && tail?.role === 'assistant' && !storedIds.has(tail.id) ? tail : undefined
   const optimistic = chat.messages.filter((message) => message.role === 'user').slice(stored.filter((message) => message.role === 'user').length)
-  const rows = threadRows({ stored, live, optimistic, lead: thread.lead, turns: thread.turns, busy })
+  const agents = useAgents().data
+  const rows = threadRows({ stored, live, optimistic, lead: thread.lead, turns: thread.turns, busy, stopped: agents?.filter((each) => each.wanted === 'stopped').map((each) => each.id) })
   const shown = rows.flatMap((row) => row.kind === 'message' && (agent.runsHere || row.message.role === 'user' || row.message.parts.some((part) => part.type !== 'step-start') || !row.live) ? [row.message] : [])
   const last = shown.at(-1)
   const streamFailure = chat.error && !busy && last?.role === 'assistant' ? plainError(chat.error.message) : undefined
   const mine = [...shown].reverse().find((message) => message.role === 'user' && !webhookOf(message.metadata) && (z.safeParse(Authored, message.metadata).data?.author ?? me) === me)
   const said = saidAfter(shown)
-  const agents = useAgents().data
   const livePresence = usePresence(thread.id).agent
   const nameOf = (id: string) => agents?.find((each) => each.id === id)?.name
   const joins = joinsOf({ messages: shown, lead: thread.lead })
@@ -125,13 +125,17 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const joined = (ids: string[]) => ids.map((id) => { const name = nameOf(id); return name && <JoinedLine key={id} name={name} /> })
   const stopOne = thread.members.length > 1 ? (only: string) => {
     const pending = [...retries.current.values()].filter((each) => each.agentId === only).map((each) => each.sent)
-    void Promise.all(pending).then(() => stopThread({ agentId: agent.id, threadId: thread.id, only })).catch(toastError)
+    return Promise.all(pending).then(() => stopThread({ agentId: agent.id, threadId: thread.id, only })).catch(toastError)
   } : undefined
   const clear = !phone && agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />
   return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { if (busy) return false; send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={() => void stopThread({ agentId: agent.id, threadId: thread.id }).catch(toastError)} />}>
     {rows.length ? <>
       {thread.id === agent.id && <><Welcome agent={agent} /><Day iso={thread.updatedAt} /></>}
       {rows.map((row) => {
+        if (row.kind === 'asleep') {
+          const other = agents?.find((each) => each.id === row.agentId)
+          return other && <AgentReply key={`asleep-${row.agentId}`} agent={other} named={thread.members.length > 1} threadId={thread.id} message={{ id: `asleep-${row.agentId}`, role: 'assistant', parts: [] }} failure={`${other.name} is stopped. Start it in Setup.`} live={false} />
+        }
         if (row.kind === 'pending') {
           const other = agents?.find((each) => each.id === row.agentId) ?? (row.agentId === agent.id ? agent : undefined)
           if (!other) return null

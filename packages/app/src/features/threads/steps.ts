@@ -164,7 +164,7 @@ export function stillFailing(error: string): string {
 }
 
 export function errorParts(error: string): { head: string; hint: string } {
-  const at = error.search(/(?<=[.!?])\s+Retry\b/)
+  const at = error.search(/(?<=[.!?])\s+(Retry|Start)\b/)
   return at < 0 ? { head: error, hint: '' } : { head: error.slice(0, at), hint: error.slice(at).trim() }
 }
 

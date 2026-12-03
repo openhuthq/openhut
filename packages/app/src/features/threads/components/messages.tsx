@@ -116,7 +116,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const [stopping, setStopping] = useState(false)
   const wanted = stopping ? 'Stopping…' : given
   const step = live ? wanted : undefined
-  const stop = onStop && !stopping ? () => { setStopping(true); onStop() } : undefined
+  const stop = onStop && !stopping ? () => { setStopping(true); void Promise.resolve(onStop()).finally(() => setTimeout(() => setStopping(false), 2000)) } : undefined
   const failed = (message.metadata as { failed?: boolean } | undefined)?.failed === true
   const blocks = failed || failure ? [] : blocksOf(message)
   const ids = changesOf(message)
