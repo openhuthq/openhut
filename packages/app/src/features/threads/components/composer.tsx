@@ -60,8 +60,8 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     if (busy) return onStop()
     if (!(box instanceof HTMLTextAreaElement) || attachments.uploading) return
     const focused = document.activeElement === box
+    box.blur()
     void commitTyping().then(() => {
-      box.blur()
       if (!box.value.trim() && !attachments.items.length) return void (focused && box.focus())
       onSend(box.value.trim(), mentions.tagged(box.value))
       typing.stop()
