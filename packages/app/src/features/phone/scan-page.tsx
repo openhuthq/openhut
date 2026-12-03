@@ -40,6 +40,8 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   const [asking, setAsking] = useState(() => new URLSearchParams(location.search).has('address'))
   const [address, setAddress] = useState('')
   const adding = new URLSearchParams(location.search).get('add')
+  const [back, setBack] = useState(() => backOf(adding))
+  useEffect(() => { if (!back) void savedInstance().then((instance) => { if (instance) setBack(instance) }) }, [])
   useEffect(() => { if (asking && !adding) void savedInstance().then((instance) => { if (instance) setAddress((typed) => typed || instance.replace(/^https:\/\//, '')) }) }, [])
   const [signing, setSigning] = useState(false)
   const [opening, setOpening] = useState(false)
@@ -81,7 +83,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   const busy = asking
   return <div className={cn('rides-keyboard flex h-dvh flex-col overflow-y-auto bg-sidebar pt-[env(safe-area-inset-top)] pb-[calc(env(safe-area-inset-bottom)+var(--kb,0px))] text-center text-ink', busy && 'justify-center')}>
     <title>{`${title} · OpenHut`}</title>
-    {adding && URL.canParse(adding) && <Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50 flex h-11 items-center gap-0.5 px-1 text-[16px] text-ink" onClick={() => void openHut(new URL(adding).origin)}><I icon={ArrowLeft01Icon} size={20} />Back</Button>}
+    {back && (adding || expired || wrong) && <Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50 flex h-11 items-center gap-0.5 px-1 text-[16px] text-ink" onClick={() => void openHut(back)}><I icon={ArrowLeft01Icon} size={20} />Back</Button>}
     <div className={cn('flex shrink-0 flex-col items-center px-8', busy ? 'pt-6 pb-4' : 'flex-1 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0 in-data-keyboard:pb-4')}>
       <Hut mood={expired || wrong ? 'worried' : undefined} className={cn('still mb-7 size-24', asking && 'in-data-keyboard:hidden')} />
       <h1 className="m-0 text-[28px]/[34px] font-bold tracking-[-.03em] text-balance">{title}</h1>
@@ -109,6 +111,11 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
         : <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={() => { if (location.origin === LAUNCHER) { setProblem(undefined); setAsking(true) } else location.assign('/login?password') }}>Sign in with a password</Button>}
     </div>
   </div>
+}
+
+function backOf(adding: string | null): string | undefined {
+  if (adding && URL.canParse(adding)) return new URL(adding).origin
+  return location.origin === LAUNCHER ? undefined : location.origin
 }
 
 function originOf(text: string): string | undefined {
@@ -139,7 +146,10 @@ function Unreachable({ host, onScan, onChange }: { host: string; onScan: () => v
 }
 
 export function WithEscape({ children }: { children: ReactNode }) {
-  const away = () => location.replace(`${LAUNCHER}/?scan&address`)
+  const away = () => void savedHuts().then((huts) => {
+    const other = huts.find((hut) => hut.origin !== location.origin)
+    location.replace(`${LAUNCHER}/?scan&address${other ? `&add=${encodeURIComponent(other.origin)}` : ''}`)
+  })
   useEffect(() => {
     let start: number | undefined
     const down = (event: TouchEvent) => { start = (event.touches[0]?.clientX ?? 99) < 24 ? event.touches[0]?.clientX : undefined }

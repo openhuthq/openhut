@@ -12,9 +12,9 @@ import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { NewAgentSteps } from '@/features/models/models-settings'
 import { Sidebar, type Contact } from '@/app/layout/sidebar'
-import { useThreads } from '@/features/threads/api/threads'
+import { useListedThreads, useThreads } from '@/features/threads/api/threads'
 import { memberOf } from '@/lib/places'
-import { byCreation } from '@/features/agents/progress'
+import { byCreation, previewOf } from '@/features/agents/progress'
 import { PHONE, useMedia } from '@/lib/media'
 import { navigate, open, Redirect, useOpen } from '@/lib/router'
 import { TemplatesDialog } from '@/features/templates/templates-dialog'
@@ -32,6 +32,7 @@ export function Shell({ route }: { route: ShellRoute }) {
   useShareLocalFaces(agents.data)
   useEffect(() => { if (agents.data) shown() }, [agents.data])
   const threads = useThreads()
+  const everything = useListedThreads({ mine: false, archived: true })
   const [collapsed, setCollapsed] = useState(savedCollapsed)
   useEffect(() => saveCollapsed(collapsed), [collapsed])
   const opened = useOpen()
@@ -50,7 +51,7 @@ export function Shell({ route }: { route: ShellRoute }) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [])
-  const created: Contact[] = byCreation((agents.data ?? []).map((agent) => ({ agent, threads: threads.data?.filter((thread) => memberOf({ thread, agentId: agent.id })) ?? [] })))
+  const created: Contact[] = byCreation((agents.data ?? []).map((agent) => ({ agent, threads: threads.data?.filter((thread) => memberOf({ thread, agentId: agent.id })) ?? [], last: previewOf({ agent, threads: everything.data?.filter((thread) => memberOf({ thread, agentId: agent.id })) ?? [] }).at })))
   const contacts = [...created.filter(({ agent }) => agent.featured), ...created.filter(({ agent }) => !agent.featured)]
   const newAgent = () => navigate(activeId ? agentPath({ agentId: activeId, dialog: 'new' }) : '/new')
   order.current = contacts.map(({ agent }) => agent.id)

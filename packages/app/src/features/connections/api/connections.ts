@@ -88,7 +88,6 @@ export function useDeleteConnection(connection: Connection) {
   return useMutation({
     mutationFn: () => request({ schema: DELETED_CONNECTION, path: `/api/connections/${encodeURIComponent(connection.id)}`, method: 'DELETE' }),
     onSuccess: () => {
-      navigate('/connections')
       client.setQueryData<Connection[]>(CONNECTIONS_KEY, (connections) => connections?.filter((each) => each.id !== connection.id))
       void client.invalidateQueries({ queryKey: GRANTS_KEY })
     },
