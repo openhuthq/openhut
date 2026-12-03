@@ -117,7 +117,7 @@ function Add({ label, onClick, disabled }: { label: string; onClick: () => void;
 
 function Body({ children }: { children: ReactNode }) {
   const { ref, more } = useMoreBelow<HTMLDivElement>()
-  return <div ref={ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 pb-2 phone:pr-0 phone:pb-[calc(var(--safe-bottom)+24px)]', more && 'fade-b')}><div className="flex flex-1 shrink-0 flex-col phone:min-h-[calc(100%+1px)]">{children}</div></div>
+  return <div ref={ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 pb-2 phone:pr-0 phone:pb-[calc(var(--safe-bottom)+24px)]', more && 'fade-b')}>{children}</div>
 }
 
 function Go({ icon, label, value, to, chevron = 'go' }: { icon: IconSvgElement; label: string; value?: ReactNode; to: string; chevron?: 'go' | 'none' }) {

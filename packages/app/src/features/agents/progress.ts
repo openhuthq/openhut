@@ -15,6 +15,6 @@ export function byCreation<T extends { agent: { id: string; createdAt: string } 
   return [...contacts].sort((a, b) => Date.parse(a.agent.createdAt) - Date.parse(b.agent.createdAt) || a.agent.id.localeCompare(b.agent.id))
 }
 
-export function lastActive({ agentId, threads }: { agentId: string; threads: { ends: { agentId: string; at: string }[] }[] }): string | undefined {
-  return threads.flatMap((thread) => thread.ends).filter((end) => end.agentId === agentId).map((end) => end.at).sort().at(-1)
+export function lastEnd<T extends { agentId: string; at: string }>({ agentId, threads }: { agentId: string; threads: { ends: T[] }[] }): T | undefined {
+  return threads.flatMap((thread) => thread.ends).filter((end) => end.agentId === agentId).sort((one, other) => one.at.localeCompare(other.at)).at(-1)
 }

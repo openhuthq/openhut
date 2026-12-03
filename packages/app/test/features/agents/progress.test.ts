@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { byCreation, lastActive, previewOf } from '../../../src/features/agents/progress.ts'
+import { byCreation, lastEnd, previewOf } from '../../../src/features/agents/progress.ts'
 
 test('an agent row shows its newest message and when it came, the main thread included', () => {
   const agent = { id: 'ag_1', name: 'CI Police', instructions: '# CI Police' }
@@ -28,6 +28,12 @@ test('an agent row shows that agent’s own last turn, not when its shared threa
     { ends: [{ agentId: 'ops', at: '2026-12-03T01:00:00.000Z' }, { agentId: 'chief', at: '2026-12-03T05:00:00.000Z' }] },
     { ends: [{ agentId: 'ops', at: '2026-12-03T02:00:00.000Z' }] },
   ]
-  assert.equal(lastActive({ agentId: 'ops', threads }), '2026-12-03T02:00:00.000Z')
-  assert.equal(lastActive({ agentId: 'growth', threads }), undefined)
+  assert.equal(lastEnd({ agentId: 'ops', threads })?.at, '2026-12-03T02:00:00.000Z')
+  assert.equal(lastEnd({ agentId: 'growth', threads }), undefined)
+})
+
+test('an agent row keeps its failed mark and time when the thread it failed in is archived', () => {
+  const failed = { ends: [{ agentId: 'chief', at: '2026-12-03T05:00:00.000Z', outcome: 'failed' }] }
+  const older = { ends: [{ agentId: 'chief', at: '2026-12-03T04:00:00.000Z', outcome: 'done' }, { agentId: 'ops', at: '2026-12-03T06:00:00.000Z', outcome: 'done' }] }
+  assert.deepEqual(lastEnd({ agentId: 'chief', threads: [older, failed] }), failed.ends[0])
 })

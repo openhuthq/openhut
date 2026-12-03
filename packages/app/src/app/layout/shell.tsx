@@ -14,7 +14,7 @@ import { NewAgentSteps } from '@/features/models/models-settings'
 import { Sidebar, type Contact } from '@/app/layout/sidebar'
 import { useListedThreads, useThreads } from '@/features/threads/api/threads'
 import { memberOf } from '@/lib/places'
-import { byCreation, previewOf } from '@/features/agents/progress'
+import { byCreation, lastEnd, previewOf } from '@/features/agents/progress'
 import { PHONE, useMedia } from '@/lib/media'
 import { navigate, open, Redirect, useOpen } from '@/lib/router'
 import { TemplatesDialog } from '@/features/templates/templates-dialog'
@@ -51,7 +51,11 @@ export function Shell({ route }: { route: ShellRoute }) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [])
-  const created: Contact[] = byCreation((agents.data ?? []).map((agent) => ({ agent, threads: threads.data?.filter((thread) => memberOf({ thread, agentId: agent.id })) ?? [], last: previewOf({ agent, threads: everything.data?.filter((thread) => memberOf({ thread, agentId: agent.id })) ?? [] }).at })))
+  const all = [...threads.data ?? [], ...everything.data?.filter((thread) => !threads.data?.some((each) => each.id === thread.id)) ?? []]
+  const created: Contact[] = byCreation((agents.data ?? []).map((agent) => {
+    const mine = all.filter((thread) => memberOf({ thread, agentId: agent.id }))
+    return { agent, threads: threads.data?.filter((thread) => memberOf({ thread, agentId: agent.id })) ?? [], end: lastEnd({ agentId: agent.id, threads: mine }), last: previewOf({ agent, threads: mine }).at }
+  }))
   const contacts = [...created.filter(({ agent }) => agent.featured), ...created.filter(({ agent }) => !agent.featured)]
   const newAgent = () => navigate(activeId ? agentPath({ agentId: activeId, dialog: 'new' }) : '/new')
   order.current = contacts.map(({ agent }) => agent.id)
