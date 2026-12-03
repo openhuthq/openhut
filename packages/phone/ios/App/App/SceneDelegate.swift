@@ -178,6 +178,10 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
             hideSigning()
             return
         }
+        if message.body as? String == "resign" {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            return
+        }
         if let body = message.body as? String, body.hasPrefix("opening:"), let window = view.window {
             let name = body.dropFirst("opening:".count)
             showSigning(in: window, text: name.isEmpty ? "Opening…" : "Opening \(name)…", blocking: true)

@@ -30,6 +30,7 @@ export function useSignInLink({ onStart, onWrong }: { onStart?: () => void; onWr
     const url = DEV_LINKS && URL.canParse(link) ? signInUrl(new URL(link).searchParams.get('url') ?? '') : undefined
     if (url && new URL(url).origin === location.origin && location.origin !== LAUNCHER && location.pathname !== '/login') {
       shown()
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       return void savedHuts().then((huts) => toast(`You’re already signed in to ${huts.find((hut) => hut.origin === location.origin)?.name ?? location.host}`))
     }
     if (url) {
