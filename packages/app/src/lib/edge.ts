@@ -11,7 +11,7 @@ let swipe: Swipe | null = null
 const stack: Page[] = []
 
 function top(): Page | undefined {
-  const dialog = [...document.querySelectorAll('[role=dialog]')].at(-1)
+  const dialog = [...document.querySelectorAll('[role=dialog]:not([data-ending-style]):not([data-closed])')].at(-1)
   return [...stack].reverse().find((entry) => !dialog || (!!entry.page.current && dialog.contains(entry.page.current)))
 }
 
