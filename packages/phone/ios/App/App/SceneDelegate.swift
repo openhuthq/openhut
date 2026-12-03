@@ -77,6 +77,15 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         window.addGestureRecognizer(watcher)
     }
 
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        traitCollection.userInterfaceStyle == .dark ? .lightContent : .darkContent
+    }
+
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        if previous?.userInterfaceStyle != traitCollection.userInterfaceStyle { setNeedsStatusBarAppearanceUpdate() }
+    }
+
     override func capacitorDidLoad() {
         guard let webView else { return }
         webView.isOpaque = false

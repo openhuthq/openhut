@@ -32,12 +32,11 @@ import { useShareAsTemplate } from '@/features/templates/api'
 import { Orb } from '@/components/orb'
 import { cn } from '@/lib/utils'
 import { agentWorking, useAgentsLive } from '@/lib/thread-live'
-import { lastActive } from '@/features/agents/progress'
 import { LIFTED, SidebarThreads, useNeedsYou } from '@/features/threads/components/thread-list'
 
 
 
-export type Contact = { agent: OpenHutAgent; threads: SourcedThread[]; last?: string }
+export type Contact = { agent: OpenHutAgent; threads: SourcedThread[]; end?: SourcedThread['ends'][number]; last?: string }
 
 export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
   contacts: Contact[] | undefined; activeId: string | undefined; collapsed: boolean; onCollapse: () => void; onNew: () => void
@@ -60,7 +59,7 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
           <Tooltip label="New agent"><Button type="button" variant="bare" aria-label="New agent" onClick={onNew} className={cn(SIDEBAR.sectionButton, HOVER)}><I icon={PlusSignIcon} size={16} /></Button></Tooltip>
         </>} />
       {!!contacts?.length && <div className={SIDEBAR.rows}>
-      {contacts.map(({ agent, threads, last }) => <AgentRow key={agent.id} agent={agent} threads={threads} last={last} active={agent.id === activeId} phone={phone} />)}
+      {contacts.map(({ agent, threads, end, last }) => <AgentRow key={agent.id} agent={agent} threads={threads} end={end} last={last} active={agent.id === activeId} phone={phone} />)}
       </div>}
       {contacts?.length === 0 && <Button type="button" variant="bare" onClick={onNew} className={cn('grid h-auto w-full grid-cols-[40px_1fr] items-center gap-3 rounded-lg px-2.5 py-2 text-left font-normal text-inherit', HOVER)}>
         <span className="grid size-10 place-items-center rounded-[24%] border-[1.5px] border-dashed border-mute-2 text-mute"><I icon={PlusSignIcon} size={16} /></span>
@@ -146,13 +145,13 @@ function AgentMark({ agent, threads, size }: { agent: OpenHutAgent; threads: Sou
   </span>
 }
 
-function AgentRow({ agent, threads, last, active, phone }: { agent: OpenHutAgent; threads: SourcedThread[]; last?: string; active: boolean; phone: boolean }) {
+function AgentRow({ agent, threads, end, last, active, phone }: { agent: OpenHutAgent; threads: SourcedThread[]; end?: SourcedThread['ends'][number]; last?: string; active: boolean; phone: boolean }) {
   const trouble = agent.online ? troubleOf(agent) : 'Offline'
-  const at = lastActive({ agentId: agent.id, threads }) ?? last
+  const at = end?.at ?? last
   const fresh = useHighlighted(agent.id)
   const busy = agentWorking(useAgentsLive().get(agent.id)) || threads.some((each) => each.turns.some((turn) => turn.agentId === agent.id))
   const stopped = agent.wanted === 'stopped'
-  const failed = threads.reduce<SourcedThread | undefined>((newest, each) => !newest || Date.parse(each.updatedAt) > Date.parse(newest.updatedAt) ? each : newest, undefined)?.ends.find((end) => end.agentId === agent.id)?.outcome === 'failed'
+  const failed = end?.outcome === 'failed'
   return <RowMenu agent={agent}><a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined}
     className={cn('row flex w-full shrink-0 items-center rounded-lg text-left text-inherit no-underline data-popup-open:bg-picked phone:rounded-2xl', LIFTED, SIDEBAR.agentRow, HOVER, fresh && 'animate-[arrive_2.4s_ease-out]', !phone && active && PICKED)}
     title={trouble}>

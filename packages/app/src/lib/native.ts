@@ -1,4 +1,4 @@
-import { echoOf, isTap, type Sent } from '@/lib/taps'
+import { dragFrom, dragMoved, echoOf, isTap, strays, type Drag, type Sent } from '@/lib/taps'
 import { navigate } from '@/lib/router'
 import { Capacitor } from '@capacitor/core'
 import { App } from '@capacitor/app'
@@ -22,6 +22,7 @@ export function isPhone(): boolean {
 
 if (isPhone()) {
   clickOnTap()
+  scrollStrayDrags()
   document.documentElement.dataset.native = ''
   document.addEventListener('dragstart', (event) => event.preventDefault())
   void Keyboard.setAccessoryBarVisible({ isVisible: false })
@@ -218,6 +219,50 @@ function clickOnTap() {
     event.stopImmediatePropagation()
   }
   for (const type of ['mousedown', 'mouseup', 'click'] as const) document.addEventListener(type, echo, true)
+}
+
+function scrollStrayDrags() {
+  let drag: Drag | null = null
+  let from: Element | null = null
+  let driving = false
+  const flush = (ended = false) => {
+    if (!drag || !from || !drag.pending || !strays({ drag, ended })) return
+    const scroller = scrollerOf(from)
+    if (scroller) scroller.scrollTop += drag.pending
+    driving = true
+    drag = { ...drag, pending: 0 }
+  }
+  document.addEventListener('touchstart', (event) => {
+    const touch = event.touches.length === 1 ? event.touches[0] : undefined
+    from = event.target instanceof Element ? event.target : null
+    driving = false
+    drag = touch && from && !from.closest('input, textarea, select, [contenteditable]') ? dragFrom({ x: touch.clientX, y: touch.clientY }) : null
+  }, { capture: true, passive: true })
+  document.addEventListener('pointercancel', () => { if (drag) drag = { ...drag, taken: true } }, true)
+  document.addEventListener('scroll', (event) => {
+    if (!drag || !from || driving || !(event.target instanceof Element)) return
+    if (event.target.contains(from)) drag = { ...drag, native: true }
+    else if (drag.taken && !drag.stray) { drag = { ...drag, stray: true }; flush() }
+  }, true)
+  window.addEventListener('touchmove', (event) => {
+    const touch = event.touches[0]
+    if (!drag || !touch || event.touches.length > 1 || event.defaultPrevented) { drag = null; return }
+    drag = dragMoved({ drag, x: touch.clientX, y: touch.clientY })
+    flush()
+  }, { passive: false })
+  const end = () => flush(true)
+  document.addEventListener('touchend', end, true)
+  document.addEventListener('touchcancel', end, true)
+}
+
+function scrollerOf(from: Element | null): HTMLElement | null {
+  for (let element = from; element; element = element.parentElement) {
+    if (!(element instanceof HTMLElement)) continue
+    const style = getComputedStyle(element)
+    if (!['auto', 'manipulation'].includes(style.touchAction) && !style.touchAction.includes('pan-y')) return null
+    if (['auto', 'scroll'].includes(style.overflowY) && element.scrollHeight > element.clientHeight) return element
+  }
+  return null
 }
 
 const COMMIT_WAIT_MS = 300

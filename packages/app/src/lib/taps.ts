@@ -17,3 +17,21 @@ export type Sent = { x: number; y: number; until: number }
 export function echoOf({ sent, x, y, now }: { sent: Sent[]; x: number; y: number; now: number }): number {
   return sent.findIndex((each) => now <= each.until && Math.hypot(x - each.x, y - each.y) <= 12)
 }
+
+export type Drag = { x: number; y: number; lastY: number; past: number; pending: number; sideways: boolean; taken: boolean; native: boolean; stray: boolean }
+
+export function dragFrom({ x, y }: { x: number; y: number }): Drag {
+  return { x, y, lastY: y, past: 0, pending: 0, sideways: false, taken: false, native: false, stray: false }
+}
+
+export function dragMoved({ drag, x, y }: { drag: Drag; x: number; y: number }): Drag {
+  const dy = Math.abs(y - drag.y)
+  if (drag.sideways || Math.abs(x - drag.x) > Math.max(dy, 10)) return { ...drag, sideways: true }
+  if (dy <= 10) return { ...drag, lastY: y }
+  return { ...drag, lastY: y, past: drag.past + 1, pending: drag.pending + drag.lastY - y }
+}
+
+export function strays({ drag, ended }: { drag: Drag; ended: boolean }): boolean {
+  if (drag.sideways || drag.native) return false
+  return drag.stray || (!drag.taken && (drag.past >= 2 || (ended && drag.past > 0)))
+}

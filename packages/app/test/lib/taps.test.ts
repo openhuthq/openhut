@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { backs, echoOf, isTap } from '../../src/lib/taps.ts'
+import { backs, echoOf, dragFrom, dragMoved, isTap, strays } from '../../src/lib/taps.ts'
 
 test('an edge swipe goes back past 30% of the width, or on a quick flick', () => {
   assert.equal(backs({ dx: 130, width: 400, speed: 0.1 }), true)
@@ -21,4 +21,24 @@ test('a late echo of the gear tap is caught by the gear, and the Done tap 28pt b
   assert.equal(echoOf({ sent, x: 365, y: 122, now: 1240 }), 1)
   assert.equal(echoOf({ sent: [sent[0]], x: 365, y: 122, now: 1240 }), -1)
   assert.equal(echoOf({ sent, x: 364, y: 94, now: 1800 }), -1)
+})
+
+test('a drag the browser never takes over follows the finger from its second move past 10pt, or on lift', () => {
+  let drag = dragMoved({ drag: dragFrom({ x: 200, y: 650 }), x: 201, y: 644 })
+  assert.equal(drag.pending, 0)
+  drag = dragMoved({ drag, x: 200, y: 600 })
+  assert.equal(drag.pending, 44)
+  assert.equal(strays({ drag, ended: false }), false)
+  assert.equal(strays({ drag, ended: true }), true)
+  drag = dragMoved({ drag, x: 200, y: 560 })
+  assert.equal(drag.pending, 84)
+  assert.equal(strays({ drag, ended: false }), true)
+})
+
+test('a drag the browser scrolls itself is left alone, one it scrolls on a covered page is not, and a sideways swipe never is', () => {
+  const moved = dragMoved({ drag: dragMoved({ drag: dragFrom({ x: 200, y: 650 }), x: 200, y: 600 }), x: 200, y: 550 })
+  assert.equal(strays({ drag: { ...moved, taken: true }, ended: true }), false)
+  assert.equal(strays({ drag: { ...moved, taken: true, stray: true }, ended: false }), true)
+  assert.equal(strays({ drag: { ...moved, native: true, stray: true }, ended: false }), false)
+  assert.equal(strays({ drag: dragMoved({ drag: dragFrom({ x: 200, y: 650 }), x: 320, y: 620 }), ended: true }), false)
 })
