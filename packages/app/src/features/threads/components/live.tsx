@@ -185,3 +185,17 @@ function elapsed(seconds: number): string {
   if (minutes < 60) return `${minutes}m ${seconds % 60}s`
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }
+
+const RETRIED = new Set<string>()
+
+export function markRetried({ threadId, agentId }: { threadId: string; agentId: string }) {
+  RETRIED.add(`${threadId}:${agentId}`)
+}
+
+export function clearRetried(threadId: string) {
+  for (const key of RETRIED) if (key.startsWith(`${threadId}:`)) RETRIED.delete(key)
+}
+
+export function failedAgain({ threadId, agentId }: { threadId: string; agentId: string }): boolean {
+  return RETRIED.has(`${threadId}:${agentId}`)
+}

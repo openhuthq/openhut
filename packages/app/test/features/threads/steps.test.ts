@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ToolCall } from '@openhut/common/threads/thread.ts'
-import { attachCalls, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, withoutRetry } from '../../../src/features/threads/steps.ts'
+import { attachCalls, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry } from '../../../src/features/threads/steps.ts'
 
 test('pairs Hermes start and finish events, merges repeats and names call_tool by its app tool', () => {
   const steps = stepsOf([
@@ -129,4 +129,9 @@ test('an error row without a Retry button keeps the next step and drops Retry', 
   assert.equal(withoutRetry('Chief of Staff isn’t answering. Retry, or check it in Setup.'), 'Chief of Staff isn’t answering. Check it in Setup.')
   assert.equal(withoutRetry('Ops couldn’t answer. Retry.'), 'Ops couldn’t answer.')
   assert.equal(withoutRetry('Stopped.'), 'Stopped.')
+})
+
+test('a retry that fails again says still', () => {
+  assert.equal(stillFailing('Ops isn’t answering. Retry, or check it in Setup.'), 'Ops still isn’t answering. Retry, or check it in Setup.')
+  assert.equal(stillFailing('Ops couldn’t answer. Retry, or check it in Setup.'), 'Ops still couldn’t answer. Retry, or check it in Setup.')
 })

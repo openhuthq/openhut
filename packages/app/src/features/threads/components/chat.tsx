@@ -35,7 +35,7 @@ import { plainError, toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { stillPinned } from '@/lib/more-below'
 import { namesLine, useJoinThread, usePresence } from '@/lib/thread-live'
-import { endTurnTimer, restartRow } from '@/features/threads/components/live'
+import { clearRetried, endTurnTimer, markRetried, restartRow } from '@/features/threads/components/live'
 import { webhookOf } from '@/features/threads/components/webhook-message'
 import { ChatAsks, ChatFiles, Day, JoinedLine, Message, AgentReply, Authored, changesOf, workOf, uiMessageOf, type AgentMessage, type AskSlots } from '@/features/threads/components/messages'
 import { Composer, ComposerSkeleton, ClearChat } from '@/features/threads/components/composer'
@@ -84,7 +84,9 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
     const latest = at > thread.messages.map((each) => each.role).lastIndexOf('user')
     if (thread.readOnly || message.role !== 'assistant' || !latest || !(retryableReply(message) || empty || message.id === thread.messages.at(-1)?.id)) return undefined
     return () => {
-      restartRow({ threadId: thread.id, agentId: typeof (message.metadata as { agentId?: unknown } | undefined)?.agentId === 'string' ? String((message.metadata as { agentId: string }).agentId) : thread.lead })
+      const agentId = typeof (message.metadata as { agentId?: unknown } | undefined)?.agentId === 'string' ? String((message.metadata as { agentId: string }).agentId) : thread.lead
+      restartRow({ threadId: thread.id, agentId })
+      markRetried({ threadId: thread.id, agentId })
       flushSync(() => setRetrying((count) => count + 1))
       return retryReply.mutateAsync(message.id).catch(toastError).finally(() => setRetrying((count) => count - 1))
     }
@@ -95,6 +97,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   useEffect(() => { if (ready && thread.activeTurn) void chat.resumeStream() }, [thread.activeTurn, fetchedAt, ready])
   useSeen({ agentId: agent.id, threadId: thread.id, count: thread.messages.length })
   const send = (text: string, people: string[] = []) => {
+    clearRetried(thread.id)
     touch(thread)
     const files = attachments.items.flatMap(({ file }) => file ? [{ type: 'file' as const, mediaType: file.mediaType, filename: file.name, url: file.path }] : [])
     tagged.current = people

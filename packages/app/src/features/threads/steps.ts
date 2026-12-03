@@ -158,3 +158,7 @@ export function inputShown(input: string) {
 export function withoutRetry(error: string): string {
   return error.replace(/\s*Retry, or (\w)/, (_, first: string) => ` ${first.toUpperCase()}`).replace(/\s*Retry\.$/, '')
 }
+
+export function stillFailing(error: string): string {
+  return error.replace(/ isn’t answering\b/, ' still isn’t answering').replace(/ couldn’t answer\b/, ' still couldn’t answer')
+}

@@ -23,8 +23,23 @@ export function toastError(error: Error) {
 
 const UNDO_MS = 8000
 
+let undos: (string | number)[] = []
+
 export function toastUndo({ title, onUndo }: { title: string; onUndo: () => void }) {
-  one(sonner(title, { duration: UNDO_MS, action: { label: 'Undo', onClick: onUndo } }), UNDO_MS)
+  const id = sonner(title, { duration: UNDO_MS, action: { label: 'Undo', onClick: onUndo } })
+  undos.push(id)
+  one(id, UNDO_MS)
+}
+
+if (typeof window !== 'undefined') {
+  let page = `${location.pathname}${location.search}`
+  for (const type of ['popstate', 'openhut:navigate']) addEventListener(type, () => {
+    const now = `${location.pathname}${location.search}`
+    if (now === page) return
+    page = now
+    for (const id of undos) sonner.dismiss(id)
+    undos = []
+  })
 }
 
 export function toastFailed(title: string, note?: string) {

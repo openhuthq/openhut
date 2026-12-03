@@ -6,7 +6,7 @@ import type { ChannelKind } from '@openhut/common/channels/channel.ts'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
-import { ConfirmDialog, useConfirming } from '@/components/confirm-button'
+import { ConfirmDialog } from '@/components/confirm-button'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { Choice, I, InWindow, MenuCard, PHONE_TABS, PILL, ROW, ROW_VALUE, Row, Rows, Status, TINT } from '@/components/kit'
@@ -232,13 +232,11 @@ function StopStart({ agent }: { agent: Agent }) {
 
 function DeleteAgent({ agent }: { agent: Agent }) {
   const deleteAgent = useDeleteAgent(agent.id)
-  const { confirming, setConfirming, box } = useConfirming()
-  if (!confirming) return <Button type="button" variant="bare" aria-label={`Delete ${agent.name}`} className="inline-flex h-[42px] items-center gap-3 self-start text-[13.5px] text-fail" onClick={() => setConfirming(true)}><I icon={Delete02Icon} size={15} />Delete</Button>
-  return <div ref={box} className="mt-1.5 flex min-h-9 items-center gap-2">
-    <span className="min-w-0 flex-1 text-[13px]/[18px] text-body">Delete {agent.name}? Its chats, memory and skills go with it.</span>
-    <Button type="button" variant="secondary" className={PILL} autoFocus onClick={() => setConfirming(false)}>Cancel</Button>
-    <Button type="button" variant="destructive" className={PILL} disabled={deleteAgent.isPending} onClick={() => deleteAgent.mutate(undefined, { onError: toastError })}>Delete</Button>
-  </div>
+  const [confirming, setConfirming] = useState(false)
+  return <>
+    <Button type="button" variant="bare" aria-label={`Delete ${agent.name}`} className="inline-flex h-[42px] items-center gap-3 self-start text-[13.5px] text-fail" onClick={() => setConfirming(true)}><I icon={Delete02Icon} size={15} />Delete</Button>
+    <ConfirmDialog open={confirming} onOpenChange={setConfirming} question={`Delete ${agent.name}?`} detail="Its chats, memory and skills go with it." action="Delete" onConfirm={() => deleteAgent.mutate(undefined, { onError: toastError })} />
+  </>
 }
 
 function ConnectionsPane({ agent }: { agent: Agent }) {
