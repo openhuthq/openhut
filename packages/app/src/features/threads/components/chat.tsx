@@ -23,7 +23,7 @@ import { RetryApply, troubleOf } from '@/components/agent-status'
 import { useAgents, useUpdateAgent } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
 import { joinsOf } from '@/features/threads/members'
-import { MOVED } from '@openhut/common/threads/thread.ts'
+import { MOVED, WAITING } from '@openhut/common/threads/thread.ts'
 import { agentPath, threadRoute } from '@/config/paths'
 import { navigate } from '@/lib/router'
 import { saveFile, useSeeThread, stopThread, useRetryReply, threadPath, useRenameThread, useThread, useUnarchiveThread, useTouchThread, type ThreadWithMessages } from '@/features/threads/api/threads'
@@ -132,7 +132,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
           const other = agents?.find((each) => each.id === row.agentId) ?? (row.agentId === agent.id ? agent : undefined)
           if (!other) return null
           const watched = livePresence.agentId === row.agentId && livePresence.state !== 'idle'
-          return <AgentReply key={`pending-${row.agentId}`} agent={other} named={thread.members.length > 1} threadId={thread.id} message={{ id: `pending-${row.agentId}`, role: 'assistant', parts: [] }} step={row.state === 'queued' ? 'Queued' : watched ? status || undefined : 'Starting…'} live onStop={stopOne && (() => stopOne(row.agentId))} />
+          return <AgentReply key={`pending-${row.agentId}`} agent={other} named={thread.members.length > 1} threadId={thread.id} startedAt={thread.turns.find((turn) => turn.agentId === row.agentId)?.startedAt} message={{ id: `pending-${row.agentId}`, role: 'assistant', parts: [] }} step={row.state === 'queued' ? WAITING : watched ? status || undefined : 'Starting…'} live onStop={stopOne && (() => stopOne(row.agentId))} />
         }
         const message = row.message
         const index = shown.indexOf(message)

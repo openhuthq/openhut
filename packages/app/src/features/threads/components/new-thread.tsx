@@ -25,7 +25,7 @@ export function NewThread({ lead }: { lead?: OpenHutAgent }) {
   const [text, setText] = useState(tag)
   const box = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { box.current?.setSelectionRange(tag.length, tag.length) }, [tag])
-  const mentions = useMentions({ members: [], onPicked: (element) => setText(element.value) })
+  const mentions = useMentions({ members: [], below: true, onPicked: (element) => setText(element.value) })
   const agentIds = taggedAgents({ text, agents })
   const me = useOwner()
   const people = (usePeople().data ?? []).filter((person) => person.email !== me)
@@ -33,9 +33,10 @@ export function NewThread({ lead }: { lead?: OpenHutAgent }) {
   const ready = agentIds.length > 0 && !!words && !create.isPending
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    const people = mentions.tagged(text)
+    const typed = box.current?.value ?? text
+    const people = mentions.tagged(typed)
     if (ready) focusNextComposer()
-    if (ready) create.mutate({ agentIds, text: text.trim(), ...(people.length ? { people } : {}) }, { onError: toastError })
+    if (ready) create.mutate({ agentIds, text: typed.trim(), ...(people.length ? { people } : {}) }, { onError: toastError })
   }
   const keys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (mentions.keys(event)) return

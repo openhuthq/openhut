@@ -62,7 +62,7 @@ export function PickList({ groups, at, label, onPick, onHover, className, style 
 
 type Open = { query: string; start: number; at: number }
 
-export function useMentions({ members, onPicked }: { members: string[]; onPicked: (box: HTMLTextAreaElement) => void }) {
+export function useMentions({ members, onPicked, below = false }: { members: string[]; onPicked: (box: HTMLTextAreaElement) => void; below?: boolean }) {
   const [open, setOpen] = useState<Open | null>(null)
   const [box, setBox] = useState<HTMLTextAreaElement | null>(null)
   const me = useOwner()
@@ -118,8 +118,8 @@ export function useMentions({ members, onPicked }: { members: string[]; onPicked
     event.preventDefault()
     return true
   }
-  const room = box?.closest('form')?.getBoundingClientRect().top
-  const picker = flat.length > 0 && open && <PickList groups={groups} at={open.at} label="Mention" className="absolute bottom-full left-0 mb-1.5 overflow-y-auto overscroll-contain [&>*]:shrink-0" style={room === undefined ? undefined : { maxHeight: `calc(${room}px - env(safe-area-inset-top) - 72px)` }} onPick={pick} onHover={(at) => setOpen({ ...open, at })} />
+  const form = box?.closest('form')?.getBoundingClientRect()
+  const picker = flat.length > 0 && open && <PickList groups={groups} at={open.at} label="Mention" className={cn('absolute left-0 overflow-y-auto overscroll-contain [&>*]:shrink-0', below ? 'top-full mt-1.5' : 'bottom-full mb-1.5')} style={form && { maxHeight: below ? `calc(100dvh - var(--kb, 0px) - ${form.bottom}px - 12px)` : `calc(${form.top}px - env(safe-area-inset-top) - 72px)` }} onPick={pick} onHover={(at) => setOpen({ ...open, at })} />
   const tagged = (text: string) => taggedPeople({ text, people: team })
   return { picker, watch, keys, close: () => setOpen(null), tagged }
 }
