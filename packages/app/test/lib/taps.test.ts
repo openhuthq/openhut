@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { backs, echoOf, dragFrom, dragMoved, isTap, pressHolds, strays } from '../../src/lib/taps.ts'
+import { backs, echoOf, dragFrom, dragMoved, isTap, pressHolds, strays, swipeEnd } from '../../src/lib/taps.ts'
 
 test('an edge swipe goes back past 30% of the width, or on a quick flick', () => {
   assert.equal(backs({ dx: 130, width: 400, speed: 0.1 }), true)
@@ -48,4 +48,10 @@ test('a tap on the composer button acts only as the role it was pressed as, and 
   assert.equal(pressHolds({ pressed: 'stop', role: 'send', changedAt: 0, now: 900 }), false)
   assert.equal(pressHolds({ pressed: 'send', role: 'send', changedAt: 600, now: 900 }), false)
   assert.equal(pressHolds({ pressed: undefined, role: 'send', changedAt: 0, now: 900 }), false)
+})
+
+test('a row swiped left past half its action stays open on the action, else it springs back', () => {
+  assert.equal(swipeEnd({ shift: -60, width: 88 }), -88)
+  assert.equal(swipeEnd({ shift: -120, width: 88 }), -88)
+  assert.equal(swipeEnd({ shift: -30, width: 88 }), 0)
 })

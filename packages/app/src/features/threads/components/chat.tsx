@@ -76,6 +76,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const ready = !streaming
   const retryReply = useRetryReply({ agentId: agent.id, threadId: thread.id })
   const [retrying, setRetrying] = useState(0)
+  const retries = useRef(new Map<string, { agentId: string; sent: Promise<unknown> }>())
   const busy = streaming || !!thread.activeTurn || thread.turns.length > 0 || retrying > 0 || retryReply.isPending
   const retryFor = (message: AgentMessage) => {
     const empty = message.role === 'assistant' && !message.parts.some((part) => part.type !== 'step-start')
@@ -85,7 +86,9 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
     return () => {
       const agentId = typeof (message.metadata as { agentId?: unknown } | undefined)?.agentId === 'string' ? String((message.metadata as { agentId: string }).agentId) : thread.lead
       flushSync(() => setRetrying((count) => count + 1))
-      return retryReply.mutateAsync(message.id).catch(toastError).finally(() => setRetrying((count) => count - 1))
+      const sent = retryReply.mutateAsync(message.id).catch(toastError).finally(() => { retries.current.delete(message.id); setRetrying((count) => count - 1) })
+      retries.current.set(message.id, { agentId, sent })
+      return sent
     }
   }
   useJoinThread(thread.id)
@@ -121,7 +124,8 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const placeholder = thread.members.length > 1 && lead ? (phone ? `Message ${lead}` : `Message ${lead}, or tag an agent with @`) : undefined
   const joined = (ids: string[]) => ids.map((id) => { const name = nameOf(id); return name && <JoinedLine key={id} name={name} /> })
   const stopOne = thread.members.length > 1 ? (only: string) => {
-    void stopThread({ agentId: agent.id, threadId: thread.id, only }).catch(toastError)
+    const pending = [...retries.current.values()].filter((each) => each.agentId === only).map((each) => each.sent)
+    void Promise.all(pending).then(() => stopThread({ agentId: agent.id, threadId: thread.id, only })).catch(toastError)
   } : undefined
   const clear = !phone && agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />
   return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { if (busy) return false; send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={() => void stopThread({ agentId: agent.id, threadId: thread.id }).catch(toastError)} />}>
@@ -137,7 +141,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
         const message = row.message
         const index = shown.indexOf(message)
         if (index < 0) return null
-        return <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={row.live} step={row.live && status ? status : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={row.live ? undefined : retryFor(message)} onStop={row.live && busy ? stopOne : undefined} />{joined(joins[index]?.after ?? [])}</Fragment>
+        return <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={row.live || retries.current.has(message.id)} step={row.live && status ? status : retries.current.has(message.id) ? `Starting ${nameOf(authorOf(message, thread.lead)) ?? agent.name}…` : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={row.live || retries.current.has(message.id) ? undefined : retryFor(message)} onStop={(row.live || retries.current.has(message.id)) && busy ? stopOne : undefined} />{joined(joins[index]?.after ?? [])}</Fragment>
       })}
     </> : thread.id === agent.id && <ChatEmpty agent={agent} />}
     <asks.Pending agent={agent} shown={new Set(chat.messages.flatMap(changesOf))} />

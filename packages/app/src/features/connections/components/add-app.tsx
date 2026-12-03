@@ -28,8 +28,8 @@ export function AddAppDialog({ onClose }: { onClose: () => void }) {
   if (back) return <PushPage back={back} label="Add an app" onBack={onClose}>
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-[calc(var(--safe-bottom)+24px)]">
       <AppSearch value={query} onChange={setQuery} />
-      <Rows>{byName(items, (item) => item.title).map((item) => <Row key={item.name} icon={<Glyph name={item.name} size={20} />} title={item.title} note={item.short}>
-        <Button type="button" variant="ghost" className={cn(PILL, TINT)} disabled={quick.pending} onClick={() => connect(item)}>Connect</Button>
+      <Rows>{byName(items, (item) => item.title).map((item) => <Row key={item.name} icon={<Glyph name={item.name} size={20} />} title={item.title} note={item.short} disabled={quick.pending} onClick={() => connect(item)}>
+        <span className={cn(PILL, TINT, 'inline-flex items-center')}>Connect</span>
       </Row>)}</Rows>
       {!items.length && <p className="m-0 py-6 text-center text-[15px] text-mute">No app matches “{query.trim()}”.</p>}
     </div>
