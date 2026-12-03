@@ -1195,13 +1195,13 @@ function threadOf({ chat: { id, agent, row }, said, view }: { chat: Chat; said: 
   }
 }
 
-function endsOf({ said, lead }: { said: Said[]; lead: string }): AgentEnd[] {
-  const ends = new Map<string, AgentEnd['outcome']>()
-  for (const { message } of said) {
+export function endsOf({ said, lead }: { said: Pick<Said, 'id' | 'message'>[]; lead: string }): AgentEnd[] {
+  const ends = new Map<string, AgentEnd>()
+  for (const { id, message } of said) {
     const agentId = replier({ message, lead })
-    if (agentId && !metaOf(message).silent) ends.set(agentId, outcomeOf(message))
+    if (agentId && !metaOf(message).silent) ends.set(agentId, { agentId, outcome: outcomeOf(message), at: new Date(timeOf(id)).toISOString() })
   }
-  return [...ends].map(([agentId, outcome]) => ({ agentId, outcome }))
+  return [...ends.values()]
 }
 
 function outcomeOf(message: ChatMessage): AgentEnd['outcome'] {

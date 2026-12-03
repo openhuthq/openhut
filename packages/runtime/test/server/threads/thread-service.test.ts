@@ -11,7 +11,7 @@ import { answerErrors, HttpError } from '../../../src/server/platform/http-error
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { validatorCompiler } from 'fastify-type-provider-zod'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
-import { answersToLastAsk, imageTypeOf, LostTurn, placedId, toLive, retriedOnly, retriedReplies, safeFileName, shownCall, threadService, timedOut, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
+import { answersToLastAsk, endsOf, imageTypeOf, LostTurn, placedId, toLive, retriedOnly, retriedReplies, safeFileName, shownCall, threadService, timedOut, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
 import { HERE } from '../../../src/server/team/home.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
 import { connectionService } from '../../../src/server/connections/connection-service.ts'
@@ -875,4 +875,23 @@ test('Retry on one reply works when a sibling reply was stopped rather than fail
   const stored = [said('m_old', 'assistant'), said('m_ask', 'user'), said('m_ops', 'assistant'), said('m_cos', 'assistant', true)]
   assert.deepEqual(retriedOnly({ retried: answersToLastAsk(stored), messageId: 'm_cos' }).map((each) => each.id), ['m_cos'])
   assert.deepEqual(retriedOnly({ retried: answersToLastAsk(stored), messageId: 'm_ops' }).map((each) => each.id), ['m_ops'])
+})
+
+test('each agent\'s end carries when its own last turn ended, so one agent replying leaves another\'s time alone', () => {
+  const id = (iso: string) => `msg_${new Date(iso).getTime().toString(36).padStart(9, '0')}tail`
+  const said = (at: string, role: 'user' | 'assistant', metadata: Record<string, unknown> = {}) => ({ id: id(at), message: { id: id(at), role, parts: [], metadata } })
+  const ends = endsOf({
+    lead: 'ag_cos',
+    said: [
+      said('2026-12-01T10:00:00.000Z', 'user'),
+      said('2026-12-01T10:01:00.000Z', 'assistant', { agentId: 'ag_ops', stopped: true }),
+      said('2026-12-01T10:02:00.000Z', 'assistant'),
+      said('2026-12-01T11:00:00.000Z', 'assistant', { failed: true }),
+      said('2026-12-01T12:00:00.000Z', 'assistant', { agentId: 'ag_ops', silent: true }),
+    ],
+  })
+  assert.deepEqual(ends, [
+    { agentId: 'ag_ops', outcome: 'stopped', at: '2026-12-01T10:01:00.000Z' },
+    { agentId: 'ag_cos', outcome: 'failed', at: '2026-12-01T11:00:00.000Z' },
+  ])
 })
