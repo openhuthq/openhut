@@ -109,7 +109,13 @@ export function LongPressMenu({ menu, children }: { menu: ReactNode; children: R
 let lastMove = Date.now()
 let pressedAt = 0
 if (typeof window !== 'undefined') {
-  for (const type of ['popstate', 'openhut:navigate', 'pageshow']) addEventListener(type, () => { lastMove = Date.now() })
+  let lastPage = `${location.pathname}${location.search}`
+  for (const type of ['popstate', 'openhut:navigate', 'pageshow']) addEventListener(type, () => {
+    const page = `${location.pathname}${location.search}`
+    if (page === lastPage) return
+    lastPage = page
+    lastMove = Date.now()
+  })
   addEventListener('pointerdown', () => { pressedAt = Date.now() }, true)
 }
 
