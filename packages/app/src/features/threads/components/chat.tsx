@@ -35,7 +35,6 @@ import { plainError, toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { stillPinned } from '@/lib/more-below'
 import { namesLine, useJoinThread, usePresence } from '@/lib/thread-live'
-import { clearRetried, endTurnTimer, markRetried, restartRow } from '@/features/threads/components/live'
 import { webhookOf } from '@/features/threads/components/webhook-message'
 import { ChatAsks, ChatFiles, Day, JoinedLine, Message, AgentReply, Authored, changesOf, workOf, uiMessageOf, type AgentMessage, type AskSlots } from '@/features/threads/components/messages'
 import { Composer, ComposerSkeleton, ClearChat } from '@/features/threads/components/composer'
@@ -85,8 +84,6 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
     if (thread.readOnly || message.role !== 'assistant' || !latest || !(retryableReply(message) || empty || message.id === thread.messages.at(-1)?.id)) return undefined
     return () => {
       const agentId = typeof (message.metadata as { agentId?: unknown } | undefined)?.agentId === 'string' ? String((message.metadata as { agentId: string }).agentId) : thread.lead
-      restartRow({ threadId: thread.id, agentId })
-      markRetried({ threadId: thread.id, agentId })
       flushSync(() => setRetrying((count) => count + 1))
       return retryReply.mutateAsync(message.id).catch(toastError).finally(() => setRetrying((count) => count - 1))
     }
@@ -97,7 +94,6 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   useEffect(() => { if (ready && thread.activeTurn) void chat.resumeStream() }, [thread.activeTurn, fetchedAt, ready])
   useSeen({ agentId: agent.id, threadId: thread.id, count: thread.messages.length })
   const send = (text: string, people: string[] = []) => {
-    clearRetried(thread.id)
     touch(thread)
     const files = attachments.items.flatMap(({ file }) => file ? [{ type: 'file' as const, mediaType: file.mediaType, filename: file.name, url: file.path }] : [])
     tagged.current = people
@@ -122,11 +118,9 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle }:
   const joins = joinsOf({ messages: shown, lead: thread.lead })
   const lead = nameOf(thread.lead)
   const phone = useMedia(PHONE)
-  useEffect(() => { if (!busy) endTurnTimer(thread.id) }, [busy, thread.id])
   const placeholder = thread.members.length > 1 && lead ? (phone ? `Message ${lead}` : `Message ${lead}, or tag an agent with @`) : undefined
   const joined = (ids: string[]) => ids.map((id) => { const name = nameOf(id); return name && <JoinedLine key={id} name={name} /> })
   const stopOne = thread.members.length > 1 ? (only: string) => {
-    restartRow({ threadId: thread.id, agentId: only })
     void stopThread({ agentId: agent.id, threadId: thread.id, only }).catch(toastError)
   } : undefined
   const clear = !phone && agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />

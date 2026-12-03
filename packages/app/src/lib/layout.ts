@@ -24,3 +24,14 @@ export function takeComposerFocus(): boolean {
     return asked
   } catch { return false }
 }
+
+const STOP_KEEPS_KEYBOARD_DOWN_MS = 1000
+
+export function keepComposerDown() {
+  const composer = document.querySelector('textarea[name=text]')
+  if (composer && document.activeElement === composer) return
+  const away = (event: FocusEvent) => { if (event.target instanceof HTMLTextAreaElement && event.target.name === 'text') event.target.blur() }
+  document.addEventListener('focusin', away, true)
+  setTimeout(() => document.removeEventListener('focusin', away, true), STOP_KEEPS_KEYBOARD_DOWN_MS)
+}
+

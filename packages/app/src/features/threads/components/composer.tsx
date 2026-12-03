@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { takeComposerFocus } from '@/lib/layout'
+import { keepComposerDown, takeComposerFocus } from '@/lib/layout'
 import { ArrowUp02Icon, Attachment01Icon, EraserIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Alert } from '@/components/ui/alert'
@@ -57,7 +57,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const box = event.currentTarget.elements.namedItem('text')
-    if (busy) return onStop()
+    if (busy) { keepComposerDown(); return onStop() }
     if (!(box instanceof HTMLTextAreaElement) || attachments.uploading) return
     const focused = document.activeElement === box
     void commitTyping().then(() => {
