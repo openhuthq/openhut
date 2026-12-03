@@ -8,7 +8,8 @@ import { Hut } from '@/components/hut'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/lib/toast'
 import { useEdgeSwipe } from '@/lib/edge'
-import { cameFrom, cameraAllowed, cameraDenied, coverLoad, LAUNCHER, onCameraAllowed, onLink, openHut, openInstance, savedHuts, savedInstance, scan, shown, signIn, signInUrl, type Hut as SavedHut } from '@/lib/native'
+import { returnTo } from '@/lib/huts'
+import { cameraAllowed, cameraDenied, coverLoad, LAUNCHER, onCameraAllowed, onLink, openHut, openInstance, savedHuts, savedInstance, scan, shown, signIn, signInUrl, type Hut as SavedHut } from '@/lib/native'
 
 const DEV_LINKS = import.meta.env.DEV || import.meta.env.VITE_PHONE_DEV_LINKS === '1'
 const CAMERA_OPENS_MS = 1500
@@ -46,14 +47,13 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   const [asking, setAsking] = useState(() => new URLSearchParams(location.search).has('address'))
   const [address, setAddress] = useState(() => new URLSearchParams(location.search).get('address') ?? '')
   const adding = new URLSearchParams(location.search).get('add')
-  const [back, setBack] = useState(() => backOf(adding))
+  const [back, setBack] = useState(() => adding && URL.canParse(adding) ? new URL(adding).origin : undefined)
   const page = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (back) return
     const down = new URLSearchParams(location.search).get('unreachable')
     void Promise.all([savedHuts(), savedInstance()]).then(([huts, instance]) => {
-      if (down) setBack(huts.find((hut) => new URL(hut.origin).host !== down)?.origin)
-      else if (!asking) setBack(instance)
+      setBack(returnTo({ huts, instance, avoid: down ? huts.find((hut) => new URL(hut.origin).host === down)?.origin : undefined }))
     })
   }, [])
   useEffect(() => { if (asking && !adding) void savedInstance().then((instance) => { if (instance) setAddress((typed) => typed || instance.replace(/^https:\/\//, '')) }) }, [asking])
@@ -133,11 +133,6 @@ function EdgeBack({ page, onBack }: { page: RefObject<HTMLElement | null>; onBac
   return null
 }
 
-function backOf(adding: string | null): string | undefined {
-  if (adding && URL.canParse(adding)) return new URL(adding).origin
-  return location.origin === LAUNCHER ? undefined : location.origin
-}
-
 function originOf(text: string): string | undefined {
   const typed = text.trim()
   const local = /^(localhost|127\.|10\.|192\.168\.|\[?::1)|\.local(:|\/|$)/.test(typed)
@@ -166,8 +161,8 @@ function Unreachable({ host, onScan, onChange }: { host: string; onScan: () => v
 }
 
 export function WithEscape({ children }: { children: ReactNode }) {
-  const away = () => void Promise.all([savedHuts(), cameFrom()]).then(([huts, from]) => {
-    const other = huts.find((hut) => hut.origin === from)?.origin ?? huts.find((hut) => hut.origin !== location.origin)?.origin
+  const away = () => void Promise.all([savedHuts(), savedInstance()]).then(([huts, instance]) => {
+    const other = returnTo({ huts, instance })
     coverLoad()
     location.replace(`${LAUNCHER}/?scan&address=${encodeURIComponent(location.host)}${other ? `&add=${encodeURIComponent(other)}` : ''}`)
   })

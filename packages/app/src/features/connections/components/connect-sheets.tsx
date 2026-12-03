@@ -151,6 +151,7 @@ function McpSheet({ item, close, returned }: FlowProps) {
   const create = useCreateConnection()
   const authorize = useAuthorizeConnection()
   const [auth, setAuth] = useState('header')
+  const [noValue, setNoValue] = useState(false)
   const name = useNameField(item)
   const error = create.error ?? authorize.error
   return <SetupSheet {...sheetOf(item)} onClose={close} error={formError(error, ['url', 'header', 'name']) ?? returned}
@@ -158,6 +159,8 @@ function McpSheet({ item, close, returned }: FlowProps) {
       const field = formValues(event)
       const server = { name: field('name').trim(), url: field('url') }
       if (auth === 'oauth') return authorize.mutate({ kind: 'mcp', ...server, tab: openSignInTab() })
+      setNoValue(auth === 'header' && !field('headerValue').trim())
+      if (auth === 'header' && !field('headerValue').trim()) return
       create.mutate({ kind: 'mcp', ...server, header: auth === 'header' ? `${field('headerName')}: ${field('headerValue')}` : undefined })
     }}
     foot={FOOT(close, create.isPending || authorize.isPending, 'Connect')}>
@@ -170,7 +173,7 @@ function McpSheet({ item, close, returned }: FlowProps) {
     </ToggleGroup>
     {auth === 'header' && <div className="grid grid-cols-[170px_minmax(0,1fr)] gap-2.5 phone:grid-cols-2">
       <Field label="Header" error={fieldError(error, 'header')}><Input name="headerName" defaultValue="Authorization" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></Field>
-      <Field label="Value"><Input mono name="headerValue" type="password" placeholder="e.g. Bearer …" autoComplete="off" /></Field>
+      <Field label="Value" error={noValue ? 'Enter the value.' : undefined}><Input mono name="headerValue" type="password" placeholder="e.g. Bearer …" autoComplete="off" /></Field>
     </div>}
   </SetupSheet>
 }
