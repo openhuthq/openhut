@@ -77,9 +77,10 @@ export interface Database {
     id: string; task_id: string; kind: 'note' | 'state' | 'pr' | 'issue'; by_kind: 'agent' | 'user' | 'github'; by_id: string | null; by_name: string; text: string | null
     state: 'todo' | 'doing' | 'blocked' | 'review' | 'done' | 'canceled' | null; pr_number: number | null; pr_event: 'opened' | 'merged' | 'closed' | null; told: Generated<boolean>; created_at: Generated<Date>
   }
+  task_ask: { ask_id: string; task_id: string; answered: Generated<boolean> }
   ask: {
     id: string; agent_id: string; kind: string; input: string; title: string; why: string; origin: string
     status: Generated<'open' | 'done' | 'declined' | 'expired' | 'undone'>; note: string | null; reply: string | null; told: Generated<boolean>; created_at: Generated<Date>
-    answered_at: Timestamp | null; expires_at: Timestamp | null; wake_id: string | null
+    answered_at: Timestamp | null; expires_at: Timestamp | null; carry_on_at: Timestamp | null; remind_at: Timestamp | null; wake_id: string | null
   }
 }

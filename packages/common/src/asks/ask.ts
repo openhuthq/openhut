@@ -15,14 +15,19 @@ export const Ask = z.object({
   status: AskStatus,
   note: z.nullable(z.string()),
   anyone: z._default(z.boolean(), false),
+  task: z._default(z.nullable(z.object({ id: z.string(), title: z.string() })), null),
+  remindAt: z._default(z.nullable(Timestamp), null),
   form: z.optional(z.record(z.string(), z.unknown())),
   createdAt: Timestamp,
   answeredAt: z.nullable(Timestamp),
 })
 export type Ask = z.infer<typeof Ask>
 
-export const ListAsks = z.object({ agentId: z.string().check(z.maxLength(40)) })
+export const ListAsks = z.object({ agentId: z.optional(z.string().check(z.maxLength(40))) })
 export type ListAsks = z.infer<typeof ListAsks>
+
+export const RemindAsk = z.object({ at: z.nullable(Timestamp) })
+export type RemindAsk = z.infer<typeof RemindAsk>
 
 export const ApproveAsk = z.object({ answer: z.optional(z.record(z.string(), z.unknown())) })
 export type ApproveAsk = z.infer<typeof ApproveAsk>
