@@ -1,23 +1,38 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { createContext, useContext } from 'react'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { List } from '@openhut/common/api.ts'
 import { Ask } from '@openhut/common/asks/ask.ts'
 import { request } from '@/lib/api-client'
-import { agentSecretsKey, agentToolsKey, asksKey, CONNECTIONS_KEY, GRANTS_KEY } from '@/lib/query-keys'
+import { agentSecretsKey, agentToolsKey, asksKey, CONNECTIONS_KEY, GRANTS_KEY, INBOX_KEY } from '@/lib/query-keys'
 
 const ASK_LIST = List(Ask)
+const REMINDER_MS = 60_000
+
+export type Answer = { id: string; verb: 'approvals' | 'declines' | 'undos' | 'reminders'; body: object; said?: string }
+
+export const HoldAnswer = createContext<((answer: Answer) => void) | undefined>(undefined)
 
 export function useAsks(agentId: string) {
   return useQuery({ queryKey: asksKey(agentId), queryFn: () => request({ schema: ASK_LIST, of: agentId, path: `/api/asks?${new URLSearchParams({ agentId })}` }).then((page) => page.data) })
 }
 
-export function useAnswer(agentId: string) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, verb, body }: { id: string; verb: 'approvals' | 'declines' | 'undos'; body: object }) => request({ schema: Ask, of: agentId, path: `/api/asks/${encodeURIComponent(id)}/${verb}`, method: 'POST', body }),
-    onSuccess: (answered) => {
-      client.setQueryData<Ask[]>(asksKey(agentId), (all) => all?.map((each) => each.id === answered.id ? answered : each))
-      void Promise.all([CONNECTIONS_KEY, GRANTS_KEY, agentToolsKey(agentId), agentSecretsKey(agentId)].map((queryKey) => client.invalidateQueries({ queryKey })))
-    },
-  })
+export function useInboxAsks() {
+  return useQuery({ queryKey: INBOX_KEY, queryFn: () => request({ schema: ASK_LIST, path: '/api/asks' }).then((page) => page.data), refetchInterval: REMINDER_MS })
 }
 
+export function useAnswer(agentId: string, { now = false }: { now?: boolean } = {}) {
+  const client = useQueryClient()
+  const hold = useContext(HoldAnswer)
+  const answer = useMutation({ mutationFn: (given: Answer) => sendAnswer({ client, agentId, answer: given }) })
+  const mutate: typeof answer.mutate = hold && !now ? (given) => hold(given) : answer.mutate
+  return { ...answer, mutate }
+}
+
+export async function sendAnswer({ client, agentId, answer: { id, verb, body } }: { client: QueryClient; agentId: string; answer: Answer }): Promise<Ask> {
+  const answered = await request({ schema: Ask, of: agentId, path: `/api/asks/${encodeURIComponent(id)}/${verb}`, method: 'POST', body, keepalive: true })
+  await client.cancelQueries({ queryKey: INBOX_KEY })
+  client.setQueryData<Ask[]>(asksKey(agentId), (all) => all?.map((each) => each.id === id ? answered : each))
+  client.setQueryData<Ask[]>(INBOX_KEY, (all) => all?.filter((each) => each.id !== id))
+  void Promise.all([INBOX_KEY, CONNECTIONS_KEY, GRANTS_KEY, agentToolsKey(agentId), agentSecretsKey(agentId)].map((queryKey) => client.invalidateQueries({ queryKey })))
+  return answered
+}

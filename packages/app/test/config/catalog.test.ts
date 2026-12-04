@@ -37,6 +37,8 @@ test('Settings › Apps is one alphabetical list: an app connected twice shows t
 test('a proposed app keeps its logo by name even on an unknown host, and only plain MCP servers say Custom MCP', () => {
   assert.equal(connectionBrand(connection({ kind: 'mcp', name: 'DigitalOcean', account: 'api.example.com · 3 tools' })), 'digitalocean')
   assert.equal(connectionBrand(connection({ kind: 'mcp', name: 'Mine', account: 'mcp.example.com · 2 tools' })), 'mcp')
+  assert.equal(connectionBrand(connection({ kind: 'mcp', name: 'Team', account: 'mcp.linear.app · 9 tools' })), 'linear')
+  assert.equal(connectionBrand(connection({ kind: 'mcp', name: 'Team', account: 'linear.app.example.com' })), 'mcp')
   assert.equal(kindNote(DO), 'mcp.digitalocean.com · 3 tools')
   assert.equal(kindNote(connection({ kind: 'mcp', name: 'Mine', account: 'mcp.example.com' })), 'Custom MCP · mcp.example.com')
 })

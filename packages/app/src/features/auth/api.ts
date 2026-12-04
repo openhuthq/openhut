@@ -3,6 +3,7 @@ import { Invite, Person, Session, Setup } from '@openhut/common/team/team.ts'
 import * as z from 'zod/mini'
 import { inviteKey, SETUP_KEY } from '@/lib/query-keys'
 import { request } from '@/lib/api-client'
+import { hold } from '@/lib/hold'
 import { navigate } from '@/lib/router'
 import { isPhone, leaveHut } from '@/lib/native'
 
@@ -34,7 +35,10 @@ export function useStartReset() {
 export function useSignOut() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: () => request({ schema: z.object({ deleted: z.boolean() }), path: '/api/sessions/current', method: 'DELETE' }),
+    mutationFn: async () => {
+      await hold.flush()
+      return request({ schema: z.object({ deleted: z.boolean() }), path: '/api/sessions/current', method: 'DELETE' })
+    },
     onSuccess: () => {
       if (isPhone()) return leaveHut(location.origin).then(() => new Promise<void>(() => {}))
       client.clear()

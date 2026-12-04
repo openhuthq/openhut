@@ -6,9 +6,9 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Face } from '@/components/agent-face'
 import { I } from '@/components/kit'
-import { RequestCard, type Decided } from '@/components/request-card'
+import { NotNow, RequestCard, type Decided } from '@/components/request-card'
 import { agentPath } from '@/config/paths'
-import { agentChangeOf, changedLines, needsQrScan, type AskExtra, type DiffLine } from '@/lib/asks'
+import { agentChangeOf, changedLines, needsQrScan, type AskExtra, type AskIcon, type DiffLine } from '@/lib/asks'
 import { ago } from '@/lib/format'
 import { useAnswer } from '@/lib/queries/asks'
 import { useAgents } from '@/lib/queries/agents'
@@ -66,7 +66,7 @@ const SelfChange: AskExtra = ({ agent, ask }) => {
     after={<>{toggle}<span className="ml-auto flex items-center gap-3">{tally}{ask.status === 'done' && agent.canEdit && <Button type="button" variant="secondary" size="sm" disabled={answer.isPending} onClick={() => pick('undos')}>Undo</Button>}</span></>}
     actions={<>
       <Button type="button" variant="primary" size="sm" disabled={answer.isPending} onClick={() => pick('approvals')}>Approve</Button>
-      <Button type="button" variant="ghost" size="sm" disabled={answer.isPending} onClick={() => pick('declines')}>Not now</Button>
+      <NotNow disabled={answer.isPending} onClick={() => pick('declines')} />
       {toggle}
       <span className="ml-auto">{tally}</span>
     </>}>
@@ -111,7 +111,7 @@ const AgentChange: AskExtra = ({ agent, ask }) => {
     actions={<>
       <Button type="submit" form={formId} variant="primary" size="sm" disabled={answer.isPending}>Approve</Button>
       {!editing && <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>Edit</Button>}
-      <Button type="button" variant="ghost" size="sm" disabled={answer.isPending} onClick={() => answer.mutate({ id: ask.id, verb: 'declines', body: {} })}>Not now</Button>
+      <NotNow disabled={answer.isPending} onClick={() => answer.mutate({ id: ask.id, verb: 'declines', body: {} })} />
       {diff && count > 0 && !editing && <Button type="button" variant="ghost" size="sm" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide changes' : `Show ${count === 1 ? '1 change' : `${count} changes`}`}</Button>}
     </>}>
     <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] items-start gap-x-4 gap-y-2.5 text-[13px]">
@@ -142,5 +142,9 @@ const ScanQr: AskExtra = ({ agent, ask }) => {
   return <Button type="button" variant="secondary" size="sm" className="w-fit" onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'whatsapp' }))}>Scan the QR code</Button>
 }
 
+const Pencil: AskIcon = () => <I icon={PencilEdit02Icon} size={20} />
+const Plus: AskIcon = () => <I icon={PlusSignIcon} size={20} />
+
+export const icons = { update_self: Pencil, update_agent: Pencil, create_agent: Plus }
 export const extras = { add_channel: ScanQr }
 export const cards = { update_self: SelfChange, create_agent: AgentChange, update_agent: AgentChange }
