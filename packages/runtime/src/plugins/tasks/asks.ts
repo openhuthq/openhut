@@ -6,10 +6,10 @@ import { messageOf } from '../../server/platform/http-error.ts'
 import { Origin } from '../../server/inbox/routines.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
 import type { Caller } from '../../server/team/identity.ts'
-import { addActivity, agentBy, changed, move, prsOf, settle, userBy, type TaskRow } from './service.ts'
+import { agentBy, changed, move, prsOf, settle, userBy, type TaskRow } from './service.ts'
 
 const CHANGES = new Set(['ask.created', 'ask.done', 'ask.declined', 'ask.expired'])
-const ANSWER_MAX = 280
+const WAITING = 'Waiting for an answer'
 let queue = Promise.resolve()
 
 type AskRow = Selectable<Database['ask']>
@@ -45,7 +45,7 @@ async function opened(ask: AskRow): Promise<void> {
   const row = await taskFor(ask)
   if (!row) return
   await db.insertInto('task_ask').values({ ask_id: ask.id, task_id: row.id }).execute()
-  if (row.state !== 'blocked') await move({ row, state: 'blocked', blockedOn: ask.title, by: await agentBy(ask.agent_id) })
+  if (row.state !== 'blocked') await move({ row, state: 'blocked', blockedOn: WAITING, by: await agentBy(ask.agent_id) })
   changed({ agentId: ask.agent_id, id: row.id })
   emit({ name: 'ask.linked', target: { type: 'ask', id: ask.id, agentId: ask.agent_id } })
 }
@@ -55,22 +55,14 @@ async function closed({ ask, actor }: { ask: AskRow; actor?: Caller }): Promise<
   if (!link) return
   const row = await db.selectFrom('task').selectAll().where('id', '=', link.task_id).executeTakeFirstOrThrow()
   const by = actor ? await userBy(actor) : await agentBy(ask.agent_id)
-  if (ask.status !== 'expired') await addActivity({ taskId: row.id, by, kind: 'note', text: answerOf(ask) })
   if (row.state === 'blocked') await move({ row, ...await stateAfter(row), by })
   changed({ agentId: ask.agent_id, id: row.id })
 }
 
 async function stateAfter(row: TaskRow): Promise<{ state: 'blocked' | 'review' | 'doing'; blockedOn?: string }> {
-  const other = await db.selectFrom('task_ask').innerJoin('ask', 'ask.id', 'task_ask.ask_id').select('ask.title').where('task_ask.task_id', '=', row.id).where('ask.status', '=', 'open').orderBy('ask.created_at').executeTakeFirst()
-  if (other) return { state: 'blocked', blockedOn: other.title }
+  const other = await db.selectFrom('task_ask').innerJoin('ask', 'ask.id', 'task_ask.ask_id').select('ask.id').where('task_ask.task_id', '=', row.id).where('ask.status', '=', 'open').executeTakeFirst()
+  if (other) return { state: 'blocked', blockedOn: WAITING }
   return { state: settle((await prsOf([row.id])).get(row.id) ?? [])?.state === 'review' ? 'review' : 'doing' }
-}
-
-function answerOf(ask: AskRow): string {
-  const said = ask.note?.replace(/\s+/g, ' ').trim() ?? ''
-  const short = said.length > ANSWER_MAX ? `${said.slice(0, ANSWER_MAX).trimEnd()}…` : said
-  if (ask.status === 'done') return short ? `**${ask.title}**\n\n${short}` : `Approved: ${ask.title}`
-  return `Not approved: ${ask.title}${short && `. ${short}`}`
 }
 
 async function taskFor(ask: AskRow): Promise<TaskRow | undefined> {

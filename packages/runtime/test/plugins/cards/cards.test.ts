@@ -47,11 +47,11 @@ test('a card needs a button, and {draft} needs a draft', async () => {
 test('the agent hears the person\'s reply as it is, and the first answer wins', async () => {
   const id = await send()
   await assert.rejects(asks.approve({ actor: mo, id }), /answer isn't valid/)
-  const [first, second] = await Promise.all([asks.approve({ actor: bob, id, answer: { reply: 'Merge it.' } }), asks.decline({ actor: mo, id })])
+  const [first, second] = await Promise.all([asks.approve({ actor: mo, id, answer: { reply: 'Merge it.' } }), asks.decline({ actor: mo, id })])
   assert.deepEqual([first.status, first.note, second.status, second.note], ['done', 'Merge it.', 'done', 'Merge it.'])
   await settled()
   assert.equal(told.filter((each) => each.text.includes('Merge the login fix?')).length, 1)
-  assert.match(told.at(-1)!.text, /^bob@example\.com answered "Merge the login fix\?":\n\nMerge it\.\n\nCarry on with the job\./)
+  assert.match(told.at(-1)!.text, /^mo@example\.com answered "Merge the login fix\?":\n\nMerge it\.\n\nCarry on with the job\./)
   assert.doesNotMatch(told.at(-1)!.text, /Approved/)
 })
 
@@ -65,7 +65,7 @@ test('a no with a note asks for a change; a no without one says don\'t ask again
   assert.match(told.at(-1)!.text, /^mo@example\.com dismissed "Merge the login fix\?".* Don't ask again/)
 })
 
-test('the Inbox has only what the person can answer, newest first', async () => {
+test('the Inbox has only what\'s for the person and they can answer, newest first', async () => {
   const card = await send()
   const owners = await send({ kind: 'add_webhook', input: { name: 'Alerts' } })
   const secret = await send({ agentId: diary.id })
@@ -73,11 +73,9 @@ test('the Inbox has only what the person can answer, newest first', async () => 
   await db.updateTable('ask').set({ created_at: new Date(Date.now() + 60_000) }).where('id', '=', owners).execute()
   assert.equal((await inboxOf(mo))[0], owners)
   assert.deepEqual((await inboxOf(mo)).sort(), [targeted, secret, owners, card].sort())
-  assert.deepEqual(await inboxOf(bob), [card])
-  await db.updateTable('ask').set({ agent_id: ops.id }).where('id', '=', targeted).execute()
-  assert.deepEqual(await inboxOf(bob), [card], 'Bob can use Ops, but only its owner can change it')
-  await asks.decline({ actor: mo, id: card })
   assert.deepEqual(await inboxOf(bob), [])
+  await db.updateTable('ask').set({ agent_id: ops.id, person_id: bob.id }).where('id', '=', targeted).execute()
+  assert.deepEqual(await inboxOf(bob), [], 'Bob asked for it, but only its owner can change Ops')
 })
 
 test('remind me later hides it until then, and only someone who can answer may set it', async () => {
@@ -91,7 +89,7 @@ test('remind me later hides it until then, and only someone who can answer may s
   assert.equal(events.at(-1), 'ask.due')
 })
 
-test('tasks follow asks: blocked while one is open, then back, with the answer on the task; a task moved by hand stays', async () => {
+test('tasks follow asks: blocked while one is open, then back, with nothing of the ask on the task; a task moved by hand stays', async () => {
   const add = (id: string, thread: string | null, state: 'doing' | 'todo' | 'review' = 'doing') => db.insertInto('task').values({ id, agent_id: ops.id, title: `Task ${id}`, state, origin: null, thread_id: thread, origin_label: 'this chat' }).execute()
   const task = async (id: string) => db.selectFrom('task').select(['state', 'blocked_on']).where('id', '=', id).executeTakeFirstOrThrow()
   await add('tk_here', ops.id)
@@ -101,19 +99,19 @@ test('tasks follow asks: blocked while one is open, then back, with the answer o
   await taskAsks.follow({ askId: first })
   const second = await send({ input: { ...CARD, title: 'Tell the team?' } })
   await taskAsks.follow({ askId: second })
-  assert.deepEqual(await task('tk_here'), { state: 'blocked', blocked_on: 'Merge the login fix?' })
+  assert.deepEqual(await task('tk_here'), { state: 'blocked', blocked_on: 'Waiting for an answer' })
   assert.deepEqual((await asks.waiting({ actor: mo })).map((each) => each.task), [{ id: 'tk_here', title: 'Task tk_here' }, { id: 'tk_here', title: 'Task tk_here' }])
   assert.equal((await task('tk_there')).state, 'doing')
 
-  await asks.approve({ actor: bob, id: first, answer: { reply: 'Merge it.' } })
-  await taskAsks.follow({ askId: first, actor: bob })
-  await taskAsks.follow({ askId: first, actor: bob })
-  assert.deepEqual(await task('tk_here'), { state: 'blocked', blocked_on: 'Tell the team?' })
-  const notes = await db.selectFrom('task_activity').select(['by_name', 'text']).where('task_id', '=', 'tk_here').where('kind', '=', 'note').execute()
-  assert.deepEqual(notes, [{ by_name: 'Bob', text: '**Merge the login fix?**\n\nMerge it.' }])
+  await asks.approve({ actor: mo, id: first, answer: { reply: 'Merge it.' } })
+  await taskAsks.follow({ askId: first, actor: mo })
+  await taskAsks.follow({ askId: first, actor: mo })
+  assert.deepEqual(await task('tk_here'), { state: 'blocked', blocked_on: 'Waiting for an answer' })
   await asks.decline({ actor: mo, id: second })
   await taskAsks.follow({ askId: second, actor: mo })
   assert.deepEqual(await task('tk_here'), { state: 'doing', blocked_on: null })
+  const history = await db.selectFrom('task_activity').select(['by_name', 'state', 'text']).where('task_id', '=', 'tk_here').orderBy('created_at').execute()
+  assert.deepEqual(history, [{ by_name: 'Ops', state: 'blocked', text: 'Waiting for an answer' }, { by_name: 'Mo', state: 'doing', text: null }])
 
   const third = await send()
   await taskAsks.follow({ askId: third })
