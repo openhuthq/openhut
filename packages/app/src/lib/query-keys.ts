@@ -43,6 +43,8 @@ export function webhooksKey(agentId: string) {
 
 export const ASKS_KEY = ['asks']
 
+export const INBOX_KEY = [...ASKS_KEY, 'inbox']
+
 export function asksKey(agentId: string) {
   return [...ASKS_KEY, agentId]
 }

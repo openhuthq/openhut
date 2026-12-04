@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Add01Icon, AlertCircleIcon, CheckmarkCircle02Icon, LinkSquare02Icon } from '@hugeicons/core-free-icons'
+import { useContext, useState } from 'react'
+import { Add01Icon, AlertCircleIcon, CheckmarkCircle02Icon, Key01Icon, LinkSquare02Icon } from '@hugeicons/core-free-icons'
 import * as z from 'zod/mini'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
@@ -10,9 +10,9 @@ import { Spinner } from '@/components/ui/spinner'
 import { Glyph } from '@/components/glyph'
 import { isBrand, type BrandName } from '@/components/brand-icons'
 import { I, PILL, SetupSheet } from '@/components/kit'
-import { useAnswer } from '@/lib/queries/asks'
-import { toolAnswer, toolChoices, toolDetails, toolOutcome, undoable, type AskExtra, type AskRow, type ToolChoice } from '@/lib/asks'
-import { Details, RequestCard } from '@/components/request-card'
+import { HoldAnswer, useAnswer } from '@/lib/queries/asks'
+import { askLine, toolAnswer, toolChoices, toolDetails, toolOutcome, undoable, type AskExtra, type AskIcon, type AskRow, type ToolChoice } from '@/lib/asks'
+import { Details, NotNow, RequestCard } from '@/components/request-card'
 import { useGrants } from '@/lib/queries/grants'
 import { openSignInTab, useAuthorizeConnection } from '@/features/connections/api/connections'
 import { useConnections } from '@/lib/queries/connections'
@@ -47,17 +47,23 @@ const ConnectRow: AskRow = ({ agent, ask, compact }) => {
   const connections = useConnections().data ?? []
   const grants = useGrants({ agentId: agent.id }).data ?? []
   const opened = useOpen() === `connect:${ask.id}`
+  const inbox = useContext(HoldAnswer)
   if (!wanted) return null
   if (wanted.app === 'github') return <GitHubAskRow agent={agent} ask={ask} compact={compact} />
   const done = ask.status === 'done'
   const granted = done ? connections.find((each) => grants.some((grant) => grant.connectionId === each.id) && matches({ connection: each, wanted })) : undefined
   const detail = granted ? granted.account.split(' · ')[0] || granted.name : detailOf(wanted)
+  const dialog = opened && ask.status === 'open' && <ConnectDialog agent={agent} ask={ask} wanted={wanted} onClose={() => open()} />
+  if (inbox) return <>
+    <RequestCard agent={agent} change={ask} icon={null} title={ask.title} actions={<Button type="button" variant="primary" size="sm" onClick={() => open(`connect:${ask.id}`)}>{wanted.token ? 'Add key' : 'Connect'}</Button>} />
+    {dialog}
+  </>
   return <>
     <div className={cn('flex min-w-0 items-center gap-3', compact ? 'h-7' : 'min-h-11 rounded-lg px-2')} data-ask={ask.id}>
       <span className="grid size-6 shrink-0 place-items-center"><Glyph name={brandOf(wanted)} size={compact ? 16 : 20} /></span>
       <span className={cn('flex min-w-0 flex-1 flex-col', compact ? 'text-[13px]' : 'text-[13.5px]')}>
-        <span className="flex min-w-0 items-center gap-1 whitespace-nowrap"><span className="shrink-0 text-ink">{nameOf(wanted)}{typeof ask.input.agent === 'string' && <span className="text-mute"> for {ask.input.agent}</span>}</span>{(compact ? ask.description : detail) && <><span className="text-mute">·</span><span className="truncate text-mute">{compact ? ask.description : detail}</span></>}</span>
-        {!compact && <span className="truncate text-[12.5px] text-mute">{ask.description}</span>}
+        <span className="flex min-w-0 items-center gap-1 whitespace-nowrap"><span className="shrink-0 text-ink">{nameOf(wanted)}{typeof ask.input.agent === 'string' && <span className="text-mute"> for {ask.input.agent}</span>}</span>{(compact ? ask.description : detail) && <><span className="text-mute">·</span><span className="truncate text-mute">{compact ? askLine(ask) : detail}</span></>}</span>
+        {!compact && <span className="truncate text-[12.5px] text-mute">{askLine(ask)}</span>}
       </span>
       {done && <span className={cn('inline-flex items-center gap-1.5 text-ink', compact ? 'text-[12.5px]' : 'h-7 text-[13px]')}><I icon={CheckmarkCircle02Icon} size={compact ? 14 : 16} className="animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)] text-hue-green" />{!compact && 'Connected'}</span>}
       {ask.status === 'declined' && <span className="text-[13px] text-mute">Not now</span>}
@@ -66,13 +72,13 @@ const ConnectRow: AskRow = ({ agent, ask, compact }) => {
         ? <Button type="button" variant="secondary" className={PILL} onClick={() => open(`connect:${ask.id}`)}>{wanted.token ? 'Add key' : 'Connect'}</Button>
         : <span className="text-[12.5px] text-mute">Waiting for {agent.name}’s owner</span>)}
     </div>
-    {opened && ask.status === 'open' && <ConnectDialog agent={agent} ask={ask} wanted={wanted} onClose={() => open()} />}
+    {dialog}
   </>
 }
 
 export const rows = { connect_app: ConnectRow }
 
-const LABEL: Record<ToolChoice, string> = { always: 'Always allow', once: 'Allow', decline: 'Not now' }
+const LABEL: Record<Exclude<ToolChoice, 'decline'>, string> = { always: 'Always allow', once: 'Allow' }
 
 const ToolAsk: AskExtra = ({ agent, ask }) => {
   const answer = useAnswer(agent.id)
@@ -81,13 +87,15 @@ const ToolAsk: AskExtra = ({ agent, ask }) => {
   const outcome = toolOutcome(ask)
   if (outcome) return <div className="flex max-w-[560px] min-w-0 items-center gap-2.5 rounded-xl bg-sidebar px-4 py-2.5 text-[13px]" data-ask-answered>
     <AppIcon brand={brand} size={18} />
-    <span className="min-w-0 flex-1 truncate"><span className="text-ink">{ask.title}</span><span className="text-mute"> · {ask.description}</span></span>
+    <span className={cn('min-w-0 flex-1', ask.note ? '[overflow-wrap:anywhere]' : 'truncate')}><span className="text-ink">{ask.title}</span><span className="text-mute"> · {askLine(ask)}</span></span>
     <span className={cn('inline-flex shrink-0 items-center gap-1.5', ask.status === 'done' ? 'text-ink' : 'text-mute')}>{ask.status === 'done' && <I icon={CheckmarkCircle02Icon} size={14} className="animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)] text-hue-green" />}{outcome}</span>
   </div>
   const lines = toolDetails(ask)
   const choices = toolChoices(ask)
   return <RequestCard agent={agent} change={ask} error={answer.error?.message} icon={<AppIcon brand={brand} size={28} />} title={ask.title}
-    actions={choices.map((choice, index) => <Button key={choice} type="button" variant={variantOf({ choice, index })} size="sm" disabled={answer.isPending} onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice) })}>{LABEL[choice]}</Button>)}>
+    actions={choices.map((choice, index) => choice === 'decline'
+      ? <NotNow key={choice} disabled={answer.isPending} onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice) })} />
+      : <Button key={choice} type="button" variant={index === 0 ? 'primary' : 'secondary'} size="sm" disabled={answer.isPending} onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice), said: LABEL[choice] })}>{LABEL[choice]}</Button>)}>
     {undoable(ask) && <span className="inline-flex items-center gap-1.5 text-[13px] text-ink"><I icon={AlertCircleIcon} size={14} className="text-hue-red" />This can’t be undone.</span>}
     <Details>
       <pre className="m-0 overflow-hidden rounded-lg bg-canvas px-2.5 py-2 font-mono text-[11.5px]/[1.55] [overflow-wrap:anywhere] whitespace-pre-wrap text-body">{lines.slice(0, 5).join('\n')}{lines.length > 5 && <span className="block text-mute-2">+{lines.length - 5} more lines</span>}</pre>
@@ -97,13 +105,22 @@ const ToolAsk: AskExtra = ({ agent, ask }) => {
 
 export const cards = { call_tool: ToolAsk }
 
-function variantOf({ choice, index }: { choice: ToolChoice; index: number }): 'primary' | 'secondary' | 'ghost' {
-  if (choice === 'decline') return 'ghost'
-  return index === 0 ? 'primary' : 'secondary'
+const ToolIcon: AskIcon = ({ ask }) => {
+  const connection = useConnections().data?.find((each) => each.id === ask.input.connectionId)
+  return <AppIcon brand={connection && connectionBrand(connection)} size={18} />
 }
 
+const ConnectIcon: AskIcon = ({ ask }) => {
+  const wanted = z.safeParse(WantedApp, ask.input).data
+  return <Glyph name={wanted ? brandOf(wanted) : 'mcp'} size={20} />
+}
+
+const KeyIcon: AskIcon = () => <I icon={Key01Icon} size={20} />
+
+export const icons = { call_tool: ToolIcon, connect_app: ConnectIcon, add_secret: KeyIcon }
+
 function ConnectDialog({ agent, ask, wanted, onClose }: { agent: Agent; ask: Ask; wanted: Wanted; onClose: () => void }) {
-  const answer = useAnswer(agent.id)
+  const answer = useAnswer(agent.id, { now: true })
   const authorize = useAuthorizeConnection({ stay: true })
   const existing = (useConnections().data ?? []).filter((connection) => matches({ connection, wanted }))
   const [permissions, setPermissions] = useState<Record<ToolGroup, Permission>>({ ...SUGGESTED, ...wanted.permissions, read: 'allow' })

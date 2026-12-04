@@ -130,11 +130,16 @@ export function chipMarks<T extends string>(kinds: T[]): { shown: T[]; more: num
   return { shown: unique.slice(0, 3), more: Math.max(0, unique.length - 3) }
 }
 
-const BRANDED_HOSTS: BrandName[] = ['digitalocean', 'cloudflare']
+const BRANDED_HOSTS: { brand: BrandName; domain: string }[] = [
+  { brand: 'digitalocean', domain: 'digitalocean.com' },
+  { brand: 'cloudflare', domain: 'cloudflare.com' },
+  { brand: 'linear', domain: 'linear.app' },
+  { brand: 'slack', domain: 'slack.com' },
+]
 
 export function connectionBrand(connection: Pick<Connection, 'kind' | 'account'> & { name?: string }): BrandName {
   if (connection.kind !== 'mcp') return connection.kind
   const host = connection.account.split(' · ')[0] ?? ''
   const named = connection.name?.toLowerCase().replace(/[^a-z]/g, '')
-  return BRANDED_HOSTS.find((brand) => host === `${brand}.com` || host.endsWith(`.${brand}.com`) || named === brand) ?? 'mcp'
+  return BRANDED_HOSTS.find(({ brand, domain }) => host === domain || host.endsWith(`.${domain}`) || named === brand)?.brand ?? 'mcp'
 }

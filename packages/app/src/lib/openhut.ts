@@ -26,8 +26,8 @@ export class RequestError extends Error {
   }
 }
 
-export async function request<T>({ schema, path, method = 'GET', body }: Where & { schema: Schema<T>; path: string; method?: string; body?: unknown }): Promise<T> {
-  const response = await openhut.fetch({ path, init: { method, ...payloadOf(body) } })
+export async function request<T>({ schema, path, method = 'GET', body, keepalive }: Where & { schema: Schema<T>; path: string; method?: string; body?: unknown; keepalive?: boolean }): Promise<T> {
+  const response = await openhut.fetch({ path, init: { method, keepalive, ...payloadOf(body) } })
   const payload: unknown = await response.json().catch(() => null)
   if (!response.ok) throw isStale() ? new RequestError({ message: STALE_MESSAGE, status: response.status }) : failure({ status: response.status, payload })
   const parsed = schema.safeParse(payload)

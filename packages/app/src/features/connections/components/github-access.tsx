@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { CheckmarkCircle02Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
@@ -6,10 +6,11 @@ import type { Ask } from '@openhut/common/asks/ask.ts'
 import { Connection, type Permission, type ToolGroup } from '@openhut/common/connections/connection.ts'
 import { type CreateGithubConnection } from '@openhut/common/connections/github-app.ts'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { RequestCard } from '@/components/request-card'
 import { Glyph } from '@/components/glyph'
 import { I, PILL, SetupSheet, Check, Row, Rows } from '@/components/kit'
-import { useAnswer } from '@/lib/queries/asks'
-import { asksKey, GITHUB_INSTALLATIONS_KEY, githubWaitsKey } from '@/lib/query-keys'
+import { HoldAnswer, useAnswer } from '@/lib/queries/asks'
+import { ASKS_KEY, asksKey, INBOX_KEY, GITHUB_INSTALLATIONS_KEY, githubWaitsKey } from '@/lib/query-keys'
 import { openSignInTab, useAuthorizeConnection } from '@/features/connections/api/connections'
 import { GroupIcon, PermissionPicker } from '@/features/connections/components/permissions'
 import { Avatar, useGithubSetup, type Sheet } from '@/features/connections/components/github-app'
@@ -19,6 +20,7 @@ import { formError, request } from '@/lib/api-client'
 import { open, useOpen } from '@/lib/router'
 import { useIsAdmin } from '@/lib/queries/people'
 import { toast, toastError } from '@/lib/toast'
+import { askLine } from '@/lib/asks'
 import { cn } from '@/lib/utils'
 import { useGithubInstallations, useWaiting } from '@/features/connections/api/github-app'
 
@@ -38,8 +40,10 @@ export function GitHubAskRow({ agent, ask, compact }: { agent: Agent; ask: Ask; 
   const admin = useIsAdmin()
   const opened = useOpen() === `connect:${ask.id}`
   const live = ask.status === 'open'
+  const may = agent.canEdit || ask.anyone
+  const inbox = useContext(HoldAnswer)
   const waiting = useWaiting(ask.id, live && !!info?.app) > 0
-  useGithubInstallations(live && !!info?.app && agent.canEdit)
+  useGithubInstallations(live && !!info?.app && may)
   const client = useQueryClient()
   const [was, setWas] = useState(false)
   if (was !== waiting) {
@@ -49,29 +53,37 @@ export function GitHubAskRow({ agent, ask, compact }: { agent: Agent; ask: Ask; 
   const app = info?.app
   const note = !info || !live ? undefined : !app ? (info.asked ? 'Waiting for an admin to set up GitHub' : 'GitHub isn’t set up yet.') : waiting ? `Waiting for the owner to approve ${app.slug}` : undefined
   const dot = live && ((info && !app && info.asked) || waiting)
+  const dialog = opened && live && (app || admin) && <GitHubConnectDialog agent={agent} ask={ask} onClose={() => open()} />
+  const action = live && info && <RowAction agent={agent} may={may} askId={ask.id} admin={admin} app={!!app} asked={info.asked} waiting={waiting} installUrl={app?.installUrl} onAsk={() => askAdmin.mutate(undefined)} />
+  if (inbox) return <>
+    <RequestCard agent={agent} change={ask} icon={null} title={ask.title} description={note ?? ask.description} actions={action} />
+    {dialog}
+  </>
   return <>
     <div className={cn('flex min-w-0 items-center gap-3', compact ? 'h-7' : 'min-h-11 rounded-lg px-2')} data-ask={ask.id}>
       <span className="grid size-6 shrink-0 place-items-center"><Glyph name="github" size={compact ? 16 : 20} /></span>
       <span className={cn('flex min-w-0 flex-1 flex-col', compact ? 'text-[13px]' : 'text-[13.5px]')}>
-        <span className="flex min-w-0 items-center gap-1 whitespace-nowrap"><span className="shrink-0 text-ink">GitHub</span>{app && !note && <><span className="text-mute">·</span><Avatar url={app.ownerAvatar} name={app.owner} org={app.ownerType === 'Organization'} size={20} /><span className="truncate text-ink">{app.owner}</span></>}{compact && <><span className="text-mute">·</span><span className="truncate text-mute">{ask.description}</span></>}</span>
-        {!note && !compact && <span className="truncate text-[12.5px] text-mute">{ask.description}</span>}
+        <span className="flex min-w-0 items-center gap-1 whitespace-nowrap"><span className="shrink-0 text-ink">GitHub</span>{app && !note && <><span className="text-mute">·</span><Avatar url={app.ownerAvatar} name={app.owner} org={app.ownerType === 'Organization'} size={20} /><span className="truncate text-ink">{app.owner}</span></>}{compact && <><span className="text-mute">·</span><span className="truncate text-mute">{askLine(ask)}</span></>}</span>
+        {!note && !compact && <span className="truncate text-[12.5px] text-mute">{askLine(ask)}</span>}
         {note && !compact && <span className="flex items-center gap-1.5 text-[12px] text-mute">{dot && <i className="size-1.5 animate-[blinkdot_1s_infinite] rounded-full bg-amber" />}{note}</span>}
       </span>
       {ask.status === 'done' && <span className={cn('inline-flex items-center gap-1.5 text-ink', compact ? 'text-[12.5px]' : 'h-7 text-[13px]')}><I icon={CheckmarkCircle02Icon} size={compact ? 14 : 16} className="text-hue-green" />{!compact && 'Connected'}</span>}
       {ask.status === 'declined' && <span className="text-[13px] text-mute">Not now</span>}
       {ask.status === 'expired' && <span className="text-[13px] text-mute">Expired</span>}
-      {live && info && <RowAction agent={agent} askId={ask.id} admin={admin} app={!!app} asked={info.asked} waiting={waiting} installUrl={app?.installUrl} onAsk={() => askAdmin.mutate(undefined)} />}
+      {action}
     </div>
-    {opened && live && (app || admin) && <GitHubConnectDialog agent={agent} ask={ask} onClose={() => open()} />}
+    {dialog}
   </>
 }
 
-function RowAction({ agent, askId, admin, app, asked, waiting, installUrl, onAsk }: { agent: Agent; askId: string; admin: boolean; app: boolean; asked: boolean; waiting: boolean; installUrl?: string; onAsk: () => void }) {
-  if (!app && admin) return <Button type="button" variant="secondary" className={PILL} onClick={() => open(`connect:${askId}`)}>Connect</Button>
-  if (!app) return asked ? <Button type="button" variant="ghost" className={cn(PILL, 'text-mute')} disabled>Asked</Button> : <Button type="button" variant="ghost" className={PILL} onClick={onAsk}>Ask an admin</Button>
-  if (!agent.canEdit) return <span className="text-[12.5px] text-mute">Waiting for {agent.name}’s owner</span>
-  if (waiting && installUrl) return <Button type="button" variant="ghost" className={PILL} onClick={() => void copyText(installUrl).then(() => toast('Link copied', 'Send it to the owner of the account on GitHub.'))}>Copy link</Button>
-  return <Button type="button" variant="secondary" className={PILL} onClick={() => open(`connect:${askId}`)}>Connect</Button>
+function RowAction({ agent, may, askId, admin, app, asked, waiting, installUrl, onAsk }: { agent: Agent; may: boolean; askId: string; admin: boolean; app: boolean; asked: boolean; waiting: boolean; installUrl?: string; onAsk: () => void }) {
+  const quiet = useContext(HoldAnswer) ? { variant: 'primary', size: 'sm' } as const : { variant: 'ghost', className: PILL } as const
+  const main = useContext(HoldAnswer) ? quiet : { variant: 'secondary', className: PILL } as const
+  if (!app && admin) return <Button type="button" {...main} onClick={() => open(`connect:${askId}`)}>Connect</Button>
+  if (!app) return asked ? <Button type="button" variant="ghost" className={cn(PILL, 'text-mute')} disabled>Asked</Button> : <Button type="button" {...quiet} onClick={onAsk}>Ask an admin</Button>
+  if (!may) return <span className="text-[12.5px] text-mute">Waiting for {agent.name}’s owner</span>
+  if (waiting && installUrl) return <Button type="button" {...quiet} onClick={() => void copyText(installUrl).then(() => toast('Link copied', 'Send it to the owner of the account on GitHub.'))}>Copy link</Button>
+  return <Button type="button" {...main} onClick={() => open(`connect:${askId}`)}>Connect</Button>
 }
 
 function GitHubConnectDialog({ agent, ask, onClose }: { agent: Agent; ask: Ask; onClose: () => void }) {
@@ -92,7 +104,7 @@ function useGiveGithub({ agent, ask, onClose }: { agent: Agent; ask: Ask; onClos
   const app = useGithubApp().data?.app
   const installations = useGithubInstallations(!!app).data?.data
   const client = useQueryClient()
-  const answer = useAnswer(agent.id)
+  const answer = useAnswer(agent.id, { now: true })
   const authorize = useAuthorizeConnection({ stay: true })
   const [blocked, setBlocked] = useState(false)
   const [account, setAccount] = useState<string>()
@@ -104,12 +116,13 @@ function useGiveGithub({ agent, ask, onClose }: { agent: Agent; ask: Ask; onClos
   const cancel = <Button type="button" data-cancel variant="secondary" onClick={onClose}>Cancel</Button>
   const give = (body: CreateGithubConnection) => {
     client.setQueryData<Ask[]>(asksKey(agent.id), (all) => all?.map((each) => each.id === ask.id ? { ...each, status: 'done' } : each))
+    client.setQueryData<Ask[]>(INBOX_KEY, (all) => all?.filter((each) => each.id !== ask.id))
     onClose()
     void request({ schema: Connection, path: '/api/github-app/connections', method: 'POST', body })
       .then((connection) => answer.mutateAsync({ id: ask.id, verb: 'approvals', body: { answer: { connectionId: connection.id, permissions } } }))
       .catch((err: Error) => {
         toastError(err)
-        void client.invalidateQueries({ queryKey: asksKey(agent.id) })
+        void client.invalidateQueries({ queryKey: ASKS_KEY })
       })
   }
   const install = () => {
