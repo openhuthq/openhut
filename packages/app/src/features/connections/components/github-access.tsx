@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { CheckmarkCircle02Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
@@ -6,9 +6,10 @@ import type { Ask } from '@openhut/common/asks/ask.ts'
 import { Connection, type Permission, type ToolGroup } from '@openhut/common/connections/connection.ts'
 import { type CreateGithubConnection } from '@openhut/common/connections/github-app.ts'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { RequestCard } from '@/components/request-card'
 import { Glyph } from '@/components/glyph'
 import { I, PILL, SetupSheet, Check, Row, Rows } from '@/components/kit'
-import { useAnswer } from '@/lib/queries/asks'
+import { HoldAnswer, useAnswer } from '@/lib/queries/asks'
 import { asksKey, GITHUB_INSTALLATIONS_KEY, githubWaitsKey } from '@/lib/query-keys'
 import { openSignInTab, useAuthorizeConnection } from '@/features/connections/api/connections'
 import { GroupIcon, PermissionPicker } from '@/features/connections/components/permissions'
@@ -38,6 +39,7 @@ export function GitHubAskRow({ agent, ask, compact }: { agent: Agent; ask: Ask; 
   const admin = useIsAdmin()
   const opened = useOpen() === `connect:${ask.id}`
   const live = ask.status === 'open'
+  const inbox = useContext(HoldAnswer)
   const waiting = useWaiting(ask.id, live && !!info?.app) > 0
   useGithubInstallations(live && !!info?.app && agent.canEdit)
   const client = useQueryClient()
@@ -49,6 +51,12 @@ export function GitHubAskRow({ agent, ask, compact }: { agent: Agent; ask: Ask; 
   const app = info?.app
   const note = !info || !live ? undefined : !app ? (info.asked ? 'Waiting for an admin to set up GitHub' : 'GitHub isn’t set up yet.') : waiting ? `Waiting for the owner to approve ${app.slug}` : undefined
   const dot = live && ((info && !app && info.asked) || waiting)
+  const dialog = opened && live && (app || admin) && <GitHubConnectDialog agent={agent} ask={ask} onClose={() => open()} />
+  const action = live && info && <RowAction agent={agent} askId={ask.id} admin={admin} app={!!app} asked={info.asked} waiting={waiting} installUrl={app?.installUrl} onAsk={() => askAdmin.mutate(undefined)} />
+  if (inbox) return <>
+    <RequestCard agent={agent} change={ask} icon={null} title={ask.title} description={note ?? ask.description} actions={action} />
+    {dialog}
+  </>
   return <>
     <div className={cn('flex min-w-0 items-center gap-3', compact ? 'h-7' : 'min-h-11 rounded-lg px-2')} data-ask={ask.id}>
       <span className="grid size-6 shrink-0 place-items-center"><Glyph name="github" size={compact ? 16 : 20} /></span>
@@ -60,9 +68,9 @@ export function GitHubAskRow({ agent, ask, compact }: { agent: Agent; ask: Ask; 
       {ask.status === 'done' && <span className={cn('inline-flex items-center gap-1.5 text-ink', compact ? 'text-[12.5px]' : 'h-7 text-[13px]')}><I icon={CheckmarkCircle02Icon} size={compact ? 14 : 16} className="text-hue-green" />{!compact && 'Connected'}</span>}
       {ask.status === 'declined' && <span className="text-[13px] text-mute">Not now</span>}
       {ask.status === 'expired' && <span className="text-[13px] text-mute">Expired</span>}
-      {live && info && <RowAction agent={agent} askId={ask.id} admin={admin} app={!!app} asked={info.asked} waiting={waiting} installUrl={app?.installUrl} onAsk={() => askAdmin.mutate(undefined)} />}
+      {action}
     </div>
-    {opened && live && (app || admin) && <GitHubConnectDialog agent={agent} ask={ask} onClose={() => open()} />}
+    {dialog}
   </>
 }
 
@@ -92,7 +100,7 @@ function useGiveGithub({ agent, ask, onClose }: { agent: Agent; ask: Ask; onClos
   const app = useGithubApp().data?.app
   const installations = useGithubInstallations(!!app).data?.data
   const client = useQueryClient()
-  const answer = useAnswer(agent.id)
+  const answer = useAnswer(agent.id, { now: true })
   const authorize = useAuthorizeConnection({ stay: true })
   const [blocked, setBlocked] = useState(false)
   const [account, setAccount] = useState<string>()

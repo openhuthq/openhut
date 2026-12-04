@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement } from 'react'
-import { AlertCircleIcon, Delete02Icon, GridViewIcon, StarIcon, KanbanIcon, Tick02Icon, Logout01Icon, Message01Icon, MessageMultiple01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, Share08Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
+import { AlertCircleIcon, Delete02Icon, GridViewIcon, InboxIcon, StarIcon, KanbanIcon, Tick02Icon, Logout01Icon, Message01Icon, MessageMultiple01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, Share08Icon, SidebarLeftIcon, StopIcon } from '@hugeicons/core-free-icons'
 import type { OpenHutAgent } from '@/lib/openhut'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -11,7 +11,7 @@ import { SIDEBAR } from '@/components/sidebar-scale'
 import { SidebarSection } from '@/components/sidebar-section'
 import { GLASS, HOVER, I, ICON_BUTTON, PICKED, SURFACE } from '@/components/kit'
 import { PersonFace } from '@/components/custom/person-face'
-import { agentPath, NEW_THREAD_PATH } from '@/config/paths'
+import { agentPath, INBOX_PATH, NEW_THREAD_PATH } from '@/config/paths'
 import type { SourcedThread } from '@/lib/places'
 import { useDeleteAgent } from '@/features/agents/api/agents'
 import { useUpdateAgent } from '@/lib/queries/agents'
@@ -28,6 +28,7 @@ import { PHONE, useMedia } from '@/lib/media'
 import { navigate, open, usePath } from '@/lib/router'
 import { useHighlighted } from '@/lib/highlight'
 import { toast, toastError } from '@/lib/toast'
+import { useInboxCount } from '@/features/inbox/count'
 import { useShareAsTemplate } from '@/features/templates/api'
 import { Orb } from '@/components/orb'
 import { cn } from '@/lib/utils'
@@ -53,7 +54,8 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
       </span>
     </div>
     <nav className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-auto', SIDEBAR.nav)}>
-      <SidebarSection title="Agents" className="mt-1"
+      <InboxRow />
+      <SidebarSection title="Agents" className="mt-3"
         add={<>
           <Tooltip label="From a template"><Button type="button" variant="bare" aria-label="From a template" onClick={() => open('templates')} className={cn(SIDEBAR.sectionButton, HOVER)}><I icon={GridViewIcon} size={16} /></Button></Tooltip>
           <Tooltip label="New agent"><Button type="button" variant="bare" aria-label="New agent" onClick={onNew} className={cn(SIDEBAR.sectionButton, HOVER)}><I icon={PlusSignIcon} size={16} /></Button></Tooltip>
@@ -82,6 +84,25 @@ export function Sidebar({ contacts, activeId, collapsed, onCollapse, onNew }: {
   </aside>
 }
 
+function InboxRow() {
+  const active = usePath() === INBOX_PATH
+  const count = useInboxCount()
+  return <a href={INBOX_PATH} aria-current={active ? 'page' : undefined} className={cn('row mt-1 flex h-9 shrink-0 items-center gap-3 rounded-lg px-2.5 text-inherit no-underline phone:h-12 phone:rounded-2xl', HOVER, active && PICKED)}>
+    <I icon={InboxIcon} size={18} className="shrink-0 text-body" />
+    <span className={cn('min-w-0 flex-1 truncate', SIDEBAR.name, active && SIDEBAR.nameActive)}>Inbox</span>
+    {count > 0 && <span className={cn('shrink-0', SIDEBAR.meta)}>{count}<span className="sr-only"> need you</span></span>}
+  </a>
+}
+
+function RailInbox() {
+  const active = usePath() === INBOX_PATH
+  const count = useInboxCount()
+  return <Tooltip label={count ? `Inbox · ${count}` : 'Inbox'} side="right"><a href={INBOX_PATH} aria-label={count ? `Inbox, ${count} need you` : 'Inbox'} aria-current={active ? 'page' : undefined} className={cn(RAIL_ICON, 'relative', active && PICKED)}>
+    <I icon={InboxIcon} size={18} />
+    {count > 0 && <span className="absolute -top-0.5 -right-1 grid h-4 min-w-4 place-items-center rounded-full bg-wait px-1 text-[10.5px]/[1] font-semibold text-white tabular-nums">{count}</span>}
+  </a></Tooltip>
+}
+
 const RAIL_ICON = cn(ICON_BUTTON, 'size-9 rounded-[10px]')
 
 function Rail({ contacts, activeId, tasks, onExpand, onNew }: { contacts: Contact[] | undefined; activeId: string | undefined; tasks: boolean; onExpand: () => void; onNew: () => void }) {
@@ -92,6 +113,7 @@ function Rail({ contacts, activeId, tasks, onExpand, onNew }: { contacts: Contac
       <I icon={SidebarLeftIcon} size={18} className="hidden group-hover/logo:block group-focus-visible/logo:block" />
     </Button></Tooltip>
     <Tooltip label="New agent" side="right"><Button type="button" variant="bare" aria-label="New agent" onClick={onNew} className={RAIL_ICON}><I icon={PlusSignIcon} size={18} /></Button></Tooltip>
+    <RailInbox />
     <div className="no-scrollbar flex min-h-0 w-full flex-col items-center gap-1 overflow-y-auto border-t-[0.5px] border-hair pt-2">
       {contacts?.map(({ agent, threads }) => <Tooltip key={agent.id} label={agent.name} side="right"><a href={agentPath({ agentId: agent.id })} aria-label={agent.name} aria-current={agent.id === activeId ? 'page' : undefined}
         className={cn(RAIL_ICON, agent.id === activeId && PICKED)}><AgentMark agent={agent} threads={threads} size={32} /></a></Tooltip>)}

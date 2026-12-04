@@ -1,11 +1,14 @@
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
 import { CheckmarkCircle02Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
+import { AskActions, type Words } from '@/components/ask-actions'
 import { ErrorNote } from '@/components/error-note'
 import { I } from '@/components/kit'
 import { Face } from '@/components/agent-face'
+import { HoldAnswer } from '@/lib/queries/asks'
+import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 
 export type Decided = { label: string; tone: 'success' | 'secondary' }
@@ -21,10 +24,16 @@ const DEFAULT_DECIDED: Record<Ask['status'], Decided | undefined> & { expired: D
 
 export const EXPIRED = DEFAULT_DECIDED.expired
 
-export function RequestCard({ agent, change, icon, action, title, description = change.description, aside, decided = DEFAULT_DECIDED[change.status], error, actions, after, children }: {
-  agent: Agent; change: Ask; icon: ReactNode; action?: Action; title: ReactNode; description?: ReactNode; aside?: ReactNode; decided?: Decided; error?: string; actions?: ReactNode; after?: ReactNode; children?: ReactNode
+export function RequestCard({ agent, change, icon, action, title, description = change.description, aside, decided = DEFAULT_DECIDED[change.status], error, actions, after, words, children }: {
+  agent: Agent; change: Ask; icon: ReactNode; action?: Action; title: ReactNode; description?: ReactNode; aside?: ReactNode; decided?: Decided; error?: string; actions?: ReactNode; after?: ReactNode; words?: Words; children?: ReactNode
 }) {
   const pending = change.status === 'open'
+  if (useContext(HoldAnswer)) return <div className="flex min-w-0 flex-col gap-3 text-[14.5px]/[1.5] phone:text-[16px]">
+    {description && <span className="whitespace-pre-wrap text-mute [overflow-wrap:anywhere]">{description}</span>}
+    {children}
+    <ErrorNote message={error} />
+    <AskActions agent={agent} ask={change} words={words}>{actions}</AskActions>
+  </div>
   return <div className="flex max-w-[560px] min-w-0 flex-col gap-3.5 rounded-xl bg-sidebar p-4">
     <div className="flex min-w-0 items-start gap-3">
       <span className="relative grid size-8 shrink-0 place-items-center">{icon}
@@ -39,9 +48,14 @@ export function RequestCard({ agent, change, icon, action, title, description = 
     {children}
     {change.note && <span className="text-[13px] text-mute">You said: {change.note}</span>}
     {!pending && decided && <div className="flex flex-wrap items-center gap-3"><Outcome decided={decided} />{after}</div>}
-    {pending && (agent.canEdit || change.anyone ? actions && <div className="flex flex-wrap items-center gap-1">{actions}</div> : <span className="text-[13px] text-mute">Waiting for {agent.name}’s owner.</span>)}
+    {pending && (agent.canEdit || change.anyone ? words ? <AskActions agent={agent} ask={change} words={words}>{actions}</AskActions> : actions && <div className="flex flex-wrap items-center gap-1">{actions}</div> : <span className="text-[13px] text-mute">Waiting for {agent.name}’s owner.</span>)}
     <ErrorNote message={error} />
   </div>
+}
+
+export function NotNow({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
+  if (useContext(HoldAnswer)) return null
+  return <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={onClick}>Not now</Button>
 }
 
 function Outcome({ decided }: { decided: Decided }) {

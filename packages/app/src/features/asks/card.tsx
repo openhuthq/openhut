@@ -10,7 +10,7 @@ import { Key01Icon } from '@hugeicons/core-free-icons'
 import { Face } from '@/components/agent-face'
 import { AppIcon } from '@/components/app-icon'
 import { connectionBrand } from '@/config/catalog'
-import { RequestCard } from '@/components/request-card'
+import { NotNow, RequestCard } from '@/components/request-card'
 import { plainKey } from '@/lib/tool-label'
 import { cn } from '@/lib/utils'
 import type { AskExtra, AskKinds } from '@/lib/asks'
@@ -46,11 +46,15 @@ function AskList({ agent, asks, kinds }: { agent: Agent; asks: Ask[]; kinds: Ask
       })}
       {!all && <p className="m-0 mt-1 border-t border-hair px-2 pt-2.5 pb-1 text-[12.5px] text-mute"><span className="text-ink">{done} of {rows.length} done</span> · {agent.name} continues when the rest are done</p>}
     </div>}
-    {asks.filter((each) => !kinds.rows[each.kind]).map((ask) => {
-      const Card = kinds.cards[ask.kind]
-      return Card ? <Card key={ask.id} agent={agent} ask={ask} /> : <AskCard key={ask.id} agent={agent} ask={ask} extra={kinds.extras[ask.kind]} />
-    })}
+    {asks.filter((each) => !kinds.rows[each.kind]).map((ask) => <OneAsk key={ask.id} agent={agent} ask={ask} kinds={kinds} />)}
   </>
+}
+
+export function OneAsk({ agent, ask, kinds }: { agent: Agent; ask: Ask; kinds: AskKinds }) {
+  const Row = kinds.rows[ask.kind]
+  const Card = kinds.cards[ask.kind]
+  if (Row) return <Row agent={agent} ask={ask} compact={false} />
+  return Card ? <Card agent={agent} ask={ask} /> : <AskCard agent={agent} ask={ask} extra={kinds.extras[ask.kind]} />
 }
 
 function AskCard({ agent, ask, extra: Extra }: { agent: Agent; ask: Ask; extra: AskExtra | undefined }) {
@@ -79,7 +83,7 @@ function AskCard({ agent, ask, extra: Extra }: { agent: Agent; ask: Ask; extra: 
     actions={!declining && <>
       <Button type="submit" form={formId} variant="primary" size="sm" disabled={answer.isPending}>Approve</Button>
       {folded && !editing && <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>Edit</Button>}
-      <Button type="button" variant="ghost" size="sm" disabled={answer.isPending} onClick={() => setDeclining(true)}>Not now</Button>
+      <NotNow disabled={answer.isPending} onClick={() => setDeclining(true)} />
     </>}>
     {details.length > 0 && <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]">{details.flatMap(([key, value]) => flat(key, value)).map(([key, value]) => <div key={key} className="contents">
       <dt className="text-mute">{plainKey(key)}</dt>

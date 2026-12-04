@@ -1,10 +1,11 @@
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
 
 export type AskRow = ComponentType<{ agent: Agent; ask: Ask; compact: boolean }>
 export type AskExtra = ComponentType<{ agent: Agent; ask: Ask }>
-export type AskKinds = { rows: Record<string, AskRow | undefined>; extras: Record<string, AskExtra | undefined>; cards: Record<string, AskExtra | undefined> }
+export type AskIcon = (props: { ask: Ask }) => ReactNode
+export type AskKinds = { rows: Record<string, AskRow | undefined>; extras: Record<string, AskExtra | undefined>; cards: Record<string, AskExtra | undefined>; icons: Record<string, AskIcon | undefined> }
 
 export type DiffLine = { kind: 'gone' | 'added' | 'same'; text: string }
 
