@@ -259,7 +259,9 @@ async function personFor({ agentId, origin }: { agentId: string; origin: Origin 
 }
 
 async function canAnswer({ actor, row }: { actor: Caller; row: Row }): Promise<boolean> {
-  const { agent } = JSON.parse(row.input) as { agent?: unknown }
+  const input = JSON.parse(row.input) as Record<string, unknown>
+  const { agent } = input
+  if (kinds()[row.kind]?.possible?.({ actor, input }) === false) return false
   try {
     await requireAnswer({ actor, row })
     if (typeof agent === 'string') await agentService.requireOwner({ actor, id: (await agentService.named({ from: row.agent_id, name: agent })).id })

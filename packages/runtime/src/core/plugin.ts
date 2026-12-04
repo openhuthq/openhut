@@ -33,6 +33,7 @@ export type AskKind<I extends z.ZodObject = z.ZodObject, A extends z.ZodObject |
   run(x: { actor: Caller; ask: AskOf<z.infer<I>>; answer: A extends z.ZodObject ? z.infer<A> : undefined }): Promise<string | void>
   declined?(x: { actor: Caller; ask: AskOf<z.infer<I>> }): Promise<void>
   anyone?(input: z.infer<I>): boolean
+  possible?(x: { actor: Caller; input: z.infer<I> }): boolean
   replies?: true
   auto?: {
     before(x: { agentId: string }): Promise<Record<string, unknown>>
