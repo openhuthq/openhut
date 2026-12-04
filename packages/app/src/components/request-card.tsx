@@ -6,6 +6,7 @@ import type { Ask } from '@openhut/common/asks/ask.ts'
 import { AskActions, type Words } from '@/components/ask-actions'
 import { ErrorNote } from '@/components/error-note'
 import { I } from '@/components/kit'
+import { askLine } from '@/lib/asks'
 import { Face } from '@/components/agent-face'
 import { HoldAnswer } from '@/lib/queries/asks'
 import { Button } from '@/components/ui/button'
@@ -46,7 +47,7 @@ export function RequestCard({ agent, change, icon, action, title, description = 
       {aside && <span className="shrink-0 text-[12px]/[20px] whitespace-nowrap text-mute">{aside}</span>}
     </div>
     {children}
-    {change.note && <span className="text-[13px] text-mute">You said: {change.note}</span>}
+    {change.note && <span className="text-[13px] whitespace-pre-wrap text-mute [overflow-wrap:anywhere]">{askLine(change)}</span>}
     {!pending && decided && <div className="flex flex-wrap items-center gap-3"><Outcome decided={decided} />{after}</div>}
     {pending && (agent.canEdit || change.anyone ? words ? <AskActions agent={agent} ask={change} words={words}>{actions}</AskActions> : actions && <div className="flex flex-wrap items-center gap-1">{actions}</div> : <span className="text-[13px] text-mute">Waiting for {agent.name}’s owner.</span>)}
     <ErrorNote message={error} />

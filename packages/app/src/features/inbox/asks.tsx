@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { CheckmarkCircle02Icon, Clock01Icon, Message01Icon, Notification03Icon, SparklesIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
+import type { Ask } from '@openhut/common/asks/ask.ts'
 import { isBrand } from '@/components/brand-icons'
 import { Glyph } from '@/components/glyph'
 import { I } from '@/components/kit'
-import { RequestCard } from '@/components/request-card'
+import { RequestCard, type Decided } from '@/components/request-card'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cardOf, replyOf, shortReply } from '@/features/inbox/model'
@@ -12,6 +13,7 @@ import type { AskExtra, AskIcon } from '@/lib/asks'
 import { useAnswer } from '@/lib/queries/asks'
 
 const ICONS: Record<string, IconSvgElement | undefined> = { clock: Clock01Icon, bell: Notification03Icon, chat: Message01Icon, spark: SparklesIcon, check: CheckmarkCircle02Icon }
+const DECIDED: Partial<Record<Ask['status'], Decided>> = { done: { label: 'Answered', tone: 'success' }, declined: { label: 'Dismissed', tone: 'secondary' } }
 const drafts = new Map<string, string>()
 
 function Mark({ name, size }: { name: string; size: number }) {
@@ -29,12 +31,12 @@ const SendCard: AskExtra = ({ agent, ask }) => {
   const reply = ({ text, said }: { text: string; said: string }) => answer.mutate({ id: ask.id, verb: 'approvals', body: { answer: { reply: text } }, said })
   const words = { placeholder: card.draft ? 'e.g. Make it shorter' : 'Your reply', maxLength: 10_000, onSend: (text: string) => reply({ text, said: text }) }
   return <RequestCard agent={agent} change={ask} words={words} icon={<CardIcon ask={ask} />} title={ask.title} description={card.text ?? null} error={answer.error?.message}
-    decided={ask.status === 'done' ? { label: 'Answered', tone: 'success' } : undefined}
+    decided={DECIDED[ask.status]}
     actions={card.actions.map((action, index) => <Button key={index} type="button" variant={index ? 'secondary' : 'primary'} disabled={answer.isPending}
       onClick={() => reply({ text: replyOf({ reply: action.reply, draft, edited: draft !== (card.draft ?? '') }), said: shortReply(action.reply) })}>
       {action.icon && <Mark name={action.icon} size={17} />}{action.label}
     </Button>)}>
-    {card.draft !== undefined && <Textarea variant="plain" aria-label="Draft" value={draft} maxLength={8000} readOnly={ask.status !== 'open'} onChange={(event) => edit(event.target.value)} />}
+    {card.draft !== undefined && ask.status === 'open' && <Textarea variant="plain" aria-label="Draft" value={draft} maxLength={8000} onChange={(event) => edit(event.target.value)} />}
   </RequestCard>
 }
 
