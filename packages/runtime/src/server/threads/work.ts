@@ -9,7 +9,7 @@ const MAX_CALLS = 50
 const MAX_INPUT = 1000
 const MAX_OUTPUT = 2000
 const HIDDEN = new Set(['get_self', 'list_tools', 'describe_tool'])
-const ASKS = new Set(['add_channel', 'update_channel', 'remove_channel', 'connect_app', 'add_secret', 'add_webhook'])
+const ASKS = new Set(['add_channel', 'update_channel', 'remove_channel', 'connect_app', 'add_secret', 'add_webhook', 'send_card'])
 type Kind = ToolCall['kind']
 const BUILT_IN: Record<string, [string, string, Kind]> = {
   web_search: ['Search the web', 'Searched the web', 'read'],
@@ -37,6 +37,7 @@ const BUILT_IN: Record<string, [string, string, Kind]> = {
   remove_channel: ['Ask to remove a channel', 'Asked to remove a channel', 'delete'],
   add_secret: ['Ask for a key', 'Asked for a key', 'other'],
   add_webhook: ['Ask for a webhook', 'Asked for a webhook', 'other'],
+  send_card: ['Ask a question', 'Asked a question', 'other'],
   schedule_routine: ['Schedule a follow-up', 'Scheduled a follow-up', 'change'],
   list_routines: ['List follow-ups', 'Listed follow-ups', 'read'],
   cancel_routine: ['Cancel a follow-up', 'Canceled a follow-up', 'delete'],
@@ -146,7 +147,7 @@ export function turnWork({ agent, started }: { agent: { id: string; owner_id: st
       } else if (TASK_TOOLS.has(short)) {
         const call = { ...builtIn({ name: short }), ...done && TASK_CHANGES.has(short) && await taskChip({ agentId: agent.id, since: Date.now() - 5_000 }), id, ms: 0, status: done ? 'done' as const : 'running' as const }
         chips.push({ start: Date.now(), name: short, app: false, call })
-      } else chips.push({ start: Date.now(), name: short, app: false, call: { ...builtIn({ name: short, input: label }), id, ms: 0, status: done ? 'done' : 'running' } })
+      } else chips.push({ start: Date.now(), name: short, app: false, call: { ...builtIn({ name: short, input: short === 'send_card' ? undefined : label }), id, ms: 0, status: done ? 'done' : 'running' } })
       return view()
     },
 

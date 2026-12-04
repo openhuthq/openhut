@@ -4,6 +4,7 @@ import { definePlugin, defineTool, TargetAgent } from '../../core/plugin.ts'
 import { createTables } from './tables.ts'
 import { taskController } from './routes.ts'
 import { prWatch } from './prs.ts'
+import { taskAsks } from './asks.ts'
 import { taskService } from './service.ts'
 import { log } from '../../server/platform/events.ts'
 import { messageOf } from '../../server/platform/http-error.ts'
@@ -38,8 +39,10 @@ export const tasks = definePlugin({
   start: () => {
     void taskService.closeFinished().catch((err: unknown) => log.warn({ event: 'tasks.close_finished_failed', error: messageOf(err) }))
     prWatch.start()
+    taskAsks.start()
   },
   agent: ({ connections }) => ({ instructions: [TASKS_PROMPT, connections.some(({ kind }) => kind === 'github') && PR_NOTE, connections.some(({ kind }) => kind === 'linear') && ISSUE_NOTE].filter(Boolean).join('\n\n') }),
+  askTasks: taskAsks.tasksOf,
   afterTurn: async (input) => taskService.card(input),
   connectorResult: async ({ agentId, kind, tool, args, text }) => {
     if (kind === 'github' && /create_pull_request/.test(tool)) return taskService.opened({ agentId, text })

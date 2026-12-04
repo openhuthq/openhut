@@ -221,7 +221,7 @@ test('connect_app takes a url, a name or a token only for app mcp, and app mcp n
 
 test('asks list newest first, and ones made at the same moment keep one order', async () => {
   await db.updateTable('ask').set({ created_at: new Date('2026-11-26T10:00:00Z') }).where('agent_id', '=', 'ag_chgagent').execute()
-  const ids = (await asks.list({ agentId: 'ag_chgagent' })).map((each) => each.id)
+  const ids = (await asks.list({ actor: owner, agentId: 'ag_chgagent' })).map((each) => each.id)
   assert.ok(ids.length > 1)
   assert.deepEqual(ids, [...ids].sort().reverse())
 })
@@ -237,7 +237,7 @@ test('an agent changes its own instructions at once, with no approval, no restar
   assert.equal(agentService.restartPending('ag_chgagent'), false)
   assert.ok(agentd.applies.slice(applies).every((each) => each.change === 'none'))
   activity.ended('ag_chgagent')
-  const [change] = (await asks.list({ agentId: 'ag_chgagent' })).filter((each) => each.kind === 'update_self')
+  const [change] = (await asks.list({ actor: owner, agentId: 'ag_chgagent' })).filter((each) => each.kind === 'update_self')
   assert.deepEqual({ status: change.status, title: change.title, before: change.input.before }, { status: 'done', title: 'Changed its instructions', before: start })
   assert.ok((await asks.inChat({ agentId: 'ag_chgagent', since: new Date(Date.now() - 60_000) })).includes(change.id), 'the chat shows the change as a card')
   await settled()
@@ -296,7 +296,7 @@ test('asking for the same thing twice while it is open gives back the first ask'
 
 test('an ask whose kind no plugin defines any more expires with a standard note', async () => {
   await db.insertInto('ask').values({ id: 'ask_gonekind', agent_id: 'ag_chgagent', kind: 'gone_kind', input: '{}', title: 'Do a gone thing', why: 'x', origin: JSON.stringify(app) }).execute()
-  const gone = (await asks.list({ agentId: 'ag_chgagent' })).find((each) => each.id === 'ask_gonekind')
+  const gone = (await asks.list({ actor: owner, agentId: 'ag_chgagent' })).find((each) => each.id === 'ask_gonekind')
   assert.equal(gone?.status, 'expired')
   const row = await db.selectFrom('ask').select('reply').where('id', '=', 'ask_gonekind').executeTakeFirstOrThrow()
   assert.match(row.reply ?? '', /Do a gone thing didn't happen: OpenHut can't do this kind of ask any more\./)

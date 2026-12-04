@@ -43,7 +43,6 @@ const DISCOVERY = /schema|describe|find|search/i
 const toolCache = new Map<string, { at: number; tools: ToolSpec[] }>()
 const actionCache = new Map<string, Map<string, ToolSpec>>()
 const JOURNAL = 100
-const ASK_EXPIRES_MS = 30 * 60_000
 const JOURNAL_TEXT = 4000
 const journal = new Map<string, AppCall[]>()
 const redirectUrl = () => `${callbackBase()}/api/connection-authorizations/callback`
@@ -206,8 +205,7 @@ export const connectionService = {
       }
       const inner = action && { name: action.spec.name, label: action.label }
       const destructive = action ? permissions.undoable(action.spec, innerArgs({ spec, args })) : permissions.undoable(spec, args)
-      const expires = await routineService.inRun(agent.id) ? new Date(Date.now() + ASK_EXPIRES_MS) : undefined
-      const asked = await asks.create({ agentId: agent.id, kind: 'call_tool', input: { connectionId: connection.id, tool: spec.name, name, arguments: args, action: inner, destructive }, description: reason, origin, expires })
+      const asked = await asks.create({ agentId: agent.id, kind: 'call_tool', input: { connectionId: connection.id, tool: spec.name, name, arguments: args, action: inner, destructive }, description: reason, origin, unattended: await routineService.inRun(agent.id) })
       await record({ agentId: agent.id, connectionId: connection.id, tool: name, reason, outcome: 'asked', app: connection.name, spec, action, args })
       return { text: asked, isError: false }
     }

@@ -27,11 +27,11 @@ const shown = new Map<string, Map<string, { at: number; item: TaskCardItem }>>()
 
 export const STATE_NAMES: Record<TaskState, string> = { todo: 'To do', doing: 'In progress', blocked: 'Needs you', review: 'In review', done: 'Done', canceled: 'Canceled' }
 
-type TaskRow = Selectable<Database['task']>
+export type TaskRow = Selectable<Database['task']>
 type PrRow = Selectable<Database['task_pr']>
 type IssueRow = Selectable<Database['task_issue']>
 type ActivityRow = Selectable<Database['task_activity']>
-type By = { kind: 'agent' | 'user' | 'github'; id: string | null; name: string }
+export type By = { kind: 'agent' | 'user' | 'github'; id: string | null; name: string }
 type Change = { state?: TaskState; title?: string; details?: string; blocked_on?: string; note?: string; pr?: string; issue?: string }
 export type PrCheck = { state: TaskPrState; title?: string | null; checks?: TaskChecks; head?: string | null; etag?: string | null; mergedAt?: string | null }
 
@@ -96,21 +96,21 @@ const activityId = (): string => {
   return `ta_${lastActivity.toString(36)}`
 }
 
-async function agentBy(agentId: string): Promise<By> {
+export async function agentBy(agentId: string): Promise<By> {
   const row = await db.selectFrom('agent').select('name').where('id', '=', agentId).executeTakeFirst()
   return { kind: 'agent', id: agentId, name: row?.name ?? 'The agent' }
 }
 
-async function userBy(actor: Caller): Promise<By> {
+export async function userBy(actor: Caller): Promise<By> {
   const row = await db.selectFrom('person').select(['name', 'email']).where('id', '=', actor.id).executeTakeFirst()
   return { kind: 'user', id: actor.id, name: row?.name || row?.email.split('@')[0] || actor.email || 'Someone' }
 }
 
-const changed = ({ agentId, id }: { agentId: string; id: string }): void => emit({ name: 'task.changed', target: { type: 'task', id, agentId } })
+export const changed = ({ agentId, id }: { agentId: string; id: string }): void => emit({ name: 'task.changed', target: { type: 'task', id, agentId } })
 
 const GITHUB: By = { kind: 'github', id: null, name: 'GitHub' }
 
-async function addActivity({ taskId, by, told = true, ...fields }: { taskId: string; by: By; told?: boolean; kind: ActivityRow['kind']; text?: string | null; state?: TaskState | null; prNumber?: number | null; prEvent?: ActivityRow['pr_event'] }): Promise<void> {
+export async function addActivity({ taskId, by, told = true, ...fields }: { taskId: string; by: By; told?: boolean; kind: ActivityRow['kind']; text?: string | null; state?: TaskState | null; prNumber?: number | null; prEvent?: ActivityRow['pr_event'] }): Promise<void> {
   const row = await db.insertInto('task_activity').values({
     id: activityId(), task_id: taskId, kind: fields.kind, by_kind: by.kind, by_id: by.id, by_name: by.name,
     text: fields.text ?? null, state: fields.state ?? null, pr_number: fields.prNumber ?? null, pr_event: fields.prEvent ?? null, told,
@@ -126,7 +126,7 @@ async function tellAgent(row: ActivityRow): Promise<void> {
     .catch((err: unknown) => log.warn({ event: 'task.tell_failed', task: task.id, error: messageOf(err) }))
 }
 
-async function move({ row, state, blockedOn = null, by, told = true, note = null }: { row: TaskRow; state: TaskState; blockedOn?: string | null; by: By; told?: boolean; note?: string | null }): Promise<TaskRow> {
+export async function move({ row, state, blockedOn = null, by, told = true, note = null }: { row: TaskRow; state: TaskState; blockedOn?: string | null; by: By; told?: boolean; note?: string | null }): Promise<TaskRow> {
   const reason = state === 'blocked' ? blockedOn : null
   if (row.state === state && row.blocked_on === reason) return row
   const closed = CLOSED.includes(state)
@@ -136,7 +136,7 @@ async function move({ row, state, blockedOn = null, by, told = true, note = null
   return next
 }
 
-async function prsOf(ids: string[]): Promise<Map<string, PrRow[]>> {
+export async function prsOf(ids: string[]): Promise<Map<string, PrRow[]>> {
   const rows = ids.length ? await db.selectFrom('task_pr').selectAll().where('task_id', 'in', ids).orderBy('created_at').execute() : []
   const byTask = new Map<string, PrRow[]>()
   for (const row of rows) byTask.set(row.task_id, [...byTask.get(row.task_id) ?? [], row])

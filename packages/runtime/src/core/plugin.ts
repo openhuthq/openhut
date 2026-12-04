@@ -33,6 +33,7 @@ export type AskKind<I extends z.ZodObject = z.ZodObject, A extends z.ZodObject |
   run(x: { actor: Caller; ask: AskOf<z.infer<I>>; answer: A extends z.ZodObject ? z.infer<A> : undefined }): Promise<string | void>
   declined?(x: { actor: Caller; ask: AskOf<z.infer<I>> }): Promise<void>
   anyone?(input: z.infer<I>): boolean
+  replies?: true
   auto?: {
     before(x: { agentId: string }): Promise<Record<string, unknown>>
     undo(x: { actor: Caller; ask: AskOf<z.infer<I>>; before: Record<string, unknown> }): Promise<void>
@@ -50,6 +51,7 @@ export type Plugin = {
   routes?: () => Record<string, FastifyPluginAsyncZod>
   connectorCall?: (x: { agentId: string; kind: string; tool: string; args: Record<string, unknown> }) => Promise<Record<string, unknown>>
   connectorResult?: (x: { agentId: string; kind: string; tool: string; args: Record<string, unknown>; text: string }) => Promise<string | undefined>
+  askTasks?: (askIds: string[]) => Promise<Map<string, { id: string; title: string }>>
   afterTurn?: (x: { agentId: string; threadId: string; since: Date }) => Promise<{ type: `data-${string}`; data: unknown } | undefined>
   slackAction?: { prefix: string; run: (x: { agent: GatewayAgent; body: unknown; action: { action_id: string; value?: string } }) => Promise<{ text: string; origin: Origin } | undefined> }
 }
