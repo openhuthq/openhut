@@ -61,3 +61,23 @@ test('POST /api/faces stores a 64×64 PNG under its sha256 once and refuses anyt
   assert.equal((await post(png(512))).status, 400)
   assert.equal((await post(png(64))).status, 429)
 })
+
+test('POST /api/waitlist posts a valid email to Discord and says so when Discord refuses it', async (t) => {
+  const sent: { url: string; body: any }[] = []
+  let status = 204
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    sent.push({ url, body: JSON.parse(String(init.body)) })
+    return new Response(null, { status })
+  })
+  t.mock.method(console, 'error', () => {})
+  const post = (email: string, env: object = { WAITLIST_WEBHOOK: 'https://discord.test/hook' }) => worker.fetch(new Request('https://openhut.dev/api/waitlist', { method: 'POST', body: new URLSearchParams({ email, location: 'hero' }) }), env as never, {})
+  assert.equal((await post(' maya@example.com ')).status, 201)
+  assert.equal(sent[0].url, 'https://discord.test/hook')
+  assert.equal(sent[0].body.embeds[0].author.name, 'maya@example.com')
+  for (const bad of ['', 'maya', 'maya@example', '<@1>@a.b', `${'a'.repeat(260)}@example.com`]) assert.equal((await post(bad)).status, 400, bad)
+  assert.equal(sent.length, 1)
+  status = 500
+  assert.equal((await post('maya@example.com')).status, 502)
+  assert.equal((await post('maya@example.com', {})).status, 503)
+  assert.equal((await post('maya@example.com', { WAITLIST_WEBHOOK: 'https://discord.test/hook', WAITLIST_LIMIT: { limit: async () => ({ success: false }) } })).status, 429)
+})
