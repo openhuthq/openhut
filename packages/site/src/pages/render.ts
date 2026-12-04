@@ -8,7 +8,6 @@ import { AGENTS } from './agents.ts'
 import { TEAMS, type Team } from './copy.ts'
 
 const SITE = 'https://openhut.dev'
-const GET = '/#start'
 const ARROW = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
 const GLOBE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>'
 const GH_MARK = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>'
@@ -83,10 +82,11 @@ export function nav() {
     <div class="sn-end">
       <a class="sn-gh" href="/docs/">Docs</a>
       <a class="sn-gh" data-location="nav" href="https://github.com/openhuthq/openhut" target="_blank" rel="noopener">${GH_MARK}GitHub</a>
-      <a class="sn-get" href="${GET}">Join the waitlist</a>
+      ${joinButton({ location: 'nav', style: 'sn-get' })}
     </div>
   </div>
-</header>`
+</header>
+${WAITLIST}`
 }
 
 export function footer() {
@@ -104,7 +104,20 @@ export function footer() {
 </footer>`
 }
 
-const waitlist = ({ dark = false, location }: { dark?: boolean; location: string }) => `<form class="wl${dark ? ' wl-dark' : ''}" action="/api/waitlist" method="post"><div class="wl-row"><input type="email" name="email" required maxlength="254" autocomplete="email" placeholder="you@company.com" aria-label="Email"><button type="submit">Join the waitlist</button></div><input type="hidden" name="location" value="${location}"><p class="wl-msg" role="status"></p></form>`
+const joinButton = ({ location, label = 'Join the waitlist', style = 'wl-btn' }: { location: string; label?: string; style?: string }) => `<button class="${style}" type="button" aria-haspopup="dialog" data-waitlist="${location}">${esc(label)}</button>`
+const WAITLIST = `<dialog class="wl" id="waitlist" closedby="any" aria-labelledby="waitlist-title">
+  <form method="dialog"><button class="wl-x" aria-label="Close"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></form>
+  ${hut({ size: 56, cheeks: true })}
+  <h2 id="waitlist-title">Join the waitlist</h2>
+  <p>Leave your email and we’ll write when it’s your turn.</p>
+  <form class="wl-form" action="/api/waitlist" method="post">
+    <input type="email" name="email" required maxlength="254" autocomplete="email" placeholder="you@company.com" aria-label="Email" autofocus>
+    <input type="hidden" name="location">
+    <button class="wl-btn" type="submit">Join</button>
+  </form>
+  <p class="wl-msg" role="status"></p>
+</dialog>
+<script src="/waitlist.js" defer></script>`
 
 function teamPage({ team, illustration }: { team: Team; illustration: string }): Page {
   const agents = teamCards(team)
@@ -120,7 +133,7 @@ function teamPage({ team, illustration }: { team: Team; illustration: string }):
     <div class="tp-mascots">${agents.slice(0, 6).map((t) => `<img src="${t.img}" alt="" width="44" height="44">`).join('')}${more}</div>
     <h1>${esc(team.h1)}</h1>
     <p>${esc(team.sub)}</p>
-    <div class="tp-ctas"><a class="pg-pri" href="${GET}">Join the waitlist</a><a class="pg-sec" href="#agents">See the ${agents.length} templates</a></div>
+    <div class="tp-ctas">${joinButton({ location: `solutions-${team.slug}`, style: 'pg-pri' })}<a class="pg-sec" href="#agents">See the ${agents.length} templates</a></div>
   </section>
   <section class="tp-agents" id="agents">
     <div class="pg-wrap">
@@ -136,8 +149,8 @@ function teamPage({ team, illustration }: { team: Team; illustration: string }):
   </section>
   <section class="tp-band"><div class="pg-wrap tp-band-box">
     <h2>Give your team its first agent</h2>
-    <p>Leave your email and we’ll write when it’s your turn.</p>
-    ${waitlist({ dark: true, location: `solutions-${team.slug}` })}
+    <p>Join the waitlist and we’ll write when it’s your turn.</p>
+    ${joinButton({ location: `solutions-${team.slug}`, style: 'wl-btn wl-light' })}
   </div></section>
 </main>
 ${footer()}`,
@@ -174,7 +187,7 @@ function templatePage({ t, illustration }: { t: Card; illustration: string }): P
     <nav class="ap-crumbs" aria-label="Breadcrumb"><a href="/solutions">Solutions</a><span aria-hidden="true">/</span><a href="/solutions/${t.group.slug}">${esc(t.group.name)}</a></nav>
     <h1>${esc((copy.h1 ?? t.summary).replace(/\.$/, ''))}</h1>
     <p class="ap-sub">${esc(copy.sub ?? t.about)}</p>
-    <div class="ap-use"><a class="pg-pri" href="${GET}">Use ${esc(t.name)}</a><p class="ap-strip"><span>Works with</span>${strip}<span>and any MCP server</span></p></div>
+    <div class="ap-use">${joinButton({ location: `template-${t.id}`, label: `Use ${t.name}`, style: 'pg-pri' })}<p class="ap-strip"><span>Works with</span>${strip}<span>and any MCP server</span></p></div>
   </div>
 </header>
 <main>
@@ -205,7 +218,7 @@ function templatePage({ t, illustration }: { t: Card; illustration: string }): P
       </div>
     </div>
   </section>
-  <section class="ap-end"><h2>Put ${esc(t.name)} to work</h2>${waitlist({ location: `template-${t.id}` })}</section>
+  <section class="ap-end"><h2>Put ${esc(t.name)} to work</h2>${joinButton({ location: `template-${t.id}` })}</section>
 </main>
 ${footer()}`,
   }
@@ -239,7 +252,6 @@ export function document({ path, title, description, body, bodyClass = 'oh' }: P
 <link rel="stylesheet" href="/site.css">
 <script src="/site.js" defer></script>
 <script src="/track.js" defer></script>
-<script src="/waitlist.js" defer></script>
 </head>
 <body class="${bodyClass}">
 ${body}
@@ -260,7 +272,7 @@ export async function writePages({ out, illustration }: { out: string; illustrat
   for (const page of pages) await writeFile(join(out, `${page.path}.html`), document(page))
   for (const file of ['index.html', 'changelog.html']) {
     const html = await readFile(join(out, file), 'utf8')
-    await writeFile(join(out, file), html.replace('<!-- nav -->', nav()).replace(/<!-- waitlist:([a-z]+) -->/g, (_, location) => waitlist({ location })))
+    await writeFile(join(out, file), html.replace('<!-- nav -->', nav()).replace(/<!-- waitlist:([a-z]+) -->/g, (_, location) => joinButton({ location })))
   }
   const urls = ['', 'changelog', 'brand', 'privacy', 'terms', 'docs/', ...pages.map((page) => page.path)]
   await writeFile(join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((path) => `<url><loc>${SITE}/${path}</loc></url>`).join('\n')}\n</urlset>\n`)
