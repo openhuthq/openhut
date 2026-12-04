@@ -77,11 +77,13 @@ export function GitHubAskRow({ agent, ask, compact }: { agent: Agent; ask: Ask; 
 }
 
 function RowAction({ agent, may, askId, admin, app, asked, waiting, installUrl, onAsk }: { agent: Agent; may: boolean; askId: string; admin: boolean; app: boolean; asked: boolean; waiting: boolean; installUrl?: string; onAsk: () => void }) {
-  if (!app && admin) return <Button type="button" variant="secondary" className={PILL} onClick={() => open(`connect:${askId}`)}>Connect</Button>
-  if (!app) return asked ? <Button type="button" variant="ghost" className={cn(PILL, 'text-mute')} disabled>Asked</Button> : <Button type="button" variant="ghost" className={PILL} onClick={onAsk}>Ask an admin</Button>
+  const quiet = useContext(HoldAnswer) ? { variant: 'primary', size: 'sm' } as const : { variant: 'ghost', className: PILL } as const
+  const main = useContext(HoldAnswer) ? quiet : { variant: 'secondary', className: PILL } as const
+  if (!app && admin) return <Button type="button" {...main} onClick={() => open(`connect:${askId}`)}>Connect</Button>
+  if (!app) return asked ? <Button type="button" variant="ghost" className={cn(PILL, 'text-mute')} disabled>Asked</Button> : <Button type="button" {...quiet} onClick={onAsk}>Ask an admin</Button>
   if (!may) return <span className="text-[12.5px] text-mute">Waiting for {agent.name}’s owner</span>
-  if (waiting && installUrl) return <Button type="button" variant="ghost" className={PILL} onClick={() => void copyText(installUrl).then(() => toast('Link copied', 'Send it to the owner of the account on GitHub.'))}>Copy link</Button>
-  return <Button type="button" variant="secondary" className={PILL} onClick={() => open(`connect:${askId}`)}>Connect</Button>
+  if (waiting && installUrl) return <Button type="button" {...quiet} onClick={() => void copyText(installUrl).then(() => toast('Link copied', 'Send it to the owner of the account on GitHub.'))}>Copy link</Button>
+  return <Button type="button" {...main} onClick={() => open(`connect:${askId}`)}>Connect</Button>
 }
 
 function GitHubConnectDialog({ agent, ask, onClose }: { agent: Agent; ask: Ask; onClose: () => void }) {

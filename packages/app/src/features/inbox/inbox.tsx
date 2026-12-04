@@ -112,7 +112,7 @@ function Line({ agent, ask, kinds, Body, gone, over, open, error, onToggle, onAn
   return <article data-moves inert={gone} aria-label={ask.title} className={cn(FOLD, gone ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]', open && !gone && 'mt-1.5 mb-2.5')}>
     <div className={cn('min-h-0 overflow-hidden rounded-2xl', open && 'bg-sidebar')}>
       <Button type="button" variant="bare" data-line aria-expanded={open} aria-controls={id} onClick={onToggle}
-        className={cn('flex min-h-14 w-full items-center gap-3.5 rounded-2xl px-4 py-2.5 text-[15.5px]/[1.35] outline-offset-[-3px] phone:min-h-[62px] phone:px-3.5 phone:text-[17px]', open ? 'font-semibold text-ink' : 'text-body')}>
+        className={cn('flex min-h-14 w-full select-none items-center gap-3.5 rounded-2xl px-4 py-2.5 text-[15.5px]/[1.35] outline-offset-[-3px] phone:min-h-[62px] phone:px-3.5 phone:text-[17px]', open ? 'font-semibold text-ink' : 'text-body')}>
         <span className="grid size-6 shrink-0 place-items-center">{Icon ? <Icon ask={ask} /> : <I icon={Message01Icon} size={20} />}</span>
         <span className="min-w-0 flex-1 text-pretty [overflow-wrap:anywhere]">{ask.title}</span>
         <Face agent={agent} size={open ? 32 : 26} label={agent.name} className={open ? undefined : 'mx-[3px]'} />

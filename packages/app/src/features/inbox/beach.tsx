@@ -23,7 +23,8 @@ export function Beach({ agents, playing }: { agents: Player[]; playing: boolean 
     while (next[0] % crew.length === next[1] % crew.length)
     return next
   })
-  return <div data-moves-inside className={cn('beach relative w-[min(600px,94%)]', playing && !touched && 'beach-playing')}>
+  const moving = playing && !touched
+  return <div data-moves-inside={moving || undefined} className={cn('beach relative w-[min(600px,94%)]', moving && 'beach-playing')}>
     <svg viewBox='0 0 640 340' className='block h-auto w-full' aria-hidden fill='#fbe3c8' strokeLinecap='round' strokeLinejoin='round'>
       <g>
           <path d='M37 308q0-12 36-15c47 0 108 2 157 1 23 0 31-22 57-28 21-6 44-7 65-1 24 6 35 29 58 29 48 2 104-2 156-1 24 2 40 6 39 14-1 10-35 15-83 17-92 5-144 1-205 3-76 2-165 3-227-3-32-3-53-8-53-16Z' fill='#f1d4a0' stroke='#0b0b0b' strokeWidth='5'/>

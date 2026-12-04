@@ -31,7 +31,7 @@ export function AskActions({ agent, ask, words, children }: { agent: Agent; ask:
       <Input name="words" aria-label={`Reply to ${agent.name}`} placeholder={placeholder} maxLength={maxLength} autoComplete="off" enterKeyHint="send" autoFocus={left !== undefined} defaultValue={typed.get(ask.id)} onChange={(event) => typed.set(ask.id, event.target.value)} className="h-[38px] min-w-0 flex-1 rounded-full border-0 bg-soft px-4 phone:h-11 phone:text-[16px]" />
       <Button type="submit" variant="primary">Send</Button>
     </form>}
-    {mode === 'later' && remindersFrom(new Date()).map(({ label, said, at }, index) => <Button key={label} type="button" variant="secondary" autoFocus={index === 0}
+    {mode === 'later' && remindersFrom(new Date()).map(({ label, said, at }, index) => <Button key={label} type="button" variant="secondary" className="px-3.5!" autoFocus={index === 0}
       onClick={() => { show(); answer.mutate({ id: ask.id, verb: 'reminders', body: { at: at.toISOString() }, said }) }}>{label}</Button>)}
     {mode && <Tool icon={Cancel01Icon} label="Back" onClick={() => show()} />}
     {!mode && <>
