@@ -106,13 +106,6 @@ h1,h2,h3{text-wrap:balance;font-weight:600;letter-spacing:-.03em}
 .hermes{display:inline-flex;align-items:center;gap:8px;margin-top:20px;padding:4px 12px 4px 5px;border-radius:999px;font-size:14px;color:var(--mute)}
 .hermes b{font-weight:600;color:var(--ink)}
 .hermes:hover{background:var(--hover)}
-.curl{display:inline-flex;align-items:center;gap:14px;max-width:100%;height:48px;padding:0 5px 0 22px;border-radius:999px;background:var(--pri);color:var(--pri-ink);font:400 15px/1 var(--mono)}
-.curl code{overflow-x:auto;white-space:nowrap;scrollbar-width:none}
-.curl span{opacity:.5}
-.curl .btn{flex:none;height:38px;padding:0 16px;font-size:14px;background:var(--pri-ink);color:var(--ink)}
-.curl .btn:hover{background:#ececec}
-@media (max-width:480px){.curl{gap:8px;padding-left:16px;font-size:12.5px}.curl .btn{padding:0 12px}}
-.get-row{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px}
 .dl-menu{position:absolute;left:0;top:calc(100% + 8px);min-width:100%;margin:0;padding:6px;list-style:none;border-radius:12px;background:#fff;color:#0b0b0c;text-align:left;box-shadow:0 0 0 1px oklch(0% 0 0 / .06),0 18px 40px -16px oklch(0% 0 0 / .3);animation:grow .16s cubic-bezier(.2,.8,.2,1)}
 .dl-menu a{display:grid;grid-template-columns:16px auto 1fr;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;white-space:nowrap;font-size:14.5px;color:#0b0b0c}
 .dl-menu a:hover,.dl-menu a:focus-visible{background:#f2f2f2;outline:0}
@@ -604,12 +597,11 @@ h3.ct{font-size:15px;font-weight:600;letter-spacing:-.01em}
 .v-place{display:flex;flex-direction:column;gap:6px}
 .v-place p{font-size:14px;line-height:1.5;color:var(--body)}
 
+.v-lead{margin-top:16px;font-size:17px;color:var(--body)}
+.v-get{margin-top:28px}
+.v-self{margin-top:12px;font-size:15px;color:var(--mute)}
+.v-self a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 .v-start{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:64px;align-items:start}
-.v-how{margin:32px 0 0;padding:0;list-style:none;counter-reset:s;display:flex;flex-direction:column;gap:20px}
-.v-how li{counter-increment:s;display:grid;grid-template-columns:32px minmax(0,1fr);gap:2px 14px}
-.v-how li::before{content:counter(s);grid-row:span 2;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--pri-ink);font-size:13px;font-weight:600}
-.v-how b{font-size:16px;font-weight:600;color:var(--ink)}
-.v-how span{font-size:14px;color:var(--body)}
 .v-facts{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:12px}
 .v-facts li{display:flex;align-items:center;gap:16px;padding:20px;border-radius:16px;background:var(--card);box-shadow:0 0 0 1px var(--hair)}
 .v-facts li>div{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -637,13 +629,6 @@ h3.ct{font-size:15px;font-weight:600;letter-spacing:-.01em}
 .v-pic{margin-bottom:12px;padding:76px 20px 32px;border-radius:18px;background:var(--img) 50% 50%/cover;box-shadow:0 0 0 1px var(--hair)}
 .v-beach{position:relative;padding:clamp(20px,5vw,72px);border-radius:24px;background:url(/scenes/jobs-band.jpg) 50% 100%/cover;box-shadow:0 0 0 1px var(--hair)}
 .v-beach .v-start{padding:clamp(24px,4vw,48px);border-radius:20px;background:var(--card);box-shadow:0 0 0 1px var(--hair),0 24px 48px -16px oklch(20% .05 250 / .35)}
-.v-get,.v-get .curl{display:inline-flex;align-items:center;gap:14px;max-width:100%;height:48px;padding:0 5px 0 22px;border-radius:999px;background:var(--pri);color:var(--pri-ink);font:400 15px/1 var(--mono)}
-.curl code{overflow-x:auto;white-space:nowrap;scrollbar-width:none}
-.curl span{opacity:.5}
-.curl .btn{flex:none;height:38px;padding:0 16px;font-size:14px;background:var(--pri-ink);color:var(--ink)}
-.curl .btn:hover{background:#ececec}
-@media (max-width:480px){.curl{gap:8px;padding-left:16px;font-size:12.5px}.curl .btn{padding:0 12px}}
-.get-row{align-items:flex-start;justify-content:flex-start}
 .v-beach .v-facts li{background:var(--bg-2);box-shadow:none}
 @media (max-width:600px){.v-pic{padding:40px 12px 12px}.v-beach{padding:16px 12px 64px}.parade .cr:nth-child(n+6){display:none}}
 
@@ -736,7 +721,7 @@ h3.ct{font-size:15px;font-weight:600;letter-spacing:-.01em}
 <link rel="stylesheet" href="/site.css">
 <script src="/site.js" defer></script>
 <script src="/track.js" defer></script>
-<script src="/copy.js" defer></script>
+<script src="/waitlist.js" defer></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="lg-google-sheets" viewBox="-12 0 88 88"><path fill="#188038" d="M42 0l22 22-11 2-11-2-2-11z"/><path fill="#34a853" d="M42 22V0H6C2.685 0 0 2.685 0 6v76c0 3.315 2.685 6 6 6h52c3.315 0 6-2.685 6-6V22z"/><path fill="#fff" d="M12 34v29h40V34zm17.5 24H17v-7h12.5zm0-12H17v-7h12.5zM47 58H34.5v-7H47zm0-12H34.5v-7H47z"/></symbol><symbol id="lg-google-chat" viewBox="-10 0 500 500"><path fill="#00AC47" d="M108.8,269.7V107.2h-71C16.9,107.2,0,124.2,0,145.1V481c0,16.9,20.4,25.3,32.3,13.4l78.1-78.1h222.4 c20.9,0,37.8-16.9,37.8-37.8v-71H146.7C125.8,307.5,108.8,290.6,108.8,269.7z"/><path fill="#5BB974" d="M441.6,0H146.7c-20.9,0-37.8,16.9-37.8,37.8v69.4h223.9c20.9,0,37.8,16.9,37.8,37.8v162.4h71 c20.9,0,37.8-16.9,37.8-37.8V37.8C479.4,16.9,462.5,0,441.6,0z"/><path fill="#00832D" d="M332.8,107.2H108.8v162.4c0,20.9,16.9,37.8,37.8,37.8h223.9V145.1C370.6,124.2,353.7,107.2,332.8,107.2z"/></symbol><symbol id="lg-google-contacts" viewBox="0 0 500 500"><path fill="#86a9ff" d="M199 244c-89 0-161 71-161 160v67c0 16 13 29 29 29h77l77-256z"/><path fill="#578cff" d="M462 349c0-58-48-105-106-105h-77v256h77c58 0 106-47 106-106"/><path fill="#0057cc" d="M115 349c0-58 48-105 106-105h58c58 0 106 47 106 105v45c0 59-48 106-106 106H144c-16 0-29-13-29-29z"/><circle cx="250" cy="99.4" r="99.4" fill="#0057cc"/></symbol><symbol id="lg-discord" viewBox="0 0 24 24"><path fill="#5865F2" d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></symbol><symbol id="lg-codex" viewBox="2.4 2.4 19.2 19.2"><defs><linearGradient id="codex-glyph" gradientUnits="userSpaceOnUse" x1="12" x2="12" y1="3" y2="21"><stop stop-color="#B1A7FF"/><stop offset=".5" stop-color="#7A9DFF"/><stop offset="1" stop-color="#3941FF"/></linearGradient></defs><path d="M9.064 3.344a4.578 4.578 0 012.285-.312c1 .115 1.891.54 2.673 1.275.01.01.024.017.037.021a.09.09 0 00.043 0 4.55 4.55 0 013.046.275l.047.022.116.057a4.581 4.581 0 012.188 2.399c.209.51.313 1.041.315 1.595a4.24 4.24 0 01-.134 1.223.123.123 0 00.03.115c.594.607.988 1.33 1.183 2.17.289 1.425-.007 2.71-.887 3.854l-.136.166a4.548 4.548 0 01-2.201 1.388.123.123 0 00-.081.076c-.191.551-.383 1.023-.74 1.494-.9 1.187-2.222 1.846-3.711 1.838-1.187-.006-2.239-.44-3.157-1.302a.107.107 0 00-.105-.024c-.388.125-.78.143-1.204.138a4.441 4.441 0 01-1.945-.466 4.544 4.544 0 01-1.61-1.335c-.152-.202-.303-.392-.414-.617a5.81 5.81 0 01-.37-.961 4.582 4.582 0 01-.014-2.298.124.124 0 00.006-.056.085.085 0 00-.027-.048 4.467 4.467 0 01-1.034-1.651 3.896 3.896 0 01-.251-1.192 5.189 5.189 0 01.141-1.6c.337-1.112.982-1.985 1.933-2.618.212-.141.413-.251.601-.33.215-.089.43-.164.646-.227a.098.098 0 00.065-.066 4.51 4.51 0 01.829-1.615 4.535 4.535 0 011.837-1.388zm3.482 10.565a.637.637 0 000 1.272h3.636a.637.637 0 100-1.272h-3.636zM8.462 9.23a.637.637 0 00-1.106.631l1.272 2.224-1.266 2.136a.636.636 0 101.095.649l1.454-2.455a.636.636 0 00.005-.64L8.462 9.23z" fill="url(#codex-glyph)"/></symbol><symbol id="lg-openrouter" viewBox="0 0 24 24"><path fill="#0b0b0c" d="M16.804 1.957l7.22 4.105v.087L16.73 10.21l.017-2.117-.821-.03c-1.059-.028-1.611.002-2.268.11-1.064.175-2.038.577-3.147 1.352L8.345 11.03c-.284.195-.495.336-.68.455l-.515.322-.397.234.385.23.53.338c.476.314 1.17.796 2.701 1.866 1.11.775 2.083 1.177 3.147 1.352l.3.045c.694.091 1.375.094 2.825.033l.022-2.159 7.22 4.105v.087L16.589 22l.014-1.862-.635.022c-1.386.042-2.137.002-3.138-.162-1.694-.28-3.26-.926-4.881-2.059l-2.158-1.5a21.997 21.997 0 00-.755-.498l-.467-.28a55.927 55.927 0 00-.76-.43C2.908 14.73.563 14.116 0 14.116V9.888l.14.004c.564-.007 2.91-.622 3.809-1.124l1.016-.58.438-.274c.428-.28 1.072-.726 2.686-1.853 1.621-1.133 3.186-1.78 4.881-2.059 1.152-.19 1.974-.213 3.814-.138l.02-1.907z"/></symbol><symbol id="lg-compatible" viewBox="0 0 24 24"><path fill="#0b0b0c" d="M8 6 2 12l6 6 1.4-1.4L4.8 12l4.6-4.6L8 6zm8 0-1.4 1.4 4.6 4.6-4.6 4.6L16 18l6-6-6-6z"/></symbol><symbol id="lg-google" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.63h6.45a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.57-5.17 3.57-8.8Z"/><path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.91l-3.88-3.01c-1.07.72-2.45 1.15-4.06 1.15-3.13 0-5.78-2.11-6.72-4.95H1.27v3.11A12 12 0 0 0 12 24Z"/><path fill="#FBBC05" d="M5.28 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.28V6.61H1.27a12 12 0 0 0 0 10.78l4.01-3.11Z"/><path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.59 1.8l3.44-3.44A11.53 11.53 0 0 0 12 0 12 12 0 0 0 1.27 6.61l4.01 3.11C6.22 6.88 8.87 4.77 12 4.77Z"/></symbol><symbol id="lg-gmail" viewBox="52 42 88 66"><path fill="#4285f4" d="M58 108h14V74L52 59v43c0 3.32 2.69 6 6 6"/>
@@ -775,9 +760,7 @@ h3.ct{font-size:15px;font-weight:600;letter-spacing:-.01em}
       <h1>Build, manage &amp; share agents <span class="wave">with your team</span></h1>
       <p class="sub">Self-improving agents in Slack, WhatsApp and Telegram. They run on your own server.</p>
       <div class="get" id="get">
-        <div class="get-row">
-          <div class="curl"><code><span aria-hidden="true">$ </span>curl -fsSL https://openhut.dev | sh</code><button class="btn" type="button" data-location="hero" data-copy="curl -fsSL https://openhut.dev | sh">Copy</button></div>
-        </div>
+        <!-- waitlist:hero -->
       </div>
       <a class="hermes" href="https://github.com/NousResearch/hermes-agent" target="_blank" rel="noopener"><img src="/hermes.svg" alt="" width="22" height="22">Powered by <b>Hermes Agent</b></a>
     </div>
@@ -909,7 +892,7 @@ h3.ct{font-size:15px;font-weight:600;letter-spacing:-.01em}
       <article class="v-place rv">
         <div class="v-pic" style="--img:url(/scenes/where-mac.jpg)"></div>
         <h3>On your own server</h3>
-        <p>Run one command on a Linux server with Docker and open the link it prints. Agents keep working while your laptop is shut.</p>
+        <p>OpenHut runs on a Linux server with Docker. Agents keep working while your laptop is shut.</p>
       </article>
       <article class="v-place rv">
         <div class="v-pic" style="--img:url(/scenes/where-server.jpg)"></div>
@@ -952,17 +935,12 @@ h3.ct{font-size:15px;font-weight:600;letter-spacing:-.01em}
 <section class="v-band" id="start">
   <div class="wrap"><div class="v-beach"><div class="v-start">
     <div class="v-start-l">
-      <h2>Free, open source, working in two minutes</h2>
-      <ol class="v-how">
-        <li><b>Run the command on your Linux server.</b></li>
-        <li><b>Open the link it prints and name your first agent.</b></li>
-        <li><b>Add it to Slack, WhatsApp or Telegram.</b></li>
-      </ol>
-      <div class="get v-get">
-        <div class="get-row">
-          <div class="curl"><code><span aria-hidden="true">$ </span>curl -fsSL https://openhut.dev | sh</code><button class="btn" type="button" data-location="start" data-copy="curl -fsSL https://openhut.dev | sh">Copy</button></div>
-        </div>
+      <h2>Join the waitlist</h2>
+      <p class="v-lead">Leave your email and we’ll write when it’s your turn.</p>
+      <div class="v-get">
+        <!-- waitlist:start -->
       </div>
+      <p class="v-self">Want to run it yourself now? <a href="/docs/install/">Read the install guide</a>.</p>
     </div>
     <ul class="v-facts">
       <li class="rv"><span class="v-big">$0</span><div><b>MIT licensed</b><span>Every feature, no seat count, no trial timer.</span></div></li>
