@@ -22,4 +22,6 @@ export async function createTables(db: Kysely<Database>): Promise<void> {
     id text primary key, task_id text not null references task(id) on delete cascade, kind text not null, by_kind text not null, by_id text, by_name text not null,
     text text, state text, pr_number integer, pr_event text, told boolean not null default true, created_at timestamptz not null default now())`.execute(db)
   await sql`create index if not exists task_activity_task on task_activity (task_id, created_at)`.execute(db)
+  await sql`create table if not exists task_ask (
+    ask_id text primary key references ask(id) on delete cascade, task_id text not null references task(id) on delete cascade, answered boolean not null default false)`.execute(db)
 }

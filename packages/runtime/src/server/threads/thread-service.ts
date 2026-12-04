@@ -139,7 +139,7 @@ export const threadService = {
     const to = [...new Set([...agentIds, ...await taggedFor({ actor, text: body.text })])]
     const id = await threadService.open({ agentId: lead, title: titleOf({ text: body.text, names: await namesNear(agents[0]) }), origin: APP_ORIGIN })
     const people = await mentionedPeople({ text: body.text, given: body.people })
-    return { id, agentId: lead, said: { ref: randomBytes(6).toString('base64url'), at: new Date(), author: actor.email, text: body.text, parts, meta: { to, ...people.length && { people } } } }
+    return { id, agentId: lead, said: { ref: randomBytes(6).toString('base64url'), at: new Date(), author: actor.email, text: body.text, parts, meta: { to, personId: actor.id, ...people.length && { people } } } }
   },
 
   async rename({ actor, id, title }: { actor: Caller; id: string; title: string }): Promise<Thread> {
@@ -369,6 +369,11 @@ export const threadService = {
     return origin.platform === 'api_server' ? threadService.bySession({ agentId, session: origin.chat_id }) : undefined
   },
 
+  async talkingTo({ agentId, origin }: { agentId: string; origin: { platform: string; chat_id: string } }): Promise<string | undefined> {
+    const turn = talking.get(agentId)
+    return turn && await threadService.threadOfOrigin({ agentId, origin }) === turn.threadId ? turn.personId : undefined
+  },
+
   async delete({ actor, id, uploads }: { actor: Caller; id: string; uploads: string[] }): Promise<Deleted<'thread'>> {
     const chat = await chatOf(id)
     const agent = await runner({ actor, id: chat.agent.id })
@@ -458,7 +463,7 @@ export const threadService = {
     const text = textOf(asked)
     const to = await taggedFor({ actor, text })
     const people = await mentionedPeople({ text, given: body.people })
-    const said = { ref: asked.id.replace(/[^\w-]/g, '').slice(0, 40), at: new Date(), author: actor.email, text, parts: asked.parts, meta: { to, ...people.length && { people } } }
+    const said = { ref: asked.id.replace(/[^\w-]/g, '').slice(0, 40), at: new Date(), author: actor.email, text, parts: asked.parts, meta: { to, personId: actor.id, ...people.length && { people } } }
     const others = chat.row ? [] : to.filter((each) => each !== chat.agent.id)
     if (!others.length) return { agentId: to[0] ?? chat.agent.id, ...stopped && { stopped }, ...!stopped && !(await anyRunning({ actor, ids: to })) && { asleep: true }, said }
     const movedTo = await moveOut({ chat, title: titleOf({ text, names: await namesNear(chat.agent) }), from: nextId(), said: stored })
@@ -564,6 +569,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     const members = membersOf({ said, lead })
     const names = await namesOf(members)
     const asked = together({ asked: waiting.map((each) => each.message), names, lead, others: members.filter((each) => each !== agent.id).map((each) => names.get(each) ?? each), shared: !web || agent.shared || peopleOf(agent.people).length > 0, inThread: !!chat.row?.place && !!(JSON.parse(chat.row.place) as ThreadPlace).thread_id })
+    const turn = { threadId: chat.id, personId: personOf(waiting) }
     let spoke = false
     const writer = { write: (chunk: UIMessageChunk) => {
       if (chunk.type === 'text-delta' || chunk.type === SPEC_DATA_PART_TYPE) spoke = true
@@ -574,6 +580,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       const message = await seeded({ said, session: current, message: asked, agentId: agent.id, lead, names, waiting })
       for await (const chunk of answerStream({ agent, session: current, message, signal, work, retry, live })) writer.write(chunk)
     }
+    talking.set(agent.id, turn)
     try {
       writer.write({ type: 'start', messageId: id, messageMetadata: { agentId: agent.id } })
       const failed = await attempt(true).catch(async (err: unknown) => {
@@ -592,6 +599,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       for (const part of await afterTurn({ agentId: agent.id, threadId: chat.id, since: started })) writer.write(part)
       writer.write({ type: 'finish' })
     } finally {
+      if (talking.get(agent.id) === turn) talking.delete(agent.id)
       live.end()
       log.info({ event: 'agent.chat', agent: agent.id, ms: Date.now() - started, aborted: signal.aborted })
     }
@@ -608,9 +616,10 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     const silent = (empty && !aborted) || SILENT.test(text)
     const hops = Math.max(0, ...waiting.map((each) => hopsOf(each.message))) + 1
     const by = byOf(waiting)
+    const personId = personOf(waiting)
     const tags = silent ? [] : taggedIn({ text, names: await workspaceNames(chat.agent) }).filter((each) => each !== agent.id)
     const metadata = {
-      ...agent.id !== lead && { agentId: agent.id }, answered, hops, ...by && { by },
+      ...agent.id !== lead && { agentId: agent.id }, answered, hops, ...by && { by }, ...personId && { personId },
       ...waiting.every((each) => isWake(each.message)) && { wake: true },
       ...silent && { silent: true },
       ...failed && { failed: true },
@@ -736,6 +745,11 @@ function byOf(waiting: Said[]): string | undefined {
   return typeof by === 'string' ? by : undefined
 }
 
+function personOf(waiting: Said[]): string | undefined {
+  const ids = [...new Set(waiting.map((each) => metaOf(each.message).personId))]
+  return ids.length === 1 && typeof ids[0] === 'string' ? ids[0] : undefined
+}
+
 function callsOf(message: UIMessage): string[] {
   return [...new Set(message.parts.flatMap((part) => part.type === 'data-work' ? z.safeParse(Work, (part as { data?: unknown }).data).data?.calls ?? [] : []).filter((call) => shownCall(call.tool)).map((call) => call.past || call.label))]
 }
@@ -839,14 +853,15 @@ async function waitingChanged(askId: string): Promise<void> {
 
 async function waitingOn(): Promise<Waiting> {
   const [asked, hooks] = await Promise.all([
-    db.selectFrom('ask').select(['agent_id', 'origin', 'kind', 'input']).where('status', '=', 'open').execute(),
+    db.selectFrom('ask').select(['agent_id', 'origin', 'kind', 'input', 'person_id']).where('status', '=', 'open').execute(),
     db.selectFrom('inbox_source').select(['id', 'last_at']).where('kind', '=', 'webhook').execute(),
   ])
   const kinds = Object.fromEntries(plugins().flatMap((plugin) => Object.entries(plugin.asks ?? {})))
-  const asks = new Map<string, { agentId: string; anyone: boolean }[]>()
+  const asks: Waiting['asks'] = new Map()
   for (const ask of asked) {
     const id = await threadService.threadOfOrigin({ agentId: ask.agent_id, origin: JSON.parse(ask.origin) as { platform: string; chat_id: string } }).catch(() => undefined)
-    if (id) asks.set(id, [...asks.get(id) ?? [], { agentId: ask.agent_id, anyone: kinds[ask.kind]?.anyone?.(JSON.parse(ask.input)) ?? false }])
+    const kind = kinds[ask.kind]
+    if (id) asks.set(id, [...asks.get(id) ?? [], { agentId: ask.agent_id, anyone: !kind?.replies && (kind?.anyone?.(JSON.parse(ask.input)) ?? false), personId: kind?.replies ? ask.person_id : null }])
   }
   return { asks, calledAt: new Map(hooks.map((hook) => [hook.id, hook.last_at ? new Date(hook.last_at).getTime() : 0])) }
 }
@@ -859,11 +874,14 @@ async function viewOf(actor?: Caller): Promise<View> {
     db.selectFrom('agent').select(['id', 'owner']).execute(),
     db.selectFrom('person').select('email').execute(),
   ])
-  return { waiting, members, usable, owned: new Set(agents.filter((agent) => actor && agent.owner === actor.email).map((agent) => agent.id)), people: new Set(people.map((row) => row.email)) }
+  return { waiting, personId: actor?.id, members, usable, owned: new Set(agents.filter((agent) => actor && agent.owner === actor.email).map((agent) => agent.id)), people: new Set(people.map((row) => row.email)) }
 }
 
 function waitsOn({ id, view }: { id: string; view: View }): boolean {
-  return (view.waiting.asks.get(id) ?? []).some((ask) => ask.anyone ? view.usable.has(ask.agentId) : view.owned.has(ask.agentId))
+  return (view.waiting.asks.get(id) ?? []).some((ask) => {
+    if (ask.personId) return ask.personId === view.personId
+    return ask.anyone ? view.usable.has(ask.agentId) : view.owned.has(ask.agentId)
+  })
 }
 
 function statusOf({ id, said, view, member }: { id: string; said: Said[]; view: View; member?: MemberRow }): ThreadStatus | null {
@@ -940,6 +958,7 @@ export function placedId(ms: number): string {
 }
 
 const keptPlace = new Map<string, number>()
+const talking = new Map<string, { threadId: string; personId?: string }>()
 const failedBefore = new Map<string, number>()
 
 function nextId(): string {
@@ -1243,8 +1262,8 @@ const isWake = (message: ChatMessage): boolean => z.safeParse(Woken, message).su
 
 type Said = { id: string; by: string; message: ChatMessage; session?: string }
 type Inbound = { ref: string; at: Date; author: string; text: string; parts: ChatMessage['parts']; meta: Record<string, unknown> }
-type Waiting = { asks: Map<string, { agentId: string; anyone: boolean }[]>; calledAt: Map<string, number> }
-type View = { waiting: Waiting; members: Map<string, MemberRow>; usable: Set<string>; owned: Set<string>; people: Set<string> }
+type Waiting = { asks: Map<string, { agentId: string; anyone: boolean; personId: string | null }[]>; calledAt: Map<string, number> }
+type View = { waiting: Waiting; personId?: string; members: Map<string, MemberRow>; usable: Set<string>; owned: Set<string>; people: Set<string> }
 export type ThreadPlace = Place & { url?: string }
 type FilePart = z.infer<typeof FilePart>
 type ImagePart = { type: 'image_url'; image_url: { url: string } }

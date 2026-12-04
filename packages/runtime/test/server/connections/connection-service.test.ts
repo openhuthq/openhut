@@ -2,6 +2,7 @@ import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { asks } from '../../../src/core/asks.ts'
 import { connectionService, problemOf, statusOf, toolsShown, type AgentTool } from '../../../src/server/connections/connection-service.ts'
+import { routineService } from '../../../src/server/inbox/routines.ts'
 import { permissions } from '../../../src/server/permissions/permissions.ts'
 import { postgres } from '../../../src/server/integrations/postgres/postgres.ts'
 import { mcp } from '../../../src/server/integrations/mcp/mcp.ts'
@@ -92,13 +93,23 @@ test('two clicks on Allow once run the call once', async () => {
   assert.equal(ran.length, before + 1)
 })
 
-test('a request nobody answers expires and the agent hears about it', async () => {
+test('a routine\'s request: the agent carries on after 30 minutes, the person can still answer for a day', async () => {
+  const inRun = mock.method(routineService, 'inRun', async () => true)
   const asked = await connectionService.call({ agent, name: 'mcp_db-cluster-resize', args: {}, reason: 'Night run', origin: app })
+  inRun.mock.restore()
+  assert.match(asked.text, /in 30 minutes, OpenHut tells you to carry on/)
   const id = idIn(asked.text)
+  await db.updateTable('ask').set({ carry_on_at: new Date(Date.now() - 1000) }).where('id', '=', id).execute()
+  await asks.sweep()
+  await asks.sweep()
+  await settle()
+  assert.match(told.at(-1) ?? '', /^Nobody has answered yet: Resize db cluster in DigitalOcean\. Carry on without it/)
+  const heard = chat.told.length
+  assert.equal((await asks.get({ actor: owner, id })).status, 'open')
   await db.updateTable('ask').set({ expires_at: new Date(Date.now() - 1000) }).where('id', '=', id).execute()
   assert.equal((await asks.approve({ actor: owner, id })).status, 'expired')
   await settle()
-  assert.match(told.at(-1) ?? '', /^Your owner answered your ask:\n- Nobody answered in time/)
+  assert.equal(chat.told.length, heard, 'it already carried on')
 })
 
 test('an app shows a problem only when it needs you: a rejected sign-in or repeated recent failures', async () => {
