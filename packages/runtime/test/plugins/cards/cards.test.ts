@@ -6,7 +6,9 @@ import { agentService } from '../../../src/server/agents/agent-service.ts'
 import { runSet } from '../../../src/server/agents/run-set.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { listen } from '../../../src/server/platform/events.ts'
+import { settings } from '../../../src/server/platform/settings.ts'
 import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
+import type { Caller } from '../../../src/server/team/identity.ts'
 import { appWakes } from '../chat/app-wakes.ts'
 
 fakeAgentd()
@@ -31,7 +33,7 @@ listen(({ name, target }) => { if (target?.type === 'ask') events.push(name) })
 const CARD = { icon: 'github', title: 'Merge the login fix?', text: 'Checks passed.', actions: [{ label: 'Merge', reply: 'Merge it.' }, { label: 'Wait', reply: 'Wait until Monday.' }] }
 const idIn = (text: string) => /ask_[a-z0-9]+/.exec(text)?.[0] ?? ''
 const send = async ({ agentId = ops.id, kind = 'send_card', input = CARD as object } = {}) => idIn(await asks.create({ agentId, kind, input, description: 'Needed for the job', origin: { platform: 'api_server', chat_id: agentId } }))
-const inboxOf = async (actor: typeof mo) => (await asks.waiting({ actor })).map((each) => each.id)
+const inboxOf = async (actor: Caller) => (await asks.waiting({ actor })).map((each) => each.id)
 
 test.afterEach(async () => {
   await settled()
@@ -76,6 +78,21 @@ test('the Inbox has only what\'s for the person and they can answer, newest firs
   assert.deepEqual(await inboxOf(bob), [])
   await db.updateTable('ask').set({ agent_id: ops.id, person_id: bob.id }).where('id', '=', targeted).execute()
   assert.deepEqual(await inboxOf(bob), [], 'Bob asked for it, but only its owner can change Ops')
+})
+
+test('until an admin sets GitHub up, a request to connect it is only in the Inbox of an owner who is an admin', async () => {
+  const boss = { id: 'usr_cdboss0', email: 'boss@example.com', role: 'owner' as const }
+  const admins = await agentService.create({ actor: boss, name: 'Admins' })
+  await refresh()
+  const github = { kind: 'connect_app', input: { app: 'github' } }
+  const members = await send(github)
+  const bosss = await send({ ...github, agentId: admins.id })
+  const linear = await send({ kind: 'connect_app', input: { app: 'linear' } })
+  assert.deepEqual([await inboxOf(mo), await inboxOf(boss)], [[linear], [bosss]])
+  assert.ok((await asks.list({ actor: mo, agentId: ops.id })).some((each) => each.id === members), 'the chat still shows it')
+  await settings.setGithubApp({ id: 7, slug: 'acme', name: 'acme', owner: 'acme', ownerType: 'Organization', ownerAvatar: '', pem: '', botId: 99 })
+  assert.deepEqual((await inboxOf(mo)).sort(), [members, linear].sort())
+  await settings.setGithubApp(null)
 })
 
 test('remind me later hides it until then, and only someone who can answer may set it', async () => {
