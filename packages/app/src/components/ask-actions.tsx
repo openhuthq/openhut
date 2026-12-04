@@ -10,26 +10,25 @@ import { HoldAnswer, useAnswer } from '@/lib/queries/asks'
 import { remindersFrom } from '@/lib/reminders'
 
 type Mode = 'talk' | 'later'
+const typed = new Map<string, string>()
 
 export type Words = { placeholder: string; maxLength: number; onSend: (text: string) => void }
 
 export function AskActions({ agent, ask, words, children }: { agent: Agent; ask: Ask; words?: Words; children?: ReactNode }) {
   const answer = useAnswer(agent.id)
   const inbox = useContext(HoldAnswer)
-  const [mode, setMode] = useState<Mode>()
-  const [left, setLeft] = useState<Mode>()
-  const show = (next?: Mode) => { setLeft(mode); setMode(next) }
+  const [mode, setMode] = useState<Mode | undefined>(typed.has(ask.id) ? 'talk' : undefined)
+  const [left, setLeft] = useState<Mode | 'buttons'>()
+  const show = (next?: Mode) => { setLeft(mode ?? 'buttons'); setMode(next) }
   const { placeholder, maxLength, onSend } = words ?? { placeholder: 'What should change?', maxLength: 500, onSend: (note: string) => answer.mutate({ id: ask.id, verb: 'declines', body: { note }, said: note }) }
   const send = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const text = String(new FormData(event.currentTarget).get('words') ?? '').trim()
-    if (!text) return
-    show()
-    onSend(text)
+    if (text) onSend(text)
   }
   return <div data-answers className="flex min-h-[38px] min-w-0 flex-wrap items-center gap-1.5 phone:min-h-11" onKeyDown={(event) => { if (mode && event.key === 'Escape') { event.stopPropagation(); show() } }}>
     {mode === 'talk' && <form className="flex min-w-0 flex-1 gap-1.5" onSubmit={send}>
-      <Input name="words" aria-label={`Reply to ${agent.name}`} placeholder={placeholder} maxLength={maxLength} autoComplete="off" enterKeyHint="send" autoFocus className="h-[38px] min-w-0 flex-1 rounded-full border-0 bg-soft px-4 phone:h-11 phone:text-[16px]" />
+      <Input name="words" aria-label={`Reply to ${agent.name}`} placeholder={placeholder} maxLength={maxLength} autoComplete="off" enterKeyHint="send" autoFocus={left !== undefined} defaultValue={typed.get(ask.id)} onChange={(event) => typed.set(ask.id, event.target.value)} className="h-[38px] min-w-0 flex-1 rounded-full border-0 bg-soft px-4 phone:h-11 phone:text-[16px]" />
       <Button type="submit" variant="primary">Send</Button>
     </form>}
     {mode === 'later' && remindersFrom(new Date()).map(({ label, said, at }, index) => <Button key={label} type="button" variant="secondary" autoFocus={index === 0}

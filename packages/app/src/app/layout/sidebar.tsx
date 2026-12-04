@@ -88,7 +88,7 @@ function InboxRow() {
   const active = usePath() === INBOX_PATH
   const count = useInboxCount()
   return <a href={INBOX_PATH} aria-current={active ? 'page' : undefined} className={cn('row mt-1 flex h-9 shrink-0 items-center gap-3 rounded-lg px-2.5 text-inherit no-underline phone:h-12 phone:rounded-2xl', HOVER, active && PICKED)}>
-    <I icon={InboxIcon} size={18} className="shrink-0 text-body" />
+    <span className="grid w-10 shrink-0 place-items-center text-body"><I icon={InboxIcon} size={20} /></span>
     <span className={cn('min-w-0 flex-1 truncate', SIDEBAR.name, active && SIDEBAR.nameActive)}>Inbox</span>
     {count > 0 && <span className={cn('shrink-0', SIDEBAR.meta)}>{count}<span className="sr-only"> need you</span></span>}
   </a>

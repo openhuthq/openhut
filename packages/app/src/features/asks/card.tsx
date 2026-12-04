@@ -12,6 +12,7 @@ import { AppIcon } from '@/components/app-icon'
 import { connectionBrand } from '@/config/catalog'
 import { NotNow, RequestCard } from '@/components/request-card'
 import { plainKey } from '@/lib/tool-label'
+import { useHold } from '@/lib/hold'
 import { cn } from '@/lib/utils'
 import type { AskExtra, AskKinds } from '@/lib/asks'
 import { useAnswer, useAsks } from '@/lib/queries/asks'
@@ -22,14 +23,19 @@ const Field = z.object({ type: z.optional(z.string()), maxLength: z.optional(z.n
 const Form = z.object({ properties: z._default(z.record(z.string(), Field), {}) })
 type Field = z.infer<typeof Field>
 
+function useChatAsks(agentId: string): Ask[] {
+  const { away } = useHold()
+  return (useAsks(agentId).data ?? []).filter((each) => !away.includes(each.id))
+}
+
 export function AskCards({ agent, ids, kinds }: { agent: Agent; ids: string[]; kinds: AskKinds }) {
-  const asks = useAsks(agent.id).data ?? []
+  const asks = useChatAsks(agent.id)
   const shown = ids.flatMap((id) => asks.filter((each) => each.id === id))
   return <AskList agent={agent} asks={shown} kinds={kinds} />
 }
 
 export function PendingAsks({ agent, shown, kinds }: { agent: Agent; shown: Set<string>; kinds: AskKinds }) {
-  const open = (useAsks(agent.id).data ?? []).filter((each) => each.status === 'open' && !shown.has(each.id))
+  const open = useChatAsks(agent.id).filter((each) => each.status === 'open' && !shown.has(each.id))
   if (!open.length) return null
   return <div className="mx-auto flex w-full max-w-[720px] flex-col gap-2 px-5 pt-3"><AskList agent={agent} asks={open} kinds={kinds} /></div>
 }
@@ -105,7 +111,7 @@ function FormField({ name, field, value }: { name: string; field: Field; value: 
   const given = typeof value === 'string' ? value : undefined
   if (field.type === 'boolean') return <label className="flex items-center gap-2 text-[13px] text-ink"><Switch name={name} defaultChecked={value === true} aria-label={label} />{label}</label>
   if (isLong(field)) return <label className="flex flex-col gap-1 text-[12.5px] text-mute">{label}<Textarea name={name} aria-label={label} defaultValue={given} maxLength={field.maxLength} className="min-h-40" /></label>
-  return <label className="flex flex-col gap-1 text-[12.5px] text-mute">{label}<Input name={name} aria-label={label} type={field.secret ? 'password' : 'text'} autoComplete="off" defaultValue={field.secret ? undefined : given} maxLength={field.maxLength} placeholder={field.secret ? `Paste the ${label.toLowerCase()}` : undefined} /></label>
+  return <label className="flex flex-col gap-1 text-[12.5px] text-mute">{label}<Input name={name} aria-label={label} type={field.secret ? 'password' : 'text'} autoComplete="off" required={field.secret} defaultValue={field.secret ? undefined : given} maxLength={field.maxLength} placeholder={field.secret ? `Paste the ${label.toLowerCase()}` : undefined} /></label>
 }
 
 function hostsOf(ask: Ask): string | undefined {

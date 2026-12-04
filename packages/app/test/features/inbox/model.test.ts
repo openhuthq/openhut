@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Ask } from '@openhut/common/asks/ask.ts'
-import { keepOrder, openAfter, replyOf, saidOf, shortReply, takenElsewhere } from '../../../src/features/inbox/model.ts'
+import { keepOrder, openAfter, replyOf, saidOf, shortReply, tooLate } from '../../../src/features/inbox/model.ts'
 
 const ask = (id: string) => ({ id }) as Ask
 
@@ -9,7 +9,8 @@ test('a reply carries the draft with its edits, and the Undo message leaves it o
   assert.equal(replyOf({ reply: 'Send this: {draft}', draft: 'Costs $& more', edited: true }), 'Send this: Costs $& more')
   assert.equal(replyOf({ reply: 'Make it shorter.', draft: 'Hi', edited: false }), 'Make it shorter.')
   assert.equal(replyOf({ reply: 'Looks good.', draft: 'Hi Nora', edited: true }), 'Looks good.\n\nHi Nora')
-  assert.equal(saidOf({ verb: 'approvals', said: shortReply('Send this to Nora: {draft}') }), 'You: Send this to Nora')
+  assert.equal(saidOf({ verb: 'approvals', said: shortReply({ reply: 'Send this to Nora: {draft}', label: 'Send' }) }), 'You: Send this to Nora')
+  assert.equal(shortReply({ reply: '{draft}', label: 'Use this' }), 'Use this')
   assert.equal(saidOf({ verb: 'reminders', said: 'tonight' }), 'Back tonight')
   assert.equal(saidOf({ verb: 'declines' }), 'Dismissed')
 })
@@ -25,10 +26,11 @@ test('cards keep their place, new ones join at the end, and the next one opens',
   assert.equal(openAfter({ order, live: new Set(order), open: null }), null)
 })
 
-test('an ask someone else answered first is told apart from yours', () => {
+test('an answer that came too late says whether it expired or someone else answered', () => {
   const answer = { verb: 'approvals', body: { answer: { reply: 'Merge it. ' } } } as const
-  assert.equal(takenElsewhere({ answer, answered: { status: 'done', note: 'Merge it.' } }), false)
-  assert.equal(takenElsewhere({ answer, answered: { status: 'done', note: 'Wait.' } }), true)
-  assert.equal(takenElsewhere({ answer, answered: { status: 'declined', note: null } }), true)
-  assert.equal(takenElsewhere({ answer: { verb: 'reminders', body: {} }, answered: { status: 'open', note: null } }), false)
+  assert.equal(tooLate({ answer, answered: { status: 'done', note: 'Merge it.' } }), undefined)
+  assert.equal(tooLate({ answer, answered: { status: 'done', note: 'Wait.' } })?.title, 'Already answered')
+  assert.equal(tooLate({ answer, answered: { status: 'declined', note: null } })?.title, 'Already answered')
+  assert.equal(tooLate({ answer, answered: { status: 'expired', note: null } })?.title, 'This expired')
+  assert.equal(tooLate({ answer: { verb: 'reminders', body: {} }, answered: { status: 'open', note: null } }), undefined)
 })

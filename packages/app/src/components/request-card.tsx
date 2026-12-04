@@ -33,7 +33,7 @@ export function RequestCard({ agent, change, icon, action, title, description = 
     {description && <span className="whitespace-pre-wrap text-mute [overflow-wrap:anywhere]">{description}</span>}
     {children}
     <ErrorNote message={error} />
-    <AskActions agent={agent} ask={change} words={words}>{actions}</AskActions>
+    <div className="mt-1 first:mt-3"><AskActions agent={agent} ask={change} words={words}>{actions}</AskActions></div>
   </div>
   return <div className="flex max-w-[560px] min-w-0 flex-col gap-3.5 rounded-xl bg-sidebar p-4">
     <div className="flex min-w-0 items-start gap-3">

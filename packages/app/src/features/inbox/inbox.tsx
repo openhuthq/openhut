@@ -8,18 +8,16 @@ import { ErrorNote } from '@/components/error-note'
 import { I } from '@/components/kit'
 import { BackButton } from '@/components/push-list'
 import { Button } from '@/components/ui/button'
-import { INBOX_PATH } from '@/config/paths'
 import { Beach } from '@/features/inbox/beach'
-import { useHold } from '@/features/inbox/count'
-import { hold, type Held } from '@/features/inbox/hold'
-import { keepOrder, openAfter, saidOf, takenElsewhere } from '@/features/inbox/model'
+import { keepOrder, openAfter, saidOf, tooLate } from '@/features/inbox/model'
 import type { AskKinds } from '@/lib/asks'
+import { hold, useHold, type Held } from '@/lib/hold'
 import { usePhoneBack } from '@/lib/layout'
 import { PHONE, useMedia } from '@/lib/media'
 import { useAgents } from '@/lib/queries/agents'
 import { HoldAnswer, sendAnswer, useInboxAsks, type Answer } from '@/lib/queries/asks'
 import { INBOX_KEY } from '@/lib/query-keys'
-import { toast, toastError } from '@/lib/toast'
+import { plainError, toastFailed } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
 type Body = ComponentType<{ agent: Agent; ask: Ask; kinds: AskKinds }>
@@ -43,13 +41,13 @@ export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
   if (open !== picked) setPicked(open)
 
   useEffect(() => {
-    const leave = () => { if (document.visibilityState === 'hidden') hold.flush() }
+    const leave = () => { if (document.visibilityState === 'hidden') void hold.flush() }
     document.addEventListener('visibilitychange', leave)
     addEventListener('pagehide', hold.flush)
     return () => {
       document.removeEventListener('visibilitychange', leave)
       removeEventListener('pagehide', hold.flush)
-      hold.flush()
+      void hold.flush()
     }
   }, [])
 
@@ -62,14 +60,15 @@ export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
   }, [heldId])
 
   const send = async ({ ask, answer }: Held) => {
-    const listed = client.getQueryData<Ask[]>(INBOX_KEY)?.some((each) => each.id === ask.id)
     try {
-      const answered = await sendAnswer({ client, agentId: ask.agentId, answer })
-      if (!listed || takenElsewhere({ answer, answered })) toast('Already answered')
+      const late = tooLate({ answer, answered: await sendAnswer({ client, agentId: ask.agentId, answer }) })
+      if (late) toastFailed(late.title, late.note)
     } catch (error) {
-      setPicked(ask.id)
-      requestAnimationFrame(focusOpen)
-      if (location.pathname !== INBOX_PATH && error instanceof Error) toastError(error)
+      const listed = client.getQueryData<Ask[]>(INBOX_KEY)?.some((each) => each.id === ask.id)
+      if (page.current && listed && !document.activeElement?.matches('input, textarea')) {
+        setPicked(ask.id)
+        requestAnimationFrame(focusOpen)
+      } else toastFailed(`Not sent: ${ask.title}`, error instanceof Error ? plainError(error.message) : undefined)
       throw error
     }
   }
@@ -84,13 +83,13 @@ export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
     <div role="status" className="pointer-events-none absolute inset-x-3 bottom-[calc(var(--safe-bottom,0px)+22px)] z-10 flex justify-center">
       {held && <UndoBar key={held.ask.id} held={held} agent={agents.find((agent) => agent.id === held.ask.agentId)} onUndo={undo} />}
     </div>
-    <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" onClickCapture={(event) => { if (event.detail > 1 && event.target instanceof Element && event.target.closest('button')) event.stopPropagation() }}>
+    <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" onClickCapture={(event) => { if (!hold.settling()) return; event.preventDefault(); event.stopPropagation() }}>
       <ErrorNote message={asks.error?.message} />
       {(live.size > 0 || !asks.data) && <h1 className="mx-auto mt-[76px] mb-[22px] w-full max-w-[592px] px-8 text-[32px]/[1.1] font-semibold tracking-[-.03em] phone:mt-1.5 phone:mb-3 phone:px-5 phone:text-[34px]">Inbox {live.size > 0 && <span className="font-normal text-mute tabular-nums">{live.size}</span>}</h1>}
       <div className={cn('mx-auto w-full max-w-[592px] px-4 phone:px-1.5', live.size > 0 && 'pb-[120px]')}>
         {rows.map((ask) => {
           const agent = agents.find((each) => each.id === ask.agentId)
-          return agent && <Line key={ask.id} agent={agent} ask={ask} kinds={kinds} Body={Body} gone={!live.has(ask.id)} open={open === ask.id} error={errors[ask.id]} onToggle={() => setPicked(open === ask.id ? null : ask.id)}
+          return agent && <Line key={ask.id} agent={agent} ask={ask} kinds={kinds} Body={Body} gone={!live.has(ask.id)} over={!live.has(ask.id) && !away.includes(ask.id)} open={open === ask.id} error={errors[ask.id]} onToggle={() => setPicked(open === ask.id ? null : ask.id)}
             onAnswer={(answer) => hold.hold({ held: { ask, answer, said: saidOf(answer) }, send })} />
         })}
       </div>
@@ -103,8 +102,8 @@ export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
   </section>
 }
 
-function Line({ agent, ask, kinds, Body, gone, open, error, onToggle, onAnswer }: {
-  agent: Agent; ask: Ask; kinds: AskKinds; Body: Body; gone: boolean; open: boolean; error: string | undefined; onToggle: () => void; onAnswer: (answer: Answer) => void
+function Line({ agent, ask, kinds, Body, gone, over, open, error, onToggle, onAnswer }: {
+  agent: Agent; ask: Ask; kinds: AskKinds; Body: Body; gone: boolean; over: boolean; open: boolean; error: string | undefined; onToggle: () => void; onAnswer: (answer: Answer) => void
 }) {
   const [opened, setOpened] = useState(open)
   if (open && !opened) setOpened(true)
@@ -119,7 +118,7 @@ function Line({ agent, ask, kinds, Body, gone, open, error, onToggle, onAnswer }
         <Face agent={agent} size={open ? 32 : 26} label={agent.name} className={open ? undefined : 'mx-[3px]'} />
       </Button>
       <div id={id} data-moves inert={!open} className={cn(FOLD, open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
-        <div className="min-h-0 overflow-hidden">{opened && <div className="flex flex-col gap-1 pr-4 pb-4 pl-[54px] phone:px-3.5 phone:pb-3.5">
+        <div className="min-h-0 overflow-hidden">{opened && !over && <div className="flex flex-col gap-1 pr-4 pb-4 pl-[54px] phone:px-3.5 phone:pb-3.5">
           {ask.task && <a href={`/tasks/${encodeURIComponent(ask.task.id)}`} className="flex min-h-[30px] w-fit max-w-full items-center gap-1.5 text-[14.5px] text-mute no-underline hover:text-ink phone:text-[16px]"><I icon={KanbanIcon} size={15} className="shrink-0" /><span className="truncate">{ask.task.title}</span></a>}
           <HoldAnswer value={onAnswer}><Body agent={agent} ask={ask} kinds={kinds} /></HoldAnswer>
           <ErrorNote message={error} className="mt-2" />
@@ -134,6 +133,6 @@ function UndoBar({ held, agent, onUndo }: { held: Held; agent: Agent | undefined
     {agent && <Face agent={agent} size={28} className="-my-1" />}
     <span className="line-clamp-3 min-w-0 text-pretty [overflow-wrap:anywhere]">{held.said}</span>
     <Button type="button" variant="bare" onClick={onUndo} className="h-8 shrink-0 rounded-full px-2.5 font-semibold outline-offset-[-2px] outline-card">Undo</Button>
-    <i aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 origin-left animate-[undo-left_5s_linear_forwards] bg-current opacity-45" />
+    <i aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 pointer-coarse:hidden origin-left animate-[undo-left_5s_linear_forwards] bg-current opacity-45" />
   </div>
 }

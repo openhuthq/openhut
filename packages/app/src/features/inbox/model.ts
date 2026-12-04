@@ -24,8 +24,8 @@ export function replyOf({ reply, draft, edited }: { reply: string; draft: string
   return edited ? `${reply}\n\n${draft}` : reply
 }
 
-export function shortReply(reply: string): string {
-  return reply.replace(/:?\s*\{draft\}/g, '').trim()
+export function shortReply({ reply, label }: Pick<Card['actions'][number], 'reply' | 'label'>): string {
+  return reply.replace(/:?\s*\{draft\}/g, '').trim() || label
 }
 
 export function saidOf({ verb, said }: Pick<Answer, 'verb' | 'said'>): string {
@@ -34,9 +34,11 @@ export function saidOf({ verb, said }: Pick<Answer, 'verb' | 'said'>): string {
   return verb === 'declines' ? 'Dismissed' : 'You: Approved'
 }
 
-export function takenElsewhere({ answer, answered }: { answer: Pick<Answer, 'verb' | 'body'>; answered: Pick<Ask, 'status' | 'note'> }): boolean {
+export function tooLate({ answer, answered }: { answer: Pick<Answer, 'verb' | 'body'>; answered: Pick<Ask, 'status' | 'note'> }): { title: string; note: string } | undefined {
+  if (answered.status === 'expired') return { title: 'This expired', note: 'Your answer came too late, so nothing was done.' }
   const reply = z.safeParse(Replied, answer.body).data?.answer.reply
-  return answered.status !== STATUS[answer.verb] || (reply !== undefined && answered.note !== reply.trim())
+  const yours = answered.status === STATUS[answer.verb] && (reply === undefined || answered.note === reply.trim())
+  return yours ? undefined : { title: 'Already answered', note: 'Someone answered first, so yours wasn’t sent.' }
 }
 
 export function keepOrder({ seen, asks }: { seen: Ask[]; asks: Ask[] }): Ask[] {
