@@ -7,6 +7,7 @@ import { Origin } from '../server/inbox/routines.ts'
 import { allowOnly, db } from '../server/platform/db.ts'
 import type { Database } from '../server/platform/db-schema.ts'
 import { emit, log } from '../server/platform/events.ts'
+import { redactValues } from '../server/connections/redact.ts'
 import { HttpError, messageOf } from '../server/platform/http-error.ts'
 import { IdParams, listOf } from '../server/platform/responses.ts'
 import { newId } from '../server/platform/secrets.ts'
@@ -135,8 +136,38 @@ export function asksPlugin(list: Plugin[]): Plugin {
       const ids = await asks.inChat({ agentId, since })
       return ids.length ? { type: 'data-asks', data: ids } : undefined
     },
-    start: () => void setInterval(() => void sweep().catch((err: unknown) => log.warn({ event: 'ask.sweep_failed', error: messageOf(err) })), SWEEP_MS).unref(),
+    start: () => {
+      void forgetSecrets().catch((err: unknown) => log.warn({ event: 'ask.forget_failed', error: messageOf(err) }))
+      setInterval(() => void sweep().catch((err: unknown) => log.warn({ event: 'ask.sweep_failed', error: messageOf(err) })), SWEEP_MS).unref()
+    },
   }
+}
+
+export async function forgetSecrets(): Promise<void> {
+  const names = Object.entries(kinds()).flatMap(([name, kind]) => Object.values(kind.input.shape).some(isSecret) ? [name] : [])
+  await forget(await db.selectFrom('ask').selectAll().where('status', '!=', 'open').where('kind', 'in', names).execute())
+  const { rows } = await sql<{ found: string | null }>`select to_regclass('change_request')::text as found`.execute(db)
+  if (rows[0]?.found) await sql`update change_request set input = ask.input from ask where ask.id = change_request.id and ask.status <> 'open' and ask.input <> change_request.input`.execute(db)
+}
+
+async function forget(rows: Row[]): Promise<void> {
+  for (const row of rows) {
+    const input = JSON.stringify(withoutSecrets(row))
+    if (input !== row.input) await db.updateTable('ask').set({ input }).where('id', '=', row.id).execute()
+  }
+}
+
+function withoutSecrets({ kind, input }: Pick<Row, 'kind' | 'input'>): Record<string, unknown> {
+  const shape = kinds()[kind]?.input.shape
+  if (!shape) return {}
+  return Object.fromEntries(Object.entries(JSON.parse(input) as Record<string, unknown>).flatMap(([key, value]) => {
+    if (!isSecret(shape[key])) return [[key, value]]
+    return value && typeof value === 'object' ? [[key, redactValues(value)]] : []
+  }))
+}
+
+function isSecret(field: z.core.$ZodType | undefined): boolean {
+  return !!field && z.globalRegistry.get(field)?.secret === true
 }
 
 function toolOf({ name, kind, description }: { name: string; kind: Kind; description: string }): Tool {
@@ -196,7 +227,7 @@ function oneAtATime({ id, work }: { id: string; work: () => Promise<Ask> }): Pro
 }
 
 async function answered({ actor, row, status, set }: { actor?: Caller; row: Row; status: 'done' | 'declined'; set: Partial<Pick<Row, 'input' | 'title' | 'note' | 'reply' | 'person_id'>> }): Promise<Ask> {
-  const done = await db.updateTable('ask').set({ ...set, status, answered_at: new Date() }).where('id', '=', row.id).where('status', '=', 'open').returningAll().executeTakeFirst()
+  const done = await db.updateTable('ask').set({ ...set, input: JSON.stringify(withoutSecrets({ kind: row.kind, input: set.input ?? row.input })), status, answered_at: new Date() }).where('id', '=', row.id).where('status', '=', 'open').returningAll().executeTakeFirst()
   if (!done) return askOf(await db.selectFrom('ask').selectAll().where('id', '=', row.id).executeTakeFirstOrThrow())
   await tell(done)
   emit({ name: `ask.${status}`, actor, target: { type: 'ask', id: row.id, agentId: row.agent_id, kind: row.kind } })
@@ -211,6 +242,7 @@ async function sweep(): Promise<void> {
   const late = await db.updateTable('ask').set({ status: 'expired', answered_at: now }).where('status', '=', 'open').where('expires_at', '<=', now).returningAll().execute()
   const gone = await db.updateTable('ask').set((eb) => ({ status: 'expired', answered_at: now, reply: sql<string>`${eb.ref('title')} || ${' didn\'t happen: OpenHut can\'t do this kind of ask any more.'}` }))
     .where('status', '=', 'open').where('kind', 'not in', names.length ? names : ['']).returningAll().execute()
+  await forget([...late, ...gone])
   for (const row of [...unanswered, ...gone]) await tell(row)
   for (const row of due) emit({ name: 'ask.due', target: { type: 'ask', id: row.id, agentId: row.agent_id, kind: row.kind } })
   for (const row of [...late, ...gone]) emit({ name: 'ask.expired', target: { type: 'ask', id: row.id, agentId: row.agent_id, kind: row.kind } })
@@ -316,7 +348,7 @@ function shown({ row, task }: { row: Row; task: Ask['task'] }): Ask {
   const answer = kinds()[row.kind]?.answer
   const form = answer && row.status === 'open' ? z.toJSONSchema(answer, { io: 'input' }) : undefined
   return {
-    id: row.id, object: 'ask', kind: row.kind, agentId: row.agent_id, title: row.title, description: row.why, input: JSON.parse(row.input) as Record<string, unknown>,
+    id: row.id, object: 'ask', kind: row.kind, agentId: row.agent_id, title: row.title, description: row.why, input: withoutSecrets(row),
     status: row.status, note: row.note, anyone: anyone(row), task, remindAt: row.remind_at ? new Date(row.remind_at).toISOString() : null, ...form && { form }, createdAt: row.created_at.toISOString(), answeredAt: row.answered_at ? new Date(row.answered_at).toISOString() : null,
   }
 }

@@ -96,7 +96,7 @@ export const connections = definePlugin({
     }),
     call_tool: defineAsk({
       input: z.object({
-        connectionId: z.string().max(40), tool: z.string().max(200), name: z.string().max(200), arguments: z.record(z.string(), z.unknown()),
+        connectionId: z.string().max(40), tool: z.string().max(200), name: z.string().max(200), arguments: z.record(z.string(), z.unknown()).meta({ secret: true }),
         action: z.object({ name: z.string().max(200), label: z.string().max(200) }).optional(), destructive: z.boolean().optional(), always: z.boolean().optional(),
       }),
       answer: z.object({ always: z.boolean().optional().describe('Always allow this from now on') }),

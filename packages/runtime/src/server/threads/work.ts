@@ -2,7 +2,7 @@ import type { ToolCall, ToolProgress, Work } from '@openhut/common/threads/threa
 import { connectionService, type AgentTool, type AppCall } from '../connections/connection-service.ts'
 import type { ToolSpec } from '../integrations/connector.ts'
 import { permissions } from '../permissions/permissions.ts'
-import { redact } from '../connections/redact.ts'
+import { redactValues } from '../connections/redact.ts'
 import { db } from '../platform/db.ts'
 
 const MAX_CALLS = 50
@@ -98,7 +98,7 @@ export function builtIn({ name, input }: { name: string; input?: string }): Omit
 export function appCall(call: AppCall): Omit<ToolCall, 'id'> {
   const spec = call.action?.spec ?? call.spec
   const status = ({ allowed: 'done', asked: 'asked', denied: 'blocked', failed: 'failed' } as const)[call.outcome]
-  const input = Object.keys(call.args).length ? clip(redact(JSON.stringify(call.args, null, 2)), MAX_INPUT) : undefined
+  const input = Object.keys(call.args).length ? clip(JSON.stringify(redactValues(call.args), null, 2), MAX_INPUT) : undefined
   return {
     tool: spec?.name ?? call.name, app: call.app, ...call.connectionId && { connectionId: call.connectionId },
     kind: spec ? kindOf(spec) : 'other', ...labelOf({ name: spec?.name ?? call.name, app: call.app, title: call.action?.label ?? spec?.annotations?.title }),
