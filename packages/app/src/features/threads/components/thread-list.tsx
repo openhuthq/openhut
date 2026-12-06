@@ -1,36 +1,26 @@
-import { useState, type ReactElement, type SyntheticEvent } from 'react'
-import { AlertCircleIcon, StopCircleIcon, ArchiveIcon, CheckmarkCircle02Icon, DashedLineCircleIcon, Link01Icon, PencilEdit02Icon } from '@hugeicons/core-free-icons'
-import type { IconSvgElement } from '@hugeicons/react'
+import { type ReactElement, type SyntheticEvent } from 'react'
+import { ArchiveIcon, Link01Icon, PencilEdit02Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogFoot, DialogTitle } from '@/components/ui/dialog'
 import { PHONE, useMedia } from '@/lib/media'
-import { Tooltip } from '@/components/ui/tooltip'
 import { DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
-import { Face } from '@/components/agent-face'
+import { Face, FaceStack } from '@/components/agent-face'
 import { I } from '@/components/kit'
-import { Busy, ConvoRow } from '@/components/sidebar-row'
 import { agentPath, threadRoute } from '@/config/paths'
-import { useArchiveThread, useListedThreads, useRenameThread, useUnarchiveThread } from '@/features/threads/api/threads'
-import { clusterSpots, rowStatus, shownTitle, unread, sideThreads, type Row, type RowStatus } from '@/features/threads/sidebar'
+import { useArchiveThread, useUnarchiveThread } from '@/features/threads/api/threads'
+import { clusterSpots, rowStatus, shownTitle, type Row, type RowStatus } from '@/features/threads/sidebar'
 import type { SourcedThread } from '@/lib/places'
 import { useAgents } from '@/lib/queries/agents'
-import { busyNow, useAgentsLive, useLiveVersion } from '@/lib/thread-live'
+import { busyNow, useLiveVersion } from '@/lib/thread-live'
 import { copyText } from '@/lib/clipboard'
 import { navigate, usePath } from '@/lib/router'
 import { toast, toastError, toastUndo } from '@/lib/toast'
-import { Orb } from '@/components/orb'
+import { StatusMark } from '@/components/status-mark'
 import { cn } from '@/lib/utils'
-import { SwipeAction } from '@/components/swipe-action'
-import { hasDraft } from '@/features/threads/components/composer'
 export function useRows(threads: SourcedThread[]): Row[] {
   useLiveVersion()
   return threads.map((thread) => ({ thread, status: rowStatus({ thread, working: busyNow(thread.id) }) }))
-}
-
-export function useMyRows(): { rows: Row[]; loaded: boolean } {
-  const threads = useListedThreads({ mine: true })
-  return { rows: useRows(sideThreads(threads.data ?? [])), loaded: !!threads.data }
 }
 
 export function openThreadId(path: string): string | undefined {
@@ -38,29 +28,11 @@ export function openThreadId(path: string): string | undefined {
   return match ? decodeURIComponent(match[1]) : undefined
 }
 
-const PILL: Record<Exclude<RowStatus, null>, { label: string; className: string }> = {
-  needs: { label: 'Needs you', className: 'text-wait bg-[color-mix(in_oklch,var(--wait)_16%,transparent)]' },
-  working: { label: 'Working', className: 'text-hue-blue bg-[color-mix(in_oklch,var(--hue-blue)_16%,transparent)]' },
-  failed: { label: 'Failed', className: 'text-fail bg-[color-mix(in_oklch,var(--fail)_14%,transparent)]' },
-  stopped: { label: 'Stopped', className: 'text-mute bg-soft' },
-  done: { label: 'Done', className: 'text-hue-green bg-[color-mix(in_oklch,var(--hue-green)_16%,transparent)]' },
-}
-
 const CLUSTER = { 24: { box: 'size-6', badge: 'size-3 text-[7px]' }, 32: { box: 'size-8', badge: 'size-4 text-[9px]' }, 36: { box: 'size-9', badge: 'size-[18px] text-[9px]' }, 40: { box: 'size-10', badge: 'size-5 text-[10px]' } }
 
-const STATUS_ICON: Record<Exclude<RowStatus, null>, { icon: IconSvgElement; tone: string }> = {
-  needs: { icon: AlertCircleIcon, tone: 'text-wait' },
-  working: { icon: DashedLineCircleIcon, tone: 'text-hue-blue animate-spin [animation-duration:2.5s]' },
-  failed: { icon: AlertCircleIcon, tone: 'text-fail' },
-  stopped: { icon: StopCircleIcon, tone: 'text-mute' },
-  done: { icon: CheckmarkCircle02Icon, tone: 'text-hue-green' },
-}
 
 export function StatusIcon({ status }: { status: RowStatus }) {
-  if (!status) return <span aria-hidden data-blank className="size-3.5 shrink-0" />
-  if (status === 'working') return <Tooltip label={PILL[status].label}><span role="img" aria-label={PILL[status].label} className="grid size-3.5 shrink-0 place-items-center"><Orb state="solving" size={14} /></span></Tooltip>
-  const { icon, tone } = STATUS_ICON[status]
-  return <Tooltip label={PILL[status].label}><span role="img" aria-label={PILL[status].label} className={cn('grid size-3.5 shrink-0 place-items-center', tone)}><I icon={icon} size={14} /></span></Tooltip>
+  return <StatusMark mark={status} size={14} />
 }
 
 export function ThreadFaces({ ids, size = 24 }: { ids: string[]; size?: 24 | 32 | 36 | 40 }) {
@@ -72,7 +44,7 @@ export function ThreadFaces({ ids, size = 24 }: { ids: string[]; size?: 24 | 32 
   const more = faced.length > 2 && spots[1]
   const names = faced.map((agent, index) => index === 0 && faced.length > 1 ? `${agent.name} (leads)` : agent.name).join(', ')
   return <span role="img" aria-label={names} title={names} className={cn('relative block shrink-0', look.box)}>
-    {shown.map((agent, index) => <span key={agent.id} className={cn('absolute flex', index > 0 && 'z-[1] rounded-full bg-card shadow-[0_0_0_1.5px_var(--card)]')} style={{ left: spots[index].left, top: spots[index].top }}><Face agent={agent} size={spots[index].size} /></span>)}
+    {shown.map((agent, index) => <span key={agent.id} className={cn('absolute flex', index > 0 && 'z-[1] rounded-full bg-card shadow-[0_0_0_1.5px_var(--card)]')} style={{ left: spots[index].left, top: spots[index].top }}><Face agent={agent} size={spots[index].size} snug /></span>)}
     {more && <span className={cn('absolute grid place-items-center rounded-full bg-mid font-medium text-ink tabular-nums shadow-[0_0_0_1.5px_var(--card)]', 'z-[2]', look.badge)} style={{ left: more.left, top: more.top }}>+{faced.length - 1}</span>}
   </span>
 }
@@ -80,16 +52,10 @@ export function ThreadFaces({ ids, size = 24 }: { ids: string[]; size?: 24 | 32 
 export function RowFaces({ ids }: { ids: string[] }) {
   const agents = useAgents().data ?? []
   const faced = ids.flatMap((id) => agents.find((agent) => agent.id === id) ?? [])
-  const names = faced.map((agent) => agent.name).join(', ')
-  return <span role="img" aria-label={names} title={names} className="flex shrink-0 items-center">
-    {faced.slice(0, 3).map((agent, index) => <span key={agent.id} className={cn('relative flex', STACK[index], index > 0 && '-ml-1')}><Face agent={agent} size={16} /></span>)}
-    {faced.length > 3 && <span className="ml-0.5 text-[12px] text-mute tabular-nums">+{faced.length - 3}</span>}
-  </span>
+  return <FaceStack overlap size={16} max={4} label={faced.map((agent) => agent.name).join(', ')} faces={faced.map((agent) => ({ key: agent.id, name: agent.name, face: <Face agent={agent} size={16} /> }))} />
 }
 
 export const LIFTED = 'pointer-coarse:transition-[scale,box-shadow,background-color] pointer-coarse:data-popup-open:scale-[.96] pointer-coarse:data-popup-open:bg-card pointer-coarse:data-popup-open:shadow-menu'
-
-const STACK = ['z-[3]', 'z-[2]', 'z-[1]']
 
 export function membersOf(thread: Pick<SourcedThread, 'lead' | 'members'>): string[] {
   return [thread.lead, ...thread.members.filter((id) => id !== thread.lead)]
@@ -146,23 +112,3 @@ export function ThreadMenu({ thread, onRename, onArchive, children }: { thread: 
   </>}>{children}</LongPressMenu>
 }
 
-export function ThreadRow({ row, active }: { row: Row; active: boolean }) {
-  const { thread, status } = row
-  const [renaming, setRenaming] = useState(false)
-  const rename = useRenameThread(thread)
-  const archive = useArchiveWithUndo(thread)
-  const boards = useAgentsLive()
-  const working = status === 'working'
-  const step = [...boards.values()].flatMap((board) => board.threads).find((each) => each.id === thread.id && each.agent.step)?.agent.step
-  const done = (title: string | null) => {
-    setRenaming(false)
-    if (title) rename.mutate(title, { onError: toastError })
-  }
-  const line = working ? step || 'Working' : <>{hasDraft(thread.id) && <span className="text-fail">Draft · </span>}{thread.preview || shownTitle(thread.title)}</>
-  return <SwipeAction label="Archive" onAction={archive.run}><ThreadMenu thread={thread} onRename={() => setRenaming(true)} onArchive={archive.run}>
-    <ConvoRow href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} active={active} unread={!active && unread(thread)} loud={working} className={LIFTED}
-      face={<Busy working={working}><ThreadFaces ids={membersOf(thread)} size={36} /></Busy>}
-      name={renaming ? <RenameField title={thread.title} onDone={done} /> : shownTitle(thread.title)}
-      line={line} />
-  </ThreadMenu></SwipeAction>
-}

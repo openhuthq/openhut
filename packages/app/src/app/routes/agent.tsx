@@ -1,19 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { CheckListIcon, Globe02Icon } from '@hugeicons/core-free-icons'
-import type { Agent } from '@openhut/common/agents/agent.ts'
-import { Button } from '@/components/ui/button'
-import { I, TINY_ICON } from '@/components/kit'
-import { Tooltip } from '@/components/ui/tooltip'
+import { flushSync } from 'react-dom'
+import { NewThread } from '@/features/threads/components/new-thread'
 import { cn } from '@/lib/utils'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { Agent } from '@openhut/common/agents/agent.ts'
+import { AgentPanel, SpacePanel } from '@/app/routes/agent-panel'
+import { useThread } from '@/features/threads/api/threads'
+import { shownTitle } from '@/features/threads/sidebar'
 import { ErrorNote } from '@/components/error-note'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { useQueryClient } from '@tanstack/react-query'
 import { AGENT_DIALOGS, agentPath, goneAgentPath, threadRoute, type AgentDialog } from '@/config/paths'
-import { ArtifactDock, NotesMarkdown, SplitDock } from '@/features/artifacts/artifact-pane'
-import { TaskCards, TaskPane, TasksList } from '@/features/tasks/components'
+import { ArtifactDock, NotesMarkdown } from '@/features/artifacts/artifact-pane'
+import { TaskCards, TasksDialog } from '@/features/tasks/components'
 import { useTasks } from '@/features/tasks/api'
-import { moveTasks, needsYou, stepOrder, type TasksMove } from '@/features/tasks/model'
-import { FloatingCard } from '@/components/floating-card'
 import { useLast, usePresence } from '@/lib/motion'
 import { ArtifactCardLink } from '@/features/artifacts/artifact-card'
 import { useAgent, useAgents } from '@/lib/queries/agents'
@@ -60,6 +59,9 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   const moved = gone && !!agents.data && !agents.isFetching && !away
   useEffect(() => { if (moved) void refetch() }, [moved, agents.dataUpdatedAt, refetch])
   const phone = useMedia(PHONE)
+  const lead = agents.data?.find((each) => each.id === agentId)
+  const search = useSearch()
+  const starting = !routeThread && !phone && !!lead && new URLSearchParams(search).has('new')
   const [opened = '', linkedDetail] = (useOpen() ?? '').split(':')
   const linked = AGENT_DIALOGS.find((each) => each === opened)
   const [picked, setSide] = useState<Side>(null)
@@ -68,23 +70,41 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   const [enlarged, setEnlarged] = useState(false)
   useEffect(() => setEnlarged(false), [artifactId])
   const leave = () => navigate(threadRoute({ agentId, threadId: threadId ?? agentId }), true)
-  const taskId = new URLSearchParams(useSearch()).get('task')
-  const shownTask = useLast(taskId)
-  const taskPane = usePresence(!!taskId && !artifactId)
   const artifactPane = usePresence(!!artifactId)
   const shownArtifact = useLast(artifactId)
-  const tasks = useTasks({ agentId, live: side === 'tasks' || !!taskId })
-  const go = (move: TasksMove) => {
-    const next = moveTasks({ view: { popup: side === 'tasks', task: taskId }, move })
-    if (next.popup && artifactId) leave()
-    if (next.popup !== (side === 'tasks')) setSide(next.popup ? 'tasks' : null)
-    if (next.task !== taskId) navigate(`${threadRoute({ agentId, threadId: threadId ?? agentId })}${next.task ? `?${new URLSearchParams({ task: next.task })}` : ''}`, true)
-  }
-  const goRef = useRef(go)
-  goRef.current = go
-  const parts = useMemo(() => ({ Artifact: ArtifactCardLink, Task: ({ data }: { data: unknown }) => <TaskCards data={data} onOpen={(id) => goRef.current({ type: 'open', id })} /> }), [])
+  const tasks = useTasks({ agentId, live: side === 'tasks' })
   const [browsing, setBrowsing] = useState(false)
-  useEffect(() => { if (browsing) setSide((open) => open ?? 'browser') }, [browsing])
+  const [tabs, setTabs] = useState<string[]>(() => savedPanel() ? ['info'] : [])
+  const [tab, setTab] = useState('info')
+  const panel = tabs.length > 0
+  const [wide, setWide] = useState(false)
+  const openTab = (key: string) => {
+    setTabs((open) => open.includes(key) ? open : [...open, key])
+    setTab(key)
+  }
+  const closeTab = (key: string) => {
+    const left = tabs.filter((each) => each !== key)
+    setTabs(left)
+    if (tab === key && left.length) setTab(left[left.length - 1])
+    if (!left.length) { savePanel(false); setWide(false) }
+  }
+  const show = (id: string) => {
+    if (phone) return openTask(id)
+    setSide(null)
+    openTab(`task:${id}`)
+  }
+  const showRef = useRef(show)
+  showRef.current = show
+  const parts = useMemo(() => ({ Artifact: ArtifactCardLink, Task: ({ data }: { data: unknown }) => <TaskCards data={data} onOpen={(id) => showRef.current(id)} /> }), [])
+  const shown = useThread({ agentId, threadId: threadId ?? agentId }).data
+  const space = shown?.origin?.space ? shown : undefined
+  const togglePanel = () => {
+    savePanel(!panel)
+    setTabs(panel ? [] : ['info'])
+    setWide(false)
+    setTab('info')
+  }
+  useEffect(() => { if (browsing) setTabs((open) => !open.length || open.includes('computer') ? open : [...open, 'computer']) }, [browsing])
   const flip = (card: Side) => {
     if (artifactId) leave()
     setSide(side === card ? null : card)
@@ -93,22 +113,22 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   if (!agent.data) return <section className="grid flex-1 place-items-center bg-canvas">{!gone && <ErrorNote message={agent.error?.message} />}</section>
   const dialogs = dialog || !linked ? <Dialogs agent={agent.data} dialog={dialog} detail={detail} /> : <Dialogs agent={agent.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
   const hasBrowser = !phone && agent.data.browser && agent.data.canEdit
-  const browserToggle = hasBrowser && <Tooltip label="Browser"><Button type="button" variant="bare" aria-label="Browser" aria-pressed={side === 'browser'} onClick={() => flip('browser')} className={cn(TINY_ICON, 'relative aria-pressed:bg-picked')}><I icon={Globe02Icon} size={16} />{browsing && <i aria-label="Live" className="absolute top-[5px] right-[5px] size-1.5 rounded-full bg-pass shadow-[0_0_0_2px_var(--card)]" />}</Button></Tooltip>
-  const needs = needsYou(tasks.data ?? [])
-  const tasksToggle = !phone && <Tooltip label={needs ? `Tasks · ${needs} needs you` : 'Tasks'}><Button type="button" variant="bare" aria-label="Tasks" aria-pressed={!phone && side === 'tasks'} onClick={() => go({ type: 'icon' })} className={cn(TINY_ICON, 'relative aria-pressed:bg-picked')}><I icon={CheckListIcon} size={16} />
-    {needs > 0 && <i aria-label="Needs you" className="absolute top-[5px] right-[5px] size-1.5 rounded-full bg-fail shadow-[0_0_0_2px_var(--card)]" />}</Button></Tooltip>
-  const actions = <AgentActions agent={agent.data} threads={<>{browserToggle}{tasksToggle}</>} />
+  const actions = phone ? <AgentActions agent={agent.data} /> : undefined
   return <>
     <SyncFace agent={agent.data} />
     <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={setRow} className="relative flex min-w-0 flex-1">
-    <div hidden={!!artifactId && enlarged} className="group/chat relative flex min-w-0 flex-1" data-threads={!phone && (side === 'browser' || side === 'tasks') ? '' : undefined}>
-      <ErrorBoundary key={threadId}><Chat agent={agent.data} threadId={threadId ?? agent.data.id} asks={ASKS} actions={actions}
-        onTitle={phone ? () => navigate(agentPath({ agentId, dialog: 'setup' })) : undefined} /></ErrorBoundary>
-      {!phone && side === 'tasks' && <FloatingCard label="Tasks" onClose={() => go({ type: 'closePopup' })}><TasksList agent={agent.data} tasks={tasks.data} error={tasks.error?.message} onOpen={(id) => go({ type: 'open', id })} onClose={() => go({ type: 'closePopup' })} /></FloatingCard>}
-      {hasBrowser && dialog !== 'browser' && <BrowserCard agent={agent.data} open={side === 'browser'} onClose={() => setSide(null)} onBrowsing={setBrowsing} />}
+    <div hidden={(!!artifactId && enlarged) || (panel && wide)} className="group/chat relative flex min-w-0 flex-1">
+      {starting ? <NewThread key={agentId} lead={lead} /> : <ErrorBoundary key={threadId}><Chat agent={agent.data} threadId={threadId ?? agent.data.id} asks={ASKS} actions={actions}
+        onTitle={phone ? () => navigate(agentPath({ agentId, dialog: 'setup' })) : undefined} panel={phone ? undefined : { open: panel, onToggle: togglePanel, title: space && shownTitle(space.title) }} /></ErrorBoundary>}
+      {!phone && side === 'tasks' && <TasksDialog agent={agent.data} tasks={tasks.data} error={tasks.error?.message} onOpen={show} onClose={() => setSide(null)} />}
     </div>
-    {taskPane.mounted && shownTask && <SplitDock row={row} label="Task" closing={taskPane.closing} onClose={() => go({ type: 'closeTask' })}>{() =>
-      <TaskPane agent={agent.data} taskId={shownTask} order={stepOrder(tasks.data ?? [])} onStep={(id) => go({ type: 'open', id })} onList={() => go({ type: 'crumb' })} onClose={() => go({ type: 'closeTask' })} />}</SplitDock>}
+    {!phone && !(artifactId && enlarged) && (panel
+      ? <div className={cn('flex transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none', wide ? 'min-w-0 flex-1' : 'shrink-0')}>
+      {space ? <SpacePanel thread={space} /> : <AgentPanel agent={agent.data} threadId={starting ? 'new' : threadId ?? agent.data.id} tasks={tasks.data} browsing={browsing} onTasks={() => flip('tasks')} onTask={show} onBrowser={hasBrowser ? () => openTab('computer') : undefined}
+        tabs={tabs} tab={tab} wide={wide} onWide={() => animate(() => setWide(!wide))} onTab={setTab} onCloseTab={closeTab}
+        computer={hasBrowser && dialog !== 'browser' ? <BrowserCard agent={agent.data} docked bare open={tab === 'computer'} onClose={() => closeTab('computer')} onBrowsing={setBrowsing} /> : undefined} />}
+      </div>
+      : null)}
     {artifactPane.mounted && shownArtifact && <ArtifactDock key={shownArtifact} agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} onEnlarge={setEnlarged} onClose={leave} />}
     </div></ChatParts></NotesMarkdown>
     {dialogs}
@@ -146,4 +166,23 @@ function SetupChild({ agent }: { agent: Agent }) {
   return dialog ? <Dialogs agent={agent} dialog={dialog} detail={detail} onClose={back} /> : null
 }
 
+function animate(change: () => void) {
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return change()
+  document.startViewTransition(() => flushSync(change))
+}
+
+function openTask(id: string) {
+  navigate(`/tasks/${encodeURIComponent(id)}`)
+}
+
 type Side = 'browser' | 'tasks' | 'artifact' | null
+
+const PANEL_KEY = 'openhut.agentPanel'
+
+function savedPanel() {
+  try { return localStorage.getItem(PANEL_KEY) !== '0' } catch { return true }
+}
+
+function savePanel(on: boolean) {
+  try { localStorage.setItem(PANEL_KEY, on ? '1' : '0') } catch { return }
+}

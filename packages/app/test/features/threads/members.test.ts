@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { joinsOf, matching, mentionAt, mentionAfter, mentionBefore, taggedPeople, mentionParts, taggedAgents, withMentions } from '../../../src/features/threads/members.ts'
+import { joinsOf, matching, mentionAt, mentionAfter, mentionBefore, plainText, ROOM_AFTER, ROOM_BEFORE, taggedPeople, mentionParts, taggedAgents, withMentions } from '../../../src/features/threads/members.ts'
 
 test('an agent joins once, where it is first tagged or first replies', () => {
   const joins = joinsOf({ lead: 'egg', messages: [
@@ -88,4 +88,14 @@ test('whole-tag removal matches chips: any case, and after punctuation like a br
 test('a person typed out in full is tagged, not only one picked from the list', () => {
   const people = [{ email: 'alice@x.dev', name: 'Alice' }, { email: 'bo@x.dev', name: 'Bo' }]
   assert.deepEqual(taggedPeople({ text: 'hey @alice and @Alice, not mo@Bo', people }), ['alice@x.dev'])
+})
+
+test('a picked mention keeps room for its badge, removes in one keystroke and sends as plain text', () => {
+  const text = `${ROOM_BEFORE}@Ops${ROOM_AFTER} ${ROOM_BEFORE}@Support${ROOM_AFTER} plan it`
+  const names = ['Ops', 'Support']
+  const afterOps = text.indexOf(`${ROOM_BEFORE}@Support`)
+  assert.equal(mentionBefore({ text, caret: afterOps, names }), 0)
+  assert.equal(mentionAfter({ text, caret: 0, names }), afterOps)
+  assert.equal(plainText(text), '@Ops @Support plan it')
+  assert.equal(plainText(`hi ${ROOM_BEFORE}@Ops${ROOM_AFTER}`), 'hi @Ops')
 })

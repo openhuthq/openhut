@@ -4,7 +4,7 @@ import { PlusSignIcon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
 import { Agent } from '@openhut/common/agents/agent.ts'
 import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Spinner } from '@/components/ui/spinner'
-import { Choice, I, MenuCard, ROW, ROW_VALUE } from '@/components/kit'
+import { Choice, Dot, I, MenuCard, ROW, ROW_VALUE } from '@/components/kit'
 import { DEVICE_ICONS } from '@/components/custom/device'
 import { nameOf, useComputers } from '@/lib/queries/computers'
 import { request } from '@/lib/api-client'
@@ -30,7 +30,7 @@ export function RunsOnRow({ agent }: { agent: Agent }) {
         <I icon={DEVICE_ICONS.server} size={15} className="shrink-0 text-mute" /><span className="shrink-0">Runs on</span>
         <span className={ROW_VALUE}>{going
           ? <><Spinner className="mt-0" /><span className="truncate">Moving to {going}…</span></>
-          : <>{here && !here.online && <i className="size-1.5 rounded-full bg-mute-2" />}<span className="text-right [overflow-wrap:anywhere]">{nameOf({ computers, id: from })}{here && !here.online && ' · Offline'}</span></>}
+          : <>{here && !here.online && <Dot tone="off" />}<span className="text-right [overflow-wrap:anywhere]">{nameOf({ computers, id: from })}{here && !here.online && ' · Offline'}</span></>}
           <I icon={UnfoldMoreIcon} size={12} className="text-mute" /></span>
       </DropdownMenuTrigger>
       <ComputerMenu computers={computers ?? []} value={from} admin row onPick={go} />

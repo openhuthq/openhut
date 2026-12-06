@@ -1,5 +1,5 @@
 import { PhoneTitle, SheetClose, useEdgeBack } from '@/components/push-list'
-import { createContext, useContext, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { createContext, useContext, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react'
 import { Checkbox as CheckboxPrimitive } from '@base-ui/react/checkbox'
 
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
@@ -7,23 +7,20 @@ import { ArrowLeft01Icon, ArrowRight01Icon, Cancel01Icon, Clock01Icon, Tick02Ico
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenuContent, DropdownMenuItem, FIELD_MENU, MenuCheck, ROW_MENU } from '@/components/ui/dropdown-menu'
-import { Meter } from '@/components/ui/meter'
 import { Spinner } from '@/components/ui/spinner'
 import { Glyph } from '@/components/glyph'
 import { Face } from '@/components/agent-face'
 import type { BrandName } from '@/components/brand-icons'
-import { open } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
 export const InWindow = createContext('')
-const FLAT = '[&_[data-slot=item-group]]:flex [&_[data-slot=item-group]]:flex-col [&_[data-slot=item-group]]:gap-2 [&_[data-slot=item-group]]:border-0 [&_[data-slot=item-group]]:bg-transparent [&_[data-slot=item-group]]:shadow-none [&_[data-slot=item-group]>*]:border-0 [&_[data-slot=item]]:px-0 [&_[data-slot=item-title]]:text-[13px] [&_[data-slot=item-title]]:font-normal [&_[data-slot=item-description]]:text-[12px] min-[641px]:[&_[data-slot=button]]:rounded-full'
+const FLAT = 'min-[641px]:[&_[data-slot=button]]:rounded-full'
 
 export const GLASS = 'bg-sidebar'
 export const HOVER = 'hover:bg-hover'
 export const ROW = 'flex h-8 w-full items-center gap-2.5 rounded-md border-0 bg-transparent px-2.5 text-left text-[13px] font-normal whitespace-nowrap text-ink no-underline hover:bg-hover'
 export const ROW_VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-[13px] text-ink'
 export const PICKED = 'bg-picked hover:bg-picked'
-export const SURFACE = 'border border-solid border-hair bg-card text-ink no-underline hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_3.5%)]'
 export const PILL = 'h-[26px] rounded-full px-2.5 text-[12px] font-normal phone:h-11 phone:rounded-xl phone:px-3.5'
 export const TINT = 'phone:-mr-1 phone:bg-transparent phone:px-1 phone:text-[16px] phone:font-normal phone:text-hue-blue phone:shadow-none phone:not-disabled:hover:bg-transparent'
 export const HIT_44 = 'relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
@@ -42,12 +39,19 @@ const TONE = {
   wait: 'animate-[blinkdot_1s_infinite] bg-amber',
   bad: 'bg-fail',
   off: 'bg-mute-2',
+  unread: 'bg-unread',
 }
 
 export type Tone = keyof typeof TONE
 
+const DOT_SIZE = { 6: 'size-1.5', 8: 'size-2', 12: 'size-3' }
+
+export function Dot({ tone, pulse, size = 6, className, ...props }: ComponentProps<'i'> & { tone: Tone; pulse?: boolean; size?: keyof typeof DOT_SIZE }) {
+  return <i {...props} className={cn('block shrink-0 rounded-full', DOT_SIZE[size], TONE[tone], pulse && 'animate-pulse', className)} />
+}
+
 export function Status({ tone, children }: { tone: Tone; children: ReactNode }) {
-  return <span className="inline-flex items-center gap-1.5 text-[13px] text-ink"><i className={cn('size-1.5 rounded-full', TONE[tone])} />{children}</span>
+  return <span className="inline-flex items-center gap-1.5 text-[13px] text-ink"><Dot tone={tone} />{children}</span>
 }
 
 export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
@@ -86,19 +90,6 @@ export function AppWindow({ label, back = 'Back', nav, onClose, onEscape, childr
       </section>
     </SheetClose></InWindow>
   </Dialog>
-}
-
-export function Frame({ face, title, subtitle, action, foot, onClose, children }: { face: ReactNode; title: string; subtitle: ReactNode; action?: ReactNode; foot?: ReactNode; onClose: () => void; children: ReactNode }) {
-  return <DialogCard onClose={onClose} className="h-[min(600px,calc(100vh-48px))] w-[560px] gap-0 overflow-hidden p-0">
-    <div className="flex items-start gap-3 px-5 pt-5 pb-4">
-      {face}
-      <div className="grid min-w-0 flex-1 gap-1"><DialogTitle className="text-[15px]/[22px] font-medium">{title}</DialogTitle><p className="m-0 text-[13px]/[18px] text-body">{subtitle}</p></div>
-      {action}
-      <Button type="button" size="icon-sm" aria-label="Close" tabIndex={-1} className="-mt-1 -mr-1" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
-    </div>
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-5 pb-5">{children}</div>
-    {foot && <div className="flex items-center gap-2 border-t border-hair px-5 py-3">{foot}</div>}
-  </DialogCard>
 }
 
 export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, action, onSubmit, onClose, modal, className, children }: {
@@ -157,10 +148,6 @@ export function Loading() {
   return <p role="status" className="m-0 flex items-center gap-2 p-5 text-[13px] text-mute"><Spinner />Loading…</p>
 }
 
-export function Intro({ children }: { children: ReactNode }) {
-  return <p className="m-0 -mb-[30px] px-2.5 text-[13px]/[18px] text-mute">{children}</p>
-}
-
 export function ListNote({ children }: { children: ReactNode }) {
   return <p className="m-0 -mt-1 px-2.5 text-[12px]/[16px] text-mute phone:px-3.5">{children}</p>
 }
@@ -184,31 +171,12 @@ export function Rows({ children }: { children: ReactNode }) {
   return <div className="flex shrink-0 flex-col gap-0.5 empty:hidden phone:gap-0 phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/75 phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[58px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair phone:[&>*]:rounded-none!">{children}</div>
 }
 
-export function SubPage({ title, back, children }: { title: string; back: string; children: ReactNode }) {
-  return <div className="flex flex-col gap-4">
-    <div className="-mt-1 flex items-center gap-1"><Button type="button" data-back variant="bare" className={cn(ICON_BUTTON, 'phone:-my-1.5 phone:-ml-1.5 phone:size-11')} aria-label="Back" title="Back" onClick={() => open(back)}><I icon={ArrowLeft01Icon} size={16} /></Button><span className="text-[14px] font-medium">{title}</span></div>
-    {children}
-  </div>
-}
-
 export function Chevron() {
   return <I icon={ArrowRight01Icon} size={16} className="-mr-[5px] text-mute" />
 }
 
 export function CardTitle({ children }: { children: ReactNode }) {
   return <DialogTitle className="text-[15px]/[22px] font-medium">{children}</DialogTitle>
-}
-
-const MARKS = { done: <I icon={Tick02Icon} size={12} />, now: <i className="size-2 animate-pulse rounded-full bg-ink" />, failed: <i className="size-2 rounded-full bg-fail" />, next: null }
-
-export function Progress({ rows }: { rows: [string, string, 'done' | 'now' | 'next' | 'failed', number?][] }) {
-  return <div className="flex flex-col gap-3">{rows.map(([label, note, state, fraction]) => <div key={label} className="flex flex-col gap-2">
-    <div className={cn('flex items-center gap-2.5 text-sm', state === 'next' && 'text-mute-2', state === 'now' && 'font-medium', state === 'failed' && 'font-medium text-fail')}>
-      <span className={cn('grid size-5 place-items-center rounded-full', state === 'done' ? 'bg-success-subtle text-success-foreground' : 'bg-soft')}>{MARKS[state]}</span>
-      {label}<span className={cn('ml-auto whitespace-nowrap text-right font-mono text-xs tabular-nums', state === 'failed' ? 'text-fail' : 'text-mute')}>{note}</span>
-    </div>
-    {state === 'now' && fraction !== undefined && <Meter className="ml-[30px]" value={Math.round(fraction * 100)} aria-label={label} />}
-  </div>)}</div>
 }
 
 export function Check({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: () => void; children: ReactNode }) {

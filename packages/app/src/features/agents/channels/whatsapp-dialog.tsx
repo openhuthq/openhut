@@ -2,7 +2,7 @@ import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Channel } from '@openhut/common/channels/channel.ts'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { Busy, SetupSheet, Step } from '@/components/kit'
+import { Busy, Dot, SetupSheet, Step } from '@/components/kit'
 import { useCreateChannel, useUpdateChannel } from '@/features/agents/api/channels'
 import { changeOf, PeopleField, peopleOf } from '@/features/agents/channels/audience-fields'
 import { QrCode } from '@/components/qr-code'
@@ -39,7 +39,7 @@ export function WhatsappDialog({ agent, channel, onClose }: { agent: Agent; chan
               <li><b className="font-medium text-ink">Settings › Linked devices</b></li>
               <li><b className="font-medium text-ink">Link a device</b>, then point it here</li>
             </ol>
-            <span className="inline-flex items-center gap-2 text-[12px] text-mute"><i className="size-2 animate-pulse rounded-full bg-pass" />{channel.qr ? 'Waiting for scan…' : 'Starting WhatsApp…'}</span>
+            <span className="inline-flex items-center gap-2 text-[12px] text-mute"><Dot tone="on" pulse size={8} />{channel.qr ? 'Waiting for scan…' : 'Starting WhatsApp…'}</span>
           </div>
         </div>}
       </Step>}

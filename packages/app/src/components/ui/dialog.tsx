@@ -44,7 +44,7 @@ export function firstFocusable(popup: HTMLElement | null) {
     return (element.scrollHeight > element.clientHeight && SCROLLING.has(style.overflowY)) || (element.scrollWidth > element.clientWidth && SCROLLING.has(style.overflowX))
   }
   const found = [...popup?.querySelectorAll<HTMLElement>('*') ?? []].find((element) => element.checkVisibility({ visibilityProperty: true }) && (element.matches(FOCUSABLE) || scrolls(element)))
-  return found ?? true
+  return popup?.querySelector<HTMLElement>('[data-autofocus]') ?? found ?? true
 }
 
 export function Dialog({ size = 'default', dismissable = true, nested = false, label, onClose, onEscape, className, children }: { size?: DialogSize; dismissable?: boolean; nested?: boolean; label?: string; onClose: () => void; onEscape?: () => void; className?: string; children: ReactNode }) {
@@ -151,8 +151,6 @@ function scrollerOf({ from, sheet }: { from: Element | null; sheet: HTMLElement 
   }
   return sheet.scrollHeight > sheet.clientHeight ? sheet : null
 }
-
-export const DialogClose = DialogPrimitive.Close
 
 export function DialogHeader({ className, ...props }: ComponentProps<'div'>) {
   return <div data-slot="dialog-header" className={cn('flex items-start gap-3 border-b border-hair px-5 py-[18px] group-data-[size=confirm]/dialog:border-b-0 group-data-[size=confirm]/dialog:pb-1.5 group-data-[size=sheet]/dialog:border-b-0 group-data-[size=sheet]/dialog:pb-1', className)} {...props} />

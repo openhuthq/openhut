@@ -1,9 +1,23 @@
 import { FULL_VIEW, SWATCHES, bgColor, faceArt, randomLook, type Look } from '@/lib/face'
 import { cn } from '@/lib/utils'
 
-export function Creature({ look, id = '', about = '', size, label, tile, className }: { look?: Look; id?: string; about?: string; size: number; label?: string; tile?: boolean; className?: string }) {
+export function Creature({ look, id = '', about = '', size, label, tile, snug, className }: { look?: Look; id?: string; about?: string; size: number; label?: string; tile?: boolean; snug?: boolean; className?: string }) {
   const accessible = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true }
-  return <svg data-slot="creature" className={cn('block shrink-0', className)} width={size} height={size} viewBox={FULL_VIEW} ref={centerArt} {...accessible} dangerouslySetInnerHTML={{ __html: faceArt({ look: look ?? randomLook({ seed: id, about }), tile }) }} />
+  return <svg data-slot="creature" className={cn('block shrink-0', className)} width={size} height={size} viewBox={FULL_VIEW} ref={snug ? snugRef : centerArt} {...accessible} dangerouslySetInnerHTML={{ __html: faceArt({ look: look ?? randomLook({ seed: id, about }), tile }) }} />
+}
+
+const snugRef = (svg: SVGSVGElement | null) => snugArt(svg, 10)
+
+function snugArt(svg: SVGSVGElement | null, tries: number) {
+  if (!svg) return
+  svg.setAttribute('viewBox', FULL_VIEW)
+  const art = svg.getBBox()
+  if (art.height === 0) {
+    if (tries > 0) requestAnimationFrame(() => snugArt(svg.isConnected ? svg : null, tries - 1))
+    return
+  }
+  const side = Math.max(54, art.width + 2, art.height + 2)
+  svg.setAttribute('viewBox', `${art.x + art.width / 2 - side / 2} ${art.y + art.height / 2 - side / 2} ${side} ${side}`)
 }
 
 function centerArt(svg: SVGSVGElement | null) {

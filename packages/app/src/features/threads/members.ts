@@ -25,22 +25,34 @@ export function mentionAt({ text, caret }: { text: string; caret: number }): { q
 const WORD_BEFORE = /[\p{L}\p{N}_.]/u
 const WORD_AFTER = /[\p{L}\p{N}_]/u
 
+export const ROOM_BEFORE = '\u2007\u2007'
+export const ROOM_AFTER = '\u2007'
+
+const TAILS = [`${ROOM_AFTER} `, ROOM_AFTER, ' ']
+
+export function plainText(text: string): string {
+  return text.replaceAll(`${ROOM_BEFORE}@`, '@').replaceAll(`${ROOM_AFTER} `, ' ').replaceAll(ROOM_AFTER, ' ').trim()
+}
+
 export function mentionBefore({ text, caret, names }: { text: string; caret: number; names: string[] }): number | null {
   const before = text.slice(0, caret).toLowerCase()
   for (const name of [...names].sort((a, b) => b.length - a.length)) {
     const tag = `@${name.toLowerCase()}`
-    const start = before.endsWith(`${tag} `) ? caret - tag.length - 1 : before.endsWith(tag) && !WORD_AFTER.test(text[caret] ?? '') ? caret - tag.length : -1
-    if (name && start >= 0 && (start === 0 || !WORD_BEFORE.test(before[start - 1]))) return start
+    const tail = TAILS.find((each) => before.endsWith(tag + each))
+    const bare = before.endsWith(tag) && !WORD_AFTER.test(text[caret] ?? '')
+    const start = tail ? caret - tag.length - tail.length : bare ? caret - tag.length : -1
+    if (name && start >= 0 && (start === 0 || !WORD_BEFORE.test(before[start - 1]))) return before.endsWith(ROOM_BEFORE, start) ? start - ROOM_BEFORE.length : start
   }
   return null
 }
 
 export function mentionAfter({ text, caret, names }: { text: string; caret: number; names: string[] }): number | null {
+  if (text.startsWith(ROOM_BEFORE, caret)) return mentionAfter({ text, caret: caret + ROOM_BEFORE.length, names })
   const after = text.slice(caret).toLowerCase()
   if (caret > 0 && WORD_BEFORE.test(text[caret - 1])) return null
   for (const name of [...names].sort((a, b) => b.length - a.length)) {
     const tag = `@${name.toLowerCase()}`
-    if (name && after.startsWith(tag) && (after.length === tag.length || !WORD_AFTER.test(after[tag.length]))) return caret + tag.length + (after[tag.length] === ' ' ? 1 : 0)
+    if (name && after.startsWith(tag) && (after.length === tag.length || !WORD_AFTER.test(after[tag.length]))) return caret + tag.length + (TAILS.find((each) => after.startsWith(each, tag.length))?.length ?? 0)
   }
   return null
 }

@@ -19,11 +19,12 @@ import { PresenceFaces, TypingNow } from '@/features/threads/components/live'
 import { FileChip, type Attachments } from '@/features/threads/components/file-drop'
 import { useMentions } from '@/features/threads/components/mention-picker'
 import { MentionLayer } from '@/features/threads/components/mention-layer'
+import { plainText } from '@/features/threads/members'
 import { wasTypingIn } from '@/lib/native'
 import { pressHolds, type Role } from '@/lib/taps'
 
 export function ComposerSkeleton() {
-  return <div className="shrink-0 px-8 pb-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-4 phone:pb-3"><div className="mx-auto h-[108px] max-w-[840px] rounded-xl border border-hair bg-sidebar phone:h-[82px]" /></div>
+  return <div className="shrink-0 px-8 pb-5 transition-[padding] phone:px-4 phone:pb-3"><div className="mx-auto h-[108px] max-w-[840px] rounded-xl border border-hair bg-sidebar phone:h-[82px]" /></div>
 }
 
 export function Composer({ agent, threadId, busy, quiet, attachments, clear, placeholder, members = [], onSend, onStop }: { agent: Agent; threadId: string; busy: boolean; quiet: boolean; attachments: Attachments; clear?: ReactNode; placeholder?: string; members?: string[]; onSend: (text: string, people: string[]) => void; onStop: () => void }) {
@@ -68,7 +69,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     const focused = wasTypingIn(box)
     box.blur()
     if (!box.value.trim() && !attachments.items.length) return void (focused && box.focus())
-    onSend(box.value.trim(), mentions.tagged(box.value))
+    onSend(plainText(box.value), mentions.tagged(box.value))
     typing.stop()
     refocus.current = focused
     keepDraft({ threadId, text: '' })
@@ -86,10 +87,10 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     event.preventDefault()
     attachments.add(Array.from(event.clipboardData.files))
   }
-  return <div className="composer-dock shrink-0 px-8 pb-5 transition-[padding] group-data-[threads]/chat:pr-[396px] phone:px-4 phone:pb-3">
+  return <div className="composer-dock shrink-0 px-8 pb-5 transition-[padding] phone:px-4 phone:pb-3">
     {(!ready || state === 'not_answering') && !busy && !quiet && <NotReady agent={agent} />}
     {starting && <p className={cn(HINT, 'mx-auto mb-2 flex max-w-[840px] items-center gap-1.5')} role="status"><Orb state="connecting" size={16} />Starting… your message will send.</p>}
-    <form className="relative mx-auto flex max-w-[840px] flex-col gap-2 rounded-xl border border-hair bg-sidebar px-3 pt-3 pb-2.5 shadow-lift transition-[border-color] focus-within:border-ink dark:focus-within:border-[color-mix(in_oklch,var(--ink)_60%,transparent)] phone:focus-within:border-[color-mix(in_oklch,var(--ink)_22%,transparent)] phone:pt-2 phone:pb-2" onSubmit={submit}>
+    <form className="relative mx-auto flex max-w-[840px] flex-col gap-2 rounded-[10px] border border-[color-mix(in_oklch,var(--ink)_12%,transparent)] bg-card px-3 pt-3 pb-2.5 shadow-[0_1px_2px_oklch(0%_0_0/.05)] transition-[border-color] focus-within:border-[color-mix(in_oklch,var(--ink)_24%,transparent)] dark:border-[color-mix(in_oklch,var(--ink)_15%,transparent)] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:pt-2 phone:pb-2" onSubmit={submit}>
       {mentions.picker}
       <TypingNow threadId={threadId} />
       {attachments.items.length > 0 && <div className="flex flex-wrap gap-1.5">{attachments.items.map((each) => <FileChip key={each.key} name={each.name} image={each.image} thumb={each.thumb} busy={!each.file} onRemove={() => attachments.remove(each.key)} />)}</div>}
@@ -111,10 +112,6 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
 
 const drafts = new Map<string, string>()
 const DRAFT = 'openhut.draft.'
-
-export function hasDraft(threadId: string): boolean {
-  return !!draftOf(threadId).trim()
-}
 
 export function draftOf(threadId: string): string {
   try { return drafts.get(threadId) ?? localStorage.getItem(DRAFT + threadId) ?? '' } catch { return drafts.get(threadId) ?? '' }

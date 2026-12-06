@@ -15,7 +15,7 @@ import { useGithubSetup } from '@/features/connections/components/github-app'
 import { useAskForGithub, useGithubApp } from '@/features/connections/api/github-app'
 import { connectStep } from '@/features/connections/github-setup'
 import { CopyButton } from '@/components/copy-button'
-import { Busy, PILL, SetupSheet } from '@/components/kit'
+import { Busy, Dot, PILL, SetupSheet } from '@/components/kit'
 import { fieldError, formError } from '@/lib/api-client'
 import { formValues } from '@/lib/form'
 import { leave } from '@/lib/router'
@@ -212,7 +212,7 @@ function GitHubSheet(props: FlowProps) {
   if (step === 'connect') return <QuickSheet {...props} />
   return <SetupSheet {...sheetOf(item)} blurb="An admin sets GitHub up once for your team." onClose={close}
     foot={<><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>
-      {info.asked ? <span className="inline-flex h-8 items-center gap-1.5 px-1 text-[13px] text-mute"><i className="size-1.5 rounded-full bg-amber" />Asked. Waiting for an admin to set up GitHub</span>
+      {info.asked ? <span className="inline-flex h-8 items-center gap-1.5 px-1 text-[13px] text-mute"><Dot tone="wait" className="animate-none" />Asked. Waiting for an admin to set up GitHub</span>
         : <Button type="button" variant="primary" disabled={askAdmin.isPending} onClick={() => askAdmin.mutate(undefined)}>Ask an admin</Button>}</>} />
 }
 

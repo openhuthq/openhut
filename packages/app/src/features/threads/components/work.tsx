@@ -1,6 +1,6 @@
 import { keepComposerDown } from '@/lib/layout'
 import { useState } from 'react'
-import { Alert02Icon, ArrowRight01Icon, SquareLock02Icon } from '@hugeicons/core-free-icons'
+import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { ToolCall, Work } from '@openhut/common/threads/thread.ts'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import { Orb } from '@/components/orb'
 import { agentPath } from '@/config/paths'
 import { navigate } from '@/lib/router'
 import { toast, toastError } from '@/lib/toast'
+import { StatusMark } from '@/components/status-mark'
 import { cn } from '@/lib/utils'
 import { useAgentTools, useConnections, useSetToolPermission } from '@/lib/queries/connections'
 import { connectionBrand } from '@/config/catalog'
@@ -32,7 +33,7 @@ export function WorkLine({ agent, work: all, notes = [], live, answered, onRetry
   const only = work.calls.length === 1 && !notes.length ? work.calls[0] : undefined
   if (only) return <>
     <ul className="m-0 -ml-1 list-none p-0 pl-1 text-[13.5px] text-body"><Row call={only} ms={work.ms} />
-      {work.error !== undefined && answered && <li className="flex flex-wrap items-center gap-2 py-1 text-body"><I icon={Alert02Icon} size={12} className="text-fail" />{work.error}{onRetry && <RetryButton onRetry={onRetry} />}</li>}
+      {work.error !== undefined && answered && <li className="flex flex-wrap items-center gap-2 py-1 text-body"><StatusMark mark="failed" size={12} />{work.error}{onRetry && <RetryButton onRetry={onRetry} />}</li>}
     </ul>
     {only.status === 'blocked' && <Blocked agent={agent} call={only} />}
     {now}
@@ -50,7 +51,7 @@ export function WorkLine({ agent, work: all, notes = [], live, answered, onRetry
       <CollapsibleContent><ul className="mt-1 mr-0 mb-0.5 ml-[9px] flex list-none flex-col gap-0.5 border-l-[1.5px] border-hair py-0.5 pr-0 pl-3">
         {notes.map((note, index) => <li key={`note-${index}`} className="py-[3px] [overflow-wrap:anywhere] whitespace-pre-wrap text-mute">{note}</li>)}
         {work.calls.map((call) => <Row key={call.id} call={call} />)}
-        {work.error !== undefined && answered && <li className="flex flex-wrap items-center gap-2 py-1 text-body"><I icon={Alert02Icon} size={12} className="text-fail" />{work.error}{onRetry && <RetryButton onRetry={onRetry} />}</li>}
+        {work.error !== undefined && answered && <li className="flex flex-wrap items-center gap-2 py-1 text-body"><StatusMark mark="failed" size={12} />{work.error}{onRetry && <RetryButton onRetry={onRetry} />}</li>}
       </ul></CollapsibleContent>
     </Collapsible>
     {work.calls.filter((call) => call.status === 'blocked').map((call) => <Blocked key={call.id} agent={agent} call={call} />)}
@@ -64,7 +65,7 @@ function Mark({ call, size = 14 }: { call: ToolCall; size?: number }) {
   return <span className="grid shrink-0 place-items-center text-mute">{STEP_ICONS[kindOf(call.tool)]}</span>
 }
 
-const STATUS = { failed: ['Failed', Alert02Icon, 'text-fail'], blocked: ['Blocked', SquareLock02Icon, 'text-fail'] } as const
+const STATUS = { failed: ['Failed', 'failed'], blocked: ['Blocked', 'stopped'] } as const
 
 function Row({ call, ms }: { call: ToolCall; ms?: number }) {
   const status = call.status === 'failed' || call.status === 'blocked' ? STATUS[call.status] : undefined
@@ -76,7 +77,7 @@ function Row({ call, ms }: { call: ToolCall; ms?: number }) {
     {hint && <span className="min-w-0 truncate font-mono text-[11.5px] text-mute-2">{hint}</span>}
     {ms !== undefined && ms > 10_000 && <span className="shrink-0 text-mute-2">· {durationOf(ms)}</span>}
     {call.status === 'running' && <Orb state={orbOf(call.tool)} size={16} />}
-    {status && <span className={cn('inline-flex shrink-0 items-center gap-1', status[2])}><I icon={status[1]} size={12} />{status[0]}</span>}
+    {status && <span className="inline-flex shrink-0 items-center gap-1 text-fail"><StatusMark mark={status[1]} size={12} />{status[0]}</span>}
   </span>
   const error = call.status === 'failed' && call.error && <p className="m-0 pt-1 pl-[22px] text-body">{call.error}</p>
   if (!input && !call.output) return <li className="py-1">{head}{error}</li>

@@ -5,7 +5,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
-import { Busy, I, PILL, SetupSheet, Step } from '@/components/kit'
+import { Busy, Dot, I, PILL, SetupSheet, Step } from '@/components/kit'
 import { useCreateChannel, useTelegramInvite, useUpdateChannel } from '@/features/agents/api/channels'
 import { QrCode } from '@/components/qr-code'
 import { fieldError, formError } from '@/lib/api-client'
@@ -53,7 +53,7 @@ function Claim({ channel }: { channel: Channel }) {
     <div className="flex flex-col gap-2.5">
       {channel.qr && <div><a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href={channel.qr} target="_blank" rel="noreferrer"><I icon={LinkSquare02Icon} size={12} />Open {channel.account}</a></div>}
       <p className="m-0 text-[12px]/[16px] text-mute">Or scan with your phone, then tap <b className="font-medium text-body">Start</b>. Whoever taps first becomes the owner.</p>
-      <span className="inline-flex items-center gap-2 text-[12px] text-mute"><i className="size-2 animate-pulse rounded-full bg-pass" />Waiting for you to tap Start…</span>
+      <span className="inline-flex items-center gap-2 text-[12px] text-mute"><Dot tone="on" pulse size={8} />Waiting for you to tap Start…</span>
     </div>
   </div>
 }

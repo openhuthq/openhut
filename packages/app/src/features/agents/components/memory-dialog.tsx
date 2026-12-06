@@ -5,7 +5,8 @@ import type { Memory, MemoryTarget } from '@openhut/common/agents/memory.ts'
 import { Button } from '@/components/ui/button'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
-import { EmptyScene, SceneLoading } from '@/components/empty-art'
+import { SceneLoading } from '@/components/empty-art'
+import { EmptyState } from '@/components/empty-state'
 import { ErrorNote } from '@/components/error-note'
 import { I, PILL } from '@/components/kit'
 import { useMemory, useUpdateMemory } from '@/features/agents/api/memory'
@@ -71,7 +72,7 @@ function Entries({ agent, memory, head }: { agent: Agent; memory: Memory; head: 
     <div className="mb-1.5 flex min-h-[26px] items-center pr-8 phone:pr-0 text-[12px]/[16px] text-mute">{all.length > 0 && (all.length === 1 ? '1 note' : `${all.length} notes`)}
       {agent.canEdit && saved && <Button type="button" variant="primary" className={cn(PILL, 'ml-auto gap-1')} onClick={() => { setAdding(true); setRemoving(false) }}><I icon={PlusSignIcon} size={14} />Add</Button>}
     </div>
-    {!all.length && <EmptyScene kind="memory" title="Nothing saved yet" line={`${agent.name} saves what it learns about you and your work here.`} />}
+    {!all.length && <EmptyState art="memory" title="Nothing saved yet" line={`${agent.name} saves what it learns about you and your work here.`} />}
     {all.length > 0 && <div className="no-scrollbar -ml-2.5 flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 phone:pr-0">
       {all.map((entry) => <Button key={entry.key} type="button" variant="bare" onClick={() => setPicked(entry.key)}
         className="flex h-[42px] w-full shrink-0 items-center gap-3 rounded-md px-2.5 text-left text-[13.5px] text-ink hover:bg-hover">

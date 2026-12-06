@@ -152,10 +152,6 @@ export function busyNow(thread: string): boolean {
   return busyOf({ live: liveThreads.joined(thread) ? liveThreads.get(thread) : undefined, board: liveThreads.board(thread) })
 }
 
-export function useWorking(thread: string): boolean {
-  return useSyncExternalStore(liveThreads.subscribe, () => busyNow(thread))
-}
-
 export function useLiveVersion(): number {
   return useSyncExternalStore(liveThreads.subscribe, () => version)
 }

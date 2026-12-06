@@ -14,9 +14,9 @@ import { navigate, useSearch } from '@/lib/router'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useBoardTasks, useMoveTask, useTask } from '@/features/tasks/api'
-import { BoardIcon } from '@/features/tasks/board'
+import { StatusMark } from '@/components/status-mark'
 import { Detail } from '@/features/tasks/components'
-import { BOARD_LABEL, BOARD_STATES, boardColumns, canReopen, filterSearch, readFilter, STATE_LABEL, teammateOf, toggled, type Teammate } from '@/features/tasks/model'
+import { BOARD_LABEL, TASK_MARK, BOARD_STATES, boardColumns, canReopen, filterSearch, readFilter, STATE_LABEL, teammateOf, toggled, type Teammate } from '@/features/tasks/model'
 
 const FILTER = 'grid size-11 place-items-center rounded-full border-0 bg-transparent text-hue-blue data-popup-open:bg-hover'
 
@@ -53,7 +53,7 @@ export function PhoneTasks() {
         <div className="no-scrollbar shrink-0 overflow-x-auto px-4 pt-1 pb-3 [mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]">
           <ToggleGroup variant="pill" className="w-max flex-nowrap pr-4" value={state} onPick={(value) => pick({ status: [value as TaskState] })} aria-label="Status">
             {BOARD_STATES.map((each) => <ToggleGroupItem key={each} value={each} className="h-9 shrink-0 gap-1.5 px-3.5 text-[15px]">
-              <BoardIcon state={each} size={14} /><span className="ml-1.5">{BOARD_LABEL[each]}</span><span className="ml-1.5 tabular-nums opacity-60">{columns.find((one) => one.state === each)?.tasks.length ?? 0}</span>
+              <StatusMark mark={TASK_MARK[each]} size={14} /><span className="ml-1.5">{BOARD_LABEL[each]}</span><span className="ml-1.5 tabular-nums opacity-60">{columns.find((one) => one.state === each)?.tasks.length ?? 0}</span>
             </ToggleGroupItem>)}
           </ToggleGroup>
         </div>
@@ -88,7 +88,7 @@ export function PhoneTask({ taskId }: { taskId: string }) {
       <ErrorNote message={task.error?.message} />
       {data && <div className="px-4 pt-2"><Rows><DropdownMenu>
         <DropdownMenuTrigger disabled={!usable?.canEdit || move.isPending} aria-label={`Status: ${STATE_LABEL[data.state]}`} className="flex min-h-12 w-full items-center gap-4 border-0 bg-transparent px-3.5 text-left text-[16px] text-ink">
-          <span className="grid w-7 place-items-center"><BoardIcon state={data.state} size={20} /></span>
+          <span className="grid w-7 place-items-center"><StatusMark mark={TASK_MARK[data.state]} size={20} /></span>
           <span className="flex-1">Status</span>
           <span className="flex items-center gap-1.5 text-mute">{move.isPending ? 'Saving…' : STATE_LABEL[data.state]}{usable?.canEdit && <I icon={UnfoldMoreIcon} size={14} />}</span>
         </DropdownMenuTrigger>
