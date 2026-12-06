@@ -34,10 +34,10 @@ export function RequestCard({ agent, change, action, title, description = change
     {why && <span className="text-mute [overflow-wrap:anywhere]">{why}</span>}
     {children}
     <ErrorNote message={error} />
-    <div className="mt-1 first:mt-4"><AskActions agent={agent} ask={change} words={words}>{actions}</AskActions></div>
+    <div className="-mt-1.5 first:mt-4"><AskActions agent={agent} ask={change} words={words}>{actions}</AskActions></div>
   </div>
-  return <div data-ask className="flex max-w-[560px] min-w-0 flex-col gap-2.5 overflow-hidden rounded-lg border border-hair bg-card px-4 pb-2 text-[14px]/[1.5] phone:text-[16px]">
-    <div className="-mx-4 flex flex-col gap-1 bg-[color-mix(in_oklch,var(--card),var(--ink)_3%)] px-4 py-3">
+  return <div data-ask className="flex max-w-[560px] min-w-0 flex-col gap-2.5 overflow-hidden rounded-lg border border-hair bg-card px-4 pt-3.5 pb-4 text-[14px]/[1.5] phone:text-[16px]">
+    <div className="flex flex-col gap-1">
     <div className="flex min-w-0 items-start gap-3">
       <span className="relative mt-px shrink-0"><Face agent={agent} size={24} />
         {action && <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-card"><I icon={action.icon} size={13} className={action.hue} /></span>}

@@ -352,8 +352,6 @@ html[data-native] :is(.msg-t, .msg-t *, [data-selectable], [data-selectable] *, 
 @keyframes undo-in { from { translate: 0 120px } }
 @keyframes undo-left { to { transform: scaleX(0) } }
 
-[data-ask] [data-answers] { gap: 0; }
-[data-ask] [data-foot] { margin-inline: -16px; padding: 6px 16px 0; border-top: 1px solid var(--hair); }
 
 [data-card-head]:has(+ *) { background: color-mix(in oklch, var(--card), var(--ink) 3%); }
 [data-card-head]:has(+ *) + * { padding-top: 12px; }

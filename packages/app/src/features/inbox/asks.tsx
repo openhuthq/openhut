@@ -29,7 +29,7 @@ const SendCard: AskExtra = ({ agent, ask }) => {
   if (!card) return null
   const edit = (text: string) => { drafts.set(ask.id, text); setDraft(text) }
   const reply = ({ text, said }: { text: string; said: string }) => answer.mutate({ id: ask.id, verb: 'approvals', body: { answer: { reply: text } }, said })
-  const words = { placeholder: card.draft ? 'e.g. Make it shorter' : 'Your reply', maxLength: 10_000, onSend: (text: string) => reply({ text, said: text }) }
+  const words = { placeholder: card.draft ? 'e.g. Make it shorter' : 'Something else', maxLength: 10_000, onSend: (text: string) => reply({ text, said: text }) }
   const pick = (action: Card['actions'][number]) => reply({ text: replyOf({ reply: action.reply, draft, edited: draft !== (card.draft ?? '') }), said: shortReply(action) })
   const rows = hinted(card) || card.draft === undefined
   return <RequestCard agent={agent} change={ask} words={words} title={ask.title} description={card.text ?? null} error={answer.error?.message}
