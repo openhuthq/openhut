@@ -63,13 +63,15 @@ export async function verified({ token, jwksUri }: { token: string; jwksUri: str
   return claims.data
 }
 
-let found: Promise<z.output<typeof Discovery>> | undefined
+let found: { issuer: string; discovery: Promise<z.output<typeof Discovery>> } | undefined
 
 function discovery(): Promise<z.output<typeof Discovery>> {
   if (!config.authIssuer) throw new HttpError(409, 'Signing in through another service is off on this install.')
-  found ??= fetch(`${config.authIssuer}/.well-known/openid-configuration`, { signal: AbortSignal.timeout(TIMEOUT_MS) }).then((res) => res.json()).then((body) => z.parse(Discovery, body))
-  found.catch(() => { found = undefined })
-  return found
+  const issuer = config.authIssuer
+  if (found?.issuer !== issuer) found = { issuer, discovery: fetch(`${issuer}/.well-known/openid-configuration`, { signal: AbortSignal.timeout(TIMEOUT_MS) }).then((res) => res.json()).then((body) => z.parse(Discovery, body)) }
+  const current = found
+  current.discovery.catch(() => { if (found === current) found = undefined })
+  return current.discovery
 }
 
 function parseJson(part: string): unknown {

@@ -1,6 +1,7 @@
 import Fastify from 'fastify'
 import websocket from '@fastify/websocket'
-import { config } from './platform/config.ts'
+import { watchFile } from 'node:fs'
+import { config, HOSTING_FILE, readHosting } from './platform/config.ts'
 import { db, migrate } from './platform/db.ts'
 import { emit, log } from './platform/events.ts'
 import { answerErrors, messageOf } from './platform/http-error.ts'
@@ -34,8 +35,16 @@ import { cloudService } from './cloud/cloud-service.ts'
 import { subscriptionController } from './models/subscription-controller.ts'
 
 await migrate()
-await teamService.pinOwner()
-if (config.publicUrl && settings.address() !== addressOf(config.publicUrl)) await saveAddress(addressOf(config.publicUrl))
+const applyHosting = async (): Promise<void> => {
+  if (config.publicUrl && settings.address() !== addressOf(config.publicUrl)) await saveAddress(addressOf(config.publicUrl))
+  await teamService.pinOwner()
+}
+await applyHosting()
+watchFile(HOSTING_FILE, { interval: 1000 }, () => {
+  if (!readHosting()) return
+  emit({ name: 'hosting.changed' })
+  void applyHosting().catch((err: unknown) => log.warn({ event: 'hosting.apply_failed', error: messageOf(err) }))
+})
 writeCaddyfile()
 await computerService.boot()
 

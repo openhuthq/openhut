@@ -24,6 +24,7 @@ i=0; until $D info >/dev/null 2>&1; do i=$((i+1)); [ $i -gt 30 ] && die "Docker 
 exists() { $D container inspect "$1" >/dev/null 2>&1; }
 # OpenHut's images are public: pull them with an empty Docker config, so a saved login for ghcr.io (another org's) isn't sent and denied
 pull() {
+  case "$1" in *@sha256:*) ! $D image inspect "$1" >/dev/null 2>&1 || return 0 ;; esac
   c=$(mktemp -d); echo '{}' > "$c/config.json"; n=0
   until $D --config "$c" pull -q "$1" >/dev/null; do n=$((n+1)); [ $n -ge 4 ] && { rm -rf "$c"; die "couldn't download $1"; }; echo "  retrying the download ($n)"; sleep 5; done
   rm -rf "$c"
@@ -58,6 +59,12 @@ if [ "${1:-}" = join ]; then
     rdata 'umask 077; printf "%s %s\n" "$1" "$2" > /data/link' sh "$2" "$3"
   elif ! rdata '[ -s /data/link ]'; then die "join needs the main install's address and a code from Settings › Computers › Add a computer"
   elif exists openhut-runtime && [ "$($D container inspect -f '{{.Image}}' openhut-runtime)" = "$($D image inspect -f '{{.Id}}' "$RUNTIME")" ]; then echo "The OpenHut runtime is already running this release."; exit 0; fi
+  if [ $# -ge 3 ] && exists openhut-runtime && [ "$($D container inspect -f '{{.Image}}' openhut-runtime)" = "$($D image inspect -f '{{.Id}}' "$RUNTIME")" ]; then
+    $D restart -t 10 openhut-runtime >/dev/null
+    i=0; until $D exec openhut-runtime test -f /run/openhut-linked 2>/dev/null; do i=$((i+1)); [ $i -gt 1200 ] && die "the runtime didn't connect to the main install in 5 minutes; see docker logs openhut-runtime"; sleep 0.25; done
+    echo "This computer runs agents for $2."
+    exit 0
+  fi
   linked() { i=0; until $D exec openhut-runtime test -f /run/openhut-linked 2>/dev/null; do i=$((i+1)); [ $i -gt 100 ] && return 1; printf .; sleep 3; done; }
   PREVIOUS=
   if exists openhut-runtime; then
@@ -108,8 +115,6 @@ if [ "${1:-}" = proxy ]; then
   PROXY=$2 PROXY_NET=${3:-}
   [ -z "$PROXY_NET" ] || $D network inspect "$PROXY_NET" >/dev/null 2>&1 || die "there's no Docker network named $PROXY_NET"
 else PROXY=$(envof OPENHUT_PROXY) PROXY_NET=$(envof OPENHUT_PROXY_NETWORK); fi
-BIND="${OPENHUT_BIND:-$(envof OPENHUT_BIND)}"
-[ -z "$BIND" ] || printf '%s' "$BIND" | grep -Eqx '[0-9]{1,3}(\.[0-9]{1,3}){3}' || die "OPENHUT_BIND must be an IPv4 address, like 0.0.0.0"
 
 say "OpenHut $OPENHUT_BUILD ($IMAGE)"
 pull "$IMAGE"
@@ -120,6 +125,8 @@ if [ $# = 0 ] && exists openhut && [ "$($D container inspect -f '{{.Image}}' ope
 fi
 
 data() { $D run --rm -v openhut-data:/data --entrypoint sh "$IMAGE" -c "$1"; }
+BIND=${OPENHUT_BIND:-}; [ -n "$BIND" ] || [ -z "$PROXY" ] || BIND=$(data 'sed -n "s/^OPENHUT_BIND=//p" /data/hosting.env 2>/dev/null' || true); BIND="${BIND:-$(envof OPENHUT_BIND)}"
+[ -z "$BIND" ] || printf '%s' "$BIND" | grep -Eqx '[0-9]{1,3}(\.[0-9]{1,3}){3}' || die "OPENHUT_BIND must be an IPv4 address, like 0.0.0.0"
 PORTS="-p 80:80 -p 443:443 -p 127.0.0.1:8787:8787"; [ -z "$PROXY" ] || PORTS="-p ${BIND:-127.0.0.1}:$PROXY:8787"
 start() {
   $D network inspect openhut >/dev/null 2>&1 || $D network create openhut >/dev/null
@@ -130,7 +137,7 @@ start() {
     ${PROXY:+-e "OPENHUT_PROXY=$PROXY"} ${PROXY_NET:+-e "OPENHUT_PROXY_NETWORK=$PROXY_NET"} ${BIND:+-e "OPENHUT_BIND=$BIND"} --env-file "$HOSTING_ENV" "$IMAGE" >/dev/null &&
     { [ -z "$PROXY_NET" ] || $D network connect "$PROXY_NET" openhut; }
 }
-up() { i=0; until $D exec openhut curl -fsS http://127.0.0.1:8787/health 2>/dev/null | grep -q '"ok":true'; do i=$((i+1)); [ $i -gt 200 ] && return 1; printf .; sleep 3; done; }
+up() { i=0; until $D exec openhut curl -fsS http://127.0.0.1:8787/health 2>/dev/null | grep -q '"ok":true'; do i=$((i+1)); [ $i -gt 2400 ] && return 1; [ $((i % 12)) -ne 0 ] || printf .; sleep 0.25; done; }
 
 PREVIOUS='' FROM=''
 if exists openhut; then
