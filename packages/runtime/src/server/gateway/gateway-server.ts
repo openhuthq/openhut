@@ -13,6 +13,7 @@ import { forward } from '../relay/forward.ts'
 import { testAnthropic, testModel } from './test-model.ts'
 import { brokerService, upstreams } from './broker.ts'
 import { activity } from './activity.ts'
+import { sleep } from '../computers/sleep.ts'
 
 export { toolList } from '../../plugins/connections/index.ts'
 
@@ -52,6 +53,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const listening = (path === '/api/v1/mcp' && ![mcp].flat().some((message) => (message as { method?: string } | undefined)?.method === 'tools/call'))
   if (!listening && activity.count(agent.id) >= PER_AGENT) return refused({ agentId: agent.id, path, res })
   if (!listening) {
+    void sleep.touch(agent.id).catch((err: unknown) => log.warn({ event: 'gateway.touch_failed', agent: agent.id, error: messageOf(err) }))
     activity.started(agent.id)
     res.on('close', () => activity.ended(agent.id))
   }
