@@ -1,0 +1,28 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { joinBase, sameHut, stripBase } from '../../src/lib/base.ts'
+
+test('at the root every path stays as it is', () => {
+  assert.equal(joinBase({ path: '/api/me', base: '' }), '/api/me')
+  assert.equal(stripBase({ path: '/agents/ag_1', base: '' }), '/agents/ag_1')
+})
+
+test('under an organization path, app and API paths gain the prefix once and lose it on the way back', () => {
+  assert.equal(joinBase({ path: '/api/me', base: '/acme' }), '/acme/api/me')
+  assert.equal(joinBase({ path: '/acme/api/me', base: '/acme' }), '/acme/api/me')
+  assert.equal(joinBase({ path: '/', base: '/acme' }), '/acme/')
+  assert.equal(joinBase({ path: 'https://cloud.openhut.dev/billing', base: '/acme' }), 'https://cloud.openhut.dev/billing')
+  assert.equal(joinBase({ path: '//cdn.example.com/x.js', base: '/acme' }), '//cdn.example.com/x.js')
+  assert.equal(joinBase({ path: 'blob:https://x/1', base: '/acme' }), 'blob:https://x/1')
+  assert.equal(stripBase({ path: '/acme/agents/ag_1', base: '/acme' }), '/agents/ag_1')
+  assert.equal(stripBase({ path: '/acme', base: '/acme' }), '/')
+  assert.equal(stripBase({ path: '/acmeco/agents', base: '/acme' }), undefined)
+})
+
+test('the organization switcher marks the organization whose path the page is under', () => {
+  const here = 'https://cloud.openhut.dev/acme/agents/ag_1'
+  assert.equal(sameHut({ url: 'https://cloud.openhut.dev/acme/', here, base: '/acme' }), true)
+  assert.equal(sameHut({ url: 'https://cloud.openhut.dev/side', here, base: '/acme' }), false)
+  assert.equal(sameHut({ url: 'https://agents.example.com/', here: 'https://agents.example.com/agents', base: '' }), true)
+  assert.equal(sameHut({ url: 'not a url', here, base: '/acme' }), false)
+})

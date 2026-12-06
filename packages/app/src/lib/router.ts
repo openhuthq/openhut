@@ -1,12 +1,14 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { isStale } from './build.ts'
+import { BASE, stripBase, withBase, withoutBase } from './base.ts'
 
 const MOVED = 'openhut:navigate'
 
 export function navigate(to: string, replace = false) {
-  if (isStale()) return location.assign(to)
-  if (replace) history.replaceState(history.state, '', to)
-  else history.pushState({ from: `${location.pathname}${location.search}` }, '', to)
+  const at = withBase(to)
+  if (isStale()) return location.assign(at)
+  if (replace) history.replaceState(history.state, '', at)
+  else history.pushState({ from: `${withoutBase(location.pathname)}${location.search}` }, '', at)
   dispatchEvent(new Event(MOVED))
 }
 
@@ -17,7 +19,7 @@ export function leave(fallback: string) {
 }
 
 export function usePath() {
-  return useSyncExternalStore(subscribe, () => location.pathname)
+  return useSyncExternalStore(subscribe, () => withoutBase(location.pathname))
 }
 
 export function useSearch() {
@@ -29,7 +31,8 @@ export function useOpen() {
 }
 
 export function open(name?: string) {
-  navigate(name ? `${location.pathname}?open=${encodeURIComponent(name)}` : location.pathname, true)
+  const path = withoutBase(location.pathname)
+  navigate(name ? `${path}?open=${encodeURIComponent(name)}` : path, true)
 }
 
 export function Redirect({ to }: { to: string }) {
@@ -37,13 +40,14 @@ export function Redirect({ to }: { to: string }) {
   return null
 }
 
-export function inAppPath({ href, target, download, here }: { href: string; target: string; download: boolean; here: string }): string | undefined {
+export function inAppPath({ href, target, download, here, base = '' }: { href: string; target: string; download: boolean; here: string; base?: string }): string | undefined {
   if (!href || target || download) return undefined
   const url = new URL(href, here)
   const now = new URL(here)
-  if (url.protocol !== now.protocol || url.host !== now.host || url.pathname.startsWith('/api/')) return undefined
+  const path = stripBase({ path: url.pathname, base })
+  if (url.protocol !== now.protocol || url.host !== now.host || path === undefined || path.startsWith('/api/')) return undefined
   if (url.hash && url.pathname === now.pathname && url.search === now.search) return undefined
-  return `${url.pathname}${url.search}${url.hash}`
+  return `${path}${url.search}${url.hash}`
 }
 
 function subscribe(listener: () => void) {
@@ -58,10 +62,19 @@ function subscribe(listener: () => void) {
 function follow(event: MouseEvent) {
   const link = event.target instanceof Element ? event.target.closest('a') : null
   if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-  const to = inAppPath({ href: link.getAttribute('href') ?? '', target: link.target, download: link.hasAttribute('download'), here: location.href })
+  const to = inAppPath({ href: link.getAttribute('href') ?? '', target: link.target, download: link.hasAttribute('download'), here: location.href, base: BASE })
   if (!to) return
   event.preventDefault()
   navigate(to)
 }
 
-if (typeof document !== 'undefined') document.addEventListener('click', follow)
+function rebase(event: Event) {
+  const link = event.target instanceof Element ? event.target.closest('a') : null
+  const href = link?.getAttribute('href')
+  if (link && href && withBase(href) !== href) link.setAttribute('href', withBase(href))
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', follow)
+  if (BASE) for (const name of ['pointerover', 'pointerdown', 'focusin', 'contextmenu']) document.addEventListener(name, rebase, true)
+}

@@ -12,6 +12,7 @@ import { usePath } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { CARD_SHELL } from '@/components/chat-card'
 import { ArtifactCard, ArtifactView, metaOf, type ArtifactAccess, type ArtifactKind } from '@/features/artifacts/artifact'
+import { withBase } from '@/lib/base'
 
 const KIND: Record<ArtifactKind, { icon: IconSvgElement; tone: string }> = {
   page: { icon: BrowserIcon, tone: 'text-[oklch(57%_.14_255)] bg-[color-mix(in_oklch,oklch(57%_.14_255)_13%,var(--card))]' },
@@ -51,7 +52,7 @@ function CardLink({ agentId, threadId, card }: { agentId: string; threadId: stri
   const shown = { ...card, title: known?.title ?? card.title, access: known?.access ?? card.access }
   const href = artifactPath({ agentId, threadId, artifactId: card.id })
   const open = usePath() === href
-  const fetchSrc = () => client.fetchQuery({ queryKey: artifactKey(card.id), queryFn: () => fetchArtifact(card.id) }).then((view) => view.src)
+  const fetchSrc = () => client.fetchQuery({ queryKey: artifactKey(card.id), queryFn: () => fetchArtifact(card.id) }).then((view) => withBase(view.src))
   const download = () => fetchSrc().then((src) => {
     const link = document.createElement('a')
     link.href = src

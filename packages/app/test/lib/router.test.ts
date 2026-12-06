@@ -19,3 +19,11 @@ test('links that leave the app, open elsewhere, download or only jump to a hash 
   assert.equal(link('#top', 'https://app.openhut.dev/agents/ag_1'), undefined)
   assert.equal(link('', 'https://app.openhut.dev/'), undefined)
 })
+
+test('under an organization path, links inside it stay in the page without the prefix, and other organizations are left to the browser', () => {
+  const based = (href: string) => inAppPath({ href, target: '', download: false, here: 'https://cloud.openhut.dev/acme/agents/ag_1', base: '/acme' })
+  assert.equal(based('/acme/settings/general'), '/settings/general')
+  assert.equal(based('/acme/connections?open=pg'), '/connections?open=pg')
+  assert.equal(based('/side/agents'), undefined)
+  assert.equal(based('/acme/api/export'), undefined)
+})

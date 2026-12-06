@@ -18,6 +18,7 @@ import { navigate, usePath } from '@/lib/router'
 import { toast, toastError, toastUndo } from '@/lib/toast'
 import { StatusMark } from '@/components/status-mark'
 import { cn } from '@/lib/utils'
+import { withBase } from '@/lib/base'
 export function useRows(threads: SourcedThread[]): Row[] {
   useLiveVersion()
   return threads.map((thread) => ({ thread, status: rowStatus({ thread, working: busyNow(thread.id) }) }))
@@ -104,7 +105,7 @@ export function useArchiveWithUndo(thread: SourcedThread) {
 }
 
 export function ThreadMenu({ thread, onRename, onArchive, children }: { thread: SourcedThread; onRename: () => void; onArchive: () => void; children: ReactElement }) {
-  const link = () => void copyText(`${location.origin}${threadRoute({ agentId: thread.agentId, threadId: thread.id })}`).then((copied) => copied && toast('Link copied'))
+  const link = () => void copyText(`${location.origin}${withBase(threadRoute({ agentId: thread.agentId, threadId: thread.id }))}`).then((copied) => copied && toast('Link copied'))
   return <LongPressMenu menu={<>
     <DropdownMenuItem onClick={onRename}><I icon={PencilEdit02Icon} size={16} />Rename</DropdownMenuItem>
     <DropdownMenuItem onClick={onArchive}><I icon={ArchiveIcon} size={16} />Archive</DropdownMenuItem>

@@ -1,6 +1,8 @@
+import { withBase } from '@/lib/base'
+
 export function slackManifest({ id, name }: { id: string; name: string }) {
   const display = name.slice(0, 35)
-  const url = `${location.origin}/inbox/slack/${id}`
+  const url = `${location.origin}${withBase(`/inbox/slack/${id}`)}`
   return {
     _metadata: { major_version: 1, minor_version: 1 },
     display_information: { name: display, description: `${display}, an OpenHut agent`.slice(0, 140), background_color: '#1a1a2e' },
