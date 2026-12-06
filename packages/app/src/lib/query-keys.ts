@@ -170,3 +170,4 @@ export function cloudSlugKey(slug: string) {
 export function cloudStatusKey(slug: string) {
   return ['cloud', 'status', slug]
 }
+export const VOICE_KEY = ['voice']

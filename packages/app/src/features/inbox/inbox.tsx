@@ -2,7 +2,10 @@ import { useEffect, useRef, useState, type ComponentType } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
+import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { Face } from '@/components/agent-face'
+import { I } from '@/components/kit'
+import { threadRoute } from '@/config/paths'
 import { StatusMark } from '@/components/status-mark'
 import { ErrorNote } from '@/components/error-note'
 import { BackButton } from '@/components/push-list'
@@ -114,6 +117,7 @@ function Line({ agent, ask, kinds, Body, gone, over, open, error, onToggle, onAn
       <div id={id} data-moves inert={!open} className={cn(FOLD, open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
         <div className="min-h-0 overflow-hidden">{opened && !over && <div data-inbox-body tabIndex={-1} className="flex flex-col outline-none gap-1 px-4 pb-4 phone:px-3.5 phone:pb-3.5">
           <HoldAnswer value={onAnswer}><Body agent={agent} ask={ask} kinds={kinds} /></HoldAnswer>
+          {ask.threadId && <a href={threadRoute({ agentId: ask.agentId, threadId: ask.threadId })} className="mt-2 inline-flex items-center gap-1 self-start text-xs text-mute no-underline hover:text-ink">Open chat<I icon={ArrowRight01Icon} size={12} /></a>}
           <ErrorNote message={error} className="mt-2" />
         </div>}</div>
       </div>

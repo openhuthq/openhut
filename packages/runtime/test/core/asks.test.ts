@@ -68,7 +68,8 @@ test('every ask needs a short description for the owner: missing or too long is 
   assert.match(textOf(long), /under 120 characters/)
   await assert.rejects(asks.create({ agentId: 'ag_chgagent', kind: 'update_self', input: { name: 'Ops' }, description: '', origin: app }), /Add a description/)
   const id = idIn(textOf(await client.callTool({ name: 'update_channel', arguments: { description: 'Let the team in', id: 'ch_chgteleg', open: true, origin: app } })))
-  assert.equal((await asks.get({ actor: owner, id })).description, 'Let the team in')
+  const shown = await asks.get({ actor: owner, id })
+  assert.deepEqual([shown.description, shown.threadId], ['Let the team in', 'ag_chgagent'])
   await db.deleteFrom('ask').where('id', '=', id).execute()
 })
 

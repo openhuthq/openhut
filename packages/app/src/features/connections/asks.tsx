@@ -100,7 +100,7 @@ const ToolAsk: AskExtra = ({ agent, ask }) => {
     return <Button key={choice} type="button" size="sm" variant={BUTTON[choice]} className={choice === 'decline' ? 'ml-auto text-body' : undefined} disabled={answer.isPending}
       onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice), ...choice !== 'decline' && { said: label } })}>{label}</Button>
   })
-  return <RequestCard agent={agent} change={ask} error={answer.error?.message} title={ask.title} actions={buttons}>
+  return <RequestCard agent={agent} change={ask} error={answer.error?.message} title={ask.title} actions={buttons} words={false}>
     {undoable(ask) && <span className="inline-flex items-center gap-1.5 text-[13px] text-ink"><I icon={AlertCircleIcon} size={14} className="text-hue-red" />This can’t be undone.</span>}
     <Details>
       <span className="flex items-center gap-1.5 text-ink"><AppIcon brand={brand} size={18} />{lines[0]}</span>

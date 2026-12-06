@@ -99,6 +99,8 @@ export const settings = {
   setAdminToken: (token: string) => write('admin_token', seal(token)),
   cloudBootstrapped: (): boolean => rows.get('cloud_bootstrapped') === 'yes',
   setCloudBootstrapped: () => write('cloud_bootstrapped', 'yes'),
+  voiceProvider: (): string | undefined => rows.get('voice_provider') || undefined,
+  setVoiceProvider: (value: string) => write('voice_provider', value),
   providerLabel: (provider: string): string => rows.get(`provider_label_${provider}`) ?? '',
   setProviderLabel: (provider: string, label: string) => label ? write(`provider_label_${provider}`, label) : forget(`provider_label_${provider}`),
   async installId(): Promise<string> {

@@ -1,10 +1,9 @@
-import { Building03Icon, ComputerIcon, Download04Icon, Globe02Icon, Mic01Icon, Moon02Icon, SmartPhone01Icon, Sun03Icon } from '@hugeicons/core-free-icons'
+import { Building03Icon, ComputerIcon, Download04Icon, Globe02Icon, Mic01Icon, Moon02Icon, SmartPhone01Icon, Sun03Icon, MicOff01Icon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { I, PILL, Row, Rows } from '@/components/kit'
+import { I, MenuCard, PILL, Row, Rows, SOFT_TRIGGER } from '@/components/kit'
 import { formValues } from '@/lib/form'
 import { useIsAdmin, useMe, useOwner, useUpdateMe } from '@/lib/queries/people'
 import { PersonFace } from '@/components/custom/person-face'
@@ -13,7 +12,11 @@ import { useInstallSettings, useUpdateInstallSettings } from '@/lib/queries/inst
 import { setTheme, useLook, useTheme, type Theme } from '@/lib/theme'
 import { toastError } from '@/lib/toast'
 import { isPhone } from '@/lib/native'
-import { setDictation, useDictation } from '@/lib/dictation'
+import { useSetVoice, useVoice } from '@/lib/dictation'
+import { Glyph } from '@/components/glyph'
+import type { BrandName } from '@/components/brand-icons'
+import { providerInfo, type VoiceProviderId } from '@openhut/common/models/provider.ts'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 const THEMES = [
   { value: 'system', name: 'System', icon: isPhone() ? SmartPhone01Icon : ComputerIcon },
@@ -84,10 +87,27 @@ export function VoiceSettings() {
 }
 
 function DictationRow() {
-  const { key, on } = useDictation()
-  return <Row icon={<I icon={Mic01Icon} size={20} className="text-hue-red" />} title="Dictation" note={key ? 'Talk into the composer with the mic or ⌥Space' : <>Needs an OpenRouter key. <a href="/settings/models" className="text-mute underline">Add one in Models</a></>}>
-    <Switch checked={on} disabled={!key} aria-label="Dictation" onCheckedChange={setDictation} />
+  const admin = useIsAdmin()
+  const voice = useVoice().data
+  const setVoice = useSetVoice()
+  const current = voice?.choices.find((choice) => choice.id === voice.provider)
+  const none = voice?.choices.length === 0
+  const note = none ? <>Needs an OpenRouter or OpenAI key. <a href="/settings/models" className="text-mute underline">Add one in Models</a></> : current ? 'Talk into the composer with the mic or ⌥Space' : 'Off for everyone'
+  return <Row icon={<I icon={Mic01Icon} size={20} className="text-hue-red" />} title="Dictation" note={voice && note}>
+    {voice && !none && (admin ? <DropdownMenu>
+      <DropdownMenuTrigger aria-label="Dictation provider" className={cn(SOFT_TRIGGER, 'min-w-[190px] gap-2')} disabled={setVoice.isPending}>
+        {current ? <Glyph name={glyphOf(current)} size={16} /> : <I icon={MicOff01Icon} size={16} className="text-mute" />}
+        <span className="min-w-0 flex-1 truncate text-left">{current?.name ?? 'Off'}</span>
+        <I icon={UnfoldMoreIcon} size={12} className="text-mute" />
+      </DropdownMenuTrigger>
+      <MenuCard label="Dictation">{[...voice.choices, { id: null, name: 'Off' }].map((choice) => <DropdownMenuCheckboxItem key={choice.id ?? 'off'} checked={voice.provider === choice.id}
+        onCheckedChange={() => setVoice.mutate(choice.id, { onError: toastError })}>{choice.id ? <Glyph name={glyphOf({ id: choice.id, name: choice.name })} size={16} /> : <I icon={MicOff01Icon} size={16} className="text-mute" />}<span className="min-w-0 truncate">{choice.name}</span></DropdownMenuCheckboxItem>)}</MenuCard>
+    </DropdownMenu> : <span className="text-[13px] text-ink">{current?.name ?? 'Off'}</span>)}
   </Row>
+}
+
+function glyphOf({ id, name }: { id: VoiceProviderId; name: string }): BrandName {
+  return id === 'openrouter' && name !== providerInfo(id).name ? 'openhut' : id
 }
 
 function WebsiteRow() {

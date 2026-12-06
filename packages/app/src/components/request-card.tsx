@@ -26,7 +26,7 @@ const DEFAULT_DECIDED: Record<Ask['status'], Decided | undefined> & { expired: D
 }
 
 export function RequestCard({ agent, change, action, title, description = change.description, aside, decided = DEFAULT_DECIDED[change.status], error, actions, after, words, children }: {
-  agent: Agent; change: Ask; action?: Action; title: ReactNode; description?: ReactNode; aside?: ReactNode; decided?: Decided; error?: string; actions?: ReactNode; after?: ReactNode; words?: Words; children?: ReactNode
+  agent: Agent; change: Ask; action?: Action; title: ReactNode; description?: ReactNode; aside?: ReactNode; decided?: Decided; error?: string; actions?: ReactNode; after?: ReactNode; words?: Words | false; children?: ReactNode
 }) {
   const pending = change.status === 'open'
   const why = typeof description === 'string' ? <Md text={description} compact /> : description

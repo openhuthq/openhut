@@ -66,3 +66,17 @@ export type UpdateProvider = z.infer<typeof UpdateProvider>
 
 export const ProviderParams = z.object({ id: ProviderId })
 export type ProviderParams = z.infer<typeof ProviderParams>
+
+export const VOICE_PROVIDERS = ['openrouter', 'openai'] as const satisfies readonly ProviderId[]
+export const VoiceProviderId = z.enum(VOICE_PROVIDERS)
+export type VoiceProviderId = z.infer<typeof VoiceProviderId>
+
+export const Voice = z.object({
+  object: z.literal('voice'),
+  provider: z.nullable(VoiceProviderId),
+  choices: z.array(z.object({ id: VoiceProviderId, name: z.string() })),
+})
+export type Voice = z.infer<typeof Voice>
+
+export const UpdateVoice = z.object({ provider: z.nullable(VoiceProviderId) })
+export type UpdateVoice = z.infer<typeof UpdateVoice>
