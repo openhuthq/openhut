@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import * as z from 'zod/mini'
 import { useChat } from '@ai-sdk/react'
 import { DefaultChatTransport } from 'ai'
-import { ArrowDown02Icon, ArrowLeft01Icon, CheckmarkCircle02Icon, Clock01Icon, PlusSignIcon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { ArrowDown02Icon, ArrowLeft01Icon, CheckmarkCircle02Icon, Clock01Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import { openhut, type OpenHutAgent } from '@/lib/openhut'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Alert } from '@/components/ui/alert'
@@ -172,15 +172,7 @@ export function NewChat({ agent, tools, panel }: { agent: Agent; tools?: ReactNo
   return <ChatFrame agent={agent} tools={tools} panel={panel} onFiles={attachments.add}
     composer={<Composer agent={agent} threadId={agent.id} busy={create.isPending} quiet attachments={attachments} placeholder={`Start a new thread with ${agent.name}`} onSend={send} onStop={() => undefined} />}>
     <title>{`New thread · ${agent.name} · OpenHut`}</title>
-    <div className="m-auto flex max-w-[360px] flex-col items-center px-6 text-center transition-[opacity,translate] duration-200 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none">
-      <span className="relative">
-        <Face agent={agent} size={56} />
-        <span className="absolute -right-1 -bottom-1 grid size-6 place-items-center rounded-full border-2 border-canvas bg-ink text-canvas"><I icon={PlusSignIcon} size={12} /></span>
-      </span>
-      <h2 className="m-0 mt-4 text-[20px]/[26px] font-semibold tracking-[-.01em] text-ink">New thread</h2>
-      <p className="m-0 mt-1.5 text-[14px]/[20px] text-balance text-body">A separate conversation with {agent.name}. Your first message names it.</p>
-      <a href={agentPath({ agentId: agent.id })} className="mt-4 inline-flex items-center gap-1 text-[13px] text-mute no-underline hover:text-ink"><I icon={ArrowLeft01Icon} size={14} />Back to main chat</a>
-    </div>
+    <p className="m-auto text-[15px] text-mute transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none">New thread with {agent.name}</p>
   </ChatFrame>
 }
 

@@ -335,7 +335,7 @@ const DRAFTS: Draft[] = [
 ]
 
 const EGG: Template = {
-  id: EGGHEAD.profile, name: EGGHEAD.name, face: EGGHEAD.face, category: 'Team', featured: true, apps: [],
+  id: EGGHEAD.profile, name: EGGHEAD.name, face: EGGHEAD.face, category: 'Team', apps: [],
   summary: EGGHEAD.summary,
   about: 'Knows every agent’s job. Ask it for anything and it tags the agent that owns the work, so you never have to remember who does what.',
   examples: [

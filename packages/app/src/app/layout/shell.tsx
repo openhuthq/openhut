@@ -81,7 +81,7 @@ export function Shell({ route }: { route: ShellRoute }) {
       {route.page === 'new-thread' && agents.data && (phone ? <PhonePage><NewThread key={space ? 'space' : lead?.id} lead={space ? undefined : lead} /></PhonePage> : <NewThread key={space ? 'space' : lead?.id} lead={space ? undefined : lead} />)}
       {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>
-    {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} />}
+    {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} onScratch={newAgent} />}
     {opened?.startsWith('threads') && <ThreadsDialog agentId={opened.split(':')[1]} title={threadsTitle(agents.data, opened.split(':')[1])} onClose={() => open()} />}
   </div>
 }

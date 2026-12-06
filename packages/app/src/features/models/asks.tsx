@@ -26,7 +26,7 @@ const CreditsAsk: AskExtra = ({ agent, ask }) => {
     <span className={cn(COIN, 'size-8')}><I icon={Coins01Icon} size={18} /></span>
     <div className="flex min-w-0 flex-1 flex-col gap-2.5">
       <div className="pt-px">
-        <p className="m-0 font-medium text-ink">Use OpenHut credits?</p>
+        <p className="m-0 font-medium text-ink in-data-inbox-body:hidden">Use OpenHut credits?</p>
         <p className="m-0">{model}{balance !== undefined && ` You have ${dollars(balance)} left.`}</p>
       </div>
       <ErrorNote message={answer.error?.message} />

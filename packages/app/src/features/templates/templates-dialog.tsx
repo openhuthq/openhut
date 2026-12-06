@@ -1,12 +1,13 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Cancel01Icon, GridViewIcon, Link01Icon, PencilEdit02Icon, UserGroupIcon, UserIcon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Cancel01Icon, PlusSignIcon, GridViewIcon, Link01Icon, PencilEdit02Icon, UserGroupIcon, UserIcon } from '@hugeicons/core-free-icons'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { CopyButton } from '@/components/copy-button'
 import { copyText } from '@/lib/clipboard'
-import { Face } from '@/components/agent-face'
+import { Face, lookOf } from '@/components/agent-face'
+import { SWATCHES } from '@/lib/face'
 import { PersonFace } from '@/components/custom/person-face'
 import { useMe, usePeople } from '@/lib/queries/people'
 import { Glyph } from '@/components/glyph'
@@ -24,7 +25,7 @@ import { useCreateFromTemplate, useRemoveTemplate, useTeamTemplates } from '@/fe
 
 const shown = (template: Template) => ({ id: template.id, instructions: '', face: template.face })
 
-export function TemplatesDialog({ opened, onClose }: { opened: string; onClose: () => void }) {
+export function TemplatesDialog({ opened, onClose, onScratch }: { opened: string; onClose: () => void; onScratch: () => void }) {
   const team = (useTeamTemplates().data ?? []).map(fromTeam)
   const detail = [...TEMPLATES, ...team].find((template) => template.id === opened.split(':')[1])
   const [category, setCategory] = useState<Category>('All')
@@ -33,7 +34,7 @@ export function TemplatesDialog({ opened, onClose }: { opened: string; onClose: 
   return <Dialog size="window" label="Templates" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-fit max-h-[calc(100vh-64px)] w-[min(920px,calc(100vw-32px))] flex-col pb-5 phone:bg-sidebar">
     <Button type="button" size="icon-sm" aria-label="Close" title="Close (Esc)" className="absolute top-3.5 right-4 z-10 rounded-full text-mute" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
     <SheetClose value={onClose}><Header detail={detail} onBack={() => show()} onClose={onClose} /></SheetClose>
-    {detail ? <Detail key={detail.id} template={detail} body={body} onBack={() => show()} /> : <Library templates={[...TEMPLATES, ...team]} category={category} onCategory={setCategory} body={body} onOpen={show} />}
+    {detail ? <Detail key={detail.id} template={detail} body={body} onBack={() => show()} /> : <Library templates={[...TEMPLATES, ...team]} category={category} onCategory={setCategory} body={body} onOpen={show} onScratch={onScratch} />}
   </Dialog>
 }
 
@@ -59,7 +60,7 @@ function Header({ detail, onBack, onClose }: { detail?: Template; onBack: () => 
   </header>
 }
 
-function Library({ templates, category, onCategory, body, onOpen }: { templates: Template[]; category: Category; onCategory: (category: Category) => void; body: React.RefObject<HTMLDivElement | null>; onOpen: (id: string) => void }) {
+function Library({ templates, category, onCategory, body, onOpen, onScratch }: { templates: Template[]; category: Category; onCategory: (category: Category) => void; body: React.RefObject<HTMLDivElement | null>; onOpen: (id: string) => void; onScratch: () => void }) {
   const picked = inCategory({ templates, category })
   const phone = useMedia(PHONE)
   const big = category === 'All' ? picked.filter((template) => template.featured) : []
@@ -72,7 +73,7 @@ function Library({ templates, category, onCategory, body, onOpen }: { templates:
     </div>
     <div ref={body} className="h-[572px] max-h-[calc(100vh-220px)] min-h-0 overflow-y-auto px-8 pt-5 pb-3 phone:h-auto phone:max-h-none phone:flex-1 phone:px-4">
       {phone && <Rows>{picked.map((template) => <Row key={template.id} icon={<span className="-m-1.5 grid"><Face agent={shown(template)} size={40} /></span>} title={template.name} note={template.summary} onClick={() => onOpen(template.id)} />)}</Rows>}
-      {!phone && big.length > 0 && <div className="mb-4"><Grid>{big.map((template) => <Card key={template.id} template={template} onOpen={onOpen} big />)}</Grid></div>}
+      {!phone && big.length > 0 && <div className="mb-4"><Grid><Scratch onClick={onScratch} />{big.map((template) => <Card key={template.id} template={template} onOpen={onOpen} big />)}</Grid></div>}
       {!phone && <Grid>{rest.map((template) => <Card key={template.id} template={template} onOpen={onOpen} by={template.team?.sharedBy} />)}</Grid>}
     </div>
   </>
@@ -86,7 +87,7 @@ function Card({ template, onOpen, big = false, by }: { template: Template; onOpe
   return <Button type="button" variant="bare" aria-label={`About ${template.name}`} onClick={() => onOpen(template.id)}
     className="group flex min-w-0 flex-col items-stretch overflow-hidden rounded-xl border border-hair bg-card text-left transition-colors duration-150 hover:border-mute-2 focus-visible:border-mute-2">
     {big
-      ? <span className="grid h-[132px] place-items-center bg-sidebar"><span className="transition-transform duration-200 ease-(--ease-spring) group-hover:scale-105"><Face agent={shown(template)} size={84} /></span></span>
+      ? <span className="grid h-[132px] place-items-center" style={{ background: backdrop(template) }}><span className="transition-transform duration-200 ease-(--ease-spring) group-hover:scale-105"><Face agent={shown(template)} size={84} /></span></span>
       : <span className="px-4 pt-4"><Face agent={shown(template)} size={40} /></span>}
     <span className={cn('flex flex-col gap-1 px-4 pb-4', big ? 'pt-3.5' : 'pt-3')}>
       <span className="text-[14px]/[20px] font-medium text-ink">{template.name}</span>
@@ -94,6 +95,22 @@ function Card({ template, onOpen, big = false, by }: { template: Template; onOpe
       {by && <SharedBy email={by} className="mt-1" />}
     </span>
   </Button>
+}
+
+function Scratch({ onClick }: { onClick: () => void }) {
+  return <Button type="button" variant="bare" onClick={onClick}
+    className="group flex min-w-0 flex-col items-stretch overflow-hidden rounded-xl border border-dashed border-mid bg-card text-left transition-colors duration-150 hover:border-mute-2 focus-visible:border-mute-2">
+    <span className="grid h-[132px] place-items-center bg-tint"><span className="grid size-14 place-items-center rounded-full border border-mid text-body transition-transform duration-200 ease-(--ease-spring) group-hover:scale-105"><I icon={PlusSignIcon} size={22} /></span></span>
+    <span className="flex flex-col gap-1 px-4 pt-3.5 pb-4">
+      <span className="text-[14px]/[20px] font-medium text-ink">From scratch</span>
+      <span className="line-clamp-2 min-h-[36px] text-[13px]/[18px] font-book text-mute">Name it and tell it its job.</span>
+    </span>
+  </Button>
+}
+
+function backdrop(template: Template) {
+  if (template.face?.startsWith('data:') || template.face?.startsWith('http')) return 'var(--tint)'
+  return `color-mix(in oklch, ${SWATCHES[lookOf(shown(template)).body].fill} 16%, var(--card))`
 }
 
 function PhoneActions({ template, link }: { template: Template; link: string }) {

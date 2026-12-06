@@ -9,7 +9,7 @@ const wear = (face: string) => {
   return `${look.body}/${look.hat}/${look.eyewear}/${look.extra}`
 }
 
-test('every template has its own id and look, a one-line outcome, instructions, two examples and a category; three are featured', () => {
+test('every template has its own id and look, a one-line outcome, instructions, two examples and a category; two are featured beside From scratch', () => {
   assert.equal(TEMPLATES.length, 31)
   assert.equal(new Set(TEMPLATES.map((each) => each.id)).size, TEMPLATES.length)
   assert.equal(new Set(TEMPLATES.map((each) => wear(each.face))).size, TEMPLATES.length)
@@ -20,7 +20,7 @@ test('every template has its own id and look, a one-line outcome, instructions, 
     assert.equal(template.examples.length, 2, template.id)
     assert.ok(CATEGORIES.includes(template.category) && template.category !== 'All', template.id)
   }
-  assert.deepEqual(TEMPLATES.filter((each) => each.featured).map((each) => each.id), ['egghead', 'ci-fixer', 'lead-researcher'])
+  assert.deepEqual(TEMPLATES.filter((each) => each.featured).map((each) => each.id), ['ci-fixer', 'lead-researcher'])
 })
 
 test('a template only lists apps OpenHut can connect and has a logo for', () => {
