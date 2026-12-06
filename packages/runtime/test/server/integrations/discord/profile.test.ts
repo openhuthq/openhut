@@ -10,7 +10,7 @@ const PNG = Buffer.from('a face').toString('base64')
 
 await migrate()
 await db.insertInto('person').values({ id: 'usr_prfownr', email: 'profile@example.com', role: 'owner', removed_at: null }).execute()
-await db.insertInto('agent').values({ id: AGENT, name: 'Ramadan (CI)', owner_id: 'usr_prfownr', instructions: '#', model: 'sonnet', net: 52, channel_key: seal('k'.repeat(48)), wanted: 'running' }).execute()
+await db.insertInto('agent').values({ id: AGENT, name: 'Ramadan (CI)', owner_id: 'usr_prfownr', instructions: '#', model: 'sonnet', net: 52, channel_key: seal('k'.repeat(48)), awake: true }).execute()
 await db.insertInto('channel').values({ id: 'ch_prfsync1', agent_id: AGENT, kind: 'discord', status: 'connected', account: '@ci-bot-7', owner_address: '', open: false, allowed: '1', secrets: seal(JSON.stringify({ botToken: TOKEN })) }).execute()
 await db.insertInto('github_face').values({ agent_id: AGENT, sha256: 'face-1', png: PNG, url: null }).execute()
 

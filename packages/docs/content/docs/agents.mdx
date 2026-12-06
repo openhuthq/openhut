@@ -22,29 +22,37 @@ Just say hello. In its first chat a new agent asks you a few questions about the
 
 Tasks and the Setup gear sit at the top right of the chat; Clear chat sits next to attach in the message box. Click the agent's face or name at the top of the chat to open Setup, where you change what it does, its model, apps, channels, memory, skills, routines and webhooks. Its other threads are in the sidebar's list ([Threads](/threads)). While the agent uses its browser, a small **Browser** window shows the page live; close it and the globe at the top of the chat brings it back. Click an image in the chat to see it full size; the arrow in the corner downloads it.
 
-Every agent starts out talking the same way: the answer first, short, in plain words, with no preamble or closing offers, and with lists, tables and code blocks only when they help. In Slack, Telegram and WhatsApp it uses that app's own formatting. Your instructions win, so write "explain in detail" or "use headings" there if you want something else. In the app, its replies show tables, task lists and code with highlighting and a **Copy** button.
+Every agent starts out talking the same way: the answer first, short, in plain words, with no preamble or closing offers, and with lists, tables and code blocks only when they help. In Slack and Telegram it uses that app's own formatting. Your instructions win, so write "explain in detail" or "use headings" there if you want something else. In the app, its replies show tables, task lists and code with highlighting and a **Copy** button.
 
 </Step>
 <Step>
 
 ### Give it a channel and apps
 
-In **Setup › Channels**, connect [Slack](/slack), [Telegram](/telegram), [WhatsApp](/whatsapp) or [Discord](/discord). In **Setup › Connections**, switch on the [apps](/apps) it may use, or **Add app** to connect a new one. Or just chat with it in OpenHut.
+In **Setup › Channels**, connect [Slack](/slack), [Telegram](/telegram) or [Discord](/discord). In **Setup › Connections**, switch on the [apps](/apps) it may use, or **Add app** to connect a new one. Or just chat with it in OpenHut.
 
 </Step>
 </Steps>
 
-The button next to its name starts and stops it. **Delete** removes it with its chats, memory and skills. Double-click the name to rename it. Click its face at the top of the chat to change its name and picture: pick a face, **Shuffle**, or **Upload picture**. A name can use letters, digits, spaces, dots, dashes and underscores. A connected channel in **Setup › Channels** opens its details when you click it.
+**Delete** removes it with its chats, memory and skills. Double-click the name to rename it. Click its face at the top of the chat to change its name and picture: pick a face, **Shuffle**, or **Upload picture**. A name can use letters, digits, spaces, dots, dashes and underscores. A connected channel in **Setup › Channels** opens its details when you click it.
 
 ## What it did
 
 Above each reply, one quiet line says what the agent did for it, like *Queried Postgres twice and searched the web*, with the time it took when that was over 10 seconds. Click it to see each step; click a step to see what went in and what came back. While it works, the steps it finished stay folded in that line and a second line under it says what it's doing now, from the moment a step starts. **Stop** stops the agent's work too, so a message you send next isn't stuck behind it; a reply stopped before it said anything shows *Stopped.* A message that has to wait for an earlier task says *Waiting for an earlier task to finish* until the agent starts on it.
+
+Agents sleep when nobody is using them and wake on the next message, routine or webhook; there is no Stop or Start. Opening a chat or typing in it already wakes the agent. If it's still asleep when you send, a *Starting machine…* line shows where the reply will appear, then becomes *Started machine · 4s* once it answers. Under the message box, a small line names the computer the agent runs on, whether it's **Awake**, **Starting** or **Asleep**, and its size.
 
 A step that failed says why, in red, and the line counts it (*1 failed*). A step that asks you for something, like connecting an app, shows as its own card under the reply instead of in the line. A turn that only used tools, with nothing to say, shows just that line. If the whole turn failed, the line stays open, the reply gives the reason, and **Retry** asks again. A turn that ends without an answer, is interrupted, or loses its connection to the agent says so in a *Stopped:* line, so no message goes unanswered. Something blocked by a [permission](/permissions) shows a card with the fix.
 
 ## Access
 
 **Access** is who can see and chat with an agent. Pick **Specific people** from your [team](/people); you, as its owner, always have access. Turn on **Whole team** to give everyone access. Admins can always open every agent. Only its owner or an admin changes Access.
+
+## Sleeping
+
+An agent sleeps when it isn't working, so it uses no memory or CPU. It wakes on its own when you open its chat, send it a message, or a routine or webhook needs it, and goes back to sleep after 10 minutes with nothing to do. Its files, memory and skills stay as they were. Something it started in the background keeps it awake for up to 2 hours.
+
+At most 3 agents work at once on an install. A message that comes in while all 3 are busy says *Waiting for an earlier task to finish* until one is free.
 
 ## Chief of staff
 
@@ -76,7 +84,7 @@ Any agent, not only the chief of staff, can propose a new agent or a change to a
 
 Whoever answers in the chat approves it, and it runs exactly as if they did it in **Setup**:
 
-- A new agent belongs to the person who approved it, starts at once, and only that person sees it until they share it.
+- A new agent belongs to the person who approved it, and only that person sees it until they share it.
 - A change to an agent applies only if you may edit that agent, as its owner or an admin. Otherwise the card says who can, like *Only mo@example.com or an admin can change CI Fixer.*, and the request stays open for them.
 
 An agent can also ask to connect an app, or to add, change or remove a channel, for another agent the same way. An agent still changes its own name and instructions by itself, with **Undo** (see [Permissions](/permissions#changes-it-asks-for)).

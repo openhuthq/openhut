@@ -28,7 +28,7 @@ test('a person\'s write lands at the Hermes path and raises content.written with
 
 test('changed instructions raise content.written after agentd has applied them (and refreshed the prompts)', async () => {
   const slots = resolveSlots({ model: 'claude:sonnet', catalog: () => [{ id: 'sonnet', name: 'sonnet', on: true, tier: 'big', note: null, contextLength: null, inputPrice: null, outputPrice: null }] })
-  const setup = (instructions: string) => hermes.setup({ ctx: { agent: { id: 'ag_driver00', name: 'Ops', instructions, slots, net: 21, code_execution: true, web_browser: false }, token: 't', channelKey: 'k'.repeat(32), channels: [], connections: [], secrets: [] }, browser: false, running: true })
+  const setup = (instructions: string) => hermes.setup({ ctx: { agent: { id: 'ag_driver00', name: 'Ops', instructions, slots, net: 21, code_execution: true, web_browser: false }, token: 't', channelKey: 'k'.repeat(32), connections: [], secrets: [] }, browser: false, running: true })
   heard.length = 0
   order.length = 0
   await setup('# Ops')

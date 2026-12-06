@@ -6,7 +6,7 @@ import { requireSignIn, who } from '../team/identity.ts'
 import { chat } from '../chat/index.ts'
 import { inbox } from '../inbox/inbox.ts'
 import { log } from '../platform/events.ts'
-import { HttpError, messageOf } from '../platform/http-error.ts'
+import { messageOf } from '../platform/http-error.ts'
 import { threadService } from './thread-service.ts'
 
 const RETRY_WAIT_MS = 3000
@@ -49,12 +49,7 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
       await inbox.receive({ agentId: sent.agentId, where: sent.movedTo, said: [sent.said] }).catch((err: unknown) => log.warn({ event: 'thread.chat_failed', thread: sent.movedTo, error: messageOf(err) }))
       return reply.header(MOVED, sent.movedTo).send()
     }
-    if (sent.stopped && sent.said) await inbox.receive({ agentId: sent.agentId, where: req.params.id, said: [sent.said] })
-    if (sent.stopped) throw new HttpError(409, sent.stopped)
-    if (sent.asleep && sent.said) {
-      await inbox.receive({ agentId: sent.agentId, where: req.params.id, said: [sent.said] })
-      return reply.send()
-    }
+    if (sent.duplicate) return threadService.follow({ id: req.params.id, after: Promise.resolve(threadService.currentTurn(req.params.id)), reply })
     const after = threadService.nextTurn(req.params.id)
     await (sent.said ? inbox.receive({ agentId: sent.agentId, where: req.params.id, said: [sent.said] }) : chat.flush(req.params.id)).catch((err: unknown) => log.warn({ event: 'thread.chat_failed', thread: req.params.id, error: messageOf(err) }))
     return threadService.follow({ id: req.params.id, after, reply })

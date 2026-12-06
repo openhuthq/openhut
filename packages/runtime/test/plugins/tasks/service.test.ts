@@ -1,6 +1,9 @@
 import { test } from 'node:test'
+import { replyText } from '@openhut/common/threads/reply.ts'
+import { threadService } from '../../../src/server/threads/thread-service.ts'
 import assert from 'node:assert/strict'
 import Fastify from 'fastify'
+import { agentd } from '../../../src/server/platform/agentd.ts'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
 import { checked, plugins } from '../../../src/core/plugins.ts'
 import { tasks, ISSUE_NOTE, PR_NOTE, TASKS_PROMPT } from '../../../src/plugins/tasks/index.ts'
@@ -11,9 +14,9 @@ import { listen, type AppEvent } from '../../../src/server/platform/events.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { seal, sha } from '../../../src/server/platform/secrets.ts'
 import { taskChip } from '../../../src/server/threads/work.ts'
-import { wakes } from '../../../src/core/wakes.ts'
 
 await migrate()
+test.mock.method(agentd, 'resume', async () => { throw new Error('No computer in this test.') })
 await db.insertInto('person').values([
   { id: 'usr_tkown', email: 'mo@example.com', name: 'Mo', role: 'member', removed_at: null },
   { id: 'usr_tkout', email: 'out@example.com', role: 'member', removed_at: null },
@@ -169,16 +172,17 @@ test('each note reaches the agent as a message in the chat the task came from', 
   assert.equal((await taskService.detail({ actor: mo, id })).origin.label, '#general')
   await taskService.addNote({ actor: mo, id, text: 'Also check iPad.' })
   await taskService.addNote({ actor: mo, id, text: 'And iPhone "mini".' })
-  const due = await wakes.due({ agentId: 'ag_tkoneaaa' })
-  assert.equal(due.length, 1, 'one wake for the Slack thread')
-  assert.match(due[0]!.text, new RegExp(`On your task "Fix the Safari login redirect for real" \\(${id}\\): Mo added a note: "Also check iPad\\." Answer here and update the task\\.\\n\\nOn your task .*Mo added a note: "And iPhone \\\\"mini\\\\"\\."`))
-  assert.deepEqual(due[0]!.origin, slack)
+  const threadId = await threadService.placed({ platform: 'slack', chat_id: 'C1', chat_name: '' }) ?? ''
+  const waiting = (await threadService.unanswered({ threadId, agentId: 'ag_tkoneaaa' })).map((each) => replyText(each.message.parts))
+  assert.equal(waiting.length, 2, 'both notes wait in the Slack thread')
+  assert.match(waiting[0]!, new RegExp(`On your task "Fix the Safari login redirect for real" \\(${id}\\): Mo added a note: "Also check iPad\\." Answer here and update the task\\.`))
+  assert.match(waiting[1]!, /Mo added a note: "And iPhone \\"mini\\"\./)
 })
 
 test('the plugin is on, its tools clash with none, the PR line needs GitHub, and chips show titles', async () => {
   assert.ok(plugins().includes(tasks))
   assert.doesNotThrow(() => checked(plugins()))
-  const ctx = (kinds: string[]) => ({ agent: { id: 'ag_tkoneaaa', name: 'Ops', instructions: '', slots: {}, net: 1, code_execution: false, web_browser: false }, gateway: '', token: '', channelKey: '', channels: [], connections: kinds.map((kind) => ({ name: kind, kind })), secrets: [] }) as unknown as Parameters<NonNullable<typeof tasks.agent>>[0]
+  const ctx = (kinds: string[]) => ({ agent: { id: 'ag_tkoneaaa', name: 'Ops', instructions: '', slots: {}, net: 1, code_execution: false, web_browser: false }, gateway: '', token: '', channelKey: '', connections: kinds.map((kind) => ({ name: kind, kind })), secrets: [] }) as unknown as Parameters<NonNullable<typeof tasks.agent>>[0]
   assert.equal(tasks.agent(ctx([])).instructions, TASKS_PROMPT)
   assert.equal(tasks.agent(ctx(['github'])).instructions, `${TASKS_PROMPT}\n\n${PR_NOTE}`)
   assert.equal(tasks.agent(ctx(['github', 'linear'])).instructions, `${TASKS_PROMPT}\n\n${PR_NOTE}\n\n${ISSUE_NOTE}`)

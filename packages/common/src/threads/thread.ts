@@ -23,7 +23,7 @@ export type MessageMention = z.infer<typeof MessageMention>
 export const ThreadStatus = z.enum(['needs', 'working', 'failed', 'stopped', 'done'])
 export type ThreadStatus = z.infer<typeof ThreadStatus>
 
-export const ThreadSource = z.enum(['app', 'routine', 'webhook', 'discord', 'slack', 'telegram', 'whatsapp'])
+export const ThreadSource = z.enum(['app', 'routine', 'webhook', 'discord', 'slack', 'telegram'])
 export type ThreadSource = z.infer<typeof ThreadSource>
 
 export const THREAD_TITLE_MAX = 80

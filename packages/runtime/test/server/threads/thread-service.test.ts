@@ -11,7 +11,7 @@ import { answerErrors, HttpError } from '../../../src/server/platform/http-error
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { validatorCompiler } from 'fastify-type-provider-zod'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
-import { answersToLastAsk, endsOf, imageTypeOf, LostTurn, placedId, toLive, retriedOnly, retriedReplies, safeFileName, shownCall, threadService, timedOut, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
+import { answersToLastAsk, laterRetry, endsOf, imageTypeOf, LostTurn, placedId, toLive, retriedOnly, retriedReplies, safeFileName, shownCall, threadService, timedOut, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
 import { HERE } from '../../../src/server/team/home.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
 import { connectionService } from '../../../src/server/connections/connection-service.ts'
@@ -31,8 +31,8 @@ await db.insertInto('person').values([
   { id: 'usr_chatmate', email: 'mate@example.com', name: 'Mattie', role: 'member', removed_at: null },
 ]).execute()
 await db.insertInto('agent').values([
-  { id: 'ag_chatrunn', name: 'Runner', owner_id: 'usr_chatownr', instructions: '# Runner', model: 'sonnet', net: 21, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS },
-  { id: 'ag_chatcard', name: 'Carder', owner_id: 'usr_chatownr', instructions: '# Carder', model: 'sonnet', net: 23, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS },
+  { id: 'ag_chatrunn', name: 'Runner', owner_id: 'usr_chatownr', instructions: '# Runner', model: 'sonnet', net: 21, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS },
+  { id: 'ag_chatcard', name: 'Carder', owner_id: 'usr_chatownr', instructions: '# Carder', model: 'sonnet', net: 23, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS },
   { id: 'ag_chatstop', name: 'Sleeper', owner_id: 'usr_chatownr', instructions: '# Sleeper', model: 'sonnet', net: 22, channel_key: seal('k'.repeat(48)), workspace: WS },
 ]).execute()
 
@@ -224,7 +224,7 @@ test('a full Hermes queue for the session moves the chat to a fresh session too'
 })
 
 test('a webhook turn whose session is lost carries on in a fresh one, and a turn lost again fails as LostTurn', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatlost', name: 'Loser', owner_id: 'usr_chatownr', instructions: '# Loser', model: 'sonnet', net: 77, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chatlost', name: 'Loser', owner_id: 'usr_chatownr', instructions: '# Loser', model: 'sonnet', net: 77, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS }).execute()
   const id = await threadService.open({ agentId: 'ag_chatlost', title: 'CI', origin: { platform: 'webhook', label: 'CI' } })
   assert.equal(await wake({ agentId: 'ag_chatlost', threadId: id, text: 'first call' }), '214 orders.')
   const old = seen.session ?? ''
@@ -239,7 +239,7 @@ test('a webhook turn whose session is lost carries on in a fresh one, and a turn
 })
 
 test('a webhook call into an archived thread brings it back, its message takes the given id, and its metadata can be updated later', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatunar', name: 'Unarchiver', owner_id: 'usr_chatownr', instructions: '# Unarchiver', model: 'sonnet', net: 78, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chatunar', name: 'Unarchiver', owner_id: 'usr_chatownr', instructions: '# Unarchiver', model: 'sonnet', net: 78, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS }).execute()
   const id = await threadService.open({ agentId: 'ag_chatunar', title: 'CI', origin: { platform: 'webhook', label: 'CI' } })
   await wake({ agentId: 'ag_chatunar', threadId: id, text: 'run 1 failed' })
   await db.updateTable('chat_thread').set({ archived_at: new Date() }).where('id', '=', id).execute()
@@ -252,29 +252,26 @@ test('a webhook call into an archived thread brings it back, its message takes t
   assert.deepEqual(asked?.metadata, { author: 'CI', ref: 'hd_run2', to: ['ag_chatunar'], call: { webhookId: 'wh_x', seen: 2 } })
 })
 
-test('threads need the enrolled key, and a stopped agent says so before anything is sent', async () => {
+test('threads need the enrolled key, and a message to a sleeping agent wakes it and is answered', async () => {
   const thread = { id: 'ag_chatrunn' }
   assert.equal((await app.inject({ method: 'GET', url: `/api/threads/${thread.id}`, headers: { authorization: 'Bearer wrong' } })).statusCode, 401)
   assert.equal((await app.inject({ method: 'GET', url: '/api/threads' })).statusCode, 401)
-  const stopped = { id: 'ag_chatstop' }
-  const res = await say(stopped.id, 'hi')
-  assert.equal(res.statusCode, 409)
-  assert.equal(res.json().error.message, 'Sleeper is stopped. Start it and try again.')
-  const kept = (await app.inject({ method: 'GET', url: `/api/threads/${stopped.id}`, headers: as() })).json()
-  assert.deepEqual(kept.messages.map((message: { role: string }) => message.role), ['user'])
+  const resume = mock.method(agentd, 'resume', async () => ({ resumed: true }))
+  const res = await say('ag_chatstop', 'hi')
+  assert.equal(res.statusCode, 200)
+  assert.equal(resume.mock.callCount(), 1)
+  assert.equal((await db.selectFrom('agent').select('awake').where('id', '=', 'ag_chatstop').executeTakeFirstOrThrow()).awake, true)
+  const kept = (await app.inject({ method: 'GET', url: `/api/threads/ag_chatstop`, headers: as() })).json()
+  assert.deepEqual(kept.messages.map((message: { role: string }) => message.role), ['user', 'assistant'])
+  resume.mock.restore()
 })
 
-test('a message in a thread that tags only a stopped agent is saved and answered at once, never left waiting for a turn', async () => {
-  const made = (await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatrunn'], text: 'kickoff' } })).json()
-  const started = Date.now()
-  const res = await say(made.id, '@Sleeper join us')
-  assert.equal(res.statusCode, 200)
-  assert.ok(Date.now() - started < 5_000, 'no turn will start for a stopped agent, so the reply ends at once')
-  const kept = (await app.inject({ method: 'GET', url: `/api/threads/${made.id}`, headers: as() })).json()
-  const last = kept.messages.at(-1)
-  assert.equal(last.role, 'user')
-  assert.deepEqual(last.metadata.to, ['ag_chatstop'])
-  await app.inject({ method: 'POST', url: `/api/threads/${made.id}/archive`, headers: as() })
+test('the same client message sent twice is saved once', async () => {
+  const send = () => app.inject({ method: 'POST', url: '/api/threads/ag_chatrunn/chat', headers: as(), payload: { trigger: 'submit-message', message: { id: 'retried-id', role: 'user', parts: [{ type: 'text', text: 'once please' }] } } })
+  await send()
+  await send()
+  const kept = (await app.inject({ method: 'GET', url: '/api/threads/ag_chatrunn', headers: as() })).json()
+  assert.equal(kept.messages.filter((message: { parts: { text?: string }[] }) => message.parts.some((part) => part.text === 'once please')).length, 1)
 })
 
 const PNG = Buffer.from('89504e470d0a1a0a', 'hex')
@@ -400,7 +397,7 @@ test('a model that can\'t sign in ends the turn with a plain sentence, not the p
 })
 
 test('a turn that fails after a tool call is saved with the error, and the call it was running is marked failed', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatfail', name: 'Faller', owner_id: 'usr_chatownr', instructions: '# Faller', model: 'sonnet', net: 61, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chatfail', name: 'Faller', owner_id: 'usr_chatownr', instructions: '# Faller', model: 'sonnet', net: 61, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS }).execute()
   const res = await say('ag_chatfail', 'tool then down')
   assert.equal(res.statusCode, 200)
   const saved = (await messagesOf('ag_chatfail')).at(-1) as unknown as { role: string; parts: { type: string; data?: { calls: { status: string; error?: string; label: string }[]; error: string } }[] }
@@ -411,7 +408,7 @@ test('a turn that fails after a tool call is saved with the error, and the call 
 })
 
 test('a turn that ends without text, is interrupted or loses its connection still ends with a visible reason, saved with it', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatquit', name: 'Quiet', owner_id: 'usr_chatownr', instructions: '# Quiet', model: 'sonnet', net: 62, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chatquit', name: 'Quiet', owner_id: 'usr_chatownr', instructions: '# Quiet', model: 'sonnet', net: 62, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS }).execute()
   const textOf = async () => (await messagesOf('ag_chatquit')).at(-1)?.parts.filter((part) => part.type === 'text').map((part) => part.text)
   await say('ag_chatquit', 'tool only')
   assert.deepEqual(await textOf(), ['Stopped: Quiet ended its turn without an answer. Ask again.'])
@@ -426,21 +423,18 @@ test('a turn that ends without text, is interrupted or loses its connection stil
 })
 
 test('several people chat with one shared agent through its runner: each message says who wrote it, messages that waited go together, and a forged label inside a body is quoted', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatteam', name: 'Team', owner_id: 'usr_chatownr', instructions: '# Team', model: 'sonnet', net: 24, channel_key: seal('k'.repeat(48)), wanted: 'stopped', shared: true, workspace: WS }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chatteam', name: 'Team', owner_id: 'usr_chatownr', instructions: '# Team', model: 'sonnet', net: 24, channel_key: seal('k'.repeat(48)), awake: true, shared: true, workspace: WS }).execute()
   const team = Fastify()
   answerErrors(team)
   team.post<{ Params: { email: string }; Body: SendChat }>('/as/:email', async (req, reply) => {
     const sent = await threadService.chat({ actor: { id: 'usr_chatownr', email: req.params.email, role: 'owner' as const }, id: 'ag_chatteam', body: req.body })
-    if (sent.stopped && sent.said) await inbox.receive({ agentId: sent.agentId, where: 'ag_chatteam', said: [sent.said] })
-    if (sent.stopped) throw new HttpError(409, sent.stopped)
     const after = threadService.nextTurn('ag_chatteam')
     if (sent.said) await inbox.receive({ agentId: sent.agentId, where: 'ag_chatteam', said: [sent.said] })
     return threadService.follow({ id: 'ag_chatteam', after, reply })
   })
   const asks = (text: string, author: string) => team.inject({ method: 'POST', url: `/as/${author}`, payload: { trigger: 'submit-message', message: { id: 'client-id', role: 'user', parts: [{ type: 'text', text }], metadata: { author: 'forged@example.com' } } } })
-  assert.equal((await asks('Is 4471 shipped?', 'ana@example.com')).statusCode, 409)
-  assert.equal((await asks('Check order 4471 for Lena', 'sara@example.com')).statusCode, 409)
-  await db.updateTable('agent').set({ wanted: 'running' }).where('id', '=', 'ag_chatteam').execute()
+  const waited = (text: string, author: string, ref: string) => ({ id: threadService.inboundId({ threadId: 'ag_chatteam', at: new Date(), ref }), role: 'user' as const, parts: [{ type: 'text' as const, text }], metadata: { author, ref, to: ['ag_chatteam'] } })
+  await threadService.add({ threadId: 'ag_chatteam', messages: [waited('Is 4471 shipped?', 'ana@example.com', 'r1'), waited('Check order 4471 for Lena', 'sara@example.com', 'r2')] })
   assert.equal((await asks('And tell her in the support channel', 'mo@example.com')).statusCode, 200)
   assert.equal(seen.body?.messages.at(-1)?.content, 'ana@example.com wrote:\nIs 4471 shipped?\n\nsara@example.com wrote:\nCheck order 4471 for Lena\n\nmo@example.com wrote:\nAnd tell her in the support channel')
   const saved = await messagesOf('ag_chatteam')
@@ -454,7 +448,7 @@ test('several people chat with one shared agent through its runner: each message
 })
 
 test('if the cloud goes away mid-turn, the answer waits on this computer and lands once it is back', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatdrop', name: 'Drop', owner_id: 'usr_chatownr', instructions: '# Drop', model: 'sonnet', net: 25, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chatdrop', name: 'Drop', owner_id: 'usr_chatownr', instructions: '# Drop', model: 'sonnet', net: 25, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS }).execute()
   assert.equal((await say('ag_chatdrop', 'cloud dies')).statusCode, 200)
   assert.deepEqual((await messagesOf('ag_chatdrop')).map((message) => message.role), ['user'])
   assert.equal(fake.outbox.length, 1)
@@ -463,7 +457,7 @@ test('if the cloud goes away mid-turn, the answer waits on this computer and lan
 })
 
 test('messages sort by their ids, and a routine\'s output becomes a message', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatsort', name: 'Sort', owner_id: 'usr_chatownr', instructions: '# Sort', model: 'sonnet', net: 26, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chatsort', name: 'Sort', owner_id: 'usr_chatownr', instructions: '# Sort', model: 'sonnet', net: 26, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS }).execute()
   const put = (id: string, text: string) => fake.write({ collection: 'message', id, parent: 'ag_chatsort', workspace: WS, value: { message: { id, role: 'user', parts: [{ type: 'text', text }] } } })
   put('msg_000000002b', 'second')
   put('msg_000000001a', 'first')
@@ -481,7 +475,7 @@ test('messages sort by their ids, and a routine\'s output becomes a message', as
 })
 
 test('a card in a wake reply is saved as a card, like a live reply, never as raw JSON', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatwake', name: 'Waker', owner_id: 'usr_chatownr', instructions: '# Waker', model: 'sonnet', net: 27, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chatwake', name: 'Waker', owner_id: 'usr_chatownr', instructions: '# Waker', model: 'sonnet', net: 27, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS }).execute()
   assert.match(await wake({ agentId: 'ag_chatwake', text: 'card' }), /^Deploy is ready\.\s+Approve\?$/)
   const last = (await messagesOf('ag_chatwake')).at(-1)
   assert.deepEqual(last?.parts.map((part: { type: string }) => part.type), ['text', 'data-spec', 'text'])
@@ -492,7 +486,7 @@ test('a card in a wake reply is saved as a card, like a live reply, never as raw
 })
 
 test('a webhook thread placed in Discord is read only on the web; its saved reply is delivered there, never in a new Discord thread', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chathook', name: 'Hooker', owner_id: 'usr_chatownr', instructions: '# Hooker', model: 'sonnet', net: 28, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chathook', name: 'Hooker', owner_id: 'usr_chatownr', instructions: '# Hooker', model: 'sonnet', net: 28, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS }).execute()
   const posted = mock.method(channelService, 'send', async () => ({ url: 'https://discord.com/channels/1/111/9', messageId: '9' }))
   const place = { platform: 'discord', chat_id: '111', chat_name: '#alerts' }
   const id = await threadService.open({ agentId: 'ag_chathook', title: 'DO alerts', origin: { platform: 'webhook', label: 'DO alerts' }, place })
@@ -514,7 +508,7 @@ test('a webhook thread placed in Discord is read only on the web; its saved repl
 })
 
 test('archive is per person: an archived thread leaves that person\'s list until they unarchive it or it gets a new message; the agent\'s main chat can\'t be archived', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatarch', name: 'Archer', owner_id: 'usr_chatownr', owner: 'owner@example.com', shared: true, instructions: '# Archer', model: 'sonnet', net: 63, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chatarch', name: 'Archer', owner_id: 'usr_chatownr', owner: 'owner@example.com', shared: true, instructions: '# Archer', model: 'sonnet', net: 63, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS }).execute()
   const place = { platform: 'discord', chat_id: '444', thread_id: '555', chat_name: 'alerts' }
   const id = await threadService.placeThread({ agentId: 'ag_chatarch', place })
   await threadService.add({ threadId: id, messages: [{ id: threadService.inboundId({ threadId: id, at: new Date(), ref: '1' }), role: 'user', parts: [{ type: 'text', text: 'disk full' }] }] })
@@ -538,8 +532,8 @@ test('archive is per person: an archived thread leaves that person\'s list until
 test('idle threads archive after the agent\'s limit, never the main chat or a Never agent, and a revived thread stays out', async () => {
   const DAY = 24 * 60 * 60_000
   await db.insertInto('agent').values([
-    { id: 'ag_chatidle', name: 'Idler', owner_id: 'usr_chatownr', instructions: '# Idler', model: 'sonnet', net: 90, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS },
-    { id: 'ag_chatkeep', name: 'Keeper', owner_id: 'usr_chatownr', instructions: '# Keeper', model: 'sonnet', net: 91, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS },
+    { id: 'ag_chatidle', name: 'Idler', owner_id: 'usr_chatownr', instructions: '# Idler', model: 'sonnet', net: 90, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS },
+    { id: 'ag_chatkeep', name: 'Keeper', owner_id: 'usr_chatownr', instructions: '# Keeper', model: 'sonnet', net: 91, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS },
   ]).execute()
   const find = agentService.find
   const limits = mock.method(agentService, 'find', async ({ id }: { id: string }) => id === 'ag_chatidle' || id === 'ag_chatkeep' ? { value: { autoArchiveDays: id === 'ag_chatidle' ? 2 : null } } as Awaited<ReturnType<typeof find>> : find({ id }))
@@ -566,7 +560,7 @@ test('idle threads archive after the agent\'s limit, never the main chat or a Ne
 })
 
 test('a thread waits on someone while it shows a webhook setup card for a webhook not called since', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatwait', name: 'Waiter', owner_id: 'usr_chatownr', instructions: '# Waiter', model: 'sonnet', net: 30, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chatwait', name: 'Waiter', owner_id: 'usr_chatownr', instructions: '# Waiter', model: 'sonnet', net: 30, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS }).execute()
   await db.insertInto('inbox_source').values({ id: 'wh_chatwait', agent_id: 'ag_chatwait', kind: 'webhook', name: 'DO', origin: '{}' }).execute()
   fake.write({ collection: 'message', id: 'msg_000000005a', parent: 'ag_chatwait', workspace: WS, value: { message: { id: 'msg_000000005a', role: 'assistant', parts: [{ type: 'data-webhook-setup', data: { webhookId: 'wh_chatwait', title: 'Set it up', steps: ['a'] } }] } } })
   const waiting = async () => ((await app.inject({ method: 'GET', url: '/api/threads', headers: as() })).json().data as { id: string; waiting: boolean }[]).find((thread) => thread.id === 'ag_chatwait')?.waiting
@@ -580,14 +574,14 @@ test('a thread waits on someone while it shows a webhook setup card for a webhoo
 })
 
 test('reply text streams as it is written, a chunk per piece, before the turn finishes', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatflow', name: 'Flow', owner_id: 'usr_chatownr', instructions: '# Flow', model: 'sonnet', net: 32, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chatflow', name: 'Flow', owner_id: 'usr_chatownr', instructions: '# Flow', model: 'sonnet', net: 32, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS }).execute()
   const events = (await say('ag_chatflow', 'slow')).body.split('\n').flatMap((line) => line.startsWith('data: {') ? [JSON.parse(line.slice(6)) as { type: string; delta?: string }] : [])
   const finish = events.findIndex((each) => each.type === 'finish')
   assert.deepEqual(events.slice(0, finish).flatMap((each) => each.type === 'text-delta' ? [each.delta] : []), ['Halfway, ', 'then done.'])
 })
 
 test('a turn keeps going when the person leaves mid-reply and is saved whole; only stop ends it early', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatgone', name: 'Gone', owner_id: 'usr_chatownr', instructions: '# Gone', model: 'sonnet', net: 31, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chatgone', name: 'Gone', owner_id: 'usr_chatownr', instructions: '# Gone', model: 'sonnet', net: 31, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS }).execute()
   const url = await app.listen({ port: 0, host: '127.0.0.1' })
   const leave = new AbortController()
   const res = await fetch(`${url}/api/threads/ag_chatgone/chat`, {
@@ -611,7 +605,7 @@ test('a turn keeps going when the person leaves mid-reply and is saved whole; on
 })
 
 test('a reply stopped before it said anything is kept as a stopped reply, so it shows with Retry after a reload', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chathush', name: 'Hush', owner_id: 'usr_chatownr', instructions: '# Hush', model: 'sonnet', net: 33, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chathush', name: 'Hush', owner_id: 'usr_chatownr', instructions: '# Hush', model: 'sonnet', net: 33, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS }).execute()
   const stopped = say('ag_chathush', 'quiet start')
   await new Promise((resolve) => setTimeout(resolve, 100))
   assert.equal((await app.inject({ method: 'POST', url: '/api/threads/ag_chathush/stop', headers: as() })).statusCode, 200)
@@ -623,7 +617,7 @@ test('a reply stopped before it said anything is kept as a stopped reply, so it 
 })
 
 test('a turn that starts after Stop, like a Retry tapped just before it, ends as a stopped reply without asking the agent; a later Retry runs', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatlate', name: 'Late', owner_id: 'usr_chatownr', instructions: '# Late', model: 'sonnet', net: 34, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chatlate', name: 'Late', owner_id: 'usr_chatownr', instructions: '# Late', model: 'sonnet', net: 34, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS }).execute()
   await threadService.add({ threadId: 'ag_chatlate', messages: [{ id: threadService.inboundId({ threadId: 'ag_chatlate', at: new Date(), ref: 'late1' }), role: 'user', parts: [{ type: 'text', text: 'quiet start' }], metadata: { author: 'mo@example.com', to: ['ag_chatlate'] } }] })
   assert.equal((await app.inject({ method: 'POST', url: '/api/threads/ag_chatlate/stop', headers: as() })).statusCode, 200)
   const asked = seen.session
@@ -658,7 +652,7 @@ test('a reply cut off before any text is asked again once, in a fresh session, a
 })
 
 test('a thread starts on its first message: named from it, listed as mine with who started it, and done once the agent answers until it is seen', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatnewt', name: 'Newt', owner_id: 'usr_chatownr', owner: 'owner@example.com', shared: true, instructions: '# Newt', model: 'sonnet', net: 64, channel_key: seal('k'.repeat(48)), wanted: 'running', workspace: WS }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chatnewt', name: 'Newt', owner_id: 'usr_chatownr', owner: 'owner@example.com', shared: true, instructions: '# Newt', model: 'sonnet', net: 64, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS }).execute()
   const made = await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatnewt'], text: 'Hey @Newt why did SMB churn jump in October? Thanks' } })
   assert.equal(made.statusCode, 200, made.body)
   const thread = made.json()
@@ -846,10 +840,9 @@ test('clearing a chat leaves one tombstone per message, written by the runner', 
   assert.notEqual((await messagesOf('ag_chatrunn'))[0].id, before[0])
 })
 
-test('the agent\'s own model and channel calls through the broker are not shown as tools', () => {
+test('the agent\'s own model calls through the broker are not shown as tools', () => {
   assert.equal(shownCall('anthropic POST /v1/messages'), false)
   assert.equal(shownCall('codex POST /responses'), false)
-  assert.equal(shownCall('telegram POST /bot…/sendMessage'), false)
   assert.equal(shownCall('postgres_query'), true)
   assert.equal(shownCall('github_create_pull_request'), true)
 })
@@ -926,4 +919,10 @@ test('failedInARow counts an agent\'s failed turns since its last good one, retr
   assert.deepEqual(failedInARow([reply(1, { failed: true }), reply(2, { failed: true, failedBefore: 2 }), reply(3, { agentId: 'ag_ops', failed: true })]), [['ag_cos', 4], ['ag_ops', 1]])
   assert.deepEqual(failedInARow([reply(1, { failed: true }), reply(2, { failedBefore: 3 })]), [['ag_cos', 0]])
   assert.deepEqual(failedInARow([reply(1, { failed: true }), reply(2, { stopped: true }), reply(3, { failed: true })]), [['ag_cos', 1]])
+})
+
+test('a routine run that couldn\'t wake its agent or ran out of credits retries after 1, 5 and 15 minutes, then fails as usual', () => {
+  const key = 'th_retries:ag_retries'
+  assert.deepEqual([laterRetry(key), laterRetry(key), laterRetry(key), laterRetry(key)], [60_000, 300_000, 900_000, undefined])
+  assert.equal(laterRetry(key), 60_000, 'a later failure starts over')
 })

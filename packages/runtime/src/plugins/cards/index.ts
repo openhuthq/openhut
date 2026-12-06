@@ -41,9 +41,9 @@ export const cards = definePlugin({
     }),
   },
   on: {
-    'reply.drafted': async ({ agent, event: { text, source } }) => {
+    'reply.drafted': async ({ event: { text, source } }) => {
       if (!source || source.platform === APP_PLATFORM) return undefined
-      const rendered = (await cardService.render({ agent, text, channel: source.platform, chatId: source.chatId, threadId: source.threadId })).text
+      const rendered = cardService.render({ text }).text
       return rendered === text ? undefined : { text: rendered }
     },
   },

@@ -10,9 +10,10 @@ export const Computer = z.object({
   online: z.boolean(),
   version: z.nullable(z.string()),
   gvisor: z.nullable(z.boolean()),
-  features: z.object({ whatsapp: z.boolean(), browser: z.boolean() }),
+  features: z.object({ browser: z.boolean() }),
   updateError: z.nullable(z.string()),
   agents: z.number(),
+  size: z.optional(z.object({ cpus: z.number(), memoryGb: z.number() })),
   seenAt: z.nullable(Timestamp),
 })
 export type Computer = z.infer<typeof Computer>

@@ -5,8 +5,6 @@ import { db } from '../platform/db.ts'
 import { config } from '../platform/config.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import type { GatewayAgent } from '../agents/agent-service.ts'
-import { channelService } from '../channels/channel-service.ts'
-import { STAND_IN } from '../integrations/slack/slack.ts'
 import { providers } from '../models/providers/index.ts'
 import { github } from '../integrations/github/github.ts'
 import { connectionService } from '../connections/connection-service.ts'
@@ -14,11 +12,8 @@ import { secretService, type HeldSecret } from '../agents/secret-service.ts'
 import { guardedLookup } from '../platform/network.ts'
 
 const IDLE_MS = 120_000
-const QUIET_MS = 60_000
 const STRIPPED = new Set(['authorization', 'x-api-key', 'cookie', 'proxy-authorization', 'chatgpt-account-id', 'host', 'connection', 'keep-alive', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'proxy-connection'])
 const UNRELAYED = new Set(['connection', 'keep-alive', 'transfer-encoding', 'set-cookie', 'alt-svc', 'strict-transport-security'])
-const TELEGRAM_REFUSED = new Set(['logout', 'close', 'setwebhook'])
-const TELEGRAM_PATH = /^\/(?:file\/)?bot[^/]+\/([^/]+)/
 const GIT_PATH = /^\/([A-Za-z0-9][\w-]*\/[\w.-]+?)(?:\.git)?\/(info\/refs|git-upload-pack|git-receive-pack)$/
 const GIT_VERB: Record<string, string> = { 'info/refs': 'refs', 'git-upload-pack': 'fetch from', 'git-receive-pack': 'push to' }
 const GIT_PUSH = /\/git-receive-pack$|[?&]service=git-receive-pack(?:&|$)/
@@ -46,30 +41,6 @@ export type Outgoing = { path: string; headers: Headers }
 
 export const upstreams = new Map<string, Upstream>([
   ...Object.values(providers).map((provider): [string, Upstream] => [provider.upstream.name, provider.upstream]),
-  ['telegram', {
-    name: 'telegram',
-    origin: config.telegramApi,
-    allow: ({ path }) => {
-      const method = TELEGRAM_PATH.exec(path)?.[1]
-      return !!method && (path.startsWith('/file/') || /^[A-Za-z]+$/.test(method)) && !TELEGRAM_REFUSED.has(method.toLowerCase())
-    },
-    credential: (agent) => channelService.telegramToken({ agentId: agent.id }),
-    apply: ({ out, secret }) => { out.path = out.path.replace(/^(\/(?:file\/)?bot)[^/]+/, `$1${secret}`) },
-  }],
-  ['slack', {
-    name: 'slack',
-    origin: new URL(config.slackApi).origin,
-    allow: ({ path }) => /^\/api\/[a-z]+(?:\.[a-zA-Z]+)+$/.test(path),
-    credential: (agent, incoming) => channelService.slackToken({ agentId: agent.id, app: String(incoming.authorization ?? '').startsWith(`Bearer ${STAND_IN.app}`) }),
-    apply: ({ out, secret }) => { out.headers.set('authorization', `Bearer ${secret}`) },
-  }],
-  ['slackfiles', {
-    name: 'slackfiles',
-    origin: config.slackFiles,
-    allow: ({ method, path }) => method === 'GET' && /^\/files-(?:pri|tmb)\//.test(path),
-    credential: (agent) => channelService.slackToken({ agentId: agent.id }),
-    apply: ({ out, secret }) => { out.headers.set('authorization', `Bearer ${secret}`) },
-  }],
   ['github', {
     name: 'github',
     origin: 'https://github.com',
@@ -95,7 +66,7 @@ export const brokerService = {
     const started = Date.now()
     const method = req.method ?? 'GET'
     const pathname = path.split('?')[0]
-    const tool = upstream.tool?.(pathname) ?? `${upstream.name} ${method} ${pathname.replace(/\/bot[^/]+/, '/bot…')}`
+    const tool = upstream.tool?.(pathname) ?? `${upstream.name} ${method} ${pathname}`
     if (!upstream.allow({ method, path: pathname })) {
       await audit({ agent, tool, reason: 'Not on the allowed list', outcome: 'denied', started })
       throw new HttpError(403, `The gateway doesn't pass ${tool} through.`)
@@ -214,7 +185,6 @@ async function audit({ agent, tool, reason, outcome, started }: { agent: Gateway
 }
 
 function quietFor(tool: string): number {
-  if (tool.endsWith('/getUpdates')) return QUIET_MS
   if (tool.startsWith('github fetch from ')) return GIT_FETCH_MS
   return 0
 }

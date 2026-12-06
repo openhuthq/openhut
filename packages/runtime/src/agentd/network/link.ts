@@ -77,8 +77,8 @@ async function follow({ image, hash }: { image: string; hash: string }): Promise
 
 async function hello(image: string): Promise<Record<string, unknown>> {
   const health = await ask({ cmd: 'health' }).catch(() => undefined)
-  const features = health?.features as { whatsapp: boolean; browser: boolean } | undefined
-  return { type: 'hello', name: await hostName(), version: config.build, gvisor: typeof health?.gvisor === 'boolean' ? health.gvisor : null, features: features ?? { whatsapp: false, browser: false }, updateError: updateError(image) }
+  const features = health?.features as { browser: boolean } | undefined
+  return { type: 'hello', name: await hostName(), version: config.build, gvisor: typeof health?.gvisor === 'boolean' ? health.gvisor : null, features: features ?? { browser: false }, updateError: updateError(image) }
 }
 
 // The host's own name, from its Docker daemon: this container's hostname is set by the installer, and the

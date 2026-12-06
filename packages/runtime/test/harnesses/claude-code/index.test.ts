@@ -12,7 +12,7 @@ await migrate()
 const slots = resolveSlots({ model: 'claude:opus', catalog: () => [] })
 const ctx = {
   agent: { id: 'ag_ccindex1', name: 'Coder', instructions: 'Fix the CI.', slots, net: 31, code_execution: true, web_browser: false, harness: 'claude-code' as const },
-  gateway: 'http://10.9.31.1:8081', token: 'tok', channelKey: 'k'.repeat(32), channels: [], connections: [], secrets: [{ name: 'NPM', hosts: ['registry.npmjs.org'] }],
+  gateway: 'http://10.9.31.1:8081', token: 'tok', channelKey: 'k'.repeat(32), connections: [], secrets: [{ name: 'NPM', hosts: ['registry.npmjs.org'] }],
 }
 
 test('settings.json reaches the model through the Claude provider\'s broker route and sign-in, like Hermes, with no key in the container', () => {

@@ -10,7 +10,7 @@ fake.listen(0, '127.0.0.1')
 await once(fake, 'listening')
 const fakeUrl = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`
 const { config } = await import('../../../src/server/platform/config.ts')
-Object.assign(config, { anthropicApi: fakeUrl, telegramApi: fakeUrl, openaiApi: fakeUrl, slackApi: `${fakeUrl}/api`, slackFiles: fakeUrl })
+Object.assign(config, { anthropicApi: fakeUrl, telegramApi: fakeUrl, openaiApi: fakeUrl, slackApi: `${fakeUrl}/api` })
 
 const { db, migrate } = await import('../../../src/server/platform/db.ts')
 const { agentToken, seal } = await import('../../../src/server/platform/secrets.ts')
@@ -24,7 +24,7 @@ await migrate()
 await db.insertInto('person').values({ id: 'usr_brokerow', email: 'broker@example.com', role: 'owner', removed_at: null }).execute()
 await db.insertInto('agent').values({ id: 'ag_brokertt', name: 'Dev', owner_id: 'usr_brokerow', instructions: '# Dev', model: 'sonnet', net: 9, channel_key: seal('k'.repeat(32)) }).execute()
 await db.insertInto('channel').values({ id: 'ch_brokertg', agent_id: 'ag_brokertt', kind: 'telegram', status: 'connected', owner_address: '111', open: false, allowed: '', secrets: seal(JSON.stringify({ botToken: '123456:REAL-bot-token' })) }).execute()
-await db.insertInto('channel').values({ id: 'ch_brokersl', agent_id: 'ag_brokertt', kind: 'slack', status: 'connected', owner_address: '', open: false, allowed: 'C012ABCDEF', secrets: seal(JSON.stringify({ botToken: 'xoxb-REAL-bot', appToken: 'xapp-REAL-app' })) }).execute()
+await db.insertInto('channel').values({ id: 'ch_brokersl', agent_id: 'ag_brokertt', kind: 'slack', status: 'connected', owner_address: '', open: false, allowed: 'C012ABCDEF', secrets: seal(JSON.stringify({ botToken: 'xoxb-REAL-bot', signingSecret: 'a'.repeat(32) })) }).execute()
 await settings.setSeatToken('sk-ant-oat01-the-real-seat')
 const token = agentToken({ id: 'ag_brokertt', epoch: 0 })
 const gateway = gatewayServer.create().listen(0, '127.0.0.1')
@@ -103,17 +103,10 @@ test('a stream lasts as long as bytes keep coming, and a silent upstream is cut 
   server.close()
 })
 
-test('Telegram: the stand-in in the path becomes the bot token, logOut, close and setWebhook are refused, polling is one audit row a minute', async () => {
-  const bot = `/u/telegram/bot${token}`
-  const seen = await echoed(await fetch(`${gw}${bot}/getMe`))
-  assert.equal(seen.url, '/bot123456:REAL-bot-token/getMe')
-  for (const method of ['logOut', 'close', 'setWebhook', 'LOGOUT', 'log%4Fut', 'set%57ebhook', 'setWebhook%20']) assert.equal((await fetch(`${gw}${bot}/${method}`, { method: 'POST' })).status, 403)
-  assert.equal((await fetch(`${gw}/u/telegram/bot${token.slice(0, -1)}x/getMe`)).status, 401)
-  const before = (await events()).length
-  for (let i = 0; i < 3; i++) await (await fetch(`${gw}${bot}/getUpdates?timeout=0`)).text()
-  const polls = (await events()).slice(before)
-  assert.deepEqual(polls, [{ tool: 'telegram GET /bot…/getUpdates', reason: 'HTTP 200', outcome: 'allowed' }])
-  assert.ok((await events()).every((event) => !event.tool.includes('REAL') && !event.tool.includes(token)))
+test('Telegram and Slack are not reachable through the gateway: the server talks to them itself', async () => {
+  const headers = { authorization: `Bearer ${token}` }
+  assert.equal((await fetch(`${gw}/u/telegram/botx/getMe`, { headers })).status, 404)
+  assert.equal((await fetch(`${gw}/u/slack/api/auth.test`, { method: 'POST', headers })).status, 404)
 })
 
 test('an API-key provider: the gateway adds the real key, passes chat, responses and models only, and refuses a provider with no key', async () => {
@@ -175,17 +168,3 @@ async function upstream(req: IncomingMessage, res: ServerResponse): Promise<void
   res.writeHead(200, { 'content-type': 'application/json', 'anthropic-ratelimit-unified-5h-utilization': '0.42' })
   res.end(JSON.stringify({ url: req.url, headers: req.headers, body: Buffer.concat(chunks).toString('utf8') }))
 }
-
-test('Slack gets stand-in tokens: the gateway knows the agent from them and swaps in the real bot or app token', async () => {
-  const slack = (path: string, standIn: string, method = 'POST') => fetch(`${gw}${path}`, { method, headers: { authorization: `Bearer ${standIn}${token}`, 'content-type': 'application/x-www-form-urlencoded' }, body: method === 'GET' ? undefined : 'channel=C012ABCDEF' })
-  const bot = await echoed(await slack('/u/slack/api/chat.postMessage', 'xoxb-oh-'))
-  assert.equal(bot.url, '/api/chat.postMessage')
-  assert.equal(bot.headers.authorization, 'Bearer xoxb-REAL-bot')
-  assert.equal((await echoed(await slack('/u/slack/api/apps.connections.open', 'xapp-oh-'))).headers.authorization, 'Bearer xapp-REAL-app')
-  const file = await echoed(await slack('/u/slackfiles/files-pri/T012-F034/report.pdf', 'xoxb-oh-', 'GET'))
-  assert.equal(file.url, '/files-pri/T012-F034/report.pdf')
-  assert.equal(file.headers.authorization, 'Bearer xoxb-REAL-bot')
-  assert.equal((await slack('/u/slack/api/../admin', 'xoxb-oh-')).status, 403)
-  assert.equal((await slack('/u/slackfiles/files-pri/T012-F034/x', 'xoxb-oh-')).status, 403)
-  assert.equal((await fetch(`${gw}/u/slack/api/auth.test`, { method: 'POST', headers: { authorization: 'Bearer xoxb-oh-ag_nobody00.forged' } })).status, 401)
-})

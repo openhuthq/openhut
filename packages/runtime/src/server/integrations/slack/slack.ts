@@ -1,8 +1,9 @@
+import { createHmac } from 'node:crypto'
 import * as z from 'zod/mini'
-import type { Conversation } from '@openhut/common/channels/channel.ts'
+import type { Conversation, Sent } from '@openhut/common/channels/channel.ts'
 import { config } from '../../platform/config.ts'
-import { log } from '../../platform/events.ts'
 import { HttpError, messageOf } from '../../platform/http-error.ts'
+import { sameSecret } from '../../platform/secrets.ts'
 
 const Failure = z.object({ ok: z.literal(false), error: z.string() })
 const Ok = z.object({ ok: z.literal(true) })
@@ -17,18 +18,18 @@ const ConversationPage = z.object({
   channels: z.array(z.unknown()),
   response_metadata: z.optional(z.object({ next_cursor: z.optional(z.string()) })),
 })
-export const SlackSecrets = z.object({ botToken: z.string(), appToken: z.string() })
+export const SlackSecrets = z.object({ botToken: z.string(), signingSecret: z.string() })
 const DM_SCOPES = ['im:history']
 const TYPES = ['public_channel,private_channel', 'mpim']
 const PAGES = 20
-
-export const STAND_IN = { bot: 'xoxb-oh-', app: 'xapp-oh-' } as const
+const Posted = z.object({ ok: z.literal(true), ts: z.string() })
+const Permalink = z.object({ ok: z.literal(true), permalink: z.string() })
+const UserInfo = z.object({ ok: z.literal(true), user: z.object({ name: z.string(), real_name: z.optional(z.string()), profile: z.optional(z.object({ display_name: z.optional(z.string()) })) }) })
+const MAX_AGE_S = 300
 
 export const slack = {
-  async verify({ botToken, appToken, configToken, icon, agentName }: { botToken: string; appToken: string; configToken?: string; icon?: string; agentName: string }): Promise<string> {
+  async verify({ botToken, configToken, icon, agentName }: { botToken: string; configToken?: string; icon?: string; agentName: string }): Promise<string> {
     const bot = await checkBot(botToken)
-    const app = await call({ method: 'apps.connections.open', token: appToken, schema: Ok })
-    if (!app.ok) throw new HttpError(400, `Slack didn't accept the app-level token (${app.error}). Make one with the connections:write scope.`, { param: 'appToken' })
     if (!configToken || !icon) return `${bot.team} · @${bot.user}`
     const info = await call({ method: 'bots.info', token: botToken, params: { bot: bot.bot_id ?? '' }, schema: BotInfo })
     if (!info.ok) throw new HttpError(400, `Slack didn't say which app the bot token belongs to (${info.error}). Copy it again from OAuth & Permissions.`, { param: 'botToken' })
@@ -68,18 +69,24 @@ export const slack = {
     return failed
   },
 
-  async postCard({ botToken, channel, threadTs, blocks, text }: { botToken: string; channel: string; threadTs?: string; blocks: object[]; text: string }): Promise<boolean> {
-    const sent = await call({ method: 'chat.postMessage', token: botToken, params: { channel, text, blocks: JSON.stringify(blocks), ...(threadTs && { thread_ts: threadTs }) }, schema: Ok })
-    if (!sent.ok) log.warn({ event: 'slack.card_refused', error: sent.error })
-    return sent.ok
+  async post({ botToken, channel, threadTs, text, blocks }: { botToken: string; channel: string; threadTs?: string; text: string; blocks?: object[] }): Promise<Sent> {
+    const body: Record<string, string> = blocks ? { text, blocks: JSON.stringify(blocks) } : { markdown_text: text }
+    const sent = await call({ method: 'chat.postMessage', token: botToken, params: { channel, ...body, ...threadTs && { thread_ts: threadTs } }, schema: Posted })
+    if (!sent.ok) throw new HttpError(sent.error === 'ratelimited' ? 429 : 400, `Slack refused the message (${sent.error}). ${sent.error === 'not_in_channel' ? 'Add the agent to the channel in Slack.' : 'Try again.'}`)
+    const link = await call({ method: 'chat.getPermalink', token: botToken, params: { channel, message_ts: sent.data.ts }, schema: Permalink }).catch(() => undefined)
+    return { url: link?.ok ? link.data.permalink : '', messageId: sent.data.ts }
   },
 
-  env({ token, gateway, channels }: { token: string; gateway: string; channels: string[] }): Record<string, string> {
-    if (!channels.length) return {}
-    return { SLACK_BOT_TOKEN: `${STAND_IN.bot}${token}`, SLACK_APP_TOKEN: `${STAND_IN.app}${token}`, OPENHUT_SLACK_API: `${gateway}/u/slack/api/`, OPENHUT_SLACK_FILES: `${gateway}/u/slackfiles`, SLACK_ALLOW_ALL_USERS: 'true', SLACK_ALLOWED_CHANNELS: channels.join(','), SLACK_HOME_CHANNEL: channels[0] }
+  async userName({ botToken, userId }: { botToken: string; userId: string }): Promise<string | undefined> {
+    const found = await call({ method: 'users.info', token: botToken, params: { user: userId }, schema: UserInfo }).catch(() => undefined)
+    return found?.ok ? found.data.user.profile?.display_name || found.data.user.real_name || found.data.user.name : undefined
   },
+}
 
-  config: { slack: { require_mention: true, ignore_other_user_mentions: true, unauthorized_dm_behavior: 'ignore', gateway_restart_notification: false } },
+export function slackSigned({ signingSecret, timestamp, signature, body, receivedAt }: { signingSecret: string; timestamp: string; signature: string; body: string; receivedAt: number }): boolean {
+  const sent = Number(timestamp)
+  if (!Number.isInteger(sent) || Math.abs(receivedAt - sent) > MAX_AGE_S) return false
+  return sameSecret({ given: signature, expected: `v0=${createHmac('sha256', signingSecret).update(`v0:${timestamp}:${body}`).digest('hex')}` })
 }
 
 async function listConversations({ botToken, types }: { botToken: string; types: string }): Promise<unknown[]> {

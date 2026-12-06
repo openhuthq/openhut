@@ -52,13 +52,13 @@ test('update_agent refuses an agent that isn\'t on the team, and the asking agen
   await assert.rejects(asks.create({ agentId: asker.id, kind: 'update_agent', input: { agent: 'CI Fixer' }, description: 'Rename it', origin: app }), /Send a new name/)
 })
 
-test('create_agent makes the person who approves it the owner, with the job and instructions, and starts it', async () => {
+test('create_agent makes the person who approves it the owner, with the job and instructions, and it wakes on its first message', async () => {
   const id = idIn(await asks.create({ agentId: asker.id, kind: 'create_agent', input: { name: 'Release Notes', summary: 'Writes the release notes.', instructions: '# Release Notes\n\nWrite them.' }, description: 'Someone to write release notes', origin: app }))
   assert.equal((await db.selectFrom('agent').select('id').where('name', '=', 'Release Notes').execute()).length, 0, 'nothing exists before approval')
   const done = await asks.approve({ actor: bob, id, answer: { name: 'Release Notes', summary: 'Writes the weekly release notes.', instructions: '# Release Notes\n\nWrite them.' } })
   assert.deepEqual([done.status, done.title], ['done', 'Created Release Notes'])
   const made = await agentService.find({ id: `ag_${id.replace(/^ask_/, '')}` })
-  assert.deepEqual([made.owner, made.value.name, made.value.summary, made.value.wanted], ['bob@example.com', 'Release Notes', 'Writes the weekly release notes.', 'running'])
+  assert.deepEqual([made.owner, made.value.name, made.value.summary], ['bob@example.com', 'Release Notes', 'Writes the weekly release notes.'])
 })
 
 test('connect_app and the channel asks take another agent: anyone who uses the asker may answer, and the target\'s owner check decides', async () => {

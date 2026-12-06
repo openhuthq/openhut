@@ -32,13 +32,14 @@ export const Admin = z.object({
   }),
   publicKey: z.string(),
   relay: z.optional(z.object({ key: z.string(), computerId: z.string(), url: z.nullable(z.string()) })),
-  features: z.optional(z.object({ whatsapp: z.boolean(), browser: z.boolean() })),
+  features: z.optional(z.object({ browser: z.boolean() })),
   minAppVersion: z.optional(z.string()),
 })
 export type Admin = z.infer<typeof Admin>
 
 export const Health = z.object({
   ok: z.boolean(),
+  database: z._default(z.boolean(), true),
   version: z.string(),
   build: z.string(),
   agentd: z.boolean(),

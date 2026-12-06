@@ -20,7 +20,7 @@ const PLACE = { platform: 'discord', chat_id: OPS, chat_name: '#ops' }
 fakeAgentd()
 await migrate()
 await db.insertInto('person').values({ id: 'usr_placeown', email: 'place@example.com', role: 'owner', removed_at: null }).execute()
-await db.insertInto('agent').values({ id: 'ag_placeops', name: 'Ops', owner_id: 'usr_placeown', instructions: '#', model: 'claude:sonnet', net: 91, channel_key: seal('k'.repeat(48)), wanted: 'running' }).execute()
+await db.insertInto('agent').values({ id: 'ag_placeops', name: 'Ops', owner_id: 'usr_placeown', instructions: '#', model: 'claude:sonnet', net: 91, channel_key: seal('k'.repeat(48)), awake: true }).execute()
 await db.insertInto('channel').values([
   { id: 'ch_placedis', agent_id: 'ag_placeops', kind: 'discord', status: 'connected', account: '@ops', owner_address: '', open: false, allowed: OPS, secrets: seal(JSON.stringify({ botToken: TOKEN })) },
   { id: 'ch_placetgm', agent_id: 'ag_placeops', kind: 'telegram', status: 'connected', account: '@ops_bot', owner_address: '123456789', open: false, allowed: '', secrets: seal(JSON.stringify({ botToken: 'tg' })) },
@@ -52,11 +52,11 @@ function fakeDiscord(t: TestContext, { limited = 0 } = {}) {
   return calls
 }
 
-test('places are the Discord channels the agent has connected, with readable names, and only for its owner\'s team', async (t) => {
+test('places are the Discord channels and Telegram chats the agent has connected, with readable names, and only for its owner\'s team', async (t) => {
   fakeDiscord(t)
   const res = await app.inject({ url: '/api/agents/ag_placeops/places', headers: KEY })
   assert.equal(res.statusCode, 200)
-  assert.deepEqual(res.json(), { object: 'list', url: '/api/agents/ag_placeops/places', hasMore: false, data: [PLACE] })
+  assert.deepEqual(res.json(), { object: 'list', url: '/api/agents/ag_placeops/places', hasMore: false, data: [PLACE, { platform: 'telegram', chat_id: '123456789', chat_name: 'your Telegram' }] })
   assert.equal((await app.inject({ url: '/api/agents/ag_nobody00/places', headers: KEY })).statusCode, 404)
 })
 
@@ -75,7 +75,6 @@ test('send posts into a thread of a connected channel, and refuses another chann
   assert.ok(calls.some((each) => each.method === 'POST' && each.path === '/channels/8888888888888888888/messages'))
   await assert.rejects(channelService.send({ agentId: 'ag_placeops', place: { ...PLACE, thread_id: '9999999999999999999' }, text: 'hi' }), /isn't in the channel/)
   await assert.rejects(channelService.send({ agentId: 'ag_placeops', place: { ...PLACE, chat_id: RANDOM, chat_name: '#random' }, text: 'hi' }), /Can't post in #random/)
-  await assert.rejects(channelService.send({ agentId: 'ag_placeops', place: { platform: 'telegram', chat_id: '123456789', chat_name: 'your Telegram' }, text: 'hi' }), /can't post to telegram yet/)
 })
 
 test('long text splits at line breaks, then spaces, under Discord\'s 2000 characters', () => {

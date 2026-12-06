@@ -55,6 +55,8 @@ export async function migrate(): Promise<void> {
     apps text[] not null default '{}', shared_by text not null, created_at timestamptz not null default now())`.execute(db)
   const { plugins } = await import('../../core/plugins.ts')
   for (const plugin of plugins()) await plugin.migrate?.(db)
+  const { migrateAtBoot } = await import('./migrate.ts')
+  await migrateAtBoot()
 }
 
 export async function allowOnly({ table, column, values }: { table: string; column: string; values: readonly string[] }): Promise<void> {

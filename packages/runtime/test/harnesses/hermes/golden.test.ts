@@ -19,8 +19,7 @@ const catalogs = {
 }
 const slots = (model: string) => resolveSlots({ model, catalog: (provider) => catalogs[provider] })
 const agent = { id: 'ag_golden00', name: 'Dev', instructions: '# Dev\n\nShip it.', slots: slots('claude:sonnet'), net: 7, code_execution: true, web_browser: false }
-const base = { agent, token: 'ag_golden00.token', channelKey: 'k'.repeat(32), channels: [], connections: [], secrets: [] }
-const audience = (allowed: string[], open = false) => ({ ownerAddress: '+15551234567', open, allowed })
+const base = { agent, token: 'ag_golden00.token', channelKey: 'k'.repeat(32), connections: [], secrets: [] }
 const cases: Record<string, { mode: 'test' | 'claude'; ctx: Omit<AgentCtx, 'gateway'> }> = {
   minimal: { mode: 'test', ctx: base },
   everything: {
@@ -28,12 +27,6 @@ const cases: Record<string, { mode: 'test' | 'claude'; ctx: Omit<AgentCtx, 'gate
     ctx: {
       ...base,
       agent: { ...agent, code_execution: false, web_browser: true },
-      channels: [
-        { kind: 'slack', audience: audience(['C012ABCDEF', 'G034GHIJKL']) },
-        { kind: 'telegram', audience: audience(['123456789']) },
-        { kind: 'discord', audience: audience(['1234567890123456789']) },
-        { kind: 'whatsapp', audience: audience([], true) },
-      ],
       connections: [{ name: 'GitHub', kind: 'github' }, { name: 'Linear', kind: 'linear' }],
       secrets: [{ name: 'STRIPE_KEY', hosts: ['api.stripe.com'] }],
     },

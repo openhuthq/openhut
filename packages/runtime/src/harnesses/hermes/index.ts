@@ -8,7 +8,6 @@ const souls = new Map<string, string>()
 
 export const hermes: Harness = {
   id: 'hermes',
-  channels: ['slack', 'telegram', 'whatsapp'],
 
   async setup({ ctx, on, browser, running, restart = true }) {
     const files = render(ctx)

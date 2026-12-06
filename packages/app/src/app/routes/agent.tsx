@@ -144,7 +144,6 @@ function Dialogs({ agent, dialog, detail, onClose }: { agent: Agent; dialog: Age
     case 'routines': return <RoutinesDialog agent={agent} open={detail} onClose={close} />
     case 'skills': return <SetupDialog agent={agent} tab={dialog} onClose={close}><SetupChild agent={agent} /></SetupDialog>
     case 'slack':
-    case 'whatsapp':
     case 'telegram':
     case 'discord': return <ChannelDialog agent={agent} kind={dialog} onClose={close} />
     case 'apps': return detail ? <ToolPermissionsDialog agent={agent} connectionId={detail} onClose={close} /> : null

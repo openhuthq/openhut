@@ -1,9 +1,10 @@
+import { Fragment, type MouseEvent } from 'react'
 import { PhoneSettings } from '@/features/settings/components/phone'
 import { isPhone } from '@/lib/native'
 import { PHONE, useMedia } from '@/lib/media'
 import { PushList, PushPage, SheetTitle } from '@/components/push-list'
 import { ComputersSettings } from '@/features/settings/components/computers'
-import { ModelsSettings, ModelsStep } from '@/features/models/models-settings'
+import { ModelsSettings, ModelsStep, SubscriptionsSettings } from '@/features/models/models-settings'
 import { stepOf } from '@/lib/models'
 import { AdminSettings } from '@/features/settings/components/admin'
 import { GitHubDialogs, GitHubRow } from '@/features/connections/components/github-app'
@@ -12,22 +13,31 @@ import { AppsSettings, AppsSheet } from '@/features/connections/components/conne
 import { tabsFor } from '@/features/settings/tabs'
 import { useIsAdmin } from '@/lib/queries/people'
 import { UpdatesSettings } from '@/features/settings/components/updates'
-import { GeneralSettings } from '@/features/settings/components/general'
+import { AppearanceSettings, GeneralSettings, ProfileSettings } from '@/features/settings/components/general'
+import { useSetup } from '@/lib/queries/setup'
+import { useMe } from '@/lib/queries/people'
+import { companyName } from '@/app/layout/sidebar'
 import { AppWindow, HOVER, I, PHONE_TABS, PICKED } from '@/components/kit'
 import { navigate, useOpen, usePath } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
 export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: () => void }) {
   const phone = useMedia(PHONE)
-  const tabs = tabsFor({ admin: useIsAdmin(), phone: isPhone() })
+  const setup = useSetup().data
+  const tabs = tabsFor({ admin: useIsAdmin(), phone: isPhone(), cloudUrl: setup?.cloudUrl, updatesManaged: setup?.updatesManaged })
+  const me = useMe().data
+  const team = me?.teamName || companyName(me?.website)
   const tab = asked || (phone ? '' : 'people')
   const current = tabs.find(({ slug }) => slug === tab) ?? tabs[0]
   const nav = <nav aria-label="Settings" className={cn('no-scrollbar flex w-[198px] shrink-0 flex-col gap-0.5 overflow-y-auto px-3 py-4', PHONE_TABS)}>
-    {tabs.map(({ slug, name, icon, hue, href = `/settings/${slug}` }) => <a key={slug} href={href} aria-current={slug === tab ? 'page' : undefined} onClick={(event) => { event.preventDefault(); navigate(href, true) }}
-      className={cn('flex items-center gap-[9px] rounded-lg px-[9px] py-[7px] text-[13px]/[18px] text-ink no-underline', HOVER, slug === tab && PICKED)}><I icon={icon} size={18} className={hue} /><span className="truncate">{name}</span></a>)}
+    {tabs.map(({ slug, name, icon, hue, scope, external, href = `/settings/${slug}` }, index) => <Fragment key={slug}>
+      {tabs[index - 1]?.scope !== scope && <span className={cn('px-[9px] pb-1 text-[12px]/[16px] text-mute phone:hidden', index > 0 && 'pt-4')}>{scope === 'you' ? 'You' : team}</span>}
+      <a href={href} aria-current={slug === tab ? 'page' : undefined} {...external ? { target: '_blank', rel: 'noreferrer' } : { onClick: (event: MouseEvent) => { event.preventDefault(); navigate(href, true) } }}
+        className={cn('flex items-center gap-[9px] rounded-lg px-[9px] py-[7px] text-[13px]/[18px] text-ink no-underline', HOVER, slug === tab && PICKED)}><I icon={icon} size={18} className={hue} /><span className="truncate">{name}</span>{external && <span className="ml-auto text-[11px] text-mute">↗</span>}</a>
+    </Fragment>)}
   </nav>
   const opened = useOpen()
-  const step = tab === 'models' ? stepOf(opened) : undefined
+  const step = tab === 'models' || tab === 'subscriptions' ? stepOf(opened) : undefined
   const [section, sheet] = usePath().split('/').slice(1)
   const apps = section === 'connections' && Boolean(sheet)
   if (phone && section === 'connections' && !sheet) return <AppWindow label="Apps" onClose={onClose}>
@@ -41,9 +51,9 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
           <div className="flex flex-col gap-9"><Tab tab={tab} opened={opened} /></div>
         </div>
       </PushPage>
-      : <PushList head={<h2 className="m-0 text-[22px]/[28px] font-semibold">Settings</h2>} items={tabs} onPick={(slug) => navigate(`/settings/${slug}`, true)} />}
+      : <PushList head={<h2 className="m-0 text-[22px]/[28px] font-semibold">Settings</h2>} items={tabs} onPick={(slug) => { const picked = tabs.find((each) => each.slug === slug); if (picked?.external && picked.href) window.open(picked.href, '_blank', 'noreferrer'); else navigate(`/settings/${slug}`, true) }} />}
   </AppWindow>
-  return <AppWindow label="Settings" back={step ? 'Models' : new URLSearchParams(location.search).has('for') ? 'Add an app' : 'Apps'} nav={phone ? undefined : nav} onClose={onClose}>
+  return <AppWindow label="Settings" back={step ? current?.name ?? 'Models' : new URLSearchParams(location.search).has('for') ? 'Add an app' : 'Apps'} nav={phone ? undefined : nav} onClose={onClose}>
     {step && <ModelsStep id={step} />}
     {!step && apps && <AppsSheet />}
     {!step && !apps && <>
@@ -63,6 +73,9 @@ function Tab({ tab, opened }: { tab: string; opened: string | null }) {
     case 'admin': return <AdminSettings githubRow={<GitHubRow />} githubDialog={(extra) => <GitHubDialogs opened={opened} extra={extra} />} />
     case 'computers': return <ComputersSettings />
     case 'phone': return <PhoneSettings />
+    case 'profile': return <ProfileSettings />
+    case 'appearance': return <AppearanceSettings />
+    case 'subscriptions': return <SubscriptionsSettings />
     case 'models': return <ModelsSettings />
     case 'apps': return <AppsSettings />
     case 'updates': return <UpdatesSettings />

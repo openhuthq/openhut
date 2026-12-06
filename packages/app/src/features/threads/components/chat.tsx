@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import * as z from 'zod/mini'
 import { useChat } from '@ai-sdk/react'
 import { DefaultChatTransport } from 'ai'
-import { ArrowDown02Icon, ArrowLeft01Icon, Clock01Icon, PlayIcon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { ArrowDown02Icon, ArrowLeft01Icon, CheckmarkCircle02Icon, Clock01Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import { openhut, type OpenHutAgent } from '@/lib/openhut'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Alert } from '@/components/ui/alert'
@@ -20,10 +20,10 @@ import { usePhoneBack } from '@/lib/layout'
 import { PHONE, useMedia } from '@/lib/media'
 import { agentState } from '@/components/status-badge'
 import { RetryApply, troubleOf } from '@/components/agent-status'
-import { useAgents, useUpdateAgent } from '@/lib/queries/agents'
+import { useAgents } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
 import { joinsOf, taggedAgents } from '@/features/threads/members'
-import { MOVED, WAITING } from '@openhut/common/threads/thread.ts'
+import { MOVED } from '@openhut/common/threads/thread.ts'
 import { agentPath, threadRoute } from '@/config/paths'
 import { navigate } from '@/lib/router'
 import { saveFile, useCreateThread, useSeeThread, stopThread, useRetryReply, threadPath, useRenameThread, useThread, useUnarchiveThread, useTouchThread, type ThreadWithMessages } from '@/features/threads/api/threads'
@@ -42,13 +42,13 @@ import { Composer, ComposerSkeleton, ClearChat } from '@/features/threads/compon
 import { useAttachments, fileDrop } from '@/features/threads/components/file-drop'
 import { retryableReply } from '@/features/threads/retry'
 import { leadAsked, threadRows } from '@/features/threads/rows'
+import { pendingStep, wakeTimer } from '@/features/threads/wake'
 
 export type PanelToggle = { open: boolean; onToggle: () => void; title?: string }
 
 export function Chat({ agent, threadId, asks, actions, tools: after, onTitle, panel }: { agent: Agent; threadId: string; asks: AskSlots; actions?: ReactNode; tools?: ReactNode; onTitle?: () => void; panel?: PanelToggle }) {
   const tools = <>{actions}{after}</>
   const thread = useThread({ agentId: agent.id, threadId })
-  if (agentState(agent) === 'stopped') return <ChatFrame agent={agent} thread={thread.data} tools={tools} onTitle={onTitle} panel={panel}><Asleep agent={agent} /></ChatFrame>
   if (!thread.data) return <ChatFrame agent={agent} tools={tools} onTitle={onTitle} panel={panel} composer={<ComposerSkeleton />}><div className="m-auto"><ErrorNote message={thread.error?.message} /></div></ChatFrame>
   return <ThreadView key={thread.data.id} thread={thread.data} fetchedAt={thread.dataUpdatedAt} agent={agent} asks={asks} actions={actions} tools={after} onTitle={onTitle} panel={panel} />
 }
@@ -113,7 +113,8 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   const live = streaming && tail?.role === 'assistant' && !storedIds.has(tail.id) ? tail : undefined
   const optimistic = chat.messages.filter((message) => message.role === 'user').slice(stored.filter((message) => message.role === 'user').length)
   const agents = useAgents().data
-  const rows = threadRows({ stored, live, optimistic, lead: thread.lead, turns: thread.turns, busy, stopped: agents?.filter((each) => each.wanted === 'stopped').map((each) => each.id) })
+  const wakes = useRef(wakeTimer()).current
+  const rows = threadRows({ stored, live, optimistic, lead: thread.lead, turns: thread.turns, busy })
   const shown = rows.flatMap((row) => row.kind === 'message' && (agent.runsHere || row.message.role === 'user' || row.message.parts.some((part) => part.type !== 'step-start') || !row.live) ? [row.message] : [])
   const last = shown.at(-1)
   const streamFailure = chat.error && !busy && last?.role === 'assistant' ? plainError(chat.error.message) : undefined
@@ -135,20 +136,22 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
     {rows.length ? <>
       {thread.id === agent.id && <><Welcome agent={agent} /><Day iso={thread.updatedAt} /></>}
       {rows.map((row) => {
-        if (row.kind === 'asleep') {
-          const other = agents?.find((each) => each.id === row.agentId)
-          return other && <AgentReply key={`asleep-${row.agentId}`} agent={other} named={thread.members.length > 1} threadId={thread.id} message={{ id: `asleep-${row.agentId}`, role: 'assistant', parts: [] }} failure={`${other.name} is stopped. Start it in Setup.`} live={false} />
-        }
         if (row.kind === 'pending') {
           const other = agents?.find((each) => each.id === row.agentId) ?? (row.agentId === agent.id ? agent : undefined)
           if (!other) return null
           const watched = livePresence.agentId === row.agentId && livePresence.state !== 'idle'
-          return <AgentReply key={`pending-${row.agentId}`} agent={other} named={thread.members.length > 1} threadId={thread.id} startedAt={thread.turns.find((turn) => turn.agentId === row.agentId)?.startedAt} message={{ id: `pending-${row.agentId}`, role: 'assistant', parts: [] }} step={row.state === 'queued' ? WAITING : watched ? status || undefined : `Starting ${other.name}…`} live onStop={stopOne && (() => stopOne(row.agentId))} />
+          const startedAt = thread.turns.find((turn) => turn.agentId === row.agentId)?.startedAt
+          const wakingNow = row.state === 'starting' && !watched && waking(other)
+          wakes.pending({ agentId: row.agentId, waking: wakingNow, at: startedAt ? Date.parse(startedAt) : Date.now() })
+          return <AgentReply key={`pending-${row.agentId}`} agent={other} named={thread.members.length > 1} threadId={thread.id} startedAt={thread.turns.find((turn) => turn.agentId === row.agentId)?.startedAt} message={{ id: `pending-${row.agentId}`, role: 'assistant', parts: [] }} step={pendingStep({ queued: row.state === 'queued', watched, status, waking: wakingNow, name: other.name })} live onStop={stopOne && (() => stopOne(row.agentId))} />
         }
         const message = row.message
         const index = shown.indexOf(message)
         if (index < 0) return null
-        return <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={row.live || retries.current.has(message.id)} step={row.live && status ? status : retries.current.has(message.id) ? `Starting ${nameOf(authorOf(message, thread.lead)) ?? agent.name}…` : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={row.live || retries.current.has(message.id) ? undefined : retryFor(message)} onStop={(row.live || retries.current.has(message.id)) && busy ? stopOne : undefined} />{joined(joins[index]?.after ?? [])}</Fragment>
+        const author = authorOf(message, thread.lead)
+        if (row.live) wakes.replied({ agentId: author, at: Date.now() })
+        const took = message.role === 'assistant' && message === [...shown].reverse().find((each) => each.role === 'assistant' && authorOf(each, thread.lead) === author) ? wakes.took(author) : undefined
+        return <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}{took !== undefined && <StartedLine seconds={took} />}<Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={row.live || retries.current.has(message.id)} step={row.live && status ? status : retries.current.has(message.id) ? `Starting ${nameOf(authorOf(message, thread.lead)) ?? agent.name}…` : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={row.live || retries.current.has(message.id) ? undefined : retryFor(message)} onStop={(row.live || retries.current.has(message.id)) && busy ? stopOne : undefined} />{joined(joins[index]?.after ?? [])}</Fragment>
       })}
     </> : thread.id === agent.id && <ChatEmpty agent={agent} />}
     <asks.Pending agent={agent} shown={new Set(chat.messages.flatMap(changesOf))} />
@@ -313,7 +316,7 @@ function ChatEmpty({ agent }: { agent: Agent }) {
     no_seat: `${agent.name} needs a model to answer.`,
     setup_failed: `${agent.name} couldn’t start. OpenHut keeps trying.`,
     not_answering: `${agent.name} isn’t answering. It restarts on its own.`,
-    stopped: '',
+    asleep: '',
     missing: `${agent.name} stopped. It comes back within 30 seconds.`,
   }[state]
   const detail = state === 'not_answering' || state === 'setup_failed' ? agent.healthDetail : ''
@@ -330,20 +333,13 @@ function Welcome({ agent, children }: { agent: Agent; children?: ReactNode }) {
   </div>
 }
 
-function Asleep({ agent }: { agent: Agent }) {
-  const updateAgent = useUpdateAgent(agent.id)
-  return <Centered agent={agent} title={`${agent.name} is stopped`} line="It won’t answer here or on its channels until you start it. Its memory and chats are kept." dim>
-    <Button type="button" variant="primary" className="mt-1 gap-1.5 phone:h-11 phone:rounded-xl phone:px-5" disabled={!agent.canEdit || updateAgent.isPending} onClick={() => updateAgent.mutate({ wanted: 'running' }, { onError: toastError })}><I icon={PlayIcon} size={14} />Start</Button>
-  </Centered>
+function waking(agent: Agent): boolean {
+  const state = agentState(agent)
+  return state === 'asleep' || state === 'starting'
 }
 
-function Centered({ agent, title, line, pulse, dim, children }: { agent: Agent; title: string; line: string; pulse?: boolean; dim?: boolean; children?: ReactNode }) {
-  return <div className="m-auto flex max-w-[400px] flex-col items-center gap-2 py-8 text-center">
-    <span className={cn(pulse && 'animate-pulse', dim && 'opacity-70 grayscale')}><Face agent={agent} size={64} /></span>
-    <h3 className="mt-2 mb-0 text-[20px]/[1.3] font-semibold text-ink">{title}</h3>
-    {line && <p className="m-0 text-[14px]/[1.5] text-balance text-body">{line}</p>}
-    {children}
-  </div>
+function StartedLine({ seconds }: { seconds: number }) {
+  return <div className="-mb-4 flex min-w-0 items-center gap-1.5 text-[13px]/[18px] text-mute phone:-mb-2" role="status"><I icon={CheckmarkCircle02Icon} size={14} className="text-pass" />Started machine<span>· {seconds}s</span></div>
 }
 
 function Details({ text }: { text: string }) {

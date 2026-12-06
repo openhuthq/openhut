@@ -36,8 +36,8 @@ export const config = {
   agentGateway: HOST_NET ? `http://127.0.0.1:${GATEWAY_PORT}` : undefined,
   agentHostNet: HOST_NET,
   slackApi: 'https://slack.com/api',
-  slackFiles: 'https://files.slack.com',
   telegramApi: 'https://api.telegram.org',
+  proxySecret: env.get('OPENHUT_PROXY_SECRET').asString(), // Cloud: the key the proxy signs a held Slack event's X-OpenHut-Received-At with
   discordApi: 'https://discord.com/api/v10',
   anthropicApi: TEST_MODEL ? `http://127.0.0.1:${GATEWAY_PORT}/test-anthropic` : 'https://api.anthropic.com',
   openrouterApi: process.env.OPENHUT_OPENROUTER_API || 'https://openrouter.ai/api', // a local fake in tests
@@ -64,7 +64,14 @@ export const config = {
   startWaitMs: 180_000, // how long a chat message waits for its agent to start or restart before it fails; tests shorten it
   durableInline: env.get('OPENHUT_DURABLE_INLINE').default('false').asBool(), // tests only: a durable task runs inside send(), once
   quietMs: 10_000, // how long an agent's gateway stays quiet before a restart for new access; tests shorten it
+  authIssuer: env.get('AUTH_ISSUER').asUrlString()?.replace(/\/$/, ''), // an OpenID Connect issuer people may sign in through; its tokens' audience is this install's address
+  cloudUrl: env.get('CLOUD_URL').asUrlString()?.replace(/\/$/, ''), // a control plane this install reports its members to, and the app links to
+  updatesManaged: env.get('UPDATES').asString() === 'managed', // someone else updates this install, so the app hides Settings › Updates
+  openrouterLabel: env.get('OPENROUTER_LABEL').asString(), // set when the OpenRouter key is OpenHut credits rather than the team's own key; shown as its name
+  adminToken: env.get('OPENHUT_ADMIN_TOKEN').asString(), // the first admin token, until one is rotated in; machine-to-machine calls like /api/idle use it
+  maxTurns: env.get('OPENHUT_MAX_TURNS').default('3').asIntPositive(), // how many agent turns run at once on this install; the rest wait
 }
+delete process.env.OPENHUT_ADMIN_TOKEN
 delete process.env.OPENHUT_SECRET
 
 function installKindOf(kind: 'desktop' | 'server'): 'mac' | 'linux' | 'server' {

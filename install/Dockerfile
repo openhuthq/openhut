@@ -48,20 +48,6 @@ zstd -q -T0 --rm /agent.tar
 printf '%s\n' "$name" > /image
 EOF
 
-FROM --platform=$BUILDPLATFORM $AGENT_IMAGE AS hermes
-
-FROM --platform=$BUILDPLATFORM $ALPINE AS bridge
-RUN apk add --no-cache nodejs npm >/dev/null
-COPY --from=hermes /opt/hermes/scripts/whatsapp-bridge /bridge
-COPY --from=agent /image /bridge/.image
-RUN <<EOF
-set -eu
-cd /bridge
-npm ci --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null
-node -e 'const c=require("crypto"),f=require("fs"),d=process.argv[1];f.writeFileSync(d+"/node_modules/.hermes-pkg-hash",c.createHash("sha256").update(f.readFileSync(d+"/package.json")).digest("hex").slice(0,16))' /bridge
-chown -R root:root /bridge && chmod -R go-w,a+rX /bridge
-EOF
-
 # Claude Code's ACP adapter, pinned by install/claude-agent-acp's lock. Pure JS: the agent runs the claude binary below.
 FROM --platform=$BUILDPLATFORM $ALPINE AS acp
 RUN apk add --no-cache nodejs npm >/dev/null
@@ -113,7 +99,6 @@ EOF
 FROM base AS runtime-base
 COPY --from=downloads /out/ /
 COPY --from=agent /agent.tar.zst /image /opt/openhut-agent/
-COPY --from=bridge /bridge /var/lib/openhut/whatsapp-bridge
 COPY --from=acp /acp /opt/openhut/bin/claude-agent-acp
 RUN mkdir -p /etc/docker && echo '{"runtimes":{"runsc":{"path":"/usr/local/bin/runsc"}}}' > /etc/docker/daemon.json && \
     ln -s /data/log /var/log/openhut && ln -s /run/agentd-etc /etc/agentd
