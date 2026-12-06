@@ -5,13 +5,14 @@ import { config } from '../../server/platform/config.ts'
 import { providers } from '../../server/models/providers/index.ts'
 import type { Slot } from '../../server/models/model-slots.ts'
 import { providerController } from '../../server/models/provider-controller.ts'
+import { transcribeController } from '../../server/models/transcribe.ts'
 
 const AUXILIARY = ['approval', 'compression', 'title_generation', 'background_review']
 const TEST_CONTEXT = 200_000
 
 export const models = definePlugin({
   name: 'models',
-  routes: () => ({ '/api/providers': providerController }),
+  routes: () => ({ '/api/providers': providerController, '/api/voice': transcribeController }),
   asks: {
     use_credits: defineAsk({
       input: z.object({ threadId: z.string().max(100) }),
