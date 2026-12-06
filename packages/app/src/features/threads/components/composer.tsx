@@ -24,7 +24,6 @@ import { wasTypingIn } from '@/lib/native'
 import { pressHolds, type Role } from '@/lib/taps'
 import { wakeAgent } from '@/lib/queries/agents'
 import { useCreditsCard } from '@/features/threads/components/credits'
-import { MachineChip } from '@/features/threads/components/machine'
 import { useDictation } from '@/lib/dictation'
 import { insertAt, isDictateKey, useDictate } from '@/features/threads/dictation'
 import type { Problem } from '@/features/threads/voice'
@@ -128,7 +127,6 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
       </div>
     </form>
     {voice.problem && <VoiceProblem problem={voice.problem} onRetry={voice.canRetry ? voice.retry : undefined} />}
-    <MachineChip agent={agent} />
   </div>
 }
 
