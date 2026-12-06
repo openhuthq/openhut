@@ -225,9 +225,9 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
       setAway(!pinned.current)
       setScrolled(element.scrollTop > 8)
     }}>
-      <div className="mx-auto flex w-full max-w-[680px] flex-1 flex-col gap-7 phone:gap-5">{children}</div>
+      <div className="mx-auto flex w-full max-w-[768px] flex-1 flex-col gap-7 phone:gap-5">{children}</div>
     </div>
-    {away && <div className="relative h-0 px-8 phone:px-3"><div className="relative mx-auto max-w-[680px]">
+    {away && <div className="relative h-0 px-8 phone:px-3"><div className="relative mx-auto max-w-[768px]">
       <Button type="button" variant="bare" aria-label="Scroll to the latest message" title="Scroll to bottom" className="absolute -top-12 left-1/2 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-hair bg-card text-ink shadow-pop hover:bg-hover"
         onClick={() => log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' })}><I icon={ArrowDown02Icon} size={18} /></Button>
     </div></div>}
@@ -291,7 +291,7 @@ function ContinueBar({ thread }: { thread: SourcedThread }) {
   const place = thread.place
   const where = place ? PLATFORM_WORD[place.platform] ?? place.platform : 'the other app'
   return <div className="shrink-0 px-8 pb-5 transition-[padding] phone:px-3 phone:pb-3">
-    <div className="mx-auto flex max-w-[680px] items-center gap-2.5 rounded-xl bg-sidebar py-2.5 pr-2.5 pl-3.5 text-[13.5px] text-body phone:flex-wrap">
+    <div className="mx-auto flex max-w-[768px] items-center gap-2.5 rounded-xl bg-sidebar py-2.5 pr-2.5 pl-3.5 text-[13.5px] text-body phone:flex-wrap">
       {place && <PlaceIcon platform={place.platform} size={16} />}
       <span className="min-w-0 flex-1">This conversation continues in {place?.chat_name ? placeName(place) : where}</span>
       {thread.continueUrl && <a href={thread.continueUrl} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Open in {where}<span className="text-[11px] text-mute">↗</span></a>}

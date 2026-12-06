@@ -45,8 +45,8 @@ export const MessageCard = createRenderer(cardCatalog, {
   Fields: ({ children }) => <Fields>{children}</Fields>,
   Field: ({ element: { props } }) => <FieldRow label={props.label}>{typeof props.value === 'string' ? <Md text={props.value} inline /> : props.value}</FieldRow>,
   Meta: ({ element: { props } }) => <span className="flex min-w-0 items-center gap-2 text-[13px] text-mute">{props.icon && <I icon={ICON[props.icon]} size={14} className="shrink-0" />}<span className="min-w-0"><Md text={props.text} inline /></span></span>,
-  Table: ({ element: { props } }) => <div className="msg-t compact"><div className="table-scroll"><table>
-    <thead><tr>{props.headers.map((header, i) => <th key={i}>{header}</th>)}</tr></thead>
+  Table: ({ element: { props } }) => <div className="msg-t compact card-table"><div className="table-scroll"><table>
+    <thead><tr>{props.headers.map((header, i) => <th key={i} className={typeof props.rows[0]?.[i] === 'number' ? 'text-right' : undefined}>{header}</th>)}</tr></thead>
     <tbody>{props.rows.map((row, r) => <tr key={r}>{row.map((cell, c) => <td key={c} className={typeof cell === 'number' ? 'text-right' : undefined}>{typeof cell === 'string' ? <Md text={cell} inline /> : cell}</td>)}</tr>)}</tbody>
   </table></div></div>,
   Chart: ({ element: { props } }) => {
@@ -65,7 +65,7 @@ export const MessageCard = createRenderer(cardCatalog, {
   },
   Image: ({ element: { props } }) => <ZoomImage src={props.url} name={props.alt ?? ''} className="rounded-md" />,
   Divider: () => <hr className="m-0 border-0 border-t border-hair" />,
-  Actions: ({ children }) => <div className="flex flex-wrap items-center gap-2 last:-mx-3.5 last:mt-0.5 last:-mb-3.5 last:justify-end last:border-t last:border-hair last:bg-[color-mix(in_oklch,var(--card),var(--ink)_1.5%)] last:px-3.5 last:py-2.5">{children}</div>,
+  Actions: ({ children }) => <div className="flex flex-wrap items-center gap-2 last:-mx-3.5 last:mt-0.5 last:-mb-3.5 last:justify-end last:border-t last:border-hair last:px-3.5 last:py-2.5">{children}</div>,
   Button: ({ element: { props } }) => {
     const reply = useContext(CardReply)
     return <Button type="button" variant={props.style ? VARIANTS[props.style] : 'ghost'} disabled={!reply} onClick={() => reply?.(props.label)} className={cn(CARD_BUTTON, !props.style && CARD_SECONDARY)}>{props.label}</Button>

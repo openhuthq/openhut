@@ -24,7 +24,7 @@ import { wasTypingIn } from '@/lib/native'
 import { pressHolds, type Role } from '@/lib/taps'
 
 export function ComposerSkeleton() {
-  return <div className="shrink-0 px-8 pb-5 transition-[padding] phone:px-4 phone:pb-3"><div className="mx-auto h-[108px] max-w-[680px] rounded-xl border border-hair bg-sidebar phone:h-[82px]" /></div>
+  return <div className="shrink-0 px-8 pb-5 transition-[padding] phone:px-4 phone:pb-3"><div className="mx-auto h-[108px] max-w-[768px] rounded-xl border border-hair bg-sidebar phone:h-[82px]" /></div>
 }
 
 export function Composer({ agent, threadId, busy, quiet, attachments, clear, placeholder, members = [], onSend, onStop }: { agent: Agent; threadId: string; busy: boolean; quiet: boolean; attachments: Attachments; clear?: ReactNode; placeholder?: string; members?: string[]; onSend: (text: string, people: string[]) => void; onStop: () => void }) {
@@ -89,8 +89,8 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   }
   return <div className="composer-dock shrink-0 px-8 pb-5 transition-[padding] phone:px-4 phone:pb-3">
     {(!ready || state === 'not_answering') && !busy && !quiet && <NotReady agent={agent} />}
-    {starting && <p className={cn(HINT, 'mx-auto mb-2 flex max-w-[680px] items-center gap-1.5')} role="status"><Orb state="connecting" size={16} />Starting… your message will send.</p>}
-    <form className="relative mx-auto flex max-w-[680px] flex-col gap-2 rounded-[10px] border border-[color-mix(in_oklch,var(--ink)_12%,transparent)] bg-card px-3 pt-3 pb-2.5 shadow-[0_1px_2px_oklch(0%_0_0/.05)] transition-[border-color] focus-within:border-[color-mix(in_oklch,var(--ink)_24%,transparent)] dark:border-[color-mix(in_oklch,var(--ink)_15%,transparent)] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:pt-2 phone:pb-2" onSubmit={submit}>
+    {starting && <p className={cn(HINT, 'mx-auto mb-2 flex max-w-[768px] items-center gap-1.5')} role="status"><Orb state="connecting" size={16} />Starting… your message will send.</p>}
+    <form className="relative mx-auto flex max-w-[768px] flex-col gap-2 rounded-[10px] border border-[color-mix(in_oklch,var(--ink)_12%,transparent)] bg-card px-3 pt-3 pb-2.5 shadow-[0_1px_2px_oklch(0%_0_0/.05)] transition-[border-color] focus-within:border-[color-mix(in_oklch,var(--ink)_24%,transparent)] dark:border-[color-mix(in_oklch,var(--ink)_15%,transparent)] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:pt-2 phone:pb-2" onSubmit={submit}>
       {mentions.picker}
       <TypingNow threadId={threadId} />
       {attachments.items.length > 0 && <div className="flex flex-wrap gap-1.5">{attachments.items.map((each) => <FileChip key={each.key} name={each.name} image={each.image} thumb={each.thumb} busy={!each.file} onRemove={() => attachments.remove(each.key)} />)}</div>}
@@ -148,7 +148,7 @@ function NotReady({ agent }: { agent: Agent }) {
     missing: 'It comes back by itself within 30 seconds.',
     running: '',
   }[state]
-  return <Alert variant="warning" className="max-w-[680px]" role="status" title={agent.healthDetail || undefined}><b>{agent.name} isn’t ready.</b> {reason} {state === 'no_seat' && <a href="/settings/models">Open Settings › Models</a>}</Alert>
+  return <Alert variant="warning" className="max-w-[768px]" role="status" title={agent.healthDetail || undefined}><b>{agent.name} isn’t ready.</b> {reason} {state === 'no_seat' && <a href="/settings/models">Open Settings › Models</a>}</Alert>
 }
 
 export function ClearChat({ agent, threadId, attachments, disabled }: { agent: Agent; threadId: string; attachments: Attachments; disabled: boolean }) {
