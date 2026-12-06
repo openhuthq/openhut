@@ -50,7 +50,7 @@ export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
   }, [])
 
   const heldId = held?.ask.id
-  const focusOpen = () => (page.current?.querySelector<HTMLElement>('[data-line][aria-expanded=true]') ?? page.current)?.focus({ preventScroll: true })
+  const focusOpen = () => (page.current?.querySelector<HTMLElement>('article:not([inert]) [data-line][aria-expanded=true] + * [data-inbox-body]') ?? page.current)?.focus({ preventScroll: true })
   useEffect(() => {
     const focused = document.activeElement
     if (!heldId || (focused !== document.body && !focused?.closest('[inert]'))) return
@@ -106,13 +106,13 @@ function Line({ agent, ask, kinds, Body, gone, over, open, error, onToggle, onAn
   return <article data-moves inert={gone} aria-label={ask.title} className={cn(FOLD, 'transition-[grid-template-rows,margin,opacity,scale]', gone ? 'grid-rows-[0fr] scale-[.98] opacity-0 duration-[400ms]' : 'grid-rows-[1fr]', open && !gone && 'mt-1.5 mb-2.5')}>
     <div className={cn('min-h-0 overflow-hidden rounded-xl border-[0.5px] border-transparent', gone && 'border-0', open && 'border-hair bg-card shadow-[0_1px_2px_oklch(0%_0_0/.04)]')}>
       <Button type="button" variant="bare" data-line aria-expanded={open} aria-controls={id} onClick={onToggle}
-        className={cn('flex min-h-14 w-full select-none items-center gap-3.5 rounded-xl px-4 py-2.5 text-[15.5px]/[1.35] outline-offset-[-3px] phone:min-h-[62px] phone:px-3.5 phone:text-[17px]', open ? 'font-semibold text-ink' : 'text-body')}>
+        className={cn('flex min-h-14 w-full select-none items-center gap-3.5 rounded-xl px-4 py-2.5 text-[15.5px]/[1.35] phone:min-h-[62px] phone:px-3.5 phone:text-[17px]', open ? 'font-semibold text-ink' : 'text-body')}>
         {Icon ? <span className="grid size-6 shrink-0 place-items-center"><Icon ask={ask} /></span> : <Face agent={agent} size={32} label={agent.name} className="-mx-1" />}
         <span className="min-w-0 flex-1 text-pretty [overflow-wrap:anywhere]">{ask.title}</span>
         {Icon && <Face agent={agent} size={open ? 32 : 26} label={agent.name} className={open ? undefined : 'mx-[3px]'} />}
       </Button>
       <div id={id} data-moves inert={!open} className={cn(FOLD, open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
-        <div className="min-h-0 overflow-hidden">{opened && !over && <div data-inbox-body className="flex flex-col gap-1 px-4 pb-4 phone:px-3.5 phone:pb-3.5">
+        <div className="min-h-0 overflow-hidden">{opened && !over && <div data-inbox-body tabIndex={-1} className="flex flex-col outline-none gap-1 px-4 pb-4 phone:px-3.5 phone:pb-3.5">
           <HoldAnswer value={onAnswer}><Body agent={agent} ask={ask} kinds={kinds} /></HoldAnswer>
           <ErrorNote message={error} className="mt-2" />
         </div>}</div>
@@ -125,7 +125,7 @@ function UndoBar({ held, agent, onUndo }: { held: Held; agent: Agent | undefined
   return <div className="pointer-events-auto relative flex min-h-11 max-w-[460px] animate-[undo-in_.2s_cubic-bezier(.2,.85,.25,1)] items-center gap-3 overflow-hidden rounded-[22px] bg-ink py-2 pr-2 pl-3 text-[14.5px]/[1.35] text-card phone:text-[16px]">
     {agent && <Face agent={agent} size={28} className="-my-1" />}
     <span className="line-clamp-3 min-w-0 text-pretty [overflow-wrap:anywhere]">{held.said}</span>
-    <Button type="button" variant="bare" onClick={onUndo} className="h-8 shrink-0 rounded-full px-2.5 font-semibold outline-offset-[-2px] outline-card">Undo</Button>
+    <Button type="button" variant="bare" onClick={onUndo} className="h-8 shrink-0 rounded-full px-2.5 font-semibold">Undo</Button>
     <i aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 pointer-coarse:hidden origin-left animate-[undo-left_5s_linear_forwards] bg-current opacity-45" />
   </div>
 }

@@ -38,7 +38,7 @@ Icon-only buttons sit outside the tiers. They are ghost squares, ink by default.
 | Link | `a`, `variant="link"` | underlined, inherited colour | none | an action inside a sentence | standalone actions |
 | Overflow menu | `DropdownMenu` | ghost icon trigger (⋯) | `--tint` highlight | two or more rare actions in a header | a single item, or the primary |
 
-All variants share: active `scale(.96)`, the global 2px focus ring (shown only once Tab is pressed; a click hides it again, and typing never brings it back), disabled at 50% opacity with no hover change.
+All variants share: active `scale(.96)`, no focus ring (owner, 2026-12-07: none anywhere), disabled at 50% opacity with no hover change.
 
 Two sizes. 32px (default) in page headers, dialog and popover footers, empty states. 28px (`sm`) inside cards, rows, tables, inline forms, setup steps and chat. Both use 14px text. The 32px composer send button (`variant="send"`, radius 10px) is the only exception.
 
@@ -268,7 +268,7 @@ Owner, 2026-11-17, after a fully coloured pass read as too much.
 | Text | Text is ink by default; muted only for timestamps, counts, hints, labels and placeholders. Secondary copy that stays is `--body` or the darker `--mute`. | `--mute` 45%, `--mute-2` 56% lightness |
 | Status chips | A coloured dot and ink text ("Running", "Up to date", "Signed in"), never coloured text. A thread's status is the one exception: a labelled pill in its colour (see **Threads**). | `Status` in `kit.tsx` |
 | Scrollbars | Thin, no track, shown on hover. Dialog panes hide theirs (`no-scrollbar`) and fade 16px at the bottom (`fade-b`); the chat fades 24px under its header (`fade-t`). The right panel keeps `scrollbar-gutter: stable` so its edge never moves. | global rule and utilities in `index.css` |
-| Focus | Rings only for keyboard (`:focus-visible`), never with a pointer, and none on anything behind an open dialog. | `index.css` |
+| Focus | No focus rings anywhere (owner, 2026-12-07). A focused input shows only its darker border. | `index.css` |
 | Motion | The sidebar slides with DuskBot's spring (240ms width, content fades and moves 8px in 160ms); everything stops under reduced motion. | `--ease-spring` in `index.css` |
 
 ### Colour palette (owner, 2026-12-06, Grok Bot)

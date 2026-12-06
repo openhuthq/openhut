@@ -15,7 +15,7 @@ const groupVariants = cva('', {
 const itemVariants = cva('cursor-pointer', {
   variants: {
     variant: {
-      segmented: 'relative flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md text-sm font-medium whitespace-nowrap text-mute has-checked:bg-raised has-checked:text-ink has-checked:shadow-[0_1px_2px_oklch(0%_0_0/.1),inset_0_0_0_1px_var(--hair)] has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-ink [&_svg]:size-[13px]',
+      segmented: 'relative flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md text-sm font-medium whitespace-nowrap text-mute has-checked:bg-raised has-checked:text-ink has-checked:shadow-[0_1px_2px_oklch(0%_0_0/.1),inset_0_0_0_1px_var(--hair)] [&_svg]:size-[13px]',
       card: 'grid grid-cols-[16px_minmax(0,1fr)] gap-x-2.5 gap-y-px rounded-lg px-3 py-2.5 text-sm shadow-[inset_0_0_0_1px_var(--hair)] hover:bg-tint has-checked:bg-tint has-checked:shadow-[inset_0_0_0_1.5px_var(--ink)]',
     },
   },
