@@ -44,6 +44,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>OpenHut scans the sign-in code in Settings › Phone.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>OpenHut uses the microphone for dictation.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>OpenHut reaches your team’s OpenHut on this network.</string>
 	<key>UIApplicationSceneManifest</key>

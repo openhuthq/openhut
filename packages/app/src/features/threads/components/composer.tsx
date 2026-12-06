@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { keepComposerDown, takeComposerFocus } from '@/lib/layout'
-import { ArrowUp02Icon, Attachment01Icon, EraserIcon } from '@hugeicons/core-free-icons'
+import { ArrowUp02Icon, Attachment01Icon, Cancel01Icon, EraserIcon, Loading03Icon, Mic01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Alert } from '@/components/ui/alert'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -25,6 +25,9 @@ import { pressHolds, type Role } from '@/lib/taps'
 import { wakeAgent } from '@/lib/queries/agents'
 import { useCreditsCard } from '@/features/threads/components/credits'
 import { MachineChip } from '@/features/threads/components/machine'
+import { useDictation } from '@/lib/dictation'
+import { insertAt, isDictateKey, useDictate } from '@/features/threads/dictation'
+import type { Problem } from '@/features/threads/voice'
 
 export function ComposerSkeleton() {
   return <div className="shrink-0 px-8 pb-5 transition-[padding] phone:px-4 phone:pb-3"><div className="mx-auto h-[108px] max-w-[768px] rounded-xl border border-hair bg-sidebar phone:h-[82px]" /></div>
@@ -64,6 +67,9 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   const starting = state === 'starting' || state === 'missing'
   const nothing = empty && !attachments.items.length
   const typing = useTyping(threadId)
+  const dictation = useDictation().on
+  const voice = useDictate({ onText: (text) => { const current = box.current; if (!current) return; current.focus(); insertAt({ box: current, text }) } })
+  const listening = voice.phase !== 'idle'
   const mentions = useMentions({ members: members.length ? members : [agent.id], onPicked: (box) => { setEmpty(false); grow(box) } })
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -83,6 +89,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     setSent((count) => count + 1)
   }
   const enter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (dictation && isDictateKey(event)) { event.preventDefault(); return voice.toggle() }
     if (mentions.keys(event)) return
     if (touch || event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
     event.preventDefault()
@@ -102,7 +109,8 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
       <TypingNow threadId={threadId} />
       {attachments.items.length > 0 && <div className="flex flex-wrap gap-1.5">{attachments.items.map((each) => <FileChip key={each.key} name={each.name} image={each.image} thumb={each.thumb} busy={!each.file} onRemove={() => attachments.remove(each.key)} />)}</div>}
       <Input ref={picker} type="file" multiple hidden onChange={(event) => { attachments.add(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
-      <div key={sent} className="relative flex">
+      <div key={sent} className={cn('relative flex', voice.phase === 'recording' && 'invisible')}>
+      {voice.phase === 'recording' && <Listening levels={voice.levels} started={voice.started} />}
       <MentionLayer box={box} className="px-1.5 py-0.5 text-[15px]/[1.55] phone:text-[16px]/[1.55]" />
       <Textarea ref={box} variant="composer" name="text" rows={touch ? 1 : 2} aria-label="Message" placeholder={ready && placeholder ? placeholder : placeholderOf(agent)} disabled={!ready} autoFocus={!touch}
           className="relative min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55] phone:min-h-0 phone:text-[16px]/[1.55] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent [scrollbar-gutter:stable]" onKeyDown={enter} onPaste={paste} onBlur={(event) => { keepDraft({ threadId, text: event.currentTarget.value }); typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
@@ -111,11 +119,45 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
       <div className="flex items-center gap-1">
         <Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Attach files" title="Attach files" disabled={!ready} onClick={() => picker.current?.click()}><I icon={Attachment01Icon} size={16} /></Button>
         {clear}
-        <span className="ml-auto flex items-center gap-2"><PresenceFaces agent={agent} threadId={threadId} members={members} /><Button type="submit" variant="send" className={cn('rounded-full', HIT_44)} onMouseDown={(event) => event.preventDefault()} onPointerDown={() => { pressed.current = busy ? 'stop' : 'send' }} aria-label={busy ? 'Stop' : 'Send'} title={busy ? 'Stop' : 'Send (Enter). Shift+Enter for a new line'} disabled={!busy && (!ready || nothing || attachments.uploading)}>{busy ? <span className="size-2.5 rounded-[2px] bg-primary-foreground" /> : <I icon={ArrowUp02Icon} className="text-primary-foreground" />}</Button></span>
+        <span className="ml-auto flex items-center gap-2"><PresenceFaces agent={agent} threadId={threadId} members={members} />
+          {voice.phase === 'transcribing' && <span className="text-[12.5px] text-mute" role="status">Transcribing…</span>}
+          {voice.phase === 'recording' && <Tooltip label="Cancel (Esc)"><Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Cancel recording" onClick={voice.cancel}><I icon={Cancel01Icon} size={16} /></Button></Tooltip>}
+          {dictation && !listening && <Tooltip label="Dictate ⌥Space"><Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Dictate" disabled={!ready} onClick={() => void voice.start()}><I icon={Mic01Icon} size={16} /></Button></Tooltip>}
+          {listening ? <Button type="button" variant="send" className={cn('rounded-full', HIT_44, voice.phase === 'transcribing' && 'bg-hover')} aria-label={voice.phase === 'recording' ? 'Done' : 'Transcribing'} disabled={voice.phase === 'transcribing'} onClick={voice.finish}>{voice.phase === 'recording' ? <I icon={Tick02Icon} className="text-primary-foreground" /> : <I icon={Loading03Icon} className="animate-spin text-ink" />}</Button>
+          : <Button type="submit" variant="send" className={cn('rounded-full', HIT_44)} onMouseDown={(event) => event.preventDefault()} onPointerDown={() => { pressed.current = busy ? 'stop' : 'send' }} aria-label={busy ? 'Stop' : 'Send'} title={busy ? 'Stop' : 'Send (Enter). Shift+Enter for a new line'} disabled={!busy && (!ready || nothing || attachments.uploading)}>{busy ? <span className="size-2.5 rounded-[2px] bg-primary-foreground" /> : <I icon={ArrowUp02Icon} className="text-primary-foreground" />}</Button>}</span>
       </div>
     </form>
+    {voice.problem && <VoiceProblem problem={voice.problem} onRetry={voice.canRetry ? voice.retry : undefined} />}
     <MachineChip agent={agent} />
   </div>
+}
+
+function Listening({ levels, started }: { levels: number[]; started: number }) {
+  const seconds = Math.max(0, Math.floor((Date.now() - started) / 1000))
+  return <div className="visible absolute inset-x-0 top-0 flex h-[25px] items-center gap-2.5 px-1.5" role="status" aria-label="Recording">
+    <span className="size-2 shrink-0 animate-[blinkdot_1.2s_infinite] rounded-full bg-fail" />
+    <span className="flex h-[22px] flex-1 items-center justify-end gap-0.5 overflow-hidden">{levels.map((level, index) => <i key={index} className="h-[clamp(3px,calc(3px+var(--i)*40px),22px)] w-[2px] shrink-0 rounded-full bg-ink/75" style={{ '--i': level } as CSSProperties} />)}</span>
+    <span className="font-mono text-[12px] text-body tabular-nums">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
+  </div>
+}
+
+const PROBLEMS: Record<Problem, ReactNode> = {
+  'blocked': 'Microphone blocked. Allow it in the browser’s site settings.',
+  'no-mic': 'No microphone found. Plug one in and try again.',
+  'no-key': <>Dictation needs an OpenRouter key. <a href="/settings/models">Add one in Models</a></>,
+  'no-credits': 'Out of credits. Dictation uses the same balance as chat.',
+  'rejected-key': <>OpenRouter didn’t accept the key. <a href="/settings/models">Check it in Models</a></>,
+  'rate-limit': 'Too many recordings at once. Your recording was kept.',
+  'failed': 'Couldn’t transcribe. Your recording was kept.',
+  'empty': 'No words heard. Try again closer to the mic.',
+}
+
+function VoiceProblem({ problem, onRetry }: { problem: Problem; onRetry?: () => void }) {
+  return <p className={cn(HINT, 'mx-auto mt-2 flex max-w-[768px] items-center gap-1.5 px-1 text-fail [&_a]:text-fail [&_a]:underline')} role="alert">
+    <span className="size-1.5 shrink-0 rounded-full bg-fail" />
+    <span>{PROBLEMS[problem]}</span>
+    {onRetry && <Button type="button" variant="text" className="text-[12px] font-normal text-fail underline" onClick={onRetry}>Try again</Button>}
+  </p>
 }
 
 const drafts = new Map<string, string>()

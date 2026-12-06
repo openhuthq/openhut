@@ -1,9 +1,10 @@
-import { Building03Icon, ComputerIcon, Globe02Icon, Moon02Icon, SmartPhone01Icon, Sun03Icon } from '@hugeicons/core-free-icons'
+import { Building03Icon, ComputerIcon, Globe02Icon, Mic01Icon, Moon02Icon, SmartPhone01Icon, Sun03Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { I, PILL, Row, Rows } from '@/components/kit'
+import { I, PILL, Row, Rows, Section } from '@/components/kit'
 import { formValues } from '@/lib/form'
 import { useIsAdmin, useMe, useOwner, useUpdateMe } from '@/lib/queries/people'
 import { PersonFace } from '@/components/custom/person-face'
@@ -12,6 +13,7 @@ import { useInstallSettings, useUpdateInstallSettings } from '@/lib/queries/inst
 import { setTheme, useLook, useTheme, type Theme } from '@/lib/theme'
 import { toastError } from '@/lib/toast'
 import { isPhone } from '@/lib/native'
+import { setDictation, useDictation } from '@/lib/dictation'
 
 const THEMES = [
   { value: 'system', name: 'System', icon: isPhone() ? SmartPhone01Icon : ComputerIcon },
@@ -59,13 +61,23 @@ function SaveField({ name, label, value, placeholder, pending, onSave }: { name:
 export function AppearanceSettings() {
   const theme = useTheme()
   const look = useLook()
-  return <Rows>
+  return <>
+  <Rows>
     <Row icon={<I icon={look === 'dark' ? Moon02Icon : Sun03Icon} size={20} className="text-hue-slate" />} title="Theme" note={isPhone() ? 'On this phone' : 'In this browser'} wide>
       <ToggleGroup variant="segmented" aria-label="Theme" value={theme} onPick={(value) => setTheme(value as Theme)} className="phone:grid phone:w-full phone:grid-cols-3">
         {THEMES.map(({ value, name, icon }) => <ToggleGroupItem key={value} value={value} className="text-[13px] phone:justify-center phone:text-[15px]"><I icon={icon} size={14} />{name}</ToggleGroupItem>)}
       </ToggleGroup>
     </Row>
   </Rows>
+  <Section title="Voice"><Rows><DictationRow /></Rows></Section>
+  </>
+}
+
+function DictationRow() {
+  const { key, on } = useDictation()
+  return <Row icon={<I icon={Mic01Icon} size={20} className="text-hue-red" />} title="Dictation" note={key ? 'Talk into the composer with the mic or ⌥Space' : <>Needs an OpenRouter key. <a href="/settings/models" className="text-mute underline">Add one in Models</a></>}>
+    <Switch checked={on} disabled={!key} aria-label="Dictation" onCheckedChange={setDictation} />
+  </Row>
 }
 
 function WebsiteRow() {
