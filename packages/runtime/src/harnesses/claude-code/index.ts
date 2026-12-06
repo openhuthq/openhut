@@ -12,7 +12,6 @@ const DATA_URL = /^data:([^;,]+);base64,(.*)$/s
 
 export const claudeCode: Harness = {
   id: 'claude-code',
-  channels: [],
 
   async setup({ ctx, on, browser, running, restart = true }) {
     const full = { ...ctx, gateway: gatewayOf(ctx.agent.net) }

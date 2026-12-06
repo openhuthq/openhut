@@ -10,16 +10,16 @@ icon: logo:slack
 
 ### Create the app
 
-In the agent's **Setup › Channels**, **Connect** Slack, then **Create the Slack app**. Slack opens with the agent's name and settings filled in. Pick your workspace and press **Create**.
+In the agent's **Setup › Channels**, **Connect** Slack, then **Create the Slack app**. Slack opens with the agent's name and settings filled in. Pick your workspace and press **Create**. Slack sends messages to your OpenHut's public address, so it needs one that starts with `https://` (see [Settings](/settings)).
 
 </Step>
 <Step>
 
-### Paste two tokens
+### Paste the token and secret
 
 Paste each one into the same box. OpenHut sorts them by how they start and ticks each off.
 
-- **App token** (`xapp-`): **Basic Information** › **App-Level Tokens** › **Generate Token and Scopes**, with `connections:write`.
+- **Signing secret** (32 letters and numbers): **Basic Information** › **App Credentials** › **Signing Secret** › **Show**. OpenHut uses it to check each message really came from Slack.
 - **Bot token** (`xoxb-`): **Install App** › **Install to** your workspace › **Allow**, then copy the **Bot User OAuth Token**.
 
 </Step>

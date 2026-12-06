@@ -35,8 +35,13 @@ export const agents = {
       return { applied: id, change: 'created' }
     }
     if (!running) {
-      if (made.running) await box.stop({ id, seconds: 10 })
-      return { applied: id, change: made.running ? 'stopped' : 'none' }
+      if (!made.running || made.paused) return { applied: id, change: 'none' }
+      await box.pause(id)
+      return { applied: id, change: 'paused' }
+    }
+    if (made.paused) {
+      await box.unpause(id)
+      return { applied: id, change: 'started' }
     }
     if (!made.running) {
       await firewall.require()
@@ -49,14 +54,37 @@ export const agents = {
   },
 
   async stop(id: string): Promise<{ stopped: string }> {
-    await box.stop({ id, seconds: 10 })
+    await stop(id)
     return { stopped: id }
   },
 
   async restart(id: string): Promise<void> {
     await firewall.require()
-    await box.stop({ id, seconds: 10 })
+    await stop(id)
     await start(id)
+  },
+
+  async pause(id: string): Promise<{ paused: boolean }> {
+    const made = await sandboxOf(id)
+    if (!made?.running || made.paused) return { paused: !!made?.paused }
+    await box.pause(id)
+    return { paused: true }
+  },
+
+  async resume(id: string): Promise<{ resumed: boolean }> {
+    const made = await sandboxOf(id)
+    if (!made) return { resumed: false }
+    if (made.paused) await box.unpause(id)
+    else if (!made.running) {
+      await firewall.require()
+      await start(id)
+    }
+    return { resumed: true }
+  },
+
+  async processes(id: string): Promise<{ processes: string[] }> {
+    const made = await sandboxOf(id)
+    return { processes: made?.running ? await box.processes(id) : [] }
   },
 
   async remove(id: string, trash = false): Promise<{ removed: string }> {
@@ -87,6 +115,11 @@ export const agents = {
   },
 }
 
+async function stop(id: string) {
+  if ((await sandboxOf(id))?.paused) await box.unpause(id)
+  await box.stop({ id, seconds: 10 })
+}
+
 async function start(id: string) {
   const made = await sandboxOf(id)
   if (made?.running) return
@@ -106,7 +139,8 @@ async function sandboxOf(id: string) {
   return (await list()).find((each) => each.id === id)
 }
 
-function stateText({ running, startedAt }: SandboxState) {
+function stateText({ running, paused, startedAt }: SandboxState) {
+  if (paused) return 'paused'
   if (running) return 'running'
   return startedAt ? 'exited' : 'created'
 }
@@ -131,6 +165,6 @@ function specOf({ id, net, browser: on, harness }: { id: string; net: number; br
   }
 }
 
-export type Change = 'created' | 'started' | 'restarted' | 'stopped' | 'pending' | 'none'
+export type Change = 'created' | 'started' | 'restarted' | 'stopped' | 'paused' | 'pending' | 'none'
 type Desired = { id: string; harness: Harness; net: number; files: AgentFiles | ClaudeCodeFiles; browser: boolean; running: boolean; force: boolean; restart: boolean }
 export type Harness = keyof typeof harnesses

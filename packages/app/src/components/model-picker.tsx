@@ -4,7 +4,8 @@ import { PROVIDERS, modelKey, providerInfo, type Provider, type ProviderId, type
 import { DropdownMenu, DropdownMenuContent, DropdownMenuEmpty, DropdownMenuFilter, DropdownMenuInput, DropdownMenuItem, DropdownMenuLabel, DropdownMenuList, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger, MenuCheck } from '@/components/ui/dropdown-menu'
 import { Glyph } from '@/components/glyph'
 import { Choice, I, MenuCard, SOFT_TRIGGER } from '@/components/kit'
-import { find, glyphOf, labOf, prices } from '@/lib/models'
+import { find, glyphOf, labOf, prices, sourceOf } from '@/lib/models'
+import { useCloudUrl } from '@/lib/queries/setup'
 import { cn } from '@/lib/utils'
 
 const SEARCH_FROM = 8
@@ -49,12 +50,13 @@ export function ModelPicker({ providers, only, value, onPick, onSetUp, label, no
 }
 
 function Models({ provider, value, labelled, separate, onPick }: { provider: Provider; value: string | null; labelled: boolean; separate: boolean; onPick: (key: string) => void }) {
+  const cloud = !!useCloudUrl()
   return <>
     {separate && <DropdownMenuSeparator />}
     {labelled && <DropdownMenuLabel>{providerInfo(provider.id).short}</DropdownMenuLabel>}
     {provider.models.filter((model) => model.on).map((model) => {
       const key = modelKey({ provider: provider.id, model: model.id })
-      return <Choice key={model.id} name={model.name} selected={key === value} onClick={() => onPick(key)} />
+      return <Choice key={model.id} icon={<Glyph name={glyphOf({ provider: provider.id, model: model.id })} size={16} />} name={model.name} detail={sourceOf({ provider, model, cloud })} selected={key === value} onClick={() => onPick(key)} />
     })}
   </>
 }
@@ -89,11 +91,12 @@ function ProviderMenu({ provider, value, onPick }: { provider: Provider; value: 
 }
 
 function ModelRow({ provider, model, selected, onClick }: { provider: Provider; model: ProviderModel; selected: boolean; onClick: () => void }) {
-  const side = provider.kind === 'subscription' ? model.note : prices(model)
+  const cloud = !!useCloudUrl()
+  const side = provider.kind === 'key' && !(cloud && provider.id === 'openrouter') ? prices(model) : sourceOf({ provider, model, cloud })
   return <DropdownMenuItem label={`${model.name} ${model.id}`} title={model.id} onClick={onClick}>
     <Glyph name={glyphOf({ provider: provider.id, model: model.id })} size={16} />
     <span className="min-w-0 flex-1 truncate">{model.name}</span>
-    {side && <span className="shrink-0 text-xs text-mute tabular-nums" title={provider.kind === 'subscription' ? undefined : '$ per million tokens, in / out'}>{side}</span>}
+    {side && <span className="shrink-0 text-xs text-mute tabular-nums" title={side === prices(model) ? '$ per million tokens, in / out' : undefined}>{side}</span>}
     <MenuCheck on={selected} />
   </DropdownMenuItem>
 }

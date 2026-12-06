@@ -9,12 +9,10 @@ import { I } from '@/components/kit'
 import { Option, RequestCard, type Decided } from '@/components/request-card'
 import { CARD_SHELL } from '@/components/chat-card'
 import { cn } from '@/lib/utils'
-import { agentPath } from '@/config/paths'
-import { agentChangeOf, changedLines, needsQrScan, type AskExtra, type AskIcon, type DiffLine } from '@/lib/asks'
+import { agentChangeOf, changedLines, type AskExtra, type AskIcon, type DiffLine } from '@/lib/asks'
 import { ago } from '@/lib/format'
 import { useAnswer } from '@/lib/queries/asks'
 import { useAgents } from '@/lib/queries/agents'
-import { navigate } from '@/lib/router'
 
 const DECIDED: Partial<Record<Ask['status'], Decided>> = {
   done: { label: 'Applied', tone: 'success' },
@@ -137,14 +135,8 @@ const AgentChange: AskExtra = ({ agent, ask }) => {
   </RequestCard>
 }
 
-const ScanQr: AskExtra = ({ agent, ask }) => {
-  if (!needsQrScan(ask) || !agent.canEdit) return null
-  return <Button type="button" variant="secondary" size="sm" className="w-fit" onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'whatsapp' }))}>Scan the QR code</Button>
-}
-
 const Pencil: AskIcon = () => <I icon={PencilEdit02Icon} size={20} />
 const Plus: AskIcon = () => <I icon={PlusSignIcon} size={20} />
 
 export const icons = { update_self: Pencil, update_agent: Pencil, create_agent: Plus }
-export const extras = { add_channel: ScanQr }
 export const cards = { update_self: SelfChange, create_agent: AgentChange, update_agent: AgentChange }

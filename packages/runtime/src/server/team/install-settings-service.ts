@@ -27,6 +27,7 @@ export const installSettingsService = {
       usageData: settings.usageData(),
       githubFooter: settings.githubFooter(),
       website: settings.website() ?? null,
+      name: settings.teamName() ?? null,
     }
   },
 
@@ -54,6 +55,7 @@ export const installSettingsService = {
     if (patch.usageData !== undefined) await settings.setUsageData(patch.usageData)
     if (patch.githubFooter !== undefined) await settings.setGithubFooter(patch.githubFooter)
     if (patch.website !== undefined) await settings.setWebsite(patch.website ? websiteOf(patch.website) : null)
+    if (patch.name !== undefined) await settings.setTeamName(patch.name)
     emit({ name: 'security.updated', actor, target: { type: 'settings', id: 'security', fields: Object.keys(patch) } })
     return installSettingsService.get({ actor })
   },

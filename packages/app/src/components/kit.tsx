@@ -66,8 +66,8 @@ export function MenuCard({ label, row = false, children }: { label: string; row?
 export function Choice({ icon, name, detail, selected = false, disabled, onClick }: { icon?: ReactNode; name: string; detail?: string; selected?: boolean; disabled?: boolean; onClick?: () => void }) {
   return <DropdownMenuItem disabled={disabled} onClick={onClick} className="gap-2">
     {icon && <span className="grid size-4 shrink-0 place-items-center pointer-coarse:order-last">{icon}</span>}
-    <span className="min-w-0 truncate pointer-coarse:flex-1">{name}</span>
-    {detail && <span className="shrink-0 text-xs text-mute">{detail}</span>}
+    <span className="min-w-0 flex-1 truncate">{name}</span>
+    {detail && <span className="shrink-0 pl-2 text-xs text-mute">{detail}</span>}
     <MenuCheck on={selected} />
   </DropdownMenuItem>
 }

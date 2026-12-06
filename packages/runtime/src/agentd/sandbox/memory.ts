@@ -1,7 +1,7 @@
 import { PassThrough } from 'node:stream'
 import type { Exec, Sandboxes, SandboxSpec } from './sandbox.ts'
 
-export const boxes = new Map<string, { spec: SandboxSpec; running: boolean; startedAt?: string }>()
+export const boxes = new Map<string, { spec: SandboxSpec; running: boolean; paused?: boolean; startedAt?: string; processes?: string[] }>()
 
 export const memory: Sandboxes = {
   name: 'memory',
@@ -24,7 +24,19 @@ export const memory: Sandboxes = {
   },
 
   async stop({ id }) {
-    found(id).running = false
+    Object.assign(found(id), { running: false, paused: false })
+  },
+
+  async pause(id) {
+    found(id).paused = true
+  },
+
+  async unpause(id) {
+    found(id).paused = false
+  },
+
+  async processes(id) {
+    return found(id).processes ?? []
   },
 
   async remove(id) {
@@ -55,7 +67,7 @@ export const memory: Sandboxes = {
   },
 
   async list() {
-    return [...boxes.values()].map(({ spec, running, startedAt }) => ({ id: spec.id, running, startedAt, labels: spec.labels }))
+    return [...boxes.values()].map(({ spec, running, paused = false, startedAt }) => ({ id: spec.id, running, paused, startedAt, labels: spec.labels }))
   },
 
   async progress() {

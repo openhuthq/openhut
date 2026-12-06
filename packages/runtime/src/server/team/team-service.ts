@@ -12,6 +12,7 @@ import { deleted } from '../platform/responses.ts'
 import { checkPassword, hashPassword, newId, newToken, sha } from '../platform/secrets.ts'
 import { settings } from '../platform/settings.ts'
 import { google } from '../integrations/google/google.ts'
+import { oidc } from './oidc.ts'
 import { smtp } from '../integrations/smtp/smtp.ts'
 import { requireAdmin, SESSION_DAYS, type Caller } from './identity.ts'
 
@@ -23,10 +24,14 @@ const MAX_PENDING = 1000
 const HAS_OWNER = 'This install already has an owner. Sign in, or ask them for an invite link.'
 const USED_INVITE = 'This invite link was already used or has expired. Ask for a new one.'
 const googleSignIns = new Map<string, { verifier: string; expires: number }>()
+const issuerSignIns = new Map<string, { verifier: string; nonce: string; expires: number }>()
 
 export const teamService = {
   async setup(): Promise<Setup> {
-    return { object: 'setup', open: !(await claimedOwner()), googleSignIn: settings.googleSignIn(), passwordReset: !!settings.smtp() }
+    return {
+      object: 'setup', open: !(await claimedOwner()), googleSignIn: settings.googleSignIn(), passwordReset: !!settings.smtp(),
+      issuerSignIn: oidc.on(), cloudUrl: config.cloudUrl ?? null, updatesManaged: config.updatesManaged,
+    }
   },
 
   async resetOwner({ password }: { password: string }): Promise<{ object: 'owner_reset'; url: string }> {
@@ -56,7 +61,12 @@ export const teamService = {
 
   async me({ caller }: { caller: Caller }): Promise<Me> {
     const person = await db.selectFrom('person').selectAll().where('id', '=', caller.id).executeTakeFirstOrThrow()
-    return { object: 'me', user: personOf(person), timeZone: settings.timeZone(), website: settings.website() ?? null }
+    return { object: 'me', user: personOf(person), timeZone: settings.timeZone(), website: settings.website() ?? null, teamName: settings.teamName() ?? null }
+  },
+
+  async updateMe({ caller, name }: { caller: Caller; name: string }): Promise<Me> {
+    await db.updateTable('person').set({ name }).where('id', '=', caller.id).execute()
+    return teamService.me({ caller })
   },
 
   async listPeople(): Promise<Person[]> {
@@ -156,6 +166,27 @@ export const teamService = {
     const email = await google.verifiedEmail({ code, verifier: pending.verifier, redirectUri: googleRedirectUri() })
     const person = email && await db.selectFrom('person').select('id').where('email', '=', email).where('removed_at', 'is', null).executeTakeFirst()
     if (!person) throw new HttpError(403, `${email ?? 'That Google account'} isn't on this team. Ask for an invite with that email.`)
+    return openSession(person.id)
+  },
+}
+
+export const issuerRedirectUri = (): string => `${publicAddress()}/api/oidc-sign-in/callback`
+
+export const issuerSignIn = {
+  async begin(): Promise<{ url: string; state: string }> {
+    const [state, verifier, nonce] = [18, 32, 18].map((size) => randomBytes(size).toString('base64url'))
+    for (const [key, each] of issuerSignIns) if (each.expires < Date.now() || issuerSignIns.size > MAX_PENDING) issuerSignIns.delete(key)
+    issuerSignIns.set(state, { verifier, nonce, expires: Date.now() + SIGN_IN_MS })
+    return { url: await oidc.signInUrl({ audience: publicAddress(), redirectUri: issuerRedirectUri(), state, nonce, verifier }), state }
+  },
+
+  async finish({ state, code, browserState }: { state: string; code: string; browserState: string | undefined }): Promise<string> {
+    const pending = issuerSignIns.get(state)
+    issuerSignIns.delete(state)
+    if (!pending || pending.expires < Date.now() || state !== browserState) throw new HttpError(400, 'That sign-in expired. Try again.')
+    const email = await oidc.email({ audience: publicAddress(), redirectUri: issuerRedirectUri(), code, nonce: pending.nonce, verifier: pending.verifier })
+    const person = await db.selectFrom('person').select('id').where('email', '=', email).where('removed_at', 'is', null).executeTakeFirst()
+    if (!person) throw new HttpError(403, `${email} isn't on this team. Ask for an invite with that email.`)
     return openSession(person.id)
   },
 }

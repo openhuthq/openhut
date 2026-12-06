@@ -11,7 +11,6 @@ import { fileURLToPath } from 'node:url'
 
 const data = mkdtempSync(join(tmpdir(), 'agentd-'))
 const sock = join(data, 'agentd.sock')
-mkdirSync(join(data, 'whatsapp-bridge', 'node_modules'), { recursive: true })
 const agentd = spawn(process.execPath, [fileURLToPath(new URL('../../src/agentd/agentd.ts', import.meta.url))], {
   env: { ...process.env, OPENHUT_FAKE_SANDBOX: '1', AGENTD_DATA: data, AGENTD_SOCK: sock },
   stdio: ['ignore', 'pipe', 'inherit'],
@@ -74,7 +73,7 @@ test('sync may create the two memory files on a fresh home; any other write stil
   assert.equal((await call({ cmd: 'read', id, path: 'memories/MEMORY.md' })).body, again)
 })
 
-test('apply brings the sandbox to what was asked: created, started, left alone, restarted, stopped', async () => {
+test('apply brings the sandbox to what was asked: created, started, left alone, restarted, paused and woken', async () => {
   const id = 'ag_applyst1'
   const apply = (more: object) => call({ cmd: 'apply', id, net: 2, files: FILES, browser: false, ...more })
   assert.equal((await apply({ running: false })).change, 'created')
@@ -84,7 +83,25 @@ test('apply brings the sandbox to what was asked: created, started, left alone, 
   assert.equal((await apply({ running: true, force: true })).change, 'restarted')
   assert.equal((await apply({ running: true, browser: true })).change, 'created')
   assert.equal((await call({ cmd: 'ps' })).states?.[id], 'running')
-  assert.equal((await apply({ running: false, browser: true })).change, 'stopped')
+  assert.equal((await apply({ running: false, browser: true })).change, 'paused')
+  assert.equal((await call({ cmd: 'ps' })).states?.[id], 'paused')
+  assert.equal((await apply({ running: false, browser: true })).change, 'none')
+  assert.equal((await apply({ running: true, browser: true })).change, 'started')
+  assert.equal((await call({ cmd: 'ps' })).states?.[id], 'running')
+})
+
+test('pause and resume: resume unpauses, starts a stopped one, and says when there is nothing to resume', async () => {
+  const id = 'ag_pausing1'
+  assert.equal((await call({ cmd: 'resume', id })).resumed, false)
+  await call({ cmd: 'apply', id, net: 6, files: FILES, browser: false, running: true })
+  assert.equal((await call({ cmd: 'pause', id })).paused, true)
+  assert.equal((await call({ cmd: 'ps' })).states?.[id], 'paused')
+  assert.deepEqual((await call({ cmd: 'top', id })).processes, [])
+  assert.equal((await call({ cmd: 'resume', id })).resumed, true)
+  assert.equal((await call({ cmd: 'ps' })).states?.[id], 'running')
+  await call({ cmd: 'stop', id })
+  assert.equal((await call({ cmd: 'resume', id })).resumed, true)
+  assert.equal((await call({ cmd: 'ps' })).states?.[id], 'running')
 })
 
 test('a running agent takes new files live; only a new restart key or a key gone from .env restarts it, and only when asked to', async () => {
@@ -103,25 +120,6 @@ test('a running agent takes new files live; only a new restart key or a key gone
   assert.equal((await apply({ 'restart.key': 'k2' }, { browser: true })).change, 'pending', 'the browser toggle waits too')
 })
 
-test('WhatsApp pairing streams the bridge\'s lines, and the agent restarts when it ends', { timeout: 10_000 }, async () => {
-  const id = 'ag_pairing1'
-  assert.equal((await call({ cmd: 'apply', id, net: 3, files: FILES, browser: false, running: true })).ok, true)
-  writeFileSync(join(data, 'agents', id, 'gateway.pid'), '1')
-  const pair = connect(sock)
-  pair.end(`${JSON.stringify({ cmd: 'wa-pair', id })}\n`)
-  await once(pair, 'close')
-  await until(() => !existsSync(join(data, 'agents', id, 'gateway.pid')))
-  assert.equal((await call({ cmd: 'ps' })).states?.[id], 'running')
-})
-
-test('WhatsApp pairing on a stopped agent answers with an error', async () => {
-  const id = 'ag_pairing2'
-  await call({ cmd: 'apply', id, net: 4, files: FILES, browser: false, running: false })
-  const reply = await call({ cmd: 'wa-pair', id })
-  assert.equal(reply.ok, false)
-  assert.match(String(reply.error), /isn't running/)
-})
-
 async function holding(id: string): Promise<Socket> {
   assert.equal((await call({ cmd: 'apply', id, net: 1, files: FILES, browser: true, running: true })).ok, true)
   const view = connect(sock)
@@ -133,7 +131,7 @@ async function holding(id: string): Promise<Socket> {
   return view
 }
 
-async function call(request: object, body?: string): Promise<{ ok: boolean; change?: string; error?: string; states?: Record<string, string>; body?: string | null }> {
+async function call(request: object, body?: string): Promise<{ ok: boolean; change?: string; error?: string; states?: Record<string, string>; body?: string | null; paused?: boolean; resumed?: boolean; processes?: string[] }> {
   const client = connect(sock)
   client.end(`${JSON.stringify(request)}\n${body === undefined ? '' : `${body}\n`}`)
   let reply = ''

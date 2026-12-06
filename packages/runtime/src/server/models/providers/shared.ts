@@ -35,7 +35,10 @@ export function keyed({ id, origin, listModels, starters }: { id: ProviderId; or
       name: id,
       origin,
       allow: ({ method, path }) => KEYED_PATHS.has(`${method} ${path}`),
-      credential: async () => settings.providerKey(id) || refuse(`${providerInfo(id).name} isn't connected on this computer. Add its key under Settings, Models.`),
+      credential: async (agent) => {
+        await (await import('../serve.ts')).requireCredits({ agentId: agent.id, provider: id })
+        return settings.providerKey(id) || refuse(`${providerInfo(id).name} isn't connected on this computer. Add its key under Settings, Models.`)
+      },
       apply: ({ out, secret }) => out.headers.set('authorization', `Bearer ${secret}`),
     },
     route: ({ gateway, token, model, contextLength }) => ({ provider: 'custom', model, baseUrl: `${gateway}/u/${id}/v1`, apiKey: token, contextLength }),

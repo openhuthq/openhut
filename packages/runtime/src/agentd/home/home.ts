@@ -6,7 +6,6 @@ import { AGENT_OWNER, realHome } from '../host.ts'
 
 const MEMORY_FILES = new Set(['MEMORY.md', 'USER.md'])
 const MAX_MEMORY_BYTES = 64_000
-const SESSION = 'platforms/whatsapp/session'
 const SEGMENT = /^[A-Za-z0-9][\w.-]{0,63}$/
 const SKILL_FILE = 'SKILL.md'
 const MANIFEST = '.bundled_manifest'
@@ -19,7 +18,6 @@ const MAX_SKILL_BYTES = 400_000
 export const agentHome = {
   kindOf(path: unknown): Kind | undefined {
     if (typeof path !== 'string') return undefined
-    if (path === SESSION) return 'session'
     const [top, ...rest] = path.split('/')
     const inner = rest.join('/')
     if (top === 'memories') return MEMORY_FILES.has(inner) ? 'memory' : undefined
@@ -132,4 +130,4 @@ function entriesOf(dir: string) {
   }
 }
 
-export type Kind = 'skill' | 'skill-folder' | 'memory' | 'file' | 'upload' | 'session'
+export type Kind = 'skill' | 'skill-folder' | 'memory' | 'file' | 'upload'

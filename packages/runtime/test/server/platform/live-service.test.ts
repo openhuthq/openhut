@@ -31,7 +31,7 @@ await db.insertInto('session').values([
   { hash: sha('ohs_livemia'), person_id: 'usr_livemia', expires_at: new Date(Date.now() + 600_000) },
   { hash: sha('ohs_livezed'), person_id: 'usr_livezed', expires_at: new Date(Date.now() + 600_000) },
 ]).execute()
-await db.insertInto('agent').values({ id: 'ag_liveteam', name: 'Teamer', owner: 'owner@example.com', owner_id: 'usr_liveown', people: '["mia@example.com"]', instructions: '# Teamer', model: 'sonnet', net: 31, channel_key: seal('k'.repeat(48)), wanted: 'running' }).execute()
+await db.insertInto('agent').values({ id: 'ag_liveteam', name: 'Teamer', owner: 'owner@example.com', owner_id: 'usr_liveown', people: '["mia@example.com"]', instructions: '# Teamer', model: 'sonnet', net: 31, channel_key: seal('k'.repeat(48)), awake: true }).execute()
 const MIA = { cookie: 'openhut_session=ohs_livemia' }
 const ZED = { cookie: 'openhut_session=ohs_livezed' }
 

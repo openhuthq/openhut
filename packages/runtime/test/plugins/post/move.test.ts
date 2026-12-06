@@ -11,8 +11,8 @@ await migrate()
 await db.insertInto('person').values({ id: 'usr_moveown1', email: 'move@example.com', role: 'owner', removed_at: null }).execute()
 const notify = JSON.stringify({ default: { platform: 'discord', chat_id: '111', chat_name: '#alerts' }, rules: 'Outages go to #alerts.' })
 for (const [id, name, stored, net] of [['ag_movepol1', 'Police', notify, 97], ['ag_moveops1', 'Ops', null, 98]] as const) {
-  await db.insertInto('agent').values({ id, name, owner_id: 'usr_moveown1', instructions: `You are ${name}.`, model: 'sonnet', net, channel_key: seal('k'.repeat(48)), notify: stored, wanted: 'running' }).execute()
-  await recordsService.put({ collection: 'agent', id, workspace: HOME, value: { name, instructions: `You are ${name}.`, face: null, wanted: 'running', autoArchiveDays: 1, featured: false, createdAt: new Date().toISOString() } })
+  await db.insertInto('agent').values({ id, name, owner_id: 'usr_moveown1', instructions: `You are ${name}.`, model: 'sonnet', net, channel_key: seal('k'.repeat(48)), notify: stored, awake: true }).execute()
+  await recordsService.put({ collection: 'agent', id, workspace: HOME, value: { name, instructions: `You are ${name}.`, face: null, awake: true, autoArchiveDays: 1, featured: false, createdAt: new Date().toISOString() } })
 }
 const discord = JSON.stringify({ platform: 'discord', chat_id: '222', chat_type: 'group', chat_name: 'ops', place: '#ops' })
 const app = JSON.stringify({ platform: 'api_server', chat_id: 'ag_moveops1', place: 'the OpenHut app' })

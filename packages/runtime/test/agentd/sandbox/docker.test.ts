@@ -2,7 +2,7 @@ import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -10,9 +10,7 @@ import { pullOf } from '../../../src/agentd/sandbox/docker.ts'
 
 const base = mkdtempSync(`${tmpdir()}/agentd-docker-`)
 const DATA = `${base}/data`
-const BRIDGE = `${DATA}/whatsapp-bridge`
 const SOCK = `${base}/agentd.sock`
-mkdirSync(`${BRIDGE}/node_modules`, { recursive: true })
 Object.assign(process.env, { OPENHUT_FAKE_SANDBOX: '1', AGENTD_DATA: DATA, AGENTD_SOCK: SOCK })
 
 const { server } = await import('../../../src/agentd/agentd.ts')
@@ -47,7 +45,7 @@ test('apply recreates a sandbox made by an older spec, like a Large one, at the 
   await ask({ cmd: 'apply', id, net: 8, browser: false, running: false, files })
   Object.assign(boxes.get(id)?.spec ?? {}, { memoryMib: 2048, cpus: 2, labels: { 'openhut.spec': '3', 'openhut.size': 'large', 'openhut.browser': 'off' } })
   assert.deepEqual(await ask({ cmd: 'apply', id, net: 8, size: 'large', browser: false, files, running: true }), { ok: true, applied: id, change: 'created' })
-  assert.deepEqual(boxes.get(id)?.spec.labels, { 'openhut.spec': '4', 'openhut.browser': 'off', 'openhut.mounts': MOUNTS })
+  assert.deepEqual(boxes.get(id)?.spec.labels, { 'openhut.spec': '5', 'openhut.browser': 'off', 'openhut.mounts': MOUNTS })
   assert.deepEqual([boxes.get(id)?.spec.memoryMib, boxes.get(id)?.spec.cpus], [1024, 1])
   assert.deepEqual(await ask({ cmd: 'ps' }), { ok: true, states: { ag_abcd1234: 'created', [id]: 'running' } })
   assert.deepEqual(await ask({ cmd: 'rm', id }), { ok: true, removed: id })
@@ -73,7 +71,7 @@ function oldCreateArgs({ id, net, memory, cpus, tmp }: { id: string; net: number
   return [
     'create',
     ...['--name', `ag-${id}`, '--hostname', id, '--restart', 'no'],
-    ...['--label', `openhut.agent=${id}`, '--label', `agent.digest=${DIGEST}`, '--label', 'openhut.spec=4', '--label', 'openhut.browser=off', '--label', `openhut.mounts=${MOUNTS}`],
+    ...['--label', `openhut.agent=${id}`, '--label', `agent.digest=${DIGEST}`, '--label', 'openhut.spec=5', '--label', 'openhut.browser=off', '--label', `openhut.mounts=${MOUNTS}`],
     ...['--runtime', 'runsc', '--user', '10000:10000', '--init', '--entrypoint', '/opt/hermes/bin/hermes'],
     ...['--read-only', '--tmpfs', `/tmp:rw,nosuid,size=${tmp}`, '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges'],
     ...['--pids-limit', '512', '--memory', memory, '--cpus', cpus, '--log-opt', 'max-size=10m', '--log-opt', 'max-file=3'],
@@ -88,7 +86,6 @@ function oldCreateArgs({ id, net, memory, cpus, tmp }: { id: string; net: number
     ...['--mount', `type=bind,src=${PLUGINS},dst=/opt/data/plugins,readonly`],
     ...['--mount', `type=bind,src=${SKILLS},dst=/opt/openhut-skills,readonly`],
     ...['--mount', `type=bind,src=${CLAUDE_BIN},dst=/usr/local/bin/claude,readonly`],
-    ...['--mount', `type=bind,src=${BRIDGE},dst=/opt/data/scripts/whatsapp-bridge,readonly`],
     ...['--tmpfs', '/opt/data/hooks:ro,size=4k', '--tmpfs', '/opt/data/pairing:ro,size=4k', '--tmpfs', '/opt/data/platforms/pairing:ro,size=4k'],
     ...[DIGEST, 'gateway', 'run'],
   ]

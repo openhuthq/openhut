@@ -3,7 +3,7 @@ import { BrowserIcon, LaptopIcon, ServerStack01Icon, SmartPhone01Icon } from '@h
 import type { Computer } from '@openhut/common/computers/computer.ts'
 
 export type { Computer }
-export type Features = { whatsapp: boolean; browser: boolean }
+export type Features = { browser: boolean }
 
 export const DEVICE_ICONS = { mac: LaptopIcon, iphone: SmartPhone01Icon, server: ServerStack01Icon, browser: BrowserIcon }
 export const DEVICE_HUE = 'text-hue-blue'
