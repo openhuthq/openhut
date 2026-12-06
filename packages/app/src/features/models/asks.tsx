@@ -22,8 +22,8 @@ const CreditsAsk: AskExtra = ({ agent, ask }) => {
     {ask.status === 'done' && <I icon={CheckmarkCircle02Icon} size={15} className="shrink-0 text-hue-green" />}
   </div>
   const model = agent.modelName ? `${agent.name} runs on ${agent.modelName}.` : `No plan or team key covers ${agent.name}’s model.`
-  return <div role="group" aria-label={ask.title} className={cn(NOTICE, 'p-3 pl-3.5')}>
-    <span className={cn(COIN, 'size-8')}><I icon={Coins01Icon} size={18} /></span>
+  return <div role="group" aria-label={ask.title} className={cn(NOTICE, 'p-3 pl-3.5 in-data-inbox-body:border-0 in-data-inbox-body:bg-transparent in-data-inbox-body:p-0 in-data-inbox-body:pl-[38px]')}>
+    <span className={cn(COIN, 'size-8 in-data-inbox-body:hidden')}><I icon={Coins01Icon} size={18} /></span>
     <div className="flex min-w-0 flex-1 flex-col gap-2.5">
       <div className="pt-px">
         <p className="m-0 font-medium text-ink in-data-inbox-body:hidden">Use OpenHut credits?</p>

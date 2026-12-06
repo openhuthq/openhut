@@ -104,7 +104,7 @@ function Line({ agent, ask, kinds, Body, gone, over, open, error, onToggle, onAn
   const Icon = kinds.icons[ask.kind]
   const id = `ask-body-${ask.id}`
   return <article data-moves inert={gone} aria-label={ask.title} className={cn(FOLD, gone ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]', open && !gone && 'mt-1.5 mb-2.5')}>
-    <div className={cn('min-h-0 overflow-hidden rounded-2xl', open && 'bg-sidebar')}>
+    <div className={cn('min-h-0 overflow-hidden rounded-2xl', open && 'bg-card shadow-[inset_0_0_0_1px_var(--hair)]')}>
       <Button type="button" variant="bare" data-line aria-expanded={open} aria-controls={id} onClick={onToggle}
         className={cn('flex min-h-14 w-full select-none items-center gap-3.5 rounded-2xl px-4 py-2.5 text-[15.5px]/[1.35] outline-offset-[-3px] phone:min-h-[62px] phone:px-3.5 phone:text-[17px]', open ? 'font-semibold text-ink' : 'text-body')}>
         {Icon ? <span className="grid size-6 shrink-0 place-items-center"><Icon ask={ask} /></span> : <Face agent={agent} size={32} label={agent.name} className="-mx-1" />}
