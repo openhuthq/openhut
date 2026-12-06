@@ -4,12 +4,28 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 const RUNTIME = `http://127.0.0.1:${process.env.PORT ?? 8787}`
+const BASE = (process.env.OPENHUT_BASE ?? '').replace(/\/+$/, '')
+const unbased = (url: string) => url.slice(BASE.length)
 
-export default defineConfig({
+function builtUrl({ filename, hostType }: { filename: string; hostType: string }) {
+  if (hostType === 'js') return { runtime: `(window.__BASE__||'')+${JSON.stringify(`/${filename}`)}` }
+  if (hostType === 'css') return { relative: true }
+  return undefined
+}
+
+export default defineConfig(({ command }) => ({
   root: import.meta.dirname,
-  plugins: [react(), tailwindcss()],
+  base: command === 'serve' ? `${BASE}/` : '/',
+  plugins: [react(), tailwindcss(), {
+    name: 'openhut-base',
+    transformIndexHtml: (html: string) => command === 'serve' && BASE ? html.replace('<head>', `<head><script>window.__BASE__=${JSON.stringify(BASE)}</script>`) : html,
+  }],
   envPrefix: ['VITE_', 'OPENHUT_DEV_LABEL'],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
   build: { outDir: 'dist', emptyOutDir: true, target: 'es2022' },
-  server: { proxy: { '/api': { target: RUNTIME, ws: true, headers: { authorization: 'Bearer dev' } }, '^/a/': { target: RUNTIME } } },
-})
+  experimental: { renderBuiltUrl: (filename: string, { hostType }: { hostType: string }) => builtUrl({ filename, hostType }) },
+  server: { proxy: {
+    [`^${BASE}/api`]: { target: RUNTIME, ws: true, headers: { authorization: 'Bearer dev' }, rewrite: unbased },
+    [`^${BASE}/a/`]: { target: RUNTIME, rewrite: unbased },
+  } },
+}))

@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils'
 import { EASE_OUT, motionMs, reducedMotion } from '@/lib/motion'
 import { ACCESS_WORD, ArtifactView, DOCK_FROM, keptSrc, paneWidth, sizeOf, type ArtifactAccess, type ShownSrc } from '@/features/artifacts/artifact'
 import { ACCESS_ICON, artifactKey, fetchArtifact, KindTile, retryUnlessGone } from '@/features/artifacts/artifact-card'
+import { withBase } from '@/lib/base'
 
 export const NotesMarkdown = createContext<ComponentType<{ text: string }>>(({ text }) => <p className="m-0 whitespace-pre-wrap">{text}</p>)
 
@@ -175,7 +176,7 @@ function ArtifactPane({ agent, artifactId, sheet, still, enlarged, onEnlarge, on
 
 export function Viewer({ view }: { view: Pick<ArtifactView, 'id' | 'kind' | 'src' | 'title'> & { ver?: number; size?: number } }) {
   const kept = useRef<ShownSrc>(undefined)
-  kept.current = keptSrc({ kept: kept.current, key: `${view.id}:${view.ver ?? ''}`, src: view.src, now: Date.now() })
+  kept.current = keptSrc({ kept: kept.current, key: `${view.id}:${view.ver ?? ''}`, src: withBase(view.src), now: Date.now() })
   const src = kept.current.src
   switch (view.kind) {
     case 'page': return <iframe title={view.title} src={src} sandbox="allow-scripts allow-forms allow-popups allow-modals" referrerPolicy="no-referrer" className="block size-full border-0 bg-card" />
@@ -206,12 +207,12 @@ function Notes({ src }: { src: string }) {
 }
 
 function MoreMenu({ view, onDelete }: { view: ArtifactView; onDelete: () => void }) {
-  const link = view.shareUrl ? `${location.origin}${view.shareUrl}` : location.href
+  const link = view.shareUrl ? `${location.origin}${withBase(view.shareUrl)}` : location.href
   const copy = () => copyText(link).then((ok) => { if (ok) toast('Link copied') })
   return <DropdownMenu>
     <DropdownMenuTrigger className={HEAD_ICON} aria-label="More" title="More"><I icon={MoreHorizontalIcon} size={16} /></DropdownMenuTrigger>
     <DropdownMenuContent align="end">
-      <DropdownMenuItem onClick={() => window.open(view.src, '_blank', 'noopener')}><I icon={LinkSquare02Icon} />Open in new tab</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => window.open(withBase(view.src), '_blank', 'noopener')}><I icon={LinkSquare02Icon} />Open in new tab</DropdownMenuItem>
       <DropdownMenuItem onClick={() => void copy()}><I icon={Copy01Icon} />Copy link</DropdownMenuItem>
       {view.canManage && <>
         <DropdownMenuSeparator />
@@ -241,7 +242,7 @@ function SharePopover({ agent, view, icon }: { agent: Agent; view: ArtifactView;
     update.mutate({ add: [email] }, { onSuccess: () => { field.value = '' } })
   }
   const nameOf = (email: string) => people.find((person) => person.email === email)?.name ?? personName(email)
-  const shown = view.shareUrl && `${location.host}${view.shareUrl}`
+  const shown = view.shareUrl && `${location.host}${withBase(view.shareUrl)}`
   return <Popover>
     <PopoverTrigger className={icon ? HEAD_ICON : cn(buttonVariants(), 'px-2.5 data-popup-open:bg-soft')} aria-label="Share" title={icon ? 'Share' : undefined}><I icon={Share03Icon} size={16} />{!icon && 'Share'}</PopoverTrigger>
     <PopoverContent className="w-80">
@@ -270,7 +271,7 @@ function SharePopover({ agent, view, icon }: { agent: Agent; view: ArtifactView;
       {view.shareUrl && <>
         <div className="flex items-center gap-1.5">
           <span className="flex h-8 min-w-0 flex-1 items-center truncate rounded-lg bg-sidebar px-2.5 font-mono text-[12px] text-body">{shown}</span>
-          <CopyButton text={`${location.origin}${view.shareUrl}`} label="Copy" size="default" />
+          <CopyButton text={`${location.origin}${withBase(view.shareUrl)}`} label="Copy" size="default" />
         </div>
         <Button type="button" variant="text" className="self-start text-[13px]" disabled={reset.isPending} onClick={() => reset.mutate()}>Reset link</Button>
       </>}

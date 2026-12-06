@@ -4,6 +4,7 @@ import { PhoneBack } from '@/lib/layout'
 import { leave, navigate } from '@/lib/router'
 import { useEdgeSwipe } from '@/lib/edge'
 import { cn } from '@/lib/utils'
+import { withoutBase } from '@/lib/base'
 
 export function PhonePage({ to = '/', grouped = false, children }: { to?: string; grouped?: boolean; children: ReactNode }) {
   const page = useRef<HTMLDivElement>(null)
@@ -38,6 +39,6 @@ export function PhonePage({ to = '/', grouped = false, children }: { to?: string
 
 export function fromOtherPage(): boolean {
   const from = (history.state as { from?: unknown } | null)?.from
-  const here = location.pathname.split('/').slice(0, 3).join('/')
+  const here = withoutBase(location.pathname).split('/').slice(0, 3).join('/')
   return typeof from === 'string' && from.startsWith('/agents/') && from !== here && !from.startsWith(`${here}/`)
 }

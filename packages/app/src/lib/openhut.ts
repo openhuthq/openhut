@@ -5,6 +5,7 @@ import { Me } from '@openhut/common/team/team.ts'
 import { toast as sonner } from 'sonner'
 import type { Computer, Features } from '@/lib/computers'
 import { isStale, noteBuild, STALE_MESSAGE } from '@/lib/build'
+import { withBase } from '@/lib/base'
 
 export type { Computer, Features }
 export type Where = { computer?: string; of?: string }
@@ -43,7 +44,7 @@ export async function requestBlob({ path }: Where & { path: string }): Promise<B
 
 export const openhut = {
   fetch: async ({ path, init }: { path: string; init?: RequestInit }): Promise<Response> => {
-    const response = await fetch(path, init)
+    const response = await fetch(withBase(path), init)
     if (noteBuild(response.headers.get('x-openhut-build'))) sonner('OpenHut updated', { description: 'Reload to get the new version.', id: 'openhut-updated', duration: Infinity, dismissible: false, action: { label: 'Reload', onClick: () => location.reload() } })
     return response
   },

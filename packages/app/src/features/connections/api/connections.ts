@@ -7,6 +7,7 @@ import { connectionKey, CONNECTIONS_KEY, connectionToolsKey, GRANTS_KEY } from '
 import { navigate } from '@/lib/router'
 import { closeInApp, isPhone, openInApp } from '@/lib/native'
 import { connectedPath, ForAgent } from '@/features/connections/for-agent'
+import { withoutBase } from '@/lib/base'
 
 const DELETED_CONNECTION = Deleted('connection')
 
@@ -26,7 +27,7 @@ export function useCreateConnection() {
     onSuccess: (connection) => {
       void client.invalidateQueries({ queryKey: CONNECTIONS_KEY })
       client.setQueryData(connectionKey(connection.id), connection)
-      navigate(connectedPath({ connectionId: connection.id, agentId }), location.pathname.startsWith('/connections/new/'))
+      navigate(connectedPath({ connectionId: connection.id, agentId }), withoutBase(location.pathname).startsWith('/connections/new/'))
     },
   })
 }
@@ -88,7 +89,7 @@ export function useAuthorizeConnection({ stay = false }: { stay?: boolean } = {}
       void client.invalidateQueries({ queryKey: CONNECTIONS_KEY })
       if (!done?.connectionId) return
       if (stay) return
-      navigate(connectedPath({ connectionId: done.connectionId, agentId }), location.pathname.startsWith('/connections/new/'))
+      navigate(connectedPath({ connectionId: done.connectionId, agentId }), withoutBase(location.pathname).startsWith('/connections/new/'))
     },
   })
   return { ...mutation, url }

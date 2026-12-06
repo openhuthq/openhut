@@ -10,6 +10,7 @@ import { useCloud, useCreateOrganization, type Organization } from '@/lib/cloud'
 import { dollars } from '@/lib/credits'
 import { formValues } from '@/lib/form'
 import { open, useOpen } from '@/lib/router'
+import { BASE, sameHut } from '@/lib/base'
 
 const NEW_ORGANIZATION = 'new-organization'
 
@@ -50,7 +51,7 @@ export function NewOrganization() {
 }
 
 function here(organization: Organization): boolean {
-  try { return new URL(organization.url).origin === location.origin } catch { return false }
+  return sameHut({ url: organization.url, here: location.href, base: BASE })
 }
 
 function OrganizationMark({ organization }: { organization: Organization }) {
