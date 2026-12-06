@@ -3,11 +3,14 @@ import { config } from './config.ts'
 import { HttpError } from './http-error.ts'
 import { sameSecret, sha } from './secrets.ts'
 
-const OPEN = new Set(['/health', '/api/health', '/api/computers/link'])
+const HEALTH = new Set(['/health', '/api/health'])
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 
 export function fromProxy(req: FastifyRequest, expected = config.cloudProxySha256): boolean {
   if (!expected) return true
-  if (!req.socket.remoteAddress || OPEN.has(req.url.split('?')[0]!)) return true
+  const address = req.socket.remoteAddress
+  const path = req.url.split('?')[0]!
+  if (!address || path === '/api/computers/link' || (HEALTH.has(path) && LOOPBACK.has(address))) return true
   const given = req.headers['x-openhut-proxy']
   return typeof given === 'string' && sameSecret({ given: sha(given), expected: expected.toLowerCase() })
 }

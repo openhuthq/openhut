@@ -19,7 +19,7 @@ const appWith = (expected: string | undefined) => {
   return app
 }
 
-test('behind the Cloud proxy, only requests with the machine secret get in, and they see the organization\'s address', async () => {
+test('behind the Cloud proxy, only requests with the machine secret get in (health only from inside the box), and they see the organization\'s address', async () => {
   const app = appWith(sha(SECRET).toUpperCase())
   const ok = await app.inject({ url: '/api/whoami', headers: { ...forwarded, 'x-openhut-proxy': SECRET } })
   assert.deepEqual(ok.json(), { host: 'acme.cloud.openhut.dev', protocol: 'https', same: true })
@@ -27,6 +27,9 @@ test('behind the Cloud proxy, only requests with the machine secret get in, and 
   assert.equal((await app.inject({ url: '/api/whoami', headers: { ...forwarded, 'x-openhut-proxy': 'guess' } })).statusCode, 403)
   assert.equal((await app.inject({ url: '/nothing-here', headers: { host: 'box-123.boat.internal' } })).statusCode, 403)
   assert.equal((await app.inject({ url: '/health' })).statusCode, 200)
+  assert.equal((await app.inject({ url: '/health', remoteAddress: '10.0.4.7' })).statusCode, 403)
+  assert.equal((await app.inject({ url: '/api/health', remoteAddress: '10.0.4.7', headers: { 'x-openhut-proxy': SECRET } })).statusCode, 404)
+  assert.equal((await app.inject({ url: '/api/whoami', remoteAddress: '10.0.4.7', headers: { connection: 'upgrade', upgrade: 'websocket' } })).statusCode, 403)
   assert.equal((await app.inject({ url: '/api/computers/link?x=1' })).statusCode, 200)
   const elsewhere = await app.inject({ url: '/api/whoami', headers: { ...forwarded, origin: 'https://evil.example.com', 'x-openhut-proxy': SECRET } })
   assert.equal(elsewhere.json().same, false)
