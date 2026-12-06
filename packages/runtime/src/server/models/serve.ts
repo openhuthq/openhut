@@ -81,10 +81,3 @@ export async function planToken({ agentId, provider }: { agentId: string; provid
   return personId ? subscriptions.token({ personId, provider }) : undefined
 }
 
-export async function requireCredits({ agentId, provider }: { agentId: string; provider: ProviderId }): Promise<void> {
-  if (!providerService.credits(provider)) return
-  const turn = threadService.turnOf(agentId)
-  if (!turn || await consented(turn.threadId)) return
-  await asks.create({ agentId, kind: 'use_credits', input: { threadId: turn.threadId }, description: 'No plan or team key covers this model, so the next step uses OpenHut credits.', origin: { platform: APP_PLATFORM, chat_id: turn.threadId } })
-  throw new HttpError(402, 'This thread needs a yes before it uses OpenHut credits. Tell the person in one line that it waits for them in OpenHut, then stop.')
-}

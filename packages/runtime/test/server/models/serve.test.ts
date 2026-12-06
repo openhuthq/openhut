@@ -4,7 +4,7 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { providers } from '../../../src/server/models/providers/index.ts'
-import { consent, requireCredits, serve, subscriptions, threadOwner } from '../../../src/server/models/serve.ts'
+import { consent, serve, subscriptions, threadOwner } from '../../../src/server/models/serve.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { asks } from '../../../src/core/asks.ts'
 
@@ -37,17 +37,4 @@ test('serve tries the thread owner\'s plan, then the team\'s keys, then OpenHut 
   await subscriptions.remove({ personId: 'usr_servmate', provider: 'claude' })
   assert.deepEqual(await subscriptions.list({ personId: 'usr_servmate' }), [])
   connected.mock.restore()
-})
-
-test('before a turn spends OpenHut credits it raises one Needs you card and refuses, until someone says yes', async () => {
-  const turn = mock.method(threadService, 'turnOf', () => ({ threadId: 'ag_servagnt' }))
-  const create = mock.method(asks, 'create', async () => 'asked')
-  await assert.rejects(requireCredits({ agentId: 'ag_servagnt', provider: 'openrouter' }), { status: 402 })
-  assert.equal(create.mock.calls[0]?.arguments[0]?.kind, 'use_credits')
-  await consent({ threadId: 'ag_servagnt', personId: 'usr_servownr' })
-  await requireCredits({ agentId: 'ag_servagnt', provider: 'openrouter' })
-  await requireCredits({ agentId: 'ag_servagnt', provider: 'openai' })
-  assert.equal(create.mock.callCount(), 1)
-  turn.mock.restore()
-  create.mock.restore()
 })

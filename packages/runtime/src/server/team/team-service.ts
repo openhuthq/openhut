@@ -3,7 +3,7 @@ import { sql, type Selectable } from 'kysely'
 import type { Deleted } from '@openhut/common/api.ts'
 import type { CreatePerson, Invite, Me, MemberRole, Person, Session, Setup } from '@openhut/common/team/team.ts'
 import { config } from '../platform/config.ts'
-import { checkAddress, publicAddress, saveAddress } from '../platform/address.ts'
+import { basePath, checkAddress, publicAddress, saveAddress } from '../platform/address.ts'
 import { db, isUniqueViolation } from '../platform/db.ts'
 import type { Database } from '../platform/db-schema.ts'
 import { emit } from '../platform/events.ts'
@@ -24,7 +24,7 @@ const MAX_PENDING = 1000
 const HAS_OWNER = 'This install already has an owner. Sign in, or ask them for an invite link.'
 const USED_INVITE = 'This invite link was already used or has expired. Ask for a new one.'
 const googleSignIns = new Map<string, { verifier: string; expires: number }>()
-const issuerSignIns = new Map<string, { verifier: string; nonce: string; expires: number }>()
+const issuerSignIns = new Map<string, { verifier: string; nonce: string; expires: number; to: string }>()
 
 export const teamService = {
   async setup(): Promise<Setup> {
@@ -179,22 +179,30 @@ export const teamService = {
 export const issuerRedirectUri = (): string => `${publicAddress()}/api/oidc-sign-in/callback`
 
 export const issuerSignIn = {
-  async begin(): Promise<{ url: string; state: string }> {
+  async begin({ to = '/' }: { to?: string } = {}): Promise<{ url: string; state: string }> {
+    const back = returnPath(to)
     const [state, verifier, nonce] = [18, 32, 18].map((size) => randomBytes(size).toString('base64url'))
     for (const [key, each] of issuerSignIns) if (each.expires < Date.now() || issuerSignIns.size > MAX_PENDING) issuerSignIns.delete(key)
-    issuerSignIns.set(state, { verifier, nonce, expires: Date.now() + SIGN_IN_MS })
+    issuerSignIns.set(state, { verifier, nonce, expires: Date.now() + SIGN_IN_MS, to: back })
     return { url: await oidc.signInUrl({ audience: publicAddress(), redirectUri: issuerRedirectUri(), state, nonce, verifier }), state }
   },
 
-  async finish({ state, code, browserState }: { state: string; code: string; browserState: string | undefined }): Promise<string> {
+  async finish({ state, code, browserState }: { state: string; code: string; browserState: string | undefined }): Promise<{ token: string; to: string }> {
     const pending = issuerSignIns.get(state)
     issuerSignIns.delete(state)
     if (!pending || pending.expires < Date.now() || state !== browserState) throw new HttpError(400, 'That sign-in expired. Try again.')
     const email = await oidc.email({ audience: publicAddress(), redirectUri: issuerRedirectUri(), code, nonce: pending.nonce, verifier: pending.verifier })
     const person = await db.selectFrom('person').select('id').where('email', '=', email.toLowerCase()).where('removed_at', 'is', null).executeTakeFirst()
     if (!person) throw new HttpError(403, `${email} isn't on this team. Ask for an invite with that email.`)
-    return openSession(person.id)
+    return { token: await openSession(person.id), to: pending.to }
   },
+}
+
+export function returnPath(to: string): string {
+  const base = basePath()
+  const path = base && to.startsWith(`${base}/`) ? to.slice(base.length) : to
+  if (path.length > 500 || !/^\/(?![/\\])[^\s\\]*$/.test(path)) throw new HttpError(400, 'Send a path on this install to come back to, like /agents.', { param: 'to' })
+  return path
 }
 
 export const googleRedirectUri = (): string => `${publicAddress()}/api/google-sign-in/callback`
