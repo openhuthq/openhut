@@ -15,6 +15,8 @@ import { navigate } from '@/lib/router'
 import { toast, toastError } from '@/lib/toast'
 import { StatusMark } from '@/components/status-mark'
 import { cn } from '@/lib/utils'
+import { CARD_SHELL } from '@/components/chat-card'
+import { Md } from '@/components/markdown'
 import { useAgentTools, useConnections, useSetToolPermission } from '@/lib/queries/connections'
 import { connectionBrand } from '@/config/catalog'
 import { durationOf, hintOf, inputShown, kindOf, orbOf, splitLive, summaryOf, troubleOf } from '@/features/threads/steps'
@@ -49,7 +51,7 @@ export function WorkLine({ agent, work: all, notes = [], live, answered, onRetry
         <I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute-2 [transition:transform_.15s] group-data-panel-open/work:rotate-90" />
       </CollapsibleTrigger>
       <CollapsibleContent><ul className="mt-1 mr-0 mb-0.5 ml-[9px] flex list-none flex-col gap-0.5 border-l-[1.5px] border-hair py-0.5 pr-0 pl-3">
-        {notes.map((note, index) => <li key={`note-${index}`} className="py-[3px] [overflow-wrap:anywhere] whitespace-pre-wrap text-mute">{note}</li>)}
+        {notes.map((note, index) => <li key={`note-${index}`} className="py-[3px] text-mute"><Md text={note} compact className="text-[13.5px] text-mute" /></li>)}
         {work.calls.map((call) => <Row key={call.id} call={call} />)}
         {work.error !== undefined && answered && <li className="flex flex-wrap items-center gap-2 py-1 text-body"><StatusMark mark="failed" size={12} />{work.error}{onRetry && <RetryButton onRetry={onRetry} />}</li>}
       </ul></CollapsibleContent>
@@ -119,7 +121,7 @@ function Detail({ title, text }: { title: string; text: string }) {
 
 function Blocked({ agent, call }: { agent: Agent; call: ToolCall }) {
   const connectionId = call.connectionId
-  return <div className="flex max-w-[560px] min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-sidebar px-3.5 py-2.5">
+  return <div className={cn(CARD_SHELL, 'flex-row flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5')}>
     <Mark call={call} size={18} />
     {connectionId ? <AppBlocked agent={agent} call={call} connectionId={connectionId} /> : <span className="min-w-0 flex-1 text-[13px] text-ink">{call.error}</span>}
   </div>

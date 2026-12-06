@@ -18,6 +18,8 @@ import { PersonFace } from '@/components/custom/person-face'
 import { ago } from '@/lib/format'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { CARD_SHELL, CardHead, type CardTone } from '@/components/chat-card'
+import type { TaskState } from '@openhut/common/tasks.ts'
 import { useAddNote } from '@/features/tasks/api'
 import { TASK_MARK, activityLine, issueTip, cardItems, cardLine, CHECKS_WORD, groupTasks, noteText, openCount, PR_WORD, prTip, savedCollapsed, STATE_LABEL, toggleCollapsed, when, exactly, type Teammate } from '@/features/tasks/model'
 import type { Task, TaskActivity, TaskDetail, TaskIssue, TaskPr, TaskPrState } from '@openhut/common/tasks.ts'
@@ -215,14 +217,11 @@ function NoteBox({ taskId }: { taskId: string }) {
 export function TaskCards({ data, onOpen }: { data: unknown; onOpen: (taskId: string) => void }) {
   const items = cardItems(data)
   if (!items.length) return null
-  return <div className="flex w-[360px] max-w-full flex-col rounded-xl border border-hair bg-card p-1">
-    {items.map((item) => <Button key={item.id} type="button" variant="bare" onClick={() => onOpen(item.id)} className="flex h-auto items-center gap-2.5 rounded-lg py-1.5 pr-2 pl-1.5 text-left text-ink transition-colors hover:bg-tint">
-      <span className="grid size-8 shrink-0 place-items-center rounded-[8px] bg-soft"><StatusMark mark={TASK_MARK[item.state]} size={16} /></span>
-      <span className="flex min-w-0 flex-1 flex-col leading-[1.35]">
-        <b className="truncate text-[13.5px] font-medium">{item.title}</b>
-        <span className="truncate text-[12px] text-mute">{cardLine(item)}</span>
-      </span>
-      <I icon={ArrowRight01Icon} size={15} className="shrink-0 text-mute-2" />
+  return <div className="flex w-[440px] max-w-full flex-col gap-2">
+    {items.map((item) => <Button key={item.id} type="button" variant="bare" onClick={() => onOpen(item.id)} className={cn(CARD_SHELL, 'text-left transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_2.5%)]')}>
+      <CardHead icon={<StatusMark mark={TASK_MARK[item.state]} size={16} />} tone={TONE[item.state]} title={item.title} status={cardLine(item)} opens />
     </Button>)}
   </div>
 }
+
+const TONE: Record<TaskState, CardTone> = { blocked: 'needs', done: 'done', review: 'info', doing: 'info', todo: 'info', canceled: 'info' }

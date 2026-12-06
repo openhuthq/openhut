@@ -10,6 +10,7 @@ import { PHONE } from '@/lib/media'
 import { toastError } from '@/lib/toast'
 import { usePath } from '@/lib/router'
 import { cn } from '@/lib/utils'
+import { CARD_SHELL } from '@/components/chat-card'
 import { ArtifactCard, ArtifactView, metaOf, type ArtifactAccess, type ArtifactKind } from '@/features/artifacts/artifact'
 
 const KIND: Record<ArtifactKind, { icon: IconSvgElement; tone: string }> = {
@@ -68,14 +69,14 @@ function CardLink({ agentId, threadId, card }: { agentId: string; threadId: stri
   }
   const body = <>
     <KindTile kind={shown.kind} title={shown.title} />
-    <span className="flex min-w-0 flex-1 flex-col leading-[1.35]">
-      <b className="truncate text-[14px] font-medium">{shown.title}</b>
-      <span className="flex items-center gap-1 text-[12px] text-mute"><I icon={ACCESS_ICON[shown.access]} size={11} />{metaOf(shown)}</span>
+    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <b className="truncate text-[14px]/[20px] font-medium">{shown.title}</b>
+      <span className="flex items-center gap-1 text-[12px]/[16px] font-medium text-mute"><I icon={ACCESS_ICON[shown.access]} size={11} />{metaOf(shown)}</span>
     </span>
-    <I icon={card.kind === 'file' ? Download04Icon : ArrowRight01Icon} size={16} className={card.kind === 'file' ? 'shrink-0 text-mute' : 'shrink-0 text-mute-2'} />
+    <I icon={card.kind === 'file' ? Download04Icon : ArrowRight01Icon} size={16} className="shrink-0 text-mute" />
   </>
   if (card.kind === 'file') return <Button type="button" variant="bare" onClick={() => void download()} aria-label={`Download ${shown.title}`} className={cn(CARD, 'cursor-pointer')}>{body}</Button>
   return <a href={href} onClick={click} aria-current={open || undefined} aria-label={`Open ${shown.title}`} className={CARD}>{body}</a>
 }
 
-const CARD = 'flex w-[320px] max-w-full items-center gap-2.5 rounded-xl border border-hair bg-card py-2 pr-2.5 pl-2 text-ink no-underline transition-colors hover:bg-tint aria-current:bg-tint'
+const CARD = cn(CARD_SHELL, 'w-[440px] flex-row items-center gap-3 px-3.5 py-3 text-left no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_2.5%)] aria-current:bg-tint')

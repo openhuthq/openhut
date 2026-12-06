@@ -6,11 +6,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { Key01Icon } from '@hugeicons/core-free-icons'
-import { Face } from '@/components/agent-face'
-import { AppIcon } from '@/components/app-icon'
-import { connectionBrand } from '@/config/catalog'
-import { NotNow, RequestCard } from '@/components/request-card'
+import { Option, RequestCard } from '@/components/request-card'
+import { CARD_SHELL } from '@/components/chat-card'
+import { Md } from '@/components/markdown'
 import { plainKey } from '@/lib/tool-label'
 import { useHold } from '@/lib/hold'
 import { cn } from '@/lib/utils'
@@ -37,7 +35,7 @@ export function AskCards({ agent, ids, kinds }: { agent: Agent; ids: string[]; k
 export function PendingAsks({ agent, shown, kinds }: { agent: Agent; shown: Set<string>; kinds: AskKinds }) {
   const open = useChatAsks(agent.id).filter((each) => each.status === 'open' && !shown.has(each.id))
   if (!open.length) return null
-  return <div className="mx-auto flex w-full max-w-[720px] flex-col gap-2 px-5 pt-3"><AskList agent={agent} asks={open} kinds={kinds} /></div>
+  return <div className="flex w-full flex-col gap-2"><AskList agent={agent} asks={open} kinds={kinds} /></div>
 }
 
 function AskList({ agent, asks, kinds }: { agent: Agent; asks: Ask[]; kinds: AskKinds }) {
@@ -45,7 +43,7 @@ function AskList({ agent, asks, kinds }: { agent: Agent; asks: Ask[]; kinds: Ask
   const done = rows.filter((each) => each.status !== 'open').length
   const all = done === rows.length
   return <>
-    {rows.length > 0 && <div className={cn('flex max-w-[560px] min-w-0 flex-col rounded-xl bg-sidebar', all ? 'gap-0.5 px-4 py-2.5' : 'gap-1 p-2')} data-checklist>
+    {rows.length > 0 && <div className={cn(CARD_SHELL, all ? 'gap-0.5 px-3.5 py-2.5' : 'gap-1 p-2')} data-checklist>
       {rows.map((ask) => {
         const Row = kinds.rows[ask.kind]
         return Row && <Row key={ask.id} agent={agent} ask={ask} compact={all} />
@@ -65,7 +63,6 @@ export function OneAsk({ agent, ask, kinds }: { agent: Agent; ask: Ask; kinds: A
 
 function AskCard({ agent, ask, extra: Extra }: { agent: Agent; ask: Ask; extra: AskExtra | undefined }) {
   const answer = useAnswer(agent.id)
-  const [declining, setDeclining] = useState(false)
   const [editing, setEditing] = useState(false)
   const fields = Object.entries(z.safeParse(Form, ask.form ?? {}).data?.properties ?? {})
   const details = Object.entries(ask.input).filter(([key, value]) => !HIDDEN.has(key) && !fields.some(([name]) => name === key) && value !== undefined)
@@ -79,30 +76,19 @@ function AskCard({ agent, ask, extra: Extra }: { agent: Agent; ask: Ask; extra: 
     }))
     answer.mutate({ id: ask.id, verb: 'approvals', body: fields.length ? { answer: given } : {} })
   }
-  const decline = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    answer.mutate({ id: ask.id, verb: 'declines', body: { note: String(new FormData(event.currentTarget).get('note') ?? '') } })
-  }
   const formId = `ask-${ask.id}`
   const folded = fields.some(([, field]) => isLong(field))
-  return <RequestCard agent={agent} change={ask} error={answer.error?.message} icon={hostsOf(ask) ? <AppIcon brand={connectionBrand({ kind: 'mcp', account: hostsOf(ask) ?? '' })} size={28} fallback={Key01Icon} /> : <Face agent={agent} size={28} />} title={ask.title}
-    actions={!declining && <>
-      <Button type="submit" form={formId} variant="primary" size="sm" disabled={answer.isPending}>Approve</Button>
-      {folded && !editing && <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>Edit</Button>}
-      <NotNow disabled={answer.isPending} onClick={() => setDeclining(true)} />
-    </>}>
-    {details.length > 0 && <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]">{details.flatMap(([key, value]) => flat(key, value)).map(([key, value]) => <div key={key} className="contents">
+  return <RequestCard agent={agent} change={ask} error={answer.error?.message} title={ask.title}
+    actions={folded && !editing && <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>Edit</Button>}>
+    {details.length > 0 && <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13.5px]">{details.flatMap(([key, value]) => flat(key, value)).map(([key, value]) => <div key={key} className="contents">
       <dt className="text-mute">{plainKey(key)}</dt>
-      <dd className="m-0 max-h-48 overflow-y-auto whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{value}</dd>
+      <dd className="m-0 max-h-48 overflow-y-auto text-ink [overflow-wrap:anywhere]"><Md text={value} compact /></dd>
     </div>)}</dl>}
     {Extra && <Extra agent={agent} ask={ask} />}
     {ask.status === 'open' && (agent.canEdit || ask.anyone) && <form id={formId} className="flex flex-col gap-2" onSubmit={approve}>
       {fields.filter(([name]) => !folded || name in ask.input).map(([name, field]) => <div key={name} className={folded && !editing ? 'hidden' : 'contents'}><FormField name={name} field={field} value={ask.input[name]} /></div>)}
     </form>}
-    {declining && <form className="flex gap-2" onSubmit={decline}>
-      <Input name="note" aria-label="Why not" placeholder="Why not? (optional)" maxLength={500} autoFocus className="flex-1" />
-      <Button type="submit" variant="primary" size="sm" disabled={answer.isPending}>Not now</Button>
-    </form>}
+    {ask.status === 'open' && (agent.canEdit || ask.anyone) && <Option type="submit" form={formId} label="Approve" disabled={answer.isPending} />}
   </RequestCard>
 }
 
@@ -112,11 +98,6 @@ function FormField({ name, field, value }: { name: string; field: Field; value: 
   if (field.type === 'boolean') return <label className="flex items-center gap-2 text-[13px] text-ink"><Switch name={name} defaultChecked={value === true} aria-label={label} />{label}</label>
   if (isLong(field)) return <label className="flex flex-col gap-1 text-[12.5px] text-mute">{label}<Textarea name={name} aria-label={label} defaultValue={given} maxLength={field.maxLength} className="min-h-40" /></label>
   return <label className="flex flex-col gap-1 text-[12.5px] text-mute">{label}<Input name={name} aria-label={label} type={field.secret ? 'password' : 'text'} autoComplete="off" required={field.secret} defaultValue={field.secret ? undefined : given} maxLength={field.maxLength} placeholder={field.secret ? `Paste the ${label.toLowerCase()}` : undefined} /></label>
-}
-
-function hostsOf(ask: Ask): string | undefined {
-  const hosts = ask.input.hosts
-  return Array.isArray(hosts) && typeof hosts[0] === 'string' ? hosts[0] : undefined
 }
 
 function isLong(field: Field): boolean {

@@ -13,11 +13,15 @@ const schema = defineSchema((s) => ({
   catalog: s.object({ components: s.map({ props: s.zod() }) }),
 }))
 
+export const CARD_STATUSES = ['needs_you', 'done', 'info', 'failed'] as const
+export const CARD_ICONS = ['place', 'time', 'date', 'star', 'link', 'person', 'file', 'code', 'chart', 'alert', 'check', 'money', 'mail'] as const
+
 const text = z.string().max(3000)
 const cell = z.union([z.string().max(500), z.number()])
 
 const components = {
-  Card: { props: z.object({ title: z.string().max(150), subtitle: z.string().max(300).optional(), brand: z.string().max(40).optional() }) },
+  Card: { props: z.object({ title: z.string().max(150), subtitle: z.string().max(300).optional(), brand: z.string().max(40).optional(), status: z.enum(CARD_STATUSES).optional(), icon: z.enum(CARD_ICONS).optional(), image: z.url().optional() }) },
+  Meta: { props: z.object({ icon: z.enum(CARD_ICONS).optional(), text: z.string().max(300) }) },
   Text: { props: z.object({ content: text }) },
   Fields: { props: z.object({}) },
   Field: { props: z.object({ label: z.string().max(100), value: cell }) },
@@ -62,7 +66,7 @@ Inside the block, write one JSON Patch per line: the root first, then each eleme
 
 \`\`\`spec
 {"op":"add","path":"/root","value":"card"}
-{"op":"add","path":"/elements/card","value":{"type":"Card","props":{"title":"Deploy #142 is ready"},"children":["facts","acts"]}}
+{"op":"add","path":"/elements/card","value":{"type":"Card","props":{"title":"Deploy #142 is ready","status":"needs_you","brand":"github"},"children":["facts","acts"]}}
 {"op":"add","path":"/elements/facts","value":{"type":"Fields","props":{},"children":["f1","f2"]}}
 {"op":"add","path":"/elements/f1","value":{"type":"Field","props":{"label":"Service","value":"billing-api"}}}
 {"op":"add","path":"/elements/f2","value":{"type":"Field","props":{"label":"Tests","value":"312 passed"}}}
@@ -72,7 +76,8 @@ Inside the block, write one JSON Patch per line: the root first, then each eleme
 \`\`\`
 
 Components (props in braces):
-- Card {title, subtitle?, brand?}: always the root. brand is an app's name (github, postgres, slack) to show its logo.
+- Card {title, subtitle?, status?, brand?, icon?, image?}: always the root. status is needs_you, done, info or failed and shows as a coloured line under the title (subtitle is the line when there's no status). brand is an app's name (github, postgres, slack) to show its logo; else icon is one of ${CARD_ICONS.join(', ')}. image is a picture URL shown on the left, for a card about one place, product or person.
+- Meta {icon?, text}: one small line with an icon, like an address, a rating or a time. Put them after the actions.
 - Text {content}: markdown.
 - Fields, with Field {label, value} children.
 - Table {headers: string[], rows: string[][]}

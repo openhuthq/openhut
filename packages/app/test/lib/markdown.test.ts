@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { bullets, media, settled } from '../../../src/features/threads/markdown.ts'
+import { bullets, media, settled } from '../../src/lib/markdown.ts'
 
 const html = (text: string) => renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [remarkGfm] }, settled(text)))
 

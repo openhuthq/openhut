@@ -33,6 +33,7 @@ import { saidAfter } from '@/lib/said-after'
 import { CardReply } from '@/features/threads/components/card'
 import { plainError, toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { AgentFavicon } from '@/components/agent-favicon'
 import { stillPinned } from '@/lib/more-below'
 import { namesLine, useJoinThread, usePresence } from '@/lib/thread-live'
 import { webhookOf } from '@/features/threads/components/webhook-message'
@@ -200,6 +201,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
   const head = thread && thread.id !== agent.id
   return <section data-thread-view className="flex min-w-0 flex-1 flex-col bg-canvas" {...fileDrop(onFiles)}>
     <title>{`${agent.name} · OpenHut`}</title>
+    <AgentFavicon agent={agent} dot={!!thread?.waiting} />
     <div data-compact={scrolled || undefined} className={cn('group/head still relative flex shrink-0', panel ? 'h-[60px]' : 'h-[116px]', 'items-start gap-2 px-4 pt-3 phone:grid phone:grid-cols-[1fr_auto_1fr] phone:px-4', head ? 'phone:h-auto phone:grid-cols-[44px_minmax(0,1fr)_44px] phone:items-start phone:pb-2 phone:data-compact:items-center phone:in-data-keyboard:items-center' : 'phone:h-16 phone:items-center phone:pt-0')}>
       <Button type="button" variant="bare" aria-label="All agents" className={cn(ICON_BUTTON, 'float hidden size-11 justify-self-start rounded-full bg-card text-ink phone:grid')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
       {onTitle && !head
@@ -216,16 +218,16 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
       </span>}
       <span className="float ml-auto flex items-center gap-0.5 phone:col-start-3 phone:h-11 phone:min-w-11 phone:justify-center phone:justify-self-end phone:rounded-full phone:bg-card phone:px-0 phone:[&>*]:size-11">{tools}</span>
     </div>
-    <div ref={log} className="fade-t flex flex-1 flex-col overflow-auto px-8 py-5 transition-[padding] phone:px-4" aria-live="polite" onTouchMove={closeKeyboard} onClick={(event) => { if (!(event.target as Element).closest('a, button, input, textarea, [role=button], [role=menuitem]')) closeKeyboard() }} onScroll={(event) => {
+    <div ref={log} className={cn(away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-auto px-8 py-5 transition-[padding] phone:px-4')} aria-live="polite" onTouchMove={closeKeyboard} onClick={(event) => { if (!(event.target as Element).closest('a, button, input, textarea, [role=button], [role=menuitem]')) closeKeyboard() }} onScroll={(event) => {
       const element = event.currentTarget
       pinned.current = stillPinned({ pinned: pinned.current, scrollHeight: element.scrollHeight, scrollTop: element.scrollTop, clientHeight: element.clientHeight, lastTop: lastTop.current })
       lastTop.current = element.scrollTop
       setAway(!pinned.current)
       setScrolled(element.scrollTop > 8)
     }}>
-      <div className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-4">{children}</div>
+      <div className="mx-auto flex w-full max-w-[680px] flex-1 flex-col gap-7 phone:gap-5">{children}</div>
     </div>
-    {away && <div className="relative h-0 px-8 phone:px-3"><div className="relative mx-auto max-w-[840px]">
+    {away && <div className="relative h-0 px-8 phone:px-3"><div className="relative mx-auto max-w-[680px]">
       <Button type="button" variant="bare" aria-label="Scroll to the latest message" title="Scroll to bottom" className="absolute -top-12 left-1/2 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-hair bg-card text-ink shadow-pop hover:bg-hover"
         onClick={() => log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' })}><I icon={ArrowDown02Icon} size={18} /></Button>
     </div></div>}
@@ -289,7 +291,7 @@ function ContinueBar({ thread }: { thread: SourcedThread }) {
   const place = thread.place
   const where = place ? PLATFORM_WORD[place.platform] ?? place.platform : 'the other app'
   return <div className="shrink-0 px-8 pb-5 transition-[padding] phone:px-3 phone:pb-3">
-    <div className="mx-auto flex max-w-[840px] items-center gap-2.5 rounded-xl bg-sidebar py-2.5 pr-2.5 pl-3.5 text-[13.5px] text-body phone:flex-wrap">
+    <div className="mx-auto flex max-w-[680px] items-center gap-2.5 rounded-xl bg-sidebar py-2.5 pr-2.5 pl-3.5 text-[13.5px] text-body phone:flex-wrap">
       {place && <PlaceIcon platform={place.platform} size={16} />}
       <span className="min-w-0 flex-1">This conversation continues in {place?.chat_name ? placeName(place) : where}</span>
       {thread.continueUrl && <a href={thread.continueUrl} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Open in {where}<span className="text-[11px] text-mute">↗</span></a>}
@@ -320,7 +322,7 @@ function ChatEmpty({ agent }: { agent: Agent }) {
 
 function Welcome({ agent, children }: { agent: Agent; children?: ReactNode }) {
   return <div className="flex min-w-0 flex-col gap-2">
-    <div className="msg-t max-w-[78%] self-start rounded-[12px_12px_12px_4px] bg-soft px-3 py-[7px] dark:bg-[color-mix(in_oklch,var(--ink)_4%,transparent)] phone:max-w-[88%]">
+    <div className="msg-t">
       <p>Hey! I’m {agent.name}.</p>
       <p>{agent.summary || 'Ask me anything, or tell me what my job is.'}</p>
     </div>

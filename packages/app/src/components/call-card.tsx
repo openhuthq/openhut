@@ -7,6 +7,7 @@ import { DialogCard } from '@/components/kit'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { I } from '@/components/kit'
 import { cn } from '@/lib/utils'
+import { CARD_SHELL } from '@/components/chat-card'
 import { initialsOf } from '@/lib/format'
 import { brandColor, clockOf, payloadOf, pretty, statusLabel, tileOf, toneOf, type Call, type CallCard, type CallRow, type Tone } from '@/lib/webhook-call'
 
@@ -79,7 +80,7 @@ export function PayloadButton({ title, text }: { title: string; text: string }) 
 }
 
 export function CallCardMessage({ call, card, name, text }: { call: Call; card: CallCard; name: string; text: string }) {
-  return <div className="w-fit max-w-[440px] min-w-[280px] rounded-xl border border-hair bg-card px-3.5 py-3 text-[13.5px]/[1.5]">
+  return <div className={cn(CARD_SHELL, 'w-fit max-w-[440px] min-w-[280px] px-3.5 py-3 text-[13.5px]/[1.5]')}>
     <CallCardBody card={card} name={name} seen={call.seen} calls={call.calls}>
       <span className="mt-1 flex flex-wrap items-center gap-x-3">
         {card.link && <a href={card.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-[13.5px] text-mute underline underline-offset-2 hover:text-ink">Open run<I icon={ArrowUpRight01Icon} size={12} /></a>}

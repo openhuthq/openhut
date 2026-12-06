@@ -182,6 +182,18 @@ Status: in the code since 2026-11-14.
 - Memory is one row in the facts box ("5 entries · Manage") that opens a sheet with one list of everything the agent saved, people first.
 - Detail that belongs to one thing on a page (an agent's memory) opens in a `Sheet` (`components/ui/sheet.tsx`): the same Base UI dialog as `Dialog`, pinned to the right edge, full height, 560px, sliding in 2.5rem with a fade over 200ms and a light blurred backdrop, like shadcn's Sheet. Which sheet is open lives in the URL.
 
+## Chat (owner, 2026-12-06)
+
+Status: in the code since 2026-12-06. Readability target: ChatGPT; cards and inline icons from Grok Bot.
+
+- Your messages sit on the right in a dark bubble (ink in light mode, a soft grey in dark mode), radius 18px with a 4px bottom-right corner, with your face (28px) beside them. Someone else's message also shows their name.
+- Agent text has no bubble: plain 16px text on the canvas, one 680px column that the composer shares, 28px between turns.
+- Panels: the chat and the right panel are white with 1px hairlines on both sides of the chat (chosen over a white chat floating on grey).
+- One card shell for every card in a thread (`components/chat-card.tsx`): one bordered card, 18px radius, no shadow, header (state tile, title, coloured status line), markdown body, footer with actions. Never a box inside a box.
+- Questions use one ask card in both the chat and the Inbox (agent face, the question, options as rows with hints, Reply instead / Later). Never build a second ask card style.
+- Markdown renders everywhere people read text (`components/markdown.tsx`): messages, card titles and bodies, ask details, task details. Links to known apps show as a chip with the app's icon.
+- The browser tab shows the open agent's face as its icon, with a dot when that agent needs you.
+
 ## Tasks
 
 Status: in the code since 2026-11-29 (owner). Screens: the "OpenHut Tasks" artifact.

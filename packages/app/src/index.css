@@ -37,12 +37,12 @@
   --color-warning-foreground: #a15c00;
   --color-warning-strong: #7a4500;
   --color-amber: #d98314;
-  --color-tone-green: #15803d;
-  --color-tone-green-subtle: #e7f6ec;
+  --color-tone-green: #1f7a4d;
+  --color-tone-green-subtle: #e6f4ec;
   --color-tone-red: #b91c1c;
   --color-tone-red-subtle: #fdecec;
-  --color-tone-amber: #a16207;
-  --color-tone-amber-subtle: #fdf3dc;
+  --color-tone-amber: #b7790f;
+  --color-tone-amber-subtle: #fdf3e1;
   --animate-grow: grow .18s cubic-bezier(.2, .8, .2, 1);
   --animate-sheetin: sheetin .2s ease-in-out;
   --animate-spin: spin .8s linear infinite;
@@ -115,7 +115,7 @@
 @layer base {
   :root {
     color-scheme: light;
-    --sidebar: #f5f5f5; --hover: #1c1c1c0f; --picked: #1c1c1c14; --canvas: #fcfcfc; --card: #ffffff; --raised: #ffffff; --soft: #1c1c1c0f; --mid: #1c1c1c2e;
+    --sidebar: #f5f5f5; --hover: #1c1c1c0f; --picked: #1c1c1c14; --canvas: #ffffff; --card: #ffffff; --raised: #ffffff; --soft: #1c1c1c0f; --mid: #1c1c1c2e;
     --hair: #1c1c1c14; --ink: #1c1c1c; --body: #1c1c1cad; --mute: #1c1c1c8f; --mute-2: #1c1c1c66;
     --tint: #1c1c1c0a; --wait: #D9824A; --unread: #1680f3; --star: #f59312;
     --primary: #1c1c1c; --primary-hover: #363636; --on-primary: #fff; --breeze: var(--ink);
@@ -181,49 +181,64 @@
   .still .c-body { animation: none }
   .still .c-eyes { animation-duration: 5.2s }
   .still .c-hat path:last-child { transform-box: fill-box; transform-origin: 0 50%; animation: flag 1.8s ease-in-out infinite }
-  .msg-t { font-size: 14px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere }
+  .msg-t { --wash: color-mix(in oklch, var(--card), var(--ink) 2.5%); font-size: 16px; line-height: 1.625; color: var(--ink); overflow-wrap: anywhere }
+  .msg-t.compact { font-size: 14px; line-height: 1.55 }
+  .msg-t.said { color: inherit; font-size: inherit; line-height: inherit }
+  .msg-t.said :is(p, li) { white-space: pre-wrap }
+  .msg-t.said :is(p, ul, ol) { margin-bottom: 8px }
+  .msg-t.said code { background: color-mix(in oklch, currentColor 16%, transparent) }
+  .msg-t.said a { text-decoration-color: currentColor }
+  .msg-t.inline { display: inline; font-size: inherit; line-height: inherit }
   .msg-t > :first-child { margin-top: 0 }
   .msg-t > :last-child { margin-bottom: 0 }
   .msg-t.caret > :last-child::after { content: ""; display: inline-block; width: .5em; height: 1.15em; margin-left: 2px; vertical-align: -.2em; background: var(--ink); animation: blinkdot 1s steps(1) infinite }
-  .msg-t :is(p, ul, ol) { margin: 0 0 8px }
-  .msg-t :is(blockquote, table, .table-scroll, pre, .code-block, img) { margin: 12px 0 }
+  .msg-t :is(p, ul, ol) { margin: 0 0 16px }
+  .msg-t.compact :is(p, ul, ol) { margin: 0 0 8px }
+  .msg-t :is(blockquote, table, .table-scroll, pre, .code-block, img) { margin: 16px 0 }
+  .msg-t.compact :is(blockquote, table, .table-scroll, pre, .code-block, img) { margin: 10px 0 }
   .msg-t strong { font-weight: 600 }
-  .msg-t :is(ul, ol) { padding-left: 20px }
+  .msg-t :is(ul, ol) { padding-left: 24px }
   .msg-t li + li { margin-top: 4px }
   .msg-t li > :is(ul, ol) { margin: 4px 0 0 }
   .msg-t li > p { margin: 0 }
+  .msg-t li > p + p { margin-top: 8px }
   .msg-t li::marker { color: var(--mute); font-variant-numeric: tabular-nums }
   .msg-t .contains-task-list { list-style: none; padding-left: 0 }
-  .msg-t .task-list-item { position: relative; padding-left: 22px }
-  .msg-t .task-list-item > :is(input, .task-box) { position: absolute; left: 0; top: 4px; width: 14px; height: 14px; margin: 0; accent-color: var(--ink) }
+  .msg-t .task-list-item { position: relative; padding-left: 24px }
+  .msg-t .task-list-item > :is(input, .task-box) { position: absolute; left: 0; top: .35em; width: 15px; height: 15px; margin: 0; accent-color: var(--ink) }
   .msg-t .task-box { display: grid; place-items: center; border: 1px solid var(--mid); border-radius: 4px; color: var(--card) }
   .msg-t .task-box.done { background: var(--ink); border-color: var(--ink) }
   .msg-t .task-list-item:has(> .task-box.done) { color: var(--mute); text-decoration: line-through; text-decoration-color: var(--mid) }
-  .msg-t :is(h1, h2, h3, h4, h5, h6) { margin: 16px 0 4px; font-weight: 600; line-height: 1.4 }
+  .msg-t :is(h1, h2, h3, h4, h5, h6) { margin: 24px 0 8px; font-weight: 600; line-height: 1.4 }
   .msg-t :is(h1, h2, h3, h4, h5, h6) + * { margin-top: 0 }
-  .msg-t :is(h1, h2) { font-size: 15px }
-  .msg-t :is(h3, h4, h5, h6) { font-size: 14px }
+  .msg-t h1 { font-size: 20px }
+  .msg-t h2 { font-size: 18px }
+  .msg-t :is(h3, h4, h5, h6) { font-size: 16px }
+  .msg-t.compact :is(h1, h2, h3, h4, h5, h6) { margin: 12px 0 4px; font-size: 14px }
   .msg-t.doc { font-size: 15px; line-height: 1.55 }
   .msg-t.doc h1 { font-size: 20px }
   .msg-t.doc h2 { font-size: 17px }
   .msg-t.doc :is(h3, h4, h5, h6) { font-size: 15px }
-  .msg-t a { color: inherit; text-decoration: underline; text-underline-offset: 2px }
-  .msg-t blockquote { border-left: 2px solid var(--mid); padding-left: 12px; color: var(--mute) }
-  .msg-t hr { border: 0; border-top: 1px solid var(--hair); margin: 16px 0 }
-  .msg-t img { display: block; max-width: 100%; border-radius: var(--radius) }
-  .msg-t code { font-family: var(--mono); font-size: 13px; background: var(--soft); padding: 1px 4px; border-radius: calc(var(--radius) - 2px) }
-  .msg-t pre { background: var(--card); color: var(--ink); border: 1px solid var(--hair); border-radius: var(--radius); padding: 10px 12px; overflow-x: auto; font-size: 12.5px; line-height: 1.6 }
-  .msg-t pre code { background: transparent; color: inherit; padding: 0; border-radius: 0 }
-  .msg-t .code-block { background: var(--card); border: 1px solid var(--hair); border-radius: var(--radius); overflow: hidden }
-  .msg-t .code-head { display: flex; align-items: center; justify-content: space-between; height: 36px; padding: 0 4px 0 12px; font-size: 12px; color: var(--mute) }
-  .msg-t .code-block pre { margin: 0; border: 0; border-radius: 0; padding: 0 12px 12px }
-  .msg-t .table-scroll { overflow-x: auto }
-  .msg-t .table-scroll > table { margin: 0 }
-  .msg-t table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums }
-  .msg-t :is(th, td) { border-bottom: 1px solid var(--hair); padding: 6px 12px; text-align: left; vertical-align: top; overflow-wrap: normal }
+  .msg-t a { color: inherit; text-decoration: underline; text-decoration-color: var(--mid); text-decoration-thickness: 1px; text-underline-offset: 3px }
+  .msg-t a:hover { text-decoration-color: currentColor }
+  .msg-t a.link-chip { display: inline-flex; align-items: center; gap: 5px; vertical-align: -3px; max-width: 100%; padding: 0 7px 0 5px; border-radius: 6px; background: var(--soft); font-size: .875em; line-height: 1.6; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .msg-t a.link-chip:hover { background: var(--mid) }
+  .msg-t blockquote { border-left: 3px solid var(--mid); padding-left: 14px; color: var(--body) }
+  .msg-t hr { border: 0; border-top: 1px solid var(--hair); margin: 24px 0 }
+  .msg-t img { display: block; max-width: 100%; border-radius: 10px }
+  .msg-t code { font-family: var(--mono); font-size: .875em; background: var(--soft); padding: 1px 5px; border-radius: 5px }
+  .msg-t pre { background: var(--wash); color: var(--ink); border: 1px solid var(--hair); border-radius: 10px; padding: 12px 14px; overflow-x: auto; font-size: 13px; line-height: 1.6 }
+  .msg-t pre code { background: transparent; color: inherit; padding: 0; border-radius: 0; font-size: inherit }
+  .msg-t .code-block { background: var(--wash); border: 1px solid var(--hair); border-radius: 10px; overflow: hidden }
+  .msg-t .code-head { display: flex; align-items: center; justify-content: space-between; height: 36px; padding: 0 4px 0 14px; font-size: 12px; line-height: 1; color: var(--mute); border-bottom: 1px solid var(--hair) }
+  .msg-t .code-block pre { margin: 0; border: 0; border-radius: 0; padding: 12px 14px 14px }
+  .msg-t .table-scroll { overflow-x: auto; border: 1px solid var(--hair); border-radius: 10px }
+  .msg-t .table-scroll > table { margin: 0; width: 100% }
+  .msg-t table { border-collapse: collapse; font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums }
+  .msg-t :is(th, td) { border-bottom: 1px solid var(--hair); padding: 8px 12px; text-align: left; vertical-align: top; overflow-wrap: normal }
+  .msg-t tr:last-child > td { border-bottom: 0 }
   @media (max-width: 640px) { .msg-t :is(th, td) { white-space: nowrap } }
-  .msg-t :is(th, td):first-child { padding-left: 0 }
-  .msg-t th { font-size: 12px; font-weight: 500; color: var(--mute) }
+  .msg-t th { background: var(--wash); font-size: 13px; font-weight: 500; color: var(--mute) }
   .msg-t td code { white-space: nowrap }
 }
 
@@ -260,7 +275,8 @@
 }
 
 @utility no-scrollbar { scrollbar-width: none; &::-webkit-scrollbar { display: none } }
-@utility fade-t { mask-image: linear-gradient(to bottom, transparent, #000 24px) }
+@utility fade-t { mask-image: linear-gradient(to bottom, transparent, #000 12px) }
+@utility fade-tb { mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 64px), transparent calc(100% - 8px)) }
 @utility fade-b { mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent) }
 
 @media (pointer: coarse) { :focus-visible { outline: none } }
