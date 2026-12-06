@@ -45,7 +45,7 @@ import { retryableReply } from '@/features/threads/retry'
 import { leadAsked, threadRows } from '@/features/threads/rows'
 import { pendingStep, wakeTimer } from '@/features/threads/wake'
 
-export type PanelToggle = { open: boolean; onToggle: () => void; title?: string; overview?: ReactNode }
+export type PanelToggle = { open: boolean; onToggle: () => void; title?: string; overview?: ReactNode; label?: string }
 
 export function Chat({ agent, threadId, asks, actions, tools: after, onTitle, panel }: { agent: Agent; threadId: string; asks: AskSlots; actions?: ReactNode; tools?: ReactNode; onTitle?: () => void; panel?: PanelToggle }) {
   const tools = <>{actions}{after}</>
@@ -360,7 +360,7 @@ function authorOf(message: { metadata?: unknown }, lead: string): string {
 
 function PanelButton({ agent, thread, panel }: { agent: Agent; thread?: ThreadWithMessages; panel: PanelToggle }) {
   const [shown, setShown] = useState(false)
-  const button = <Button type="button" variant="bare" aria-label={panel.open ? `Hide ${panel.title ?? agent.name}'s panel` : `Show ${panel.title ?? agent.name}'s panel`} aria-expanded={panel.open} onClick={panel.overview ? undefined : panel.onToggle}
+  const button = <Button type="button" variant="bare" aria-label={panel.label ?? (panel.open ? `Hide ${panel.title ?? agent.name}'s panel` : `Show ${panel.title ?? agent.name}'s panel`)} aria-expanded={panel.open} onClick={panel.overview ? undefined : panel.onToggle}
         className={cn('absolute top-[11px] left-1/2 flex h-[38px] max-w-[50%] -translate-x-1/2 items-center gap-2 rounded-full border-[0.5px] pr-3.5 pl-1.5 text-[14px] font-medium text-ink transition-[background-color,box-shadow,border-color] duration-300 phone:hidden', panel.open ? 'border-transparent bg-picked hover:bg-picked' : 'border-hair bg-card shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]')}>
         {panel.title && thread ? <ThreadFaces ids={thread.members} size={24} /> : <Face agent={agent} size={24} snug />}<span className="truncate">{panel.title ?? agent.name}</span></Button>
   if (!panel.overview) return button

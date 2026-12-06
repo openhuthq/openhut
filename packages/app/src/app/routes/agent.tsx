@@ -2,7 +2,7 @@ import { flushSync } from 'react-dom'
 import { cn } from '@/lib/utils'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Agent } from '@openhut/common/agents/agent.ts'
-import { AgentPanel, Overview, SpacePanel } from '@/app/routes/agent-panel'
+import { AgentPanel, SpacePanel } from '@/app/routes/agent-panel'
 import { useThread } from '@/features/threads/api/threads'
 import { shownTitle } from '@/features/threads/sidebar'
 import { ErrorNote } from '@/components/error-note'
@@ -113,14 +113,14 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   if (!agent.data) return <section className="grid flex-1 place-items-center bg-canvas">{!gone && <ErrorNote message={agent.error?.message} />}</section>
   const dialogs = dialog || !linked ? <Dialogs agent={agent.data} dialog={dialog} detail={detail} /> : <Dialogs agent={agent.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
   const hasBrowser = !phone && agent.data.browser && agent.data.canEdit
-  const overview = space ? undefined : <Overview agent={agent.data} threadId={starting ? 'new' : threadId ?? agent.data.id} tasks={tasks.data} browsing={browsing} onThreads={() => openTab('threads')} onTasks={() => openTab('tasks')} onTask={show} onBrowser={hasBrowser ? () => openTab('computer') : undefined} />
+  const head = space ? { open: panel, onToggle: togglePanel, title: shownTitle(space.title) } : { open: false, onToggle: () => navigate(agentPath({ agentId, dialog: 'setup' })), label: `Settings for ${agent.data.name}` }
   const actions = phone ? <AgentActions agent={agent.data} /> : <SettingsPopover agent={agent.data} />
   return <>
     <SyncFace agent={agent.data} />
     <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={setRow} className="relative flex min-w-0 flex-1">
     <div hidden={(!!artifactId && enlarged) || (panel && wide)} className="group/chat relative flex min-w-0 flex-1">
-      {starting ? <NewChat key={agentId} agent={agent.data} tools={actions} panel={phone ? undefined : { open: panel, onToggle: togglePanel, title: space && shownTitle(space.title), overview }} /> : <ErrorBoundary key={threadId}><Chat agent={agent.data} threadId={threadId ?? agent.data.id} asks={ASKS} actions={actions}
-        onTitle={phone ? () => navigate(agentPath({ agentId, dialog: 'setup' })) : undefined} panel={phone ? undefined : { open: panel, onToggle: togglePanel, title: space && shownTitle(space.title), overview }} /></ErrorBoundary>}
+      {starting ? <NewChat key={agentId} agent={agent.data} tools={actions} panel={phone ? undefined : head} /> : <ErrorBoundary key={threadId}><Chat agent={agent.data} threadId={threadId ?? agent.data.id} asks={ASKS} actions={actions}
+        onTitle={phone ? () => navigate(agentPath({ agentId, dialog: 'setup' })) : undefined} panel={phone ? undefined : head} /></ErrorBoundary>}
       {!phone && side === 'tasks' && <TasksDialog agent={agent.data} tasks={tasks.data} error={tasks.error?.message} onOpen={show} onClose={() => setSide(null)} />}
     </div>
     {!phone && !(artifactId && enlarged) && (panel
