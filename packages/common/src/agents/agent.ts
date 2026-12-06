@@ -4,7 +4,7 @@ import { ModelKey } from '../models/provider.ts'
 
 export const HIDDEN_CHARACTERS = /[\p{Cc}\p{Cf}]/gu
 
-export const AgentStatus = z.enum(['running', 'stopped', 'missing'])
+export const AgentStatus = z.enum(['running', 'paused', 'stopped', 'missing'])
 export type AgentStatus = z.infer<typeof AgentStatus>
 
 export const AgentHealth = z.enum(['answering', 'starting', 'not_answering', 'no_seat', 'setup_failed'])

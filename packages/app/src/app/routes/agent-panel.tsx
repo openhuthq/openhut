@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
 import { Face } from '@/components/agent-face'
 import { Dot, HOVER, I, PICKED } from '@/components/kit'
+import { agentState } from '@/components/status-badge'
 import { StatusMark, type Mark } from '@/components/status-mark'
 import { agentPath, threadRoute } from '@/config/paths'
 import { useThreads } from '@/features/threads/api/threads'
@@ -152,7 +153,7 @@ export function SpacePanel({ thread }: { thread: { title: string; members: strin
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pt-2 pb-4">
       <Section title="Agents">
         {agents.map((agent) => <a key={agent.id} href={agentPath({ agentId: agent.id })} className={ROW}>
-          <Face agent={agent} size={20} snug /><span className="min-w-0 flex-1 truncate">{agent.name}</span>{agent.wanted === 'running' && <Dot tone="on" role="img" aria-label="Running" title="Running" />}
+          <Face agent={agent} size={20} snug /><span className="min-w-0 flex-1 truncate">{agent.name}</span>{agentState(agent) === 'running' && <Dot tone="on" role="img" aria-label="Running" title="Running" />}
         </a>)}
       </Section>
     </div>

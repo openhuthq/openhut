@@ -22,6 +22,9 @@ import { MentionLayer } from '@/features/threads/components/mention-layer'
 import { plainText } from '@/features/threads/members'
 import { wasTypingIn } from '@/lib/native'
 import { pressHolds, type Role } from '@/lib/taps'
+import { wakeAgent } from '@/lib/queries/agents'
+import { useCreditsCard } from '@/features/threads/components/credits'
+import { MachineChip } from '@/features/threads/components/machine'
 
 export function ComposerSkeleton() {
   return <div className="shrink-0 px-8 pb-5 transition-[padding] phone:px-4 phone:pb-3"><div className="mx-auto h-[108px] max-w-[680px] rounded-xl border border-hair bg-sidebar phone:h-[82px]" /></div>
@@ -55,6 +58,9 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   }, [threadId])
   const state = agentState(agent)
   const ready = !BLOCKED.includes(state)
+  const credits = useCreditsCard({ agent, threadId })
+  const wake = () => { if (state === 'asleep') wakeAgent({ agentId: agent.id }) }
+  useEffect(wake, [agent.id, threadId])
   const starting = state === 'starting' || state === 'missing'
   const nothing = empty && !attachments.items.length
   const typing = useTyping(threadId)
@@ -88,8 +94,9 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     attachments.add(Array.from(event.clipboardData.files))
   }
   return <div className="composer-dock shrink-0 px-8 pb-5 transition-[padding] phone:px-4 phone:pb-3">
-    {(!ready || state === 'not_answering') && !busy && !quiet && <NotReady agent={agent} />}
-    {starting && <p className={cn(HINT, 'mx-auto mb-2 flex max-w-[680px] items-center gap-1.5')} role="status"><Orb state="connecting" size={16} />Starting… your message will send.</p>}
+    {credits}
+    {!credits && (!ready || state === 'not_answering') && !busy && !quiet && <NotReady agent={agent} />}
+    {!credits && starting && <p className={cn(HINT, 'mx-auto mb-2 flex max-w-[680px] items-center gap-1.5')} role="status"><Orb state="connecting" size={16} />Starting… your message will send.</p>}
     <form className="relative mx-auto flex max-w-[680px] flex-col gap-2 rounded-[10px] border border-[color-mix(in_oklch,var(--ink)_12%,transparent)] bg-card px-3 pt-3 pb-2.5 shadow-[0_1px_2px_oklch(0%_0_0/.05)] transition-[border-color] focus-within:border-[color-mix(in_oklch,var(--ink)_24%,transparent)] dark:border-[color-mix(in_oklch,var(--ink)_15%,transparent)] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:pt-2 phone:pb-2" onSubmit={submit}>
       {mentions.picker}
       <TypingNow threadId={threadId} />
@@ -99,7 +106,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
       <MentionLayer box={box} className="px-1.5 py-0.5 text-[15px]/[1.55] phone:text-[16px]/[1.55]" />
       <Textarea ref={box} variant="composer" name="text" rows={touch ? 1 : 2} aria-label="Message" placeholder={ready && placeholder ? placeholder : placeholderOf(agent)} disabled={!ready} autoFocus={!touch}
           className="relative min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55] phone:min-h-0 phone:text-[16px]/[1.55] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent [scrollbar-gutter:stable]" onKeyDown={enter} onPaste={paste} onBlur={(event) => { keepDraft({ threadId, text: event.currentTarget.value }); typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
-          onInput={(event) => { const box = event.currentTarget; keepDraft({ threadId, text: box.value }); setEmpty(!box.value.trim()); if (box.value.trim()) typing.ping(); else typing.stop(); grow(box); mentions.watch(box) }} />
+          onInput={(event) => { const box = event.currentTarget; wake(); keepDraft({ threadId, text: box.value }); setEmpty(!box.value.trim()); if (box.value.trim()) typing.ping(); else typing.stop(); grow(box); mentions.watch(box) }} />
       </div>
       <div className="flex items-center gap-1">
         <Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Attach files" title="Attach files" disabled={!ready} onClick={() => picker.current?.click()}><I icon={Attachment01Icon} size={16} /></Button>
@@ -107,6 +114,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
         <span className="ml-auto flex items-center gap-2"><PresenceFaces agent={agent} threadId={threadId} members={members} /><Button type="submit" variant="send" className={cn('rounded-full', HIT_44)} onMouseDown={(event) => event.preventDefault()} onPointerDown={() => { pressed.current = busy ? 'stop' : 'send' }} aria-label={busy ? 'Stop' : 'Send'} title={busy ? 'Stop' : 'Send (Enter). Shift+Enter for a new line'} disabled={!busy && (!ready || nothing || attachments.uploading)}>{busy ? <span className="size-2.5 rounded-[2px] bg-primary-foreground" /> : <I icon={ArrowUp02Icon} className="text-primary-foreground" />}</Button></span>
       </div>
     </form>
+    <MachineChip agent={agent} />
   </div>
 }
 
@@ -128,12 +136,11 @@ function grow(box: HTMLTextAreaElement) {
   box.style.height = `${Math.min(box.scrollHeight, 240)}px`
 }
 
-const BLOCKED: string[] = ['stopped', 'no_seat', 'setup_failed']
+const BLOCKED: string[] = ['no_seat', 'setup_failed']
 
 function placeholderOf(agent: Agent) {
   const state = agentState(agent)
   if (!BLOCKED.includes(state)) return `Message ${agent.name}`
-  if (state === 'stopped') return `${agent.name} is stopped`
   return `${agent.name} isn’t ready yet`
 }
 
@@ -143,8 +150,8 @@ function NotReady({ agent }: { agent: Agent }) {
     starting: 'It\'s still starting. You can type as soon as it answers.',
     no_seat: 'Its model isn\'t connected.',
     setup_failed: agent.healthDetail,
-    not_answering: 'It restarts on its own. You can also stop it and start it again.',
-    stopped: '',
+    not_answering: 'It restarts on its own.',
+    asleep: '',
     missing: 'It comes back by itself within 30 seconds.',
     running: '',
   }[state]

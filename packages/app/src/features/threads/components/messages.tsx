@@ -91,7 +91,7 @@ function ErrorLines({ agentId, error, onRetry }: { agentId: string; error: strin
   return <span role="alert" className="flex flex-col text-[14px]/[20px] text-body phone:-mt-1.5 phone:text-[15px]/[20px]">
     <span className="flex items-start gap-2"><I icon={AlertCircleIcon} size={15} className="mt-[3px] shrink-0 text-fail" /><span className="min-w-0 flex-1">{head}</span></span>
     {(shown || onRetry) && <span className="flex min-h-[34px] items-center gap-2 pl-[23px] text-mute">
-      <span className="min-w-0 flex-1 truncate">{shown.split(/(Setup)/).map((part, index) => part === 'Setup' ? <a key={index} href={`${agentPath({ agentId, dialog: 'setup', detail: 'general' })}#start`} className="text-hue-blue no-underline">Setup</a> : part)}</span>
+      <span className="min-w-0 flex-1 truncate">{shown.split(/(Setup)/).map((part, index) => part === 'Setup' ? <a key={index} href={`${agentPath({ agentId, dialog: 'setup', detail: 'general' })}`} className="text-hue-blue no-underline">Setup</a> : part)}</span>
       {onRetry && <RetryButton onRetry={onRetry} />}
     </span>}
   </span>

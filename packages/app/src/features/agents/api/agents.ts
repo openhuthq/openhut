@@ -12,10 +12,7 @@ const DELETED_AGENT = Deleted('agent')
 export function useCreateAgent() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async (body: CreateAgent) => {
-      const agent = await request({ schema: Agent, path: '/api/agents', method: 'POST', body })
-      return request({ schema: Agent, path: agentPath(agent.id), method: 'PATCH', body: { wanted: 'running' } })
-    },
+    mutationFn: (body: CreateAgent) => request({ schema: Agent, path: '/api/agents', method: 'POST', body }),
     onSuccess: (agent) => {
       client.setQueryData(agentKey(agent.id), agent)
       client.setQueryData<OpenHutAgent[]>(AGENTS_KEY, (agents) => agents && [...agents, { ...agent, computer: agent.runsOn ?? 'here', online: true }])

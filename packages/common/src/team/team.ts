@@ -35,6 +35,8 @@ export const Setup = z.object({
   open: z.boolean(),
   googleSignIn: z.boolean(),
   passwordReset: z.boolean(),
+  cloudUrl: z.optional(z.nullable(z.string())),
+  updatesManaged: z.optional(z.boolean()),
 })
 export type Setup = z.infer<typeof Setup>
 

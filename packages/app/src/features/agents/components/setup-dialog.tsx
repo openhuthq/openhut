@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import { AiBrain01Icon, CheckListIcon, TaskAdd01Icon, TaskEdit01Icon, ViewIcon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, CpuIcon, Globe02Icon, SourceCodeIcon, StarIcon, Delete02Icon, PlayIcon, StopIcon, Cancel01Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { AiBrain01Icon, CheckListIcon, TaskAdd01Icon, TaskEdit01Icon, ViewIcon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, CpuIcon, Globe02Icon, SourceCodeIcon, StarIcon, Delete02Icon, Cancel01Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { ChannelKind } from '@openhut/common/channels/channel.ts'
 import { Button } from '@/components/ui/button'
@@ -149,7 +149,6 @@ function GeneralPane({ agent }: { agent: Agent }) {
           {agent.canEdit && <Button type="button" variant="bare" aria-pressed={agent.featured} aria-label={agent.featured ? 'Unpin from the top of the sidebar' : 'Pin to the top of the sidebar'} title={agent.featured ? 'Pinned to the top of the sidebar' : 'Pin to the top of the sidebar'} className={ICON_ACTION} disabled={updateAgent.isPending} onClick={() => change({ featured: !agent.featured })}>
             <I icon={StarIcon} size={16} className={agent.featured ? 'fill-hue-amber text-hue-amber' : undefined} />
           </Button>}
-          {agent.canEdit && <StopStart agent={agent} />}
           {agent.canManage && <DeleteAgent agent={agent} />}
         </span>
       </div>
@@ -220,17 +219,6 @@ function ArchiveRow({ agent, disabled, onPick }: { agent: Agent; disabled: boole
         selected={agent.autoArchiveDays === days} onClick={() => onPick(days)} />)}
     </MenuCard>
   </DropdownMenu>
-}
-
-function StopStart({ agent }: { agent: Agent }) {
-  const updateAgent = useUpdateAgent(agent.id)
-  const running = agent.wanted === 'running'
-  const row = useRef<HTMLButtonElement>(null)
-  useEffect(() => { if (location.hash === '#start') requestAnimationFrame(() => row.current?.scrollIntoView({ block: 'center' })) }, [])
-  return <Button ref={row} type="button" variant="bare" aria-label={running ? `Stop ${agent.name}` : `Start ${agent.name}`} title={running ? 'Stop' : 'Start'} className={ICON_ACTION} disabled={updateAgent.isPending}
-    onClick={() => updateAgent.mutate({ wanted: running ? 'stopped' : 'running' }, { onError: toastError })}>
-    <I icon={running ? StopIcon : PlayIcon} size={16} className={running ? 'text-hue-red' : 'text-hue-green'} />
-  </Button>
 }
 
 function DeleteAgent({ agent }: { agent: Agent }) {

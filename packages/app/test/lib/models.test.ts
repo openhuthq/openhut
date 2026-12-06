@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Provider, ProviderModel } from '@openhut/common/models/provider.ts'
-import { consequence, context, count, plural, describe, firstModel, foundNotice, glyphOf, inUse, matches, nameOf, prices, updatedAgo } from '../../src/lib/models.ts'
+import { consequence, context, count, plural, describe, firstModel, foundNotice, glyphOf, inUse, sourceOf, matches, nameOf, prices, updatedAgo } from '../../src/lib/models.ts'
 
 const model = (id: string, patch: Partial<ProviderModel> = {}): ProviderModel => ({ id, name: id, on: true, tier: 'big', note: null, contextLength: null, inputPrice: null, outputPrice: null, ...patch })
 const provider = (id: Provider['id'], models: ProviderModel[], kind: Provider['kind'] = 'key'): Provider => ({ id, object: 'provider', kind, name: id === 'openrouter' ? 'OpenRouter' : 'Claude subscription', connected: true, keyHint: null, updatedAt: null, models })
@@ -84,4 +84,14 @@ test('Models marks the one new agents use: Claude Sonnet first, else the first c
   assert.equal(inUse([ready('claude', false, ['sonnet']), ready('openrouter', true, ['x-ai/grok'])]), 'openrouter')
   assert.equal(inUse([ready('openai', false, ['gpt'])]), undefined)
   assert.equal(inUse(undefined), undefined)
+})
+
+test('a picked model says where it runs for you: your plan, OpenHut credits with a price tier on Cloud, else a team key', () => {
+  assert.equal(sourceOf({ provider: provider('claude', [], 'subscription'), model: model('opus'), cloud: true }), 'Your plan')
+  const router = provider('openrouter', [])
+  assert.equal(sourceOf({ provider: router, model: model('deepseek/deepseek-v4.1-flash', { outputPrice: 0.42 }), cloud: true }), 'Credits · $')
+  assert.equal(sourceOf({ provider: router, model: model('x-ai/grok-4.7', { outputPrice: 6 }), cloud: true }), 'Credits · $$')
+  assert.equal(sourceOf({ provider: router, model: model('google/gemini-4-neon', { outputPrice: 15 }), cloud: true }), 'Credits · $$$')
+  assert.equal(sourceOf({ provider: router, model: model('anthropic/claude-opus-5.5', { outputPrice: 20 }), cloud: true }), 'Credits · $$$$')
+  assert.equal(sourceOf({ provider: router, model: model('x'), cloud: false }), 'Team key')
 })
