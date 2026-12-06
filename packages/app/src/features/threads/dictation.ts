@@ -15,6 +15,7 @@ export async function record(onLevel: (level: number) => void) {
   const context = new AudioContext()
   const analyser = context.createAnalyser()
   context.createMediaStreamSource(stream).connect(analyser)
+  void context.resume()
   const samples = new Uint8Array(analyser.fftSize)
   const tick = setInterval(() => { analyser.getByteTimeDomainData(samples); onLevel(Math.max(...samples) / 128 - 1) }, 80)
   const done = new Promise<Blob>((resolve) => { recorder.onstop = () => resolve(new Blob(parts, { type: recorder.mimeType })) })
