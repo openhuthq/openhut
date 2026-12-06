@@ -232,13 +232,13 @@
   .msg-t .code-block { background: var(--wash); border: 1px solid var(--hair); border-radius: 10px; overflow: hidden }
   .msg-t .code-head { display: flex; align-items: center; justify-content: space-between; height: 36px; padding: 0 4px 0 14px; font-size: 12px; line-height: 1; color: var(--mute); border-bottom: 1px solid var(--hair) }
   .msg-t .code-block pre { margin: 0; border: 0; border-radius: 0; padding: 12px 14px 14px }
-  .msg-t .table-scroll { overflow-x: auto; border: 1px solid var(--hair); border-radius: 10px }
+  .msg-t .table-scroll { overflow-x: auto; border: 1px solid var(--hair); border-radius: 8px }
   .msg-t .table-scroll > table { margin: 0; width: 100% }
   .msg-t table { border-collapse: collapse; font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums }
   .msg-t :is(th, td) { border-bottom: 1px solid var(--hair); padding: 8px 12px; text-align: left; vertical-align: top; overflow-wrap: normal }
   .msg-t tr:last-child > td { border-bottom: 0 }
   @media (max-width: 640px) { .msg-t :is(th, td) { white-space: nowrap } }
-  .msg-t th { background: var(--wash); font-size: 13px; font-weight: 500; color: var(--mute) }
+  .msg-t th { font-size: 13px; font-weight: 500; color: var(--mute) }
   .msg-t td code { white-space: nowrap }
 }
 
@@ -359,3 +359,11 @@ html[data-native] :is(.msg-t, .msg-t *, [data-selectable], [data-selectable] *, 
 [data-ask] > :nth-child(2) :has(> [data-option]) > [data-option]:first-child, [data-ask] > :nth-child(2):has(> [data-option]) > [data-option]:first-child { border-top: 0; }
 [data-ask] [data-foot] { margin-inline: -16px; padding: 6px 16px 0; border-top: 1px solid var(--hair); }
 [data-ask] > :has(> [data-option]) + * { margin-top: -10px; }
+
+[data-card-head]:has(+ *) { background: color-mix(in oklch, var(--card), var(--ink) 3%); }
+[data-card-head]:has(+ *) + * { padding-top: 12px; }
+.card-table { margin-inline: -14px; }
+.card-table .table-scroll { border: 0; border-radius: 0; border-top: 1px solid var(--hair); margin: 0; }
+.card-table + :last-child { margin-top: -12px; }
+.card-table :is(th, td):first-child { padding-left: 14px; }
+.card-table :is(th, td):last-child { padding-right: 14px; }

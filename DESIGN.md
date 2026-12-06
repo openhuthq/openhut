@@ -191,7 +191,7 @@ Status: in the code since 2026-12-06. Readability target: ChatGPT; cards and inl
 - Panels: the chat and the right panel are white with 1px hairlines on both sides of the chat (chosen over a white chat floating on grey).
 - The tab's favicon is the agent's face without its coloured square behind it.
 - The message list reserves scrollbar space on both sides (`scrollbar-gutter: stable both-edges`), so its centred column keeps the composer's left edge; without it the scrollbar shifts messages half its width left.
-- One card shell for every card in a thread (`components/chat-card.tsx`): one bordered card, 8px radius (the Radius rule), no shadow, header (state tile, title, coloured status line), markdown body, footer with actions. Never a box inside a box.
+- One card shell for every card in a thread (`components/chat-card.tsx`): one bordered card, 8px radius (the Radius rule), no shadow, header (state tile, title, coloured status line) in a band of ink 3% over `--card` when a body follows, markdown body, footer with actions under one hairline (no tint; secondary buttons are `--soft` fills, no border). A table in a card runs the card's full width with hairline rows only: no border, no corners, no header fill, number columns right-aligned with their header. Never a box inside a box.
 - Questions use one ask card in both the chat and the Inbox (agent face, the question, options as rows with hints, Reply instead / Later). Never build a second ask card style.
 - Markdown renders everywhere people read text (`components/markdown.tsx`): messages, card titles and bodies, ask details, task details. Links to known apps show as a chip with the app's icon.
 - The browser tab shows the open agent's face as its icon, with a dot when that agent needs you.
