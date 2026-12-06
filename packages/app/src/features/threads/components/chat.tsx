@@ -132,7 +132,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
     return Promise.all(pending).then(() => stopThread({ agentId: agent.id, threadId: thread.id, only })).catch(toastError)
   } : undefined
   const clear = !phone && agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />
-  return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { if (busy) return false; send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} panel={panel} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={() => void stopThread({ agentId: agent.id, threadId: thread.id }).catch(toastError)} />}>
+  return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { if (busy) return false; send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} panel={panel} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} answered={last?.role === 'assistant'} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={() => void stopThread({ agentId: agent.id, threadId: thread.id }).catch(toastError)} />}>
     {rows.length ? <>
       {thread.id === agent.id && <><Welcome agent={agent} /><Day iso={thread.updatedAt} /></>}
       {rows.map((row) => {
@@ -209,7 +209,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
       <Button type="button" variant="bare" aria-label="All agents" className={cn(ICON_BUTTON, 'float hidden size-11 justify-self-start rounded-full bg-card text-ink phone:grid')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
       {onTitle && !head
         ? <Button type="button" variant="bare" className="float flex h-10 min-w-0 items-center gap-2 rounded-full bg-card pr-4 pl-1.5 text-ink" onClick={onTitle}><Face agent={agent} size={28} /><span className="truncate text-[16px] font-semibold">{agent.name}</span></Button>
-        : <>{agent.applyError && <RetryApply agent={agent} />}</>}
+        : <>{agent.applyError && !agent.applying && agentState(agent) !== 'running' && <RetryApply agent={agent} />}</>}
       {head && (panel ? <span className="hidden phone:contents"><ThreadHead thread={thread} /></span> : <ThreadHead thread={thread} />)}
       {panel && head && !panel.title && <a href={agentPath({ agentId: agent.id })} className="float flex h-[33px] shrink-0 items-center gap-1 rounded-full border-[0.5px] border-hair bg-card pr-3.5 pl-2 text-[14px] font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)] phone:hidden"><I icon={ArrowLeft01Icon} size={17} />Main chat</a>}
       {panel && <Button type="button" variant="bare" aria-label={panel.open ? `Hide ${panel.title ?? agent.name}'s panel` : `Show ${panel.title ?? agent.name}'s panel`} aria-expanded={panel.open} onClick={panel.onToggle}

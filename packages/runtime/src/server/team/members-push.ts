@@ -7,15 +7,14 @@ import { messageOf } from '../platform/http-error.ts'
 import { settings } from '../platform/settings.ts'
 
 const TIMEOUT_MS = 10_000
-const CHANGES = new Set(['person.joined', 'person.removed', 'person.role_changed', 'setup.completed', 'owner.reset', 'security.updated'])
+const CHANGES = new Set(['person.joined', 'person.removed', 'person.role_changed', 'setup.completed', 'owner.reset', 'security.updated', 'hosting.changed'])
 
 let queue: Promise<void> = Promise.resolve()
 
 export const membersPush = {
   start(): void {
-    if (!config.cloudUrl) return
-    listen(({ name }) => { if (CHANGES.has(name)) membersPush.soon() })
-    membersPush.soon()
+    listen(({ name }) => { if (CHANGES.has(name) && config.cloudUrl) membersPush.soon() })
+    if (config.cloudUrl) membersPush.soon()
   },
 
   soon(): void {

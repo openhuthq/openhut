@@ -104,7 +104,7 @@ Updates and rollbacks keep the container name `openhut` and the network, so the 
 
 ## Hosting settings
 
-For running OpenHut for others, these environment variables change how an install behaves. Leave them unset otherwise. Set them when you run the installer, like `curl -fsSL https://openhut.dev | PUBLIC_URL=https://agents.example.com sh`; updates and later runs keep them.
+For running OpenHut for others, these environment variables change how an install behaves. Leave them unset otherwise. Set them when you run the installer, like `curl -fsSL https://openhut.dev | PUBLIC_URL=https://agents.example.com sh`; updates and later runs keep them. You can also write them, one `NAME=value` per line, to `/data/hosting.env` in the `openhut-data` volume: the install reads that file over its environment and picks up a change within a second, without a restart. `OPENHUT_ADMIN_TOKEN` and `OPENHUT_MAX_TURNS` are read only at start. To start faster, put a database made ahead of time at `/data/pglite-template.tar.gz` (`OPENHUT_DATA=<empty folder> node packages/runtime/src/server/platform/db-template.ts pglite-template.tar.gz`); a new install starts from it instead of creating its tables.
 
 | Variable | What it does |
 |---|---|
@@ -117,7 +117,7 @@ For running OpenHut for others, these environment variables change how an instal
 | `UPDATES=managed` | Updates come from the host instead of the install. |
 | `OPENROUTER_LABEL` | The name shown for the OpenRouter model provider. New agents, the Chief of Staff included, then start on DeepSeek V4.1 Flash through it instead of Claude. |
 | `OPENHUT_ADMIN_TOKEN` | The first admin token. `POST /api/admin-tokens` swaps it for a new one. |
-| `OPENHUT_BIND` | With `proxy`, the address the port is published on. `127.0.0.1` by default; use `0.0.0.0` when the proxy reaches the server over the network. Set `CLOUD_PROXY_SECRET_SHA256` too, so only the proxy gets in. |
+| `OPENHUT_BIND` | Also read from `/data/hosting.env` when the installer runs. With `proxy`, the address the port is published on. `127.0.0.1` by default; use `0.0.0.0` when the proxy reaches the server over the network. Until `CLOUD_PROXY_SECRET_SHA256` is set, an install published this way answers only from inside the server. |
 | `OPENHUT_MAX_TURNS` | How many agents work at once. 3 by default. |
 
 With the admin token, `GET /api/idle` says whether the install is quiet (no work, no awake agent, nobody in the app for 15 minutes) and when the next routine runs. `POST /api/admin/provider-key` sets the OpenRouter key. `GET /api/health` also checks the database. With `CLOUD_URL` set, the install reports each turn to `/api/installs/turns` and a refused credits key to `/api/installs/refused`; when the control plane answers that the balance is spent, every chat with an agent on an OpenHut model shows **Out of credits**, with **Use Claude** and **Billing**. The admin token also opens `PUT /api/cloud/secrets` to rotate the token and key, `POST /api/cloud/flush` to write the database to disk, `POST /api/cloud/update` to update to a release, and `GET /api/export` to download the database, which owners and admins can open too.

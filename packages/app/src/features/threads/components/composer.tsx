@@ -24,7 +24,6 @@ import { wasTypingIn } from '@/lib/native'
 import { pressHolds, type Role } from '@/lib/taps'
 import { wakeAgent } from '@/lib/queries/agents'
 import { useCreditsCard } from '@/features/threads/components/credits'
-import { MachineChip } from '@/features/threads/components/machine'
 import { useDictation } from '@/lib/dictation'
 import { insertAt, isDictateKey, useDictate } from '@/features/threads/dictation'
 import type { Problem } from '@/features/threads/voice'
@@ -33,7 +32,7 @@ export function ComposerSkeleton() {
   return <div className="shrink-0 px-8 pb-5 transition-[padding] phone:px-4 phone:pb-3"><div className="mx-auto h-[108px] max-w-[768px] rounded-xl border border-hair bg-sidebar phone:h-[82px]" /></div>
 }
 
-export function Composer({ agent, threadId, busy, quiet, attachments, clear, placeholder, members = [], onSend, onStop }: { agent: Agent; threadId: string; busy: boolean; quiet: boolean; attachments: Attachments; clear?: ReactNode; placeholder?: string; members?: string[]; onSend: (text: string, people: string[]) => void; onStop: () => void }) {
+export function Composer({ agent, threadId, busy, quiet, answered = false, attachments, clear, placeholder, members = [], onSend, onStop }: { agent: Agent; threadId: string; busy: boolean; quiet: boolean; answered?: boolean; attachments: Attachments; clear?: ReactNode; placeholder?: string; members?: string[]; onSend: (text: string, people: string[]) => void; onStop: () => void }) {
   const touch = useMedia(TOUCH)
   const [empty, setEmpty] = useState(true)
   const picker = useRef<HTMLInputElement>(null)
@@ -64,7 +63,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   const credits = useCreditsCard({ agent, threadId })
   const wake = () => { if (state === 'asleep') wakeAgent({ agentId: agent.id }) }
   useEffect(wake, [agent.id, threadId])
-  const starting = state === 'starting' || state === 'missing'
+  const starting = (state === 'starting' || state === 'missing') && !busy && !answered
   const nothing = empty && !attachments.items.length
   const typing = useTyping(threadId)
   const dictation = useDictation().on
@@ -128,7 +127,6 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
       </div>
     </form>
     {voice.problem && <VoiceProblem problem={voice.problem} onRetry={voice.canRetry ? voice.retry : undefined} />}
-    <MachineChip agent={agent} />
   </div>
 }
 

@@ -72,10 +72,9 @@ export const cloudService = {
   },
 
   start(): void {
-    if (!config.cloudUrl) return
-    void spentSince()
+    if (config.cloudUrl) void spentSince()
     listen(({ name, target }) => {
-      if (name === 'agent.turn_ended' && target && typeof target.name === 'string') void cloudService.turnEnded({ agent: { id: target.id, name: target.name } }).catch((err: unknown) => log.warn({ event: 'cloud.turn_report_failed', error: messageOf(err) }))
+      if (name === 'agent.turn_ended' && config.cloudUrl && target && typeof target.name === 'string') void cloudService.turnEnded({ agent: { id: target.id, name: target.name } }).catch((err: unknown) => log.warn({ event: 'cloud.turn_report_failed', error: messageOf(err) }))
     })
   },
 
