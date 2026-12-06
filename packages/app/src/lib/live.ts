@@ -4,6 +4,7 @@ import { LIVE_BEAT_MS, LiveEvent } from '@openhut/common/live.ts'
 import { openChannel, type Channel } from '@/lib/live-socket'
 import { liveThreads, ThreadEvent, type LiveAgentBoard } from '@/lib/thread-live'
 import type { OpenHutAgent } from '@/lib/openhut'
+import { creditsRanOut } from '@/lib/cloud'
 import { agentKey, AGENTS_KEY, ASKS_KEY, CHANNELS_KEY, COMPUTERS_KEY, CONNECTIONS_KEY, GRANTS_KEY, LISTED_THREADS_KEY, MEMORY_KEY, PROVIDERS_KEY, ROUTINES_KEY, SKILL_KEY, SKILLS_KEY, TASKS_KEY, THREAD_KEY, threadKey, THREADS_KEY } from '@/lib/query-keys'
 
 const FILTERS: Record<string, QueryFilters[]> = {
@@ -63,6 +64,7 @@ export function followEvents(client: QueryClient): void {
         const event = z.safeParse(LiveEvent, message).data
         if (!event) return
         if (event.type === 'beat') return channel.send('beat')
+        if (event.data.object === 'credits') return creditsRanOut(client)
         if (event.type !== 'hello') return invalidate(FILTERS[event.data.object] ?? [])
         if (follow.heard) void client.invalidateQueries()
         follow.heard = true

@@ -1,10 +1,8 @@
 import * as z from 'zod/mini'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, type QueryClient } from '@tanstack/react-query'
 import { openhut } from '@/lib/openhut'
 import { useCloudUrl } from '@/lib/queries/setup'
-import { CLOUD_KEY } from '@/lib/query-keys'
-
-export const LOW_CREDITS = 0.5
+import { CLOUD_KEY, CREDITS_OUT_KEY } from '@/lib/query-keys'
 
 const Organization = z.object({ id: z.string(), name: z.string(), url: z.string(), website: z._default(z.nullable(z.string()), null) })
 export type Organization = z.infer<typeof Organization>
@@ -43,12 +41,11 @@ export function billingUrl(cloudUrl: string): string {
   return `${cloudUrl}/billing`
 }
 
-export function creditsState({ balance, model }: { balance: number | undefined; model: string }): 'out' | 'low' | undefined {
-  if (balance === undefined || !model.startsWith('openrouter:')) return undefined
-  if (balance <= 0) return 'out'
-  return balance < LOW_CREDITS ? 'low' : undefined
+export function useCreditsOut(): boolean {
+  return useQuery({ queryKey: CREDITS_OUT_KEY, queryFn: () => false, staleTime: Infinity, gcTime: Infinity }).data ?? false
 }
 
-export function dollars(value: number): string {
-  return `$${Math.max(0, value).toFixed(2)}`
+export function creditsRanOut(client: QueryClient): void {
+  client.setQueryData(CREDITS_OUT_KEY, true)
+  void client.invalidateQueries({ queryKey: CLOUD_KEY })
 }
