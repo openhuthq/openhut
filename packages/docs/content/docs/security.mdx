@@ -8,7 +8,7 @@ icon: security
 - **Limited network.** Agents reach the public internet over HTTPS only. Private addresses on your network are blocked.
 - **Keys stay on the main install.** Model keys and app credentials are sealed on your main install. Agents call models and apps through OpenHut and never see a key. Other computers don't hold them either.
 - **The owner is whoever signs up first.** Open your install right after installing, before anyone else can. See [Install](/install).
-- **The machine is OpenHut's.** OpenHut runs Docker with root on its server. Use a dedicated server or VM.
+- **The machine is OpenHut's.** OpenHut gets the host's Docker socket, which is root on that machine. Use a dedicated server or VM, not a laptop or a computer you use for other work.
 - **Browser:** a web page can carry text written to mislead an agent. Turn on Browser only for agents that need it.
 
 ## Data
