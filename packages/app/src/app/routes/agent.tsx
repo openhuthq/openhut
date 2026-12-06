@@ -1,5 +1,4 @@
 import { flushSync } from 'react-dom'
-import { NewThread } from '@/features/threads/components/new-thread'
 import { cn } from '@/lib/utils'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Agent } from '@openhut/common/agents/agent.ts'
@@ -25,7 +24,7 @@ import { AgentActions, DoesDialog, SyncFace } from '@/features/agents/components
 import { RoutinesDialog } from '@/features/routines/routines-dialog'
 import { ToolPermissionsDialog } from '@/features/connections/components/tool-permissions'
 import { WebhooksDialog } from '@/features/webhooks/webhooks-dialog'
-import { Chat } from '@/features/threads/components/chat'
+import { Chat, NewChat } from '@/features/threads/components/chat'
 import { ChatMarkdown, ChatParts, type AskSlots } from '@/features/threads/components/messages'
 import { AskCards, PendingAsks } from '@/features/asks/card'
 import { ASK_KINDS } from '@/app/asks'
@@ -59,9 +58,8 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   const moved = gone && !!agents.data && !agents.isFetching && !away
   useEffect(() => { if (moved) void refetch() }, [moved, agents.dataUpdatedAt, refetch])
   const phone = useMedia(PHONE)
-  const lead = agents.data?.find((each) => each.id === agentId)
   const search = useSearch()
-  const starting = !routeThread && !phone && !!lead && new URLSearchParams(search).has('new')
+  const starting = !routeThread && !phone && new URLSearchParams(search).has('new')
   const [opened = '', linkedDetail] = (useOpen() ?? '').split(':')
   const linked = AGENT_DIALOGS.find((each) => each === opened)
   const [picked, setSide] = useState<Side>(null)
@@ -118,7 +116,7 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
     <SyncFace agent={agent.data} />
     <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={setRow} className="relative flex min-w-0 flex-1">
     <div hidden={(!!artifactId && enlarged) || (panel && wide)} className="group/chat relative flex min-w-0 flex-1">
-      {starting ? <NewThread key={agentId} lead={lead} /> : <ErrorBoundary key={threadId}><Chat agent={agent.data} threadId={threadId ?? agent.data.id} asks={ASKS} actions={actions}
+      {starting ? <NewChat key={agentId} agent={agent.data} tools={actions} panel={phone ? undefined : { open: panel, onToggle: togglePanel, title: space && shownTitle(space.title) }} /> : <ErrorBoundary key={threadId}><Chat agent={agent.data} threadId={threadId ?? agent.data.id} asks={ASKS} actions={actions}
         onTitle={phone ? () => navigate(agentPath({ agentId, dialog: 'setup' })) : undefined} panel={phone ? undefined : { open: panel, onToggle: togglePanel, title: space && shownTitle(space.title) }} /></ErrorBoundary>}
       {!phone && side === 'tasks' && <TasksDialog agent={agent.data} tasks={tasks.data} error={tasks.error?.message} onOpen={show} onClose={() => setSide(null)} />}
     </div>

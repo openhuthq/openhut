@@ -22,11 +22,11 @@ import { agentState } from '@/components/status-badge'
 import { RetryApply, troubleOf } from '@/components/agent-status'
 import { useAgents, useUpdateAgent } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
-import { joinsOf } from '@/features/threads/members'
+import { joinsOf, taggedAgents } from '@/features/threads/members'
 import { MOVED, WAITING } from '@openhut/common/threads/thread.ts'
 import { agentPath, threadRoute } from '@/config/paths'
 import { navigate } from '@/lib/router'
-import { saveFile, useSeeThread, stopThread, useRetryReply, threadPath, useRenameThread, useThread, useUnarchiveThread, useTouchThread, type ThreadWithMessages } from '@/features/threads/api/threads'
+import { saveFile, useCreateThread, useSeeThread, stopThread, useRetryReply, threadPath, useRenameThread, useThread, useUnarchiveThread, useTouchThread, type ThreadWithMessages } from '@/features/threads/api/threads'
 import { PLATFORM_WORD, placeName, sourceOf, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { saidAfter } from '@/lib/said-after'
@@ -154,6 +154,20 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
     {!agent.runsHere && !busy && last?.role === 'user' && !troubleOf(agent) && <p className="m-0 text-right text-[12.5px] text-mute">{agent.runsNowhere ? `No computer runs ${agent.name} now. ${agent.canManage ? 'Run it here to get an answer.' : `Ask an admin to run ${agent.name} on their computer.`}` : `Sent to ${agent.runsOnName ?? 'your other computer'}. ${agent.name} answers when it’s on.`}</p>}
     {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="error-outline" role="alert"><span>{plainError(chat.error.message)}</span><Button type="button" variant="secondary" size="sm" className="ml-auto" onClick={retry}>Try again</Button></Alert>}
   </ChatFrame></CardReply></ChatFiles></ChatAsks>
+}
+
+export function NewChat({ agent, tools, panel }: { agent: Agent; tools?: ReactNode; panel?: PanelToggle }) {
+  const agents = useAgents().data ?? []
+  const create = useCreateThread()
+  const attachments = useAttachments({ agentId: agent.id, threadId: agent.id })
+  const send = (text: string, people: string[]) => {
+    const files = attachments.items.flatMap(({ file }) => file ? [{ path: file.path, name: file.name, mediaType: file.mediaType }] : [])
+    create.mutate({ agentIds: [...new Set([agent.id, ...taggedAgents({ text, agents })])], text, ...(people.length ? { people } : {}), ...(files.length ? { files } : {}) }, { onError: toastError })
+  }
+  return <ChatFrame agent={agent} tools={tools} panel={panel} onFiles={attachments.add}
+    composer={<Composer agent={agent} threadId={agent.id} busy={create.isPending} quiet attachments={attachments} placeholder={`Start a new thread with ${agent.name}`} onSend={send} onStop={() => undefined} />}>
+    <title>{`New thread · ${agent.name} · OpenHut`}</title>
+  </ChatFrame>
 }
 
 function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, children }: { agent: Agent; thread?: ThreadWithMessages; composer?: ReactNode; tools?: ReactNode; onTitle?: () => void; panel?: PanelToggle; onFiles?: (files: File[]) => void; children: ReactNode }) {

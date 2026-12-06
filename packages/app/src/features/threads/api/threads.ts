@@ -56,7 +56,7 @@ export function useClearChat({ agentId, threadId }: { agentId: string; threadId:
 export function useCreateThread() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (body: { agentIds: string[]; text: string; people?: string[]; space?: boolean }) => request({ schema: SourcedThread, of: body.agentIds[0], path: '/api/threads', method: 'POST', body }),
+    mutationFn: (body: { agentIds: string[]; text: string; people?: string[]; space?: boolean; files?: { path: string; name?: string; mediaType: string }[] }) => request({ schema: SourcedThread, of: body.agentIds[0], path: '/api/threads', method: 'POST', body }),
     onSuccess: (thread) => {
       client.setQueryData<SourcedThread[]>(listedThreadsKey({ mine: true, archived: false }), (threads) => threads && [thread, ...threads])
       void client.invalidateQueries({ queryKey: THREADS_KEY, exact: true })
