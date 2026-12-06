@@ -109,7 +109,7 @@ For running OpenHut for others, these environment variables change how an instal
 | Variable | What it does |
 |---|---|
 | `PUBLIC_URL` | The install's address, set at every start. Sign-in, links and cookies use it. It may end in a path, like `https://cloud.example.com/acme`, when a proxy serves several teams on one address and strips that path: links, redirects and the app then include it, and cookies stay under it. |
-| `CLOUD_PROXY_SECRET_SHA256` | The install runs behind a proxy, without Caddy, and answers only requests whose `X-OpenHut-Proxy` header hashes to this sha256. Health checks stay open. It trusts that proxy's `X-Forwarded-Host` and `X-Forwarded-Proto`. |
+| `CLOUD_PROXY_SECRET_SHA256` | The install runs behind a proxy, without Caddy, and answers only requests whose `X-OpenHut-Proxy` header hashes to this sha256. Health checks answer only from inside the server. It trusts that proxy's `X-Forwarded-Host` and `X-Forwarded-Proto`. |
 | `OWNER_EMAIL` | This account is the owner from the first start, and nobody can claim the team with a password. Use it with `AUTH_ISSUER`. |
 | `CLOUD_BOOTSTRAP_SHA256` | `POST /api/cloud/bootstrap` takes the admin token and the OpenRouter key once, from whoever has the secret with this sha256. |
 | `AUTH_ISSUER` | People sign in through this OpenID Connect issuer. The install's address is the client ID. |
@@ -117,6 +117,7 @@ For running OpenHut for others, these environment variables change how an instal
 | `UPDATES=managed` | Updates come from the host instead of the install. |
 | `OPENROUTER_LABEL` | The name shown for the OpenRouter model provider. |
 | `OPENHUT_ADMIN_TOKEN` | The first admin token. `POST /api/admin-tokens` swaps it for a new one. |
+| `OPENHUT_BIND` | With `proxy`, the address the port is published on. `127.0.0.1` by default; use `0.0.0.0` when the proxy reaches the server over the network. Set `CLOUD_PROXY_SECRET_SHA256` too, so only the proxy gets in. |
 | `OPENHUT_MAX_TURNS` | How many agents work at once. 3 by default. |
 
 With the admin token, `GET /api/idle` says whether the install is quiet (no work, no awake agent, nobody in the app for 15 minutes) and when the next routine runs. `POST /api/admin/provider-key` sets the OpenRouter key. `GET /api/health` also checks the database. With `CLOUD_URL` set, the install reports each turn to `/api/installs/turns` and a refused credits key to `/api/installs/refused`; when the control plane answers that the balance is spent, every chat with an agent on an OpenHut model shows **Out of credits**, with **Use Claude** and **Billing**. The admin token also opens `PUT /api/cloud/secrets` to rotate the token and key, `POST /api/cloud/flush` to write the database to disk, `POST /api/cloud/update` to update to a release, and `GET /api/export` to download the database, which owners and admins can open too.

@@ -108,6 +108,8 @@ if [ "${1:-}" = proxy ]; then
   PROXY=$2 PROXY_NET=${3:-}
   [ -z "$PROXY_NET" ] || $D network inspect "$PROXY_NET" >/dev/null 2>&1 || die "there's no Docker network named $PROXY_NET"
 else PROXY=$(envof OPENHUT_PROXY) PROXY_NET=$(envof OPENHUT_PROXY_NETWORK); fi
+BIND="${OPENHUT_BIND:-$(envof OPENHUT_BIND)}"
+[ -z "$BIND" ] || printf '%s' "$BIND" | grep -Eqx '[0-9]{1,3}(\.[0-9]{1,3}){3}' || die "OPENHUT_BIND must be an IPv4 address, like 0.0.0.0"
 
 say "OpenHut $OPENHUT_BUILD ($IMAGE)"
 pull "$IMAGE"
@@ -118,14 +120,14 @@ if [ $# = 0 ] && exists openhut && [ "$($D container inspect -f '{{.Image}}' ope
 fi
 
 data() { $D run --rm -v openhut-data:/data --entrypoint sh "$IMAGE" -c "$1"; }
-PORTS="-p 80:80 -p 443:443 -p 127.0.0.1:8787:8787"; [ -z "$PROXY" ] || PORTS="-p 127.0.0.1:$PROXY:8787"
+PORTS="-p 80:80 -p 443:443 -p 127.0.0.1:8787:8787"; [ -z "$PROXY" ] || PORTS="-p ${BIND:-127.0.0.1}:$PROXY:8787"
 start() {
   $D network inspect openhut >/dev/null 2>&1 || $D network create openhut >/dev/null
   $D run -d --name openhut --hostname openhut --network openhut --restart unless-stopped --read-only --tmpfs /run:size=64m --tmpfs /tmp:size=1g \
     --sysctl net.ipv4.ip_unprivileged_port_start=80 -v /var/run/docker.sock:/var/run/docker.sock -v openhut-data:/data \
     $PORTS --log-opt max-size=10m --log-opt max-file=3 \
     -e "OPENHUT_NAME=$NAME" -e "OPENHUT_URL=$URL" ${MODEL:+-e "OPENHUT_MODEL=$MODEL"} ${RESOLVER:+-e "RESOLVER=$RESOLVER"} \
-    ${PROXY:+-e "OPENHUT_PROXY=$PROXY"} ${PROXY_NET:+-e "OPENHUT_PROXY_NETWORK=$PROXY_NET"} --env-file "$HOSTING_ENV" "$IMAGE" >/dev/null &&
+    ${PROXY:+-e "OPENHUT_PROXY=$PROXY"} ${PROXY_NET:+-e "OPENHUT_PROXY_NETWORK=$PROXY_NET"} ${BIND:+-e "OPENHUT_BIND=$BIND"} --env-file "$HOSTING_ENV" "$IMAGE" >/dev/null &&
     { [ -z "$PROXY_NET" ] || $D network connect "$PROXY_NET" openhut; }
 }
 up() { i=0; until $D exec openhut curl -fsS http://127.0.0.1:8787/health 2>/dev/null | grep -q '"ok":true'; do i=$((i+1)); [ $i -gt 200 ] && return 1; printf .; sleep 3; done; }
