@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { changedLines, lineDiff, toolAnswer, toolChoices, toolDetails, toolOutcome, undoable, webhookOf } from '../../src/lib/asks.ts'
+import { askDetails, changedLines, lineDiff, toolAnswer, toolChoices, toolDetails, toolOutcome, undoable, webhookOf } from '../../src/lib/asks.ts'
 
 test('update_self shows the instructions diff: removed lines struck, new lines added, kept lines plain', () => {
   assert.deepEqual(lineDiff({ before: '# Dev\nAnswer briefly.\n', after: '# Dev\nWatch the inbox.' }), [
@@ -52,4 +52,9 @@ test('call_tool details: the raw tool id, then its arguments', () => {
   assert.deepEqual(toolDetails({ input: { name: 'github_git_push', tool: 'git_push', arguments: {} } }), ['github_git_push'])
   assert.deepEqual(toolDetails({ input: { name: 'mcp_db', arguments: { id: 'x' } } }), ['mcp_db', 'id: x'])
   assert.deepEqual(toolDetails({ input: { name: 'slack_post', arguments: { text: 'Hi\nthere', to: ['#ops'] } } }), ['slack_post', 'text: Hi', 'there', 'to: [', '  "#ops"', ']'])
+})
+
+test('an ask card lists what the person needs to judge, never internal ids', () => {
+  const shown = askDetails({ input: { threadId: 'ag_eggchief', connectionId: 'cn_1', id: 'x', repo: 'acme/api', name: 'Draft', note: undefined }, fields: ['name'] })
+  assert.deepEqual(shown, [['repo', 'acme/api']])
 })
