@@ -46,6 +46,14 @@ test('a card needs a button, and {draft} needs a draft', async () => {
   await assert.rejects(send({ input: { ...CARD, actions: [{ label: 'Send', reply: 'Send: {draft}' }] } }), /send a draft too/)
 })
 
+test('an action keeps its hint and whether it\'s recommended, and only one is', async () => {
+  const actions = [{ label: 'Merge', reply: 'Merge it.', hint: '  Ships it to everyone now.  ', recommended: true }, { label: 'Wait', reply: 'Wait until Monday.' }]
+  const id = await send({ input: { ...CARD, actions } })
+  const row = await db.selectFrom('ask').select('input').where('id', '=', id).executeTakeFirstOrThrow()
+  assert.deepEqual(JSON.parse(row.input).actions, [{ ...actions[0], hint: 'Ships it to everyone now.' }, actions[1]])
+  await assert.rejects(send({ input: { ...CARD, actions: actions.map((action) => ({ ...action, recommended: true })) } }), /Recommend one action at most/)
+})
+
 test('the agent hears the person\'s reply as it is, and the first answer wins', async () => {
   const id = await send()
   await assert.rejects(asks.approve({ actor: mo, id }), /answer isn't valid/)
