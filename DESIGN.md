@@ -201,8 +201,9 @@ The agent keeps its own task list through its tools; people look, leave notes, a
 
 Status: in the code since 2026-12-04 (owner). One list of everything that waits on you, at `/home`, first in the sidebar with its count.
 
-- **One open card.** A 592px column; one card is open on `sidebar` (16px corners) and the rest are 56px lines: the app's logo or the ask's icon, the title, the agent's face. Answering opens the next one. Cards keep their place while the page is open, and new ones join at the end.
-- **Every card can be finished there.** The agent's buttons first (pills, the first one black), then three quiet icons: Reply in your own words, Remind me later (Tonight, Tomorrow, Monday), Dismiss.
+- **One open card.** A 592px column; one card is open on `sidebar` (16px corners) and the rest are 56px lines: an app ask shows the app's logo or the ask's icon, the title and the agent's face; a card from an agent (`send_card`) shows only the agent's face on the left and the title. The body under the line is full width. Answering opens the next one. Cards keep their place while the page is open, and new ones join at the end.
+- **A card is one plain question** (owner, 2026-12-06). The agent's face and one question a person understands, a line of why, then the answers. No app logo, no task line, no ticket or PR ids in the card. When the agent gives each option a hint, the options are full-width rows (bold answer, one muted line of what happens if you pick it, a hairline border, 14px corners, 44px or taller), with a small muted **Recommended** pill on at most one; without hints they stay pills, the first one black.
+- **Every card can be finished there.** Under the answers, words, not icons: **Reply instead** on the left, **Later** on the right with a menu of Tonight, Tomorrow, Monday and a muted **Dismiss** last. Outside the Inbox a card shows **Reply instead** and **Dismiss**.
 - **Undo.** An answer closes its card in 240ms and waits 5 seconds behind one dark pill at the bottom: the agent's face, the exact reply ("You: Merge it.") and **Undo**. Nothing is sent before that. A refused answer brings its card back, open, with the reason.
 - **Empty.** The beach: two of your agents play volleyball over the hut for about 20 seconds, then rest; click one to swap it. "All done", "Nothing needs you right now."
 
