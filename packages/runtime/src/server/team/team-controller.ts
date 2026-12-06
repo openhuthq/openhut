@@ -118,9 +118,9 @@ export const googleSignInController: FastifyPluginAsyncZod = async (app) => {
 }
 
 export const issuerSignInController: FastifyPluginAsyncZod = async (app) => {
-  app.get('/', async (req, reply) => {
+  app.get('/', { schema: { querystring: SignInStart } }, async (req, reply) => {
     rateLimit({ keys: [`issuer:${clientOf(req)}`], max: 30 })
-    const { url, state } = await issuerSignIn.begin()
+    const { url, state } = await issuerSignIn.begin({ to: req.query.to })
     reply.header('set-cookie', issuerStateCookie({ value: state, maxAge: 600 }))
     return reply.redirect(url)
   })
@@ -129,11 +129,11 @@ export const issuerSignInController: FastifyPluginAsyncZod = async (app) => {
     rateLimit({ keys: [`issuer:${clientOf(req)}`], max: 30 })
     reply.header('set-cookie', issuerStateCookie({ value: '', maxAge: 0 }))
     if (!req.query.code || !req.query.state) return reply.redirect(sitePath('/login?error=issuer'))
-    const token = await issuerSignIn.finish({ state: req.query.state, code: req.query.code, browserState: cookieOf({ req, name: issuerState() }) })
+    const done = await issuerSignIn.finish({ state: req.query.state, code: req.query.code, browserState: cookieOf({ req, name: issuerState() }) })
       .catch((err: unknown) => { req.log.warn(err); return undefined })
-    if (!token) return reply.redirect(sitePath('/login?error=issuer'))
-    setSessionCookie({ reply, token })
-    return reply.redirect(sitePath('/'))
+    if (!done) return reply.redirect(sitePath('/login?error=issuer'))
+    setSessionCookie({ reply, token: done.token })
+    return reply.redirect(sitePath(done.to))
   })
 }
 
@@ -150,6 +150,7 @@ const OwnerReset = z.object({ password: z.string().check(z.minLength(PASSWORD_MI
 const SetAddress = z.object({ address: z.string().check(z.maxLength(300)) })
 const SignedIn = { onRequest: requireSignIn }
 const TokenParams = z.object({ token: z.string().check(z.maxLength(200)) })
+const SignInStart = z.object({ to: z.optional(z.string().check(z.maxLength(600))) })
 const GoogleCallback = z.object({ code: z.optional(z.string()), state: z.optional(z.string()) })
 const CreatePersonRequest = { schema: { body: CreatePerson } }
 const UpdateMeRequest = { schema: { body: UpdateMe } }

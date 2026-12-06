@@ -60,8 +60,8 @@ function signed(body: Record<string, unknown>): string {
   return `${data}.${createSign('RSA-SHA256').update(data).sign(privateKey).toString('base64url')}`
 }
 
-async function signIn(change: Record<string, unknown> = {}): Promise<{ status: number; location: string; cookie: string }> {
-  const start = await app.inject({ method: 'GET', url: '/api/oidc-sign-in' })
+async function signIn(change: Record<string, unknown> = {}, query = ''): Promise<{ status: number; location: string; cookie: string }> {
+  const start = await app.inject({ method: 'GET', url: `/api/oidc-sign-in${query}` })
   const sent = new URL(String(start.headers.location))
   const state = sent.searchParams.get('state') ?? ''
   claims = { iss: base, aud: publicAddress(), exp: Math.floor(Date.now() / 1000) + 300, nonce: sent.searchParams.get('nonce'), email: 'ana@example.com', email_verified: true, ...change }
@@ -77,6 +77,10 @@ test('the app learns where the control plane is, that updates are managed and th
 test('an invited person signs in through the issuer; a token for another address, a stranger or a forged one gets nobody in', async () => {
   const ok = await signIn()
   assert.equal(ok.location, '/')
+  assert.equal((await signIn({}, '?to=%2Fagents%2Fag_x%3Ftab%3Dsetup')).location, '/agents/ag_x?tab=setup')
+  for (const to of ['https://evil.example.com/', '//evil.example.com/x', '/\\evil.example.com', 'agents', '/a b']) {
+    assert.equal((await app.inject({ method: 'GET', url: `/api/oidc-sign-in?to=${encodeURIComponent(to)}` })).statusCode, 400, to)
+  }
   assert.equal((await app.inject({ method: 'GET', url: '/api/me', headers: { cookie: ok.cookie } })).json().user.email, 'ana@example.com')
   assert.equal((await signIn({ aud: 'https://other.example.com' })).location, '/login?error=issuer')
   assert.equal((await signIn({ email: 'stranger@example.com' })).location, '/login?error=issuer')

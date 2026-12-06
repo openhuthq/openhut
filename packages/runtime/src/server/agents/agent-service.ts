@@ -36,6 +36,8 @@ const STARTING_MS = 180_000
 let bootedAt = 0
 const PORT_TAKEN = 'Another program answers on this agent’s port, likely another OpenHut on this computer. Quit it, then stop and start this agent.'
 const DEFAULT_MODEL = 'claude:sonnet'
+const CREDITS_MODEL = 'openrouter:deepseek/deepseek-v4.1-flash'
+export const defaultModel = (): string => providerService.credits('openrouter') ? CREDITS_MODEL : DEFAULT_MODEL
 const JOB_MAX = 120
 const GENERIC = /^(answer|reply|respond|be|keep it|stay)\b[^.!?]{0,40}\b(brief(ly)?|short|concise(ly)?|helpful|friendly|polite|clear(ly)?)[.!?]?$/i
 const CHILDREN = ['channel', 'routine', 'skill'] as const
@@ -95,17 +97,17 @@ export const agentService = {
     return { id: found[0].id, name: found[0].name }
   },
 
-  async create({ actor, id = newId('ag'), name, instructions, model, face, workspace, shared = false, people = [], sidebars = [], runsOn = HERE, summary, harness, profile, featured = false }: { actor: Caller; id?: string; name: string; instructions?: string; profile?: string; featured?: boolean } & Pick<CreateAgent, 'model' | 'face' | 'workspace' | 'shared' | 'people' | 'sidebars' | 'runsOn' | 'summary' | 'harness'>): Promise<Agent> {
+  async create({ actor, id = newId('ag'), name, instructions, model, face, workspace, shared = false, people = [], sidebars = [], runsOn = HERE, summary, harness, profile, featured = false, early = false }: { actor: Caller; id?: string; name: string; instructions?: string; profile?: string; featured?: boolean; early?: boolean } & Pick<CreateAgent, 'model' | 'face' | 'workspace' | 'shared' | 'people' | 'sidebars' | 'runsOn' | 'summary' | 'harness'>): Promise<Agent> {
     const clean = cleanName(name)
     requireModel(model)
     if (workspace && workspace !== HOME) throw new HttpError(400, 'This install has one team.', { param: 'workspace' })
     const ws = HOME
-    const health = await requireComputer(runsOn)
+    const browser = await requireComputer(runsOn).then((health) => !!health.features?.browser, (err: unknown) => { if (!early) throw err; return false })
     const access = await teamOnly({ owner: actor.email, people, sidebars })
     const text = (instructions || starterInstructions(clean)).slice(0, 20_000)
     const value: AgentRecord = { name: clean, instructions: text, face: face ?? null, autoArchiveDays: 1, ...summary?.trim() && { summary: oneLine(summary) }, ...profile && { profile }, featured, createdAt: new Date().toISOString() }
     await recordsService.put({ collection: 'agent', id, workspace: ws, parent: actor.email, personal: !shared, value })
-    const control: ControlRecord = { runsOn, model: model ?? DEFAULT_MODEL, codeExecution: true, browser: !!health.features?.browser, grants: [], ...access, ...harness && { harness } }
+    const control: ControlRecord = { runsOn, model: model ?? defaultModel(), codeExecution: true, browser, grants: [], ...access, ...harness && { harness } }
     await recordsService.put({ collection: 'control', parent: id, workspace: ws, personal: !shared, value: control })
     emit({ name: 'agent.created', actor, target: { type: 'agent', id, name: clean, model: control.model } })
     return agentService.get({ actor, id })
@@ -227,9 +229,9 @@ export const agentService = {
 
   async boot(): Promise<void> {
     bootedAt = Date.now()
+    seed.start()
     if (!forward.linked(HERE)) await agentService.sync({ computer: HERE }).catch((err: unknown) => log.info({ event: 'agent.sync_waits', computer: HERE, error: messageOf(err) }))
     await reconcileSafely()
-    seed.start()
     setInterval(() => void reconcileSafely(), RECONCILE_MS)
     setInterval(() => void watchHealth().catch((err: unknown) => log.warn({ event: 'health.watch_failed', error: messageOf(err) })), HEALTH_MS)
   },
@@ -446,7 +448,7 @@ async function agentOf({ facts, actor, states }: { facts: AgentFacts; actor: Cal
   const health = here ? await healthOf({ row, state: states?.[facts.id] }) : { health: null, detail: '' }
   const discordUserId = here ? await discordUserOf(facts.id) : null
   return {
-    id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? DEFAULT_MODEL, modelName: modelNameOf(control?.model ?? DEFAULT_MODEL), wanted: 'running', asleep: !row?.awake,
+    id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? defaultModel(), modelName: modelNameOf(control?.model ?? defaultModel()), wanted: 'running', asleep: !row?.awake,
     status: here ? statusOf(states?.[facts.id]) : 'missing', health: health.health, healthDetail: health.detail, summary: value.summary ?? '', about: value.summary || jobOf({ instructions: value.instructions, name: value.name }), profile: value.profile ?? null, featured: value.featured, harness: control?.harness ?? 'hermes', discordUserId, net: here ? row.net : 0,
     instructions: value.instructions, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, face: value.face, canEdit: mayEdit({ facts, actor }),
     runsHere: here, runsNowhere: !here, runsOn: control?.runsOn ?? null, runsOnName: null, runsOnServer: false,
