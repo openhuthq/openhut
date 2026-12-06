@@ -2,9 +2,9 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import * as z from 'zod/mini'
 import { PASSWORD_MIN, CreateInvite, CreatePasswordReset, CreatePerson, CreateSession, FinishPasswordReset, UpdateMe, UpdatePerson, UpdateInstallSettings } from '@openhut/common/team/team.ts'
 import { clientOf, rateLimit, requireUnder } from '../platform/rate-limit.ts'
-import { checkAddress, clearAddress, publicAddress, saveAddress } from '../platform/address.ts'
+import { checkAddress, clearAddress, publicAddress, saveAddress, sitePath } from '../platform/address.ts'
 import { deleted, IdParams, listOf } from '../platform/responses.ts'
-import { clearSessionCookie, cookieOf, googleStateCookie, GOOGLE_STATE, ISSUER_STATE, issuerStateCookie, requireLocal, requireSignIn, sessionToken, setSessionCookie, who } from './identity.ts'
+import { clearSessionCookie, cookieOf, googleStateCookie, googleState, issuerState, issuerStateCookie, requireLocal, requireSignIn, sessionToken, setSessionCookie, who } from './identity.ts'
 import { routineService } from '../inbox/routines.ts'
 import { installSettingsService } from './install-settings-service.ts'
 import { issuerSignIn, teamService } from './team-service.ts'
@@ -107,13 +107,13 @@ export const googleSignInController: FastifyPluginAsyncZod = async (app) => {
   app.get('/callback', { schema: { querystring: GoogleCallback } }, async (req, reply) => {
     rateLimit({ keys: [`google:${clientOf(req)}`], max: 30 })
     reply.header('set-cookie', googleStateCookie({ value: '', maxAge: 0 }))
-    if (!req.query.code || !req.query.state) return reply.redirect('/login?error=google')
-    const browserState = cookieOf({ req, name: GOOGLE_STATE })
+    if (!req.query.code || !req.query.state) return reply.redirect(sitePath('/login?error=google'))
+    const browserState = cookieOf({ req, name: googleState() })
     const token = await teamService.finishGoogleSignIn({ state: req.query.state, code: req.query.code, browserState })
       .catch((err: unknown) => { req.log.warn(err); return undefined })
-    if (!token) return reply.redirect('/login?error=google')
+    if (!token) return reply.redirect(sitePath('/login?error=google'))
     setSessionCookie({ reply, token })
-    return reply.redirect('/')
+    return reply.redirect(sitePath('/'))
   })
 }
 
@@ -128,12 +128,12 @@ export const issuerSignInController: FastifyPluginAsyncZod = async (app) => {
   app.get('/callback', { schema: { querystring: GoogleCallback } }, async (req, reply) => {
     rateLimit({ keys: [`issuer:${clientOf(req)}`], max: 30 })
     reply.header('set-cookie', issuerStateCookie({ value: '', maxAge: 0 }))
-    if (!req.query.code || !req.query.state) return reply.redirect('/login?error=issuer')
-    const token = await issuerSignIn.finish({ state: req.query.state, code: req.query.code, browserState: cookieOf({ req, name: ISSUER_STATE }) })
+    if (!req.query.code || !req.query.state) return reply.redirect(sitePath('/login?error=issuer'))
+    const token = await issuerSignIn.finish({ state: req.query.state, code: req.query.code, browserState: cookieOf({ req, name: issuerState() }) })
       .catch((err: unknown) => { req.log.warn(err); return undefined })
-    if (!token) return reply.redirect('/login?error=issuer')
+    if (!token) return reply.redirect(sitePath('/login?error=issuer'))
     setSessionCookie({ reply, token })
-    return reply.redirect('/')
+    return reply.redirect(sitePath('/'))
   })
 }
 

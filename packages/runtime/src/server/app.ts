@@ -5,7 +5,7 @@ import { db, migrate } from './platform/db.ts'
 import { emit, log } from './platform/events.ts'
 import { answerErrors, messageOf } from './platform/http-error.ts'
 import { webApp } from './platform/web-app.ts'
-import { saveAddress, writeCaddyfile } from './platform/address.ts'
+import { addressOf, saveAddress, writeCaddyfile } from './platform/address.ts'
 import { guardProxy } from './platform/cloud-proxy.ts'
 import { settings } from './platform/settings.ts'
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod'
@@ -35,7 +35,7 @@ import { subscriptionController } from './models/subscription-controller.ts'
 
 await migrate()
 await teamService.pinOwner()
-if (config.publicUrl && settings.address() !== new URL(config.publicUrl).origin) await saveAddress(new URL(config.publicUrl).origin)
+if (config.publicUrl && settings.address() !== addressOf(config.publicUrl)) await saveAddress(addressOf(config.publicUrl))
 writeCaddyfile()
 await computerService.boot()
 

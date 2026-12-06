@@ -8,6 +8,17 @@ const UPSTREAM = `reverse_proxy 127.0.0.1:${config.port}`
 
 export const publicAddress = (): string => settings.address() || `http://127.0.0.1:${config.port}`
 
+export const basePath = (): string => new URL(publicAddress()).pathname.replace(/\/+$/, '')
+
+export const sitePath = (path: string): string => `${basePath()}${path}`
+
+export const cookieName = (name: string): string => basePath() ? `${name}_${basePath().slice(1).replace(/[^a-z0-9]+/gi, '_')}` : name
+
+export const addressOf = (url: string): string => {
+  const parsed = new URL(url)
+  return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`
+}
+
 export function checkAddress(url: string): string {
   const parsed = URL.canParse(url) ? new URL(url) : undefined
   if (parsed?.protocol !== 'https:' || parsed.port || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(parsed.hostname) || /^[\d.]+$/.test(parsed.hostname)) {
