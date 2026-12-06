@@ -30,7 +30,7 @@ export function PhonePage({ to = '/', grouped = false, children }: { to?: string
     root.style.setProperty('--drag', String(share))
   } })
   return <PhoneBack value={back}>
-    <div ref={page} data-slide className={cn('rides-keyboard fixed inset-0 z-10 flex animate-[pushin_.42s_var(--ease-spring)] bg-card', grouped && 'bg-sidebar', ' pt-[env(safe-area-inset-top)] pb-[calc(var(--safe-bottom)+var(--kb))] shadow-[-12px_0_32px_oklch(0%_0_0/.1)]')}>
+    <div ref={page} data-slide className={cn('rides-keyboard fixed inset-0 z-10 flex animate-[pushin_.42s_var(--ease-spring)] bg-canvas', grouped && 'bg-sidebar', ' pt-[env(safe-area-inset-top)] pb-[calc(var(--safe-bottom)+var(--kb))] shadow-[-12px_0_32px_oklch(0%_0_0/.1)]')}>
       {children}
     </div>
   </PhoneBack>

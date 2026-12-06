@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { I, ICON_BUTTON } from '@/components/kit'
-import { Settings02Icon } from '@hugeicons/core-free-icons'
+import { Settings02Icon, SidebarLeftIcon } from '@hugeicons/core-free-icons'
+import { Tooltip } from '@/components/ui/tooltip'
 import { PhonePage } from '@/app/layout/phone-page'
 import { shown } from '@/lib/native'
 import { type Route } from '@/app/routes'
@@ -12,9 +13,10 @@ import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { NewAgentSteps } from '@/features/models/models-settings'
 import { Sidebar, type Contact } from '@/app/layout/sidebar'
-import { useListedThreads, useThreads } from '@/features/threads/api/threads'
+import { useThreads } from '@/features/threads/api/threads'
+import { pinned } from '@/app/layout/sidebar-order'
 import { memberOf } from '@/lib/places'
-import { byCreation, lastEnd, previewOf } from '@/features/agents/progress'
+import { byCreation, previewOf } from '@/features/agents/progress'
 import { PHONE, useMedia } from '@/lib/media'
 import { navigate, open, Redirect, useOpen } from '@/lib/router'
 import { TemplatesDialog } from '@/features/templates/templates-dialog'
@@ -35,7 +37,6 @@ export function Shell({ route }: { route: ShellRoute }) {
   useShareLocalFaces(agents.data)
   useEffect(() => { if (agents.data) shown() }, [agents.data])
   const threads = useThreads()
-  const everything = useListedThreads({ mine: false, archived: true })
   const [collapsed, setCollapsed] = useState(savedCollapsed)
   useEffect(() => saveCollapsed(collapsed), [collapsed])
   const opened = useOpen()
@@ -54,16 +55,15 @@ export function Shell({ route }: { route: ShellRoute }) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [])
-  const all = [...threads.data ?? [], ...everything.data?.filter((thread) => !threads.data?.some((each) => each.id === thread.id)) ?? []]
   const created: Contact[] = byCreation((agents.data ?? []).map((agent) => {
-    const mine = all.filter((thread) => memberOf({ thread, agentId: agent.id }))
-    const open = threads.data?.filter((thread) => memberOf({ thread, agentId: agent.id })) ?? []
-    return { agent, threads: open, end: lastEnd({ agentId: agent.id, threads: mine }), failed: lastEnd({ agentId: agent.id, threads: open })?.outcome === 'failed', last: previewOf({ agent, threads: mine }).at }
+    const main = threads.data?.find((thread) => thread.id === agent.id)
+    return { agent, main, threads: threads.data?.filter((thread) => memberOf({ thread, agentId: agent.id })) ?? [], preview: previewOf({ agent, threads: main ? [main] : [] }).text }
   }))
-  const contacts = [...created.filter(({ agent }) => agent.featured), ...created.filter(({ agent }) => !agent.featured)]
+  const contacts = [...pinned(created), ...created.filter((contact) => !pinned(created).includes(contact))]
   const newAgent = () => navigate(activeId ? agentPath({ agentId: activeId, dialog: 'new' }) : '/new')
   order.current = contacts.map(({ agent }) => agent.id)
-  return <div className="relative flex h-dvh overflow-hidden bg-card pt-[env(safe-area-inset-top)] phone:bg-sidebar pb-[env(safe-area-inset-bottom)] text-left">
+  return <div className="relative flex h-dvh overflow-hidden bg-canvas pt-[env(safe-area-inset-top)] phone:bg-sidebar pb-[env(safe-area-inset-bottom)] text-left">
+    {hidden && <Tooltip label="Show sidebar ⌘\"><Button type="button" variant="bare" aria-label="Show sidebar" onClick={() => setCollapsed(false)} className={cn(ICON_BUTTON, 'absolute top-3 left-4 z-20 animate-[fadein_160ms_ease-out]')}><I icon={SidebarLeftIcon} size={18} /></Button></Tooltip>}
     <ErrorBoundary><Sidebar contacts={agents.data && contacts} activeId={threadId && threadId !== activeId ? undefined : activeId} collapsed={hidden} onCollapse={() => setCollapsed((on) => !on)} onNew={newAgent} /></ErrorBoundary>
     <ErrorBoundary page key={activeId ?? route.page}>
       {route.page === 'agent' && (phone
@@ -87,7 +87,7 @@ function Home({ first, adding }: { first: string | undefined; adding: boolean })
   if (first && phone) return adding ? <NewAgentDialog onClose={() => navigate('/')} modelSteps={NewAgentSteps} /> : null
   if (first && adding) return <Redirect to={agentPath({ agentId: first, dialog: 'new' })} />
   if (first) return <Redirect to={NEW_THREAD_PATH} />
-  return <section className="relative flex min-w-0 flex-1 flex-col bg-card">
+  return <section className="relative flex min-w-0 flex-1 flex-col bg-canvas">
     <PhoneTop />
     <EmptyState mood="asleep" line="No agents yet" className="m-auto" action={<Button type="button" variant="text" onClick={() => open('templates')}>Start from a template</Button>} />
     {adding && <NewAgentDialog onClose={() => navigate('/')} modelSteps={NewAgentSteps} />}

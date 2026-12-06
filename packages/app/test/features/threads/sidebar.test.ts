@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clusterSpots, groupsOf, shownTitle, needsCount, rowStatus, settle, sideThreads, unread, type Row, type RowStatus } from '../../../src/features/threads/sidebar.ts'
+import { clusterSpots, groupsOf, repliedAt, shownTitle, rowStatus, sideThreads, unread, type Row, type RowStatus } from '../../../src/features/threads/sidebar.ts'
 import type { SourcedThread } from '../../../src/lib/places.ts'
 
 const thread = (id: string, minutes: number, extra: Partial<SourcedThread> = {}): SourcedThread => ({
@@ -16,24 +16,6 @@ test('a status is needs you first, then working, then done', () => {
   assert.equal(rowStatus({ thread: { waiting: false, status: 'working' }, working: false }), 'working')
   assert.equal(rowStatus({ thread: { waiting: false, status: 'done' }, working: false }), 'done')
   assert.equal(rowStatus({ thread: { waiting: false, status: null }, working: false }), null)
-})
-
-test('finished threads you have seen settle at the bottom; anything working, waiting, finished unseen or with news stays up', () => {
-  const seen = (id: string, minutes: number, extra: Partial<SourcedThread> = {}) => thread(id, minutes, { seenAt: new Date(Date.UTC(2026, 11, 1, 10, 30)).toISOString(), ...extra })
-  const rows: Row[] = [
-    { thread: seen('quiet', 1), status: null },
-    { thread: seen('news', 40), status: null },
-    { thread: seen('busy', 2), status: 'working' },
-    { thread: seen('ask', 0, { waiting: true }), status: 'needs' },
-    { thread: seen('fresh', 3, { status: 'done' }), status: 'done' },
-  ]
-  const { active, settled } = settle({ rows })
-  assert.deepEqual(settle({ rows, keep: ['quiet'] }).settled, [])
-  assert.deepEqual(active.map((row) => row.thread.id), ['ask', 'busy', 'news', 'fresh'])
-  assert.deepEqual(settled.map((row) => row.thread.id), ['quiet'])
-  assert.equal(unread(seen('news', 40)), true)
-  assert.equal(unread(seen('quiet', 1)), false)
-  assert.equal(needsCount(rows), 1)
 })
 
 test('main threads stay out of the sidebar', () => {
@@ -61,26 +43,17 @@ test('a title shows without the emoji or symbols it starts with', () => {
   assert.equal(shownTitle('🚨'), '🚨')
 })
 
-test('a finished thread settles by itself 5 minutes after its last activity, even unseen; one that needs you or works never does', () => {
-  const at = Date.UTC(2026, 11, 1, 10, 0)
-  const minutes = (count: number) => at + count * 60_000
-  const done: Row = { thread: thread('done', 0, { status: 'done', seenAt: null }), status: 'done' }
-  const ask: Row = { thread: thread('ask', 0, { waiting: true }), status: 'needs' }
-  const busy: Row = { thread: thread('busy', 0), status: 'working' }
-  const after = 5 * 60_000
-  assert.deepEqual(settle({ rows: [done, ask, busy], now: minutes(3), after }).settled, [])
-  assert.deepEqual(settle({ rows: [done, ask, busy], now: minutes(6), after }).settled.map((row) => row.thread.id), ['done'])
-})
-
-test('a thread whose last reply failed is marked failed, never settles and never counts as caught up', () => {
+test('unread is news after you last looked, or anything that finished or waits on you', () => {
+  const seen = (id: string, minutes: number, extra: Partial<SourcedThread> = {}) => thread(id, minutes, { seenAt: new Date(Date.UTC(2026, 11, 1, 10, 30)).toISOString(), ...extra })
+  assert.equal(unread(seen('news', 40)), true)
+  assert.equal(unread(seen('quiet', 1)), false)
+  assert.equal(unread(seen('ask', 1, { waiting: true })), true)
   assert.equal(rowStatus({ thread: { status: 'failed', waiting: false }, working: false }), 'failed')
-  assert.equal(rowStatus({ thread: { status: 'failed', waiting: false }, working: true }), 'working')
-  const { active, settled } = settle({ rows: [row('a', 600, 'failed')], after: 0 })
-  assert.deepEqual([active.map((each) => each.thread.id), settled.length], [['a'], 0])
+  assert.equal(rowStatus({ thread: { waiting: false, status: 'stopped' }, working: false }), 'stopped')
 })
 
-test('a thread whose agents were stopped stays up with the ones that need you, never in Settled', () => {
-  assert.equal(rowStatus({ thread: { waiting: false, status: 'stopped' }, working: false }), 'stopped')
-  const stopped = { thread: thread('stopped', 1, { status: 'stopped', seenAt: new Date(Date.UTC(2026, 11, 1, 10, 30)).toISOString() }), status: 'stopped' as const }
-  assert.deepEqual(settle({ rows: [stopped], now: Date.UTC(2026, 11, 2), after: 60_000 }).settled, [])
+test('a thread sorts by its newest agent reply, not by your own message', () => {
+  const end = (at: string) => ({ agentId: 'ag_1', outcome: 'answered' as const, at, failedInARow: 0 })
+  assert.equal(repliedAt({ createdAt: '2026-12-01T08:00:00Z', ends: [] }), '2026-12-01T08:00:00Z')
+  assert.equal(repliedAt({ createdAt: '2026-12-01T08:00:00Z', ends: [end('2026-12-01T09:00:00Z'), end('2026-12-01T08:30:00Z')] }), '2026-12-01T09:00:00Z')
 })

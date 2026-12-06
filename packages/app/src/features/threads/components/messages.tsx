@@ -1,5 +1,5 @@
 import { lazyRetry } from '@/components/error-boundary'
-import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode, type ComponentType } from 'react'
+import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode, type ComponentType, type MouseEvent } from 'react'
 import * as z from 'zod/mini'
 import { threadRoute } from '@/config/paths'
 import type { UIMessage } from 'ai'
@@ -18,7 +18,7 @@ import { Orb } from '@/components/orb'
 import { PersonFace } from '@/components/custom/person-face'
 import { useOwner } from '@/lib/queries/people'
 import { personName } from '@/lib/format'
-import { Face } from '@/components/agent-face'
+import { Face, nameColor } from '@/components/agent-face'
 import { useAgents } from '@/lib/queries/agents'
 import { agentPath } from '@/config/paths'
 import { Addressed, mentionParts, withMentions, type Part } from '@/features/threads/members'
@@ -98,8 +98,8 @@ function ErrorLines({ agentId, error, onRetry }: { agentId: string; error: strin
 }
 
 function MovedLine({ agentId, threadId, text }: { agentId: string; threadId: string; text: string }) {
-  return <div className="flex justify-center text-[12.5px] text-mute">
-    <a href={threadRoute({ agentId, threadId })} className="max-w-full truncate text-mute underline-offset-2 hover:text-ink hover:underline">{text || 'Moved to a new thread'} ›</a>
+  return <div className="flex justify-center text-[13px]/[18px] text-body">
+    <a href={threadRoute({ agentId, threadId })} className="max-w-full truncate text-body no-underline hover:text-ink">{text || 'Moved to a new thread'} ›</a>
   </div>
 }
 
@@ -140,14 +140,15 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   useEffect(() => { if (finished) forget(key) }, [finished, key])
   const shownStep = stage.current === 'thinking' && stageOf({ step, spoke: false }) !== 'thinking' ? undefined : step
   const thinking = live && !blocks.length && !shownStep && !work?.calls.some((call) => call.status === 'running')
-  return <div data-reply={message.id} className="grid grid-cols-[34px_minmax(0,1fr)] gap-3">
-    <span className={cn('relative h-fit', live && 'talking')}><Face agent={agent} size={34} />{live && liveThread && <span className="absolute right-0.5 bottom-0.5"><AnsweringFaces threadId={liveThread} badge /></span>}</span>
-    <CopyMenu text={textOf(message)}><div className={cn(agentRowHeight({ named, answered: blocks.length > 0 || !!work }), 'flex min-w-0 flex-col gap-2 rounded-xl pt-1.5 transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu')}>
-      {named && <span className="-mt-1.5 text-[13px] text-body">{agent.name}</span>}
+  const handed = z.safeParse(Handed, message.metadata).data?.to.filter((id) => id !== agent.id) ?? []
+  return <><div data-reply={message.id} data-author={agent.id} className={cn('grid items-end', named ? 'grid-cols-[24px_minmax(0,1fr)] gap-2' : 'grid-cols-[minmax(0,1fr)]')}>
+    {named && <span className={cn('relative mb-0.5 h-fit', live && 'talking')}><Face agent={agent} size={24} />{live && liveThread && <span className="absolute -right-1 -bottom-1"><AnsweringFaces threadId={liveThread} badge /></span>}</span>}
+    <CopyMenu text={textOf(message)}><div className={cn(agentRowHeight({ named, answered: blocks.length > 0 || !!work }), 'flex min-w-0 flex-col gap-2 rounded-xl transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu')}>
+      {named && <span className="pl-3 text-[13px]/[18px] font-medium" style={{ color: nameColor(agent) }}>{agent.name}</span>}
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
       {shownStep && !work && <span className={STATUS_ROW} role="status">{!blocks.length && <Orb state="connecting" className="-mx-[3px]" />}<span className="min-w-0 flex-1 truncate text-body phone:whitespace-normal">{shownStep === WAITING ? 'Waiting…' : <Patient step={shownStep} />}</span>{live && !blocks.length && <Since from={startedAt ? Date.parse(startedAt) : born.current} />}{live && stop && <StopButton name={agent.name} onStop={stop} />}</span>}
       {blocks.map((block, index) => block.type === 'text'
-        ? <div key={index} className={cn('msg-t', named && 'max-w-[420px] self-start rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 [&_[data-chip]]:bg-card', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
+        ? <div key={index} className={cn('msg-t max-w-[78%] self-start rounded-[12px_12px_12px_4px] bg-soft px-3 py-[7px] dark:bg-[color-mix(in_oklch,var(--ink)_4%,transparent)] [&_[data-chip]]:bg-card phone:max-w-[88%]', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} agentId={agentId} card={part.data} done={said?.(doneText(part.data)) ?? false} />)}
@@ -158,7 +159,23 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
       {!live && error === 'Stopped.' && <span role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[14px]/[20px] text-body phone:-mt-1.5 phone:text-[15px]/[20px] phone:min-h-[34px] phone:[&>button]:-my-[5px]"><span className="min-w-0 flex-1">{error}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
       {!live && error !== undefined && error !== 'Stopped.' && <ErrorLines agentId={agent.id} error={shownError} onRetry={onRetry} />}
     </div></CopyMenu>
-  </div>
+  </div>{handed.length > 0 && !live && <HandoffLine from={agent} to={handed.flatMap((id) => agents.find((each) => each.id === id) ?? [])} />}</>
+}
+
+const Handed = z.object({ handoff: z.literal('done'), to: z.array(z.string()) })
+
+function HandoffLine({ from, to }: { from: Agent; to: Agent[] }) {
+  if (!to.length) return null
+  const open = (event: MouseEvent<HTMLButtonElement>) => {
+    const here = event.currentTarget
+    const next = [...document.querySelectorAll(to.map((agent) => `[data-author="${agent.id}"]`).join(','))].find((each) => here.compareDocumentPosition(each) & Node.DOCUMENT_POSITION_FOLLOWING)
+    next?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+  return <Button type="button" variant="bare" onClick={open} className="mx-auto flex h-auto max-w-full items-center gap-1.5 px-2 py-0.5 text-[13px]/[18px] font-normal text-body hover:text-ink">
+    <span className="truncate">{from.name} handed off to</span>
+    {to.map((agent, index) => <span key={agent.id} className="flex shrink-0 items-center gap-1">{index > 0 && <span>and</span>}<Face agent={agent} size={16} />{agent.name}</span>)}
+    <span aria-hidden>›</span>
+  </Button>
 }
 
 const PATIENT_MS = 20_000
@@ -190,12 +207,12 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
     <span className="grid min-w-0 gap-1"><span className="text-[13px] text-body">{personName(author)}</span>
       {files.length > 0 && <span className="flex flex-wrap gap-1.5">{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</span>}
       {call?.card && <CallCardMessage call={call} card={call.card} name={author} text={text} />}
-      {text && !call?.card && <CopyMenu text={text}><span className="max-w-[420px] rounded-[4px_12px_12px_12px] bg-soft px-3.5 py-2 [&_[data-chip]]:bg-card text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</span></CopyMenu>}
+      {text && !call?.card && <CopyMenu text={text}><span className="max-w-[420px] rounded-[12px_12px_12px_4px] bg-soft px-3 py-[7px] [&_[data-chip]]:bg-card text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</span></CopyMenu>}
     </span>
   </div>
   return <div className="flex flex-col items-end gap-1.5">
     {files.length > 0 && <div className="flex max-w-[78%] flex-wrap justify-end gap-1.5">{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</div>}
-    {text && <CopyMenu text={text}><div className="max-w-[78%] rounded-[12px_12px_4px_12px] bg-soft px-3.5 py-2 transition-[scale,box-shadow] origin-bottom-right data-popup-open:scale-[1.03] data-popup-open:bg-[color-mix(in_oklch,var(--ink)_6%,var(--card))] data-popup-open:shadow-menu [&_[data-chip]]:bg-card data-popup-open:[&_[data-chip]]:bg-soft text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</div></CopyMenu>}
+    {text && <CopyMenu text={text}><div className="max-w-[78%] rounded-[12px_12px_4px_12px] bg-primary px-3 py-[7px] text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-primary-foreground transition-[scale,box-shadow] origin-bottom-right data-popup-open:scale-[1.03] data-popup-open:shadow-menu dark:bg-[color-mix(in_oklch,var(--ink)_18%,transparent)] dark:text-ink [&_[data-chip]]:bg-[color-mix(in_oklch,var(--card)_18%,transparent)] [&_[data-chip]]:text-inherit pointer-coarse:select-none">{body}</div></CopyMenu>}
     {seen && <SeenBy threadId={seen} />}
   </div>
 }

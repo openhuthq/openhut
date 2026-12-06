@@ -182,7 +182,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children 
     stick()
   }, [thread?.id])
   const head = thread && thread.id !== agent.id
-  return <section data-thread-view className="flex min-w-0 flex-1 flex-col bg-card" {...fileDrop(onFiles)}>
+  return <section data-thread-view className="flex min-w-0 flex-1 flex-col bg-canvas" {...fileDrop(onFiles)}>
     <title>{`${agent.name} · OpenHut`}</title>
     <div data-compact={scrolled || undefined} className={cn('group/head still relative flex h-[116px] shrink-0 items-start gap-2 px-4 pt-3 phone:grid phone:grid-cols-[1fr_auto_1fr] phone:px-4', head ? 'phone:h-auto phone:grid-cols-[44px_minmax(0,1fr)_44px] phone:items-start phone:pb-2 phone:data-compact:items-center phone:in-data-keyboard:items-center' : 'phone:h-16 phone:items-center phone:pt-0')}>
       <Button type="button" variant="bare" aria-label="All agents" className={cn(ICON_BUTTON, 'float hidden size-11 justify-self-start rounded-full bg-card text-ink phone:grid')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
@@ -192,7 +192,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, onFiles, children 
       {head && <ThreadHead thread={thread} />}
       {!onTitle && (!thread || thread.id === agent.id) && <span className="absolute top-3 left-1/2 flex max-w-[50%] -translate-x-1/2 flex-col items-center gap-2 phone:hidden">
         <a href={agentPath(agent.canEdit ? { agentId: agent.id, dialog: 'customize' } : { agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={agent.canEdit ? `Customize ${agent.name}` : `Set up ${agent.name}`} title={agent.canEdit ? 'Customize' : undefined} className="rounded-full"><Face agent={agent} size={56} /></a>
-        <a href={agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={`Set up ${agent.name}`} className="max-w-full truncate rounded-full bg-soft px-3.5 py-1 text-[14px] font-medium text-ink no-underline hover:bg-mid">{agent.name}</a>
+        <a href={agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={`Set up ${agent.name}`} className="max-w-full truncate rounded-full border-[0.5px] border-hair bg-card px-3.5 py-1.5 text-[14px]/[20px] font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">{agent.name}</a>
       </span>}
       <span className="float ml-auto flex items-center gap-0.5 phone:col-start-3 phone:h-11 phone:min-w-11 phone:justify-center phone:justify-self-end phone:rounded-full phone:bg-card phone:px-0 phone:[&>*]:size-11">{tools}</span>
     </div>
@@ -299,13 +299,12 @@ function ChatEmpty({ agent }: { agent: Agent }) {
 }
 
 function Welcome({ agent, children }: { agent: Agent; children?: ReactNode }) {
-  return <div className="grid grid-cols-[34px_minmax(0,1fr)] gap-3">
-    <Face agent={agent} size={34} />
-    <div className="flex min-w-0 flex-col gap-2 pt-1.5 text-[15px]/[1.6] text-ink">
-      <p className="m-0">Hey! I’m {agent.name}.</p>
-      <p className="m-0">{agent.summary || 'Ask me anything, or tell me what my job is.'}</p>
-      {children}
+  return <div className="flex min-w-0 flex-col gap-2">
+    <div className="msg-t max-w-[78%] self-start rounded-[12px_12px_12px_4px] bg-soft px-3 py-[7px] dark:bg-[color-mix(in_oklch,var(--ink)_4%,transparent)] phone:max-w-[88%]">
+      <p>Hey! I’m {agent.name}.</p>
+      <p>{agent.summary || 'Ask me anything, or tell me what my job is.'}</p>
     </div>
+    {children}
   </div>
 }
 

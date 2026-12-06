@@ -78,7 +78,8 @@ const ConnectRow: AskRow = ({ agent, ask, compact }) => {
 
 export const rows = { connect_app: ConnectRow }
 
-const LABEL: Record<Exclude<ToolChoice, 'decline'>, string> = { always: 'Always allow', once: 'Allow' }
+const LABEL: Record<Exclude<ToolChoice, 'decline'>, string> = { always: 'Always allow', once: 'Allow once' }
+const CHOICE_ORDER: ToolChoice[] = ['decline', 'always', 'once']
 
 const ToolAsk: AskExtra = ({ agent, ask }) => {
   const answer = useAnswer(agent.id)
@@ -93,9 +94,9 @@ const ToolAsk: AskExtra = ({ agent, ask }) => {
   const lines = toolDetails(ask)
   const choices = toolChoices(ask)
   return <RequestCard agent={agent} change={ask} error={answer.error?.message} icon={<AppIcon brand={brand} size={28} />} title={ask.title}
-    actions={choices.map((choice, index) => choice === 'decline'
-      ? <NotNow key={choice} disabled={answer.isPending} onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice) })} />
-      : <Button key={choice} type="button" variant={index === 0 ? 'primary' : 'secondary'} size="sm" disabled={answer.isPending} onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice), said: LABEL[choice] })}>{LABEL[choice]}</Button>)}>
+    actions={CHOICE_ORDER.filter((choice) => choices.includes(choice)).map((choice) => choice === 'decline'
+      ? <NotNow key={choice} label="Deny" className="ml-auto" disabled={answer.isPending} onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice) })} />
+      : <Button key={choice} type="button" variant={choice === 'once' ? 'primary' : 'secondary'} size="sm" disabled={answer.isPending} onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice), said: choice === 'once' && !choices.includes('always') ? 'Allow' : LABEL[choice] })}>{choice === 'once' && !choices.includes('always') ? 'Allow' : LABEL[choice]}</Button>)}>
     {undoable(ask) && <span className="inline-flex items-center gap-1.5 text-[13px] text-ink"><I icon={AlertCircleIcon} size={14} className="text-hue-red" />This can’t be undone.</span>}
     <Details>
       <pre className="m-0 overflow-hidden rounded-lg bg-canvas px-2.5 py-2 font-mono text-[11.5px]/[1.55] [overflow-wrap:anywhere] whitespace-pre-wrap text-body">{lines.slice(0, 5).join('\n')}{lines.length > 5 && <span className="block text-mute-2">+{lines.length - 5} more lines</span>}</pre>

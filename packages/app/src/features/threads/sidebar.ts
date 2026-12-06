@@ -23,20 +23,12 @@ export function unread(thread: Pick<SourcedThread, 'status' | 'waiting' | 'seenA
   return !!thread.seenAt && Date.parse(thread.updatedAt) > Date.parse(thread.seenAt)
 }
 
-export function settle({ rows, keep = [], now = Date.now(), after = Infinity }: { rows: Row[]; keep?: string[]; now?: number; after?: number }): { active: Row[]; settled: Row[] } {
-  const finished = (row: Row) => row.status !== 'needs' && row.status !== 'working' && row.status !== 'failed' && row.status !== 'stopped' && !row.thread.waiting
-  const quiet = (row: Row) => (row.status === null && !unread(row.thread)) || now - Date.parse(row.thread.updatedAt) > after
-  const calm = (row: Row) => finished(row) && quiet(row) && !keep.includes(row.thread.id)
-  const sorted = ordered(rows)
-  return { active: sorted.filter((row) => !calm(row)), settled: sorted.filter(calm) }
-}
-
 export function sideThreads(threads: SourcedThread[]): SourcedThread[] {
   return threads.filter((thread) => thread.id !== thread.agentId)
 }
 
-export function needsCount(rows: Row[]): number {
-  return rows.filter((row) => row.status === 'needs').length
+export function repliedAt(thread: Pick<SourcedThread, 'ends' | 'createdAt'>): string {
+  return thread.ends.reduce((last, end) => Date.parse(end.at) > Date.parse(last) ? end.at : last, thread.createdAt)
 }
 
 export function groupsOf({ rows, now = new Date() }: { rows: Row[]; now?: Date }): { label: string; rows: Row[] }[] {

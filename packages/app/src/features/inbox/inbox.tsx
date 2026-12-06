@@ -76,7 +76,7 @@ export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
     requestAnimationFrame(focusOpen)
   }
 
-  return <section ref={page} tabIndex={-1} aria-label="Inbox" className="relative flex min-w-0 flex-1 flex-col bg-card outline-none">
+  return <section ref={page} tabIndex={-1} aria-label="Inbox" className="relative flex min-w-0 flex-1 flex-col bg-canvas outline-none">
     {phone && <BackButton label="Home" onBack={back} />}
     <div role="status" className="pointer-events-none absolute inset-x-3 bottom-[calc(var(--safe-bottom,0px)+22px)] z-10 flex justify-center">
       {held && <UndoBar key={held.ask.id} held={held} agent={agents.find((agent) => agent.id === held.ask.agentId)} onUndo={undo} />}
