@@ -62,6 +62,8 @@ test('bootstrap takes the right secret exactly once, then the admin token guards
   assert.equal((await app.inject({ method: 'POST', url: '/api/cloud/flush' })).statusCode, 401)
   assert.equal((await app.inject({ method: 'POST', url: '/api/cloud/flush', headers: bearer() })).statusCode, 204)
   assert.equal((await app.inject({ method: 'GET', url: '/api/export' })).statusCode, 401)
+  assert.equal((await app.inject({ method: 'GET', url: '/api/export', headers: bearer('oha_not-the-admin-token-0123456789') })).statusCode, 401)
+  assert.equal((await app.inject({ method: 'GET', url: '/api/export', headers: bearer('test-key') })).statusCode, 200)
 })
 
 test('secrets rotate: the new admin token works and the old one stops', async () => {

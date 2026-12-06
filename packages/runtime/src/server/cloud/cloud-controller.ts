@@ -38,6 +38,6 @@ export const exportController: FastifyPluginAsyncZod = async (app) => {
 }
 
 async function byTokenOrAdmin(req: FastifyRequest): Promise<void> {
-  if (req.headers.authorization?.startsWith('Bearer ')) return adminToken.require(req)
+  if (await adminToken.require(req).then(() => true, () => false)) return
   await admin(req)
 }
