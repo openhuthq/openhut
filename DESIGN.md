@@ -190,6 +190,7 @@ Status: in the code since 2026-12-06. Readability target: ChatGPT; cards and inl
 - Agent text has no bubble: plain 16px text on the canvas, one 680px column that the composer shares, 28px between turns.
 - Panels: the chat and the right panel are white with 1px hairlines on both sides of the chat (chosen over a white chat floating on grey).
 - The tab's favicon is the agent's face without its coloured square behind it.
+- The message list reserves scrollbar space on both sides (`scrollbar-gutter: stable both-edges`), so its centred column keeps the composer's left edge; without it the scrollbar shifts messages half its width left.
 - One card shell for every card in a thread (`components/chat-card.tsx`): one bordered card, 8px radius (the Radius rule), no shadow, header (state tile, title, coloured status line), markdown body, footer with actions. Never a box inside a box.
 - Questions use one ask card in both the chat and the Inbox (agent face, the question, options as rows with hints, Reply instead / Later). Never build a second ask card style.
 - Markdown renders everywhere people read text (`components/markdown.tsx`): messages, card titles and bodies, ask details, task details. Links to known apps show as a chip with the app's icon.
