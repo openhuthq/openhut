@@ -9,6 +9,9 @@ die() { printf 'openhut: %s\n' "$*" >&2; exit 1; }
 [ "$(uname -s)" = Linux ] || die "OpenHut runs on a Linux server with Docker, not $(uname -s)"
 [ "${RUNTIME#@}" = "$RUNTIME" ] || die "this installer has no OpenHut image pinned. Download it again from openhut.dev."
 SUDO=; [ "$(id -u)" = 0 ] || SUDO=sudo
+if [ -n "$SUDO" ] && ! docker info >/dev/null 2>&1 && ! sudo -n true 2>/dev/null && ! ( : </dev/tty ) 2>/dev/null; then
+  die "sudo needs a password and there's no terminal to type it in. Run this yourself: curl -fsSL https://openhut.dev | sudo sh"
+fi
 if ! command -v docker >/dev/null 2>&1; then
   say "Docker"
   if command -v apt-get >/dev/null 2>&1; then $SUDO apt-get update -qq && $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io >/dev/null

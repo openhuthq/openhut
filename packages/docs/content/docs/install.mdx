@@ -4,12 +4,15 @@ description: One command on your own Linux server with Docker. Then open it and 
 icon: sales
 ---
 
+Installing for someone as an AI agent? A small machine or no domain yet is no reason to stop: install, then tell them what to upgrade.
+
 ## What you need
 
-- A Linux server or VM. Any distribution, x86_64 or arm64. The installer adds Docker if it's missing (on Debian, Ubuntu and Alpine).
-- A dedicated machine, not your laptop. OpenHut has root on it: it runs a Docker container for each agent.
-- Ports **80** and **443** open to the internet. OpenHut gets its HTTPS certificate itself.
-- A domain name, like `openhut.example.com`. Point its DNS (an `A` record) at the server **before** you install.
+A Linux server or VM with Docker, or with `sudo` so the installer can add Docker (on Debian, Ubuntu and Alpine). Any distribution, x86_64 or arm64. That's all it takes to install.
+
+- **A domain, when you first open it.** The first screen asks for the HTTPS address your team will use, like `https://openhut.example.com`. Point its DNS (an `A` record) at the server and open ports **80** and **443**; OpenHut gets the certificate itself. You don't need it to install.
+- **A small machine is fine.** 1 vCPU and 3 to 4 GB of memory run one or two agents. See [Hardware](#hardware) to size up.
+- **A dedicated machine.** OpenHut gets the host's Docker socket, which is root on that machine, so don't install it on a laptop or a computer you use for other work.
 
 <Steps>
 <Step>
@@ -36,7 +39,7 @@ Open that address in your browser. The first person to open it becomes the owner
 
 ### Set the HTTPS address
 
-Enter your domain, like `https://openhut.example.com`. OpenHut gets the certificate on ports 80 and 443 and moves you there. You can change it later in **Settings › Admin › Address**.
+Enter your domain, like `https://openhut.example.com`, with its DNS pointing at the server. OpenHut gets the certificate on ports 80 and 443 and moves you there. You can change it later in **Settings › Admin › Address**.
 
 </Step>
 <Step>
@@ -52,16 +55,16 @@ Everyone else joins with an invite link from [People](/people).
 
 ## Hardware
 
-Plan memory for the busiest moment: every running agent can use its full memory at once.
+A guide, not a minimum. Each agent's memory is capped, and every running agent can reach its cap at the same moment.
 
 | Server | CPU | Memory | Disk |
 | --- | --- | --- | --- |
-| Try it: 2 agents, no browser | 2 vCPU | 4 GB | 20 GB |
-| A team: 5 agents, 2 of them browse | 4 vCPU | 8 GB | 30 GB |
-| A bigger team: 10 agents, 4 of them browse | 8 vCPU | 16 GB | 40 GB |
+| Start small: 1 or 2 agents, no browser | 1 vCPU | 3 GB | 20 GB |
+| A team: 4 agents, 1 of them browses | 2 vCPU | 8 GB | 30 GB |
+| A bigger team: 10 agents, 1 of them browses | 4 vCPU | 16 GB | 40 GB |
 
-- **Memory:** 1 GB for OpenHut and the system, plus 1 GB for each running agent and 2 GB for each agent that browses the web.
-- **CPU:** one core for OpenHut, plus one for each agent working at the same moment.
+- **Memory:** 1 GB for OpenHut and the system, plus 1 GB for each running agent, or 4 GB for an agent that browses the web.
+- **CPU:** one core runs OpenHut and an agent or two. Each agent uses at most one core, so add one for each agent you expect to work at the same moment.
 - **Disk:** 10 GB for the images and Docker, plus about 1 GB per agent.
 
 Out of room? [Add another computer](/computers) and move agents to it.
