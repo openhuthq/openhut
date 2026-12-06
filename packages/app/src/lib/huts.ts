@@ -17,10 +17,6 @@ export function returnTo({ huts, instance, avoid }: { huts: Hut[]; instance: str
   return usable.find((hut) => hut.origin === instance)?.origin ?? usable[0]?.origin
 }
 
-export function switchList({ huts, cloud }: { huts: Hut[]; cloud: Hut[] }): Hut[] {
-  return [...huts, ...cloud.filter((org) => !huts.some((hut) => hut.origin === org.origin))]
-}
-
 // ponytail: a hut with a base path lives on a shared host, which today only the cloud does.
 export function placeOf(url: string): string {
   const at = new URL(url)
