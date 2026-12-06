@@ -12,11 +12,10 @@ import { Md } from '@/components/markdown'
 import { plainKey } from '@/lib/tool-label'
 import { useHold } from '@/lib/hold'
 import { cn } from '@/lib/utils'
-import type { AskExtra, AskKinds } from '@/lib/asks'
+import { askDetails, type AskExtra, type AskKinds } from '@/lib/asks'
 import { useAnswer, useAsks } from '@/lib/queries/asks'
 
 const LONG = 1000
-const HIDDEN = new Set(['id', 'connectionId', 'botToken', 'tool', 'action'])
 const Field = z.object({ type: z.optional(z.string()), maxLength: z.optional(z.number()), secret: z.optional(z.boolean()), description: z.optional(z.string()) })
 const Form = z.object({ properties: z._default(z.record(z.string(), Field), {}) })
 type Field = z.infer<typeof Field>
@@ -65,7 +64,7 @@ function AskCard({ agent, ask, extra: Extra }: { agent: Agent; ask: Ask; extra: 
   const answer = useAnswer(agent.id)
   const [editing, setEditing] = useState(false)
   const fields = Object.entries(z.safeParse(Form, ask.form ?? {}).data?.properties ?? {})
-  const details = Object.entries(ask.input).filter(([key, value]) => !HIDDEN.has(key) && !fields.some(([name]) => name === key) && value !== undefined)
+  const details = askDetails({ input: ask.input, fields: fields.map(([name]) => name) })
   const approve = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
