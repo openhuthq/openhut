@@ -58,7 +58,7 @@ export function NewThread({ lead }: { lead?: OpenHutAgent }) {
       <Button type="button" variant="bare" aria-label="Back" className={cn(ICON_BUTTON, 'float size-11 rounded-full bg-card text-ink')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
     </div>
     <title>{space ? 'New Space' : 'New thread'} · OpenHut</title>
-    <div className="m-auto flex w-full max-w-[680px] flex-col items-center gap-5 px-8 pb-20 phone:mt-6 phone:mb-0 phone:px-4 phone:pb-0">
+    <div className="m-auto flex w-full max-w-[768px] flex-col items-center gap-5 px-8 pb-20 phone:mt-6 phone:mb-0 phone:px-4 phone:pb-0">
       {lead ? <Face agent={lead} size={48} snug /> : <span aria-hidden className="flex">{agents.slice(0, 4).map((agent, index) => <span key={agent.id} className={cn('flex rounded-full bg-canvas', index > 0 && '-ml-3')}><Face agent={agent} size={40} snug /></span>)}</span>}
       <h1 className="m-0 text-[22px]/[28px] font-medium tracking-[-0.01em] text-ink">{lead ? `New thread with ${lead.name}` : 'New Space'}</h1>
       <form onSubmit={submit} className="relative flex w-full flex-col gap-2 rounded-[10px] border border-[color-mix(in_oklch,var(--ink)_12%,transparent)] bg-card px-3 pt-3 pb-2.5 shadow-[0_1px_2px_oklch(0%_0_0/.05)] transition-[border-color] focus-within:border-[color-mix(in_oklch,var(--ink)_24%,transparent)] dark:border-[color-mix(in_oklch,var(--ink)_15%,transparent)] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:[&>[role=listbox]]:w-full">
