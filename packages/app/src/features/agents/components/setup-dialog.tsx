@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import { ArrowLeft01Icon, AiBrain01Icon, CheckListIcon, TaskAdd01Icon, TaskEdit01Icon, ViewIcon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, CpuIcon, Globe02Icon, SourceCodeIcon, StarIcon, Delete02Icon, PlayIcon, StopIcon, Cancel01Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PencilEdit02Icon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { AiBrain01Icon, CheckListIcon, TaskAdd01Icon, TaskEdit01Icon, ViewIcon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, CpuIcon, Globe02Icon, SourceCodeIcon, StarIcon, Delete02Icon, PlayIcon, StopIcon, Cancel01Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { ChannelKind } from '@openhut/common/channels/channel.ts'
 import { Button } from '@/components/ui/button'

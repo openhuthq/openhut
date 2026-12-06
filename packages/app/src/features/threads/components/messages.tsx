@@ -1,5 +1,5 @@
 import { lazyRetry } from '@/components/error-boundary'
-import { Children, createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode, type ComponentType, type MouseEvent } from 'react'
+import { Children, createContext, Suspense, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode, type ComponentType, type MouseEvent } from 'react'
 import * as z from 'zod/mini'
 import { threadRoute } from '@/config/paths'
 import type { UIMessage } from 'ai'
@@ -306,7 +306,6 @@ function OutLink({ href, children }: { href?: string; children?: ReactNode }) {
 }
 
 export function ChatLink({ href, children }: { href?: string; children?: ReactNode }) {
-  const { save } = useContext(ChatFiles)
   if (href?.startsWith('#@')) return <Mention text={Children.toArray(children).join('')} agentId={href.slice(2) || undefined} />
   const path = href === undefined ? undefined : homeFile(href)
   if (path) return <SentFile name={nameOf(path)} path={path} mediaType={mediaTypeOf(path)} />

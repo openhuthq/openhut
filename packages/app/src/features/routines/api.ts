@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Deleted } from '@openhut/common/api.ts'
 import { Routine, type UpdateRoutine } from '@openhut/common/routines/routine.ts'
 import { request } from '@/lib/api-client'

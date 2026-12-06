@@ -146,13 +146,6 @@ function addressOf(url: string) {
   }
 }
 
-function ago(at: number) {
-  const seconds = Math.round((Date.now() - at) / 1000)
-  if (seconds < 10) return 'just now'
-  if (seconds < 60) return `${seconds} s ago`
-  return `${Math.round(seconds / 60)} min ago`
-}
-
 function modifiersOf(event: { altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) {
   return (event.altKey ? 1 : 0) | (event.ctrlKey ? 2 : 0) | (event.metaKey ? 4 : 0) | (event.shiftKey ? 8 : 0)
 }

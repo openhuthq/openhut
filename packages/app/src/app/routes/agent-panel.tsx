@@ -108,7 +108,6 @@ function TaskBody({ agent, taskId, wide }: { agent: Agent; taskId: string; wide:
   </div>
 }
 
-const ICON = cn('grid size-8 shrink-0 place-items-center rounded-full text-mute hover:text-ink', HOVER)
 
 function Section({ title, onMore, children }: { title?: string; onMore?: () => void; children: ReactNode }) {
   return <section aria-label={title} className="flex flex-col gap-1">
