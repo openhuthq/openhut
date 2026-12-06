@@ -1,12 +1,13 @@
 import { useEffect } from 'react'
-import { slackIcon } from '@/components/agent-face'
+import { lookOf, photoOf, slackIcon } from '@/components/agent-face'
+import { avatarPng } from '@/components/creature'
 
 type Faced = Parameters<typeof slackIcon>[0]
 
 const SIZE = 64
 
 async function iconOf({ agent, dot }: { agent: Faced; dot: boolean }): Promise<string> {
-  const png = `data:image/png;base64,${await slackIcon(agent, SIZE)}`
+  const png = `data:image/png;base64,${photoOf(agent.face) ? await slackIcon(agent, SIZE) : await avatarPng(lookOf(agent), SIZE, true)}`
   if (!dot) return png
   const image = new Image()
   image.src = png

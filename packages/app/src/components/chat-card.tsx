@@ -15,7 +15,7 @@ const TILE: Record<CardTone, string> = {
 const LINE: Record<CardTone, string> = { needs: 'text-tone-amber', done: 'text-tone-green', info: 'text-mute', failed: 'text-tone-red' }
 const DOT: Record<CardTone, string> = { needs: 'bg-amber', done: 'bg-tone-green', info: 'bg-mute-2', failed: 'bg-tone-red' }
 
-export const CARD_SHELL = 'flex w-full max-w-[560px] min-w-0 flex-col overflow-hidden rounded-[18px] border border-hair bg-card text-ink'
+export const CARD_SHELL = 'flex w-full max-w-[560px] min-w-0 flex-col overflow-hidden rounded-lg border border-hair bg-card text-ink'
 
 export function CardHead({ icon, media, tone = 'info', title, status, aside, opens }: { icon?: ReactNode; media?: ReactNode; tone?: CardTone; title: ReactNode; status?: ReactNode; aside?: ReactNode; opens?: boolean }) {
   return <div className="flex min-w-0 items-center gap-3 px-3.5 py-3">

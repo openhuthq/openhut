@@ -36,28 +36,30 @@ export function RequestCard({ agent, change, action, title, description = change
     <ErrorNote message={error} />
     <div className="mt-1 first:mt-4"><AskActions agent={agent} ask={change} words={words}>{actions}</AskActions></div>
   </div>
-  return <div data-ask className="flex max-w-[560px] min-w-0 flex-col gap-3 rounded-[18px] border border-hair bg-card px-6 py-[22px] text-[14.5px]/[1.5] phone:px-4 phone:py-4 phone:text-[16px]">
+  return <div data-ask className="flex max-w-[560px] min-w-0 flex-col gap-2.5 overflow-hidden rounded-lg border border-hair bg-card px-4 pb-2 text-[14px]/[1.5] phone:text-[16px]">
+    <div className="-mx-4 flex flex-col gap-1 bg-[color-mix(in_oklch,var(--card),var(--ink)_3%)] px-4 py-3">
     <div className="flex min-w-0 items-start gap-3">
-      <span className="relative mt-px shrink-0"><Face agent={agent} size={30} />
+      <span className="relative mt-px shrink-0"><Face agent={agent} size={24} />
         {action && <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-card"><I icon={action.icon} size={13} className={action.hue} /></span>}
       </span>
-      <span className="min-w-0 flex-1 pt-[3px] text-[17px]/[1.35] font-semibold text-ink [overflow-wrap:anywhere] [&_b]:font-semibold">{typeof title === 'string' ? <Md text={title} inline /> : title}</span>
-      {aside && <span className="shrink-0 pt-[3px] text-[12px]/[20px] whitespace-nowrap text-mute">{aside}</span>}
+      <span className="min-w-0 flex-1 text-[15px]/[24px] font-semibold text-ink [overflow-wrap:anywhere] [&_b]:font-semibold">{typeof title === 'string' ? <Md text={title} inline /> : title}</span>
+      {aside && <span className="shrink-0 text-[12px]/[24px] whitespace-nowrap text-mute">{aside}</span>}
     </div>
-    {why && <span className="text-mute [overflow-wrap:anywhere]">{why}</span>}
+    {why && <span className="pl-9 text-mute [overflow-wrap:anywhere]">{why}</span>}
+    </div>
     {children}
     {change.note && !pending && change.status !== 'done' && <span className="text-[13px] whitespace-pre-wrap text-mute [overflow-wrap:anywhere]">{askLine(change)}</span>}
     {!pending && decided && <div className="flex flex-wrap items-center gap-3"><Outcome decided={change.status === 'done' && change.note ? { label: change.note, tone: 'success' } : decided} />{after}</div>}
-    {pending && (agent.canEdit || change.anyone ? <div className="mt-1"><AskActions agent={agent} ask={change} words={words}>{actions}</AskActions></div> : <span className="text-[13px] text-mute">Waiting for {agent.name}’s owner.</span>)}
+    {pending && (agent.canEdit || change.anyone ? <div><AskActions agent={agent} ask={change} words={words}>{actions}</AskActions></div> : <span className="text-[13px] text-mute">Waiting for {agent.name}’s owner.</span>)}
     <ErrorNote message={error} />
   </div>
 }
 
 export function Option({ label, hint, recommended, danger, disabled, onClick, type = 'button', form }: { label: ReactNode; hint?: ReactNode; recommended?: boolean; danger?: boolean; disabled?: boolean; onClick?: () => void; type?: 'button' | 'submit'; form?: string }) {
-  return <Button type={type} form={form} variant="bare" disabled={disabled} onClick={onClick}
-    className="flex min-h-11 w-full flex-col items-start gap-0.5 rounded-[14px] border border-hair px-3.5 py-3 text-ink not-disabled:hover:bg-soft focus-visible:bg-soft disabled:opacity-50">
-    <span className={cn('flex flex-wrap items-center gap-2 text-[15px]/[1.35] font-semibold phone:text-[16px]', danger && 'text-fail')}>{label}{recommended && <span className="rounded-full bg-soft px-2 py-px text-[12.5px] font-medium text-mute">Recommended</span>}</span>
-    {hint && <span className="text-[14px]/[1.4] text-mute phone:text-[15px]">{hint}</span>}
+  return <Button data-option type={type} form={form} variant="bare" disabled={disabled} onClick={onClick}
+    className="-mx-2 flex min-h-10 w-[calc(100%+16px)] flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left text-ink not-disabled:hover:bg-soft focus-visible:bg-soft disabled:opacity-50">
+    <span className={cn('flex flex-wrap items-center gap-2 text-[14px]/[20px] font-medium phone:text-[16px]', danger && 'text-fail')}>{label}{recommended && <span className="rounded-md bg-[color-mix(in_oklch,var(--hue-blue)_14%,transparent)] px-1.5 text-[12px]/[18px] font-medium text-hue-blue">Recommended</span>}</span>
+    {hint && <span className="text-[13px]/[18px] text-mute phone:text-[15px]">{hint}</span>}
   </Button>
 }
 
