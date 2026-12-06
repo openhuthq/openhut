@@ -67,8 +67,8 @@ test('a mention becomes one message in its Slack thread, and a retry of the same
 test('an old Slack request is accepted only with a valid proxy header saying when it arrived', async (t) => {
   const received = t.mock.method(inbox, 'receive', async () => undefined)
   t.mock.method(slack, 'userName', async () => 'Sara')
-  const { config } = await import('../../../src/server/platform/config.ts')
-  Object.assign(config, { proxySecret: PROXY })
+  process.env.OPENHUT_PROXY_SECRET = PROXY
+  t.after(() => { delete process.env.OPENHUT_PROXY_SECRET })
   const ts = now() - 3600
   const raw = JSON.stringify(mention('Ev0LATE'))
   const signature = sign(raw, ts)

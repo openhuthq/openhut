@@ -9,10 +9,10 @@ import { sha } from '../../../src/server/platform/secrets.ts'
 const SECRET = 'machine-secret-for-tests'
 const forwarded = { host: 'box-123.boat.internal', 'x-forwarded-host': 'acme.cloud.openhut.dev', 'x-forwarded-proto': 'https', origin: 'https://acme.cloud.openhut.dev' }
 
-const appWith = (expected: string | undefined) => {
+const appWith = (expected: string | undefined, exposed = false) => {
   const app = Fastify({ trustProxy: (_address: string, hop: number) => hop === 0 })
   answerErrors(app)
-  guardProxy(app, expected)
+  guardProxy(app, () => ({ expected, exposed }))
   app.get('/api/whoami', async (req) => ({ host: req.host, protocol: req.protocol, same: sameOrigin(req) }))
   app.get('/health', async () => ({ ok: true }))
   app.get('/api/computers/link', async () => ({ ok: true }))
@@ -41,5 +41,14 @@ test('without the Cloud secret nothing is guarded and the origin is checked agai
   const res = await app.inject({ url: '/api/whoami', headers: { host: 'agents.example.com', origin: 'https://agents.example.com' } })
   assert.deepEqual([res.statusCode, res.json().same], [200, true])
   assert.equal((await app.inject({ url: '/api/whoami', headers: { host: 'agents.example.com', origin: 'https://other.example.com' } })).json().same, false)
+  await app.close()
+})
+
+test('a box published beyond this computer answers only from inside it until its proxy secret arrives', async () => {
+  const app = appWith(undefined, true)
+  assert.equal((await app.inject({ url: '/api/whoami', remoteAddress: '10.0.4.7', headers: forwarded })).statusCode, 403)
+  assert.equal((await app.inject({ url: '/health', remoteAddress: '10.0.4.7' })).statusCode, 403)
+  assert.equal((await app.inject({ url: '/health' })).statusCode, 200)
+  assert.equal((await app.inject({ url: '/api/computers/link', remoteAddress: '172.18.0.3' })).statusCode, 200)
   await app.close()
 })

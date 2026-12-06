@@ -17,7 +17,8 @@ const HELLO_MS = 60_000
 const run = promisify(execFile)
 
 let current: Mux | undefined
-let wait = 1_000
+let wait = 250
+let linked = false
 
 function accept(open: Record<string, unknown>, stream: Duplex): void {
   const id = typeof open.id === 'string' && ID.test(open.id) ? open.id : undefined
@@ -116,6 +117,7 @@ function dial(): void {
       const hash = typeof message.runtimeHash === 'string' ? message.runtimeHash : ''
       try { writeFileSync(LINKED, `${new Date().toISOString()}\n`) } catch { console.log('link: no /run to mark the link in') }
       wait = 1_000
+      linked = true
       void follow({ image, hash }).catch((err: unknown) => console.error(`link: couldn't start the update: ${String(err)}`))
       const tell = () => void hello(image).then((said) => link.say(said))
       tell()
@@ -141,7 +143,7 @@ function dial(): void {
     link.close()
     if (current === link) current = undefined
     const next = code === 4000 ? 600_000 : code === 4401 ? 60_000 : wait
-    wait = Math.min(wait * 2, 30_000)
+    wait = linked ? Math.min(wait * 2, 30_000) : 250
     console.log(`link: closed (${code} ${reason.toString()}), again in ${next / 1000}s`)
     setTimeout(dial, next)
   })

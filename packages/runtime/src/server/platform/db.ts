@@ -1,4 +1,5 @@
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { Kysely, PGliteDialect, sql, type Selectable } from 'kysely'
 import { config } from './config.ts'
@@ -9,7 +10,9 @@ const ID = /^[a-z]+_[a-z0-9]{8}$/
 
 mkdirSync(config.dataDir, { recursive: true, mode: 0o700 })
 
-export const pglite = await PGlite.create(`${config.dataDir}/pglite`)
+const DIR = `${config.dataDir}/pglite`
+export const DB_TEMPLATE = join(config.installDir, 'pglite-template.tar.gz')
+export const pglite = await PGlite.create(DIR, !existsSync(DIR) && existsSync(DB_TEMPLATE) ? { loadDataDir: new Blob([readFileSync(DB_TEMPLATE)]) } : {})
 export const db = new Kysely<Database>({ dialect: new PGliteDialect({ pglite }) })
 
 await sql`create table if not exists install_setting (name text primary key, value text not null)`.execute(db)
