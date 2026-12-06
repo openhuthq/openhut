@@ -34,6 +34,12 @@ export const teamService = {
     }
   },
 
+  async pinOwner(): Promise<void> {
+    if (!config.ownerEmail || await db.selectFrom('person').select('id').where('role', '=', 'owner').executeTakeFirst()) return
+    const owner = await db.insertInto('person').values({ id: newId('usr'), email: config.ownerEmail, role: 'owner' }).returningAll().executeTakeFirstOrThrow()
+    emit({ name: 'setup.completed', actor: owner, target: { type: 'person', id: owner.id } })
+  },
+
   async resetOwner({ password }: { password: string }): Promise<{ object: 'owner_reset'; url: string }> {
     const owner = await db.updateTable('person').set({ pass: await hashPassword(password) }).where('role', '=', 'owner').returning('id').executeTakeFirst()
     if (!owner) throw new HttpError(404, 'This install has no owner yet. Open it and create the owner account.')
@@ -185,7 +191,7 @@ export const issuerSignIn = {
     issuerSignIns.delete(state)
     if (!pending || pending.expires < Date.now() || state !== browserState) throw new HttpError(400, 'That sign-in expired. Try again.')
     const email = await oidc.email({ audience: publicAddress(), redirectUri: issuerRedirectUri(), code, nonce: pending.nonce, verifier: pending.verifier })
-    const person = await db.selectFrom('person').select('id').where('email', '=', email).where('removed_at', 'is', null).executeTakeFirst()
+    const person = await db.selectFrom('person').select('id').where('email', '=', email.toLowerCase()).where('removed_at', 'is', null).executeTakeFirst()
     if (!person) throw new HttpError(403, `${email} isn't on this team. Ask for an invite with that email.`)
     return openSession(person.id)
   },
@@ -194,10 +200,12 @@ export const issuerSignIn = {
 export const googleRedirectUri = (): string => `${publicAddress()}/api/google-sign-in/callback`
 
 async function claimedOwner(): Promise<boolean> {
+  if (config.ownerEmail) return !!(await db.selectFrom('person').select('id').where('role', '=', 'owner').executeTakeFirst())
   return !!(await db.selectFrom('person').select('id').where('role', '=', 'owner').where('pass', 'is not', null).executeTakeFirst())
 }
 
 async function claimOwner({ address, email, password }: { address: string; email: string; password: string }): Promise<Person> {
+  if (config.ownerEmail) throw new HttpError(409, HAS_OWNER)
   const origin = checkAddress(address)
   const pass = await hashPassword(password)
   const owner = await db.transaction().execute(async (trx) => {

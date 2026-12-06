@@ -31,6 +31,7 @@ export type Upstream = {
   credential: (agent: GatewayAgent, incoming: IncomingHttpHeaders, path: string) => Promise<string>
   apply: (req: { out: Outgoing; secret: string }) => void
   observe?: (headers: Headers) => void
+  settled?: (status: number) => void
   body?: (json: Record<string, unknown>) => Record<string, unknown>
   tool?: (path: string) => string | undefined
   idleMs?: number
@@ -79,6 +80,7 @@ export const brokerService = {
         await audit({ agent, tool, reason: messageOf(err).slice(0, 200), outcome: 'failed', started })
         throw err
       })
+    upstream.settled?.(status)
     await audit({ agent, tool, reason: `HTTP ${status}`, outcome: status < 400 ? 'allowed' : 'failed', started })
   },
 

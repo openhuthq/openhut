@@ -66,9 +66,10 @@ export const adminService = {
     return (await latestRelease({ fresh: false })).build
   },
 
-  async startUpdate({ actor, appVersion }: { actor: Caller; appVersion?: string }): Promise<Update> {
+  async startUpdate({ actor, appVersion, wanted }: { actor: { id: string }; appVersion?: string; wanted?: string }): Promise<Update> {
     const { build: to, sha256 } = await latestRelease({ fresh: true })
     if (!to) throw new HttpError(502, 'Couldn\'t check for a new version. Try again in a minute.')
+    if (wanted && wanted !== to) throw new HttpError(409, `The latest release is ${to}, not ${wanted}.`)
     if (!isNewer({ latest: to, current: config.build })) throw new HttpError(409, 'This computer is already up to date.')
     const running = await currentUpdate(await probe())
     if (running?.status === 'running') throw new HttpError(409, 'An update is already running. This page shows when it finishes.')

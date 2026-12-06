@@ -28,9 +28,13 @@ import { computerService } from './computers/computer-service.ts'
 import { listenLocally } from './team/identity.ts'
 import { plugins, startPlugins } from '../core/plugins.ts'
 import { membersPush } from './team/members-push.ts'
+import { teamService } from './team/team-service.ts'
+import { cloudController, exportController } from './cloud/cloud-controller.ts'
+import { cloudService } from './cloud/cloud-service.ts'
 import { subscriptionController } from './models/subscription-controller.ts'
 
 await migrate()
+await teamService.pinOwner()
 if (config.publicUrl && settings.address() !== new URL(config.publicUrl).origin) await saveAddress(new URL(config.publicUrl).origin)
 writeCaddyfile()
 await computerService.boot()
@@ -48,6 +52,8 @@ await app.register(websocket, { options: { maxPayload: 1 << 20 } })
 await app.register(healthController, { prefix: '/health' })
 await app.register(healthController, { prefix: '/api/health' })
 await app.register(machineController, { prefix: '/api' })
+await app.register(cloudController, { prefix: '/api/cloud' })
+await app.register(exportController, { prefix: '/api/export' })
 await app.register(meController, { prefix: '/api/me' })
 await app.register(subscriptionController, { prefix: '/api/me/subscriptions' })
 await app.register(setupController, { prefix: '/api/setup' })
@@ -99,3 +105,4 @@ threadService.startArchiving()
 startPlugins()
 installSettingsService.startUsageData()
 membersPush.start()
+cloudService.start()
