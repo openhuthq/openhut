@@ -104,7 +104,7 @@ Updates and rollbacks keep the container name `openhut` and the network, so the 
 
 ## Hosting settings
 
-For running OpenHut for others, these environment variables change how an install behaves. Leave them unset otherwise. Set them when you run the installer, like `curl -fsSL https://openhut.dev | PUBLIC_URL=https://agents.example.com sh`; updates and later runs keep them. You can also write them, one `NAME=value` per line, to `/data/hosting.env` in the `openhut-data` volume: the install reads that file over its environment and picks up a change within a second, without a restart. `OPENHUT_ADMIN_TOKEN` and `OPENHUT_MAX_TURNS` are read only at start.
+For running OpenHut for others, these environment variables change how an install behaves. Leave them unset otherwise. Set them when you run the installer, like `curl -fsSL https://openhut.dev | PUBLIC_URL=https://agents.example.com sh`; updates and later runs keep them. You can also write them, one `NAME=value` per line, to `/data/hosting.env` in the `openhut-data` volume: the install reads that file over its environment and picks up a change within a second, without a restart. `OPENHUT_ADMIN_TOKEN` and `OPENHUT_MAX_TURNS` are read only at start. To start faster, put a database made ahead of time at `/data/pglite-template.tar.gz` (`OPENHUT_DATA=<empty folder> node packages/runtime/src/server/platform/db-template.ts pglite-template.tar.gz`); a new install starts from it instead of creating its tables.
 
 | Variable | What it does |
 |---|---|
