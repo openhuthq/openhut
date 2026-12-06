@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "dev:cloud": "vite --mode cloud",
+    "build": "vite build && vite build --mode cloud",
     "typecheck": "tsc -p .",
     "test": "node --test \"test/**/*.test.ts\""
   },

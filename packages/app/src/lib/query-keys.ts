@@ -161,3 +161,12 @@ export const TEMPLATES_KEY = ['templates']
 export const PHONES_KEY = ['phones']
 export const CLOUD_KEY = ['cloud']
 export const CREDITS_OUT_KEY = ['credits-out']
+export const CLOUD_BILLING_KEY = ['cloud', 'billing']
+
+export function cloudSlugKey(slug: string) {
+  return ['cloud', 'slug', slug]
+}
+
+export function cloudStatusKey(slug: string) {
+  return ['cloud', 'status', slug]
+}

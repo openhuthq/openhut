@@ -36,7 +36,7 @@ import { openThreadId, ThreadFaces } from '@/features/threads/components/thread-
 import { useThreads } from '@/features/threads/api/threads'
 import { repliedAt, shownTitle, unread } from '@/features/threads/sidebar'
 import { pinned } from '@/app/layout/sidebar-order'
-import { NewOrganization, OrganizationsMenu } from '@/app/layout/organizations'
+import { OrganizationsMenu } from '@/app/layout/organizations'
 
 export type Contact = { agent: OpenHutAgent; threads: SourcedThread[]; main?: SourcedThread; preview: string }
 
@@ -309,6 +309,5 @@ function You() {
       <DropdownMenuItem disabled={signOut.isPending} onClick={out}><I icon={Logout01Icon} size={16} />Sign out</DropdownMenuItem>
     </DropdownMenuContent>}
   </DropdownMenu>
-  <NewOrganization />
   </>
 }

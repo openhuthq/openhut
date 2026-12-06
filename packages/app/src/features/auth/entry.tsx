@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/error-note'
 import { Hut } from '@/components/hut'
 import { formError } from '@/lib/api-client'
+import type { Mood } from '@/lib/hut'
 
 export const BIG = 'h-11 w-full justify-center gap-2 rounded-[10px] text-[15px]'
 
@@ -26,14 +27,14 @@ export function AuthForm({ title, line, error, fields, busy, button, foot, onSub
   </EntryScreen>
 }
 
-export function EntryScreen({ title, line, foot, children }: { title: string; line?: ReactNode; foot?: ReactNode; children?: ReactNode }) {
+export function EntryScreen({ title, line, foot, mood, moving = false, children }: { title: string; line?: ReactNode; foot?: ReactNode; mood?: Mood; moving?: boolean; children?: ReactNode }) {
   return <div className="flex h-dvh flex-col bg-canvas pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-center text-ink">
     <title>{`${title} · OpenHut`}</title>
     <div className="h-[52px] shrink-0" />
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center-safe overflow-y-auto px-6 py-6">
       <div className="flex w-[360px] max-w-full flex-col items-center">
         <span className="relative isolate mb-7 size-[88px] shrink-0 phone:size-20">
-          <Hut className="still size-full" />
+          <Hut mood={mood} className={moving ? 'size-full' : 'still size-full'} />
         </span>
         <h1 className="m-0 text-[30px]/[36px] font-bold tracking-[-.03em] text-balance phone:text-[28px]/[34px]">{title}</h1>
         {line && <p className="m-0 mt-2 max-w-[320px] text-[15px]/[22px] text-balance text-body">{line}</p>}
