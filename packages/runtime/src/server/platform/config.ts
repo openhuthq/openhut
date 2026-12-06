@@ -24,7 +24,9 @@ export const config = {
   port: env.get('PORT').default('8787').asPortNumber(), // the server's HTTP port
   host: env.get('OPENHUT_HOST').default('127.0.0.1').asString(), // the address it listens on
   gatewayPort: GATEWAY_PORT,
-  behindProxy: !!env.get('OPENHUT_PROXY').asString(), // install.sh proxy <port>: an upstream proxy serves HTTPS, Caddy doesn't run
+  behindProxy: !!env.get('OPENHUT_PROXY').asString() || !!env.get('CLOUD_PROXY_SECRET_SHA256').asString(), // install.sh proxy <port> or Cloud: an upstream proxy serves HTTPS, Caddy doesn't run
+  cloudProxySha256: env.get('CLOUD_PROXY_SECRET_SHA256').asString(), // Cloud: sha256 of the secret every proxied request carries in X-OpenHut-Proxy
+  publicUrl: env.get('PUBLIC_URL').asString(), // Cloud: the organization's address, set at boot
   releaseUrl: env.get('OPENHUT_URL').default('https://openhut.dev').asString(), // where releases are downloaded from
   socket: SOCKET ?? join(DATA, 'openhut.sock'),
   installKind: installKindOf(SOCKET ? 'desktop' : 'server'),
