@@ -5,7 +5,9 @@ import { db, migrate } from './platform/db.ts'
 import { emit, log } from './platform/events.ts'
 import { answerErrors, messageOf } from './platform/http-error.ts'
 import { webApp } from './platform/web-app.ts'
-import { writeCaddyfile } from './platform/address.ts'
+import { saveAddress, writeCaddyfile } from './platform/address.ts'
+import { guardProxy } from './platform/cloud-proxy.ts'
+import { settings } from './platform/settings.ts'
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod'
 import { adminController, healthController, machineController, updateController } from './admin/admin-controller.ts'
 import { agentController } from './agents/agent-controller.ts'
@@ -29,11 +31,13 @@ import { membersPush } from './team/members-push.ts'
 import { subscriptionController } from './models/subscription-controller.ts'
 
 await migrate()
+if (config.publicUrl && settings.address() !== new URL(config.publicUrl).origin) await saveAddress(new URL(config.publicUrl).origin)
 writeCaddyfile()
 await computerService.boot()
 
 const app = Fastify({ logger: false, bodyLimit: 1 << 20, trustProxy: (address: string, hop: number) => hop === 0 && (config.behindProxy || address === '127.0.0.1'), forceCloseConnections: true }).withTypeProvider<ZodTypeProvider>()
 answerErrors(app)
+guardProxy(app)
 app.setValidatorCompiler(validatorCompiler)
 app.setSerializerCompiler(serializerCompiler)
 app.addHook('onSend', async (_req, reply) => {

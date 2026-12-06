@@ -108,6 +108,8 @@ For running OpenHut for others, these environment variables change how an instal
 
 | Variable | What it does |
 |---|---|
+| `PUBLIC_URL` | The install's address, set at every start. Sign-in, links and cookies use it. |
+| `CLOUD_PROXY_SECRET_SHA256` | The install runs behind a proxy, without Caddy, and answers only requests whose `X-OpenHut-Proxy` header hashes to this sha256. Health checks stay open. It trusts that proxy's `X-Forwarded-Host` and `X-Forwarded-Proto`. |
 | `AUTH_ISSUER` | People sign in through this OpenID Connect issuer. The install's address is the client ID. |
 | `CLOUD_URL` | The install sends its member list here when people join, leave or change role. |
 | `UPDATES=managed` | Updates come from the host instead of the install. |

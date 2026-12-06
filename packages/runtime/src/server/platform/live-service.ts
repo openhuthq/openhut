@@ -128,7 +128,7 @@ export function sameOrigin(req: FastifyRequest): boolean {
   const origin = req.headers.origin
   if (!origin) return true
   try {
-    return new URL(origin).host === req.headers.host
+    return new URL(origin).host === req.host
   } catch {
     return false
   }
