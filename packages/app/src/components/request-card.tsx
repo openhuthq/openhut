@@ -58,7 +58,7 @@ export function RequestCard({ agent, change, action, title, description = change
 export function Option({ label, hint, recommended, danger, disabled, onClick, type = 'button', form }: { label: ReactNode; hint?: ReactNode; recommended?: boolean; danger?: boolean; disabled?: boolean; onClick?: () => void; type?: 'button' | 'submit'; form?: string }) {
   return <Button data-option type={type} form={form} variant="bare" disabled={disabled} onClick={onClick}
     className="-mx-2 flex min-h-10 w-[calc(100%+16px)] flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left text-ink not-disabled:hover:bg-soft focus-visible:bg-soft disabled:opacity-50">
-    <span className={cn('flex flex-wrap items-center gap-2 text-[14px]/[20px] font-medium phone:text-[16px]', danger && 'text-fail')}>{label}{recommended && <span className="rounded-md bg-soft px-1.5 text-[12px]/[18px] font-medium text-mute">Recommended</span>}</span>
+    <span className={cn('flex flex-wrap items-center gap-2 text-[14px]/[20px] font-medium phone:text-[16px]', danger && 'text-fail')}>{label}{recommended && <span className="rounded-md bg-[color-mix(in_oklch,var(--hue-blue)_14%,transparent)] px-1.5 text-[12px]/[18px] font-medium text-hue-blue">Recommended</span>}</span>
     {hint && <span className="text-[13px]/[18px] text-mute phone:text-[15px]">{hint}</span>}
   </Button>
 }
