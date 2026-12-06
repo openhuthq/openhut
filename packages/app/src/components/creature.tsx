@@ -27,8 +27,8 @@ function centerArt(svg: SVGSVGElement | null) {
   if (art.height > 0) svg.setAttribute('viewBox', `4 ${art.y + art.height / 2 - 50} 100 100`)
 }
 
-export async function avatarPng(look: Look, size = 1024): Promise<string> {
-  const ground = `<rect x="-6" y="-2" width="120" height="120" fill="${bgColor(look.bg) ?? bgColor(SWATCHES[look.body].id)}"/>`
+export async function avatarPng(look: Look, size = 1024, bare = false): Promise<string> {
+  const ground = bare ? '' : `<rect x="-6" y="-2" width="120" height="120" fill="${bgColor(look.bg) ?? bgColor(SWATCHES[look.body].id)}"/>`
   const image = new Image()
   image.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-6 -2 120 120">${ground}${faceArt({ look })}</svg>`)}`
   await image.decode()

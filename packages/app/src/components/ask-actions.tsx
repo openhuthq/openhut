@@ -10,7 +10,7 @@ import { useAnswer } from '@/lib/queries/asks'
 import { remindersFrom } from '@/lib/reminders'
 
 const typed = new Map<string, string>()
-const WORD = '-mx-2 inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-lg border-0 bg-transparent px-2 text-[14px] font-normal text-mute hover:text-ink focus-visible:text-ink data-popup-open:text-ink phone:min-h-11 phone:text-[15px]'
+const WORD = '-mx-2 inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-2 text-[13px] font-normal text-mute hover:text-ink focus-visible:text-ink data-popup-open:text-ink phone:min-h-11 phone:text-[15px]'
 
 export type Words = { placeholder: string; maxLength: number; onSend: (text: string) => void }
 
@@ -33,8 +33,8 @@ export function AskActions({ agent, ask, words, children }: { agent: Agent; ask:
       <Button type="button" data-tool variant="bare" className={`${WORD} mx-0`} onClick={() => show(false)}>Cancel</Button>
     </form>}
     {!talk && <>
-      {Children.toArray(children).length > 0 && <div className="flex min-w-0 flex-wrap items-center gap-1.5">{children}</div>}
-      <div className="flex items-center justify-between gap-3">
+      {Children.toArray(children).length > 0 && <div className="flex min-w-0 flex-wrap items-center gap-1">{children}</div>}
+      <div data-foot className="flex items-center justify-between gap-3">
         <Button type="button" data-tool variant="bare" className={WORD} autoFocus={moved} onClick={() => show(true)}>Reply instead</Button>
         <DropdownMenu>
           <DropdownMenuTrigger data-tool className={WORD}>Later<I icon={ArrowDown01Icon} size={14} /></DropdownMenuTrigger>
