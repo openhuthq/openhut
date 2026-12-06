@@ -57,7 +57,7 @@ export function RequestCard({ agent, change, action, title, description = change
 
 export function Option({ label, hint, recommended, danger, disabled, onClick, type = 'button', form }: { label: ReactNode; hint?: ReactNode; recommended?: boolean; danger?: boolean; disabled?: boolean; onClick?: () => void; type?: 'button' | 'submit'; form?: string }) {
   return <Button data-option type={type} form={form} variant="bare" disabled={disabled} onClick={onClick}
-    className="flex min-h-10 w-full flex-col items-start gap-0.5 rounded-lg border border-mid px-3 py-2 text-left text-ink transition-colors not-disabled:hover:border-mute-2 not-disabled:hover:bg-soft focus-visible:border-mute-2 disabled:opacity-50">
+    className="flex min-h-10 w-full flex-col items-start gap-0.5 rounded-lg bg-[color-mix(in_oklch,var(--ink)_5%,transparent)] px-3 py-2 text-left text-ink transition-colors not-disabled:hover:bg-[color-mix(in_oklch,var(--ink)_9%,transparent)] focus-visible:bg-[color-mix(in_oklch,var(--ink)_9%,transparent)] disabled:opacity-50">
     <OptionText label={label} hint={hint} recommended={recommended} danger={danger} />
   </Button>
 }
