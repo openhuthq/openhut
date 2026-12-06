@@ -4,7 +4,7 @@ import { ModelKey } from '../models/provider.ts'
 
 export const HIDDEN_CHARACTERS = /[\p{Cc}\p{Cf}]/gu
 
-export const AgentStatus = z.enum(['running', 'stopped', 'missing'])
+export const AgentStatus = z.enum(['running', 'paused', 'stopped', 'missing'])
 export type AgentStatus = z.infer<typeof AgentStatus>
 
 export const AgentHealth = z.enum(['answering', 'starting', 'not_answering', 'no_seat', 'setup_failed'])
@@ -25,6 +25,7 @@ export const Agent = z.object({
   model: ModelKey,
   modelName: z._default(z.nullable(z.string()), null),
   wanted: Wanted,
+  asleep: z._default(z.boolean(), false),
   status: AgentStatus,
   health: z.nullable(AgentHealth),
   healthDetail: z.string(),
@@ -125,7 +126,6 @@ export const AgentRecord = z.object({
   name: AgentName,
   instructions: z.string().check(z.maxLength(20_000)),
   face: z._default(z.nullable(Face), null),
-  wanted: Wanted,
   autoArchiveDays: z._default(AutoArchiveDays, 1),
   summary: z.optional(StoredSummary),
   profile: z.optional(z.string().check(z.maxLength(40))),

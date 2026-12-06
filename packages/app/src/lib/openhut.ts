@@ -47,6 +47,7 @@ export const openhut = {
     if (noteBuild(response.headers.get('x-openhut-build'))) sonner('OpenHut updated', { description: 'Reload to get the new version.', id: 'openhut-updated', duration: Infinity, dismissible: false, action: { label: 'Reload', onClick: () => location.reload() } })
     return response
   },
+  cloud: ({ url, init }: { url: string; init?: RequestInit }): Promise<Response> => fetch(url, { credentials: 'include', ...init, headers: { 'content-type': 'application/json', ...init?.headers } }),
   agents: {
     list: async (): Promise<OpenHutAgent[]> => (await request({ schema: AGENT_LIST, path: '/api/agents' })).data.map(here),
   },

@@ -25,7 +25,7 @@ import { appWakes } from '../../plugins/chat/app-wakes.ts'
 fakeAgentd()
 await migrate()
 await db.insertInto('person').values({ id: 'usr_hookownr', email: 'hook@example.com', role: 'owner', removed_at: null }).execute()
-await db.insertInto('agent').values({ id: 'ag_hookpuls', name: 'Pulse', owner_id: 'usr_hookownr', instructions: '#', model: 'claude:sonnet', net: 91, channel_key: seal('k'.repeat(48)), wanted: 'stopped' }).execute()
+await db.insertInto('agent').values({ id: 'ag_hookpuls', name: 'Pulse', owner_id: 'usr_hookownr', instructions: '#', model: 'claude:sonnet', net: 91, channel_key: seal('k'.repeat(48)), awake: false }).execute()
 await db.insertInto('channel').values({ id: 'ch_hookslak', agent_id: 'ag_hookpuls', kind: 'slack', status: 'connected', account: null, owner_address: '', open: false, allowed: 'C0ALERTS', secrets: '' }).execute()
 signIn({ email: 'hook@example.com' })
 runSet.watch()
@@ -109,7 +109,7 @@ test('a rotated secret stops the old one, and a deleted hook is gone', async () 
   assert.equal((await post({ id: hook.id, body: '{"a":2}', headers: { authorization: `Bearer ${rotated.secret}` } })).statusCode, 404)
 })
 
-test('add_webhook waits for approval; approving creates the webhook and tells the agent its address, and its calls run on the server, never through the plugin\'s wakes poll', async () => {
+test('add_webhook waits for approval; approving creates the webhook and tells the agent its address, and its calls run on the server', async () => {
   const server = gatewayServer.create().listen(0, '127.0.0.1')
   await new Promise((resolve) => server.once('listening', resolve))
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -132,14 +132,12 @@ test('add_webhook waits for approval; approving creates the webhook and tells th
   assert.equal(hook?.threads, 'each')
   const hookId = hook?.id ?? ''
 
-  const headers = { authorization: `Agent ${token}`, 'content-type': 'application/json' }
-  const decision = (await (await fetch(`${base}/wakes`, { headers })).json() as { data: { id: string; text: string }[] }).data.find((wake) => /Its address is/.test(wake.text))
+  const decision = told.find((each) => /Its address is/.test(each.text))
   assert.match(decision?.text ?? '', new RegExp(`Its address is \\S+/inbox/${hookId}\\.`))
   assert.doesNotMatch(decision?.text ?? '', new RegExp(hook?.secret ?? 'none'))
 
   const body = alert('evt-slack')
   assert.equal((await post({ id: hookId, body, headers: { 'x-digitalocean-signature': doSigned({ secret: hook?.secret ?? '', body }) } })).statusCode, 200)
-  assert.equal((await (await fetch(`${base}/wakes`, { headers })).json() as { data: { text: string }[] }).data.filter((wake) => /was just called/.test(wake.text)).length, 0)
   const self = JSON.parse(((await client.callTool({ name: 'get_self', arguments: {} })).content as { text: string }[])[0].text)
   assert.ok(self.webhooks.some((each: { url: string }) => each.url.endsWith(hookId)))
   await client.close()

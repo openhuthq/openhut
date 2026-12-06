@@ -20,6 +20,6 @@ export type AgentLive = { state: 'idle' | 'starting' | 'thinking' | 'working' | 
 export type LivePresence = { type: 'presence'; thread: string; people: LivePerson[]; agent: AgentLive }
 export type LiveError = { type: 'error'; thread?: string; message: string }
 export type LiveThreadBoard = { id: string; agent: AgentLive; typing: Omit<LivePerson, 'state'>[] }
-export type LiveAgentBoard = { id: string; activity: 'idle' | 'working' | 'waiting'; status: AgentStatus; health: AgentHealth | null; threads: LiveThreadBoard[]; subagents: Subagent[] }
+export type LiveAgentBoard = { id: string; activity: 'idle' | 'working' | 'waiting'; status: AgentStatus; asleep?: boolean; health: AgentHealth | null; threads: LiveThreadBoard[]; subagents: Subagent[] }
 export type LiveAgents = { type: 'agents'; agents: LiveAgentBoard[] }
 export type LiveDown = LivePresence | LiveError | LiveAgents

@@ -27,7 +27,7 @@ export function placeName(place: Place): string {
   return place.platform === 'discord' || place.platform === 'slack' ? `#${place.chat_name.replace(/^#/, '')}` : place.chat_name
 }
 
-export const PLATFORM_WORD: Record<string, string> = { discord: 'Discord', slack: 'Slack', telegram: 'Telegram', whatsapp: 'WhatsApp' }
+export const PLATFORM_WORD: Record<string, string> = { discord: 'Discord', slack: 'Slack', telegram: 'Telegram' }
 
 const SOURCE_WORD: Record<Origin['platform'], string> = { app: 'Web', discord: 'Discord', webhook: 'Webhook', routine: 'Routine' }
 

@@ -23,6 +23,7 @@ import { recordsService } from '../platform/records.ts'
 import { peopleOf, type Caller } from '../team/identity.ts'
 import { plugins } from '../../core/plugins.ts'
 import { providers } from '../models/providers/index.ts'
+import { sleep } from '../computers/sleep.ts'
 import { turnWork } from './work.ts'
 import { liveThreads, type LiveTurnHandle } from './live.ts'
 import { statusChunk, turns, type TurnEnd, type TurnRun } from './turns.ts'
@@ -58,7 +59,6 @@ const IN_THREAD = '(You were asked in this thread. Your answer is posted here, s
 const APP_ORIGIN: ThreadOrigin = { platform: 'app', label: 'OpenHut' }
 const NEW_THREAD = 'New thread'
 const BACKFILLED = 'thread_members_backfilled'
-const HERMES_PLACES = new Set(['slack', 'telegram', 'whatsapp'])
 const STOPPED = 'Stopped.'
 const TEXT_MS = 50
 const MISSING = 'That chat doesn\'t exist. It or its agent may have been deleted.'
@@ -237,7 +237,7 @@ export const threadService = {
     return membersOf({ said: await saidOf(chat), lead: chat.agent.id })
   },
 
-  async outstanding(threadId: string): Promise<{ deliver: string[]; handoff: string[]; agents: string[]; hermes: boolean }> {
+  async outstanding(threadId: string): Promise<{ deliver: string[]; handoff: string[]; agents: string[] }> {
     const chat = await chatOf(threadId)
     const said = await saidOf(chat)
     const lead = chat.agent.id
@@ -246,19 +246,12 @@ export const threadService = {
       deliver: said.filter((each) => metaOf(each.message).delivery === 'pending').map((each) => each.id),
       handoff: said.filter((each) => metaOf(each.message).handoff === 'pending' && (web || metaOf(each.message).delivery !== 'pending')).map((each) => each.id),
       agents: membersOf({ said, lead }).filter((agentId) => unanswered({ said, agentId, lead }).length),
-      hermes: !!chat.row && HERMES_PLACES.has(chat.row.channel),
     }
   },
 
   async unanswered({ threadId, agentId }: { threadId: string; agentId: string }): Promise<{ id: string; message: ChatMessage }[]> {
     const chat = await chatOf(threadId)
     return unanswered({ said: await saidOf(chat), agentId, lead: chat.agent.id })
-  },
-
-  async hermesThreads(agentId: string): Promise<string[]> {
-    const rows = await db.selectFrom('chat_thread').select('id').where('channel', 'in', [...HERMES_PLACES]).where('archived_at', 'is', null).execute()
-    const mine = await Promise.all(rows.map(async ({ id }) => (await threadService.members(id).catch((): string[] => [])).includes(agentId) ? [id] : ([] as string[])))
-    return mine.flat()
   },
 
   async all(): Promise<string[]> {
@@ -321,13 +314,13 @@ export const threadService = {
     return id
   },
 
-  async answer({ threadId, agentId, final = true }: { threadId: string; agentId?: string; final?: boolean }): Promise<{ text: string; saved: boolean }> {
+  async answer({ threadId, agentId, final = true }: { threadId: string; agentId?: string; final?: boolean }): Promise<{ text: string; saved: boolean; retryIn?: number }> {
     const chat = await chatOf(threadId)
     const agent = agentId && agentId !== chat.agent.id ? await findRow({ table: 'agent', id: agentId, missing: MISSING }) : chat.agent
     if (!unanswered({ said: await saidOf(chat), agentId: agent.id, lead: chat.agent.id }).length) return { text: '', saved: false }
     const turn = startTurn({ chat, agent, final })
-    await turn.done
-    return { text: turn.text(), saved: turn.saved() }
+    await turn.done.catch((err: unknown) => { if (!turn.retryIn()) throw err })
+    return { text: turn.text(), saved: turn.saved(), retryIn: turn.retryIn() }
   },
 
   inboundId: ({ threadId, at, ref }: { threadId: string; at: Date; ref: string }): string => idAt({ ms: at.getTime(), tail: `${ref}${threadId}` }),
@@ -368,6 +361,8 @@ export const threadService = {
   async threadOfOrigin({ agentId, origin }: { agentId: string; origin: { platform: string; chat_id: string } }): Promise<string | undefined> {
     return origin.platform === 'api_server' ? threadService.bySession({ agentId, session: origin.chat_id }) : undefined
   },
+
+  turnOf: (agentId: string): { threadId: string; personId?: string } | undefined => talking.get(agentId),
 
   async talkingTo({ agentId, origin }: { agentId: string; origin: { platform: string; chat_id: string } }): Promise<string | undefined> {
     const turn = talking.get(agentId)
@@ -437,16 +432,18 @@ export const threadService = {
     return reply.header('content-type', 'application/octet-stream').header('x-content-type-options', 'nosniff').header('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}`).send(body)
   },
 
-  async chat({ actor, id, body, at = ++stopClock }: { actor: Caller; id: string; body: SendChat; at?: number }): Promise<{ agentId: string; stopped?: string; asleep?: boolean; movedTo?: string; said?: Inbound }> {
+  async chat({ actor, id, body, at = ++stopClock }: { actor: Caller; id: string; body: SendChat; at?: number }): Promise<{ agentId: string; movedTo?: string; said?: Inbound; duplicate?: boolean }> {
     const chat = await chatOf(id)
     if (chat.row && chat.row.channel !== 'web') throw new HttpError(409, `This thread is in ${LABELS[chat.row.channel] ?? chat.row.channel}. Reply there.`)
-    const agent = await runner({ actor, id: chat.agent.id })
+    await runner({ actor, id: chat.agent.id })
     const stored = await saidOf(chat)
     if (body.message) checkFiles(body.message)
     const regenerate = body.trigger === 'regenerate-message'
     const retried = regenerate ? (body.messageId ? answersToLastAsk(stored) : retriedReplies(stored)) : []
     const trailing = retriedOnly({ retried, messageId: body.messageId })
-    const asked = body.message && body.trigger === 'submit-message' ? body.message : undefined
+    const given = body.message && body.trigger === 'submit-message' ? body.message : undefined
+    const asked = given && !sentBefore({ stored, ref: refOf(given.id), author: actor.email }) ? given : undefined
+    if (given && !asked) return { agentId: chat.agent.id, duplicate: true }
     if (!asked && (body.messageId ? !stored.some((each) => each.message.role === 'user') : stored.at(-1 - retried.length)?.message.role !== 'user')) throw new HttpError(400, 'Send a message first.', { param: 'message' })
     if (body.messageId && !trailing.length) throw new HttpError(400, 'That reply can’t be retried. Send a new message instead.', { param: 'messageId' })
     if (body.messageId && trailing.length === 1 && stored.at(-1)?.id !== trailing[0].id) keptPlace.set(`${chat.id}:${replier({ message: trailing[0].message, lead: chat.agent.id }) ?? chat.agent.id}`, timeOf(trailing[0].id))
@@ -457,15 +454,13 @@ export const threadService = {
       await recordsService.remove({ collection: 'message', workspace: workspaceOf(chat.agent), id: reply.id, queue: true })
     }
     if (trailing.length) cache.delete(chat.id)
-    const stopped = agent.wanted === 'running' ? undefined : `${agent.name} is stopped. Start it and try again.`
-    if (!asked && stopped) throw new HttpError(409, stopped)
     if (!asked) return { agentId: (trailing.length === 1 && replier({ message: trailing[0].message, lead: chat.agent.id })) || chat.agent.id }
     const text = textOf(asked)
     const to = await taggedFor({ actor, text })
     const people = await mentionedPeople({ text, given: body.people })
-    const said = { ref: asked.id.replace(/[^\w-]/g, '').slice(0, 40), at: new Date(), author: actor.email, text, parts: asked.parts, meta: { to, personId: actor.id, ...people.length && { people } } }
+    const said = { ref: refOf(asked.id), at: new Date(), author: actor.email, text, parts: asked.parts, meta: { to, personId: actor.id, ...people.length && { people } } }
     const others = chat.row ? [] : to.filter((each) => each !== chat.agent.id)
-    if (!others.length) return { agentId: to[0] ?? chat.agent.id, ...stopped && { stopped }, ...!stopped && !(await anyRunning({ actor, ids: to })) && { asleep: true }, said }
+    if (!others.length) return { agentId: to[0] ?? chat.agent.id, said }
     const movedTo = await moveOut({ chat, title: titleOf({ text, names: await namesNear(chat.agent) }), from: nextId(), said: stored })
     return { agentId: others[0], movedTo, said: { ...said, meta: { ...said.meta, to: others, from: chat.id } } }
   },
@@ -496,13 +491,15 @@ export const threadService = {
 
   nextTurn: (id: string, ms?: number): Promise<string | undefined> => turns.next({ thread: id, ms }),
 
+  currentTurn: (id: string): string | undefined => turns.current(id) ?? undefined,
+
   recover: (): Promise<void> => turns.recover(async ({ thread, id, agentId, message }) => {
     const chat = await chatOf(thread)
     const said = await saidOf(chat)
     const lead = chat.agent.id
     const me = agentId ?? lead
     const waiting = unanswered({ said, agentId: me, lead })
-    if (!message.parts.length && !waiting.length) return
+    if (!message.parts.length) return
     const tools = callsOf(message)
     const last = waiting.at(-1)
     if (last && !tools.length && !metaOf(last.message).rerun) {
@@ -531,7 +528,18 @@ export const threadService = {
 
 }
 
-function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final: boolean }): { id: string; done: Promise<void>; text: () => string; saved: () => boolean } {
+export const UNAVAILABLE_RETRIES_MS = [60_000, 5 * 60_000, 15 * 60_000]
+const unavailableTries = new Map<string, number>()
+
+export function laterRetry(key: string): number | undefined {
+  const tries = unavailableTries.get(key) ?? 0
+  const wait = UNAVAILABLE_RETRIES_MS[tries]
+  if (wait === undefined) unavailableTries.delete(key)
+  else unavailableTries.set(key, tries + 1)
+  return wait
+}
+
+function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final: boolean }): { id: string; done: Promise<void>; text: () => string; saved: () => boolean; retryIn: () => number | undefined } {
   const place = keptPlace.get(`${chat.id}:${agent.id}`)
   keptPlace.delete(`${chat.id}:${agent.id}`)
   const carried = failedBefore.get(`${chat.id}:${agent.id}`) ?? 0
@@ -546,6 +554,8 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
   let noAnswer = false
   let aborted = false
   let skipped = false
+  let unavailable = false
+  let retryIn: number | undefined
   const run = async ({ signal, write: send }: TurnRun): Promise<void> => {
     const said = await saidOf(chat)
     waiting = unanswered({ said, agentId: agent.id, lead })
@@ -583,12 +593,14 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     talking.set(agent.id, turn)
     try {
       writer.write({ type: 'start', messageId: id, messageMetadata: { agentId: agent.id } })
-      const failed = await attempt(true).catch(async (err: unknown) => {
+      const woke = await sleep.awake(agent.id).then(() => undefined, (err: unknown) => new HttpError(503, `${agent.name} couldn't wake up: ${messageOf(err)}`))
+      const failed = woke ?? await attempt(true).catch(async (err: unknown) => {
         if (!(err instanceof LostTurn)) throw err
         log.warn({ event: 'agent.session_lost', agent: agent.id, session })
         session = `${chat.id}.${nextId()}`
         await attempt(false)
       }).then(() => undefined, (err: unknown) => err)
+      unavailable = woke !== undefined || (failed instanceof HttpError && failed.status === 402)
       const error = failed === undefined ? undefined : messageOf(failed)
       noAnswer = failed instanceof HttpError && failed.status === 502 && !spoke
       aborted = signal.aborted
@@ -600,13 +612,16 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       writer.write({ type: 'finish' })
     } finally {
       if (talking.get(agent.id) === turn) talking.delete(agent.id)
+      await sleep.touch(agent.id).catch(() => undefined)
       live.end()
       log.info({ event: 'agent.chat', agent: agent.id, ms: Date.now() - started, aborted: signal.aborted })
     }
   }
   const save = async ({ message, failed }: TurnEnd): Promise<void> => {
     const answered = waiting.at(-1)?.id
-    if (skipped || !answered || (failed && !web && !final && !noAnswer)) return
+    retryIn = failed && unavailable && waiting.every((each) => isWake(each.message)) ? laterRetry(`${chat.id}:${agent.id}`) : undefined
+    if (!retryIn) unavailableTries.delete(`${chat.id}:${agent.id}`)
+    if (skipped || !answered || retryIn || (failed && !web && !final && !noAnswer)) return
     const said = await saidOf(chat)
     if (cutOf({ said, agentId: agent.id, lead }) >= answered) return
     if (!web && !failed && unanswered({ said, agentId: agent.id, lead }).at(-1)?.id !== answered) return
@@ -634,7 +649,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     await write({ chat, message: stored, session })
     saved = true
   }
-  return { id, done: turns.start({ id, thread: chat.id, agentId: agent.id, run, save }), text: () => text, saved: () => saved }
+  return { id, done: turns.start({ id, thread: chat.id, agentId: agent.id, run, save }), text: () => text, saved: () => saved, retryIn: () => retryIn }
 }
 
 export function answersToLastAsk<T extends { message: ChatMessage }>(stored: T[]): T[] {
@@ -787,9 +802,13 @@ function deliveryOf(message: ChatMessage): unknown {
   return (message.metadata as { delivery?: unknown } | undefined)?.delivery
 }
 
-async function anyRunning({ actor, ids }: { actor: Caller; ids: string[] }): Promise<boolean> {
-  const agents = await Promise.all(ids.map((id) => agentService.requireUse({ actor, id }).catch(() => undefined)))
-  return !ids.length || agents.some((agent) => agent?.wanted === 'running')
+const refOf = (id: string): string => id.replace(/[^\w-]/g, '').slice(0, 40)
+
+export function sentBefore({ stored, ref, author }: { stored: { message: ChatMessage }[]; ref: string; author: string }): boolean {
+  return stored.some(({ message }) => {
+    const meta = metaOf(message)
+    return message.role === 'user' && meta.ref === ref && meta.author === author
+  })
 }
 
 async function runner({ actor, id }: { actor: Caller; id: string }): Promise<AgentRow> {
@@ -974,7 +993,7 @@ const sessionOf = ({ said, base, agentId, lead }: { said: Said[]; base: string; 
 
 const keyOf = (place: ThreadPlace): string => `${place.platform}:${place.chat_id}:${place.thread_id ?? ''}`
 
-const LABELS: Record<string, string> = { web: 'OpenHut', discord: 'Discord', slack: 'Slack', telegram: 'Telegram', whatsapp: 'WhatsApp' }
+const LABELS: Record<string, string> = { web: 'OpenHut', discord: 'Discord', slack: 'Slack', telegram: 'Telegram' }
 
 async function seeded({ said, session, message, agentId, lead, names, waiting }: { said: Said[]; session: string; message: ChatMessage; agentId: string; lead: string; names: Map<string, string>; waiting: Said[] }): Promise<ChatMessage> {
   const asked = new Set(waiting.map((each) => each.id))
@@ -1193,8 +1212,8 @@ export function safeFileName(name: string): string {
   return [...stem, ...ext].join('')
 }
 
-// The agent's own model calls (every model provider's upstream) and Telegram polling aren't tool use.
-const PLUMBING = [...Object.values(providers).map((provider) => provider.upstream.name), 'telegram']
+// The agent's own model calls (every model provider's upstream) aren't tool use.
+const PLUMBING = [...Object.values(providers).map((provider) => provider.upstream.name)]
 
 export function shownCall(tool: string) {
   return !PLUMBING.some((upstream) => tool.startsWith(`${upstream} `))

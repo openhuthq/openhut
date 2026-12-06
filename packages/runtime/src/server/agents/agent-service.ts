@@ -16,10 +16,8 @@ import { liveService } from '../platform/live-service.ts'
 import { deleted } from '../platform/responses.ts'
 import { connectionService } from '../connections/connection-service.ts'
 import { isAdmin, peopleOf, type Caller } from '../team/identity.ts'
-import { audienceOf } from '../channels/audience.ts'
 import { resolveSlots } from '../models/model-slots.ts'
 import { providerService } from '../models/provider-service.ts'
-import type { RenderedChannel } from '../../plugins/channels/index.ts'
 import { recordsService, type Held } from '../platform/records.ts'
 import { HERE, HOME } from '../team/home.ts'
 import { runSet } from './run-set.ts'
@@ -28,6 +26,7 @@ import { apply } from './apply.ts'
 import { seed } from './seed.ts'
 import { activity } from '../gateway/activity.ts'
 import { turns } from '../threads/turns.ts'
+import { sleep } from '../computers/sleep.ts'
 
 const RECONCILE_MS = 30_000
 const HEALTH_MS = 5_000
@@ -104,7 +103,7 @@ export const agentService = {
     const health = await requireComputer(runsOn)
     const access = await teamOnly({ owner: actor.email, people, sidebars })
     const text = (instructions || starterInstructions(clean)).slice(0, 20_000)
-    const value: AgentRecord = { name: clean, instructions: text, face: face ?? null, wanted: 'stopped', autoArchiveDays: 1, ...summary?.trim() && { summary: oneLine(summary) }, ...profile && { profile }, featured, createdAt: new Date().toISOString() }
+    const value: AgentRecord = { name: clean, instructions: text, face: face ?? null, autoArchiveDays: 1, ...summary?.trim() && { summary: oneLine(summary) }, ...profile && { profile }, featured, createdAt: new Date().toISOString() }
     await recordsService.put({ collection: 'agent', id, workspace: ws, parent: actor.email, personal: !shared, value })
     const control: ControlRecord = { runsOn, model: model ?? DEFAULT_MODEL, codeExecution: true, browser: !!health.features?.browser, grants: [], ...access, ...harness && { harness } }
     await recordsService.put({ collection: 'control', parent: id, workspace: ws, personal: !shared, value: control })
@@ -146,6 +145,11 @@ export const agentService = {
     return agentService.get({ actor, id })
   },
 
+  async wake({ actor, id }: { actor: Caller; id: string }): Promise<{ object: 'agent_wake'; id: string; woken: boolean }> {
+    await agentService.requireUse({ actor, id })
+    return { object: 'agent_wake', id, woken: await sleep.wake(id) }
+  },
+
   restartPending(id: string): boolean {
     return restarting.has(id)
   },
@@ -161,13 +165,13 @@ export const agentService = {
     }
   },
 
-  async statuses({ workspace }: { workspace?: string } = {}): Promise<Record<string, { status: AgentStatus; health: AgentHealth | null; detail?: string }>> {
+  async statuses({ workspace }: { workspace?: string } = {}): Promise<Record<string, { status: AgentStatus; asleep: boolean; health: AgentHealth | null; detail?: string }>> {
     const rows = await db.selectFrom('agent').selectAll().execute()
     const states = await agent.status()
     const mine = workspace ? rows.filter((row) => (row.workspace ?? HOME) === workspace) : rows
     return Object.fromEntries(await Promise.all(mine.map(async (row) => {
       const { health, detail } = await healthOf({ row, state: states?.[row.id] })
-      return [row.id, { status: statusOf(states?.[row.id]), health: health === 'setup_failed' ? 'not_answering' : health, ...detail && { detail } }] as const
+      return [row.id, { status: statusOf(states?.[row.id]), asleep: !row.awake, health: health === 'setup_failed' ? 'not_answering' : health, ...detail && { detail } }] as const
     })))
   },
 
@@ -265,7 +269,7 @@ async function ungranted({ actor, id }: { actor: Caller; id: string }): Promise<
 
 async function updated({ actor, id, patch }: { actor: Caller; id: string; patch: UpdateAgent }): Promise<Agent> {
   const found = await agentService.find({ id })
-  const { codeExecution, browser, model, runsHere, runsOn, shared, people, sidebars, harness, summary, ...rest } = patch
+  const { codeExecution, browser, model, runsHere, runsOn, shared, people, sidebars, harness, summary, wanted, ...rest } = patch
   const fields = { ...rest, ...summary !== undefined && { summary: oneLine(summary) } }
   const controls = codeExecution !== undefined || browser !== undefined || model !== undefined || runsHere !== undefined || runsOn !== undefined || shared !== undefined || people !== undefined || sidebars !== undefined || harness !== undefined
   if (controls && !mayEdit({ facts: found, actor })) throw new HttpError(403, `Only ${found.owner} or an admin can change where ${found.value.name} runs, its model, what it can run, or who can use it.`, { param: Object.keys(patch)[0] })
@@ -289,12 +293,14 @@ async function updated({ actor, id, patch }: { actor: Caller; id: string; patch:
     await editControl({ facts, personal, change })
   }
   if (resealed) await reseal({ facts, personal })
+  if (wanted === 'running') await sleep.awake(id)
+  if (wanted === 'stopped') await sleep.rest(id)
   emit({ name: 'agent.updated', actor, target: { type: 'agent', id, fields: Object.keys(patch) } })
   return agentService.get({ actor, id })
 }
 
 async function put({ row, on }: { row: AgentRow; on?: string }): Promise<Change> {
-  const change = await applied(row, agent.setup({ ctx: await ctxOf(row), on, browser: row.web_browser, running: row.wanted === 'running', restart: false }))
+  const change = await applied(row, agent.setup({ ctx: await ctxOf(row), on, browser: row.web_browser, running: row.awake, restart: false }))
   if (change === 'pending') restartWhenQuiet(row.id)
   endTurns({ id: row.id, change })
   return change
@@ -310,7 +316,7 @@ function restartWhenQuiet(id: string): void {
   void activity.quiet({ agentId: id, ms: config.quietMs })
     .then(async () => {
       const row = await rowOf(id)
-      endTurns({ id, change: await applied(row, agent.setup({ ctx: await ctxOf(row), browser: row.web_browser, running: row.wanted === 'running' })) })
+      endTurns({ id, change: await applied(row, agent.setup({ ctx: await ctxOf(row), browser: row.web_browser, running: row.awake })) })
     })
     .catch((err: unknown) => log.warn({ event: 'agent.restart_failed', agent: id, error: messageOf(err) }))
     .finally(() => {
@@ -440,7 +446,7 @@ async function agentOf({ facts, actor, states }: { facts: AgentFacts; actor: Cal
   const health = here ? await healthOf({ row, state: states?.[facts.id] }) : { health: null, detail: '' }
   const discordUserId = here ? await discordUserOf(facts.id) : null
   return {
-    id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? DEFAULT_MODEL, modelName: modelNameOf(control?.model ?? DEFAULT_MODEL), wanted: value.wanted,
+    id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? DEFAULT_MODEL, modelName: modelNameOf(control?.model ?? DEFAULT_MODEL), wanted: 'running', asleep: !row?.awake,
     status: here ? statusOf(states?.[facts.id]) : 'missing', health: health.health, healthDetail: health.detail, summary: value.summary ?? '', about: value.summary || jobOf({ instructions: value.instructions, name: value.name }), profile: value.profile ?? null, featured: value.featured, harness: control?.harness ?? 'hermes', discordUserId, net: here ? row.net : 0,
     instructions: value.instructions, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, face: value.face, canEdit: mayEdit({ facts, actor }),
     runsHere: here, runsNowhere: !here, runsOn: control?.runsOn ?? null, runsOnName: null, runsOnServer: false,
@@ -463,11 +469,12 @@ async function watchHealth(): Promise<void> {
 const reconcileSafely = () => reconcile().catch((err: unknown) => log.error({ event: 'reconcile.failed', error: messageOf(err) }))
 
 async function reconcile(): Promise<void> {
+  await sleep.sweep().catch((err: unknown) => log.error({ event: 'sleep.sweep_failed', error: messageOf(err) }))
   const states = await agent.status()
   if (!states) return
-  for (const row of await db.selectFrom('agent').selectAll().where('wanted', '=', 'running').execute()) {
+  for (const row of await db.selectFrom('agent').selectAll().execute()) {
     if (moving.has(row.id) || !forward.online(row.runs_on ?? HERE)) continue
-    if (states[row.id] === 'running') await probe({ row, fresh: true })
+    if (row.awake && states[row.id] === 'running') await probe({ row, fresh: true })
     await keepRunning({ row }).catch((err: unknown) => log.error({ event: 'reconcile.failed', agent: row.id, error: messageOf(err) }))
   }
 }
@@ -483,22 +490,11 @@ async function tellAgent(id: string): Promise<void> {
 }
 
 async function ctxOf(row: AgentRow): Promise<Omit<AgentCtx, 'gateway'>> {
-  const channels = await db.selectFrom('channel').selectAll().where('agent_id', '=', row.id).orderBy('kind').execute()
   const slots = resolveSlots({ model: row.model, catalog: providerService.catalog })
   return {
     agent: { ...row, slots }, token: agentToken({ id: row.id, epoch: row.token_epoch }), channelKey: unseal(row.channel_key),
-    channels: channels.filter((channel) => channel.kind !== 'telegram' || channel.status === 'connected').map(renderedChannel), connections: await connectionService.reachable({ agent: row }),
+    connections: await connectionService.reachable({ agent: row }),
     secrets: (await db.selectFrom('agent_secret').select(['name', 'hosts']).where('agent_id', '=', row.id).orderBy('name').execute()).map(({ name, hosts }) => ({ name, hosts: JSON.parse(hosts) as string[] })),
-  }
-}
-
-function renderedChannel(channel: Selectable<Database['channel']>): RenderedChannel {
-  const audience = audienceOf(channel)
-  switch (channel.kind) {
-    case 'whatsapp': return { kind: 'whatsapp', audience }
-    case 'slack': return { kind: 'slack', audience }
-    case 'telegram': return { kind: 'telegram', audience }
-    case 'discord': return { kind: 'discord', audience }
   }
 }
 
@@ -510,6 +506,7 @@ async function keepRunning({ row }: { row: AgentRow }): Promise<void> {
 function statusOf(state: string | undefined): AgentStatus {
   switch (state) {
     case 'running': return 'running'
+    case 'paused':
     case 'exited':
     case 'created': return 'stopped'
     default: return 'missing'
@@ -533,9 +530,9 @@ async function applied<T>(row: Pick<AgentRow, 'id'>, apply: Promise<T>): Promise
 
 async function healthOf({ row, state }: { row: AgentRow; state: string | undefined }): Promise<Health> {
   const failed = setupFailures.get(row.id)
-  if (failed && row.wanted === 'running') return { health: 'setup_failed', detail: failed }
+  if (failed) return { health: 'setup_failed', detail: failed }
   const provider = splitModelKey(row.model)?.provider ?? 'claude'
-  if (row.wanted === 'running' && config.modelMode === 'claude' && !providerService.connected(provider)) return { health: 'no_seat', detail: `${providerService.get({ id: provider }).name} isn't connected on this computer, so its model can't answer. Connect it under Settings › Models.` }
+  if (config.modelMode === 'claude' && !providerService.connected(provider)) return { health: 'no_seat', detail: `${providerService.get({ id: provider }).name} isn't connected on this computer, so its model can't answer. Connect it under Settings › Models.` }
   if (state !== 'running') {
     probes.delete(row.id)
     return { health: null, detail: '' }

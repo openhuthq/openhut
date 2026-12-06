@@ -27,6 +27,7 @@ export const Me = z.object({
   user: Person,
   timeZone: z.string(),
   website: z.nullable(z.string()),
+  teamName: z.nullable(z.string()),
 })
 export type Me = z.infer<typeof Me>
 
@@ -35,6 +36,9 @@ export const Setup = z.object({
   open: z.boolean(),
   googleSignIn: z.boolean(),
   passwordReset: z.boolean(),
+  issuerSignIn: z._default(z.boolean(), false),
+  cloudUrl: z._default(z.nullable(z.string()), null),
+  updatesManaged: z._default(z.boolean(), false),
 })
 export type Setup = z.infer<typeof Setup>
 
@@ -49,6 +53,9 @@ export const CreatePerson = z.union([
   z.object({ inviteToken: z.string().check(z.maxLength(200)), name: Name, email: Email, password: Password }),
 ])
 export type CreatePerson = z.infer<typeof CreatePerson>
+
+export const UpdateMe = z.object({ name: Name })
+export type UpdateMe = z.infer<typeof UpdateMe>
 
 export const UpdatePerson = z.object({ role: MemberRole })
 export type UpdatePerson = z.infer<typeof UpdatePerson>
@@ -73,6 +80,7 @@ export const InstallSettings = z.object({
   usageData: z.boolean(),
   githubFooter: z.boolean(),
   website: z.nullable(z.string()),
+  name: z.nullable(z.string()),
 })
 export type InstallSettings = z.infer<typeof InstallSettings>
 
@@ -89,5 +97,6 @@ export const UpdateInstallSettings = z.object({
   usageData: z.optional(z.boolean()),
   githubFooter: z.optional(z.boolean()),
   website: z.optional(z.string().check(z.trim(), z.maxLength(300))),
+  name: z.optional(z.string().check(z.trim(), z.maxLength(80))),
 })
 export type UpdateInstallSettings = z.infer<typeof UpdateInstallSettings>

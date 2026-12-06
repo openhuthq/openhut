@@ -2,7 +2,7 @@ import { lookup as lookupAll, type LookupAddress, type LookupOptions } from 'nod
 import { lookup } from 'node:dns/promises'
 import { BlockList, createServer, isIP } from 'node:net'
 import { Agent, buildConnector } from 'undici'
-import { AGENT_API_PORT, AGENT_API_PORT_BASE, BROWSER_STREAM_PORT_BASE, WHATSAPP_PORT_BASE } from '../../agentd/network/ports.ts'
+import { AGENT_API_PORT, AGENT_API_PORT_BASE, BROWSER_STREAM_PORT_BASE } from '../../agentd/network/ports.ts'
 import { config } from './config.ts'
 
 export const AGENTS_RANGE = '10.200.0.0'
@@ -11,7 +11,7 @@ export const agentApiUrl = (net: number): string => config.agentApi ?? (config.a
 
 export async function portsFree(net: number): Promise<boolean> {
   if (!config.agentHostNet) return true
-  return (await Promise.all([AGENT_API_PORT_BASE, WHATSAPP_PORT_BASE, BROWSER_STREAM_PORT_BASE].map((base) => portFree(base + net)))).every(Boolean)
+  return (await Promise.all([AGENT_API_PORT_BASE, BROWSER_STREAM_PORT_BASE].map((base) => portFree(base + net)))).every(Boolean)
 }
 
 export function portFree(port: number): Promise<boolean> {

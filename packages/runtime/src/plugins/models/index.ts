@@ -1,15 +1,29 @@
-import { definePlugin } from '../../core/plugin.ts'
+import * as z from 'zod'
+import { defineAsk, definePlugin } from '../../core/plugin.ts'
+import { consent } from '../../server/models/serve.ts'
 import { config } from '../../server/platform/config.ts'
 import { providers } from '../../server/models/providers/index.ts'
 import type { Slot } from '../../server/models/model-slots.ts'
 import { providerController } from '../../server/models/provider-controller.ts'
+import { transcribeController } from '../../server/models/transcribe.ts'
 
 const AUXILIARY = ['approval', 'compression', 'title_generation', 'background_review']
 const TEST_CONTEXT = 200_000
 
 export const models = definePlugin({
   name: 'models',
-  routes: () => ({ '/api/providers': providerController }),
+  routes: () => ({ '/api/providers': providerController, '/api/voice': transcribeController }),
+  asks: {
+    use_credits: defineAsk({
+      input: z.object({ threadId: z.string().max(100) }),
+      anyone: () => true,
+      title: () => 'Continue on OpenHut credits?',
+      run: async ({ actor, ask }) => {
+        await consent({ threadId: ask.input.threadId, personId: actor.id })
+        return 'Carry on: this thread may use OpenHut credits now.'
+      },
+    }),
+  },
   agent: ({ agent, gateway, token }) => {
     const setup = providers[agent.slots.primary.provider].setup({ gateway, token })
     return {

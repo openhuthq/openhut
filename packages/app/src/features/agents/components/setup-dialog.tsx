@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import { AiBrain01Icon, CheckListIcon, TaskAdd01Icon, TaskEdit01Icon, ViewIcon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, CpuIcon, Globe02Icon, SourceCodeIcon, StarIcon, Delete02Icon, PlayIcon, StopIcon, Cancel01Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { AiBrain01Icon, CheckListIcon, TaskAdd01Icon, TaskEdit01Icon, ViewIcon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, CpuIcon, Globe02Icon, SourceCodeIcon, StarIcon, Delete02Icon, Cancel01Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { ChannelKind } from '@openhut/common/channels/channel.ts'
 import { Button } from '@/components/ui/button'
@@ -59,7 +59,7 @@ const PHONE_GROUP = 'flex flex-col phone:overflow-hidden phone:rounded-2xl phone
 const VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-[13.5px] text-body'
 const CARD = 'flex flex-col -mx-2.5 phone:mx-0 phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/75 [&>*]:mx-0 [&>*]:flex [&>*]:h-auto [&>*]:min-h-10 [&>*]:w-full [&>*]:items-center [&>*]:gap-3 [&>*]:rounded-lg [&>*]:px-2.5 [&>*]:text-[13.5px] phone:[&>*]:rounded-none phone:[&>*]:px-3'
 const ICON_ACTION = 'grid size-8 place-items-center rounded-lg p-0 text-mute hover:bg-hover hover:text-ink'
-const KINDS: Record<ChannelKind, string> = { slack: 'Slack', discord: 'Discord', whatsapp: 'WhatsApp', telegram: 'Telegram' }
+const KINDS: Record<ChannelKind, string> = { slack: 'Slack', discord: 'Discord', telegram: 'Telegram' }
 
 export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; tab: string | undefined; onClose: () => void; children?: ReactNode }) {
   const current = SETUP_TABS.find((each) => each.slug === tab) ?? SETUP_TABS[0]
@@ -149,7 +149,6 @@ function GeneralPane({ agent }: { agent: Agent }) {
           {agent.canEdit && <Button type="button" variant="bare" aria-pressed={agent.featured} aria-label={agent.featured ? 'Unpin from the top of the sidebar' : 'Pin to the top of the sidebar'} title={agent.featured ? 'Pinned to the top of the sidebar' : 'Pin to the top of the sidebar'} className={ICON_ACTION} disabled={updateAgent.isPending} onClick={() => change({ featured: !agent.featured })}>
             <I icon={StarIcon} size={16} className={agent.featured ? 'fill-hue-amber text-hue-amber' : undefined} />
           </Button>}
-          {agent.canEdit && <StopStart agent={agent} />}
           {agent.canManage && <DeleteAgent agent={agent} />}
         </span>
       </div>
@@ -222,17 +221,6 @@ function ArchiveRow({ agent, disabled, onPick }: { agent: Agent; disabled: boole
   </DropdownMenu>
 }
 
-function StopStart({ agent }: { agent: Agent }) {
-  const updateAgent = useUpdateAgent(agent.id)
-  const running = agent.wanted === 'running'
-  const row = useRef<HTMLButtonElement>(null)
-  useEffect(() => { if (location.hash === '#start') requestAnimationFrame(() => row.current?.scrollIntoView({ block: 'center' })) }, [])
-  return <Button ref={row} type="button" variant="bare" aria-label={running ? `Stop ${agent.name}` : `Start ${agent.name}`} title={running ? 'Stop' : 'Start'} className={ICON_ACTION} disabled={updateAgent.isPending}
-    onClick={() => updateAgent.mutate({ wanted: running ? 'stopped' : 'running' }, { onError: toastError })}>
-    <I icon={running ? StopIcon : PlayIcon} size={16} className={running ? 'text-hue-red' : 'text-hue-green'} />
-  </Button>
-}
-
 function DeleteAgent({ agent }: { agent: Agent }) {
   const deleteAgent = useDeleteAgent(agent.id)
   const [confirming, setConfirming] = useState(false)
@@ -268,7 +256,6 @@ function ConnectionsPane({ agent }: { agent: Agent }) {
 
 function ChannelsPane({ agent }: { agent: Agent }) {
   const channels = useChannels(agent.id)
-  const features = useFeatures(agent.runsOn ?? undefined)
   const deleteChannel = useDeleteChannel()
   const [leaving, setLeaving] = useState<ChannelKind>()
   const gone = channels.data?.find((each) => each.kind === leaving)
@@ -278,7 +265,6 @@ function ChannelsPane({ agent }: { agent: Agent }) {
       <ErrorNote message={channels.error?.message} />
       <div className={PHONE_GROUP}>{ORDER.map((kind) => {
         const channel = channels.data?.find((each) => each.kind === kind)
-        const hermesOnly = agent.harness === 'claude-code' && kind !== 'discord'
         return <div key={kind} className={LINE}>
           <span className="phone:[&_svg]:size-7"><Glyph name={kind} size={18} /></span>
           {channel?.status === 'connected'
@@ -287,9 +273,7 @@ function ChannelsPane({ agent }: { agent: Agent }) {
           {channel?.offline && <span title={channel.offline}><Status tone="bad">Offline</Status></span>}
           {channel?.outOfSync && <span title={channel.outOfSync}><Status tone="bad">Name out of sync</Status></span>}
           {channel?.status === 'connected' && <Switch checked aria-label={`Disconnect ${KINDS[kind]}`} disabled={!agent.canEdit} onCheckedChange={() => setLeaving(kind)} />}
-          {channel?.status !== 'connected' && hermesOnly && <span className="text-[12.5px] text-mute phone:text-[15px]" title="Claude Code agents can’t use this channel yet.">Needs Hermes</span>}
-          {channel?.status !== 'connected' && !hermesOnly && kind === 'whatsapp' && !features.whatsapp && <span className="text-[12.5px] text-mute phone:text-[15px]" title="The computer it runs on can’t run the WhatsApp bridge.">Not available</span>}
-          {channel?.status !== 'connected' && !hermesOnly && (kind !== 'whatsapp' || features.whatsapp) && <Button type="button" variant="ghost" className={cn(PILL, TINT)} disabled={!agent.canEdit} onClick={() => open(kind)}>{channel ? 'Finish' : 'Connect'}</Button>}
+          {channel?.status !== 'connected' && <Button type="button" variant="ghost" className={cn(PILL, TINT)} disabled={!agent.canEdit} onClick={() => open(kind)}>{channel ? 'Finish' : 'Connect'}</Button>}
         </div>
       })}</div>
     </Body>

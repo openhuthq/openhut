@@ -8,7 +8,7 @@ import { toastError } from '@/lib/toast'
 const STATES: Record<ReturnType<typeof agentState>, [Tone, string]> = {
   running: ['on', 'Running'],
   starting: ['wait', 'Starting'],
-  stopped: ['off', 'Stopped'],
+  asleep: ['off', 'Asleep'],
   not_answering: ['bad', 'Not answering'],
   no_seat: ['bad', 'Model not connected'],
   setup_failed: ['bad', 'Couldn’t start'],

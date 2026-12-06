@@ -1,13 +1,13 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import * as z from 'zod/mini'
-import { PASSWORD_MIN, CreateInvite, CreatePasswordReset, CreatePerson, CreateSession, FinishPasswordReset, UpdatePerson, UpdateInstallSettings } from '@openhut/common/team/team.ts'
+import { PASSWORD_MIN, CreateInvite, CreatePasswordReset, CreatePerson, CreateSession, FinishPasswordReset, UpdateMe, UpdatePerson, UpdateInstallSettings } from '@openhut/common/team/team.ts'
 import { clientOf, rateLimit, requireUnder } from '../platform/rate-limit.ts'
 import { checkAddress, clearAddress, publicAddress, saveAddress } from '../platform/address.ts'
 import { deleted, IdParams, listOf } from '../platform/responses.ts'
-import { clearSessionCookie, cookieOf, googleStateCookie, GOOGLE_STATE, requireLocal, requireSignIn, sessionToken, setSessionCookie, who } from './identity.ts'
+import { clearSessionCookie, cookieOf, googleStateCookie, GOOGLE_STATE, ISSUER_STATE, issuerStateCookie, requireLocal, requireSignIn, sessionToken, setSessionCookie, who } from './identity.ts'
 import { routineService } from '../inbox/routines.ts'
 import { installSettingsService } from './install-settings-service.ts'
-import { teamService } from './team-service.ts'
+import { issuerSignIn, teamService } from './team-service.ts'
 
 export const meController: FastifyPluginAsyncZod = async (app) => {
   app.get('/', async (req) => {
@@ -16,6 +16,8 @@ export const meController: FastifyPluginAsyncZod = async (app) => {
     if (typeof zone === 'string' && zone) await routineService.setTimeZone(zone)
     return teamService.me({ caller })
   })
+
+  app.patch('/', UpdateMeRequest, async (req) => teamService.updateMe({ caller: await who(req), name: req.body.name }))
 }
 
 export const setupController: FastifyPluginAsyncZod = async (app) => {
@@ -115,6 +117,26 @@ export const googleSignInController: FastifyPluginAsyncZod = async (app) => {
   })
 }
 
+export const issuerSignInController: FastifyPluginAsyncZod = async (app) => {
+  app.get('/', async (req, reply) => {
+    rateLimit({ keys: [`issuer:${clientOf(req)}`], max: 30 })
+    const { url, state } = await issuerSignIn.begin()
+    reply.header('set-cookie', issuerStateCookie({ value: state, maxAge: 600 }))
+    return reply.redirect(url)
+  })
+
+  app.get('/callback', { schema: { querystring: GoogleCallback } }, async (req, reply) => {
+    rateLimit({ keys: [`issuer:${clientOf(req)}`], max: 30 })
+    reply.header('set-cookie', issuerStateCookie({ value: '', maxAge: 0 }))
+    if (!req.query.code || !req.query.state) return reply.redirect('/login?error=issuer')
+    const token = await issuerSignIn.finish({ state: req.query.state, code: req.query.code, browserState: cookieOf({ req, name: ISSUER_STATE }) })
+      .catch((err: unknown) => { req.log.warn(err); return undefined })
+    if (!token) return reply.redirect('/login?error=issuer')
+    setSessionCookie({ reply, token })
+    return reply.redirect('/')
+  })
+}
+
 export const installSettingsController: FastifyPluginAsyncZod = async (app) => {
   app.get('/', async (req) => installSettingsService.get({ actor: await who(req) }))
 
@@ -130,6 +152,7 @@ const SignedIn = { onRequest: requireSignIn }
 const TokenParams = z.object({ token: z.string().check(z.maxLength(200)) })
 const GoogleCallback = z.object({ code: z.optional(z.string()), state: z.optional(z.string()) })
 const CreatePersonRequest = { schema: { body: CreatePerson } }
+const UpdateMeRequest = { schema: { body: UpdateMe } }
 const UpdatePersonRequest = { schema: { params: IdParams, body: UpdatePerson } }
 const CreateSessionRequest = { schema: { body: CreateSession } }
 const CreateInviteRequest = { schema: { body: CreateInvite } }

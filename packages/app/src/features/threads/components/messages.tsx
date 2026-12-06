@@ -15,7 +15,8 @@ import { Button } from '@/components/ui/button'
 import { I } from '@/components/kit'
 import { Orb } from '@/components/orb'
 import { Mention } from '@/features/threads/components/mention-layer'
-import { useOwner } from '@/lib/queries/people'
+import { useOwner, usePeople } from '@/lib/queries/people'
+import { Tooltip } from '@/components/ui/tooltip'
 import { PersonFace } from '@/components/custom/person-face'
 import { personName } from '@/lib/format'
 import { Face } from '@/components/agent-face'
@@ -91,7 +92,7 @@ function ErrorLines({ agentId, error, onRetry }: { agentId: string; error: strin
   return <span role="alert" className="flex flex-col text-[14px]/[20px] text-body phone:-mt-1.5 phone:text-[15px]/[20px]">
     <span className="flex items-start gap-2"><I icon={AlertCircleIcon} size={15} className="mt-[3px] shrink-0 text-fail" /><span className="min-w-0 flex-1">{head}</span></span>
     {(shown || onRetry) && <span className="flex min-h-[34px] items-center gap-2 pl-[23px] text-mute">
-      <span className="min-w-0 flex-1 truncate">{shown.split(/(Setup)/).map((part, index) => part === 'Setup' ? <a key={index} href={`${agentPath({ agentId, dialog: 'setup', detail: 'general' })}#start`} className="text-hue-blue no-underline">Setup</a> : part)}</span>
+      <span className="min-w-0 flex-1 truncate">{shown.split(/(Setup)/).map((part, index) => part === 'Setup' ? <a key={index} href={`${agentPath({ agentId, dialog: 'setup', detail: 'general' })}`} className="text-hue-blue no-underline">Setup</a> : part)}</span>
       {onRetry && <RetryButton onRetry={onRetry} />}
     </span>}
   </span>
@@ -200,17 +201,19 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
   const agents = useAgents().data ?? []
   const body = call ? <CallText label={call.label} text={text} /> : <Md text={withMentions({ text, agents, mentions: z.safeParse(Addressed, message.metadata).data?.mentions })} className="said" components={{ a: ChatLink, code: FileCode }} />
   const me = useOwner()
+  const people = usePeople().data
+  const named = (email: string) => people?.find((person) => person.email === email)?.name || personName(email)
   const other = author && me && author !== me ? author : undefined
-  if (other && call?.card) return <div className="flex flex-col items-end gap-1.5"><span className="text-[12.5px]/[16px] text-mute">{personName(other)}</span><CallCardMessage call={call} card={call.card} name={other} text={text} /></div>
+  if (other && call?.card) return <div className="flex flex-col items-end gap-1.5"><span className="text-[12.5px]/[16px] text-mute">{named(other)}</span><CallCardMessage call={call} card={call.card} name={other} text={text} /></div>
   const who = author ?? me
   return <div className="flex items-end justify-end gap-2">
     <div className="flex min-w-0 flex-1 flex-col items-end gap-1.5">
-      {other && <span className="px-1 text-[12.5px]/[16px] text-mute">{personName(other)}</span>}
+      {other && <span className="px-1 text-[12.5px]/[16px] text-mute">{named(other)}</span>}
       {files.length > 0 && <div className="flex max-w-[78%] flex-wrap justify-end gap-1.5">{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</div>}
       {text && <CopyMenu text={text}><div className="max-w-[min(520px,85%)] rounded-[18px_18px_4px_18px] bg-primary px-3.5 py-[9px] text-[16px]/[1.5] [overflow-wrap:anywhere] text-primary-foreground dark:bg-[color-mix(in_oklch,var(--ink)_13%,var(--canvas))] dark:text-ink transition-[scale,box-shadow] origin-bottom-right data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none">{body}</div></CopyMenu>}
       {seen && <SeenBy threadId={seen} />}
     </div>
-    {who && <PersonFace name={personName(who)} email={who} size={28} className={cn('mb-0.5', seen && 'mb-6')} />}
+    {who && <Tooltip label={named(who)} side="bottom"><span className={cn('mb-0.5 shrink-0', seen && 'mb-6')}><PersonFace name={named(who)} email={who} size={28} title="" /></span></Tooltip>}
   </div>
 }
 

@@ -82,7 +82,7 @@ export const inboxService = {
 
   async createSource({ actor, agentId, name, threads }: { actor: Caller; agentId: string; name: string; threads?: WebhookThreads }): Promise<Webhook> {
     await agentService.requireOwner({ actor, id: agentId })
-    const row = await db.insertInto('inbox_source').values({ id: newId('wh'), agent_id: agentId, kind: 'webhook', name: name.trim(), origin: JSON.stringify(WEBHOOK_ORIGIN), secret: seal(newToken('whsec')), ...threads && { threads } })
+    const row = await db.insertInto('inbox_source').values({ id: newId('wh'), agent_id: agentId, kind: 'webhook', name: name.trim(), origin: JSON.stringify(WEBHOOK_ORIGIN), secret: seal(newToken('whsec')), created_by: actor.id, ...threads && { threads } })
       .returningAll().executeTakeFirstOrThrow()
     emit({ name: 'inbox.source_created', actor, target: { type: 'inbox_source', id: row.id, agentId, kind: 'webhook' } })
     return webhookOf({ row })

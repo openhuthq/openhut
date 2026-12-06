@@ -79,7 +79,7 @@ export const routineService = {
     const fields = { name, plan, at, cron: input.cron ?? null, until, origin: JSON.stringify({ ...origin, place }), next_run_at: nextRunAt }
     const row = old
       ? await db.updateTable('inbox_source').set({ ...fields, failures: 0 }).where('id', '=', old.id).returningAll().executeTakeFirstOrThrow()
-      : await db.insertInto('inbox_source').values({ id, agent_id: agentId, kind: 'schedule', ...fields }).returningAll().executeTakeFirstOrThrow()
+      : await db.insertInto('inbox_source').values({ id, agent_id: agentId, kind: 'schedule', ...fields, created_by: await threadService.talkingTo({ agentId, origin: given.data }) ?? null }).returningAll().executeTakeFirstOrThrow()
     await upload(row)
     changed({ name: old ? 'routine.updated' : 'routine.scheduled', agentId, routineId: row.id, properties: { cron: row.cron, at: at?.toISOString() } })
     return `${old ? 'Changed' : 'Scheduled'} ${row.id}, next ${nextRunAt ? shortTime(nextRunAt) : 'never'}${row.cron ? ` (its cron runs in ${settings.timeZone()})` : ''}. Each run reaches you ${here ? 'in this chat' : 'in its own thread'} in the OpenHut app. If people should see the result somewhere, the plan says where, and you post it with post_message.${endless ? ' No end date, as the owner set it.' : ''}`
@@ -108,7 +108,7 @@ export const routineService = {
     const held = await recordsService.list({ collection: 'routine', workspace: facts.workspace, parent: agentId })
     return Promise.all(held.flatMap((each) => {
       const value = RoutineRecord.safeParse(each.value).data
-      return value ? [routineOf({ ...value, at: dateOf(value.at), until: dateOf(value.until), id: each.id, agent_id: agentId, kind: 'schedule', secret: null, last_at: null, next_run_at: null, run_id: null, run_status: null, run_picked_at: null, run_at: null, run_text: null, failures: 0, threads: 'each', filter: null, fingerprint: null, thread: null, card: null, skipped: 0, created_at: new Date(value.createdAt) })] : []
+      return value ? [routineOf({ ...value, at: dateOf(value.at), until: dateOf(value.until), id: each.id, agent_id: agentId, kind: 'schedule', secret: null, last_at: null, next_run_at: null, run_id: null, run_status: null, run_picked_at: null, run_at: null, run_text: null, failures: 0, threads: 'each', filter: null, fingerprint: null, thread: null, card: null, skipped: 0, created_by: null, created_at: new Date(value.createdAt) })] : []
     }))
   },
 
@@ -165,8 +165,7 @@ export const routineService = {
     const row = await db.selectFrom('inbox_source').selectAll().where('id', '=', id).where('kind', '=', 'schedule').$if(!!agentId, (qb) => qb.where('agent_id', '=', agentId ?? '')).executeTakeFirst()
     if (!row) throw new HttpError(404, agentId ? `No routine ${id}. Call list_routines to see yours.` : `There's no routine ${id}.`)
     if (actor) await editable({ actor, id: row.agent_id })
-    const agent = await db.selectFrom('agent').select(['name', 'wanted']).where('id', '=', row.agent_id).executeTakeFirstOrThrow()
-    if (agent.wanted !== 'running') throw new HttpError(409, `${agent.name} is stopped. Start it, then run the routine.`)
+    const agent = await db.selectFrom('agent').select(['name']).where('id', '=', row.agent_id).executeTakeFirstOrThrow()
     if (running(await lastRun(row))) throw new HttpError(409, `${row.name} is running now. Wait for this run to finish.`)
     if (await fire({ row, now: new Date(), early: true })) return
     const after = await db.selectFrom('inbox_source').select(['run_status', 'run_text']).where('id', '=', id).executeTakeFirst()
@@ -204,8 +203,7 @@ async function tickOnce(now: Date): Promise<void> {
 }
 
 async function fire({ row, now, early = false }: { row: RoutineRow; now: Date; early?: boolean }): Promise<boolean> {
-  const agent = await db.selectFrom('agent').select(['id', 'wanted']).where('id', '=', row.agent_id).executeTakeFirst()
-  if (agent?.wanted !== 'running') return false
+  if (!await db.selectFrom('agent').select('id').where('id', '=', row.agent_id).executeTakeFirst()) return false
   if (!underCap({ agentId: row.agent_id, now })) return false
   const origin = hermesOrigin(originOf(row))
   const refused = await placeOf(origin).then(() => null, (err: unknown) => messageOf(err))

@@ -3,6 +3,7 @@ import { WAITING, type AgentTurn, type TurnStatus } from '@openhut/common/thread
 import { db } from '../platform/db.ts'
 import { emit, log } from '../platform/events.ts'
 import { messageOf } from '../platform/http-error.ts'
+import { config } from '../platform/config.ts'
 
 const SAVE_MS = 1000
 const DEADLINE_MS = 2 * 60 * 60_000 + 60_000
@@ -21,6 +22,7 @@ const active = new Map<string, Turn[]>()
 const lanes = new Map<string, Promise<void>>()
 const finished = new Map<string, Turn>()
 const waiters = new Map<string, Set<(id: string) => void>>()
+const slots = { used: 0, queue: [] as (() => void)[] }
 
 export const turns = {
   start({ id, thread, agentId, run, save, deadlineMs = DEADLINE_MS, graceMs = GRACE_MS }: { id: string; thread: string; agentId: string; run: (turn: TurnRun) => Promise<void>; save: (end: TurnEnd) => Promise<void>; deadlineMs?: number; graceMs?: number }): Promise<void> {
@@ -34,7 +36,11 @@ export const turns = {
       .catch((err: unknown) => log.warn({ event: 'turn.queue_failed', thread, error: messageOf(err) }))
     const before = lanes.get(agentId)
     const stopped = new Promise<void>((resolve) => turn.abort.signal.addEventListener('abort', () => resolve(), { once: true }))
-    const done = Promise.all([queued, Promise.race([before, stopped])]).then(() => go({ turn, run, save, deadlineMs, graceMs }))
+    const done = Promise.all([queued, Promise.race([before, stopped])]).then(async () => {
+      if (slots.used >= config.maxTurns && !turn.abort.signal.aborted) send({ turn, chunk: statusChunk(WAITING) })
+      await slot(turn.abort.signal)
+      return go({ turn, run, save, deadlineMs, graceMs }).finally(release)
+    })
     const lane = Promise.all([before, done.catch(() => undefined)]).then(() => undefined)
     lanes.set(agentId, lane)
     void lane.then(() => { if (lanes.get(agentId) === lane) lanes.delete(agentId) })
@@ -80,6 +86,10 @@ export const turns = {
     })
   },
 
+  busy: (agentId: string): boolean => [...active.values()].flat().some((turn) => turn.agentId === agentId),
+
+  any: (): boolean => active.size > 0,
+
   current: (thread: string): string | null => active.get(thread)?.[0]?.id ?? null,
 
   states: (thread: string): AgentTurn[] => (active.get(thread) ?? []).map((turn) => ({ agentId: turn.agentId, state: turn.running ? 'running' : 'queued', startedAt: turn.startedAt })),
@@ -102,6 +112,21 @@ export const turns = {
       await db.deleteFrom('thread_turn').where('id', '=', row.id).execute()
     }
   },
+}
+
+async function slot(signal: AbortSignal): Promise<void> {
+  while (slots.used >= config.maxTurns && !signal.aborted) {
+    await new Promise<void>((resolve) => {
+      slots.queue.push(resolve)
+      signal.addEventListener('abort', () => resolve(), { once: true })
+    })
+  }
+  slots.used++
+}
+
+function release(): void {
+  slots.used--
+  for (const wake of slots.queue.splice(0)) wake()
 }
 
 async function go({ turn, run, save, deadlineMs, graceMs }: { turn: Turn; run: (turn: TurnRun) => Promise<void>; save: (end: TurnEnd) => Promise<void>; deadlineMs: number; graceMs: number }): Promise<void> {

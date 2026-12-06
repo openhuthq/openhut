@@ -28,7 +28,6 @@ export const seed = {
     if (!owner) return
     if (!(await recordsService.get({ collection: 'agent', workspace: HOME, id: EGGHEAD.id }))) {
       await agentService.create({ actor: owner, id: EGGHEAD.id, name: EGGHEAD.name, instructions: EGGHEAD.instructions, face: EGGHEAD.face, summary: EGGHEAD.summary, profile: EGGHEAD.profile, featured: true, shared: true })
-      await agentService.update({ actor: owner, id: EGGHEAD.id, patch: { wanted: 'running' } })
       log.info({ event: 'agent.seeded', agent: EGGHEAD.id })
     }
     await db.insertInto('install_setting').values({ name: SEEDED, value: new Date().toISOString() }).onConflict((conflict) => conflict.column('name').doNothing()).execute()

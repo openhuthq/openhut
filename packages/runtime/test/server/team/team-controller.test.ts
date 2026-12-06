@@ -101,3 +101,21 @@ test('an admin sets the team website as its origin; everyone signed in reads it 
   assert.equal((await save('')).body.website, null)
   assert.equal((await call({ url: '/api/me', cookie: owner })).body.website, null)
 })
+
+test('an admin names the team; everyone signed in reads it on /api/me; empty clears it', async () => {
+  const save = (name: string) => call({ method: 'PATCH', url: '/api/install-settings', body: { name }, cookie: owner })
+  assert.equal((await save('  Acme  ')).body.name, 'Acme')
+  assert.equal((await call({ url: '/api/me', cookie: owner })).body.teamName, 'Acme')
+  assert.equal((await save('x'.repeat(81))).status, 400)
+  assert.equal((await save('')).body.name, null)
+  assert.equal((await call({ url: '/api/me', cookie: owner })).body.teamName, null)
+})
+
+test('a person renames themselves on /api/me, 1 to 80 characters', async () => {
+  const rename = (name: string) => call({ method: 'PATCH', url: '/api/me', body: { name }, cookie: owner })
+  assert.equal((await rename(' Sam Rivera ')).body.user.name, 'Sam Rivera')
+  assert.equal((await call({ url: '/api/me', cookie: owner })).body.user.name, 'Sam Rivera')
+  assert.equal((await rename('   ')).status, 400)
+  assert.equal((await rename('x'.repeat(81))).status, 400)
+  assert.equal((await call({ method: 'PATCH', url: '/api/me', body: { name: 'Nobody' } })).status, 401)
+})

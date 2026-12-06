@@ -159,3 +159,4 @@ export function taskKey(taskId: string) {
 }
 export const TEMPLATES_KEY = ['templates']
 export const PHONES_KEY = ['phones']
+export const CLOUD_KEY = ['cloud']

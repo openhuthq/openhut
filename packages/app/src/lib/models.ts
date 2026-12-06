@@ -103,3 +103,17 @@ export function stepOf(name: string | null): ProviderId | undefined {
   const parsed = ProviderId.safeParse(name)
   return parsed.success ? parsed.data : undefined
 }
+
+export function priceTier(model: ProviderModel): string {
+  const out = model.outputPrice
+  if (out === null) return ''
+  if (out < 1) return '$'
+  if (out < 10) return '$$'
+  return out < 20 ? '$$$' : '$$$$'
+}
+
+export function sourceOf({ provider, model, cloud }: { provider: Provider; model: ProviderModel; cloud: boolean }): string {
+  if (provider.kind === 'subscription') return 'Your plan'
+  if (cloud && provider.id === 'openrouter') return ['Credits', priceTier(model)].filter(Boolean).join(' · ')
+  return 'Team key'
+}

@@ -39,6 +39,18 @@ export const docker: Sandboxes = {
     await cli('stop', '-t', String(seconds), `ag-${id}`)
   },
 
+  async pause(id) {
+    await cli('pause', `ag-${id}`)
+  },
+
+  async unpause(id) {
+    await cli('unpause', `ag-${id}`)
+  },
+
+  async processes(id) {
+    return (await cli('top', `ag-${id}`, '-eo', 'comm')).split('\n').slice(1).map((line) => line.trim()).filter(Boolean)
+  },
+
   async remove(id) {
     await cli('rm', '-f', `ag-${id}`).catch(ignoreMissing)
     await cli('network', 'rm', `ag-${id}`).catch(ignoreMissing)
@@ -163,7 +175,7 @@ function stateOf(row: unknown): SandboxState[] {
   const id = labels['openhut.agent']
   if (!id || !isRecord(state)) return []
   const startedAt = typeof state.StartedAt === 'string' && !state.StartedAt.startsWith('0001-') ? state.StartedAt : undefined
-  return [{ id, running: state.Running === true, startedAt, labels }]
+  return [{ id, running: state.Running === true, paused: state.Paused === true, startedAt, labels }]
 }
 
 async function digestOf(image: string) {

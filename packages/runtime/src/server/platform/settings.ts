@@ -86,10 +86,19 @@ export const settings = {
   setAddress: (origin: string) => write('address', origin),
   website: (): string | undefined => rows.get('website') || undefined,
   setWebsite: (url: string | null) => url ? write('website', url) : forget('website'),
+  teamName: (): string | undefined => rows.get('team_name') || undefined,
+  setTeamName: (name: string) => name ? write('team_name', name) : forget('team_name'),
   usageData: (): boolean => rows.get('usage_data') === 'on',
   setUsageData: (on: boolean) => write('usage_data', on ? 'on' : 'off'),
   githubFooter: (): boolean => rows.get('github_footer') !== 'off',
   setGithubFooter: (on: boolean) => write('github_footer', on ? 'on' : 'off'),
+  adminToken: (): string | undefined => {
+    const sealed = rows.get('admin_token')
+    return sealed ? unseal(sealed) : undefined
+  },
+  setAdminToken: (token: string) => write('admin_token', seal(token)),
+  providerLabel: (provider: string): string => rows.get(`provider_label_${provider}`) ?? '',
+  setProviderLabel: (provider: string, label: string) => label ? write(`provider_label_${provider}`, label) : forget(`provider_label_${provider}`),
   async installId(): Promise<string> {
     if (!rows.get('install_id')) await write('install_id', randomUUID())
     return rows.get('install_id') ?? ''

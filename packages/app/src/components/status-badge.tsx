@@ -22,11 +22,8 @@ function badge(svg: IconSvgElement) {
 }
 
 export function agentState(agent: Agent) {
-  if (!agent.runsHere && !agent.runsNowhere && agent.wanted === 'running') {
-    if (agent.health && agent.health !== 'answering') return agent.health
-    return 'running'
-  }
-  if (agent.status === 'stopped' && agent.wanted === 'running') return 'starting'
-  if (agent.status !== 'running' || agent.health === null || agent.health === 'answering') return agent.status
+  if (agent.status === 'paused' || (agent.status === 'stopped' && agent.runsHere)) return 'asleep'
+  if (agent.status === 'missing' && agent.runsHere) return 'missing'
+  if (!agent.health || agent.health === 'answering') return 'running'
   return agent.health
 }

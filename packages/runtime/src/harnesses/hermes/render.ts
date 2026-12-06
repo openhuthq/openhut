@@ -16,7 +16,7 @@ export function render(input: Omit<AgentCtx, 'gateway'>): AgentFiles {
   const parts = plugins().map((plugin) => hermesPart(plugin.agent?.(ctx) ?? {}))
   const merged = merge([...parts.map((part) => part.config ?? {}), {
     mcp_servers: { openhut: { url: `${ctx.gateway}/api/v1/mcp`, headers: { Authorization: `Agent ${ctx.token}` } } },
-    plugins: { enabled: [PYTHON_PLUGIN], entries: { [PYTHON_PLUGIN]: { allow_gateway_injection: true, settings: manifest() } } },
+    plugins: { enabled: [PYTHON_PLUGIN], entries: { [PYTHON_PLUGIN]: { settings: manifest() } } },
   }])
   const env = Object.assign({ OPENHUT_GATEWAY: ctx.gateway, OPENHUT_AGENT_TOKEN: ctx.token }, ...parts.map((part) => part.env))
   const tools = plugins().flatMap((plugin) => Object.entries(plugin.tools ?? {}).filter(([, tool]) => !tool.local).map(([name, tool]) => [name, tool.description, Object.keys(tool.input)]))
