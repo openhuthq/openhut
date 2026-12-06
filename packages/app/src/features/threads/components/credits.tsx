@@ -4,7 +4,8 @@ import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { I, ICON_BUTTON } from '@/components/kit'
 import { agentPath } from '@/config/paths'
-import { billingUrl, creditsState, dollars, useCloud } from '@/lib/cloud'
+import { billingUrl, useCloud, useCreditsOut } from '@/lib/cloud'
+import { creditsState, dollars } from '@/lib/credits'
 import { useCloudUrl } from '@/lib/queries/setup'
 import { navigate } from '@/lib/router'
 import { cn } from '@/lib/utils'
@@ -14,11 +15,12 @@ const DISMISSED = 'openhut.low-credits.'
 export function useCreditsCard({ agent, threadId }: { agent: Agent; threadId: string }) {
   const cloudUrl = useCloudUrl()
   const balance = useCloud().data?.balance
+  const refused = useCreditsOut()
   const [dismissed, setDismissed] = useState(() => seen(threadId))
-  const state = creditsState({ balance, model: agent.model })
-  if (!cloudUrl || balance === undefined || !state || (state === 'low' && dismissed)) return null
+  const state = creditsState({ balance, model: agent.model, refused })
+  if (!cloudUrl || !state || (state === 'low' && dismissed)) return null
   const dismiss = () => { remember(threadId); setDismissed(true) }
-  return <CreditsCard agent={agent} cloudUrl={cloudUrl} out={state === 'out'} balance={balance} onDismiss={dismiss} />
+  return <CreditsCard agent={agent} cloudUrl={cloudUrl} out={state === 'out'} balance={balance ?? 0} onDismiss={dismiss} />
 }
 
 function CreditsCard({ agent, cloudUrl, out, balance, onDismiss }: { agent: Agent; cloudUrl: string; out: boolean; balance: number; onDismiss: () => void }) {

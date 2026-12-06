@@ -67,7 +67,7 @@ export const cloudService = {
 
   async refused(): Promise<{ retry: boolean; balance: number }> {
     const answer = Refused.parse(await call({ path: '/api/installs/refused' }))
-    if (!answer.retry) emit({ name: 'credits.out', actor: CLOUD, properties: { balance: answer.balance } })
+    if (!answer.retry) emit({ name: 'credits.out', actor: CLOUD, target: { type: 'credits', id: 'openrouter' }, properties: { balance: answer.balance } })
     return answer
   },
 
