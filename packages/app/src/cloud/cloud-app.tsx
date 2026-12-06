@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
-import { Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { ErrorNote } from '@/components/error-note'
@@ -15,16 +14,19 @@ import { dollars } from '@/lib/credits'
 import { formValues } from '@/lib/form'
 import { CLOUD_KEY } from '@/lib/query-keys'
 import { navigate, Redirect, usePath } from '@/lib/router'
+import { SampleProduct } from '@/cloud/backdrop'
 import { useBilling, useCreateOrg, useMe, useSlug, useStatus, useWake } from '@/cloud/api'
 
 const QUIET_LINK = 'text-mute no-underline hover:text-ink'
+const TERMS_LINK = 'text-body underline underline-offset-2 hover:text-ink'
+const BACKDROP = <SampleProduct />
 const SLUG_REASONS = { taken: 'Taken', reserved: 'Not available', invalid: 'Use letters or numbers' }
 
 export function CloudApp() {
   const path = usePath()
   const me = useMe()
   if (me.isPending) return null
-  if (me.isError) return <EntryScreen title="Cloud didn’t answer" mood="worried" line={me.error.message}>
+  if (me.isError) return <EntryScreen backdrop={BACKDROP} title="Cloud didn’t answer" mood="worried" line={me.error.message}>
     <Button type="button" variant="primary" className={BIG} onClick={() => void me.refetch()}>Try again</Button>
   </EntryScreen>
   if (!me.data) return <SignIn to={path} />
@@ -45,16 +47,17 @@ function Go({ to }: { to: string }) {
 
 function SignIn({ to }: { to: string }) {
   const failed = new URLSearchParams(location.search).has('error')
-  return <EntryScreen title="Sign in to OpenHut" line="Your team’s agents, on a computer of their own."
-    foot={<a className={QUIET_LINK} href="https://openhut.dev/docs/install/">Run it on your own computer →</a>}>
+  return <EntryScreen title="Sign in to OpenHut" line="Your team’s agents, on a computer of their own." backdrop={BACKDROP}
+    foot={<span>By continuing, you agree to the <a className={TERMS_LINK} href="https://openhut.dev/terms">Terms</a> and <a className={TERMS_LINK} href="https://openhut.dev/privacy">Privacy Policy</a>.</span>}>
     {failed && <ErrorNote message="Google sign-in didn’t finish. Try again." />}
     <a href={`/auth/google?to=${encodeURIComponent(to)}`} target="_self" className={`${BIG} inline-flex items-center rounded-[10px] border border-hair text-ink no-underline hover:bg-hover`}><Glyph name="google_sign_in" size={16} />Continue with Google</a>
     <p className="m-0 text-mute">New here? The same button makes your account.</p>
+    <a className={QUIET_LINK} href="https://openhut.dev/docs/install/">Run it on your own computer →</a>
   </EntryScreen>
 }
 
 function Waitlist({ email }: { email: string }) {
-  return <EntryScreen title="You’re on the list" mood="asleep" line={`We’ll email ${email} when it’s your turn.`} />
+  return <EntryScreen backdrop={BACKDROP} title="You’re on the list" mood="asleep" line={`We’ll email ${email} when it’s your turn.`} />
 }
 
 function NameStep({ me }: { me: CloudMe }) {
@@ -70,7 +73,7 @@ function NameStep({ me }: { me: CloudMe }) {
   const check = useSlug(slug).data
   const address = check?.slug ?? slug
   const blocked = !slug || check?.available === false || create.isPending
-  return <EntryScreen title="Name your organization" mood="looking" line="We picked one from your email. You can change it later."
+  return <EntryScreen backdrop={BACKDROP} title="Name your organization" mood="looking" line="Your team’s home on OpenHut. You can rename it later."
     foot={<span>Signed in as {me.email}</span>}>
     <form className="flex w-full flex-col gap-4 text-left" noValidate onSubmit={(event) => {
       const typed = formValues(event)('name').trim()
@@ -78,15 +81,14 @@ function NameStep({ me }: { me: CloudMe }) {
       create.mutate({ name: typed, slug: address }, { onSuccess: (made) => { void client.invalidateQueries({ queryKey: CLOUD_KEY }); navigate(`/start/${made.slug}`) } })
     }}>
       <ErrorNote message={create.error?.message} />
-      <Field strong label="Name">{(control) => <div className="flex flex-col gap-1.5">
-        <Input variant="lg" {...control} name="name" required maxLength={60} autoComplete="organization" autoFocus defaultValue={me.suggestion.name} onInput={(event) => setName(event.currentTarget.value)} />
-        <span className="flex items-center gap-2 text-[12.5px]/[18px] text-mute">
+      <div className="flex flex-col overflow-hidden rounded-[10px] border border-mid bg-card [transition:border-color_.15s,box-shadow_.15s] focus-within:border-ink focus-within:shadow-[0_0_0_3px_var(--hair)]">
+        <Input variant="lg" aria-label="Organization name" className="rounded-none border-0 text-[15px] focus:shadow-none" name="name" required maxLength={60} autoComplete="organization" autoFocus defaultValue={me.suggestion.name} onInput={(event) => setName(event.currentTarget.value)} />
+        <span className="flex h-9 items-center gap-2 border-t border-hair bg-soft px-3 text-[12.5px]/[18px] text-mute">
           <span className="min-w-0 flex-1 truncate">{location.host}/<b className="font-medium text-ink">{address}</b></span>
           <SlugNote available={check?.available} reason={check?.reason} />
         </span>
-      </div>}</Field>
+      </div>
       <Button type="submit" variant="primary" className={BIG} disabled={blocked}>{create.isPending ? 'Continue…' : 'Continue'}</Button>
-      <p className="m-0 flex items-center justify-center gap-1.5 text-[13px]/[18px] text-mute"><span aria-disabled="true">Bring your OpenHut →</span><span className="rounded-full bg-hover px-1.5 py-px text-[11px] whitespace-nowrap">Coming soon</span></p>
     </form>
   </EntryScreen>
 }
@@ -105,13 +107,13 @@ function Starting({ slug, me }: { slug: string; me: CloudMe }) {
   const wakeNow = wake.mutate
   useEffect(() => { if (state === 'ready') location.replace(`/${slug}/`) }, [state, slug])
   useEffect(() => { if (state === 'asleep') wakeNow() }, [state, wakeNow])
-  if (status.isError) return <EntryScreen title="Cloud didn’t answer" mood="worried" line={status.error.message}>
+  if (status.isError) return <EntryScreen backdrop={BACKDROP} title="Cloud didn’t answer" mood="worried" line={status.error.message}>
     <Button type="button" variant="primary" className={BIG} onClick={() => void status.refetch()}>Try again</Button>
   </EntryScreen>
-  if (state === 'failed') return <EntryScreen title={`${name} didn’t start`} mood="worried" line={status.data?.error ?? 'Its computer didn’t answer in time. Nothing is lost.'}>
+  if (state === 'failed') return <EntryScreen backdrop={BACKDROP} title={`${name} didn’t start`} mood="worried" line={status.data?.error ?? 'Its computer didn’t answer in time. Nothing is lost.'}>
     <Button type="button" variant="primary" className={BIG} disabled={wake.isPending} onClick={() => wake.mutate(undefined, { onSettled: () => void status.refetch() })}>{wake.isPending ? 'Trying again…' : 'Try again'}</Button>
   </EntryScreen>
-  return <EntryScreen title={`Starting ${name}`} mood="building" moving line="Your organization gets its own computer.">
+  return <EntryScreen backdrop={BACKDROP} title={`Starting ${name}`} mood="building" moving line="Your organization gets its own computer.">
     {status.data && <Steps steps={status.data.steps} />}
   </EntryScreen>
 }
@@ -147,7 +149,7 @@ function useSeconds() {
 function BillingPage({ me }: { me: CloudMe }) {
   const billing = useBilling()
   const home = me.orgs[0]
-  return <EntryScreen title="Billing" line={billing.data ? `${dollars(billing.data.balance)} left` : undefined}
+  return <EntryScreen backdrop={BACKDROP} title="Billing" line={billing.data ? `${dollars(billing.data.balance)} left` : undefined}
     foot={home && <a className={QUIET_LINK} href={`/${home.slug}/`} target="_self">Back to {home.name}</a>}>
     <ErrorNote message={billing.error?.message} />
     {billing.data && <ul className="m-0 flex w-full list-none flex-col rounded-xl border border-hair p-0 text-left text-[14px]/[20px]">

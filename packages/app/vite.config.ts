@@ -38,6 +38,7 @@ function cloudEntry(): Plugin {
 export default defineConfig(({ command, mode }) => mode === 'cloud' ? {
   root: import.meta.dirname,
   base: command === 'build' ? '/cloud/' : '/',
+  cacheDir: 'node_modules/.vite-cloud',
   plugins: [react(), tailwindcss(), cloudEntry()],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
   build: { outDir: 'dist/cloud', emptyOutDir: true, target: 'es2022', chunkSizeWarningLimit: 600, rollupOptions: { input: path.resolve(import.meta.dirname, 'cloud.html') } },
