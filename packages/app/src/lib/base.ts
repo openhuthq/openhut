@@ -1,6 +1,4 @@
-const injected: unknown = typeof window === 'undefined' ? undefined : Reflect.get(window, '__BASE__')
-
-export const BASE = typeof injected === 'string' ? injected.replace(/\/+$/, '') : ''
+export const BASE = typeof document !== 'undefined' && document.querySelector('base') ? new URL(document.baseURI).pathname.replace(/\/+$/, '') : ''
 
 export function joinBase({ path, base }: { path: string; base: string }): string {
   if (!base || !path.startsWith('/') || path.startsWith('//') || path === base || path.startsWith(`${base}/`)) return path

@@ -8,7 +8,7 @@ const BASE = (process.env.OPENHUT_BASE ?? '').replace(/\/+$/, '')
 const unbased = (url: string) => url.slice(BASE.length)
 
 function builtUrl({ filename, hostType }: { filename: string; hostType: string }) {
-  if (hostType === 'js') return { runtime: `(window.__BASE__||'')+${JSON.stringify(`/${filename}`)}` }
+  if (hostType === 'js') return { runtime: `new URL(${JSON.stringify(filename)},document.baseURI).href` }
   if (hostType === 'css') return { relative: true }
   return undefined
 }
@@ -18,7 +18,7 @@ export default defineConfig(({ command }) => ({
   base: command === 'serve' ? `${BASE}/` : '/',
   plugins: [react(), tailwindcss(), {
     name: 'openhut-base',
-    transformIndexHtml: (html: string) => command === 'serve' && BASE ? html.replace('<head>', `<head><script>window.__BASE__=${JSON.stringify(BASE)}</script>`) : html,
+    transformIndexHtml: (html: string) => command === 'serve' && BASE ? html.replace('<base href="/">', `<base href="${BASE}/">`) : html,
   }],
   envPrefix: ['VITE_', 'OPENHUT_DEV_LABEL'],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
