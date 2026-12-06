@@ -31,15 +31,15 @@ const SendCard: AskExtra = ({ agent, ask }) => {
   const reply = ({ text, said }: { text: string; said: string }) => answer.mutate({ id: ask.id, verb: 'approvals', body: { answer: { reply: text } }, said })
   const words = { placeholder: card.draft ? 'e.g. Make it shorter' : 'Your reply', maxLength: 10_000, onSend: (text: string) => reply({ text, said: text }) }
   const pick = (action: Card['actions'][number]) => reply({ text: replyOf({ reply: action.reply, draft, edited: draft !== (card.draft ?? '') }), said: shortReply(action) })
-  const rows = hinted(card)
+  const rows = hinted(card) || card.draft === undefined
   return <RequestCard agent={agent} change={ask} words={words} title={ask.title} description={card.text ?? null} error={answer.error?.message}
     decided={DECIDED[ask.status]}
     actions={!rows && card.actions.map((action, index) => <Button key={index} type="button" variant={index ? 'secondary' : 'primary'} disabled={answer.isPending} onClick={() => pick(action)}>
       {action.icon && <Mark name={action.icon} size={17} />}{action.label}
     </Button>)}>
     {card.draft !== undefined && ask.status === 'open' && <Textarea variant="plain" aria-label="Draft" value={draft} maxLength={8000} onChange={(event) => edit(event.target.value)} />}
-    {rows && ask.status === 'open' && <div className="flex flex-col gap-2">
-      {card.actions.map((action, index) => <Option key={index} label={action.label} hint={action.hint?.trim()} recommended={action.recommended} disabled={answer.isPending} onClick={() => pick(action)} />)}
+    {rows && ask.status === 'open' && <div className="flex flex-col gap-0.5">
+      {card.actions.map((action, index) => <Option key={index} number={index + 1} label={action.label} hint={action.hint?.trim()} recommended={action.recommended} disabled={answer.isPending} onClick={() => pick(action)} />)}
     </div>}
   </RequestCard>
 }

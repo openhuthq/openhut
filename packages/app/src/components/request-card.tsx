@@ -55,11 +55,14 @@ export function RequestCard({ agent, change, action, title, description = change
   </div>
 }
 
-export function Option({ label, hint, recommended, danger, disabled, onClick, type = 'button', form }: { label: ReactNode; hint?: ReactNode; recommended?: boolean; danger?: boolean; disabled?: boolean; onClick?: () => void; type?: 'button' | 'submit'; form?: string }) {
+export function Option({ label, hint, recommended, danger, disabled, onClick, type = 'button', form, number }: { label: ReactNode; hint?: ReactNode; recommended?: boolean; danger?: boolean; disabled?: boolean; onClick?: () => void; type?: 'button' | 'submit'; form?: string; number?: number }) {
   return <Button data-option type={type} form={form} variant="bare" disabled={disabled} onClick={onClick}
-    className="-mx-2 flex min-h-10 w-[calc(100%+16px)] flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left text-ink not-disabled:hover:bg-soft focus-visible:bg-soft disabled:opacity-50">
-    <span className={cn('flex flex-wrap items-center gap-2 text-[14px]/[20px] font-medium phone:text-[16px]', danger && 'text-fail')}>{label}{recommended && <span className="rounded-md bg-[color-mix(in_oklch,var(--hue-blue)_14%,transparent)] px-1.5 text-[12px]/[18px] font-medium text-hue-blue">Recommended</span>}</span>
-    {hint && <span className="text-[13px]/[18px] text-mute phone:text-[15px]">{hint}</span>}
+    className="-mx-2 flex min-h-10 w-[calc(100%+16px)] items-start gap-3 rounded-lg px-2 py-2 text-left text-ink not-disabled:hover:bg-soft focus-visible:bg-soft disabled:opacity-50">
+    {number !== undefined && <span className="grid size-6 shrink-0 place-items-center rounded-md border-[0.5px] border-hair bg-canvas text-[12px] font-medium text-mute tabular-nums">{number}</span>}
+    <span className="flex min-w-0 flex-col gap-0.5">
+      <span className={cn('flex flex-wrap items-center gap-2 text-[14px]/[20px] font-medium phone:text-[16px]', number !== undefined && 'min-h-6', danger && 'text-fail')}>{label}{recommended && <span className="rounded-md bg-[color-mix(in_oklch,var(--hue-blue)_14%,transparent)] px-1.5 text-[12px]/[18px] font-medium text-hue-blue">Recommended</span>}</span>
+      {hint && <span className="text-[13px]/[18px] font-normal text-mute phone:text-[15px]">{hint}</span>}
+    </span>
   </Button>
 }
 
