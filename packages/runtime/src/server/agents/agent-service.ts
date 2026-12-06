@@ -11,7 +11,8 @@ import { agentToken, newId, sameSecret, unseal } from '../platform/secrets.ts'
 import { agentd, features, type Change } from '../platform/agentd.ts'
 import { agent, type AgentCtx } from '../../core/agent.ts'
 import { forward } from '../relay/forward.ts'
-import { log, emit } from '../platform/events.ts'
+import { log, emit, listen } from '../platform/events.ts'
+import { setTimeout as wait } from 'node:timers/promises'
 import { liveService } from '../platform/live-service.ts'
 import { deleted } from '../platform/responses.ts'
 import { connectionService } from '../connections/connection-service.ts'
@@ -33,6 +34,7 @@ const HEALTH_MS = 5_000
 const PROBE_MS = 3_000
 const PROBE_FRESH_MS = 5_000
 const STARTING_MS = 180_000
+const IMAGE_POLL_MS = 1_000
 let bootedAt = 0
 const PORT_TAKEN = 'Another program answers on this agent’s port, likely another OpenHut on this computer. Quit it, then stop and start this agent.'
 const DEFAULT_MODEL = 'claude:sonnet'
@@ -219,7 +221,7 @@ export const agentService = {
     }
     for (const row of await db.selectFrom('agent').selectAll().execute()) {
       if (!await here(row.id)) continue
-      await put({ row, on: computer })
+      await put({ row, on: computer, ms: 0 })
         .catch((err: unknown) => log.warn({ event: 'agent.sync_failed', agent: row.id, computer, error: messageOf(err) }))
     }
   },
@@ -301,7 +303,11 @@ async function updated({ actor, id, patch }: { actor: Caller; id: string; patch:
   return agentService.get({ actor, id })
 }
 
-async function put({ row, on }: { row: AgentRow; on?: string }): Promise<Change> {
+async function put({ row, on, ms = STARTING_MS }: { row: AgentRow; on?: string; ms?: number }): Promise<Change> {
+  if (!await imageReady({ on: on ?? row.runs_on ?? HERE, ms })) {
+    if (!ms) return 'none'
+    throw new HttpError(503, 'This computer is still loading what agents need to run. OpenHut keeps trying.')
+  }
   const change = await applied(row, agent.setup({ ctx: await ctxOf(row), on, browser: row.web_browser, running: row.awake, restart: false }))
   if (change === 'pending') restartWhenQuiet(row.id)
   endTurns({ id: row.id, change })
@@ -481,6 +487,23 @@ async function reconcile(): Promise<void> {
   }
 }
 
+const imagesReady = new Set<string>()
+listen(({ name, target }) => { if (name === 'computer.online' && target) imagesReady.delete(target.id) })
+
+export async function imageReady({ on, ms }: { on: string; ms: number }): Promise<boolean> {
+  const until = Date.now() + ms
+  while (!imagesReady.has(on)) {
+    const health = await agentd.health({ on }).catch(() => undefined)
+    if (health?.imageReady !== false) {
+      if (health) imagesReady.add(on)
+      return true
+    }
+    if (Date.now() >= until) return false
+    await wait(IMAGE_POLL_MS)
+  }
+  return true
+}
+
 function requireModel(model: string | undefined): void {
   if (model) providerService.requireUsable({ key: model, param: 'model' })
 }
@@ -501,7 +524,7 @@ async function ctxOf(row: AgentRow): Promise<Omit<AgentCtx, 'gateway'>> {
 }
 
 async function keepRunning({ row }: { row: AgentRow }): Promise<void> {
-  const change = await put({ row })
+  const change = await put({ row, ms: 0 })
   if (change !== 'none') log.info({ event: `reconcile.${change}`, agent: row.id })
 }
 
