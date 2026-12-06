@@ -8,7 +8,7 @@ const SRC = new URL('../src/', import.meta.url)
 function zoneOf(file: string) {
   const [top, feature] = file.split('/')
   if (top === 'features') return `features/${feature}`
-  if (top === 'app' || top === 'main.tsx') return 'app'
+  if (top === 'app' || top === 'cloud' || top === 'main.tsx') return 'app'
   return 'shared'
 }
 
