@@ -87,9 +87,9 @@ test('each turn reports the agent and what it spent on credits; a refused key as
   assert.deepEqual(calls, [{ path: '/api/installs/turns', auth: `Bearer ${TOKEN}`, body: { agent: { id: 'ag_cloudops', name: 'Ops' }, usd: 0.25 } }])
   const out: unknown[] = []
   const { listen } = await import('../../../src/server/platform/events.ts')
-  listen((event) => { if (event.name === 'credits.out') out.push(event.properties) })
+  listen((event) => { if (event.name === 'credits.out') out.push({ target: event.target, ...event.properties }) })
   assert.deepEqual(await cloudService.refused(), { retry: false, balance: 0 })
-  assert.deepEqual(out, [{ balance: 0 }])
+  assert.deepEqual(out, [{ target: { type: 'credits', id: 'openrouter' }, balance: 0 }])
   refusal = { retry: true, balance: 3 }
   assert.deepEqual(await cloudService.refused(), { retry: true, balance: 3 })
   assert.equal(out.length, 1)

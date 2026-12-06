@@ -1,6 +1,6 @@
-import { Building03Icon, ComputerIcon, Globe02Icon, Mic01Icon, Moon02Icon, SmartPhone01Icon, Sun03Icon } from '@hugeicons/core-free-icons'
+import { Building03Icon, ComputerIcon, Download04Icon, Globe02Icon, Mic01Icon, Moon02Icon, SmartPhone01Icon, Sun03Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -22,7 +22,14 @@ const THEMES = [
 ] as const
 
 export function GeneralSettings() {
-  return <Rows><TeamNameRow /><WebsiteRow /></Rows>
+  const admin = useIsAdmin()
+  return <Rows><TeamNameRow /><WebsiteRow />{admin && <ExportRow />}</Rows>
+}
+
+function ExportRow() {
+  return <Row icon={<I icon={Download04Icon} size={20} className="text-hue-slate" />} title="Export" note="Your agents, chats, memory, routines, apps and settings, in one .tar.gz file">
+    <a href="/api/export" download className={cn(buttonVariants({ variant: 'ghost' }), PILL)}>Export data</a>
+  </Row>
 }
 
 export function ProfileSettings() {
