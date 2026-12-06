@@ -1,45 +1,54 @@
-import { createContext, useContext } from 'react'
-import Markdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { Children, createContext, useContext } from 'react'
+import type { IconSvgElement } from '@hugeicons/react'
+import { Alert02Icon, ArrowUpRight01Icon, BarChartIcon, Calendar03Icon, CheckmarkCircle02Icon, Clock01Icon, File01Icon, Link01Icon, Location01Icon, Mail01Icon, Money03Icon, SourceCodeIcon, StarIcon, UserIcon } from '@hugeicons/core-free-icons'
 import { createRenderer } from '@json-render/react'
-import { cardCatalog } from '@openhut/common/cards/card.ts'
+import { cardCatalog, type CARD_ICONS, type CARD_STATUSES } from '@openhut/common/cards/card.ts'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { isBrand } from '@/components/brand-icons'
 import { Glyph } from '@/components/glyph'
 import { integration } from '@/config/catalog'
 import { ZoomImage } from '@/features/threads/components/image-viewer'
+import { CARD_BUTTON, CARD_SECONDARY, CARD_SHELL, CardBody, CardHead, FieldRow, Fields, type CardTone } from '@/components/chat-card'
+import { I } from '@/components/kit'
+import { Md } from '@/components/markdown'
+import { cn } from '@/lib/utils'
+
+type CardIcon = typeof CARD_ICONS[number]
+type CardStatus = typeof CARD_STATUSES[number]
 
 export const CardReply = createContext<((text: string) => boolean) | undefined>(undefined)
 
 const VARIANTS = { primary: 'primary', danger: 'destructive' } as const
 
+const ICON: Record<CardIcon, IconSvgElement> = { place: Location01Icon, time: Clock01Icon, date: Calendar03Icon, star: StarIcon, link: Link01Icon, person: UserIcon, file: File01Icon, code: SourceCodeIcon, chart: BarChartIcon, alert: Alert02Icon, check: CheckmarkCircle02Icon, money: Money03Icon, mail: Mail01Icon }
+const TONE: Record<CardStatus, CardTone> = { needs_you: 'needs', done: 'done', info: 'info', failed: 'failed' }
+const STATUS: Record<CardStatus, string> = { needs_you: 'Needs you', done: 'Done', info: '', failed: 'Failed' }
+
 export const MessageCard = createRenderer(cardCatalog, {
   Card: ({ element: { props }, children }) => {
     const brand = props.brand && isBrand(props.brand) ? props.brand : undefined
-    const subtitle = props.subtitle ?? (brand && integration(brand)?.short)
-    return <div className="flex max-w-[560px] min-w-0 flex-col gap-3.5 rounded-xl bg-sidebar p-4">
-    <div className="flex min-w-0 items-center gap-3">
-      {brand && <span className="grid size-8 shrink-0 place-items-center"><Glyph name={brand} size={22} /></span>}
-      <div className="min-w-0">
-        <div className="text-[14px]/[20px] font-medium text-ink">{props.title}</div>
-        {subtitle && <div className="truncate text-[13px] text-mute">{subtitle}</div>}
-      </div>
+    const tone = props.status ? TONE[props.status] : 'info'
+    const line = (props.status && STATUS[props.status]) || props.subtitle || (brand && integration(brand)?.short)
+    const icon = brand ? <Glyph name={brand} size={20} /> : props.icon ? <I icon={ICON[props.icon]} size={17} /> : undefined
+    const head = <>
+      <CardHead icon={props.image ? undefined : icon} tone={tone} title={<Md text={props.title} inline />} status={line && <Md text={line} inline />} />
+      {props.subtitle && props.status && <p className="m-0 -mt-1 px-3.5 pb-3 text-[13px] text-mute">{props.subtitle}</p>}
+      {Children.count(children) > 0 && <CardBody>{children}</CardBody>}
+    </>
+    if (!props.image) return <div className={CARD_SHELL}>{head}</div>
+    return <div className={cn(CARD_SHELL, 'grid grid-cols-[minmax(0,1fr)] sm:grid-cols-[180px_minmax(0,1fr)]')}>
+      <img src={props.image} alt="" className="h-40 w-full object-cover sm:h-full sm:min-h-full" />
+      <div className="flex min-w-0 flex-col">{head}</div>
     </div>
-    {children}
-  </div>
   },
-  Text: ({ element: { props } }) => <div className="msg-t"><Markdown remarkPlugins={[remarkGfm]}>{props.content}</Markdown></div>,
-  Fields: ({ children }) => <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-x-4 gap-y-2.5">{children}</dl>,
-  Field: ({ element: { props } }) => <div className="min-w-0">
-    <dt className="text-[12px] text-mute">{props.label}</dt>
-    <dd className="m-0 text-[13.5px] text-ink [overflow-wrap:anywhere]">{props.value}</dd>
-  </div>,
-  Table: ({ element: { props } }) => <div className="overflow-x-auto">
-    <table className="w-full border-collapse text-[13px] tabular-nums">
-      <thead><tr>{props.headers.map((header, i) => <th key={i} className="border-b border-hair px-2 py-1.5 text-left font-medium text-mute">{header}</th>)}</tr></thead>
-      <tbody>{props.rows.map((row, r) => <tr key={r}>{row.map((cell, c) => <td key={c} className="border-b border-hair px-2 py-1.5 text-ink">{cell}</td>)}</tr>)}</tbody>
-    </table>
-  </div>,
+  Text: ({ element: { props } }) => <Md text={props.content} compact />,
+  Fields: ({ children }) => <Fields>{children}</Fields>,
+  Field: ({ element: { props } }) => <FieldRow label={props.label}>{typeof props.value === 'string' ? <Md text={props.value} inline /> : props.value}</FieldRow>,
+  Meta: ({ element: { props } }) => <span className="flex min-w-0 items-center gap-2 text-[13px] text-mute">{props.icon && <I icon={ICON[props.icon]} size={14} className="shrink-0" />}<span className="min-w-0"><Md text={props.text} inline /></span></span>,
+  Table: ({ element: { props } }) => <div className="msg-t compact"><div className="table-scroll"><table>
+    <thead><tr>{props.headers.map((header, i) => <th key={i}>{header}</th>)}</tr></thead>
+    <tbody>{props.rows.map((row, r) => <tr key={r}>{row.map((cell, c) => <td key={c} className={typeof cell === 'number' ? 'text-right' : undefined}>{typeof cell === 'string' ? <Md text={cell} inline /> : cell}</td>)}</tr>)}</tbody>
+  </table></div></div>,
   Chart: ({ element: { props } }) => {
     const top = Math.max(...props.values.map(Math.abs), 1)
     return <figure className="m-0 flex flex-col gap-1.5">
@@ -56,12 +65,12 @@ export const MessageCard = createRenderer(cardCatalog, {
   },
   Image: ({ element: { props } }) => <ZoomImage src={props.url} name={props.alt ?? ''} className="rounded-md" />,
   Divider: () => <hr className="m-0 border-0 border-t border-hair" />,
-  Actions: ({ children }) => <div className="flex flex-wrap gap-2">{children}</div>,
+  Actions: ({ children }) => <div className="flex flex-wrap items-center gap-2 last:-mx-3.5 last:mt-0.5 last:-mb-3.5 last:justify-end last:border-t last:border-hair last:bg-[color-mix(in_oklch,var(--card),var(--ink)_1.5%)] last:px-3.5 last:py-2.5">{children}</div>,
   Button: ({ element: { props } }) => {
     const reply = useContext(CardReply)
-    return <Button type="button" size="sm" variant={props.style ? VARIANTS[props.style] : 'secondary'} disabled={!reply} onClick={() => reply?.(props.label)}>{props.label}</Button>
+    return <Button type="button" variant={props.style ? VARIANTS[props.style] : 'ghost'} disabled={!reply} onClick={() => reply?.(props.label)} className={cn(CARD_BUTTON, !props.style && CARD_SECONDARY)}>{props.label}</Button>
   },
-  LinkButton: ({ element: { props } }) => <a href={props.url} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>{props.label}<span className="text-[11px] text-mute">↗</span></a>,
+  LinkButton: ({ element: { props } }) => <a href={props.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'ghost' }), CARD_BUTTON, CARD_SECONDARY)}>{props.label}<I icon={ArrowUpRight01Icon} size={13} className="text-mute" /></a>,
   Connect: ({ element: { props } }) => {
     const brand = props.brand && isBrand(props.brand) ? props.brand : undefined
     return <div className="flex min-w-0 items-center gap-3">

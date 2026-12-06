@@ -56,7 +56,7 @@ export function GitHubAskRow({ agent, ask, compact }: { agent: Agent; ask: Ask; 
   const dialog = opened && live && (app || admin) && <GitHubConnectDialog agent={agent} ask={ask} onClose={() => open()} />
   const action = live && info && <RowAction agent={agent} may={may} askId={ask.id} admin={admin} app={!!app} asked={info.asked} waiting={waiting} installUrl={app?.installUrl} onAsk={() => askAdmin.mutate(undefined)} />
   if (inbox) return <>
-    <RequestCard agent={agent} change={ask} icon={null} title={ask.title} description={note ?? ask.description} actions={action} />
+    <RequestCard agent={agent} change={ask} title={ask.title} description={note ?? ask.description} actions={action} />
     {dialog}
   </>
   return <>

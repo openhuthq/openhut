@@ -12,7 +12,8 @@ import { isBrand, type BrandName } from '@/components/brand-icons'
 import { I, PILL, SetupSheet } from '@/components/kit'
 import { HoldAnswer, useAnswer } from '@/lib/queries/asks'
 import { askLine, toolAnswer, toolChoices, toolDetails, toolOutcome, undoable, type AskExtra, type AskIcon, type AskRow, type ToolChoice } from '@/lib/asks'
-import { Details, NotNow, RequestCard } from '@/components/request-card'
+import { Details, Option, RequestCard } from '@/components/request-card'
+import { CARD_SHELL } from '@/components/chat-card'
 import { useGrants } from '@/lib/queries/grants'
 import { openSignInTab, useAuthorizeConnection } from '@/features/connections/api/connections'
 import { useConnections } from '@/lib/queries/connections'
@@ -55,7 +56,7 @@ const ConnectRow: AskRow = ({ agent, ask, compact }) => {
   const detail = granted ? granted.account.split(' · ')[0] || granted.name : detailOf(wanted)
   const dialog = opened && ask.status === 'open' && <ConnectDialog agent={agent} ask={ask} wanted={wanted} onClose={() => open()} />
   if (inbox) return <>
-    <RequestCard agent={agent} change={ask} icon={null} title={ask.title} actions={<Button type="button" variant="primary" size="sm" onClick={() => open(`connect:${ask.id}`)}>{wanted.token ? 'Add key' : 'Connect'}</Button>} />
+    <RequestCard agent={agent} change={ask} title={ask.title} actions={<Button type="button" variant="primary" size="sm" onClick={() => open(`connect:${ask.id}`)}>{wanted.token ? 'Add key' : 'Connect'}</Button>} />
     {dialog}
   </>
   return <>
@@ -86,21 +87,23 @@ const ToolAsk: AskExtra = ({ agent, ask }) => {
   const connection = useConnections().data?.find((each) => each.id === ask.input.connectionId)
   const brand = connection && connectionBrand(connection)
   const outcome = toolOutcome(ask)
-  if (outcome) return <div className="flex max-w-[560px] min-w-0 items-center gap-2.5 rounded-xl bg-sidebar px-4 py-2.5 text-[13px]" data-ask-answered>
+  if (outcome) return <div className={cn(CARD_SHELL, 'flex-row items-center gap-2.5 px-3.5 py-2.5 text-[13px]')} data-ask-answered>
     <AppIcon brand={brand} size={18} />
     <span className={cn('min-w-0 flex-1', ask.note ? '[overflow-wrap:anywhere]' : 'truncate')}><span className="text-ink">{ask.title}</span><span className="text-mute"> · {askLine(ask)}</span></span>
     <span className={cn('inline-flex shrink-0 items-center gap-1.5', ask.status === 'done' ? 'text-ink' : 'text-mute')}>{ask.status === 'done' && <I icon={CheckmarkCircle02Icon} size={14} className="animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)] text-hue-green" />}{outcome}</span>
   </div>
   const lines = toolDetails(ask)
   const choices = toolChoices(ask)
-  return <RequestCard agent={agent} change={ask} error={answer.error?.message} icon={<AppIcon brand={brand} size={28} />} title={ask.title}
-    actions={CHOICE_ORDER.filter((choice) => choices.includes(choice)).map((choice) => choice === 'decline'
-      ? <NotNow key={choice} label="Deny" className="ml-auto" disabled={answer.isPending} onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice) })} />
-      : <Button key={choice} type="button" variant={choice === 'once' ? 'primary' : 'secondary'} size="sm" disabled={answer.isPending} onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice), said: choice === 'once' && !choices.includes('always') ? 'Allow' : LABEL[choice] })}>{choice === 'once' && !choices.includes('always') ? 'Allow' : LABEL[choice]}</Button>)}>
+  return <RequestCard agent={agent} change={ask} error={answer.error?.message} title={ask.title}>
     {undoable(ask) && <span className="inline-flex items-center gap-1.5 text-[13px] text-ink"><I icon={AlertCircleIcon} size={14} className="text-hue-red" />This can’t be undone.</span>}
     <Details>
-      <pre className="m-0 overflow-hidden rounded-lg bg-canvas px-2.5 py-2 font-mono text-[11.5px]/[1.55] [overflow-wrap:anywhere] whitespace-pre-wrap text-body">{lines.slice(0, 5).join('\n')}{lines.length > 5 && <span className="block text-mute-2">+{lines.length - 5} more lines</span>}</pre>
+      <span className="flex items-center gap-1.5 text-ink"><AppIcon brand={brand} size={18} />{lines[0]}</span>
+      <span className="font-mono text-[12px]/[1.55] whitespace-pre-wrap">{lines.slice(1, 6).join('\n')}{lines.length > 6 && <span className="block text-mute-2">+{lines.length - 6} more lines</span>}</span>
     </Details>
+    {ask.status === 'open' && <div className="flex flex-col gap-2">{CHOICE_ORDER.filter((choice) => choices.includes(choice)).reverse().map((choice) => {
+      const label = choice === 'decline' ? 'Deny' : choice === 'once' && !choices.includes('always') ? 'Allow' : LABEL[choice]
+      return <Option key={choice} label={label} danger={choice === 'decline'} disabled={answer.isPending} onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice), ...choice !== 'decline' && { said: label } })} />
+    })}</div>}
   </RequestCard>
 }
 

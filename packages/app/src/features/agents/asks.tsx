@@ -6,7 +6,9 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Face } from '@/components/agent-face'
 import { I } from '@/components/kit'
-import { NotNow, RequestCard, type Decided } from '@/components/request-card'
+import { Option, RequestCard, type Decided } from '@/components/request-card'
+import { CARD_SHELL } from '@/components/chat-card'
+import { cn } from '@/lib/utils'
 import { agentPath } from '@/config/paths'
 import { agentChangeOf, changedLines, needsQrScan, type AskExtra, type AskIcon, type DiffLine } from '@/lib/asks'
 import { ago } from '@/lib/format'
@@ -52,7 +54,7 @@ const SelfChange: AskExtra = ({ agent, ask }) => {
   const instructions = typeof ask.input.instructions === 'string' ? ask.input.instructions : undefined
   const oldName = open ? agent.name : before.name
   const pick = (verb: 'approvals' | 'declines' | 'undos') => answer.mutate({ id: ask.id, verb, body: {} })
-  if (ask.status === 'undone') return <div className="flex max-w-[560px] min-w-0 items-center gap-3 rounded-xl bg-sidebar px-4 py-3">
+  if (ask.status === 'undone') return <div className={cn(CARD_SHELL, 'flex-row items-center gap-3 px-3.5 py-3')}>
     <span className="shrink-0 opacity-70"><Face agent={agent} size={24} /></span>
     <span className="text-[13px] text-mute">You undid {agent.name}’s {instructions === undefined ? 'name' : 'instruction'} change. It’s back to how it was.</span>
   </div>
@@ -60,13 +62,12 @@ const SelfChange: AskExtra = ({ agent, ask }) => {
   const count = diff ? diff.removed + diff.added : 0
   const toggle = diff && count > 0 && <Button type="button" variant="ghost" size="sm" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide changes' : `Show ${count === 1 ? '1 change' : `${count} changes`}`}</Button>
   const tally = diff && count > 0 && <span className="font-mono text-[12px] text-mute"><span className="text-tone-red">−{diff.removed}</span> <span className="text-tone-green">+{diff.added}</span></span>
-  return <RequestCard agent={agent} change={ask} icon={<Face agent={agent} size={28} />} action={PENCIL} aside={ago(ask.createdAt)}
+  return <RequestCard agent={agent} change={ask} action={PENCIL} aside={ago(ask.createdAt)}
     title={<><b>{agent.name}</b> {verbOf({ status: ask.status, renamed: name !== undefined, instructions: instructions !== undefined })}</>}
     description={`“${ask.description}”`} error={answer.error?.message} decided={DECIDED[ask.status]}
     after={<>{toggle}<span className="ml-auto flex items-center gap-3">{tally}{ask.status === 'done' && agent.canEdit && <Button type="button" variant="secondary" size="sm" disabled={answer.isPending} onClick={() => pick('undos')}>Undo</Button>}</span></>}
     actions={<>
-      <Button type="button" variant="primary" size="sm" disabled={answer.isPending} onClick={() => pick('approvals')}>Approve</Button>
-      <NotNow disabled={answer.isPending} onClick={() => pick('declines')} />
+      <Option label="Approve" disabled={answer.isPending} onClick={() => pick('approvals')} />
       {toggle}
       <span className="ml-auto">{tally}</span>
     </>}>
@@ -105,13 +106,12 @@ const AgentChange: AskExtra = ({ agent, ask }) => {
   }
   const formId = `ask-${ask.id}`
   const verb = creating ? (ask.status === 'done' ? 'created' : 'wants to create') : (ask.status === 'done' ? 'changed' : 'wants to change')
-  return <RequestCard agent={agent} change={ask} icon={<Face agent={agent} size={28} />} action={creating ? PLUS : PENCIL} aside={ago(ask.createdAt)}
+  return <RequestCard agent={agent} change={ask} action={creating ? PLUS : PENCIL} aside={ago(ask.createdAt)}
     title={<><b>{agent.name}</b> {verb} {creating ? 'an agent' : <b>{name}</b>}</>}
     description={`“${ask.description}”`} error={answer.error?.message}
     actions={<>
-      <Button type="submit" form={formId} variant="primary" size="sm" disabled={answer.isPending}>Approve</Button>
+      <Option type="submit" form={formId} label="Approve" disabled={answer.isPending} />
       {!editing && <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>Edit</Button>}
-      <NotNow disabled={answer.isPending} onClick={() => answer.mutate({ id: ask.id, verb: 'declines', body: {} })} />
       {diff && count > 0 && !editing && <Button type="button" variant="ghost" size="sm" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide changes' : `Show ${count === 1 ? '1 change' : `${count} changes`}`}</Button>}
     </>}>
     <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] items-start gap-x-4 gap-y-2.5 text-[13px]">

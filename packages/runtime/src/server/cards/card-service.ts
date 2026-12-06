@@ -36,6 +36,7 @@ export function cardText(card: CardSpec): string {
     switch (element.type) {
       case 'Card': return [`**${props.title}**`, ...(props.subtitle ? [String(props.subtitle)] : []), ...children()]
       case 'Text': return [String(props.content)]
+      case 'Meta': return [String(props.text)]
       case 'Field': return [`${props.label}: ${props.value}`]
       case 'Fields': return children()
       case 'Table': return [`\`\`\`\n${tableText(props)}\n\`\`\``]

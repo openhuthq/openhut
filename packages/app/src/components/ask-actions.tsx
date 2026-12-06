@@ -1,4 +1,4 @@
-import { Children, useContext, useState, type FormEvent, type ReactNode } from 'react'
+import { Children, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowDown01Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
@@ -6,7 +6,7 @@ import { I } from '@/components/kit'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { HoldAnswer, useAnswer } from '@/lib/queries/asks'
+import { useAnswer } from '@/lib/queries/asks'
 import { remindersFrom } from '@/lib/reminders'
 
 const typed = new Map<string, string>()
@@ -16,7 +16,6 @@ export type Words = { placeholder: string; maxLength: number; onSend: (text: str
 
 export function AskActions({ agent, ask, words, children }: { agent: Agent; ask: Ask; words?: Words; children?: ReactNode }) {
   const answer = useAnswer(agent.id)
-  const inbox = useContext(HoldAnswer)
   const [talk, setTalk] = useState(typed.has(ask.id))
   const [moved, setMoved] = useState(false)
   const show = (next: boolean) => { setMoved(true); setTalk(next) }
@@ -37,13 +36,13 @@ export function AskActions({ agent, ask, words, children }: { agent: Agent; ask:
       {Children.toArray(children).length > 0 && <div className="flex min-w-0 flex-wrap items-center gap-1.5">{children}</div>}
       <div className="flex items-center justify-between gap-3">
         <Button type="button" data-tool variant="bare" className={WORD} autoFocus={moved} onClick={() => show(true)}>Reply instead</Button>
-        {inbox ? <DropdownMenu>
+        <DropdownMenu>
           <DropdownMenuTrigger data-tool className={WORD}>Later<I icon={ArrowDown01Icon} size={14} /></DropdownMenuTrigger>
           <DropdownMenuContent align="end" side="top">
             {remindersFrom(new Date()).map(({ label, said, at }) => <DropdownMenuItem key={label} onClick={() => answer.mutate({ id: ask.id, verb: 'reminders', body: { at: at.toISOString() }, said })}>{label}</DropdownMenuItem>)}
             <DropdownMenuItem className="text-mute" onClick={dismiss}>Dismiss</DropdownMenuItem>
           </DropdownMenuContent>
-        </DropdownMenu> : <Button type="button" data-tool variant="bare" className={WORD} onClick={dismiss}>Dismiss</Button>}
+        </DropdownMenu>
       </div>
     </>}
   </div>

@@ -55,7 +55,7 @@ export function Sidebar({ contacts, activeId, collapsed, onNew }: {
   const loose = all.filter((contact) => !pins.includes(contact)).sort((one, other) => Date.parse(lastAt(other)) - Date.parse(lastAt(one)))
   const edges = useEdges()
   const size = useResizable({ key: 'openhut.sidebarWidth', label: 'Resize sidebar', min: 220, room: 560, edge: 'right' })
-  if (collapsed) return <aside aria-label="Agents" className={cn('pushable still relative flex w-14 shrink-0 flex-col items-center overflow-hidden border-r-[0.5px] border-hair pt-[52px] pb-3 transition-[width] duration-[300ms] ease-[cubic-bezier(.32,.72,0,1)] motion-reduce:transition-none', GLASS)}>
+  if (collapsed) return <aside aria-label="Agents" className={cn('pushable still relative flex w-14 shrink-0 flex-col items-center overflow-hidden border-r border-hair pt-[52px] pb-3 transition-[width] duration-[300ms] ease-[cubic-bezier(.32,.72,0,1)] motion-reduce:transition-none', GLASS)}>
     <nav aria-label="Agents" className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto py-2">
       {[...pins, ...loose].map((contact) => <RailAgent key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId && !inSpace} />)}
       {spaces.map((thread) => { const names = thread.members.flatMap((id) => all.find(({ agent }) => agent.id === id)?.agent.name ?? [])
@@ -64,7 +64,7 @@ export function Sidebar({ contacts, activeId, collapsed, onNew }: {
     </nav>
     <You />
   </aside>
-  return <aside style={size.style} className={cn('pushable still relative shrink-0 overflow-hidden border-r-[0.5px] border-hair transition-[width] duration-[300ms] ease-[cubic-bezier(.32,.72,0,1)] motion-reduce:transition-none', size.sized ? 'w-(--resized)' : SIDEBAR_WIDTH, size.dragging && 'transition-none', contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
+  return <aside style={size.style} className={cn('pushable still relative shrink-0 overflow-hidden border-r border-hair transition-[width] duration-[300ms] ease-[cubic-bezier(.32,.72,0,1)] motion-reduce:transition-none', size.sized ? 'w-(--resized)' : SIDEBAR_WIDTH, size.dragging && 'transition-none', contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
     {size.handle}
     <div className={cn('flex h-full flex-col transition-opacity duration-300 starting:opacity-0 phone:w-full', size.sized ? 'w-(--resized)' : SIDEBAR_WIDTH)}>
     <div className="flex h-[60px] shrink-0 items-start gap-2 pt-3 pr-3 pl-[52px] phone:items-center phone:pt-0 phone:pl-3">

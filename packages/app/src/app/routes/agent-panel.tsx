@@ -102,7 +102,7 @@ function Info({ agent, threadId, tasks, browsing, onTasks, onTask, onBrowser }: 
   </div>
 }
 
-const FLOAT = 'flex shrink-0 flex-col overflow-hidden border-l-[0.5px] border-hair bg-canvas'
+const FLOAT = 'flex shrink-0 flex-col overflow-hidden border-l border-hair bg-canvas'
 
 function TaskBody({ agent, taskId, wide }: { agent: Agent; taskId: string; wide: boolean }) {
   const task = useTask(taskId)

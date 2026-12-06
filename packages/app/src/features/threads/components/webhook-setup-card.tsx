@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { CheckmarkCircle02Icon } from '@hugeicons/core-free-icons'
+import { ArrowUpRight01Icon, CheckmarkCircle02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -10,6 +10,9 @@ import { Glyph } from '@/components/glyph'
 import { I, Loading } from '@/components/kit'
 import { CardReply } from '@/features/threads/components/card'
 import { webhookSetupQuery } from '@/features/threads/api/threads'
+import { CARD_BUTTON, CARD_SECONDARY, CARD_SHELL, CardBody, CardFoot, CardHead } from '@/components/chat-card'
+import { Md } from '@/components/markdown'
+import { cn } from '@/lib/utils'
 
 export const WebhookSetup = z.object({
   webhookId: z.string(),
@@ -26,24 +29,24 @@ export function WebhookSetupCard({ agentId, card, done }: { agentId: string; car
   const [sent, setSent] = useState(false)
   const values = useQuery(webhookSetupQuery({ agentId, webhookId: card.webhookId }))
   const brand = brandOf(card.openUrl)
-  return <div className="flex max-w-[560px] min-w-0 flex-col gap-3.5 rounded-xl bg-sidebar p-4">
-    <div className="flex min-w-0 items-center gap-3">
-      {brand && <span className="grid size-8 shrink-0 place-items-center"><Glyph name={brand} size={22} /></span>}
-      <div className="min-w-0 text-[14px]/[20px] font-medium text-ink">{card.title}</div>
-    </div>
-    <ErrorNote message={values.error?.message} />
-    {!values.data && !values.error && <Loading />}
-    {values.data && <div className="flex flex-col gap-1">
-      <Value label="Address" shown={values.data.address} copy={values.data.address} action="Copy" />
-      <Value label="Secret" shown={`${values.data.secret.slice(0, 6)}••••••••${values.data.secret.slice(-4)}`} copy={values.data.secret} action="Copy secret" />
-    </div>}
-    {card.steps.length > 0 && <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-[13.5px]/[1.5] text-ink marker:text-mute">{card.steps.map((step, index) => <li key={index}>{step}</li>)}</ol>}
-    <div className="flex flex-wrap gap-2">
-      {card.openUrl && <a href={card.openUrl} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Open {brandWord(card.openUrl)}<span className="text-[11px] text-mute">↗</span></a>}
-      {done || sent
-        ? <span className="inline-flex items-center gap-1.5 text-[13px] text-ink"><I icon={CheckmarkCircle02Icon} size={16} className="animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)] text-hue-green" />Done</span>
-        : <Button type="button" variant="primary" size="sm" disabled={!values.data || !reply} onClick={() => setSent(!!reply?.(doneText(card)))}>Done</Button>}
-    </div>
+  const finished = done || sent
+  return <div className={CARD_SHELL}>
+    <CardHead icon={brand ? <Glyph name={brand} size={20} /> : <I icon={WebhookIcon} size={17} />} tone={finished ? 'done' : 'needs'} title={card.title} status={finished ? 'Done' : 'Needs you'} />
+    <CardBody>
+      <ErrorNote message={values.error?.message} />
+      {!values.data && !values.error && <Loading />}
+      {values.data && <div className="flex flex-col">
+        <Value label="Address" shown={values.data.address} copy={values.data.address} action="Copy" />
+        <Value label="Secret" shown={`${values.data.secret.slice(0, 6)}••••••••${values.data.secret.slice(-4)}`} copy={values.data.secret} action="Copy secret" />
+      </div>}
+      {card.steps.length > 0 && <Md compact text={card.steps.map((step, index) => `${index + 1}. ${step}`).join('\n')} />}
+    </CardBody>
+    <CardFoot>
+      {card.openUrl && <a href={card.openUrl} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'ghost' }), CARD_BUTTON, CARD_SECONDARY)}>Open {brandWord(card.openUrl)}<I icon={ArrowUpRight01Icon} size={13} className="text-mute" /></a>}
+      {finished
+        ? <span className="inline-flex h-8 items-center gap-1.5 text-[13px] font-medium text-ink"><I icon={CheckmarkCircle02Icon} size={16} className="animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)] text-tone-green" />Done</span>
+        : <Button type="button" variant="primary" disabled={!values.data || !reply} onClick={() => setSent(!!reply?.(doneText(card)))} className={CARD_BUTTON}>Done</Button>}
+    </CardFoot>
   </div>
 }
 
