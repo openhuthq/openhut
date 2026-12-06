@@ -4,7 +4,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { I, PILL, Row, Rows, Section } from '@/components/kit'
+import { I, PILL, Row, Rows } from '@/components/kit'
 import { formValues } from '@/lib/form'
 import { useIsAdmin, useMe, useOwner, useUpdateMe } from '@/lib/queries/people'
 import { PersonFace } from '@/components/custom/person-face'
@@ -76,8 +76,11 @@ export function AppearanceSettings() {
       </ToggleGroup>
     </Row>
   </Rows>
-  <Section title="Voice"><Rows><DictationRow /></Rows></Section>
   </>
+}
+
+export function VoiceSettings() {
+  return <Rows><DictationRow /></Rows>
 }
 
 function DictationRow() {

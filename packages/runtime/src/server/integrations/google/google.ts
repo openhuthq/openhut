@@ -26,7 +26,7 @@ const PRODUCTS: Record<GoogleKind, { servers: string[]; scopes: string[] }> = {
   },
 }
 const Token = z.object({ access_token: z.string(), refresh_token: z.optional(z.string()), expires_in: z.number(), id_token: z.optional(z.string()) })
-const IdClaims = z.object({ email: z.string(), email_verified: z.boolean(), aud: z.string() })
+const IdClaims = z.object({ email: z.string(), email_verified: z.boolean(), aud: z.string(), picture: z.optional(z.string()) })
 const Config = z.object({ accessToken: z.string(), refreshToken: z.string(), expiresAt: z.number(), email: z.string() })
 const toolHomes = new Map<string, string>()
 
@@ -45,17 +45,17 @@ export const google = {
 
   signInUrl({ redirectUri, state, verifier }: { redirectUri: string; state: string; verifier: string }): string {
     const query = new URLSearchParams({
-      client_id: client().id, redirect_uri: redirectUri, response_type: 'code', state, scope: 'openid email', prompt: 'select_account',
+      client_id: client().id, redirect_uri: redirectUri, response_type: 'code', state, scope: 'openid email profile', prompt: 'select_account',
       code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
     })
     return `https://accounts.google.com/o/oauth2/v2/auth?${query}`
   },
 
-  async verifiedEmail({ code, verifier, redirectUri }: { code: string; verifier: string; redirectUri: string }): Promise<string | undefined> {
+  async verifiedEmail({ code, verifier, redirectUri }: { code: string; verifier: string; redirectUri: string }): Promise<{ email?: string; picture?: string }> {
     const token = await tokenOf({ grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirectUri })
     const payload = token.id_token?.split('.')[1]
     const claims = z.safeParse(IdClaims, payload ? JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) : undefined).data
-    return claims?.email_verified && claims.aud === client().id ? claims.email.toLowerCase() : undefined
+    return claims?.email_verified && claims.aud === client().id ? { email: claims.email.toLowerCase(), picture: claims.picture } : {}
   },
 
   async finishSignIn({ code, verifier, redirectUri }: { code: string; verifier: string; redirectUri: string }): Promise<GoogleConfig> {

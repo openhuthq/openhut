@@ -137,9 +137,8 @@ In code: `menuPopupClass` (action menus), `FIELD_MENU` (field pickers), `ROW_MEN
 
 ### Person avatars (owner, 2026-11-26)
 
-Every person, everywhere (People, the sidebar, chat, Access, New agent, Telegram), is `PersonFace` (`components/custom/person-face.tsx`), never a hand-made circle or initials: a sprite drawn by `spriteFace` (`lib/sprite-face.ts`) from the email, so a person looks the same on every screen (owner, 2026-11-27). Sprites are little spirits made of an element (water drop, leaf, flame, cloud, star, pebble, snowball, sprouting seed, bubble, crystal) with tiny arms, some holding a matching item, in the agents' own style: saturated swatch colours with their shades, the 3px ink outline, white highlights, the same eyes, mouths and blush, on a light tint of a contrasting swatch. They have no hair, skin or animal features, so a face never says anything about gender, race or religion, and no costume hats, so a person never looks like an agent.
+Every person, everywhere, is `PersonFace` (`components/custom/person-face.tsx`), never a hand-made circle: their Google picture when they signed in with Google, else their initials on a soft tint of one colour picked from their email, so a person looks the same on every screen.
 
-People faces (owner, 2026-11-27): a person must never be mistaken for an agent, and a face says nothing about gender, race, religion or culture. Drawn humans failed every way: coloured faces read as aliens, detailed faces as creepy, hairstyles as boy or girl, so people are sprites, never humans or animals.
 
 ### Tabs and filters (owner, 2026-11-26)
 

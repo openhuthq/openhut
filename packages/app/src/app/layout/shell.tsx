@@ -78,7 +78,7 @@ export function Shell({ route }: { route: ShellRoute }) {
       {route.page === 'tasks' && !phone && (route.taskId ? <TaskPage key={route.taskId} taskId={route.taskId} /> : <TasksBoard />)}
       {route.page === 'tasks' && phone && <PhonePage grouped><PhoneTasks /></PhonePage>}
       {route.page === 'tasks' && phone && route.taskId && <PhonePage key={route.taskId} to="/tasks" grouped><PhoneTask taskId={route.taskId} /></PhonePage>}
-      {route.page === 'new-thread' && agents.data && (phone ? <PhonePage><NewThread key={space ? 'space' : lead?.id} lead={space ? undefined : lead} /></PhonePage> : <NewThread key={space ? 'space' : lead?.id} lead={space ? undefined : lead} />)}
+      {route.page === 'new-thread' && agents.data && (phone ? <PhonePage><NewThread key={space ? `space:${asked ?? ''}` : lead?.id} lead={space ? undefined : lead} with={space ? contacts.find(({ agent }) => agent.id === asked)?.agent : undefined} /></PhonePage> : <NewThread key={space ? `space:${asked ?? ''}` : lead?.id} lead={space ? undefined : lead} with={space ? contacts.find(({ agent }) => agent.id === asked)?.agent : undefined} />)}
       {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>
     {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} onScratch={newAgent} />}

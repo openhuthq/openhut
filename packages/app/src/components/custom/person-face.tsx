@@ -1,8 +1,22 @@
-import { spriteFace } from '@/lib/sprite-face'
+import { useState } from 'react'
+import { initialsOf } from '@/lib/format'
+import { usePeople } from '@/lib/queries/people'
 import { cn } from '@/lib/utils'
 
+const HUES = ['--hue-amber', '--hue-blue', '--hue-green', '--hue-red', '--hue-sky', '--hue-teal', '--hue-violet']
+
+export function hueOf(email: string): string {
+  let hash = 0
+  for (const char of email.toLowerCase()) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return HUES[hash % HUES.length] ?? '--hue-slate'
+}
+
 export function PersonFace({ name, email, size = 36, className, title = name }: { name: string; email: string; size?: number; className?: string; title?: string }) {
-  return <span role="img" aria-label={name} title={title || undefined} className={cn('block shrink-0 rounded-full select-none', className)} style={{ width: size, height: size }}>
-    <svg viewBox="0 0 100 100" width={size} height={size} strokeLinejoin="round" strokeLinecap="round" aria-hidden className="block" dangerouslySetInnerHTML={{ __html: spriteFace(email.toLowerCase()) }} />
+  const picture = usePeople().data?.find((person) => person.email === email.toLowerCase())?.picture
+  const [broken, setBroken] = useState(false)
+  const hue = `var(${hueOf(email)})`
+  return <span role="img" aria-label={name} title={title || undefined} className={cn('grid shrink-0 place-items-center overflow-hidden rounded-full font-semibold select-none', className)}
+    style={{ width: size, height: size, fontSize: Math.round(size * 0.4), color: hue, background: `color-mix(in oklch, ${hue} 18%, transparent)` }}>
+    {picture && !broken ? <img src={picture} alt="" referrerPolicy="no-referrer" className="size-full object-cover" onError={() => setBroken(true)} /> : initialsOf({ name, count: size < 24 ? 1 : 2 })}
   </span>
 }
