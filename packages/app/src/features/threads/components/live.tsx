@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { AGENT_ORB, Orb } from '@/components/orb'
 import { PersonFace } from '@/components/custom/person-face'
 import { Face, FaceStack } from '@/components/agent-face'
 import { useOwner } from '@/lib/queries/people'
@@ -106,7 +105,6 @@ export function WorkStatus({ threadId, from, name }: { threadId: string; from: n
   }, [])
   const seconds = Math.max(0, Math.floor((now - from) / 1000))
   return <span className={STATUS_ROW} role="status">
-    <Orb state={AGENT_ORB[agent.state]} className="-mx-[3px]" />
     <span className="min-w-0 truncate text-body">{agent.step ?? (LIVE_WORD[agent.state] === 'Starting' ? `Starting ${name}` : LIVE_WORD[agent.state])}…</span>
     {seconds >= 5 && <span className="shrink-0 tabular-nums">{elapsed(seconds)}</span>}
   </span>
