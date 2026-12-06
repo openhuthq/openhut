@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Ask } from '@openhut/common/asks/ask.ts'
-import { keepOrder, openAfter, replyOf, saidOf, shortReply, tooLate } from '../../../src/features/inbox/model.ts'
+import { cardOf, hinted, keepOrder, openAfter, replyOf, saidOf, shortReply, tooLate } from '../../../src/features/inbox/model.ts'
 
 const ask = (id: string) => ({ id }) as Ask
 
@@ -33,4 +33,12 @@ test('an answer that came too late says whether it expired or someone else answe
   assert.equal(tooLate({ answer, answered: { status: 'declined', note: null } })?.title, 'Already answered')
   assert.equal(tooLate({ answer, answered: { status: 'expired', note: null } })?.title, 'This expired')
   assert.equal(tooLate({ answer: { verb: 'reminders', body: {} }, answered: { status: 'open', note: null } }), undefined)
+})
+
+test('a card reads hints and Recommended when they are there, and ignores ones that are the wrong shape', () => {
+  const card = (actions: object[]) => cardOf({ input: { title: 'Which way?', actions } })
+  const read = card([{ label: 'Token', reply: 'Use a token', hint: 'Stores a CI secret.', recommended: true }, { label: 'Keys', reply: 'Use keys', hint: 3, recommended: 'yes' }])
+  assert.deepEqual(read?.actions.map(({ hint, recommended }) => ({ hint, recommended })), [{ hint: 'Stores a CI secret.', recommended: true }, { hint: undefined, recommended: undefined }])
+  assert.equal(hinted(read!), true)
+  assert.equal(hinted(card([{ label: 'Send', reply: 'Send it', hint: ' ' }])!), false)
 })

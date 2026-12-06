@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState, type ComponentType } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { KanbanIcon, Message01Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
 import { Face } from '@/components/agent-face'
 import { ErrorNote } from '@/components/error-note'
-import { I } from '@/components/kit'
 import { BackButton } from '@/components/push-list'
 import { Button } from '@/components/ui/button'
 import { Beach } from '@/features/inbox/beach'
@@ -113,13 +111,12 @@ function Line({ agent, ask, kinds, Body, gone, over, open, error, onToggle, onAn
     <div className={cn('min-h-0 overflow-hidden rounded-2xl', open && 'bg-sidebar')}>
       <Button type="button" variant="bare" data-line aria-expanded={open} aria-controls={id} onClick={onToggle}
         className={cn('flex min-h-14 w-full select-none items-center gap-3.5 rounded-2xl px-4 py-2.5 text-[15.5px]/[1.35] outline-offset-[-3px] phone:min-h-[62px] phone:px-3.5 phone:text-[17px]', open ? 'font-semibold text-ink' : 'text-body')}>
-        <span className="grid size-6 shrink-0 place-items-center">{Icon ? <Icon ask={ask} /> : <I icon={Message01Icon} size={20} />}</span>
+        {Icon ? <span className="grid size-6 shrink-0 place-items-center"><Icon ask={ask} /></span> : <Face agent={agent} size={32} label={agent.name} className="-mx-1" />}
         <span className="min-w-0 flex-1 text-pretty [overflow-wrap:anywhere]">{ask.title}</span>
-        <Face agent={agent} size={open ? 32 : 26} label={agent.name} className={open ? undefined : 'mx-[3px]'} />
+        {Icon && <Face agent={agent} size={open ? 32 : 26} label={agent.name} className={open ? undefined : 'mx-[3px]'} />}
       </Button>
       <div id={id} data-moves inert={!open} className={cn(FOLD, open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
-        <div className="min-h-0 overflow-hidden">{opened && !over && <div className="flex flex-col gap-1 pr-4 pb-4 pl-[54px] phone:px-3.5 phone:pb-3.5">
-          {ask.task && <a href={`/tasks/${encodeURIComponent(ask.task.id)}`} className="flex min-h-[30px] w-fit max-w-full items-center gap-1.5 text-[14.5px] text-mute no-underline hover:text-ink phone:text-[16px]"><I icon={KanbanIcon} size={15} className="shrink-0" /><span className="truncate">{ask.task.title}</span></a>}
+        <div className="min-h-0 overflow-hidden">{opened && !over && <div className="flex flex-col gap-1 px-4 pb-4 phone:px-3.5 phone:pb-3.5">
           <HoldAnswer value={onAnswer}><Body agent={agent} ask={ask} kinds={kinds} /></HoldAnswer>
           <ErrorNote message={error} className="mt-2" />
         </div>}</div>
