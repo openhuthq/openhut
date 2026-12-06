@@ -615,6 +615,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       await sleep.touch(agent.id).catch(() => undefined)
       live.end()
       log.info({ event: 'agent.chat', agent: agent.id, ms: Date.now() - started, aborted: signal.aborted })
+      emit({ name: 'agent.turn_ended', target: { type: 'agent', id: agent.id, name: agent.name } })
     }
   }
   const save = async ({ message, failed }: TurnEnd): Promise<void> => {

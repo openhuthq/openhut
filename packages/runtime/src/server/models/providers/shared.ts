@@ -40,6 +40,7 @@ export function keyed({ id, origin, listModels, starters }: { id: ProviderId; or
         return settings.providerKey(id) || refuse(`${providerInfo(id).name} isn't connected on this computer. Add its key under Settings, Models.`)
       },
       apply: ({ out, secret }) => out.headers.set('authorization', `Bearer ${secret}`),
+      settled: (status) => void import('../../cloud/cloud-service.ts').then(({ cloudService }) => cloudService.observe({ provider: id, status })),
     },
     route: ({ gateway, token, model, contextLength }) => ({ provider: 'custom', model, baseUrl: `${gateway}/u/${id}/v1`, apiKey: token, contextLength }),
     setup: () => ({ env: {} }),

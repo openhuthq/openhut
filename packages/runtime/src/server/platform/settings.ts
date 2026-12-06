@@ -97,6 +97,8 @@ export const settings = {
     return sealed ? unseal(sealed) : undefined
   },
   setAdminToken: (token: string) => write('admin_token', seal(token)),
+  cloudBootstrapped: (): boolean => rows.get('cloud_bootstrapped') === 'yes',
+  setCloudBootstrapped: () => write('cloud_bootstrapped', 'yes'),
   providerLabel: (provider: string): string => rows.get(`provider_label_${provider}`) ?? '',
   setProviderLabel: (provider: string, label: string) => label ? write(`provider_label_${provider}`, label) : forget(`provider_label_${provider}`),
   async installId(): Promise<string> {

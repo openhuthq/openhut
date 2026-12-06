@@ -70,6 +70,8 @@ export const config = {
   cloudUrl: env.get('CLOUD_URL').asUrlString()?.replace(/\/$/, ''), // a control plane this install reports its members to, and the app links to
   updatesManaged: env.get('UPDATES').asString() === 'managed', // someone else updates this install, so the app hides Settings › Updates
   openrouterLabel: env.get('OPENROUTER_LABEL').asString(), // set when the OpenRouter key is OpenHut credits rather than the team's own key; shown as its name
+  ownerEmail: env.get('OWNER_EMAIL').asString()?.toLowerCase(), // Cloud: the only account that may become the owner
+  cloudBootstrapSha256: env.get('CLOUD_BOOTSTRAP_SHA256').asString(), // Cloud: sha256 of the one-time secret POST /api/cloud/bootstrap accepts once
   adminToken: env.get('OPENHUT_ADMIN_TOKEN').asString(), // the first admin token, until one is rotated in; machine-to-machine calls like /api/idle use it
   maxTurns: env.get('OPENHUT_MAX_TURNS').default('3').asIntPositive(), // how many agent turns run at once on this install; the rest wait
 }
