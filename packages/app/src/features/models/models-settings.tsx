@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft01Icon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { SeatUsage } from '@openhut/common/admin/admin.ts'
-import { KEY_MESSAGE, PROVIDERS, ProviderId, providerInfo, type Provider, type ProviderModel } from '@openhut/common/models/provider.ts'
+import { KEY_MESSAGE, PROVIDERS, ProviderId, providerInfo, type Provider, type ProviderInfo, type ProviderModel } from '@openhut/common/models/provider.ts'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Field, FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -35,11 +35,20 @@ const SUBSCRIPTIONS = PROVIDERS.filter((info) => info.kind === 'subscription')
 const KEYS = PROVIDERS.filter((info) => info.kind === 'key')
 
 export function ModelsSettings() {
+  return <ProviderSections kinds={KEYS} />
+}
+
+export function SubscriptionsSettings() {
+  return <ProviderSections kinds={SUBSCRIPTIONS} />
+}
+
+function ProviderSections({ kinds }: { kinds: readonly ProviderInfo[] }) {
   const admin = useAdmin()
   const dialog = useOpen()
   const providers = useProviders().data
   const testModel = admin.data?.seat.mode === 'test'
-  const usage = useSeatUsage(!!admin.data && !testModel && admin.data.seat.set)
+  const subscriptions = kinds === SUBSCRIPTIONS
+  const usage = useSeatUsage(subscriptions && !!admin.data && !testModel && admin.data.seat.set)
   useEffect(() => {
     if (returningTo) document.querySelector<HTMLElement>(`[data-provider=${returningTo}]`)?.focus()
     returningTo = undefined
@@ -53,21 +62,22 @@ export function ModelsSettings() {
   return <>
     <ErrorNote message={admin.error?.message} />
     {providers && <>
-      {none && <p className={cn(HINT, 'px-2.5')}>Connect one so your agents can think. Most people use Claude.</p>}
-      <Section title="Subscriptions"><Rows>{SUBSCRIPTIONS.map((info) => row(info.id))}</Rows></Section>
-      <Section title="API keys">
-        <ListNote>Agents use your keys but never see them.</ListNote>
-        <Rows>{KEYS.map((info) => row(info.id))}</Rows>
-      </Section>
+      {none && subscriptions && <p className={cn(HINT, 'px-2.5')}>Connect one so your agents can think. Most people use Claude.</p>}
+      {subscriptions
+        ? <Rows>{kinds.map((info) => row(info.id))}</Rows>
+        : <Section title="API keys">
+          <ListNote>Agents use these keys but never see them.</ListNote>
+          <Rows>{kinds.map((info) => row(info.id))}</Rows>
+        </Section>}
     </>}
-    {usage.data?.agents.some((agent) => agent.costUsd > 0) && <Spend usage={usage.data} />}
-    {dialog === 'seat' && <SeatSignIn />}
+    {subscriptions && usage.data?.agents.some((agent) => agent.costUsd > 0) && <Spend usage={usage.data} />}
+    {subscriptions && dialog === 'seat' && <SeatSignIn />}
   </>
 }
 
 function notesOf({ provider, testModel }: { provider: Provider; testModel: boolean }) {
   if (provider.id === 'claude' && testModel) return 'Test model (development)'
-  if (provider.kind === 'subscription') return 'On all your computers'
+  if (provider.kind === 'subscription') return 'Serves turns you start'
   return [plural({ count: provider.models.length, one: 'model', many: 'models' }), `${count(provider.models.filter((model) => model.on).length)} on`].join(' · ')
 }
 
@@ -87,7 +97,7 @@ export function ModelsStep({ id }: { id: ProviderId }) {
   const clearNotice = useCallback(() => setNotice(''), [])
   if (!provider) return <div className="flex-1" />
   if (provider.connected) return <Manage provider={provider} notice={notice} clearNotice={clearNotice} />
-  if (id === 'claude') return <Redirect to="/settings/models" />
+  if (id === 'claude') return <Redirect to="/settings/subscriptions" />
   if (id === 'codex') return <CodexSignInStep onSignedIn={() => setNotice(found(id))} />
   return <ConnectKey provider={provider} onConnected={() => setNotice(found(id))} />
 }
@@ -97,11 +107,15 @@ export function leave(id: ProviderId) {
   open()
 }
 
+function backOf(id: ProviderId): string {
+  return providerInfo(id).kind === 'subscription' ? 'Subscriptions' : 'Models'
+}
+
 function StepTitle({ id, children }: { id: ProviderId; children: string }) {
   return <>
-    <div className="hidden shrink-0 pt-4 phone:block"><PhoneTitle back="Models" title={children} onBack={() => leave(id)} /></div>
+    <div className="hidden shrink-0 pt-4 phone:block"><PhoneTitle back={backOf(id)} title={children} onBack={() => leave(id)} /></div>
     <h2 className="m-0 flex shrink-0 items-center gap-2 pt-[26px] pr-[52px] pb-1.5 pl-[26px] text-[15px]/[22px] font-medium phone:hidden">
-      <Button type="button" data-back size="icon-sm" aria-label="Back to Models" title="Back" onClick={() => leave(id)}><I icon={ArrowLeft01Icon} size={16} /></Button>{children}
+      <Button type="button" data-back size="icon-sm" aria-label={`Back to ${backOf(id)}`} title="Back" onClick={() => leave(id)}><I icon={ArrowLeft01Icon} size={16} /></Button>{children}
     </h2>
   </>
 }

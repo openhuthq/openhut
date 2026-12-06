@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
-import { Delete02Icon, InboxIcon, KanbanIcon, Tick02Icon, Logout01Icon, Message01Icon, PencilEdit02Icon, PinIcon, PinOffIcon, PlayIcon, PlusSignIcon, Settings02Icon, Share08Icon, StopIcon, ArrowDown02Icon, UserAdd01Icon, UserGroupIcon } from '@hugeicons/core-free-icons'
+import { Delete02Icon, InboxIcon, KanbanIcon, Tick02Icon, Logout01Icon, Message01Icon, PencilEdit02Icon, PinIcon, PinOffIcon, PlusSignIcon, Settings02Icon, Share08Icon, ArrowDown02Icon, UserAdd01Icon, UserGroupIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
 import type { OpenHutAgent } from '@/lib/openhut'
@@ -36,6 +36,7 @@ import { openThreadId, ThreadFaces } from '@/features/threads/components/thread-
 import { useThreads } from '@/features/threads/api/threads'
 import { repliedAt, shownTitle, unread } from '@/features/threads/sidebar'
 import { pinned } from '@/app/layout/sidebar-order'
+import { NewOrganization, OrganizationsMenu } from '@/app/layout/organizations'
 
 export type Contact = { agent: OpenHutAgent; threads: SourcedThread[]; main?: SourcedThread; preview: string }
 
@@ -215,12 +216,11 @@ function AgentRow({ contact, board, active }: { contact: Contact; board: LiveAge
   const { agent } = contact
   const { working, waiting, unread: news, line } = stateOf({ contact, board })
   const trouble = agent.online ? troubleOf(agent) : 'Offline'
-  const stopped = agent.wanted === 'stopped'
   return <RowMenu agent={agent}><ConvoRow href={agentPath({ agentId: agent.id })} active={active} unread={news && !active} loud={working} title={trouble}
     mark={waiting ? <StatusMark mark="needs" /> : undefined}
     face={<span className={cn('flex', !agent.online && 'opacity-45')}><WorkingRing working={working}><Face agent={agent} size={40} snug /></WorkingRing></span>}
-    name={<span className={cn('truncate', agent.online && !stopped && trouble && 'text-fail')}>{agent.name}</span>}
-    line={!working && stopped ? 'Stopped' : line} /></RowMenu>
+    name={<span className={cn('truncate', agent.online && trouble && 'text-fail')}>{agent.name}</span>}
+    line={line} /></RowMenu>
 }
 
 function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElement }) {
@@ -228,14 +228,12 @@ function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElem
   const remove = useDeleteAgent(agent.id)
   const share = useShareAsTemplate()
   const [deleting, setDeleting] = useState(false)
-  const running = agent.wanted === 'running'
   return <>
     <LongPressMenu menu={<>
       <DropdownMenuItem onClick={() => navigate(agentPath({ agentId: agent.id }))}><I icon={Message01Icon} size={16} />Open chat</DropdownMenuItem>
       {agent.canEdit && <DropdownMenuItem disabled={!agent.online} onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'customize' }))}><I icon={PencilEdit02Icon} size={16} />Customize</DropdownMenuItem>}
       {agent.canEdit && <DropdownMenuItem onClick={() => share.mutate(agent, { onSuccess: () => toast('Shared as a template', 'Your team finds it in Templates.'), onError: toastError })}><I icon={Share08Icon} size={16} />Share as template</DropdownMenuItem>}
       {agent.canEdit && agent.id !== EGGHEAD.id && <DropdownMenuItem onClick={() => update.mutate({ featured: !agent.featured }, { onError: toastError })}><I icon={agent.featured ? PinOffIcon : PinIcon} size={16} />{agent.featured ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
-      {agent.canEdit && <DropdownMenuItem disabled={!agent.online} onClick={() => update.mutate({ wanted: running ? 'stopped' : 'running' }, { onError: toastError })}><I icon={running ? StopIcon : PlayIcon} size={16} />{running ? 'Stop' : 'Start'}</DropdownMenuItem>}
       {agent.canEdit && agent.canManage && <DropdownMenuItem variant="destructive" disabled={!agent.online} onClick={() => setDeleting(true)}><I icon={Delete02Icon} size={16} />Delete…</DropdownMenuItem>}
     </>}>{children}</LongPressMenu>
     <ConfirmDialog open={deleting} onOpenChange={setDeleting} question={`Delete ${agent.name}?`} detail="Its chats, memory and skills go with it." action="Delete" onConfirm={() => remove.mutate(undefined, { onError: toastError })} />
@@ -305,10 +303,12 @@ function You() {
     </DropdownMenuContent> : <DropdownMenuContent side="top" align="start" className="min-w-[220px]">
       <div className="flex items-center gap-2 px-2 pt-1.5 pb-2"><span className="grid w-4 shrink-0 place-items-center"><PersonFace name={name} email={email} size={20} /></span><span className="grid min-w-0"><span className="truncate text-[14px]/[18px] text-ink">{name}</span><span className="truncate text-[12px]/[16px] text-mute">{email}</span></span></div>
       <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={() => navigate('/settings/general')}><I icon={Settings02Icon} size={16} />Settings</DropdownMenuItem>
+      <OrganizationsMenu />
+      <DropdownMenuItem onClick={() => navigate('/settings/profile')}><I icon={Settings02Icon} size={16} />Settings</DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuItem disabled={signOut.isPending} onClick={out}><I icon={Logout01Icon} size={16} />Sign out</DropdownMenuItem>
     </DropdownMenuContent>}
   </DropdownMenu>
+  <NewOrganization />
   </>
 }

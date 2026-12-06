@@ -35,7 +35,7 @@ export function useAgent(agentId: string) {
     queryKey: agentKey(agentId),
     queryFn: async () => {
       const agent = await request({ schema: Agent, of: agentId, path: agentPath(agentId) })
-      client.setQueryData<OpenHutAgent[]>(AGENTS_KEY, (list) => list?.map((each) => each.id === agent.id ? { ...each, status: agent.status, health: agent.health, healthDetail: agent.healthDetail, wanted: agent.wanted } : each))
+      client.setQueryData<OpenHutAgent[]>(AGENTS_KEY, (list) => list?.map((each) => each.id === agent.id ? { ...each, status: agent.status, health: agent.health, healthDetail: agent.healthDetail } : each))
       return agent
     },
     placeholderData: () => client.getQueryData<OpenHutAgent[]>(AGENTS_KEY)?.find((each) => each.id === agentId),
@@ -73,4 +73,14 @@ export function useRetryApply(agentId: string) {
 
 function agentPath(agentId: string) {
   return `/api/agents/${encodeURIComponent(agentId)}`
+}
+
+const WAKE_EVERY_MS = 60_000
+const woken = new Map<string, number>()
+
+export function wakeAgent({ agentId, now = Date.now() }: { agentId: string; now?: number }): boolean {
+  if (now - (woken.get(agentId) ?? -Infinity) < WAKE_EVERY_MS) return false
+  woken.set(agentId, now)
+  void openhut.fetch({ path: `${agentPath(agentId)}/wake`, init: { method: 'POST' } }).catch(() => undefined)
+  return true
 }

@@ -11,6 +11,7 @@ import { DialogCard, I, PILL, Chevron, Row, Rows } from '@/components/kit'
 import { DEVICE_HUE, DEVICE_ICONS } from '@/components/custom/device'
 import { useComputerAdmins, useComputers, useJoinComputer, useRemoveComputer } from '@/lib/queries/computers'
 import { useIsAdmin } from '@/lib/queries/people'
+import { useCloudUrl } from '@/lib/queries/setup'
 import { copyText } from '@/lib/clipboard'
 import { COMPUTERS_KEY } from '@/lib/query-keys'
 import { open, useOpen } from '@/lib/router'
@@ -41,7 +42,8 @@ export function ComputersSettings() {
 function ComputerRow({ computer, admin, updating, onRemoved }: { computer: Computer; admin: boolean; updating: boolean; onRemoved: (removed: { name: string; command: string }) => void }) {
   const remove = useRemoveComputer()
   const [asking, setAsking] = useState(false)
-  return <Row icon={<ComputerMark computer={computer} />} title={computer.here ? <>{computer.name} <span className="text-mute">· this machine</span></> : computer.name} note={updating ? 'Updating…' : noteOf(computer)}>
+  const cloud = !!useCloudUrl()
+  return <Row icon={<ComputerMark computer={computer} />} title={computer.here ? <>{cloud ? 'This computer' : computer.name} <span className="text-mute">· {cloud ? 'OpenHut Cloud' : 'this machine'}</span></> : computer.name} note={updating ? 'Updating…' : noteOf(computer)}>
     {updating && <Spinner className="mt-0" />}
     {admin && !computer.here && <Button type="button" variant="danger" className={PILL} disabled={remove.isPending} onClick={() => setAsking(true)}>Remove</Button>}
     <ConfirmDialog open={asking} onOpenChange={setAsking} question={`Remove ${computer.name}?`} detail="It disconnects and can’t run agents for this install anymore. You can add it again later." action="Remove"

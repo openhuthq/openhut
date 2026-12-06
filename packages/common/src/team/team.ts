@@ -27,6 +27,7 @@ export const Me = z.object({
   user: Person,
   timeZone: z.string(),
   website: z.nullable(z.string()),
+  teamName: z.nullable(z.string()),
 })
 export type Me = z.infer<typeof Me>
 
@@ -53,6 +54,9 @@ export const CreatePerson = z.union([
 ])
 export type CreatePerson = z.infer<typeof CreatePerson>
 
+export const UpdateMe = z.object({ name: Name })
+export type UpdateMe = z.infer<typeof UpdateMe>
+
 export const UpdatePerson = z.object({ role: MemberRole })
 export type UpdatePerson = z.infer<typeof UpdatePerson>
 
@@ -76,6 +80,7 @@ export const InstallSettings = z.object({
   usageData: z.boolean(),
   githubFooter: z.boolean(),
   website: z.nullable(z.string()),
+  name: z.nullable(z.string()),
 })
 export type InstallSettings = z.infer<typeof InstallSettings>
 
@@ -92,5 +97,6 @@ export const UpdateInstallSettings = z.object({
   usageData: z.optional(z.boolean()),
   githubFooter: z.optional(z.boolean()),
   website: z.optional(z.string().check(z.trim(), z.maxLength(300))),
+  name: z.optional(z.string().check(z.trim(), z.maxLength(80))),
 })
 export type UpdateInstallSettings = z.infer<typeof UpdateInstallSettings>
