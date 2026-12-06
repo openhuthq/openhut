@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
 import { AiBrain01Icon, AiMagicIcon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUpRight01Icon, BookOpen01Icon, Globe02Icon, HistoryIcon, Link01Icon, Notification01Icon, PlusSignIcon, SlidersHorizontalIcon, SourceCodeIcon, Tick02Icon, UserGroupIcon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
@@ -31,19 +31,29 @@ const ROW = 'flex h-9 w-full shrink-0 items-center gap-2.5 rounded-lg border-0 b
 const VALUE = 'ml-auto flex min-w-0 items-center gap-1.5 pl-3 text-[13px] text-mute'
 const CHANNEL_NAMES = { slack: 'Slack', discord: 'Discord', telegram: 'Telegram' } as const
 
-export function SettingsPopover({ agent }: { agent: Agent }) {
+export function SettingsPopover({ agent, overview }: { agent: Agent; overview?: ReactNode }) {
   const [shown, setShown] = useState(false)
-  const [level, setLevel] = useState<Level>('main')
-  const toggle = (open: boolean) => { setShown(open); if (!open) setLevel('main') }
-  const go = (dialog: AgentDialog, detail?: string) => { toggle(false); navigate(agentPath({ agentId: agent.id, dialog, ...detail && { detail } })) }
-  return <Popover open={shown} onOpenChange={toggle}>
-    <Tooltip label="Settings"><PopoverTrigger render={<Button type="button" variant="bare" aria-label={`Settings for ${agent.name}`} className={cn(ICON_BUTTON, 'size-9 rounded-full text-mute hover:text-ink', shown && 'bg-picked text-ink')} />}><I icon={SlidersHorizontalIcon} size={17} /></PopoverTrigger></Tooltip>
+  return <Popover open={shown} onOpenChange={setShown}>
+    <Tooltip label="Settings"><PopoverTrigger render={<SettingsButton agent={agent} on={shown} />} /></Tooltip>
     <PopoverContent align="end" sideOffset={8} aria-label={`Settings for ${agent.name}`} className="w-[320px] max-w-[320px] gap-0 rounded-xl p-1.5">
-      {level === 'main' && <Main agent={agent} go={go} onLevel={setLevel} />}
-      {level === 'model' && <Models agent={agent} onBack={() => setLevel('main')} onSetUp={() => { toggle(false); navigate('/settings/models') }} />}
-      {level === 'channels' && <Channels agent={agent} onBack={() => setLevel('main')} go={go} />}
+      {shown && <SettingsMenu agent={agent} overview={overview} onDone={() => setShown(false)} />}
     </PopoverContent>
   </Popover>
+}
+
+export function SettingsButton({ agent, on, ...props }: { agent: Agent; on: boolean } & ComponentProps<'button'>) {
+  return <Button type="button" variant="bare" aria-label={`Settings for ${agent.name}`} aria-expanded={on} className={cn(ICON_BUTTON, 'size-9 rounded-full text-mute hover:text-ink', on && 'bg-picked text-ink')} {...props}><I icon={SlidersHorizontalIcon} size={17} /></Button>
+}
+
+export function SettingsMenu({ agent, overview, onDone }: { agent: Agent; overview?: ReactNode; onDone?: () => void }) {
+  const [level, setLevel] = useState<Level>('main')
+  const go = (dialog: AgentDialog, detail?: string) => { onDone?.(); navigate(agentPath({ agentId: agent.id, dialog, ...detail && { detail } })) }
+  if (level === 'model') return <Models agent={agent} onBack={() => setLevel('main')} onSetUp={() => { onDone?.(); navigate('/settings/models') }} />
+  if (level === 'channels') return <Channels agent={agent} onBack={() => setLevel('main')} go={go} />
+  return <>
+    {overview && <div onClick={(event) => { if (onDone && (event.target as Element).closest('a,button')) onDone() }}>{overview}</div>}
+    <Main agent={agent} go={go} onLevel={setLevel} />
+  </>
 }
 
 function Main({ agent, go, onLevel }: { agent: Agent; go: (dialog: AgentDialog, detail?: string) => void; onLevel: (level: Level) => void }) {

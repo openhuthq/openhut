@@ -2,7 +2,7 @@ import { flushSync } from 'react-dom'
 import { cn } from '@/lib/utils'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Agent } from '@openhut/common/agents/agent.ts'
-import { AgentPanel, SpacePanel } from '@/app/routes/agent-panel'
+import { AgentPanel, Overview, SpacePanel } from '@/app/routes/agent-panel'
 import { useThread } from '@/features/threads/api/threads'
 import { shownTitle } from '@/features/threads/sidebar'
 import { ErrorNote } from '@/components/error-note'
@@ -21,7 +21,7 @@ import { CustomizeDialog } from '@/features/agents/components/customize'
 import { NewAgentDialog } from '@/features/agents/components/new-agent'
 import { NewAgentSteps } from '@/features/models/models-settings'
 import { AgentActions, DoesDialog, SyncFace } from '@/features/agents/components/panel'
-import { SettingsPopover } from '@/features/agents/components/settings-popover'
+import { SettingsButton, SettingsMenu, SettingsPopover } from '@/features/agents/components/settings-popover'
 import { RoutinesDialog } from '@/features/routines/routines-dialog'
 import { ToolPermissionsDialog } from '@/features/connections/components/tool-permissions'
 import { WebhooksDialog } from '@/features/webhooks/webhooks-dialog'
@@ -75,6 +75,7 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   const [tab, setTab] = useState('')
   const panel = tabs.length > 0
   const [wide, setWide] = useState(false)
+  const [docked, setDocked] = useState(false)
   const openTab = (key: string) => {
     setTabs((open) => open.includes(key) ? open : [...open, key])
     setTab(key)
@@ -104,7 +105,8 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   const dialogs = dialog || !linked ? <Dialogs agent={agent.data} dialog={dialog} detail={detail} /> : <Dialogs agent={agent.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
   const hasBrowser = !phone && agent.data.browser && agent.data.canEdit
   const head = space ? { open: panel, onToggle: togglePanel, title: shownTitle(space.title) } : { open: false, onToggle: () => navigate(agentPath({ agentId, dialog: 'setup' })), label: `Settings for ${agent.data.name}` }
-  const actions = phone ? <AgentActions agent={agent.data} /> : <SettingsPopover agent={agent.data} />
+  const overview = <Overview agent={agent.data} threadId={starting ? 'new' : threadId ?? agent.data.id} tasks={tasks.data} browsing={browsing} onTask={show} onBrowser={hasBrowser ? () => openTab('computer') : undefined} />
+  const actions = phone ? <AgentActions agent={agent.data} /> : panel ? <SettingsPopover agent={agent.data} overview={overview} /> : <SettingsButton agent={agent.data} on={docked} onClick={() => setDocked(!docked)} />
   return <>
     <SyncFace agent={agent.data} />
     <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={setRow} className="relative flex min-w-0 flex-1">
@@ -118,7 +120,7 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
         tabs={tabs} tab={tab} wide={wide} onWide={() => animate(() => setWide(!wide))} onTab={setTab} onCloseTab={closeTab}
         computer={hasBrowser && dialog !== 'browser' ? <BrowserCard agent={agent.data} docked bare open={tab === 'computer'} onClose={() => closeTab('computer')} onBrowsing={setBrowsing} /> : undefined} />}
       </div>
-      : null)}
+      : docked && <aside aria-label={`Settings for ${agent.data.name}`} className="no-scrollbar flex w-[320px] shrink-0 flex-col overflow-y-auto border-l border-hair bg-canvas px-1.5 pt-3 pb-1.5"><SettingsMenu agent={agent.data} overview={overview} /></aside>)}
     {artifactPane.mounted && shownArtifact && <ArtifactDock key={shownArtifact} agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} onEnlarge={setEnlarged} onClose={leave} />}
     </div></ChatParts></NotesMarkdown>
     {dialogs}
