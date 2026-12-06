@@ -1,6 +1,7 @@
-import { createReadStream, existsSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
 import { extname, join, normalize, sep } from 'node:path'
 import type { FastifyReply, FastifyRequest } from 'fastify'
+import { basePath } from './address.ts'
 import { config } from './config.ts'
 import { errorBody } from './http-error.ts'
 
@@ -18,9 +19,15 @@ export function webApp(req: FastifyRequest, reply: FastifyReply): FastifyReply {
   const asked = join(config.appDir, normalize(path))
   const file = asked.startsWith(config.appDir + sep) && existsSync(asked) && statSync(asked).isFile() ? asked : join(config.appDir, 'index.html')
   const immutable = file.startsWith(join(config.appDir, 'assets'))
+  const base = basePath()
   return reply.type(TYPES[extname(file)] ?? 'application/octet-stream')
     .header('cache-control', immutable ? 'public, max-age=31536000, immutable' : 'no-cache')
-    .send(createReadStream(file))
+    .send(base && extname(file) === '.html' ? underBase({ html: readFileSync(file, 'utf8'), base }) : createReadStream(file))
+}
+
+export function underBase({ html, base }: { html: string; base: string }): string {
+  const moved = html.replace(/(\s(?:src|href)=["'])\/(?!\/)/g, `$1${base}/`)
+  return /<base\s/i.test(moved) ? moved : moved.replace(/<head([^>]*)>/i, `<head$1><base href="${base}/">`)
 }
 
 function decoded(path: string): string {

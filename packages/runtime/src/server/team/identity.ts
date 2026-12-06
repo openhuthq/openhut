@@ -7,7 +7,7 @@ import type { Duplex } from 'node:stream'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { TeamRole } from '@openhut/common/team/team.ts'
 import { config } from '../platform/config.ts'
-import { publicAddress } from '../platform/address.ts'
+import { basePath, cookieName, publicAddress } from '../platform/address.ts'
 import { db } from '../platform/db.ts'
 import { HttpError } from '../platform/http-error.ts'
 import { newId, sha } from '../platform/secrets.ts'
@@ -47,21 +47,21 @@ export async function requireLocal(req: FastifyRequest): Promise<void> {
   if (!isLocal(req)) throw new HttpError(403, 'Run this on the server: docker exec openhut openhut <command>.')
 }
 
-export const GOOGLE_STATE = 'openhut_google_state'
+export const googleState = (): string => cookieName('openhut_google_state')
 
 export const cookieOf = ({ req, name }: { req: FastifyRequest; name: string }): string | undefined =>
   (req.headers.cookie ?? '').split(/;\s*/).find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1)
 
-export const sessionToken = (req: FastifyRequest): string | undefined => cookieOf({ req, name: COOKIE })
+export const sessionToken = (req: FastifyRequest): string | undefined => cookieOf({ req, name: cookieName(COOKIE) })
 
 export function googleStateCookie({ value, maxAge }: { value: string; maxAge: number }): string {
-  return `${GOOGLE_STATE}=${value}; HttpOnly; SameSite=Lax; Path=/api/google-sign-in; Max-Age=${maxAge}${secure()}`
+  return `${googleState()}=${value}; HttpOnly; SameSite=Lax; Path=${basePath()}/api/google-sign-in; Max-Age=${maxAge}${secure()}`
 }
 
-export const ISSUER_STATE = 'openhut_issuer_state'
+export const issuerState = (): string => cookieName('openhut_issuer_state')
 
 export function issuerStateCookie({ value, maxAge }: { value: string; maxAge: number }): string {
-  return `${ISSUER_STATE}=${value}; HttpOnly; SameSite=Lax; Path=/api/oidc-sign-in; Max-Age=${maxAge}${secure()}`
+  return `${issuerState()}=${value}; HttpOnly; SameSite=Lax; Path=${basePath()}/api/oidc-sign-in; Max-Age=${maxAge}${secure()}`
 }
 
 export function setSessionCookie({ reply, token }: { reply: FastifyReply; token: string }): void {
@@ -87,7 +87,7 @@ export async function listenLocally({ server, path }: { server: Server; path: st
 }
 
 function cookie(value: string, maxAge: number): string {
-  return `${COOKIE}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure()}`
+  return `${cookieName(COOKIE)}=${value}; HttpOnly; SameSite=Strict; Path=${basePath()}/; Max-Age=${maxAge}${secure()}`
 }
 
 const secure = (): string => publicAddress().startsWith('https:') ? '; Secure' : ''

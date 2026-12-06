@@ -2,6 +2,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import * as z from 'zod/mini'
 import { clientOf, rateLimit } from '../platform/rate-limit.ts'
 import { IdParams, listOf } from '../platform/responses.ts'
+import { sitePath } from '../platform/address.ts'
 import { setSessionCookie, who } from './identity.ts'
 import { phoneSignInService } from './phone-sign-in-service.ts'
 
@@ -13,9 +14,9 @@ export const phoneSignInController: FastifyPluginAsyncZod = async (app) => {
       rateLimit({ keys: [`phone:${clientOf(req)}`], max: 30 })
       return phoneSignInService.redeem({ token: req.params.token, userAgent: req.headers['user-agent'] })
     }).catch(() => undefined)
-    if (!session) return reply.redirect('/login?error=phone')
+    if (!session) return reply.redirect(sitePath('/login?error=phone'))
     setSessionCookie({ reply, token: session })
-    return reply.redirect('/')
+    return reply.redirect(sitePath('/'))
   })
 }
 
