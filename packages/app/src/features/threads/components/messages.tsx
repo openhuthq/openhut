@@ -16,10 +16,10 @@ import { I } from '@/components/kit'
 import { Orb } from '@/components/orb'
 import { Mention } from '@/features/threads/components/mention-layer'
 import { useOwner, usePeople } from '@/lib/queries/people'
-import { Tooltip } from '@/components/ui/tooltip'
-import { PersonFace } from '@/components/custom/person-face'
 import { personName } from '@/lib/format'
 import { Face } from '@/components/agent-face'
+import { Tooltip } from '@/components/ui/tooltip'
+import { PersonFace } from '@/components/custom/person-face'
 import { useAgents } from '@/lib/queries/agents'
 import { agentPath } from '@/config/paths'
 import { Addressed, withMentions } from '@/features/threads/members'
@@ -67,7 +67,7 @@ export function Day({ iso }: { iso: string }) {
   const date = new Date(iso)
   const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 86_400_000)
   const label = days === 0 ? 'Today' : days === 1 ? 'Yesterday' : date.toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric' })
-  return <div className="flex items-center gap-3 text-[11.5px] text-mute-2"><span className="h-px flex-1 bg-hair" />{label}<span className="h-px flex-1 bg-hair" /></div>
+  return <div className="flex items-center gap-3 text-xs text-mute-2"><span className="h-px flex-1 bg-hair" />{label}<span className="h-px flex-1 bg-hair" /></div>
 }
 
 export function Message({ agent, thread, message, said, seen, live, step, failure, onRetry, onStop }: { agent: Agent; thread: SourcedThread; message: AgentMessage; said: (text: string) => boolean; seen: boolean; live: boolean; step?: string; failure?: string; onRetry?: () => unknown; onStop?: (agentId: string) => void }) {
@@ -142,12 +142,13 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const shownStep = stage.current === 'thinking' && stageOf({ step, spoke: false }) !== 'thinking' ? undefined : step
   const thinking = live && !blocks.length && !shownStep && !work?.calls.some((call) => call.status === 'running')
   const handed = z.safeParse(Handed, message.metadata).data?.to.filter((id) => id !== agent.id) ?? []
-  return <>{named && <div className={cn(SYSTEM, 'justify-center')}>Message from <span className={cn('inline-flex items-center gap-1 font-medium text-body', live && 'talking')}><Face agent={agent} size={16} />{agent.name}</span></div>}<div data-reply={message.id} data-author={agent.id} className="grid grid-cols-[minmax(0,1fr)] items-end">
+  return <>{named && <div className={cn(SYSTEM, 'justify-center')}>Message from <span className={cn('inline-flex items-center gap-1 font-medium text-body', live && 'talking')}><Face agent={agent} size={16} />{agent.name}</span></div>}<div data-reply={message.id} data-author={agent.id} className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
+    <Tooltip label={agent.name} side="bottom"><span className="-mt-1 shrink-0"><Face agent={agent} size={28} /></span></Tooltip>
     <CopyMenu text={textOf(message)}><div className={cn(agentRowHeight({ named, answered: blocks.length > 0 || !!work }), 'flex min-w-0 flex-col gap-2 rounded-xl transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu')}>
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
-      {shownStep && !work && <span className={STATUS_ROW} role="status">{!blocks.length && <Orb state="connecting" className="-mx-[3px]" />}<span className="min-w-0 flex-1 truncate text-body phone:whitespace-normal">{shownStep === WAITING ? 'Waiting…' : <Patient step={shownStep} />}</span>{live && !blocks.length && <Since from={startedAt ? Date.parse(startedAt) : born.current} />}{live && stop && <StopButton name={agent.name} onStop={stop} />}</span>}
+      {shownStep && !work && <span className={STATUS_ROW} role="status">{!blocks.length && <Orb state="connecting" className="-mx-[3px]" />}<span className="min-w-0 truncate text-body phone:whitespace-normal">{shownStep === WAITING ? 'Waiting…' : <Patient step={shownStep} />}</span>{live && !blocks.length && <Since from={startedAt ? Date.parse(startedAt) : born.current} />}{live && stop && <StopButton name={agent.name} onStop={stop} />}</span>}
       {blocks.map((block, index) => block.type === 'text'
-        ? <div key={index} className={cn('msg-t', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
+        ? <div key={index} className={cn('msg-t text-sm', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} agentId={agentId} card={part.data} done={said?.(doneText(part.data)) ?? false} />)}
@@ -199,21 +200,27 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
   const author = z.safeParse(Authored, message.metadata).data?.author
   const call = callOf(message.metadata)
   const agents = useAgents().data ?? []
-  const body = call ? <CallText label={call.label} text={text} /> : <Md text={withMentions({ text, agents, mentions: z.safeParse(Addressed, message.metadata).data?.mentions })} className="said" components={{ a: ChatLink, code: FileCode }} />
+  const body = call ? <CallText label={call.label} text={text} /> : <Md text={withMentions({ text, agents, mentions: z.safeParse(Addressed, message.metadata).data?.mentions })} className="said [&>:last-child]:mb-0!" components={{ a: ChatLink, code: FileCode }} />
   const me = useOwner()
   const people = usePeople().data
   const named = (email: string) => people?.find((person) => person.email === email)?.name || personName(email)
   const other = author && me && author !== me ? author : undefined
   if (other && call?.card) return <div className="flex flex-col items-end gap-1.5"><span className="text-[12.5px]/[16px] text-mute">{named(other)}</span><CallCardMessage call={call} card={call.card} name={other} text={text} /></div>
-  const who = author ?? me
-  return <div className="flex items-end justify-end gap-2">
-    <div className="flex min-w-0 flex-1 flex-col items-end gap-1.5">
-      {other && <span className="px-1 text-[12.5px]/[16px] text-mute">{named(other)}</span>}
-      {files.length > 0 && <div className="flex max-w-[78%] flex-wrap justify-end gap-1.5">{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</div>}
-      {text && <CopyMenu text={text}><div className="max-w-[min(520px,85%)] rounded-[18px_18px_4px_18px] bg-primary px-3.5 py-[9px] text-[16px]/[1.5] [overflow-wrap:anywhere] text-primary-foreground dark:bg-[color-mix(in_oklch,var(--ink)_13%,var(--canvas))] dark:text-ink transition-[scale,box-shadow] origin-bottom-right data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none">{body}</div></CopyMenu>}
+  const sentFiles = files.length > 0 && <div className={cn('flex max-w-[78%] flex-wrap gap-1.5', !other && 'justify-end')}>{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</div>
+  const bubble = (className: string) => text && <CopyMenu text={text}><div className={cn('max-w-[min(520px,78%)] rounded-xl px-3 py-1.5 text-sm [overflow-wrap:anywhere] transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none', className)}>{body}</div></CopyMenu>
+  if (other) return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
+    <Tooltip label={named(other)} side="bottom"><span className="shrink-0"><PersonFace name={named(other)} email={other} size={28} title="" /></span></Tooltip>
+    <div className="flex min-w-0 flex-col items-start gap-1">
+      <span className="text-xs text-mute">{named(other)}</span>
+      {sentFiles}
+      {bubble('rounded-tl-[4px] bg-[color-mix(in_oklch,var(--ink)_6%,transparent)] text-ink origin-top-left')}
       {seen && <SeenBy threadId={seen} />}
     </div>
-    {who && <Tooltip label={named(who)} side="bottom"><span className={cn('mb-0.5 shrink-0', seen && 'mb-6')}><PersonFace name={named(who)} email={who} size={28} title="" /></span></Tooltip>}
+  </div>
+  return <div className="flex min-w-0 flex-col items-end gap-1.5">
+    {sentFiles}
+    {bubble('rounded-br-[4px] bg-primary text-primary-foreground dark:bg-[color-mix(in_oklch,var(--ink)_13%,var(--canvas))] dark:text-ink origin-bottom-right')}
+    {seen && <SeenBy threadId={seen} />}
   </div>
 }
 

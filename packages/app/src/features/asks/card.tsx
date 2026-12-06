@@ -34,7 +34,7 @@ export function AskCards({ agent, ids, kinds }: { agent: Agent; ids: string[]; k
 export function PendingAsks({ agent, shown, kinds }: { agent: Agent; shown: Set<string>; kinds: AskKinds }) {
   const open = useChatAsks(agent.id).filter((each) => each.status === 'open' && !shown.has(each.id))
   if (!open.length) return null
-  return <div className="flex w-full flex-col gap-2"><AskList agent={agent} asks={open} kinds={kinds} /></div>
+  return <div className="flex w-full flex-col gap-4"><AskList agent={agent} asks={open} kinds={kinds} /></div>
 }
 
 function AskList({ agent, asks, kinds }: { agent: Agent; asks: Ask[]; kinds: AskKinds }) {

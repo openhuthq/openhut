@@ -100,7 +100,7 @@ const ToolAsk: AskExtra = ({ agent, ask }) => {
       <span className="flex items-center gap-1.5 text-ink"><AppIcon brand={brand} size={18} />{lines[0]}</span>
       <span className="font-mono text-[12px]/[1.55] whitespace-pre-wrap">{lines.slice(1, 6).join('\n')}{lines.length > 6 && <span className="block text-mute-2">+{lines.length - 6} more lines</span>}</span>
     </Details>
-    {ask.status === 'open' && <div className="flex flex-col gap-2">{CHOICE_ORDER.filter((choice) => choices.includes(choice)).reverse().map((choice) => {
+    {ask.status === 'open' && <div className="flex flex-col gap-1.5">{CHOICE_ORDER.filter((choice) => choices.includes(choice)).reverse().map((choice) => {
       const label = choice === 'decline' ? 'Deny' : choice === 'once' && !choices.includes('always') ? 'Allow' : LABEL[choice]
       return <Option key={choice} label={label} danger={choice === 'decline'} disabled={answer.isPending} onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice), ...choice !== 'decline' && { said: label } })} />
     })}</div>}

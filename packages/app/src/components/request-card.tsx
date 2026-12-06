@@ -34,10 +34,10 @@ export function RequestCard({ agent, change, action, title, description = change
     {why && <span className="text-mute [overflow-wrap:anywhere]">{why}</span>}
     {children}
     <ErrorNote message={error} />
-    <div className="mt-1 first:mt-4"><AskActions agent={agent} ask={change} words={words}>{actions}</AskActions></div>
+    <div className="-mt-1.5 first:mt-4"><AskActions agent={agent} ask={change} words={words}>{actions}</AskActions></div>
   </div>
-  return <div data-ask className="flex max-w-[560px] min-w-0 flex-col gap-2.5 overflow-hidden rounded-lg border border-hair bg-card px-4 pb-2 text-[14px]/[1.5] phone:text-[16px]">
-    <div className="-mx-4 flex flex-col gap-1 bg-[color-mix(in_oklch,var(--card),var(--ink)_3%)] px-4 py-3">
+  return <div data-ask className="flex max-w-[560px] min-w-0 flex-col gap-2.5 overflow-hidden rounded-lg border border-hair bg-card px-4 pt-3.5 pb-4 text-[14px]/[1.5] phone:text-[16px]">
+    <div className="flex flex-col gap-1">
     <div className="flex min-w-0 items-start gap-3">
       <span className="relative mt-px shrink-0"><Face agent={agent} size={24} />
         {action && <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-card"><I icon={action.icon} size={13} className={action.hue} /></span>}
@@ -57,10 +57,16 @@ export function RequestCard({ agent, change, action, title, description = change
 
 export function Option({ label, hint, recommended, danger, disabled, onClick, type = 'button', form }: { label: ReactNode; hint?: ReactNode; recommended?: boolean; danger?: boolean; disabled?: boolean; onClick?: () => void; type?: 'button' | 'submit'; form?: string }) {
   return <Button data-option type={type} form={form} variant="bare" disabled={disabled} onClick={onClick}
-    className="-mx-2 flex min-h-10 w-[calc(100%+16px)] flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left text-ink not-disabled:hover:bg-soft focus-visible:bg-soft disabled:opacity-50">
-    <span className={cn('flex flex-wrap items-center gap-2 text-[14px]/[20px] font-medium phone:text-[16px]', danger && 'text-fail')}>{label}{recommended && <span className="rounded-md bg-[color-mix(in_oklch,var(--hue-blue)_14%,transparent)] px-1.5 text-[12px]/[18px] font-medium text-hue-blue">Recommended</span>}</span>
-    {hint && <span className="text-[13px]/[18px] text-mute phone:text-[15px]">{hint}</span>}
+    className="flex min-h-10 w-full flex-col items-start gap-0.5 rounded-lg bg-[color-mix(in_oklch,var(--ink)_5%,transparent)] px-3 py-2 text-left text-ink transition-colors not-disabled:hover:bg-[color-mix(in_oklch,var(--ink)_9%,transparent)] focus-visible:bg-[color-mix(in_oklch,var(--ink)_9%,transparent)] disabled:opacity-50">
+    <OptionText label={label} hint={hint} recommended={recommended} danger={danger} />
   </Button>
+}
+
+function OptionText({ label, hint, recommended, danger }: { label: ReactNode; hint?: ReactNode; recommended?: boolean; danger?: boolean }) {
+  return <>
+    <span className={cn('flex flex-wrap items-center gap-2 text-[14px]/[20px] font-medium phone:text-[16px]', danger && 'text-fail')}>{label}{recommended && <span className="rounded-md bg-[color-mix(in_oklch,var(--hue-blue)_14%,transparent)] px-1.5 text-[12px]/[18px] font-medium text-hue-blue">Recommended</span>}</span>
+    {hint && <span className="text-[13px]/[18px] font-normal text-mute phone:text-[15px]">{hint}</span>}
+  </>
 }
 
 export function NotNow({ disabled, onClick, label = 'Not now', className }: { disabled: boolean; onClick: () => void; label?: string; className?: string }) {
