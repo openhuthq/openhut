@@ -186,7 +186,7 @@ Status: in the code since 2026-11-14.
 
 Status: in the code since 2026-12-06. Readability target: ChatGPT; cards and inline icons from Grok Bot.
 
-- Your messages sit on the right in a dark bubble (ink in light mode, a soft grey in dark mode), radius 12px with a 4px bottom-right corner, with your face (28px) beside them. Someone else's message also shows their name.
+- Your messages sit on the right in a dark bubble (ink in light mode, a soft grey in dark mode), radius 12px with a 4px bottom-right corner, 14px text, no face. Someone else's message sits on the left like an agent's: their face (28px), their name above, a grey bubble with a 4px top-left corner (owner, 2026-12-07, the openhut.dev mock). Agent replies have no bubble: plain 14px text, like the sidebar (owner, 2026-12-07).
 - Agent text has no bubble: plain 16px text on the canvas, one 768px column that the composer shares, 28px between turns.
 - Panels: the chat and the right panel are white with 1px hairlines on both sides of the chat (chosen over a white chat floating on grey).
 - The tab's favicon is the agent's face without its coloured square behind it.

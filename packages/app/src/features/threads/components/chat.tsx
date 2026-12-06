@@ -324,13 +324,13 @@ function ChatEmpty({ agent }: { agent: Agent }) {
 }
 
 function Welcome({ agent, children }: { agent: Agent; children?: ReactNode }) {
-  return <div className="flex min-w-0 flex-col gap-2">
-    <div className="msg-t">
+  return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5"><span className="-mt-1"><Face agent={agent} size={28} /></span><div className="flex min-w-0 flex-col gap-2">
+    <div className="msg-t text-sm">
       <p>Hey! I’m {agent.name}.</p>
       <p>{agent.summary || 'Ask me anything, or tell me what my job is.'}</p>
     </div>
     {children}
-  </div>
+  </div></div>
 }
 
 function waking(agent: Agent): boolean {
