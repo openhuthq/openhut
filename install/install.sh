@@ -98,6 +98,11 @@ updater() {
 NAME="${OPENHUT_NAME:-$(envof OPENHUT_NAME)}"; NAME="${NAME:-$(uname -n | tr -cd 'A-Za-z0-9._-' | cut -c1-64)}"
 URL="${OPENHUT_URL:-$(envof OPENHUT_URL)}"; URL="${URL:-https://openhut.dev}"
 MODEL="${OPENHUT_MODEL:-$(envof OPENHUT_MODEL)}" RESOLVER="${RESOLVER:-$(envof RESOLVER)}"
+HOSTING_ENV=$(umask 077; mktemp)
+trap 'rm -f "$HOSTING_ENV"' EXIT
+for v in PUBLIC_URL AUTH_ISSUER CLOUD_URL UPDATES OPENROUTER_LABEL OWNER_EMAIL CLOUD_PROXY_SECRET_SHA256 OPENHUT_PROXY_SECRET CLOUD_BOOTSTRAP_SHA256 OPENHUT_ADMIN_TOKEN OPENHUT_MAX_TURNS; do
+  val=$(printenv "$v" || true); [ -n "$val" ] || val=$(envof "$v"); [ -z "$val" ] || printf '%s=%s\n' "$v" "$val" >> "$HOSTING_ENV"
+done
 if [ "${1:-}" = proxy ]; then
   printf '%s' "${2:-}" | grep -Eqx '[1-9][0-9]{1,4}' || die "give the local port your proxy reaches OpenHut on, and optionally its Docker network: sh -s -- proxy 8787 [network]"
   PROXY=$2 PROXY_NET=${3:-}
@@ -120,7 +125,7 @@ start() {
     --sysctl net.ipv4.ip_unprivileged_port_start=80 -v /var/run/docker.sock:/var/run/docker.sock -v openhut-data:/data \
     $PORTS --log-opt max-size=10m --log-opt max-file=3 \
     -e "OPENHUT_NAME=$NAME" -e "OPENHUT_URL=$URL" ${MODEL:+-e "OPENHUT_MODEL=$MODEL"} ${RESOLVER:+-e "RESOLVER=$RESOLVER"} \
-    ${PROXY:+-e "OPENHUT_PROXY=$PROXY"} ${PROXY_NET:+-e "OPENHUT_PROXY_NETWORK=$PROXY_NET"} "$IMAGE" >/dev/null &&
+    ${PROXY:+-e "OPENHUT_PROXY=$PROXY"} ${PROXY_NET:+-e "OPENHUT_PROXY_NETWORK=$PROXY_NET"} --env-file "$HOSTING_ENV" "$IMAGE" >/dev/null &&
     { [ -z "$PROXY_NET" ] || $D network connect "$PROXY_NET" openhut; }
 }
 up() { i=0; until $D exec openhut curl -fsS http://127.0.0.1:8787/health 2>/dev/null | grep -q '"ok":true'; do i=$((i+1)); [ $i -gt 200 ] && return 1; printf .; sleep 3; done; }
