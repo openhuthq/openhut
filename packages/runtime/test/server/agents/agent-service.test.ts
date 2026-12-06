@@ -8,6 +8,10 @@ import { runSet } from '../../../src/server/agents/run-set.ts'
 import { HttpError } from '../../../src/server/platform/http-error.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { fakeAgentd, HOME, refresh, signIn } from './signed-in.ts'
+import { setTimeout as wait } from 'node:timers/promises'
+import { emit } from '../../../src/server/platform/events.ts'
+import { sleep } from '../../../src/server/computers/sleep.ts'
+import { HERE } from '../../../src/server/team/home.ts'
 
 const agentd = fakeAgentd()
 await migrate()
@@ -206,4 +210,17 @@ test('the agents API carries about: the written job, else the first sentence of 
   assert.deepEqual([plain.summary, plain.about], ['', 'You own the database and its backups.'])
   const written = await agentService.update({ actor: owner, id: plain.id, patch: { summary: 'Keeps the database healthy.' } })
   assert.equal(written.about, 'Keeps the database healthy.')
+})
+
+test('an agent made while its computer still loads the agent image waits for it, then starts, and a message waits instead of failing', async () => {
+  const actor = { id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner' as const }
+  agentd.image.ready = false
+  emit({ name: 'computer.online', target: { type: 'computer', id: HERE } })
+  const made = await agentService.create({ actor, name: 'Early', early: true })
+  const woke = sleep.awake(made.id)
+  await wait(1_500)
+  assert.equal(agentd.applied.has(made.id), false)
+  agentd.image.ready = true
+  await woke
+  assert.equal(agentd.applied.get(made.id), true)
 })
