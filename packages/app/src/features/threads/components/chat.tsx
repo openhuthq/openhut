@@ -8,6 +8,7 @@ import { openhut, type OpenHutAgent } from '@/lib/openhut'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Alert } from '@/components/ui/alert'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ErrorNote } from '@/components/error-note'
 import { I, ICON_BUTTON } from '@/components/kit'
@@ -44,7 +45,7 @@ import { retryableReply } from '@/features/threads/retry'
 import { leadAsked, threadRows } from '@/features/threads/rows'
 import { pendingStep, wakeTimer } from '@/features/threads/wake'
 
-export type PanelToggle = { open: boolean; onToggle: () => void; title?: string }
+export type PanelToggle = { open: boolean; onToggle: () => void; title?: string; overview?: ReactNode }
 
 export function Chat({ agent, threadId, asks, actions, tools: after, onTitle, panel }: { agent: Agent; threadId: string; asks: AskSlots; actions?: ReactNode; tools?: ReactNode; onTitle?: () => void; panel?: PanelToggle }) {
   const tools = <>{actions}{after}</>
@@ -212,9 +213,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
         : <>{agent.applyError && !agent.applying && agentState(agent) !== 'running' && <RetryApply agent={agent} />}</>}
       {head && (panel ? <span className="hidden phone:contents"><ThreadHead thread={thread} /></span> : <ThreadHead thread={thread} />)}
       {panel && head && !panel.title && <a href={agentPath({ agentId: agent.id })} className="float flex h-[33px] shrink-0 items-center gap-1 rounded-full border-[0.5px] border-hair bg-card pr-3.5 pl-2 text-[14px] font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)] phone:hidden"><I icon={ArrowLeft01Icon} size={17} />Main chat</a>}
-      {panel && <Button type="button" variant="bare" aria-label={panel.open ? `Hide ${panel.title ?? agent.name}'s panel` : `Show ${panel.title ?? agent.name}'s panel`} aria-expanded={panel.open} onClick={panel.onToggle}
-        className={cn('absolute top-[11px] left-1/2 flex h-[38px] max-w-[50%] -translate-x-1/2 items-center gap-2 rounded-full border-[0.5px] pr-3.5 pl-1.5 text-[14px] font-medium text-ink transition-[background-color,box-shadow,border-color] duration-300 phone:hidden', panel.open ? 'border-transparent bg-picked hover:bg-picked' : 'border-hair bg-card shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]')}>
-        {panel.title && thread ? <ThreadFaces ids={thread.members} size={24} /> : <Face agent={agent} size={24} snug />}<span className="truncate">{panel.title ?? agent.name}</span></Button>}
+      {panel && <PanelButton agent={agent} thread={thread} panel={panel} />}
       {!panel && !onTitle && (!thread || thread.id === agent.id) && <span className="absolute top-3 left-1/2 flex max-w-[50%] -translate-x-1/2 flex-col items-center gap-2 phone:hidden">
         <a href={agentPath(agent.canEdit ? { agentId: agent.id, dialog: 'customize' } : { agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={agent.canEdit ? `Customize ${agent.name}` : `Set up ${agent.name}`} title={agent.canEdit ? 'Customize' : undefined} className="rounded-full"><Face agent={agent} size={56} /></a>
         <a href={agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={`Set up ${agent.name}`} className="max-w-full truncate rounded-full border-[0.5px] border-hair bg-card px-3.5 py-1.5 text-[14px]/[20px] font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">{agent.name}</a>
@@ -357,4 +356,18 @@ function closeKeyboard() {
 function authorOf(message: { metadata?: unknown }, lead: string): string {
   const id = (message.metadata as { agentId?: unknown } | undefined)?.agentId
   return typeof id === 'string' ? id : lead
+}
+
+function PanelButton({ agent, thread, panel }: { agent: Agent; thread?: ThreadWithMessages; panel: PanelToggle }) {
+  const [shown, setShown] = useState(false)
+  const button = <Button type="button" variant="bare" aria-label={panel.open ? `Hide ${panel.title ?? agent.name}'s panel` : `Show ${panel.title ?? agent.name}'s panel`} aria-expanded={panel.open} onClick={panel.overview ? undefined : panel.onToggle}
+        className={cn('absolute top-[11px] left-1/2 flex h-[38px] max-w-[50%] -translate-x-1/2 items-center gap-2 rounded-full border-[0.5px] pr-3.5 pl-1.5 text-[14px] font-medium text-ink transition-[background-color,box-shadow,border-color] duration-300 phone:hidden', panel.open ? 'border-transparent bg-picked hover:bg-picked' : 'border-hair bg-card shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]')}>
+        {panel.title && thread ? <ThreadFaces ids={thread.members} size={24} /> : <Face agent={agent} size={24} snug />}<span className="truncate">{panel.title ?? agent.name}</span></Button>
+  if (!panel.overview) return button
+  return <Popover open={shown} onOpenChange={setShown}>
+    <PopoverTrigger render={button} />
+    <PopoverContent align="center" sideOffset={8} aria-label={`${agent.name} overview`} className="w-[320px] max-w-[320px] gap-0 rounded-xl p-1.5">
+      <div onClick={(event) => { if ((event.target as Element).closest('a,button')) setShown(false) }}>{panel.overview}</div>
+    </PopoverContent>
+  </Popover>
 }

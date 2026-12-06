@@ -5,7 +5,6 @@ import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Task } from '@openhut/common/tasks.ts'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Face } from '@/components/agent-face'
 import { Dot, HOVER, I, PICKED } from '@/components/kit'
 import { agentState } from '@/components/status-badge'
@@ -27,39 +26,33 @@ import { cn } from '@/lib/utils'
 const ROW = cn('flex h-9 w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-[14px] font-normal text-ink no-underline', HOVER)
 const FIRST: Record<string, number> = { blocked: 0, review: 1, doing: 2, todo: 3 }
 
-export function AgentPanel({ agent, threadId, tasks, browsing, computer, tabs, tab, wide, onWide, onTab, onCloseTab, onTasks, onTask, onBrowser }: {
-  agent: Agent; threadId: string; tasks: Task[] | undefined; browsing: boolean; computer?: ReactNode; tabs: string[]; tab: string; wide: boolean; onWide: () => void; onTab: (key: string) => void; onCloseTab: (key: string) => void
-  onTasks: () => void; onTask: (id: string) => void; onBrowser?: () => void
+export function AgentPanel({ agent, threadId, tasks, computer, tabs, tab, wide, onWide, onTab, onCloseTab, onTasks, onTask }: {
+  agent: Agent; threadId: string; tasks: Task[] | undefined; computer?: ReactNode; tabs: string[]; tab: string; wide: boolean; onWide: () => void; onTab: (key: string) => void; onCloseTab: (key: string) => void
+  onTasks: () => void; onTask: (id: string) => void
 }) {
-  const titleOf = (key: string) => ({ info: 'Overview', computer: 'Computer' } as Record<string, string>)[key] ?? tasks?.find((task) => `task:${task.id}` === key)?.title ?? 'Task'
+  const titleOf = (key: string) => ({ threads: 'Threads', tasks: 'Tasks', computer: 'Computer' } as Record<string, string>)[key] ?? tasks?.find((task) => `task:${task.id}` === key)?.title ?? 'Task'
   const markOfTab = (key: string) => tasks?.find((task) => `task:${task.id}` === key)?.state
   const taskId = tab.startsWith('task:') ? tab.slice(5) : undefined
   const size = useResizable({ key: 'openhut.agentPanelWidth', label: 'Resize panel', min: 320, room: 480, edge: 'left' })
   const sized = !wide && size.sized
-  return <aside aria-label={agent.name} style={size.style} className={cn(FLOAT, 'relative [view-transition-name:agent-panel]', wide && 'min-w-0 flex-1', sized && 'w-(--resized)', !wide && !sized && (tabs.some((key) => key !== 'info') ? 'w-[clamp(380px,40vw,640px)]' : 'w-[380px]'))}>
+  return <aside aria-label={agent.name} style={size.style} className={cn(FLOAT, 'relative [view-transition-name:agent-panel]', wide && 'min-w-0 flex-1', sized && 'w-(--resized)', !wide && !sized && 'w-[clamp(380px,40vw,640px)]')}>
     {!wide && size.handle}
     <div role="tablist" aria-label="Panel" className="flex h-12 shrink-0 items-center gap-1 border-b-[0.5px] border-hair pr-2 pl-2">
       <span className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
         {tabs.map((key) => {
           const state = markOfTab(key)
           return <TabButton key={key} picked={tab === key} onClick={() => onTab(key)} onClose={() => onCloseTab(key)} label={titleOf(key)}>
-            {key === 'info' && <Face agent={agent} size={18} snug />}
+            {key === 'threads' && <I icon={Message01Icon} size={14} className="text-mute" />}
+            {key === 'tasks' && <I icon={TaskDone01Icon} size={14} className="text-mute" />}
             {key === 'computer' && <I icon={ComputerIcon} size={14} className="text-mute" />}
             {state && <StatusMark mark={TASK_MARK[state]} size={14} />}
           </TabButton>
         })}
       </span>
-      <DropdownMenu>
-        <Tooltip label="Open tab"><DropdownMenuTrigger aria-label="Open tab" className={cn('grid size-8 shrink-0 place-items-center rounded-lg text-mute hover:text-ink data-popup-open:bg-picked', HOVER)}><I icon={PlusSignIcon} size={15} /></DropdownMenuTrigger></Tooltip>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => onTab('info')}><I icon={Message01Icon} size={15} />Overview</DropdownMenuItem>
-          <DropdownMenuItem onClick={onTasks}><I icon={TaskDone01Icon} size={15} />Tasks</DropdownMenuItem>
-          {onBrowser && <DropdownMenuItem onClick={onBrowser}><I icon={ComputerIcon} size={15} />Computer</DropdownMenuItem>}
-        </DropdownMenuContent>
-      </DropdownMenu>
       <Button type="button" variant="bare" aria-label={wide ? 'Shrink panel' : 'Expand panel'} title={wide ? 'Shrink' : 'Expand'} onClick={onWide} className={cn('grid size-8 shrink-0 place-items-center rounded-lg p-0 text-mute hover:text-ink', HOVER)}><I icon={wide ? ArrowShrink01Icon : ArrowExpand01Icon} size={15} /></Button>
     </div>
-    {tab === 'info' && <Info agent={agent} threadId={threadId} tasks={tasks} browsing={browsing} onTasks={onTasks} onTask={onTask} onBrowser={onBrowser} />}
+    {tab === 'threads' && <Threads agent={agent} threadId={threadId} />}
+    {tab === 'tasks' && <Tasks tasks={tasks} onTasks={onTasks} onTask={onTask} />}
     {taskId && <TaskBody key={taskId} agent={agent} taskId={taskId} wide={wide} />}
     {computer && <div hidden={tab !== 'computer'} className="flex min-h-0 flex-1 flex-col p-3">
       {computer}
@@ -74,41 +67,64 @@ function TabButton({ picked, label, onClick, onClose, children }: { picked: bool
   </span>
 }
 
-function Info({ agent, threadId, tasks, browsing, onTasks, onTask, onBrowser }: { agent: Agent; threadId: string; tasks: Task[] | undefined; browsing: boolean; onTasks: () => void; onTask: (id: string) => void; onBrowser?: () => void }) {
+export function Overview({ agent, threadId, tasks, browsing, onThreads, onTasks, onTask, onBrowser }: { agent: Agent; threadId: string; tasks: Task[] | undefined; browsing: boolean; onThreads: () => void; onTasks: () => void; onTask: (id: string) => void; onBrowser?: () => void }) {
   const all = sideThreads((useThreads().data ?? []).filter((thread) => thread.id !== agent.id && memberOf({ thread, agentId: agent.id })))
   const rows = useRows([...all].sort((one, other) => Date.parse(repliedAt(other)) - Date.parse(repliedAt(one))))
   const shown = rows.slice(0, 3)
   const active = shown.some((row) => row.thread.id === threadId) ? shown : [...rows.filter((row) => row.thread.id === threadId), ...shown].slice(0, 3)
   const openTasks = (tasks ?? []).filter((task) => OPEN_STATES.includes(task.state)).sort((one, other) => FIRST[one.state] - FIRST[other.state])
-  return <div className="mx-auto flex min-h-0 w-full max-w-[720px] flex-1 flex-col">
-    <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pt-3 pb-4">
-      <Section title="Threads" onMore={all.length > 3 ? () => open(`threads:${agent.id}`) : undefined}>
-        <a href={threadRoute({ agentId: agent.id, threadId: agent.id })} aria-current={threadId === agent.id ? 'page' : undefined} className={cn(ROW, threadId === agent.id && PICKED)}>
-          <span className="grid size-4 shrink-0 place-items-center text-mute"><I icon={Message01Icon} size={15} /></span><span className="min-w-0 flex-1 truncate">Main chat</span>
-        </a>
-        {active.map((row) => <ThreadLine key={row.thread.id} row={row} active={row.thread.id === threadId} />)}
-        <Button type="button" variant="bare" onClick={() => navigate(`${agentPath({ agentId: agent.id })}?new`)} className={cn(ROW, 'justify-start', threadId === 'new' ? PICKED : 'text-mute')}>
-          <span className="grid size-4 shrink-0 place-items-center"><I icon={PlusSignIcon} size={14} /></span>New thread
-        </Button>
-      </Section>
-      {openTasks.length > 0 && <Section title="Tasks" onMore={onTasks}>
-        {openTasks.slice(0, 2).map((task) => <Button key={task.id} type="button" variant="bare" onClick={() => onTask(task.id)} className={cn(ROW, 'justify-start')}>
-          <StatusMark mark={TASK_MARK[task.state]} /><span className="min-w-0 flex-1 truncate">{task.title}</span><span className="shrink-0 text-[12.5px] text-mute-2 tabular-nums">{ago(task.updatedAt)}</span>
-        </Button>)}
-      </Section>}
-      {onBrowser && <Section>
-        <Button type="button" variant="bare" onClick={onBrowser} className="flex h-[60px] w-full items-center justify-start gap-3 rounded-xl border-[0.5px] border-hair bg-card pr-2 pl-2.5 text-left font-normal hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[14px]/[20px] text-ink">Computer</span>
-            <span className="truncate text-[13px]/[18px] text-mute">{browsing ? 'Browsing the web' : 'Asleep'}</span>
-          </span>
-          <span className="grid h-10 w-16 shrink-0 place-items-center rounded-lg bg-soft">
-            <span className={cn('flex', !browsing && 'opacity-50 grayscale')}><Face agent={agent} size={26} snug /></span>
-          </span>
-        </Button>
-      </Section>}
-    </div>
+  return <div className="flex flex-col gap-3 pt-1">
+    <Section title="Threads" onMore={onThreads}>
+      <a href={threadRoute({ agentId: agent.id, threadId: agent.id })} aria-current={threadId === agent.id ? 'page' : undefined} className={cn(ROW, threadId === agent.id && PICKED)}>
+        <span className="grid size-4 shrink-0 place-items-center text-mute"><I icon={Message01Icon} size={15} /></span><span className="min-w-0 flex-1 truncate">Main chat</span>
+      </a>
+      {active.map((row) => <ThreadLine key={row.thread.id} row={row} active={row.thread.id === threadId} />)}
+    </Section>
+    <Section title="Tasks" onMore={onTasks}>
+      {openTasks.length === 0 && <span className="px-2.5 py-1.5 text-[13px] text-mute">No open tasks</span>}
+      {openTasks.slice(0, 2).map((task) => <Button key={task.id} type="button" variant="bare" onClick={() => onTask(task.id)} className={cn(ROW, 'justify-start')}>
+        <StatusMark mark={TASK_MARK[task.state]} /><span className="min-w-0 flex-1 truncate">{task.title}</span><span className="shrink-0 text-[12.5px] text-mute-2 tabular-nums">{ago(task.updatedAt)}</span>
+      </Button>)}
+    </Section>
+    {onBrowser && <Button type="button" variant="bare" onClick={onBrowser} className="flex h-[52px] w-full items-center justify-start gap-3 rounded-xl border-[0.5px] border-hair bg-card pr-2 pl-2.5 text-left font-normal hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[14px]/[20px] text-ink">Computer</span>
+        <span className="truncate text-[13px]/[18px] text-mute">{browsing ? 'Browsing the web' : 'Asleep'}</span>
+      </span>
+      <span className="grid h-9 w-14 shrink-0 place-items-center rounded-lg bg-soft">
+        <span className={cn('flex', !browsing && 'opacity-50 grayscale')}><Face agent={agent} size={24} snug /></span>
+      </span>
+    </Button>}
   </div>
+}
+
+function Threads({ agent, threadId }: { agent: Agent; threadId: string }) {
+  const all = sideThreads((useThreads().data ?? []).filter((thread) => thread.id !== agent.id && memberOf({ thread, agentId: agent.id })))
+  const rows = useRows([...all].sort((one, other) => Date.parse(repliedAt(other)) - Date.parse(repliedAt(one))))
+  return <Scroll>
+    <a href={threadRoute({ agentId: agent.id, threadId: agent.id })} aria-current={threadId === agent.id ? 'page' : undefined} className={cn(ROW, threadId === agent.id && PICKED)}>
+      <span className="grid size-4 shrink-0 place-items-center text-mute"><I icon={Message01Icon} size={15} /></span><span className="min-w-0 flex-1 truncate">Main chat</span>
+    </a>
+    {rows.map((row) => <ThreadLine key={row.thread.id} row={row} active={row.thread.id === threadId} />)}
+    <Button type="button" variant="bare" onClick={() => navigate(`${agentPath({ agentId: agent.id })}?new`)} className={cn(ROW, 'justify-start', threadId === 'new' ? PICKED : 'text-mute')}>
+      <span className="grid size-4 shrink-0 place-items-center"><I icon={PlusSignIcon} size={14} /></span>New thread
+    </Button>
+  </Scroll>
+}
+
+function Tasks({ tasks, onTasks, onTask }: { tasks: Task[] | undefined; onTasks: () => void; onTask: (id: string) => void }) {
+  const openTasks = (tasks ?? []).filter((task) => OPEN_STATES.includes(task.state)).sort((one, other) => FIRST[one.state] - FIRST[other.state])
+  return <Scroll>
+    {openTasks.length === 0 && <p className="m-0 px-2.5 py-2 text-[13px] text-mute">No open tasks.</p>}
+    {openTasks.map((task) => <Button key={task.id} type="button" variant="bare" onClick={() => onTask(task.id)} className={cn(ROW, 'justify-start')}>
+      <StatusMark mark={TASK_MARK[task.state]} /><span className="min-w-0 flex-1 truncate">{task.title}</span><span className="shrink-0 text-[12.5px] text-mute-2 tabular-nums">{ago(task.updatedAt)}</span>
+    </Button>)}
+    <Button type="button" variant="bare" onClick={onTasks} className={cn(ROW, 'justify-start text-mute')}>All tasks</Button>
+  </Scroll>
+}
+
+function Scroll({ children }: { children: ReactNode }) {
+  return <div className="no-scrollbar mx-auto flex min-h-0 w-full max-w-[720px] flex-1 flex-col gap-0.5 overflow-y-auto px-3 pt-3 pb-4">{children}</div>
 }
 
 const FLOAT = 'flex shrink-0 flex-col overflow-hidden border-l border-hair bg-canvas'
