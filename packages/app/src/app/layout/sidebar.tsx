@@ -22,9 +22,7 @@ import { Face } from '@/components/agent-face'
 import { troubleOf } from '@/components/agent-status'
 import { useSignOut } from '@/features/auth/api'
 import { addHut, hereUrl, isPhone, openHut, rememberHut, savedHuts, type Hut as SavedHut } from '@/lib/native'
-import { placeOf, switchList } from '@/lib/huts'
-import { orgUrl, useCloud } from '@/lib/cloud'
-import { useCloudUrl } from '@/lib/queries/setup'
+import { placeOf } from '@/lib/huts'
 import { useMe, useOwner } from '@/lib/queries/people'
 import { UpdateEverything } from '@/features/settings/components/update-pill'
 import { personName } from '@/lib/format'
@@ -261,12 +259,8 @@ function You() {
     if (!isPhone() || !me) return
     void rememberHut({ origin: hereUrl(), name: companyName(website), website }).then(savedHuts).then(setHuts)
   }, [me, website])
-  const cloudUrl = useCloudUrl()
-  const cloud = useCloud().data
-  const orgs = cloudUrl && cloud && isPhone() ? cloud.orgs.map((org) => ({ origin: orgUrl({ cloudUrl, slug: org.slug }).replace(/\/+$/, ''), name: org.name, website: null })) : []
-  const rows = switchList({ huts, cloud: orgs })
   const at = hereUrl()
-  const label = (hut: { origin: string; name: string }) => rows.filter((each) => each.name === hut.name).length > 1 ? `${hut.name} (${placeOf(hut.origin)})` : hut.name
+  const label = (hut: { origin: string; name: string }) => huts.filter((each) => each.name === hut.name).length > 1 ? `${hut.name} (${placeOf(hut.origin)})` : hut.name
   const here = label({ origin: at, name: companyName(website) })
   const next = huts.find((hut) => hut.origin !== at)
   const out = () => signOut.mutateAsync(undefined)
@@ -280,11 +274,11 @@ function You() {
       <div className="flex h-11 items-center gap-2 px-3"><span className="grid w-[18px] shrink-0 place-items-center"><PersonFace name={name} email={email} size={18} /></span><span className="grid min-w-0 leading-tight"><span className="truncate text-[16px]/[20px] font-medium">{name}</span><span className="truncate text-[13px]/[17px] text-mute">{email}</span></span></div>
       <div className="-mx-1 my-1 h-px bg-hair" />
       <div className="flex flex-col">
-        {rows.map((hut) => <DropdownMenuItem key={hut.origin} className={cn(YOU_ROW, hut.origin === at && 'bg-hover')} onClick={() => { if (hut.origin !== at) void openHut(hut.origin, hut.name) }}>
+        {huts.map((hut) => <DropdownMenuItem key={hut.origin} className={cn(YOU_ROW, hut.origin === at && 'bg-hover')} onClick={() => { if (hut.origin !== at) void openHut(hut.origin, hut.name) }}>
           <HutMark website={hut.website} className="size-[18px]" />
           <span className="min-w-0 truncate">{hut.name}</span>
           <span className="ml-auto flex min-w-0 shrink items-center gap-2 pl-2">
-            {(hut.origin !== at || rows.some((each) => each.origin !== hut.origin && each.name === hut.name)) && <span className="min-w-0 truncate text-[13px] text-mute">{placeOf(hut.origin)}</span>}
+            {(hut.origin !== at || huts.some((each) => each.origin !== hut.origin && each.name === hut.name)) && <span className="min-w-0 truncate text-[13px] text-mute">{placeOf(hut.origin)}</span>}
             {hut.origin === at && <I icon={Tick02Icon} size={16} className="shrink-0 text-ink" />}
           </span>
         </DropdownMenuItem>)}
