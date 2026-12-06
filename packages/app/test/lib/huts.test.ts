@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { returnTo, withHut, withoutHut, type Hut } from '../../src/lib/huts.ts'
+import { placeOf, returnTo, switchList, withHut, withoutHut, type Hut } from '../../src/lib/huts.ts'
 
 const a: Hut = { origin: 'http://127.0.0.1:8799', name: 'OpenHut', website: null }
 const b: Hut = { origin: 'http://localhost:8800', name: 'OpenHut', website: null }
@@ -17,4 +17,19 @@ test('back from an expired code for a hut you signed out of returns to the hut y
   assert.equal(returnTo({ huts: [b], instance: a.origin }), b.origin)
   assert.equal(returnTo({ huts: [], instance: a.origin }), undefined)
   assert.equal(returnTo({ huts: [a, b], instance: a.origin, avoid: a.origin }), b.origin)
+})
+
+const acme: Hut = { origin: 'https://cloud.openhut.dev/acme', name: 'Acme', website: null }
+const side: Hut = { origin: 'https://cloud.openhut.dev/side', name: 'Side', website: null }
+
+test('two cloud orgs on one host stay two huts, and a legacy bare-origin save gives way to the org it was', () => {
+  assert.deepEqual(withHut({ huts: [acme], hut: side }), [acme, side])
+  assert.deepEqual(withHut({ huts: [a, { ...acme, origin: 'https://cloud.openhut.dev' }], hut: acme }), [a, acme])
+  assert.deepEqual(withoutHut({ huts: [acme, side], origin: acme.origin }), [side])
+})
+
+test('the switcher lists saved huts, then cloud orgs not yet opened, and names the place', () => {
+  assert.deepEqual(switchList({ huts: [a, acme], cloud: [acme, side] }), [a, acme, side])
+  assert.equal(placeOf(acme.origin), 'Cloud')
+  assert.equal(placeOf(b.origin), 'localhost:8800')
 })

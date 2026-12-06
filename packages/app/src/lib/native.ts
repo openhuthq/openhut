@@ -8,6 +8,7 @@ import { CapacitorBarcodeScanner, CapacitorBarcodeScannerTypeHint } from '@capac
 import { Preferences } from '@capacitor/preferences'
 import { SplashScreen } from '@capacitor/splash-screen'
 import { withHut, withoutHut, type Hut } from './huts.ts'
+import { BASE } from './base.ts'
 
 const INSTANCE = 'instance'
 const HUTS = 'huts'
@@ -15,6 +16,10 @@ const LAST_LINK = 'last-link'
 
 export type { Hut } from './huts.ts'
 export const LAUNCHER = 'capacitor://localhost'
+
+export function hereUrl(): string {
+  return `${location.origin}${BASE}`
+}
 
 export function isPhone(): boolean {
   return Capacitor.isNativePlatform()
@@ -101,10 +106,10 @@ export async function rememberHut(hut: Hut): Promise<void> {
   await Preferences.set({ key: INSTANCE, value: hut.origin })
 }
 
-export async function openHut(origin: string): Promise<void> {
+export async function openHut(origin: string, known?: string): Promise<void> {
   shell()?.postMessage(`opening:\n${origin}`)
   const huts = await savedHuts()
-  const name = huts.find((each) => each.origin === origin)?.name
+  const name = huts.find((each) => each.origin === origin)?.name ?? known
   const shared = huts.filter((each) => each.name === name).length > 1
   shell()?.postMessage(`opening:${name ? `${name}${shared ? ` (${new URL(origin).hostname})` : ''}` : new URL(origin).host}\n${origin}`)
   await Preferences.set({ key: INSTANCE, value: origin })
@@ -116,7 +121,7 @@ export function coverLoad(): void {
 }
 
 export function addHut(): void {
-  navigate(`/add-hut?add=${encodeURIComponent(location.origin)}`)
+  navigate(`/add-hut?add=${encodeURIComponent(hereUrl())}`)
 }
 
 export async function leaveHut(origin: string): Promise<void> {
