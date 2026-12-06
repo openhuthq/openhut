@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useResizable } from '@/components/resize-handle'
 import { ArrowExpand01Icon, ArrowShrink01Icon, Cancel01Icon, ComputerIcon, Message01Icon, PlusSignIcon, Settings02Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Task } from '@openhut/common/tasks.ts'
@@ -31,7 +32,10 @@ export function AgentPanel({ agent, threadId, tasks, browsing, computer, tabs, t
   const titleOf = (key: string) => ({ info: 'Overview', computer: 'Computer' } as Record<string, string>)[key] ?? tasks?.find((task) => `task:${task.id}` === key)?.title ?? 'Task'
   const markOfTab = (key: string) => tasks?.find((task) => `task:${task.id}` === key)?.state
   const taskId = tab.startsWith('task:') ? tab.slice(5) : undefined
-  return <aside aria-label={agent.name} className={cn(FLOAT, '[view-transition-name:agent-panel]', wide && 'min-w-0 flex-1', !wide && (tabs.some((key) => key !== 'info') ? 'w-[clamp(380px,40vw,640px)]' : 'w-[380px]'))}>
+  const size = useResizable({ key: 'openhut.agentPanelWidth', label: 'Resize panel', min: 320, room: 480, edge: 'left' })
+  const sized = !wide && size.sized
+  return <aside aria-label={agent.name} style={size.style} className={cn(FLOAT, 'relative [view-transition-name:agent-panel]', wide && 'min-w-0 flex-1', sized && 'w-(--resized)', !wide && !sized && (tabs.some((key) => key !== 'info') ? 'w-[clamp(380px,40vw,640px)]' : 'w-[380px]'))}>
+    {!wide && size.handle}
     <div role="tablist" aria-label="Panel" className="flex h-12 shrink-0 items-center gap-1 border-b-[0.5px] border-hair pr-2 pl-2">
       <span className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
         {tabs.map((key) => {
