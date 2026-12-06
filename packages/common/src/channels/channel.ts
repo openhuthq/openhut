@@ -1,17 +1,15 @@
 import * as z from 'zod/mini'
 import { Timestamp, atLeastOneField } from '../api.ts'
 
-export const ChannelKind = z.enum(['slack', 'whatsapp', 'telegram', 'discord'])
+export const ChannelKind = z.enum(['slack', 'telegram', 'discord'])
 export type ChannelKind = z.infer<typeof ChannelKind>
 
 export const ADDRESS = {
   slack: { pattern: /^[CG][A-Z0-9]{6,}$/, message: 'Pick Slack channels from the list.' },
-  whatsapp: { pattern: /^\+?[1-9]\d{6,14}$/, message: 'Use a phone number with its country code, like +15551234567.' },
   telegram: { pattern: /^[1-9]\d{4,14}$/, message: 'Use a Telegram user ID, like 123456789. @userinfobot tells you yours.' },
   discord: { pattern: /^[1-9]\d{16,19}$/, message: 'Use a Discord channel ID, like 1234567890123456789. Right-click the channel and Copy Channel ID.' },
 } as const satisfies Record<ChannelKind, { pattern: RegExp; message: string }>
 
-const Phone = z.string().check(z.regex(ADDRESS.whatsapp.pattern, ADDRESS.whatsapp.message))
 const TelegramId = z.string().check(z.regex(ADDRESS.telegram.pattern, ADDRESS.telegram.message))
 const DiscordChannelId = z.string().check(z.regex(ADDRESS.discord.pattern, ADDRESS.discord.message))
 
@@ -41,16 +39,9 @@ export const CreateChannel = z.discriminatedUnion('kind', [
     kind: z.literal('slack'),
     agentId: z.string().check(z.maxLength(40)),
     botToken: z.string().check(z.regex(/^xoxb-[\w-]{10,}$/, 'Paste the bot token: it starts with xoxb-.')),
-    appToken: z.string().check(z.regex(/^xapp-[\w-]{10,}$/, 'Paste the app-level token: it starts with xapp-.')),
+    signingSecret: z.string().check(z.regex(/^[a-f0-9]{32}$/, 'Paste the signing secret from Basic Information › App Credentials: 32 letters and numbers.')),
     configToken: z.optional(z.string().check(z.regex(/^xoxe\.xoxp-[\w.-]{10,}$/, 'Paste the app configuration token: it starts with xoxe.xoxp-.'))),
     icon: z.optional(z.string().check(z.maxLength(1_000_000), z.regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Send the icon as a base64 PNG.'))),
-  }),
-  z.object({
-    kind: z.literal('whatsapp'),
-    agentId: z.string().check(z.maxLength(40)),
-    ownerAddress: Phone,
-    open: z.boolean(),
-    allowed: z.array(Phone).check(z.maxLength(50)),
   }),
   z.object({
     kind: z.literal('telegram'),
@@ -111,7 +102,7 @@ export const Place = z.object({
 export type Place = z.infer<typeof Place>
 export type Sent = { url: string; messageId: string }
 
-export const ChannelSecrets = z.object({ botToken: z.optional(z.string()), appToken: z.optional(z.string()) })
+export const ChannelSecrets = z.object({ botToken: z.optional(z.string()), signingSecret: z.optional(z.string()) })
 export type ChannelSecrets = z.infer<typeof ChannelSecrets>
 
 export const TelegramInvite = z.object({ object: z.literal('telegram_invite'), url: z.string(), expiresAt: Timestamp })

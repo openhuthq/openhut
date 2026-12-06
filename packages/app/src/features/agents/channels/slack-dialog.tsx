@@ -14,8 +14,8 @@ import { formError } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 
 const TOKENS = [
-  { key: 'appToken', prefix: 'xapp-', label: 'App token', where: 'Basic Information › App-Level Tokens' },
-  { key: 'botToken', prefix: 'xoxb-', label: 'Bot token', where: 'Install App › Bot User OAuth Token' },
+  { key: 'signingSecret', match: /^[a-f0-9]{32}$/, shown: (value: string) => `…${value.slice(-4)}`, label: 'Signing secret', where: 'Basic Information › App Credentials' },
+  { key: 'botToken', match: /^xoxb-/, shown: (value: string) => `xoxb-…${value.slice(-4)}`, label: 'Bot token', where: 'Install App › Bot User OAuth Token' },
 ] as const
 type Tokens = Partial<Record<(typeof TOKENS)[number]['key'], string>>
 
@@ -26,12 +26,12 @@ export function SlackDialog({ agent, channel, onClose }: { agent: Agent; channel
   const [wrong, setWrong] = useState(false)
   const live = !!channel && channel.allowed.length > 0
   useEffect(() => {
-    if (channel || !createChannel.isIdle || !tokens.appToken || !tokens.botToken) return
-    createChannel.mutate({ kind: 'slack', agentId: agent.id, appToken: tokens.appToken, botToken: tokens.botToken })
+    if (channel || !createChannel.isIdle || !tokens.signingSecret || !tokens.botToken) return
+    createChannel.mutate({ kind: 'slack', agentId: agent.id, signingSecret: tokens.signingSecret, botToken: tokens.botToken })
   }, [agent.id, channel, createChannel, tokens])
   const take = (raw: string) => {
     const token = raw.trim()
-    const kind = TOKENS.find((each) => token.startsWith(each.prefix))
+    const kind = TOKENS.find((each) => each.match.test(token))
     setWrong(!kind && token.length > 0)
     if (!kind) return
     createChannel.reset()
@@ -45,23 +45,23 @@ export function SlackDialog({ agent, channel, onClose }: { agent: Agent; channel
     <Step n={1} title="Create the Slack app" state={channel || opened ? 'done' : 'now'}>
       {!channel && !opened && <>
         <div className="flex flex-wrap gap-1.5">
-          <a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href={slackCreateUrl(agent.name)} target="_blank" rel="noreferrer" onClick={() => setOpened(true)}><I icon={LinkSquare02Icon} size={12} />Create the Slack app</a>
-          <CopyButton text={JSON.stringify(slackManifest(agent.name), null, 2)} label="Copy manifest" className={PILL} />
+          <a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href={slackCreateUrl(agent)} target="_blank" rel="noreferrer" onClick={() => setOpened(true)}><I icon={LinkSquare02Icon} size={12} />Create the Slack app</a>
+          <CopyButton text={JSON.stringify(slackManifest(agent), null, 2)} label="Copy manifest" className={PILL} />
         </div>
         <p className={HINT}>Slack opens with {agent.name}’s name and settings filled in. Pick your workspace, then <b>Create</b>.</p>
         <Button type="button" variant="text" className="w-fit text-[12px] font-normal text-mute" onClick={() => setOpened(true)}>I already made it</Button>
       </>}
     </Step>
-    <Step n={2} title="Paste two tokens" state={channel ? 'done' : opened ? 'now' : 'next'} tag={channel?.account ?? undefined}>
+    <Step n={2} title="Paste the token and secret" state={channel ? 'done' : opened ? 'now' : 'next'} tag={channel?.account ?? undefined}>
       {!channel && opened && <>
-        <label className="flex flex-col gap-1.5"><span className="text-xs font-medium text-mute">Paste each token here. OpenHut works out which is which.</span>
-          <Input mono value="" placeholder="Paste a token" autoComplete="off" aria-invalid={wrong || undefined} disabled={createChannel.isPending}
+        <label className="flex flex-col gap-1.5"><span className="text-xs font-medium text-mute">Paste each one here. OpenHut works out which is which.</span>
+          <Input mono value="" placeholder="Paste a token or secret" autoComplete="off" aria-invalid={wrong || undefined} disabled={createChannel.isPending}
             onChange={(event) => take(event.target.value)} onPaste={(event: ClipboardEvent<HTMLInputElement>) => { event.preventDefault(); take(event.clipboardData.getData('text')) }} /></label>
-        {wrong && <p className="m-0 text-[12px] text-fail">That isn’t a Slack app or bot token. App tokens start with xapp-, bot tokens with xoxb-.</p>}
+        {wrong && <p className="m-0 text-[12px] text-fail">That isn’t a Slack bot token or signing secret. Bot tokens start with xoxb-. The signing secret is 32 letters and numbers.</p>}
         <div className="flex flex-col gap-1.5">{TOKENS.map((each) => <div key={each.key} className="flex items-center gap-2 text-[13px]">
           {tokens[each.key] ? <I icon={Tick02Icon} size={14} className="text-pass" /> : <span className="size-3.5 rounded-[4px] border-[1.5px] border-mute-2" />}
           <span className="shrink-0 whitespace-nowrap">{each.label}</span>
-          <span className="ml-auto truncate pl-3 font-mono text-[11.5px] text-mute">{tokens[each.key] ? `${each.prefix}…${tokens[each.key]?.slice(-4)}` : each.where}</span>
+          <span className="ml-auto truncate pl-3 font-mono text-[11.5px] text-mute">{tokens[each.key] ? each.shown(tokens[each.key] ?? '') : each.where}</span>
         </div>)}</div>
       </>}
     </Step>

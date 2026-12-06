@@ -157,8 +157,8 @@ ${footer()}`,
   }
 }
 
-const STRIP = ['github', 'slack', 'gmail', 'google', 'drive', 'postgres', 'clickhouse', 'posthog', 'linear', 'betterstack', 'whatsapp', 'telegram', 'discord', 'mcp']
-const STRIP_NAMES: Record<string, string> = { slack: 'Slack', whatsapp: 'WhatsApp', telegram: 'Telegram', discord: 'Discord', mcp: 'MCP' }
+const STRIP = ['github', 'slack', 'gmail', 'google', 'drive', 'postgres', 'clickhouse', 'posthog', 'linear', 'betterstack', 'telegram', 'discord', 'mcp']
+const STRIP_NAMES: Record<string, string> = { slack: 'Slack', telegram: 'Telegram', discord: 'Discord', mcp: 'MCP' }
 const TRIGGER_ICONS = {
   webhook: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
   routine: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',

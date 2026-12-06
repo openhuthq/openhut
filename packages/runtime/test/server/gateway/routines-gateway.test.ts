@@ -14,7 +14,7 @@ import { appWakes } from '../../plugins/chat/app-wakes.ts'
 await migrate()
 await db.insertInto('person').values({ id: 'usr_rtgowner', email: 'rtg@example.com', role: 'owner', removed_at: null }).execute()
 await db.insertInto('agent').values({ id: 'ag_rtgagent', name: 'Dev', owner_id: 'usr_rtgowner', instructions: '#', model: 'claude:sonnet', net: 71, channel_key: seal('k'.repeat(48)), wanted: 'running' }).execute()
-await db.insertInto('channel').values({ id: 'ch_rtgwhats', agent_id: 'ag_rtgagent', kind: 'whatsapp', status: 'connected', account: null, owner_address: '15550002222', open: true, allowed: '', secrets: '' }).execute()
+await db.insertInto('channel').values({ id: 'ch_rtgteleg', agent_id: 'ag_rtgagent', kind: 'telegram', status: 'connected', account: '@dev_bot', owner_address: '15550002222', open: true, allowed: '', secrets: '' }).execute()
 
 const { told } = appWakes()
 const server = gatewayServer.create().listen(0, '127.0.0.1')
@@ -22,7 +22,7 @@ await new Promise((resolve) => server.once('listening', resolve))
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 const token = agentToken({ id: 'ag_rtgagent', epoch: 0 })
 const headers = { authorization: `Agent ${token}`, 'content-type': 'application/json' }
-const origin = { platform: 'whatsapp', chat_id: '15550002222@s.whatsapp.net', chat_type: 'dm', chat_name: 'Mo', user_id: '15550002222' }
+const origin = { platform: 'telegram', chat_id: '15550002222', chat_type: 'dm', chat_name: 'Mo', user_id: '15550002222' }
 
 async function mcp() {
   const client = new Client({ name: 'hermes', version: '1' })
@@ -32,8 +32,7 @@ async function mcp() {
 
 const textOf = (result: Awaited<ReturnType<Client['callTool']>>) => (result.content as { text: string }[])[0].text
 
-test('the wakes poll and MCP keepalives are not activity, so an idle Cloud computer can pause', async () => {
-  assert.equal((await fetch(`${base}/wakes`, { headers })).status, 200)
+test('MCP keepalives are not activity, so an idle Cloud computer can pause', async () => {
   await fetch(`${base}/api/v1/mcp`, { method: 'POST', headers: { ...headers, accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }) })
   assert.equal(activity.recent(60_000), false)
 })
@@ -48,20 +47,18 @@ test('the agent sees four routine tools, and origin is not in the schema it gets
   await client.close()
 })
 
-test('a routine scheduled over MCP from WhatsApp runs in its own app thread, and nothing waits for the plugin', async () => {
+test('a routine scheduled over MCP from Telegram runs in its own app thread', async () => {
   const client = await mcp()
   const refused = await client.callTool({ name: 'schedule_routine', arguments: { name: 'Remind Mo', plan: 'Board update.', at: new Date(Date.now() + 600_000).toISOString() } })
   assert.equal(refused.isError, true)
   assert.match(textOf(refused), /chat you're in/)
-  const scheduled = await client.callTool({ name: 'schedule_routine', arguments: { name: 'Remind Mo', plan: 'Board update. Post it in your WhatsApp.', cron: '0 9 * * 5', origin } })
+  const scheduled = await client.callTool({ name: 'schedule_routine', arguments: { name: 'Remind Mo', plan: 'Board update. Post it in your Telegram.', cron: '0 9 * * 5', origin } })
   assert.match(textOf(scheduled), /^Scheduled rt_[a-z0-9]+, next .+\. Each run reaches you in its own thread in the OpenHut app\./)
   const id = /rt_[a-z0-9]+/.exec(textOf(scheduled))?.[0] ?? ''
   assert.match(textOf(await client.callTool({ name: 'list_routines', arguments: {} })), new RegExp(`^Times are in \\S+\\.\\n${id} Remind Mo · 0 9 \\* \\* 5 · next `))
   await db.updateTable('inbox_source').set({ next_run_at: new Date(Date.now() - 60_000) }).where('id', '=', id).execute()
   await inboxService.tick()
   assert.match(told[told.length - 1]?.text ?? '', new RegExp(`^Routine ${id}: time for "Remind Mo"`))
-  const due = await (await fetch(`${base}/wakes`, { headers })).json() as { data: unknown[] }
-  assert.deepEqual(due.data, [])
   const last = await routineService.lastRun(await db.selectFrom('inbox_source').selectAll().where('id', '=', id).executeTakeFirstOrThrow())
   assert.equal(last?.status, 'open')
   assert.equal(textOf(await client.callTool({ name: 'cancel_routine', arguments: { id, reason: 'Sent' } })), 'Stopped.')

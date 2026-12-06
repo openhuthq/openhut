@@ -12,7 +12,7 @@ export function useComputers({ watching = false }: { watching?: boolean } = {}) 
 }
 
 export function useFeatures(computer = HERE): Features {
-  return useComputers().data?.find((each) => each.id === computer)?.features ?? { whatsapp: false, browser: false }
+  return useComputers().data?.find((each) => each.id === computer)?.features ?? { browser: false }
 }
 
 export function nameOf({ computers, id }: { computers: Computer[] | undefined; id: string }): string {

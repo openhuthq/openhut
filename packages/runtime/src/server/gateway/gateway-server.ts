@@ -6,20 +6,17 @@ import { log } from '../platform/events.ts'
 import { serveMcp } from '../platform/mcp-transport.ts'
 import { agentService } from '../agents/agent-service.ts'
 import { mcpOf } from '../../core/mcp.ts'
-import { runLocal, runSlackAction } from '../../core/hooks.ts'
+import { runLocal } from '../../core/hooks.ts'
 import { runHook } from '../../harnesses/hermes/events.ts'
 import { plugins } from '../../core/plugins.ts'
 import { forward } from '../relay/forward.ts'
 import { testAnthropic, testModel } from './test-model.ts'
 import { brokerService, upstreams } from './broker.ts'
 import { activity } from './activity.ts'
-import { wakes } from '../../core/wakes.ts'
 
 export { toolList } from '../../plugins/connections/index.ts'
 
 const PER_AGENT = 8
-// Background polls (Telegram's long poll, the plugin's wakes poll every 15 s) aren't the agent at work, so they don't count toward its request limit.
-const LONG_POLL = /^(\/u\/telegram\/bot[^/]+\/getUpdates|\/wakes)$/
 const MAX_BODY = 1 << 20
 const MCP_MAX_BODY = 16 << 20
 const Turn = z.object({ turn: z.string().check(z.minLength(1), z.maxLength(200)), state: z.enum(['start', 'end']) })
@@ -46,13 +43,13 @@ export const gatewayServer = {
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://gateway')
   if (url.pathname.startsWith('/test-anthropic/') && config.modelMode === 'test') return testAnthropic({ req, body: await readBody(req), res })
-  const token = /^(?:Agent|Bearer) (?:xoxb-oh-|xapp-oh-)?(.+)$/.exec(String(req.headers.authorization ?? ''))?.[1] ?? /^\/u\/telegram\/(?:file\/)?bot([^/]+)\//.exec(url.pathname)?.[1]
+  const token = /^(?:Agent|Bearer) (.+)$/.exec(String(req.headers.authorization ?? ''))?.[1]
   const agent = token ? await agentService.byToken({ token, from: forward.relayedFrom(req.socket.remotePort) }) : undefined
   if (!agent) return json(res, 401, errorBody({ status: 401, message: 'Send this agent\'s own token.' }))
   const path = url.pathname
   const mcp = path === '/api/v1/mcp' && req.method === 'POST' ? await readBody(req, MCP_MAX_BODY) : undefined
   // Hermes's MCP keepalives and tool listings aren't work either; only a tool call is.
-  const listening = LONG_POLL.test(path) || (path === '/api/v1/mcp' && ![mcp].flat().some((message) => (message as { method?: string } | undefined)?.method === 'tools/call'))
+  const listening = (path === '/api/v1/mcp' && ![mcp].flat().some((message) => (message as { method?: string } | undefined)?.method === 'tools/call'))
   if (!listening && activity.count(agent.id) >= PER_AGENT) return refused({ agentId: agent.id, path, res })
   if (!listening) {
     activity.started(agent.id)
@@ -64,13 +61,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const upstream = brokered && upstreams.get(brokered[1])
   if (brokered && upstream) return brokerService.forward({ agent, upstream, path: brokered[2] + url.search, req, res })
   if (path === '/api/v1/mcp') return serveMcp({ server: mcpOf(agent), req, res, body: mcp })
-  if (path === '/wakes' && req.method === 'GET') return json(res, 200, { object: 'list', url: path, hasMore: false, data: await wakes.due({ agentId: agent.id }) })
-  const wake = /^\/wakes\/(\w+:\w+)$/.exec(path)
-  if (wake && req.method === 'POST') return json(res, 200, await wakes.report({ agentId: agent.id, id: wake[1], body: await readBody(req) }))
   if (path === '/turn-state' && req.method === 'POST') return json(res, 200, turned({ agentId: agent.id, body: await readBody(req) }))
   const local = /^\/tools\/(\w+)$/.exec(path)
   if (local && req.method === 'POST') return json(res, 200, await runLocal({ agent, name: local[1], body: await readBody(req) }))
-  if (path === '/slack-actions' && req.method === 'POST') return json(res, 200, await runSlackAction({ agent, body: await readBody(req) }))
   const hook = /^\/hooks\/(\w+)$/.exec(path)
   if (hook && req.method === 'POST') return json(res, 200, await runHook({ agent, hook: hook[1], body: await readBody(req) }))
   if (path.startsWith('/test-llm/') && config.modelMode === 'test') return testModel({ path, body: await readBody(req), res })

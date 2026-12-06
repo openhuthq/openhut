@@ -11,7 +11,6 @@ import { fileURLToPath } from 'node:url'
 
 const data = mkdtempSync(join(tmpdir(), 'agentd-'))
 const sock = join(data, 'agentd.sock')
-mkdirSync(join(data, 'whatsapp-bridge', 'node_modules'), { recursive: true })
 const agentd = spawn(process.execPath, [fileURLToPath(new URL('../../src/agentd/agentd.ts', import.meta.url))], {
   env: { ...process.env, OPENHUT_FAKE_SANDBOX: '1', AGENTD_DATA: data, AGENTD_SOCK: sock },
   stdio: ['ignore', 'pipe', 'inherit'],
@@ -101,25 +100,6 @@ test('a running agent takes new files live; only a new restart key or a key gone
   assert.equal((await apply({ 'restart.key': 'k2', '.env': 'b\nOPENHUT_SECRET_X=x' })).change, 'none')
   assert.equal((await apply({ 'restart.key': 'k2', '.env': 'b' })).change, 'pending', 'Hermes never drops a removed .env key')
   assert.equal((await apply({ 'restart.key': 'k2' }, { browser: true })).change, 'pending', 'the browser toggle waits too')
-})
-
-test('WhatsApp pairing streams the bridge\'s lines, and the agent restarts when it ends', { timeout: 10_000 }, async () => {
-  const id = 'ag_pairing1'
-  assert.equal((await call({ cmd: 'apply', id, net: 3, files: FILES, browser: false, running: true })).ok, true)
-  writeFileSync(join(data, 'agents', id, 'gateway.pid'), '1')
-  const pair = connect(sock)
-  pair.end(`${JSON.stringify({ cmd: 'wa-pair', id })}\n`)
-  await once(pair, 'close')
-  await until(() => !existsSync(join(data, 'agents', id, 'gateway.pid')))
-  assert.equal((await call({ cmd: 'ps' })).states?.[id], 'running')
-})
-
-test('WhatsApp pairing on a stopped agent answers with an error', async () => {
-  const id = 'ag_pairing2'
-  await call({ cmd: 'apply', id, net: 4, files: FILES, browser: false, running: false })
-  const reply = await call({ cmd: 'wa-pair', id })
-  assert.equal(reply.ok, false)
-  assert.match(String(reply.error), /isn't running/)
 })
 
 async function holding(id: string): Promise<Socket> {

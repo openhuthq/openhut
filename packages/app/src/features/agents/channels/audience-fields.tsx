@@ -6,7 +6,6 @@ import { fieldError } from '@/lib/api-client'
 type PeopleKind = Exclude<ChannelKind, 'slack' | 'discord'>
 
 const WORDING: Record<PeopleKind, { label: string; placeholder: string; hint: string }> = {
-  whatsapp: { label: 'Phone numbers', placeholder: '+15551234567, +447700900123', hint: 'With country code. The first one is yours.' },
   telegram: { label: 'Telegram user IDs', placeholder: '123456789, 987654321', hint: 'Message @userinfobot to get an ID.' },
 }
 

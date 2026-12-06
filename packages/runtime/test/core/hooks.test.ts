@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AddressInfo } from 'node:net'
 import { manifest } from '../../src/harnesses/hermes/events.ts'
+import { runSlackAction } from '../../src/core/hooks.ts'
 import { gatewayServer } from '../../src/server/gateway/gateway-server.ts'
 import { activity } from '../../src/server/gateway/activity.ts'
 import { db, migrate } from '../../src/server/platform/db.ts'
@@ -17,13 +18,12 @@ const CARD = '```spec\n{"op":"add","path":"/root","value":"c"}\n{"op":"add","pat
 test.after(() => server.close())
 
 test('the manifest lists every local tool with its JSON schema, and which hooks the plugins use', () => {
-  const { tools, hooks, slack_actions } = manifest()
+  const { tools, hooks } = manifest()
   assert.deepEqual(tools.map((tool) => tool.name), ['post_message'])
   assert.equal(tools[0].parameters.type, 'object')
   assert.deepEqual(tools[0].parameters.required, ['message'])
   assert.equal('$schema' in tools[0].parameters, false)
-  assert.deepEqual(hooks, ['pre_gateway_dispatch', 'transform_llm_output', 'subagent_start', 'subagent_stop'])
-  assert.deepEqual(slack_actions, ['card:'])
+  assert.deepEqual(hooks, ['transform_llm_output', 'subagent_start', 'subagent_stop'])
 })
 
 test('a Hermes hook goes to the plugins that handle it: a card becomes text on Telegram, and the app chat and plain words are left alone', async () => {
@@ -36,17 +36,18 @@ test('a Hermes hook goes to the plugins that handle it: a card becomes text on T
 
 test('a Slack card button comes back as the person\'s reply in that thread; other actions are not ours', async () => {
   const body = { channel: { id: 'D0DM' }, message: { ts: '171.01' }, user: { id: 'U1' }, team: { id: 'T1' } }
-  assert.deepEqual(await (await call('/slack-actions', { body, action: { action_id: 'card:ok', value: 'Approve' } })).json(), {
+  const agent = { id: 'ag_hookagnt', owner_id: 'usr_hookownr', net: 91 }
+  assert.deepEqual(await runSlackAction({ agent, body: { body, action: { action_id: 'card:ok', value: 'Approve' } } }), {
     inject: { text: 'Approve', origin: { platform: 'slack', chat_id: 'D0DM', chat_type: 'dm', user_id: 'U1', thread_id: '171.01', scope_id: 'T1' } },
   })
-  assert.deepEqual(await (await call('/slack-actions', { body, action: { action_id: 'other:x' } })).json(), {})
+  assert.deepEqual(await runSlackAction({ agent, body: { body, action: { action_id: 'other:x' } } }), {})
+  await assert.rejects(runSlackAction({ agent, body: { body: {} } }), { status: 400 })
 })
 
 test('hooks no plugin handles and unknown tools are 404, and a request that does not fit is 400', async () => {
   assert.equal((await call('/hooks/nope', {})).status, 404)
   assert.equal((await call('/tools/nope', { args: {} })).status, 404)
   assert.equal((await call('/hooks/transform_llm_output', { args: 'nope' })).status, 400)
-  assert.equal((await call('/slack-actions', { body: {} })).status, 400)
 })
 
 test('an agent\'s Hermes reports each turn\'s start and end, which keeps a restart waiting while the turn runs', async () => {

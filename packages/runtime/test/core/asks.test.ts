@@ -19,9 +19,9 @@ import { mcp } from '../../src/server/integrations/mcp/mcp.ts'
 import { permissions } from '../../src/server/permissions/permissions.ts'
 import { activity } from '../../src/server/gateway/activity.ts'
 import { agentService } from '../../src/server/agents/agent-service.ts'
-import { wakes } from '../../src/core/wakes.ts'
 import { HERE } from '../../src/server/team/home.ts'
 import { config } from '../../src/server/platform/config.ts'
+import { plugins } from '../../src/core/plugins.ts'
 
 config.quietMs = 1000
 
@@ -29,13 +29,13 @@ const agentd = fakeAgentd()
 await migrate()
 await db.insertInto('person').values({ id: 'usr_chgowner', email: 'chg@example.com', role: 'owner', removed_at: null }).execute()
 await db.insertInto('agent').values({ id: 'ag_chgagent', name: 'Dev', owner_id: 'usr_chgowner', instructions: '#', model: 'claude:sonnet', net: 73, channel_key: seal('k'.repeat(48)), wanted: 'stopped' }).execute()
-await db.insertInto('channel').values({ id: 'ch_chgwhats', agent_id: 'ag_chgagent', kind: 'whatsapp', status: 'connected', account: null, owner_address: '15550002222', open: false, allowed: '', secrets: '' }).execute()
+await db.insertInto('channel').values({ id: 'ch_chgteleg', agent_id: 'ag_chgagent', kind: 'telegram', status: 'connected', account: '@chg_bot', owner_address: '15550002222', open: false, allowed: '', secrets: '' }).execute()
 
 signIn({ email: 'chg@example.com' })
 runSet.watch()
 await refresh()
 const owner = { id: 'usr_chgowner', email: 'chg@example.com', role: 'owner' as const }
-const { told, deliver, settled } = appWakes()
+const { told, settled } = appWakes()
 
 const server = gatewayServer.create().listen(0, '127.0.0.1')
 await new Promise((resolve) => server.once('listening', resolve))
@@ -44,7 +44,6 @@ const token = agentToken({ id: 'ag_chgagent', epoch: 0 })
 const client = new Client({ name: 'hermes', version: '1' })
 await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/api/v1/mcp`), { requestInit: { headers: { authorization: `Agent ${token}` } } }))
 const app = { platform: 'api_server', chat_id: 'openhut-chgsession' }
-const whatsapp = { platform: 'whatsapp', chat_id: '15550002222@s.whatsapp.net', chat_type: 'dm' }
 const textOf = (result: Awaited<ReturnType<Client['callTool']>>) => (result.content as { text: string }[])[0].text
 const idIn = (text: string) => /ask_[a-z0-9]+/.exec(text)?.[0] ?? ''
 
@@ -57,18 +56,18 @@ test.afterEach(async () => {
 test('get_self shows the agent its name, instructions and channels', async () => {
   const self = JSON.parse(textOf(await client.callTool({ name: 'get_self', arguments: {} })))
   assert.equal(self.name, 'Dev')
-  assert.deepEqual(self.channels.map((channel: { id: string }) => channel.id), ['ch_chgwhats'])
+  assert.deepEqual(self.channels.map((channel: { id: string }) => channel.id), ['ch_chgteleg'])
 })
 
 test('every ask needs a short description for the owner: missing or too long is an error the agent can fix, and the ask carries it', async () => {
-  const missing = await client.callTool({ name: 'update_channel', arguments: { id: 'ch_chgwhats', open: true, origin: app } })
+  const missing = await client.callTool({ name: 'update_channel', arguments: { id: 'ch_chgteleg', open: true, origin: app } })
   assert.equal(missing.isError, true)
   assert.match(textOf(missing), /description/)
-  const long = await client.callTool({ name: 'update_channel', arguments: { description: 'x'.repeat(121), id: 'ch_chgwhats', open: true, origin: app } })
+  const long = await client.callTool({ name: 'update_channel', arguments: { description: 'x'.repeat(121), id: 'ch_chgteleg', open: true, origin: app } })
   assert.equal(long.isError, true)
   assert.match(textOf(long), /under 120 characters/)
   await assert.rejects(asks.create({ agentId: 'ag_chgagent', kind: 'update_self', input: { name: 'Ops' }, description: '', origin: app }), /Add a description/)
-  const id = idIn(textOf(await client.callTool({ name: 'update_channel', arguments: { description: 'Let the team in', id: 'ch_chgwhats', open: true, origin: app } })))
+  const id = idIn(textOf(await client.callTool({ name: 'update_channel', arguments: { description: 'Let the team in', id: 'ch_chgteleg', open: true, origin: app } })))
   assert.equal((await asks.get({ actor: owner, id })).description, 'Let the team in')
   await db.deleteFrom('ask').where('id', '=', id).execute()
 })
@@ -91,29 +90,6 @@ test('a rename waits for approval, the owner edits it, and the decision goes bac
   assert.equal((await asks.approve({ actor: owner, id, answer: { name: 'Other' } })).title, 'Renamed to Ops Bot', 'approving an answered ask returns it as it is')
 })
 
-test('a denied request from WhatsApp reaches the agent through the plugin\'s wakes poll, once, and never through the app', async () => {
-  const asked = textOf(await client.callTool({ name: 'update_channel', arguments: { description: 'Let the team in.', id: 'ch_chgwhats', open: true, origin: whatsapp } }))
-  const id = idIn(asked)
-  assert.match(asked, /Change who can message it on WhatsApp/)
-  await asks.decline({ actor: owner, id, note: 'Not yet' })
-  const heard = told.length
-  deliver('ag_chgagent')
-  await settled()
-  assert.equal(told.length, heard, 'a WhatsApp wake is not the app\'s to deliver')
-  assert.equal((await db.selectFrom('channel').select('open').where('id', '=', 'ch_chgwhats').executeTakeFirstOrThrow()).open, false)
-  const headers = { authorization: `Agent ${token}`, 'content-type': 'application/json' }
-  const due = await (await fetch(`${base}/wakes`, { headers })).json() as { data: { id: string; text: string; origin: unknown }[] }
-  assert.equal(due.data.length, 1)
-  assert.match(due.data[0].id, /^inbox:[0-9a-f]{16}$/)
-  assert.match(due.data[0].text, /^\[OpenHut inbox:[0-9a-f]{16}\] /)
-  assert.match(due.data[0].text, /Not approved: Change who can message it on WhatsApp\. They said: "Not yet"/)
-  assert.deepEqual(due.data[0].origin, whatsapp)
-  assert.equal((await fetch(`${base}/wakes/${due.data[0].id}`, { method: 'POST', headers, body: JSON.stringify({ picked: true }) })).status, 200)
-  assert.equal(((await (await fetch(`${base}/wakes`, { headers })).json()) as { data: unknown[] }).data.length, 1, 'picked is not answered: the thread is the queue')
-  assert.equal((await fetch(`${base}/wakes/${due.data[0].id}`, { method: 'POST', headers, body: JSON.stringify({ said: 'Okay, I left it closed.' }) })).status, 200)
-  assert.equal(((await (await fetch(`${base}/wakes`, { headers })).json()) as { data: unknown[] }).data.length, 0, 'the reply closes it')
-})
-
 test('an agent can\'t ask about a channel that isn\'t its own, or add Slack', async () => {
   const other = await client.callTool({ name: 'remove_channel', arguments: { description: 'Needed for the job', id: 'ch_notmine1', origin: app } })
   assert.equal(other.isError, true)
@@ -134,12 +110,12 @@ test('an agent can ask for Discord with its bot token, and the token stays out o
 })
 
 test('approving again after a crash is safe: a channel already removed counts as done, and the agent can\'t ask to add one it has', async () => {
-  const twice = await client.callTool({ name: 'add_channel', arguments: { description: 'Needed for the job', kind: 'whatsapp', ownerAddress: '+15550002222', open: false, origin: app } })
+  const twice = await client.callTool({ name: 'add_channel', arguments: { description: 'Needed for the job', kind: 'telegram', botToken: '7381920465:AAHk2QxxxxxxxxxxxxxxxxxxxxxxxxxxXx9Lw', ownerAddress: '15550002222', open: false, origin: app } })
   assert.equal(twice.isError, true)
-  assert.match(textOf(twice), /already have WhatsApp/)
-  const asked = textOf(await client.callTool({ name: 'remove_channel', arguments: { description: 'Not used.', id: 'ch_chgwhats', origin: app } }))
+  assert.match(textOf(twice), /already have Telegram/)
+  const asked = textOf(await client.callTool({ name: 'remove_channel', arguments: { description: 'Not used.', id: 'ch_chgteleg', origin: app } }))
   const id = idIn(asked)
-  await db.deleteFrom('channel').where('id', '=', 'ch_chgwhats').execute()
+  await db.deleteFrom('channel').where('id', '=', 'ch_chgteleg').execute()
   assert.equal((await asks.approve({ actor: owner, id })).status, 'done')
 })
 
@@ -257,23 +233,22 @@ test('an agent changes its own instructions at once, with no approval, no restar
   await assert.rejects(asks.undo({ actor: owner, id: idIn(await asks.create({ agentId: 'ag_chgagent', kind: 'add_webhook', input: { name: 'No undo' }, description: 'Needed for the job', origin: app })) }), /can't be undone here/)
 })
 
-test('a change that needs a restart is written at once and restarts only once the agent is quiet, holding wakes until then', async () => {
-  const id = idIn(await asks.create({ agentId: 'ag_chgagent', kind: 'update_channel', input: { id: 'ch_chgwhats', allowed: ['15550003333'] }, description: 'Needed for the job', origin: app }))
+test('a change that needs a restart is written at once and restarts only once the agent is quiet', async () => {
   activity.started('ag_chgagent')
   const applies = agentd.applies.length
-  await asks.approve({ actor: owner, id })
+  const tool = plugins().flatMap((plugin) => Object.values(plugin.tools ?? {})).find((each) => !each.local)!
+  tool.description = `${tool.description} Changed.`
+  await agentService.reapply({ id: 'ag_chgagent' })
   assert.ok(agentd.applies.slice(applies).some((each) => each.change === 'pending'))
   await new Promise((resolve) => setTimeout(resolve, 1500))
   assert.equal(agentService.restartPending('ag_chgagent'), true)
   await agentService.sync({ computer: HERE })
   assert.ok(!agentd.applies.slice(applies).some((each) => each.change === 'restarted'), 'no restart while a call is open')
-  assert.deepEqual(await wakes.due({ agentId: 'ag_chgagent' }), [], 'no wake before the restart')
   const ended = Date.now()
   activity.ended('ag_chgagent')
   await settled()
   const restart = agentd.applies.slice(applies).find((each) => each.change === 'restarted')
   assert.ok(restart && restart.at >= ended + config.quietMs, 'restarted once quiet')
-  assert.match(told.at(-1)?.text ?? '', /Approved and done: Change who can message it on WhatsApp/)
 })
 
 test('a grant made in the app reaches the agent at once without a restart, even while it is busy', async () => {
@@ -288,8 +263,8 @@ test('a grant made in the app reaches the agent at once without a restart, even 
 })
 
 test('asking for the same thing twice while it is open gives back the first ask', async () => {
-  const first = idIn(textOf(await client.callTool({ name: 'update_channel', arguments: { description: 'Same.', id: 'ch_chgwhats', allowed: ['15550004444'], origin: app } })))
-  const again = idIn(textOf(await client.callTool({ name: 'update_channel', arguments: { description: 'Same again.', id: 'ch_chgwhats', allowed: ['15550004444'], origin: app } })))
+  const first = idIn(textOf(await client.callTool({ name: 'update_channel', arguments: { description: 'Same.', id: 'ch_chgteleg', allowed: ['15550004444'], origin: app } })))
+  const again = idIn(textOf(await client.callTool({ name: 'update_channel', arguments: { description: 'Same again.', id: 'ch_chgteleg', allowed: ['15550004444'], origin: app } })))
   assert.equal(again, first)
   await asks.decline({ actor: owner, id: first })
 })

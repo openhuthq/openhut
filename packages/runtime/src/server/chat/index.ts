@@ -119,7 +119,7 @@ export const chat = {
     const outstanding = await threadService.outstanding(threadId)
     for (const messageId of outstanding.deliver) await deliver.send(threadId, { threadId, messageId })
     for (const messageId of outstanding.handoff) await handoff.send(threadId, { threadId, messageId })
-    if (outstanding.hermes || !outstanding.agents.length) return
+    if (!outstanding.agents.length) return
     const running = await db.selectFrom('agent').select('id').where('id', 'in', outstanding.agents).where('wanted', '=', 'running').execute()
     for (const { id } of running) await turn.send(`${threadId}:${id}`, { threadId, agentId: id })
   },

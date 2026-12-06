@@ -1,5 +1,6 @@
-export function slackManifest(name: string) {
+export function slackManifest({ id, name }: { id: string; name: string }) {
   const display = name.slice(0, 35)
+  const url = `${location.origin}/inbox/slack/${id}`
   return {
     _metadata: { major_version: 1, minor_version: 1 },
     display_information: { name: display, description: `${display}, an OpenHut agent`.slice(0, 140), background_color: '#1a1a2e' },
@@ -15,14 +16,15 @@ export function slackManifest(name: string) {
     },
     settings: {
       event_subscriptions: {
-        bot_events: ['app_mention', 'message.channels', 'message.groups', 'message.mpim', 'reaction_added', 'reaction_removed'],
+        request_url: url,
+        bot_events: ['app_mention'],
       },
-      interactivity: { is_enabled: true },
+      interactivity: { is_enabled: true, request_url: url },
       org_deploy_enabled: false,
-      socket_mode_enabled: true,
+      socket_mode_enabled: false,
       token_rotation_enabled: false,
     },
   }
 }
 
-export const slackCreateUrl = (name: string) => `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(slackManifest(name)))}`
+export const slackCreateUrl = (agent: { id: string; name: string }) => `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(slackManifest(agent)))}`

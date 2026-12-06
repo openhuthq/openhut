@@ -16,7 +16,7 @@ const MAX_KEY = 200
 const SESSION_ID = /^[\w-]{1,100}$/
 const READABLE: Kind[] = ['skill', 'memory', 'file', 'upload']
 const WRITABLE: Kind[] = ['skill', 'memory', 'upload']
-const REMOVABLE: Kind[] = ['upload', 'skill-folder', 'session']
+const REMOVABLE: Kind[] = ['upload', 'skill-folder']
 
 let fence: Promise<FenceReport> | undefined
 
@@ -25,7 +25,7 @@ export const commands = {
     parse: () => ({}),
     run: async () => ({
       firewall: await firewall.recent(), image: config.image, ...await box.health(config.image),
-      features: { whatsapp: hermesBox.whatsapp.installed(), browser: browser.installed() },
+      features: { browser: browser.installed() },
     }),
   },
   ps: {
@@ -112,16 +112,6 @@ export const commands = {
     stream: true,
     parse: (v: Fields) => ({ id: agentId(v.id), fps: Number.isInteger(v.fps) && Number(v.fps) >= 1 ? Math.min(Number(v.fps), MAX_FPS) : MAX_FPS }),
     run: async ({ id, fps }: { id: string; fps: number }, { sock, rest }: Stream) => browser.open({ sock, id, fps, rest, running: await agents.isRunning(id) }),
-  },
-  'wa-pair': {
-    stream: true,
-    parse: (v: Fields) => ({ id: agentId(v.id) }),
-    run: async ({ id }: { id: string }, { sock, queue }: Stream) => hermesBox.whatsapp.pair({
-      id, sock, running: await agents.isRunning(id),
-      ended: () => queue(async () => {
-        if (await agents.isRunning(id)) await agents.restart(id)
-      }).catch((e: unknown) => console.error(`wa-pair: restart ${id}: ${e instanceof Error ? e.message : String(e)}`)),
-    }),
   },
 } satisfies Record<string, Command>
 

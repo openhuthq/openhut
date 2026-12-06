@@ -12,7 +12,7 @@ const CHANNELS = [
 ]
 const GROUP_DMS = [{ id: 'G0MPIM', name: 'mpdm-mo--sara--gus-1', is_private: true, is_mpim: true, is_member: true, num_members: 3 }]
 
-const SETUP = { botToken: 'xoxb-1-x', appToken: 'xapp-1-x', configToken: 'xoxe.xoxp-1-x', icon: Buffer.from('png').toString('base64'), agentName: 'Gus' }
+const SETUP = { botToken: 'xoxb-1-x', configToken: 'xoxe.xoxp-1-x', icon: Buffer.from('png').toString('base64'), agentName: 'Gus' }
 
 function fakeSlack(t: TestContext, { scopes = 'channels:read,channels:join,chat:write', iconError = '' } = {}) {
   const calls: { method: string; token: string; params: URLSearchParams; form?: FormData }[] = []

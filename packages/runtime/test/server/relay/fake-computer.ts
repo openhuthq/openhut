@@ -41,7 +41,7 @@ export function fakeComputer({ id }: { id: string }) {
     },
   })
   const ended = { count: 0 }
-  const link: Link = { mux: sides.main, features: { whatsapp: false, browser: false }, gvisor: true, end: () => { ended.count++ } }
+  const link: Link = { mux: sides.main, features: { browser: false }, gvisor: true, end: () => { ended.count++ } }
   forward.link({ computer: id, link })
   return { agentd, opened, homes, broken, link, ended }
 }

@@ -16,10 +16,8 @@ import { liveService } from '../platform/live-service.ts'
 import { deleted } from '../platform/responses.ts'
 import { connectionService } from '../connections/connection-service.ts'
 import { isAdmin, peopleOf, type Caller } from '../team/identity.ts'
-import { audienceOf } from '../channels/audience.ts'
 import { resolveSlots } from '../models/model-slots.ts'
 import { providerService } from '../models/provider-service.ts'
-import type { RenderedChannel } from '../../plugins/channels/index.ts'
 import { recordsService, type Held } from '../platform/records.ts'
 import { HERE, HOME } from '../team/home.ts'
 import { runSet } from './run-set.ts'
@@ -483,22 +481,11 @@ async function tellAgent(id: string): Promise<void> {
 }
 
 async function ctxOf(row: AgentRow): Promise<Omit<AgentCtx, 'gateway'>> {
-  const channels = await db.selectFrom('channel').selectAll().where('agent_id', '=', row.id).orderBy('kind').execute()
   const slots = resolveSlots({ model: row.model, catalog: providerService.catalog })
   return {
     agent: { ...row, slots }, token: agentToken({ id: row.id, epoch: row.token_epoch }), channelKey: unseal(row.channel_key),
-    channels: channels.filter((channel) => channel.kind !== 'telegram' || channel.status === 'connected').map(renderedChannel), connections: await connectionService.reachable({ agent: row }),
+    connections: await connectionService.reachable({ agent: row }),
     secrets: (await db.selectFrom('agent_secret').select(['name', 'hosts']).where('agent_id', '=', row.id).orderBy('name').execute()).map(({ name, hosts }) => ({ name, hosts: JSON.parse(hosts) as string[] })),
-  }
-}
-
-function renderedChannel(channel: Selectable<Database['channel']>): RenderedChannel {
-  const audience = audienceOf(channel)
-  switch (channel.kind) {
-    case 'whatsapp': return { kind: 'whatsapp', audience }
-    case 'slack': return { kind: 'slack', audience }
-    case 'telegram': return { kind: 'telegram', audience }
-    case 'discord': return { kind: 'discord', audience }
   }
 }
 
