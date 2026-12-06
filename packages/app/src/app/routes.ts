@@ -18,7 +18,7 @@ export function routeOf(path: string): Route {
   const [section = '', id = '', dialog = '', detail = '', ...rest] = path.split('/').slice(1).map(decodeURIComponent)
   if (section === 'connections') return { page: 'connections' }
   if (section === 'threads' && id === 'new' && !dialog) return { page: 'new-thread' }
-  if (section === 'home' && !id) return { page: 'inbox' }
+  if ((section === 'inbox' || section === 'home') && !id) return { page: 'inbox' }
   if (section === 'tasks' && !id) return { page: 'tasks' }
   if (section === 'tasks' && !dialog) return { page: 'tasks', taskId: id }
   if (section === 'settings') return { page: 'settings', tab: id }

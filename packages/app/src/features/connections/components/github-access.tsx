@@ -8,7 +8,7 @@ import { type CreateGithubConnection } from '@openhut/common/connections/github-
 import { Button, buttonVariants } from '@/components/ui/button'
 import { RequestCard } from '@/components/request-card'
 import { Glyph } from '@/components/glyph'
-import { I, PILL, SetupSheet, Check, Row, Rows } from '@/components/kit'
+import { Dot, I, PILL, SetupSheet, Check, Row, Rows } from '@/components/kit'
 import { HoldAnswer, useAnswer } from '@/lib/queries/asks'
 import { ASKS_KEY, asksKey, INBOX_KEY, GITHUB_INSTALLATIONS_KEY, githubWaitsKey } from '@/lib/query-keys'
 import { openSignInTab, useAuthorizeConnection } from '@/features/connections/api/connections'
@@ -65,7 +65,7 @@ export function GitHubAskRow({ agent, ask, compact }: { agent: Agent; ask: Ask; 
       <span className={cn('flex min-w-0 flex-1 flex-col', compact ? 'text-[13px]' : 'text-[13.5px]')}>
         <span className="flex min-w-0 items-center gap-1 whitespace-nowrap"><span className="shrink-0 text-ink">GitHub</span>{app && !note && <><span className="text-mute">·</span><Avatar url={app.ownerAvatar} name={app.owner} org={app.ownerType === 'Organization'} size={20} /><span className="truncate text-ink">{app.owner}</span></>}{compact && <><span className="text-mute">·</span><span className="truncate text-mute">{askLine(ask)}</span></>}</span>
         {!note && !compact && <span className="truncate text-[12.5px] text-mute">{askLine(ask)}</span>}
-        {note && !compact && <span className="flex items-center gap-1.5 text-[12px] text-mute">{dot && <i className="size-1.5 animate-[blinkdot_1s_infinite] rounded-full bg-amber" />}{note}</span>}
+        {note && !compact && <span className="flex items-center gap-1.5 text-[12px] text-mute">{dot && <Dot tone="wait" />}{note}</span>}
       </span>
       {ask.status === 'done' && <span className={cn('inline-flex items-center gap-1.5 text-ink', compact ? 'text-[12.5px]' : 'h-7 text-[13px]')}><I icon={CheckmarkCircle02Icon} size={compact ? 14 : 16} className="text-hue-green" />{!compact && 'Connected'}</span>}
       {ask.status === 'declined' && <span className="text-[13px] text-mute">Not now</span>}

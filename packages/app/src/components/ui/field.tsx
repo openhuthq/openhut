@@ -9,10 +9,6 @@ export function FieldLabel({ className, strong = false, ...props }: ComponentPro
   return <label className={cn(strong && 'text-sm font-medium', 'phone:text-[14px] phone:font-normal phone:text-mute', className)} {...props} />
 }
 
-export function FieldTitle({ className, ...props }: ComponentProps<'span'>) {
-  return <span className={cn('text-sm font-medium', className)} {...props} />
-}
-
 export function FieldDescription({ className, ...props }: ComponentProps<'span'>) {
   return <span className={cn('text-xs text-mute', className)} {...props} />
 }

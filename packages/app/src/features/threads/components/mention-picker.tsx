@@ -5,7 +5,7 @@ import { PersonFace } from '@/components/custom/person-face'
 import type { OpenHutAgent } from '@/lib/openhut'
 import { useAgents } from '@/lib/queries/agents'
 import { useOwner, usePeople } from '@/lib/queries/people'
-import { matching, mentionAfter, mentionAt, mentionBefore, taggedPeople } from '@/features/threads/members'
+import { matching, mentionAfter, mentionAt, mentionBefore, ROOM_AFTER, ROOM_BEFORE, taggedPeople } from '@/features/threads/members'
 import { cn } from '@/lib/utils'
 
 export type Choice =
@@ -75,7 +75,7 @@ export function useMentions({ members, onPicked, below = false }: { members: str
   const pick = (picked: Choice) => {
     if (!box || !open) return
     const caret = box.selectionStart
-    const tag = `@${picked.name} `
+    const tag = `${ROOM_BEFORE}@${picked.name}${ROOM_AFTER} `
     box.focus()
     box.setSelectionRange(open.start, caret)
     if (!document.execCommand('insertText', false, tag)) {

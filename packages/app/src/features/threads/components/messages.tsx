@@ -1,5 +1,5 @@
 import { lazyRetry } from '@/components/error-boundary'
-import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode, type ComponentType, type MouseEvent } from 'react'
+import { Children, createContext, Suspense, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode, type ComponentType, type MouseEvent } from 'react'
 import * as z from 'zod/mini'
 import { threadRoute } from '@/config/paths'
 import type { UIMessage } from 'ai'
@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { I } from '@/components/kit'
 import { Orb } from '@/components/orb'
 import { PersonFace } from '@/components/custom/person-face'
+import { Mention } from '@/features/threads/components/mention-layer'
 import { useOwner } from '@/lib/queries/people'
 import { personName } from '@/lib/format'
 import { Face, nameColor } from '@/components/agent-face'
@@ -148,7 +149,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
       {shownStep && !work && <span className={STATUS_ROW} role="status">{!blocks.length && <Orb state="connecting" className="-mx-[3px]" />}<span className="min-w-0 flex-1 truncate text-body phone:whitespace-normal">{shownStep === WAITING ? 'Waiting…' : <Patient step={shownStep} />}</span>{live && !blocks.length && <Since from={startedAt ? Date.parse(startedAt) : born.current} />}{live && stop && <StopButton name={agent.name} onStop={stop} />}</span>}
       {blocks.map((block, index) => block.type === 'text'
-        ? <div key={index} className={cn('msg-t max-w-[78%] self-start rounded-[12px_12px_12px_4px] bg-soft px-3 py-[7px] dark:bg-[color-mix(in_oklch,var(--ink)_4%,transparent)] [&_[data-chip]]:bg-card phone:max-w-[88%]', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
+        ? <div key={index} className={cn('msg-t max-w-[78%] self-start rounded-[12px_12px_12px_4px] bg-soft px-3 py-[7px] dark:bg-[color-mix(in_oklch,var(--ink)_4%,transparent)] phone:max-w-[88%]', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} agentId={agentId} card={part.data} done={said?.(doneText(part.data)) ?? false} />)}
@@ -207,25 +208,18 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
     <span className="grid min-w-0 gap-1"><span className="text-[13px] text-body">{personName(author)}</span>
       {files.length > 0 && <span className="flex flex-wrap gap-1.5">{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</span>}
       {call?.card && <CallCardMessage call={call} card={call.card} name={author} text={text} />}
-      {text && !call?.card && <CopyMenu text={text}><span className="max-w-[420px] rounded-[12px_12px_12px_4px] bg-soft px-3 py-[7px] [&_[data-chip]]:bg-card text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</span></CopyMenu>}
+      {text && !call?.card && <CopyMenu text={text}><span className="max-w-[420px] rounded-[12px_12px_12px_4px] bg-soft px-3 py-[7px] text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink pointer-coarse:select-none">{body}</span></CopyMenu>}
     </span>
   </div>
   return <div className="flex flex-col items-end gap-1.5">
     {files.length > 0 && <div className="flex max-w-[78%] flex-wrap justify-end gap-1.5">{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</div>}
-    {text && <CopyMenu text={text}><div className="max-w-[78%] rounded-[12px_12px_4px_12px] bg-primary px-3 py-[7px] text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-primary-foreground transition-[scale,box-shadow] origin-bottom-right data-popup-open:scale-[1.03] data-popup-open:shadow-menu dark:bg-[color-mix(in_oklch,var(--ink)_18%,transparent)] dark:text-ink [&_[data-chip]]:bg-[color-mix(in_oklch,var(--card)_18%,transparent)] [&_[data-chip]]:text-inherit pointer-coarse:select-none">{body}</div></CopyMenu>}
+    {text && <CopyMenu text={text}><div className="max-w-[78%] rounded-[12px_12px_4px_12px] bg-primary px-3 py-[7px] text-[14px]/[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-primary-foreground transition-[scale,box-shadow] origin-bottom-right data-popup-open:scale-[1.03] data-popup-open:shadow-menu dark:bg-[color-mix(in_oklch,var(--ink)_18%,transparent)] dark:text-ink pointer-coarse:select-none">{body}</div></CopyMenu>}
     {seen && <SeenBy threadId={seen} />}
   </div>
 }
 
-const CHIP = 'rounded-md bg-soft px-1.5 py-px font-medium whitespace-nowrap text-ink no-underline'
-
-function Chip({ agentId, children }: { agentId?: string; children?: ReactNode }) {
-  if (agentId) return <a data-chip href={agentPath({ agentId })} className={cn(CHIP, 'hover:bg-mid')}>{children}</a>
-  return <span data-chip className={CHIP}>{children}</span>
-}
-
 function Chipped({ parts }: { parts: Part[] }) {
-  return parts.map((part, index) => typeof part === 'string' ? part : <Chip key={index} agentId={part.agentId}>{part.chip}</Chip>)
+  return parts.map((part, index) => typeof part === 'string' ? part : <Mention key={index} text={part.chip} agentId={part.agentId} />)
 }
 
 function CopyMenu({ text, children }: { text: string; children: ReactElement }) {
@@ -312,8 +306,7 @@ function OutLink({ href, children }: { href?: string; children?: ReactNode }) {
 }
 
 export function ChatLink({ href, children }: { href?: string; children?: ReactNode }) {
-  const { save } = useContext(ChatFiles)
-  if (href?.startsWith('#@')) return <Chip agentId={href.slice(2) || undefined}>{children}</Chip>
+  if (href?.startsWith('#@')) return <Mention text={Children.toArray(children).join('')} agentId={href.slice(2) || undefined} />
   const path = href === undefined ? undefined : homeFile(href)
   if (path) return <SentFile name={nameOf(path)} path={path} mediaType={mediaTypeOf(path)} />
   const bare = href !== undefined && children === href && /^https?:\/\//.test(href)

@@ -7,7 +7,8 @@ import { Input } from '@/components/ui/input'
 import { ConfirmButton } from '@/components/confirm-button'
 import { ErrorNote } from '@/components/error-note'
 import { I } from '@/components/kit'
-import { EmptyScene, SceneLoading } from '@/components/empty-art'
+import { SceneLoading } from '@/components/empty-art'
+import { EmptyState } from '@/components/empty-state'
 import { formValues } from '@/lib/form'
 import { ago } from '@/lib/format'
 import { toastError } from '@/lib/toast'
@@ -20,7 +21,7 @@ export function KeysList({ agent }: { agent: Agent }) {
       {!secrets.data && !secrets.error && <SceneLoading />}
       {secrets.data && (secrets.data.length
         ? secrets.data.map((secret) => <KeyRow key={secret.id} agent={agent} secret={secret} />)
-        : <EmptyScene kind="vault" title="Nothing here yet" line={`When ${agent.name} needs a password or API key, it asks you in the chat.`} />)}
+        : <EmptyState art="vault" title="Nothing here yet" line={`When ${agent.name} needs a password or API key, it asks you in the chat.`} />)}
   </>
 }
 

@@ -13,6 +13,7 @@ export const ThreadOrigin = z.object({
   platform: z.enum(['app', 'discord', 'webhook', 'routine']),
   label: z.string(),
   url: z.optional(z.string()),
+  space: z.optional(z.boolean()),
 })
 export type ThreadOrigin = z.infer<typeof ThreadOrigin>
 
@@ -170,6 +171,7 @@ export const CreateThread = z.object({
   text: z.string().check(z.maxLength(100_000)),
   files: z.optional(z.array(ThreadFile).check(z.maxLength(MAX_FILES))),
   people: z.optional(People),
+  space: z.optional(z.boolean()),
 })
 export type CreateThread = z.infer<typeof CreateThread>
 

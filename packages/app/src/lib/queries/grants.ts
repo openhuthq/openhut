@@ -1,4 +1,4 @@
-import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Deleted, List } from '@openhut/common/api.ts'
 import { Grant } from '@openhut/common/agents/agent.ts'
 import { openhut } from '@/lib/openhut'
@@ -10,13 +10,6 @@ const DELETED_GRANT = Deleted('grant')
 
 export function useGrants(filter: { agentId: string } | { connectionId: string }) {
   return useQuery({ queryKey: grantsKey(filter), queryFn: () => request({ schema: GRANT_LIST, of: 'agentId' in filter ? filter.agentId : filter.connectionId, path: `/api/grants?${new URLSearchParams(filter)}` }).then((page) => page.data) })
-}
-
-export function useConnectionGrants(connection: { computers: { id: string }[] }) {
-  return useQueries({
-    queries: connection.computers.map(({ id }) => ({ queryKey: grantsKey({ connectionId: id }), queryFn: () => request({ schema: GRANT_LIST, of: id, path: `/api/grants?${new URLSearchParams({ connectionId: id })}` }).then((page) => page.data) })),
-    combine: (results) => ({ data: results.every((result) => result.data) ? results.flatMap((result) => result.data ?? []) : undefined }),
-  })
 }
 
 export function useCreateGrant() {

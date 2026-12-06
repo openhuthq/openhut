@@ -1,3 +1,4 @@
+import type { Mark } from '@/components/status-mark'
 import * as z from 'zod/mini'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { dayOf, timeOf } from '../../lib/when.ts'
@@ -19,6 +20,8 @@ export function groupTasks({ tasks, now = Date.now() }: { tasks: Task[]; now?: n
 }
 
 export const BOARD_STATES: TaskState[] = ['blocked', 'todo', 'doing', 'review', 'done']
+export const TASK_MARK: Record<TaskState, Mark> = { blocked: 'needs', review: 'review', doing: 'working', todo: 'todo', done: 'done', canceled: 'stopped' }
+
 export const BOARD_LABEL: Partial<Record<TaskState, string>> = { blocked: 'Needs you', todo: 'To do', doing: 'Working on it', review: 'In review', done: 'Done' }
 
 export type Column = { state: TaskState; label: string; tasks: Task[] }
@@ -64,11 +67,6 @@ export function openCount(tasks: Task[]) {
 
 export function needsYou(tasks: Task[]) {
   return tasks.filter((task) => task.state === 'blocked').length
-}
-
-export function stepOrder(tasks: Task[]) {
-  const { groups, older } = groupTasks({ tasks })
-  return [...groups.flatMap((group) => group.tasks), ...older].map((task) => task.id)
 }
 
 export const PR_WORD: Record<TaskPrState, string> = { open: 'Open', merged: 'Merged', closed: 'Closed', gone: 'Deleted' }
@@ -137,17 +135,6 @@ export function toggleCollapsed({ agentId, collapsed, id, storage }: { agentId: 
   const next = collapsed.includes(id) ? collapsed.filter((each) => each !== id) : [...collapsed, id]
   try { storage().setItem(COLLAPSED(agentId), JSON.stringify(next)) } catch { return next }
   return next
-}
-
-export type TasksView = { popup: boolean; task: string | null }
-export type TasksMove = { type: 'icon' } | { type: 'open'; id: string } | { type: 'crumb' } | { type: 'closePopup' } | { type: 'closeTask' }
-
-export function moveTasks({ view, move }: { view: TasksView; move: TasksMove }): TasksView {
-  if (move.type === 'icon') return { ...view, popup: !view.popup }
-  if (move.type === 'open') return { popup: false, task: move.id }
-  if (move.type === 'crumb') return { popup: true, task: null }
-  if (move.type === 'closePopup') return { ...view, popup: false }
-  return { ...view, task: null }
 }
 
 export type Teammate = Pick<Agent, 'id' | 'name' | 'instructions' | 'face'>

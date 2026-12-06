@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react'
-import { queryOptions, useMutation, useMutationState, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Deleted } from '@openhut/common/api.ts'
 import { Agent, type CreateAgent } from '@openhut/common/agents/agent.ts'
 import { AgentFace } from '@openhut/common/agents/face.ts'
@@ -23,20 +22,6 @@ export function useCreateAgent() {
       navigate(`/agents/${encodeURIComponent(agent.id)}`)
     },
   })
-}
-
-const RESTARTS = ['instructions', 'model', 'codeExecution', 'browser'] as const
-const RESTART_SHOWN_MS = 1800
-
-export function useRestarting(agentId: string) {
-  const pending = useMutationState({ filters: { mutationKey: ['agent-update', agentId], status: 'pending' }, select: (mutation) => mutation.state.variables }).some((variables) => typeof variables === 'object' && variables !== null && RESTARTS.some((field) => field in variables))
-  const [lingering, setLingering] = useState(false)
-  useEffect(() => {
-    if (pending) return setLingering(true)
-    const timer = setTimeout(() => setLingering(false), RESTART_SHOWN_MS)
-    return () => clearTimeout(timer)
-  }, [pending])
-  return pending || lingering
 }
 
 export function useDeleteAgent(agentId: string) {

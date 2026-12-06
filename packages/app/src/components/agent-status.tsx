@@ -19,10 +19,6 @@ export function toneOf(agent: Agent): Tone {
   return STATES[agentState(agent)][0]
 }
 
-export function wordOf(agent: Agent): string {
-  return STATES[agentState(agent)][1]
-}
-
 export function troubleOf(agent: Agent): string | undefined {
   const [tone, word] = STATES[agentState(agent)]
   return tone === 'bad' ? word : undefined

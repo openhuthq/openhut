@@ -5,7 +5,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { PhonePage } from '@/app/layout/phone-page'
 import { shown } from '@/lib/native'
 import { type Route } from '@/app/routes'
-import { agentPath, NEW_THREAD_PATH } from '@/config/paths'
+import { agentPath } from '@/config/paths'
 import { useAgents, useShareLocalFaces } from '@/lib/queries/agents'
 import { AgentView } from '@/app/routes/agent'
 import { NewAgentDialog } from '@/features/agents/components/new-agent'
@@ -18,7 +18,7 @@ import { pinned } from '@/app/layout/sidebar-order'
 import { memberOf } from '@/lib/places'
 import { byCreation, previewOf } from '@/features/agents/progress'
 import { PHONE, useMedia } from '@/lib/media'
-import { navigate, open, Redirect, useOpen } from '@/lib/router'
+import { navigate, open, Redirect, useOpen, useSearch } from '@/lib/router'
 import { TemplatesDialog } from '@/features/templates/templates-dialog'
 import { cn } from '@/lib/utils'
 import { ErrorBoundary } from '@/components/error-boundary'
@@ -40,6 +40,7 @@ export function Shell({ route }: { route: ShellRoute }) {
   const [collapsed, setCollapsed] = useState(savedCollapsed)
   useEffect(() => saveCollapsed(collapsed), [collapsed])
   const opened = useOpen()
+  const search = useSearch()
   const phone = useMedia(PHONE)
   const hidden = collapsed && !phone
   const order = useRef<string[]>([])
@@ -62,9 +63,12 @@ export function Shell({ route }: { route: ShellRoute }) {
   const contacts = [...pinned(created), ...created.filter((contact) => !pinned(created).includes(contact))]
   const newAgent = () => navigate(activeId ? agentPath({ agentId: activeId, dialog: 'new' }) : '/new')
   order.current = contacts.map(({ agent }) => agent.id)
-  return <div className="relative flex h-dvh overflow-hidden bg-canvas pt-[env(safe-area-inset-top)] phone:bg-sidebar pb-[env(safe-area-inset-bottom)] text-left">
-    {hidden && <Tooltip label="Show sidebar ⌘\"><Button type="button" variant="bare" aria-label="Show sidebar" onClick={() => setCollapsed(false)} className={cn(ICON_BUTTON, 'absolute top-3 left-4 z-20 animate-[fadein_160ms_ease-out]')}><I icon={SidebarLeftIcon} size={18} /></Button></Tooltip>}
-    <ErrorBoundary><Sidebar contacts={agents.data && contacts} activeId={threadId && threadId !== activeId ? undefined : activeId} collapsed={hidden} onCollapse={() => setCollapsed((on) => !on)} onNew={newAgent} /></ErrorBoundary>
+  const asked = new URLSearchParams(search).get('agent')
+  const lead = contacts.find(({ agent }) => agent.id === asked)?.agent ?? contacts[0]?.agent
+  const space = new URLSearchParams(search).has('space')
+  return <div data-collapsed={hidden || undefined} className="group/shell relative flex h-dvh overflow-hidden bg-canvas pt-[env(safe-area-inset-top)] phone:bg-sidebar pb-[env(safe-area-inset-bottom)] text-left">
+    {!phone && <Tooltip label={hidden ? 'Show sidebar ⌘\\' : 'Hide sidebar ⌘\\'}><Button type="button" variant="bare" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} aria-expanded={!hidden} onClick={() => setCollapsed((on) => !on)} className={cn(ICON_BUTTON, 'absolute top-3 left-3 z-30')}><I icon={SidebarLeftIcon} size={18} /></Button></Tooltip>}
+    <ErrorBoundary><Sidebar contacts={agents.data && contacts} activeId={threadId && threadId !== activeId ? undefined : activeId} collapsed={hidden} onNew={newAgent} /></ErrorBoundary>
     <ErrorBoundary page key={activeId ?? route.page}>
       {route.page === 'agent' && (phone
         ? <PhonePage key={route.agentId}><AgentView agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} /></PhonePage>
@@ -74,19 +78,24 @@ export function Shell({ route }: { route: ShellRoute }) {
       {route.page === 'tasks' && !phone && (route.taskId ? <TaskPage key={route.taskId} taskId={route.taskId} /> : <TasksBoard />)}
       {route.page === 'tasks' && phone && <PhonePage grouped><PhoneTasks /></PhonePage>}
       {route.page === 'tasks' && phone && route.taskId && <PhonePage key={route.taskId} to="/tasks" grouped><PhoneTask taskId={route.taskId} /></PhonePage>}
-      {route.page === 'new-thread' && agents.data && (phone ? <PhonePage><NewThread key={contacts[0]?.agent.id} lead={contacts[0]?.agent} /></PhonePage> : <NewThread key={contacts[0]?.agent.id} lead={contacts[0]?.agent} />)}
+      {route.page === 'new-thread' && agents.data && (phone ? <PhonePage><NewThread key={space ? 'space' : lead?.id} lead={space ? undefined : lead} /></PhonePage> : <NewThread key={space ? 'space' : lead?.id} lead={space ? undefined : lead} />)}
       {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>
     {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} />}
-    {opened === 'threads' && <ThreadsDialog onClose={() => open()} />}
+    {opened?.startsWith('threads') && <ThreadsDialog agentId={opened.split(':')[1]} title={threadsTitle(agents.data, opened.split(':')[1])} onClose={() => open()} />}
   </div>
+}
+
+function threadsTitle(agents: { id: string; name: string }[] | undefined, agentId: string | undefined) {
+  const agent = agents?.find((each) => each.id === agentId)
+  return agent ? `${agent.name}\u2019s threads` : 'Threads'
 }
 
 function Home({ first, adding }: { first: string | undefined; adding: boolean }) {
   const phone = useMedia(PHONE)
   if (first && phone) return adding ? <NewAgentDialog onClose={() => navigate('/')} modelSteps={NewAgentSteps} /> : null
   if (first && adding) return <Redirect to={agentPath({ agentId: first, dialog: 'new' })} />
-  if (first) return <Redirect to={NEW_THREAD_PATH} />
+  if (first) return <Redirect to={agentPath({ agentId: first })} />
   return <section className="relative flex min-w-0 flex-1 flex-col bg-canvas">
     <PhoneTop />
     <EmptyState mood="asleep" line="No agents yet" className="m-auto" action={<Button type="button" variant="text" onClick={() => open('templates')}>Start from a template</Button>} />

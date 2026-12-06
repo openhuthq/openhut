@@ -685,6 +685,16 @@ test('a thread starts on its first message: named from it, listed as mine with w
   assert.equal((await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatnewt'], text: '  ' } })).statusCode, 400)
 })
 
+test('a Space is a thread started with space: marked in its origin and named by its lead like any thread', async () => {
+  const before = named.length
+  const made = (await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatnewt'], text: '@Newt let us plan the launch', space: true } })).json()
+  assert.equal(made.origin.space, true)
+  assert.equal(made.titleBy, 'auto')
+  assert.ok(named.length > before, 'its lead is asked for a name')
+  const plain = (await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatnewt'], text: 'just a thread' } })).json()
+  assert.equal(plain.origin.space, undefined)
+})
+
 test('a teammate tagged by name gets the thread in their list as needing them until they open it, and a waiting ask needs its agent\'s owner', async () => {
   const mate = { id: 'usr_chatmate', email: 'mate@example.com', role: 'member' as const }
   const made = (await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatnewt'], text: '@Mattie can you check the deploy' } })).json()

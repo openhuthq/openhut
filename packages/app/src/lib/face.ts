@@ -221,8 +221,3 @@ export function faceArt({ look, tile = false }: { look: Look; tile?: boolean }) 
   const top = `<g class="c-hat">${hair ? hair.front(color) : ''}${look.hat ? COSTUME[look.hat] : ''}${look.extra ? COSTUME[look.extra] : ''}</g>`
   return ground + (hair?.back ? hair.back(color) : '') + body + face + top
 }
-
-export function faceUri({ look, view = 'full', size, tile = false }: { look: Look; view?: keyof typeof VIEWS; size: number; tile?: boolean }) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${VIEWS[view]}" width="${size}" height="${size}">${faceArt({ look, tile: tile && view === 'full' })}</svg>`
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`
-}

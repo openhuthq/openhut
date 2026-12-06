@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { activityLine, boardColumns, filterBoard, filterSearch, readFilter, toggled, canReopen, issueTip, moveTasks, cardItems, cardLine, groupTasks, needsYou, noteText, openCount, prTip, savedCollapsed, stepOrder, toggleCollapsed, when } from '../../../src/features/tasks/model.ts'
+import { activityLine, boardColumns, filterBoard, filterSearch, readFilter, toggled, canReopen, issueTip, cardItems, cardLine, groupTasks, needsYou, noteText, openCount, prTip, savedCollapsed, toggleCollapsed, when } from '../../../src/features/tasks/model.ts'
 import type { Task, TaskActivity } from '@openhut/common/tasks.ts'
 
 const NOW = Date.parse('2026-11-29T12:00:00Z')
@@ -24,11 +24,10 @@ test('done this week stays in view; older done and canceled tasks go behind Show
   assert.deepEqual(older.map((each) => each.id).sort(), ['dropped', 'old'])
 })
 
-test('counts and step order follow the list', () => {
+test('counts follow the list', () => {
   const tasks = [task('a'), task('b', { state: 'blocked', updatedAt: hoursAgo(3) }), task('c', { state: 'done', closedAt: hoursAgo(1) })]
   assert.equal(openCount(tasks), 2)
   assert.equal(needsYou(tasks), 1)
-  assert.deepEqual(stepOrder(tasks), ['b', 'a', 'c'])
 })
 
 test('folded groups are remembered per agent and survive bad storage', () => {
@@ -91,24 +90,6 @@ test('chat cards parse what the runtime sends and drop anything else', () => {
   const good = cardItems([{ id: 'tk_1', title: 'Fix the Safari login redirect', state: 'review', change: 'linked', pr: 812 }])
   assert.equal(cardLine(good[0]), 'In review · #812')
   assert.equal(cardLine({ ...good[0], state: 'doing', change: 'added', pr: null }), 'Added a task · In progress')
-})
-
-test('canceled and older done tasks keep their place in the step order', () => {
-  const tasks = [task('open'), task('dropped', { state: 'canceled', closedAt: hoursAgo(2), updatedAt: hoursAgo(2) }), task('old', { state: 'done', closedAt: hoursAgo(24 * 9), updatedAt: hoursAgo(24 * 9) })]
-  assert.deepEqual(stepOrder(tasks), ['open', 'dropped', 'old'])
-})
-
-test('the icon toggles the popup; a row or chat card closes it and opens the task; the breadcrumb goes back to the popup and closes the split', () => {
-  const closed = { popup: false, task: null }
-  const listed = moveTasks({ view: closed, move: { type: 'icon' } })
-  assert.deepEqual(listed, { popup: true, task: null })
-  assert.deepEqual(moveTasks({ view: listed, move: { type: 'icon' } }), closed)
-  assert.deepEqual(moveTasks({ view: listed, move: { type: 'closePopup' } }), closed)
-  const opened = moveTasks({ view: listed, move: { type: 'open', id: 'tk_1' } })
-  assert.deepEqual(opened, { popup: false, task: 'tk_1' })
-  assert.deepEqual(moveTasks({ view: closed, move: { type: 'open', id: 'tk_2' } }), { popup: false, task: 'tk_2' })
-  assert.deepEqual(moveTasks({ view: opened, move: { type: 'crumb' } }), listed)
-  assert.deepEqual(moveTasks({ view: opened, move: { type: 'closeTask' } }), closed)
 })
 
 test('a linked Linear issue reads as its key, with title and state in the tip when known', () => {

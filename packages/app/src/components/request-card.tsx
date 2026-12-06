@@ -23,8 +23,6 @@ const DEFAULT_DECIDED: Record<Ask['status'], Decided | undefined> & { expired: D
   undone: { label: 'Undone', tone: 'secondary' },
 }
 
-export const EXPIRED = DEFAULT_DECIDED.expired
-
 export function RequestCard({ agent, change, icon, action, title, description = change.description, aside, decided = DEFAULT_DECIDED[change.status], error, actions, after, words, children }: {
   agent: Agent; change: Ask; icon: ReactNode; action?: Action; title: ReactNode; description?: ReactNode; aside?: ReactNode; decided?: Decided; error?: string; actions?: ReactNode; after?: ReactNode; words?: Words; children?: ReactNode
 }) {
@@ -69,14 +67,6 @@ export function Details({ label = 'Details', open, children }: { label?: string;
     <CollapsibleTrigger className="group/details -ml-1 inline-flex w-fit cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-1 py-0.5 text-mute hover:text-ink phone:-my-2.5 phone:min-h-11 phone:w-full">{label}<span className="[transition:transform_.15s] group-data-panel-open/details:rotate-90">›</span></CollapsibleTrigger>
     <CollapsibleContent><div className="flex flex-col gap-1.5 pl-1 text-[12.5px]/[1.5] text-body [overflow-wrap:anywhere]">{children}</div></CollapsibleContent>
   </Collapsible>
-}
-
-export function DetailRow({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3"><span className="text-mute">{label}</span><span className="text-ink">{children}</span></div>
-}
-
-export function AppLine({ icon, name, line }: { icon: ReactNode; name: string; line?: string }) {
-  return <span className="flex min-w-0 items-center gap-2 text-[13px]">{icon}<span className="min-w-0 truncate"><span className="text-ink">{name}</span>{line && <span className="text-mute"> — {line}</span>}</span></span>
 }
 
 export function Quiet({ agent, line }: { agent: Agent; line: string }) {

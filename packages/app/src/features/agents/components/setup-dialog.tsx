@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import { ArrowLeft01Icon, AiBrain01Icon, CheckListIcon, TaskAdd01Icon, TaskEdit01Icon, ViewIcon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, Cancel01Icon, Delete02Icon, Globe02Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PencilEdit02Icon, PlayIcon, PlusSignIcon, Settings02Icon, SourceCodeIcon, StarIcon, StopIcon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { AiBrain01Icon, CheckListIcon, TaskAdd01Icon, TaskEdit01Icon, ViewIcon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, CpuIcon, Globe02Icon, SourceCodeIcon, StarIcon, Delete02Icon, PlayIcon, StopIcon, Cancel01Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { ChannelKind } from '@openhut/common/channels/channel.ts'
 import { Button } from '@/components/ui/button'
@@ -16,7 +16,8 @@ import { AccessPicker } from '@/features/agents/components/access'
 import { Face } from '@/components/agent-face'
 import { PushList, PushPage, SheetClose } from '@/components/push-list'
 import { MemoryEditor } from '@/features/agents/components/memory-dialog'
-import { EmptyScene, SceneLoading } from '@/components/empty-art'
+import { SceneLoading } from '@/components/empty-art'
+import { EmptyState } from '@/components/empty-state'
 import { KeysList } from '@/features/agents/components/secrets'
 import { ActivityList } from '@/features/agents/components/activity-dialog'
 import { SkillsBrowser, type Crumb } from '@/features/agents/components/skills-dialog'
@@ -48,6 +49,7 @@ const SETUP_TABS = [
   { slug: 'skills', name: 'Skills', icon: BookOpen01Icon, hue: 'text-hue-amber' },
   { slug: 'routines', name: 'Routines', icon: HistoryIcon, hue: 'text-hue-green' },
   { slug: 'webhooks', name: 'Webhooks', icon: WebhookIcon, hue: 'text-hue-sky' },
+  { slug: 'runtime', name: 'Runtime', icon: CpuIcon, hue: 'text-hue-violet' },
   { slug: 'keys', name: 'Vault', icon: Key01Icon, hue: 'text-hue-amber' },
   { slug: 'activity', name: 'Activity', icon: Analytics01Icon, hue: 'text-hue-blue' },
 ] as const
@@ -55,7 +57,8 @@ const SETUP_TABS = [
 const LINE = 'flex h-[42px] w-full items-center gap-3 text-[13.5px] text-ink no-underline'
 const PHONE_GROUP = 'flex flex-col phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/75 phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[58px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair phone:[&>*]:h-auto phone:[&>*]:min-h-12 phone:[&>*]:px-3.5 phone:[&>*]:gap-4 phone:[&>*]:text-[16px]'
 const VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-[13.5px] text-body'
-const CARD = 'flex flex-col overflow-hidden rounded-lg border border-hair phone:rounded-2xl phone:border-0 phone:bg-card dark:phone:bg-raised/75 [&>*+*]:shadow-[inset_0_1px_0_var(--hair)] phone:[&>*+*]:shadow-none phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[40px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair [&>*]:mx-0 [&>*]:flex [&>*]:h-auto [&>*]:min-h-10 [&>*]:w-full [&>*]:items-center [&>*]:gap-3 [&>*]:rounded-none [&>*]:px-3 [&>*]:text-[13.5px]'
+const CARD = 'flex flex-col -mx-2.5 phone:mx-0 phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/75 [&>*]:mx-0 [&>*]:flex [&>*]:h-auto [&>*]:min-h-10 [&>*]:w-full [&>*]:items-center [&>*]:gap-3 [&>*]:rounded-lg [&>*]:px-2.5 [&>*]:text-[13.5px] phone:[&>*]:rounded-none phone:[&>*]:px-3'
+const ICON_ACTION = 'grid size-8 place-items-center rounded-lg p-0 text-mute hover:bg-hover hover:text-ink'
 const KINDS: Record<ChannelKind, string> = { slack: 'Slack', discord: 'Discord', whatsapp: 'WhatsApp', telegram: 'Telegram' }
 
 export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; tab: string | undefined; onClose: () => void; children?: ReactNode }) {
@@ -64,14 +67,14 @@ export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; t
   const go = (detail?: string) => navigate(agentPath({ agentId: agent.id, dialog: 'setup', ...detail && { detail } }), true)
   if (phone) return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex flex-col overflow-hidden bg-sidebar"><SheetClose value={onClose}>
     <DialogTitle className="sr-only">{`Setup · ${agent.name}`}</DialogTitle>
-    {tab === 'tasks' && <PushPage key="tasks" back="General" label="Tasks" onBack={() => go('general')}><div className="flex min-h-0 flex-1 flex-col px-4"><Body><TaskTools /></Body></div></PushPage>}
+    {tab === 'tasks' && <PushPage key="tasks" back="Runtime" label="Tasks" onBack={() => go('runtime')}><div className="flex min-h-0 flex-1 flex-col px-4"><Body><TaskTools /></Body></div></PushPage>}
     {tab !== 'tasks' && (tab && SETUP_TABS.some((each) => each.slug === tab)
       ? <PushPage key={current.slug} back="Setup" label={current.name} onBack={() => go()}><div className="flex min-h-0 flex-1 flex-col px-4"><Pane agent={agent} tab={current.slug} /></div></PushPage>
       : <PushList head={<><Face agent={agent} size={44} /><span className="truncate text-[17px] font-semibold">{agent.name}</span></>} items={SETUP_TABS} onPick={go} />)}
     <InWindow value={current?.name ?? 'Setup'}><div className="absolute inset-x-0 top-3 bottom-0 z-20 flex flex-col overflow-hidden bg-sidebar empty:hidden">{children}</div></InWindow></SheetClose>
   </Dialog>
   return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex overflow-hidden phone:flex-col phone:bg-sidebar">
-    <nav role="tablist" aria-orientation="vertical" aria-label="Setup" className={cn('no-scrollbar flex w-[198px] shrink-0 flex-col gap-0.5 overflow-y-auto bg-sidebar px-3 py-4', PHONE_TABS)}>
+    <nav role="tablist" aria-orientation="vertical" aria-label="Setup" className={cn('no-scrollbar flex w-[198px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r-[0.5px] border-hair px-3 py-4', PHONE_TABS)}>
       <DialogTitle className="sr-only">{`Setup · ${agent.name}`}</DialogTitle>
       {SETUP_TABS.map(({ slug, name, icon, hue }) => <Button key={slug} type="button" variant="bare" role="tab" aria-selected={slug === current.slug}
         onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'setup', detail: slug }), true)}
@@ -95,6 +98,7 @@ function Pane({ agent, tab }: { agent: Agent; tab: typeof SETUP_TABS[number]['sl
     case 'skills': return <SkillsPane agent={agent} />
     case 'routines': return <RoutinesPane agent={agent} />
     case 'webhooks': return <WebhooksPane agent={agent} />
+    case 'runtime': return <RuntimePane agent={agent} />
     case 'keys': return <><Head title="Vault" subtitle={`Keys and secrets ${agent.name} uses`} /><Body><KeysList agent={agent} /></Body></>
     case 'activity': return <><Head title="Activity" subtitle={`What ${agent.name} did with your apps`} /><Body><ActivityList agent={agent} /></Body></>
     default: return <GeneralPane agent={agent} />
@@ -132,47 +136,52 @@ function GeneralPane({ agent }: { agent: Agent }) {
   const features = useFeatures(agent.runsOn ?? undefined)
   const change = (patch: Parameters<typeof updateAgent.mutate>[0]) => updateAgent.mutate(patch, { onError: toastError })
   const browser = features.browser || agent.browser
-  const [tools, setTools] = useState(false)
-  const phone = useMedia(PHONE)
-  if (tools) return <><Head title="General" crumb={{ label: 'Tasks', onBack: () => setTools(false) }} /><Body><TaskTools /></Body></>
   return <>
-    <Head title="General" subtitle={`How ${agent.name} works and who can use it`} />
+    <h2 className="sr-only">General</h2>
     <Body>
-      <div className="mb-5">
-        <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('customize')} className="flex w-full items-center gap-3 rounded-lg border border-hair px-3 py-2.5 text-left hover:bg-hover disabled:hover:bg-transparent phone:rounded-2xl phone:border-0 phone:bg-card dark:phone:bg-raised/75">
-          <Face agent={agent} size={44} />
-          <span className="min-w-0 flex-1 truncate text-[15px]/[20px] font-medium text-ink">{agent.name}</span>
-          {agent.canEdit && <span className={VALUE}>Edit<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>}
-        </Button>
+      <div className="mb-5 flex items-center gap-3.5 pr-10 phone:pr-0">
+        <Button type="button" variant="bare" aria-label="Edit name and face" disabled={!agent.canEdit} onClick={() => open('customize')} className="h-auto shrink-0 rounded-full p-0"><Face agent={agent} size={52} /></Button>
+        <span className="flex min-w-0 flex-1 flex-col items-start">
+          <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('customize')} className="h-auto max-w-full truncate p-0 text-[17px]/[24px] font-semibold text-ink">{agent.name}</Button>
+          <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('does')} className="h-auto max-w-full truncate p-0 text-[13.5px]/[20px] font-normal text-mute hover:text-ink">{agent.summary || 'Add what it does'}</Button>
+        </span>
+        <span className="flex shrink-0 items-center gap-0.5">
+          {agent.canEdit && <Button type="button" variant="bare" aria-pressed={agent.featured} aria-label={agent.featured ? 'Unpin from the top of the sidebar' : 'Pin to the top of the sidebar'} title={agent.featured ? 'Pinned to the top of the sidebar' : 'Pin to the top of the sidebar'} className={ICON_ACTION} disabled={updateAgent.isPending} onClick={() => change({ featured: !agent.featured })}>
+            <I icon={StarIcon} size={16} className={agent.featured ? 'fill-hue-amber text-hue-amber' : undefined} />
+          </Button>}
+          {agent.canEdit && <StopStart agent={agent} />}
+          {agent.canManage && <DeleteAgent agent={agent} />}
+        </span>
       </div>
-      <Card title="Identity">
-        <Go icon={PencilEdit02Icon} label="What it does" value={<span className="max-w-[300px] truncate">{agent.summary || 'Not set yet'}</span>} to="does" />
-        <label className={LINE}><I icon={StarIcon} size={15} className="text-mute" /><span className="flex min-w-0 gap-2">Featured<span className="truncate text-mute phone:hidden">At the top of the sidebar</span></span>
-          <Switch className="ml-auto" checked={agent.featured} aria-label="Featured" disabled={!agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ featured: !agent.featured })} /></label>
-      </Card>
-      <Card title="Model and runtime">
+      <div className={CARD}>
         <ModelRows agent={agent} />
-        <HarnessRow agent={agent} />
-        <RunsOnRow agent={agent} />
-      </Card>
-      <Card title="Access">
         <AccessPicker owner={agent.owner ?? agent.ownerId} value={{ shared: agent.shared, people: agent.people }} title="Who can use it" className={cn(ROW, 'data-disabled:hover:bg-transparent')} disabled={!agent.canManage}
           onChange={(access) => updateAgent.mutate(access, { onError: toastError })} />
-        <ArchiveRow agent={agent} disabled={!agent.canEdit} onPick={(autoArchiveDays) => change({ autoArchiveDays })} />
-      </Card>
-      <Card title="Abilities">
-        {agent.canManage && <label className={LINE}><I icon={SourceCodeIcon} size={15} className="text-mute" />Run code<Switch className="ml-auto" checked={agent.codeExecution} aria-label="Run code" disabled={!agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ codeExecution: !agent.codeExecution })} /></label>}
         <label className={LINE} title={browser ? undefined : 'The computer it runs on can’t give agents a browser.'}><I icon={Globe02Icon} size={15} className="text-mute" />Browser
           {!browser && <span className="ml-auto text-[12.5px] text-mute">Not available</span>}
           <Switch className={cn(browser && 'ml-auto')} checked={agent.browser} aria-label="Browser" disabled={!browser || !agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ browser: !agent.browser })} /></label>
+        {agent.canManage && <label className={LINE}><I icon={SourceCodeIcon} size={15} className="text-mute" />Run code<Switch className="ml-auto" checked={agent.codeExecution} aria-label="Run code" disabled={!agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ codeExecution: !agent.codeExecution })} /></label>}
+      </div>
+    </Body>
+  </>
+}
+
+function RuntimePane({ agent }: { agent: Agent }) {
+  const updateAgent = useUpdateAgent(agent.id)
+  const [tools, setTools] = useState(false)
+  const phone = useMedia(PHONE)
+  if (tools) return <><Head title="Runtime" crumb={{ label: 'Tasks', onBack: () => setTools(false) }} /><Body><TaskTools /></Body></>
+  return <>
+    <Head title="Runtime" subtitle={`Where and how ${agent.name} runs`} />
+    <Body>
+      <div className={cn(CARD, 'mt-4')}>
+        <RunsOnRow agent={agent} />
+        <HarnessRow agent={agent} />
+        <ArchiveRow agent={agent} disabled={!agent.canEdit} onPick={(autoArchiveDays) => updateAgent.mutate({ autoArchiveDays }, { onError: toastError })} />
         <Button type="button" variant="bare" className={cn(LINE, 'hover:bg-hover')} onClick={() => phone ? navigate(agentPath({ agentId: agent.id, dialog: 'setup', detail: 'tasks' }), true) : setTools(true)}>
           <I icon={CheckListIcon} size={15} className="text-mute" />Tasks<span className={VALUE}>{TASK_TOOLS.length} tools<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>
         </Button>
-      </Card>
-      {agent.canEdit && <Card title="Stop or delete">
-        <StopStart agent={agent} />
-        {agent.canManage && <DeleteAgent agent={agent} />}
-      </Card>}
+      </div>
     </Body>
   </>
 }
@@ -213,22 +222,14 @@ function ArchiveRow({ agent, disabled, onPick }: { agent: Agent; disabled: boole
   </DropdownMenu>
 }
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="flex flex-col [&+&]:mt-5">
-    <h3 className="m-0 mb-1.5 text-[12px]/[16px] font-medium text-mute phone:px-3.5 phone:text-[13px] phone:font-normal">{title}</h3>
-    <div className={CARD}>{children}</div>
-  </section>
-}
-
 function StopStart({ agent }: { agent: Agent }) {
   const updateAgent = useUpdateAgent(agent.id)
   const running = agent.wanted === 'running'
   const row = useRef<HTMLButtonElement>(null)
   useEffect(() => { if (location.hash === '#start') requestAnimationFrame(() => row.current?.scrollIntoView({ block: 'center' })) }, [])
-  return <Button ref={row} type="button" variant="bare" className={cn(LINE, 'rounded-md hover:bg-hover -mx-2.5 w-[calc(100%+20px)] px-2.5')} disabled={updateAgent.isPending}
+  return <Button ref={row} type="button" variant="bare" aria-label={running ? `Stop ${agent.name}` : `Start ${agent.name}`} title={running ? 'Stop' : 'Start'} className={ICON_ACTION} disabled={updateAgent.isPending}
     onClick={() => updateAgent.mutate({ wanted: running ? 'stopped' : 'running' }, { onError: toastError })}>
-    <I icon={running ? StopIcon : PlayIcon} size={15} className={running ? 'text-hue-red' : 'text-hue-green'} />{running ? 'Stop' : 'Start'}
-    <span className={VALUE}>{running ? 'Running' : 'Stopped'}</span>
+    <I icon={running ? StopIcon : PlayIcon} size={16} className={running ? 'text-hue-red' : 'text-hue-green'} />
   </Button>
 }
 
@@ -236,7 +237,7 @@ function DeleteAgent({ agent }: { agent: Agent }) {
   const deleteAgent = useDeleteAgent(agent.id)
   const [confirming, setConfirming] = useState(false)
   return <>
-    <Button type="button" variant="bare" aria-label={`Delete ${agent.name}`} className="inline-flex h-[42px] items-center gap-3 self-start text-[13.5px] text-fail" onClick={() => setConfirming(true)}><I icon={Delete02Icon} size={15} />Delete</Button>
+    <Button type="button" variant="bare" aria-label={`Delete ${agent.name}`} title="Delete" className={ICON_ACTION} onClick={() => setConfirming(true)}><I icon={Delete02Icon} size={16} className="text-fail" /></Button>
     <ConfirmDialog open={confirming} onOpenChange={setConfirming} question={`Delete ${agent.name}?`} detail="Its chats, memory and skills go with it." action="Delete" onConfirm={() => deleteAgent.mutate(undefined, { onError: toastError })} />
   </>
 }
@@ -252,7 +253,7 @@ function ConnectionsPane({ agent }: { agent: Agent }) {
     <Body>
       <ErrorNote message={(connections.error ?? grants.error)?.message} />
       {!connections.data && !connections.error && <SceneLoading />}
-      {connections.data && !connections.data.length && <EmptyScene kind="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${agent.name} can use it.`} action={agent.canEdit && <Button type="button" variant="primary" className="h-11 rounded-xl px-5 text-[16px]" onClick={() => open('add-app')}>Add an app</Button>} />}
+      {connections.data && !connections.data.length && <EmptyState art="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${agent.name} can use it.`} action={agent.canEdit && <Button type="button" variant="primary" className="h-11 rounded-xl px-5 text-[16px]" onClick={() => open('add-app')}>Add an app</Button>} />}
       <Rows>{byName(connections.data ?? [], (each) => each.name).map((connection) => {
         const grant = grants.data?.find((each) => each.connectionId === connection.id)
         const title = grant ? <Button type="button" variant="bare" className="h-auto max-w-full truncate p-0 text-left font-[inherit] text-[inherit]" onClick={() => open(`apps:${connection.id}`)} title="Permissions">{connection.name}</Button> : connection.name
@@ -313,7 +314,7 @@ function RoutinesPane({ agent }: { agent: Agent }) {
     <Body>
       <ErrorNote message={routines.error?.message} />
       {!routines.data && !routines.error && <SceneLoading />}
-      {routines.data && !routines.data.length && <EmptyScene kind="routines" title="No routines yet" line={`Ask ${agent.name} to do something on a schedule, like every Monday morning.`} />}
+      {routines.data && !routines.data.length && <EmptyState art="routines" title="No routines yet" line={`Ask ${agent.name} to do something on a schedule, like every Monday morning.`} />}
       {routines.data?.map((routine) => <Go key={routine.id} icon={HistoryIcon} label={routine.name} to={`routines:${routine.id}`} chevron="none"
         value={<span className="truncate text-[12.5px] text-mute">{routine.stopped ? 'Stopped' : routine.nextRunAt ? nextOf({ at: new Date(routine.nextRunAt), now }) : ''}</span>} />)}
     </Body>
@@ -328,7 +329,7 @@ function WebhooksPane({ agent }: { agent: Agent }) {
     <Body>
       <ErrorNote message={webhooks.error?.message} />
       {!webhooks.data && !webhooks.error && <SceneLoading />}
-      {webhooks.data && !webhooks.data.length && <EmptyScene kind="webhooks" title="No webhooks yet" line={`Another app can start a thread with ${agent.name}, like Stripe when a payment fails.`} />}
+      {webhooks.data && !webhooks.data.length && <EmptyState art="webhooks" title="No webhooks yet" line={`Another app can start a thread with ${agent.name}, like Stripe when a payment fails.`} />}
       {webhooks.data?.map((webhook) => <Go key={webhook.id} icon={WebhookIcon} label={webhook.name} to="webhooks" chevron="none"
         value={<span className="text-[12.5px] text-mute">{webhook.lastAt ? `Called ${ago(webhook.lastAt)} ago` : 'Not called yet'}</span>} />)}
     </Body>

@@ -27,7 +27,6 @@ export const SETUP_ICONS = {
   lock: icon(SquareLock02Icon),
   hash: icon(HashtagIcon),
 }
-export type SetupIcon = keyof typeof SETUP_ICONS
 
 export const STEP_ICONS = {
   code: icon(SourceCodeIcon, 13),

@@ -61,13 +61,6 @@ export function ArtifactDock({ agent, artifactId, row, enlarged, closing = false
   return <SplitPane split={split} label="Artifact" closing={closing}>{(still) => <ArtifactPane agent={agent} artifactId={artifactId} still={still} enlarged={false} onEnlarge={onEnlarge} onClose={onClose} />}</SplitPane>
 }
 
-export function SplitDock({ row, label, closing = false, onClose, children }: { row: HTMLElement | null; label: string; closing?: boolean; onClose: () => void; children: (still: boolean) => ReactNode }) {
-  const split = useSplit(row)
-  if (!split.total) return null
-  if (split.total < DOCK_FROM) return closing ? null : <Dialog size="window" label={label} onClose={onClose}>{children(false)}</Dialog>
-  return <SplitPane split={split} label={label} closing={closing}>{children}</SplitPane>
-}
-
 function SplitPane({ split, label, closing, children }: { split: ReturnType<typeof useSplit>; label: string; closing: boolean; children: (still: boolean) => ReactNode }) {
   const width = paneWidth({ total: split.total, fraction: split.fraction })
   const pane = useRef<HTMLElement>(null)

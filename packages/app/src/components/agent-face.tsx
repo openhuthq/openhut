@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Creature, avatarPng } from '@/components/creature'
 import { parseLook, randomLook, SWATCHES, type Look } from '@/lib/face'
@@ -45,15 +46,28 @@ export async function slackIcon(agent: Faced, size = 512): Promise<string> {
   return (await squarePicture({ source: photo, size, type: 'image/png' })).split(',')[1]
 }
 
-export function Face({ agent, size, tile, label, className }: { agent: Faced; size: number; tile?: boolean; label?: string; className?: string }) {
+export function Face({ agent, size, tile, snug, label, className }: { agent: Faced; size: number; tile?: boolean; snug?: boolean; label?: string; className?: string }) {
   const photo = photoOf(agent.face)
   if (photo) return <img src={photo} width={size} height={size} alt={label ?? ''} className={cn('block shrink-0 rounded-[24%] object-cover', className)} />
-  return <Creature look={lookOf(agent)} size={size} tile={tile} label={label} className={className} />
+  return <Creature look={lookOf(agent)} size={size} tile={tile} snug={snug} label={label} className={className} />
 }
 
-// Every group of agent faces in the app: side by side, none hidden, each names its agent on hover.
-export function AgentFaces({ agents, size, className }: { agents: (Faced & Pick<Agent, 'name'>)[]; size: number; className?: string }) {
-  return <span className={cn('flex shrink-0 items-center gap-1', className)}>
-    {agents.map((agent) => <Tooltip key={agent.id} label={agent.name}><span className="flex cursor-default"><Face agent={agent} size={size} label={agent.name} /></span></Tooltip>)}
+export type StackFace = { key: string; name: string; face: ReactNode }
+
+export function FaceStack({ faces, size, max = Infinity, overlap = false, ring = false, label, className }: { faces: StackFace[]; size: number; max?: number; overlap?: boolean; ring?: boolean; label?: string; className?: string }) {
+  const shown = faces.length > max ? faces.slice(0, max - 1) : faces
+  const more = faces.length - shown.length
+  return <span {...label && { role: 'img', 'aria-label': label, title: label }} className={cn('flex shrink-0 items-center', !overlap && 'gap-1', className)}>
+    {shown.map((each, index) => {
+      const face = <span key={each.key} className={cn('relative flex', overlap && index > 0 && '-ml-1', ring && 'rounded-full bg-card shadow-[0_0_0_2px_var(--card)]')} style={overlap ? { zIndex: shown.length - index } : undefined}>{each.face}</span>
+      return label ? face : <Tooltip key={each.key} label={each.name}>{face}</Tooltip>
+    })}
+    {more > 0 && (overlap
+      ? <span className="ml-0.5 text-[12px] text-mute tabular-nums">+{more}</span>
+      : <span className="grid place-items-center rounded-full bg-soft text-[10.5px] font-semibold text-body" style={{ width: size, height: size }}>+{more}</span>)}
   </span>
+}
+
+export function AgentFaces({ agents, size, className }: { agents: (Faced & Pick<Agent, 'name'>)[]; size: number; className?: string }) {
+  return <FaceStack size={size} className={className} faces={agents.map((agent) => ({ key: agent.id, name: agent.name, face: <Face agent={agent} size={size} label={agent.name} /> }))} />
 }
