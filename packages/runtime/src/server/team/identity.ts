@@ -58,6 +58,12 @@ export function googleStateCookie({ value, maxAge }: { value: string; maxAge: nu
   return `${GOOGLE_STATE}=${value}; HttpOnly; SameSite=Lax; Path=/api/google-sign-in; Max-Age=${maxAge}${secure()}`
 }
 
+export const ISSUER_STATE = 'openhut_issuer_state'
+
+export function issuerStateCookie({ value, maxAge }: { value: string; maxAge: number }): string {
+  return `${ISSUER_STATE}=${value}; HttpOnly; SameSite=Lax; Path=/api/oidc-sign-in; Max-Age=${maxAge}${secure()}`
+}
+
 export function setSessionCookie({ reply, token }: { reply: FastifyReply; token: string }): void {
   reply.header('set-cookie', cookie(token, SESSION_DAYS * 86400))
 }

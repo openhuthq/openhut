@@ -13,7 +13,7 @@ import { appWakes } from '../../plugins/chat/app-wakes.ts'
 
 await migrate()
 await db.insertInto('person').values({ id: 'usr_rtgowner', email: 'rtg@example.com', role: 'owner', removed_at: null }).execute()
-await db.insertInto('agent').values({ id: 'ag_rtgagent', name: 'Dev', owner_id: 'usr_rtgowner', instructions: '#', model: 'claude:sonnet', net: 71, channel_key: seal('k'.repeat(48)), wanted: 'running' }).execute()
+await db.insertInto('agent').values({ id: 'ag_rtgagent', name: 'Dev', owner_id: 'usr_rtgowner', instructions: '#', model: 'claude:sonnet', net: 71, channel_key: seal('k'.repeat(48)), awake: true }).execute()
 await db.insertInto('channel').values({ id: 'ch_rtgwhats', agent_id: 'ag_rtgagent', kind: 'whatsapp', status: 'connected', account: null, owner_address: '15550002222', open: true, allowed: '', secrets: '' }).execute()
 
 const { told } = appWakes()

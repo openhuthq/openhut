@@ -35,7 +35,7 @@ keyedRoute.origin = () => `http://127.0.0.1:${(fake.address() as AddressInfo).po
 fakeAgentd()
 await migrate()
 await db.insertInto('person').values({ id: 'usr_secowner', email: 'sec@example.com', role: 'owner', removed_at: null }).execute()
-for (const [id, net] of [['ag_secagent', 81], ['ag_secother', 82]] as const) await db.insertInto('agent').values({ id, name: 'Pulse', owner_id: 'usr_secowner', instructions: '#', model: 'claude:sonnet', net, channel_key: seal('k'.repeat(48)), wanted: 'stopped' }).execute()
+for (const [id, net] of [['ag_secagent', 81], ['ag_secother', 82]] as const) await db.insertInto('agent').values({ id, name: 'Pulse', owner_id: 'usr_secowner', instructions: '#', model: 'claude:sonnet', net, channel_key: seal('k'.repeat(48)), awake: false }).execute()
 signIn({ email: 'sec@example.com' })
 runSet.watch()
 await refresh()

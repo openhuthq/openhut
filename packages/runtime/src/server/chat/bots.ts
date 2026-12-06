@@ -81,7 +81,7 @@ export const bots = {
 
 async function sync(): Promise<void> {
   const rows = await db.selectFrom('channel').innerJoin('agent', 'agent.id', 'channel.agent_id').select(['channel.agent_id', 'channel.secrets', 'channel.allowed'])
-    .where('channel.kind', '=', 'discord').where('channel.status', '=', 'connected').where('agent.wanted', '=', 'running').execute()
+    .where('channel.kind', '=', 'discord').where('channel.status', '=', 'connected').execute()
   const wanted = new Map(rows.map((row) => [row.agent_id, { token: DiscordSecrets.parse(JSON.parse(unseal(row.secrets))).botToken, allowed: row.allowed.split(',').filter(Boolean) }]))
   expected = new Set(wanted.keys())
   for (const [agentId, bot] of running) if (wanted.get(agentId)?.token !== bot.token) stop(agentId)

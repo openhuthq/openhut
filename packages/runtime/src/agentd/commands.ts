@@ -48,6 +48,18 @@ export const commands = {
     parse: (v: Fields) => ({ id: agentId(v.id) }),
     run: ({ id }: { id: string }) => agents.stop(id),
   },
+  pause: {
+    parse: (v: Fields) => ({ id: agentId(v.id) }),
+    run: ({ id }: { id: string }) => agents.pause(id),
+  },
+  resume: {
+    parse: (v: Fields) => ({ id: agentId(v.id) }),
+    run: ({ id }: { id: string }) => agents.resume(id),
+  },
+  top: {
+    parse: (v: Fields) => ({ id: agentId(v.id) }),
+    run: ({ id }: { id: string }) => agents.processes(id),
+  },
   rm: {
     parse: (v: Fields) => ({ id: agentId(v.id), trash: v.trash === true }),
     run: ({ id, trash }: { id: string; trash: boolean }) => agents.remove(id, trash),

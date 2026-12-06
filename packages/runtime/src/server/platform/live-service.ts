@@ -30,12 +30,13 @@ export const liveService = {
       return socket.close(4000 + (error instanceof HttpError ? error.status : 500), messageOf(error).slice(0, MAX_REASON))
     }
     if (socket.readyState !== socket.OPEN) return
-    const follower: Follower = { answered: true, caller }
+    const follower: Follower = { answered: true, caller, inputAt: Date.now() }
     followers.set(socket, follower)
     const viewer: Viewer = { person, send: (message) => send({ socket, event: message }) }
     socket.on('message', (data) => {
       follower.answered = true
       const up = z.safeParse(LiveUp, parseJson(String(data))).data
+      if (up) follower.inputAt = Date.now()
       if (up) void onUp({ socket, caller, viewer, up })
     })
     socket.on('close', (code) => {
@@ -50,6 +51,10 @@ export const liveService = {
 
   followed(): boolean {
     return followers.size > 0
+  },
+
+  inputSince(at: number): boolean {
+    return [...followers.values()].some((follower) => follower.inputAt >= at)
   },
 }
 
@@ -89,7 +94,7 @@ async function pushBoards(sockets: WebSocket[]): Promise<void> {
       const agents: LiveAgentBoard[] = [...await seen].filter((id) => statuses[id]).sort().map((id) => {
         const { threads = [], subagents = [] } = board.get(id) ?? {}
         const working = threads.some((thread) => thread.agent.state !== 'idle')
-        return { id, activity: activityOf({ working, waiting: waiting.has(id) }), status: statuses[id].status, health: statuses[id].health, threads, subagents }
+        return { id, activity: activityOf({ working, waiting: waiting.has(id) }), status: statuses[id].status, asleep: statuses[id].asleep, health: statuses[id].health, threads, subagents }
       })
       const line = JSON.stringify({ type: 'agents', agents } satisfies LiveAgents)
       if (line === follower.board) continue
@@ -159,4 +164,4 @@ function computerEvent(type: 'hello' | 'beat'): LiveEvent {
   return { object: 'event', type, data: { object: 'computer', id: 'this' } }
 }
 
-type Follower = { answered: boolean; caller: Caller; board?: string }
+type Follower = { answered: boolean; caller: Caller; inputAt: number; board?: string }

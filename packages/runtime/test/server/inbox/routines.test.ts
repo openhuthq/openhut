@@ -16,8 +16,8 @@ await migrate()
 await settings.setTimeZone('Europe/Berlin')
 await db.insertInto('person').values({ id: 'usr_rtnowner', email: 'rtn@example.com', role: 'owner', removed_at: null }).execute()
 await db.insertInto('agent').values([
-  { id: 'ag_rtnfirst', name: 'Dev', owner_id: 'usr_rtnowner', instructions: '#', model: 'claude:sonnet', net: 61, channel_key: seal('k'.repeat(48)), wanted: 'running' },
-  { id: 'ag_rtnother', name: 'Ops', owner_id: 'usr_rtnowner', instructions: '#', model: 'claude:sonnet', net: 62, channel_key: seal('k'.repeat(48)), wanted: 'running' },
+  { id: 'ag_rtnfirst', name: 'Dev', owner_id: 'usr_rtnowner', instructions: '#', model: 'claude:sonnet', net: 61, channel_key: seal('k'.repeat(48)), awake: true },
+  { id: 'ag_rtnother', name: 'Ops', owner_id: 'usr_rtnowner', instructions: '#', model: 'claude:sonnet', net: 62, channel_key: seal('k'.repeat(48)), awake: true },
 ]).execute()
 await db.insertInto('channel').values([
   { id: 'ch_rtnwhats', agent_id: 'ag_rtnfirst', kind: 'whatsapp', status: 'connected', account: null, owner_address: '15550001111', open: true, allowed: '', secrets: '' },
@@ -102,14 +102,9 @@ test('a routine from a chat runs in its own app thread, nothing is served to Her
   assert.equal(await routineService.cancel({ agentId: 'ag_rtnfirst', id, reason: 'Paid' }), 'Stopped.')
 })
 
-test('a quiet run says nothing, the next run is shown the last post, and a stopped agent\'s routine waits until it runs again', async () => {
+test('a quiet run says nothing, and the next run is shown the last post', async () => {
   const id = idOf(await routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'Watch #finance', plan: 'Check.', cron: '0 9 * * *', origin: slack } }))
-  await db.updateTable('agent').set({ wanted: 'stopped' }).where('id', '=', 'ag_rtnfirst').execute()
   await db.updateTable('inbox_source').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
-  const before = runs.length
-  await inboxService.tick()
-  assert.equal(runs.length, before)
-  await db.updateTable('agent').set({ wanted: 'running' }).where('id', '=', 'ag_rtnfirst').execute()
   await inboxService.tick()
   assert.doesNotMatch(lastRun().text, /Your last post/)
   await answer('Invoice 12 is late.')
@@ -175,9 +170,6 @@ test('run now fires a routine without moving its schedule, once at a time, and o
   await answer('The mock matches.')
   assert.equal((await inboxService.runRoutine({ agentId: 'ag_rtnfirst', id })).last?.status, 'open')
   await answer('Still matches.')
-  await db.updateTable('agent').set({ wanted: 'stopped' }).where('id', '=', 'ag_rtnfirst').execute()
-  await assert.rejects(inboxService.runRoutine({ actor: owner, id }), { status: 409, message: 'Dev is stopped. Start it, then run the routine.' })
-  await db.updateTable('agent').set({ wanted: 'running' }).where('id', '=', 'ag_rtnfirst').execute()
   await routineService.cancel({ agentId: 'ag_rtnfirst', id, reason: 'test' })
 })
 

@@ -44,6 +44,14 @@ export const providerService = {
     return providerOf(id)
   },
 
+  async setKey({ id, key, label }: { id: ProviderId; key: string; label?: string }): Promise<Provider> {
+    await connect({ id, key })
+    if (label !== undefined) await settings.setProviderLabel(id, label)
+    return providerOf(id)
+  },
+
+  credits: (id: ProviderId): boolean => !!labelOf(id),
+
   async refresh({ id }: { id: ProviderId }): Promise<Provider> {
     requireConnected(id)
     await save({ id, listed: await providers[id].listModels() })
@@ -69,7 +77,7 @@ function providerOf(id: ProviderId): Provider {
   const key = info.kind === 'key' ? settings.providerKey(id) : ''
   const signedInAt = id === 'claude' ? settings.seatAt() : settings.codexAt()
   return {
-    id, object: 'provider', kind: info.kind, name: info.name, connected,
+    id, object: 'provider', kind: info.kind, name: labelOf(id) || info.name, connected,
     keyHint: key ? `${key.slice(0, 5)}…${key.slice(-4)}` : null,
     baseUrl: id === 'compatible' ? settings.providerBaseUrl(id) || null : null,
     updatedAt: connected ? stored?.at ?? signedInAt : null,
@@ -77,11 +85,15 @@ function providerOf(id: ProviderId): Provider {
   }
 }
 
+function labelOf(id: ProviderId): string {
+  return settings.providerLabel(id) || (id === 'openrouter' ? config.openrouterLabel ?? '' : '')
+}
+
 function catalogOf(id: ProviderId): StoredCatalog {
   return settings.catalog(id) ?? { at: new Date(0).toISOString(), models: build({ listed: providers[id].seed, previous: undefined, firstOn: new Set(providers[id].seed.map((model) => model.id)) }) }
 }
 
-async function connect({ actor, id, key }: { actor: Caller; id: ProviderId; key: string }): Promise<void> {
+async function connect({ actor, id, key }: { actor?: Caller; id: ProviderId; key: string }): Promise<void> {
   const info = PROVIDERS.find((each) => each.id === id)
   if (info?.kind !== 'key') throw new HttpError(409, `${info?.short ?? 'That provider'} signs in with an account, not a key.`, { param: 'apiKey' })
   const found = await providers[id].listModels(key)

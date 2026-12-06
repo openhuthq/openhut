@@ -1,4 +1,5 @@
 import * as z from 'zod/mini'
+import { sql } from 'kysely'
 import { MIN_APP_VERSION, type Admin, type CodexSignIn, type Health, type SeatSignIn, type SeatUsage, type Update, type UpdateAdmin } from '@openhut/common/admin/admin.ts'
 import { db } from '../platform/db.ts'
 import { config } from '../platform/config.ts'
@@ -147,10 +148,10 @@ async function latestRelease({ fresh }: { fresh: boolean }): Promise<{ build: st
 }
 
 async function probe(): Promise<{ health: Health; installing: boolean; last: LastUpdate | null }> {
-  const reply = await agentd.health().catch(() => undefined)
+  const [reply, database] = await Promise.all([agentd.health().catch(() => undefined), sql`select 1`.execute(db).then(() => true, () => false)])
   const firewall = reply?.firewall ?? false
   return {
-    health: { ok: true, version: config.version, build: config.build, agentd: !!reply, firewall, started: config.started },
+    health: { ok: database, database, version: config.version, build: config.build, agentd: !!reply, firewall, started: config.started },
     installing: await installRunning(),
     last: lastUpdate(),
   }

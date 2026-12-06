@@ -51,7 +51,7 @@ test('a catch-all tool leaves the list; its inner actions sit under their groups
 test('an inner action takes its own setting, else its group\'s, else its default; unlabeled ones ask', async () => {
   await migrate()
   await db.insertInto('person').values({ id: 'usr_permsunit', email: 'unit@example.com', role: 'owner', removed_at: null }).execute()
-  await db.insertInto('agent').values({ id: 'ag_permsunit', name: 'Unit', owner_id: 'usr_permsunit', instructions: '#', model: 'claude:sonnet', net: 75, channel_key: 'k', wanted: 'stopped' }).execute()
+  await db.insertInto('agent').values({ id: 'ag_permsunit', name: 'Unit', owner_id: 'usr_permsunit', instructions: '#', model: 'claude:sonnet', net: 75, channel_key: 'k', awake: false }).execute()
   await db.insertInto('connection').values({ id: 'cn_permsunit1', kind: 'mcp', name: 'DigitalOcean', owner_id: 'usr_permsunit', config: '{}' }).execute()
   const actor = { id: 'usr_permsunit', email: 'unit@example.com', role: 'owner' as const }
   const at = { agentId: 'ag_permsunit', connectionId: 'cn_permsunit1' }

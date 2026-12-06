@@ -30,7 +30,7 @@ async function seed(): Promise<void> {
   const iso = (value: Date | string | null): string | null => value ? new Date(value).toISOString() : null
   for (const row of await db.selectFrom('agent as a').innerJoin('person as p', 'p.id', 'a.owner_id').selectAll('a').select('p.email').orderBy('a.created_at').execute()) {
     const place = { workspace: HOME, parent: row.id, personal: !row.shared }
-    const value: AgentRecord = { name: row.name, instructions: row.instructions, face: row.face, wanted: row.wanted, autoArchiveDays: 1, featured: false, createdAt: new Date(row.created_at).toISOString() }
+    const value: AgentRecord = { name: row.name, instructions: row.instructions, face: row.face, autoArchiveDays: 1, featured: false, createdAt: new Date(row.created_at).toISOString() }
     await recordsService.put({ collection: 'agent', id: row.id, workspace: HOME, parent: row.owner ?? row.email, personal: !row.shared, value })
     const grants = await db.selectFrom('connection_grant').select(['connection_id', 'created_at']).where('agent_id', '=', row.id).execute()
     const control: ControlRecord = { runsOn: HERE, model: row.model, codeExecution: row.code_execution, browser: row.web_browser, grants: grants.map((grant) => ({ connection: grant.connection_id, at: new Date(grant.created_at).toISOString() })), people: [], sidebars: [] }
@@ -72,10 +72,13 @@ export function fakeAgentd({ path = process.env.AGENTD_SOCK }: { path?: string }
       if (req.cmd === 'apply') applies.push({ id: req.id, at: Date.now(), change })
       if (req.cmd === 'rm') applied.delete(req.id)
       if (req.cmd === 'stop' && applied.has(req.id)) applied.set(req.id, false)
+      const resumed = applied.has(req.id)
+      if (req.cmd === 'resume' && resumed) applied.set(req.id, true)
       const states = Object.fromEntries([...applied].map(([id, running]) => [id, running ? 'running' : 'exited']))
       const replies: Record<string, unknown> = {
         ps: { states }, health: { firewall: true, imageReady: image.ready, features }, apply: { applied: req.id, change }, rm: { removed: req.id }, stop: { stopped: req.id }, write: { path: req.path },
         read: { body: files.has(key) ? Buffer.from(files.get(key) ?? '').toString('base64') : null }, skills: { skills: [], bundled: '' }, delete: { removed: req.paths ?? [] },
+        resume: { resumed }, pause: { paused: resumed }, top: { processes: [] },
       }
       if (req.cmd === 'apply' && failing.has(req.id)) return sock.end(JSON.stringify({ ok: false, error: 'Pool overlaps with other one on this address space' }))
       sock.end(JSON.stringify({ ok: true, ...(replies[req.cmd] as object) }))

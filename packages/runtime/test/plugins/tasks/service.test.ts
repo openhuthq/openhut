@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import Fastify from 'fastify'
+import { agentd } from '../../../src/server/platform/agentd.ts'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
 import { checked, plugins } from '../../../src/core/plugins.ts'
 import { tasks, ISSUE_NOTE, PR_NOTE, TASKS_PROMPT } from '../../../src/plugins/tasks/index.ts'
@@ -14,6 +15,7 @@ import { taskChip } from '../../../src/server/threads/work.ts'
 import { wakes } from '../../../src/core/wakes.ts'
 
 await migrate()
+test.mock.method(agentd, 'resume', async () => { throw new Error('No computer in this test.') })
 await db.insertInto('person').values([
   { id: 'usr_tkown', email: 'mo@example.com', name: 'Mo', role: 'member', removed_at: null },
   { id: 'usr_tkout', email: 'out@example.com', role: 'member', removed_at: null },

@@ -13,7 +13,7 @@ import { appWakes } from '../plugins/chat/app-wakes.ts'
 
 await migrate()
 await db.insertInto('person').values({ id: 'usr_wakeownr', email: 'wakes@example.com', role: 'owner', removed_at: null }).execute()
-await db.insertInto('agent').values({ id: 'ag_wakeagnt', name: 'Dev', owner_id: 'usr_wakeownr', instructions: '#', model: 'claude:sonnet', net: 93, channel_key: seal('k'.repeat(48)), wanted: 'running' }).execute()
+await db.insertInto('agent').values({ id: 'ag_wakeagnt', name: 'Dev', owner_id: 'usr_wakeownr', instructions: '#', model: 'claude:sonnet', net: 93, channel_key: seal('k'.repeat(48)), awake: true }).execute()
 await db.insertInto('channel').values({ id: 'ch_wakewhat', agent_id: 'ag_wakeagnt', kind: 'whatsapp', status: 'connected', account: null, owner_address: '15550004444', open: true, allowed: '', secrets: '' }).execute()
 fakeAgentd()
 signIn({ email: 'wakes@example.com' })

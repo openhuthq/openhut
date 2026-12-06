@@ -15,8 +15,8 @@ Object.assign(config, { slackApi: `http://127.0.0.1:${(slackApi.address() as Add
 await migrate()
 await db.insertInto('person').values({ id: 'usr_postowner', email: 'post@example.com', role: 'owner', removed_at: null }).execute()
 await db.insertInto('agent').values([
-  { id: 'ag_postpulse', name: 'Pulse', owner_id: 'usr_postowner', instructions: '#', model: 'claude:sonnet', net: 81, channel_key: seal('k'.repeat(48)), wanted: 'running' },
-  { id: 'ag_postother', name: 'Ops', owner_id: 'usr_postowner', instructions: '#', model: 'claude:sonnet', net: 82, channel_key: seal('k'.repeat(48)), wanted: 'running' },
+  { id: 'ag_postpulse', name: 'Pulse', owner_id: 'usr_postowner', instructions: '#', model: 'claude:sonnet', net: 81, channel_key: seal('k'.repeat(48)), awake: true },
+  { id: 'ag_postother', name: 'Ops', owner_id: 'usr_postowner', instructions: '#', model: 'claude:sonnet', net: 82, channel_key: seal('k'.repeat(48)), awake: true },
 ]).execute()
 await db.insertInto('channel').values([
   { id: 'ch_postslack', agent_id: 'ag_postpulse', kind: 'slack', status: 'connected', account: null, owner_address: '', open: false, allowed: 'C0PULSE001,C0OTHER002', secrets: seal(JSON.stringify({ botToken: 'xoxb-test', appToken: 'xapp-test' })) },

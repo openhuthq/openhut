@@ -26,11 +26,12 @@ const turn = durable<{ threadId: string; agentId?: string }>('chat-turn', 'lates
   const early = await threadService.replies({ threadId }) === 0
   if (early) await naming.send(threadId, { threadId })
   const typing = await bots.typing({ threadId, agentId })
-  const { saved } = await threadService.answer({ threadId, agentId, final: last || attempt >= MAX_TRIES - 1 }).catch((err: unknown) => {
+  const { saved, retryIn } = await threadService.answer({ threadId, agentId, final: last || attempt >= MAX_TRIES - 1 }).catch((err: unknown) => {
     if (retryable(err)) throw err
     log.warn({ event: 'chat.not_answering', thread: threadId, agent: agentId, error: messageOf(err) })
-    return { saved: true }
+    return { saved: true, retryIn: undefined }
   }).finally(typing)
+  if (retryIn) setTimeout(() => void chat.flush(threadId).catch((err: unknown) => log.warn({ event: 'chat.retry_failed', thread: threadId, error: messageOf(err) })), retryIn).unref()
   if (saved && !early && await threadService.replies({ threadId }) === 1) await naming.send(threadId, { threadId })
   if (saved) await chat.flush(threadId)
 })
@@ -120,8 +121,8 @@ export const chat = {
     for (const messageId of outstanding.deliver) await deliver.send(threadId, { threadId, messageId })
     for (const messageId of outstanding.handoff) await handoff.send(threadId, { threadId, messageId })
     if (outstanding.hermes || !outstanding.agents.length) return
-    const running = await db.selectFrom('agent').select('id').where('id', 'in', outstanding.agents).where('wanted', '=', 'running').execute()
-    for (const { id } of running) await turn.send(`${threadId}:${id}`, { threadId, agentId: id })
+    const known = await db.selectFrom('agent').select('id').where('id', 'in', outstanding.agents).execute()
+    for (const { id } of known) await turn.send(`${threadId}:${id}`, { threadId, agentId: id })
   },
 }
 
