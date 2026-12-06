@@ -1,6 +1,6 @@
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Creature, avatarPng } from '@/components/creature'
-import { parseLook, randomLook, type Look } from '@/lib/face'
+import { parseLook, randomLook, SWATCHES, type Look } from '@/lib/face'
 import { squarePicture } from '@/lib/picture'
 import { cn } from '@/lib/utils'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -11,6 +11,11 @@ type Faced = Pick<Agent, 'id' | 'instructions'> & { face?: string | null }
 
 export function lookOf(agent: Faced): Look {
   return parsed(agent.face) ?? parsed(localFace(agent.id)) ?? randomLook({ seed: agent.id, about: agent.instructions })
+}
+
+export function nameColor(agent: Faced): string {
+  if (photoOf(agent.face)) return 'var(--body)'
+  return `color-mix(in oklch, ${SWATCHES[lookOf(agent).body].fill} 62%, var(--ink))`
 }
 
 export function photoOf(face: string | null | undefined): string | null {

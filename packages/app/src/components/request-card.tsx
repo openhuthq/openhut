@@ -35,10 +35,10 @@ export function RequestCard({ agent, change, icon, action, title, description = 
     <ErrorNote message={error} />
     <div className="mt-1 first:mt-4"><AskActions agent={agent} ask={change} words={words}>{actions}</AskActions></div>
   </div>
-  return <div className="flex max-w-[560px] min-w-0 flex-col gap-3.5 rounded-xl bg-sidebar p-4">
+  return <div className="flex max-w-[560px] min-w-0 flex-col gap-3.5 rounded-lg border-[0.5px] border-hair bg-card p-4 shadow-lift">
     <div className="flex min-w-0 items-start gap-3">
       <span className="relative grid size-8 shrink-0 place-items-center">{icon}
-        {action && <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-sidebar"><I icon={action.icon} size={13} className={action.hue} /></span>}
+        {action && <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-card"><I icon={action.icon} size={13} className={action.hue} /></span>}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[14px]/[20px] font-medium text-ink [&_b]:font-semibold">{title}</span>
@@ -54,9 +54,9 @@ export function RequestCard({ agent, change, icon, action, title, description = 
   </div>
 }
 
-export function NotNow({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
+export function NotNow({ disabled, onClick, label = 'Not now', className }: { disabled: boolean; onClick: () => void; label?: string; className?: string }) {
   if (useContext(HoldAnswer)) return null
-  return <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={onClick}>Not now</Button>
+  return <Button type="button" variant={label === 'Not now' ? 'ghost' : 'secondary'} size="sm" disabled={disabled} onClick={onClick} className={className}>{label}</Button>
 }
 
 function Outcome({ decided }: { decided: Decided }) {

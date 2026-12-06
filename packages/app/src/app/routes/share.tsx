@@ -11,7 +11,7 @@ export function SharePage({ token }: { token: string }) {
   const shared = useQuery({ queryKey: ['share', token], queryFn: () => request({ schema: SharedArtifact, path: `/api/share/${encodeURIComponent(token)}` }), retry: retryUnlessGone })
   const gone = shared.error instanceof RequestError && shared.error.status === 404
   const data = shared.data
-  return <main className="flex h-dvh flex-col bg-card text-ink">
+  return <main className="flex h-dvh flex-col bg-canvas text-ink">
     <title>{data ? `${data.title} · OpenHut` : 'OpenHut'}</title>
     <header className="flex h-12 shrink-0 items-center gap-2.5 border-b border-hair px-4">
       {data && <KindTile kind={data.kind} title={data.title} small />}

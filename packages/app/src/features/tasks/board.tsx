@@ -23,7 +23,7 @@ export function TasksBoard() {
   const byId = new Map<string, Teammate>([...(tasks.data ?? []).map((task) => [task.agentId, teammateOf({ task, agents: usable })] as const), ...usable])
   const columns = filterBoard({ tasks: tasks.data ?? [], filter })
   const on = filter.status.length > 0 || filter.agent.length > 0
-  return <section aria-label="Tasks" className="flex min-w-0 flex-1 flex-col bg-card">
+  return <section aria-label="Tasks" className="flex min-w-0 flex-1 flex-col bg-canvas">
     <header className="flex h-[44px] shrink-0 items-center gap-2 border-b-[0.5px] border-hair pr-3 pl-5">
       <span className="flex text-mute"><I icon={KanbanIcon} size={16} /></span>
       <h1 className="m-0 text-[14px] font-medium text-ink">Tasks</h1>
@@ -135,7 +135,7 @@ export function TaskPage({ taskId }: { taskId: string }) {
   const task = useTask(taskId)
   const usable = useAgents().data?.find((each) => each.id === task.data?.agentId)
   const agent = task.data && (usable ?? teammateOf({ task: task.data, agents: new Map() }))
-  return <section aria-label="Issue" className="flex min-w-0 flex-1 flex-col bg-card">
+  return <section aria-label="Issue" className="flex min-w-0 flex-1 flex-col bg-canvas">
     <header className="flex h-[44px] shrink-0 items-center gap-2 border-b-[0.5px] border-hair pr-3 pl-5">
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-[14px]">
         <a href="/tasks" className="flex shrink-0 items-center gap-2 font-medium text-ink no-underline hover:text-body"><span className="flex text-mute"><I icon={KanbanIcon} size={16} /></span>Tasks</a>
