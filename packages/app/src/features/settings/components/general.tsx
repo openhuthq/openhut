@@ -1,11 +1,11 @@
-import { ComputerIcon, Globe02Icon, Moon02Icon, SmartPhone01Icon, Sun03Icon } from '@hugeicons/core-free-icons'
+import { Building03Icon, ComputerIcon, Globe02Icon, Moon02Icon, SmartPhone01Icon, Sun03Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { I, PILL, Row, Rows } from '@/components/kit'
 import { formValues } from '@/lib/form'
-import { useIsAdmin, useMe, useOwner } from '@/lib/queries/people'
+import { useIsAdmin, useMe, useOwner, useUpdateMe } from '@/lib/queries/people'
 import { PersonFace } from '@/components/custom/person-face'
 import { personName } from '@/lib/format'
 import { useInstallSettings, useUpdateInstallSettings } from '@/lib/queries/install-settings'
@@ -20,16 +20,40 @@ const THEMES = [
 ] as const
 
 export function GeneralSettings() {
-  return <Rows><WebsiteRow /></Rows>
+  return <Rows><TeamNameRow /><WebsiteRow /></Rows>
 }
 
 export function ProfileSettings() {
   const email = useOwner()
   const me = useMe().data
+  const update = useUpdateMe()
   const name = me?.user.name || personName(email)
   return <Rows>
-    <Row icon={<PersonFace name={name} email={email} size={24} />} title={name} note={email} />
+    <Row icon={<PersonFace name={name} email={email} size={24} />} title="Name" note={email} wide>
+      <SaveField key={name} name="name" label="Name" value={me?.user.name ?? ''} placeholder="Your name" pending={update.isPending} onSave={(value) => update.mutate(value, { onError: toastError })} />
+    </Row>
   </Rows>
+}
+
+function TeamNameRow() {
+  const admin = useIsAdmin()
+  const settings = useInstallSettings(admin)
+  const me = useMe().data
+  const update = useUpdateInstallSettings()
+  const name = (admin ? settings.data?.name : me?.teamName) ?? ''
+  const icon = <I icon={Building03Icon} size={20} className="text-hue-slate" />
+  if (!admin) return <Row icon={icon} title="Name" note={name || 'Not set'} />
+  return <Row icon={icon} title="Name" note="Shown to everyone on the team" wide>
+    <SaveField key={name} name="name" label="Team name" value={name} placeholder="Acme" pending={update.isPending} onSave={(value) => update.mutate({ name: value }, { onError: toastError })} />
+  </Row>
+}
+
+function SaveField({ name, label, value, placeholder, pending, onSave }: { name: string; label: string; value: string; placeholder: string; pending: boolean; onSave: (value: string) => void }) {
+  return <form className="flex min-w-0 items-center gap-1.5" onSubmit={(event) => onSave(formValues(event)(name).trim())}>
+    <Input name={name} aria-label={label} defaultValue={value} placeholder={placeholder} maxLength={80} autoComplete="off" enterKeyHint="done" className="w-[200px] phone:h-11 phone:w-auto phone:min-w-0 phone:flex-1 phone:text-[16px]"
+      onBlur={(event) => { if (isPhone() && event.currentTarget.value.trim() !== value) event.currentTarget.form?.requestSubmit() }} />
+    <Button type="submit" variant="ghost" className={cn(PILL, 'phone:hidden')} disabled={pending}>Save</Button>
+  </form>
 }
 
 export function AppearanceSettings() {

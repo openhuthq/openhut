@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import * as z from 'zod/mini'
-import { PASSWORD_MIN, CreateInvite, CreatePasswordReset, CreatePerson, CreateSession, FinishPasswordReset, UpdatePerson, UpdateInstallSettings } from '@openhut/common/team/team.ts'
+import { PASSWORD_MIN, CreateInvite, CreatePasswordReset, CreatePerson, CreateSession, FinishPasswordReset, UpdateMe, UpdatePerson, UpdateInstallSettings } from '@openhut/common/team/team.ts'
 import { clientOf, rateLimit, requireUnder } from '../platform/rate-limit.ts'
 import { checkAddress, clearAddress, publicAddress, saveAddress } from '../platform/address.ts'
 import { deleted, IdParams, listOf } from '../platform/responses.ts'
@@ -16,6 +16,8 @@ export const meController: FastifyPluginAsyncZod = async (app) => {
     if (typeof zone === 'string' && zone) await routineService.setTimeZone(zone)
     return teamService.me({ caller })
   })
+
+  app.patch('/', UpdateMeRequest, async (req) => teamService.updateMe({ caller: await who(req), name: req.body.name }))
 }
 
 export const setupController: FastifyPluginAsyncZod = async (app) => {
@@ -130,6 +132,7 @@ const SignedIn = { onRequest: requireSignIn }
 const TokenParams = z.object({ token: z.string().check(z.maxLength(200)) })
 const GoogleCallback = z.object({ code: z.optional(z.string()), state: z.optional(z.string()) })
 const CreatePersonRequest = { schema: { body: CreatePerson } }
+const UpdateMeRequest = { schema: { body: UpdateMe } }
 const UpdatePersonRequest = { schema: { params: IdParams, body: UpdatePerson } }
 const CreateSessionRequest = { schema: { body: CreateSession } }
 const CreateInviteRequest = { schema: { body: CreateInvite } }

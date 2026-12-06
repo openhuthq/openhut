@@ -13,7 +13,7 @@ export function useUpdateInstallSettings() {
     mutationFn: (body: UpdateInstallSettings) => request({ schema: InstallSettings, path: '/api/install-settings', method: 'PATCH', body }),
     onSuccess: (saved, body) => {
       client.setQueryData(INSTALL_SETTINGS_KEY, saved)
-      if (body.website !== undefined) void client.invalidateQueries({ queryKey: ME_KEY })
+      if (body.website !== undefined || body.name !== undefined) void client.invalidateQueries({ queryKey: ME_KEY })
     },
   })
 }

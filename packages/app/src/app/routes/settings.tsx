@@ -25,7 +25,8 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
   const phone = useMedia(PHONE)
   const setup = useSetup().data
   const tabs = tabsFor({ admin: useIsAdmin(), phone: isPhone(), cloudUrl: setup?.cloudUrl, updatesManaged: setup?.updatesManaged })
-  const team = companyName(useMe().data?.website)
+  const me = useMe().data
+  const team = me?.teamName || companyName(me?.website)
   const tab = asked || (phone ? '' : 'people')
   const current = tabs.find(({ slug }) => slug === tab) ?? tabs[0]
   const nav = <nav aria-label="Settings" className={cn('no-scrollbar flex w-[198px] shrink-0 flex-col gap-0.5 overflow-y-auto px-3 py-4', PHONE_TABS)}>

@@ -56,7 +56,12 @@ export const teamService = {
 
   async me({ caller }: { caller: Caller }): Promise<Me> {
     const person = await db.selectFrom('person').selectAll().where('id', '=', caller.id).executeTakeFirstOrThrow()
-    return { object: 'me', user: personOf(person), timeZone: settings.timeZone(), website: settings.website() ?? null }
+    return { object: 'me', user: personOf(person), timeZone: settings.timeZone(), website: settings.website() ?? null, teamName: settings.teamName() ?? null }
+  },
+
+  async updateMe({ caller, name }: { caller: Caller; name: string }): Promise<Me> {
+    await db.updateTable('person').set({ name }).where('id', '=', caller.id).execute()
+    return teamService.me({ caller })
   },
 
   async listPeople(): Promise<Person[]> {

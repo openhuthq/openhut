@@ -86,6 +86,8 @@ export const settings = {
   setAddress: (origin: string) => write('address', origin),
   website: (): string | undefined => rows.get('website') || undefined,
   setWebsite: (url: string | null) => url ? write('website', url) : forget('website'),
+  teamName: (): string | undefined => rows.get('team_name') || undefined,
+  setTeamName: (name: string) => name ? write('team_name', name) : forget('team_name'),
   usageData: (): boolean => rows.get('usage_data') === 'on',
   setUsageData: (on: boolean) => write('usage_data', on ? 'on' : 'off'),
   githubFooter: (): boolean => rows.get('github_footer') !== 'off',
