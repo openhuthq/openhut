@@ -10,7 +10,7 @@ const TIMEOUT_MS = 180_000
 const STATES_MS = 3_000
 const LINK_WAIT_MS = 60_000
 const MAX_LIVE_LINE = 8 << 20
-const Features = z.object({ whatsapp: z.boolean(), browser: z.boolean() })
+const Features = z.object({ browser: z.boolean() })
 const Failure = z.object({ ok: z.literal(false), error: z.string() })
 const Change = z.enum(['created', 'started', 'restarted', 'stopped', 'paused', 'pending', 'none'])
 type On = { on?: string }
@@ -50,10 +50,6 @@ export function liveBrowser({ id, fps, onLine, onEnd }: { id: string; fps: numbe
   return stream({ id, request: { cmd: 'browser-live', id, fps }, onLine, onEnd })
 }
 
-export function pairWhatsapp({ id, onLine, onEnd }: { id: string; onLine: (line: string) => void; onEnd: () => void }): Stream {
-  return stream({ id, request: { cmd: 'wa-pair', id }, onLine, onEnd })
-}
-
 function stream({ id, request, onLine, onEnd }: { id: string; request: Record<string, unknown>; onLine: (line: string) => void; onEnd: () => void }): Stream {
   let socket: Duplex | undefined
   let closed = false
@@ -83,7 +79,7 @@ function stream({ id, request, onLine, onEnd }: { id: string; request: Record<st
 }
 
 export async function features({ on = HERE }: On = {}): Promise<z.output<typeof Features>> {
-  return (await agentd.health({ on }).catch(() => undefined))?.features ?? { whatsapp: false, browser: false }
+  return (await agentd.health({ on }).catch(() => undefined))?.features ?? { browser: false }
 }
 
 let states: { at: number; found: Promise<Record<string, string> | undefined> } | undefined

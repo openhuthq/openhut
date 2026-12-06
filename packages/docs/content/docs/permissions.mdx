@@ -51,7 +51,7 @@ An action that deletes or removes something says *This can't be undone.* on the 
 
 GitHub's git access is split the same way: **Read code** and **Push branches** are separate entries (see [Apps](/apps)).
 
-Requests from Slack, Telegram and WhatsApp are answered on the same card in OpenHut; those chats have no buttons for them.
+Requests from Slack and Telegram are answered on the same card in OpenHut; those chats have no buttons for them.
 
 When a scheduled routine asks and nobody answers in 30 minutes, the agent carries on without it. You can still answer for 24 hours, and the agent hears back.
 
@@ -67,7 +67,7 @@ For everything else, an agent asks to change its own settings. It can also propo
 
 A change you make in the app saves at once; the agent shows **Updating…** for the moment it takes to reach it. If it can't, it shows **Couldn’t apply your last change** with **Retry**.
 
-Only a few changes restart it: adding or removing a channel, changing who can message it on Slack, Discord or WhatsApp, a new token, a model from another provider, **Browser**, and moving it to another computer. Those wait until it has finished what it was doing, and it hears about them after the restart. A message you send while it starts or restarts waits and goes through once it's ready.
+Only a few changes restart it: a new token, a model from another provider, **Browser**, and moving it to another computer. Those wait until it has finished what it was doing, and it hears about them after the restart. A message you send while it starts or restarts waits and goes through once it's ready.
 
 ## Activity
 

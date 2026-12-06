@@ -1,20 +1,14 @@
 import { compileSpecStream } from '@json-render/core'
 import { parseCard, SPEC_BLOCK, type CardSpec } from '@openhut/common/cards/card.ts'
-import type { GatewayAgent } from '../agents/agent-service.ts'
-import { channelService } from '../channels/channel-service.ts'
-import { barsText, slackBlocks, tableText } from '../integrations/slack/slack-card.ts'
-import { slack } from '../integrations/slack/slack.ts'
-import { log } from '../platform/events.ts'
-import { messageOf } from '../platform/http-error.ts'
+import { barsText, tableText } from '../integrations/slack/slack-card.ts'
 
 const BROKEN = 'I tried to show this as a card, but the card was malformed.'
 
 export const cardService = {
-  async render({ agent, text, channel, chatId, threadId }: { agent: GatewayAgent; text: string; channel: string; chatId?: string; threadId?: string }): Promise<{ text: string }> {
+  render({ text }: { text: string }): { text: string } {
     const { rest, card, broken } = cardOf(text)
     if (broken) return { text: rest || BROKEN }
     if (!card) return { text }
-    if (channel === 'slack' && chatId && await postedToSlack({ agent, card, chatId, threadId })) return { text: rest || cardText(card).split('\n')[0] }
     return { text: text.replace(SPEC_BLOCK, () => cardText(card)).trim() }
   },
 }
@@ -60,13 +54,4 @@ function actionsText(card: CardSpec, ids: string[]): string[] {
 
 function compiled(jsonl: string): unknown {
   try { return compileSpecStream(jsonl) } catch { return undefined }
-}
-
-async function postedToSlack({ agent, card, chatId, threadId }: { agent: GatewayAgent; card: CardSpec; chatId: string; threadId?: string }): Promise<boolean> {
-  const botToken = await channelService.slackToken({ agentId: agent.id })
-  if (!botToken) return false
-  return slack.postCard({ botToken, channel: chatId, threadTs: threadId, blocks: slackBlocks(card), text: cardText(card) }).catch((err: unknown) => {
-    log.warn({ event: 'card.slack_failed', agent: agent.id, error: messageOf(err) })
-    return false
-  })
 }

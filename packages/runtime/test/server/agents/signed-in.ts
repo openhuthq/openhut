@@ -52,7 +52,7 @@ export function fakeAgentd({ path = process.env.AGENTD_SOCK }: { path?: string }
   const applies: { id: string; at: number; change: string }[] = []
   const keys = new Map<string, string>()
   const failing = new Set<string>()
-  const features = { whatsapp: false, browser: false }
+  const features = { browser: false }
   const image = { ready: true }
   const server = createServer({ allowHalfOpen: true }, (sock) => {
     let raw = ''

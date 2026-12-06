@@ -19,7 +19,7 @@ export interface Database {
   }
   subscription: { person_id: string; provider: 'claude' | 'codex'; secret: string; created_at: Generated<Date> }
   credit_consent: { thread_id: string; person_id: string | null; created_at: Generated<Date> }
-  channel: { id: string; agent_id: string; kind: 'slack' | 'whatsapp' | 'telegram' | 'discord'; status: 'connected' | 'linking'; account: string | null; owner_address: string; secrets: string; open: boolean; allowed: string; created_at: Timestamp }
+  channel: { id: string; agent_id: string; kind: 'slack' | 'telegram' | 'discord'; status: 'connected' | 'linking'; account: string | null; owner_address: string; secrets: string; open: boolean; allowed: string; created_at: Timestamp }
   connection: {
     id: string; kind: ConnectionKind; name: string; account: Generated<string>; sign_in: Generated<boolean>; owner_id: string; config: string
     everyone: Generated<boolean>; created_at: Timestamp; changed_by: Generated<string | null>; reconnected_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>
@@ -42,6 +42,7 @@ export interface Database {
   agent_post: { seq: Generated<number>; agent_id: string; platform: string; chat_id: string; place: string; text: string; incident: string | null; created_at: Generated<Date> }
   github_install_wait: { ask_id: string; actor: string; permissions: string; known: string; created_at: Generated<Date> }
   agent_secret: { id: string; agent_id: string; name: string; hosts: string; header: string; value: string; created_at: Generated<Date>; used_at: Timestamp | null }
+  inbound_event: { key: string; at: Timestamp }
   telegram_code: { hash: string; channel_id: string; agent_id: string; kind: 'claim' | 'invite'; sealed: string | null; expires_at: Timestamp }
   inbox_source: {
     id: string; agent_id: string; kind: 'schedule' | 'webhook'; name: string; origin: string; created_at: Generated<Date>

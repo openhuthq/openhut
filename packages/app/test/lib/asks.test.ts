@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { changedLines, lineDiff, needsQrScan, toolAnswer, toolChoices, toolDetails, toolOutcome, undoable, webhookOf } from '../../src/lib/asks.ts'
+import { changedLines, lineDiff, toolAnswer, toolChoices, toolDetails, toolOutcome, undoable, webhookOf } from '../../src/lib/asks.ts'
 
 test('update_self shows the instructions diff: removed lines struck, new lines added, kept lines plain', () => {
   assert.deepEqual(lineDiff({ before: '# Dev\nAnswer briefly.\n', after: '# Dev\nWatch the inbox.' }), [
@@ -17,12 +17,6 @@ test('update_self lists only the changed lines and counts them, hiding the kept 
     added: 1,
     unchanged: 2,
   })
-})
-
-test('add_channel shows the QR step only once WhatsApp is approved', () => {
-  assert.equal(needsQrScan({ status: 'done', input: { kind: 'whatsapp' } }), true)
-  assert.equal(needsQrScan({ status: 'open', input: { kind: 'whatsapp' } }), false)
-  assert.equal(needsQrScan({ status: 'done', input: { kind: 'telegram' } }), false)
 })
 
 test('call_tool warns that a destructive action can\'t be undone and offers no Always allow, as the server marked it', () => {

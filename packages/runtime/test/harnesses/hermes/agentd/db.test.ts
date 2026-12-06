@@ -20,10 +20,10 @@ function stateDb(name: string, rows: [string, string, number][]): string {
 }
 
 test('returns only the agent, channel and time of each new message from a person, across agents, oldest first', () => {
-  const ops = stateDb('ops', [['slack', 'user', 100], ['slack', 'assistant', 101], ['slack', 'user', 205.5], ['whatsapp', 'user', 300]])
+  const ops = stateDb('ops', [['slack', 'user', 100], ['slack', 'assistant', 101], ['slack', 'user', 205.5], ['discord', 'user', 300]])
   const support = stateDb('support', [['api_server', 'user', 250], ['telegram', 'tool', 260]])
   assert.deepEqual(newMessages({ agents: [{ id: 'ag_ops00000', file: ops }, { id: 'ag_supp0000', file: support }, { id: 'ag_gone0000', file: `${dir}/missing.db` }], since: 100 }), [
-    { agentId: 'ag_ops00000', source: 'slack', at: 205.5 }, { agentId: 'ag_supp0000', source: 'api_server', at: 250 }, { agentId: 'ag_ops00000', source: 'whatsapp', at: 300 },
+    { agentId: 'ag_ops00000', source: 'slack', at: 205.5 }, { agentId: 'ag_supp0000', source: 'api_server', at: 250 }, { agentId: 'ag_ops00000', source: 'discord', at: 300 },
   ])
 })
 

@@ -19,9 +19,8 @@ await db.insertInto('agent').values([
   { id: 'ag_postother', name: 'Ops', owner_id: 'usr_postowner', instructions: '#', model: 'claude:sonnet', net: 82, channel_key: seal('k'.repeat(48)), awake: true },
 ]).execute()
 await db.insertInto('channel').values([
-  { id: 'ch_postslack', agent_id: 'ag_postpulse', kind: 'slack', status: 'connected', account: null, owner_address: '', open: false, allowed: 'C0PULSE001,C0OTHER002', secrets: seal(JSON.stringify({ botToken: 'xoxb-test', appToken: 'xapp-test' })) },
+  { id: 'ch_postslack', agent_id: 'ag_postpulse', kind: 'slack', status: 'connected', account: null, owner_address: '', open: false, allowed: 'C0PULSE001,C0OTHER002', secrets: seal(JSON.stringify({ botToken: 'xoxb-test', signingSecret: 'a'.repeat(32) })) },
   { id: 'ch_posttgram', agent_id: 'ag_postpulse', kind: 'telegram', status: 'connected', account: '@pulse_bot', owner_address: '123456789', open: false, allowed: '987654321', secrets: '' },
-  { id: 'ch_postwhats', agent_id: 'ag_postpulse', kind: 'whatsapp', status: 'linking', account: null, owner_address: '15550003333', open: true, allowed: '', secrets: '' },
   { id: 'ch_postdisco', agent_id: 'ag_postother', kind: 'discord', status: 'connected', account: '@ops', owner_address: '', open: false, allowed: '1234567890123456789', secrets: '' },
 ]).execute()
 

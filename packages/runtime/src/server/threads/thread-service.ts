@@ -59,7 +59,6 @@ const IN_THREAD = '(You were asked in this thread. Your answer is posted here, s
 const APP_ORIGIN: ThreadOrigin = { platform: 'app', label: 'OpenHut' }
 const NEW_THREAD = 'New thread'
 const BACKFILLED = 'thread_members_backfilled'
-const HERMES_PLACES = new Set(['slack', 'telegram', 'whatsapp'])
 const STOPPED = 'Stopped.'
 const TEXT_MS = 50
 const MISSING = 'That chat doesn\'t exist. It or its agent may have been deleted.'
@@ -238,7 +237,7 @@ export const threadService = {
     return membersOf({ said: await saidOf(chat), lead: chat.agent.id })
   },
 
-  async outstanding(threadId: string): Promise<{ deliver: string[]; handoff: string[]; agents: string[]; hermes: boolean }> {
+  async outstanding(threadId: string): Promise<{ deliver: string[]; handoff: string[]; agents: string[] }> {
     const chat = await chatOf(threadId)
     const said = await saidOf(chat)
     const lead = chat.agent.id
@@ -247,19 +246,12 @@ export const threadService = {
       deliver: said.filter((each) => metaOf(each.message).delivery === 'pending').map((each) => each.id),
       handoff: said.filter((each) => metaOf(each.message).handoff === 'pending' && (web || metaOf(each.message).delivery !== 'pending')).map((each) => each.id),
       agents: membersOf({ said, lead }).filter((agentId) => unanswered({ said, agentId, lead }).length),
-      hermes: !!chat.row && HERMES_PLACES.has(chat.row.channel),
     }
   },
 
   async unanswered({ threadId, agentId }: { threadId: string; agentId: string }): Promise<{ id: string; message: ChatMessage }[]> {
     const chat = await chatOf(threadId)
     return unanswered({ said: await saidOf(chat), agentId, lead: chat.agent.id })
-  },
-
-  async hermesThreads(agentId: string): Promise<string[]> {
-    const rows = await db.selectFrom('chat_thread').select('id').where('channel', 'in', [...HERMES_PLACES]).where('archived_at', 'is', null).execute()
-    const mine = await Promise.all(rows.map(async ({ id }) => (await threadService.members(id).catch((): string[] => [])).includes(agentId) ? [id] : ([] as string[])))
-    return mine.flat()
   },
 
   async all(): Promise<string[]> {
@@ -1001,7 +993,7 @@ const sessionOf = ({ said, base, agentId, lead }: { said: Said[]; base: string; 
 
 const keyOf = (place: ThreadPlace): string => `${place.platform}:${place.chat_id}:${place.thread_id ?? ''}`
 
-const LABELS: Record<string, string> = { web: 'OpenHut', discord: 'Discord', slack: 'Slack', telegram: 'Telegram', whatsapp: 'WhatsApp' }
+const LABELS: Record<string, string> = { web: 'OpenHut', discord: 'Discord', slack: 'Slack', telegram: 'Telegram' }
 
 async function seeded({ said, session, message, agentId, lead, names, waiting }: { said: Said[]; session: string; message: ChatMessage; agentId: string; lead: string; names: Map<string, string>; waiting: Said[] }): Promise<ChatMessage> {
   const asked = new Set(waiting.map((each) => each.id))
@@ -1220,8 +1212,8 @@ export function safeFileName(name: string): string {
   return [...stem, ...ext].join('')
 }
 
-// The agent's own model calls (every model provider's upstream) and Telegram polling aren't tool use.
-const PLUMBING = [...Object.values(providers).map((provider) => provider.upstream.name), 'telegram']
+// The agent's own model calls (every model provider's upstream) aren't tool use.
+const PLUMBING = [...Object.values(providers).map((provider) => provider.upstream.name)]
 
 export function shownCall(tool: string) {
   return !PLUMBING.some((upstream) => tool.startsWith(`${upstream} `))

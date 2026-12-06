@@ -34,10 +34,6 @@ export function undoable(ask: Pick<Ask, 'input'>): boolean {
   return ask.input.destructive === true
 }
 
-export function needsQrScan(ask: Pick<Ask, 'status' | 'input'>): boolean {
-  return ask.status === 'done' && ask.input.kind === 'whatsapp'
-}
-
 export function webhookOf<T extends { name: string }>({ ask, webhooks }: { ask: Pick<Ask, 'status' | 'input'>; webhooks: T[] }): T | undefined {
   return ask.status === 'done' ? webhooks.filter((each) => each.name === ask.input.name).at(-1) : undefined
 }

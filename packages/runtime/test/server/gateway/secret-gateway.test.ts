@@ -79,7 +79,7 @@ test('add_secret waits for the owner, who pastes the value; it is stored sealed 
 test('the agent gets a stand-in in its env and instructions, never the value', () => {
   const files = render({
     agent: { id: 'ag_secagent', name: 'Pulse', instructions: '#', slots: { primary: { provider: 'claude', model: 'sonnet' } } as never, net: 81, code_execution: true, web_browser: false },
-    token, channelKey: 'k', channels: [], connections: [], secrets: [{ name: 'STRIPE_KEY', hosts: ['api.stripe.com'] }],
+    token, channelKey: 'k', connections: [], secrets: [{ name: 'STRIPE_KEY', hosts: ['api.stripe.com'] }],
   })
   assert.match(files['.env'], /^OPENHUT_SECRET_STRIPE_KEY=openhut-secret-STRIPE_KEY$/m)
   assert.match(files['SOUL.md'], /\$OPENHUT_GATEWAY\/x\/api\.stripe\.com\//)

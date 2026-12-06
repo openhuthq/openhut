@@ -36,8 +36,8 @@ export const config = {
   agentGateway: HOST_NET ? `http://127.0.0.1:${GATEWAY_PORT}` : undefined,
   agentHostNet: HOST_NET,
   slackApi: 'https://slack.com/api',
-  slackFiles: 'https://files.slack.com',
   telegramApi: 'https://api.telegram.org',
+  proxySecret: env.get('OPENHUT_PROXY_SECRET').asString(), // Cloud: the key the proxy signs a held Slack event's X-OpenHut-Received-At with
   discordApi: 'https://discord.com/api/v10',
   anthropicApi: TEST_MODEL ? `http://127.0.0.1:${GATEWAY_PORT}/test-anthropic` : 'https://api.anthropic.com',
   openrouterApi: process.env.OPENHUT_OPENROUTER_API || 'https://openrouter.ai/api', // a local fake in tests

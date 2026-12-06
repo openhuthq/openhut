@@ -9,7 +9,6 @@ import { recordsService, type Held } from '../../../src/server/platform/records.
 import { runSet } from '../../../src/server/agents/run-set.ts'
 import { fakeAgentd, HOME, refresh, signIn } from '../agents/signed-in.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
-import { wakes } from '../../../src/core/wakes.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 
 await migrate()
@@ -20,7 +19,7 @@ await db.insertInto('agent').values([
   { id: 'ag_rtnother', name: 'Ops', owner_id: 'usr_rtnowner', instructions: '#', model: 'claude:sonnet', net: 62, channel_key: seal('k'.repeat(48)), awake: true },
 ]).execute()
 await db.insertInto('channel').values([
-  { id: 'ch_rtnwhats', agent_id: 'ag_rtnfirst', kind: 'whatsapp', status: 'connected', account: null, owner_address: '15550001111', open: true, allowed: '', secrets: '' },
+  { id: 'ch_rtnteleg', agent_id: 'ag_rtnfirst', kind: 'telegram', status: 'connected', account: '@dev_bot', owner_address: '15550001111', open: true, allowed: '', secrets: '' },
   { id: 'ch_rtnslack', agent_id: 'ag_rtnfirst', kind: 'slack', status: 'connected', account: null, owner_address: '', open: false, allowed: 'C0FINANCE1', secrets: '' },
   { id: 'ch_rtndisco', agent_id: 'ag_rtnother', kind: 'discord', status: 'connected', account: '@ops', owner_address: '', open: false, allowed: '1234567890123456789', secrets: '' },
 ]).execute()
@@ -30,7 +29,7 @@ await refresh()
 
 const owner = { id: 'usr_rtnowner', email: 'rtn@example.com', role: 'owner' as const }
 const app = { platform: 'api_server', chat_id: 'openhut-msg_rtnchat1' }
-const whatsapp = { platform: 'whatsapp', chat_id: '15550001111@s.whatsapp.net', chat_type: 'dm', chat_name: 'Mo' }
+const telegram = { platform: 'telegram', chat_id: '15550001111', chat_type: 'dm', chat_name: 'Mo' }
 const slack = { platform: 'slack', chat_id: 'C0FINANCE1', chat_type: 'group', chat_name: 'finance', thread_id: '1732.1' }
 const minutes = (n: number) => new Date(Date.now() + n * 60_000)
 const idOf = (reply: string) => /Scheduled (rt_[a-z0-9]+)/.exec(reply)?.[1] ?? ''
@@ -54,7 +53,7 @@ test('a routine needs a chat of the agent\'s own, and one of at or cron', async 
   await assert.rejects(routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'x', plan: 'y', at: minutes(-10).toISOString(), origin: app } }), /has passed/)
 })
 
-test('a routine set up in Discord, Slack or WhatsApp runs in its own thread in the app, never in that chat', async () => {
+test('a routine set up in Discord, Slack or Telegram runs in its own thread in the app, never in that chat', async () => {
   const discord = { platform: 'discord', chat_id: '1234567890123456790', chat_type: 'group', chat_name: 'Acme / #on-call' }
   const reply = await routineService.schedule({ agentId: 'ag_rtnother', input: { name: 'Watch postgres-eu', plan: 'Check slow queries. Post in #on-call.', cron: '0 * * * *', origin: discord } })
   assert.match(reply, /Each run reaches you in its own thread in the OpenHut app\. If people should see the result somewhere, the plan says where, and you post it with post_message\.$/)
@@ -82,7 +81,7 @@ test('a dashboard routine runs in its thread, says what it found, and a once rou
 })
 
 test('a routine from a chat runs in its own app thread, nothing is served to Hermes, and the agent\'s reply closes the run', async () => {
-  const id = idOf(await routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'Chase Acme on #4471', plan: 'Nudge Acme.', cron: '0 10 * * 1-5', origin: whatsapp } }))
+  const id = idOf(await routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'Chase Acme on #4471', plan: 'Nudge Acme.', cron: '0 10 * * 1-5', origin: telegram } }))
   const routine = (await routineService.list({ actor: owner, agentId: 'ag_rtnfirst' })).find((each) => each.id === id)
   assert.equal(routine?.until && Math.round((new Date(routine.until).getTime() - Date.now()) / 86_400_000), 90)
   await db.updateTable('inbox_source').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
@@ -91,7 +90,6 @@ test('a routine from a chat runs in its own app thread, nothing is served to Her
   assert.equal(runs.length, before + 1)
   assert.match(lastRun().text, new RegExp(`^Routine ${id}: `))
   assert.equal((await threadService.get({ id: lastRun().threadId ?? '' })).title, 'Chase Acme on #4471')
-  assert.deepEqual(await wakes.due({ agentId: 'ag_rtnfirst' }), [])
   assert.equal((await routineService.list({ actor: owner, agentId: 'ag_rtnfirst' })).find((each) => each.id === id)?.last?.status, 'open')
   await assert.rejects(routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'Copy me', plan: 'again', at: minutes(30).toISOString(), origin: slack } }), /can't set up another routine/)
   await answer('Acme asked for a PO number.')
@@ -158,7 +156,7 @@ test('two ticks at once fire a due routine once', async () => {
 })
 
 test('run now fires a routine without moving its schedule, once at a time, and only for whoever may edit it', async () => {
-  const id = idOf(await routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'Weekly site check', plan: 'Check the mock.', cron: '0 9 * * 1', origin: whatsapp } }))
+  const id = idOf(await routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'Weekly site check', plan: 'Check the mock.', cron: '0 9 * * 1', origin: telegram } }))
   const next = (await rowOf(id))?.next_run_at
   await assert.rejects(inboxService.runRoutine({ actor: { id: 'usr_rtnmembr', email: 'm@example.com', role: 'member' }, id }), { status: 403 })
   await assert.rejects(inboxService.runRoutine({ agentId: 'ag_rtnother', id }), { status: 404 })
@@ -174,7 +172,7 @@ test('run now fires a routine without moving its schedule, once at a time, and o
 })
 
 test('replacing a routine changes it in place and keeps its thread and the owner\'s no end date', async () => {
-  const id = idOf(await routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'Check the site mock', plan: 'Compare.', cron: '0 9 * * 1', origin: whatsapp } }))
+  const id = idOf(await routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'Check the site mock', plan: 'Compare.', cron: '0 9 * * 1', origin: telegram } }))
   await inboxService.updateRoutine({ actor: owner, id, until: null })
   await assert.rejects(routineService.schedule({ agentId: 'ag_rtnother', input: { name: 'x', plan: 'y', cron: '0 9 * * 1', origin: app, replaces: id } }), { status: 404 })
   const reply = await routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'Check the site mock and docs', plan: 'Compare, then screenshots.', cron: '0 8 * * 1', until: minutes(60).toISOString(), origin: slack, replaces: id } })

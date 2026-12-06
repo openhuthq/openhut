@@ -4,7 +4,7 @@
 
 <p><b>Build, manage & share agents with your team</b></p>
 
-<p>Self-improving agents in Slack and WhatsApp, on your own server.</p>
+<p>Self-improving agents in Slack, Telegram and Discord, on your own server.</p>
 
 <p><a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a></p>
 
@@ -20,7 +20,7 @@ curl -fsSL https://openhut.dev | sh
 
 ## Meet your team where they work
 
-Each agent gets its own Slack app, Telegram bot and WhatsApp number.
+Each agent gets its own Slack app, Telegram bot and Discord bot.
 
 ## Agents that browse the web
 
@@ -34,7 +34,7 @@ On your own Linux server, each agent in its own container (under gVisor where th
 |---|:-:|:-:|:-:|:-:|
 | Each agent sealed in its own box | ✓ | ✗ | ✗ | ✗ |
 | Data keys stay in a gateway | ✓ | ✗ | ✗ | ✗ |
-| Slack, WhatsApp, Telegram | ✓ | ✓ | ✗ | ✓ |
+| Slack, Telegram, Discord | ✓ | ✓ | ✗ | ✓ |
 | MIT open source | ✓ | ✓ | ✗ | ✓ |
 
 <sub>OpenHut, OpenClaw, DuskBot and Hermes Agent on its own, as each ships by default. OpenHut runs Hermes Agent inside each sandbox.</sub>

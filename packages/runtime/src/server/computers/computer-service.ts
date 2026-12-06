@@ -26,7 +26,7 @@ const Hello = z.object({
   name: z.string().check(z.maxLength(64)),
   version: z.nullable(z.string().check(z.maxLength(64))),
   gvisor: z.nullable(z.boolean()),
-  features: z.object({ whatsapp: z.boolean(), browser: z.boolean() }),
+  features: z.object({ browser: z.boolean() }),
   updateError: z.nullable(z.string().check(z.maxLength(500))),
 })
 type Row = Selectable<Database['computer']>
@@ -83,7 +83,7 @@ export const computerService = {
       socket.ping()
     }, PING_MS)
     const link: Link = {
-      features: { whatsapp: false, browser: false },
+      features: { browser: false },
       gvisor: null,
       end: (revoked) => revoked ? socket.close(4401, 'This computer was removed from the install.') : socket.close(4000, 'Another connection with this computer’s token replaced this one.'),
       mux: mux({
@@ -159,6 +159,6 @@ async function computerOf({ row, agents }: { row: Row; agents: number }): Promis
   const local = online && !link ? await agentd.health({ on: row.id }).catch(() => undefined) : undefined
   return {
     id: row.id, object: 'computer', name: row.name || 'New computer', here: row.id === HERE, joined: !row.expires_at, online, version: row.version, gvisor: link?.gvisor ?? local?.gvisor ?? row.gvisor,
-    features: link?.features ?? local?.features ?? { whatsapp: false, browser: false }, updateError: row.update_error, agents, seenAt: row.seen_at ? new Date(row.seen_at).toISOString() : null,
+    features: link?.features ?? local?.features ?? { browser: false }, updateError: row.update_error, agents, seenAt: row.seen_at ? new Date(row.seen_at).toISOString() : null,
   }
 }

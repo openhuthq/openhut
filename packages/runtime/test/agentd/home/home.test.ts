@@ -23,8 +23,7 @@ test('a path names one kind of thing in the home, and anything else is refused',
   assert.equal(agentHome.kindOf('memories/USER.md'), 'memory')
   assert.equal(agentHome.kindOf('home/uploads/notes.txt'), 'upload')
   assert.equal(agentHome.kindOf('home/reports/q3.csv'), 'file')
-  assert.equal(agentHome.kindOf('platforms/whatsapp/session'), 'session')
-  for (const bad of ['config.yaml', '.env', 'memories/other.md', 'skills/.bundled_manifest', 'home/../config.yaml', 'home/', 'platforms/whatsapp', 'state.db', 42]) assert.equal(agentHome.kindOf(bad), undefined, String(bad))
+  for (const bad of ['config.yaml', '.env', 'memories/other.md', 'skills/.bundled_manifest', 'home/../config.yaml', 'home/', 'platforms/whatsapp/session', 'state.db', 42]) assert.equal(agentHome.kindOf(bad), undefined, String(bad))
 })
 
 test('memory: reads a saved file, rewrites it in place, never creates a missing one', { skip }, () => {

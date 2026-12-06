@@ -4,18 +4,16 @@ import { handlers, written } from '../harnesses/hermes/events.ts'
 import { hermes } from '../harnesses/hermes/index.ts'
 import type { GatewayAgent } from '../server/agents/agent-service.ts'
 import type { Slots } from '../server/models/model-slots.ts'
-import { agentd, containerStates, forgetStates, liveBrowser, pairWhatsapp, type Change, type Harness as HarnessId, type Stream } from '../server/platform/agentd.ts'
+import { agentd, containerStates, forgetStates, liveBrowser, type Change, type Harness as HarnessId, type Stream } from '../server/platform/agentd.ts'
 import { config } from '../server/platform/config.ts'
 import { db } from '../server/platform/db.ts'
 import { agentSubnet } from '../server/platform/network.ts'
-import type { RenderedChannel } from '../plugins/channels/index.ts'
 
 export type AgentCtx = {
   agent: { id: string; name: string; instructions: string; slots: Slots; net: number; code_execution: boolean; web_browser: boolean; harness?: HarnessId }
   gateway: string
   token: string
   channelKey: string
-  channels: RenderedChannel[]
   connections: { name: string; kind: string }[]
   secrets: { name: string; hosts: string[] }[]
 }
@@ -29,14 +27,13 @@ export type AgentPart = {
   restart?: unknown
 }
 
-export type Source = { platform: string; chatId?: string; threadId?: string; userId?: string; userName?: string }
-export type ContentKind = 'instructions' | 'memory' | 'skill' | 'file' | 'upload' | 'session'
+export type Source = { platform: string; chatId?: string; threadId?: string }
+export type ContentKind = 'instructions' | 'memory' | 'skill' | 'file' | 'upload'
 export type ContentRef = { kind: ContentKind; name: string }
 export type ChatEvent = { type: 'text'; delta: string } | { type: 'tool'; progress: unknown } | { type: 'status'; text: string } | { type: 'error'; message: string; lost: boolean } | { type: 'dropped' } | { type: 'done'; finish: string | null | undefined; ended: boolean }
 export type AgentStatus = 'running' | 'exited' | 'created'
 
 export type AgentEvents = {
-  'message.arriving': { in: { text: string; source?: Source }; out: { allow?: string; skip?: string } }
   'reply.drafted': { in: { text: string; source?: Source }; out: { text: string } }
   'subagent.started': { in: { child: string; goal: string }; out: void }
   'subagent.stopped': { in: { child: string; status: string }; out: void }
@@ -49,7 +46,6 @@ type Chat = { agent: { id: string; name: string; net: number; channel_key: strin
 
 export type Harness = {
   id: HarnessId
-  channels: string[]
   setup(x: Setup): Promise<Change>
   chat(x: Chat): AsyncGenerator<ChatEvent>
   forget?(id: string): void
@@ -70,7 +66,7 @@ export type AutonomousAgent = {
   }
   activity(since: number): Promise<{ cost: Record<string, number> }>
   readonly on: { [E in keyof AgentEvents]: Handler<E>[] }
-  attach(x: { id: string; what: 'browser' | 'whatsapp-pairing'; fps?: number; onLine: (line: string) => void; onEnd: () => void }): Stream
+  attach(x: { id: string; fps?: number; onLine: (line: string) => void; onEnd: () => void }): Stream
 }
 
 const harnesses = (): Record<HarnessId, Harness> => ({ hermes, 'claude-code': claudeCode })
@@ -128,5 +124,5 @@ export const agent: AutonomousAgent = {
     return handlers()
   },
 
-  attach: ({ id, what, fps = 30, onLine, onEnd }) => what === 'browser' ? liveBrowser({ id, fps, onLine, onEnd }) : pairWhatsapp({ id, onLine, onEnd }),
+  attach: ({ id, fps = 30, onLine, onEnd }) => liveBrowser({ id, fps, onLine, onEnd }),
 }

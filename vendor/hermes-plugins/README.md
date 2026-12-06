@@ -35,25 +35,13 @@ Lines we added are marked `OpenHut`. To offer upstream: the same setting, withou
   forwarder sends the hook's arguments, made plain JSON (enums as their value, dataclasses as their fields, anything
   else dropped), and the turn's `origin` to `POST /hooks/<hook name>`, and returns the `result` the plugins gave (the
   first one that isn't null; every plugin's handler runs). Today: `transform_llm_output` (cards: a reply's
-  ```` ```spec ```` card, `packages/common/src/cards/card.ts`, goes to Slack as Block Kit in the turn's thread, or becomes
-  text on other chats; the app chat, `api_server`, is left alone since the thread stream renders cards itself) and
-  `pre_gateway_dispatch` (channels: a Telegram `/start <invite>` is taken and skipped, so the agent never sees it). Telegram's
-  `pre_gateway_dispatch` gets one more step here, for senders not on Hermes's `TELEGRAM_ALLOWED_USERS` (and no
-  `TELEGRAM_ALLOW_ALL_USERS=true`): the channels plugin answers `allow` for someone the channel has (just joined by invite,
-  before agentd restarts the agent with the new list), and the forwarder adds them to `TELEGRAM_ALLOWED_USERS` in this
-  process's environment, which Hermes's auth reads on every message (`platform_gate_env`), so their message goes through
-  now; the restart writes the same list to `.env`. Anything else (a skip, no answer, the gateway down or slow) is a skip,
-  so a stranger never gets Hermes's decline text (`unauthorized_dm_behavior: decline` is only there so the adapter lets
-  their DMs reach this hook).
-- `slack_actions`: a Slack action handler per prefix (`card:`), to `POST /slack-actions`; the cards plugin answers with
-  the button's text and its thread, which goes back in through `inject_message` as the person's reply. `core/hermes.ts`
-  allows `allow_gateway_injection`.
+  ```` ```spec ```` card, `packages/common/src/cards/card.ts`, becomes text outside the app chat; the app chat, `api_server`,
+  is left alone since the thread stream renders cards itself), `subagent_start` and `subagent_stop`.
 
-Its `pre_tool_call` hook stamps every `mcp__openhut__*` call with the chat it came from (`origin`, with Slack's workspace as `scope_id`, which Hermes needs to inject a turn back into that chat), with no list of tools to
+Slack, Telegram and Discord don't reach Hermes: the runtime's server receives them and sends each message to the agent
+as a turn, like the app chat.
+
+Its `pre_tool_call` hook stamps every `mcp__openhut__*` call with the chat it came from (`origin`), with no list of tools to
 keep in sync. Every gateway tool takes `origin` and reads it in one place (`core/mcp.ts`); it is advice,
-since the gateway checks the chat again before it posts there. Every 15 s it polls the gateway's `GET /wakes` for turns the
-runtime wants the agent to take in a chat (a routine run, a webhook call, an answered change request), starts each once
-with `inject_message`, and reports `POST /wakes/<plugin>:<id>` `{ picked: true }`, then `{ said }` with the reply
-(`post_llm_call` finds the wake by its `[OpenHut <plugin>:<id>]` prefix). Wakes in the app chat never reach it: the chat
-plugin runs those itself. `slack_transport.py` is transport, not a feature: Hermes has no Slack API base URL, so it points
-`slack_sdk` and Slack file downloads at the gateway (`OPENHUT_SLACK_API`, `OPENHUT_SLACK_FILES`).
+since the gateway checks the chat again before it posts there. When a gateway call fails because the gateway is unreachable,
+the plugin reconnects Hermes's `openhut` MCP server at the start of the next turn.

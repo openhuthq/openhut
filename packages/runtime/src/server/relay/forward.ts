@@ -9,7 +9,7 @@ import { config } from '../platform/config.ts'
 import { log } from '../platform/events.ts'
 import { HERE } from '../team/home.ts'
 
-export type Link = { mux: Mux; features: { whatsapp: boolean; browser: boolean }; gvisor: boolean | null; end: (revoked?: boolean) => void }
+export type Link = { mux: Mux; features: { browser: boolean }; gvisor: boolean | null; end: (revoked?: boolean) => void }
 
 const SERVE = new URL(`../../agentd/serve.${import.meta.url.endsWith('.ts') ? 'ts' : 'mjs'}`, import.meta.url).href
 const local = config.agentdInProcess ? await import(SERVE) as typeof import('../../agentd/serve.ts') : undefined
