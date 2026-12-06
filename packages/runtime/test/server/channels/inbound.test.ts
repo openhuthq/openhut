@@ -12,7 +12,7 @@ const PROXY = 'proxy-secret'
 
 await migrate()
 await db.insertInto('person').values({ id: 'usr_inbowner', email: 'inbound@example.com', role: 'owner', removed_at: null }).execute()
-await db.insertInto('agent').values({ id: 'ag_inbslack', name: 'Wren', owner_id: 'usr_inbowner', instructions: '#', model: 'claude:sonnet', net: 91, channel_key: seal('k'.repeat(48)), wanted: 'stopped' }).execute()
+await db.insertInto('agent').values({ id: 'ag_inbslack', name: 'Wren', owner_id: 'usr_inbowner', instructions: '#', model: 'claude:sonnet', net: 91, channel_key: seal('k'.repeat(48)), awake: false }).execute()
 await db.insertInto('channel').values({ id: 'ch_inbslack', agent_id: 'ag_inbslack', kind: 'slack', status: 'connected', account: null, owner_address: '', open: false, allowed: 'C0WREN0001', secrets: seal(JSON.stringify({ botToken: 'xoxb-wren', signingSecret: SIGNING })) }).execute()
 
 const now = () => Math.floor(Date.now() / 1000)

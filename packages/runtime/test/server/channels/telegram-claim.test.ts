@@ -10,6 +10,7 @@ import { channelService } from '../../../src/server/channels/channel-service.ts'
 import { inbound, telegramSecret } from '../../../src/server/channels/inbound.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
+import { chat } from '../../../src/server/chat/index.ts'
 
 const sent: { chat_id: number; text: string }[] = []
 const telegram = createServer((req, res) => {
@@ -26,6 +27,7 @@ await new Promise((resolve) => telegram.once('listening', resolve))
 Object.assign(config, { telegramApi: `http://127.0.0.1:${(telegram.address() as AddressInfo).port}` })
 
 fakeAgentd()
+test.mock.method(chat, 'flush', async () => undefined)
 await migrate()
 await db.insertInto('person').values({ id: 'usr_tgowner1', email: 'tg@example.com', role: 'owner', removed_at: null }).execute()
 await db.insertInto('agent').values([
