@@ -11,7 +11,7 @@ import { openhut } from '@/lib/openhut'
 import { useEdgeSwipe } from '@/lib/edge'
 import { navigate } from '@/lib/router'
 import { returnTo } from '@/lib/huts'
-import { cameraAllowed, cameraDenied, coverLoad, LAUNCHER, onCameraAllowed, onLink, openHut, openInstance, savedHuts, savedInstance, scan, shown, signIn, signInUrl, type Hut as SavedHut } from '@/lib/native'
+import { hereUrl, cameraAllowed, cameraDenied, coverLoad, LAUNCHER, onCameraAllowed, onLink, openHut, openInstance, savedHuts, savedInstance, scan, shown, signIn, signInUrl, type Hut as SavedHut } from '@/lib/native'
 
 const DEV_LINKS = import.meta.env.DEV || import.meta.env.VITE_PHONE_DEV_LINKS === '1'
 const CAMERA_OPENS_MS = 1500
@@ -31,7 +31,7 @@ export function useSignInLink({ onStart, onWrong }: { onStart?: () => void; onWr
   useEffect(() => onLink(async (link) => {
     if (!DEV_LINKS) return shown()
     const url = URL.canParse(link) ? signInUrl(new URL(link).searchParams.get('url') ?? '') : undefined
-    const hut = url && url.origin === location.origin ? (await savedHuts()).find((each) => each.origin === location.origin) : undefined
+    const hut = url && url.origin === location.origin ? (await savedHuts()).find((each) => each.origin === hereUrl()) : undefined
     if (url && hut && await openhut.account.me().then(() => true, () => false)) {
       shown()
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
@@ -52,7 +52,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   const [asking, setAsking] = useState(() => new URLSearchParams(location.search).has('address'))
   const [address, setAddress] = useState(() => new URLSearchParams(location.search).get('address') ?? '')
   const adding = new URLSearchParams(location.search).get('add')
-  const [back, setBack] = useState(() => adding && URL.canParse(adding) ? new URL(adding).origin : undefined)
+  const [back, setBack] = useState(() => adding && URL.canParse(adding) ? adding.replace(/\/+$/, '') : undefined)
   const page = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const restored = (event: PageTransitionEvent) => { if (event.persisted) location.reload() }
@@ -64,7 +64,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
     if (back) return
     const down = new URLSearchParams(location.search).get('unreachable')
     void Promise.all([savedHuts(), savedInstance()]).then(([huts, instance]) => {
-      const here = location.origin !== LAUNCHER && location.pathname === '/login' && !expired ? huts.find((hut) => hut.origin === location.origin) : undefined
+      const here = location.origin !== LAUNCHER && location.pathname === '/login' && !expired ? huts.find((hut) => hut.origin === hereUrl()) : undefined
       setLapsed(here)
       setBack(returnTo({ huts, instance, avoid: here?.origin ?? (down ? huts.find((hut) => new URL(hut.origin).host === down)?.origin : undefined) }))
     })
@@ -153,7 +153,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
 }
 
 function goBack(origin: string) {
-  if (origin === location.origin) return navigate('/', true)
+  if (origin === hereUrl()) return navigate('/', true)
   void openHut(origin)
 }
 
@@ -166,7 +166,9 @@ function originOf(text: string): string | undefined {
   const typed = text.trim()
   const local = /^(localhost|127\.|10\.|192\.168\.|\[?::1)|\.local(:|\/|$)/.test(typed)
   const url = /^https?:\/\//.test(typed) ? typed : `${local ? 'http' : 'https'}://${typed}`
-  return URL.canParse(url) && (local || new URL(url).hostname.includes('.')) ? new URL(url).origin : undefined
+  if (!URL.canParse(url) || !(local || new URL(url).hostname.includes('.'))) return undefined
+  const at = new URL(url)
+  return `${at.origin}${at.pathname.replace(/\/+$/, '')}`
 }
 
 function Unreachable({ host, onScan, onChange }: { host: string; onScan: () => void; onChange: () => void }) {
