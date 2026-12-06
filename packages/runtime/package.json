@@ -29,7 +29,6 @@
     "isolated-vm": "6.2.0",
     "kysely": "0.29.6",
     "nodemailer": "10.6.1",
-    "partysocket": "1.3.0",
     "pg": "8.23.0",
     "pg-boss": "^12.40.0",
     "simple-icons": "16.38.1",

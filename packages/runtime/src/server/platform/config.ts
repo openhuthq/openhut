@@ -7,6 +7,7 @@ import * as z from 'zod/mini'
 const PackageJson = z.object({ version: z.string() })
 const BUILD = fileOr(new URL('../../../../../BUILD', import.meta.url), 'dev')
 const RUNTIME_IMAGE = fileOr(new URL('../../../../../RUNTIME_IMAGE', import.meta.url), '')
+const [CLAUDE_URL, CLAUDE_SHA256] = fileOr(new URL('../../../../../CLAUDE_HOST', import.meta.url), '').split(' ')
 const RUNTIME_HASH = fileOr(new URL('../../../../../RUNTIME_HASH', import.meta.url), '')
 
 // Every environment variable the server reads lives here (the agent host has its own, agentd/config.ts).
@@ -60,6 +61,7 @@ export const config = {
   installDir: env.get('OPENHUT_INSTALL_DIR').default('/data').asString(), // the update request, log and lock the updater shares
   claudeBin: fileURLToPath(new URL('../../../../../bin/claude', import.meta.url)),
   claudeHostBin: env.get('OPENHUT_CLAUDE').default('claude').asString(), // the Claude CLI the server runs itself for the seat sign-in
+  claudeHostDownload: CLAUDE_URL && CLAUDE_SHA256 ? { url: CLAUDE_URL, sha256: CLAUDE_SHA256 } : undefined, // the image: the Claude CLI isn't in it, so the seat sign-in downloads this build once, checked by its sha256
   path: env.get('PATH').default('/usr/bin:/bin').asString(), // the PATH Claude sign-in runs with
   started: Math.floor(Date.now() / 1000),
   demoFailDelayMs: env.get('OPENHUT_DEMO_FAIL_DELAY_MS').default('0').asInt(), // the demo only: how long a known-down agent's turn waits before it fails, so the app's pending state shows

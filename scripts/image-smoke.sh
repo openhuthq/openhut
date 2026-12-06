@@ -15,7 +15,8 @@ rt cat /data/app/Caddyfile | grep -q '^smoke.example.com {' || fail "the Caddyfi
 rt curl -fsS http://127.0.0.1:8787/setup | grep -q '<div id="root">' || fail "the web app isn't served"
 echo "smoke: the first visitor became the owner, and the web app is served"
 rt sh -c 'command -v script' >/dev/null || fail "no script(1) in the image, so the Claude sign-in can't start"
-link=$(rt sh -c 'd=$(mktemp -d); cd "$d"; HOME=$d CLAUDE_CONFIG_DIR=$d BROWSER=/bin/true TERM=xterm-256color timeout 30 script -qfec "stty cols 4000 rows 60; exec $OPENHUT_CLAUDE setup-token" /dev/null </dev/null | tr "\033\007" "\n\n" | grep -o "https://claude\.[a-z]*/[^ ]*oauth/authorize?[^ ]*" | head -n 1; rm -rf "$d"')
+rt su-exec openhut sh -c 'set -- $(cat /opt/openhut/CLAUDE_HOST); mkdir -p /data/app/bin; curl -fsSL "$1" -o /data/app/bin/claude-$2 && echo "$2  /data/app/bin/claude-$2" | sha256sum -c - >/dev/null && chmod 755 /data/app/bin/claude-$2' || fail "couldn't download the Claude build the seat sign-in runs"
+link=$(rt sh -c 'c=/data/app/bin/claude-$(cut -d" " -f2 /opt/openhut/CLAUDE_HOST); d=$(mktemp -d); cd "$d"; HOME=$d CLAUDE_CONFIG_DIR=$d BROWSER=/bin/true TERM=xterm-256color timeout 30 script -qfec "stty cols 4000 rows 60; exec $c setup-token" /dev/null </dev/null | tr "\033\007" "\n\n" | grep -o "https://claude\.[a-z]*/[^ ]*oauth/authorize?[^ ]*" | head -n 1; rm -rf "$d"')
 case "$link" in https://claude.ai/*|https://claude.com/*) echo "smoke: the Claude sign-in starts at ${link%%\?*}" ;; *) fail "the Claude sign-in gave no claude.ai link: $link" ;; esac
 wait_for 100 "api http://127.0.0.1:8787/api/computers/here | grep -q '\"online\":true'" || fail "the main install's own runtime never connected"
 echo "smoke: the main install started openhut-runtime and it connected: $(api http://127.0.0.1:8787/api/computers/here)"

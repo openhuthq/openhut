@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdtempSync } from 'node:fs'
+import { chmod, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SeatSignIn } from '@openhut/common/admin/admin.ts'
@@ -12,6 +13,7 @@ import { newToken } from '../platform/secrets.ts'
 const OPEN_MS = 10 * 60_000
 const PROMPT_MS = 30_000
 const TOKEN_MS = 120_000
+const DOWNLOAD_MS = 120_000
 const ENTER_AFTER_MS = 500
 const LINK = /\x1b\]8;[^;]*;(https:\/\/claude\.(?:com|ai)\/[^\x1b\x07\s]*oauth\/authorize\?[^\x1b\x07\s]+)/
 const TOKEN = /sk-ant-oat01-[\w-]{20,}/
@@ -22,8 +24,9 @@ const open = new Map<string, OpenSignIn>()
 
 export const seatSignIn = {
   async start(): Promise<SeatSignIn> {
+    const bin = await claudeHost()
     const dir = mkdtempSync(join(tmpdir(), 'openhut-seat-'))
-    const run = `stty cols 4000 rows 60; exec '${config.claudeHostBin}' setup-token`
+    const run = `stty cols 4000 rows 60; exec '${bin}' setup-token`
     const env = { PATH: config.path, HOME: dir, CLAUDE_CONFIG_DIR: dir, BROWSER: '/bin/true', TERM: 'xterm-256color', DISABLE_AUTOUPDATER: '1' }
     const proc = terminal({ dir, env, run })
     for (const id of [...open.keys()].slice(0, Math.max(0, open.size - MAX_OPEN + 1))) close(id)
@@ -65,6 +68,23 @@ export const seatSignIn = {
     const reason = FAILED.exec(said)?.[0]?.replace(/Press Enter to retry\.?/, '').trim()
     throw new HttpError(400, reason ? `Claude said: ${reason} Close this window and press Sign in again.` : 'Claude didn\'t answer. Close this window and press Sign in again.', { param: 'code' })
   },
+}
+
+export async function claudeHost(download = config.claudeHostDownload, dir = join(config.dataDir, 'bin')): Promise<string> {
+  if (!download) return config.claudeHostBin
+  const bin = join(dir, `claude-${download.sha256}`)
+  if (existsSync(bin)) return bin
+  const body = await fetch(download.url, { signal: AbortSignal.timeout(DOWNLOAD_MS) }).then(async (res) => res.ok ? Buffer.from(await res.arrayBuffer()) : undefined).catch(() => undefined)
+  if (!body || createHash('sha256').update(body).digest('hex') !== download.sha256) {
+    log.warn({ event: 'seat.download_failed', url: download.url })
+    throw new HttpError(503, 'Couldn\'t download Claude for the sign-in. Try again in a minute.')
+  }
+  await mkdir(dir, { recursive: true })
+  for (const old of await readdir(dir)) if (old.startsWith('claude-')) await rm(join(dir, old), { force: true })
+  await writeFile(`${bin}.part`, body)
+  await chmod(`${bin}.part`, 0o755)
+  await rename(`${bin}.part`, bin)
+  return bin
 }
 
 function terminal({ dir, env, run }: { dir: string; env: Record<string, string>; run: string }): ChildProcessWithoutNullStreams {
