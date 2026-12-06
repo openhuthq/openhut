@@ -182,17 +182,19 @@ Status: in the code since 2026-11-14.
 - Memory is one row in the facts box ("5 entries · Manage") that opens a sheet with one list of everything the agent saved, people first.
 - Detail that belongs to one thing on a page (an agent's memory) opens in a `Sheet` (`components/ui/sheet.tsx`): the same Base UI dialog as `Dialog`, pinned to the right edge, full height, 560px, sliding in 2.5rem with a fade over 200ms and a light blurred backdrop, like shadcn's Sheet. Which sheet is open lives in the URL.
 
-## Chat (owner, 2026-12-06)
+## Chat
 
-Status: in the code since 2026-12-06. Readability target: ChatGPT; cards and inline icons from Grok Bot.
-
-- Your messages sit on the right in a dark bubble (ink in light mode, a soft grey in dark mode), radius 12px with a 4px bottom-right corner, 14px text, no face. Someone else's message sits on the left like an agent's: their face (28px), their name above, a grey bubble with a 4px top-left corner (owner, 2026-12-07, the openhut.dev mock). Agent replies have no bubble: plain 14px text, like the sidebar (owner, 2026-12-07).
-- Agent text has no bubble: plain 16px text on the canvas, one 768px column that the composer shares, 28px between turns.
+- Chat text is `text-sm`, like the sidebar.
+- Your own messages sit on the right in a bubble, with no face.
+- Everyone else (agents and other people) sits on the left with their face. People's messages are bubbles with their name above; agent replies are plain text.
+- Bubbles follow the Radius rule, with the corner nearest the sender squared off.
+- While an agent works, its face animates; no separate spinner next to it.
+- One column, shared with the composer.
 - Panels: the chat and the right panel are white with 1px hairlines on both sides of the chat (chosen over a white chat floating on grey).
 - The tab's favicon is the agent's face without its coloured square behind it.
 - The message list reserves scrollbar space on both sides (`scrollbar-gutter: stable both-edges`), so its centred column keeps the composer's left edge; without it the scrollbar shifts messages half its width left.
 - One card shell for every card in a thread (`components/chat-card.tsx`): one bordered card, 8px radius (the Radius rule), no shadow, header (state tile, title, coloured status line) in a band of ink 3% over `--card` when a body follows, markdown body, footer with actions under one hairline (no tint; secondary buttons are `--soft` fills, no border). A table in a card runs the card's full width with hairline rows only: no border, no corners, no header fill, number columns right-aligned with their header. Never a box inside a box.
-- Questions use one ask card in both the chat and the Inbox (agent face, the question, options as rows with hints, Reply instead / Later). Never build a second ask card style.
+- Questions use one ask card in both the chat and the Inbox. Never build a second ask card style.
 - Markdown renders everywhere people read text (`components/markdown.tsx`): messages, card titles and bodies, ask details, task details. Links to known apps show as a chip with the app's icon.
 - The browser tab shows the open agent's face as its icon, with a dot when that agent needs you.
 
@@ -293,7 +295,7 @@ The neutrals are Grok Bot's (v1.7.0, its `--sand-*` tokens, read from the runnin
 
 Chat bubbles follow it: yours is the ink fill with `--on-primary` text in light; in dark Grok uses ink 18% (`#f5f5f52e`) with ink text instead of a white bubble. A bot's bubble is ink 6% in light and 4% in dark. Grok's sizes beside it: sidebar rows 14/20 medium name, 13/18 `--body` preview, 36px faces, 8px padding, 12px corners; chat text 15/22, bubbles 7px 12px padding, 18px corners.
 
-Chat widgets (owner, 2026-12-06, Grok Bot; mocks on the Chief of Staff canvas). Grok's colours, our shapes (owner, 2026-12-06: keep our radius, a lighter shadow, our composer and our header icons). Raised things are `--card` with a 0.5px `--hair` border and a light `0 1px 2px` ink 5% shadow: the header name pill, approval and status cards (8px corners, the Radius rule; an approval card's buttons 8px, the primary an ink fill on the right) and the sidebar's 32px header buttons (8px corners). Bubbles keep 12px corners with the tail corner at 4px. The composer stays ours (see **Chat**), and so do the header's right icons (Browser, Tasks, Setup; plus Members in a group). In a group, an agent's message has its name in the agent's colour (13/18 medium) above the bubble and a 24px face at the bubble's bottom left; one-on-one has neither. A handoff is one centred 13px `--body` line ("Chief of Staff handed off to [face] CI Fixer ›") that opens the exchange. Bubbles are at most 78% of the column.
+Chat widgets: raised things (the header name pill, approval and status cards, the sidebar's header buttons) are `--card` with a hairline border and a light shadow, and follow the Radius rule. The composer and header icons stay ours. A handoff is one centred muted line that opens the exchange. Bubbles are at most 78% of the column.
 
 Sidebar, Grok style: pinned agents are tiles at the top, three across (92px tall, 8px corners, `--picked` when open, a 56px face over a 12/16 name that ends in "…"), Chief of Staff first with an orange star badge; no pin limit, extra tiles wrap. Unread is a 12px blue dot (`#1680f3`) on a tile's face, or an 8px dot at a row's right; no orange "!" badges. Hovering a tile shows a 260px hover card (`HoverCard`, `--card`, 12px corners, 10px padding, a hairline and `shadow-peek`): a 20px face (with its blue dot when unread) and the name at 15/20 in ink, then the latest message in 14/20 `--body`, two lines. Under the tiles, every other conversation, newest agent reply first (sending doesn't reorder; pinned tiles never move), no times. A working agent's row says what it's on in ink. When the list overflows, tiles and rows scroll together with faded edges, and a blue pill "↓ More unreads" (13/18 medium, white on `#1680f3`) floats above the footer. Footer: your face and a `--card` "Connect apps" button (8px corners).
 
