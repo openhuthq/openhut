@@ -38,8 +38,8 @@ const SendCard: AskExtra = ({ agent, ask }) => {
       {action.icon && <Mark name={action.icon} size={17} />}{action.label}
     </Button>)}>
     {card.draft !== undefined && ask.status === 'open' && <Textarea variant="plain" aria-label="Draft" value={draft} maxLength={8000} onChange={(event) => edit(event.target.value)} />}
-    {rows && ask.status === 'open' && <div className="flex flex-col gap-0.5">
-      {card.actions.map((action, index) => <Option key={index} number={index + 1} label={action.label} hint={action.hint?.trim()} recommended={action.recommended} disabled={answer.isPending} onClick={() => pick(action)} />)}
+    {rows && ask.status === 'open' && <div className="flex flex-col gap-1.5">
+      {card.actions.map((action, index) => <Option key={index} label={action.label} hint={action.hint?.trim()} recommended={action.recommended} disabled={answer.isPending} onClick={() => pick(action)} />)}
     </div>}
   </RequestCard>
 }
