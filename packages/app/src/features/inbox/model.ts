@@ -7,7 +7,13 @@ const Card = z.object({
   title: z.string(),
   text: z.optional(z.string()),
   draft: z.optional(z.string()),
-  actions: z.array(z.object({ label: z.string(), reply: z.string(), icon: z.optional(z.string()) })),
+  actions: z.array(z.object({
+    label: z.string(),
+    reply: z.string(),
+    icon: z.optional(z.string()),
+    hint: z.catch(z.optional(z.string()), undefined),
+    recommended: z.catch(z.optional(z.boolean()), undefined),
+  })),
 })
 export type Card = z.infer<typeof Card>
 
@@ -17,6 +23,10 @@ const DRAFT = '{draft}'
 
 export function cardOf(ask: Pick<Ask, 'input'>): Card | undefined {
   return z.safeParse(Card, ask.input).data
+}
+
+export function hinted(card: Pick<Card, 'actions'>): boolean {
+  return card.actions.some((action) => action.hint?.trim())
 }
 
 export function replyOf({ reply, draft, edited }: { reply: string; draft: string; edited: boolean }): string {
