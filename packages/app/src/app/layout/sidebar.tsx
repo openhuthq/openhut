@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
-import { Delete02Icon, InboxIcon, KanbanIcon, Tick02Icon, Logout01Icon, Message01Icon, PencilEdit02Icon, PinIcon, PinOffIcon, PlusSignIcon, Settings02Icon, Share08Icon, ArrowDown02Icon, UserAdd01Icon, UserGroupIcon } from '@hugeicons/core-free-icons'
+import { Delete02Icon, InboxIcon, KanbanIcon, Tick02Icon, Logout01Icon, Message01Icon, PencilEdit02Icon, PinIcon, PinOffIcon, PlusSignIcon, Settings02Icon, Share08Icon, ArrowDown02Icon, UserGroupIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
 import type { OpenHutAgent } from '@/lib/openhut'
@@ -69,7 +69,7 @@ export function Sidebar({ contacts, activeId, collapsed, onNew }: {
     {size.handle}
     <div className={cn('flex h-full flex-col transition-opacity duration-300 starting:opacity-0 phone:w-full', size.sized ? 'w-(--resized)' : SIDEBAR_WIDTH)}>
     <div className="flex h-[60px] shrink-0 items-start gap-2 pt-3 pr-3 pl-[52px] phone:items-center phone:pt-0 phone:pl-3">
-      <span className="ml-auto flex gap-2"><InboxButton /><HeadLink href="/tasks" label="Tasks" icon={KanbanIcon} /><NewMenu onAgent={all.length ? () => open('templates') : onNew} onSpace={() => navigate(`${NEW_THREAD_PATH}?space=1`)} /></span>
+      <span className="ml-auto flex gap-2"><InboxButton /><HeadLink href="/tasks" label="Tasks" icon={KanbanIcon} /><Tooltip label="New agent"><Button type="button" variant="bare" aria-label="New agent" className={HEAD_BUTTON} onClick={all.length ? () => open('templates') : onNew}><I icon={PlusSignIcon} size={17} /></Button></Tooltip></span>
     </div>
     <div className="relative flex min-h-0 flex-1 flex-col">
       <nav ref={edges.ref} aria-label="Agents" className={cn('no-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 pb-3', edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px,#000_calc(100%-48px),transparent)]', edges.top && !edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px)]', !edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,#000_calc(100%-48px),transparent)]')}>
@@ -97,16 +97,6 @@ export function Sidebar({ contacts, activeId, collapsed, onNew }: {
 
 function lastAt(contact: Contact): string {
   return contact.main ? repliedAt(contact.main) : contact.agent.createdAt
-}
-
-function NewMenu({ onAgent, onSpace }: { onAgent: () => void; onSpace: () => void }) {
-  return <DropdownMenu>
-    <Tooltip label="New"><DropdownMenuTrigger aria-label="New" className={cn(HEAD_BUTTON, 'data-popup-open:bg-picked')}><I icon={PlusSignIcon} size={17} /></DropdownMenuTrigger></Tooltip>
-    <DropdownMenuContent align="end">
-      <DropdownMenuItem onClick={onAgent}><I icon={UserAdd01Icon} size={16} />New agent</DropdownMenuItem>
-      <DropdownMenuItem onClick={onSpace}><I icon={UserGroupIcon} size={16} />New Space</DropdownMenuItem>
-    </DropdownMenuContent>
-  </DropdownMenu>
 }
 
 function RailAgent({ contact, board, active }: { contact: Contact; board: LiveAgentBoard | undefined; active: boolean }) {
@@ -294,6 +284,7 @@ function You() {
       </div>
       <div className="-mx-1 my-1 h-px bg-hair" />
       <div className="flex flex-col">
+        <DropdownMenuItem className={YOU_ROW} onClick={() => navigate(`${NEW_THREAD_PATH}?space=1`)}><I icon={UserGroupIcon} size={18} />New Space</DropdownMenuItem>
         <DropdownMenuItem className={YOU_ROW} onClick={() => navigate('/settings')}><I icon={Settings02Icon} size={18} />Settings</DropdownMenuItem>
       </div>
       <div className="-mx-1 my-1 h-px bg-hair" />
@@ -304,6 +295,7 @@ function You() {
       <div className="flex items-center gap-2 px-2 pt-1.5 pb-2"><span className="grid w-4 shrink-0 place-items-center"><PersonFace name={name} email={email} size={20} /></span><span className="grid min-w-0"><span className="truncate text-[14px]/[18px] text-ink">{name}</span><span className="truncate text-[12px]/[16px] text-mute">{email}</span></span></div>
       <DropdownMenuSeparator />
       <OrganizationsMenu />
+      <DropdownMenuItem onClick={() => navigate(`${NEW_THREAD_PATH}?space=1`)}><I icon={UserGroupIcon} size={16} />New Space</DropdownMenuItem>
       <DropdownMenuItem onClick={() => navigate('/settings/profile')}><I icon={Settings02Icon} size={16} />Settings</DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuItem disabled={signOut.isPending} onClick={out}><I icon={Logout01Icon} size={16} />Sign out</DropdownMenuItem>

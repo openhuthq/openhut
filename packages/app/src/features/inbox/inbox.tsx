@@ -112,7 +112,7 @@ function Line({ agent, ask, kinds, Body, gone, over, open, error, onToggle, onAn
         {Icon && <Face agent={agent} size={open ? 32 : 26} label={agent.name} className={open ? undefined : 'mx-[3px]'} />}
       </Button>
       <div id={id} data-moves inert={!open} className={cn(FOLD, open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
-        <div className="min-h-0 overflow-hidden">{opened && !over && <div className="flex flex-col gap-1 px-4 pb-4 phone:px-3.5 phone:pb-3.5">
+        <div className="min-h-0 overflow-hidden">{opened && !over && <div data-inbox-body className="flex flex-col gap-1 px-4 pb-4 phone:px-3.5 phone:pb-3.5">
           <HoldAnswer value={onAnswer}><Body agent={agent} ask={ask} kinds={kinds} /></HoldAnswer>
           <ErrorNote message={error} className="mt-2" />
         </div>}</div>
