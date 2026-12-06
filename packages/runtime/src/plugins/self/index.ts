@@ -60,8 +60,7 @@ export const self = definePlugin({
       run: async ({ actor, ask, answer }) => {
         const id = `ag_${ask.id.replace(/^ask_/, '')}`
         const made = await agentService.find({ id }).catch(() => undefined) ? await agentService.get({ actor, id }) : await agentService.create({ actor, id, ...answer, face: ask.input.face })
-        await agentService.update({ actor, id, patch: { wanted: 'running' } })
-        return `${made.name} is starting. Tag @${made.name} to pass it work.`
+        return `${made.name} is ready. Tag @${made.name} to pass it work.`
       },
     }),
     update_agent: defineAsk({

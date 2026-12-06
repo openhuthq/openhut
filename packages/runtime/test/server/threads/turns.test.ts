@@ -173,3 +173,28 @@ test('each live turn says when it started, queued or running, so a timer reads t
   release.open()
   await Promise.all(done)
 })
+
+test('at most maxTurns run at once across agents; the next waits with a status and starts when one ends', async () => {
+  const gates = [gate(), gate(), gate()]
+  const started: string[] = []
+  const runOf = (index: number) => async () => {
+    started.push(`ag_cap${index}`)
+    await gates[index]?.opened
+  }
+  const done = [0, 1, 2, 3].map((index) => turns.start({ id: `msg_cap${index}`, thread: `th_cap${index}`, agentId: `ag_cap${index}`, run: runOf(index), save: async () => undefined }))
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.deepEqual(started, ['ag_cap0', 'ag_cap1', 'ag_cap2'])
+  assert.ok(turns.busy('ag_cap3'))
+  assert.ok(turns.any())
+  const reader = turns.subscribe({ thread: 'th_cap3' })?.getReader()
+  assert.deepEqual((await reader?.read())?.value, statusChunk(WAITING))
+  reader?.releaseLock()
+  gates[0]?.open()
+  await done[0]
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.deepEqual(started, ['ag_cap0', 'ag_cap1', 'ag_cap2', 'ag_cap3'])
+  gates[1]?.open()
+  gates[2]?.open()
+  await Promise.all(done)
+  assert.ok(!turns.busy('ag_cap3'))
+})

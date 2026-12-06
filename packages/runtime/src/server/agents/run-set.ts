@@ -106,7 +106,7 @@ async function keep({ agent, control }: { agent: Held; control: Held }): Promise
   const value = AgentRecord.parse(agent.value)
   const placed = ControlRecord.parse(control.value)
   const fields = {
-    name: value.name, instructions: value.instructions, face: value.face, wanted: value.wanted, model: placed.model, code_execution: placed.codeExecution, web_browser: placed.browser,
+    name: value.name, instructions: value.instructions, face: value.face, model: placed.model, code_execution: placed.codeExecution, web_browser: placed.browser,
     runs_on: placed.runsOn, workspace: agent.workspace === HOME ? null : agent.workspace, shared: !agent.personal, people: JSON.stringify(placed.people), owner: agent.parent ?? null,
     summary: value.summary ?? '', profile: value.profile ?? null, featured: value.featured, harness: placed.harness ?? 'hermes',
   }

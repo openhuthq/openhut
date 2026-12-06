@@ -7,7 +7,7 @@ import { answerErrors, messageOf } from './platform/http-error.ts'
 import { webApp } from './platform/web-app.ts'
 import { writeCaddyfile } from './platform/address.ts'
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod'
-import { adminController, healthController, updateController } from './admin/admin-controller.ts'
+import { adminController, healthController, machineController, updateController } from './admin/admin-controller.ts'
 import { agentController } from './agents/agent-controller.ts'
 import { memoryController } from './agents/memory-controller.ts'
 import { templateController } from './templates/template-controller.ts'
@@ -16,7 +16,7 @@ import { skillController } from './agents/skill-controller.ts'
 import { agentService } from './agents/agent-service.ts'
 import { threadService } from './threads/thread-service.ts'
 import { gatewayServer } from './gateway/gateway-server.ts'
-import { addressController, googleSignInController, inviteController, meController, ownerResetController, passwordResetController, peopleController, installSettingsController, sessionController, setupController } from './team/team-controller.ts'
+import { addressController, googleSignInController, issuerSignInController, inviteController, meController, ownerResetController, passwordResetController, peopleController, installSettingsController, sessionController, setupController } from './team/team-controller.ts'
 import { installSettingsService } from './team/install-settings-service.ts'
 import { startDurable } from '../core/durable.ts'
 import { runSet } from './agents/run-set.ts'
@@ -25,6 +25,8 @@ import { computerController } from './computers/computer-controller.ts'
 import { computerService } from './computers/computer-service.ts'
 import { listenLocally } from './team/identity.ts'
 import { plugins, startPlugins } from '../core/plugins.ts'
+import { membersPush } from './team/members-push.ts'
+import { subscriptionController } from './models/subscription-controller.ts'
 
 await migrate()
 writeCaddyfile()
@@ -40,7 +42,10 @@ app.addHook('onSend', async (_req, reply) => {
 
 await app.register(websocket, { options: { maxPayload: 1 << 20 } })
 await app.register(healthController, { prefix: '/health' })
+await app.register(healthController, { prefix: '/api/health' })
+await app.register(machineController, { prefix: '/api' })
 await app.register(meController, { prefix: '/api/me' })
+await app.register(subscriptionController, { prefix: '/api/me/subscriptions' })
 await app.register(setupController, { prefix: '/api/setup' })
 await app.register(ownerResetController, { prefix: '/api/owner-resets' })
 await app.register(addressController, { prefix: '/api/addresses' })
@@ -49,6 +54,7 @@ await app.register(sessionController, { prefix: '/api/sessions' })
 await app.register(inviteController, { prefix: '/api/invites' })
 await app.register(passwordResetController, { prefix: '/api/password-resets' })
 await app.register(googleSignInController, { prefix: '/api/google-sign-in' })
+await app.register(issuerSignInController, { prefix: '/api/oidc-sign-in' })
 await app.register(phoneSignInController, { prefix: '/api/phone-sign-ins' })
 await app.register(phoneController, { prefix: '/api/phones' })
 await app.register(installSettingsController, { prefix: '/api/install-settings' })
@@ -88,3 +94,4 @@ await agentService.boot()
 threadService.startArchiving()
 startPlugins()
 installSettingsService.startUsageData()
+membersPush.start()

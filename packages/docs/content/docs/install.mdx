@@ -101,3 +101,18 @@ docker exec kamal-proxy kamal-proxy deploy openhut --target openhut:8787 --host 
 ```
 
 Updates and rollbacks keep the container name `openhut` and the network, so the route keeps working.
+
+## Hosting settings
+
+For running OpenHut for others, these environment variables change how an install behaves. Leave them unset otherwise.
+
+| Variable | What it does |
+|---|---|
+| `AUTH_ISSUER` | People sign in through this OpenID Connect issuer. The install's address is the client ID. |
+| `CLOUD_URL` | The install sends its member list here when people join, leave or change role. |
+| `UPDATES=managed` | Updates come from the host instead of the install. |
+| `OPENROUTER_LABEL` | The name shown for the OpenRouter model provider. |
+| `OPENHUT_ADMIN_TOKEN` | The first admin token. `POST /api/admin-tokens` swaps it for a new one. |
+| `OPENHUT_MAX_TURNS` | How many agents work at once. 3 by default. |
+
+With the admin token, `GET /api/idle` says whether the install is quiet (no work, no awake agent, nobody in the app for 15 minutes) and when the next routine runs. `POST /api/admin/provider-key` sets the OpenRouter key. `GET /api/health` also checks the database.

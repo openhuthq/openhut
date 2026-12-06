@@ -12,7 +12,7 @@ const LINK_WAIT_MS = 60_000
 const MAX_LIVE_LINE = 8 << 20
 const Features = z.object({ whatsapp: z.boolean(), browser: z.boolean() })
 const Failure = z.object({ ok: z.literal(false), error: z.string() })
-const Change = z.enum(['created', 'started', 'restarted', 'stopped', 'pending', 'none'])
+const Change = z.enum(['created', 'started', 'restarted', 'stopped', 'paused', 'pending', 'none'])
 type On = { on?: string }
 
 export const agentd = {
@@ -21,6 +21,9 @@ export const agentd = {
   apply: ({ id, harness, net, files, browser, running, force = false, restart = true, on }: { id: string; harness?: Harness; net: number; files: AgentFiles; browser: boolean; running: boolean; force?: boolean; restart?: boolean } & On) =>
     ask({ on, request: { cmd: 'apply', id, harness, net, files, browser, running, force, restart }, doing: 'set up the agent', schema: z.object({ applied: z.string(), change: Change }) }),
   stop: ({ id, on }: { id: string } & On) => ask({ on, request: { cmd: 'stop', id }, doing: 'stop the agent', schema: z.object({ stopped: z.string() }) }),
+  pause: ({ id, on }: { id: string } & On) => ask({ on, request: { cmd: 'pause', id }, doing: 'put the agent to sleep', schema: z.object({ paused: z.boolean() }) }),
+  resume: ({ id, on }: { id: string } & On) => ask({ on, request: { cmd: 'resume', id }, doing: 'wake the agent', schema: z.object({ resumed: z.boolean() }) }),
+  processes: ({ id, on }: { id: string } & On) => ask({ on, wait: false, request: { cmd: 'top', id }, doing: 'list the agent\'s processes', schema: z.object({ processes: z.array(z.string()) }) }),
   remove: ({ id, trash = false, on }: { id: string; trash?: boolean } & On) => ask({ on, request: { cmd: 'rm', id, trash }, doing: 'delete the agent', schema: z.object({ removed: z.string() }) }),
   skills: ({ id }: { id: string }) => ask({ request: { cmd: 'skills', id }, doing: 'list the skills', schema: z.object({ skills: z.array(z.object({ path: z.string(), head: z.string() })), bundled: z.string() }) }),
   read: async ({ id, path }: { id: string; path: string }): Promise<Buffer | null> => {

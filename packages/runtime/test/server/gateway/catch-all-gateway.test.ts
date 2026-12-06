@@ -19,7 +19,7 @@ const digitalocean = await fakeDigitalOcean()
 await migrate()
 const owner = { id: 'usr_doowner', email: 'do@example.com', role: 'owner' as const }
 await db.insertInto('person').values({ id: owner.id, email: owner.email, role: 'owner', removed_at: null }).execute()
-await db.insertInto('agent').values({ id: 'ag_doagent', name: 'Database', owner_id: owner.id, instructions: '#', model: 'claude:sonnet', net: 73, channel_key: seal('k'.repeat(48)), wanted: 'stopped' }).execute()
+await db.insertInto('agent').values({ id: 'ag_doagent', name: 'Database', owner_id: owner.id, instructions: '#', model: 'claude:sonnet', net: 73, channel_key: seal('k'.repeat(48)), awake: false }).execute()
 await db.insertInto('connection').values({ id: 'cn_dofake0001', kind: 'mcp', name: 'DigitalOcean', owner_id: owner.id, config: seal(JSON.stringify({ url: digitalocean?.url ?? 'http://192.0.2.1/mcp' })) }).execute()
 await db.insertInto('connection_grant').values({ id: 'gr_dofake0001', connection_id: 'cn_dofake0001', agent_id: 'ag_doagent', created_at: new Date() }).execute()
 signIn({ email: owner.email })

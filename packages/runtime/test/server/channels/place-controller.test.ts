@@ -20,7 +20,7 @@ const PLACE = { platform: 'discord', chat_id: OPS, chat_name: '#ops' }
 fakeAgentd()
 await migrate()
 await db.insertInto('person').values({ id: 'usr_placeown', email: 'place@example.com', role: 'owner', removed_at: null }).execute()
-await db.insertInto('agent').values({ id: 'ag_placeops', name: 'Ops', owner_id: 'usr_placeown', instructions: '#', model: 'claude:sonnet', net: 91, channel_key: seal('k'.repeat(48)), wanted: 'running' }).execute()
+await db.insertInto('agent').values({ id: 'ag_placeops', name: 'Ops', owner_id: 'usr_placeown', instructions: '#', model: 'claude:sonnet', net: 91, channel_key: seal('k'.repeat(48)), awake: true }).execute()
 await db.insertInto('channel').values([
   { id: 'ch_placedis', agent_id: 'ag_placeops', kind: 'discord', status: 'connected', account: '@ops', owner_address: '', open: false, allowed: OPS, secrets: seal(JSON.stringify({ botToken: TOKEN })) },
   { id: 'ch_placetgm', agent_id: 'ag_placeops', kind: 'telegram', status: 'connected', account: '@ops_bot', owner_address: '123456789', open: false, allowed: '', secrets: seal(JSON.stringify({ botToken: 'tg' })) },

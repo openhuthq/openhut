@@ -39,6 +39,7 @@ export type Admin = z.infer<typeof Admin>
 
 export const Health = z.object({
   ok: z.boolean(),
+  database: z._default(z.boolean(), true),
   version: z.string(),
   build: z.string(),
   agentd: z.boolean(),
