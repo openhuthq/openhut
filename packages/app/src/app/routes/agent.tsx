@@ -21,6 +21,7 @@ import { CustomizeDialog } from '@/features/agents/components/customize'
 import { NewAgentDialog } from '@/features/agents/components/new-agent'
 import { NewAgentSteps } from '@/features/models/models-settings'
 import { AgentActions, DoesDialog, SyncFace } from '@/features/agents/components/panel'
+import { SettingsPopover } from '@/features/agents/components/settings-popover'
 import { RoutinesDialog } from '@/features/routines/routines-dialog'
 import { ToolPermissionsDialog } from '@/features/connections/components/tool-permissions'
 import { WebhooksDialog } from '@/features/webhooks/webhooks-dialog'
@@ -111,7 +112,7 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   if (!agent.data) return <section className="grid flex-1 place-items-center bg-canvas">{!gone && <ErrorNote message={agent.error?.message} />}</section>
   const dialogs = dialog || !linked ? <Dialogs agent={agent.data} dialog={dialog} detail={detail} /> : <Dialogs agent={agent.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
   const hasBrowser = !phone && agent.data.browser && agent.data.canEdit
-  const actions = phone ? <AgentActions agent={agent.data} /> : undefined
+  const actions = phone ? <AgentActions agent={agent.data} /> : <SettingsPopover agent={agent.data} />
   return <>
     <SyncFace agent={agent.data} />
     <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={setRow} className="relative flex min-w-0 flex-1">

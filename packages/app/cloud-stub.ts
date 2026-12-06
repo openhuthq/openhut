@@ -49,7 +49,7 @@ export async function cloudStub(req: IncomingMessage, res: ServerResponse, next:
   }
   const opened = orgs.find((one) => path.startsWith(`/${one.slug}/`))
   if (opened) {
-    res.writeHead(200, { 'content-type': 'text/html' })
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
     return res.end(`<p style="font:15px system-ui;margin:40px">${opened.name}’s app opens here.</p>`)
   }
   if (!path.startsWith('/api/')) return next()

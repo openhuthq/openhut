@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
 import { useResizable } from '@/components/resize-handle'
-import { ArrowExpand01Icon, ArrowShrink01Icon, Cancel01Icon, ComputerIcon, Message01Icon, PlusSignIcon, Settings02Icon } from '@hugeicons/core-free-icons'
+import { ArrowExpand01Icon, ArrowShrink01Icon, Cancel01Icon, ComputerIcon, Message01Icon, PlusSignIcon, TaskDone01Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Task } from '@openhut/common/tasks.ts'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Face } from '@/components/agent-face'
 import { Dot, HOVER, I, PICKED } from '@/components/kit'
 import { agentState } from '@/components/status-badge'
@@ -48,7 +49,14 @@ export function AgentPanel({ agent, threadId, tasks, browsing, computer, tabs, t
           </TabButton>
         })}
       </span>
-      <Tooltip label="Settings"><a href={agentPath({ agentId: agent.id, dialog: 'setup' })} aria-label={`Settings for ${agent.name}`} className={cn('grid size-8 shrink-0 place-items-center rounded-lg text-mute hover:text-ink', HOVER)}><I icon={Settings02Icon} size={15} /></a></Tooltip>
+      <DropdownMenu>
+        <Tooltip label="Open tab"><DropdownMenuTrigger aria-label="Open tab" className={cn('grid size-8 shrink-0 place-items-center rounded-lg text-mute hover:text-ink data-popup-open:bg-picked', HOVER)}><I icon={PlusSignIcon} size={15} /></DropdownMenuTrigger></Tooltip>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={() => onTab('info')}><I icon={Message01Icon} size={15} />Overview</DropdownMenuItem>
+          <DropdownMenuItem onClick={onTasks}><I icon={TaskDone01Icon} size={15} />Tasks</DropdownMenuItem>
+          {onBrowser && <DropdownMenuItem onClick={onBrowser}><I icon={ComputerIcon} size={15} />Computer</DropdownMenuItem>}
+        </DropdownMenuContent>
+      </DropdownMenu>
       <Button type="button" variant="bare" aria-label={wide ? 'Shrink panel' : 'Expand panel'} title={wide ? 'Shrink' : 'Expand'} onClick={onWide} className={cn('grid size-8 shrink-0 place-items-center rounded-lg p-0 text-mute hover:text-ink', HOVER)}><I icon={wide ? ArrowShrink01Icon : ArrowExpand01Icon} size={15} /></Button>
     </div>
     {tab === 'info' && <Info agent={agent} threadId={threadId} tasks={tasks} browsing={browsing} onTasks={onTasks} onTask={onTask} onBrowser={onBrowser} />}

@@ -25,7 +25,7 @@ export function modelFor({ harness, model, providers }: { harness: Harness; mode
   return firstModel(providers, 'claude')
 }
 
-function useAgentProviders(agent: Agent) {
+export function useAgentProviders(agent: Agent) {
   const computer = useAgents().data?.find((each) => each.id === agent.id)?.computer ?? 'local'
   const theirs = useComputerProviders(computer)
   const mine = useComputerProviders('local')
