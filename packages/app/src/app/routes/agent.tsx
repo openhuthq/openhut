@@ -1,8 +1,7 @@
 import { flushSync } from 'react-dom'
-import { cn } from '@/lib/utils'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Agent } from '@openhut/common/agents/agent.ts'
-import { AgentPanel, Overview, OverviewButton, OverviewHead, OverviewPopover, SpacePanel } from '@/app/routes/agent-panel'
+import { AgentPanel, Overview, OverviewHead, Slide, SpacePanel } from '@/app/routes/agent-panel'
 import { useThread } from '@/features/threads/api/threads'
 import { shownTitle } from '@/features/threads/sidebar'
 import { ErrorNote } from '@/components/error-note'
@@ -75,7 +74,9 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   const panel = tabs.length > 0
   const [wide, setWide] = useState(false)
   const [docked, setDocked] = useState(false)
-  const [floating, setFloating] = useState(false)
+  const panelPane = usePresence(panel)
+  const dockPane = usePresence(docked && !panel)
+  const shownTabs = useLast(tabs.length ? tabs : null) ?? []
   const openTab = (key: string) => {
     setTabs((open) => open.includes(key) ? open : [...open, key])
     setTab(key)
@@ -104,9 +105,9 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   if (!agent.data) return <section className="grid flex-1 place-items-center bg-canvas">{!gone && <ErrorNote message={agent.error?.message} />}</section>
   const dialogs = dialog || !linked ? <Dialogs agent={agent.data} dialog={dialog} detail={detail} /> : <Dialogs agent={agent.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
   const hasBrowser = !phone && agent.data.browser && agent.data.canEdit
-  const head = space ? { open: panel, onToggle: togglePanel, title: shownTitle(space.title) } : { open: panel ? floating : docked, onToggle: () => panel ? setFloating(!floating) : setDocked(!docked), label: `${agent.data.name} overview` }
-  const overview = <Overview agent={agent.data} threadId={starting ? 'new' : threadId ?? agent.data.id} tasks={tasks.data} browsing={browsing} onTask={show} onBrowser={hasBrowser ? () => openTab('computer') : undefined} />
-  const actions = phone ? <AgentActions agent={agent.data} /> : panel ? <OverviewPopover agent={agent.data} shown={floating} setShown={setFloating}>{overview}</OverviewPopover> : <OverviewButton agent={agent.data} on={docked} onClick={() => setDocked(!docked)} />
+  const overview = <Overview agent={agent.data} threadId={starting ? 'new' : threadId ?? agent.data.id} tasks={tasks.data} browsing={browsing} preview={hasBrowser && !panel ? <BrowserCard agent={agent.data} docked bare open onClose={() => undefined} onBrowsing={() => undefined} /> : undefined} onTask={show} onBrowser={hasBrowser ? () => openTab('computer') : undefined} />
+  const head = space ? { open: panel, onToggle: togglePanel, title: shownTitle(space.title) } : { open: !panel && docked, onToggle: () => setDocked(!docked), label: `${agent.data.name} overview`, overview: panel ? overview : undefined }
+  const actions = phone ? <AgentActions agent={agent.data} /> : undefined
   return <>
     <SyncFace agent={agent.data} />
     <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={setRow} className="relative flex min-w-0 flex-1">
@@ -114,13 +115,14 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
       {starting ? <NewChat key={agentId} agent={agent.data} tools={actions} panel={phone ? undefined : head} /> : <ErrorBoundary key={threadId}><Chat agent={agent.data} threadId={threadId ?? agent.data.id} asks={ASKS} actions={actions}
         onTitle={phone ? () => navigate(agentPath({ agentId, dialog: 'setup' })) : undefined} panel={phone ? undefined : head} /></ErrorBoundary>}
     </div>
-    {!phone && !(artifactId && enlarged) && (panel
-      ? <div className={cn('flex transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none', wide ? 'min-w-0 flex-1' : 'shrink-0')}>
+    {!phone && !(artifactId && enlarged) && <>
+      {panelPane.mounted && <Slide closing={panelPane.closing} className={wide ? 'min-w-0 flex-1' : undefined}>
       {space ? <SpacePanel thread={space} /> : <AgentPanel agent={agent.data} tasks={tasks.data}
-        tabs={tabs} tab={tab} wide={wide} onWide={() => animate(() => setWide(!wide))} onTab={setTab} onCloseTab={closeTab}
+        tabs={shownTabs} tab={tab} wide={wide} onWide={() => animate(() => setWide(!wide))} onTab={setTab} onCloseTab={closeTab}
         computer={hasBrowser && dialog !== 'browser' ? <BrowserCard agent={agent.data} docked bare open={tab === 'computer'} onClose={() => closeTab('computer')} onBrowsing={setBrowsing} /> : undefined} />}
-      </div>
-      : docked && <aside aria-label={`${agent.data.name} overview`} className="flex w-[320px] shrink-0 flex-col border-l border-hair bg-canvas"><OverviewHead agent={agent.data} onClose={() => setDocked(false)} /><div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-4">{overview}</div></aside>)}
+      </Slide>}
+      {dockPane.mounted && <Slide closing={dockPane.closing}><aside aria-label={`${agent.data.name} overview`} className="flex w-[320px] shrink-0 flex-col border-l border-hair bg-canvas"><OverviewHead agent={agent.data} onClose={() => setDocked(false)} /><div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-4">{overview}</div></aside></Slide>}
+    </>}
     {artifactPane.mounted && shownArtifact && <ArtifactDock key={shownArtifact} agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} onEnlarge={setEnlarged} onClose={leave} />}
     </div></ChatParts></NotesMarkdown>
     {dialogs}

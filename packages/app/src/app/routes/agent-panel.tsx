@@ -1,10 +1,10 @@
-import type { ComponentProps, ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { EASE_OUT, motionMs, reducedMotion } from '@/lib/motion'
 import { useResizable } from '@/components/resize-handle'
-import { ArrowExpand01Icon, ArrowShrink01Icon, ArrowRight01Icon, Cancel01Icon, ComputerIcon, Message01Icon, PlusSignIcon, Settings02Icon, SidebarRightIcon } from '@hugeicons/core-free-icons'
+import { ArrowExpand01Icon, ArrowShrink01Icon, ArrowRight01Icon, Cancel01Icon, ComputerIcon, Message01Icon, PlusSignIcon, Settings02Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Task } from '@openhut/common/tasks.ts'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip } from '@/components/ui/tooltip'
 import { Face } from '@/components/agent-face'
 import { Dot, HOVER, I, ICON_BUTTON } from '@/components/kit'
@@ -64,7 +64,7 @@ function TabButton({ picked, label, onClick, onClose, children }: { picked: bool
   </span>
 }
 
-export function Overview({ agent, threadId, tasks, browsing, onTask, onBrowser }: { agent: Agent; threadId: string; tasks: Task[] | undefined; browsing: boolean; onTask: (id: string) => void; onBrowser?: () => void }) {
+export function Overview({ agent, threadId, tasks, browsing, preview, onTask, onBrowser }: { agent: Agent; threadId: string; tasks: Task[] | undefined; browsing: boolean; preview?: ReactNode; onTask: (id: string) => void; onBrowser?: () => void }) {
   const all = sideThreads((useThreads().data ?? []).filter((thread) => thread.id !== agent.id && memberOf({ thread, agentId: agent.id })))
   const rows = useRows([...all].sort((one, other) => Date.parse(repliedAt(other)) - Date.parse(repliedAt(one))))
   const shown = rows.slice(0, 3)
@@ -92,15 +92,15 @@ export function Overview({ agent, threadId, tasks, browsing, onTask, onBrowser }
       </Button>)}
     </Group>
     {onBrowser && <Group title="Computer">
-      <Button type="button" variant="bare" onClick={onBrowser} className="flex h-auto w-full items-center justify-start gap-3 rounded-none px-3 py-2.5 text-left font-normal hover:bg-hover">
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[14px]/[20px] text-ink">{agent.name}’s computer</span>
-          <span className="truncate text-[12.5px]/[18px] text-mute">{browsing ? 'Browsing the web' : 'Asleep'}</span>
-        </span>
-        <span className="grid h-10 w-16 shrink-0 place-items-center rounded-lg bg-soft">
-          <span className={cn('flex', !browsing && 'opacity-50 grayscale')}><Face agent={agent} size={24} snug /></span>
-        </span>
-      </Button>
+      <div className="flex flex-col gap-2.5 p-3">
+        <div className="flex items-center gap-2.5">
+          <I icon={ComputerIcon} size={15} className="shrink-0 text-mute" />
+          <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{agent.name}’s computer</span>
+          <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-mute">{browsing && <Dot tone="on" />}{browsing ? 'Browsing' : 'Asleep'}</span>
+          <Tooltip label="Enlarge"><Button type="button" variant="bare" aria-label="Enlarge computer" onClick={onBrowser} className={cn('grid size-7 shrink-0 place-items-center rounded-md p-0 text-mute hover:text-ink', HOVER)}><I icon={ArrowExpand01Icon} size={14} /></Button></Tooltip>
+        </div>
+        {preview}
+      </div>
     </Group>}
   </div>
 }
@@ -163,26 +163,13 @@ export function SpacePanel({ thread }: { thread: { title: string; members: strin
 }
 
 
-export function OverviewButton({ agent, on, ...props }: { agent: Agent; on: boolean } & ComponentProps<'button'>) {
-  return <Button type="button" variant="bare" aria-label={`${agent.name} overview`} aria-expanded={on} className={cn(ICON_BUTTON, 'size-9 rounded-full text-mute hover:text-ink', on && 'bg-picked text-ink')} {...props}><I icon={SidebarRightIcon} size={17} /></Button>
-}
-
-export function OverviewPopover({ agent, shown, setShown, children }: { agent: Agent; shown: boolean; setShown: (shown: boolean) => void; children: ReactNode }) {
-  return <Popover open={shown} onOpenChange={setShown}>
-    <Tooltip label="Overview"><PopoverTrigger render={<OverviewButton agent={agent} on={shown} />} /></Tooltip>
-    <PopoverContent align="end" sideOffset={8} aria-label={`${agent.name} overview`} className="w-[320px] max-w-[320px] gap-0 rounded-2xl px-3 pt-5 pb-3">
-      <div onClick={(event) => { if ((event.target as Element).closest('a,button')) setShown(false) }}>{children}</div>
-    </PopoverContent>
-  </Popover>
-}
-
 function Group({ title, onMore, children }: { title: string; onMore?: () => void; children: ReactNode }) {
   return <section aria-label={title} className="flex flex-col gap-2">
     <div className="flex h-5 items-center px-1">
       <h3 className="m-0 text-[13px]/[18px] font-normal text-mute">{title}</h3>
       {onMore && <Button type="button" variant="bare" onClick={onMore} className="ml-auto h-5 px-0 text-[13px] font-normal text-mute hover:text-ink">See all</Button>}
     </div>
-    <div className="flex flex-col divide-y-[0.5px] divide-hair overflow-hidden rounded-xl border-[0.5px] border-hair bg-card">{children}</div>
+    <div className="flex flex-col divide-y-[0.5px] divide-hair overflow-hidden rounded-lg border-[0.5px] border-hair bg-card">{children}</div>
   </section>
 }
 
@@ -191,4 +178,19 @@ export function OverviewHead({ agent, onClose }: { agent: Agent; onClose: () => 
     <Tooltip label="Settings"><a href={agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={`Settings for ${agent.name}`} className={cn(ICON_BUTTON, 'grid size-9 place-items-center rounded-full text-mute hover:text-ink', HOVER)}><I icon={Settings02Icon} size={17} /></a></Tooltip>
     <Tooltip label="Close"><Button type="button" variant="bare" aria-label="Close overview" onClick={onClose} className={cn(ICON_BUTTON, 'size-9 rounded-full text-mute hover:text-ink')}><I icon={Cancel01Icon} size={17} /></Button></Tooltip>
   </div>
+}
+
+export function Slide({ closing, className, children }: { closing: boolean; className?: string; children: ReactNode }) {
+  const node = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const element = node.current
+    const duration = motionMs({ phase: closing ? 'close' : 'open', reduced: reducedMotion() })
+    if (!element || !duration) return
+    const full = `${element.getBoundingClientRect().width}px`
+    const shut = { width: '0px', opacity: 0 }
+    const shown = { width: full, opacity: 1 }
+    const run = element.animate(closing ? [shown, shut] : [shut, shown], { duration, easing: EASE_OUT, fill: closing ? 'forwards' : 'none' })
+    return () => run.cancel()
+  }, [closing])
+  return <div ref={node} className={cn('flex shrink-0 overflow-hidden', className)}>{children}</div>
 }
