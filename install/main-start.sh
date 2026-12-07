@@ -27,7 +27,7 @@ caddy() {
   i=0; until [ -s /data/app/Caddyfile ]; do i=$((i+1)); [ $i -gt 600 ] && return 1; sleep 0.2; done
   XDG_DATA_HOME=/data/caddy XDG_CONFIG_HOME=/data/caddy supervise /data/log/caddy.log su-exec openhut /usr/local/bin/caddy run --config /data/app/Caddyfile --adapter caddyfile --watch
 }
-[ -n "${OPENHUT_PROXY:-}${CLOUD_PROXY_SECRET_SHA256:-}" ] || grep -q '^CLOUD_PROXY_SECRET_SHA256=.' /data/hosting.env 2>/dev/null || caddy &
+[ -n "${OPENHUT_PROXY:-}${OPENHUT_CLOUD:-}" ] || caddy &
 cd $J
 umask 077
 exec su-exec openhut node --no-node-snapshot $J/packages/runtime/src/server/app.ts

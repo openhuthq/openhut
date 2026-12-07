@@ -97,7 +97,7 @@ export async function sessionAccount(req: FastifyRequest): Promise<string | unde
   return (await db.selectFrom('session').select('account_id').where('token_hash', '=', sha(token)).where('expires_at', '>', new Date()).executeTakeFirst())?.account_id
 }
 
-const secure = (): string => publicAddress().startsWith('https:') ? '; Secure' : ''
+const secure = (): string => (config.cloud ?? publicAddress()).startsWith('https:') ? '; Secure' : ''
 
 async function sessionCaller(req: FastifyRequest): Promise<Caller | undefined> {
   const accountId = await sessionAccount(req)

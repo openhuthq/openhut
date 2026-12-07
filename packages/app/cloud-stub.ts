@@ -48,10 +48,10 @@ export async function cloudStub(req: IncomingMessage, res: ServerResponse, next:
   if (!path.startsWith('/api/')) return next()
   const person = who(req)
   if (!person) return send({ res, status: 401, body: { error: { code: 'signed_out', message: 'Sign in first.' } } })
-  if (path === '/api/me') return send({ res, body: { email: 'mo@acme.com', name: 'Mo', approved: person !== 'waitlist', balance: 12.4, orgs: orgs.map(({ slug, name, state }) => ({ slug, name, state })), suggestion: { name: 'Acme', slug: 'acme' } } })
-  if (path.startsWith('/api/slugs/')) return send({ res, body: slugCheck(decodeURIComponent(path.slice('/api/slugs/'.length))) })
-  if (path === '/api/billing') return send({ res, body: { balance: 12.4, total: 7.6, byOrg: orgs.map((org, index) => ({ slug: org.slug, name: org.name, usd: 5.2 - index * 2.8 })) } })
-  if (path === '/api/orgs' && req.method === 'POST') {
+  if (path === '/api/cloud/me') return send({ res, body: { email: 'mo@acme.com', name: 'Mo', approved: person !== 'waitlist', balance: 12.4, orgs: orgs.map(({ slug, name, state }) => ({ slug, name, state })), suggestion: { name: 'Acme', slug: 'acme' } } })
+  if (path.startsWith('/api/cloud/slugs/')) return send({ res, body: slugCheck(decodeURIComponent(path.slice('/api/cloud/slugs/'.length))) })
+  if (path === '/api/cloud/billing') return send({ res, body: { balance: 12.4, total: 7.6, byOrg: orgs.map((org, index) => ({ slug: org.slug, name: org.name, usd: 5.2 - index * 2.8 })) } })
+  if (path === '/api/cloud/orgs' && req.method === 'POST') {
     const { name, slug } = await bodyOf(req)
     const check = slugCheck(slug ?? '')
     if (!check.available) return send({ res, status: 409, body: { error: { code: check.reason, message: 'That address is taken. Pick another name.' } } })

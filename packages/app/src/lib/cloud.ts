@@ -41,7 +41,7 @@ export async function cloudCall<T>({ url, schema, init }: { url: string; schema:
 
 export function useCloud() {
   const cloudUrl = useCloudUrl()
-  return useQuery({ queryKey: CLOUD_KEY, queryFn: () => cloudCall({ url: `${cloudUrl}/api/me`, schema: CloudMe }), enabled: !!cloudUrl, staleTime: 60_000, retry: false })
+  return useQuery({ queryKey: CLOUD_KEY, queryFn: () => cloudCall({ url: `${cloudUrl}/api/cloud/me`, schema: CloudMe }), enabled: !!cloudUrl, staleTime: 60_000, retry: false })
 }
 
 export function orgUrl({ cloudUrl, slug }: { cloudUrl: string; slug: string }): string {

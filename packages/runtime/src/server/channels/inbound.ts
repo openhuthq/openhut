@@ -17,7 +17,6 @@ import { orgScope } from '../platform/org-scope.ts'
 import { channelService } from './channel-service.ts'
 
 const SEEN_DAYS = 7
-const RELAYED = /^t=(\d+),v1=([a-f0-9]{64})$/
 const SLACK_MENTION = /<@([UW][A-Z0-9]+)>/g
 const STRANGER = 'This bot only answers people its owner added. Ask them for an invite link.'
 const SlackEvent = z.object({
@@ -51,7 +50,7 @@ export const inbound = {
     const secrets = row && SlackSecrets.safeParse(JSON.parse(unseal(row.secrets))).data
     if (!row || !secrets) throw new HttpError(404, 'This agent has no Slack app. Connect one on its page first.')
     const signature = header(headers, 'x-slack-signature')
-    const receivedAt = relayedAt({ header: header(headers, 'x-openhut-received-at'), signature }) ?? Math.floor(Date.now() / 1000)
+    const receivedAt = Math.floor(Date.now() / 1000)
     if (!slackSigned({ signingSecret: secrets.signingSecret, timestamp: header(headers, 'x-slack-request-timestamp'), signature, body: raw, receivedAt })) throw new HttpError(401, 'That request isn\'t signed by this agent\'s Slack app.')
     if (form) return clicked({ agentId, botToken: secrets.botToken, payload: json(form) })
     const event = parsed?.event
@@ -106,13 +105,6 @@ export const inbound = {
     listening = next
   },
 
-}
-
-export function relayedAt({ header: value, signature, secret = config.proxySecret }: { header: string; signature: string; secret?: string }): number | undefined {
-  const found = RELAYED.exec(value)
-  if (!secret || !found) return undefined
-  const expected = createHmac('sha256', secret).update(`${found[1]}:${signature}`).digest('hex')
-  return sameSecret({ given: found[2], expected }) ? Number(found[1]) : undefined
 }
 
 export async function once(key: string, run: () => Promise<void>): Promise<{ duplicate?: true }> {

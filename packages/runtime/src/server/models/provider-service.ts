@@ -87,7 +87,7 @@ function providerOf(id: ProviderId): Provider {
 }
 
 function labelOf(id: ProviderId): string {
-  return settings.providerLabel(id) || (id === 'openrouter' ? config.openrouterLabel ?? '' : '')
+  return settings.providerLabel(id) ?? ''
 }
 
 function catalogOf(id: ProviderId): StoredCatalog {

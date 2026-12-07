@@ -1,13 +1,12 @@
 import Fastify from 'fastify'
 import websocket from '@fastify/websocket'
-import { watchFile } from 'node:fs'
-import { config, HOSTING_FILE, readHosting } from './platform/config.ts'
+import { config } from './platform/config.ts'
 import { orgScope } from './platform/org-scope.ts'
 import { db, migrate } from './platform/db.ts'
 import { emit, log } from './platform/events.ts'
 import { answerErrors, messageOf } from './platform/http-error.ts'
 import { webApp } from './platform/web-app.ts'
-import { addressOf, saveAddress, writeCaddyfile } from './platform/address.ts'
+import { writeCaddyfile } from './platform/address.ts'
 import { settings } from './platform/settings.ts'
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod'
 import { adminController, healthController, updateController } from './admin/admin-controller.ts'
@@ -30,18 +29,7 @@ import { listenLocally } from './team/identity.ts'
 import { plugins, startPlugins } from '../core/plugins.ts'
 
 await migrate()
-const applyHosting = async (): Promise<void> => {
-  if (config.publicUrl && settings.address() !== addressOf(config.publicUrl)) await saveAddress(addressOf(config.publicUrl))
-}
-if (!config.cloud) {
-  await applyHosting()
-  watchFile(HOSTING_FILE, { interval: 1000 }, () => {
-    if (!readHosting()) return
-    emit({ name: 'hosting.changed' })
-    void applyHosting().catch((err: unknown) => log.warn({ event: 'hosting.apply_failed', error: messageOf(err) }))
-  })
-  writeCaddyfile()
-}
+if (!config.cloud) writeCaddyfile()
 await computerService.boot()
 
 const app = Fastify({ rewriteUrl: orgScope.rewriteUrl, logger: false, bodyLimit: 1 << 20, trustProxy: (address: string, hop: number) => hop === 0 && (config.behindProxy || address === '127.0.0.1'), forceCloseConnections: true }).withTypeProvider<ZodTypeProvider>()
@@ -54,6 +42,7 @@ app.addHook('onSend', async (_req, reply) => {
 })
 
 await app.register(websocket, { options: { maxPayload: 1 << 20 } })
+if (config.cloud) await app.register((await import('./team/orgs.cloud.ts')).cloudController)
 await app.register(healthController, { prefix: '/health' })
 await app.register(healthController, { prefix: '/api/health' })
 await app.register(meController, { prefix: '/api/me' })

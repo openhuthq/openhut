@@ -3,13 +3,12 @@ import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
-import { inbound, once, relayedAt } from '../../../src/server/channels/inbound.ts'
+import { inbound, once } from '../../../src/server/channels/inbound.ts'
 import { inbox } from '../../../src/server/inbox/inbox.ts'
 import { slack, slackSigned } from '../../../src/server/integrations/slack/slack.ts'
 import { addPeople } from '../people.ts'
 
 const SIGNING = 'b'.repeat(32)
-const PROXY = 'proxy-secret'
 
 await migrate()
 await addPeople({ id: 'usr_inbowner', email: 'inbound@example.com', role: 'owner', removed_at: null })
@@ -18,7 +17,6 @@ await db.insertInto('channel').values({ id: 'ch_inbslack', agent_id: 'ag_inbslac
 
 const now = () => Math.floor(Date.now() / 1000)
 const sign = (body: string, ts: number) => `v0=${createHmac('sha256', SIGNING).update(`v0:${ts}:${body}`).digest('hex')}`
-const relay = (signature: string, t: number) => `t=${t},v1=${createHmac('sha256', PROXY).update(`${t}:${signature}`).digest('hex')}`
 
 function request(body: object, { ts = now(), signature, extra = {} }: { ts?: number; signature?: string; extra?: Record<string, string> } = {}) {
   const raw = JSON.stringify(body)
@@ -34,14 +32,6 @@ test('a Slack signature is accepted only for the exact body and within five minu
   assert.ok(!slackSigned({ signingSecret: SIGNING, timestamp: String(ts), signature, body: '{"a":2}', receivedAt: ts }))
   assert.ok(!slackSigned({ signingSecret: SIGNING, timestamp: String(ts), signature, body: '{"a":1}', receivedAt: ts + 301 }))
   assert.ok(!slackSigned({ signingSecret: 'c'.repeat(32), timestamp: String(ts), signature, body: '{"a":1}', receivedAt: ts }))
-})
-
-test('the proxy header gives the time it received the request only when the proxy signed it with this signature', () => {
-  assert.equal(relayedAt({ header: relay('v0=abc', 1765000000), signature: 'v0=abc', secret: PROXY }), 1765000000)
-  assert.equal(relayedAt({ header: relay('v0=abc', 1765000000), signature: 'v0=xyz', secret: PROXY }), undefined)
-  assert.equal(relayedAt({ header: relay('v0=abc', 1765000000), signature: 'v0=abc', secret: 'other' }), undefined)
-  assert.equal(relayedAt({ header: relay('v0=abc', 1765000000), signature: 'v0=abc', secret: '' }), undefined)
-  assert.equal(relayedAt({ header: 'garbage', signature: 'v0=abc', secret: PROXY }), undefined)
 })
 
 test('Slack\'s URL check is answered, and a request it didn\'t sign is refused', async () => {
@@ -62,20 +52,6 @@ test('a mention becomes one message in its Slack thread, and a retry of the same
   const elsewhere = mention('Ev0TWO')
   elsewhere.event.channel = 'C0NOTALLOW'
   await inbound.slack(request(elsewhere))
-  assert.equal(received.mock.callCount(), 1)
-})
-
-test('an old Slack request is accepted only with a valid proxy header saying when it arrived', async (t) => {
-  const received = t.mock.method(inbox, 'receive', async () => undefined)
-  t.mock.method(slack, 'userName', async () => 'Sara')
-  process.env.OPENHUT_PROXY_SECRET = PROXY
-  t.after(() => { delete process.env.OPENHUT_PROXY_SECRET })
-  const ts = now() - 3600
-  const raw = JSON.stringify(mention('Ev0LATE'))
-  const signature = sign(raw, ts)
-  await assert.rejects(inbound.slack(request(mention('Ev0LATE'), { ts })), (err: { status: number }) => err.status === 401)
-  await assert.rejects(inbound.slack(request(mention('Ev0LATE'), { ts, extra: { 'x-openhut-received-at': relay('v0=forged', ts + 2) } })), (err: { status: number }) => err.status === 401)
-  await inbound.slack(request(mention('Ev0LATE'), { ts, extra: { 'x-openhut-received-at': relay(signature, ts + 2) } }))
   assert.equal(received.mock.callCount(), 1)
 })
 

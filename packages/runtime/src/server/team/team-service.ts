@@ -26,7 +26,7 @@ export const teamService = {
   async setup(): Promise<Setup> {
     return {
       object: 'setup', open: !(await claimedOwner()), googleSignIn: settings.googleSignIn(), passwordReset: !!settings.smtp(),
-      issuerSignIn: false, cloudUrl: null, updatesManaged: !!config.cloud,
+      issuerSignIn: false, cloudUrl: config.cloud ?? null, updatesManaged: !!config.cloud,
     }
   },
 

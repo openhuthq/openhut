@@ -21,7 +21,7 @@ const FAKE_AGENTS = env.get('OPENHUT_FAKE_AGENTS').default('false').asBool() // 
 const AGENTD_SOCK = env.get('AGENTD_SOCK').asString() // the agent host's socket, when it runs as its own process
 const INSTALL_DIR = env.get('OPENHUT_INSTALL_DIR').default('/data').asString() // the update request, log and lock the updater shares
 export const HOSTING_FILE = env.get('OPENHUT_HOSTING_FILE').default(join(INSTALL_DIR, 'hosting.env')).asString() // per-install hosting settings (Cloud writes them), read over the environment and again when they change
-export const HOSTING = ['PUBLIC_URL', 'AUTH_ISSUER', 'CLOUD_URL', 'OWNER_EMAIL', 'CLOUD_PROXY_SECRET_SHA256', 'OPENHUT_PROXY_SECRET', 'CLOUD_BOOTSTRAP_SHA256', 'UPDATES', 'OPENROUTER_LABEL', 'OPENHUT_BIND'] as const
+export const HOSTING = ['OPENHUT_BIND'] as const
 let hosted: Record<string, string> = {}
 
 export function readHosting(): boolean {
@@ -39,13 +39,14 @@ const unslashed = (url: string | undefined): string | undefined => url?.replace(
 export const config = {
   dataDir: DATA,
   cloud: unslashed(env.get('OPENHUT_CLOUD').asString()), // Cloud: the base address (https://cloud.openhut.dev); every org lives under /<slug> and the database holds many orgs
+  googleClientId: env.get('GOOGLE_CLIENT_ID').asString(), // Cloud: the OAuth client people sign in to Cloud with
+  googleClientSecret: env.get('GOOGLE_CLIENT_SECRET').asString(),
+  approved: (env.get('OPENHUT_APPROVED').default('').asString()).toLowerCase().split(',').map((each) => each.trim()).filter(Boolean), // Cloud: emails or @domains let in at sign-in; everyone else waits
   openrouterProvisioningKey: env.get('OPENROUTER_PROVISIONING_KEY').asString(), // Cloud: the OpenRouter management key that mints each org's credits key
   port: env.get('PORT').default('8787').asPortNumber(), // the server's HTTP port
   host: env.get('OPENHUT_HOST').default('127.0.0.1').asString(), // the address it listens on
   gatewayPort: GATEWAY_PORT,
-  get behindProxy(): boolean { return !!process.env.OPENHUT_PROXY || !!hosting('CLOUD_PROXY_SECRET_SHA256') }, // install.sh proxy <port> or Cloud: an upstream proxy serves HTTPS, Caddy doesn't run
-  get cloudProxySha256(): string | undefined { return hosting('CLOUD_PROXY_SECRET_SHA256') }, // Cloud: sha256 of the secret every proxied request carries in X-OpenHut-Proxy
-  get publicUrl(): string | undefined { return hosting('PUBLIC_URL') }, // Cloud: the organization's address
+  get behindProxy(): boolean { return !!process.env.OPENHUT_PROXY || !!process.env.OPENHUT_CLOUD }, // install.sh proxy <port> or Cloud: an upstream proxy serves HTTPS, Caddy doesn't run
   get exposed(): boolean { const bind = hosting('OPENHUT_BIND'); return !!bind && bind !== '127.0.0.1' }, // install.sh publishes the port beyond this computer
   releaseUrl: env.get('OPENHUT_URL').default('https://openhut.dev').asString(), // where releases are downloaded from
   socket: SOCKET ?? join(DATA, 'openhut.sock'),
@@ -59,7 +60,6 @@ export const config = {
   agentHostNet: HOST_NET,
   slackApi: 'https://slack.com/api',
   telegramApi: 'https://api.telegram.org',
-  get proxySecret(): string | undefined { return hosting('OPENHUT_PROXY_SECRET') }, // Cloud: the key the proxy signs a held Slack event's X-OpenHut-Received-At with
   discordApi: 'https://discord.com/api/v10',
   anthropicApi: TEST_MODEL ? `http://127.0.0.1:${GATEWAY_PORT}/test-anthropic` : 'https://api.anthropic.com',
   openrouterApi: process.env.OPENHUT_OPENROUTER_API || 'https://openrouter.ai/api', // a local fake in tests
@@ -87,12 +87,6 @@ export const config = {
   startWaitMs: 180_000, // how long a chat message waits for its agent to start or restart before it fails; tests shorten it
   durableInline: env.get('OPENHUT_DURABLE_INLINE').default('false').asBool(), // tests only: a durable task runs inside send(), once
   quietMs: 10_000, // how long an agent's gateway stays quiet before a restart for new access; tests shorten it
-  get authIssuer(): string | undefined { return unslashed(hosting('AUTH_ISSUER')) }, // an OpenID Connect issuer people may sign in through; its tokens' audience is this install's address
-  get cloudUrl(): string | undefined { return unslashed(hosting('CLOUD_URL')) }, // a control plane this install reports its members to, and the app links to
-  get updatesManaged(): boolean { return hosting('UPDATES') === 'managed' }, // someone else updates this install, so the app hides Settings › Updates
-  get openrouterLabel(): string | undefined { return hosting('OPENROUTER_LABEL') }, // set when the OpenRouter key is OpenHut credits rather than the team's own key; shown as its name
-  get ownerEmail(): string | undefined { return hosting('OWNER_EMAIL')?.toLowerCase() }, // Cloud: the only account that may become the owner
-  get cloudBootstrapSha256(): string | undefined { return hosting('CLOUD_BOOTSTRAP_SHA256') }, // Cloud: sha256 of the one-time secret POST /api/cloud/bootstrap accepts once
   adminToken: env.get('OPENHUT_ADMIN_TOKEN').asString(), // the first admin token, until one is rotated in; machine-to-machine calls like /api/idle use it
   maxTurns: env.get('OPENHUT_MAX_TURNS').default('3').asIntPositive(), // how many agent turns run at once on this install; the rest wait
 }
