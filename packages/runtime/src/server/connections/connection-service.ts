@@ -151,9 +151,9 @@ export const connectionService = {
     return [...rows, ...keyed.map((info) => ({ id: info.id, kind: 'provider', name: info.name }))]
   },
 
-  async repositories({ actor, id }: { actor: Caller; id: string }): Promise<string[]> {
+  async repositories({ actor, id }: { actor: Caller; id: string }): Promise<{ data: string[]; manageUrl?: string }> {
     const connection = await connectionService.get({ actor, id })
-    if (connection.kind !== 'github') return []
+    if (connection.kind !== 'github') return { data: [] }
     return github.repositoriesOf(connectionService.unsealed((await connectionService.owned({ id })).config))
   },
 

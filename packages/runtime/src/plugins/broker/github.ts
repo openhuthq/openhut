@@ -115,9 +115,11 @@ export const github = {
     }))
   },
 
-  async repositoriesOf(stored: unknown): Promise<string[]> {
+  async repositoriesOf(stored: unknown): Promise<{ data: string[]; manageUrl: string }> {
     const config = configOf(stored)
-    if (config.repositories) return config.repositories
+    const { account } = await call({ path: `/app/installations/${config.installationId}`, bearer: appJwt(serverApp()), schema: Installation })
+    const manageUrl = `https://github.com/${account.type === 'Organization' ? `organizations/${account.login}/` : ''}settings/installations/${config.installationId}`
+    if (config.repositories) return { data: config.repositories, manageUrl }
     const token = await fresh(config)
     const names: string[] = []
     for (let page = 1; names.length < MAX_REPOS; page++) {
@@ -125,7 +127,7 @@ export const github = {
       names.push(...found.repositories.map((repo) => repo.name))
       if (found.repositories.length < 100) break
     }
-    return names
+    return { data: names, manageUrl }
   },
 
   async installationRequests(): Promise<{ account: string; requester: string }[]> {

@@ -15,7 +15,7 @@ export const connectionController: FastifyPluginAsyncZod = async (app) => {
 
   app.get('/:id', { schema: { params: IdParams } }, async (req) => connectionService.get({ actor: await who(req), id: req.params.id }))
 
-  app.get('/:id/repositories', { schema: { params: IdParams } }, async (req) => ({ data: await connectionService.repositories({ actor: await who(req), id: req.params.id }) }))
+  app.get('/:id/repositories', { schema: { params: IdParams } }, async (req) => connectionService.repositories({ actor: await who(req), id: req.params.id }))
 
   app.patch('/:id', ReconnectRequest, async (req) => connectionService.reconnect({ actor: await who(req), id: req.params.id, ...req.body }))
 
