@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import { AiBrain01Icon, CheckListIcon, TaskEdit01Icon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, CpuIcon, Globe02Icon, SourceCodeIcon, StarIcon, Delete02Icon, Cancel01Icon, HistoryIcon, Key01Icon, Notification01Icon, SecurityLockIcon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { AiBrain01Icon, CheckListIcon, TaskEdit01Icon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, CpuIcon, Globe02Icon, SourceCodeIcon, PinIcon, PinOffIcon, Delete02Icon, Cancel01Icon, HistoryIcon, Key01Icon, Notification01Icon, SecurityLockIcon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { ChannelKind } from '@openhut/common/channels/channel.ts'
 import { Button } from '@/components/ui/button'
@@ -21,6 +21,7 @@ import { EmptyState } from '@/components/empty-state'
 import { KeysList } from '@/features/agents/components/secrets'
 import { ActivityList } from '@/features/agents/components/activity-dialog'
 import { SkillsBrowser, type Crumb } from '@/features/agents/components/skills-dialog'
+import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
 import { useDeleteAgent } from '@/features/agents/api/agents'
 import { useChannels, useDeleteChannel } from '@/features/agents/api/channels'
 import { useCreateGrant, useGrants } from '@/lib/queries/grants'
@@ -146,10 +147,10 @@ function GeneralPane({ agent }: { agent: Agent }) {
           <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('does')} className="h-auto max-w-full truncate p-0 text-[13.5px]/[20px] font-normal text-mute hover:text-ink">{agent.summary || 'Add what it does'}</Button>
         </span>
         <span className="flex shrink-0 items-center gap-0.5">
-          {agent.canEdit && <Button type="button" variant="bare" aria-pressed={agent.featured} aria-label={agent.featured ? 'Unpin from the top of the sidebar' : 'Pin to the top of the sidebar'} title={agent.featured ? 'Pinned to the top of the sidebar' : 'Pin to the top of the sidebar'} className={ICON_ACTION} disabled={updateAgent.isPending} onClick={() => change({ featured: !agent.featured })}>
-            <I icon={StarIcon} size={16} className={agent.featured ? 'fill-hue-amber text-hue-amber' : undefined} />
+          {agent.canEdit && agent.profile !== EGGHEAD.profile && <Button type="button" variant="bare" aria-pressed={agent.featured} aria-label={agent.featured ? 'Unpin from the top of the sidebar' : 'Pin to the top of the sidebar'} title={agent.featured ? 'Pinned to the top of the sidebar' : 'Pin to the top of the sidebar'} className={ICON_ACTION} disabled={updateAgent.isPending} onClick={() => change({ featured: !agent.featured })}>
+            <I icon={agent.featured ? PinOffIcon : PinIcon} size={16} />
           </Button>}
-          {agent.canManage && <DeleteAgent agent={agent} />}
+          {agent.canManage && agent.profile !== EGGHEAD.profile && <DeleteAgent agent={agent} />}
         </span>
       </div>
       <div className={CARD}>

@@ -115,7 +115,7 @@ For running OpenHut for others, these environment variables change how an instal
 | `AUTH_ISSUER` | People sign in through this OpenID Connect issuer. The install's address is the client ID. |
 | `CLOUD_URL` | The install sends its member list here when people join, leave or change role. |
 | `UPDATES=managed` | Updates come from the host instead of the install. |
-| `OPENROUTER_LABEL` | The name shown for the OpenRouter model provider. New agents, the Chief of Staff included, then start on DeepSeek V4.1 Flash through it instead of Claude. |
+| `OPENROUTER_LABEL` | The name shown for the OpenRouter model provider. New agents, Hut included, then start on DeepSeek V4.1 Flash through it instead of Claude. |
 | `OPENHUT_ADMIN_TOKEN` | The first admin token. `POST /api/admin-tokens` swaps it for a new one. |
 | `OPENHUT_BIND` | Also read from `/data/hosting.env` when the installer runs. With `proxy`, the address the port is published on. `127.0.0.1` by default; use `0.0.0.0` when the proxy reaches the server over the network. Until `CLOUD_PROXY_SECRET_SHA256` is set, an install published this way answers only from inside the server. |
 | `OPENHUT_MAX_TURNS` | How many agents work at once. 3 by default. |

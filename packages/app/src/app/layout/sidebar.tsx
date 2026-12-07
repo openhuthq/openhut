@@ -51,12 +51,13 @@ export function Sidebar({ contacts, activeId, collapsed, onNew }: {
   const boards = useAgentsLive()
   const all = contacts ?? []
   const pins = pinned(all)
-  const loose = all.filter((contact) => !pins.includes(contact)).sort((one, other) => Date.parse(lastAt(other)) - Date.parse(lastAt(one)))
+  const chief = pins.filter(({ agent }) => agent.profile === EGGHEAD.profile)
+  const loose = [...pins.filter((contact) => !chief.includes(contact)), ...all.filter((contact) => !pins.includes(contact)).sort((one, other) => Date.parse(lastAt(other)) - Date.parse(lastAt(one)))]
   const edges = useEdges()
   const size = useResizable({ key: 'openhut.sidebarWidth', label: 'Resize sidebar', min: 220, room: 560, edge: 'right' })
   if (collapsed) return <aside aria-label="Agents" className={cn('pushable still relative flex w-14 shrink-0 flex-col items-center overflow-hidden border-r border-hair pt-[52px] pb-3 transition-[width] duration-[300ms] ease-[cubic-bezier(.32,.72,0,1)] motion-reduce:transition-none', GLASS)}>
     <nav aria-label="Agents" className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto py-2">
-      {[...pins, ...loose].map((contact) => <RailAgent key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
+      {[...chief, ...loose].map((contact) => <RailAgent key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
     </nav>
     <You />
   </aside>
@@ -68,8 +69,8 @@ export function Sidebar({ contacts, activeId, collapsed, onNew }: {
     </div>
     <div className="relative flex min-h-0 flex-1 flex-col">
       <nav ref={edges.ref} aria-label="Agents" className={cn('no-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 pb-3', edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px,#000_calc(100%-48px),transparent)]', edges.top && !edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px)]', !edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,#000_calc(100%-48px),transparent)]')}>
-        {pins.length > 0 && <div className="flex shrink-0 flex-wrap justify-center gap-1 pt-[13px] pb-4">
-          {pins.map((contact) => <Tile key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId && !threadId} />)}
+        {chief.length > 0 && <div className="flex shrink-0 flex-wrap justify-center gap-1 pt-[13px] pb-4">
+          {chief.map((contact) => <Tile key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId && !threadId} />)}
         </div>}
         {loose.map((contact) => <AgentRow key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
       </nav>
@@ -160,7 +161,7 @@ function restingLine({ agent, preview }: Contact): string {
 }
 
 function Star() {
-  return <span role="img" aria-label="Chief of Staff" className="absolute right-0 bottom-0 grid size-[18px] place-items-center rounded-full bg-star text-white shadow-[0_0_0_2px_var(--sidebar)]">
+  return <span role="img" aria-label="Hut" className="absolute right-0 bottom-0 grid size-[18px] place-items-center rounded-full bg-star text-white shadow-[0_0_0_2px_var(--sidebar)]">
     <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor" aria-hidden><path d="m12 2.5 2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.2 1.3-6.6L2.5 9.3l6.6-.8z" /></svg>
   </span>
 }
@@ -210,7 +211,7 @@ function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElem
       {agent.canEdit && <DropdownMenuItem onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'setup' }))}><I icon={Settings02Icon} size={16} />Settings</DropdownMenuItem>}
       {agent.canEdit && <DropdownMenuItem onClick={() => share.mutate(agent, { onSuccess: () => toast('Shared as a template', 'Your team finds it in Templates.'), onError: toastError })}><I icon={Share08Icon} size={16} />Share as template</DropdownMenuItem>}
       {agent.canEdit && agent.profile !== EGGHEAD.profile && <DropdownMenuItem onClick={() => update.mutate({ featured: !agent.featured }, { onError: toastError })}><I icon={agent.featured ? PinOffIcon : PinIcon} size={16} />{agent.featured ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
-      {agent.canEdit && agent.canManage && <DropdownMenuItem variant="destructive" disabled={!agent.online} onClick={() => setDeleting(true)}><I icon={Delete02Icon} size={16} />Delete…</DropdownMenuItem>}
+      {agent.canEdit && agent.canManage && agent.profile !== EGGHEAD.profile && <DropdownMenuItem variant="destructive" disabled={!agent.online} onClick={() => setDeleting(true)}><I icon={Delete02Icon} size={16} />Delete…</DropdownMenuItem>}
     </>}>{children}</LongPressMenu>
     <ConfirmDialog open={deleting} onOpenChange={setDeleting} question={`Delete ${agent.name}?`} detail="Its chats, memory and skills go with it." action="Delete" onConfirm={() => remove.mutate(undefined, { onError: toastError })} />
   </>

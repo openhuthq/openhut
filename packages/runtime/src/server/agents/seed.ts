@@ -7,7 +7,6 @@ import { newId } from '../platform/secrets.ts'
 import { agentService } from './agent-service.ts'
 import { roster } from '../team/people.ts'
 
-const SEEDED = 'egghead_seeded'
 const RETRY_MS = 30_000
 
 export const seed = {
@@ -19,14 +18,11 @@ export const seed = {
   },
 
   async run(): Promise<void> {
-    if (await db.selectFrom('setting').select('name').where('name', '=', SEEDED).executeTakeFirst()) return
+    if (await db.selectFrom('agent').select('id').where('profile', '=', EGGHEAD.profile).executeTakeFirst()) return
     const owner = await db.selectFrom(roster()).select(['id', 'email', 'role']).where('role', '=', 'owner').where('removed_at', 'is', null).executeTakeFirst()
     if (!owner) return
     const id = orgScope.current() === HOME_ORG ? EGGHEAD.id : newId('ag')
-    if (!(await db.selectFrom('agent').select('id').where('id', '=', id).executeTakeFirst())) {
-      await agentService.create({ actor: owner, id, name: EGGHEAD.name, instructions: EGGHEAD.instructions, face: EGGHEAD.face, summary: EGGHEAD.summary, profile: EGGHEAD.profile, featured: true, shared: true, early: true })
-      log.info({ event: 'agent.seeded', agent: id })
-    }
-    await db.insertInto('setting').values({ name: SEEDED, value: new Date().toISOString() }).onConflict((conflict) => conflict.column('name').doNothing()).execute()
+    await agentService.create({ actor: owner, id, name: EGGHEAD.name, instructions: EGGHEAD.instructions, face: EGGHEAD.face, summary: EGGHEAD.summary, profile: EGGHEAD.profile, featured: true, shared: true, early: true })
+    log.info({ event: 'agent.seeded', agent: id })
   },
 }

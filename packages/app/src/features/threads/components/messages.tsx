@@ -49,7 +49,10 @@ import { ImageViewer, ZoomImage } from '@/features/threads/components/image-view
 
 const SYSTEM = 'flex min-w-0 items-center gap-1.5 text-[13px]/[18px] text-mute'
 
-export type AgentMessage = UIMessage<unknown, { tool: ToolProgress; calls: ChatCall[]; work: Work; spec: SpecDataPart; asks: string[]; notified: Notified; 'webhook-setup': WebhookSetup; artifact: unknown; tasks: unknown; step: Record<string, never>; status: TurnStatus }>
+const Asked = z.object({ agentId: z.string(), threadId: z.string(), question: z.string() })
+type Asked = z.infer<typeof Asked>
+
+export type AgentMessage = UIMessage<unknown, { tool: ToolProgress; calls: ChatCall[]; work: Work; spec: SpecDataPart; asks: string[]; notified: Notified; 'webhook-setup': WebhookSetup; artifact: unknown; tasks: unknown; asked: Asked[]; step: Record<string, never>; status: TurnStatus }>
 type AgentPart = AgentMessage['parts'][number]
 
 export const ChatFiles = createContext<{ agentId: string; threadId: string; save: (path: string) => void }>({ agentId: '', threadId: '', save: () => undefined })
@@ -98,6 +101,14 @@ function ErrorLines({ agentId, error, onRetry }: { agentId: string; error: strin
       {onRetry && <RetryButton onRetry={onRetry} />}
     </span>}
   </span>
+}
+
+function AskedCard({ asked, helper }: { asked: Asked; helper?: Agent }) {
+  return <a href={threadRoute({ agentId: asked.agentId, threadId: asked.threadId })} className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-2.5 rounded-lg border bg-card px-2.5 py-2 text-sm no-underline hover:bg-hover">
+    {helper ? <Face agent={helper} size={24} /> : <span />}
+    <span className="min-w-0"><span className="block font-medium text-ink">{helper?.name ?? 'Agent'}</span><span className="block truncate text-body">{asked.question}</span></span>
+    <span className="text-body">Open thread ›</span>
+  </a>
 }
 
 function MovedLine({ agentId, threadId, text }: { agentId: string; threadId: string; text: string }) {
@@ -155,6 +166,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} agentId={agentId} card={part.data} done={said?.(doneText(part.data)) ?? false} />)}
       {message.parts.map((part, index) => part.type === 'data-artifact' && <parts.Artifact key={index} agentId={agentId} threadId={threadId} data={part.data} />)}
+      {message.parts.flatMap((part, index) => part.type === 'data-asked' ? part.data.map((each, at) => <AskedCard key={`${index}-${at}`} asked={each} helper={agents.find((agent) => agent.id === each.agentId)} />) : [])}
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
       {thinking && (liveThread ? <span className="flex min-w-0 items-center gap-2"><WorkStatus threadId={liveThread} name={agent.name} from={startedAt ? Date.parse(startedAt) : born.current} />{stop && <StopButton name={agent.name} onStop={stop} />}</span> : <Orb state="solving" label="Thinking" className="mt-1" />)}
       {!live && error === 'Stopped.' && <span role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[14px]/[20px] text-body phone:-mt-1.5 phone:text-[15px]/[20px] phone:min-h-[34px] phone:[&>button]:-my-[5px]"><span className="min-w-0 flex-1">{error}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
@@ -316,6 +328,7 @@ export function uiMessageOf(message: ChatMessage): AgentMessage {
     if (part.type === 'data-asks' || part.type === 'data-changes') return [{ type: 'data-asks', data: z.safeParse(z.array(z.string()), part.data).data ?? [] }]
     if (part.type === 'data-webhook-setup') return z.safeParse(WebhookSetup, part.data).data ? [{ type: 'data-webhook-setup', data: z.parse(WebhookSetup, part.data) }] : []
     if (part.type === 'data-artifact') return [{ type: 'data-artifact', data: part.data }]
+    if (part.type === 'data-asked') return [{ type: 'data-asked', data: z.safeParse(z.array(Asked), part.data).data ?? [] }]
     if (part.type === 'data-notified') return z.safeParse(Notified, part.data).data ? [{ type: 'data-notified', data: z.parse(Notified, part.data) }] : []
     if (part.type === 'data-spec') return [{ type: 'data-spec', data: part.data as SpecDataPart }]
     if (part.type === 'data-step') return [{ type: 'data-step', data: {} }]

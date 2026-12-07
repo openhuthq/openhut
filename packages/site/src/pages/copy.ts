@@ -34,6 +34,6 @@ export const TEAMS: Team[] = [
     slug: 'product-ops', name: 'Product & ops', lower: 'product and ops', categories: ['Product', 'Team'], channel: 'ops',
     h1: 'Operations on autopilot',
     sub: 'What customers ask for, counted. Release notes, written. Yesterday’s work in one post, without chasing anyone.',
-    menu: [['data-analyst', 'Answers from your data'], ['feedback-synthesizer', 'Counts what customers ask for'], ['release-notes', 'Notes from what you merged'], ['standup-summary', 'Yesterday’s work in one post'], ['egghead', 'Passes work to the right agent']],
+    menu: [['data-analyst', 'Answers from your data'], ['feedback-synthesizer', 'Counts what customers ask for'], ['release-notes', 'Notes from what you merged'], ['standup-summary', 'Yesterday’s work in one post'], ['egghead', 'Answers for the team, asking the right agent']],
   },
 ]

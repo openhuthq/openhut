@@ -8,6 +8,7 @@ import { parseUpdate, telegram, TelegramSecrets, type TelegramUpdate } from '../
 import { publicAddress } from '../platform/address.ts'
 import { config } from '../platform/config.ts'
 import { db } from '../platform/db.ts'
+import { roster } from '../team/people.ts'
 import { listen, log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { keyFor, sameSecret, unseal } from '../platform/secrets.ts'
@@ -60,8 +61,9 @@ export const inbound = {
     return once(`slack:${agentId}:${parsed.event_id}`, async () => {
       const text = await named({ text: event.text ?? '', lookUp: (userId) => slack.userName({ botToken: secrets.botToken, userId }) })
       const place: ThreadPlace = { platform: 'slack', chat_id: channel, thread_id: event.thread_ts ?? ts, chat_name: '' }
-      const author = await slack.userName({ botToken: secrets.botToken, userId: user }) ?? user
-      await inbox.receive({ agentId, where: place, title: titleOf(text), said: [{ ref: ts, at: new Date(Number(ts) * 1000), author, text }] })
+      const sender = await slack.user({ botToken: secrets.botToken, userId: user })
+      const asker = sender?.email && (await db.selectFrom(roster()).select('id').where('email', '=', sender.email.toLowerCase()).where('removed_at', 'is', null).executeTakeFirst())?.id
+      await inbox.receive({ agentId, where: place, title: titleOf(text), said: [{ ref: ts, at: new Date(Number(ts) * 1000), author: sender?.name ?? user, text, ...asker && { meta: { asker } } }] })
     })
   },
 
