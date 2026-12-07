@@ -29,7 +29,7 @@ const call = async ({ method = 'GET', url, body, cookie, from = `10.0.0.${++ip}`
 let owner = ''
 
 test('while there is no owner, the first visitor becomes it; two racing visitors make one owner, and owner sign-up then closes', async () => {
-  const body = (email: string) => ({ address: 'https://agents.example.com', email, password: PASSWORD })
+  const body = (email: string) => ({ email, password: PASSWORD })
   const race = await Promise.all(['a@example.com', 'b@example.com'].map((email) => call({ method: 'POST', url: '/api/people', body: body(email) })))
   assert.deepEqual(race.map((each) => each.status).sort(), [200, 409])
   const winner = race.find((each) => each.status === 200)

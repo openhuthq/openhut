@@ -22,16 +22,11 @@ export function SetupPage() {
   // The app sends a signed-out visitor on to /login ("Welcome back"); a signed-in one stays.
   if (setup.data?.open === false) return <Redirect to="/" />
   return <AuthForm title="Create your account" line="You’re first here, so this is the owner account." error={createPerson.error}
-    fields={['address', 'email', 'password']} busy={createPerson.isPending} button="Create account" foot="After this, people join by invite link."
+    fields={['email', 'password']} busy={createPerson.isPending} button="Create account" foot="After this, people join by invite link."
     onSubmit={(event) => {
       const field = formValues(event)
-      const address = field('address').trim().replace(/\/+$/, '')
-      void createPerson.mutateAsync({ address, email: field('email'), password: field('password') }).then(() => {
-        if (URL.canParse(address) && new URL(address).origin !== location.origin) location.assign(`${new URL(address).origin}/login`)
-      }, () => undefined)
+      createPerson.mutate({ email: field('email'), password: field('password') })
     }}>
-    <Field strong label="Address" hint="The HTTPS address your team will open. Point its DNS at this server first; OpenHut gets the certificate itself." error={fieldError(createPerson.error, 'address')}>{(control) =>
-      <Input {...control} name="address" type="url" required defaultValue={location.protocol === 'https:' ? location.origin : ''} placeholder="https://agents.example.com" autoComplete="url" />}</Field>
     <CredentialFields error={createPerson.error} />
   </AuthForm>
 }
