@@ -310,3 +310,8 @@ the installer, agentd and the e2e run live here. `openhut-server.md` covers the 
 - **Promote ships main's newest green commit, not main's tip (2026-12-07).** A PR merged with the gate bypass before its CI ends misses the release (0.6.1142 left out #951). Wait for main's push CI to pass on the merge commit before `gh workflow run promote.yml`.
 - **A proxy that drops `content-length` empties DELETE bodies (2026-12-07).** Node's `http.request` doesn't chunk DELETE by default, so the body never arrives and the install answers "Body cannot be empty". It broke Clear chat in the desktop app (#379) and again behind the Cloud plane's proxy. Forward `content-length` when the request has one.
 - **A long-running `npm run demo` can stop seeing edits (2026-12-07).** Vite kept serving the old transform of changed files, even after `touch`. Check with `curl 127.0.0.1:5173/src/<file>`; if it's stale, rewrite the file in place (`cat copy > file`), which Vite does pick up, or restart the demo (its data is throwaway).
+
+## Local demo (2026-12-07)
+
+- After switching branches under a running `npm run demo`, Vite can keep serving the old files, even after a reload. Restart the demo.
+- To see a sheet with real-shaped data the demo lacks (a GitHub connection, its tools, grants), load a script that overrides `window.fetch` for those `/api/...` paths, then `history.pushState` to the route. Do not commit the script.
