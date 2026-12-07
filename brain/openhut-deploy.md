@@ -53,6 +53,7 @@
 ## Release targets (2026-12-07)
 
 - A release goes to agents.activepieces.dev (Settings › Updates) and cloud.openhut.dev (Boat snapshot + `release` row). internal.openhut.dev is no longer a release target (owner).
+- Cloud release: `BOAT_API_KEY=<from /etc/openhut-cloud/env on the plane> node packages/cloud/scripts/release.ts https://dl.openhut.dev/channels/stable/install.sh` builds the snapshot (~5 min), then insert the `release` row it prints, in the `openhut-cloud-db` container. New orgs start on it; running orgs move only once they're 2 releases behind.
 
 ## CI runs only inside Promote (2026-12-07, openhut#958)
 
