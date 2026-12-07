@@ -29,6 +29,6 @@ export function tabsFor({ owner = false, phone = false, cloudUrl = null }: { own
     if (tab.slug !== 'billing') return [tab]
     return cloudUrl ? [{ ...tab, href: `${cloudUrl}/billing` }] : []
   })
-  const tabs = [...you, ...ORG, ...owner ? [ADMIN] : []]
+  const tabs = [...you, ...ORG, ...owner && !cloudUrl ? [ADMIN] : []]
   return phone ? tabs.filter(({ slug }) => !NOT_ON_PHONE.has(slug)) : tabs
 }

@@ -5,7 +5,7 @@ import { CreateGithubApp, CreateGithubConnection, type GithubAppInfo, type Githu
 import type { Connection } from '@openhut/common/connections/connection.ts'
 import { connectionService } from '../../server/connections/connection-service.ts'
 import { installWaits } from './waits.ts'
-import { github } from '../../server/integrations/github/github.ts'
+import { github } from '../broker/github.ts'
 import { publicAddress } from '../../server/platform/address.ts'
 import { db } from '../../server/platform/db.ts'
 import { emit, log } from '../../server/platform/events.ts'

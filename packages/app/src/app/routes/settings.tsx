@@ -68,7 +68,7 @@ function AdminPage({ children }: { children: ReactNode }) {
   const updatesManaged = useSetup().data?.updatesManaged
   return <>
     {!updatesManaged && <Section title="Updates"><UpdatesSettings /></Section>}
-    <Section title="Setup">{children}</Section>
+    {children}
   </>
 }
 

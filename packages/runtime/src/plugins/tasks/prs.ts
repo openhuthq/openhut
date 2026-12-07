@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import type { TaskChecks } from '@openhut/common/tasks.ts'
-import { github } from '../../server/integrations/github/github.ts'
+import { github } from '../broker/github.ts'
 import { config } from '../../server/platform/config.ts'
 import { log } from '../../server/platform/events.ts'
 import { messageOf } from '../../server/platform/http-error.ts'

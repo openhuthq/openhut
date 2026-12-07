@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
-import { Busy, I, PILL, SetupSheet, Row, Rows } from '@/components/kit'
+import { Busy, I, PILL, SetupSheet, Row, Rows, Section } from '@/components/kit'
 import { Field } from '@/components/sheet'
 import { GoogleClientGuide } from '@/components/google-client-guide'
 import { fieldError, formError } from '@/lib/api-client'
@@ -26,12 +26,18 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
   const until = data.address.certificateUntil
   const https = until ? `Certificate until ${longDate.format(new Date(until))}` : 'No certificate yet'
   const edit = (step: string, label: string) => <Button type="button" variant="ghost" className={PILL} onClick={() => open(step)}>{label}</Button>
-  return <Rows>
+  return <>
+  <Section title="Apps">
+    <Rows>
+      {githubRow}
+      <Row icon={<Glyph name="google_sign_in" size={20} />} title="Google" note={data.google.set ? `Lets people connect Gmail, Drive and Calendar${data.google.signIn ? ', and sign in' : ''}` : 'Not set up'}>{edit('google-sign-in', data.google.set ? 'Edit' : 'Set up')}</Row>
+    </Rows>
+  </Section>
+  <Section title="Setup">
+  <Rows>
     <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-slate" />} title="Address" note={data.address.url ? `${data.address.url} · ${data.address.proxy ? 'HTTPS by your proxy' : https}` : 'Not set'}>{edit('address', 'Edit')}</Row>
-    <Row icon={<Glyph name="google_sign_in" size={20} />} title="Sign in with Google" note={data.google.signIn ? 'On' : 'Off'}>{edit('google-sign-in', data.google.signIn ? 'Edit' : 'Set up')}</Row>
     <Row icon={<I icon={Mail01Icon} size={20} className="text-hue-blue" />} title="Email" note={data.smtp.set ? `${data.smtp.host}:${data.smtp.port} · from ${data.smtp.from}` : 'Not set up'}>{edit('email', data.smtp.set ? 'Edit' : 'Set up')}</Row>
-    {githubRow}
-    <Row icon={<I icon={Analytics01Icon} size={20} className="text-hue-green" />} title="Share usage data" note={data.usageData ? 'On · version and agent count, once a day' : 'Off'}>
+    <Row icon={<I icon={Analytics01Icon} size={20} className="text-hue-green" />} title="Share usage data" note={data.usageData ? 'Sends the version and agent count once a day' : 'Off'}>
       <Switch checked={data.usageData} aria-label="Share usage data" onCheckedChange={(on) => update.mutate({ usageData: on }, { onError: toastError })} />
     </Row>
     {opened === 'address' && <AddressSheet settings={data} />}
@@ -42,6 +48,8 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
       <Switch checked={data.githubFooter} aria-label="Sign agents’ work on GitHub" onCheckedChange={(on) => update.mutate({ githubFooter: on }, { onError: toastError })} />
     </label>)}
   </Rows>
+  </Section>
+  </>
 }
 
 function AddressSheet({ settings }: { settings: InstallSettings }) {
@@ -64,7 +72,7 @@ function GoogleSignInSheet({ settings }: { settings: InstallSettings }) {
   const update = useUpdateInstallSettings()
   const close = () => open()
   const on = settings.google.signIn
-  return <SetupSheet modal brand="google_sign_in" title="Sign in with Google" blurb="Adds a Google button to sign-in, using your own OAuth client." safe="Only people on the team can sign in with Google." onClose={close}
+  return <SetupSheet modal brand="google_sign_in" title="Google" blurb="Your own OAuth client lets people connect Google apps and sign in with Google." safe="Only people on the team can sign in with Google." onClose={close}
     error={formError(update.error, ['googleClientId', 'googleClientSecret'])}
     onSubmit={(event) => {
       const field = formValues(event)

@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createVerify, generateKeyPairSync } from 'node:crypto'
-import { github } from '../../../../src/server/integrations/github/github.ts'
-import { settings } from '../../../../src/server/platform/settings.ts'
+import { github } from '../../../src/plugins/broker/github.ts'
+import { settings } from '../../../src/server/platform/settings.ts'
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const APP = { id: 42, slug: 'acme-openhut', name: 'acme-openhut', owner: 'acme', ownerType: 'Organization' as const, ownerAvatar: 'https://avatars.githubusercontent.com/u/1', pem: privateKey.export({ type: 'pkcs1', format: 'pem' }).toString(), botId: 99 }
@@ -47,8 +47,8 @@ test('the gateway\'s token is minted as the server app, then cached', async (t) 
     seen.push({ url: String(url), authorization: new Headers(init?.headers).get('authorization') ?? '' })
     return Response.json({ token: 'ghs_fresh' }, { status: 201 })
   })
-  const { db, migrate } = await import('../../../../src/server/platform/db.ts')
-  const { seal } = await import('../../../../src/server/platform/secrets.ts')
+  const { db, migrate } = await import('../../../src/server/platform/db.ts')
+  const { seal } = await import('../../../src/server/platform/secrets.ts')
   await migrate()
   await db.insertInto('person').values({ id: 'usr_ghtokenn', email: 'gh@example.com', role: 'owner', removed_at: null }).execute()
   await db.insertInto('agent').values({ id: 'ag_ghtokenn', name: 'Dev', owner_id: 'usr_ghtokenn', instructions: '#', model: 'sonnet', net: 13, channel_key: seal('k'.repeat(32)) }).execute()

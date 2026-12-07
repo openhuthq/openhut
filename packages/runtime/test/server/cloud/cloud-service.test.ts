@@ -79,6 +79,19 @@ test('secrets rotate: the new admin token works and the old one stops', async ()
   await settings.setAdminToken(TOKEN)
 })
 
+test('the Cloud sets up OpenHut\'s GitHub App and Google client, and sign-ins come back through the Cloud\'s one callback with the org in the state', async () => {
+  const githubApp = { id: 7, slug: 'openhut', name: 'OpenHut', owner: 'openhuthq', ownerType: 'Organization', ownerAvatar: 'https://avatars.example/o', pem: 'pem-for-tests', botId: 9 }
+  const googleClient = { id: 'client.apps.googleusercontent.com', secret: 'google-secret-for-tests' }
+  assert.equal((await app.inject({ method: 'PUT', url: '/api/cloud/secrets', headers: bearer(), payload: { githubApp, googleClient } })).statusCode, 204)
+  assert.deepEqual([settings.githubApp()?.slug, settings.googleClient()?.id], ['openhut', googleClient.id])
+  const { broker } = await import('../../../src/plugins/broker/broker.ts')
+  assert.equal(broker.redirectUrl(), `${base}/oauth/callback`)
+  await settings.setAddress(`${base}/acme`)
+  assert.match(broker.newState(), /^acme\.[\w-]{32}$/)
+  await (await import('../../../src/server/platform/address.ts')).clearAddress()
+  await settings.setGithubApp(null)
+})
+
 test('each turn reports the agent and what it spent on credits; a refused key asks the control plane', async () => {
   cloudService.start()
   await new Promise((resolve) => setTimeout(resolve, 50))

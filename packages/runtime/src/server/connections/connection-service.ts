@@ -3,7 +3,6 @@ import * as z from 'zod'
 import type { Deleted } from '@openhut/common/api.ts'
 import { KEYED_KINDS, SIGN_IN_KINDS, type Connection, type ConnectionKind, type ConnectionStatus, type ConnectionTool, type CreateConnection, type ReconnectConnection } from '@openhut/common/connections/connection.ts'
 import { config } from '../platform/config.ts'
-import { publicAddress } from '../platform/address.ts'
 import { db } from '../platform/db.ts'
 import type { Database } from '../platform/db-schema.ts'
 import { emit, listen, log } from '../platform/events.ts'
@@ -14,8 +13,9 @@ import type { Connector, ConnectorContext, ToolSpec } from '../integrations/conn
 import { betterstack } from '../integrations/betterstack/betterstack.ts'
 import { clickhouse } from '../integrations/clickhouse/clickhouse.ts'
 import { convex } from '../integrations/convex/convex.ts'
-import { github } from '../integrations/github/github.ts'
-import { google } from '../integrations/google/google.ts'
+import { broker } from '../../plugins/broker/broker.ts'
+import { github } from '../../plugins/broker/github.ts'
+import { google } from '../../plugins/broker/google.ts'
 import { MCP_SERVERS, mcp } from '../integrations/mcp/mcp.ts'
 import { postgres } from '../integrations/postgres/postgres.ts'
 import type { Caller } from '../team/identity.ts'
@@ -45,8 +45,7 @@ const actionCache = new Map<string, Map<string, ToolSpec>>()
 const JOURNAL = 100
 const JOURNAL_TEXT = 4000
 const journal = new Map<string, AppCall[]>()
-const redirectUrl = () => `${callbackBase()}/api/connection-authorizations/callback`
-export const callbackBase = (): string => publicAddress()
+const redirectUrl = (): string => broker.redirectUrl()
 const CONNECTORS: Record<ConnectionKind, Connector> = {
   postgres: postgres.connector,
   clickhouse: clickhouse.connector,
