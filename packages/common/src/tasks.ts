@@ -18,12 +18,15 @@ export type TaskPr = z.infer<typeof TaskPr>
 export const TaskIssue = z.object({ url: z.string(), key: z.string(), title: z.nullable(z.string()), state: z.nullable(z.string()) })
 export type TaskIssue = z.infer<typeof TaskIssue>
 
+export const TaskStep = z.object({ text: z.string(), done: z.boolean() })
+export type TaskStep = z.infer<typeof TaskStep>
+
 export const TaskOrigin = z.object({ threadId: z.nullable(z.string()), label: z.string() })
 export type TaskOrigin = z.infer<typeof TaskOrigin>
 
 export const Task = z.object({
   id: z.string(), agentId: z.string(), agentName: z.string(), title: z.string(), details: z.nullable(z.string()),
-  state: TaskState, blockedOn: z.nullable(z.string()), origin: TaskOrigin, prs: z.array(TaskPr), issues: z.array(TaskIssue),
+  state: TaskState, blockedOn: z.nullable(z.string()), origin: TaskOrigin, prs: z.array(TaskPr), issues: z.array(TaskIssue), steps: z.array(TaskStep),
   createdAt: z.string(), updatedAt: z.string(), closedAt: z.nullable(z.string()),
 })
 export type Task = z.infer<typeof Task>

@@ -13,11 +13,12 @@ const ID = z.string().max(40).describe('The task\'s id, like tk_ab12cd34.')
 const TITLE = z.string().trim().min(1).max(120).describe('Plain words people understand, like "Fix the Safari login redirect".')
 const DETAILS = z.string().max(4000).describe('What done looks like, and anything worth knowing.')
 const ISSUE = z.string().max(300).describe('A Linear issue\'s URL, like https://linear.app/acme/issue/AP-123.')
+const STEPS = z.array(z.object({ text: z.string().trim().min(1).max(120), done: z.boolean() })).max(12).describe('The plan as a short checklist people see beside the thread, in order, each step a few plain words. Send the whole list every time, ticking steps off as you finish them.')
 const PR = z.string().max(300).describe('The pull request\'s URL, like https://github.com/acme/app/pull/42.')
 
 export const TASKS_PROMPT = `## Tasks
 
-Before starting work that takes more than a quick answer, call list_tasks. Use the existing task or create one with state doing. Everyone on the team can see it. Use update_task to mark it blocked with blocked_on when you need someone's help, done when it finishes, or canceled when it's no longer needed. Use a routine for a check at a set time.`
+Before starting work that takes more than a quick answer, call list_tasks. Use the existing task or create one with state doing. Everyone on the team can see it. When the work has several steps, give it steps and tick them off with update_task as you go. Use update_task to mark it blocked with blocked_on when you need someone's help, done when it finishes, or canceled when it's no longer needed. Use a routine for a check at a set time.`
 
 export const PR_NOTE = 'OpenHut links a pull request opened through its GitHub tools when you have one task in progress. If it is still unlinked, pass its URL as pr to update_task, or to create_task if needed. OpenHut watches linked pull requests and updates their task as they merge or close.'
 
@@ -45,14 +46,15 @@ export const tasks = definePlugin({
   tools: {
     create_task: defineTool({
       description: 'Call this before you start work someone asked for that takes more than a quick answer: a fix, a change, an investigation, a pull request. Use state doing when you start now. Check list_tasks first so the same work never shows twice. Not for questions you answer right away.',
-      input: { title: TITLE, details: DETAILS.optional(), state: z.enum(['todo', 'doing']).optional(), pr: PR.optional(), issue: ISSUE.optional() },
+      input: { title: TITLE, details: DETAILS.optional(), state: z.enum(['todo', 'doing']).optional(), steps: STEPS.optional(), pr: PR.optional(), issue: ISSUE.optional() },
       run: (input, { agent, origin }) => taskService.create({ agentId: agent.id, origin, ...input }),
     }),
     update_task: defineTool({
-      description: 'Change one of your tasks: its state, title, details, a progress note, a pull request you opened for it, or a Linear issue that belongs to it. blocked needs blocked_on. Only a pull request moves a task to review.',
+      description: 'Change one of your tasks: its state, title, details, its steps, a progress note, a pull request you opened for it, or a Linear issue that belongs to it. blocked needs blocked_on. Only a pull request moves a task to review.',
       input: {
         task: ID, state: z.enum(['todo', 'doing', 'blocked', 'done', 'canceled']).optional(), title: TITLE.optional(), details: DETAILS.optional(),
         blocked_on: z.string().max(300).optional().describe('Who or what you wait on, like "Mo to approve the Postgres key".'),
+        steps: STEPS.optional(),
         note: z.string().max(4000).optional().describe('A progress note people see in the task, in markdown: one bold plain sentence on what happened and whether anyone must act, then at most 4 one-line bullets (Cause, Impact, Fix, Next). Under about 80 words, no logs or ids.'), pr: PR.optional(), issue: ISSUE.optional(),
       },
       run: (input, { agent, origin }) => taskService.update({ agentId: agent.id, origin, ...input }),

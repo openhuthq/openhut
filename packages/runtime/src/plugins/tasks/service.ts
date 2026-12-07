@@ -32,7 +32,8 @@ type PrRow = Selectable<Database['task_pr']>
 type IssueRow = Selectable<Database['task_issue']>
 type ActivityRow = Selectable<Database['task_activity']>
 export type By = { kind: 'agent' | 'user' | 'github'; id: string | null; name: string }
-type Change = { state?: TaskState; title?: string; details?: string; blocked_on?: string; note?: string; pr?: string; issue?: string }
+type Step = { text: string; done: boolean }
+type Change = { state?: TaskState; title?: string; details?: string; blocked_on?: string; note?: string; pr?: string; issue?: string; steps?: Step[] }
 export type PrCheck = { state: TaskPrState; title?: string | null; checks?: TaskChecks; head?: string | null; etag?: string | null; mergedAt?: string | null }
 
 export function parsePr(url: string): { url: string; repo: string; number: number } {
@@ -155,7 +156,7 @@ function taskOf({ row, prs, issues, names }: { row: TaskRow; prs: PrRow[]; issue
     id: row.id, agentId: row.agent_id, agentName: names.get(row.agent_id) ?? '', title: row.title, details: row.details, state: row.state, blockedOn: row.blocked_on,
     origin: { threadId: row.thread_id, label: row.origin_label },
     prs: prs.map((pr) => ({ url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, state: pr.state, checks: pr.checks, mergedAt: iso(pr.merged_at) })),
-    issues: issues.map((issue) => ({ url: issue.url, key: issue.key, title: issue.title, state: issue.state })),
+    issues: issues.map((issue) => ({ url: issue.url, key: issue.key, title: issue.title, state: issue.state })), steps: row.steps,
     createdAt: iso(row.created_at)!, updatedAt: iso(row.updated_at)!, closedAt: iso(row.closed_at),
   }
 }
@@ -259,7 +260,7 @@ function wakeText({ task, rows }: { task: Pick<TaskRow, 'id' | 'title'>; rows: A
 }
 
 export const taskService = {
-  async create({ agentId, origin, title, details, state = 'todo', pr, issue }: { agentId: string; origin: unknown; title: string; details?: string; state?: 'todo' | 'doing'; pr?: string; issue?: string }): Promise<string> {
+  async create({ agentId, origin, title, details, state = 'todo', pr, issue, steps = [] }: { agentId: string; origin: unknown; title: string; details?: string; state?: 'todo' | 'doing'; pr?: string; issue?: string; steps?: Step[] }): Promise<string> {
     if (pr) parsePr(pr)
     if (issue) parseIssue(issue)
     const open = await db.selectFrom('task').select(['id', 'title', 'state']).where('agent_id', '=', agentId).where('state', 'not in', CLOSED).execute()
@@ -267,7 +268,7 @@ export const taskService = {
     const place = await placeOf({ agentId, origin })
     const by = await agentBy(agentId)
     let row = await db.insertInto('task').values({
-      id: newId('tk'), agent_id: agentId, title: title.trim(), details: details?.trim() || null, state,
+      id: newId('tk'), agent_id: agentId, title: title.trim(), details: details?.trim() || null, state, steps: JSON.stringify(steps),
       origin: place.origin, thread_id: place.threadId, origin_label: place.label,
     }).returningAll().executeTakeFirstOrThrow()
     await addActivity({ taskId: row.id, by, kind: 'state', state })
@@ -281,15 +282,15 @@ export const taskService = {
     return `Added ${row.id} "${row.title}" (${STATE_NAMES[row.state]}).${linked ? ` Linked #${linked.number}.` : ''}${key ? ` Linked ${key}.` : ''}${twin}`
   },
 
-  async update({ agentId, origin, task, state, title, details, blocked_on, note, pr, issue }: { agentId: string; origin: unknown; task: string } & Change): Promise<string> {
+  async update({ agentId, origin, task, state, title, details, blocked_on, note, pr, issue, steps }: { agentId: string; origin: unknown; task: string } & Change): Promise<string> {
     let row = await ownTask({ agentId, id: task })
     if (state === 'review') throw new HttpError(400, 'Only a pull request moves a task to review. Pass its URL as pr.', { param: 'state' })
     if (state === 'blocked' && !blocked_on?.trim()) throw new HttpError(400, 'Say what you wait on in blocked_on, like "Mo to pick a launch date".', { param: 'blocked_on' })
     if (pr) parsePr(pr)
     if (issue) parseIssue(issue)
     const by = await agentBy(agentId)
-    if (title?.trim() || details !== undefined) {
-      row = await db.updateTable('task').set({ ...title?.trim() && { title: title.trim() }, ...details !== undefined && { details: details.trim() || null }, updated_at: new Date() })
+    if (title?.trim() || details !== undefined || steps) {
+      row = await db.updateTable('task').set({ ...title?.trim() && { title: title.trim() }, ...details !== undefined && { details: details.trim() || null }, ...steps && { steps: JSON.stringify(steps) }, updated_at: new Date() })
         .where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
     }
     if (note?.trim()) {

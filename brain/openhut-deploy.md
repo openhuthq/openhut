@@ -61,6 +61,8 @@
   Promote calls it on main's head and ships that commit if it passes. `deploy.yml` follows Promote, not CI.
 - The ruleset `main: gate` (id 27949186) must not require the `gate` check, or no PR can merge. Changing it is the
   owner's call in GitHub › Settings › Rules; agents are blocked from editing rulesets.
+- Running `ci.yml` by hand on a PR branch (`gh workflow run ci.yml --ref <branch>`) puts a green `gate` on the head commit,
+  but the PR doesn't count it: it stays BLOCKED (seen on openhut#969, 2026-12-07). Only an admin merge or the ruleset change unblocks it.
 - The control plane (`packages/cloud`) deploys by hand: `git archive <sha>:packages/cloud` piped to the plane over SSH,
   `docker build` there, then `sh /opt/openhut-cloud/plane-deploy.sh <tag>`. Env lives in `/etc/openhut-cloud/env`.
 

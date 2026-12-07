@@ -25,7 +25,7 @@ import { useAddNote } from '@/features/tasks/api'
 import { TASK_MARK, activityLine, issueTip, cardItems, cardLine, CHECKS_WORD, groupTasks, noteText, openCount, PR_WORD, prTip, savedCollapsed, STATE_LABEL, toggleCollapsed, when, exactly, type Teammate } from '@/features/tasks/model'
 import type { Task, TaskActivity, TaskDetail, TaskIssue, TaskPr, TaskPrState } from '@openhut/common/tasks.ts'
 
-const PR_ICON: Record<TaskPrState, { icon: IconSvgElement; tone: string }> = {
+export const PR_ICON: Record<TaskPrState, { icon: IconSvgElement; tone: string }> = {
   open: { icon: GitPullRequestIcon, tone: 'text-hue-green' },
   merged: { icon: GitMergeIcon, tone: 'text-hue-violet' },
   closed: { icon: GitPullRequestClosedIcon, tone: 'text-fail' },
