@@ -4,10 +4,16 @@ J=/opt/openhut
 mkdir -p /data/app /data/log /data/caddy /data/update
 chown -R openhut:openhut /data/app /data/caddy /data/update; chmod 0700 /data/app /data/caddy; chmod 0755 /data/update
 touch /data/install.lock
+supervise() { log=$1; shift; while :; do "$@" >> "$log" 2>&1; sleep 2; done; }
+if [ -n "${AGENTD_BOAT_URL:-}" ]; then
+  AGENTD_DATA=/data/agentd supervise /data/log/agentd.log node --no-node-snapshot $J/packages/runtime/src/agentd/agentd.ts &
+  cd $J
+  umask 077
+  exec su-exec openhut node --no-node-snapshot $J/packages/runtime/src/server/app.ts
+fi
 [ -s /data/here.token ] || (umask 077; printf 'ohj_%s\n' "$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')" > /data/here.token)
 TOKEN=$(cat /data/here.token)
 export OPENHUT_HERE_TOKEN_SHA256="$(printf '%s' "$TOKEN" | sha256sum | cut -c1-64)"
-supervise() { log=$1; shift; while :; do "$@" >> "$log" 2>&1; sleep 2; done; }
 runtime() {
   if docker container inspect openhut-runtime >/dev/null 2>&1; then
     [ "$(docker container inspect -f '{{.State.Running}}' openhut-runtime)" = true ] || docker start openhut-runtime >/dev/null

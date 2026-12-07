@@ -21,6 +21,8 @@ const gateways = new Map<string, number>()
 export const MAX_GATEWAY_STREAMS = 512
 const OFFLINE = 'The computer that runs this agent is offline. Start it, or move the agent to another computer.'
 
+const boxes = new Map<string, string>()
+
 export const forward = {
   link({ computer, link }: { computer: string; link: Link }): void {
     links.get(computer)?.end()
@@ -100,7 +102,7 @@ export const forward = {
 
   async fetch({ agent, path, init }: { agent: { id: string; net: number }; path: string; init: RequestInit }): Promise<Response> {
     const on = await forward.computerOf(agent.id)
-    if (!links.has(on) && on === HERE) return fetch(`${agentApiUrl(agent.net)}${path}`, init)
+    if (!links.has(on) && on === HERE) return fetch(`${await baseOf(agent)}${path}`, init).catch((err: unknown) => { boxes.delete(agent.id); throw err })
     const socket = forward.open({ on, request: { to: 'agent', net: agent.net } })
     return new Promise((resolve, reject) => {
       const req = httpRequest(`http://agent${path}`, { method: init.method, headers: init.headers as Record<string, string>, createConnection: () => socket, signal: init.signal ?? undefined }, (res) => {
@@ -112,6 +114,17 @@ export const forward = {
       req.end(typeof init.body === 'string' ? init.body : undefined)
     })
   },
+}
+
+async function baseOf(agent: { id: string; net: number }): Promise<string> {
+  if (!config.cloud) return agentApiUrl(agent.net)
+  const known = boxes.get(agent.id)
+  if (known) return known
+  const { agentd } = await import('../platform/agentd.ts')
+  const { url } = await agentd.address({ id: agent.id })
+  if (!url) throw new HttpError(503, 'This agent is still starting.')
+  boxes.set(agent.id, url)
+  return url
 }
 
 function localAgentd(): Duplex {

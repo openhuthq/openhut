@@ -73,7 +73,7 @@ const harnesses = (): Record<HarnessId, Harness> => ({ hermes, 'claude-code': cl
 
 export const agentOf = (row: { harness?: HarnessId | null }): Harness => harnesses()[row.harness ?? 'hermes']
 
-export const gatewayOf = (net: number): string => config.agentGateway ?? `http://${agentSubnet(net)}.1:${config.gatewayPort}`
+export const gatewayOf = (net: number): string => config.cloud ? `${config.cloud}/gateway` : config.agentGateway ?? `http://${agentSubnet(net)}.1:${config.gatewayPort}`
 
 export const agent: AutonomousAgent = {
   setup: (x) => agentOf(x.ctx.agent).setup(x),

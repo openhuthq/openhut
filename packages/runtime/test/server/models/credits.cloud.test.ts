@@ -38,3 +38,27 @@ test('an org opens with the welcome grant on its own key, and a grant raises it'
   await credits.grant({ usd: 10 })
   assert.equal((await credits.balance()).left, 13.75)
 })
+
+test('box time comes out of the same credits, once per dollar, and an org at zero puts its awake agents to sleep', async () => {
+  const { mock } = await import('node:test')
+  const { db } = await import('../../../src/server/platform/db.ts')
+  const { agentd } = await import('../../../src/server/platform/agentd.ts')
+  const { sleep } = await import('../../../src/server/computers/sleep.ts')
+  const { compute } = await import('../../../src/server/models/compute.cloud.ts')
+  const { addPeople } = await import('../people.ts')
+  await addPeople({ id: 'usr_compute', email: 'compute@example.com', role: 'owner' })
+  await db.insertInto('agent').values({ id: 'ag_compute', name: 'Box', owner_id: 'usr_compute', instructions: '#', net: 77, channel_key: 'k', awake: true }).execute()
+  const rested: string[] = []
+  mock.method(sleep, 'rest', async (id: string) => { rested.push(id) })
+  const costs = mock.method(agentd, 'costs', async () => ({ costs: { ag_compute: 0.5 } }))
+  const before = key.limit
+  await compute.charge()
+  await compute.charge()
+  assert.equal(key.limit, before - 0.5)
+  assert.deepEqual(rested, [])
+  costs.mock.mockImplementation(async () => ({ costs: { ag_compute: 50 } }))
+  await compute.charge()
+  assert.equal((await credits.balance()).left, 0)
+  assert.deepEqual(rested, ['ag_compute'])
+  mock.restoreAll()
+})

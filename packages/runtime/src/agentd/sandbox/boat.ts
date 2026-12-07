@@ -1,23 +1,49 @@
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { dirname } from 'node:path'
 import { createInterface } from 'node:readline'
 import { PassThrough, Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
 import { config } from '../config.ts'
+import { AGENT_API_PORT } from '../network/ports.ts'
 import type { Exec, Sandboxes, SandboxSpec, SandboxState } from './sandbox.ts'
 
 const ROOT = '/opt/agent'
 const UP = ['ready', 'idle', 'running']
 const SPECS = `${config.data}/boat`
+const ENV = 'openhut-env'
+const KIND = 'cloud'
+const POLL_MS = 500
+const SNAPSHOT = `openhut-agent-${createHash('sha256').update(config.image).digest('hex').slice(0, 12)}`
+const BAKE = [
+  'set -eu',
+  'c=$(mktemp -d); echo "{}" > "$c/config.json"',
+  `docker --config "$c" pull -q ${config.image} >/dev/null`,
+  `rm -rf ${ROOT}; mkdir -p ${ROOT}; id=$(docker create ${config.image}); docker export "$id" | tar -x -C ${ROOT}; docker rm "$id" >/dev/null`,
+  `cp -L /etc/resolv.conf ${ROOT}/etc/resolv.conf`,
+  `for dir in '' /.claude /home /platforms /scripts /skills; do mkdir -p "${ROOT}/opt/data$dir"; done`,
+  `chown -R 10000:10000 ${ROOT}/opt/data`,
+  `grep -q ' ${ROOT}/proc ' /etc/fstab || printf 'proc ${ROOT}/proc proc defaults 0 0\\n/dev ${ROOT}/dev none rbind 0 0\\n' >> /etc/fstab`,
+  'docker rm -f $(docker ps -aq) >/dev/null 2>&1 || true',
+  'systemctl disable --now docker.socket docker.service containerd.service >/dev/null 2>&1 || true',
+  'systemctl mask docker.socket docker.service containerd.service >/dev/null 2>&1 || true',
+  'rm -rf /var/lib/docker /var/lib/containerd /usr/local/rustup /usr/local/cargo /usr/local/go /opt/actions-runner /usr/lib/dotnet /usr/lib/jvm /usr/lib/erlang',
+  'apt-get clean >/dev/null 2>&1 || true',
+  'sync',
+].join('\n')
 
-type Box = { id: string; state: string; labels: Record<string, string> }
-type Saved = { spec: SandboxSpec; startedAt?: string }
-type Ran = { exitCode: number | null; stdout: string }
+type Box = { id: string; state: string; subdomain?: string; labels: Record<string, string> }
+type Saved = { spec: SandboxSpec; startedAt?: string; url?: string }
+type Ran = { exitCode: number | null; stdout: string; stderr?: string }
+
+let snapshot: Promise<string> | undefined
 
 export const boat: Sandboxes = {
   name: 'boat',
 
   async ready() {
+    void baked().catch((err: unknown) => console.error(`boat snapshot: ${String(err)}`))
     return { ok: true }
   },
 
@@ -26,42 +52,54 @@ export const boat: Sandboxes = {
   },
 
   async create(spec) {
-    await boat.remove(spec.id)
-    await call('POST', '/sandboxes', { labels: { 'openhut.agent': spec.id, ...spec.labels } })
-    save(spec.id, { spec })
+    const box = await find(spec.id)
+    if (box) {
+      save(spec.id, { spec, url: saved(spec.id)?.url ?? urlOf(box) })
+      return
+    }
+    const made = await call<{ sandbox: Box; hostedPorts?: { url: string }[] }>('POST', '/sandboxes', {
+      from: await baked(), type: config.boatSize, ttlSeconds: null,
+      labels: { [ENV]: KIND, 'openhut.agent': spec.id, ...spec.labels },
+      hostedPorts: [{ port: AGENT_API_PORT, public: true }],
+    })
+    save(spec.id, { spec, url: made.hostedPorts?.[0]?.url ?? urlOf(made.sandbox) })
   },
 
   async set(id, state) {
     const box = await boxOf(id)
     const up = UP.includes(box.state)
+    const now = saved(id) ?? missing(id)
     if (state !== 'running') {
       if (up) await call('POST', `/sandboxes/${box.id}/stop`, {})
-      save(id, { spec: saved(id).spec })
+      save(id, { spec: now.spec, url: now.url })
       return
     }
-    if (up && saved(id).startedAt) return
-    if (!up) await call('POST', `/sandboxes/${box.id}/resume`, { ttlSeconds: null })
-    await launch(box.id, saved(id).spec)
-    save(id, { spec: saved(id).spec, startedAt: new Date().toISOString() })
+    if (up && now.startedAt) return
+    if (!up) await resume(box.id)
+    await launch(box.id, now.spec)
+    save(id, { ...now, startedAt: new Date().toISOString() })
   },
 
   async processes(id) {
-    const { processes } = await call<{ processes: { command: string }[] }>('GET', `/sandboxes/${(await boxOf(id)).id}/processes`)
-    return processes.map((each) => each.command.split(' ')[0]!.split('/').pop()!)
+    const box = await boxOf(id)
+    if (!UP.includes(box.state)) return []
+    const ran = await call<Ran>('POST', `/sandboxes/${box.id}/commands`, { command: 'ps -o comm= -u 10000 || true', user: 'root' })
+    return ran.stdout.split('\n').map((line) => line.trim()).filter(Boolean)
   },
 
   async remove(id) {
-    const box = (await boxes()).find((each) => each.labels['openhut.agent'] === id)
+    const box = await find(id)
     if (box) await call('DELETE', `/sandboxes/${box.id}`, undefined, { 'x-ascii-confirm-delete': box.id })
     rmSync(`${SPECS}/${id}.json`, { force: true })
   },
 
   async exec({ id, command, stdin = false }): Promise<Exec> {
     if (stdin) throw new Error('Boat agents take no input stream yet')
+    const spec = (saved(id) ?? missing(id)).spec
     const abort = new AbortController()
     const reply = await fetch(url(`/sandboxes/${(await boxOf(id)).id}/commands`), {
       method: 'POST', headers: headers(), signal: abort.signal,
-      body: JSON.stringify({ command: inside(saved(id).spec, command), env: saved(id).spec.env, user: 'root', stream: true, timeoutSeconds: 600 }),
+      body: JSON.stringify({ command: inside(spec, command), env: spec.env, user: 'root', stream: true, timeoutSeconds: 600 }),
     })
     if (!reply.ok || !reply.body) throw new Error(`Boat answered ${reply.status}`)
     const stdout = new PassThrough()
@@ -82,7 +120,7 @@ export const boat: Sandboxes = {
   async run({ spec, command }) {
     const box = await boxOf(spec.id)
     const up = UP.includes(box.state)
-    if (!up) await call('POST', `/sandboxes/${box.id}/resume`, { ttlSeconds: null })
+    if (!up) await resume(box.id)
     const ran = await call<Ran>('POST', `/sandboxes/${box.id}/commands`, { command: inside(spec, [spec.entrypoint, ...command]), env: spec.env, user: 'root', timeoutSeconds: 600 })
     if (!up) await call('POST', `/sandboxes/${box.id}/stop`, {})
     return { code: ran.exitCode ?? -1, stdout: ran.stdout }
@@ -91,17 +129,84 @@ export const boat: Sandboxes = {
   async list() {
     return (await boxes()).flatMap((box): SandboxState[] => {
       const id = box.labels['openhut.agent']
-      if (!id || !existsSync(`${SPECS}/${id}.json`)) return []
+      const now = id ? saved(id) : undefined
+      if (!id || !now) return []
       const up = UP.includes(box.state)
-      const { startedAt } = saved(id)
-      return [{ id, running: up && !!startedAt, paused: !up, startedAt, labels: box.labels }]
+      return [{ id, running: up && !!now.startedAt, paused: !up, startedAt: now.startedAt, labels: box.labels }]
     })
   },
+
+  async address(id) {
+    return saved(id)?.url
+  },
+
+  async costs() {
+    const listed = (await boxes()).filter((box) => box.labels['openhut.agent'])
+    const priced = await Promise.all(listed.map(async (box) => [box.labels['openhut.agent']!, (await call<{ dollars: number }>('GET', `/sandboxes/${box.id}/usage`)).dollars] as const))
+    return Object.fromEntries(priced)
+  },
+}
+
+function baked(): Promise<string> {
+  snapshot ??= bake().catch((err: unknown) => {
+    snapshot = undefined
+    throw err
+  })
+  return snapshot
+}
+
+async function bake(): Promise<string> {
+  if (await snapshotReady()) return SNAPSHOT
+  const { sandbox } = await call<{ sandbox: Box }>('POST', '/sandboxes', { type: config.boatSize, ttlSeconds: 3600, labels: { [ENV]: 'bake' } })
+  try {
+    await waitUp(sandbox.id)
+    const ran = await finished(sandbox.id, await call<{ processId: string }>('POST', `/sandboxes/${sandbox.id}/commands`, { command: 'sh -se', stdin: BAKE, user: 'root', detached: true }))
+    if (ran.exitCode !== 0) throw new Error(`baking the agent snapshot failed (${ran.exitCode}): ${(ran.stderr || ran.stdout).slice(-500)}`)
+    await call('POST', `/sandboxes/${sandbox.id}/stop`, {})
+    for (;;) {
+      if ((await call<{ sandbox: Box }>('GET', `/sandboxes/${sandbox.id}`)).sandbox.state === 'archived') break
+      await pause()
+    }
+    await call('POST', '/saved-snapshots', { sandboxId: sandbox.id, name: SNAPSHOT })
+    for (;;) {
+      const status = await snapshotStatus()
+      if (status === 'ready') break
+      if (status === 'failed') throw new Error(`Boat couldn't save ${SNAPSHOT}`)
+      await pause()
+    }
+  } finally {
+    await call('DELETE', `/sandboxes/${sandbox.id}`, undefined, { 'x-ascii-confirm-delete': sandbox.id }).catch(() => undefined)
+  }
+  return SNAPSHOT
+}
+
+async function snapshotReady(): Promise<boolean> {
+  return await snapshotStatus() === 'ready'
+}
+
+async function snapshotStatus(): Promise<string | undefined> {
+  const reply = await fetch(url(`/saved-snapshots/${SNAPSHOT}`), { headers: headers(), signal: AbortSignal.timeout(20_000) })
+  if (reply.status === 404) return undefined
+  const json = await reply.json() as { snapshot?: { status?: string } }
+  return json.snapshot?.status
+}
+
+async function finished(box: string, { processId }: { processId: string }): Promise<Ran> {
+  for (;;) {
+    const status = await call<Ran & { running: boolean }>('GET', `/sandboxes/${box}/commands/${processId}?tailBytes=4000`)
+    if (!status.running) return status
+    await pause(2000)
+  }
 }
 
 async function launch(box: string, spec: SandboxSpec) {
   const files = spec.mounts.filter((mount) => mount.readOnly && mount.host.startsWith(`${config.data}/`) && statSync(mount.host, { throwIfNoEntry: false })?.isFile())
+  const dirs = spec.mounts.filter((mount) => mount.readOnly && statSync(mount.host, { throwIfNoEntry: false })?.isDirectory())
   const script = [
+    `mountpoint -q ${ROOT}/proc || mount -t proc proc ${ROOT}/proc`,
+    `mountpoint -q ${ROOT}/dev || mount --rbind /dev ${ROOT}/dev`,
+    `pkill -f ${quote(ROOT)} 2>/dev/null; pkill -f ${quote(spec.entrypoint)} 2>/dev/null; true`,
+    ...dirs.map((mount) => `mkdir -p ${quote(ROOT + mount.guest)} && echo ${tarOf(mount.host)} | base64 -d | tar -xz -C ${quote(ROOT + mount.guest)}`),
     ...files.map((mount) => `mkdir -p ${quote(ROOT + dirname(mount.guest))} && echo ${readFileSync(mount.host).toString('base64')} | base64 -d > ${quote(ROOT + mount.guest)}`),
     ...spec.tmpfs.filter((each) => each.readOnly).map((each) => `mkdir -p ${quote(ROOT + each.guest)} && chmod 555 ${quote(ROOT + each.guest)}`),
   ].join('\n')
@@ -110,23 +215,56 @@ async function launch(box: string, spec: SandboxSpec) {
   await call('POST', `/sandboxes/${box}/commands`, { command: inside(spec, [spec.entrypoint, ...spec.command]), env: spec.env, user: 'root', detached: true })
 }
 
+async function resume(box: string) {
+  await call('POST', `/sandboxes/${box}/resume`, { ttlSeconds: null })
+  await waitUp(box)
+}
+
+async function waitUp(box: string) {
+  for (;;) {
+    if (UP.includes((await call<{ sandbox: Box }>('GET', `/sandboxes/${box}`)).sandbox.state)) return
+    await pause()
+  }
+}
+
 async function boxes() {
-  return (await call<{ sandboxes: Box[] }>('GET', '/sandboxes?limit=200')).sandboxes
+  return (await call<{ sandboxes: Box[] }>('GET', `/sandboxes?limit=200&label=${ENV}%3D${KIND}`)).sandboxes
+}
+
+async function find(id: string) {
+  return (await boxes()).find((each) => each.labels['openhut.agent'] === id)
 }
 
 async function boxOf(id: string) {
-  const box = (await boxes()).find((each) => each.labels['openhut.agent'] === id)
+  const box = await find(id)
   if (!box) throw new Error(`No such box: ${id}`)
   return box
 }
 
-function saved(id: string): Saved {
-  return JSON.parse(readFileSync(`${SPECS}/${id}.json`, 'utf8')) as Saved
+function urlOf(box: Box): string | undefined {
+  return box.subdomain ? `https://${box.subdomain}-${AGENT_API_PORT}.on.boat.dev` : undefined
+}
+
+function tarOf(dir: string): string {
+  return execFileSync('tar', ['-C', dir, '-cz', '.']).toString('base64')
+}
+
+function saved(id: string): Saved | undefined {
+  const path = `${SPECS}/${id}.json`
+  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) as Saved : undefined
+}
+
+function missing(id: string): never {
+  throw new Error(`No saved spec for ${id}`)
 }
 
 function save(id: string, value: Saved) {
   mkdirSync(SPECS, { recursive: true, mode: 0o700 })
   writeFileSync(`${SPECS}/${id}.json`, JSON.stringify(value), { mode: 0o600 })
+}
+
+function pause(ms = POLL_MS) {
+  return new Promise((done) => setTimeout(done, ms))
 }
 
 async function call<T>(method: string, path: string, body?: unknown, extra: Record<string, string> = {}): Promise<T> {
