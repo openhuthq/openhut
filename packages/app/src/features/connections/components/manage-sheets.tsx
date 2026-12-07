@@ -106,6 +106,7 @@ const PROBLEMS: Record<Exclude<Connection['status'], 'connected'>, { title: stri
 
 function ManageSheet({ connection, agents }: { connection: Connection; agents: OpenHutAgent[] }) {
   const remove = useDeleteConnection(connection)
+  const grants = useGrants({ connectionId: connection.id })
   const authorize = useAuthorizeConnection({ stay: true })
   const reconnect = useReconnect(connection)
   const [keying, setKeying] = useState(false)
@@ -144,6 +145,6 @@ function ManageSheet({ connection, agents }: { connection: Connection; agents: O
     </form>}
     <Section title="Who can use it"><AgentGrants connection={connection} agents={agents} /></Section>
     {connection.kind === 'github' && <Repositories connection={connection} />}
-    <Capabilities connection={connection} agents={agents} />
+    <Capabilities connection={connection} agents={agents.filter((agent) => grants.data?.some((grant) => grant.agentId === agent.id))} />
   </SetupSheet>
 }

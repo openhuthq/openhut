@@ -3,13 +3,11 @@ import * as z from 'zod/mini'
 import { ArrowRight01Icon, ArrowUpRight01Icon, Edit02Icon, ViewIcon } from '@hugeicons/core-free-icons'
 import { AgentTool, type Connection, type ConnectionTool, type Permission } from '@openhut/common/connections/connection.ts'
 import { List } from '@openhut/common/api.ts'
-import type { OpenHutAgent } from '@/lib/openhut'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Glyph } from '@/components/glyph'
 import { I, Section } from '@/components/kit'
 import { request } from '@/lib/api-client'
 import { agentConnectionToolsKey } from '@/lib/query-keys'
-import { useGrants } from '@/lib/queries/grants'
 import { useConnectionTools, useSetToolPermission } from '@/lib/queries/connections'
 import { PermissionPicker } from '@/features/connections/components/permissions'
 import { toastError } from '@/lib/toast'
@@ -23,10 +21,10 @@ const KINDS = [
 const BOX = 'flex flex-col overflow-hidden rounded-lg border border-hair [&>*+*]:border-t [&>*+*]:border-hair'
 const ROW = 'flex h-10 min-w-0 items-center gap-2.5 px-3'
 
-export function Capabilities({ connection, agents }: { connection: Connection; agents: OpenHutAgent[] }) {
+type Scope = { id: string; canEdit: boolean }[]
+
+export function Capabilities({ connection, agents: granted, marked, title = 'What agents can do' }: { connection: Connection; agents: Scope; marked?: string; title?: string }) {
   const tools = useConnectionTools(connection)
-  const grants = useGrants({ connectionId: connection.id })
-  const granted = agents.filter((agent) => grants.data?.some((grant) => grant.agentId === agent.id))
   const perAgent = useQueries({
     queries: granted.map((agent) => ({
       queryKey: agentConnectionToolsKey({ agentId: agent.id, connectionId: connection.id }),
@@ -36,7 +34,7 @@ export function Capabilities({ connection, agents }: { connection: Connection; a
   const set = useSetToolPermission()
   const editable = granted.filter((agent) => agent.canEdit)
   const shown = (tools.data ?? []).filter((tool) => tool.kind !== 'catch_all')
-  if (tools.isPending) return <Section title="What agents can do"><span className="h-20 animate-pulse rounded-lg bg-soft" /></Section>
+  if (tools.isPending) return <Section title={title}><span className="h-20 animate-pulse rounded-lg bg-soft" /></Section>
   if (!shown.length) return null
   const permissionOf = (names: string[]): Permission | undefined => {
     const seen = new Set(perAgent.flatMap((query) => (query.data ?? []).filter((tool) => names.includes(tool.name)).map((tool) => tool.permission)))
@@ -46,18 +44,18 @@ export function Capabilities({ connection, agents }: { connection: Connection; a
     for (const agent of editable) set.mutate({ agentId: agent.id, connectionId: connection.id, tools: names, permission }, { onError: toastError })
   }
   const off = !editable.length
-  return <Section title="What agents can do" action={off && <span className="font-normal text-mute">Give an agent access first</span>}>
+  return <Section title={title} action={off && <span className="font-normal text-mute">Give an agent access first</span>}>
     <div className={BOX}>
       {KINDS.map((kind) => {
         const members = shown.filter((tool) => (tool.group === 'read') === (kind.key === 'read'))
-        return members.length > 0 && <Kind key={kind.key} kind={kind} members={members} permissionOf={permissionOf} pick={pick} off={off} />
+        return members.length > 0 && <Kind key={kind.key} kind={kind} members={members} permissionOf={permissionOf} pick={pick} off={off} open={members.some((tool) => tool.name === marked)} />
       })}
     </div>
   </Section>
 }
 
-function Kind({ kind, members, permissionOf, pick, off }: { kind: (typeof KINDS)[number]; members: ConnectionTool[]; permissionOf: (names: string[]) => Permission | undefined; pick: (names: string[]) => (permission: Permission) => void; off: boolean }) {
-  return <Collapsible>
+function Kind({ kind, members, permissionOf, pick, off, open }: { kind: (typeof KINDS)[number]; members: ConnectionTool[]; permissionOf: (names: string[]) => Permission | undefined; pick: (names: string[]) => (permission: Permission) => void; off: boolean; open: boolean }) {
+  return <Collapsible defaultOpen={open}>
     <div className={ROW}>
       <CollapsibleTrigger className="group/kind flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2.5 border-0 bg-transparent p-0 text-left">
         <I icon={ArrowRight01Icon} size={14} className="text-mute [transition:transform_.15s] group-data-panel-open/kind:rotate-90" />
