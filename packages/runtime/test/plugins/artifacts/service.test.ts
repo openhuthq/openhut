@@ -15,16 +15,17 @@ import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { config } from '../../../src/server/platform/config.ts'
 import { webApp } from '../../../src/server/platform/web-app.ts'
 import { agentToken, seal, sha } from '../../../src/server/platform/secrets.ts'
+import { addPeople } from '../../server/people.ts'
 
 await migrate()
-await db.insertInto('person').values([
+await addPeople([
   { id: 'usr_artown', email: 'own@example.com', role: 'member', removed_at: null },
   { id: 'usr_artpal', email: 'pal@example.com', role: 'member', removed_at: null },
   { id: 'usr_artout', email: 'out@example.com', role: 'member', removed_at: null },
-]).execute()
-await db.insertInto('agent').values({ id: 'ag_artone', name: 'Ops', owner_id: 'usr_artown', owner: 'own@example.com', shared: false, instructions: '#', model: 'sonnet', net: 120, channel_key: seal('k'.repeat(48)) }).execute()
-await db.insertInto('agent').values({ id: 'ag_arttwo', name: 'Growth', owner_id: 'usr_artown', owner: 'own@example.com', shared: false, instructions: '#', model: 'sonnet', net: 121, channel_key: seal('k'.repeat(48)) }).execute()
-for (const who of ['own', 'pal', 'out']) await db.insertInto('session').values({ hash: sha(`tok-${who}`), person_id: `usr_art${who}`, expires_at: new Date(Date.now() + 60_000) }).execute()
+])
+await db.insertInto('agent').values({ id: 'ag_artone', name: 'Ops', owner_id: 'usr_artown', shared: false, instructions: '#', model: 'sonnet', net: 120, channel_key: seal('k'.repeat(48)) }).execute()
+await db.insertInto('agent').values({ id: 'ag_arttwo', name: 'Growth', owner_id: 'usr_artown', shared: false, instructions: '#', model: 'sonnet', net: 121, channel_key: seal('k'.repeat(48)) }).execute()
+for (const who of ['own', 'pal', 'out']) await db.insertInto('session').values({ id: `ses_${`tok-${who}`}`, token_hash: sha(`tok-${who}`), account_id: `acc_${`usr_art${who}`}`, expires_at: new Date(Date.now() + 60_000) }).execute()
 const owner = { id: 'usr_artown', email: 'own@example.com', role: 'member' as const }
 const pal = { id: 'usr_artpal', email: 'pal@example.com', role: 'member' as const }
 const outsider = { id: 'usr_artout', email: 'out@example.com', role: 'member' as const }
@@ -36,7 +37,7 @@ app.setValidatorCompiler(validatorCompiler)
 app.setSerializerCompiler(serializerCompiler)
 app.addHook('onSend', async (_req, reply) => { reply.header('x-frame-options', 'DENY') })
 await app.register(artifactController, { prefix: '/api/artifacts' })
-await app.register(shareController, { prefix: '/api/share' })
+await app.register(shareController, { prefix: '/api/shared-artifacts' })
 await app.register(fileController, { prefix: '/a' })
 app.setNotFoundHandler(webApp)
 config.appDir = mkdtempSync(join(tmpdir(), 'oh-app-'))
@@ -119,13 +120,13 @@ test('over HTTP: the owner opens and shares, others get 404 until it is shared, 
 
   const linked = (await app.inject({ method: 'PATCH', url: `/api/artifacts/${made.id}`, headers: as('own'), payload: { access: 'link' } })).json()
   const token = linked.shareUrl.split('/').at(-1)
-  const open = (await app.inject({ url: `/api/share/${token}` })).json()
+  const open = (await app.inject({ url: `/api/shared-artifacts/${token}` })).json()
   assert.deepEqual({ title: open.title, agentName: open.agentName, kind: open.kind }, { title: 'Order sync failures', agentName: 'Ops', kind: 'page' })
-  const reset = (await app.inject({ method: 'POST', url: `/api/artifacts/${made.id}/link`, headers: as('own') })).json()
+  const reset = (await app.inject({ method: 'POST', url: `/api/artifacts/${made.id}/links`, headers: as('own') })).json()
   assert.notEqual(reset.shareUrl, linked.shareUrl)
-  assert.equal((await app.inject({ url: `/api/share/${token}` })).statusCode, 404)
+  assert.equal((await app.inject({ url: `/api/shared-artifacts/${token}` })).statusCode, 404)
   await app.inject({ method: 'PATCH', url: `/api/artifacts/${made.id}`, headers: as('own'), payload: { access: 'private' } })
-  assert.equal((await app.inject({ url: `/api/share/${reset.shareUrl.split('/').at(-1)}` })).statusCode, 404)
+  assert.equal((await app.inject({ url: `/api/shared-artifacts/${reset.shareUrl.split('/').at(-1)}` })).statusCode, 404)
 
   const res = await app.inject({ url: view.src })
   assert.equal(res.body, page)

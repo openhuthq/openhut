@@ -11,7 +11,7 @@ export const artifactController: FastifyPluginAsyncZod = async (app) => {
   app.get('/', ListRequest, async (req) => artifactService.list({ actor: await who(req), agentId: req.query.agent }))
   app.get('/:id', { schema: { params: IdParams } }, async (req) => artifactService.view({ actor: await who(req), id: req.params.id }))
   app.patch('/:id', UpdateRequest, async (req) => artifactService.update({ actor: await who(req), id: req.params.id, patch: req.body }))
-  app.post('/:id/link', { schema: { params: IdParams } }, async (req) => artifactService.resetLink({ actor: await who(req), id: req.params.id }))
+  app.post('/:id/links', { schema: { params: IdParams } }, async (req) => artifactService.resetLink({ actor: await who(req), id: req.params.id }))
   app.delete('/:id', { schema: { params: IdParams } }, async (req, reply) => {
     await artifactService.remove({ actor: await who(req), id: req.params.id })
     return reply.status(204).send()

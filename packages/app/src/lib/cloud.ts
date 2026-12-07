@@ -4,7 +4,7 @@ import { openhut } from '@/lib/openhut'
 import { useCloudUrl } from '@/lib/queries/setup'
 import { CLOUD_KEY, CREDITS_OUT_KEY } from '@/lib/query-keys'
 
-const Org = z.object({ slug: z.string(), name: z.string(), state: z.string() })
+const Org = z.object({ slug: z.string(), name: z.string() })
 export type Org = z.infer<typeof Org>
 
 export const CloudMe = z.object({
@@ -41,7 +41,7 @@ export async function cloudCall<T>({ url, schema, init }: { url: string; schema:
 
 export function useCloud() {
   const cloudUrl = useCloudUrl()
-  return useQuery({ queryKey: CLOUD_KEY, queryFn: () => cloudCall({ url: `${cloudUrl}/api/me`, schema: CloudMe }), enabled: !!cloudUrl, staleTime: 60_000, retry: false })
+  return useQuery({ queryKey: CLOUD_KEY, queryFn: () => cloudCall({ url: `${cloudUrl}/api/cloud/me`, schema: CloudMe }), enabled: !!cloudUrl, staleTime: 60_000, retry: false })
 }
 
 export function orgUrl({ cloudUrl, slug }: { cloudUrl: string; slug: string }): string {

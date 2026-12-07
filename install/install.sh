@@ -107,7 +107,7 @@ URL="${OPENHUT_URL:-$(envof OPENHUT_URL)}"; URL="${URL:-https://openhut.dev}"
 MODEL="${OPENHUT_MODEL:-$(envof OPENHUT_MODEL)}" RESOLVER="${RESOLVER:-$(envof RESOLVER)}"
 HOSTING_ENV=$(umask 077; mktemp)
 trap 'rm -f "$HOSTING_ENV"' EXIT
-for v in PUBLIC_URL AUTH_ISSUER CLOUD_URL UPDATES OPENROUTER_LABEL OWNER_EMAIL CLOUD_PROXY_SECRET_SHA256 OPENHUT_PROXY_SECRET CLOUD_BOOTSTRAP_SHA256 OPENHUT_ADMIN_TOKEN OPENHUT_MAX_TURNS; do
+for v in OPENHUT_ADMIN_TOKEN OPENHUT_MAX_TURNS; do
   val=$(printenv "$v" || true); [ -n "$val" ] || val=$(envof "$v"); [ -z "$val" ] || printf '%s=%s\n' "$v" "$val" >> "$HOSTING_ENV"
 done
 if [ "${1:-}" = proxy ]; then

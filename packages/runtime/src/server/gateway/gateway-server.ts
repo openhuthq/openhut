@@ -1,6 +1,8 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import * as z from 'zod/mini'
 import { config } from '../platform/config.ts'
+import { db } from '../platform/db.ts'
+import { orgScope } from '../platform/org-scope.ts'
 import { errorBody, HttpError, messageOf } from '../platform/http-error.ts'
 import { log } from '../platform/events.ts'
 import { serveMcp } from '../platform/mcp-transport.ts'
@@ -36,8 +38,15 @@ export const gatewayServer = {
   },
 
   create(): Server {
-    return createServer(LIMITS, (req, res) => void handle(req, res).catch((err: unknown) => fail(res, err)))
+    return createServer(LIMITS, (req, res) => void inAgentsOrg(req, () => handle(req, res)).catch((err: unknown) => fail(res, err)))
   },
+}
+
+async function inAgentsOrg(req: IncomingMessage, run: () => Promise<void>): Promise<void> {
+  if (orgScope.single) return run()
+  const id = /^(?:Agent|Bearer) ([a-z]+_[a-z0-9]+)\./.exec(String(req.headers.authorization ?? ''))?.[1]
+  const row = id ? await orgScope.everywhere(() => db.selectFrom('agent').select('org_id').where('id', '=', id).executeTakeFirst()) : undefined
+  return row ? orgScope.run(row.org_id, run) : run()
 }
 
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {

@@ -5,9 +5,10 @@ import { agentService } from '../../../src/server/agents/agent-service.ts'
 import { runSet } from '../../../src/server/agents/run-set.ts'
 import { fakeComputer } from '../relay/fake-computer.ts'
 import { signIn } from './signed-in.ts'
+import { addPeople } from '../people.ts'
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_mover001', email: 'mover@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_mover001', email: 'mover@example.com', role: 'owner', removed_at: null })
 for (const id of ['cm_sourcebx', 'cm_targetbx']) await db.insertInto('computer').values({ id, name: id, token_hash: id, expires_at: null }).execute()
 signIn()
 runSet.watch()

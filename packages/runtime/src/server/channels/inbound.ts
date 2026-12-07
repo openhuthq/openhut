@@ -2,8 +2,6 @@ import { createHmac } from 'node:crypto'
 import type { IncomingHttpHeaders } from 'node:http'
 import * as z from 'zod/mini'
 import { runSlackAction } from '../../core/hooks.ts'
-import { asks } from '../../core/asks.ts'
-import { APP_PLATFORM } from '../../core/plugin.ts'
 import { inbox } from '../inbox/inbox.ts'
 import { slack, slackSigned, SlackSecrets } from '../integrations/slack/slack.ts'
 import { parseUpdate, telegram, TelegramSecrets, type TelegramUpdate } from '../integrations/telegram/telegram.ts'
@@ -13,13 +11,12 @@ import { db } from '../platform/db.ts'
 import { listen, log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { keyFor, sameSecret, unseal } from '../platform/secrets.ts'
-import { recordsService } from '../platform/records.ts'
 import type { ThreadPlace } from '../threads/thread-service.ts'
 import { audienceOf } from './audience.ts'
+import { orgScope } from '../platform/org-scope.ts'
 import { channelService } from './channel-service.ts'
 
 const SEEN_DAYS = 7
-const RELAYED = /^t=(\d+),v1=([a-f0-9]{64})$/
 const SLACK_MENTION = /<@([UW][A-Z0-9]+)>/g
 const STRANGER = 'This bot only answers people its owner added. Ask them for an invite link.'
 const SlackEvent = z.object({
@@ -42,7 +39,6 @@ export const inbound = {
   start(): void {
     listen(({ name }) => { if (/^channel\./.test(name)) void inbound.listenTelegram() })
     void inbound.listenTelegram()
-    void inbound.dropWhatsapp().catch((err: unknown) => log.warn({ event: 'channel.whatsapp_cleanup_failed', error: messageOf(err) }))
   },
 
   async slack({ agentId, headers, body }: { agentId: string; headers: IncomingHttpHeaders; body: Buffer }): Promise<unknown> {
@@ -54,7 +50,7 @@ export const inbound = {
     const secrets = row && SlackSecrets.safeParse(JSON.parse(unseal(row.secrets))).data
     if (!row || !secrets) throw new HttpError(404, 'This agent has no Slack app. Connect one on its page first.')
     const signature = header(headers, 'x-slack-signature')
-    const receivedAt = relayedAt({ header: header(headers, 'x-openhut-received-at'), signature }) ?? Math.floor(Date.now() / 1000)
+    const receivedAt = Math.floor(Date.now() / 1000)
     if (!slackSigned({ signingSecret: secrets.signingSecret, timestamp: header(headers, 'x-slack-request-timestamp'), signature, body: raw, receivedAt })) throw new HttpError(401, 'That request isn\'t signed by this agent\'s Slack app.')
     if (form) return clicked({ agentId, botToken: secrets.botToken, payload: json(form) })
     const event = parsed?.event
@@ -95,11 +91,11 @@ export const inbound = {
   },
 
   async listenTelegram(): Promise<void> {
-    const address = publicAddress()
-    const rows = await db.selectFrom('channel').select(['agent_id', 'secrets']).where('kind', '=', 'telegram').execute()
+    const rows = await orgScope.everywhere(() => db.selectFrom('channel').select(['org_id', 'agent_id', 'secrets']).where('kind', '=', 'telegram').execute())
     const next = new Map<string, string>()
     for (const row of rows) {
       const botToken = TelegramSecrets.parse(JSON.parse(unseal(row.secrets))).botToken
+      const address = orgScope.run(row.org_id, publicAddress)
       const url = `${address}/inbox/telegram/${row.agent_id}`
       next.set(row.agent_id, `${url} ${botToken}`)
       if (listening.get(row.agent_id) === next.get(row.agent_id) || !address.startsWith('https://')) continue
@@ -109,41 +105,16 @@ export const inbound = {
     listening = next
   },
 
-  async dropWhatsapp(): Promise<void> {
-    const rows = await db.selectFrom('record').select(['id', 'workspace', 'parent', 'value']).where('collection', '=', 'channel').where('deleted', '=', false).execute()
-    const gone = rows.filter((row) => (JSON.parse(row.value) as { kind?: string }).kind === 'whatsapp')
-    if (!gone.length) return
-    const told = new Set<string>()
-    for (const row of gone) {
-      await recordsService.remove({ collection: 'channel', workspace: row.workspace, id: row.id })
-      const owner = row.parent && (await db.selectFrom('agent').select('owner').where('id', '=', row.parent).executeTakeFirst())?.owner
-      if (!row.parent || !owner || told.has(owner)) continue
-      told.add(owner)
-      await asks.create({ agentId: row.parent, kind: 'send_card', description: 'WhatsApp is no longer part of OpenHut.', origin: { platform: APP_PLATFORM, chat_id: row.parent }, input: {
-        icon: 'chat', title: 'WhatsApp was removed',
-        text: 'OpenHut no longer connects agents to WhatsApp, so it was disconnected. Slack, Telegram and Discord still work.',
-        actions: [{ label: 'Got it', reply: 'Got it.' }],
-      } }).catch((err: unknown) => log.warn({ event: 'channel.whatsapp_note_failed', agent: row.parent, error: messageOf(err) }))
-    }
-    log.info({ event: 'channel.whatsapp_removed', channels: gone.length, owners: told.size })
-  },
-}
-
-export function relayedAt({ header: value, signature, secret = config.proxySecret }: { header: string; signature: string; secret?: string }): number | undefined {
-  const found = RELAYED.exec(value)
-  if (!secret || !found) return undefined
-  const expected = createHmac('sha256', secret).update(`${found[1]}:${signature}`).digest('hex')
-  return sameSecret({ given: found[2], expected }) ? Number(found[1]) : undefined
 }
 
 export async function once(key: string, run: () => Promise<void>): Promise<{ duplicate?: true }> {
-  await db.deleteFrom('inbound_event').where('at', '<', new Date(Date.now() - SEEN_DAYS * 86_400_000)).execute()
-  const fresh = await db.insertInto('inbound_event').values({ key, at: new Date() }).onConflict((conflict) => conflict.column('key').doNothing()).returning('key').executeTakeFirst()
+  await db.deleteFrom('received').where('at', '<', new Date(Date.now() - SEEN_DAYS * 86_400_000)).execute()
+  const fresh = await db.insertInto('received').values({ key, at: new Date() }).onConflict((conflict) => conflict.column('key').doNothing()).returning('key').executeTakeFirst()
   if (!fresh) return { duplicate: true }
   try {
     await run()
   } catch (err) {
-    await db.deleteFrom('inbound_event').where('key', '=', key).execute()
+    await db.deleteFrom('received').where('key', '=', key).execute()
     throw err
   }
   return {}

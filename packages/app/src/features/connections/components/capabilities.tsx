@@ -30,7 +30,7 @@ export function Capabilities({ connection, agents: granted, marked, title = 'Wha
   const perAgent = useQueries({
     queries: granted.map((agent) => ({
       queryKey: agentConnectionToolsKey({ agentId: agent.id, connectionId: connection.id }),
-      queryFn: () => request({ schema: AGENT_TOOLS, of: agent.id, path: `/api/agent-tools?${new URLSearchParams({ agentId: agent.id, connectionId: connection.id })}` }).then((page) => page.data),
+      queryFn: () => request({ schema: AGENT_TOOLS, of: agent.id, path: `/api/tool-rules?${new URLSearchParams({ agentId: agent.id, connectionId: connection.id })}` }).then((page) => page.data),
     })),
   })
   const set = useSetToolPermission()

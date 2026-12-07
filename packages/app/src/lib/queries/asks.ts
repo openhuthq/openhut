@@ -8,7 +8,7 @@ import { agentSecretsKey, agentToolsKey, asksKey, CONNECTIONS_KEY, GRANTS_KEY, I
 const ASK_LIST = List(Ask)
 const REMINDER_MS = 60_000
 
-export type Answer = { id: string; verb: 'approvals' | 'declines' | 'undos' | 'reminders'; body: object; said?: string }
+export type Answer = { id: string; verb: 'approvals' | 'declines' | 'undos'; body: object; said?: string }
 
 export const HoldAnswer = createContext<((answer: Answer) => void) | undefined>(undefined)
 

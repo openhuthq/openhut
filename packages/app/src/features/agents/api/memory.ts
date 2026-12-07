@@ -16,5 +16,5 @@ export function useUpdateMemory(agentId: string) {
 }
 
 function memoryPath(agentId: string) {
-  return `/api/memories/${encodeURIComponent(agentId)}`
+  return `/api/agents/${encodeURIComponent(agentId)}/memory`
 }

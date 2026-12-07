@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
+import { sql } from 'kysely'
 import { db } from '../platform/db.ts'
-import { seal, sha, unseal } from '../platform/secrets.ts'
+import { newId, seal, sha, unseal } from '../platform/secrets.ts'
 import { telegram } from '../integrations/telegram/telegram.ts'
 
 export const CLAIM_MS = 10 * 60_000
@@ -11,6 +12,10 @@ export const welcome = (name: string) => `Hi ${name}, you're in. Ask me anything
 export type Person = { userId: string; name: string; chatId: number }
 type Kind = 'claim' | 'invite'
 type Claim = { channelId: string; agentId: string; account: string }
+type Data = { channelId: string; agentId: string; kind: Kind; sealed?: string }
+
+const field = (name: keyof Data) => sql<string>`(data::jsonb ->> ${name})`
+const codes = () => db.selectFrom('code').where('kind', '=', 'telegram')
 
 export const telegramCodes = {
   async claim(claim: Claim): Promise<string> {
@@ -24,28 +29,30 @@ export const telegramCodes = {
   },
 
   async take({ code, agentId, kind }: { code: string; agentId: string; kind: Kind }): Promise<{ channelId: string } | undefined> {
-    const row = await db.deleteFrom('telegram_code').where('hash', '=', sha(code)).where('agent_id', '=', agentId).where('kind', '=', kind).returning(['channel_id', 'expires_at']).executeTakeFirst()
-    return row && new Date(row.expires_at).getTime() > Date.now() ? { channelId: row.channel_id } : undefined
+    const row = await db.deleteFrom('code').where('kind', '=', 'telegram').where('token_hash', '=', sha(code)).where(field('agentId'), '=', agentId).where(field('kind'), '=', kind)
+      .returning(['data', 'expires_at']).executeTakeFirst()
+    return row && new Date(row.expires_at).getTime() > Date.now() ? { channelId: (JSON.parse(row.data) as Data).channelId } : undefined
   },
 
   async stop({ channelId, kind }: { channelId: string; kind?: Kind }): Promise<void> {
-    let remove = db.deleteFrom('telegram_code').where('channel_id', '=', channelId)
-    if (kind) remove = remove.where('kind', '=', kind)
+    let remove = db.deleteFrom('code').where('kind', '=', 'telegram').where(field('channelId'), '=', channelId)
+    if (kind) remove = remove.where(field('kind'), '=', kind)
     await remove.execute()
   },
-
 }
 
 async function current(channelId: string): Promise<string | undefined> {
-  const row = await db.selectFrom('telegram_code as t').innerJoin('channel as c', 'c.id', 't.channel_id').select('t.sealed')
-    .where('t.channel_id', '=', channelId).where('t.kind', '=', 'claim').where('t.expires_at', '>', new Date()).where('c.status', '=', 'linking').executeTakeFirst()
-  return row?.sealed ? unseal(row.sealed) : undefined
+  const linking = await db.selectFrom('channel').select('id').where('id', '=', channelId).where('status', '=', 'linking').executeTakeFirst()
+  const row = linking && await codes().select('data').where(field('channelId'), '=', channelId).where(field('kind'), '=', 'claim').where('expires_at', '>', new Date()).executeTakeFirst()
+  const sealed = row && (JSON.parse(row.data) as Data).sealed
+  return sealed ? unseal(sealed) : undefined
 }
 
 async function issue({ channelId, agentId, kind, ms }: { channelId: string; agentId: string; kind: Kind; ms: number }): Promise<string> {
-  await db.deleteFrom('telegram_code').where('expires_at', '<', new Date()).execute()
-  if (kind === 'claim') await db.deleteFrom('telegram_code').where('channel_id', '=', channelId).where('kind', '=', 'claim').execute()
+  await db.deleteFrom('code').where('kind', '=', 'telegram').where('expires_at', '<', new Date()).execute()
+  if (kind === 'claim') await telegramCodes.stop({ channelId, kind })
   const code = randomBytes(16).toString('base64url')
-  await db.insertInto('telegram_code').values({ hash: sha(code), channel_id: channelId, agent_id: agentId, kind, sealed: kind === 'claim' ? seal(code) : null, expires_at: new Date(Date.now() + ms) }).execute()
+  const data: Data = { channelId, agentId, kind, ...kind === 'claim' && { sealed: seal(code) } }
+  await db.insertInto('code').values({ id: newId('cd'), kind: 'telegram', token_hash: sha(code), data: JSON.stringify(data), expires_at: new Date(Date.now() + ms) }).execute()
   return code
 }

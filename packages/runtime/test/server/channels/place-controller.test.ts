@@ -9,6 +9,7 @@ import { channelService } from '../../../src/server/channels/channel-service.ts'
 import { placeController } from '../../../src/server/channels/place-controller.ts'
 import { split } from '../../../src/server/integrations/discord/discord.ts'
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
+import { addPeople } from '../people.ts'
 
 const TOKEN = 'fake-discord-token'
 const OPS = '1234567890123456789'
@@ -19,7 +20,7 @@ const PLACE = { platform: 'discord', chat_id: OPS, chat_name: '#ops' }
 
 fakeAgentd()
 await migrate()
-await db.insertInto('person').values({ id: 'usr_placeown', email: 'place@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_placeown', email: 'place@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_placeops', name: 'Ops', owner_id: 'usr_placeown', instructions: '#', model: 'claude:sonnet', net: 91, channel_key: seal('k'.repeat(48)), awake: true }).execute()
 await db.insertInto('channel').values([
   { id: 'ch_placedis', agent_id: 'ag_placeops', kind: 'discord', status: 'connected', account: '@ops', owner_address: '', open: false, allowed: OPS, secrets: seal(JSON.stringify({ botToken: TOKEN })) },

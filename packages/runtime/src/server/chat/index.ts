@@ -9,15 +9,15 @@ import { gone } from '../integrations/discord/discord.ts'
 import { db } from '../platform/db.ts'
 import { listen, log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
-import { HOME } from '../team/home.ts'
 import type { Caller } from '../team/identity.ts'
 import { taggedIn, threadService, type ThreadPlace } from '../threads/thread-service.ts'
 import { bots } from './bots.ts'
+import { orgScope } from '../platform/org-scope.ts'
+import { roster } from '../team/people.ts'
 
 const MAX_HOPS = 3
 const MAX_TRIES = 3
 const SWEEP_MS = 5 * 60_000
-const NAMED_OLD = 'threads_named'
 export const STOPPED_HOPS = 'Stopped after 3 hand-offs between agents. Tag an agent to keep going.'
 
 export const retryable = (err: unknown): boolean => !(err instanceof HttpError && err.status === 502)
@@ -84,18 +84,12 @@ const handoff = durable<{ threadId: string; messageId: string }>('chat-handoff',
 export const chat = {
   start(): void {
     bots.start()
-    const sweep = () => void chat.sweep().catch((err: unknown) => log.warn({ event: 'chat.sweep_failed', error: messageOf(err) }))
+    const sweep = () => void orgScope.each(() => chat.sweep()).catch((err: unknown) => log.warn({ event: 'chat.sweep_failed', error: messageOf(err) }))
     sweep()
     setInterval(sweep, SWEEP_MS).unref()
     listen(({ name }) => { if (name === 'agent.applied') sweep() })
-    void chat.nameOld().catch((err: unknown) => log.warn({ event: 'thread.name_old_failed', error: messageOf(err) }))
   },
 
-  async nameOld(): Promise<void> {
-    if (await db.selectFrom('install_setting').select('name').where('name', '=', NAMED_OLD).executeTakeFirst()) return
-    for (const threadId of await threadService.unnamed()) await naming.send(threadId, { threadId })
-    await db.insertInto('install_setting').values({ name: NAMED_OLD, value: new Date().toISOString() }).onConflict((conflict) => conflict.column('name').doNothing()).execute()
-  },
 
   async sweep(): Promise<void> {
     for (const threadId of await threadService.all()) await chat.flush(threadId).catch((err: unknown) => log.warn({ event: 'chat.flush_failed', thread: threadId, error: messageOf(err) }))
@@ -127,9 +121,8 @@ export const chat = {
 }
 
 async function teamOf(agentId: string): Promise<Map<string, string>> {
-  const rows = await db.selectFrom('agent').select(['id', 'name', 'workspace']).execute()
-  const workspace = rows.find((row) => row.id === agentId)?.workspace ?? HOME
-  return new Map(rows.filter((row) => (row.workspace ?? HOME) === workspace).map((row) => [row.id, row.name]))
+  const rows = await db.selectFrom('agent').select(['id', 'name']).execute()
+  return new Map(rows.map((row) => [row.id, row.name]))
 }
 
 async function mayReach({ by, from, place, agentId }: { by: unknown; from: string; place?: ThreadPlace; agentId: string }): Promise<boolean> {
@@ -137,7 +130,7 @@ async function mayReach({ by, from, place, agentId }: { by: unknown; from: strin
     const channel = await db.selectFrom('channel').select('allowed').where('agent_id', '=', agentId).where('kind', '=', place.platform as 'discord').where('status', '=', 'connected').executeTakeFirst()
     return !!channel && channel.allowed.split(',').includes(place.chat_id)
   }
-  const person = typeof by === 'string' ? await db.selectFrom('person').select(['id', 'email', 'role']).where('email', '=', by).where('removed_at', 'is', null).executeTakeFirst() : undefined
+  const person = typeof by === 'string' ? await db.selectFrom(roster()).select(['id', 'email', 'role']).where('email', '=', by).where('removed_at', 'is', null).executeTakeFirst() : undefined
   const actor: Caller | undefined = person ?? await agentService.ownerOf({ id: from }).catch(() => undefined)
   return !!actor && (await agentService.visibleIds({ actor })).has(agentId)
 }

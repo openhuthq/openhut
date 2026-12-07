@@ -1,4 +1,5 @@
 import * as z from 'zod/mini'
+import { Progress } from './progress.ts'
 import { Timestamp } from '../api.ts'
 import { Place } from '../channels/channel.ts'
 
@@ -13,7 +14,6 @@ export const ThreadOrigin = z.object({
   platform: z.enum(['app', 'discord', 'webhook', 'routine']),
   label: z.string(),
   url: z.optional(z.string()),
-  space: z.optional(z.boolean()),
 })
 export type ThreadOrigin = z.infer<typeof ThreadOrigin>
 
@@ -60,6 +60,7 @@ export const Thread = z.object({
   seenAt: z.nullable(Timestamp),
   source: ThreadSource,
   titleBy: z.enum(['auto', 'person']),
+  progress: z.nullable(Progress),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })
@@ -68,8 +69,6 @@ export type Thread = z.infer<typeof Thread>
 export const ThreadWithMessages = z.extend(Thread, { messages: z.array(ChatMessage) })
 export type ThreadWithMessages = z.infer<typeof ThreadWithMessages>
 
-export const MessageValue = z.object({ message: ChatMessage, session: z.optional(z.string().check(z.maxLength(120))) })
-export type MessageValue = z.infer<typeof MessageValue>
 
 const People = z.array(z.email().check(z.maxLength(254), z.toLowerCase())).check(z.maxLength(20))
 
@@ -171,16 +170,15 @@ export const CreateThread = z.object({
   text: z.string().check(z.maxLength(100_000)),
   files: z.optional(z.array(ThreadFile).check(z.maxLength(MAX_FILES))),
   people: z.optional(People),
-  space: z.optional(z.boolean()),
 })
 export type CreateThread = z.infer<typeof CreateThread>
 
-export const RenameThread = z.object({ title: z.string().check(z.trim(), z.minLength(1), z.maxLength(THREAD_TITLE_MAX)) })
-export type RenameThread = z.infer<typeof RenameThread>
+export const UpdateThread = z.object({ title: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(THREAD_TITLE_MAX))), progress: z.optional(z.enum(['working', 'done'])), archived: z.optional(z.boolean()), seen: z.optional(z.literal(true)) })
+export type UpdateThread = z.infer<typeof UpdateThread>
 
 export const MOVED = 'x-moved-to'
 
-export const ListThreads = z.object({ archived: z.optional(z.enum(['true', 'false'])), mine: z.optional(z.enum(['1', 'true'])) })
+export const ListThreads = z.object({ archived: z.optional(z.enum(['true', 'false'])), mine: z.optional(z.enum(['1', 'true'])), progress: z.optional(z.enum(['1', 'true'])) })
 export type ListThreads = z.infer<typeof ListThreads>
 
 

@@ -11,14 +11,13 @@ import { emit, log } from '../../../src/server/platform/events.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { HERE } from '../../../src/server/team/home.ts'
-import { useFakeRecords } from '../agents/records-fake.ts'
 import { refresh } from '../agents/signed-in.ts'
 import * as discord from './fake-discord.ts'
+import { addPeople } from '../people.ts'
 
 config.discordApi = await discord.listen()
 await migrate()
-useFakeRecords({ by: HERE })
-await db.insertInto('person').values({ id: 'usr_botownr', email: 'bot@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_botownr', email: 'bot@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_botpolce', name: 'Database Police', owner_id: 'usr_botownr', instructions: '#', model: 'sonnet', net: 51, channel_key: seal('k'.repeat(48)), awake: true }).execute()
 await db.insertInto('channel').values({ id: 'ch_botdisco', agent_id: 'ag_botpolce', kind: 'discord', status: 'connected', account: '@pulse', owner_address: '', open: false, allowed: discord.CHANNEL, secrets: seal(JSON.stringify({ botToken: discord.TOKEN })) }).execute()
 await refresh()

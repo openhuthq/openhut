@@ -6,9 +6,10 @@ import { serverAppController, serverAppService } from '../../../src/plugins/gith
 import { connectionAuthorizationService } from '../../../src/server/connections/connection-authorization-service.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
+import { addPeople } from '../../server/people.ts'
 
 await migrate()
-await db.insertInto('person').values([{ id: 'usr_ghappadm', email: 'admin@example.com', name: 'Ada', role: 'owner', removed_at: null }, { id: 'usr_ghappmem', email: 'mo@example.com', name: 'Mo', role: 'member', removed_at: null }]).execute()
+await addPeople([{ id: 'usr_ghappadm', email: 'admin@example.com', name: 'Ada', role: 'owner', removed_at: null }, { id: 'usr_ghappmem', email: 'mo@example.com', name: 'Mo', role: 'member', removed_at: null }])
 const admin = { id: 'usr_ghappadm', email: 'admin@example.com', role: 'owner' as const }
 const member = { id: 'usr_ghappmem', email: 'mo@example.com', role: 'member' as const }
 

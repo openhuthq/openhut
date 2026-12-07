@@ -4,10 +4,10 @@ import { PASSWORD_MIN, CreateInvite, CreatePasswordReset, CreatePerson, CreateSe
 import { clearLimits, clientOf, rateLimit, requireUnder } from '../platform/rate-limit.ts'
 import { checkAddress, clearAddress, publicAddress, saveAddress, sitePath } from '../platform/address.ts'
 import { deleted, IdParams, listOf } from '../platform/responses.ts'
-import { clearSessionCookie, cookieOf, googleStateCookie, googleState, issuerState, issuerStateCookie, requireLocal, requireSignIn, sessionToken, setSessionCookie, who } from './identity.ts'
+import { clearSessionCookie, cookieOf, googleStateCookie, googleState, requireLocal, requireSignIn, sessionAccount, sessionToken, setSessionCookie, who } from './identity.ts'
 import { routineService } from '../inbox/routines.ts'
 import { installSettingsService } from './install-settings-service.ts'
-import { issuerSignIn, teamService } from './team-service.ts'
+import { teamService } from './team-service.ts'
 
 export const meController: FastifyPluginAsyncZod = async (app) => {
   app.get('/', async (req) => {
@@ -46,8 +46,8 @@ export const peopleController: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/', CreatePersonRequest, async (req, reply) => {
     rateLimit({ keys: [`join:${clientOf(req)}`, `join:${req.body.email}`], max: 20 })
-    const { person, token } = await teamService.createPerson(req.body)
-    setSessionCookie({ reply, token })
+    const { person, token } = await teamService.createPerson({ input: req.body, accountId: await sessionAccount(req) })
+    if (token) setSessionCookie({ reply, token })
     return person
   })
 
@@ -120,26 +120,6 @@ export const googleSignInController: FastifyPluginAsyncZod = async (app) => {
   })
 }
 
-export const issuerSignInController: FastifyPluginAsyncZod = async (app) => {
-  app.get('/', { schema: { querystring: SignInStart } }, async (req, reply) => {
-    rateLimit({ keys: [`issuer:${clientOf(req)}`], max: 30 })
-    const { url, state } = await issuerSignIn.begin({ to: req.query.to })
-    reply.header('set-cookie', issuerStateCookie({ value: state, maxAge: 600 }))
-    return reply.redirect(url)
-  })
-
-  app.get('/callback', { schema: { querystring: GoogleCallback } }, async (req, reply) => {
-    rateLimit({ keys: [`issuer:${clientOf(req)}`], max: 30 })
-    reply.header('set-cookie', issuerStateCookie({ value: '', maxAge: 0 }))
-    if (!req.query.code || !req.query.state) return reply.redirect(sitePath('/login?error=issuer'))
-    const done = await issuerSignIn.finish({ state: req.query.state, code: req.query.code, browserState: cookieOf({ req, name: issuerState() }) })
-      .catch((err: unknown) => { req.log.warn(err); return undefined })
-    if (!done) return reply.redirect(sitePath('/login?error=issuer'))
-    setSessionCookie({ reply, token: done.token })
-    return reply.redirect(sitePath(done.to))
-  })
-}
-
 export const installSettingsController: FastifyPluginAsyncZod = async (app) => {
   app.get('/', async (req) => installSettingsService.get({ actor: await who(req) }))
 
@@ -153,7 +133,6 @@ const OwnerReset = z.object({ password: z.string().check(z.minLength(PASSWORD_MI
 const SetAddress = z.object({ address: z.string().check(z.maxLength(300)) })
 const SignedIn = { onRequest: requireSignIn }
 const TokenParams = z.object({ token: z.string().check(z.maxLength(200)) })
-const SignInStart = z.object({ to: z.optional(z.string().check(z.maxLength(600))) })
 const GoogleCallback = z.object({ code: z.optional(z.string()), state: z.optional(z.string()) })
 const CreatePersonRequest = { schema: { body: CreatePerson } }
 const UpdateMeRequest = { schema: { body: UpdateMe } }

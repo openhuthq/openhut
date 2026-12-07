@@ -1,3 +1,4 @@
+import { emit } from '../../platform/events.ts'
 import * as z from 'zod/mini'
 import { providerInfo, type ProviderId } from '@openhut/common/models/provider.ts'
 import { log } from '../../platform/events.ts'
@@ -39,7 +40,7 @@ export function keyed({ id, origin, listModels, starters }: { id: ProviderId; or
         return settings.providerKey(id) || refuse(`${providerInfo(id).name} isn't connected on this computer. Add its key under Settings, Models.`)
       },
       apply: ({ out, secret }) => out.headers.set('authorization', `Bearer ${secret}`),
-      settled: (status) => void import('../../cloud/cloud-service.ts').then(({ cloudService }) => cloudService.observe({ provider: id, status })),
+      settled: (status) => { if (id === 'credits' && status === 402) emit({ name: 'credits.out', target: { type: 'credits', id } }) },
     },
     route: ({ gateway, token, model, contextLength }) => ({ provider: 'custom', model, baseUrl: `${gateway}/u/${id}/v1`, apiKey: token, contextLength }),
     setup: () => ({ env: {} }),

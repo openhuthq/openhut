@@ -52,7 +52,6 @@ export type Plugin = {
   routes?: () => Record<string, FastifyPluginAsyncZod>
   connectorCall?: (x: { agentId: string; kind: string; tool: string; args: Record<string, unknown> }) => Promise<Record<string, unknown>>
   connectorResult?: (x: { agentId: string; kind: string; tool: string; args: Record<string, unknown>; text: string }) => Promise<string | undefined>
-  askTasks?: (askIds: string[]) => Promise<Map<string, { id: string; title: string }>>
   afterTurn?: (x: { agentId: string; threadId: string; since: Date }) => Promise<{ type: `data-${string}`; data: unknown } | undefined>
   slackAction?: { prefix: string; run: (x: { agent: GatewayAgent; body: unknown; action: { action_id: string; value?: string } }) => Promise<{ text: string; origin: Origin } | undefined> }
 }

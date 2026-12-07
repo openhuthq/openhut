@@ -8,11 +8,12 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { connectionAuthorizationService } from '../../../src/server/connections/connection-authorization-service.ts'
 import { connectionService } from '../../../src/server/connections/connection-service.ts'
 import { mcp } from '../../../src/server/integrations/mcp/mcp.ts'
+import { addPeople } from '../people.ts'
 
 const lan = Object.values(networkInterfaces()).flat().find((each) => each?.family === 'IPv4' && !each.internal)?.address
 const actor = { id: 'usr_aaaaaaaa', email: 'owner@example.com', role: 'owner' as const }
 await migrate()
-await db.insertInto('person').values({ id: actor.id, email: actor.email, role: 'owner' }).execute()
+await addPeople({ id: actor.id, email: actor.email, role: 'owner' })
 
 test('a sign-in registers OpenHut, finishes once, and its token reaches the tools', { skip: !lan && 'needs a non-loopback address' }, async () => {
   const server = await oauthMcpServer(lan ?? '')
@@ -24,14 +25,15 @@ test('a sign-in registers OpenHut, finishes once, and its token reaches the tool
     assert.match((await connectionAuthorizationService.finish({ state: begin.searchParams.get('state') ?? '', code: 'wrong' })).error ?? '', /refused the sign-in/)
 
     const state = new URL((await connectionAuthorizationService.create({ actor, kind: 'mcp', name: 'Local', url })).authorizationUrl).searchParams.get('state') ?? ''
-    const stored = await db.selectFrom('sign_in').selectAll().where('state', '=', state).executeTakeFirstOrThrow()
+    const stored = await signInOf(state)
     assert.equal(stored.status, 'pending')
-    assert.doesNotMatch(stored.data, /client-1|codeVerifier/, 'what the sign-in needs later is sealed')
+    assert.doesNotMatch(JSON.stringify(stored), /client-1|codeVerifier/, 'what the sign-in needs later is sealed')
     assert.equal((await connectionAuthorizationService.get({ actor, id: state })).status, 'pending')
     const done = await connectionAuthorizationService.finish({ state, code: 'good' })
     if (!done.connectionId) assert.fail(done.error ?? 'no connection')
     assert.match((await connectionAuthorizationService.finish({ state, code: 'good' })).error ?? '', /expired or was already used/)
-    assert.deepEqual(await db.selectFrom('sign_in').select(['status', 'data']).where('state', '=', state).executeTakeFirstOrThrow(), { status: 'done', data: '' })
+    const finished = await signInOf(state)
+    assert.deepEqual([finished.status, finished.sealed], ['done', ''])
     assert.equal((await connectionAuthorizationService.get({ actor, id: state })).connectionId, done.connectionId)
     const connection = await connectionService.get({ actor, id: done.connectionId })
     assert.equal(connection.signIn, true)
@@ -44,16 +46,16 @@ test('a sign-in registers OpenHut, finishes once, and its token reaches the tool
 })
 
 test('a sign-in lives in the database: only its owner can read it, an expired one reads as failed, and old ones are swept', async () => {
-  const row = { actor: JSON.stringify(actor), actor_id: actor.id, kind: 'linear', name: 'Linear', existing_id: null, data: '', status: 'pending' as const }
-  await db.insertInto('sign_in').values([
-    { ...row, state: 'st_late', expires_at: new Date(Date.now() - 60_000) },
-    { ...row, state: 'st_ancient', expires_at: new Date(Date.now() - 60 * 60_000) },
+  const data = JSON.stringify({ actor, kind: 'linear', name: 'Linear', existingId: null, sealed: '', status: 'pending', connectionId: null, error: null })
+  await db.insertInto('code').values([
+    { id: 'st_late', kind: 'oauth', member_id: actor.id, data, expires_at: new Date(Date.now() - 60_000) },
+    { id: 'st_ancient', kind: 'oauth', member_id: actor.id, data, expires_at: new Date(Date.now() - 60 * 60_000) },
   ]).execute()
   assert.deepEqual(await connectionAuthorizationService.get({ actor, id: 'st_late' }), { object: 'connection_authorization', id: 'st_late', kind: 'linear', authorizationUrl: '', status: 'failed', error: 'This sign-in expired. Start it again.' })
   await assert.rejects(connectionAuthorizationService.get({ actor: { ...actor, id: 'usr_someone' }, id: 'st_late' }), { status: 404 })
   assert.match((await connectionAuthorizationService.finish({ state: 'st_late', code: 'x' })).error ?? '', /expired or was already used/)
   await connectionAuthorizationService.sweep()
-  assert.deepEqual((await db.selectFrom('sign_in').select('state').where('state', 'like', 'st_%').execute()).map((each) => each.state), ['st_late'])
+  assert.deepEqual((await db.selectFrom('code').select('id').where('id', 'like', 'st_%').execute()).map((each) => each.id), ['st_late'])
 })
 
 test('a custom MCP header must be one plain Name: value, never a transport header', () => {
@@ -101,4 +103,9 @@ async function oauthMcpServer(host: string): Promise<{ base: string; close: () =
   const address = server.address()
   base = `http://${host}:${typeof address === 'object' && address ? address.port : 0}`
   return { base, close: () => server.close(), expire: () => { valid = 'at-2' }, refreshes: () => refreshes }
+}
+
+async function signInOf(state: string): Promise<{ status: string; sealed: string }> {
+  const row = await db.selectFrom('code').select('data').where('kind', '=', 'oauth').where('id', '=', state).executeTakeFirstOrThrow()
+  return JSON.parse(row.data) as { status: string; sealed: string }
 }

@@ -175,11 +175,11 @@ async function memberNamed({ botToken, guildId, name }: { botToken: string; guil
 
 export async function botsIn({ botToken, guildId, text }: { botToken: string; guildId?: string; text: string }): Promise<{ name: string; id: string }[]> {
   if (!guildId || !text.includes('@')) return []
-  const rows = await db.selectFrom('channel').innerJoin('agent', 'agent.id', 'channel.agent_id').select(['agent.name', 'agent.workspace', 'channel.secrets'])
+  const rows = await db.selectFrom('channel').innerJoin('agent', 'agent.id', 'channel.agent_id').select(['agent.name', 'channel.secrets'])
     .where('channel.kind', '=', 'discord').where('channel.status', '=', 'connected').execute()
-  const all = rows.map((row) => ({ name: row.name, workspace: row.workspace, token: DiscordSecrets.parse(JSON.parse(unseal(row.secrets))).botToken }))
+  const all = rows.map((row) => ({ name: row.name, token: DiscordSecrets.parse(JSON.parse(unseal(row.secrets))).botToken }))
   const me = all.find((bot) => bot.token === botToken)
-  const named = all.filter((bot) => me && bot.token !== botToken && bot.workspace === me.workspace && tagOf(bot.name).test(text)).map((bot) => ({ name: bot.name, id: discord.appIdOf(bot.token) }))
+  const named = all.filter((bot) => me && bot.token !== botToken && tagOf(bot.name).test(text)).map((bot) => ({ name: bot.name, id: discord.appIdOf(bot.token) }))
   const here = await Promise.all(named.map((bot) => call({ path: `/guilds/${guildId}/members/${bot.id}`, botToken }).then((res) => res.ok, () => false)))
   return named.filter((_, index) => here[index])
 }

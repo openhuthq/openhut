@@ -156,7 +156,7 @@ export const github = {
   },
 
   async gitToken({ agentId, push = false, repo, refused }: { agentId: string; push?: boolean; repo?: string; refused?: (call: { connectionId: string; app: string; spec: ToolSpec; error: string }) => Promise<void> }): Promise<string> {
-    const row = await db.selectFrom('connection as c').innerJoin('connection_grant as g', 'g.connection_id', 'c.id').select(['c.id', 'c.name', 'c.config'])
+    const row = await db.selectFrom('connection as c').innerJoin('connection_access as g', 'g.connection_id', 'c.id').select(['c.id', 'c.name', 'c.config'])
       .where('g.agent_id', '=', agentId).where('c.kind', '=', 'github').orderBy('c.created_at').executeTakeFirst()
     if (!row) throw new HttpError(403, 'No GitHub connection is granted to this agent. Ask for one with connect_app.')
     const spec = push ? GIT_PUSH : GIT_READ

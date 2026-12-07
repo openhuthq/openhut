@@ -6,12 +6,13 @@ import { seal } from '../../../src/server/platform/secrets.ts'
 import { runSet } from '../../../src/server/agents/run-set.ts'
 import { refresh, signIn } from './signed-in.ts'
 import { memoryService } from '../../../src/server/agents/memory-service.ts'
+import { addPeople } from '../people.ts'
 
 await migrate()
-await db.insertInto('person').values([
+await addPeople([
   { id: 'usr_memowner', email: 'memowner@example.com', role: 'admin', removed_at: null },
   { id: 'usr_memmembr', email: 'memmember@example.com', role: 'member', removed_at: null },
-]).execute()
+])
 await db.insertInto('agent').values({ id: 'ag_memorytt', name: 'Ops', owner_id: 'usr_memowner', instructions: '# Ops', model: 'claude:sonnet', net: 11, channel_key: seal('k'.repeat(32)) }).execute()
 const owner = { id: 'usr_memowner', email: 'memowner@example.com', role: 'admin' as const }
 const member = { id: 'usr_memmembr', email: 'memmember@example.com', role: 'member' as const }

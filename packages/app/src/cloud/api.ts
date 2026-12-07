@@ -8,7 +8,7 @@ const Made = z.object({ slug: z.string() })
 export function useMe() {
   return useQuery({
     queryKey: CLOUD_KEY,
-    queryFn: () => cloudCall({ url: '/api/me', schema: CloudMe }).catch((error: unknown) => {
+    queryFn: () => cloudCall({ url: '/api/cloud/me', schema: CloudMe }).catch((error: unknown) => {
       if (error instanceof CloudError && error.status === 401) return null
       throw error
     }),
@@ -19,7 +19,7 @@ export function useMe() {
 export function useSlug(slug: string) {
   return useQuery({
     queryKey: cloudSlugKey(slug),
-    queryFn: () => cloudCall({ url: `/api/slugs/${encodeURIComponent(slug)}`, schema: SlugCheck }),
+    queryFn: () => cloudCall({ url: `/api/cloud/slugs/${encodeURIComponent(slug)}`, schema: SlugCheck }),
     enabled: !!slug,
     staleTime: 30_000,
     retry: false,
@@ -28,10 +28,10 @@ export function useSlug(slug: string) {
 
 export function useCreateOrg() {
   return useMutation({
-    mutationFn: (body: { name: string; slug: string }) => cloudCall({ url: '/api/orgs', schema: Made, init: { method: 'POST', body: JSON.stringify(body) } }),
+    mutationFn: (body: { name: string; slug: string }) => cloudCall({ url: '/api/cloud/orgs', schema: Made, init: { method: 'POST', body: JSON.stringify(body) } }),
   })
 }
 
 export function useBilling() {
-  return useQuery({ queryKey: CLOUD_BILLING_KEY, queryFn: () => cloudCall({ url: '/api/billing', schema: Billing }) })
+  return useQuery({ queryKey: CLOUD_BILLING_KEY, queryFn: () => cloudCall({ url: '/api/cloud/billing', schema: Billing }) })
 }

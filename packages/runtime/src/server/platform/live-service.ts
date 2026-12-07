@@ -8,9 +8,11 @@ import { liveThreads, type Viewer } from '../threads/live.ts'
 import { threadService } from '../threads/thread-service.ts'
 import { db } from './db.ts'
 import { listen, log, type AppEvent } from './events.ts'
+import { orgScope } from './org-scope.ts'
 import { HttpError, messageOf } from './http-error.ts'
+import { roster } from '../team/people.ts'
 
-const PUSHED = new Set(['computer', 'agent', 'thread', 'channel', 'connection', 'grant', 'skill', 'memory', 'provider', 'admin', 'routine', 'ask', 'task', 'credits'])
+const PUSHED = new Set(['computer', 'agent', 'thread', 'channel', 'connection', 'grant', 'skill', 'memory', 'provider', 'admin', 'routine', 'ask', 'credits'])
 const MAX_BUFFERED = 1 << 20
 const MAX_REASON = 120
 const CANT_SEE = 'That chat doesn\'t exist, or you can\'t see it.'
@@ -30,14 +32,15 @@ export const liveService = {
       return socket.close(4000 + (error instanceof HttpError ? error.status : 500), messageOf(error).slice(0, MAX_REASON))
     }
     if (socket.readyState !== socket.OPEN) return
-    const follower: Follower = { answered: true, caller, inputAt: Date.now() }
+    const org = orgScope.current()
+    const follower: Follower = { answered: true, caller, inputAt: Date.now(), org }
     followers.set(socket, follower)
     const viewer: Viewer = { person, send: (message) => send({ socket, event: message }) }
     socket.on('message', (data) => {
       follower.answered = true
       const up = z.safeParse(LiveUp, parseJson(String(data))).data
       if (up) follower.inputAt = Date.now()
-      if (up) void onUp({ socket, caller, viewer, up })
+      if (up) void orgScope.run(org, () => onUp({ socket, caller, viewer, up }))
     })
     socket.on('close', (code) => {
       followers.delete(socket)
@@ -73,7 +76,9 @@ function boardSoon(): void {
   if (!followers.size) return
   boarding ??= setTimeout(() => {
     boarding = undefined
-    void pushBoards([...followers.keys()])
+    for (const org of new Set([...followers.values()].map((follower) => follower.org))) {
+      void orgScope.run(org, () => pushBoards([...followers].filter(([, follower]) => follower.org === org).map(([socket]) => socket)))
+    }
   }, BOARD_MS).unref()
 }
 
@@ -112,7 +117,7 @@ function activityOf({ working, waiting }: { working: boolean; waiting: boolean }
 }
 
 async function personOf(caller: Caller): Promise<Viewer['person']> {
-  const row = await db.selectFrom('person').select('name').where('id', '=', caller.id).executeTakeFirst()
+  const row = await db.selectFrom(roster()).select('name').where('id', '=', caller.id).executeTakeFirst()
   return { id: caller.id, email: caller.email, name: row?.name || caller.email }
 }
 
@@ -140,7 +145,8 @@ listen(({ name, target }: AppEvent) => {
   if (target?.type === 'agent' || target?.type === 'ask' || target?.type === 'grant') boardSoon()
   if (!target || !PUSHED.has(target.type) || !followers.size) return
   const event: LiveEvent = { object: 'event', type: name, data: { object: target.type, id: target.id } }
-  for (const socket of followers.keys()) send({ socket, event })
+  const org = orgScope.maybe()
+  for (const [socket, follower] of followers) if (follower.org === org) send({ socket, event })
 })
 
 setInterval(() => {
@@ -164,4 +170,4 @@ function computerEvent(type: 'hello' | 'beat'): LiveEvent {
   return { object: 'event', type, data: { object: 'computer', id: 'this' } }
 }
 
-type Follower = { answered: boolean; caller: Caller; inputAt: number; board?: string }
+type Follower = { answered: boolean; caller: Caller; inputAt: number; org: string; board?: string }

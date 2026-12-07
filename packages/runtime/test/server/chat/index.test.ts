@@ -15,12 +15,11 @@ import { HERE } from '../../../src/server/team/home.ts'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { post } from '../../../src/plugins/post/index.ts'
-import { useFakeRecords } from '../agents/records-fake.ts'
+import { addPeople } from '../people.ts'
 
 await migrate()
-useFakeRecords({ by: HERE })
-await db.insertInto('person').values({ id: 'usr_hubownr', email: 'hub@example.com', role: 'owner', removed_at: null }).execute()
-await db.insertInto('agent').values({ id: 'ag_hubagent', name: 'Hubby', owner_id: 'usr_hubownr', instructions: '#', model: 'sonnet', net: 41, channel_key: seal('k'.repeat(48)), awake: true, workspace: 'ws_hub' }).execute()
+await addPeople({ id: 'usr_hubownr', email: 'hub@example.com', role: 'owner', removed_at: null })
+await db.insertInto('agent').values({ id: 'ag_hubagent', name: 'Hubby', owner_id: 'usr_hubownr', instructions: '#', model: 'sonnet', net: 41, channel_key: seal('k'.repeat(48)), awake: true }).execute()
 
 const CARD_JSONL = [
   '{"op":"add","path":"/root","value":"card"}',
@@ -43,7 +42,7 @@ const hermes = createServer((req, res) => {
   req.on('end', async () => {
     const session = String(req.headers['x-hermes-session-id'])
     const content = String((JSON.parse(raw) as { messages: { content: unknown }[] }).messages.at(-1)?.content)
-    const thread = await db.selectFrom('chat_thread').select('id').where('id', '=', session.split('.')[0] ?? '').executeTakeFirst()
+    const thread = await db.selectFrom('thread').select('id').where('id', '=', session.split('.')[0] ?? '').executeTakeFirst()
     asked.push({ session, content, saved: thread ? (await threadService.get({ id: thread.id })).messages.map((message) => message.role) : [] })
     if (content.includes('slow')) await gate.promise
     const reply = content.includes('nothing new') ? '[SILENT] No change since the last alert.' : content.includes('as a card') ? `Here it is.\n\n\`\`\`spec\n${CARD_JSONL}\n\`\`\`` : `ECHO: ${content.split('\n').at(-1)}`
@@ -80,7 +79,7 @@ test('a Discord message is saved before the turn, the reply is saved before it i
   assert.notEqual(await inbox.receive({ agentId: 'ag_hubagent', where: { ...general, thread_id: '300' }, title: 'y', said: [said('300', 'other')] }), id)
   const thread = await threadService.get({ id })
   assert.deepEqual([thread.title, thread.readOnly, thread.continueUrl], ['is prod up?', true, 'https://discord.com/channels/1/200'])
-  const refused = await app.inject({ method: 'POST', url: `/api/threads/${id}/chat`, headers: { authorization: 'Bearer test-key' }, payload: { trigger: 'submit-message', message: { id: 'm1', role: 'user', parts: [{ type: 'text', text: 'from the web' }] } } })
+  const refused = await app.inject({ method: 'POST', url: `/api/threads/${id}/messages`, headers: { authorization: 'Bearer test-key' }, payload: { trigger: 'submit-message', message: { id: 'm1', role: 'user', parts: [{ type: 'text', text: 'from the web' }] } } })
   assert.deepEqual([refused.statusCode, refused.json().error.message], [409, 'This thread is in Discord. Reply there.'])
   sent.mock.restore()
 })
@@ -116,7 +115,7 @@ test('two messages that arrive before the turn runs get one answer, and a messag
 })
 
 test('two bots mentioned in one Discord message share one thread and one message, and each answers through its own bot', async () => {
-  await db.insertInto('agent').values({ id: 'ag_hubother', name: 'Other', owner_id: 'usr_hubownr', instructions: '#', model: 'sonnet', net: 42, channel_key: seal('k'.repeat(48)), awake: true, workspace: 'ws_hub' }).execute()
+  await db.insertInto('agent').values({ id: 'ag_hubother', name: 'Other', owner_id: 'usr_hubownr', instructions: '#', model: 'sonnet', net: 42, channel_key: seal('k'.repeat(48)), awake: true }).execute()
   const sent = mock.method(channelService, 'send', async () => ({ url: '', messageId: '905' }))
   const place = { ...general, thread_id: '700' }
   const at = new Date()
@@ -220,7 +219,7 @@ test('post_message posts a card in its message as a card, keeps incident threads
     { agentId: 'ag_hubagent', place: top, text: 'Digest for today.', card: CARD },
     { agentId: 'ag_hubagent', place: { ...top, thread_id: '9700' }, text: '', card: CARD },
   ])
-  const logged = await db.selectFrom('agent_post').select('text').where('agent_id', '=', 'ag_hubagent').orderBy('seq', 'desc').limit(2).execute()
+  const logged = await db.selectFrom('post').select('text').where('agent_id', '=', 'ag_hubagent').orderBy('seq', 'desc').limit(2).execute()
   assert.deepEqual(logged.map((row) => row.text), ['**Prod is up**\nErrors: 0', 'Digest for today.\n\n**Prod is up**\nErrors: 0'])
   target.mock.restore()
   sent.mock.restore()

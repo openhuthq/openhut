@@ -17,15 +17,15 @@ export const transcribeController: FastifyPluginAsyncZod = async (app) => {
   app.addHook('onRequest', async (req) => { await who(req) })
   app.addContentTypeParser('audio/wav', { parseAs: 'buffer', bodyLimit: MAX_BYTES }, (_req, body, done) => done(null, body))
 
-  app.get('/', async () => voice())
+  app.get('/voice', async () => voice())
 
-  app.patch('/', UpdateRequest, async (req) => {
+  app.patch('/voice', UpdateRequest, async (req) => {
     await admin(req)
     await settings.setVoiceProvider(req.body.provider ?? 'off')
     return voice()
   })
 
-  app.post('/transcribe', async (req, reply) => {
+  app.post('/transcriptions', async (req, reply) => {
     const provider = voice().provider
     if (!provider) return reply.code(409).send({ reason: 'no-key' })
     const res = await transcribe({ provider, audio: req.body as Buffer }).catch((err: unknown) => {

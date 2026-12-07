@@ -5,9 +5,10 @@ import { seal } from '../../../src/server/platform/secrets.ts'
 import { agentd } from '../../../src/server/platform/agentd.ts'
 import { forward } from '../../../src/server/relay/forward.ts'
 import { fakeComputer } from './fake-computer.ts'
+import { addPeople } from '../people.ts'
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_fwdowner', email: 'fwd@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_fwdowner', email: 'fwd@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_onbuild1', name: 'Builder', owner_id: 'usr_fwdowner', instructions: '# B', model: 'claude:sonnet', net: 3, channel_key: seal('k'.repeat(32)), runs_on: 'cm_buildbox' }).execute()
 const FILES = { 'config.yaml': 'a', '.env': 'b', 'SOUL.md': 'c', 'auth.json': 'd', 'restart.key': 'e' }
 

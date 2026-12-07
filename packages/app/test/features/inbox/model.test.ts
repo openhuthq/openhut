@@ -11,7 +11,6 @@ test('a reply carries the draft with its edits, and the Undo message leaves it o
   assert.equal(replyOf({ reply: 'Looks good.', draft: 'Hi Nora', edited: true }), 'Looks good.\n\nHi Nora')
   assert.equal(saidOf({ verb: 'approvals', said: shortReply({ reply: 'Send this to Nora: {draft}', label: 'Send' }) }), 'You: Send this to Nora')
   assert.equal(shortReply({ reply: '{draft}', label: 'Use this' }), 'Use this')
-  assert.equal(saidOf({ verb: 'reminders', said: 'tonight' }), 'Back tonight')
   assert.equal(saidOf({ verb: 'declines' }), 'Dismissed')
 })
 
@@ -32,7 +31,6 @@ test('an answer that came too late says whether it expired or someone else answe
   assert.equal(tooLate({ answer, answered: { status: 'done', note: 'Wait.' } })?.title, 'Already answered')
   assert.equal(tooLate({ answer, answered: { status: 'declined', note: null } })?.title, 'Already answered')
   assert.equal(tooLate({ answer, answered: { status: 'expired', note: null } })?.title, 'This expired')
-  assert.equal(tooLate({ answer: { verb: 'reminders', body: {} }, answered: { status: 'open', note: null } }), undefined)
 })
 
 test('a card reads hints and Recommended when they are there, and ignores ones that are the wrong shape', () => {

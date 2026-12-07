@@ -5,15 +5,15 @@ import { seal } from '../../../src/server/platform/secrets.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { routineService } from '../../../src/server/inbox/routines.ts'
 import { inboxService } from '../../../src/server/inbox/inbox-service.ts'
-import { recordsService, type Held } from '../../../src/server/platform/records.ts'
 import { runSet } from '../../../src/server/agents/run-set.ts'
-import { fakeAgentd, HOME, refresh, signIn } from '../agents/signed-in.ts'
+import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
+import { addPeople } from '../people.ts'
 
 await migrate()
 await settings.setTimeZone('Europe/Berlin')
-await db.insertInto('person').values({ id: 'usr_rtnowner', email: 'rtn@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_rtnowner', email: 'rtn@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values([
   { id: 'ag_rtnfirst', name: 'Dev', owner_id: 'usr_rtnowner', instructions: '#', model: 'claude:sonnet', net: 61, channel_key: seal('k'.repeat(48)), awake: true },
   { id: 'ag_rtnother', name: 'Ops', owner_id: 'usr_rtnowner', instructions: '#', model: 'claude:sonnet', net: 62, channel_key: seal('k'.repeat(48)), awake: true },
@@ -33,7 +33,7 @@ const telegram = { platform: 'telegram', chat_id: '15550001111', chat_type: 'dm'
 const slack = { platform: 'slack', chat_id: 'C0FINANCE1', chat_type: 'group', chat_name: 'finance', thread_id: '1732.1' }
 const minutes = (n: number) => new Date(Date.now() + n * 60_000)
 const idOf = (reply: string) => /Scheduled (rt_[a-z0-9]+)/.exec(reply)?.[1] ?? ''
-const rowOf = (id: string) => db.selectFrom('inbox_source').selectAll().where('id', '=', id).executeTakeFirst()
+const rowOf = (id: string) => db.selectFrom('routine').selectAll().where('id', '=', id).executeTakeFirst()
 const { told: runs, settled } = appWakes({ reply: async () => 'Acme paid #4471.' })
 const lastRun = () => runs[runs.length - 1]
 const answer = async (text: string) => {
@@ -61,7 +61,7 @@ test('a routine set up in Discord, Slack or Telegram runs in its own thread in t
   assert.equal(origin.platform, 'api_server')
   const thread = await threadService.get({ id: origin.chat_id })
   assert.deepEqual([thread.title, thread.origin.platform, thread.place, thread.readOnly], ['Watch postgres-eu', 'routine', null, false])
-  await db.deleteFrom('inbox_source').where('agent_id', '=', 'ag_rtnother').execute()
+  await db.deleteFrom('routine').where('agent_id', '=', 'ag_rtnother').execute()
 })
 
 test('a dashboard routine runs in its thread, says what it found, and a once routine then goes away', async () => {
@@ -84,7 +84,7 @@ test('a routine from a chat runs in its own app thread, nothing is served to Her
   const id = idOf(await routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'Chase Acme on #4471', plan: 'Nudge Acme.', cron: '0 10 * * 1-5', origin: telegram } }))
   const routine = (await routineService.list({ actor: owner, agentId: 'ag_rtnfirst' })).find((each) => each.id === id)
   assert.equal(routine?.until && Math.round((new Date(routine.until).getTime() - Date.now()) / 86_400_000), 90)
-  await db.updateTable('inbox_source').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
+  await db.updateTable('routine').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
   const before = runs.length
   await inboxService.tick()
   assert.equal(runs.length, before + 1)
@@ -102,11 +102,11 @@ test('a routine from a chat runs in its own app thread, nothing is served to Her
 
 test('a quiet run says nothing, and the next run is shown the last post', async () => {
   const id = idOf(await routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'Watch #finance', plan: 'Check.', cron: '0 9 * * *', origin: slack } }))
-  await db.updateTable('inbox_source').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
+  await db.updateTable('routine').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
   await inboxService.tick()
   assert.doesNotMatch(lastRun().text, /Your last post/)
   await answer('Invoice 12 is late.')
-  await db.updateTable('inbox_source').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
+  await db.updateTable('routine').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
   await inboxService.tick()
   assert.match(lastRun().text, /Your last post: """Invoice 12 is late\."""/)
   assert.match(lastRun().text, /Post only if something changed since your last post/)
@@ -120,17 +120,6 @@ test('until passing ends a routine', async () => {
   const id = idOf(await routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'Post in #finance', plan: 'Post.', cron: '0 8 * * *', until: minutes(60 * 24 * 3).toISOString(), origin: slack } }))
   await inboxService.tick({ now: minutes(60 * 24 * 4) })
   assert.equal(await rowOf(id), undefined)
-})
-
-test('a routine is backed up as a record, and a routine record from another computer is scheduled here', async () => {
-  const id = idOf(await routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'Weekly digest', plan: 'Sum up.', cron: '0 9 * * 1', origin: app } }))
-  const held = await recordsService.get({ collection: 'routine', workspace: HOME, id })
-  assert.deepEqual([held?.parent, (held?.value as { name?: string })?.name], ['ag_rtnfirst', 'Weekly digest'])
-  await routineService.applyRecords({ agentId: 'ag_rtnother', records: [{ ...held, id: 'rt_fromthere', parent: 'ag_rtnother' } as Held] })
-  const arrived = (await routineService.list({ actor: owner, agentId: 'ag_rtnother' })).find((each) => each.id === 'rt_fromthere')
-  assert.equal(arrived?.name, 'Weekly digest')
-  await routineService.cancel({ agentId: 'ag_rtnfirst', id, reason: 'done' })
-  assert.equal((await recordsService.get({ collection: 'routine', workspace: HOME, id }))?.deleted, true)
 })
 
 test('changing the time zone moves the next run of repeating routines', async () => {
@@ -147,7 +136,7 @@ test('changing the time zone moves the next run of repeating routines', async ()
 
 test('two ticks at once fire a due routine once', async () => {
   const id = idOf(await routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'Nudge #finance', plan: 'Nudge.', cron: '0 7 * * *', origin: slack } }))
-  await db.updateTable('inbox_source').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
+  await db.updateTable('routine').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
   const before = runs.length
   await Promise.all([inboxService.tick(), inboxService.tick()])
   assert.equal(runs.length, before + 1)

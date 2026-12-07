@@ -12,6 +12,7 @@ import { permissionController } from '../../../src/server/permissions/permission
 import { asks } from '../../../src/core/asks.ts'
 import { secretService } from '../../../src/server/agents/secret-service.ts'
 import { fakeAgentd, refresh, signIn } from './signed-in.ts'
+import { addPeople } from '../people.ts'
 
 fakeAgentd()
 await migrate()
@@ -20,7 +21,7 @@ const owner = person('usr_accowner', 'member')
 const picked = person('usr_accpickd', 'member')
 const other = person('usr_accother', 'member')
 const admin = person('usr_accadmin', 'admin')
-await db.insertInto('person').values([person('usr_acctmown', 'owner'), owner, picked, other, admin]).execute()
+await addPeople([person('usr_acctmown', 'owner'), owner, picked, other, admin])
 await db.insertInto('agent').values({ id: 'ag_accesst1', name: 'Pepper', owner_id: owner.id, instructions: '# Pepper', model: 'claude:sonnet', net: 9, channel_key: seal('k'.repeat(32)) }).execute()
 signIn({ email: owner.email })
 runSet.watch()
@@ -61,12 +62,12 @@ test('a picked member can chat, but only the owner or an admin changes its tools
   const app = Fastify()
   answerErrors(app)
   app.setValidatorCompiler(validatorCompiler)
-  await app.register(permissionController, { prefix: '/api/agent-tools' })
-  await db.insertInto('session').values({ hash: sha('ohs_pickedsession'), person_id: picked.id, expires_at: new Date(Date.now() + 60_000) }).execute()
+  await app.register(permissionController, { prefix: '/api/tool-rules' })
+  await db.insertInto('session').values({ id: `ses_${'ohs_pickedsession'}`, token_hash: sha('ohs_pickedsession'), account_id: `acc_${picked.id}`, expires_at: new Date(Date.now() + 60_000) }).execute()
   const cookie = 'openhut_session=ohs_pickedsession'
-  const patch = await app.inject({ method: 'PATCH', url: '/api/agent-tools', headers: { cookie }, payload: { agentId: ID, connectionId: 'cn_anything', tools: ['git_credentials'], permission: 'allow' } })
+  const patch = await app.inject({ method: 'PATCH', url: '/api/tool-rules', headers: { cookie }, payload: { agentId: ID, connectionId: 'cn_anything', tools: ['git_credentials'], permission: 'allow' } })
   assert.equal(patch.statusCode, 403)
-  assert.equal((await app.inject({ method: 'DELETE', url: `/api/agent-tools?agentId=${ID}&connectionId=cn_anything`, headers: { cookie } })).statusCode, 403)
+  assert.equal((await app.inject({ method: 'DELETE', url: `/api/tool-rules?agentId=${ID}&connectionId=cn_anything`, headers: { cookie } })).statusCode, 403)
   await app.close()
   const origin = JSON.stringify({ platform: 'slack', chat_id: 'c1' })
   await db.insertInto('ask').values({ id: 'chg_accesst1', agent_id: ID, kind: 'update_self', input: JSON.stringify({ name: 'Salt' }), title: 'Rename to Salt', why: 'x', origin, expires_at: new Date(Date.now() + 60_000) }).execute()

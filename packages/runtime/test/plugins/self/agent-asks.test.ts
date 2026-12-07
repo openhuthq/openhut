@@ -6,15 +6,16 @@ import { runSet } from '../../../src/server/agents/run-set.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
 import { appWakes } from '../chat/app-wakes.ts'
+import { addPeople } from '../../server/people.ts'
 
 fakeAgentd()
 await migrate()
-await db.insertInto('person').values([
+await addPeople([
   { id: 'usr_aaboss0', email: 'boss@example.com', name: 'Boss', role: 'owner', removed_at: null },
   { id: 'usr_aamoooo', email: 'mo@example.com', name: 'Mo', role: 'member', removed_at: null },
   { id: 'usr_aabobbb', email: 'bob@example.com', name: 'Bob', role: 'member', removed_at: null },
   { id: 'usr_aaoutsd', email: 'out@example.com', name: 'Out', role: 'member', removed_at: null },
-]).execute()
+])
 signIn()
 runSet.watch()
 await refresh()

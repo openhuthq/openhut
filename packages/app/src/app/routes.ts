@@ -5,7 +5,7 @@ export type Route =
   | { page: 'agent'; agentId: string; dialog: AgentDialog | undefined; detail: string | undefined; threadId?: string; artifactId?: string }
   | { page: 'connections' }
   | { page: 'inbox' }
-  | { page: 'tasks'; taskId?: string }
+  | { page: 'work' }
   | { page: 'new-thread' }
   | { page: 'settings'; tab: string }
   | { page: 'missing' }
@@ -19,8 +19,7 @@ export function routeOf(path: string): Route {
   if (section === 'connections') return { page: 'connections' }
   if (section === 'threads' && id === 'new' && !dialog) return { page: 'new-thread' }
   if ((section === 'inbox' || section === 'home') && !id) return { page: 'inbox' }
-  if (section === 'tasks' && !id) return { page: 'tasks' }
-  if (section === 'tasks' && !dialog) return { page: 'tasks', taskId: id }
+  if ((section === 'work' || section === 'tasks') && !id) return { page: 'work' }
   if (section === 'settings') return { page: 'settings', tab: id }
   if (section === 'agents' && dialog === 'threads' && detail && rest.length === 2 && rest[0] === 'a' && rest[1]) return { page: 'agent', agentId: id, dialog: undefined, detail: undefined, threadId: detail, artifactId: rest[1] }
   if (rest.length) return MISSING

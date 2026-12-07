@@ -55,7 +55,7 @@ export const openhut = {
     list: async (): Promise<OpenHutAgent[]> => (await request({ schema: AGENT_LIST, path: '/api/agents' })).data.map(here),
   },
   connections: {
-    grant: ({ connection, agent }: { connection: string; agent: string }): Promise<Grant> => request({ schema: Grant, path: '/api/grants', method: 'POST', body: { agentId: agent, connectionId: connection } }),
+    grant: ({ connection, agent }: { connection: string; agent: string }): Promise<Grant> => request({ schema: Grant, path: '/api/connection-access', method: 'POST', body: { agentId: agent, connectionId: connection } }),
   },
   computers: {
     list: async (): Promise<Computer[]> => (await request({ schema: COMPUTER_LIST, path: '/api/computers' })).data,

@@ -1,20 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useResizable } from '@/components/resize-handle'
 import { cn } from '@/lib/utils'
 import { Settings02Icon } from '@hugeicons/core-free-icons'
 import { HOVER, I, ICON_BUTTON } from '@/components/kit'
 import { Tooltip } from '@/components/ui/tooltip'
 import type { Agent } from '@openhut/common/agents/agent.ts'
-import { Overview, OverviewSkeleton, SpacePanel } from '@/app/routes/agent-panel'
-import { useThread } from '@/features/threads/api/threads'
-import { shownTitle } from '@/features/threads/sidebar'
+import { Overview, OverviewSkeleton } from '@/app/routes/agent-panel'
 import { ErrorNote } from '@/components/error-note'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { useQueryClient } from '@tanstack/react-query'
 import { AGENT_DIALOGS, agentPath, goneAgentPath, threadRoute, type AgentDialog } from '@/config/paths'
 import { ArtifactDock, NotesMarkdown } from '@/features/artifacts/artifact-pane'
-import { TaskCards } from '@/features/tasks/components'
-import { useTasks } from '@/features/tasks/api'
 import { useLast, usePresence } from '@/lib/motion'
 import { ArtifactCardLink } from '@/features/artifacts/artifact-card'
 import { useAgent, useAgents } from '@/lib/queries/agents'
@@ -72,13 +68,9 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   const leave = () => navigate(threadRoute({ agentId, threadId: threadId ?? agentId }), true)
   const artifactPane = usePresence(!!artifactId)
   const shownArtifact = useLast(artifactId)
-  const tasks = useTasks({ agentId, live: false })
   const [browsing, setBrowsing] = useState(false)
   const [docked, setDocked] = useState(true)
-  const showRef = useRef(openTask)
-  const parts = useMemo(() => ({ Artifact: ArtifactCardLink, Task: ({ data }: { data: unknown }) => <TaskCards data={data} onOpen={(id) => showRef.current(id)} /> }), [])
-  const shown = useThread({ agentId, threadId: threadId ?? agentId }).data
-  const space = shown?.origin?.space ? shown : undefined
+  const parts = useMemo(() => ({ Artifact: ArtifactCardLink }), [])
   if (away) return <Redirect to={away} />
   if (!agent.data) return <div className="flex min-w-0 flex-1">
     <section className="grid flex-1 place-items-center bg-canvas">{!gone && <ErrorNote message={agent.error?.message} />}</section>
@@ -86,8 +78,8 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   </div>
   const dialogs = dialog || !linked ? <Dialogs agent={agent.data} dialog={dialog} detail={detail} /> : <Dialogs agent={agent.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
   const hasBrowser = !phone && agent.data.browser && agent.data.canEdit
-  const head = { title: space ? shownTitle(space.title) : undefined, open: docked, onToggle: () => setDocked(!docked) }
-  const actions = phone ? <AgentActions agent={agent.data} /> : space ? undefined : <Tooltip label="Settings"><a href={agentPath({ agentId, dialog: 'setup', detail: 'general' })} aria-label={`Settings for ${agent.data.name}`} className={cn(ICON_BUTTON, 'grid size-9 place-items-center rounded-full text-mute hover:text-ink', HOVER)}><I icon={Settings02Icon} size={17} /></a></Tooltip>
+  const head = { open: docked, onToggle: () => setDocked(!docked) }
+  const actions = phone ? <AgentActions agent={agent.data} /> : <Tooltip label="Settings"><a href={agentPath({ agentId, dialog: 'setup', detail: 'general' })} aria-label={`Settings for ${agent.data.name}`} className={cn(ICON_BUTTON, 'grid size-9 place-items-center rounded-full text-mute hover:text-ink', HOVER)}><I icon={Settings02Icon} size={17} /></a></Tooltip>
   return <>
     <SyncFace agent={agent.data} />
     <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={setRow} className="relative flex min-w-0 flex-1">
@@ -95,12 +87,12 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
       {starting ? <NewChat key={agentId} agent={agent.data} tools={actions} panel={phone ? undefined : head} /> : <ErrorBoundary key={threadId}><Chat agent={agent.data} threadId={threadId ?? agent.data.id} asks={ASKS} actions={actions}
         onTitle={phone ? () => navigate(agentPath({ agentId, dialog: 'setup' })) : undefined} panel={phone ? undefined : head} /></ErrorBoundary>}
     </div>
-    {!phone && !(artifactId && enlarged) && <Dock open={docked} label={space ? shownTitle(space.title) : `${agent.data.name} overview`}>
-      {space ? <SpacePanel thread={space} /> : <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pt-[18px] pb-4">
-        {tasks.isPending ? <OverviewSkeleton bare /> : <Overview agent={agent.data} threadId={starting ? 'new' : threadId ?? agent.data.id} tasks={tasks.data} browsing={browsing}
+    {!phone && !(artifactId && enlarged) && <Dock open={docked} label={`${agent.data.name} overview`}>
+      <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pt-[18px] pb-4">
+        {<Overview agent={agent.data} threadId={starting ? 'new' : threadId ?? agent.data.id} browsing={browsing}
           preview={hasBrowser ? <BrowserCard agent={agent.data} docked bare open onClose={() => undefined} onBrowsing={setBrowsing} /> : undefined}
           onBrowser={hasBrowser ? () => navigate(agentPath({ agentId, dialog: 'browser' })) : undefined} />}
-      </div>}
+      </div>
     </Dock>}
     {artifactPane.mounted && shownArtifact && <ArtifactDock key={shownArtifact} agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} onEnlarge={setEnlarged} onClose={leave} />}
     </div></ChatParts></NotesMarkdown>
@@ -144,9 +136,5 @@ function SetupChild({ agent }: { agent: Agent }) {
   if (name === 'add-app') return <ForAgent.Provider value={agent.id}><AddAppDialog onClose={back} /></ForAgent.Provider>
   const dialog = AGENT_DIALOGS.find((each) => each === name && each !== 'setup')
   return dialog ? <Dialogs agent={agent} dialog={dialog} detail={detail} onClose={back} /> : null
-}
-
-function openTask(id: string) {
-  navigate(`/tasks/${encodeURIComponent(id)}`)
 }
 

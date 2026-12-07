@@ -9,20 +9,18 @@ import { inbox } from '../../../src/server/inbox/inbox.ts'
 import { config } from '../../../src/server/platform/config.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { HttpError } from '../../../src/server/platform/http-error.ts'
-import { recordsService } from '../../../src/server/platform/records.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
-import { HERE, HOME } from '../../../src/server/team/home.ts'
+import { HERE } from '../../../src/server/team/home.ts'
 import { taggedIn, threadService } from '../../../src/server/threads/thread-service.ts'
 import { seed } from '../../../src/server/agents/seed.ts'
-import { useFakeRecords } from '../agents/records-fake.ts'
 import { fakeAgentd } from '../agents/signed-in.ts'
+import { addPeople } from '../people.ts'
 
 fakeAgentd()
 await migrate()
-useFakeRecords({ by: HERE })
-await db.insertInto('person').values([{ id: 'usr_hndownr', email: 'mo@example.com', role: 'owner', removed_at: null }, { id: 'usr_hndmembr', email: 'bo@example.com', role: 'member', removed_at: null }]).execute()
+await addPeople([{ id: 'usr_hndownr', email: 'mo@example.com', role: 'owner', removed_at: null }, { id: 'usr_hndmembr', email: 'bo@example.com', role: 'member', removed_at: null }])
 const agents = [['ag_hndchief', 'Egghead', 'a'], ['ag_hndcifix', 'CI Fixer', 'b'], ['ag_hnddbkpr', 'DB Keeper', 'c']] as const
-for (const [id, name, key] of agents) await db.insertInto('agent').values({ id, name, owner_id: 'usr_hndownr', owner: 'mo@example.com', instructions: '#', model: 'sonnet', net: 60 + key.charCodeAt(0), channel_key: seal(key.repeat(48)), awake: true, shared: true }).execute()
+for (const [id, name, key] of agents) await db.insertInto('agent').values({ id, name, owner_id: 'usr_hndownr', instructions: '#', model: 'sonnet', net: 60 + key.charCodeAt(0), channel_key: seal(key.repeat(48)), awake: true, shared: true }).execute()
 const byKey = new Map(agents.map(([id, , key]) => [`Bearer ${key.repeat(48)}`, id]))
 
 const replies = new Map<string, (asked: string) => string>()
@@ -158,7 +156,7 @@ test('after the hop limit stops a chain, no agent turn starts from it and the no
 })
 
 test('a tagged agent the person can\'t use is not woken', async () => {
-  await db.insertInto('agent').values({ id: 'ag_hndprivt', name: 'Private', owner_id: 'usr_hndownr', owner: 'ana@example.com', instructions: '#', model: 'sonnet', net: 99, channel_key: seal('p'.repeat(48)), awake: true, shared: false }).execute()
+  await db.insertInto('agent').values({ id: 'ag_hndprivt', name: 'Private', owner_id: 'usr_hndownr', instructions: '#', model: 'sonnet', net: 99, channel_key: seal('p'.repeat(48)), awake: true, shared: false }).execute()
   replies.set('ag_hndchief', () => '@Private take this.')
   const id = await webThread()
   calls.length = 0
@@ -182,8 +180,8 @@ test('kill points: a crash anywhere heals on the next sweep, with nothing lost a
   await t.test('mid-turn with no tool called: run again once', async () => {
     const id = await webThread()
     await threadService.add({ threadId: id, messages: [{ id: threadService.inboundId({ threadId: id, at: new Date(), ref: 'k2' }), role: 'user', parts: [{ type: 'text', text: 'half way' }], metadata: { author: 'mo@example.com' } }] })
-    await db.insertInto('thread_turn').values({ id: 'msg_turnk2xx', thread_id: id, agent_id: 'ag_hndchief' }).execute()
-    await db.insertInto('thread_chunk').values({ turn_id: 'msg_turnk2xx', seq: 0, chunk: JSON.stringify({ type: 'start' }) }).execute()
+    await db.insertInto('turn').values({ id: 'msg_turnk2xx', thread_id: id, agent_id: 'ag_hndchief' }).execute()
+    await db.insertInto('turn_chunk').values({ turn_id: 'msg_turnk2xx', seq: 0, chunk: JSON.stringify({ type: 'start' }) }).execute()
     await threadService.recover()
     assert.equal((await replyRows(id)).length, 0, 'no note: it runs again')
     calls.length = 0
@@ -194,9 +192,9 @@ test('kill points: a crash anywhere heals on the next sweep, with nothing lost a
   await t.test('mid-turn after a tool call: a note names the tools and it is not run blindly again', async () => {
     const id = await webThread()
     await threadService.add({ threadId: id, messages: [{ id: threadService.inboundId({ threadId: id, at: new Date(), ref: 'k3' }), role: 'user', parts: [{ type: 'text', text: 'open a PR' }], metadata: { author: 'mo@example.com' } }] })
-    await db.insertInto('thread_turn').values({ id: 'msg_turnk3xx', thread_id: id, agent_id: 'ag_hndchief' }).execute()
+    await db.insertInto('turn').values({ id: 'msg_turnk3xx', thread_id: id, agent_id: 'ag_hndchief' }).execute()
     const work = { type: 'data-work', id: 'work', data: { calls: [{ id: 'c', tool: 'web_search', app: null, kind: 'read', label: 'Search the web', past: 'Searched the web', ms: 1, status: 'done' }], ms: 1 } }
-    await db.insertInto('thread_chunk').values([{ turn_id: 'msg_turnk3xx', seq: 0, chunk: JSON.stringify({ type: 'start' }) }, { turn_id: 'msg_turnk3xx', seq: 1, chunk: JSON.stringify(work) }]).execute()
+    await db.insertInto('turn_chunk').values([{ turn_id: 'msg_turnk3xx', seq: 0, chunk: JSON.stringify({ type: 'start' }) }, { turn_id: 'msg_turnk3xx', seq: 1, chunk: JSON.stringify(work) }]).execute()
     await threadService.recover()
     const [[, note]] = await replyRows(id)
     assert.match(note, /^Stopped: OpenHut restarted before Egghead finished\. Ask again\. It had already run: Searched the web\.$/)
@@ -241,11 +239,10 @@ test('kill points: a crash anywhere heals on the next sweep, with nothing lost a
 test('Chief of Staff is seeded once with its profile, and deleting it never brings it back', async () => {
   await seed.run()
   await seed.run()
-  const held = await recordsService.get({ collection: 'agent', workspace: HOME, id: EGGHEAD.id })
-  const value = held?.value as { name: string; profile: string; featured: boolean; summary: string }
+  const value = await db.selectFrom('agent').select(['name', 'profile', 'featured', 'summary']).where('id', '=', EGGHEAD.id).executeTakeFirstOrThrow()
   assert.deepEqual([value.name, value.profile, value.featured, value.summary], ['Chief of Staff', 'egghead', true, EGGHEAD.summary])
-  assert.equal((await recordsService.list({ collection: 'agent', workspace: HOME })).filter((each) => (each.value as { profile?: string }).profile === 'egghead').length, 1)
-  await recordsService.remove({ collection: 'agent', workspace: HOME, id: EGGHEAD.id })
+  assert.equal((await db.selectFrom('agent').select('id').where('profile', '=', 'egghead').execute()).length, 1)
+  await db.deleteFrom('agent').where('id', '=', EGGHEAD.id).execute()
   await seed.run()
-  assert.equal((await recordsService.get({ collection: 'agent', workspace: HOME, id: EGGHEAD.id }))?.deleted, true)
+  assert.equal(await db.selectFrom('agent').select('id').where('id', '=', EGGHEAD.id).executeTakeFirst(), undefined)
 })

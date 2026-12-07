@@ -39,8 +39,8 @@ function agentPath(agentId: string) {
   return `/api/agents/${encodeURIComponent(agentId)}`
 }
 
-export const agentFaceQuery = (agentId: string) => queryOptions({ queryKey: agentFaceKey(agentId), queryFn: () => request({ schema: AgentFace, path: `/api/agent-faces/${agentId}` }), staleTime: Infinity })
+export const agentFaceQuery = (agentId: string) => queryOptions({ queryKey: agentFaceKey(agentId), queryFn: () => request({ schema: AgentFace, path: `/api/agents/${agentId}/face` }), staleTime: Infinity })
 
 export function saveAgentFace({ agentId, png }: { agentId: string; png: string }) {
-  return request({ schema: AgentFace, path: `/api/agent-faces/${agentId}`, method: 'PUT', body: { png } })
+  return request({ schema: AgentFace, path: `/api/agents/${agentId}/face`, method: 'PUT', body: { png } })
 }

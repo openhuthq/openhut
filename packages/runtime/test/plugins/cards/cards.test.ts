@@ -1,7 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { asks } from '../../../src/core/asks.ts'
-import { taskAsks } from '../../../src/plugins/tasks/asks.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
 import { runSet } from '../../../src/server/agents/run-set.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
@@ -10,14 +9,15 @@ import { settings } from '../../../src/server/platform/settings.ts'
 import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
 import type { Caller } from '../../../src/server/team/identity.ts'
 import { appWakes } from '../chat/app-wakes.ts'
+import { addPeople } from '../../server/people.ts'
 
 fakeAgentd()
 await migrate()
-await db.insertInto('person').values([
+await addPeople([
   { id: 'usr_cdboss0', email: 'boss@example.com', name: 'Boss', role: 'owner', removed_at: null },
   { id: 'usr_cdmoooo', email: 'mo@example.com', name: 'Mo', role: 'member', removed_at: null },
   { id: 'usr_cdbobbb', email: 'bob@example.com', name: 'Bob', role: 'member', removed_at: null },
-]).execute()
+])
 signIn()
 runSet.watch()
 await refresh()
@@ -38,7 +38,6 @@ const inboxOf = async (actor: Caller) => (await asks.waiting({ actor })).map((ea
 test.afterEach(async () => {
   await settled()
   await db.deleteFrom('ask').execute()
-  await db.deleteFrom('task').execute()
 })
 
 test('a card needs a button, and {draft} needs a draft', async () => {
@@ -84,7 +83,7 @@ test('the Inbox has only what\'s for the person and they can answer, newest firs
   assert.equal((await inboxOf(mo))[0], owners)
   assert.deepEqual((await inboxOf(mo)).sort(), [targeted, secret, owners, card].sort())
   assert.deepEqual(await inboxOf(bob), [])
-  await db.updateTable('ask').set({ agent_id: ops.id, person_id: bob.id }).where('id', '=', targeted).execute()
+  await db.updateTable('ask').set({ agent_id: ops.id, member_id: bob.id }).where('id', '=', targeted).execute()
   assert.deepEqual(await inboxOf(bob), [], 'Bob asked for it, but only its owner can change Ops')
 })
 
@@ -101,56 +100,4 @@ test('until an admin sets GitHub up, a request to connect it is only in the Inbo
   await settings.setGithubApp({ id: 7, slug: 'acme', name: 'acme', owner: 'acme', ownerType: 'Organization', ownerAvatar: '', pem: '', botId: 99 })
   assert.deepEqual((await inboxOf(mo)).sort(), [members, linear].sort())
   await settings.setGithubApp(null)
-})
-
-test('remind me later hides it until then, and only someone who can answer may set it', async () => {
-  const id = await send({ agentId: diary.id })
-  const at = new Date(Date.now() + 60_000).toISOString()
-  await assert.rejects(asks.remind({ actor: bob, id, at }), { status: 403 })
-  assert.equal((await asks.remind({ actor: mo, id, at })).remindAt, at)
-  assert.deepEqual(await inboxOf(mo), [])
-  await db.updateTable('ask').set({ remind_at: new Date(Date.now() - 1) }).where('id', '=', id).execute()
-  assert.deepEqual(await inboxOf(mo), [id])
-  assert.equal(events.at(-1), 'ask.due')
-})
-
-test('tasks follow asks: blocked while one is open, then back, with nothing of the ask on the task; a task moved by hand stays', async () => {
-  const add = (id: string, thread: string | null, state: 'doing' | 'todo' | 'review' = 'doing') => db.insertInto('task').values({ id, agent_id: ops.id, title: `Task ${id}`, state, origin: null, thread_id: thread, origin_label: 'this chat' }).execute()
-  const task = async (id: string) => db.selectFrom('task').select(['state', 'blocked_on']).where('id', '=', id).executeTakeFirstOrThrow()
-  await add('tk_here', ops.id)
-  await add('tk_there', 'th_elsewhere')
-  const first = await send()
-  await taskAsks.follow({ askId: first })
-  await taskAsks.follow({ askId: first })
-  const second = await send({ input: { ...CARD, title: 'Tell the team?' } })
-  await taskAsks.follow({ askId: second })
-  assert.deepEqual(await task('tk_here'), { state: 'blocked', blocked_on: 'Waiting for an answer' })
-  assert.deepEqual((await asks.waiting({ actor: mo })).map((each) => each.task), [{ id: 'tk_here', title: 'Task tk_here' }, { id: 'tk_here', title: 'Task tk_here' }])
-  assert.equal((await task('tk_there')).state, 'doing')
-
-  await asks.approve({ actor: mo, id: first, answer: { reply: 'Merge it.' } })
-  await taskAsks.follow({ askId: first, actor: mo })
-  await taskAsks.follow({ askId: first, actor: mo })
-  assert.deepEqual(await task('tk_here'), { state: 'blocked', blocked_on: 'Waiting for an answer' })
-  await asks.decline({ actor: mo, id: second })
-  await taskAsks.follow({ askId: second, actor: mo })
-  assert.deepEqual(await task('tk_here'), { state: 'doing', blocked_on: null })
-  const history = await db.selectFrom('task_activity').select(['by_name', 'state', 'text']).where('task_id', '=', 'tk_here').orderBy('created_at').execute()
-  assert.deepEqual(history, [{ by_name: 'Ops', state: 'blocked', text: 'Waiting for an answer' }, { by_name: 'Mo', state: 'doing', text: null }])
-
-  const third = await send()
-  await taskAsks.follow({ askId: third })
-  await db.updateTable('task').set({ state: 'canceled', blocked_on: null }).where('id', '=', 'tk_here').execute()
-  await asks.approve({ actor: mo, id: third, answer: { reply: 'Merge it.' } })
-  await taskAsks.follow({ askId: third, actor: mo })
-  assert.equal((await task('tk_here')).state, 'canceled')
-
-  const only = await send()
-  await taskAsks.follow({ askId: only })
-  assert.equal((await task('tk_there')).state, 'blocked', 'no task in this thread, so the only one in progress')
-  await db.updateTable('ask').set({ expires_at: new Date(0) }).where('id', '=', only).execute()
-  await asks.sweep()
-  assert.equal(events.at(-1), 'ask.expired')
-  await taskAsks.follow({ askId: only })
-  assert.equal((await task('tk_there')).state, 'doing')
 })

@@ -1,7 +1,8 @@
+import { orgScope } from '../server/platform/org-scope.ts'
 import * as z from 'zod'
 import { sql, type Kysely, type Selectable } from 'kysely'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
-import { ApproveAsk, DeclineAsk, ListAsks, RemindAsk, type Ask } from '@openhut/common/asks/ask.ts'
+import { ApproveAsk, DeclineAsk, ListAsks, type Ask } from '@openhut/common/asks/ask.ts'
 import { agentService } from '../server/agents/agent-service.ts'
 import { Origin } from '../server/inbox/routines.ts'
 import { allowOnly, db } from '../server/platform/db.ts'
@@ -16,6 +17,7 @@ import { APP_PLATFORM, AskDescription, defineTool, type AskKind, type Plugin, ty
 import { plugins } from './plugins.ts'
 import { inbox } from '../server/inbox/inbox.ts'
 import { threadService } from '../server/threads/thread-service.ts'
+import { roster } from '../server/team/people.ts'
 
 const SWEEP_MS = 60_000
 const CARRY_ON_MS = 30 * 60_000
@@ -34,8 +36,8 @@ export const asks = {
     const now = Date.now()
     const person = await personFor({ agentId, origin: from })
     const open = await db.selectFrom('ask').selectAll().where('agent_id', '=', agentId).where('kind', '=', kind).where('status', '=', 'open').where('input', '=', same)
-      .$if(anyone({ kind, input: same }), (query) => query.where('person_id', 'is not distinct from', person)).executeTakeFirst()
-    const asked = { origin: JSON.stringify(from), person_id: person, carry_on_at: unattended ? new Date(now + CARRY_ON_MS) : null, expires_at: unattended ? new Date(now + UNATTENDED_MS) : null }
+      .$if(anyone({ kind, input: same }), (query) => query.where('member_id', 'is not distinct from', person)).executeTakeFirst()
+    const asked = { origin: JSON.stringify(from), member_id: person, carry_on_at: unattended ? new Date(now + CARRY_ON_MS) : null, expires_at: unattended ? new Date(now + UNATTENDED_MS) : null }
     const row = open
       ? await db.updateTable('ask').set(asked).where('id', '=', open.id).returningAll().executeTakeFirstOrThrow()
       : await db.insertInto('ask').values({ id: newId('ask'), agent_id: agentId, kind, input: same, title: await kindOf(kind).title({ agentId, input: parsed }), why: said, ...asked }).returningAll().executeTakeFirstOrThrow()
@@ -43,7 +45,7 @@ export const asks = {
     const late = row.carry_on_at ? ' If nobody answers in 30 minutes, OpenHut tells you to carry on without it; they can still answer for 24 hours.' : ''
     const replies = kindOf(kind).replies
     const sent = replies ? `Sent "${row.title}" (${row.id}).` : `Asked for approval (${row.id}): ${row.title}. Nothing has changed yet.`
-    const whose = anyone(row) && (row.person_id || !replies) ? 'their' : 'your owner\'s'
+    const whose = anyone(row) && (row.member_id || !replies) ? 'their' : 'your owner\'s'
     return `${sent}${late} Tell the person in one line that it waits for ${whose} ${replies ? 'answer' : 'approval'} in OpenHut, then stop. The answer comes back to you as a message.`
   },
 
@@ -84,13 +86,6 @@ export const asks = {
     return oneAtATime({ id, work: () => declining({ actor, id, note }) })
   },
 
-  async remind({ actor, id, at }: { actor: Caller; id: string; at: string | null }): Promise<Ask> {
-    const row = await owned({ actor, id })
-    if (!await isFor({ actor, row })) throw new HttpError(403, 'Only the person this waits for can set a reminder.')
-    const next = await db.updateTable('ask').set({ remind_at: at === null ? null : new Date(at) }).where('id', '=', id).where('status', '=', 'open').returningAll().executeTakeFirst()
-    if (next) emit({ name: 'ask.reminded', actor, target: { type: 'ask', id, agentId: row.agent_id, kind: row.kind } })
-    return askOf(next ?? row)
-  },
 
   async get({ actor, id }: { actor: Caller; id: string }): Promise<Ask> {
     return askOf(await owned({ actor, id }))
@@ -101,14 +96,14 @@ export const asks = {
     const owner = (await agentService.find({ id: agentId })).owner === actor.email
     const cards = Object.entries(kinds()).flatMap(([name, kind]) => kind.replies ? [name] : [])
     const rows = await db.selectFrom('ask').selectAll().where('agent_id', '=', agentId)
-      .where((eb) => eb.or([eb('kind', 'not in', ['', ...cards]), eb('person_id', '=', actor.id), ...owner ? [eb('person_id', 'is', null)] : []]))
+      .where((eb) => eb.or([eb('kind', 'not in', ['', ...cards]), eb('member_id', '=', actor.id), ...owner ? [eb('member_id', 'is', null)] : []]))
       .orderBy('created_at', 'desc').orderBy('id', 'desc').limit(50).execute()
     return asksOf(rows)
   },
 
   async waiting({ actor }: { actor: Caller }): Promise<Ask[]> {
     await sweep()
-    const rows = await db.selectFrom('ask').selectAll().where('status', '=', 'open').where('remind_at', 'is', null).orderBy('created_at', 'desc').orderBy('id', 'desc').execute()
+    const rows = await db.selectFrom('ask').selectAll().where('status', '=', 'open').orderBy('created_at', 'desc').orderBy('id', 'desc').execute()
     const may = await Promise.all(rows.map(async (row) => await isFor({ actor, row }) && canAnswer({ actor, row })))
     return asksOf(rows.filter((_, index) => may[index]))
   },
@@ -136,8 +131,8 @@ export function asksPlugin(list: Plugin[]): Plugin {
       return ids.length ? { type: 'data-asks', data: ids } : undefined
     },
     start: () => {
-      void forgetSecrets().catch((err: unknown) => log.warn({ event: 'ask.forget_failed', error: messageOf(err) }))
-      setInterval(() => void sweep().catch((err: unknown) => log.warn({ event: 'ask.sweep_failed', error: messageOf(err) })), SWEEP_MS).unref()
+      void orgScope.each(forgetSecrets).catch((err: unknown) => log.warn({ event: 'ask.forget_failed', error: messageOf(err) }))
+      setInterval(() => void orgScope.each(sweep).catch((err: unknown) => log.warn({ event: 'ask.sweep_failed', error: messageOf(err) })), SWEEP_MS).unref()
     },
   }
 }
@@ -145,8 +140,6 @@ export function asksPlugin(list: Plugin[]): Plugin {
 export async function forgetSecrets(): Promise<void> {
   const names = Object.entries(kinds()).flatMap(([name, kind]) => Object.values(kind.input.shape).some(isSecret) ? [name] : [])
   await forget(await db.selectFrom('ask').selectAll().where('status', '!=', 'open').where('kind', 'in', names).execute())
-  const { rows } = await sql<{ found: string | null }>`select to_regclass('change_request')::text as found`.execute(db)
-  if (rows[0]?.found) await sql`update change_request set input = ask.input from ask where ask.id = change_request.id and ask.status <> 'open' and ask.input <> change_request.input`.execute(db)
 }
 
 async function forget(rows: Row[]): Promise<void> {
@@ -204,7 +197,7 @@ async function approving({ actor, id, answer }: { actor: Caller; id: string; ans
   const final = { ...input, ...edits }
   const title = await Promise.resolve().then(() => kind.title({ agentId: row.agent_id, input: final, applied: true })).catch(() => row.title)
   const note = await kind.run({ actor, ask: { ...askFor(row), input: final }, answer: given?.data })
-  const set = kind.replies ? { person_id: actor.id, note: note || null, reply: `${actor.email} answered "${title}":\n\n${note || ''}` } : { reply: `Approved and done: ${title}.${note ? ` ${note}` : ''}` }
+  const set = kind.replies ? { member_id: actor.id, note: note || null, reply: `${actor.email} answered "${title}":\n\n${note || ''}` } : { reply: `Approved and done: ${title}.${note ? ` ${note}` : ''}` }
   return answered({ actor, row, status: 'done', set: { input: JSON.stringify(final), title, ...set } })
 }
 
@@ -216,7 +209,7 @@ async function declining({ actor, id, note }: { actor: Caller; id: string; note?
   await kind?.declined?.({ actor, ask: askFor(row) })
   const head = kind?.replies ? `${actor.email} dismissed "${row.title}" without picking an answer.` : `Not approved: ${row.title}.`
   const next = said ? `They said: "${said}" If they want it done differently, change it and ask again.` : 'Nothing changed. Don\'t ask again unless they bring it up.'
-  return answered({ actor, row, status: 'declined', set: { ...kind?.replies && { person_id: actor.id }, note: said, reply: `${head} ${next}` } })
+  return answered({ actor, row, status: 'declined', set: { ...kind?.replies && { member_id: actor.id }, note: said, reply: `${head} ${next}` } })
 }
 
 function oneAtATime({ id, work }: { id: string; work: () => Promise<Ask> }): Promise<Ask> {
@@ -225,7 +218,7 @@ function oneAtATime({ id, work }: { id: string; work: () => Promise<Ask> }): Pro
   return run.finally(() => { if (answering.get(id) === run) answering.delete(id) })
 }
 
-async function answered({ actor, row, status, set }: { actor?: Caller; row: Row; status: 'done' | 'declined'; set: Partial<Pick<Row, 'input' | 'title' | 'note' | 'reply' | 'person_id'>> }): Promise<Ask> {
+async function answered({ actor, row, status, set }: { actor?: Caller; row: Row; status: 'done' | 'declined'; set: Partial<Pick<Row, 'input' | 'title' | 'note' | 'reply' | 'member_id'>> }): Promise<Ask> {
   const done = await db.updateTable('ask').set({ ...set, input: JSON.stringify(withoutSecrets({ kind: row.kind, input: set.input ?? row.input })), status, answered_at: new Date() }).where('id', '=', row.id).where('status', '=', 'open').returningAll().executeTakeFirst()
   if (!done) return askOf(await db.selectFrom('ask').selectAll().where('id', '=', row.id).executeTakeFirstOrThrow())
   await tell(done)
@@ -237,20 +230,18 @@ async function sweep(): Promise<void> {
   const names = Object.keys(kinds())
   const now = new Date()
   const unanswered = await db.updateTable('ask').set({ carry_on_at: null }).where('status', '=', 'open').where('carry_on_at', '<=', now).returningAll().execute()
-  const due = await db.updateTable('ask').set({ remind_at: null }).where('status', '=', 'open').where('remind_at', '<=', now).returningAll().execute()
   const late = await db.updateTable('ask').set({ status: 'expired', answered_at: now }).where('status', '=', 'open').where('expires_at', '<=', now).returningAll().execute()
   const gone = await db.updateTable('ask').set((eb) => ({ status: 'expired', answered_at: now, reply: sql<string>`${eb.ref('title')} || ${' didn\'t happen: OpenHut can\'t do this kind of ask any more.'}` }))
     .where('status', '=', 'open').where('kind', 'not in', names.length ? names : ['']).returningAll().execute()
   await forget([...late, ...gone])
   for (const row of [...unanswered, ...gone]) await tell(row)
-  for (const row of due) emit({ name: 'ask.due', target: { type: 'ask', id: row.id, agentId: row.agent_id, kind: row.kind } })
   for (const row of [...late, ...gone]) emit({ name: 'ask.expired', target: { type: 'ask', id: row.id, agentId: row.agent_id, kind: row.kind } })
 }
 
 async function tell(row: Row): Promise<void> {
   const origin = originOf(row)
   const open = await db.selectFrom('ask').select('title').where('agent_id', '=', row.agent_id).where('status', '=', 'open').where('origin', '=', row.origin).where('id', '!=', row.id).execute()
-  const said = [{ ref: `${row.id}${row.status}`, at: new Date(row.answered_at ?? Date.now()), author: 'OpenHut', text: noteOf({ row, open }), meta: { wake: true, silent: true, ask: row.id, origin, ...row.person_id && { personId: row.person_id } } }]
+  const said = [{ ref: `${row.id}${row.status}`, at: new Date(row.answered_at ?? Date.now()), author: 'OpenHut', text: noteOf({ row, open }), meta: { wake: true, silent: true, ask: row.id, origin, ...row.member_id && { personId: row.member_id } } }]
   await inbox.receive({ agentId: row.agent_id, where: await inbox.whereOf({ agentId: row.agent_id, origin }), said })
     .catch((err: unknown) => log.warn({ event: 'ask.tell_failed', ask: row.id, error: messageOf(err) }))
 }
@@ -279,13 +270,13 @@ async function requireAnswer({ actor, row }: { actor: Caller; row: Row }): Promi
 }
 
 async function isFor({ actor, row }: { actor: Caller; row: Row }): Promise<boolean> {
-  if (row.person_id && anyone(row)) return row.person_id === actor.id
+  if (row.member_id && anyone(row)) return row.member_id === actor.id
   return (await agentService.find({ id: row.agent_id })).owner === actor.email
 }
 
 async function personFor({ agentId, origin }: { agentId: string; origin: Origin }): Promise<string | null> {
   const id = await threadService.talkingTo({ agentId, origin })
-  const person = id && await db.selectFrom('person').select(['id', 'email', 'role']).where('id', '=', id).where('removed_at', 'is', null).executeTakeFirst()
+  const person = id && await db.selectFrom(roster()).select(['id', 'email', 'role']).where('id', '=', id).where('removed_at', 'is', null).executeTakeFirst()
   return person && (await agentService.visibleIds({ actor: person })).has(agentId) ? person.id : null
 }
 
@@ -341,21 +332,19 @@ function originOf(row: Pick<Row, 'origin'>): Origin {
 }
 
 async function asksOf(rows: Row[]): Promise<Ask[]> {
-  const found = await Promise.all(plugins().map((plugin) => plugin.askTasks?.(rows.map((row) => row.id))))
-  const tasks = new Map(found.flatMap((each) => [...each ?? []]))
-  return rows.map((row) => shown({ row, task: tasks.get(row.id) ?? null }))
+  return rows.map((row) => shown(row))
 }
 
 async function askOf(row: Row): Promise<Ask> {
   return (await asksOf([row]))[0]!
 }
 
-function shown({ row, task }: { row: Row; task: Ask['task'] }): Ask {
+function shown(row: Row): Ask {
   const answer = kinds()[row.kind]?.answer
   const form = answer && row.status === 'open' ? z.toJSONSchema(answer, { io: 'input' }) : undefined
   return {
     id: row.id, object: 'ask', kind: row.kind, agentId: row.agent_id, title: row.title, description: row.why, input: withoutSecrets(row),
-    status: row.status, note: row.note, anyone: anyone(row), task, threadId: threadOf(row), remindAt: row.remind_at ? new Date(row.remind_at).toISOString() : null, ...form && { form }, createdAt: row.created_at.toISOString(), answeredAt: row.answered_at ? new Date(row.answered_at).toISOString() : null,
+    status: row.status, note: row.note, anyone: anyone(row), threadId: threadOf(row), ...form && { form }, createdAt: row.created_at.toISOString(), answeredAt: row.answered_at ? new Date(row.answered_at).toISOString() : null,
   }
 }
 
@@ -370,26 +359,13 @@ const controller: FastifyPluginAsyncZod = async (app) => {
   app.post('/:id/approvals', { schema: { params: IdParams, body: ApproveAsk } }, async (req) => asks.approve({ actor: await who(req), id: req.params.id, answer: req.body?.answer }))
   app.post('/:id/undos', { schema: { params: IdParams } }, async (req) => asks.undo({ actor: await who(req), id: req.params.id }))
   app.post('/:id/declines', { schema: { params: IdParams, body: DeclineAsk } }, async (req) => asks.decline({ actor: await who(req), id: req.params.id, note: req.body?.note }))
-  app.post('/:id/reminders', { schema: { params: IdParams, body: RemindAsk } }, async (req) => asks.remind({ actor: await who(req), id: req.params.id, at: req.body.at }))
 }
 
 async function createTables(database: Kysely<Database>): Promise<void> {
   await sql`create table if not exists ask (
     id text primary key, agent_id text not null references agent(id) on delete cascade, kind text not null, input text not null, title text not null, why text not null,
-    origin text not null, status text not null default 'open', note text, reply text, told boolean not null default false, created_at timestamptz not null default now(),
-    answered_at timestamptz, expires_at timestamptz)`.execute(database)
-  await sql`alter table ask add column if not exists wake_id text, add column if not exists carry_on_at timestamptz, add column if not exists remind_at timestamptz, add column if not exists person_id text`.execute(database)
+    origin text not null, status text not null default 'open', note text, reply text, told boolean not null default false, member_id text, wake_id text,
+    created_at timestamptz not null default now(), answered_at timestamptz, expires_at timestamptz, carry_on_at timestamptz)`.execute(database)
   await sql`create index if not exists ask_by_agent on ask (agent_id, created_at desc)`.execute(database)
   await allowOnly({ table: 'ask', column: 'status', values: STATUSES })
-  const { rows } = await sql<{ found: string | null }>`select to_regclass('change_request')::text as found`.execute(database)
-  if (!rows[0]?.found) return
-  await sql`alter table change_request add column if not exists expires_at timestamptz, add column if not exists result text`.execute(database)
-  await sql`insert into ask (id, agent_id, kind, input, title, why, origin, status, note, reply, told, created_at, answered_at, expires_at)
-    select id, agent_id, action, input, summary, why, origin,
-      case status when 'pending' then 'open' when 'approved' then 'done' when 'denied' then 'declined' else 'expired' end, note,
-      case status when 'approved' then 'Approved and done: ' || summary || '.' || coalesce(' The result: ' || result, '')
-        when 'denied' then 'Not approved: ' || summary || '.' || coalesce(' They said: "' || note || '"', '')
-        when 'expired' then 'Nobody answered in time: ' || summary || ' didn''t happen.' end,
-      told, created_at, decided_at, expires_at
-    from change_request where agent_id in (select id from agent) on conflict (id) do nothing`.execute(database)
 }

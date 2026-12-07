@@ -20,7 +20,7 @@ const pageOf = ({ agentId, id }: { agentId: string; id: string }): string => `${
 export const artifacts = definePlugin({
   name: 'artifacts',
   migrate: createTables,
-  routes: () => ({ '/api/artifacts': artifactController, '/api/share': shareController, '/a': fileController }),
+  routes: () => ({ '/api/artifacts': artifactController, '/api/shared-artifacts': shareController, '/a': fileController }),
   agent: () => ({ instructions: IMAGES_PROMPT }),
   skill: { description: 'Publish web pages, site builds and previews, reports, PDFs and files people open beside the chat, and share them by link.', guide: ARTIFACTS_PROMPT },
   afterTurn: async (input) => artifactService.card(input),

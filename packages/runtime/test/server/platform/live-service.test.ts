@@ -16,22 +16,22 @@ import { seal, sha } from '../../../src/server/platform/secrets.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
 import { HERE } from '../../../src/server/team/home.ts'
-import { useFakeRecords } from '../agents/records-fake.ts'
+import { addPeople } from '../people.ts'
 
 const KEY = { authorization: 'Bearer test-key' }
 
 await migrate()
-useFakeRecords({ by: HERE })
-await db.insertInto('person').values([
+await addPeople([
   { id: 'usr_liveown', email: 'owner@example.com', name: 'Owner', role: 'owner', removed_at: null },
   { id: 'usr_livemia', email: 'mia@example.com', name: 'Mia', role: 'member', removed_at: null },
   { id: 'usr_livezed', email: 'zed@example.com', name: 'Zed', role: 'member', removed_at: null },
-]).execute()
+])
 await db.insertInto('session').values([
-  { hash: sha('ohs_livemia'), person_id: 'usr_livemia', expires_at: new Date(Date.now() + 600_000) },
-  { hash: sha('ohs_livezed'), person_id: 'usr_livezed', expires_at: new Date(Date.now() + 600_000) },
+  { id: `ses_${'ohs_livemia'}`, token_hash: sha('ohs_livemia'), account_id: `acc_${'usr_livemia'}`, expires_at: new Date(Date.now() + 600_000) },
+  { id: `ses_${'ohs_livezed'}`, token_hash: sha('ohs_livezed'), account_id: `acc_${'usr_livezed'}`, expires_at: new Date(Date.now() + 600_000) },
 ]).execute()
-await db.insertInto('agent').values({ id: 'ag_liveteam', name: 'Teamer', owner: 'owner@example.com', owner_id: 'usr_liveown', people: '["mia@example.com"]', instructions: '# Teamer', model: 'sonnet', net: 31, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+await db.insertInto('agent').values({ id: 'ag_liveteam', name: 'Teamer', owner_id: 'usr_liveown', instructions: '# Teamer', model: 'sonnet', net: 31, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+await db.insertInto('agent_access').values({ agent_id: 'ag_liveteam', member_id: 'usr_livemia', kind: 'use' }).execute()
 const MIA = { cookie: 'openhut_session=ohs_livemia' }
 const ZED = { cookie: 'openhut_session=ohs_livezed' }
 
@@ -108,13 +108,13 @@ test('everyone viewing a thread sees who is there and typing, and the same reply
   zed.send({ type: 'join', thread: 'ag_liveteam' })
   await until(() => zed.heard.some((each) => each.type === 'error'))
   assert.deepEqual(zed.heard.find((each) => each.type === 'error'), { type: 'error', thread: 'ag_liveteam', message: 'That chat doesn\'t exist, or you can\'t see it.' })
-  assert.equal((await app.inject({ method: 'GET', url: '/api/threads/ag_liveteam/stream', headers: ZED })).statusCode, 404)
-  assert.equal((await app.inject({ method: 'GET', url: '/api/threads/ag_liveteam/stream', headers: MIA })).statusCode, 204)
+  assert.equal((await app.inject({ method: 'GET', url: '/api/threads/ag_liveteam/events', headers: ZED })).statusCode, 404)
+  assert.equal((await app.inject({ method: 'GET', url: '/api/threads/ag_liveteam/events', headers: MIA })).statusCode, 204)
 
-  const sent = app.inject({ method: 'POST', url: '/api/threads/ag_liveteam/chat', headers: KEY, payload: { trigger: 'submit-message', message: { id: 'm1', role: 'user', parts: [{ type: 'text', text: 'Hi' }] } } })
+  const sent = app.inject({ method: 'POST', url: '/api/threads/ag_liveteam/messages', headers: KEY, payload: { trigger: 'submit-message', message: { id: 'm1', role: 'user', parts: [{ type: 'text', text: 'Hi' }] } } })
   await until(() => mia.last('presence')?.agent.state === 'replying')
   assert.deepEqual(mia.last('presence')?.agent.answering, ['owner@example.com'])
-  const joined = app.inject({ method: 'GET', url: '/api/threads/ag_liveteam/stream', headers: MIA })
+  const joined = app.inject({ method: 'GET', url: '/api/threads/ag_liveteam/events', headers: MIA })
   release()
   const res = await sent
   assert.equal(res.statusCode, 200)
@@ -123,7 +123,7 @@ test('everyone viewing a thread sees who is there and typing, and the same reply
   assert.equal(timeless((await joined).body), timeless(res.body))
   assert.ok(mia.heard.some((each) => each.type === 'presence' && each.agent.state === 'working' && each.agent.step === 'Search the web'))
   await until(() => mia.last('presence')?.agent.state === 'idle')
-  assert.equal((await app.inject({ method: 'GET', url: '/api/threads/ag_liveteam/stream', headers: MIA })).statusCode, 204)
+  assert.equal((await app.inject({ method: 'GET', url: '/api/threads/ag_liveteam/events', headers: MIA })).statusCode, 204)
 
   mia.ws.terminate()
   await until(() => owner.last('presence')?.people.length === 1)
@@ -138,7 +138,7 @@ test('everyone who can use an agent sees it go working and back without opening 
   assert.deepEqual(mia.last('agents')?.agents.map((each) => [each.id, each.activity, each.threads.length]), [['ag_liveteam', 'idle', 0]])
   assert.equal(typeof mia.last('agents')?.agents[0].status, 'string')
   assert.deepEqual(zed.last('agents')?.agents, [])
-  const sent = app.inject({ method: 'POST', url: '/api/threads/ag_liveteam/chat', headers: KEY, payload: { trigger: 'submit-message', message: { id: 'm2', role: 'user', parts: [{ type: 'text', text: 'Again' }] } } })
+  const sent = app.inject({ method: 'POST', url: '/api/threads/ag_liveteam/messages', headers: KEY, payload: { trigger: 'submit-message', message: { id: 'm2', role: 'user', parts: [{ type: 'text', text: 'Again' }] } } })
   await until(() => mia.last('agents')?.agents[0].activity === 'working')
   assert.deepEqual(mia.last('agents')?.agents[0].threads.map((each) => [each.id, each.agent.state]), [['ag_liveteam', 'replying']])
   release()

@@ -18,7 +18,7 @@ const Card = z.object({
 export type Card = z.infer<typeof Card>
 
 const Replied = z.object({ answer: z.object({ reply: z.string() }) })
-const STATUS = { approvals: 'done', declines: 'declined', undos: 'undone', reminders: 'open' } as const
+const STATUS = { approvals: 'done', declines: 'declined', undos: 'undone' } as const
 const DRAFT = '{draft}'
 
 export function cardOf(ask: Pick<Ask, 'input'>): Card | undefined {
@@ -39,8 +39,7 @@ export function shortReply({ reply, label }: Pick<Card['actions'][number], 'repl
 }
 
 export function saidOf({ verb, said }: Pick<Answer, 'verb' | 'said'>): string {
-  if (said && verb !== 'reminders') return `You: ${said}`
-  if (verb === 'reminders') return `Back ${said ?? 'later'}`
+  if (said) return `You: ${said}`
   return verb === 'declines' ? 'Dismissed' : 'You: Approved'
 }
 

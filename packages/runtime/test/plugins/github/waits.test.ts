@@ -8,9 +8,10 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
+import { addPeople } from '../../server/people.ts'
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_ghwaitow', email: 'wait@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_ghwaitow', email: 'wait@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_ghwaitag', name: 'Database', owner_id: 'usr_ghwaitow', instructions: '#', model: 'claude:sonnet', net: 72, channel_key: seal('k'.repeat(48)) }).execute()
 fakeAgentd()
 signIn({ email: 'wait@example.com' })
@@ -42,6 +43,6 @@ test('an install request waits for the owner, and the ask is approved once the n
   await installWaits.poll()
   assert.equal((await asks.get({ actor, id: askId })).status, 'done')
   assert.deepEqual(await installWaits.waiting({ askIds: [askId] }), [])
-  const grant = await db.selectFrom('connection_grant as g').innerJoin('connection as c', 'c.id', 'g.connection_id').select(['c.kind', 'c.account']).where('g.agent_id', '=', 'ag_ghwaitag').executeTakeFirst()
+  const grant = await db.selectFrom('connection_access as g').innerJoin('connection as c', 'c.id', 'g.connection_id').select(['c.kind', 'c.account']).where('g.agent_id', '=', 'ag_ghwaitag').executeTakeFirst()
   assert.deepEqual(grant, { kind: 'github', account: 'acme · acme-openhut[bot]' })
 })

@@ -36,5 +36,5 @@ export function useIsAdmin(): boolean {
 }
 
 export function usePeople() {
-  return useQuery({ queryKey: PEOPLE_KEY, queryFn: async () => (await request({ schema: People, path: '/api/people' })).data })
+  return useQuery({ queryKey: PEOPLE_KEY, queryFn: async () => (await request({ schema: People, path: '/api/members' })).data })
 }

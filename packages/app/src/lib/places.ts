@@ -3,7 +3,7 @@ import { Place } from '@openhut/common/channels/channel.ts'
 import { Thread } from '@openhut/common/threads/thread.ts'
 
 
-export const Origin = z.object({ platform: z.enum(['app', 'discord', 'webhook', 'routine']), label: z.string(), url: z.optional(z.string()), space: z.optional(z.boolean()) })
+export const Origin = z.object({ platform: z.enum(['app', 'discord', 'webhook', 'routine']), label: z.string(), url: z.optional(z.string()) })
 export type Origin = z.infer<typeof Origin>
 
 export const SourcedThread = z.extend(Thread, {
@@ -47,7 +47,7 @@ export function threadsOf({ threads, agent }: { threads: SourcedThread[]; agent:
   const newest = mine.filter((thread) => thread.id !== agent.id).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
   const main = mine.find((thread) => thread.id === agent.id) ?? {
     id: agent.id, object: 'thread', agentId: agent.id, members: [agent.id], lead: agent.id, title: '', origin: { platform: 'app', label: '' }, place: null, readOnly: false, continueUrl: null,
-    waiting: false, activeTurn: null, turns: [], ends: [], preview: '', archivedAt: null, archived: false, startedBy: null, status: null, seenAt: null, source: 'app', titleBy: 'auto', createdAt: agent.createdAt, updatedAt: agent.createdAt,
+    waiting: false, activeTurn: null, turns: [], ends: [], preview: '', archivedAt: null, archived: false, startedBy: null, status: null, seenAt: null, source: 'app', titleBy: 'auto', progress: null, createdAt: agent.createdAt, updatedAt: agent.createdAt,
   }
   return [main, ...newest]
 }

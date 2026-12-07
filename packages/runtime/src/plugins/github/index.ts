@@ -9,18 +9,19 @@ import { serverAppController } from './server-app.ts'
 import { installWaits } from './waits.ts'
 import { BODY_TOOLS, signed, signingOf, threadOf } from './sign.ts'
 import { createTables } from './tables.ts'
+import { orgScope } from '../../server/platform/org-scope.ts'
 
 export const github = definePlugin({
   name: 'github',
   migrate: createTables,
-  routes: () => ({ '/api/agent-faces': faceController, '/api/github-app': serverAppController }),
+  routes: () => ({ '/api/agents': faceController, '/api/github-app': serverAppController }),
   agent: ({ agent, connections }) => ({ instructions: connections.some(({ kind }) => kind === 'github') ? trailerNote(agent.name) : '' }),
   connectorCall: async ({ agentId, kind, tool, args }) => {
     if (kind !== 'github' || !settings.githubFooter()) return args
     const signing = signingOf({ tool, args })
     if (signing === 'leave') return args
     if (signing === 'first_comment') {
-      const first = await db.insertInto('github_thread').values({ agent_id: agentId, thread: threadOf(args) }).onConflict((conflict) => conflict.doNothing()).returning('thread').executeTakeFirst()
+      const first = await db.insertInto('github_intro').values({ agent_id: agentId, thread: threadOf(args) }).onConflict((conflict) => conflict.doNothing()).returning('thread').executeTakeFirst()
       if (!first) return args
     }
     const agent = await db.selectFrom('agent').select('name').where('id', '=', agentId).executeTakeFirst()
@@ -28,7 +29,7 @@ export const github = definePlugin({
     return { ...args, body: signed({ body: typeof args.body === 'string' ? args.body : '', name: agent.name, face: await faceService.publicUrl({ agentId }) }) }
   },
   start: () => {
-    void checkTools()
+    void orgScope.each(checkTools)
     installWaits.start()
   },
 })

@@ -11,10 +11,11 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
+import { addPeople } from '../people.ts'
 
 fakeAgentd()
 await migrate()
-await db.insertInto('person').values({ id: 'usr_permowner', email: 'perm@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_permowner', email: 'perm@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_permagent', name: 'Pulse', owner_id: 'usr_permowner', instructions: '#', model: 'claude:sonnet', net: 74, channel_key: seal('k'.repeat(48)), awake: false }).execute()
 await db.insertInto('connection').values({ id: 'cn_permdo0001', kind: 'mcp', name: 'DigitalOcean', owner_id: 'usr_permowner', config: seal('{}') }).execute()
 signIn({ email: 'perm@example.com' })
@@ -36,7 +37,7 @@ const chat = appWakes()
 const told = { at: (index: number) => chat.told.at(index)?.text }
 const settle = () => chat.settled()
 const idIn = (text: string) => /ask_[a-z0-9]+/.exec(text)?.[0] ?? ''
-const events = () => db.selectFrom('connection_event').select(['tool', 'outcome', 'approved_by']).where('agent_id', '=', agent.id).orderBy('id').execute()
+const events = () => db.selectFrom('tool_call').select(['tool', 'outcome', 'approved_by']).where('agent_id', '=', agent.id).orderBy('id').execute()
 
 test('a read runs at once and its secrets are hidden', async () => {
   const result = await connectionService.call({ agent, name: 'mcp_db-cluster-get', args: {}, reason: 'Check health', origin: app })
@@ -116,7 +117,7 @@ test('an app shows a problem only when it needs you: a rejected sign-in or repea
   const add = (id: string, kind: 'linear' | 'postgres', name: string) => db.insertInto('connection').values({ id, kind, name, owner_id: 'usr_permowner', config: seal('{}'), sign_in: kind === 'linear' }).execute()
   await add('cn_permpg00001', 'postgres', 'postgres')
   await add('cn_permlin0001', 'linear', 'Linear')
-  const call = (connectionId: string, outcome: 'allowed' | 'failed', minutesAgo: number, problem: 'auth' | null = null) => db.insertInto('connection_event').values({ agent_id: agent.id, connection_id: connectionId, tool: 'x', reason: 'r', outcome, ms: 1, approved_by: null, problem, at: new Date(Date.now() - minutesAgo * 60_000) }).execute()
+  const call = (connectionId: string, outcome: 'allowed' | 'failed', minutesAgo: number, problem: 'auth' | null = null) => db.insertInto('tool_call').values({ agent_id: agent.id, connection_id: connectionId, tool: 'x', reason: 'r', outcome, ms: 1, approved_by: null, problem, at: new Date(Date.now() - minutesAgo * 60_000) }).execute()
   const status = async (id: string) => (await connectionService.get({ actor: owner, id })).status
   await call('cn_permpg00001', 'allowed', 10)
   await call('cn_permpg00001', 'failed', 4)
@@ -156,13 +157,13 @@ test('the status rule: one failed call is the agent\'s business, old failures fa
 test('reconnect swaps the key in place: the same id, its grants and its tool permissions stay', async (t) => {
   t.mock.method(postgres, 'probe', async (dsn: string) => new URL(dsn).host.split(':')[0] + new URL(dsn).pathname)
   const made = await connectionService.create({ actor: owner, kind: 'postgres', name: 'Orders', dsn: 'postgres://reader:old@db-a:5432/orders' })
-  await db.insertInto('connection_grant').values({ id: 'grt_recon01', connection_id: made.id, agent_id: agent.id, created_at: new Date().toISOString() }).execute()
-  await db.insertInto('tool_permission').values({ agent_id: agent.id, connection_id: made.id, tool: 'postgres_query', state: 'allow', changed_by: owner.id }).execute()
+  await db.insertInto('connection_access').values({ id: 'grt_recon01', connection_id: made.id, agent_id: agent.id, created_at: new Date().toISOString() }).execute()
+  await db.insertInto('tool_rule').values({ agent_id: agent.id, connection_id: made.id, tool: 'postgres_query', state: 'allow', changed_by: owner.id }).execute()
   const again = await connectionService.reconnect({ actor: owner, id: made.id, dsn: 'postgres://reader:new@db-b:5432/orders' })
   assert.deepEqual([again.id, again.account], [made.id, 'db-b/orders'])
   assert.equal(connectionService.unsealed((await connectionService.owned({ id: made.id })).config).dsn, 'postgres://reader:new@db-b:5432/orders')
-  assert.equal((await db.selectFrom('connection_grant').selectAll().where('connection_id', '=', made.id).execute()).length, 1)
-  assert.equal((await db.selectFrom('tool_permission').selectAll().where('connection_id', '=', made.id).execute()).length, 1)
+  assert.equal((await db.selectFrom('connection_access').selectAll().where('connection_id', '=', made.id).execute()).length, 1)
+  assert.equal((await db.selectFrom('tool_rule').selectAll().where('connection_id', '=', made.id).execute()).length, 1)
   assert.equal((await connectionService.list({ actor: owner })).filter((each) => each.name === 'Orders').length, 1)
 })
 

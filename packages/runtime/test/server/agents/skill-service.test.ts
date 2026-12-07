@@ -6,12 +6,13 @@ import { seal } from '../../../src/server/platform/secrets.ts'
 import { runSet } from '../../../src/server/agents/run-set.ts'
 import { refresh, signIn } from './signed-in.ts'
 import { skillService } from '../../../src/server/agents/skill-service.ts'
+import { addPeople } from '../people.ts'
 
 await migrate()
-await db.insertInto('person').values([
+await addPeople([
   { id: 'usr_skillown', email: 'skillowner@example.com', role: 'admin', removed_at: null },
   { id: 'usr_skillmem', email: 'skillmember@example.com', role: 'member', removed_at: null },
-]).execute()
+])
 await db.insertInto('agent').values({ id: 'ag_skilltst', name: 'Dev', owner_id: 'usr_skillown', instructions: '# Dev', model: 'claude:sonnet', net: 9, channel_key: seal('k'.repeat(32)) }).execute()
 const owner = { id: 'usr_skillown', email: 'skillowner@example.com', role: 'admin' as const }
 const member = { id: 'usr_skillmem', email: 'skillmember@example.com', role: 'member' as const }

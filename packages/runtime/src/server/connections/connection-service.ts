@@ -29,6 +29,7 @@ import { asks } from '../../core/asks.ts'
 import { routineService } from '../inbox/routines.ts'
 import { plugins } from '../../core/plugins.ts'
 import { labelOf } from '../threads/work.ts'
+import { roster } from '../team/people.ts'
 
 const COLUMNS = ['id', 'kind', 'name', 'account', 'sign_in', 'owner_id', 'created_at', 'reconnected_at'] as const
 const REPEATED = 3
@@ -75,7 +76,7 @@ export const connectionService = {
   redirectUrl,
 
   async reachable({ agent }: { agent: { id: string; owner_id: string } }): Promise<ReachableConnection[]> {
-    return db.selectFrom('connection as c').innerJoin('connection_grant as g', 'g.connection_id', 'c.id').select(['c.id', 'c.kind', 'c.name'])
+    return db.selectFrom('connection as c').innerJoin('connection_access as g', 'g.connection_id', 'c.id').select(['c.id', 'c.kind', 'c.name'])
       .where('g.agent_id', '=', agent.id).orderBy('c.created_at').execute()
   },
 
@@ -379,7 +380,7 @@ async function record({ agentId, connectionId, tool, reason, outcome, ms = 0, ap
   const calls = journal.get(agentId) ?? []
   calls.push({ at: Date.now(), name: tool, connectionId, app: app ?? null, spec, action, args, outcome, ms, output: output?.slice(0, JOURNAL_TEXT), error: error?.slice(0, JOURNAL_TEXT) })
   journal.set(agentId, calls.slice(-JOURNAL))
-  await db.insertInto('connection_event').values({ agent_id: agentId, connection_id: connectionId, tool, reason: reason.slice(0, 500), outcome, ms, approved_by: approvedBy, problem: outcome === 'failed' ? problemOf(error) : null }).execute()
+  await db.insertInto('tool_call').values({ agent_id: agentId, connection_id: connectionId, tool, reason: reason.slice(0, 500), outcome, ms, approved_by: approvedBy, problem: outcome === 'failed' ? problemOf(error) : null }).execute()
 }
 
 async function keyedConfig({ kind, dsn, deployKey, token, url, header }: Omit<CreateConnection, 'name'>): Promise<{ config: Secret; account: string }> {
@@ -439,10 +440,10 @@ async function connectionsOf({ rows }: { rows: Row[] }): Promise<Connection[]> {
   if (!rows.length) return []
   const ids = rows.map((row) => row.id)
   const [owners, counts, successes, recent] = await Promise.all([
-    db.selectFrom('person').select(['id', 'email']).where('id', 'in', rows.map((row) => row.owner_id)).execute(),
-    db.selectFrom('connection_grant').select((eb) => ['connection_id', eb.fn.countAll<string>().as('n')]).where('connection_id', 'in', ids).groupBy('connection_id').execute(),
-    db.selectFrom('connection_event').select((eb) => ['connection_id', eb.fn.max('at').as('at')]).where('connection_id', 'in', ids).where('outcome', '=', 'allowed').groupBy('connection_id').execute(),
-    db.selectFrom((eb) => eb.selectFrom('connection_event as e').innerJoin('connection as c', 'c.id', 'e.connection_id')
+    db.selectFrom(roster()).select(['id', 'email']).where('id', 'in', rows.map((row) => row.owner_id)).execute(),
+    db.selectFrom('connection_access').select((eb) => ['connection_id', eb.fn.countAll<string>().as('n')]).where('connection_id', 'in', ids).groupBy('connection_id').execute(),
+    db.selectFrom('tool_call').select((eb) => ['connection_id', eb.fn.max('at').as('at')]).where('connection_id', 'in', ids).where('outcome', '=', 'allowed').groupBy('connection_id').execute(),
+    db.selectFrom((eb) => eb.selectFrom('tool_call as e').innerJoin('connection as c', 'c.id', 'e.connection_id')
       .select(['e.connection_id', 'e.at', 'e.outcome', 'e.problem', sql<number>`row_number() over (partition by e.connection_id order by e.id desc)`.as('n')])
       .where('e.connection_id', 'in', ids).where('e.outcome', 'in', ['allowed', 'failed']).where(sql<boolean>`(c.reconnected_at is null or e.at > c.reconnected_at)`).as('r'))
       .selectAll().where('n', '<=', REPEATED).orderBy('n').execute(),

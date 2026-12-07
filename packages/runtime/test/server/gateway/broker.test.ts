@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
+import { addPeople } from '../people.ts'
 
 const held: ServerResponse[] = []
 const fake = createServer((req, res) => void upstream(req, res))
@@ -21,7 +22,7 @@ const { brokerService, upstreams } = await import('../../../src/server/gateway/b
 const { agentService } = await import('../../../src/server/agents/agent-service.ts')
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_brokerow', email: 'broker@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_brokerow', email: 'broker@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_brokertt', name: 'Dev', owner_id: 'usr_brokerow', instructions: '# Dev', model: 'sonnet', net: 9, channel_key: seal('k'.repeat(32)) }).execute()
 await db.insertInto('channel').values({ id: 'ch_brokertg', agent_id: 'ag_brokertt', kind: 'telegram', status: 'connected', owner_address: '111', open: false, allowed: '', secrets: seal(JSON.stringify({ botToken: '123456:REAL-bot-token' })) }).execute()
 await db.insertInto('channel').values({ id: 'ch_brokersl', agent_id: 'ag_brokertt', kind: 'slack', status: 'connected', owner_address: '', open: false, allowed: 'C012ABCDEF', secrets: seal(JSON.stringify({ botToken: 'xoxb-REAL-bot', signingSecret: 'a'.repeat(32) })) }).execute()
@@ -36,7 +37,7 @@ after(() => {
 })
 
 const send = (path: string, init: RequestInit = {}) => fetch(`${gw}${path}`, { method: 'POST', ...init, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...init.headers } })
-const events = () => db.selectFrom('connection_event').select(['tool', 'reason', 'outcome']).where('agent_id', '=', 'ag_brokertt').orderBy('id').execute()
+const events = () => db.selectFrom('tool_call').select(['tool', 'reason', 'outcome']).where('agent_id', '=', 'ag_brokertt').orderBy('id').execute()
 
 test('the agent\'s own auth headers never reach the upstream; the seat does, with the rest of the request', async () => {
   const res = await send('/u/anthropic/v1/messages?beta=true', { headers: { 'x-api-key': 'sk-ant-api-leak', cookie: 'a=b', 'anthropic-beta': 'oauth-2025-04-20' }, body: '{"model":"sonnet"}' })

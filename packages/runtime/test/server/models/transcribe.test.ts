@@ -13,7 +13,7 @@ async function app() {
   const server = Fastify()
   answerErrors(server)
   server.setValidatorCompiler(validatorCompiler)
-  await server.register(transcribeController, { prefix: '/api/voice' })
+  await server.register(transcribeController, { prefix: '/api' })
   return server
 }
 
@@ -21,10 +21,10 @@ const wav = { authorization: 'Bearer test-key', 'content-type': 'audio/wav' }
 
 test('transcribing needs a sign-in, an OpenRouter key and a clip under 10 MB', async () => {
   const server = await app()
-  assert.equal((await server.inject({ method: 'POST', url: '/api/voice/transcribe', headers: { 'content-type': 'audio/wav' }, payload: Buffer.alloc(44) })).statusCode, 401)
-  const noKey = await server.inject({ method: 'POST', url: '/api/voice/transcribe', headers: wav, payload: Buffer.alloc(44) })
+  assert.equal((await server.inject({ method: 'POST', url: '/api/transcriptions', headers: { 'content-type': 'audio/wav' }, payload: Buffer.alloc(44) })).statusCode, 401)
+  const noKey = await server.inject({ method: 'POST', url: '/api/transcriptions', headers: wav, payload: Buffer.alloc(44) })
   assert.deepEqual([noKey.statusCode, noKey.json()], [409, { reason: 'no-key' }])
-  const big = await server.inject({ method: 'POST', url: '/api/voice/transcribe', headers: wav, payload: Buffer.alloc(10 * 1024 * 1024 + 1) })
+  const big = await server.inject({ method: 'POST', url: '/api/transcriptions', headers: wav, payload: Buffer.alloc(10 * 1024 * 1024 + 1) })
   assert.equal(big.statusCode, 413)
 })
 
@@ -42,6 +42,6 @@ test('dictation uses the first connected provider that can transcribe, until an 
   assert.equal((await server.inject({ method: 'PATCH', url: '/api/voice', headers: auth, payload: { provider: 'claude' } })).statusCode, 400)
   await server.inject({ method: 'PATCH', url: '/api/voice', headers: auth, payload: { provider: null } })
   assert.equal((await read()).provider, null)
-  const off = await server.inject({ method: 'POST', url: '/api/voice/transcribe', headers: wav, payload: Buffer.alloc(44) })
+  const off = await server.inject({ method: 'POST', url: '/api/transcriptions', headers: wav, payload: Buffer.alloc(44) })
   assert.deepEqual([off.statusCode, off.json()], [409, { reason: 'no-key' }])
 })

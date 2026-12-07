@@ -7,6 +7,7 @@ import { emit } from '../platform/events.ts'
 import { HttpError } from '../platform/http-error.ts'
 import { seal, unseal } from '../platform/secrets.ts'
 import { settings } from '../platform/settings.ts'
+import { roster } from '../team/people.ts'
 
 const Value = z.object({
   kind: z.union([ConnectionKind, z.literal('provider')]),
@@ -112,5 +113,5 @@ async function forget(id: string): Promise<void> {
 }
 
 async function ownerId(): Promise<string> {
-  return (await db.selectFrom('person').select('id').where('role', '=', 'owner').executeTakeFirstOrThrow()).id
+  return (await db.selectFrom(roster()).select('id').where('role', '=', 'owner').executeTakeFirstOrThrow()).id
 }

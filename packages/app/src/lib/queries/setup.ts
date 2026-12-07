@@ -4,7 +4,7 @@ import { SETUP_KEY } from '@/lib/query-keys'
 import { request } from '@/lib/api-client'
 
 export function useSetup() {
-  return useQuery({ queryKey: SETUP_KEY, queryFn: () => request({ schema: Setup, path: '/api/setup' }) })
+  return useQuery({ queryKey: SETUP_KEY, queryFn: () => request({ schema: Setup, path: '/api/install' }) })
 }
 
 export function useCloudUrl(): string | null {

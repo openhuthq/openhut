@@ -6,6 +6,7 @@ import { listen, log } from '../../platform/events.ts'
 import { messageOf } from '../../platform/http-error.ts'
 import { unseal } from '../../platform/secrets.ts'
 import { DiscordSecrets } from './discord.ts'
+import { orgScope } from '../../platform/org-scope.ts'
 
 const NAME_LIMIT_MS = 30 * 60_000
 const MAX_WAIT_MS = 2 ** 31 - 1
@@ -29,8 +30,10 @@ export const discordProfile = {
       if (renamed || connected || name === 'agent.face_saved') void discordProfile.sync(agentId)
       if (name === 'channel.deleted' || name === 'agent.deleted') problems.delete(agentId)
     })
-    void db.selectFrom('channel').select('agent_id').where('kind', '=', 'discord').where('status', '=', 'connected').execute()
-      .then((rows) => Promise.all(rows.map((row) => discordProfile.sync(row.agent_id))))
+    void orgScope.each(async () => {
+      const rows = await db.selectFrom('channel').select('agent_id').where('kind', '=', 'discord').where('status', '=', 'connected').execute()
+      await Promise.all(rows.map((row) => discordProfile.sync(row.agent_id)))
+    })
       .catch((err: unknown) => log.warn({ event: 'discord.profile_boot_failed', error: messageOf(err) }))
   },
 
@@ -50,14 +53,17 @@ async function syncNow(agentId: string): Promise<void> {
   clearTimeout(retries.get(agentId))
   retries.delete(agentId)
   const row = await db.selectFrom('channel').innerJoin('agent', 'agent.id', 'channel.agent_id')
-    .leftJoin('github_face', 'github_face.agent_id', 'channel.agent_id').leftJoin('discord_profile', 'discord_profile.agent_id', 'channel.agent_id')
-    .select(['agent.name', 'agent.face as picture', 'channel.secrets', 'github_face.sha256', 'github_face.png', 'discord_profile.face', 'discord_profile.nick'])
+    .leftJoin('avatar as github', (join) => join.onRef('github.agent_id', '=', 'channel.agent_id').on('github.platform', '=', 'github'))
+    .leftJoin('avatar as discord', (join) => join.onRef('discord.agent_id', '=', 'channel.agent_id').on('discord.platform', '=', 'discord'))
+    .select(['agent.name', 'agent.face as picture', 'channel.secrets', 'github.sha256', 'github.png', 'discord.sha256 as face', 'discord.nick'])
     .where('channel.agent_id', '=', agentId).where('channel.kind', '=', 'discord').where('channel.status', '=', 'connected').executeTakeFirst()
   problems.delete(agentId)
   if (!row) return
   const botToken = DiscordSecrets.parse(JSON.parse(unseal(row.secrets))).botToken
-  const save = (values: { face?: string; nick?: boolean }) => db.insertInto('discord_profile').values({ agent_id: agentId, face: null, nick: false, ...values })
-    .onConflict((conflict) => conflict.column('agent_id').doUpdateSet(values)).execute()
+  const save = ({ face, nick }: { face?: string; nick?: boolean }) => {
+    const values = { ...face !== undefined && { sha256: face }, ...nick !== undefined && { nick } }
+    return db.insertInto('avatar').values({ agent_id: agentId, platform: 'discord', ...values }).onConflict((conflict) => conflict.columns(['agent_id', 'platform']).doUpdateSet(values)).execute()
+  }
   const found: string[] = []
   const avatar = avatarOf(row)
   if (avatar && avatar.sha256 !== row.face) {

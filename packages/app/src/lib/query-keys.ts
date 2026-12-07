@@ -146,17 +146,7 @@ export function computerAdminsKey(computerId: string | undefined) {
   return [...COMPUTERS_KEY, 'admins', computerId]
 }
 
-export const TASKS_KEY = ['tasks']
-
-export const BOARD_TASKS_KEY = [...TASKS_KEY, 'board']
-
-export function tasksKey(agentId: string) {
-  return [...TASKS_KEY, 'agent', agentId]
-}
-
-export function taskKey(taskId: string) {
-  return [...TASKS_KEY, 'one', taskId]
-}
+export const WORK_KEY = ['work']
 export const TEMPLATES_KEY = ['templates']
 export const PHONES_KEY = ['phones']
 export const CLOUD_KEY = ['cloud']

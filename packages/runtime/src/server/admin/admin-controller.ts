@@ -4,9 +4,6 @@ import * as z from 'zod/mini'
 import { CompleteSeatSignIn, UpdateAdmin } from '@openhut/common/admin/admin.ts'
 import { admin, requireSignIn } from '../team/identity.ts'
 import { adminService } from './admin-service.ts'
-import { adminToken } from './admin-token.ts'
-import { idle } from '../computers/idle.ts'
-import { providerService } from '../models/provider-service.ts'
 import { IdParams } from '../platform/responses.ts'
 
 export const adminController: FastifyPluginAsyncZod = async (app) => {
@@ -25,14 +22,6 @@ export const adminController: FastifyPluginAsyncZod = async (app) => {
   app.patch('/', UpdateRequest, async (req) => adminService.update({ actor: await admin(req), patch: req.body }))
 }
 
-export const machineController: FastifyPluginAsyncZod = async (app) => {
-  app.get('/idle', ByToken, async () => idle())
-
-  app.post('/admin/provider-key', ProviderKeyRequest, async (req) => providerService.setKey({ id: 'openrouter', key: req.body.key, label: req.body.label }))
-
-  app.post('/admin-tokens', async (req) => adminToken.rotate(req))
-}
-
 export const updateController: FastifyPluginAsyncZod = async (app) => {
   app.post('/', StartUpdateRequest, async (req) => adminService.startUpdate({ actor: await admin(req), appVersion: req.headers['openhut-app-version'] }))
 }
@@ -45,8 +34,6 @@ export const healthController: FastifyPluginAsyncZod = async (app) => {
 }
 
 const SignedIn = { onRequest: requireSignIn }
-const ByToken = { onRequest: adminToken.require }
-const ProviderKeyRequest = { ...ByToken, schema: { body: z.object({ key: z.string().check(z.minLength(10), z.maxLength(500)), label: z.optional(z.string().check(z.maxLength(60))) }) } }
 const AdminOnly = { onRequest: async (req: FastifyRequest) => { await admin(req) } }
 const UpdateRequest = { schema: { body: UpdateAdmin } }
 const CompleteSeatRequest = { schema: { params: IdParams, body: CompleteSeatSignIn } }

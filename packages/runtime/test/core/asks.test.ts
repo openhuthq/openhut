@@ -24,12 +24,13 @@ import { config } from '../../src/server/platform/config.ts'
 import { plugins } from '../../src/core/plugins.ts'
 import { throughCallTool } from '../helpers/through-call-tool.ts'
 import { GENERIC, ownTools } from '../../src/core/skills.ts'
+import { addPeople } from '../server/people.ts'
 
 config.quietMs = 1000
 
 const agentd = fakeAgentd()
 await migrate()
-await db.insertInto('person').values({ id: 'usr_chgowner', email: 'chg@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_chgowner', email: 'chg@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_chgagent', name: 'Dev', owner_id: 'usr_chgowner', instructions: '#', model: 'claude:sonnet', net: 73, channel_key: seal('k'.repeat(48)), awake: false }).execute()
 await db.insertInto('channel').values({ id: 'ch_chgteleg', agent_id: 'ag_chgagent', kind: 'telegram', status: 'connected', account: '@chg_bot', owner_address: '15550002222', open: false, allowed: '', secrets: '' }).execute()
 
@@ -222,7 +223,7 @@ test('an agent changes its own instructions at once, with no approval, no restar
   assert.ok((await asks.inChat({ agentId: 'ag_chgagent', since: new Date(Date.now() - 60_000) })).includes(change.id), 'the chat shows the change as a card')
   await settled()
   assert.equal(told.length, before, 'nothing to tell the agent: it made the change')
-  const logged = await db.selectFrom('connection_event').select(['tool', 'reason', 'approved_by']).where('agent_id', '=', 'ag_chgagent').where('tool', '=', 'update_self').orderBy('id', 'desc').executeTakeFirstOrThrow()
+  const logged = await db.selectFrom('tool_call').select(['tool', 'reason', 'approved_by']).where('agent_id', '=', 'ag_chgagent').where('tool', '=', 'update_self').orderBy('id', 'desc').executeTakeFirstOrThrow()
   assert.deepEqual(logged, { tool: 'update_self', reason: 'Changed its own name or instructions', approved_by: null })
 
   await assert.rejects(asks.undo({ actor: { id: 'usr_chgmembr', email: 'member@example.com', role: 'member' }, id: change.id }), { status: 403 })
@@ -232,7 +233,7 @@ test('an agent changes its own instructions at once, with no approval, no restar
   assert.equal((await asks.undo({ actor: owner, id: change.id })).status, 'undone', 'undoing twice is a no-op')
   await settled()
   assert.match(told.at(-1)?.text ?? '', /Your owner undid this: Changed its instructions\. It's back to how it was before\./)
-  const undid = await db.selectFrom('connection_event').select(['reason', 'approved_by']).where('agent_id', '=', 'ag_chgagent').where('tool', '=', 'update_self').orderBy('id', 'desc').executeTakeFirstOrThrow()
+  const undid = await db.selectFrom('tool_call').select(['reason', 'approved_by']).where('agent_id', '=', 'ag_chgagent').where('tool', '=', 'update_self').orderBy('id', 'desc').executeTakeFirstOrThrow()
   assert.deepEqual(undid, { reason: 'Undid its own change of name or instructions', approved_by: 'usr_chgowner' })
   await assert.rejects(asks.undo({ actor: owner, id: idIn(await asks.create({ agentId: 'ag_chgagent', kind: 'add_webhook', input: { name: 'No undo' }, description: 'Needed for the job', origin: app })) }), /can't be undone here/)
 })
@@ -267,6 +268,7 @@ test('a grant made in the app reaches the agent at once without a restart, even 
 })
 
 test('asking for the same thing twice while it is open gives back the first ask', async () => {
+  await db.insertInto('channel').values({ id: 'ch_chgteleg', agent_id: 'ag_chgagent', kind: 'telegram', status: 'connected', account: '@chg_bot', owner_address: '15550002222', open: false, allowed: '', secrets: '' }).onConflict((oc) => oc.column('id').doNothing()).execute()
   const first = idIn(textOf(await client.callTool({ name: 'update_channel', arguments: { description: 'Same.', id: 'ch_chgteleg', allowed: ['15550004444'], origin: app } })))
   const again = idIn(textOf(await client.callTool({ name: 'update_channel', arguments: { description: 'Same again.', id: 'ch_chgteleg', allowed: ['15550004444'], origin: app } })))
   assert.equal(again, first)
@@ -288,25 +290,3 @@ test('two plugins can\'t define one ask kind, and a kind with a tool becomes an 
   assert.deepEqual(Object.keys(plugin.tools ?? {}), ['do_x'])
   assert.deepEqual(Object.keys(plugin.tools?.do_x.input ?? {}), ['description', 'x'])
 })
-
-test('change requests from before the upgrade become asks with the same ids, and a pending one can still be approved', async () => {
-  await db.schema.createTable('change_request').ifNotExists()
-    .addColumn('id', 'text', (col) => col.primaryKey()).addColumn('agent_id', 'text').addColumn('action', 'text').addColumn('input', 'text').addColumn('summary', 'text')
-    .addColumn('why', 'text').addColumn('origin', 'text').addColumn('status', 'text').addColumn('note', 'text').addColumn('told', 'boolean')
-    .addColumn('created_at', 'timestamptz').addColumn('decided_at', 'timestamptz').addColumn('expires_at', 'timestamptz').addColumn('result', 'text').execute()
-  const old = { agent_id: 'ag_chgagent', why: 'Old.', origin: JSON.stringify(app), created_at: new Date(), expires_at: null, result: null }
-  await sql`insert into change_request (id, agent_id, action, input, summary, why, origin, status, note, told, created_at, decided_at, expires_at, result) values
-    ('chg_oldpend1', ${old.agent_id}, 'update_self', '{"name":"Legacy"}', 'Rename to Legacy', ${old.why}, ${old.origin}, 'pending', null, false, now(), null, null, null),
-    ('chg_olddeny1', ${old.agent_id}, 'update_self', '{"name":"Nope"}', 'Rename to Nope', ${old.why}, ${old.origin}, 'denied', 'No', true, now(), now(), null, null)`.execute(db)
-  await migrate()
-  await migrate()
-  const rows = await db.selectFrom('ask').select(['id', 'kind', 'status', 'title', 'note']).where('id', 'like', 'chg_old%').orderBy('id').execute()
-  assert.deepEqual(rows, [
-    { id: 'chg_olddeny1', kind: 'update_self', status: 'declined', title: 'Rename to Nope', note: 'No' },
-    { id: 'chg_oldpend1', kind: 'update_self', status: 'open', title: 'Rename to Legacy', note: null },
-  ])
-  assert.equal((await asks.approve({ actor: owner, id: 'chg_oldpend1' })).status, 'done')
-  assert.equal((await db.selectFrom('agent').select('name').where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow()).name, 'Legacy')
-})
-
-test.after(() => { void client.close(); server.close() })

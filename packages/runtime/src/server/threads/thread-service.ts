@@ -5,7 +5,7 @@ import { pipeUIMessageStreamToResponse, type UIMessage, type UIMessageChunk } fr
 import { applySpecPatch, pipeJsonRender, SPEC_DATA_PART_TYPE, type JsonPatch } from '@json-render/core'
 import type { CardSpec } from '@openhut/common/cards/card.ts'
 import * as z from 'zod/mini'
-import { AGENT_HOME, ChatMessage, fileInHome, MAX_FILES, MessageValue, THREAD_TITLE_MAX, ToolProgress, UPLOADS, uploadName, Work, type AgentEnd, type ChatCall, type ChatFile, type CreateThread, type HomeFile, type SendChat, type Thread, type ThreadOrigin, type ThreadSource, type ThreadStatus, type ThreadWithMessages, type UploadFile } from '@openhut/common/threads/thread.ts'
+import { AGENT_HOME, ChatMessage, fileInHome, MAX_FILES, THREAD_TITLE_MAX, ToolProgress, UPLOADS, uploadName, Work, type AgentEnd, type ChatCall, type ChatFile, type CreateThread, type HomeFile, type SendChat, type Thread, type ThreadOrigin, type ThreadSource, type ThreadStatus, type ThreadWithMessages, type UploadFile } from '@openhut/common/threads/thread.ts'
 import type { Place } from '@openhut/common/channels/channel.ts'
 import { replyText, STEP } from '@openhut/common/threads/reply.ts'
 import type { Deleted } from '@openhut/common/api.ts'
@@ -16,11 +16,11 @@ import { emit, listen, log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { deleted } from '../platform/responses.ts'
 import { agentService } from '../agents/agent-service.ts'
+import { removal } from '../agents/removal.ts'
 import { apply } from '../agents/apply.ts'
-import { HERE, HOME } from '../team/home.ts'
+import { HERE } from '../team/home.ts'
 import { newId } from '../platform/secrets.ts'
-import { recordsService } from '../platform/records.ts'
-import { peopleOf, type Caller } from '../team/identity.ts'
+import type { Caller } from '../team/identity.ts'
 import { plugins } from '../../core/plugins.ts'
 import { providers } from '../models/providers/index.ts'
 import { sleep } from '../computers/sleep.ts'
@@ -28,6 +28,9 @@ import { turnWork, workFeed } from './work.ts'
 import { liveThreads, type LiveTurnHandle } from './live.ts'
 import { statusChunk, turns, type TurnEnd, type TurnRun } from './turns.ts'
 import { threadMembers, type MemberRow } from './thread-members.ts'
+import { orgScope } from '../platform/org-scope.ts'
+import { roster } from '../team/people.ts'
+import type { Link, Progress } from '@openhut/common/threads/progress.ts'
 
 const TURN_MS = 2 * 60 * 60_000
 const DAY_MS = 24 * 60 * 60_000
@@ -58,7 +61,6 @@ const LABEL = /^(?=.*wrote:)/gimu
 const IN_THREAD = '(You were asked in this thread. Your answer is posted here, so don\'t also post it in the channel the thread is in.)'
 const APP_ORIGIN: ThreadOrigin = { platform: 'app', label: 'OpenHut' }
 const NEW_THREAD = 'New thread'
-const BACKFILLED = 'thread_members_backfilled'
 const STOPPED = 'Stopped.'
 const TEXT_MS = 50
 const MISSING = 'That chat doesn\'t exist. It or its agent may have been deleted.'
@@ -69,7 +71,10 @@ const NAMING_CHARS = 2000
 const NAMING_MS = 60_000
 let lastMs = 0
 
-recordsService.onChange((change) => { if (change.collection === 'message') cache.clear() })
+removal.on(async (agentId) => {
+  await db.deleteFrom('message').where((eb) => eb.or([eb('thread_id', '=', agentId), eb('thread_id', 'in', eb.selectFrom('thread').select('id').where('agent_id', '=', agentId))])).execute()
+  cache.clear()
+})
 
 listen(({ name, target }) => {
   if (target?.type === 'ask') void waitingChanged(target.id)
@@ -77,20 +82,24 @@ listen(({ name, target }) => {
 })
 
 export const threadService = {
-  async list({ actor, archived = false, mine = false }: { actor: Caller; archived?: boolean; mine?: boolean }): Promise<Thread[]> {
+  reread(): void {
+    cache.clear()
+  },
+
+  async list({ actor, archived = false, mine = false, progress = false }: { actor: Caller; archived?: boolean; mine?: boolean; progress?: boolean }): Promise<Thread[]> {
     const view = await viewOf(actor)
     const agents = (await db.selectFrom('agent').selectAll().execute()).filter((agent) => view.usable.has(agent.id))
     const byId = new Map(agents.map((agent) => [agent.id, agent]))
-    const rows = await db.selectFrom('chat_thread').selectAll().$if(!archived, (query) => query.where('archived_at', 'is', null)).execute()
-    const chats: Chat[] = [...archived || mine ? [] : agents.map((agent) => ({ id: agent.id, agent })), ...rows.flatMap((row) => {
+    const rows = await db.selectFrom('thread').selectAll().$if(progress, (query) => query.where('progress_state', 'is not', null)).$if(!archived && !progress, (query) => query.where('archived_at', 'is', null)).execute()
+    const chats: Chat[] = [...archived || mine || progress ? [] : agents.map((agent) => ({ id: agent.id, agent })), ...rows.flatMap((row) => {
       const agent = byId.get(row.agent_id)
       return agent ? [{ id: row.id, agent, row }] : []
     })]
     const threads = await Promise.all(chats.map(async (chat) => {
       const said = await saidOf(chat).catch(() => [])
-      if (!said.length) return []
+      if (!said.length && !progress) return []
       const thread = threadOf({ chat, said, view })
-      if (thread.archived !== archived) return []
+      if (!progress && thread.archived !== archived) return []
       return !mine || mineFor({ thread, view }) ? [thread] : []
     }))
     return threads.flat().sort((a, b) => rankOf(a) - rankOf(b) || b.updatedAt.localeCompare(a.updatedAt))
@@ -137,16 +146,16 @@ export const threadService = {
     checkFiles({ id: 'new', role: 'user', parts })
     const lead = agentIds[0]
     const to = [...new Set([...agentIds, ...await taggedFor({ actor, text: body.text })])]
-    const id = await threadService.open({ agentId: lead, title: titleOf({ text: body.text, names: await namesNear(agents[0]) }), origin: body.space ? { ...APP_ORIGIN, space: true } : APP_ORIGIN })
+    const id = await threadService.open({ agentId: lead, title: titleOf({ text: body.text, names: await namesNear(agents[0]) }), origin: APP_ORIGIN })
     const people = await mentionedPeople({ text: body.text, given: body.people })
     return { id, agentId: lead, said: { ref: randomBytes(6).toString('base64url'), at: new Date(), author: actor.email, text: body.text, parts, meta: { to, personId: actor.id, ...people.length && { people } } } }
   },
 
-  async rename({ actor, id, title }: { actor: Caller; id: string; title: string }): Promise<Thread> {
+  async update({ actor, id, title, progress }: { actor: Caller; id: string; title?: string; progress?: 'working' | 'done' }): Promise<Thread> {
     const chat = await chatOf(id)
     await runner({ actor, id: chat.agent.id })
-    if (!chat.row) throw new HttpError(400, 'An agent\'s main chat is named after the agent. Rename the agent instead.')
-    await db.updateTable('chat_thread').set({ title: title.slice(0, THREAD_TITLE_MAX), title_by: 'person' }).where('id', '=', id).execute()
+    if (!chat.row) throw new HttpError(400, 'An agent\'s main chat is named after the agent and has no progress. Rename the agent instead.')
+    await db.updateTable('thread').set({ ...title && { title: title.slice(0, THREAD_TITLE_MAX), title_by: 'person' as const }, ...progress && { progress_state: progress, waiting_on: null, progress_at: new Date() } }).where('id', '=', id).execute()
     emit({ name: 'thread.updated', actor, target: { type: 'thread', id, agentId: chat.agent.id } })
     return threadService.view({ actor, id })
   },
@@ -169,36 +178,17 @@ export const threadService = {
     }
     const title = cleanName(text)
     if (!title) return undefined
-    const named = await db.updateTable('chat_thread').set({ title }).where('id', '=', chat.id).where('title_by', '=', 'auto').executeTakeFirst()
+    const named = await db.updateTable('thread').set({ title }).where('id', '=', chat.id).where('title_by', '=', 'auto').executeTakeFirst()
     if (named.numUpdatedRows) emit({ name: 'thread.updated', target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
     return title
   },
 
-  async unnamed(): Promise<string[]> {
-    const rows = await db.selectFrom('chat_thread').select('id').where('title_by', '=', 'auto').execute()
-    const found = await Promise.all(rows.map(async ({ id }) => {
-      const chat = await chatOf(id).catch(() => undefined)
-      if (!chat || !nameable(chat)) return []
-      return (await saidOf(chat)).some((each) => answeredIn({ message: each.message, lead: chat.agent.id })) ? [id] : []
-    }))
-    return found.flat()
-  },
 
   async replies({ threadId }: { threadId: string }): Promise<number | undefined> {
     const chat = await chatOf(threadId)
     return nameable(chat) ? (await saidOf(chat)).filter((each) => answeredIn({ message: each.message, lead: chat.agent.id })).length : undefined
   },
 
-  async backfillMembers(): Promise<void> {
-    if (await db.selectFrom('install_setting').select('name').where('name', '=', BACKFILLED).executeTakeFirst()) return
-    const now = new Date()
-    for (const { id } of await db.selectFrom('chat_thread').select('id').execute()) {
-      const said = await saidOf(await chatOf(id)).catch((): Said[] => [])
-      for (const each of said) await joinFrom({ threadId: id, message: each.message, seen: now })
-    }
-    await db.insertInto('install_setting').values({ name: BACKFILLED, value: now.toISOString() }).onConflict((conflict) => conflict.column('name').doNothing()).execute()
-    log.info({ event: 'thread.members_backfilled' })
-  },
 
   async seen({ actor, id }: { actor: Caller; id: string }): Promise<Thread> {
     await agentService.requireVisible({ actor, id: await threadService.agentIdOf(id) })
@@ -209,10 +199,10 @@ export const threadService = {
   agentIdOf: async (id: string): Promise<string> => (await chatOf(id)).agent.id,
 
   async open({ agentId, key, title, origin, place }: { agentId: string; key?: string; title: string; origin: ThreadOrigin; place?: ThreadPlace }): Promise<string> {
-    const found = () => db.selectFrom('chat_thread').select('id').where('key', '=', key ?? '').executeTakeFirst()
+    const found = () => db.selectFrom('thread').select('id').where('key', '=', key ?? '').executeTakeFirst()
     const held = key ? await found() : undefined
     if (held) return held.id
-    const made = await db.insertInto('chat_thread').values({ id: newId('th'), agent_id: agentId, key: key ?? null, title: title.slice(0, 120), origin: JSON.stringify(origin), ...place && { channel: place.platform, place: JSON.stringify(place) } })
+    const made = await db.insertInto('thread').values({ id: newId('th'), agent_id: agentId, key: key ?? null, title: title.slice(0, 120), origin: JSON.stringify(origin), ...place && { channel: place.platform, place: JSON.stringify(place) } })
       .onConflict((conflict) => conflict.column('key').where('key', 'is not', null).doNothing()).returning('id').executeTakeFirst()
     const id = made?.id ?? (await found())?.id
     if (!id) throw new HttpError(500, 'The chat couldn\'t be saved. Try again.')
@@ -223,11 +213,11 @@ export const threadService = {
   async bySession({ agentId, session }: { agentId: string; session: string }): Promise<string> {
     const id = session.split('.')[0] ?? ''
     if (id === agentId) return agentId
-    return (await db.selectFrom('chat_thread').select('id').where('id', '=', id).executeTakeFirst())?.id ?? agentId
+    return (await db.selectFrom('thread').select('id').where('id', '=', id).executeTakeFirst())?.id ?? agentId
   },
 
   async placed(place: ThreadPlace): Promise<string | undefined> {
-    return (await db.selectFrom('chat_thread').select('id').where('key', '=', keyOf(place)).executeTakeFirst())?.id
+    return (await db.selectFrom('thread').select('id').where('key', '=', keyOf(place)).executeTakeFirst())?.id
   },
 
   messages: async (threadId: string): Promise<{ id: string; message: ChatMessage }[]> => saidOf(await chatOf(threadId)),
@@ -255,7 +245,7 @@ export const threadService = {
   },
 
   async all(): Promise<string[]> {
-    const [agents, rows] = await Promise.all([db.selectFrom('agent').select('id').execute(), db.selectFrom('chat_thread').select('id').where('archived_at', 'is', null).execute()])
+    const [agents, rows] = await Promise.all([db.selectFrom('agent').select('id').execute(), db.selectFrom('thread').select('id').where('archived_at', 'is', null).execute()])
     return [...agents, ...rows].map((row) => row.id)
   },
 
@@ -335,7 +325,7 @@ export const threadService = {
   },
 
   async archiveIdle({ now = Date.now() }: { now?: number } = {}): Promise<string[]> {
-    const rows = await db.selectFrom('chat_thread').select('id').where('archived_at', 'is', null).execute()
+    const rows = await db.selectFrom('thread').select('id').where('archived_at', 'is', null).execute()
     const limits = new Map<string, Promise<number | null>>()
     const archived: string[] = []
     const { asks } = await waitingOn()
@@ -353,7 +343,7 @@ export const threadService = {
   },
 
   startArchiving(): void {
-    const sweep = () => void threadService.archiveIdle().catch((err: unknown) => log.warn({ event: 'thread.archive_sweep_failed', error: messageOf(err) }))
+    const sweep = () => void orgScope.each(() => threadService.archiveIdle()).catch((err: unknown) => log.warn({ event: 'thread.archive_sweep_failed', error: messageOf(err) }))
     sweep()
     setInterval(sweep, ARCHIVE_SWEEP_MS).unref()
   },
@@ -373,8 +363,8 @@ export const threadService = {
     const chat = await chatOf(id)
     const agent = await runner({ actor, id: chat.agent.id })
     const said = await saidOf(chat)
-    for (const each of said) await recordsService.remove({ collection: 'message', workspace: workspaceOf(agent), id: each.id, queue: true })
-    if (chat.row) await db.deleteFrom('chat_thread').where('id', '=', id).execute()
+    await db.deleteFrom('message').where('thread_id', '=', id).execute()
+    if (chat.row) await db.deleteFrom('thread').where('id', '=', id).execute()
     if (chat.row) await db.deleteFrom('thread_member').where('thread_id', '=', id).execute()
     cache.delete(id)
     emit({ name: 'thread.deleted', actor, target: { type: 'thread', id, agentId: agent.id } })
@@ -451,7 +441,7 @@ export const threadService = {
       resumed.set(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id }) ?? chat.agent.id}`, at)
       failedBefore.set(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id }) ?? chat.agent.id}`, failsOf(reply.message))
       answeredHere.delete(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id })}`)
-      await recordsService.remove({ collection: 'message', workspace: workspaceOf(chat.agent), id: reply.id, queue: true })
+      await db.deleteFrom('message').where('id', '=', reply.id).execute()
     }
     if (trailing.length) cache.delete(chat.id)
     if (!asked) return { agentId: (trailing.length === 1 && replier({ message: trailing[0].message, lead: chat.agent.id })) || chat.agent.id }
@@ -521,7 +511,7 @@ export const threadService = {
     if (!found) return
     const metadata = found.message.metadata && typeof found.message.metadata === 'object' ? found.message.metadata as Record<string, unknown> : {}
     const message = { ...found.message, metadata: change(metadata) }
-    await recordsService.put({ collection: 'message', id: messageId, parent: chat.id, workspace: workspaceOf(chat.agent), value: { message, ...found.session && { session: found.session } } satisfies MessageValue, queue: true })
+    await db.updateTable('message').set({ body: JSON.stringify(message) }).where('id', '=', messageId).execute()
     cache.delete(chat.id)
     emit({ name: 'thread.updated', target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
   },
@@ -578,7 +568,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     signal.addEventListener('abort', () => live.end(), { once: true })
     const members = membersOf({ said, lead })
     const names = await namesOf(members)
-    const asked = together({ asked: waiting.map((each) => each.message), names, lead, others: members.filter((each) => each !== agent.id).map((each) => names.get(each) ?? each), shared: !web || agent.shared || peopleOf(agent.people).length > 0, inThread: !!chat.row?.place && !!(JSON.parse(chat.row.place) as ThreadPlace).thread_id })
+    const asked = together({ asked: waiting.map((each) => each.message), names, lead, others: members.filter((each) => each !== agent.id).map((each) => names.get(each) ?? each), shared: !web || agent.shared || !!await db.selectFrom('agent_access').select('agent_id').where('agent_id', '=', agent.id).where('kind', '=', 'use').executeTakeFirst(), inThread: !!chat.row?.place && !!(JSON.parse(chat.row.place) as ThreadPlace).thread_id })
     const turn = { threadId: chat.id, personId: personOf(waiting) }
     let spoke = false
     const writer = { write: (chunk: UIMessageChunk) => {
@@ -634,7 +624,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     const hops = Math.max(0, ...waiting.map((each) => hopsOf(each.message))) + 1
     const by = byOf(waiting)
     const personId = personOf(waiting)
-    const tags = silent ? [] : taggedIn({ text, names: await workspaceNames(chat.agent) }).filter((each) => each !== agent.id)
+    const tags = silent ? [] : taggedIn({ text, names: await teamNames() }).filter((each) => each !== agent.id)
     const metadata = {
       ...agent.id !== lead && { agentId: agent.id }, answered, hops, ...by && { by }, ...personId && { personId },
       ...waiting.every((each) => isWake(each.message)) && { wake: true },
@@ -776,9 +766,9 @@ async function namesOf(ids: string[]): Promise<Map<string, string>> {
   return new Map(rows.map((row) => [row.id, row.name]))
 }
 
-async function workspaceNames(agent: AgentRow): Promise<Map<string, string>> {
-  const rows = await db.selectFrom('agent').select(['id', 'name', 'workspace']).execute()
-  return new Map(rows.filter((row) => (row.workspace ?? HOME) === workspaceOf(agent)).map((row) => [row.id, row.name]))
+async function teamNames(): Promise<Map<string, string>> {
+  const rows = await db.selectFrom('agent').select(['id', 'name']).execute()
+  return new Map(rows.map((row) => [row.id, row.name]))
 }
 
 export function taggedIn({ text, names }: { text: string; names: Map<string, string> }): string[] {
@@ -821,10 +811,10 @@ async function runner({ actor, id }: { actor: Caller; id: string }): Promise<Age
 function saidOf({ id, agent }: Chat): Promise<Said[]> {
   const held = cache.get(id)
   if (held) return held
-  const found = recordsService.list({ collection: 'message', workspace: workspaceOf(agent), parent: id }).then((rows) => rows.flatMap((row) => {
-    const value = z.safeParse(MessageValue, row.value).data
-    return value ? [{ id: row.id, by: row.by, message: { ...value.message, id: row.id }, session: value.session }] : []
-  }).sort((a, b) => a.id < b.id ? -1 : 1))
+  const found = db.selectFrom('message').select(['id', 'body', 'session']).where('thread_id', '=', id).orderBy('id').execute().then((rows) => rows.flatMap((row) => {
+    const message = z.safeParse(ChatMessage, JSON.parse(row.body)).data
+    return message ? [{ id: row.id, by: HERE, message: { ...message, id: row.id }, session: row.session ?? undefined }] : []
+  }))
   cache.set(id, found)
   found.catch(() => { if (cache.get(id) === found) cache.delete(id) })
   return found
@@ -832,9 +822,10 @@ function saidOf({ id, agent }: Chat): Promise<Said[]> {
 
 async function write({ chat, message: given, session }: { chat: Chat; message: ChatMessage; session?: string }): Promise<void> {
   const message = await withAgentMentions({ chat, message: given })
-  await recordsService.put({ collection: 'message', id: message.id, parent: chat.id, workspace: workspaceOf(chat.agent), value: { message, ...session && { session } } satisfies MessageValue, queue: true })
+  const body = JSON.stringify(message)
+  await db.insertInto('message').values({ id: message.id, thread_id: chat.id, body, session: session ?? null }).onConflict((oc) => oc.column('id').doUpdateSet({ body, ...session && { session } })).execute()
   cache.delete(chat.id)
-  if (chat.row) await db.updateTable('chat_thread').set({ archived_at: null }).where('id', '=', chat.id).where('archived_at', 'is not', null).execute()
+  if (chat.row) await db.updateTable('thread').set({ archived_at: null }).where('id', '=', chat.id).where('archived_at', 'is not', null).execute()
   if (chat.row) await threadMembers.revive(chat.id)
   emit({ name: 'thread.updated', target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
 }
@@ -843,7 +834,7 @@ async function write({ chat, message: given, session }: { chat: Chat; message: C
 async function withAgentMentions({ chat, message }: { chat: Chat; message: ChatMessage }): Promise<ChatMessage> {
   const text = textOf(message)
   if (!text.includes('@')) return message
-  const names = await workspaceNames(chat.agent)
+  const names = await teamNames()
   const tagged = taggedIn({ text, names })
   const meta = metaOf(message)
   const kept = Array.isArray(meta.mentions) ? meta.mentions as { id: string; kind: string }[] : []
@@ -868,12 +859,12 @@ async function moveOut({ chat, title, from, said }: { chat: Chat; title: string;
 }
 
 async function setArchived({ actor, chat, archived }: { actor?: Caller; chat: Chat; archived: boolean }): Promise<void> {
-  await db.updateTable('chat_thread').set({ archived_at: archived ? new Date() : null }).where('id', '=', chat.id).execute()
+  await db.updateTable('thread').set({ archived_at: archived ? new Date() : null }).where('id', '=', chat.id).execute()
   emit({ name: 'thread.updated', actor, target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
 }
 
 async function chatOf(id: string): Promise<Chat> {
-  const row = id.startsWith('th_') ? await db.selectFrom('chat_thread').selectAll().where('id', '=', id).executeTakeFirst() : undefined
+  const row = id.startsWith('th_') ? await db.selectFrom('thread').selectAll().where('id', '=', id).executeTakeFirst() : undefined
   if (id.startsWith('th_') && !row) throw new HttpError(404, MISSING)
   const agent = await findRow({ table: 'agent', id: row?.agent_id ?? id, missing: MISSING })
   return { id, agent, row }
@@ -887,28 +878,31 @@ async function waitingChanged(askId: string): Promise<void> {
 
 async function waitingOn(): Promise<Waiting> {
   const [asked, hooks] = await Promise.all([
-    db.selectFrom('ask').select(['agent_id', 'origin', 'kind', 'input', 'person_id']).where('status', '=', 'open').execute(),
-    db.selectFrom('inbox_source').select(['id', 'last_at']).where('kind', '=', 'webhook').execute(),
+    db.selectFrom('ask').select(['agent_id', 'origin', 'kind', 'input', 'member_id']).where('status', '=', 'open').execute(),
+    db.selectFrom('webhook').select(['id', 'last_at']).execute(),
   ])
   const kinds = Object.fromEntries(plugins().flatMap((plugin) => Object.entries(plugin.asks ?? {})))
   const asks: Waiting['asks'] = new Map()
   for (const ask of asked) {
     const id = await threadService.threadOfOrigin({ agentId: ask.agent_id, origin: JSON.parse(ask.origin) as { platform: string; chat_id: string } }).catch(() => undefined)
     const kind = kinds[ask.kind]
-    if (id) asks.set(id, [...asks.get(id) ?? [], { agentId: ask.agent_id, anyone: !kind?.replies && (kind?.anyone?.(JSON.parse(ask.input)) ?? false), personId: kind?.replies ? ask.person_id : null }])
+    if (id) asks.set(id, [...asks.get(id) ?? [], { agentId: ask.agent_id, anyone: !kind?.replies && (kind?.anyone?.(JSON.parse(ask.input)) ?? false), personId: kind?.replies ? ask.member_id : null }])
   }
   return { asks, calledAt: new Map(hooks.map((hook) => [hook.id, hook.last_at ? new Date(hook.last_at).getTime() : 0])) }
 }
 
 async function viewOf(actor?: Caller): Promise<View> {
-  const [waiting, members, usable, agents, people] = await Promise.all([
+  const [waiting, members, usable, agents, people, links] = await Promise.all([
     waitingOn(),
     actor ? threadMembers.of(actor.email) : new Map<string, MemberRow>(),
     actor ? agentService.visibleIds({ actor }) : new Set<string>(),
-    db.selectFrom('agent').select(['id', 'owner']).execute(),
-    db.selectFrom('person').select('email').execute(),
+    db.selectFrom('agent').select(['id', 'owner_id']).execute(),
+    db.selectFrom(roster()).select('email').execute(),
+    db.selectFrom('thread_link').select(['thread_id', 'url', 'kind', 'label', 'title', 'state', 'checks']).orderBy('created_at').execute(),
   ])
-  return { waiting, personId: actor?.id, members, usable, owned: new Set(agents.filter((agent) => actor && agent.owner === actor.email).map((agent) => agent.id)), people: new Set(people.map((row) => row.email)) }
+  const linked = new Map<string, Link[]>()
+  for (const { thread_id, ...link } of links) linked.set(thread_id, [...linked.get(thread_id) ?? [], { ...link, checks: link.checks as Link['checks'] }])
+  return { waiting, links: linked, personId: actor?.id, members, usable, owned: new Set(agents.filter((agent) => actor && agent.owner_id === actor.id).map((agent) => agent.id)), people: new Set(people.map((row) => row.email)) }
 }
 
 function waitsOn({ id, view }: { id: string; view: View }): boolean {
@@ -960,18 +954,18 @@ export function titleOf({ text, names }: { text: string; names: string[] }): str
 const escaped = (text: string): string => text.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&')
 
 async function namesNear(agent: AgentRow): Promise<string[]> {
-  return [...(await workspaceNames(agent)).values(), ...(await peopleNames()).values()]
+  return [...(await teamNames()).values(), ...(await peopleNames()).values()]
 }
 
 async function peopleNames(): Promise<Map<string, string>> {
-  const rows = await db.selectFrom('person').select(['email', 'name']).where('removed_at', 'is', null).execute()
+  const rows = await db.selectFrom(roster()).select(['email', 'name']).where('removed_at', 'is', null).execute()
   return new Map(rows.filter((row) => row.name.trim()).map((row) => [row.email, row.name.trim()]))
 }
 
 async function mentionedPeople({ text, given = [] }: { text: string; given?: string[] }): Promise<string[]> {
   if (!given.length && !text.includes('@')) return []
   const names = await peopleNames()
-  const known = new Set((await db.selectFrom('person').select('email').where('removed_at', 'is', null).execute()).map((row) => row.email))
+  const known = new Set((await db.selectFrom(roster()).select('email').where('removed_at', 'is', null).execute()).map((row) => row.email))
   return [...new Set([...taggedIn({ text, names }), ...given])].filter((email) => known.has(email))
 }
 
@@ -983,9 +977,6 @@ function textOf(message: UIMessage | ChatMessage): string {
   return replyText(message.parts)
 }
 
-function workspaceOf(agent: AgentRow): string {
-  return agent.workspace ?? HOME
-}
 
 export function placedId(ms: number): string {
   return idAt({ ms, tail: randomBytes(6).toString('base64url') })
@@ -1261,9 +1252,14 @@ function threadOf({ chat: { id, agent, row }, said, view }: { chat: Chat; said: 
   return {
     id, object: 'thread', agentId: agent.id, lead: agent.id, members: membersOf({ said, lead: agent.id }), title: row?.title ?? agent.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, said, waiting: view.waiting }), activeTurn: turns.current(id), turns: turns.states(id), ends: endsOf({ said, lead: agent.id }), preview: previewOf(said), archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
     archived: !!row && !!(row.archived_at || member?.archived_at), startedBy: typeof author === 'string' && view.people.has(author) ? author : null, status: statusOf({ id, said, view, member }),
-    seenAt: member?.seen_at ? new Date(member.seen_at).toISOString() : null, source: origin.platform as ThreadSource, titleBy: row?.title_by ?? 'auto',
+    seenAt: member?.seen_at ? new Date(member.seen_at).toISOString() : null, source: origin.platform as ThreadSource, titleBy: row?.title_by ?? 'auto', progress: progressOf({ row, links: view.links.get(id) ?? [] }),
     createdAt: at(said[0]?.id), updatedAt: activeAt({ chat: { id, agent, row }, said }).toISOString(),
   }
+}
+
+function progressOf({ row, links }: { row?: Selectable<Database['thread']>; links: Link[] }): Progress | null {
+  if (!row?.progress_state) return null
+  return { state: row.progress_state, waitingOn: row.waiting_on, steps: row.steps, links }
 }
 
 export function endsOf({ said, lead }: { said: Pick<Said, 'id' | 'message'>[]; lead: string }): AgentEnd[] {
@@ -1305,12 +1301,12 @@ const isWake = (message: ChatMessage): boolean => z.safeParse(Woken, message).su
 type Said = { id: string; by: string; message: ChatMessage; session?: string }
 type Inbound = { ref: string; at: Date; author: string; text: string; parts: ChatMessage['parts']; meta: Record<string, unknown> }
 type Waiting = { asks: Map<string, { agentId: string; anyone: boolean; personId: string | null }[]>; calledAt: Map<string, number> }
-type View = { waiting: Waiting; personId?: string; members: Map<string, MemberRow>; usable: Set<string>; owned: Set<string>; people: Set<string> }
+type View = { waiting: Waiting; links: Map<string, Link[]>; personId?: string; members: Map<string, MemberRow>; usable: Set<string>; owned: Set<string>; people: Set<string> }
 export type ThreadPlace = Place & { url?: string }
 type FilePart = z.infer<typeof FilePart>
 type ImagePart = { type: 'image_url'; image_url: { url: string } }
 type OpenAiMessage = { role: 'user' | 'assistant'; content: string | ({ type: 'text'; text: string } | ImagePart)[] }
 type AgentRow = Selectable<Database['agent']>
-type Chat = { id: string; agent: AgentRow; row?: Selectable<Database['chat_thread']> }
+type Chat = { id: string; agent: AgentRow; row?: Selectable<Database['thread']> }
 type TurnWork = ReturnType<typeof turnWork>
 

@@ -10,6 +10,7 @@ import { config } from '../../../src/server/platform/config.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
+import { addPeople } from '../../server/people.ts'
 
 fakeAgentd()
 await migrate()
@@ -18,7 +19,7 @@ const admin = person('admin', 'owner')
 const mo = person('mo', 'member')
 const ana = person('ana', 'member')
 const bob = person('bob', 'member')
-await db.insertInto('person').values([admin, mo, ana, bob].map((each) => ({ ...each, name: each.email, removed_at: null }))).execute()
+await addPeople([admin, mo, ana, bob].map((each) => ({ ...each, name: each.email, removed_at: null })))
 signIn()
 runSet.watch()
 await refresh()
@@ -80,7 +81,6 @@ test('on a shared agent, a card is only for the person whose message it was answ
   for (const actor of [admin, mo, bob]) {
     await assert.rejects(asks.approve({ actor, id, answer: { reply: 'No.' } }), { status: 404 })
     await assert.rejects(asks.decline({ actor, id }), { status: 404 })
-    await assert.rejects(asks.remind({ actor, id, at: null }), { status: 404 })
     assert.notEqual((await threadService.view({ actor, id: threadId })).status, 'needs')
   }
   assert.equal((await threadService.view({ actor: ana, id: threadId })).status, 'needs')
@@ -119,6 +119,5 @@ test('a private agent\'s asks are only in its owner\'s Inbox, though an admin ma
   await asks.create({ agentId: diary.id, kind: 'add_webhook', input: { name: 'Alerts' }, description: 'Needed for the job', origin: { platform: 'api_server', chat_id: diary.id } })
   assert.deepEqual(await asks.waiting({ actor: admin }), [])
   const [webhook] = (await asks.waiting({ actor: mo })).filter((each) => each.kind === 'add_webhook')
-  await assert.rejects(asks.remind({ actor: admin, id: webhook!.id, at: null }), { status: 403 })
   assert.equal((await asks.decline({ actor: admin, id: webhook!.id })).status, 'declined')
 })

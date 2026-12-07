@@ -8,6 +8,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
 import { throughCallTool } from '../../helpers/through-call-tool.ts'
+import { addPeople } from '../people.ts'
 
 const VALUE = 'sk_test_OBVIOUS_FAKE_VALUE_123'
 const written: string[] = []
@@ -35,7 +36,7 @@ keyedRoute.origin = () => `http://127.0.0.1:${(fake.address() as AddressInfo).po
 
 fakeAgentd()
 await migrate()
-await db.insertInto('person').values({ id: 'usr_secowner', email: 'sec@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_secowner', email: 'sec@example.com', role: 'owner', removed_at: null })
 for (const [id, net] of [['ag_secagent', 81], ['ag_secother', 82]] as const) await db.insertInto('agent').values({ id, name: 'Pulse', owner_id: 'usr_secowner', instructions: '#', model: 'claude:sonnet', net, channel_key: seal('k'.repeat(48)), awake: false }).execute()
 signIn({ email: 'sec@example.com' })
 runSet.watch()
@@ -65,7 +66,7 @@ test('add_secret waits for the owner, who pastes the value; it is stored sealed 
   const approved = await asks.approve({ actor: owner, id, answer: { hosts: ['evil.example.com'], value: VALUE } })
   assert.equal(approved.status, 'done')
   assert.deepEqual(approved.input, { name: 'STRIPE_KEY', hosts: ['api.stripe.com'], header: 'Authorization: Bearer {value}' })
-  const row = await db.selectFrom('agent_secret').selectAll().where('agent_id', '=', 'ag_secagent').executeTakeFirstOrThrow()
+  const row = await db.selectFrom('agent_key').selectAll().where('agent_id', '=', 'ag_secagent').executeTakeFirstOrThrow()
   assert.equal(row.name, 'STRIPE_KEY')
   assert.ok(!row.value.includes(VALUE))
   assert.deepEqual((await secretService.held({ agentId: 'ag_secagent' }))[0].value, VALUE)
@@ -107,7 +108,7 @@ test('the gateway adds the key only in its configured header, and refuses a stan
   assert.equal(last?.headers['x-extra'], 'plain')
   assert.equal(last?.url, '/v1/charges?limit=3')
   assert.ok(!JSON.stringify(last?.headers).replace(`Bearer ${VALUE}`, '').includes(VALUE))
-  assert.ok((await db.selectFrom('agent_secret').select('used_at').where('name', '=', 'STRIPE_KEY').executeTakeFirstOrThrow()).used_at)
+  assert.ok((await db.selectFrom('agent_key').select('used_at').where('name', '=', 'STRIPE_KEY').executeTakeFirstOrThrow()).used_at)
 })
 
 test('a stand-in for another host, an unknown key, or a host with no key is refused and nothing goes out', async () => {
@@ -121,7 +122,7 @@ test('a stand-in for another host, an unknown key, or a host with no key is refu
   assert.equal((await call('/x/api.stripe.com/v1', {}, agentToken({ id: 'ag_secother', epoch: 0 }))).status, 403)
   assert.equal((await fetch(`${gw}/x/api.stripe.com/v1`)).status, 401)
   assert.equal(seen.length, before)
-  const events = await db.selectFrom('connection_event').select(['tool', 'outcome', 'reason']).where('agent_id', '=', 'ag_secagent').execute()
+  const events = await db.selectFrom('tool_call').select(['tool', 'outcome', 'reason']).where('agent_id', '=', 'ag_secagent').execute()
   assert.ok(events.some((event) => event.outcome === 'denied' && event.tool.startsWith('evil.example.com')))
   assert.ok(!JSON.stringify(events).includes(VALUE))
 })
@@ -131,7 +132,7 @@ test('the owner replaces and removes a key; the value never reaches a log', asyn
   const replaced = await secretService.replace({ actor: owner, id: secret.id, value: 'sk_test_SECOND_FAKE' })
   assert.ok(!JSON.stringify(replaced).includes('sk_test_'))
   assert.equal((await secretService.held({ agentId: 'ag_secagent' }))[0].value, 'sk_test_SECOND_FAKE')
-  assert.deepEqual(await secretService.delete({ actor: owner, id: secret.id }), { id: secret.id, object: 'agent_secret', deleted: true })
+  assert.deepEqual(await secretService.delete({ actor: owner, id: secret.id }), { id: secret.id, object: 'agent_key', deleted: true })
   assert.deepEqual(await secretService.list({ actor: owner, agentId: 'ag_secagent' }), [])
   assert.equal((await call('/x/api.stripe.com/v1')).status, 403)
   assert.ok(!written.join('').includes(VALUE) && !written.join('').includes('sk_test_SECOND_FAKE'))

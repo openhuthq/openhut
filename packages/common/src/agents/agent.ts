@@ -47,7 +47,6 @@ export const Agent = z.object({
   runsOnServer: z._default(z.boolean(), false),
   runsOn: z._default(z.nullable(z.string()), null),
   changedBy: z._default(z.nullable(z.string()), null),
-  workspace: z._default(z.nullable(z.string()), null),
   shared: z._default(z.boolean(), false),
   people: z._default(z.array(z.string()), []),
   sidebars: z._default(z.array(z.string()), []),
@@ -74,7 +73,6 @@ export const CreateAgent = z.object({
   instructions: z.optional(z.string().check(z.maxLength(20_000))),
   model: z.optional(ModelKey),
   face: z.optional(Face),
-  workspace: z.optional(z.string().check(z.regex(/^[A-Za-z0-9_-]{8,64}$/))),
   shared: z.optional(z.boolean()),
   people: z.optional(Emails),
   sidebars: z.optional(Emails),
@@ -86,6 +84,7 @@ export const CreateAgent = z.object({
 export type CreateAgent = z.infer<typeof CreateAgent>
 
 export const UpdateAgentFields = {
+  awake: z.optional(z.literal(true)),
   name: z.optional(AgentName),
   instructions: z.optional(z.string().check(z.maxLength(20_000))),
   model: z.optional(ModelKey),

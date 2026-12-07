@@ -19,6 +19,7 @@ const catalogs = {
   openai: [on('gpt-5.5'), on('gpt-5.5-mini', 'fast')],
   compatible: [],
   openhut: [],
+  credits: [],
 }
 const slots = (model = 'claude:sonnet') => resolveSlots({ model, catalog: (provider) => catalogs[provider] })
 const agent = { id: 'ag_chantest', name: 'Dev', instructions: '# Dev', slots: slots(), net: 3, code_execution: true, web_browser: false }

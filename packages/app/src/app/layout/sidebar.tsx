@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
-import { Delete02Icon, InboxIcon, KanbanIcon, Tick02Icon, Logout01Icon, Message01Icon, PinIcon, PinOffIcon, PlusSignIcon, Settings02Icon, Share08Icon, ArrowDown02Icon, UserGroupIcon } from '@hugeicons/core-free-icons'
+import { Delete02Icon, InboxIcon, KanbanIcon, Tick02Icon, Logout01Icon, Message01Icon, PinIcon, PinOffIcon, PlusSignIcon, Settings02Icon, Share08Icon, ArrowDown02Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
 import type { OpenHutAgent } from '@/lib/openhut'
@@ -14,7 +14,7 @@ import { useResizable } from '@/components/resize-handle'
 import { ConvoRow, SIDEBAR_WIDTH, UnreadDot, WorkingRing } from '@/components/sidebar-row'
 import { GLASS, HOVER, I, PICKED } from '@/components/kit'
 import { PersonFace } from '@/components/custom/person-face'
-import { agentPath, INBOX_PATH, NEW_THREAD_PATH, threadRoute } from '@/config/paths'
+import { agentPath, INBOX_PATH } from '@/config/paths'
 import type { SourcedThread } from '@/lib/places'
 import { useDeleteAgent } from '@/features/agents/api/agents'
 import { useUpdateAgent } from '@/lib/queries/agents'
@@ -33,9 +33,8 @@ import { useInboxCount } from '@/features/inbox/count'
 import { useShareAsTemplate } from '@/features/templates/api'
 import { cn } from '@/lib/utils'
 import { agentWorking, useAgentsLive, type LiveAgentBoard } from '@/lib/thread-live'
-import { openThreadId, ThreadFaces } from '@/features/threads/components/thread-list'
-import { useThreads } from '@/features/threads/api/threads'
-import { repliedAt, shownTitle, unread } from '@/features/threads/sidebar'
+import { openThreadId } from '@/features/threads/components/thread-list'
+import { repliedAt, unread } from '@/features/threads/sidebar'
 import { pinned } from '@/app/layout/sidebar-order'
 import { OrganizationsMenu } from '@/app/layout/organizations'
 
@@ -51,18 +50,13 @@ export function Sidebar({ contacts, activeId, collapsed, onNew }: {
   const threadId = openThreadId(path)
   const boards = useAgentsLive()
   const all = contacts ?? []
-  const spaces = (useThreads().data ?? []).filter((thread) => thread.origin?.space && !thread.archived).sort((one, other) => Date.parse(repliedAt(other)) - Date.parse(repliedAt(one)))
-  const inSpace = spaces.some((thread) => thread.id === threadId)
   const pins = pinned(all)
   const loose = all.filter((contact) => !pins.includes(contact)).sort((one, other) => Date.parse(lastAt(other)) - Date.parse(lastAt(one)))
   const edges = useEdges()
   const size = useResizable({ key: 'openhut.sidebarWidth', label: 'Resize sidebar', min: 220, room: 560, edge: 'right' })
   if (collapsed) return <aside aria-label="Agents" className={cn('pushable still relative flex w-14 shrink-0 flex-col items-center overflow-hidden border-r border-hair pt-[52px] pb-3 transition-[width] duration-[300ms] ease-[cubic-bezier(.32,.72,0,1)] motion-reduce:transition-none', GLASS)}>
     <nav aria-label="Agents" className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto py-2">
-      {[...pins, ...loose].map((contact) => <RailAgent key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId && !inSpace} />)}
-      {spaces.map((thread) => { const names = thread.members.flatMap((id) => all.find(({ agent }) => agent.id === id)?.agent.name ?? [])
-        return <HoverCard key={thread.id} offset={8} card={<RailCard face={<ThreadFaces ids={thread.members} size={24} />} name={shownTitle(thread.title)} line={names.join(', ')} />}><a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} aria-label={shownTitle(thread.title)} aria-current={thread.id === threadId ? 'page' : undefined}
-          className={cn('grid size-11 shrink-0 place-items-center rounded-[10px]', HOVER, thread.id === threadId && PICKED)}><ThreadFaces ids={thread.members} size={36} /></a></HoverCard> })}
+      {[...pins, ...loose].map((contact) => <RailAgent key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
     </nav>
     <You />
   </aside>
@@ -70,15 +64,14 @@ export function Sidebar({ contacts, activeId, collapsed, onNew }: {
     {size.handle}
     <div className={cn('flex h-full flex-col transition-opacity duration-300 starting:opacity-0 phone:w-full', size.sized ? 'w-(--resized)' : SIDEBAR_WIDTH)}>
     <div className="flex h-[60px] shrink-0 items-start gap-2 pt-3 pr-3 pl-[52px] phone:items-center phone:pt-0 phone:pl-3">
-      <span className="ml-auto flex gap-2"><InboxButton /><HeadLink href="/tasks" label="Tasks" icon={KanbanIcon} /><Tooltip label="New agent"><Button type="button" variant="bare" aria-label="New agent" className={HEAD_BUTTON} onClick={all.length ? () => open('templates') : onNew}><I icon={PlusSignIcon} size={17} /></Button></Tooltip></span>
+      <span className="ml-auto flex gap-2"><InboxButton /><HeadLink href="/work" label="Work" icon={KanbanIcon} /><Tooltip label="New agent"><Button type="button" variant="bare" aria-label="New agent" className={HEAD_BUTTON} onClick={all.length ? () => open('templates') : onNew}><I icon={PlusSignIcon} size={17} /></Button></Tooltip></span>
     </div>
     <div className="relative flex min-h-0 flex-1 flex-col">
       <nav ref={edges.ref} aria-label="Agents" className={cn('no-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 pb-3', edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px,#000_calc(100%-48px),transparent)]', edges.top && !edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px)]', !edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,#000_calc(100%-48px),transparent)]')}>
         {pins.length > 0 && <div className="flex shrink-0 flex-wrap justify-center gap-1 pt-[13px] pb-4">
           {pins.map((contact) => <Tile key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId && !threadId} />)}
         </div>}
-        {loose.map((contact) => <AgentRow key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId && !inSpace} />)}
-        {spaces.map((thread) => <SpaceRow key={thread.id} thread={thread} names={thread.members.flatMap((id) => all.find(({ agent }) => agent.id === id)?.agent.name ?? [])} active={thread.id === threadId} />)}
+        {loose.map((contact) => <AgentRow key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
       </nav>
       {edges.next && <Button type="button" variant="bare" onClick={() => edges.next?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
         className="absolute bottom-2 left-1/2 flex h-[30px] -translate-x-1/2 items-center gap-1.5 rounded-full bg-unread pr-3 pl-2.5 text-[13px]/[18px] font-medium text-white shadow-[0_2px_6px_-2px_#1680f359] hover:bg-unread">
@@ -115,18 +108,6 @@ function RailCard({ face, name, line, mark }: { face: ReactNode; name: string; l
     <span className="flex min-w-0 items-center gap-2">{face}<span className="truncate text-[14px]/[20px] text-ink">{name}</span></span>
     {line && <p className="m-0 flex items-start gap-1.5 text-[13px]/[18px] text-body">{mark && <StatusMark mark={mark} size={14} className="mt-0.5" />}<span className="line-clamp-2 [overflow-wrap:anywhere]">{line}</span></p>}
   </>
-}
-
-function SpaceRow({ thread, names, active }: { thread: SourcedThread; names: string[]; active: boolean }) {
-  return <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} aria-current={active ? 'page' : undefined}
-    className={cn('row relative flex h-[53px] w-full shrink-0 items-center gap-2 rounded-[10px] pr-2.5 pl-[7px] text-left text-inherit no-underline', HOVER, active && PICKED)}>
-    <span className="grid size-10 shrink-0 place-items-center"><ThreadFaces ids={thread.members} size={40} /></span>
-    <span className="flex min-w-0 flex-1 flex-col">
-      <span className="truncate text-[14px]/[20px] text-ink">{shownTitle(thread.title)}</span>
-      <span className="truncate text-[13px]/[18px] text-body">{names.join(', ')}</span>
-    </span>
-    {thread.waiting && <StatusMark mark="needs" />}
-  </a>
 }
 
 function useEdges() {
@@ -200,7 +181,7 @@ function Tile({ contact, board, active }: { contact: Contact; board: LiveAgentBo
       className={cn('row relative flex h-[92px] max-w-full min-w-[88px] flex-col items-center justify-center gap-1.5 rounded-[10px] px-2 text-inherit no-underline data-popup-open:bg-picked', HOVER, active && PICKED)}>
       <span className={cn('relative grid size-14 place-items-center', !agent.online && 'opacity-45')}>
         <WorkingRing working={working}><Face agent={agent} size={56} snug className={cn(isWaking(agent) && WAKING_FACE)} /></WorkingRing>
-        {dot ? <UnreadDot size={12} className="absolute right-0.5 bottom-0.5" /> : agent.id === EGGHEAD.id && <Star />}
+        {dot ? <UnreadDot size={12} className="absolute right-0.5 bottom-0.5" /> : agent.profile === EGGHEAD.profile && <Star />}
       </span>
       <span className={cn('block max-w-full truncate text-center text-[13px]/[18px]', agent.online && trouble ? 'text-fail' : 'text-ink')}>{agent.name}</span>
     </a>
@@ -226,10 +207,9 @@ function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElem
   return <>
     <LongPressMenu menu={<>
       <DropdownMenuItem onClick={() => navigate(agentPath({ agentId: agent.id }))}><I icon={Message01Icon} size={16} />Open chat</DropdownMenuItem>
-      <DropdownMenuItem onClick={() => navigate(`${NEW_THREAD_PATH}?space=1&agent=${encodeURIComponent(agent.id)}`)}><I icon={UserGroupIcon} size={16} />New space</DropdownMenuItem>
       {agent.canEdit && <DropdownMenuItem onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'setup' }))}><I icon={Settings02Icon} size={16} />Settings</DropdownMenuItem>}
       {agent.canEdit && <DropdownMenuItem onClick={() => share.mutate(agent, { onSuccess: () => toast('Shared as a template', 'Your team finds it in Templates.'), onError: toastError })}><I icon={Share08Icon} size={16} />Share as template</DropdownMenuItem>}
-      {agent.canEdit && agent.id !== EGGHEAD.id && <DropdownMenuItem onClick={() => update.mutate({ featured: !agent.featured }, { onError: toastError })}><I icon={agent.featured ? PinOffIcon : PinIcon} size={16} />{agent.featured ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
+      {agent.canEdit && agent.profile !== EGGHEAD.profile && <DropdownMenuItem onClick={() => update.mutate({ featured: !agent.featured }, { onError: toastError })}><I icon={agent.featured ? PinOffIcon : PinIcon} size={16} />{agent.featured ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
       {agent.canEdit && agent.canManage && <DropdownMenuItem variant="destructive" disabled={!agent.online} onClick={() => setDeleting(true)}><I icon={Delete02Icon} size={16} />Delete…</DropdownMenuItem>}
     </>}>{children}</LongPressMenu>
     <ConfirmDialog open={deleting} onOpenChange={setDeleting} question={`Delete ${agent.name}?`} detail="Its chats, memory and skills go with it." action="Delete" onConfirm={() => remove.mutate(undefined, { onError: toastError })} />

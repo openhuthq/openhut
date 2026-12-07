@@ -9,7 +9,7 @@ const GRANT_LIST = List(Grant)
 const DELETED_GRANT = Deleted('grant')
 
 export function useGrants(filter: { agentId: string } | { connectionId: string }) {
-  return useQuery({ queryKey: grantsKey(filter), queryFn: () => request({ schema: GRANT_LIST, of: 'agentId' in filter ? filter.agentId : filter.connectionId, path: `/api/grants?${new URLSearchParams(filter)}` }).then((page) => page.data) })
+  return useQuery({ queryKey: grantsKey(filter), queryFn: () => request({ schema: GRANT_LIST, of: 'agentId' in filter ? filter.agentId : filter.connectionId, path: `/api/connection-access?${new URLSearchParams(filter)}` }).then((page) => page.data) })
 }
 
 export function useCreateGrant() {
@@ -23,7 +23,7 @@ export function useCreateGrant() {
 export function useDeleteGrant() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (grant: Grant) => request({ schema: DELETED_GRANT, of: grant.agentId, path: `/api/grants/${encodeURIComponent(grant.id)}`, method: 'DELETE' }),
+    mutationFn: (grant: Grant) => request({ schema: DELETED_GRANT, of: grant.agentId, path: `/api/connection-access/${encodeURIComponent(grant.id)}`, method: 'DELETE' }),
     onSuccess: (_, grant) => writeGrant(client, grant, (grants) => grants.filter((each) => each.id !== grant.id)),
   })
 }

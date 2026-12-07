@@ -2,6 +2,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import * as z from 'zod/mini'
 import type { GOOGLE_KINDS } from '@openhut/common/connections/connection.ts'
 import { settings } from '../../server/platform/settings.ts'
+import { config } from '../../server/platform/config.ts'
+import { orgScope } from '../../server/platform/org-scope.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
 import type { Connector, ConnectorContext, ToolSpec } from '../../server/integrations/connector.ts'
 import { mcp } from '../../server/integrations/mcp/mcp.ts'
@@ -104,6 +106,7 @@ async function renew(latest: Record<string, unknown>): Promise<GoogleConfig> {
 }
 
 function client(): { id: string; secret: string } {
+  if (config.cloud && config.googleClientId && config.googleClientSecret && !orgScope.maybe()) return { id: config.googleClientId, secret: config.googleClientSecret }
   const saved = settings.googleClient()
   if (!saved) throw new HttpError(409, 'Google needs your own OAuth client first. An admin adds it under Settings › Admin.')
   return saved

@@ -5,16 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 process.env.OPENHUT_INSTALL_DIR = mkdtempSync(join(tmpdir(), 'openhut-hosting-'))
-process.env.UPDATES = 'self'
 const { config, HOSTING_FILE, readHosting } = await import('../../../src/server/platform/config.ts')
 
-test('hosting settings come from the file over the environment, and a change is picked up without a restart', () => {
-  assert.deepEqual([config.publicUrl, config.updatesManaged, config.behindProxy, config.exposed], [undefined, false, false, false])
-  writeFileSync(HOSTING_FILE, 'PUBLIC_URL=https://cloud.openhut.dev/acme\nUPDATES=managed\nCLOUD_URL=https://cloud.openhut.dev/\nOPENHUT_BIND=0.0.0.0\n# a note\nNOT_OURS=1\nOWNER_EMAIL=Boss@Example.com\n')
+test('the bind address comes from the hosting file, and other lines are ignored', () => {
+  assert.equal(config.exposed, false)
+  writeFileSync(HOSTING_FILE, 'OPENHUT_BIND=0.0.0.0\n# a note\nPUBLIC_URL=https://example.com\n')
   assert.equal(readHosting(), true)
   assert.equal(readHosting(), false)
-  assert.deepEqual([config.publicUrl, config.updatesManaged, config.cloudUrl, config.ownerEmail, config.exposed, config.cloudProxySha256, config.behindProxy], ['https://cloud.openhut.dev/acme', true, 'https://cloud.openhut.dev', 'boss@example.com', true, undefined, false])
-  writeFileSync(HOSTING_FILE, 'CLOUD_PROXY_SECRET_SHA256=abc\n')
-  assert.equal(readHosting(), true)
-  assert.deepEqual([config.publicUrl, config.updatesManaged, config.behindProxy], [undefined, false, true])
+  assert.equal(config.exposed, true)
 })

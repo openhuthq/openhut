@@ -10,7 +10,7 @@ const Deleted = z.object({ id: z.string(), deleted: z.boolean() })
 export function useSetRole() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, role }: { id: string; role: MemberRole }) => request({ schema: Person, path: `/api/people/${id}`, method: 'PATCH', body: { role } }),
+    mutationFn: ({ id, role }: { id: string; role: MemberRole }) => request({ schema: Person, path: `/api/members/${id}`, method: 'PATCH', body: { role } }),
     onSuccess: () => client.invalidateQueries({ queryKey: PEOPLE_KEY }),
   })
 }
@@ -18,7 +18,7 @@ export function useSetRole() {
 export function useRemovePerson() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ id }: { id: string }) => request({ schema: Deleted, path: `/api/people/${id}`, method: 'DELETE' }),
+    mutationFn: ({ id }: { id: string }) => request({ schema: Deleted, path: `/api/members/${id}`, method: 'DELETE' }),
     onSuccess: () => client.invalidateQueries({ queryKey: PEOPLE_KEY }),
   })
 }

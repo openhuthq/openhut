@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createVerify, generateKeyPairSync } from 'node:crypto'
 import { github } from '../../../src/plugins/broker/github.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
+import { addPeople } from '../../server/people.ts'
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const APP = { id: 42, slug: 'acme-openhut', name: 'acme-openhut', owner: 'acme', ownerType: 'Organization' as const, ownerAvatar: 'https://avatars.githubusercontent.com/u/1', pem: privateKey.export({ type: 'pkcs1', format: 'pem' }).toString(), botId: 99 }
@@ -50,11 +51,11 @@ test('the gateway\'s token is minted as the server app, then cached', async (t) 
   const { db, migrate } = await import('../../../src/server/platform/db.ts')
   const { seal } = await import('../../../src/server/platform/secrets.ts')
   await migrate()
-  await db.insertInto('person').values({ id: 'usr_ghtokenn', email: 'gh@example.com', role: 'owner', removed_at: null }).execute()
+  await addPeople({ id: 'usr_ghtokenn', email: 'gh@example.com', role: 'owner', removed_at: null })
   await db.insertInto('agent').values({ id: 'ag_ghtokenn', name: 'Dev', owner_id: 'usr_ghtokenn', instructions: '#', model: 'sonnet', net: 13, channel_key: seal('k'.repeat(32)) }).execute()
   await db.insertInto('connection').values({ id: 'cn_ghtokenn', kind: 'github', name: 'GitHub', owner_id: 'usr_ghtokenn', config: seal(JSON.stringify({ installationId: 8 })), created_at: new Date() }).execute()
   await assert.rejects(github.gitToken({ agentId: 'ag_ghtokenn' }), /No GitHub connection is granted/)
-  await db.insertInto('connection_grant').values({ id: 'gr_ghtokenn', connection_id: 'cn_ghtokenn', agent_id: 'ag_ghtokenn', created_at: new Date() }).execute()
+  await db.insertInto('connection_access').values({ id: 'gr_ghtokenn', connection_id: 'cn_ghtokenn', agent_id: 'ag_ghtokenn', created_at: new Date() }).execute()
   assert.equal(await github.gitToken({ agentId: 'ag_ghtokenn' }), 'ghs_fresh')
   assert.equal(await github.gitToken({ agentId: 'ag_ghtokenn' }), 'ghs_fresh')
   assert.equal(seen.length, 1)
@@ -62,7 +63,7 @@ test('the gateway\'s token is minted as the server app, then cached', async (t) 
   const [header, payload, signature] = seen[0].authorization.replace('Bearer ', '').split('.')
   assert.ok(createVerify('RSA-SHA256').update(`${header}.${payload}`).verify(publicKey, signature, 'base64url'))
   assert.equal(JSON.parse(Buffer.from(payload, 'base64url').toString()).iss, 42)
-  await db.insertInto('tool_permission').values({ agent_id: 'ag_ghtokenn', connection_id: 'cn_ghtokenn', tool: 'git_push', state: 'allow', changed_by: 'usr_ghtokenn' }).execute()
+  await db.insertInto('tool_rule').values({ agent_id: 'ag_ghtokenn', connection_id: 'cn_ghtokenn', tool: 'git_push', state: 'allow', changed_by: 'usr_ghtokenn' }).execute()
   await github.gitToken({ agentId: 'ag_ghtokenn', push: true })
   assert.equal(seen.length, 2, 'a push always gets a fresh token, so permissions granted since the last one apply')
 })

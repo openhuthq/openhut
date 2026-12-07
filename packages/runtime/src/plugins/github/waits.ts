@@ -5,38 +5,44 @@ import { db } from '../../server/platform/db.ts'
 import { listen, log } from '../../server/platform/events.ts'
 import { messageOf } from '../../server/platform/http-error.ts'
 import type { Caller } from '../../server/team/identity.ts'
+import { orgScope } from '../../server/platform/org-scope.ts'
 
 const POLL_MS = 60_000
 const WAIT_MS = 7 * 24 * 60 * 60_000
 
+type Wait = { actor: Caller; permissions: unknown; known: number[] }
+
+const waits = () => db.selectFrom('code').where('kind', '=', 'github_install')
+const drop = (askId: string) => db.deleteFrom('code').where('kind', '=', 'github_install').where('id', '=', askId).execute()
+
 export const installWaits = {
   async add({ askId, actor, permissions }: { askId: string; actor: Caller; permissions: unknown }): Promise<void> {
     const known = (await github.installations()).map((each) => each.installationId)
-    const row = { actor: JSON.stringify(actor), permissions: JSON.stringify(permissions ?? {}), known: JSON.stringify(known) }
-    await db.insertInto('github_install_wait').values({ ask_id: askId, ...row }).onConflict((conflict) => conflict.column('ask_id').doUpdateSet(row)).execute()
+    const data = JSON.stringify({ actor, permissions: permissions ?? {}, known } satisfies Wait)
+    await db.insertInto('code').values({ id: askId, kind: 'github_install', data, expires_at: new Date(Date.now() + WAIT_MS) })
+      .onConflict((conflict) => conflict.column('id').doUpdateSet({ data })).execute()
   },
 
   async waiting({ askIds }: { askIds: string[] }): Promise<{ askId: string; since: string }[]> {
     if (!askIds.length) return []
-    const rows = await db.selectFrom('github_install_wait').select(['ask_id', 'created_at']).where('ask_id', 'in', askIds).execute()
-    return rows.map((row) => ({ askId: row.ask_id, since: new Date(row.created_at).toISOString() }))
+    const rows = await waits().select(['id', 'created_at']).where('id', 'in', askIds).execute()
+    return rows.map((row) => ({ askId: row.id, since: new Date(row.created_at).toISOString() }))
   },
 
   async poll(): Promise<void> {
-    await db.deleteFrom('github_install_wait').where('created_at', '<', new Date(Date.now() - WAIT_MS)).execute()
-    const rows = await db.selectFrom('github_install_wait as w').innerJoin('ask as a', 'a.id', 'w.ask_id').select(['w.ask_id', 'w.actor', 'w.permissions', 'w.known', 'a.status']).execute()
+    await db.deleteFrom('code').where('kind', '=', 'github_install').where('expires_at', '<', new Date()).execute()
+    const rows = await db.selectFrom('code').where('code.kind', '=', 'github_install').innerJoin('ask', 'ask.id', 'code.id').select(['code.id', 'code.data', 'ask.status']).execute()
     if (!rows.length || !github.app()) return
     const installations = await github.installations()
     for (const row of rows) {
-      const known: number[] = JSON.parse(row.known)
-      const fresh = installations.find((each) => !known.includes(each.installationId))
-      if (row.status !== 'open') await db.deleteFrom('github_install_wait').where('ask_id', '=', row.ask_id).execute()
+      const wait = JSON.parse(row.data) as Wait
+      const fresh = installations.find((each) => !wait.known.includes(each.installationId))
+      if (row.status !== 'open') await drop(row.id)
       if (row.status !== 'open' || !fresh) continue
-      const actor = JSON.parse(row.actor) as Caller
       const { config, account } = await github.installed(fresh.installationId)
-      const connection = await connectionService.save({ actor, kind: 'github', name: github.app()?.name ?? 'GitHub', config, account, signIn: false })
-      await db.deleteFrom('github_install_wait').where('ask_id', '=', row.ask_id).execute()
-      await asks.approve({ actor, id: row.ask_id, answer: { connectionId: connection.id, permissions: JSON.parse(row.permissions) } })
+      const connection = await connectionService.save({ actor: wait.actor, kind: 'github', name: github.app()?.name ?? 'GitHub', config, account, signIn: false })
+      await drop(row.id)
+      await asks.approve({ actor: wait.actor, id: row.id, answer: { connectionId: connection.id, permissions: wait.permissions } })
     }
   },
 
@@ -46,6 +52,6 @@ export const installWaits = {
       const actor = event.actor as Caller
       void installWaits.add({ askId: event.target.id, actor, permissions: event.properties?.permissions }).catch((err: unknown) => log.warn({ event: 'github.install_wait_failed', error: messageOf(err) }))
     })
-    setInterval(() => { void installWaits.poll().catch((err: unknown) => log.warn({ event: 'github.install_poll_failed', error: messageOf(err) })) }, POLL_MS).unref()
+    setInterval(() => { void orgScope.each(() => installWaits.poll()).catch((err: unknown) => log.warn({ event: 'github.install_poll_failed', error: messageOf(err) })) }, POLL_MS).unref()
   },
 }

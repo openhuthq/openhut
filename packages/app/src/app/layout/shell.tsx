@@ -25,12 +25,12 @@ import { ErrorBoundary } from '@/components/error-boundary'
 import { ASK_KINDS } from '@/app/asks'
 import { OneAsk } from '@/features/asks/card'
 import { Inbox } from '@/features/inbox/inbox'
-import { TaskPage, TasksBoard } from '@/features/tasks/board'
-import { PhoneTask, PhoneTasks } from '@/features/tasks/phone'
+import { WorkBoard } from '@/features/work/board'
+import { PhoneWork } from '@/features/work/phone'
 import { NewThread } from '@/features/threads/components/new-thread'
 import { ThreadsDialog } from '@/features/threads/components/threads-dialog'
 
-export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'agent' } | { page: 'inbox' } | { page: 'tasks' } | { page: 'new-thread' } | { page: 'missing' }>
+export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'agent' } | { page: 'inbox' } | { page: 'work' } | { page: 'new-thread' } | { page: 'missing' }>
 
 export function Shell({ route }: { route: ShellRoute }) {
   const agents = useAgents()
@@ -65,7 +65,6 @@ export function Shell({ route }: { route: ShellRoute }) {
   order.current = contacts.map(({ agent }) => agent.id)
   const asked = new URLSearchParams(search).get('agent')
   const lead = contacts.find(({ agent }) => agent.id === asked)?.agent ?? contacts[0]?.agent
-  const space = new URLSearchParams(search).has('space')
   return <div data-collapsed={hidden || undefined} className="group/shell relative flex h-dvh overflow-hidden bg-canvas pt-[env(safe-area-inset-top)] phone:bg-sidebar pb-[env(safe-area-inset-bottom)] text-left">
     {!phone && <Tooltip label={hidden ? 'Show sidebar ⌘\\' : 'Hide sidebar ⌘\\'}><Button type="button" variant="bare" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} aria-expanded={!hidden} onClick={() => setCollapsed((on) => !on)} className={cn(ICON_BUTTON, 'absolute top-3 left-3 z-30')}><I icon={SidebarLeftIcon} size={18} /></Button></Tooltip>}
     <ErrorBoundary><Sidebar contacts={agents.data && contacts} activeId={threadId && threadId !== activeId ? undefined : activeId} collapsed={hidden} onNew={newAgent} /></ErrorBoundary>
@@ -75,10 +74,9 @@ export function Shell({ route }: { route: ShellRoute }) {
         : <AgentView key={route.agentId} agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} />)}
       {route.page === 'home' && agents.data && <Home first={contacts[0]?.agent.id} adding={route.adding} />}
       {route.page === 'inbox' && (phone ? <PhonePage><Inbox kinds={ASK_KINDS} Body={OneAsk} /></PhonePage> : <Inbox kinds={ASK_KINDS} Body={OneAsk} />)}
-      {route.page === 'tasks' && !phone && (route.taskId ? <TaskPage key={route.taskId} taskId={route.taskId} /> : <TasksBoard />)}
-      {route.page === 'tasks' && phone && <PhonePage grouped><PhoneTasks /></PhonePage>}
-      {route.page === 'tasks' && phone && route.taskId && <PhonePage key={route.taskId} to="/tasks" grouped><PhoneTask taskId={route.taskId} /></PhonePage>}
-      {route.page === 'new-thread' && agents.data && (phone ? <PhonePage><NewThread key={space ? `space:${asked ?? ''}` : lead?.id} lead={space ? undefined : lead} with={space ? contacts.find(({ agent }) => agent.id === asked)?.agent : undefined} /></PhonePage> : <NewThread key={space ? `space:${asked ?? ''}` : lead?.id} lead={space ? undefined : lead} with={space ? contacts.find(({ agent }) => agent.id === asked)?.agent : undefined} />)}
+      {route.page === 'work' && !phone && <WorkBoard />}
+      {route.page === 'work' && phone && <PhonePage grouped><PhoneWork /></PhonePage>}
+      {route.page === 'new-thread' && lead && (phone ? <PhonePage><NewThread key={lead.id} lead={lead} /></PhonePage> : <NewThread key={lead.id} lead={lead} />)}
       {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>
     {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} onScratch={newAgent} />}

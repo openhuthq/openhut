@@ -5,9 +5,10 @@ import { channelService } from '../../../src/server/channels/channel-service.ts'
 import { chat } from '../../../src/server/chat/index.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
+import { addPeople } from '../../server/people.ts'
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_postown1', email: 'postown@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_postown1', email: 'postown@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_postnote', name: 'Police', owner_id: 'usr_postown1', instructions: '#', model: 'sonnet', net: 96, channel_key: seal('k'.repeat(48)) }).execute()
 mock.method(channelService, 'postTargets', async () => [
   { channel: 'ch_postdisc', chat: '111', place: '#alerts', target: 'discord:111' },
@@ -36,8 +37,6 @@ test('post_message posts in the place it names, by name or chat, on Discord and 
   assert.deepEqual(await run({ place: '#random', message: 'hi' }), { text: 'You can\'t post in #random. Pass place as one of: #alerts, #ops, your Telegram.', isError: true })
 })
 
-test('without a place, post_message uses the agent\'s old usual place, else asks for one', async () => {
+test('without a place, post_message asks for one', async () => {
   assert.deepEqual(await run({ message: 'DB down' }), { text: 'Say where to post with place. Pass place as one of: #alerts, #ops, your Telegram.', isError: true })
-  await db.updateTable('agent').set({ notify: JSON.stringify({ default: { platform: 'discord', chat_id: '222', chat_name: '#ops' }, rules: 'Outages only.' }) }).where('id', '=', 'ag_postnote').execute()
-  assert.equal(await run({ message: 'DB down again' }), 'Posted in #ops.')
 })

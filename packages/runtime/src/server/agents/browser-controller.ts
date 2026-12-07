@@ -5,7 +5,7 @@ import { browserService } from './browser-service.ts'
 import { IdParams } from '../platform/responses.ts'
 
 export const browserController: FastifyPluginAsyncZod = async (app) => {
-  app.get('/:id/live', { websocket: true, schema: { params: IdParams, querystring: LiveQuery } }, (socket, req) => browserService.live({ socket, req, agentId: req.params.id, fps: req.query.fps }))
+  app.get('/:id/browser', { websocket: true, schema: { params: IdParams, querystring: LiveQuery } }, (socket, req) => browserService.live({ socket, req, agentId: req.params.id, fps: req.query.fps }))
 }
 
 const LiveQuery = z.object({ fps: z._default(z.coerce.number().check(z.int(), z.minimum(1), z.maximum(60)), 30) })

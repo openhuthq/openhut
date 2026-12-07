@@ -11,6 +11,7 @@ import { inbound, telegramSecret } from '../../../src/server/channels/inbound.ts
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { chat } from '../../../src/server/chat/index.ts'
+import { addPeople } from '../people.ts'
 
 const sent: { chat_id: number; text: string }[] = []
 const telegram = createServer((req, res) => {
@@ -29,7 +30,7 @@ Object.assign(config, { telegramApi: `http://127.0.0.1:${(telegram.address() as 
 fakeAgentd()
 test.mock.method(chat, 'flush', async () => undefined)
 await migrate()
-await db.insertInto('person').values({ id: 'usr_tgowner1', email: 'tg@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_tgowner1', email: 'tg@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values([
   { id: 'ag_tgclaim1', name: 'Juniper', owner_id: 'usr_tgowner1', instructions: '#', model: 'claude:sonnet', net: 74, channel_key: seal('k'.repeat(48)), awake: false },
   { id: 'ag_tgclaim2', name: 'Rover', owner_id: 'usr_tgowner1', instructions: '#', model: 'claude:sonnet', net: 75, channel_key: seal('k'.repeat(48)), awake: false },
@@ -71,7 +72,7 @@ test('a bot token alone makes a linking channel with a one-time Start link, and 
   assert.equal(owned.ownerAddress, '123456789')
   assert.deepEqual(owned.names, { 123456789: 'Sam' })
   assert.deepEqual(sent.map((each) => [each.chat_id, each.text]), [[555551111, 'That link expired or was already used. Open the newest one in OpenHut.'], [123456789, 'Hi Sam, you\'re in. Ask me anything.']])
-  assert.deepEqual(await db.selectFrom('telegram_code').select('kind').where('channel_id', '=', made.id).execute(), [], 'no claim code outlives the claim')
+  assert.deepEqual((await codesOf(made.id)), [], 'no claim code outlives the claim')
 })
 
 test('an invite link lets one more person in, once', async () => {
@@ -109,7 +110,7 @@ test('through the webhook, an invite lets a stranger in, strangers get one line 
 test('codes live in the database, so a restarted runtime shows the same Start link and still honours an invite', async () => {
   const made = await channelService.create({ actor, kind: 'telegram', agentId: 'ag_tgclaim2', botToken: token, open: false, allowed: [] })
   assert.ok(made.qr)
-  const stored = await db.selectFrom('telegram_code').selectAll().where('channel_id', '=', made.id).execute()
+  const stored = await codesOf(made.id)
   assert.deepEqual(stored.map((row) => row.kind), ['claim'])
   assert.ok(stored[0].sealed && !stored[0].sealed.includes(/start=(.+)$/.exec(made.qr ?? '')?.[1] ?? 'x'), 'the claim code is sealed at rest')
   const restarted = await import(`../../../src/server/channels/telegram-codes.ts?restart=${Date.now()}`) as typeof import('../../../src/server/channels/telegram-codes.ts')
@@ -160,3 +161,8 @@ test('saving a Discord bot\'s channels picks up the name it has in Discord now, 
   const listed = (await channelService.list({ agentId: 'ag_tgclaim3' })).find((each) => each.id === made.id)
   assert.deepEqual(listed?.names, { '1234567890123456789': 'Activepieces › #agents' })
 })
+
+async function codesOf(channelId: string): Promise<{ kind: string; sealed?: string }[]> {
+  const rows = await db.selectFrom('code').select('data').where('kind', '=', 'telegram').execute()
+  return rows.map((row) => JSON.parse(row.data) as { channelId: string; kind: string; sealed?: string }).filter((data) => data.channelId === channelId)
+}

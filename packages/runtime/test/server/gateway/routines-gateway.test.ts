@@ -11,9 +11,10 @@ import { inboxService } from '../../../src/server/inbox/inbox-service.ts'
 import { activity } from '../../../src/server/gateway/activity.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
 import { throughCallTool } from '../../helpers/through-call-tool.ts'
+import { addPeople } from '../people.ts'
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_rtgowner', email: 'rtg@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_rtgowner', email: 'rtg@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_rtgagent', name: 'Dev', owner_id: 'usr_rtgowner', instructions: '#', model: 'claude:sonnet', net: 71, channel_key: seal('k'.repeat(48)), awake: true }).execute()
 await db.insertInto('channel').values({ id: 'ch_rtgteleg', agent_id: 'ag_rtgagent', kind: 'telegram', status: 'connected', account: '@dev_bot', owner_address: '15550002222', open: true, allowed: '', secrets: '' }).execute()
 
@@ -56,10 +57,10 @@ test('a routine scheduled over MCP from Telegram runs in its own app thread', as
   assert.match(textOf(scheduled), /^Scheduled rt_[a-z0-9]+, next .+\. Each run reaches you in its own thread in the OpenHut app\./)
   const id = /rt_[a-z0-9]+/.exec(textOf(scheduled))?.[0] ?? ''
   assert.match(textOf(await client.callTool({ name: 'list_routines', arguments: {} })), new RegExp(`^Times are in \\S+\\.\\n${id} Remind Mo · 0 9 \\* \\* 5 · next `))
-  await db.updateTable('inbox_source').set({ next_run_at: new Date(Date.now() - 60_000) }).where('id', '=', id).execute()
+  await db.updateTable('routine').set({ next_run_at: new Date(Date.now() - 60_000) }).where('id', '=', id).execute()
   await inboxService.tick()
   assert.match(told[told.length - 1]?.text ?? '', new RegExp(`^Routine ${id}: time for "Remind Mo"`))
-  const last = await routineService.lastRun(await db.selectFrom('inbox_source').selectAll().where('id', '=', id).executeTakeFirstOrThrow())
+  const last = await routineService.lastRun(await db.selectFrom('routine').selectAll().where('id', '=', id).executeTakeFirstOrThrow())
   assert.equal(last?.status, 'open')
   assert.equal(textOf(await client.callTool({ name: 'cancel_routine', arguments: { id, reason: 'Sent' } })), 'Stopped.')
   assert.equal(textOf(await client.callTool({ name: 'list_routines', arguments: {} })), 'No routines.')
