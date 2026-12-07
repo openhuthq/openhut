@@ -14,7 +14,7 @@ import { ID, RESOLV } from './network/ports.ts'
 const MAX_LISTED = 200
 const MAX_KEY = 200
 const SESSION_ID = /^[\w-]{1,100}$/
-const READABLE: Kind[] = ['skill', 'memory', 'file', 'upload']
+const READABLE: Kind[] = ['skill', 'memory', 'file', 'upload', 'cache']
 const WRITABLE: Kind[] = ['skill', 'memory', 'upload']
 const REMOVABLE: Kind[] = ['upload', 'skill-folder']
 

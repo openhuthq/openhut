@@ -234,6 +234,17 @@ test('a card is its own message through the chat adapter, with real buttons, a l
   assert.deepEqual(posted, [{ content: '<@4000000000000000001> please OK the fix. <@&r1> watch it. @Mona, @Nobody, @everyone and @here stay text. mo@example.com too.', allowed_mentions: { parse: [], users: ['4000000000000000001'], roles: ['r1'] }, flags: 1 << 2 }])
 })
 
+test('a MEDIA: screenshot in the Hermes cache folder uploads too; a path outside home and cache stays as text', async (t) => {
+  const { mediaIn } = await import('../../../../src/server/channels/channel-service.ts')
+  const { agent } = await import('../../../../src/core/agent.ts')
+  const asked: unknown[] = []
+  t.mock.method(agent.content, 'read', async (_id: string, ref: unknown) => { asked.push(ref); return Buffer.from('jpg') })
+  const media = await mediaIn({ agentId: 'ag_x', text: 'Shots:\nMEDIA:/opt/data/cache/scratch/prshots/desk-top.jpg\nMEDIA:/opt/data/cache/../config.yaml\nMEDIA:/etc/passwd' })
+  assert.deepEqual(asked, [{ kind: 'cache', name: 'scratch/prshots/desk-top.jpg' }])
+  assert.deepEqual(media.files.map((file) => file.filename), ['desk-top.jpg'])
+  assert.equal(media.text, 'Shots:\n\nMEDIA:/opt/data/cache/../config.yaml\nMEDIA:/etc/passwd')
+})
+
 test('an agent\'s MEDIA: image goes up as a Discord attachment after the text, not as the raw line', async (t) => {
   const { mediaIn } = await import('../../../../src/server/channels/channel-service.ts')
   const { agent } = await import('../../../../src/core/agent.ts')

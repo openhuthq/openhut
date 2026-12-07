@@ -25,6 +25,7 @@ export const agentHome = {
       if (inner.endsWith('/SKILL.md') && isSkillPath(inner.slice(0, -'/SKILL.md'.length))) return 'skill'
       return isSkillPath(inner) ? 'skill-folder' : undefined
     }
+    if (top === 'cache') return isHomePath(inner) ? 'cache' : undefined
     if (top !== 'home' || !isHomePath(inner)) return undefined
     return rest.length === 2 && rest[0] === 'uploads' && isUploadName(rest[1]) ? 'upload' : 'file'
   },
@@ -48,6 +49,8 @@ export const agentHome = {
       case 'file':
       case 'upload':
         return readHomeFile({ home: `${root}/home`, path: inHome(path) }) ?? null
+      case 'cache':
+        return readHomeFile({ home: `${root}/cache`, path: path.slice('cache/'.length) }) ?? null
       default:
         throw new Error('that path can\'t be read')
     }
@@ -130,4 +133,4 @@ function entriesOf(dir: string) {
   }
 }
 
-export type Kind = 'skill' | 'skill-folder' | 'memory' | 'file' | 'upload'
+export type Kind = 'skill' | 'skill-folder' | 'memory' | 'file' | 'upload' | 'cache'

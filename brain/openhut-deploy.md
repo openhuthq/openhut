@@ -55,14 +55,14 @@
 - A release goes to agents.activepieces.dev (Settings › Updates) and cloud.openhut.dev (Boat snapshot + `release` row). internal.openhut.dev is no longer a release target (owner).
 - Cloud release: `BOAT_API_KEY=<from /etc/openhut-cloud/env on the plane> node packages/cloud/scripts/release.ts https://dl.openhut.dev/channels/stable/install.sh` builds the snapshot (~5 min), then insert the `release` row it prints, in the `openhut-cloud-db` container. New orgs start on it; running orgs move only once they're 2 releases behind.
 
-## CI runs only inside Promote (2026-12-07, openhut#958)
+## No CI (owner, 2026-12-07)
 
-- PRs and pushes to main run no CI; it ran twice (branch, then main) for nothing. `ci.yml` is `workflow_call` only:
-  Promote calls it on main's head and ships that commit if it passes. `deploy.yml` follows Promote, not CI.
-- The ruleset `main: gate` (id 27949186) must not require the `gate` check, or no PR can merge. Changing it is the
-  owner's call in GitHub › Settings › Rules; agents are blocked from editing rulesets.
-- Running `ci.yml` by hand on a PR branch (`gh workflow run ci.yml --ref <branch>`) puts a green `gate` on the head commit,
-  but the PR doesn't count it: it stays BLOCKED (seen on openhut#969, 2026-12-07). Only an admin merge or the ruleset change unblocks it.
+- There is no CI workflow: `ci.yml` and its `gate` job are gone, and Promote builds main's tip without running tests.
+  Checks run locally (`npm run check`) before a PR merges.
+- The ruleset `main: gate` (id 27949186) must not require the `gate` check, or no PR can merge (nothing reports it now).
+  Changing it is the owner's call in GitHub › Settings › Rules.
+- Agent `MEDIA:` lines upload files from the agent's home (`/opt/data/home`) or the Hermes cache (`/opt/data/cache`,
+  where screenshots land); any other path is posted as text.
 - The control plane (`packages/cloud`) deploys by hand: `git archive <sha>:packages/cloud` piped to the plane over SSH,
   `docker build` there, then `sh /opt/openhut-cloud/plane-deploy.sh <tag>`. Env lives in `/etc/openhut-cloud/env`.
 
