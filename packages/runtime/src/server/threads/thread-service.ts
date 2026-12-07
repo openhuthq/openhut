@@ -584,7 +584,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     talking.set(agent.id, turn)
     try {
       writer.write({ type: 'start', messageId: id, messageMetadata: { agentId: agent.id } })
-      const woke = await sleep.awake(agent.id).then(() => undefined, (err: unknown) => new HttpError(503, `${agent.name} couldn't wake up: ${messageOf(err)}`))
+      const woke = await sleep.awake(agent.id).then(() => undefined, (err: unknown) => (log.warn({ event: 'agent.wake_failed', agent: agent.id, error: messageOf(err) }), new HttpError(503, `${agent.name} couldn't wake up. Try again in a minute.`)))
       const failed = woke ?? await attempt(true).catch(async (err: unknown) => {
         if (!(err instanceof LostTurn)) throw err
         log.warn({ event: 'agent.session_lost', agent: agent.id, session })
