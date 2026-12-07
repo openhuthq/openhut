@@ -35,6 +35,14 @@ export const upgrade = {
     log.info({ event: 'db.legacy_set_aside' })
   },
 
+  async syncSequences(pglite: PGlite): Promise<void> {
+    await pglite.exec(`do $$ declare r record; begin
+      for r in select table_name, column_name from information_schema.columns where table_schema = 'public' and column_default like 'nextval(%' loop
+        execute format('select setval(pg_get_serial_sequence(%L, %L), coalesce((select max(%I) from public.%I), 0) + 1, false)', 'public.' || r.table_name, r.column_name, r.column_name, r.table_name);
+      end loop;
+    end $$`)
+  },
+
   async copyLegacySettings(pglite: PGlite): Promise<void> {
     if (!await schemaExists({ pglite, name: 'legacy' })) return
     await pglite.exec(`insert into public.setting (org_id, name, value) select '${HOME_ORG}', name, value from legacy.install_setting on conflict (org_id, name) do update set value = excluded.value`)
