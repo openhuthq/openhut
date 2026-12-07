@@ -69,7 +69,7 @@ function NameStep({ me }: { me: CloudMe }) {
       <ErrorNote message={create.error?.message} />
       <div className="flex flex-col gap-1.5">
       <label htmlFor="org-name" className="text-[13px] font-medium">Organization name</label>
-      <Input id="org-name" className="h-10 text-[15px]" name="name" required maxLength={60} autoComplete="organization" autoFocus defaultValue={me.suggestion.name} onInput={(event) => setName(event.currentTarget.value)} />
+      <Input id="org-name" className="h-10 text-base" name="name" required maxLength={60} autoComplete="organization" autoFocus defaultValue={me.suggestion.name} onInput={(event) => setName(event.currentTarget.value)} />
       {check?.available === false
         ? <p className="m-0 text-[13px] text-fail">{SLUG_REASONS[check.reason ?? 'taken']}</p>
         : <p className="m-0 text-[12.5px] text-mute">{location.host}/<span className="text-ink">{address}</span></p>}

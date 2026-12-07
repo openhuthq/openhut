@@ -94,7 +94,7 @@ export function AnsweringFaces({ threadId, badge = false }: { threadId: string; 
   })} />
 }
 
-export const STATUS_ROW = 'flex h-5 min-w-0 items-center gap-2 text-sm text-mute phone:h-auto phone:min-h-5 phone:text-[15px]'
+export const STATUS_ROW = 'flex h-5 min-w-0 items-center gap-2 text-sm text-mute phone:h-auto phone:min-h-5 phone:text-base'
 
 export function WorkStatus({ threadId, from, name }: { threadId: string; from: number; name: string }) {
   const { agent } = usePresence(threadId)

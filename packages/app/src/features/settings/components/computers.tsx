@@ -99,7 +99,7 @@ function useJoined(join: ComputerJoin | undefined): Computer | undefined {
 
 function Head({ title, onClose }: { title: string; onClose: () => void }) {
   return <div className="flex items-center gap-3">
-    <DialogTitle className="flex-1 text-[15px]/[22px] font-medium">{title}</DialogTitle>
+    <DialogTitle className="flex-1 text-base/[22px] font-medium">{title}</DialogTitle>
     <Button type="button" size="icon-sm" aria-label="Close" className="-mr-1" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
   </div>
 }

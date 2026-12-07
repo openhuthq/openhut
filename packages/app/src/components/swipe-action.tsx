@@ -49,7 +49,7 @@ export function SwipeAction({ label, tone = 'bg-fail', onAction, children }: { l
   }, [touch])
   if (!touch) return <>{children}</>
   return <div ref={box} className="relative">
-    {shift < 0 && <button type="button" className={`absolute inset-y-0 right-0 z-10 flex items-center justify-center overflow-hidden rounded-r-2xl text-[15px] font-medium text-white ${tone}`} style={{ width: -shift }} onClick={() => { setShift(0); onAction() }}>{label}</button>}
+    {shift < 0 && <button type="button" className={`absolute inset-y-0 right-0 z-10 flex items-center justify-center overflow-hidden rounded-r-2xl text-base font-medium text-white ${tone}`} style={{ width: -shift }} onClick={() => { setShift(0); onAction() }}>{label}</button>}
     <div onClickCapture={(event) => { if (now.current !== 0) { event.preventDefault(); event.stopPropagation(); setShift(0) } }}>{children}</div>
   </div>
 }

@@ -109,8 +109,8 @@ function Pane({ agent, tab }: { agent: Agent; tab: typeof SETUP_TABS[number]['sl
 function Head({ title, subtitle, count, action, crumb, bar }: { title: string; subtitle?: string; count?: string; action?: ReactNode; crumb?: Crumb; bar?: boolean }) {
   return <div className="flex shrink-0 flex-col">
     {crumb
-      ? <h2 className="m-0 flex min-w-0 items-center gap-1.5 pr-[52px] text-[15px]/[22px] font-medium phone:pr-0"><Button type="button" variant="bare" className="h-auto p-0 text-[15px] font-medium text-mute hover:text-ink" onClick={crumb.onBack}>{title}</Button><I icon={ArrowRight01Icon} size={13} className="shrink-0 text-mute-2" /><span className="min-w-0 truncate">{crumb.label}</span></h2>
-      : <h2 className="m-0 pr-[52px] text-[15px]/[22px] font-medium phone:sr-only">{title}</h2>}
+      ? <h2 className="m-0 flex min-w-0 items-center gap-1.5 pr-[52px] text-base/[22px] font-medium phone:pr-0"><Button type="button" variant="bare" className="h-auto p-0 text-base font-medium text-mute hover:text-ink" onClick={crumb.onBack}>{title}</Button><I icon={ArrowRight01Icon} size={13} className="shrink-0 text-mute-2" /><span className="min-w-0 truncate">{crumb.label}</span></h2>
+      : <h2 className="m-0 pr-[52px] text-base/[22px] font-medium phone:sr-only">{title}</h2>}
     {subtitle && <p className="m-0 pr-[52px] text-[12.5px]/[18px] text-mute phone:pr-0">{subtitle}</p>}
     {bar || count || action ? <div className="mt-[18px] mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute phone:px-3.5 phone:text-[13px]">{count}<span className="ml-auto">{action}</span></div> : <div className="h-[18px]" />}
   </div>

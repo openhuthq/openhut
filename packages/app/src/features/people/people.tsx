@@ -94,7 +94,7 @@ function InviteButton() {
       <ToggleGroupItem value="member" className="justify-center">Member</ToggleGroupItem>
       <ToggleGroupItem value="admin" className="justify-center">Admin</ToggleGroupItem>
     </ToggleGroup>
-    <span className="text-[12px] text-body phone:text-[15px]">{role === 'admin' ? 'Also invites people and changes settings.' : 'Chats with the agents the team shares, and makes their own.'}</span>
+    <span className="text-[12px] text-body phone:text-base">{role === 'admin' ? 'Also invites people and changes settings.' : 'Chats with the agents the team shares, and makes their own.'}</span>
   </>
   const trigger = <Button type="button" variant="primary" className={cn(PILL, 'gap-1', TINT)} onClick={phone ? () => open('invite') : undefined}><I icon={PlusSignIcon} size={14} />Invite</Button>
   if (phone) return <>
@@ -103,7 +103,7 @@ function InviteButton() {
       <div className="flex items-center justify-between"><DialogTitle className="text-[22px]/[28px] font-semibold">Invite someone</DialogTitle><Button type="button" variant="bare" className="h-11 px-0 text-[16px] font-semibold text-hue-blue" onClick={close}>Done</Button></div>
       {link
         ? <>
-          <p className="m-0 rounded-xl bg-soft px-3 py-3 text-[15px] break-all text-ink">{link}</p>
+          <p className="m-0 rounded-xl bg-soft px-3 py-3 text-base break-all text-ink">{link}</p>
           {typeof navigator.share === 'function' && <Button type="button" variant="primary" className="h-12 w-full justify-center rounded-xl text-[16px]" onClick={() => void share({ url: link })}>Share</Button>}
           <Button type="button" variant="secondary" className="h-12 w-full justify-center rounded-xl text-[16px]" onClick={() => void copy(link)}>Copy link</Button>
         </>

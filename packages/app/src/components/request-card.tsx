@@ -42,7 +42,7 @@ export function RequestCard({ agent, change, action, title, description = change
       <span className="relative mt-px shrink-0"><Face agent={agent} size={24} />
         {action && <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-card"><I icon={action.icon} size={13} className={action.hue} /></span>}
       </span>
-      <span className="min-w-0 flex-1 text-[15px]/[24px] font-semibold text-ink [overflow-wrap:anywhere] [&_b]:font-semibold">{typeof title === 'string' ? <Md text={title} inline /> : title}</span>
+      <span className="min-w-0 flex-1 text-base/[24px] font-semibold text-ink [overflow-wrap:anywhere] [&_b]:font-semibold">{typeof title === 'string' ? <Md text={title} inline /> : title}</span>
       {aside && <span className="shrink-0 text-[12px]/[24px] whitespace-nowrap text-mute">{aside}</span>}
     </div>
     {why && <span className="pl-9 text-mute [overflow-wrap:anywhere]">{why}</span>}
@@ -65,7 +65,7 @@ export function Option({ label, hint, recommended, danger, disabled, onClick, ty
 function OptionText({ label, hint, recommended, danger }: { label: ReactNode; hint?: ReactNode; recommended?: boolean; danger?: boolean }) {
   return <>
     <span className={cn('flex flex-wrap items-center gap-2 text-[14px]/[20px] font-medium phone:text-[16px]', danger && 'text-fail')}>{label}{recommended && <span className="rounded-md bg-[color-mix(in_oklch,var(--hue-blue)_14%,transparent)] px-1.5 text-[12px]/[18px] font-medium text-hue-blue">Recommended</span>}</span>
-    {hint && <span className="text-[13px]/[18px] font-normal text-mute phone:text-[15px]">{hint}</span>}
+    {hint && <span className="text-[13px]/[18px] font-normal text-mute phone:text-base">{hint}</span>}
   </>
 }
 

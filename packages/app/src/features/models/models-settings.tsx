@@ -115,7 +115,7 @@ function backOf(id: ProviderId): string {
 function StepTitle({ id, children }: { id: ProviderId; children: string }) {
   return <>
     <div className="hidden shrink-0 pt-4 phone:block"><PhoneTitle back={backOf(id)} title={children} onBack={() => leave(id)} /></div>
-    <h2 className="m-0 flex shrink-0 items-center gap-2 pt-[26px] pr-[52px] pb-1.5 pl-[26px] text-[15px]/[22px] font-medium phone:hidden">
+    <h2 className="m-0 flex shrink-0 items-center gap-2 pt-[26px] pr-[52px] pb-1.5 pl-[26px] text-base/[22px] font-medium phone:hidden">
       <Button type="button" data-back size="icon-sm" aria-label={`Back to ${backOf(id)}`} title="Back" onClick={() => leave(id)}><I icon={ArrowLeft01Icon} size={16} /></Button>{children}
     </h2>
   </>
