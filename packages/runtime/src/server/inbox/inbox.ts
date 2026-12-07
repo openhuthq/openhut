@@ -15,7 +15,7 @@ export const inbox = {
         id: threadService.inboundId({ threadId, at: each.at, ref: each.ref }),
         role: 'user',
         parts: each.parts ?? [{ type: 'text', text: each.text }],
-        metadata: { ...each.meta, author: each.author, ref: each.ref, to: [...new Set([...given, agentId])] },
+        metadata: { ...each.meta, author: each.author, ref: each.ref, to: each.meta?.overheard ? given : [...new Set([...given, agentId])] },
       }
     })
     await threadService.add({ threadId, messages })

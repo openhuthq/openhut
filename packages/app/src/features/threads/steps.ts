@@ -1,6 +1,8 @@
 import type { ChatCall, ToolCall, ToolProgress, Work } from '@openhut/common/threads/thread.ts'
 import { toolLabel } from '../../lib/tool-label.ts'
 
+export { durationOf, summaryOf, troubleOf } from '@openhut/common/threads/summary.ts'
+
 export type Step = { key: string; tool: string; title: string; detail?: string; count: number; done: boolean; call?: ChatCall }
 export type StepKind = 'code' | 'web' | 'file' | 'memory' | 'app' | 'find' | 'task' | 'other'
 
@@ -79,27 +81,6 @@ function shortName(tool: string) {
   return tool.split('__').at(-1) || tool
 }
 
-const ORDER: Record<ToolCall['kind'], number> = { delete: 0, change: 1, other: 2, read: 3 }
-const SHOWN = new Set<ToolCall['status']>(['done', 'running'])
-
-export function summaryOf(work: Work): string {
-  const groups = new Map<string, ToolCall[]>()
-  for (const call of work.calls.filter((each) => SHOWN.has(each.status))) groups.set(call.past, [...groups.get(call.past) ?? [], call])
-  const ordered = [...groups.values()].sort((a, b) => ORDER[a[0].kind] - ORDER[b[0].kind])
-  if (!ordered.length) return work.calls[0] ? `Tried to ${lower(work.calls[0].label)}` : ''
-  const clauses = ordered.slice(0, 2).map((group, index) => {
-    const clause = group.length > 1 ? `${group[0].past} ${times(group.length)}` : group[0].past
-    return index ? lower(clause) : clause
-  })
-  const rest = ordered.slice(2).reduce((sum, group) => sum + group.length, 0)
-  return rest ? `${clauses.join(', ')} and ${rest} more` : clauses.join(' and ')
-}
-
-export function troubleOf(work: Work) {
-  const count = (status: ToolCall['status']) => work.calls.filter((call) => call.status === status).length
-  return { failed: count('failed'), blocked: count('blocked') }
-}
-
 export function splitLive({ work, live }: { work: Work; live: boolean }): { finished: Work; running: ToolCall | undefined } {
   const running = live ? work.calls.filter((call) => call.status === 'running').at(-1) : undefined
   return { finished: running ? { ...work, calls: work.calls.filter((call) => call.status !== 'running') } : work, running }
@@ -114,11 +95,6 @@ export function errorUnder({ work, answered }: { work: Work | undefined; answere
   return answered && work?.calls.length ? undefined : work?.error
 }
 
-export function durationOf(ms: number): string {
-  const seconds = Math.round(ms / 1000)
-  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
-}
-
 export function legacyWork({ events, calls }: { events: ToolProgress[]; calls: ChatCall[] }): Work | undefined {
   const steps = stepsOf(events)
   const left = attachCalls({ steps, calls }).map((call, index): Step => ({ key: `call${index}`, tool: call.tool, title: call.tool, count: 1, done: true, call }))
@@ -131,14 +107,6 @@ export function legacyWork({ events, calls }: { events: ToolProgress[]; calls: C
 }
 
 const LEGACY = { allowed: 'done', asked: 'asked', denied: 'blocked', failed: 'failed' } as const
-
-function times(count: number) {
-  return count === 2 ? 'twice' : `${count} times`
-}
-
-function lower(text: string) {
-  return text.charAt(0).toLowerCase() + text.slice(1)
-}
 
 function capital(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1)

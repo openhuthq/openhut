@@ -56,7 +56,7 @@ test('the invite link carries the bot\'s id and fixed permissions, no secret', (
   const id = '1198765432109876543'
   const link = new URL(discord.invite(`${Buffer.from(id).toString('base64')}.GhTq2x.secret-part-of-the-token`))
   assert.equal(link.origin + link.pathname, 'https://discord.com/oauth2/authorize')
-  assert.deepEqual(Object.fromEntries(link.searchParams), { client_id: id, permissions: '309304822784', scope: 'bot' })
+  assert.deepEqual(Object.fromEntries(link.searchParams), { client_id: id, permissions: '309304822848', scope: 'bot' })
 })
 
 test('channels to pick are the text channels of every server the bot joined, grouped by server', async (t) => {
@@ -219,4 +219,26 @@ test('a card is its own message with the embed and link previews on, led by a li
   posted.length = 0
   await discord.post({ botToken: tokenOf(ME), channelId: SEEN, text: '@Mo please OK the fix. @On-call watch it. @Mona, @Nobody, @everyone and @here stay text. mo@example.com too.' })
   assert.deepEqual(posted, [{ content: '<@4000000000000000001> please OK the fix. <@&r1> watch it. @Mona, @Nobody, @everyone and @here stay text. mo@example.com too.', allowed_mentions: { parse: [], users: ['4000000000000000001'], roles: ['r1'] }, flags: 1 << 2 }])
+})
+
+test('an agent\'s MEDIA: image goes up as a Discord attachment after the text, not as the raw line', async (t) => {
+  const { mediaIn } = await import('../../../../src/server/channels/channel-service.ts')
+  const { agent } = await import('../../../../src/core/agent.ts')
+  t.mock.method(agent.content, 'read', async (_id: string, ref: { name: string }) => ref.name === 'changelog.jpg' ? Buffer.from('jpg') : null)
+  const media = await mediaIn({ agentId: 'ag_x', text: 'Here is the preview.\n\nMEDIA:/opt/data/home/changelog.jpg\n\nMEDIA:/opt/data/home/gone.png\n\nThoughts?' })
+  assert.equal(media.text, 'Here is the preview.\n\nMEDIA:/opt/data/home/gone.png\n\nThoughts?', 'a file that can\'t be read stays as its line')
+  assert.deepEqual(media.files.map((file) => file.name), ['changelog.jpg'])
+  const posted: { body: unknown }[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
+    const path = new URL(String(url)).pathname.replace('/api/v10', '')
+    if (init?.method === 'POST') posted.push({ body: init.body })
+    if (path === `/channels/${SEEN}`) return Response.json({ id: SEEN, guild_id: '1' })
+    return Response.json({ id: `m${posted.length}` })
+  })
+  await discord.post({ botToken: TOKEN, channelId: SEEN, text: media.text, files: media.files })
+  assert.equal(posted.length, 2)
+  const form = posted[1]?.body as FormData
+  assert.ok(form instanceof FormData)
+  assert.deepEqual(JSON.parse(String(form.get('payload_json'))).attachments, [{ id: 0, filename: 'changelog.jpg' }])
+  assert.equal(await (form.get('files[0]') as Blob).text(), 'jpg')
 })

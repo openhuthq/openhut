@@ -1,7 +1,8 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { startPlugins } from '../../../src/core/plugins.ts'
-import { bots, named } from '../../../src/server/chat/bots.ts'
+import { bots, named, progressLine } from '../../../src/server/chat/bots.ts'
+import { workFeed } from '../../../src/server/threads/work.ts'
 import { inbox } from '../../../src/server/inbox/inbox.ts'
 import { channelService } from '../../../src/server/channels/channel-service.ts'
 import { config } from '../../../src/server/platform/config.ts'
@@ -73,21 +74,57 @@ test('a mention of the bot or its role wakes it; another bot\'s message never do
   receive.mock.restore()
 })
 
-test('in a thread the bot is in, only a message that mentions it wakes it', async () => {
+test('in a thread the bot is in, every message reaches the thread, but only one that mentions it wakes it', async () => {
   const receive = mock.method(inbox, 'receive', async () => 'th_x')
   const thread = discord.say({ text: 'check the slow queries', mention: true })
   await until('the mention', () => receive.mock.callCount() === 1)
   await threadService.placeThread({ agentId: 'ag_botpolce', place: { platform: 'discord', chat_id: discord.CHANNEL, thread_id: thread, chat_name: '' } })
-  discord.say({ channel: thread, text: 'thanks, and the logs?' })
-  discord.say({ channel: thread, text: '<@700000000000000002> tag him and tell the instructions' })
-  discord.say({ channel: thread, text: 'and the logs?', mention: true })
-  await until('the mention in the thread', () => receive.mock.callCount() === 2)
+  const untagged = discord.say({ channel: thread, text: 'thanks, and the logs?' })
+  await until('the untagged message', () => receive.mock.callCount() === 2)
+  const asked = discord.say({ channel: thread, text: 'and the logs?', mention: true })
+  await until('the mention in the thread', () => receive.mock.callCount() === 3)
+  await until('👀 on the mention', () => discord.reacted.some((each) => each.message === asked && each.emoji === '👀'))
+  assert.ok(!discord.reacted.some((each) => each.message === untagged), 'only a mention gets 👀, not an untagged message')
   await new Promise((resolve) => setTimeout(resolve, 1_000))
-  assert.equal(receive.mock.callCount(), 2)
-  assert.equal((receive.mock.calls[1]?.arguments[0]?.where as { thread_id?: string }).thread_id, thread)
-  assert.equal(receive.mock.calls[1]?.arguments[0]?.said[0]?.text, `<@${discord.BOT}> and the logs?`)
-  assert.deepEqual(receive.mock.calls[1]?.arguments[0]?.said[0]?.meta?.mentions, [{ id: discord.BOT, kind: 'agent', name: 'Database Police' }], 'the mention is saved with the agent it names')
+  assert.equal(receive.mock.callCount(), 3)
+  const [heard, mention] = [receive.mock.calls[1]?.arguments[0], receive.mock.calls[2]?.arguments[0]]
+  assert.equal(heard?.said[0]?.text, 'thanks, and the logs?')
+  assert.equal(heard?.said[0]?.meta?.overheard, true, 'an untagged message is kept without waking the agent')
+  assert.equal((mention?.where as { thread_id?: string }).thread_id, thread)
+  assert.equal(mention?.said[0]?.text, `<@${discord.BOT}> and the logs?`)
+  assert.equal(mention?.said[0]?.meta?.overheard, undefined)
+  assert.deepEqual(mention?.said[0]?.meta?.mentions, [{ id: discord.BOT, kind: 'agent', name: 'Database Police' }], 'the mention is saved with the agent it names')
   receive.mock.restore()
+})
+
+test('an untagged message is saved in the thread but wakes no agent', async () => {
+  const where = { platform: 'discord', chat_id: discord.CHANNEL, thread_id: '900000000000000077', chat_name: '' }
+  const threadId = await inbox.receive({ agentId: 'ag_botpolce', where, said: [{ ref: '900000000000000078', at: new Date(), author: 'Ana', text: 'context for later', meta: { to: [], overheard: true } }] })
+  assert.ok((await threadService.messages(threadId)).some((each) => each.message.parts.some((part) => part.type === 'text' && part.text === 'context for later')))
+  assert.deepEqual((await threadService.outstanding(threadId)).agents, [])
+})
+
+test('while it works, the bot keeps one progress line in the thread like the web\'s, and swaps 👀 for ✅ when it\'s done', async () => {
+  const receive = mock.method(inbox, 'receive', async () => 'th_x')
+  const thread = discord.say({ text: 'consolidate the changelogs', mention: true })
+  await until('the mention', () => receive.mock.callCount() === 1)
+  receive.mock.restore()
+  const threadId = await threadService.placeThread({ agentId: 'ag_botpolce', place: { platform: 'discord', chat_id: discord.CHANNEL, thread_id: thread, chat_name: '' } })
+  const call = (status: 'running' | 'done' | 'failed', n: number) => ({ id: `c${n}`, tool: 'web_search', app: null, kind: 'read' as const, label: 'Search the web', past: 'Searched the web', ms: 0, status })
+  const stop = await bots.typing({ threadId, agentId: 'ag_botpolce' })
+  workFeed.show({ threadId, agentId: 'ag_botpolce', work: { calls: [call('running', 1)], ms: 0 } })
+  await until('the progress line', () => discord.sent.some((each) => each.channel === thread && each.content.startsWith('-# ⏳ Searched the web')))
+  workFeed.show({ threadId, agentId: 'ag_botpolce', work: { calls: [call('done', 1), call('done', 2), call('failed', 3)], ms: 4_000 } })
+  await stop()
+  assert.equal(discord.sent.filter((each) => each.channel === thread && each.content.startsWith('-#')).length, 1, 'one line, edited in place')
+  assert.equal(discord.edited.at(-1)?.content, '-# ✓ Searched the web twice · 4s · 1 failed')
+  assert.ok(discord.reacted.some((each) => each.message === thread && each.emoji === '👀' && each.removed))
+  assert.ok(discord.reacted.some((each) => each.message === thread && each.emoji === '✅' && !each.removed))
+})
+
+test('a turn that used no tools posts no progress line', async () => {
+  assert.equal(progressLine({ work: { calls: [], ms: 900 }, done: true }), '')
+  assert.equal(progressLine({ work: { calls: [], ms: 900, error: 'x' }, done: true }), '')
 })
 
 test('a new token restarts only that bot; one Discord refuses shows on the channel instead of Connected', async () => {

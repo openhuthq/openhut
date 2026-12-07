@@ -24,7 +24,7 @@ import { peopleOf, type Caller } from '../team/identity.ts'
 import { plugins } from '../../core/plugins.ts'
 import { providers } from '../models/providers/index.ts'
 import { sleep } from '../computers/sleep.ts'
-import { turnWork } from './work.ts'
+import { turnWork, workFeed } from './work.ts'
 import { liveThreads, type LiveTurnHandle } from './live.ts'
 import { statusChunk, turns, type TurnEnd, type TurnRun } from './turns.ts'
 import { threadMembers, type MemberRow } from './thread-members.ts'
@@ -583,6 +583,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     let spoke = false
     const writer = { write: (chunk: UIMessageChunk) => {
       if (chunk.type === 'text-delta' || chunk.type === SPEC_DATA_PART_TYPE) spoke = true
+      if (chunk.type === 'data-work') workFeed.show({ threadId: chat.id, agentId: agent.id, work: chunk.data as Work })
       send(chunk)
     } }
     const attempt = async (retry: boolean) => {
@@ -731,7 +732,7 @@ function replier({ message, lead }: { message: ChatMessage; lead: string }): str
 function addressed({ message, agentId, lead }: { message: ChatMessage; agentId: string; lead: string }): boolean {
   if (metaOf(message).notice) return false
   const to = toOf(message)
-  if (message.role === 'user') return to.length ? to.includes(agentId) : agentId === lead
+  if (message.role === 'user') return to.length ? to.includes(agentId) : agentId === lead && metaOf(message).overheard !== true
   return to.includes(agentId) && replier({ message, lead }) !== agentId
 }
 

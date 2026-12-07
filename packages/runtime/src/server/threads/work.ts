@@ -6,6 +6,16 @@ import { redactValues } from '../connections/redact.ts'
 import { db } from '../platform/db.ts'
 
 const MAX_CALLS = 50
+const watching = new Map<string, (work: Work) => void>()
+
+export const workFeed = {
+  watch({ threadId, agentId, on }: { threadId: string; agentId: string; on: (work: Work) => void }): () => void {
+    const key = `${threadId}:${agentId}`
+    watching.set(key, on)
+    return () => { if (watching.get(key) === on) watching.delete(key) }
+  },
+  show: ({ threadId, agentId, work }: { threadId: string; agentId: string; work: Work }): void => watching.get(`${threadId}:${agentId}`)?.(work),
+}
 const MAX_INPUT = 1000
 const MAX_OUTPUT = 2000
 const HIDDEN = new Set(['get_self', 'list_tools', 'describe_tool'])

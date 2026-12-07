@@ -56,3 +56,5 @@ Every agent runs on Hermes Agent (Nous Research, MIT). Docs: https://hermes-agen
 ## A continuing thread keeps its system prompt
 
 Hermes replays a thread's stored system prompt every turn (prefix cache), so a new SOUL.md (Browser on, edited instructions) never reached threads already open; the agent kept saying it had no browser. agentd runs `hermes sessions refresh-prompts` whenever SOUL.md changes; each open thread rebuilds once on its next turn and keeps its history (2026-11-20).
+
+- **To read what an agent is actually told (2026-12-07):** SOUL.md is every plugin's `agent().instructions`, joined in plugin order (`harnesses/hermes/render.ts`). Render it with `render({ agent, connections, ... })` under `--import ./test/server/env.ts`, as `test/harnesses/hermes/render.test.ts` does. Check the result against the owner's own instructions for conflicts before you blame the model.
