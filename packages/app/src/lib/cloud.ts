@@ -4,7 +4,7 @@ import { openhut } from '@/lib/openhut'
 import { useCloudUrl } from '@/lib/queries/setup'
 import { CLOUD_KEY, CREDITS_OUT_KEY } from '@/lib/query-keys'
 
-const Org = z.object({ slug: z.string(), name: z.string(), state: z.string() })
+const Org = z.object({ slug: z.string(), name: z.string() })
 export type Org = z.infer<typeof Org>
 
 export const CloudMe = z.object({

@@ -1,3 +1,4 @@
+import { orgScope } from '../server/platform/org-scope.ts'
 import * as z from 'zod'
 import { sql, type Kysely, type Selectable } from 'kysely'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
@@ -130,8 +131,8 @@ export function asksPlugin(list: Plugin[]): Plugin {
       return ids.length ? { type: 'data-asks', data: ids } : undefined
     },
     start: () => {
-      void forgetSecrets().catch((err: unknown) => log.warn({ event: 'ask.forget_failed', error: messageOf(err) }))
-      setInterval(() => void sweep().catch((err: unknown) => log.warn({ event: 'ask.sweep_failed', error: messageOf(err) })), SWEEP_MS).unref()
+      void orgScope.each(forgetSecrets).catch((err: unknown) => log.warn({ event: 'ask.forget_failed', error: messageOf(err) }))
+      setInterval(() => void orgScope.each(sweep).catch((err: unknown) => log.warn({ event: 'ask.sweep_failed', error: messageOf(err) })), SWEEP_MS).unref()
     },
   }
 }

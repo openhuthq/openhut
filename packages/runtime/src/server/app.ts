@@ -30,7 +30,7 @@ import { plugins, startPlugins } from '../core/plugins.ts'
 
 await migrate()
 if (!config.cloud) writeCaddyfile()
-await computerService.boot()
+if (!config.cloud) await computerService.boot()
 
 const app = Fastify({ rewriteUrl: orgScope.rewriteUrl, logger: false, bodyLimit: 1 << 20, trustProxy: (address: string, hop: number) => hop === 0 && (config.behindProxy || address === '127.0.0.1'), forceCloseConnections: true }).withTypeProvider<ZodTypeProvider>()
 answerErrors(app)

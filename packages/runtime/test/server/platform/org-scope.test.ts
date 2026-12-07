@@ -43,11 +43,13 @@ test('settings with one name are kept apart per org', async () => {
   assert.equal((await read('org_scopeb'))?.value, 'Bolt')
 })
 
-test('a query with no org fails once there are several orgs', async () => {
+test('a query with no org fails once there are several orgs, unless it reads only shared tables', async () => {
   await migrate()
   orgScope.single = false
   try {
     await assert.rejects(db.selectFrom('agent').select('id').execute(), /no org set/)
+    await assert.rejects(db.selectFrom('session').innerJoin('member', 'member.account_id', 'session.account_id').select('session.id').execute(), /no org set/)
+    assert.deepEqual(await db.selectFrom('session').select('id').where('id', '=', 'ses_none').execute(), [])
   } finally {
     orgScope.single = true
   }

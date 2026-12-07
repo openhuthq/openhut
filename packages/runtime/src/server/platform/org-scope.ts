@@ -162,12 +162,26 @@ class Scoper extends OperationNodeTransformer {
 
 const nameOf = (table: TableNode): string => table.table.identifier.name
 
+class Tables extends OperationNodeTransformer {
+  readonly names = new Set<string>()
+  protected override transformTable(node: TableNode): TableNode {
+    this.names.add(nameOf(node))
+    return super.transformTable(node)
+  }
+}
+
+function onlyGlobal(node: RootOperationNode): boolean {
+  const tables = new Tables()
+  tables.transformNode(node)
+  return tables.names.size > 0 && [...tables.names].every((name) => GLOBAL.has(name))
+}
+
 orgScope.plugin = {
   transformQuery({ node }: PluginTransformQueryArgs): RootOperationNode {
     const org = orgScope.maybe()
     if (org === ALL) return node
     if (!org) {
-      if (node.kind === 'RawNode') return node
+      if (node.kind === 'RawNode' || onlyGlobal(node)) return node
       throw new Error('This query ran with no org set.')
     }
     return new Scoper(org).transformNode(node)
