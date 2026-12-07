@@ -4,6 +4,8 @@ status: superseded
 
 # The site and the brain are a private submodule of the public repo
 
+Superseded 2026-12-07 (owner): the brain lives in this public repo under `brain/`, with names and personal details removed. openhut-private is archived. Nothing private goes in `brain/`.
+
 > Superseded by [self-hosted-two-images.md](self-hosted-two-images.md) (2026-11-25): the site moved to the public repo and this repo is only the brain, no submodule.
 
 ## Decision
