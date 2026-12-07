@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Glyph } from '@/components/glyph'
 import { useCreatePerson, useCreateSession, useFinishReset, useInviteLink, useStartReset } from '@/features/auth/api'
 import { useSetup } from '@/lib/queries/setup'
@@ -10,8 +10,6 @@ import { CredentialFields } from '@/features/auth/credential-fields'
 import { fieldError } from '@/lib/api-client'
 import { formValues } from '@/lib/form'
 import { Redirect } from '@/lib/router'
-import { withBase } from '@/lib/base'
-import { cn } from '@/lib/utils'
 
 const query = (name: string) => new URLSearchParams(location.search).get(name) ?? ''
 const QUIET = 'h-auto text-[13px] font-normal text-mute'
@@ -41,7 +39,7 @@ export function SignInPage() {
   const createSession = useCreateSession()
   const [forgot, setForgot] = useState(false)
   if (setup?.open) return <Redirect to={`/setup${location.search}`} />
-  if (setup?.issuerSignIn) return <IssuerSignIn failed={query('error') === 'issuer'} />
+  if (setup?.cloudUrl) return <CloudSignIn to={setup.cloudUrl} />
   if (forgot) return <ForgotPassword onBack={() => setForgot(false)} />
   return <AuthForm title="Welcome back" line="Sign in to OpenHut." error={createSession.error ?? QUERY_ERRORS[query('error') ?? ''] ?? null}
     fields={['email', 'password']} busy={createSession.isPending} button="Sign in"
@@ -56,13 +54,9 @@ export function SignInPage() {
   </AuthForm>
 }
 
-function IssuerSignIn({ failed }: { failed: boolean }) {
-  const href = withBase('/api/oidc-sign-in')
-  useEffect(() => { if (!failed) location.replace(href) }, [failed, href])
-  if (!failed) return null
-  return <EntryScreen title="Sign-in didn’t finish" mood="worried" line="OpenHut Cloud couldn’t sign you in here.">
-    <a href={href} target="_self" className={cn(buttonVariants({ variant: 'primary' }), BIG, 'no-underline')}>Try again</a>
-  </EntryScreen>
+function CloudSignIn({ to }: { to: string }) {
+  useEffect(() => { location.replace(to) }, [to])
+  return null
 }
 
 function ForgotPassword({ onBack }: { onBack: () => void }) {
