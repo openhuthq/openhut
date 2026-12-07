@@ -1,21 +1,18 @@
 import { useEffect, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Spinner } from '@/components/ui/spinner'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { I } from '@/components/kit'
 import { BIG, EntryScreen } from '@/features/auth/entry'
-import { type CloudMe, type OrgStatus } from '@/lib/cloud'
+import { type CloudMe } from '@/lib/cloud'
 import { slugOf } from '@/lib/org-slug'
 import { dollars } from '@/lib/credits'
 import { formValues } from '@/lib/form'
-import { CLOUD_KEY } from '@/lib/query-keys'
-import { navigate, Redirect, usePath } from '@/lib/router'
+import { Redirect, usePath } from '@/lib/router'
 import { SampleProduct } from '@/cloud/backdrop'
-import { useBilling, useCreateOrg, useMe, useSlug, useStatus, useWake } from '@/cloud/api'
+import { useBilling, useCreateOrg, useMe, useSlug } from '@/cloud/api'
 
 const QUIET_LINK = 'text-mute no-underline hover:text-ink'
 const TERMS_LINK = 'text-body underline underline-offset-2 hover:text-ink'
@@ -31,12 +28,10 @@ export function CloudApp() {
   </EntryScreen>
   if (!me.data) return <SignIn to={path} />
   if (!me.data.approved) return <Waitlist email={me.data.email} />
-  const starting = path.match(/^\/start\/([^/]+)$/)?.[1]
-  if (starting) return <Starting slug={starting} me={me.data} />
   if (path === '/billing') return <BillingPage me={me.data} />
   if (path === '/new' || (path === '/' && me.data.orgs.length === 0)) return <NameStep me={me.data} />
   const first = me.data.orgs[0]
-  if (path === '/' && first) return first.state === 'ready' ? <Go to={`/${first.slug}/`} /> : <Redirect to={`/start/${first.slug}`} />
+  if (path === '/' && first) return <Go to={`/${first.slug}/`} />
   return <Redirect to="/" />
 }
 
@@ -61,7 +56,6 @@ function Waitlist({ email }: { email: string }) {
 }
 
 function NameStep({ me }: { me: CloudMe }) {
-  const client = useQueryClient()
   const create = useCreateOrg()
   const [name, setName] = useState(me.suggestion.name)
   const [settled, setSettled] = useState(name)
@@ -78,7 +72,7 @@ function NameStep({ me }: { me: CloudMe }) {
     <form className="flex w-full flex-col gap-4 text-left" noValidate onSubmit={(event) => {
       const typed = formValues(event)('name').trim()
       if (blocked || !typed) return
-      create.mutate({ name: typed, slug: address }, { onSuccess: (made) => { void client.invalidateQueries({ queryKey: CLOUD_KEY }); navigate(`/start/${made.slug}`) } })
+      create.mutate({ name: typed, slug: address }, { onSuccess: (made) => location.assign(`/${made.slug}/`) })
     }}>
       <ErrorNote message={create.error?.message} />
       <div className="flex flex-col overflow-hidden rounded-[10px] border border-mid bg-card transition-[border-color] duration-150 focus-within:border-ink">
@@ -97,53 +91,6 @@ function SlugNote({ available, reason }: { available: boolean | undefined; reaso
   if (available === undefined) return null
   if (available) return <span className="inline-flex shrink-0 items-center gap-1 text-pass"><I icon={Tick02Icon} size={13} />Available</span>
   return <span className="shrink-0 text-fail">{SLUG_REASONS[reason ?? 'taken']}</span>
-}
-
-function Starting({ slug, me }: { slug: string; me: CloudMe }) {
-  const status = useStatus(slug)
-  const wake = useWake(slug)
-  const name = me.orgs.find((org) => org.slug === slug)?.name ?? slug
-  const state = status.data?.state
-  const wakeNow = wake.mutate
-  useEffect(() => { if (state === 'ready') location.replace(`/${slug}/`) }, [state, slug])
-  useEffect(() => { if (state === 'asleep') wakeNow() }, [state, wakeNow])
-  if (status.isError) return <EntryScreen backdrop={BACKDROP} title="Cloud didn’t answer" mood="worried" line={status.error.message}>
-    <Button type="button" variant="primary" className={BIG} onClick={() => void status.refetch()}>Try again</Button>
-  </EntryScreen>
-  if (state === 'failed') return <EntryScreen backdrop={BACKDROP} title={`${name} didn’t start`} mood="worried" line={status.data?.error ?? 'Its computer didn’t answer in time. Nothing is lost.'}>
-    <Button type="button" variant="primary" className={BIG} disabled={wake.isPending} onClick={() => wake.mutate(undefined, { onSettled: () => void status.refetch() })}>{wake.isPending ? 'Trying again…' : 'Try again'}</Button>
-  </EntryScreen>
-  return <EntryScreen backdrop={BACKDROP} title={`Starting ${name}`} mood="building" moving line="Your organization gets its own computer.">
-    {status.data && <Steps steps={status.data.steps} />}
-  </EntryScreen>
-}
-
-function Steps({ steps }: { steps: OrgStatus['steps'] }) {
-  const seconds = useSeconds()
-  const current = steps.findIndex((step) => !step.done)
-  return <ol className="m-0 flex w-full list-none flex-col rounded-xl border border-hair p-0 text-left text-[14px]/[20px]">
-    {steps.map((step, index) => <li key={step.label} className="flex h-11 items-center gap-2.5 border-hair px-3.5 not-last:border-b">
-      <StepMark done={step.done} now={index === current} />
-      <span className={step.done || index === current ? 'flex-1 text-ink' : 'flex-1 text-mute'}>{step.label}</span>
-      {index === current && <span className="text-[12.5px] text-mute tabular-nums">{seconds}s</span>}
-    </li>)}
-  </ol>
-}
-
-function StepMark({ done, now }: { done: boolean; now: boolean }) {
-  if (done) return <I icon={Tick02Icon} size={15} className="shrink-0 text-pass" />
-  if (now) return <Spinner className="mt-0" />
-  return <span aria-hidden className="size-3.5 shrink-0 rounded-full border border-dashed border-mid" />
-}
-
-function useSeconds() {
-  const [started] = useState(Date.now)
-  const [now, setNow] = useState(started)
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [])
-  return Math.round((now - started) / 1000)
 }
 
 function BillingPage({ me }: { me: CloudMe }) {

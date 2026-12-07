@@ -7,12 +7,18 @@ import { toastError } from '@/lib/toast'
 
 const STATES: Record<ReturnType<typeof agentState>, [Tone, string]> = {
   running: ['on', 'Running'],
-  starting: ['wait', 'Starting'],
+  starting: ['wait', 'Waking up'],
   asleep: ['off', 'Asleep'],
   not_answering: ['bad', 'Not answering'],
   no_seat: ['bad', 'Model not connected'],
   setup_failed: ['bad', 'Couldn’t start'],
   missing: ['bad', 'Stopped unexpectedly'],
+}
+
+export const WAKING_FACE = 'motion-safe:animate-[wake_1.8s_ease-in-out_infinite]'
+
+export function isWaking(agent: Agent): boolean {
+  return agentState(agent) === 'starting'
 }
 
 export function toneOf(agent: Agent): Tone {

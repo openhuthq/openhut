@@ -1,11 +1,11 @@
 import { WAITING } from '@openhut/common/threads/thread.ts'
 
-export const STARTING_MACHINE = 'Starting machine…'
+export const WAKING_UP = 'Waking up, then I’ll answer'
 
 export function pendingStep({ queued, watched, status, waking, name }: { queued: boolean; watched: boolean; status: string; waking: boolean; name: string }): string | undefined {
   if (queued) return WAITING
   if (watched) return status || undefined
-  return waking ? STARTING_MACHINE : `Starting ${name}…`
+  return waking ? WAKING_UP : `Starting ${name}…`
 }
 
 export function wakeTimer() {

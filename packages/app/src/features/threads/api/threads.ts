@@ -8,6 +8,7 @@ import { navigate } from '@/lib/router'
 import { threadRoute } from '@/config/paths'
 import { RASTER } from '@/features/threads/files'
 import { SourcedThread } from '@/lib/places'
+import { useWaking } from '@/lib/waking'
 
 const THREAD_LIST = List(SourcedThread)
 const THREAD_WITH_MESSAGES = z.extend(SourcedThread, { messages: z.array(ChatMessage) })
@@ -30,11 +31,22 @@ export function useListedThreads({ mine, archived = false }: { mine: boolean; ar
 }
 
 export function useThread({ agentId, threadId }: { agentId: string; threadId: string }) {
+  const waking = useWaking()
   return useQuery({
     queryKey: threadKey(threadId),
     queryFn: () => request({ schema: THREAD_WITH_MESSAGES, of: agentId, path: threadPath(threadId) }),
     staleTime: Infinity,
+    placeholderData: waking ? () => emptyThread({ agentId, threadId }) : undefined,
   })
+}
+
+export function emptyThread({ agentId, threadId }: { agentId: string; threadId: string }): ThreadWithMessages {
+  const at = new Date().toISOString()
+  return {
+    id: threadId, object: 'thread', agentId, lead: agentId, members: [agentId], title: '', origin: { platform: 'app', label: 'App' }, place: null, readOnly: false, continueUrl: null,
+    waiting: false, activeTurn: null, turns: [], ends: [], preview: '', archivedAt: null, archived: false, startedBy: null, status: null, seenAt: null, source: 'app',
+    titleBy: 'auto', createdAt: at, updatedAt: at, messages: [],
+  }
 }
 
 export function useTouchThread() {

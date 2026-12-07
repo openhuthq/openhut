@@ -242,6 +242,7 @@
   .msg-t td code { white-space: nowrap }
 }
 
+@keyframes wake { 50% { opacity: .55; scale: .94 } }
 @keyframes breathe { 50% { transform: scale(1.03, .97) } }
 @keyframes blink { 0%, 93%, 100% { scale: 1 1 } 96% { scale: 1 .08 } }
 @keyframes flag { 50% { transform: scaleX(.8) skewY(-7deg) } }

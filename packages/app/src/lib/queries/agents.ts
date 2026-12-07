@@ -1,14 +1,25 @@
 import { useEffect } from 'react'
 import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Agent, type UpdateAgent } from '@openhut/common/agents/agent.ts'
-import { openhut, type OpenHutAgent } from '@/lib/openhut'
+import { here, openhut, type OpenHutAgent } from '@/lib/openhut'
 import { request } from '@/lib/api-client'
 import { AGENTS_KEY, agentKey } from '@/lib/query-keys'
 import { localFace } from '@/components/agent-face'
 import { withPending } from '@/lib/queries/pending'
+import { keepAgents, useWaking, wakingAgents } from '@/lib/waking'
+import { BASE } from '@/lib/base'
 
 export function useAgents() {
-  const agents = useQuery({ queryKey: AGENTS_KEY, queryFn: () => openhut.agents.list() })
+  const cloud = useWaking()
+  const agents = useQuery({
+    queryKey: AGENTS_KEY,
+    queryFn: async () => {
+      const list = await openhut.agents.list()
+      keepAgents({ agents: list, base: BASE })
+      return list
+    },
+    placeholderData: cloud ? () => wakingAgents({ cloud, base: BASE }).map(here) : undefined,
+  })
   const pending = useMutationState({ filters: { mutationKey: [UPDATE], status: 'pending' }, select: (mutation) => ({ id: String(mutation.options.mutationKey?.[1]), body: mutation.state.variables as UpdateAgent }) })
   return { ...agents, data: withPending({ agents: agents.data, pending }) }
 }
@@ -31,6 +42,7 @@ export function useShareLocalFaces(agents: OpenHutAgent[] | undefined) {
 
 export function useAgent(agentId: string) {
   const client = useQueryClient()
+  const cloud = useWaking()
   return useQuery({
     queryKey: agentKey(agentId),
     queryFn: async () => {
@@ -38,7 +50,7 @@ export function useAgent(agentId: string) {
       client.setQueryData<OpenHutAgent[]>(AGENTS_KEY, (list) => list?.map((each) => each.id === agent.id ? { ...each, status: agent.status, health: agent.health, healthDetail: agent.healthDetail } : each))
       return agent
     },
-    placeholderData: () => client.getQueryData<OpenHutAgent[]>(AGENTS_KEY)?.find((each) => each.id === agentId),
+    placeholderData: () => client.getQueryData<OpenHutAgent[]>(AGENTS_KEY)?.find((each) => each.id === agentId) ?? (cloud ? wakingAgents({ cloud, base: BASE }).find((each) => each.id === agentId) : undefined),
   })
 }
 

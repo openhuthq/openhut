@@ -20,13 +20,6 @@ export type CloudMe = z.infer<typeof CloudMe>
 export const SlugCheck = z.object({ available: z.boolean(), reason: z.optional(z.enum(['taken', 'reserved', 'invalid'])), slug: z.string() })
 export type SlugCheck = z.infer<typeof SlugCheck>
 
-export const OrgStatus = z.object({
-  state: z.enum(['asleep', 'starting', 'ready', 'failed']),
-  steps: z.array(z.object({ label: z.string(), done: z.boolean() })),
-  error: z.optional(z.string()),
-})
-export type OrgStatus = z.infer<typeof OrgStatus>
-
 export const Billing = z.object({ balance: z.number(), total: z.number(), byOrg: z.array(z.object({ slug: z.string(), name: z.string(), usd: z.number() })) })
 export type Billing = z.infer<typeof Billing>
 

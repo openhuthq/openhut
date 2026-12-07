@@ -1,10 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
-type Org = { slug: string; name: string; state: string; made: number; failing: boolean }
+type Org = { slug: string; name: string; state: string }
 
 const RESERVED = new Set(['api', 'auth', 'new', 'start', 'billing', 'admin', 'www'])
 const TAKEN = new Set(['globex', 'openhut'])
-const STEPS = ['Organization made', 'Starting your computer', 'Waking Chief of Staff']
 const orgs: Org[] = []
 
 function send({ res, status = 200, body }: { res: ServerResponse; status?: number; body?: unknown }) {
@@ -22,12 +21,6 @@ function slugCheck(raw: string) {
   if (RESERVED.has(slug)) return { available: true, slug: `${slug}-org` }
   if (TAKEN.has(slug) || orgs.some((org) => org.slug === slug)) return { available: false, reason: 'taken', slug }
   return { available: true, slug }
-}
-
-function status(org: Org) {
-  if (org.failing) return { state: 'failed', steps: STEPS.map((label, index) => ({ label, done: index === 0 })), error: 'Its computer didn’t answer in time. Nothing is lost.' }
-  const done = Math.floor((Date.now() - org.made) / 3000) + 1
-  return { state: done > STEPS.length ? 'ready' : 'starting', steps: STEPS.map((label, index) => ({ label, done: index < done })) }
 }
 
 async function bodyOf(req: IncomingMessage): Promise<Record<string, string>> {
@@ -62,15 +55,8 @@ export async function cloudStub(req: IncomingMessage, res: ServerResponse, next:
     const { name, slug } = await bodyOf(req)
     const check = slugCheck(slug ?? '')
     if (!check.available) return send({ res, status: 409, body: { error: { code: check.reason, message: 'That address is taken. Pick another name.' } } })
-    orgs.push({ slug: check.slug, name, state: 'starting', made: Date.now(), failing: check.slug.startsWith('broken') })
+    orgs.push({ slug: check.slug, name, state: 'starting' })
     return send({ res, body: { slug: check.slug } })
-  }
-  const org = orgs.find((one) => path.startsWith(`/api/orgs/${one.slug}/`))
-  if (org && path.endsWith('/status')) return send({ res, body: status(org) })
-  if (org && path.endsWith('/wake')) {
-    org.failing = false
-    org.made = Date.now()
-    return send({ res, status: 202 })
   }
   return send({ res, status: 404, body: { error: { code: 'not_found', message: 'Not found.' } } })
 }

@@ -47,7 +47,8 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   if (!dialog && routeThread) LAST_THREAD.set(agentId, routeThread)
   if (!dialog && !routeThread) LAST_THREAD.delete(agentId)
   const threadId = routeThread ?? (dialog ? LAST_THREAD.get(agentId) : undefined)
-  const agent = useAgent(agentId)
+  const fetched = useAgent(agentId)
+  const agent = { ...fetched, data: useLast(fetched.data) }
   const agents = useAgents()
   const client = useQueryClient()
   const gone = agent.error instanceof RequestError && agent.error.status === 404

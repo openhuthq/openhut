@@ -19,7 +19,7 @@ import type { SourcedThread } from '@/lib/places'
 import { useDeleteAgent } from '@/features/agents/api/agents'
 import { useUpdateAgent } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
-import { troubleOf } from '@/components/agent-status'
+import { isWaking, troubleOf, WAKING_FACE } from '@/components/agent-status'
 import { useSignOut } from '@/features/auth/api'
 import { addHut, hereUrl, isPhone, openHut, rememberHut, savedHuts, type Hut as SavedHut } from '@/lib/native'
 import { placeOf } from '@/lib/huts'
@@ -171,7 +171,11 @@ function stateOf({ contact, board }: { contact: Contact; board: LiveAgentBoard |
   const working = agentWorking(board)
   const waiting = board?.activity === 'waiting' || contact.threads.some((each) => each.waiting)
   const step = board?.threads.find((each) => each.agent.step)?.agent.step
-  return { working, waiting, unread: waiting || (!!contact.main && unread(contact.main)), line: working ? step || 'Working' : contact.preview }
+  return { working, waiting, unread: waiting || (!!contact.main && unread(contact.main)), line: working ? step || 'Working' : restingLine(contact) }
+}
+
+function restingLine({ agent, preview }: Contact): string {
+  return isWaking(agent) ? 'Waking up' : preview
 }
 
 function Star() {
@@ -195,7 +199,7 @@ function Tile({ contact, board, active }: { contact: Contact; board: LiveAgentBo
     <a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined} data-unread={dot || undefined} title={trouble}
       className={cn('row relative flex h-[92px] max-w-full min-w-[88px] flex-col items-center justify-center gap-1.5 rounded-[10px] px-2 text-inherit no-underline data-popup-open:bg-picked', HOVER, active && PICKED)}>
       <span className={cn('relative grid size-14 place-items-center', !agent.online && 'opacity-45')}>
-        <WorkingRing working={working}><Face agent={agent} size={56} snug /></WorkingRing>
+        <WorkingRing working={working}><Face agent={agent} size={56} snug className={cn(isWaking(agent) && WAKING_FACE)} /></WorkingRing>
         {dot ? <UnreadDot size={12} className="absolute right-0.5 bottom-0.5" /> : agent.id === EGGHEAD.id && <Star />}
       </span>
       <span className={cn('block max-w-full truncate text-center text-[13px]/[18px]', agent.online && trouble ? 'text-fail' : 'text-ink')}>{agent.name}</span>
@@ -209,7 +213,7 @@ function AgentRow({ contact, board, active }: { contact: Contact; board: LiveAge
   const trouble = agent.online ? troubleOf(agent) : 'Offline'
   return <RowMenu agent={agent}><ConvoRow href={agentPath({ agentId: agent.id })} active={active} unread={news && !active} loud={working} title={trouble}
     mark={waiting ? <StatusMark mark="needs" /> : undefined}
-    face={<span className={cn('flex', !agent.online && 'opacity-45')}><WorkingRing working={working}><Face agent={agent} size={40} snug /></WorkingRing></span>}
+    face={<span className={cn('flex', !agent.online && 'opacity-45')}><WorkingRing working={working}><Face agent={agent} size={40} snug className={cn(isWaking(agent) && WAKING_FACE)} /></WorkingRing></span>}
     name={<span className={cn('truncate', agent.online && trouble && 'text-fail')}>{agent.name}</span>}
     line={line} /></RowMenu>
 }
