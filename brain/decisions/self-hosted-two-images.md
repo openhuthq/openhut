@@ -38,7 +38,7 @@ Owner, 2026-11-25.
   - Each is installed once with curl and updated from Settings after that.
 
 ## Context
-For a week we tried to make no trade-offs: a desktop app, E2E for everyone, a seamless self-host, then a hosted Cloud. That pulled us into per-OS sandboxing, device keys and relays through our servers. On 25 Nov Erich, our ICP, asked for "a plug and play control pane", web and self-hostable. He disliked the desktop app and doesn't want a new vendor in his DPA. Plan, screenshots of the old screens and reviews: https://claude.ai/artifact/GodWEpnm3S4WJDMJ21C5tU (source `plan/consolidation.html` in the workspace).
+For a week we tried to make no trade-offs: a desktop app, E2E for everyone, a seamless self-host, then a hosted Cloud. That pulled us into per-OS sandboxing, device keys and relays through our servers. On 25 Nov a design partner, our ICP, asked for "a plug and play control pane", web and self-hostable. He disliked the desktop app and doesn't want a new vendor in his DPA. Plan, screenshots of the old screens and reviews: https://claude.ai/artifact/GodWEpnm3S4WJDMJ21C5tU (source `plan/consolidation.html` in the workspace).
 
 ## Why
 - Our customer wants agents inside their own infra. Anyone who wants zero setup isn't the customer right now.

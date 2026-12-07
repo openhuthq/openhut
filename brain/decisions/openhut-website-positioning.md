@@ -5,7 +5,7 @@ status: accepted
 
 ## Decision
 Owner, 2026-11-13, while reviewing the marketing mock (https://claude.ai/artifact/33jiDuCi5RNsCLtJXsca21):
-- The headline is "Build, manage & share agents with your team" (what the person building agents gets; from the Erich call, where he was already hacking several agents onto one machine). Under it, one short line: "Self-improving agents in Slack and WhatsApp, on your own server." Then: collaboration ("Meet your team where they work"), "Self-improving", "Powered by Hermes", one agent per job, every agent in its own sandbox, "Usage & cost", bring your own Claude plan, and the install command. Section headings are plain words where a sentence ran long (owner, later the same day).
+- The headline is "Build, manage & share agents with your team" (what the person building agents gets; from a customer call, where he was already hacking several agents onto one machine). Under it, one short line: "Self-improving agents in Slack and WhatsApp, on your own server." Then: collaboration ("Meet your team where they work"), "Self-improving", "Powered by Hermes", one agent per job, every agent in its own sandbox, "Usage & cost", bring your own Claude plan, and the install command. Section headings are plain words where a sentence ran long (owner, later the same day).
 - The three pillars (access, compute, data) are not the page structure. Compute is just "your machine" and is not sold on its own.
 - Self-improving is the headline benefit. Hermes gets its own section, "Powered by Hermes", right after "Self-improving" (owner, 2026-11-15): people trust Hermes, so naming it borrows that trust. It is one compact piece (owner, 2026-11-15, after a bigger Slack → sandbox → gateway diagram felt like too much): the real Hermes logo (the Nous girl, `public/hermes.svg`, from the hermes-agent repo) and its powers inside a thick gVisor wall, with things a tricked agent tries (read server files, break out, peek at another agent, grab the database password) bouncing off it. The message: Hermes is the agent teams trust, OpenHut seals it.
 - Layout follows gumloop.com, type and hero follow capy.ai (Bebas Neue headings, IBM Plex Mono copy, a real product interaction in the hero): a headline and one rich, interactive component per section. No header, FAQ or "book a call". The collaboration section copies Gumloop's pinned-heading scroll through channels. No enterprise section or wording.
@@ -15,7 +15,7 @@ Owner, 2026-11-13, while reviewing the marketing mock (https://claude.ai/artifac
 - The avatars are the product's own generator (`packages/desktop/src/renderer/src/components/avatar.tsx`), extended with more colours, faces and costumes, and used across the whole page.
 
 ## Context
-The first mock led with the three pillars from the Erich and Mahmoud calls and offered a colour picker. The owner called it "far from being good" and redirected it over several messages.
+The first mock led with the three pillars from two customer calls and offered a colour picker. The owner called it "far from being good" and redirected it over several messages.
 
 ## Why
 The buyer self-hosts on one server and cares about the team using the agents, not about infrastructure layers.

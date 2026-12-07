@@ -159,7 +159,7 @@
 
 Easy to get wrong in pictures and copy (caught in review, 2026-11-22):
 - The phone never reads cloud data. It is a remote for the Mac through the relay, with no cloud account; on the cloud side it only lets a new Mac in by scanning its code.
-- There are no live cursors. Presence is faces on the agent, a name ring on the field being edited ("Ana is editing") and "X is typing".
+- There are no live cursors. Presence is faces on the agent, a name ring on the field being edited ("Alex is editing") and "X is typing".
 - Messages between Macs go through the cloud as encrypted records, never Mac to Mac; the agent runs on one computer.
 - Don't promise "in seconds" for a new Mac: it needs Google sign-in plus a scan, an admin's 4 words or the kit, then a download.
 - "Only your devices can read it" is loose next to teams: Shared agents are readable by teammates' devices. Say "you and your team".

@@ -14,7 +14,7 @@ status: superseded
 
 ## Design
 1. **Approver signs.** On a faces approval, the approving computer signs the list version that adds the new device, as `serverApproval` already does for servers, and sends the account letter. The new device then sees itself listed and doesn't add itself again.
-2. **Read it from the signer.** A device added in a version signed by one of your other devices was approved by that device: "approved from Mohammad's MacBook Pro". A device added in a version signed by the account key used the recovery kit or Touch ID: "used your recovery kit or Touch ID". No new field, and old versions verify the list as before.
+2. **Read it from the signer.** A device added in a version signed by one of your other devices was approved by that device: "approved from Sam's MacBook Pro". A device added in a version signed by the account key used the recovery kit or Touch ID: "used your recovery kit or Touch ID". No new field, and old versions verify the list as before.
 3. **Keep it.** When `roomKeys.advance` takes a new version, store `{ device: signer }` for added devices in the key store. The row and the toast read it. Devices added before the change show nothing.
 4. **Later, if wanted:** make `open()` tolerate unknown keys first, so new list fields can roll out over two releases.
 

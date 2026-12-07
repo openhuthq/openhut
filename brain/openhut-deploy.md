@@ -65,9 +65,9 @@ Decision: `decisions/gated-main-and-tag-versioned-releases.md`. Plan and review:
   from GitHub Actions on the default branch, blocks deletion and force-push, and has no bypass actors (admins and
   agents included). Repo auto-merge is on: `gh pr merge --auto --merge`. openhut-cloud has auto-merge off (2026-12-07), so its PRs are merged by hand once green; deploy the plane only after the matching openhut version is stable. A branch cut before #387 has no `gate` job and
   can't merge until it takes main.
-- The app e2e also runs the invite (#394): Mo invites sara@example.com. A second app (its own home, CDP port and
+- The app e2e also runs the invite (#394): Sam invites alex@example.com. A second app (its own home, CDP port and
   gateway port) opens the `openhut-dev://join#…` link from argv, quits before joining and still shows the invite after
-  a relaunch. It then signs in as sara and joins, and shows "You’re in Mo’s team." Mo's running app sends the team key
+  a relaunch. It then signs in as alex and joins, and shows "You’re in Sam’s team." Sam's running app sends the team key
   by itself; the test waits for it. The dev cloud's log is in `home/logs/cloud-api.log` in the artifact.
 - E2e waits fail fast (#389): an exited app, a 401/403, or an agent that's `not_answering` or `no_seat` ends the wait
   at once. Limits are max(60 s, 2× the measured p95). Each wait's seconds, limit and outcome go into
