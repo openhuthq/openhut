@@ -205,13 +205,13 @@ async function launch(box: string, spec: SandboxSpec) {
   const script = [
     `mountpoint -q ${ROOT}/proc || mount -t proc proc ${ROOT}/proc`,
     `mountpoint -q ${ROOT}/dev || mount --rbind /dev ${ROOT}/dev`,
-    `pkill -f ${quote(ROOT)} 2>/dev/null; pkill -f ${quote(spec.entrypoint)} 2>/dev/null; true`,
+    `pkill -u ${spec.user.split(':')[0]} || true`,
     ...dirs.map((mount) => `mkdir -p ${quote(ROOT + mount.guest)} && echo ${tarOf(mount.host)} | base64 -d | tar -xz -C ${quote(ROOT + mount.guest)}`),
     ...files.map((mount) => `mkdir -p ${quote(ROOT + dirname(mount.guest))} && echo ${readFileSync(mount.host).toString('base64')} | base64 -d > ${quote(ROOT + mount.guest)}`),
     ...spec.tmpfs.filter((each) => each.readOnly).map((each) => `mkdir -p ${quote(ROOT + each.guest)} && chmod 555 ${quote(ROOT + each.guest)}`),
   ].join('\n')
   const setup = await call<Ran>('POST', `/sandboxes/${box}/commands`, { command: 'sh -se', stdin: script, user: 'root' })
-  if (setup.exitCode !== 0) throw new Error(`couldn't write the agent's files (exit ${setup.exitCode})`)
+  if (setup.exitCode !== 0) throw new Error(`couldn't write the agent's files: ${setup.stderr?.trim() || `exit ${setup.exitCode}`}`)
   await call('POST', `/sandboxes/${box}/commands`, { command: inside(spec, [spec.entrypoint, ...spec.command]), env: spec.env, user: 'root', detached: true })
 }
 
