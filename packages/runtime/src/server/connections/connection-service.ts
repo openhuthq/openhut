@@ -94,10 +94,10 @@ export const connectionService = {
     return connectionService.save({ actor, kind, name, config, account, signIn: false })
   },
 
-  async reconnect({ actor, id, dsn, deployKey, token }: { actor: Caller; id: string } & ReconnectConnection): Promise<Connection> {
+  async reconnect({ actor, id, dsn, deployKey, token, repositories }: { actor: Caller; id: string } & ReconnectConnection): Promise<Connection> {
     const row = await connectionService.owned({ id })
     if (row.kind === 'github') {
-      const { config, account } = await github.recheck(connectionService.unsealed(row.config))
+      const { config, account } = await github.recheck(connectionService.unsealed(row.config), repositories)
       return connectionService.save({ actor, kind: row.kind, name: row.name, config, account, signIn: false, id })
     }
     const kind = KEYED_KINDS.find((each) => each === row.kind)
@@ -151,9 +151,9 @@ export const connectionService = {
     return [...rows, ...keyed.map((info) => ({ id: info.id, kind: 'provider', name: info.name }))]
   },
 
-  async repositories({ actor, id }: { actor: Caller; id: string }): Promise<{ data: string[]; manageUrl?: string }> {
+  async repositories({ actor, id }: { actor: Caller; id: string }): Promise<{ data: string[]; available: string[]; manageUrl?: string }> {
     const connection = await connectionService.get({ actor, id })
-    if (connection.kind !== 'github') return { data: [] }
+    if (connection.kind !== 'github') return { data: [], available: [] }
     return github.repositoriesOf(connectionService.unsealed((await connectionService.owned({ id })).config))
   },
 

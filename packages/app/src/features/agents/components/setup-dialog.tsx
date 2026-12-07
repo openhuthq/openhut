@@ -9,7 +9,7 @@ import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
-import { Choice, I, InWindow, MenuCard, PHONE_TABS, PILL, ROW, ROW_VALUE, Row, Rows, Status, TINT } from '@/components/kit'
+import { Choice, I, InWindow, MenuCard, PHONE_TABS, PILL, ROW, ROW_VALUE, Row, Rows, Section, Status, TINT } from '@/components/kit'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { agentPath } from '@/config/paths'
 import { AccessPicker } from '@/features/agents/components/access'
@@ -234,20 +234,26 @@ function ConnectionsPane({ agent }: { agent: Agent }) {
   const connections = useConnections()
   const grants = useGrants({ agentId: agent.id })
   const createGrant = useCreateGrant()
+  const all = byName(connections.data ?? [], (each) => each.name)
+  const used = all.filter((connection) => grants.data?.some((grant) => grant.connectionId === connection.id))
+  const other = all.filter((connection) => !used.includes(connection))
+  const row = (connection: (typeof all)[number], action: ReactNode) => <Row key={connection.id} icon={<Glyph name={connectionBrand(connection)} size={22} />} title={connection.name} note={integration(connection.kind)?.short ?? kindNote(connection)}>{action}</Row>
   return <>
-    <Head bar title="Access" subtitle={`Which apps ${agent.name} can use, and what it may do in them`} count={connections.data ? (connections.data.length ? (countOf(grants.data?.length ?? 0, 'app on', 'apps on') ?? 'No apps on') : undefined) : undefined} action={agent.canEdit && !!connections.data?.length && <Add label="Add app" onClick={() => open('add-app')} />} />
+    <Head bar title="Access" subtitle={`The apps ${agent.name} uses, and what it may do in each`} />
     <Body>
       <ErrorNote message={(connections.error ?? grants.error)?.message} />
       {!connections.data && !connections.error && <SceneLoading />}
       {connections.data && !connections.data.length && <EmptyState art="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${agent.name} can use it.`} action={agent.canEdit && <Button type="button" variant="primary" className="h-11 rounded-xl px-5 text-[16px]" onClick={() => open('add-app')}>Add an app</Button>} />}
-      <Rows>{byName(connections.data ?? [], (each) => each.name).map((connection) => {
-        const grant = grants.data?.find((each) => each.connectionId === connection.id)
-        return <Row key={connection.id} icon={<Glyph name={connectionBrand(connection)} size={22} />} title={connection.name} note={integration(connection.kind)?.short ?? kindNote(connection)}>
-          {grant ? <Button type="button" variant="ghost" className={cn(PILL, TINT)} onClick={() => open(`apps:${connection.id}`)}>Manage</Button>
-            : agent.canEdit && <Button type="button" variant="ghost" className={cn(PILL, TINT)} disabled={createGrant.isPending} onClick={() => createGrant.mutate({ agentId: agent.id, connectionId: connection.id }, { onError: toastError })}>Add</Button>}
-        </Row>
-      })}</Rows>
-      {!!connections.data?.length && <p className="m-0 px-1 pt-3 text-[12.5px] text-mute">Your team adds apps in <a href="/connections" className="text-ink underline-offset-2 hover:underline">Settings › Apps</a>. Here you choose which ones {agent.name} uses.</p>}
+      {!!connections.data?.length && <div className="flex flex-col gap-7">
+        <Section title={`${agent.name} uses`} action={<span className="font-normal text-mute">{used.length}</span>}>
+          {used.length ? <Rows>{used.map((connection) => row(connection, <Button type="button" variant="ghost" className={cn(PILL, TINT)} onClick={() => open(`apps:${connection.id}`)}>Manage</Button>))}</Rows>
+            : <p className="m-0 px-2.5 text-[12.5px] text-mute">Nothing yet. Add one below.</p>}
+        </Section>
+        {(other.length > 0 || agent.canEdit) && <Section title="Other team apps" action={agent.canEdit && <Add label="New app" onClick={() => open('add-app')} />}>
+          {other.length > 0 && <Rows>{other.map((connection) => row(connection, agent.canEdit && <Button type="button" variant="ghost" className={cn(PILL, TINT)} disabled={createGrant.isPending} onClick={() => createGrant.mutate({ agentId: agent.id, connectionId: connection.id }, { onError: toastError })}>Add</Button>))}</Rows>}
+          <p className="m-0 px-2.5 text-[12.5px] text-mute">Apps are shared by the whole team. Manage them in <a href="/connections" className="text-ink underline-offset-2 hover:underline">Settings › Apps</a>.</p>
+        </Section>}
+      </div>}
     </Body>
   </>
 }

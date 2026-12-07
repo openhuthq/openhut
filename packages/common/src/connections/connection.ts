@@ -133,6 +133,7 @@ export const ReconnectConnection = z.object({
   dsn: z.optional(z.string().check(z.minLength(1), z.maxLength(2000))),
   deployKey: z.optional(z.string().check(z.minLength(1), z.maxLength(2000))),
   token: z.optional(z.string().check(z.minLength(1), z.maxLength(4000))),
+  repositories: z.optional(z.array(z.string().check(z.minLength(1), z.maxLength(100))).check(z.minLength(1), z.maxLength(300))),
 })
 export type ReconnectConnection = z.infer<typeof ReconnectConnection>
 

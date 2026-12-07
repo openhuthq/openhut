@@ -1,19 +1,20 @@
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
-import { ArrowRight01Icon, ArrowUpRight01Icon, Edit02Icon, ViewIcon } from '@hugeicons/core-free-icons'
-import { AgentTool, type Connection, type ConnectionTool, type Permission } from '@openhut/common/connections/connection.ts'
+import { ArrowRight01Icon, Edit02Icon, ViewIcon } from '@hugeicons/core-free-icons'
+import { AgentTool, Connection, type ConnectionTool, type Permission } from '@openhut/common/connections/connection.ts'
 import { List } from '@openhut/common/api.ts'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Glyph } from '@/components/glyph'
-import { I, Section } from '@/components/kit'
+import { I, MenuCard, Section } from '@/components/kit'
+import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { request } from '@/lib/api-client'
-import { agentConnectionToolsKey } from '@/lib/query-keys'
+import { agentConnectionToolsKey, CONNECTIONS_KEY } from '@/lib/query-keys'
 import { useConnectionTools, useSetToolPermission } from '@/lib/queries/connections'
 import { PermissionPicker } from '@/features/connections/components/permissions'
 import { toastError } from '@/lib/toast'
 
 const AGENT_TOOLS = List(AgentTool)
-const REPOS = z.object({ data: z.array(z.string()), manageUrl: z.optional(z.string()) })
+const REPOS = z.object({ data: z.array(z.string()), available: z.array(z.string()), manageUrl: z.optional(z.string()) })
 const KINDS = [
   { key: 'read', label: 'Read', icon: ViewIcon, hue: 'text-hue-blue' },
   { key: 'write', label: 'Write', icon: Edit02Icon, hue: 'text-hue-amber' },
@@ -77,17 +78,33 @@ function Kind({ kind, members, permissionOf, pick, off, open }: { kind: (typeof 
 }
 
 export function Repositories({ connection }: { connection: Connection }) {
-  const repos = useQuery({ queryKey: ['connection-repositories', connection.id], queryFn: () => request({ schema: REPOS, path: `/api/connections/${encodeURIComponent(connection.id)}/repositories` }) })
+  const client = useQueryClient()
+  const key = ['connection-repositories', connection.id]
+  const repos = useQuery({ queryKey: key, queryFn: () => request({ schema: REPOS, path: `/api/connections/${encodeURIComponent(connection.id)}/repositories` }) })
+  const change = useMutation({
+    mutationFn: (repositories: string[]) => request({ schema: Connection, path: `/api/connections/${encodeURIComponent(connection.id)}`, method: 'PATCH', body: { repositories } }),
+    onSuccess: () => { void client.invalidateQueries({ queryKey: key }); void client.invalidateQueries({ queryKey: CONNECTIONS_KEY }) },
+    onError: toastError,
+  })
   const owner = connection.account.split(' · ')[0]
-  return <Section title="Repositories" action={repos.data && <span className="flex items-center gap-3 font-normal text-mute">{repos.data.data.length}{repos.data.manageUrl && <a href={repos.data.manageUrl} target="_blank" rel="noreferrer" className="text-ink underline-offset-2 hover:underline">Manage on GitHub ↗</a>}</span>}>
+  const list = repos.data?.data ?? []
+  const addable = (repos.data?.available ?? []).filter((name) => !list.includes(name))
+  const editable = connection.canDelete && !!repos.data?.available.length
+  return <Section title="Repositories" action={repos.data && <span className="flex items-center gap-3 font-normal text-mute">{list.length}
+    {editable && addable.length > 0 && <DropdownMenu>
+      <DropdownMenuTrigger disabled={change.isPending} className="cursor-pointer border-0 bg-transparent p-0 text-[13px] text-ink hover:underline">Add repository</DropdownMenuTrigger>
+      <MenuCard label="Add repository" row>{addable.map((name) => <DropdownMenuItem key={name} onClick={() => change.mutate([...list, name])}><Glyph name="github" size={14} />{name}</DropdownMenuItem>)}</MenuCard>
+    </DropdownMenu>}
+    {repos.data.manageUrl && <a href={repos.data.manageUrl} target="_blank" rel="noreferrer" className="text-ink underline-offset-2 hover:underline">GitHub ↗</a>}</span>}>
     {repos.isPending ? <span className="h-20 animate-pulse rounded-lg bg-soft" />
       : repos.error ? <p className="m-0 text-[12.5px] text-mute">{repos.error.message}</p>
       : <div className={`${BOX} max-h-[202px] overflow-y-auto`}>
-        {repos.data.data.map((name) => <a key={name} href={`https://github.com/${owner}/${name}`} target="_blank" rel="noreferrer" className={`${ROW} group/repo shrink-0 text-ink no-underline hover:bg-hover`}>
+        {list.map((name) => <div key={name} className={`${ROW} group/repo shrink-0`}>
           <Glyph name="github" size={16} />
-          <span className="min-w-0 flex-1 truncate text-[13.5px]">{name}</span>
-          <I icon={ArrowUpRight01Icon} size={14} className="text-mute opacity-0 group-hover/repo:opacity-100" />
-        </a>)}
+          <a href={`https://github.com/${owner}/${name}`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-[13.5px] text-ink no-underline hover:underline">{name}</a>
+          {editable && list.length > 1 && <button type="button" aria-label={`Remove ${name}`} title="Remove" disabled={change.isPending} onClick={() => change.mutate(list.filter((each) => each !== name))}
+            className="cursor-pointer border-0 bg-transparent p-0 text-[12.5px] text-mute opacity-0 group-hover/repo:opacity-100 hover:text-fail focus-visible:opacity-100">Remove</button>}
+        </div>)}
       </div>}
   </Section>
 }
