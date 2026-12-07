@@ -152,7 +152,7 @@ test('connect_app with a token: the owner pastes it, OpenHut connects and grants
   await settled()
   const row = await db.selectFrom('ask').select(['input', 'title', 'reply']).where('id', '=', id).executeTakeFirstOrThrow()
   for (const text of [row.input, row.title, row.reply ?? '', JSON.stringify(approved), ...told.map((each) => each.text)]) assert.doesNotMatch(text, new RegExp(secret))
-  assert.match(told.at(-1)?.text ?? '', new RegExp(`Approved and done: Connect DigitalOcean\\. You can use DigitalOcean now \\(${connection.id}\\)`))
+  assert.match(told.at(-1)?.text ?? '', new RegExp(`Approved and done: Connect DigitalOcean for [^.]+\\. You can use DigitalOcean now \\(${connection.id}\\)`))
   mock.restoreAll()
 })
 

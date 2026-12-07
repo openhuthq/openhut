@@ -77,7 +77,7 @@ export const connections = definePlugin({
       anyone: (input) => input.agent !== undefined,
       possible: ({ actor, input }) => input.app !== 'github' || !!github.app() || isAdmin(actor),
       tool: 'Ask your owner to connect an app you need and can\'t reach yet: one call per app, all in the same turn, then stop. They connect it in OpenHut (sign in, a key or a connection they already have) and you get access with the permissions they pick; you never see a key. For an app with an official remote MCP server, send app mcp with its url, name and the token\'s label and guide. The answer comes back as a message. If they decline and chose the browser, do this one job in your browser and don\'t keep the login; if they\'ll set it up themselves, give them short numbered steps.',
-      title: async ({ agentId, input }) => `Connect ${appName(input)}${input.agent ? ` for ${(await agentService.named({ from: agentId, name: input.agent })).name}` : ''}`,
+      title: async ({ agentId, input }) => `Connect ${appName(input)} for ${input.agent ? (await agentService.named({ from: agentId, name: input.agent })).name : (await agentService.find({ id: agentId })).value.name}`,
       run: async ({ actor, ask, answer }) => {
         const { input } = ask
         const target = input.agent ? await agentService.named({ from: ask.agentId, name: input.agent }) : undefined

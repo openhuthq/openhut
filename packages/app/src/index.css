@@ -341,9 +341,9 @@ html[data-native] :is(.msg-t, .msg-t *, [data-selectable], [data-selectable] *, 
   *:not([data-moves], [data-moves-inside] *), *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important }
 }
 
-[data-answers] [data-slot=button]:not([data-tool]) { height: auto; min-height: 38px; max-width: 100%; justify-content: center; border-radius: 19px; padding: 6px 18px; white-space: normal }
+[data-answers] [data-slot=button]:not([data-tool]) { height: auto; min-height: 30px; max-width: 100%; justify-content: center; border-radius: 15px; padding: 4px 14px; white-space: normal }
 @media (max-width: 640px) {
-  [data-answers] [data-slot=button]:not([data-tool]) { min-height: 44px; border-radius: 22px }
+  [data-answers] [data-slot=button]:not([data-tool]) { min-height: 40px; border-radius: 20px }
 }
 
 @keyframes undo-in { from { translate: 0 120px } }

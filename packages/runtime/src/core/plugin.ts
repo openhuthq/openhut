@@ -19,7 +19,7 @@ export type Tool<S extends z.ZodRawShape = z.ZodRawShape> = {
 export const AskDescription = z.string()
   .min(3, 'Add a description: one short sentence for your owner about what this is for, like "Push the changelog fix to openhuthq/openhut".')
   .max(120, 'Keep the description to one short sentence under 120 characters, like "Push the changelog fix to openhuthq/openhut".')
-  .describe('One short sentence for your owner, in plain words, about what this is for: no tool names, no jargon. Like "Push the changelog fix to openhuthq/openhut".')
+  .describe('One short sentence for your owner, in plain words, about what this is for: start with a verb, not "Let me" or "I", and no tool names or jargon. Like "Push the changelog fix to openhuthq/openhut".')
 
 export const TargetAgent = z.string().min(1).max(60).describe('The agent\'s name, as your team list shows it.')
 
