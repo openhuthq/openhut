@@ -8,7 +8,7 @@ export const inputVariants = cva('w-full border border-hair bg-card px-3 py-0 te
   variants: {
     variant: {
       default: 'h-8 rounded-lg focus:border-[color-mix(in_oklch,var(--ink)_24%,transparent)] focus-visible:outline-none',
-      lg: 'h-11 rounded-lg border-mid [transition:border-color_.15s,box-shadow_.15s] focus:border-ink focus:shadow-[0_0_0_3px_var(--hair)] focus:outline-none phone:focus:border-[color-mix(in_oklch,var(--ink)_22%,transparent)] phone:focus:shadow-none',
+      lg: 'h-11 rounded-lg border-mid transition-[border-color] duration-150 focus:border-ink focus:outline-none phone:focus:border-[color-mix(in_oklch,var(--ink)_22%,transparent)]',
       title: 'h-auto rounded-none border-0 border-b bg-transparent px-0 py-1 text-[18px] font-medium focus:border-b-ink focus:outline-none',
       chip: 'h-7 w-auto rounded-full',
     },

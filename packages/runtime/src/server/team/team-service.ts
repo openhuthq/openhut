@@ -169,9 +169,10 @@ export const teamService = {
     const pending = googleSignIns.get(state)
     googleSignIns.delete(state)
     if (!pending || pending.expires < Date.now() || state !== browserState || !settings.googleSignIn()) throw new HttpError(400, 'That Google sign-in expired. Try again.')
-    const email = await google.verifiedEmail({ code, verifier: pending.verifier, redirectUri: googleRedirectUri() })
+    const { email, picture } = await google.verifiedEmail({ code, verifier: pending.verifier, redirectUri: googleRedirectUri() })
     const person = email && await db.selectFrom('person').select('id').where('email', '=', email).where('removed_at', 'is', null).executeTakeFirst()
     if (!person) throw new HttpError(403, `${email ?? 'That Google account'} isn't on this team. Ask for an invite with that email.`)
+    await keepPicture({ personId: person.id, picture })
     return openSession(person.id)
   },
 }
@@ -191,9 +192,10 @@ export const issuerSignIn = {
     const pending = issuerSignIns.get(state)
     issuerSignIns.delete(state)
     if (!pending || pending.expires < Date.now() || state !== browserState) throw new HttpError(400, 'That sign-in expired. Try again.')
-    const email = await oidc.email({ audience: publicAddress(), redirectUri: issuerRedirectUri(), code, nonce: pending.nonce, verifier: pending.verifier })
+    const { email, picture } = await oidc.signedIn({ audience: publicAddress(), redirectUri: issuerRedirectUri(), code, nonce: pending.nonce, verifier: pending.verifier })
     const person = await db.selectFrom('person').select('id').where('email', '=', email.toLowerCase()).where('removed_at', 'is', null).executeTakeFirst()
     if (!person) throw new HttpError(403, `${email} isn't on this team. Ask for an invite with that email.`)
+    await keepPicture({ personId: person.id, picture })
     return { token: await openSession(person.id), to: pending.to }
   },
 }
@@ -259,6 +261,15 @@ function inviteOf(row: { hash: string; role: MemberRole; expires_at: Date | stri
   return { id: row.hash, object: 'invite', role: row.role, createdAt: new Date(expires.getTime() - INVITE_DAYS * DAY_MS).toISOString(), expiresAt: expires.toISOString() }
 }
 
+export function pictureOf(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length <= 2000 && /^https:\/\/[^\s"'<>]+$/.test(value) ? value : undefined
+}
+
+async function keepPicture({ personId, picture }: { personId: string; picture: unknown }): Promise<void> {
+  const url = pictureOf(picture)
+  if (url) await db.updateTable('person').set({ picture: url }).where('id', '=', personId).execute()
+}
+
 function personOf(row: Selectable<Database['person']>): Person {
-  return { id: row.id, object: 'person', email: row.email, name: row.name || row.email.split('@')[0] || row.email, role: row.role, joinedAt: new Date(row.created_at).toISOString() }
+  return { id: row.id, object: 'person', email: row.email, name: row.name || row.email.split('@')[0] || row.email, ...row.picture ? { picture: row.picture } : {}, role: row.role, joinedAt: new Date(row.created_at).toISOString() }
 }

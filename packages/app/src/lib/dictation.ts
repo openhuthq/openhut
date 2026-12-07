@@ -1,28 +1,20 @@
-import { useSyncExternalStore } from 'react'
-import { useProviders } from '@/lib/queries/models'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Voice, type VoiceProviderId } from '@openhut/common/models/provider.ts'
+import { request } from '@/lib/api-client'
+import { VOICE_KEY } from '@/lib/query-keys'
 
-const KEY = 'dictation'
-
-function subscribe(onChange: () => void) {
-  addEventListener('dictationchange', onChange)
-  return () => removeEventListener('dictationchange', onChange)
+export function useVoice() {
+  return useQuery({ queryKey: VOICE_KEY, queryFn: () => request({ schema: Voice, path: '/api/voice' }) })
 }
 
-function savedOff(): boolean {
-  try { return localStorage.getItem(KEY) === 'off' } catch { return false }
-}
-
-export function setDictation(on: boolean) {
-  try {
-    if (on) localStorage.removeItem(KEY)
-    else localStorage.setItem(KEY, 'off')
-  } catch { return }
-  dispatchEvent(new Event('dictationchange'))
+export function useSetVoice() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (provider: VoiceProviderId | null) => request({ schema: Voice, path: '/api/voice', method: 'PATCH', body: { provider } }),
+    onSuccess: (voice) => client.setQueryData(VOICE_KEY, voice),
+  })
 }
 
 export function useDictation() {
-  const providers = useProviders()
-  const off = useSyncExternalStore(subscribe, savedOff)
-  const key = !!providers.data?.some((provider) => provider.id === 'openrouter' && provider.connected)
-  return { key, on: key && !off }
+  return { on: !!useVoice().data?.provider }
 }

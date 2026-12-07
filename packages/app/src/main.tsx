@@ -16,8 +16,6 @@ import '@fontsource/ibm-plex-mono/500.css'
 import '@fontsource/bebas-neue/400.css'
 import '@/index.css'
 
-addEventListener('pointerdown', () => { document.documentElement.dataset.pointer = '' }, true)
-addEventListener('keydown', (event) => { if (event.key === 'Tab') delete document.documentElement.dataset.pointer }, true)
 followEvents(queryClient)
 followTheme()
 guardForms()

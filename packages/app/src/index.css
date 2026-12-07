@@ -158,7 +158,7 @@
   button { font: inherit; color: inherit; cursor: pointer }
   input, select, textarea { font: inherit }
   button:disabled { cursor: not-allowed; opacity: .5 }
-  :focus-visible { outline: 2px solid var(--breeze); outline-offset: 2px }
+  :focus-visible { outline: none }
   ::placeholder { color: var(--mute) }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
 }
@@ -266,8 +266,6 @@
 @layer base {
   * { scrollbar-width: thin; scrollbar-color: transparent transparent }
   @media (hover: hover) { *:hover { scrollbar-color: color-mix(in oklch, var(--ink) 20%, transparent) transparent } }
-  body:has([role=dialog], [role=alertdialog]) #root :focus-visible { outline: none }
-  [data-pointer] :focus-visible { outline: none }
   @media (max-width: 640px) {
     [data-slot=button], a[aria-label] { position: relative }
     [data-slot=button]::after, a[aria-label]::after { content: ''; position: absolute; inset: min(0px, calc(50% - 22px)) }
@@ -278,8 +276,6 @@
 @utility fade-t { mask-image: linear-gradient(to bottom, transparent, #000 12px) }
 @utility fade-tb { mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 64px), transparent calc(100% - 8px)) }
 @utility fade-b { mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent) }
-
-@media (pointer: coarse) { :focus-visible { outline: none } }
 
 @keyframes sheetup { from { transform: translateY(100%) } }
 @keyframes pushin { from { transform: translateX(100%) } }

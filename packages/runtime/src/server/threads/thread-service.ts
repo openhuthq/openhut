@@ -1156,7 +1156,15 @@ function modelFailure({ name, message }: { name: string; message: string }): str
   if (/\b401\b|not logged in|sign-in|setup-token/i.test(message)) return `${name} isn't ready: its Claude seat isn't signed in. An owner or admin connects the seat in Admin, then try again.`
   if (/\b429\b|rate limit/i.test(message)) return `${name}'s model is rate limited right now. Try again in a few minutes.`
   if (/^(request )?aborted\.?$|timed? ?out/i.test(message.trim())) return `Stopped: ${name}'s model took too long to answer. Ask again.`
-  return `${name}'s model failed: ${message.slice(0, 300)}`
+  if (/needs a yes before it uses OpenHut credits/i.test(message)) return `${name} is waiting for your OK to use OpenHut credits.`
+  if (/\b402\b|out of credits|insufficient credits/i.test(message)) return `${name}'s model is out of credits.`
+  return `${name}'s model failed: ${shortReason(message)}`
+}
+
+export function shortReason(message: string): string {
+  const plain = message.replace(/^(HTTP\s*)?\d{3}\s*[:\-]\s*/i, '').trim()
+  const first = plain.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? plain
+  return first.length > 140 ? `${first.slice(0, 139).trimEnd()}…` : first
 }
 
 function checkFiles(message: ChatMessage): void {

@@ -103,7 +103,7 @@ function Lane({ column, byId }: { column: Column; byId: Map<string, Teammate> })
 function Card({ task, agent }: { task: Task; agent: Teammate }) {
   return <a href={`/tasks/${encodeURIComponent(task.id)}`}
     title={task.state === 'blocked' && task.blockedOn ? `Waiting on: ${task.blockedOn}` : undefined}
-    className="flex h-[88px] shrink-0 flex-col justify-between rounded-lg border-[0.5px] border-hair bg-card px-3 py-2.5 no-underline outline-offset-[-2px] transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">
+    className="flex h-[88px] shrink-0 flex-col justify-between rounded-lg border-[0.5px] border-hair bg-card px-3 py-2.5 no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">
     <span className="line-clamp-2 text-[14px]/[20px] text-ink">{task.title}</span>
     <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-mute">
       <Face agent={agent} size={18} snug />

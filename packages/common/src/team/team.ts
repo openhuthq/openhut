@@ -17,6 +17,7 @@ export const Person = z.object({
   object: z.literal('person'),
   email: z.string(),
   name: z.string(),
+  picture: z.optional(z.string()),
   role: TeamRole,
   joinedAt: Timestamp,
 })

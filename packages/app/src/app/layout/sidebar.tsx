@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
-import { Delete02Icon, InboxIcon, KanbanIcon, Tick02Icon, Logout01Icon, Message01Icon, PencilEdit02Icon, PinIcon, PinOffIcon, PlusSignIcon, Settings02Icon, Share08Icon, ArrowDown02Icon, UserGroupIcon } from '@hugeicons/core-free-icons'
+import { Delete02Icon, InboxIcon, KanbanIcon, Tick02Icon, Logout01Icon, Message01Icon, PinIcon, PinOffIcon, PlusSignIcon, Settings02Icon, Share08Icon, ArrowDown02Icon, UserGroupIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
 import type { OpenHutAgent } from '@/lib/openhut'
@@ -222,7 +222,8 @@ function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElem
   return <>
     <LongPressMenu menu={<>
       <DropdownMenuItem onClick={() => navigate(agentPath({ agentId: agent.id }))}><I icon={Message01Icon} size={16} />Open chat</DropdownMenuItem>
-      {agent.canEdit && <DropdownMenuItem disabled={!agent.online} onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'customize' }))}><I icon={PencilEdit02Icon} size={16} />Customize</DropdownMenuItem>}
+      <DropdownMenuItem onClick={() => navigate(`${NEW_THREAD_PATH}?space=1&agent=${encodeURIComponent(agent.id)}`)}><I icon={UserGroupIcon} size={16} />New space</DropdownMenuItem>
+      {agent.canEdit && <DropdownMenuItem onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'setup' }))}><I icon={Settings02Icon} size={16} />Settings</DropdownMenuItem>}
       {agent.canEdit && <DropdownMenuItem onClick={() => share.mutate(agent, { onSuccess: () => toast('Shared as a template', 'Your team finds it in Templates.'), onError: toastError })}><I icon={Share08Icon} size={16} />Share as template</DropdownMenuItem>}
       {agent.canEdit && agent.id !== EGGHEAD.id && <DropdownMenuItem onClick={() => update.mutate({ featured: !agent.featured }, { onError: toastError })}><I icon={agent.featured ? PinOffIcon : PinIcon} size={16} />{agent.featured ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
       {agent.canEdit && agent.canManage && <DropdownMenuItem variant="destructive" disabled={!agent.online} onClick={() => setDeleting(true)}><I icon={Delete02Icon} size={16} />Delete…</DropdownMenuItem>}
@@ -267,8 +268,8 @@ function You() {
   return <>
   <ConfirmDialog open={asking} onOpenChange={setAsking} question={next ? `Sign out of ${here}?` : 'Sign out?'} detail={next ? `You\u2019ll stay signed in to ${label(next)}, and it opens next.` : 'To sign in again, scan a new code from Settings\u00a0› Phone on your computer.'} action="Sign out" onConfirm={out} />
   <DropdownMenu>
-    <DropdownMenuTrigger render={<Button type="button" variant="bare" aria-label={`You: ${name}`} title={name} className="relative grid size-9 shrink-0 place-items-center rounded-full p-0 hover:opacity-85 data-popup-open:opacity-85 phone:size-11" />}>
-      <PersonFace name={name} email={email} size={32} />
+    <DropdownMenuTrigger render={<Button type="button" variant="bare" aria-label={`You: ${name}`} title={name} className="relative grid size-9 shrink-0 place-items-center rounded-lg p-0 hover:opacity-85 data-popup-open:opacity-85 phone:size-11" />}>
+      <PersonFace name={name} email={email} size={32} className="rounded-lg" />
     </DropdownMenuTrigger>
     {isPhone() ? <DropdownMenuContent side="top" align="start" sideOffset={8} edge={8} className={YOU_MENU}>
       <div className="flex h-11 items-center gap-2 px-3"><span className="grid w-[18px] shrink-0 place-items-center"><PersonFace name={name} email={email} size={18} /></span><span className="grid min-w-0 leading-tight"><span className="truncate text-[16px]/[20px] font-medium">{name}</span><span className="truncate text-[13px]/[17px] text-mute">{email}</span></span></div>
@@ -286,7 +287,6 @@ function You() {
       </div>
       <div className="-mx-1 my-1 h-px bg-hair" />
       <div className="flex flex-col">
-        <DropdownMenuItem className={YOU_ROW} onClick={() => navigate(`${NEW_THREAD_PATH}?space=1`)}><I icon={UserGroupIcon} size={18} />New Space</DropdownMenuItem>
         <DropdownMenuItem className={YOU_ROW} onClick={() => navigate('/settings')}><I icon={Settings02Icon} size={18} />Settings</DropdownMenuItem>
       </div>
       <div className="-mx-1 my-1 h-px bg-hair" />
@@ -297,7 +297,6 @@ function You() {
       <div className="flex items-center gap-2 px-2 pt-1.5 pb-2"><span className="grid w-4 shrink-0 place-items-center"><PersonFace name={name} email={email} size={20} /></span><span className="grid min-w-0"><span className="truncate text-[14px]/[18px] text-ink">{name}</span><span className="truncate text-[12px]/[16px] text-mute">{email}</span></span></div>
       <DropdownMenuSeparator />
       <OrganizationsMenu />
-      <DropdownMenuItem onClick={() => navigate(`${NEW_THREAD_PATH}?space=1`)}><I icon={UserGroupIcon} size={16} />New Space</DropdownMenuItem>
       <DropdownMenuItem onClick={() => navigate('/settings/profile')}><I icon={Settings02Icon} size={16} />Settings</DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuItem disabled={signOut.isPending} onClick={out}><I icon={Logout01Icon} size={16} />Sign out</DropdownMenuItem>

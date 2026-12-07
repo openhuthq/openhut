@@ -10,7 +10,7 @@ const Keys = z.object({ keys: z.array(z.looseObject({ kid: z.optional(z.string()
 const Header = z.object({ alg: z.enum(['RS256', 'ES256']), kid: z.optional(z.string()) })
 const Claims = z.looseObject({
   iss: z.string(), aud: z.union([z.string(), z.array(z.string())]), exp: z.number(), iat: z.optional(z.number()), nonce: z.optional(z.string()),
-  email: z.optional(z.string()), email_verified: z.optional(z.boolean()),
+  email: z.optional(z.string()), email_verified: z.optional(z.boolean()), picture: z.optional(z.string()),
 })
 const TokenReply = z.object({ id_token: z.string() })
 
@@ -24,7 +24,7 @@ export const oidc = {
     return url.toString()
   },
 
-  async email({ audience, redirectUri, code, nonce, verifier }: { audience: string; redirectUri: string; code: string; nonce: string; verifier: string }): Promise<string> {
+  async signedIn({ audience, redirectUri, code, nonce, verifier }: { audience: string; redirectUri: string; code: string; nonce: string; verifier: string }): Promise<{ email: string; picture?: string }> {
     const found = await discovery()
     const res = await fetch(found.token_endpoint, {
       method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -33,7 +33,7 @@ export const oidc = {
     const reply = z.safeParse(TokenReply, await res.json().catch(() => undefined))
     if (!res.ok || !reply.success) throw new HttpError(502, 'The sign-in service didn\'t finish the sign-in. Try again.')
     const claims = await verified({ token: reply.data.id_token, jwksUri: found.jwks_uri })
-    return checked({ claims, audience, nonce })
+    return { email: checked({ claims, audience, nonce }), picture: claims.picture }
   },
 }
 

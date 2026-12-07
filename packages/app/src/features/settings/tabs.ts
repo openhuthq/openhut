@@ -1,6 +1,6 @@
 import type { IconSvgElement } from '@hugeicons/react'
 import { DEVICE_HUE, DEVICE_ICONS } from '../../lib/computers.ts'
-import { AiMagicIcon, CloudDownloadIcon, Coins01Icon, PlugSocketIcon, Settings02Icon, ShieldUserIcon, SparklesIcon, Sun03Icon, UserCircleIcon, UserGroupIcon } from '@hugeicons/core-free-icons'
+import { AiMagicIcon, CloudDownloadIcon, Coins01Icon, Mic01Icon, PlugSocketIcon, Settings02Icon, ShieldUserIcon, SparklesIcon, Sun03Icon, UserCircleIcon, UserGroupIcon } from '@hugeicons/core-free-icons'
 
 export type Scope = 'you' | 'org'
 export type Tab = { slug: string; name: string; icon: IconSvgElement; hue: string; subtitle: string; scope: Scope; href?: string; external?: boolean }
@@ -18,6 +18,7 @@ const ORG: Tab[] = [
   { slug: 'people', name: 'People', icon: UserGroupIcon, hue: 'text-hue-amber', subtitle: 'Who’s on your team, and invite links', scope: 'org' },
   { slug: 'computers', name: 'Computers', icon: DEVICE_ICONS.mac, hue: DEVICE_HUE, subtitle: 'Where your agents run', scope: 'org' },
   { slug: 'models', name: 'Models', icon: AiMagicIcon, hue: 'text-hue-violet', subtitle: 'Shared by everyone. Each agent picks its own model', scope: 'org' },
+  { slug: 'voice', name: 'Voice', icon: Mic01Icon, hue: 'text-hue-red', subtitle: 'Talk to your agents instead of typing', scope: 'org' },
   { slug: 'apps', name: 'Apps', icon: PlugSocketIcon, hue: 'text-hue-red', subtitle: 'What your agents can read and use', scope: 'org', href: '/connections' },
   { slug: 'updates', name: 'Updates', icon: CloudDownloadIcon, hue: 'text-hue-sky', subtitle: 'One update for the whole install', scope: 'org' },
 ]

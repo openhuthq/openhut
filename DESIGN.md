@@ -38,7 +38,7 @@ Icon-only buttons sit outside the tiers. They are ghost squares, ink by default.
 | Link | `a`, `variant="link"` | underlined, inherited colour | none | an action inside a sentence | standalone actions |
 | Overflow menu | `DropdownMenu` | ghost icon trigger (⋯) | `--tint` highlight | two or more rare actions in a header | a single item, or the primary |
 
-All variants share: active `scale(.96)`, the global 2px focus ring (shown only once Tab is pressed; a click hides it again, and typing never brings it back), disabled at 50% opacity with no hover change.
+All variants share: active `scale(.96)`, no focus ring (owner, 2026-12-07: none anywhere), disabled at 50% opacity with no hover change.
 
 Two sizes. 32px (default) in page headers, dialog and popover footers, empty states. 28px (`sm`) inside cards, rows, tables, inline forms, setup steps and chat. Both use 14px text. The 32px composer send button (`variant="send"`, radius 10px) is the only exception.
 
@@ -137,9 +137,8 @@ In code: `menuPopupClass` (action menus), `FIELD_MENU` (field pickers), `ROW_MEN
 
 ### Person avatars (owner, 2026-11-26)
 
-Every person, everywhere (People, the sidebar, chat, Access, New agent, Telegram), is `PersonFace` (`components/custom/person-face.tsx`), never a hand-made circle or initials: a sprite drawn by `spriteFace` (`lib/sprite-face.ts`) from the email, so a person looks the same on every screen (owner, 2026-11-27). Sprites are little spirits made of an element (water drop, leaf, flame, cloud, star, pebble, snowball, sprouting seed, bubble, crystal) with tiny arms, some holding a matching item, in the agents' own style: saturated swatch colours with their shades, the 3px ink outline, white highlights, the same eyes, mouths and blush, on a light tint of a contrasting swatch. They have no hair, skin or animal features, so a face never says anything about gender, race or religion, and no costume hats, so a person never looks like an agent.
+Every person, everywhere, is `PersonFace` (`components/custom/person-face.tsx`), never a hand-made circle: their Google picture when they signed in with Google, else their initials on a soft tint of one colour picked from their email, so a person looks the same on every screen.
 
-People faces (owner, 2026-11-27): a person must never be mistaken for an agent, and a face says nothing about gender, race, religion or culture. Drawn humans failed every way: coloured faces read as aliens, detailed faces as creepy, hairstyles as boy or girl, so people are sprites, never humans or animals.
 
 ### Tabs and filters (owner, 2026-11-26)
 
@@ -269,7 +268,7 @@ Owner, 2026-11-17, after a fully coloured pass read as too much.
 | Text | Text is ink by default; muted only for timestamps, counts, hints, labels and placeholders. Secondary copy that stays is `--body` or the darker `--mute`. | `--mute` 45%, `--mute-2` 56% lightness |
 | Status chips | A coloured dot and ink text ("Running", "Up to date", "Signed in"), never coloured text. A thread's status is the one exception: a labelled pill in its colour (see **Threads**). | `Status` in `kit.tsx` |
 | Scrollbars | Thin, no track, shown on hover. Dialog panes hide theirs (`no-scrollbar`) and fade 16px at the bottom (`fade-b`); the chat fades 24px under its header (`fade-t`). The right panel keeps `scrollbar-gutter: stable` so its edge never moves. | global rule and utilities in `index.css` |
-| Focus | Rings only for keyboard (`:focus-visible`), never with a pointer, and none on anything behind an open dialog. | `index.css` |
+| Focus | No focus rings anywhere (owner, 2026-12-07). A focused input shows only its darker border. | `index.css` |
 | Motion | The sidebar slides with DuskBot's spring (240ms width, content fades and moves 8px in 160ms); everything stops under reduced motion. | `--ease-spring` in `index.css` |
 
 ### Colour palette (owner, 2026-12-06, Grok Bot)

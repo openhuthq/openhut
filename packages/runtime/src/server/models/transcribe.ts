@@ -1,29 +1,35 @@
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
+import { UpdateVoice, VOICE_PROVIDERS, type Voice, type VoiceProviderId } from '@openhut/common/models/provider.ts'
 import { config } from '../platform/config.ts'
 import { log } from '../platform/events.ts'
 import { messageOf } from '../platform/http-error.ts'
 import { settings } from '../platform/settings.ts'
-import { who } from '../team/identity.ts'
+import { admin, who } from '../team/identity.ts'
+import { providerService } from './provider-service.ts'
 
 const MAX_BYTES = 10 * 1024 * 1024
 const TIMEOUT_MS = 60_000
-const MODEL = 'openai/whisper-large-v3-turbo'
+const OPENROUTER_MODEL = 'openai/whisper-large-v3-turbo'
+const OPENAI_MODEL = 'gpt-4o-mini-transcribe'
 const UPSTREAM: Record<number, [status: number, reason: string]> = { 401: [502, 'rejected-key'], 402: [402, 'no-credits'], 429: [429, 'rate-limit'] }
 
-export const transcribeController: FastifyPluginAsync = async (app) => {
+export const transcribeController: FastifyPluginAsyncZod = async (app) => {
   app.addHook('onRequest', async (req) => { await who(req) })
   app.addContentTypeParser('audio/wav', { parseAs: 'buffer', bodyLimit: MAX_BYTES }, (_req, body, done) => done(null, body))
 
+  app.get('/', async () => voice())
+
+  app.patch('/', UpdateRequest, async (req) => {
+    await admin(req)
+    await settings.setVoiceProvider(req.body.provider ?? 'off')
+    return voice()
+  })
+
   app.post('/transcribe', async (req, reply) => {
-    const key = settings.providerKey('openrouter')
-    if (!key) return reply.code(409).send({ reason: 'no-key' })
-    const res = await fetch(`${config.openrouterApi}/v1/audio/transcriptions`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODEL, input_audio: { data: (req.body as Buffer).toString('base64'), format: 'wav' }, provider: { zdr: true } }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    }).catch((err: unknown) => {
-      log.warn({ event: 'voice.unreachable', error: messageOf(err) })
+    const provider = voice().provider
+    if (!provider) return reply.code(409).send({ reason: 'no-key' })
+    const res = await transcribe({ provider, audio: req.body as Buffer }).catch((err: unknown) => {
+      log.warn({ event: 'voice.unreachable', provider, error: messageOf(err) })
       return null
     })
     if (!res) return reply.code(502).send({ reason: 'failed' })
@@ -37,3 +43,29 @@ export const transcribeController: FastifyPluginAsync = async (app) => {
     return { text: body.text.trim() }
   })
 }
+
+export function voice(): Voice {
+  const choices = VOICE_PROVIDERS.filter((id) => providerService.connected(id)).map((id) => ({ id, name: providerService.get({ id }).name }))
+  const saved = settings.voiceProvider()
+  const provider = saved === 'off' ? null : choices.find((choice) => choice.id === saved)?.id ?? choices[0]?.id ?? null
+  return { object: 'voice', provider, choices }
+}
+
+function transcribe({ provider, audio }: { provider: VoiceProviderId; audio: Buffer }): Promise<Response> {
+  const authorization = `Bearer ${settings.providerKey(provider)}`
+  const signal = AbortSignal.timeout(TIMEOUT_MS)
+  if (provider === 'openai') {
+    const form = new FormData()
+    form.set('model', OPENAI_MODEL)
+    form.set('file', new Blob([new Uint8Array(audio)], { type: 'audio/wav' }), 'clip.wav')
+    return fetch(`${config.openaiApi}/v1/audio/transcriptions`, { method: 'POST', headers: { authorization }, body: form, signal })
+  }
+  return fetch(`${config.openrouterApi}/v1/audio/transcriptions`, {
+    method: 'POST',
+    headers: { authorization, 'content-type': 'application/json' },
+    body: JSON.stringify({ model: OPENROUTER_MODEL, input_audio: { data: audio.toString('base64'), format: 'wav' }, provider: { zdr: true } }),
+    signal,
+  })
+}
+
+const UpdateRequest = { schema: { body: UpdateVoice } }

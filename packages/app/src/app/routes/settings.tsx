@@ -13,7 +13,7 @@ import { AppsSettings, AppsSheet } from '@/features/connections/components/conne
 import { tabsFor } from '@/features/settings/tabs'
 import { useIsAdmin } from '@/lib/queries/people'
 import { UpdatesSettings } from '@/features/settings/components/updates'
-import { AppearanceSettings, GeneralSettings, ProfileSettings } from '@/features/settings/components/general'
+import { AppearanceSettings, VoiceSettings, GeneralSettings, ProfileSettings } from '@/features/settings/components/general'
 import { useSetup } from '@/lib/queries/setup'
 import { AppWindow, HOVER, I, PHONE_TABS, PICKED } from '@/components/kit'
 import { navigate, useOpen, usePath } from '@/lib/router'
@@ -71,6 +71,7 @@ function Tab({ tab, opened }: { tab: string; opened: string | null }) {
     case 'phone': return <PhoneSettings />
     case 'profile': return <ProfileSettings />
     case 'appearance': return <AppearanceSettings />
+    case 'voice': return <VoiceSettings />
     case 'subscriptions': return <SubscriptionsSettings />
     case 'models': return <ModelsSettings />
     case 'apps': return <AppsSettings />

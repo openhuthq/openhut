@@ -5,8 +5,8 @@ import { tabsFor } from '../../../src/features/settings/tabs.ts'
 const names = () => tabsFor().map(({ name }) => name)
 
 test('settings are yours first (Profile, Appearance, Subscriptions, Phone), then the organization’s, with Admin last for owners and admins', () => {
-  assert.deepEqual(names(), ['Profile', 'Appearance', 'Subscriptions', 'Phone', 'General', 'People', 'Computers', 'Models', 'Apps', 'Updates'])
-  assert.deepEqual(tabsFor().map(({ scope }) => scope), ['you', 'you', 'you', 'you', 'org', 'org', 'org', 'org', 'org', 'org'])
+  assert.deepEqual(names(), ['Profile', 'Appearance', 'Subscriptions', 'Phone', 'General', 'People', 'Computers', 'Models', 'Voice', 'Apps', 'Updates'])
+  assert.deepEqual(tabsFor().map(({ scope }) => scope), ['you', 'you', 'you', 'you', 'org', 'org', 'org', 'org', 'org', 'org', 'org'])
   assert.equal(tabsFor({ admin: true }).at(-1)?.name, 'Admin')
 })
 
@@ -17,7 +17,7 @@ test('on Cloud, Billing opens the control plane, and Updates hides when the inst
 })
 
 test('the phone app leaves out what only makes sense on a computer: Computers, Phone, Updates and Admin', () => {
-  assert.deepEqual(tabsFor({ admin: true, phone: true }).map(({ name }) => name), ['Profile', 'Appearance', 'Subscriptions', 'General', 'People', 'Models', 'Apps'])
+  assert.deepEqual(tabsFor({ admin: true, phone: true }).map(({ name }) => name), ['Profile', 'Appearance', 'Subscriptions', 'General', 'People', 'Models', 'Voice', 'Apps'])
 })
 
 test('every settings page says what it is for in one line', () => {

@@ -12,7 +12,7 @@ import { isBrand, type BrandName } from '@/components/brand-icons'
 import { I, PILL, SetupSheet } from '@/components/kit'
 import { HoldAnswer, useAnswer } from '@/lib/queries/asks'
 import { askLine, toolAnswer, toolChoices, toolDetails, toolOutcome, undoable, type AskExtra, type AskIcon, type AskRow, type ToolChoice } from '@/lib/asks'
-import { Details, Option, RequestCard } from '@/components/request-card'
+import { Details, RequestCard } from '@/components/request-card'
 import { CARD_SHELL } from '@/components/chat-card'
 import { useGrants } from '@/lib/queries/grants'
 import { openSignInTab, useAuthorizeConnection } from '@/features/connections/api/connections'
@@ -81,6 +81,7 @@ export const rows = { connect_app: ConnectRow }
 
 const LABEL: Record<Exclude<ToolChoice, 'decline'>, string> = { always: 'Always allow', once: 'Allow once' }
 const CHOICE_ORDER: ToolChoice[] = ['decline', 'always', 'once']
+const BUTTON = { once: 'primary', always: 'secondary', decline: 'ghost' } as const
 
 const ToolAsk: AskExtra = ({ agent, ask }) => {
   const answer = useAnswer(agent.id)
@@ -94,16 +95,17 @@ const ToolAsk: AskExtra = ({ agent, ask }) => {
   </div>
   const lines = toolDetails(ask)
   const choices = toolChoices(ask)
-  return <RequestCard agent={agent} change={ask} error={answer.error?.message} title={ask.title}>
+  const buttons = CHOICE_ORDER.filter((choice) => choices.includes(choice)).reverse().map((choice) => {
+    const label = choice === 'decline' ? 'Deny' : choice === 'once' && !choices.includes('always') ? 'Allow' : LABEL[choice]
+    return <Button key={choice} type="button" size="sm" variant={BUTTON[choice]} className={choice === 'decline' ? 'ml-auto text-body' : undefined} disabled={answer.isPending}
+      onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice), ...choice !== 'decline' && { said: label } })}>{label}</Button>
+  })
+  return <RequestCard agent={agent} change={ask} error={answer.error?.message} title={ask.title} actions={buttons} words={false}>
     {undoable(ask) && <span className="inline-flex items-center gap-1.5 text-[13px] text-ink"><I icon={AlertCircleIcon} size={14} className="text-hue-red" />This can’t be undone.</span>}
     <Details>
       <span className="flex items-center gap-1.5 text-ink"><AppIcon brand={brand} size={18} />{lines[0]}</span>
       <span className="font-mono text-[12px]/[1.55] whitespace-pre-wrap">{lines.slice(1, 6).join('\n')}{lines.length > 6 && <span className="block text-mute-2">+{lines.length - 6} more lines</span>}</span>
     </Details>
-    {ask.status === 'open' && <div className="flex flex-col gap-1.5">{CHOICE_ORDER.filter((choice) => choices.includes(choice)).reverse().map((choice) => {
-      const label = choice === 'decline' ? 'Deny' : choice === 'once' && !choices.includes('always') ? 'Allow' : LABEL[choice]
-      return <Option key={choice} label={label} danger={choice === 'decline'} disabled={answer.isPending} onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice), ...choice !== 'decline' && { said: label } })} />
-    })}</div>}
   </RequestCard>
 }
 

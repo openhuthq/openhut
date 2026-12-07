@@ -16,6 +16,7 @@ export const Ask = z.object({
   note: z.nullable(z.string()),
   anyone: z._default(z.boolean(), false),
   task: z._default(z.nullable(z.object({ id: z.string(), title: z.string() })), null),
+  threadId: z._default(z.nullable(z.string()), null),
   remindAt: z._default(z.nullable(Timestamp), null),
   form: z.optional(z.record(z.string(), z.unknown())),
   createdAt: Timestamp,

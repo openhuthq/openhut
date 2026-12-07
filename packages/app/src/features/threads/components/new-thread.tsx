@@ -20,14 +20,14 @@ import { toastError } from '@/lib/toast'
 const NEW_DRAFT = 'new-thread'
 const SPACE_DRAFT = 'new-space'
 
-export function NewThread({ lead }: { lead?: OpenHutAgent }) {
+export function NewThread({ lead, with: invited }: { lead?: OpenHutAgent; with?: OpenHutAgent }) {
   const agents = useAgents().data ?? []
   const back = usePhoneBack()
   const create = useCreateThread()
   const touch = useMedia(TOUCH)
   const space = !lead
   const draft = space ? SPACE_DRAFT : NEW_DRAFT
-  const [first] = useState(() => draftOf(draft))
+  const [first] = useState(() => invited ? `@${invited.name} ` : draftOf(draft))
   const [text, setText] = useState(first)
   const box = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { box.current?.setSelectionRange(first.length, first.length) }, [first])

@@ -330,6 +330,13 @@ function inApp(row: Pick<Row, 'origin'>): boolean {
   return originOf(row).platform === APP_PLATFORM
 }
 
+function threadOf(row: Pick<Row, 'origin' | 'agent_id'>): string | null {
+  const origin = originOf(row)
+  if (origin.platform !== APP_PLATFORM) return null
+  const id = origin.chat_id.split('.')[0] ?? ''
+  return id.startsWith('th_') ? id : row.agent_id
+}
+
 function originOf(row: Pick<Row, 'origin'>): Origin {
   return JSON.parse(row.origin) as Origin
 }
@@ -349,7 +356,7 @@ function shown({ row, task }: { row: Row; task: Ask['task'] }): Ask {
   const form = answer && row.status === 'open' ? z.toJSONSchema(answer, { io: 'input' }) : undefined
   return {
     id: row.id, object: 'ask', kind: row.kind, agentId: row.agent_id, title: row.title, description: row.why, input: withoutSecrets(row),
-    status: row.status, note: row.note, anyone: anyone(row), task, remindAt: row.remind_at ? new Date(row.remind_at).toISOString() : null, ...form && { form }, createdAt: row.created_at.toISOString(), answeredAt: row.answered_at ? new Date(row.answered_at).toISOString() : null,
+    status: row.status, note: row.note, anyone: anyone(row), task, threadId: threadOf(row), remindAt: row.remind_at ? new Date(row.remind_at).toISOString() : null, ...form && { form }, createdAt: row.created_at.toISOString(), answeredAt: row.answered_at ? new Date(row.answered_at).toISOString() : null,
   }
 }
 
