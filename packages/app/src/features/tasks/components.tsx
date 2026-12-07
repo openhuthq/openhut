@@ -18,6 +18,7 @@ import { PersonFace } from '@/components/custom/person-face'
 import { ago } from '@/lib/format'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { agentPath } from '@/config/paths'
 import { CARD_SHELL, CardHead, type CardTone } from '@/components/chat-card'
 import type { TaskState } from '@openhut/common/tasks.ts'
 import { useAddNote } from '@/features/tasks/api'
@@ -83,8 +84,9 @@ export function Detail({ agent, task, wide, notes = true }: { agent: Teammate; t
       <h1 className={cn('m-0 font-semibold text-ink', wide ? 'text-[22px]/[30px]' : 'text-[18px]/[26px]')}>{task.title}</h1>
       {!wide && <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <span className={PILL}><StatusMark mark={TASK_MARK[task.state]} size={14} />{STATE_LABEL[task.state]}</span>
-        <span className={PILL}><Face agent={agent} size={16} snug />{agent.name}</span>
-        <Refs task={task} />
+        <a href={agentPath({ agentId: agent.id })} className={LINK_PILL}><Face agent={agent} size={16} snug />{agent.name}</a>
+        {task.prs.map((pr) => <a key={pr.url} href={pr.url} target="_blank" rel="noreferrer" title={prTip(pr)} className={cn(LINK_PILL, 'tabular-nums')}><span className={cn('flex', PR_ICON[pr.state].tone)}><I icon={PR_ICON[pr.state].icon} size={13} /></span>#{pr.number}</a>)}
+        {task.issues.map((issue) => <a key={issue.url} href={issue.url} target="_blank" rel="noreferrer" title={issueTip(issue)} className={cn(LINK_PILL, 'font-mono text-[12px]')}><Glyph name="linear" size={12} />{issue.key}</a>)}
       </div>}
       {waiting && <p className="m-0 mt-3 text-[13px]/[20px] text-mute">Waiting on <span className="text-ink">{task.blockedOn}</span></p>}
       {task.details && <p className="m-0 mt-3 text-[14px]/[1.6] whitespace-pre-wrap text-body">{task.details}</p>}
@@ -108,6 +110,7 @@ export function Detail({ agent, task, wide, notes = true }: { agent: Teammate; t
 }
 
 const PILL = 'inline-flex h-7 items-center gap-1.5 rounded-md border-[0.5px] border-hair px-2 text-[12.5px] text-ink'
+const LINK_PILL = cn(PILL, 'no-underline transition-colors hover:bg-hover')
 const SIDE_ROW = 'flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-ink'
 
 function PrRows({ prs, side }: { prs: TaskPr[]; side?: boolean }) {

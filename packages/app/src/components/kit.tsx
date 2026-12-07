@@ -18,17 +18,17 @@ const FLAT = 'min-[641px]:[&_[data-slot=button]]:rounded-full'
 
 export const GLASS = 'bg-sidebar'
 export const HOVER = 'hover:bg-hover'
-export const ROW = 'flex h-8 w-full items-center gap-2.5 rounded-md border-0 bg-transparent px-2.5 text-left text-[13px] font-normal whitespace-nowrap text-ink no-underline hover:bg-hover'
-export const ROW_VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-[13px] text-ink'
+export const ROW = 'flex h-8 w-full items-center gap-2.5 rounded-md border-0 bg-transparent px-2.5 text-left text-[14px] font-normal whitespace-nowrap text-ink no-underline hover:bg-hover'
+export const ROW_VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-[14px] text-ink'
 export const PICKED = 'bg-picked hover:bg-picked'
-export const PILL = 'h-[26px] rounded-full px-2.5 text-[12px] font-normal phone:h-11 phone:rounded-xl phone:px-3.5'
+export const PILL = 'h-7 rounded-full px-3 text-[13px] font-normal phone:h-11 phone:rounded-xl phone:px-3.5'
 export const TINT = 'phone:-mr-1 phone:bg-transparent phone:px-1 phone:text-[16px] phone:font-normal phone:text-hue-blue phone:shadow-none phone:not-disabled:hover:bg-transparent'
 export const HIT_44 = 'relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
 export const TINY_ICON = 'grid size-7 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-ink hover:bg-hover disabled:opacity-50 relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
 export const ICON_BUTTON = 'grid size-8 shrink-0 place-items-center rounded-lg border-0 bg-transparent p-0 text-body no-underline shadow-none hover:bg-hover hover:text-ink relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
-export const HINT = 'm-0 text-[12px]/[16px] text-mute [&_b]:font-medium [&_b]:text-body [&_code]:font-mono [&_code]:text-[11.5px] [&_code]:text-ink'
+export const HINT = 'm-0 text-[13px]/[18px] text-mute [&_b]:font-medium [&_b]:text-body [&_code]:font-mono [&_code]:text-[12px] [&_code]:text-ink'
 
-export const SOFT_TRIGGER = cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'min-w-[136px] max-w-full justify-between')
+export const SOFT_TRIGGER = cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'min-w-[136px] max-w-full justify-between not-disabled:active:scale-100')
 
 export function I({ icon, size = 16, className }: { icon: IconSvgElement; size?: number; className?: string }) {
   return <HugeiconsIcon icon={icon} size={size} strokeWidth={1.6} className={cn('shrink-0', className)} aria-hidden="true" />
@@ -51,12 +51,12 @@ export function Dot({ tone, pulse, size = 6, className, ...props }: ComponentPro
 }
 
 export function Status({ tone, children }: { tone: Tone; children: ReactNode }) {
-  return <span className="inline-flex items-center gap-1.5 text-[13px] text-ink"><Dot tone={tone} />{children}</span>
+  return <span className="inline-flex items-center gap-1.5 text-[14px] text-ink"><Dot tone={tone} />{children}</span>
 }
 
-export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  const inWindow = useContext(InWindow)
-  return <div className="flex flex-col gap-1.5"><div className={cn('flex items-center', inWindow ? 'px-2.5 text-[13px]/[18px] font-medium text-ink phone:px-3.5' : 'text-[13px]/[18px] font-medium text-ink')}>{title}<span className="ml-auto">{action}</span></div>{children}</div>
+export function Section({ title, action, flush, children }: { title: string; action?: ReactNode; flush?: boolean; children: ReactNode }) {
+  const inWindow = useContext(InWindow) && !flush
+  return <div className={cn('flex flex-col', inWindow ? 'gap-2' : 'gap-2.5')}><div className={cn('flex items-center text-[15px]/[22px] font-semibold text-ink', inWindow && 'mb-1 border-b border-hair px-2.5 pb-2.5 phone:border-0 phone:px-3.5 phone:pb-0')}>{title}<span className="ml-auto text-[13px] font-normal">{action}</span></div>{children}</div>
 }
 
 export function MenuCard({ label, row = false, children }: { label: string; row?: boolean; children: ReactNode }) {
@@ -84,7 +84,7 @@ export function AppWindow({ label, back = 'Back', nav, onClose, onEscape, childr
   return <Dialog size="window" label={label} onClose={onClose} onEscape={onEscape} className="phone:flex-col phone:bg-sidebar">
     <InWindow value={back}><SheetClose value={onClose}>
       {nav}
-      <section aria-label={label} className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col text-[13px]/[18px] phone:static', FLAT)}>
+      <section aria-label={label} className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col text-[14px]/[20px] phone:static', FLAT)}>
         <Button type="button" size="icon" aria-label="Close" title="Close (Esc)" className="float absolute top-2.5 right-2.5 z-10 rounded-full phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
         {children}
       </section>
@@ -107,8 +107,8 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
       {inWindow && <Button type="button" data-back size="icon-sm" aria-label="Back" title="All connections" className="-ml-2 phone:hidden" onClick={onClose}><I icon={ArrowLeft01Icon} size={16} /></Button>}
       {icon ?? <Glyph name={brand} size={inWindow ? 30 : 28} />}
       <div className="grid min-w-0 flex-1 gap-1">
-        <div className="flex items-center gap-2"><DialogTitle className={inWindow ? 'text-[17px]/[24px] font-medium phone:sr-only' : 'text-[15px]/[22px] font-medium'}>{title}</DialogTitle>{eta && <span className="inline-flex items-center gap-1 text-[11.5px] text-mute-2"><I icon={Clock01Icon} size={12} />{eta}</span>}</div>
-        <p className="m-0 text-[13px]/[18px] text-body">{blurb}</p>
+        <div className="flex items-center gap-2"><DialogTitle className={inWindow ? 'text-[22px]/[30px] font-semibold phone:sr-only' : 'text-[15px]/[22px] font-medium'}>{title}</DialogTitle>{eta && <span className="inline-flex items-center gap-1 text-[11.5px] text-mute-2"><I icon={Clock01Icon} size={12} />{eta}</span>}</div>
+        <p className="m-0 text-[14px]/[20px] text-body">{blurb}</p>
       </div>
       {action}
       {!inWindow && <Button type="button" size="icon-sm" aria-label="Close" tabIndex={-1} className="-mt-1 -mr-1" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>}
@@ -131,7 +131,7 @@ const DOT = { done: 'bg-success-subtle text-success-foreground', now: 'bg-ink te
 export function Step({ n, title, state = 'next', tag, children }: { n: number; title: string; state?: keyof typeof DOT; tag?: ReactNode; children?: ReactNode }) {
   return <div className="grid grid-cols-[22px_minmax(0,1fr)] gap-x-3 gap-y-2.5">
     <span className={cn('grid size-[22px] place-items-center rounded-full text-[11px] font-semibold', DOT[state])}>{state === 'done' ? <I icon={Tick02Icon} size={12} /> : n}</span>
-    <span className={cn('flex items-center gap-2 text-[13px]/[18px] font-medium', state === 'next' && 'text-mute-2')}>{title}{tag && <span className="text-[12px] font-normal text-mute">· {tag}</span>}</span>
+    <span className={cn('flex items-center gap-2 text-[14px]/[20px] font-medium', state === 'next' && 'text-mute-2')}>{title}{tag && <span className="text-[12px] font-normal text-mute">· {tag}</span>}</span>
     {children && <div className="col-start-2 flex flex-col gap-3">{children}</div>}
   </div>
 }
@@ -145,11 +145,11 @@ export function Dots() {
 }
 
 export function Loading() {
-  return <p role="status" className="m-0 flex items-center gap-2 p-5 text-[13px] text-mute"><Spinner />Loading…</p>
+  return <p role="status" className="m-0 flex items-center gap-2 p-5 text-[14px] text-mute"><Spinner />Loading…</p>
 }
 
 export function ListNote({ children }: { children: ReactNode }) {
-  return <p className="m-0 -mt-1 px-2.5 text-[12px]/[16px] text-mute phone:px-3.5">{children}</p>
+  return <p className="m-0 -mt-1 px-2.5 text-[13px]/[18px] text-mute phone:px-3.5">{children}</p>
 }
 
 const SETTINGS_ROW = 'flex min-h-12 w-full items-start gap-x-4 gap-y-2 rounded-lg! phone:rounded-none! border-0 bg-transparent px-2.5 phone:px-3.5 py-[9px] text-left text-ink no-underline'
@@ -159,8 +159,8 @@ const TOP = 'flex max-h-[34px] shrink-0 items-center self-stretch'
 export function Row({ icon, title, note, href, onClick, disabled, wide, children }: { icon: ReactNode; title: ReactNode; note?: ReactNode; href?: string; onClick?: () => void; disabled?: boolean; wide?: boolean; children?: ReactNode }) {
   const body = <>
     <span className={cn(TOP, 'w-6 justify-center phone:w-7 phone:[&>svg]:size-7 phone:[&>img]:size-7')}>{icon}</span>
-    <span className="flex min-w-0 flex-1 flex-col self-center"><span className="truncate text-[13px]/[18px]">{title}</span>{note && <span className="text-[12px]/[16px] text-pretty text-mute phone:[text-wrap:wrap]">{note}</span>}</span>
-    {children && <span className={cn(TOP, 'gap-2 text-[13px] phone:max-h-none phone:self-center phone:-my-1.5', wide && 'phone:my-0 phone:basis-full phone:pl-11 phone:[&>*]:flex-1')}>{children}</span>}
+    <span className="flex min-w-0 flex-1 flex-col self-center"><span className="truncate text-[14px]/[20px]">{title}</span>{note && <span className="text-[13px]/[18px] text-pretty text-mute phone:[text-wrap:wrap]">{note}</span>}</span>
+    {children && <span className={cn(TOP, 'gap-2 text-[14px] phone:max-h-none phone:self-center phone:-my-1.5', wide && 'phone:my-0 phone:basis-full phone:pl-11 phone:[&>*]:flex-1')}>{children}</span>}
   </>
   if (href) return <a href={href} {...href.startsWith('http') && { target: '_blank', rel: 'noreferrer' }} className={cn(SETTINGS_ROW, wide && 'phone:flex-wrap', 'cursor-pointer hover:bg-hover focus-visible:bg-hover')}>{body}</a>
   if (onClick) return <Button type="button" variant="bare" disabled={disabled} className={cn(SETTINGS_ROW, wide && 'phone:flex-wrap', 'not-disabled:hover:bg-hover')} onClick={onClick}>{body}</Button>

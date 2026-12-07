@@ -1,5 +1,7 @@
 import { flushSync } from 'react-dom'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useResizable } from '@/components/resize-handle'
+import { cn } from '@/lib/utils'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { AgentPanel, Overview, OverviewHead, Slide, SpacePanel } from '@/app/routes/agent-panel'
 import { useThread } from '@/features/threads/api/threads'
@@ -74,8 +76,14 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   const [tab, setTab] = useState('')
   const panel = tabs.length > 0
   const [wide, setWide] = useState(false)
-  const [docked, setDocked] = useState(false)
+  const [docked, setDock] = useState(() => localStorage.getItem(DOCKED) !== '0')
+  const setDocked = (open: boolean) => {
+    localStorage.setItem(DOCKED, open ? '1' : '0')
+    setDock(open)
+  }
   const panelPane = usePresence(panel)
+  const panelBox = useRef<HTMLDivElement>(null)
+  const dockBox = useRef<HTMLElement>(null)
   const dockPane = usePresence(docked && !panel)
   const shownTabs = useLast(tabs.length ? tabs : null) ?? []
   const openTab = (key: string) => {
@@ -117,17 +125,25 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
         onTitle={phone ? () => navigate(agentPath({ agentId, dialog: 'setup' })) : undefined} panel={phone ? undefined : head} /></ErrorBoundary>}
     </div>
     {!phone && !(artifactId && enlarged) && <>
-      {panelPane.mounted && <Slide closing={panelPane.closing} className={wide ? 'min-w-0 flex-1' : undefined}>
+      {panelPane.mounted && !(panelPane.closing && docked) && <Slide closing={panelPane.closing} from={docked ? dockBox.current?.getBoundingClientRect().width ?? DOCK_WIDTH : undefined} className={wide ? 'min-w-0 flex-1' : undefined}><div ref={panelBox} className="flex min-w-0 flex-1">
       {space ? <SpacePanel thread={space} /> : <AgentPanel agent={agent.data} tasks={tasks.data}
         tabs={shownTabs} tab={tab} wide={wide} onWide={() => animate(() => setWide(!wide))} onTab={setTab} onCloseTab={closeTab}
         computer={hasBrowser && dialog !== 'browser' ? <BrowserCard agent={agent.data} docked bare open={tab === 'computer'} onClose={() => closeTab('computer')} onBrowsing={setBrowsing} /> : undefined} />}
-      </Slide>}
-      {dockPane.mounted && <Slide closing={dockPane.closing}><aside aria-label={`${agent.data.name} overview`} className="flex w-[320px] shrink-0 flex-col border-l border-hair bg-canvas"><OverviewHead agent={agent.data} onClose={() => setDocked(false)} /><div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-4">{overview}</div></aside></Slide>}
+      </div></Slide>}
+      {dockPane.mounted && !(dockPane.closing && panel) && <Slide closing={dockPane.closing} from={panelPane.closing ? panelBox.current?.getBoundingClientRect().width : undefined}><Dock box={dockBox} label={`${agent.data.name} overview`}><OverviewHead agent={agent.data} onClose={() => setDocked(false)} /><div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-4">{overview}</div></Dock></Slide>}
     </>}
     {artifactPane.mounted && shownArtifact && <ArtifactDock key={shownArtifact} agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} onEnlarge={setEnlarged} onClose={leave} />}
     </div></ChatParts></NotesMarkdown>
     {dialogs}
   </>
+}
+
+const DOCK_WIDTH = 400
+const DOCKED = 'openhut.overviewDocked'
+
+function Dock({ box, label, children }: { box: RefObject<HTMLElement | null>; label: string; children: ReactNode }) {
+  const size = useResizable({ key: 'openhut.overviewWidth', label: 'Resize overview', min: 320, max: 640, room: 800, edge: 'left' })
+  return <aside ref={box} aria-label={label} style={size.style} className={cn('relative flex shrink-0 flex-col border-l border-hair bg-canvas', size.sized ? 'w-(--resized) max-w-[640px]' : 'w-[400px]')}>{size.handle}{children}</aside>
 }
 
 function Dialogs({ agent, dialog, detail, onClose }: { agent: Agent; dialog: AgentDialog | undefined; detail: string | undefined; onClose?: () => void }) {

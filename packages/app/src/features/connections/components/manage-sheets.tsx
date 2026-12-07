@@ -44,7 +44,7 @@ export function AgentGrants({ connection, agents }: { connection: Connection; ag
   const granted = agents.filter((agent) => grants.data?.some((each) => each.agentId === agent.id))
   const summary = !granted.length ? 'No agents yet' : granted.length === 1 ? granted[0].name : `${granted[0].name} and ${granted.length - 1} more`
   return <DropdownMenu>
-    <DropdownMenuTrigger aria-label="Who can use it" className={cn(SOFT_TRIGGER, 'h-10 w-full gap-2 rounded-lg px-3 text-[13.5px] phone:h-12 phone:rounded-2xl phone:bg-card phone:px-3.5 phone:text-[16px] phone:font-normal dark:phone:bg-raised/75')}>
+    <DropdownMenuTrigger aria-label="Who can use it" className={cn(SOFT_TRIGGER, 'h-10 w-full gap-2 rounded-lg px-2.5 text-[13.5px] phone:h-12 phone:rounded-2xl phone:bg-card phone:px-3.5 phone:text-[16px] phone:font-normal dark:phone:bg-raised/75')}>
       {granted.length > 0 && <AgentFaces agents={granted} size={20} />}
       <span className="min-w-0 flex-1 truncate text-left">{summary}</span>
       <I icon={UnfoldMoreIcon} size={12} className="text-mute" />
@@ -143,7 +143,7 @@ function ManageSheet({ connection, agents }: { connection: Connection; agents: O
           <Button type="button" variant="ghost" onClick={() => setKeying(false)}>Cancel</Button><Button type="submit" variant="primary" disabled={reconnect.isPending}>{reconnect.isPending ? 'Checking…' : 'Save'}</Button></span>
       </Field>
     </form>}
-    <Section title="Who can use it"><AgentGrants connection={connection} agents={agents} /></Section>
+    <Section flush title="Who can use it"><AgentGrants connection={connection} agents={agents} /></Section>
     {connection.kind === 'github' && <Repositories connection={connection} />}
     <Capabilities connection={connection} agents={agents.filter((agent) => grants.data?.some((grant) => grant.agentId === agent.id))} />
   </SetupSheet>

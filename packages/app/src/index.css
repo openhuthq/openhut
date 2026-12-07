@@ -152,7 +152,7 @@
   :root[data-theme='dark'] :is(.shadow-menu, .shadow-pop, .shadow-dialog, .shadow-sheet, .shadow-peek, .shadow-lift) { --tw-shadow-color: oklch(0% 0 0 / .5); --tw-ring-shadow: 0 0 0 1px oklch(100% 0 0 / .08) }
   * { box-sizing: border-box }
   html, body { background: var(--sidebar); color: var(--ink); margin: 0 }
-  body { font-family: var(--sans); font-size: 14px; font-weight: 450; line-height: 1.5; -webkit-font-smoothing: antialiased }
+  body { font-family: var(--sans); font-size: 15px; font-weight: 450; line-height: 1.5; -webkit-font-smoothing: antialiased }
   a { color: var(--breeze) }
   form { margin: 0 }
   button { font: inherit; color: inherit; cursor: pointer }

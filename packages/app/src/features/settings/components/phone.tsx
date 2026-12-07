@@ -30,7 +30,7 @@ export function PhoneSettings() {
         <Step n={2} state="now" title="Open it and tap Scan QR code" />
         <Step n={3} state="now" title="Point the camera at this code" />
         <div className="ml-[34px] flex flex-col items-start gap-2">
-          <p className="m-0 text-[12px]/[16px] text-mute">{left ? `It signs in as you, once, within 5 minutes · ${clock(left)} left` : 'This code expired.'}</p>
+          <p className="m-0 text-[13px]/[18px] text-mute">{left ? `It signs in as you, once, within 5 minutes · ${clock(left)} left` : 'This code expired.'}</p>
           <Button type="button" variant="ghost" size="sm" className={`${PILL} -ml-2.5`} disabled={code.isPending} onClick={() => mutate()}>New code</Button>
         </div>
       </div>
