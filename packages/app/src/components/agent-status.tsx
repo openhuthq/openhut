@@ -12,7 +12,6 @@ const STATES: Record<ReturnType<typeof agentState>, [Tone, string]> = {
   not_answering: ['bad', 'Not answering'],
   no_seat: ['bad', 'Model not connected'],
   setup_failed: ['bad', 'Couldn’t start'],
-  missing: ['bad', 'Stopped unexpectedly'],
 }
 
 export const WAKING_FACE = 'motion-safe:animate-[wake_1.8s_ease-in-out_infinite]'

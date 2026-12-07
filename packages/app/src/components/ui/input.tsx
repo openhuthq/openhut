@@ -7,8 +7,8 @@ import { cn } from '@/lib/utils'
 export const inputVariants = cva('w-full border border-hair bg-card px-3 py-0 text-ink aria-invalid:border-fail', {
   variants: {
     variant: {
-      default: 'h-8 rounded-lg focus:border-[color-mix(in_oklch,var(--ink)_24%,transparent)] focus-visible:outline-none',
-      title: 'h-auto rounded-none border-0 border-b bg-transparent px-0 py-1 text-[18px] font-medium focus:border-b-ink focus:outline-none',
+      default: 'h-8 rounded-lg focus-visible:outline-none',
+      title: 'h-auto rounded-none border-0 border-b bg-transparent px-0 py-1 text-[18px] font-medium focus:outline-none',
       chip: 'h-7 w-auto rounded-full',
     },
     mono: { true: 'font-mono text-[12px] phone:font-sans phone:text-[16px]', false: '' },

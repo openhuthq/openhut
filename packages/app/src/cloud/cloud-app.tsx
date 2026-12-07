@@ -73,7 +73,7 @@ function NameStep({ me }: { me: CloudMe }) {
       create.mutate({ name: typed, slug: address }, { onSuccess: (made) => location.assign(`/${made.slug}/`) })
     }}>
       <ErrorNote message={create.error?.message} />
-      <div className="flex flex-col overflow-hidden rounded-[10px] border border-mid bg-card transition-[border-color] duration-150 focus-within:border-ink">
+      <div className="flex flex-col overflow-hidden rounded-[10px] border border-mid bg-card">
         <Input aria-label="Organization name" className="rounded-none border-0 text-[15px] focus:shadow-none" name="name" required maxLength={60} autoComplete="organization" autoFocus defaultValue={me.suggestion.name} onInput={(event) => setName(event.currentTarget.value)} />
         <span className="flex h-9 items-center gap-2 border-t border-hair bg-soft px-3 text-[12.5px]/[18px] text-mute">
           <span className="min-w-0 flex-1 truncate">{location.host}/<b className="font-medium text-ink">{address}</b></span>
