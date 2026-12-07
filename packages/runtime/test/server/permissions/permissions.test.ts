@@ -65,7 +65,7 @@ test('an inner action takes its own setting, else its group\'s, else its default
   assert.deepEqual([await decide(read), await decide(remove)], ['deny', 'ask'])
   await permissions.set({ actor, ...at, tools: [read.name], state: 'allow' })
   assert.equal(await decide(read), 'allow')
-  await db.deleteFrom('tool_permission').where('agent_id', '=', at.agentId).execute()
+  await db.deleteFrom('tool_rule').where('agent_id', '=', at.agentId).execute()
 })
 
 test('an inner action with no labels is a read by its verb, and only then', () => {

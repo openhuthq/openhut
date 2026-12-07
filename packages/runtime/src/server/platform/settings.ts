@@ -15,7 +15,7 @@ export const GithubApp = z.object({
 })
 const StoredCatalog = z.object({ at: z.string(), models: z.array(ProviderModel) })
 const byOrg = new Map<string, Map<string, string>>()
-for (const row of await orgScope.everywhere(() => db.selectFrom('install_setting').select(['org_id', 'name', 'value']).execute())) {
+for (const row of await orgScope.everywhere(() => db.selectFrom('setting').select(['org_id', 'name', 'value']).execute())) {
   if (!byOrg.has(row.org_id)) byOrg.set(row.org_id, new Map())
   byOrg.get(row.org_id)!.set(row.name, row.value)
 }
@@ -126,13 +126,13 @@ export const settings = {
 }
 
 async function forget(name: string): Promise<void> {
-  await db.deleteFrom('install_setting').where('name', '=', name).execute()
+  await db.deleteFrom('setting').where('name', '=', name).execute()
   rows.delete(name)
   emit({ name: 'setting.updated', target: { type: 'setting', id: name } })
 }
 
 async function write(name: string, value: string): Promise<void> {
-  await db.insertInto('install_setting').values({ name, value })
+  await db.insertInto('setting').values({ name, value })
     .onConflict((oc) => oc.column('name').doUpdateSet({ value })).execute()
   rows.set(name, value)
   emit({ name: 'setting.updated', target: { type: 'setting', id: name } })

@@ -520,7 +520,7 @@ async function ctxOf(row: AgentRow): Promise<Omit<AgentCtx, 'gateway'>> {
   return {
     agent: { ...row, slots }, token: agentToken({ id: row.id, epoch: row.token_epoch }), channelKey: unseal(row.channel_key),
     connections: await connectionService.reachable({ agent: row }),
-    secrets: (await db.selectFrom('agent_secret').select(['name', 'hosts']).where('agent_id', '=', row.id).orderBy('name').execute()).map(({ name, hosts }) => ({ name, hosts: JSON.parse(hosts) as string[] })),
+    secrets: (await db.selectFrom('agent_key').select(['name', 'hosts']).where('agent_id', '=', row.id).orderBy('name').execute()).map(({ name, hosts }) => ({ name, hosts: JSON.parse(hosts) as string[] })),
   }
 }
 

@@ -4,9 +4,9 @@ import { db } from './db.ts'
 import { orgScope } from './org-scope.ts'
 
 // The app passes the root secret from the system keychain; without a keychain it lives in the database.
-const stored = config.secret ? undefined : (await orgScope.everywhere(() => db.selectFrom('install_setting').select('value').where('name', '=', 'auth_secret').executeTakeFirst()))?.value
+const stored = config.secret ? undefined : (await orgScope.everywhere(() => db.selectFrom('setting').select('value').where('name', '=', 'auth_secret').executeTakeFirst()))?.value
 const secretHex = config.secret ?? stored ?? randomBytes(32).toString('hex')
-if (!config.secret && !stored) await orgScope.everywhere(() => db.insertInto('install_setting').values({ name: 'auth_secret', value: secretHex }).execute())
+if (!config.secret && !stored) await orgScope.everywhere(() => db.insertInto('setting').values({ name: 'auth_secret', value: secretHex }).execute())
 const secret = Buffer.from(secretHex, 'hex')
 const sealKey = createHash('sha256').update(secret).update('seal').digest()
 const X25519_PKCS8 = Buffer.from('302e020100300506032b656e04220420', 'hex')

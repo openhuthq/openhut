@@ -236,7 +236,7 @@ export function withSeen({ metadata, at, seen }: { metadata: Record<string, unkn
 async function threadOf({ source, groupKey, title }: { source: SourceRow; groupKey: string | null; title: string }): Promise<string> {
   const open = () => threadService.open({ agentId: source.agent_id, title, origin: { platform: 'webhook', label: source.name } })
   if (groupKey === null) return open()
-  const held = await db.selectFrom('inbox_thread').innerJoin('chat_thread', 'chat_thread.id', 'inbox_thread.thread_id').select('chat_thread.id')
+  const held = await db.selectFrom('inbox_thread').innerJoin('thread', 'thread.id', 'inbox_thread.thread_id').select('thread.id')
     .where('inbox_thread.source_id', '=', source.id).where('inbox_thread.group_key', '=', groupKey).executeTakeFirst()
   if (held) return held.id
   const id = await open()

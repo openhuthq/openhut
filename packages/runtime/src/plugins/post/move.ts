@@ -15,12 +15,12 @@ export async function moveToInstructions(): Promise<void> {
 }
 
 async function moveNotifyRules(): Promise<void> {
-  if (await db.selectFrom('install_setting').select('name').where('name', '=', RULES_MOVED).executeTakeFirst()) return
+  if (await db.selectFrom('setting').select('name').where('name', '=', RULES_MOVED).executeTakeFirst()) return
   for (const row of await db.selectFrom('agent').select(['id', 'notify']).where('notify', 'is not', null).execute()) {
     const text = rulesText(row.notify)
     if (text) await addToInstructions({ agentId: row.id, text })
   }
-  await db.insertInto('install_setting').values({ name: RULES_MOVED, value: new Date().toISOString() }).onConflict((conflict) => conflict.column('name').doNothing()).execute()
+  await db.insertInto('setting').values({ name: RULES_MOVED, value: new Date().toISOString() }).onConflict((conflict) => conflict.column('name').doNothing()).execute()
 }
 
 async function movePlaces(): Promise<void> {

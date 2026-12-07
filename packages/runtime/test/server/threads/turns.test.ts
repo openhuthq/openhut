@@ -50,7 +50,7 @@ test('a late subscriber gets every chunk so far, then the rest live, and the str
   assert.deepEqual(saved[0].message.parts.flatMap((part) => part.type === 'text' ? [part.text] : []), ['Hello ', 'there.'])
   assert.equal(turns.current('th_late'), null)
   assert.equal(turns.subscribe({ thread: 'th_late' }), null)
-  assert.equal((await db.selectFrom('thread_turn').select('id').where('id', '=', 'msg_late').execute()).length, 0)
+  assert.equal((await db.selectFrom('turn').select('id').where('id', '=', 'msg_late').execute()).length, 0)
 })
 
 test('stop aborts the running turn, and what it said so far is still saved', async () => {
@@ -132,12 +132,12 @@ test('a failed turn ends its stream with the error and is saved as failed', asyn
 })
 
 test('after a restart, a turn that was cut off is folded from its saved chunks', async () => {
-  await db.insertInto('thread_turn').values({ id: 'msg_crash', thread_id: 'th_crash' }).execute()
-  await db.insertInto('thread_chunk').values(text('t1', 'Before the crash').map((chunk, seq) => ({ turn_id: 'msg_crash', seq, chunk: JSON.stringify(chunk) }))).execute()
+  await db.insertInto('turn').values({ id: 'msg_crash', thread_id: 'th_crash' }).execute()
+  await db.insertInto('turn_chunk').values(text('t1', 'Before the crash').map((chunk, seq) => ({ turn_id: 'msg_crash', seq, chunk: JSON.stringify(chunk) }))).execute()
   const found: { thread: string; id: string; text: string[] }[] = []
   await turns.recover(async ({ thread, id, message }) => { found.push({ thread, id, text: message.parts.flatMap((part) => part.type === 'text' ? [part.text] : []) }) })
   assert.deepEqual(found, [{ thread: 'th_crash', id: 'msg_crash', text: ['Before the crash'] }])
-  assert.equal((await db.selectFrom('thread_chunk').select('seq').where('turn_id', '=', 'msg_crash').execute()).length, 0)
+  assert.equal((await db.selectFrom('turn_chunk').select('seq').where('turn_id', '=', 'msg_crash').execute()).length, 0)
 })
 
 test('a hung turn can\'t hold the agent\'s queue: a stop, the agent stopping or its deadline ends it, and the next turn runs', async () => {

@@ -25,7 +25,7 @@ create table connection (
   id text primary key, kind text not null check (kind in ('postgres')),
   name text not null, owner_id text not null references person(id), config text not null, everyone boolean not null default false,
   created_at timestamptz not null default now(), account text not null default '', sign_in boolean not null default false, changed_by text);
-create table connection_event (
+create table tool_call (
   id bigserial primary key, at timestamptz not null default now(), agent_id text not null, connection_id text, tool text not null,
   reason text not null, outcome text not null check (outcome in ('allowed', 'denied', 'failed')), ms integer not null);
 create table change_request (
@@ -54,11 +54,11 @@ test('a database from build 0.6.499 upgrades at startup and keeps its rows', asy
   await permissions.set({ actor, agentId: 'agt_old00001', connectionId: 'con_old00001', tools: ['drop_table'], state: 'deny' })
   assert.equal(await permissions.decide({ agentId: 'agt_old00001', connectionId: 'con_old00001', spec }), 'deny')
 
-  await db.insertInto('connection_event').values({ agent_id: 'agt_old00001', connection_id: 'con_old00001', tool: 'drop_table', reason: '', outcome: 'asked', ms: 1, approved_by: actor.id }).execute()
+  await db.insertInto('tool_call').values({ agent_id: 'agt_old00001', connection_id: 'con_old00001', tool: 'drop_table', reason: '', outcome: 'asked', ms: 1, approved_by: actor.id }).execute()
   assert.deepEqual(await db.selectFrom('ask').select(['id', 'kind', 'title', 'status']).where('agent_id', '=', 'agt_old00001').execute(), [{ id: 'chg_old00001', kind: 'update_self', title: 'Rename to Older', status: 'open' }])
   await db.insertInto('connection').values({ id: 'con_old00002', kind: 'github', name: 'GitHub', owner_id: actor.id, config: '{}' }).execute()
   await sql`insert into channel (id, agent_id, kind, status, owner_address) values ('chn_old00001', 'agt_old00001', 'telegram', 'linking', '')`.execute(db)
-  await assert.rejects(sql`insert into connection_event (agent_id, tool, reason, outcome, ms) values ('agt_old00001', 't', '', 'maybe', 1)`.execute(db))
+  await assert.rejects(sql`insert into tool_call (agent_id, tool, reason, outcome, ms) values ('agt_old00001', 't', '', 'maybe', 1)`.execute(db))
   assert.equal((await db.selectFrom('agent').select('name').where('id', '=', 'agt_old00001').executeTakeFirstOrThrow()).name, 'Old')
 
   const copied = await db.selectFrom('inbox_source').selectAll().where('agent_id', '=', 'agt_old00001').execute()

@@ -281,7 +281,7 @@ async function placeOf(origin: Origin): Promise<string> {
 
 export async function elsewhere(origin: Origin): Promise<string | undefined> {
   if (origin.platform !== APP_PLATFORM) return (origin.place as string | undefined) || origin.chat_name || 'the chat it was set up in'
-  const row = await db.selectFrom('chat_thread').select(['channel', 'place']).where('id', '=', origin.chat_id.split('.')[0] ?? '').executeTakeFirst()
+  const row = await db.selectFrom('thread').select(['channel', 'place']).where('id', '=', origin.chat_id.split('.')[0] ?? '').executeTakeFirst()
   if (!row || row.channel === 'web') return undefined
   return (row.place ? (JSON.parse(row.place) as { chat_name?: string }).chat_name : undefined) || 'the chat it was set up in'
 }

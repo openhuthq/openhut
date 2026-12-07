@@ -13,7 +13,7 @@ export async function createTables(db: Kysely<Database>): Promise<void> {
     hash text primary key, channel_id text not null, agent_id text not null, kind text not null check (kind in ('claim', 'invite')),
     sealed text, expires_at timestamptz not null)`.execute(db)
   await sql`create table if not exists discord_profile (agent_id text primary key references agent(id) on delete cascade, face text, nick boolean not null default false)`.execute(db)
-  await sql`create table if not exists inbound_event (key text primary key, at timestamptz not null)`.execute(db)
+  await sql`create table if not exists received (key text primary key, at timestamptz not null)`.execute(db)
   await sql`delete from channel where kind not in (${sql.join(ChannelKind.options.map((kind) => sql.lit(kind)))})`.execute(db)
   await allowOnly({ table: 'channel', column: 'kind', values: ChannelKind.options })
 }

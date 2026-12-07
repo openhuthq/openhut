@@ -36,7 +36,7 @@ after(() => {
 })
 
 const send = (path: string, init: RequestInit = {}) => fetch(`${gw}${path}`, { method: 'POST', ...init, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...init.headers } })
-const events = () => db.selectFrom('connection_event').select(['tool', 'reason', 'outcome']).where('agent_id', '=', 'ag_brokertt').orderBy('id').execute()
+const events = () => db.selectFrom('tool_call').select(['tool', 'reason', 'outcome']).where('agent_id', '=', 'ag_brokertt').orderBy('id').execute()
 
 test('the agent\'s own auth headers never reach the upstream; the seat does, with the rest of the request', async () => {
   const res = await send('/u/anthropic/v1/messages?beta=true', { headers: { 'x-api-key': 'sk-ant-api-leak', cookie: 'a=b', 'anthropic-beta': 'oauth-2025-04-20' }, body: '{"model":"sonnet"}' })

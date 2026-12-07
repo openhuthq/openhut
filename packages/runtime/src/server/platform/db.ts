@@ -16,13 +16,14 @@ export const DB_TEMPLATE = join(config.installDir, 'pglite-template.tar.gz')
 export const pglite = await PGlite.create(DIR, !existsSync(DIR) && existsSync(DB_TEMPLATE) ? { loadDataDir: new Blob([readFileSync(DB_TEMPLATE)]) } : {})
 export const db = new Kysely<Database>({ dialect: new PGliteDialect({ pglite }), plugins: [orgScope.plugin] })
 
-await orgScope.everywhere(async () => {
-  await sql`create table if not exists install_setting (name text primary key, value text not null)`.execute(db)
-  await sql`alter table install_setting add column if not exists org_id text not null default ${sql.lit(HOME_ORG)}`.execute(db)
-  await sql`alter table install_setting drop constraint if exists install_setting_pkey, add primary key (org_id, name)`.execute(db)
-})
+if ((await pglite.query(`select 1 from information_schema.tables where table_schema = 'public' and table_name = 'install_setting'`)).rows.length) {
+  await pglite.exec('drop schema if exists pgboss cascade; drop schema public cascade; create schema public')
+}
 
-export async function findRow<T extends 'agent' | 'channel' | 'connection_grant'>({ table, id, missing }: { table: T; id: string; missing: string }): Promise<Selectable<Database[T]>> {
+await orgScope.everywhere(() => sql`create table if not exists setting (
+  org_id text not null default ${sql.lit(HOME_ORG)}, name text not null, value text not null, primary key (org_id, name))`.execute(db))
+
+export async function findRow<T extends 'agent' | 'channel' | 'connection_access'>({ table, id, missing }: { table: T; id: string; missing: string }): Promise<Selectable<Database[T]>> {
   const [row] = ID.test(id) ? (await sql<Selectable<Database[T]>>`select * from ${sql.table(table)} where id = ${id} and org_id = ${orgScope.current()}`.execute(db)).rows : []
   if (!row) throw new HttpError(404, missing)
   return row
@@ -62,7 +63,7 @@ export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
     value text not null, secret text, personal boolean not null default false, deleted boolean not null default false)`.execute(db)
   await sql`drop index if exists record_by_parent`.execute(db)
   await sql`alter table record drop column if exists workspace`.execute(db)
-  await sql`create table if not exists team_template (
+  await sql`create table if not exists template (
     id text primary key, agent_id text not null unique, name text not null, face text, summary text not null, instructions text not null,
     apps text[] not null default '{}', shared_by text not null, created_at timestamptz not null default now())`.execute(db)
   const { plugins } = await import('../../core/plugins.ts')
@@ -79,7 +80,7 @@ export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
   await sql`drop index if exists one_owner`.execute(db)
   await sql`create unique index if not exists one_owner_per_org on person (org_id) where role = 'owner'`.execute(db)
   await sql`drop index if exists chat_thread_key`.execute(db)
-  await sql`create unique index if not exists chat_thread_org_key on chat_thread (org_id, key) where key is not null`.execute(db)
+  await sql`create unique index if not exists chat_thread_org_key on thread (org_id, key) where key is not null`.execute(db)
 })
 
 async function addOrgIds(): Promise<void> {

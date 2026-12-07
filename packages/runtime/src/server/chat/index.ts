@@ -92,9 +92,9 @@ export const chat = {
   },
 
   async nameOld(): Promise<void> {
-    if (await db.selectFrom('install_setting').select('name').where('name', '=', NAMED_OLD).executeTakeFirst()) return
+    if (await db.selectFrom('setting').select('name').where('name', '=', NAMED_OLD).executeTakeFirst()) return
     for (const threadId of await threadService.unnamed()) await naming.send(threadId, { threadId })
-    await db.insertInto('install_setting').values({ name: NAMED_OLD, value: new Date().toISOString() }).onConflict((conflict) => conflict.column('name').doNothing()).execute()
+    await db.insertInto('setting').values({ name: NAMED_OLD, value: new Date().toISOString() }).onConflict((conflict) => conflict.column('name').doNothing()).execute()
   },
 
   async sweep(): Promise<void> {

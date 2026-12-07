@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const SECRETS = new URL('../../../src/server/platform/secrets.ts', import.meta.url).pathname
-const PROBE = `const { agentToken } = await import(${JSON.stringify(SECRETS)}); const { db } = await import(${JSON.stringify(SECRETS.replace('secrets.ts', 'db.ts'))}); const row = await db.selectFrom('install_setting').select('value').where('name', '=', 'auth_secret').executeTakeFirst(); console.log(JSON.stringify({ token: agentToken({ id: 'ag_x', epoch: 0 }), row: row?.value ?? null })); process.exit(0)`
+const PROBE = `const { agentToken } = await import(${JSON.stringify(SECRETS)}); const { db } = await import(${JSON.stringify(SECRETS.replace('secrets.ts', 'db.ts'))}); const row = await db.selectFrom('setting').select('value').where('name', '=', 'auth_secret').executeTakeFirst(); console.log(JSON.stringify({ token: agentToken({ id: 'ag_x', epoch: 0 }), row: row?.value ?? null })); process.exit(0)`
 
 function boot({ data, env }: { data: string; env: Record<string, string> }): { token: string; row: string | null } {
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', PROBE], { env: { ...process.env, OPENHUT_DATA: data, ...env }, encoding: 'utf8' })

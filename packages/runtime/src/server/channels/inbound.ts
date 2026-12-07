@@ -138,13 +138,13 @@ export function relayedAt({ header: value, signature, secret = config.proxySecre
 }
 
 export async function once(key: string, run: () => Promise<void>): Promise<{ duplicate?: true }> {
-  await db.deleteFrom('inbound_event').where('at', '<', new Date(Date.now() - SEEN_DAYS * 86_400_000)).execute()
-  const fresh = await db.insertInto('inbound_event').values({ key, at: new Date() }).onConflict((conflict) => conflict.column('key').doNothing()).returning('key').executeTakeFirst()
+  await db.deleteFrom('received').where('at', '<', new Date(Date.now() - SEEN_DAYS * 86_400_000)).execute()
+  const fresh = await db.insertInto('received').values({ key, at: new Date() }).onConflict((conflict) => conflict.column('key').doNothing()).returning('key').executeTakeFirst()
   if (!fresh) return { duplicate: true }
   try {
     await run()
   } catch (err) {
-    await db.deleteFrom('inbound_event').where('key', '=', key).execute()
+    await db.deleteFrom('received').where('key', '=', key).execute()
     throw err
   }
   return {}

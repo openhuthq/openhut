@@ -5,7 +5,7 @@ import { request } from '@/lib/api-client'
 import { agentSecretsKey } from '@/lib/query-keys'
 
 const SECRET_LIST = List(AgentSecret)
-const DELETED_SECRET = Deleted('agent_secret')
+const DELETED_SECRET = Deleted('agent_key')
 
 export function useSecrets(agentId: string) {
   return useQuery({ queryKey: agentSecretsKey(agentId), queryFn: () => request({ schema: SECRET_LIST, of: agentId, path: `/api/agent-secrets?${new URLSearchParams({ agentId })}` }).then((page) => page.data) })

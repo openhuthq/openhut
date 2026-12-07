@@ -95,7 +95,7 @@ const EventCursor = z.string().check(z.regex(/^\d{1,18}$/, 'Pass the id of an ev
 
 export const ConnectionEvent = z.object({
   id: z.string(),
-  object: z.literal('connection_event'),
+  object: z.literal('tool_call'),
   at: Timestamp,
   connectionId: z.nullable(z.string()),
   agentId: z.string(),

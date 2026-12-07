@@ -31,7 +31,7 @@ async function seed(): Promise<void> {
     const place = { parent: row.id, personal: !row.shared }
     const value: AgentRecord = { name: row.name, instructions: row.instructions, face: row.face, autoArchiveDays: 1, featured: false, createdAt: new Date(row.created_at).toISOString() }
     await recordsService.put({ collection: 'agent', id: row.id, parent: row.owner ?? row.email, personal: !row.shared, value })
-    const grants = await db.selectFrom('connection_grant').select(['connection_id', 'created_at']).where('agent_id', '=', row.id).execute()
+    const grants = await db.selectFrom('connection_access').select(['connection_id', 'created_at']).where('agent_id', '=', row.id).execute()
     const control: ControlRecord = { runsOn: HERE, model: row.model, codeExecution: row.code_execution, browser: row.web_browser, grants: grants.map((grant) => ({ connection: grant.connection_id, at: new Date(grant.created_at).toISOString() })), people: [], sidebars: [] }
     await recordsService.put({ collection: 'control', ...place, value: control })
     for (const channel of await db.selectFrom('channel').selectAll().where('agent_id', '=', row.id).execute()) {

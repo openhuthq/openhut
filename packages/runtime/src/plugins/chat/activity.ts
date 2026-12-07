@@ -42,7 +42,7 @@ export async function activity({ agentId, since, name }: { agentId: string; sinc
 }
 
 async function posts({ ids, from, names }: { ids: string[]; from: Date; names: Map<string, string> }): Promise<Line[]> {
-  const rows = await db.selectFrom('agent_post').selectAll().where('agent_id', 'in', ids).where('created_at', '>=', from).execute()
+  const rows = await db.selectFrom('post').selectAll().where('agent_id', 'in', ids).where('created_at', '>=', from).execute()
   return rows.map((row) => ({ at: new Date(row.created_at).getTime(), text: `${names.get(row.agent_id)} posted in ${row.place}${row.incident ? ` (incident "${row.incident}")` : ''}: ${row.text}` }))
 }
 

@@ -129,11 +129,11 @@ async function leave(row: Pick<AgentRow, 'id'>): Promise<void> {
 
 async function grantsOf({ agentId, connections }: { agentId: string; connections: string[] }): Promise<void> {
   const present = connections.length ? (await db.selectFrom('connection').select('id').where('id', 'in', connections).execute()).map((row) => row.id) : []
-  let gone = db.deleteFrom('connection_grant').where('agent_id', '=', agentId)
+  let gone = db.deleteFrom('connection_access').where('agent_id', '=', agentId)
   if (present.length) gone = gone.where('connection_id', 'not in', present)
   await gone.execute()
   for (const connection of present) {
-    await db.insertInto('connection_grant').values({ id: newId('gr'), agent_id: agentId, connection_id: connection }).onConflict((oc) => oc.columns(['connection_id', 'agent_id']).doNothing()).execute()
+    await db.insertInto('connection_access').values({ id: newId('gr'), agent_id: agentId, connection_id: connection }).onConflict((oc) => oc.columns(['connection_id', 'agent_id']).doNothing()).execute()
   }
 }
 

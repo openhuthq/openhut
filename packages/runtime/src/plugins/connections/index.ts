@@ -129,7 +129,7 @@ export const connections = definePlugin({
         return `${answer.always ? 'From now on it runs without asking. ' : ''}The result:\n\n${result.text}`
       },
       declined: async ({ actor, ask: { agentId, input, description } }) => {
-        await db.insertInto('connection_event').values({ agent_id: agentId, connection_id: input.connectionId, tool: input.name, reason: description, outcome: 'denied', ms: 0, approved_by: actor.id }).execute()
+        await db.insertInto('tool_call').values({ agent_id: agentId, connection_id: input.connectionId, tool: input.name, reason: description, outcome: 'denied', ms: 0, approved_by: actor.id }).execute()
       },
     }),
   },

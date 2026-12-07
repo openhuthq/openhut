@@ -222,7 +222,7 @@ test('an agent changes its own instructions at once, with no approval, no restar
   assert.ok((await asks.inChat({ agentId: 'ag_chgagent', since: new Date(Date.now() - 60_000) })).includes(change.id), 'the chat shows the change as a card')
   await settled()
   assert.equal(told.length, before, 'nothing to tell the agent: it made the change')
-  const logged = await db.selectFrom('connection_event').select(['tool', 'reason', 'approved_by']).where('agent_id', '=', 'ag_chgagent').where('tool', '=', 'update_self').orderBy('id', 'desc').executeTakeFirstOrThrow()
+  const logged = await db.selectFrom('tool_call').select(['tool', 'reason', 'approved_by']).where('agent_id', '=', 'ag_chgagent').where('tool', '=', 'update_self').orderBy('id', 'desc').executeTakeFirstOrThrow()
   assert.deepEqual(logged, { tool: 'update_self', reason: 'Changed its own name or instructions', approved_by: null })
 
   await assert.rejects(asks.undo({ actor: { id: 'usr_chgmembr', email: 'member@example.com', role: 'member' }, id: change.id }), { status: 403 })
@@ -232,7 +232,7 @@ test('an agent changes its own instructions at once, with no approval, no restar
   assert.equal((await asks.undo({ actor: owner, id: change.id })).status, 'undone', 'undoing twice is a no-op')
   await settled()
   assert.match(told.at(-1)?.text ?? '', /Your owner undid this: Changed its instructions\. It's back to how it was before\./)
-  const undid = await db.selectFrom('connection_event').select(['reason', 'approved_by']).where('agent_id', '=', 'ag_chgagent').where('tool', '=', 'update_self').orderBy('id', 'desc').executeTakeFirstOrThrow()
+  const undid = await db.selectFrom('tool_call').select(['reason', 'approved_by']).where('agent_id', '=', 'ag_chgagent').where('tool', '=', 'update_self').orderBy('id', 'desc').executeTakeFirstOrThrow()
   assert.deepEqual(undid, { reason: 'Undid its own change of name or instructions', approved_by: 'usr_chgowner' })
   await assert.rejects(asks.undo({ actor: owner, id: idIn(await asks.create({ agentId: 'ag_chgagent', kind: 'add_webhook', input: { name: 'No undo' }, description: 'Needed for the job', origin: app })) }), /can't be undone here/)
 })

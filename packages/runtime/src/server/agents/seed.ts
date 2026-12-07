@@ -24,7 +24,7 @@ export const seed = {
   upgrade: (): Promise<void> => upgrade(),
 
   async run(): Promise<void> {
-    if (await db.selectFrom('install_setting').select('name').where('name', '=', SEEDED).executeTakeFirst()) return
+    if (await db.selectFrom('setting').select('name').where('name', '=', SEEDED).executeTakeFirst()) return
     const owner = await db.selectFrom('person').select(['id', 'email', 'role']).where('role', '=', 'owner').where('removed_at', 'is', null).executeTakeFirst()
     if (!owner) return
     const id = orgScope.current() === HOME_ORG ? EGGHEAD.id : newId('ag')
@@ -32,7 +32,7 @@ export const seed = {
       await agentService.create({ actor: owner, id, name: EGGHEAD.name, instructions: EGGHEAD.instructions, face: EGGHEAD.face, summary: EGGHEAD.summary, profile: EGGHEAD.profile, featured: true, shared: true, early: true })
       log.info({ event: 'agent.seeded', agent: id })
     }
-    await db.insertInto('install_setting').values({ name: SEEDED, value: new Date().toISOString() }).onConflict((conflict) => conflict.column('name').doNothing()).execute()
+    await db.insertInto('setting').values({ name: SEEDED, value: new Date().toISOString() }).onConflict((conflict) => conflict.column('name').doNothing()).execute()
   },
 }
 

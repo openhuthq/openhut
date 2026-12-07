@@ -17,15 +17,15 @@ export const post = definePlugin({
   name: 'post',
   skill: { description: 'Post a message in one of your channels: a routine\'s result, a webhook alert, a report for the team.' },
   migrate: async (db) => {
-    await sql`create table if not exists post_incident (agent_id text not null references agent(id) on delete cascade, chat_id text not null, key text not null,
+    await sql`create table if not exists incident (agent_id text not null references agent(id) on delete cascade, chat_id text not null, key text not null,
       message_id text not null, created_at timestamptz not null default now(), primary key (agent_id, chat_id, key))`.execute(db)
-    await sql`create table if not exists agent_post (seq bigserial primary key, agent_id text not null references agent(id) on delete cascade, platform text not null, chat_id text not null,
+    await sql`create table if not exists post (seq bigserial primary key, agent_id text not null references agent(id) on delete cascade, platform text not null, chat_id text not null,
       place text not null, text text not null, incident text, created_at timestamptz not null default now())`.execute(db)
-    await sql`create index if not exists agent_post_agent on agent_post (agent_id, created_at desc)`.execute(db)
+    await sql`create index if not exists agent_post_agent on post (agent_id, created_at desc)`.execute(db)
   },
   start: () => void orgScope.each(moveToInstructions).catch((err: unknown) => log.warn({ event: 'post.move_failed', error: messageOf(err) })),
   afterTurn: async ({ agentId, since }) => {
-    const rows = await db.selectFrom('agent_post').select(['platform', 'chat_id', 'place', 'text']).where('agent_id', '=', agentId).where('created_at', '>=', since).orderBy('seq').execute()
+    const rows = await db.selectFrom('post').select(['platform', 'chat_id', 'place', 'text']).where('agent_id', '=', agentId).where('created_at', '>=', since).orderBy('seq').execute()
     return rows.length ? { type: 'data-notified', data: rows.map((row) => ({ place: { platform: row.platform, chat_id: row.chat_id, chat_name: row.place }, text: row.text })) } : undefined
   },
   tools: {
@@ -45,15 +45,15 @@ export const post = definePlugin({
         if (broken) return { text: 'The card in message isn\'t valid. Fix the spec block, or post plain text.', isError: true }
         log.info({ event: 'message.posted', agent: agent.id, channel: found.channel })
         const [platform, chatId = ''] = found.target.split(/:(.*)/)
-        await db.deleteFrom('agent_post').where('created_at', '<', new Date(Date.now() - KEPT_MS)).execute()
-        await db.insertInto('agent_post').values({ agent_id: agent.id, platform, chat_id: found.chat, place: found.place, text: card ? [rest, cardText(card)].filter(Boolean).join('\n\n') : message, incident: incident ?? null }).execute()
+        await db.deleteFrom('post').where('created_at', '<', new Date(Date.now() - KEPT_MS)).execute()
+        await db.insertInto('post').values({ agent_id: agent.id, platform, chat_id: found.chat, place: found.place, text: card ? [rest, cardText(card)].filter(Boolean).join('\n\n') : message, incident: incident ?? null }).execute()
         const top = { platform, chat_id: chatId, chat_name: found.place }
         const key = platform === 'discord' ? incident?.toLowerCase() : undefined
-        const open = key && await db.selectFrom('post_incident').select('message_id').where('agent_id', '=', agent.id).where('chat_id', '=', chatId).where('key', '=', key).executeTakeFirst()
+        const open = key && await db.selectFrom('incident').select('message_id').where('agent_id', '=', agent.id).where('chat_id', '=', chatId).where('key', '=', key).executeTakeFirst()
         const thread = open ? await chat.refOf({ agentId: agent.id, place: top, messageId: open.message_id }) : undefined
         const messageId = await chat.send({ agentId: agent.id, place: { ...top, ...thread && { thread_id: thread } }, text: rest, ...card && { card } })
-        if (key && resolved) await db.deleteFrom('post_incident').where('agent_id', '=', agent.id).where('chat_id', '=', chatId).where('key', '=', key).execute()
-        else if (key && !thread) await db.insertInto('post_incident').values({ agent_id: agent.id, chat_id: chatId, key, message_id: messageId }).onConflict((oc) => oc.columns(['agent_id', 'chat_id', 'key']).doUpdateSet({ message_id: messageId })).execute()
+        if (key && resolved) await db.deleteFrom('incident').where('agent_id', '=', agent.id).where('chat_id', '=', chatId).where('key', '=', key).execute()
+        else if (key && !thread) await db.insertInto('incident').values({ agent_id: agent.id, chat_id: chatId, key, message_id: messageId }).onConflict((oc) => oc.columns(['agent_id', 'chat_id', 'key']).doUpdateSet({ message_id: messageId })).execute()
         return `Posted in ${found.place}${thread ? `, in the thread for ${incident}` : ''}.`
       },
     }),

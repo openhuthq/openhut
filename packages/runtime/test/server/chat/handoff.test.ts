@@ -182,8 +182,8 @@ test('kill points: a crash anywhere heals on the next sweep, with nothing lost a
   await t.test('mid-turn with no tool called: run again once', async () => {
     const id = await webThread()
     await threadService.add({ threadId: id, messages: [{ id: threadService.inboundId({ threadId: id, at: new Date(), ref: 'k2' }), role: 'user', parts: [{ type: 'text', text: 'half way' }], metadata: { author: 'mo@example.com' } }] })
-    await db.insertInto('thread_turn').values({ id: 'msg_turnk2xx', thread_id: id, agent_id: 'ag_hndchief' }).execute()
-    await db.insertInto('thread_chunk').values({ turn_id: 'msg_turnk2xx', seq: 0, chunk: JSON.stringify({ type: 'start' }) }).execute()
+    await db.insertInto('turn').values({ id: 'msg_turnk2xx', thread_id: id, agent_id: 'ag_hndchief' }).execute()
+    await db.insertInto('turn_chunk').values({ turn_id: 'msg_turnk2xx', seq: 0, chunk: JSON.stringify({ type: 'start' }) }).execute()
     await threadService.recover()
     assert.equal((await replyRows(id)).length, 0, 'no note: it runs again')
     calls.length = 0
@@ -194,9 +194,9 @@ test('kill points: a crash anywhere heals on the next sweep, with nothing lost a
   await t.test('mid-turn after a tool call: a note names the tools and it is not run blindly again', async () => {
     const id = await webThread()
     await threadService.add({ threadId: id, messages: [{ id: threadService.inboundId({ threadId: id, at: new Date(), ref: 'k3' }), role: 'user', parts: [{ type: 'text', text: 'open a PR' }], metadata: { author: 'mo@example.com' } }] })
-    await db.insertInto('thread_turn').values({ id: 'msg_turnk3xx', thread_id: id, agent_id: 'ag_hndchief' }).execute()
+    await db.insertInto('turn').values({ id: 'msg_turnk3xx', thread_id: id, agent_id: 'ag_hndchief' }).execute()
     const work = { type: 'data-work', id: 'work', data: { calls: [{ id: 'c', tool: 'web_search', app: null, kind: 'read', label: 'Search the web', past: 'Searched the web', ms: 1, status: 'done' }], ms: 1 } }
-    await db.insertInto('thread_chunk').values([{ turn_id: 'msg_turnk3xx', seq: 0, chunk: JSON.stringify({ type: 'start' }) }, { turn_id: 'msg_turnk3xx', seq: 1, chunk: JSON.stringify(work) }]).execute()
+    await db.insertInto('turn_chunk').values([{ turn_id: 'msg_turnk3xx', seq: 0, chunk: JSON.stringify({ type: 'start' }) }, { turn_id: 'msg_turnk3xx', seq: 1, chunk: JSON.stringify(work) }]).execute()
     await threadService.recover()
     const [[, note]] = await replyRows(id)
     assert.match(note, /^Stopped: OpenHut restarted before Egghead finished\. Ask again\. It had already run: Searched the web\.$/)

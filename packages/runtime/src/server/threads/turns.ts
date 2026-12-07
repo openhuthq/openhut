@@ -32,7 +32,7 @@ export const turns = {
     changed(turn)
     for (const resolve of waiters.get(thread) ?? []) resolve(id)
     waiters.delete(thread)
-    const queued = db.insertInto('thread_turn').values({ id, thread_id: thread, agent_id: agentId }).execute()
+    const queued = db.insertInto('turn').values({ id, thread_id: thread, agent_id: agentId }).execute()
       .catch((err: unknown) => log.warn({ event: 'turn.queue_failed', thread, error: messageOf(err) }))
     const before = lanes.get(agentId)
     const stopped = new Promise<void>((resolve) => turn.abort.signal.addEventListener('abort', () => resolve(), { once: true }))
@@ -103,13 +103,13 @@ export const turns = {
   },
 
   async recover(save: (input: { thread: string; id: string; agentId: string | null; message: UIMessage }) => Promise<void>): Promise<void> {
-    const rows = await db.selectFrom('thread_turn').select(['id', 'thread_id', 'agent_id']).orderBy('id').execute()
+    const rows = await db.selectFrom('turn').select(['id', 'thread_id', 'agent_id']).orderBy('id').execute()
     const running = new Set([...active.values()].flat().map((turn) => turn.id))
     for (const row of rows.filter((each) => !running.has(each.id))) {
-      const chunks = await db.selectFrom('thread_chunk').select('chunk').where('turn_id', '=', row.id).orderBy('seq').execute()
+      const chunks = await db.selectFrom('turn_chunk').select('chunk').where('turn_id', '=', row.id).orderBy('seq').execute()
       await save({ thread: row.thread_id, id: row.id, agentId: row.agent_id, message: await fold({ id: row.id, chunks: chunks.map((each) => each.chunk as UIMessageChunk) }) })
         .catch((err: unknown) => log.warn({ event: 'turn.recover_failed', thread: row.thread_id, error: messageOf(err) }))
-      await db.deleteFrom('thread_turn').where('id', '=', row.id).execute()
+      await db.deleteFrom('turn').where('id', '=', row.id).execute()
     }
   },
 }
@@ -168,7 +168,7 @@ async function end({ turn, save, failed }: { turn: Turn; save: (end: TurnEnd) =>
   } catch (err) {
     log.warn({ event: 'turn.save_failed', thread: turn.thread, error: messageOf(err) })
   }
-  await db.deleteFrom('thread_turn').where('id', '=', turn.id).execute().catch((err: unknown) => log.warn({ event: 'turn.clear_failed', thread: turn.thread, error: messageOf(err) }))
+  await db.deleteFrom('turn').where('id', '=', turn.id).execute().catch((err: unknown) => log.warn({ event: 'turn.clear_failed', thread: turn.thread, error: messageOf(err) }))
   turn.ended = true
   finished.set(turn.id, turn)
   setTimeout(() => finished.delete(turn.id), KEPT_MS).unref()
@@ -184,7 +184,7 @@ async function persist(turn: Turn): Promise<void> {
   const chunks = turn.chunks.slice(from)
   if (!chunks.length) return
   turn.saved = turn.chunks.length
-  await db.insertInto('thread_chunk').values(chunks.map((chunk, index) => ({ turn_id: turn.id, seq: from + index, chunk: JSON.stringify(chunk) }))).execute()
+  await db.insertInto('turn_chunk').values(chunks.map((chunk, index) => ({ turn_id: turn.id, seq: from + index, chunk: JSON.stringify(chunk) }))).execute()
     .catch((err: unknown) => log.warn({ event: 'turn.persist_failed', thread: turn.thread, error: messageOf(err) }))
 }
 

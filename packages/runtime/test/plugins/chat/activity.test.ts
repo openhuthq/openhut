@@ -13,7 +13,7 @@ for (const [index, [id, name, shared]] of agents.entries()) {
   await db.insertInto('agent').values({ id, name, owner_id: 'usr_actown01', shared, instructions: '#', model: 'sonnet', net: 170 + index, channel_key: seal('k'.repeat(48)) }).execute()
 }
 const hours = (n: number) => new Date(Date.now() - n * 3_600_000)
-await db.insertInto('agent_post').values([
+await db.insertInto('post').values([
   { agent_id: 'ag_actcifix', platform: 'discord', chat_id: '1', place: '#agents', text: 'Main is red: Chat Evals.', incident: 'Chat Evals on main', created_at: hours(2) },
   { agent_id: 'ag_actcifix', platform: 'discord', chat_id: '1', place: '#agents', text: 'Old news.', created_at: hours(30) },
   { agent_id: 'ag_actdiary', platform: 'discord', chat_id: '1', place: '#private', text: 'Dear diary.', created_at: hours(1) },

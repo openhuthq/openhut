@@ -33,11 +33,11 @@ test('two orgs share every table and see nothing of each other', async () => {
 
 test('settings with one name are kept apart per org', async () => {
   await migrate()
-  const set = (org: string, value: string) => orgScope.run(org, () => db.insertInto('install_setting').values({ name: 'team_name', value }).onConflict((oc) => oc.column('name').doUpdateSet({ value })).execute())
+  const set = (org: string, value: string) => orgScope.run(org, () => db.insertInto('setting').values({ name: 'team_name', value }).onConflict((oc) => oc.column('name').doUpdateSet({ value })).execute())
   await set('org_scopea', 'Acme')
   await set('org_scopeb', 'Bolt')
   await set('org_scopea', 'Acme 2')
-  const read = (org: string) => orgScope.run(org, () => db.selectFrom('install_setting').select('value').where('name', '=', 'team_name').executeTakeFirst())
+  const read = (org: string) => orgScope.run(org, () => db.selectFrom('setting').select('value').where('name', '=', 'team_name').executeTakeFirst())
   assert.equal((await read('org_scopea'))?.value, 'Acme 2')
   assert.equal((await read('org_scopeb'))?.value, 'Bolt')
 })

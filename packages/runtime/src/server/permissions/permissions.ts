@@ -58,12 +58,12 @@ export const permissions = {
   },
 
   async decide({ agentId, connectionId, spec }: { agentId: string; connectionId: string; spec: ToolSpec }): Promise<Permission> {
-    const rows = await db.selectFrom('tool_permission').select(['tool', 'state']).where('agent_id', '=', agentId).where('connection_id', '=', connectionId).where('tool', 'in', [spec.name, `*${permissions.groupOf(spec)}`]).execute()
+    const rows = await db.selectFrom('tool_rule').select(['tool', 'state']).where('agent_id', '=', agentId).where('connection_id', '=', connectionId).where('tool', 'in', [spec.name, `*${permissions.groupOf(spec)}`]).execute()
     return (rows.find((row) => row.tool === spec.name) ?? rows[0])?.state ?? permissions.defaultOf(spec)
   },
 
   async list({ agentId, connectionId, tools }: { agentId: string; connectionId: string; tools: ToolSpec[] }): Promise<AgentTool[]> {
-    const rows = await db.selectFrom('tool_permission').select(['tool', 'state']).where('agent_id', '=', agentId).where('connection_id', '=', connectionId).execute()
+    const rows = await db.selectFrom('tool_rule').select(['tool', 'state']).where('agent_id', '=', agentId).where('connection_id', '=', connectionId).execute()
     const set = new Map(rows.map((row) => [row.tool, row.state]))
     return tools.map((spec) => {
       const fallback = permissions.defaultOf(spec)
@@ -73,14 +73,14 @@ export const permissions = {
   },
 
   async set({ actor, agentId, connectionId, tools, state }: { actor: Caller; agentId: string; connectionId: string; tools: string[]; state: Permission }): Promise<void> {
-    await db.insertInto('tool_permission').values(tools.map((tool) => ({ agent_id: agentId, connection_id: connectionId, tool, state, changed_by: actor.id })))
+    await db.insertInto('tool_rule').values(tools.map((tool) => ({ agent_id: agentId, connection_id: connectionId, tool, state, changed_by: actor.id })))
       .onConflict((oc) => oc.columns(['agent_id', 'connection_id', 'tool']).doUpdateSet((eb) => ({ state: eb.ref('excluded.state'), changed_by: actor.id, changed_at: new Date() }))).execute()
-    emit({ name: 'tool_permission.changed', actor, target: { type: 'agent', id: agentId, connectionId, tools: tools.slice(0, 20), state } })
+    emit({ name: 'tool_rule.changed', actor, target: { type: 'agent', id: agentId, connectionId, tools: tools.slice(0, 20), state } })
   },
 
   async reset({ actor, agentId, connectionId }: { actor: Caller; agentId: string; connectionId: string }): Promise<void> {
-    await db.deleteFrom('tool_permission').where('agent_id', '=', agentId).where('connection_id', '=', connectionId).execute()
-    emit({ name: 'tool_permission.reset', actor, target: { type: 'agent', id: agentId, connectionId } })
+    await db.deleteFrom('tool_rule').where('agent_id', '=', agentId).where('connection_id', '=', connectionId).execute()
+    emit({ name: 'tool_rule.reset', actor, target: { type: 'agent', id: agentId, connectionId } })
   },
 }
 

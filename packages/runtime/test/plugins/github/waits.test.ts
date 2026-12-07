@@ -42,6 +42,6 @@ test('an install request waits for the owner, and the ask is approved once the n
   await installWaits.poll()
   assert.equal((await asks.get({ actor, id: askId })).status, 'done')
   assert.deepEqual(await installWaits.waiting({ askIds: [askId] }), [])
-  const grant = await db.selectFrom('connection_grant as g').innerJoin('connection as c', 'c.id', 'g.connection_id').select(['c.kind', 'c.account']).where('g.agent_id', '=', 'ag_ghwaitag').executeTakeFirst()
+  const grant = await db.selectFrom('connection_access as g').innerJoin('connection as c', 'c.id', 'g.connection_id').select(['c.kind', 'c.account']).where('g.agent_id', '=', 'ag_ghwaitag').executeTakeFirst()
   assert.deepEqual(grant, { kind: 'github', account: 'acme · acme-openhut[bot]' })
 })

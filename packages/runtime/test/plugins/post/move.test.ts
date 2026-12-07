@@ -21,7 +21,7 @@ await db.insertInto('inbox_source').values([
   { id: 'wh_movedisc', agent_id: 'ag_moveops1', kind: 'webhook', name: 'DO alerts', origin: discord },
   { id: 'rt_movethrd', agent_id: 'ag_moveops1', kind: 'schedule', name: 'Chase Acme', plan: 'Nudge Acme.', cron: '0 10 * * *', origin: JSON.stringify({ platform: 'api_server', chat_id: 'th_moveold1', place: 'the OpenHut app' }) },
 ]).execute()
-await db.insertInto('chat_thread').values({ id: 'th_moveold1', agent_id: 'ag_moveops1', key: 'discord:222:x', title: 'CPU high', origin: JSON.stringify({ platform: 'webhook', label: 'DO alerts' }), channel: 'discord', place: discord }).execute()
+await db.insertInto('thread').values({ id: 'th_moveold1', agent_id: 'ag_moveops1', key: 'discord:222:x', title: 'CPU high', origin: JSON.stringify({ platform: 'webhook', label: 'DO alerts' }), channel: 'discord', place: discord }).execute()
 await db.insertInto('inbox_thread').values({ source_id: 'wh_movedisc', group_key: '', thread_id: 'th_moveold1' }).execute()
 
 const instructionsOf = async (id: string) => ((await recordsService.get({ collection: 'agent', id }))?.value as { instructions: string }).instructions

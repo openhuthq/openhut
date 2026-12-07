@@ -82,7 +82,7 @@ export const threadService = {
     const view = await viewOf(actor)
     const agents = (await db.selectFrom('agent').selectAll().execute()).filter((agent) => view.usable.has(agent.id))
     const byId = new Map(agents.map((agent) => [agent.id, agent]))
-    const rows = await db.selectFrom('chat_thread').selectAll().$if(!archived, (query) => query.where('archived_at', 'is', null)).execute()
+    const rows = await db.selectFrom('thread').selectAll().$if(!archived, (query) => query.where('archived_at', 'is', null)).execute()
     const chats: Chat[] = [...archived || mine ? [] : agents.map((agent) => ({ id: agent.id, agent })), ...rows.flatMap((row) => {
       const agent = byId.get(row.agent_id)
       return agent ? [{ id: row.id, agent, row }] : []
@@ -147,7 +147,7 @@ export const threadService = {
     const chat = await chatOf(id)
     await runner({ actor, id: chat.agent.id })
     if (!chat.row) throw new HttpError(400, 'An agent\'s main chat is named after the agent. Rename the agent instead.')
-    await db.updateTable('chat_thread').set({ title: title.slice(0, THREAD_TITLE_MAX), title_by: 'person' }).where('id', '=', id).execute()
+    await db.updateTable('thread').set({ title: title.slice(0, THREAD_TITLE_MAX), title_by: 'person' }).where('id', '=', id).execute()
     emit({ name: 'thread.updated', actor, target: { type: 'thread', id, agentId: chat.agent.id } })
     return threadService.view({ actor, id })
   },
@@ -170,13 +170,13 @@ export const threadService = {
     }
     const title = cleanName(text)
     if (!title) return undefined
-    const named = await db.updateTable('chat_thread').set({ title }).where('id', '=', chat.id).where('title_by', '=', 'auto').executeTakeFirst()
+    const named = await db.updateTable('thread').set({ title }).where('id', '=', chat.id).where('title_by', '=', 'auto').executeTakeFirst()
     if (named.numUpdatedRows) emit({ name: 'thread.updated', target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
     return title
   },
 
   async unnamed(): Promise<string[]> {
-    const rows = await db.selectFrom('chat_thread').select('id').where('title_by', '=', 'auto').execute()
+    const rows = await db.selectFrom('thread').select('id').where('title_by', '=', 'auto').execute()
     const found = await Promise.all(rows.map(async ({ id }) => {
       const chat = await chatOf(id).catch(() => undefined)
       if (!chat || !nameable(chat)) return []
@@ -191,13 +191,13 @@ export const threadService = {
   },
 
   async backfillMembers(): Promise<void> {
-    if (await db.selectFrom('install_setting').select('name').where('name', '=', BACKFILLED).executeTakeFirst()) return
+    if (await db.selectFrom('setting').select('name').where('name', '=', BACKFILLED).executeTakeFirst()) return
     const now = new Date()
-    for (const { id } of await db.selectFrom('chat_thread').select('id').execute()) {
+    for (const { id } of await db.selectFrom('thread').select('id').execute()) {
       const said = await saidOf(await chatOf(id)).catch((): Said[] => [])
       for (const each of said) await joinFrom({ threadId: id, message: each.message, seen: now })
     }
-    await db.insertInto('install_setting').values({ name: BACKFILLED, value: now.toISOString() }).onConflict((conflict) => conflict.column('name').doNothing()).execute()
+    await db.insertInto('setting').values({ name: BACKFILLED, value: now.toISOString() }).onConflict((conflict) => conflict.column('name').doNothing()).execute()
     log.info({ event: 'thread.members_backfilled' })
   },
 
@@ -210,10 +210,10 @@ export const threadService = {
   agentIdOf: async (id: string): Promise<string> => (await chatOf(id)).agent.id,
 
   async open({ agentId, key, title, origin, place }: { agentId: string; key?: string; title: string; origin: ThreadOrigin; place?: ThreadPlace }): Promise<string> {
-    const found = () => db.selectFrom('chat_thread').select('id').where('key', '=', key ?? '').executeTakeFirst()
+    const found = () => db.selectFrom('thread').select('id').where('key', '=', key ?? '').executeTakeFirst()
     const held = key ? await found() : undefined
     if (held) return held.id
-    const made = await db.insertInto('chat_thread').values({ id: newId('th'), agent_id: agentId, key: key ?? null, title: title.slice(0, 120), origin: JSON.stringify(origin), ...place && { channel: place.platform, place: JSON.stringify(place) } })
+    const made = await db.insertInto('thread').values({ id: newId('th'), agent_id: agentId, key: key ?? null, title: title.slice(0, 120), origin: JSON.stringify(origin), ...place && { channel: place.platform, place: JSON.stringify(place) } })
       .onConflict((conflict) => conflict.column('key').where('key', 'is not', null).doNothing()).returning('id').executeTakeFirst()
     const id = made?.id ?? (await found())?.id
     if (!id) throw new HttpError(500, 'The chat couldn\'t be saved. Try again.')
@@ -224,11 +224,11 @@ export const threadService = {
   async bySession({ agentId, session }: { agentId: string; session: string }): Promise<string> {
     const id = session.split('.')[0] ?? ''
     if (id === agentId) return agentId
-    return (await db.selectFrom('chat_thread').select('id').where('id', '=', id).executeTakeFirst())?.id ?? agentId
+    return (await db.selectFrom('thread').select('id').where('id', '=', id).executeTakeFirst())?.id ?? agentId
   },
 
   async placed(place: ThreadPlace): Promise<string | undefined> {
-    return (await db.selectFrom('chat_thread').select('id').where('key', '=', keyOf(place)).executeTakeFirst())?.id
+    return (await db.selectFrom('thread').select('id').where('key', '=', keyOf(place)).executeTakeFirst())?.id
   },
 
   messages: async (threadId: string): Promise<{ id: string; message: ChatMessage }[]> => saidOf(await chatOf(threadId)),
@@ -256,7 +256,7 @@ export const threadService = {
   },
 
   async all(): Promise<string[]> {
-    const [agents, rows] = await Promise.all([db.selectFrom('agent').select('id').execute(), db.selectFrom('chat_thread').select('id').where('archived_at', 'is', null).execute()])
+    const [agents, rows] = await Promise.all([db.selectFrom('agent').select('id').execute(), db.selectFrom('thread').select('id').where('archived_at', 'is', null).execute()])
     return [...agents, ...rows].map((row) => row.id)
   },
 
@@ -336,7 +336,7 @@ export const threadService = {
   },
 
   async archiveIdle({ now = Date.now() }: { now?: number } = {}): Promise<string[]> {
-    const rows = await db.selectFrom('chat_thread').select('id').where('archived_at', 'is', null).execute()
+    const rows = await db.selectFrom('thread').select('id').where('archived_at', 'is', null).execute()
     const limits = new Map<string, Promise<number | null>>()
     const archived: string[] = []
     const { asks } = await waitingOn()
@@ -375,7 +375,7 @@ export const threadService = {
     const agent = await runner({ actor, id: chat.agent.id })
     const said = await saidOf(chat)
     for (const each of said) await recordsService.remove({ collection: 'message', id: each.id, queue: true })
-    if (chat.row) await db.deleteFrom('chat_thread').where('id', '=', id).execute()
+    if (chat.row) await db.deleteFrom('thread').where('id', '=', id).execute()
     if (chat.row) await db.deleteFrom('thread_member').where('thread_id', '=', id).execute()
     cache.delete(id)
     emit({ name: 'thread.deleted', actor, target: { type: 'thread', id, agentId: agent.id } })
@@ -835,7 +835,7 @@ async function write({ chat, message: given, session }: { chat: Chat; message: C
   const message = await withAgentMentions({ chat, message: given })
   await recordsService.put({ collection: 'message', id: message.id, parent: chat.id, value: { message, ...session && { session } } satisfies MessageValue, queue: true })
   cache.delete(chat.id)
-  if (chat.row) await db.updateTable('chat_thread').set({ archived_at: null }).where('id', '=', chat.id).where('archived_at', 'is not', null).execute()
+  if (chat.row) await db.updateTable('thread').set({ archived_at: null }).where('id', '=', chat.id).where('archived_at', 'is not', null).execute()
   if (chat.row) await threadMembers.revive(chat.id)
   emit({ name: 'thread.updated', target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
 }
@@ -869,12 +869,12 @@ async function moveOut({ chat, title, from, said }: { chat: Chat; title: string;
 }
 
 async function setArchived({ actor, chat, archived }: { actor?: Caller; chat: Chat; archived: boolean }): Promise<void> {
-  await db.updateTable('chat_thread').set({ archived_at: archived ? new Date() : null }).where('id', '=', chat.id).execute()
+  await db.updateTable('thread').set({ archived_at: archived ? new Date() : null }).where('id', '=', chat.id).execute()
   emit({ name: 'thread.updated', actor, target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
 }
 
 async function chatOf(id: string): Promise<Chat> {
-  const row = id.startsWith('th_') ? await db.selectFrom('chat_thread').selectAll().where('id', '=', id).executeTakeFirst() : undefined
+  const row = id.startsWith('th_') ? await db.selectFrom('thread').selectAll().where('id', '=', id).executeTakeFirst() : undefined
   if (id.startsWith('th_') && !row) throw new HttpError(404, MISSING)
   const agent = await findRow({ table: 'agent', id: row?.agent_id ?? id, missing: MISSING })
   return { id, agent, row }
@@ -1309,6 +1309,6 @@ type FilePart = z.infer<typeof FilePart>
 type ImagePart = { type: 'image_url'; image_url: { url: string } }
 type OpenAiMessage = { role: 'user' | 'assistant'; content: string | ({ type: 'text'; text: string } | ImagePart)[] }
 type AgentRow = Selectable<Database['agent']>
-type Chat = { id: string; agent: AgentRow; row?: Selectable<Database['chat_thread']> }
+type Chat = { id: string; agent: AgentRow; row?: Selectable<Database['thread']> }
 type TurnWork = ReturnType<typeof turnWork>
 

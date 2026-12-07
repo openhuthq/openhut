@@ -23,7 +23,7 @@ export type AddSecret = z.infer<typeof AddSecret>
 
 export const AgentSecret = z.object({
   id: z.string(),
-  object: z.literal('agent_secret'),
+  object: z.literal('agent_key'),
   agentId: z.string(),
   name: z.string(),
   hosts: z.array(z.string()),

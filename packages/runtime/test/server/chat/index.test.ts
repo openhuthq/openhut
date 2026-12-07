@@ -43,7 +43,7 @@ const hermes = createServer((req, res) => {
   req.on('end', async () => {
     const session = String(req.headers['x-hermes-session-id'])
     const content = String((JSON.parse(raw) as { messages: { content: unknown }[] }).messages.at(-1)?.content)
-    const thread = await db.selectFrom('chat_thread').select('id').where('id', '=', session.split('.')[0] ?? '').executeTakeFirst()
+    const thread = await db.selectFrom('thread').select('id').where('id', '=', session.split('.')[0] ?? '').executeTakeFirst()
     asked.push({ session, content, saved: thread ? (await threadService.get({ id: thread.id })).messages.map((message) => message.role) : [] })
     if (content.includes('slow')) await gate.promise
     const reply = content.includes('nothing new') ? '[SILENT] No change since the last alert.' : content.includes('as a card') ? `Here it is.\n\n\`\`\`spec\n${CARD_JSONL}\n\`\`\`` : `ECHO: ${content.split('\n').at(-1)}`
@@ -220,7 +220,7 @@ test('post_message posts a card in its message as a card, keeps incident threads
     { agentId: 'ag_hubagent', place: top, text: 'Digest for today.', card: CARD },
     { agentId: 'ag_hubagent', place: { ...top, thread_id: '9700' }, text: '', card: CARD },
   ])
-  const logged = await db.selectFrom('agent_post').select('text').where('agent_id', '=', 'ag_hubagent').orderBy('seq', 'desc').limit(2).execute()
+  const logged = await db.selectFrom('post').select('text').where('agent_id', '=', 'ag_hubagent').orderBy('seq', 'desc').limit(2).execute()
   assert.deepEqual(logged.map((row) => row.text), ['**Prod is up**\nErrors: 0', 'Digest for today.\n\n**Prod is up**\nErrors: 0'])
   target.mock.restore()
   sent.mock.restore()

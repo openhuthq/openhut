@@ -21,7 +21,7 @@ await db.insertInto('connection').values([
   { id: 'cn_tplgith', kind: 'github', name: 'GitHub', owner_id: 'usr_tplown', config: seal(JSON.stringify({ token: 'ghp_SECRETTOKEN' })) },
   { id: 'cn_tplpost', kind: 'postgres', name: 'Prod DB', owner_id: 'usr_tplown', config: seal(JSON.stringify({ url: 'postgres://u:SECRETPASS@db/prod' })) },
 ]).execute()
-await db.insertInto('connection_grant').values([{ id: 'gr_tplone1', connection_id: 'cn_tplgith', agent_id: 'ag_tplqaqa' }, { id: 'gr_tpltwo2', connection_id: 'cn_tplpost', agent_id: 'ag_tplqaqa' }]).execute()
+await db.insertInto('connection_access').values([{ id: 'gr_tplone1', connection_id: 'cn_tplgith', agent_id: 'ag_tplqaqa' }, { id: 'gr_tpltwo2', connection_id: 'cn_tplpost', agent_id: 'ag_tplqaqa' }]).execute()
 await db.insertInto('channel').values({ id: 'ch_tplslak', agent_id: 'ag_tplqaqa', kind: 'telegram', status: 'connected', account: '@qa_bot', owner_address: '15550001111', open: false, allowed: '', secrets: seal(JSON.stringify({ botToken: '123:SECRETBOT' })) }).execute()
 for (const who of ['own', 'pal', 'adm']) await db.insertInto('session').values({ hash: sha(`tok-${who}`), person_id: `usr_tpl${who}`, expires_at: new Date(Date.now() + 60_000) }).execute()
 signIn()
@@ -44,7 +44,7 @@ test('sharing an agent saves its name, job, instructions and app kinds, never ke
   assert.deepEqual([template.name, template.face, template.sharedBy, template.canRemove], ['AI QA', '{"body":4}', 'own@example.com', true])
   assert.deepEqual(template.apps.sort(), ['github', 'postgres'])
   assert.match(template.instructions, /Tests every pull request/)
-  const row = await db.selectFrom('team_template').selectAll().where('id', '=', template.id).executeTakeFirstOrThrow()
+  const row = await db.selectFrom('template').selectAll().where('id', '=', template.id).executeTakeFirstOrThrow()
   assert.doesNotMatch(JSON.stringify(row), /SECRET|cn_tpl|ch_tpl|qa_bot/)
 
   const page = (await app.inject({ method: 'GET', url: '/api/templates', headers: as('pal') })).json<{ object: string; url: string; hasMore: boolean; data: { id: string; canRemove: boolean }[] }>()
@@ -55,7 +55,7 @@ test('sharing an agent saves its name, job, instructions and app kinds, never ke
 test('sharing again updates the one template; only who can change the agent shares it', async () => {
   const again = await app.inject({ method: 'POST', url: '/api/templates', headers: as('own'), payload: { agent: 'ag_tplqaqa' } })
   assert.equal(again.statusCode, 200)
-  assert.equal((await db.selectFrom('team_template').select('id').execute()).length, 1)
+  assert.equal((await db.selectFrom('template').select('id').execute()).length, 1)
   const refused = await app.inject({ method: 'POST', url: '/api/templates', headers: as('pal'), payload: { agent: 'ag_tplqaqa' } })
   assert.equal(refused.statusCode, 403)
 })

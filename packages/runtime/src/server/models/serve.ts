@@ -18,27 +18,27 @@ const PLANS: Partial<Record<ProviderId, Plan>> = { claude: 'claude', codex: 'cod
 
 export const subscriptions = {
   async set({ personId, provider, token }: { personId: string; provider: Plan; token: string }): Promise<void> {
-    await db.insertInto('subscription').values({ person_id: personId, provider, secret: seal(token) })
+    await db.insertInto('model_login').values({ person_id: personId, provider, secret: seal(token) })
       .onConflict((oc) => oc.columns(['person_id', 'provider']).doUpdateSet({ secret: seal(token), created_at: new Date() })).execute()
   },
 
   async remove({ personId, provider }: { personId: string; provider: Plan }): Promise<void> {
-    await db.deleteFrom('subscription').where('person_id', '=', personId).where('provider', '=', provider).execute()
+    await db.deleteFrom('model_login').where('person_id', '=', personId).where('provider', '=', provider).execute()
   },
 
   async list({ personId }: { personId: string }): Promise<{ provider: Plan; createdAt: string }[]> {
-    const rows = await db.selectFrom('subscription').select(['provider', 'created_at']).where('person_id', '=', personId).orderBy('provider').execute()
+    const rows = await db.selectFrom('model_login').select(['provider', 'created_at']).where('person_id', '=', personId).orderBy('provider').execute()
     return rows.map((row) => ({ provider: row.provider, createdAt: new Date(row.created_at).toISOString() }))
   },
 
   async token({ personId, provider }: { personId: string; provider: Plan }): Promise<string | undefined> {
-    const row = await db.selectFrom('subscription').select('secret').where('person_id', '=', personId).where('provider', '=', provider).executeTakeFirst()
+    const row = await db.selectFrom('model_login').select('secret').where('person_id', '=', personId).where('provider', '=', provider).executeTakeFirst()
     return row ? unseal(row.secret) : undefined
   },
 }
 
 export async function threadOwner(threadId: string): Promise<string | undefined> {
-  const thread = await db.selectFrom('chat_thread').select(['id', 'agent_id', 'key']).where('id', '=', threadId).executeTakeFirst()
+  const thread = await db.selectFrom('thread').select(['id', 'agent_id', 'key']).where('id', '=', threadId).executeTakeFirst()
   const routine = thread?.key?.startsWith('routine:') ? thread.key.slice('routine:'.length) : undefined
   const source = routine
     ? await db.selectFrom('inbox_source').select(['created_by']).where('id', '=', routine).executeTakeFirst()
@@ -69,11 +69,11 @@ export async function serve({ model, threadId }: { model: string; threadId?: str
 }
 
 export async function consented(threadId: string): Promise<boolean> {
-  return !!await db.selectFrom('credit_consent').select('thread_id').where('thread_id', '=', threadId).executeTakeFirst()
+  return !!await db.selectFrom('credits_ok').select('thread_id').where('thread_id', '=', threadId).executeTakeFirst()
 }
 
 export async function consent({ threadId, personId }: { threadId: string; personId: string }): Promise<void> {
-  await db.insertInto('credit_consent').values({ thread_id: threadId, person_id: personId }).onConflict((oc) => oc.column('thread_id').doNothing()).execute()
+  await db.insertInto('credits_ok').values({ thread_id: threadId, person_id: personId }).onConflict((oc) => oc.column('thread_id').doNothing()).execute()
 }
 
 export async function planToken({ agentId, provider }: { agentId: string; provider: Plan }): Promise<string | undefined> {

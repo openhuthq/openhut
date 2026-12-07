@@ -54,7 +54,7 @@ const hermes = createServer((req, res) => {
     seen.auth = req.headers.authorization
     seen.session = String(req.headers['x-hermes-session-id'])
     seen.body = JSON.parse(raw)
-    await db.insertInto('connection_event').values([
+    await db.insertInto('tool_call').values([
       { agent_id: 'ag_chatrunn', connection_id: null, tool: 'anthropic POST /v1/messages', reason: '', outcome: 'allowed', ms: 845 },
       { agent_id: 'ag_chatrunn', connection_id: null, tool: 'postgres_query', reason: 'count orders', outcome: 'allowed', ms: 12 },
       { agent_id: 'ag_chatrunn', connection_id: null, tool: 'telegram POST /bot…/sendMessage', reason: '', outcome: 'allowed', ms: 30 },
@@ -242,11 +242,11 @@ test('a webhook call into an archived thread brings it back, its message takes t
   await db.insertInto('agent').values({ id: 'ag_chatunar', name: 'Unarchiver', owner_id: 'usr_chatownr', instructions: '# Unarchiver', model: 'sonnet', net: 78, channel_key: seal('k'.repeat(48)), awake: true }).execute()
   const id = await threadService.open({ agentId: 'ag_chatunar', title: 'CI', origin: { platform: 'webhook', label: 'CI' } })
   await wake({ agentId: 'ag_chatunar', threadId: id, text: 'run 1 failed' })
-  await db.updateTable('chat_thread').set({ archived_at: new Date() }).where('id', '=', id).execute()
+  await db.updateTable('thread').set({ archived_at: new Date() }).where('id', '=', id).execute()
   const at = new Date()
   await inbox.receive({ agentId: 'ag_chatunar', where: id, said: [{ ref: 'hd_run2', at, author: 'CI', text: 'run 2 failed', meta: { call: { webhookId: 'wh_x' } } }] })
   const messageId = threadService.inboundId({ threadId: id, at, ref: 'hd_run2' })
-  assert.equal((await db.selectFrom('chat_thread').select('archived_at').where('id', '=', id).executeTakeFirstOrThrow()).archived_at, null)
+  assert.equal((await db.selectFrom('thread').select('archived_at').where('id', '=', id).executeTakeFirstOrThrow()).archived_at, null)
   await threadService.updateMetadata({ threadId: id, messageId, change: (metadata) => ({ ...metadata, call: { webhookId: 'wh_x', seen: 2 } }) })
   const asked = (await messagesOf(id)).find((message) => message.id === messageId)
   assert.deepEqual(asked?.metadata, { author: 'CI', ref: 'hd_run2', to: ['ag_chatunar'], call: { webhookId: 'wh_x', seen: 2 } })
@@ -560,7 +560,7 @@ test('idle threads archive after the agent\'s limit, never the main chat or a Ne
   const swept = await threadService.archiveIdle()
   assert.ok(swept.includes(old))
   assert.ok(!swept.includes(fresh) && !swept.includes(kept) && !swept.includes('ag_chatidle'))
-  const archivedAt = async (id: string) => (await db.selectFrom('chat_thread').select('archived_at').where('id', '=', id).executeTakeFirstOrThrow()).archived_at
+  const archivedAt = async (id: string) => (await db.selectFrom('thread').select('archived_at').where('id', '=', id).executeTakeFirstOrThrow()).archived_at
   assert.ok(await archivedAt(old))
   await threadService.add({ threadId: old, messages: [{ id: threadService.inboundId({ threadId: old, at: new Date(), ref: 'i3' }), role: 'user', parts: [{ type: 'text', text: 'back' }] }] })
   assert.equal(await archivedAt(old), null, 'a new message revives it')

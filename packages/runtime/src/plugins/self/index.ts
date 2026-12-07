@@ -85,7 +85,7 @@ export const self = definePlugin({
 })
 
 async function logged({ agentId, reason, by }: { agentId: string; reason: string; by: string | null }): Promise<void> {
-  await db.insertInto('connection_event').values({ agent_id: agentId, connection_id: null, tool: 'update_self', reason, outcome: 'allowed', ms: 0, approved_by: by, problem: null }).execute()
+  await db.insertInto('tool_call').values({ agent_id: agentId, connection_id: null, tool: 'update_self', reason, outcome: 'allowed', ms: 0, approved_by: by, problem: null }).execute()
 }
 
 function pick({ from, keys }: { from: Record<string, unknown>; keys: string[] }): Record<string, unknown> {
@@ -97,7 +97,7 @@ async function selfOf(agent: GatewayAgent): Promise<string> {
     db.selectFrom('agent').select(['name', 'instructions']).where('id', '=', agent.id).executeTakeFirstOrThrow(),
     channelService.list({ agentId: agent.id }),
     db.selectFrom('connection').select(['id', 'name', 'kind']).orderBy('created_at').execute(),
-    db.selectFrom('connection_grant').select('connection_id').where('agent_id', '=', agent.id).execute(),
+    db.selectFrom('connection_access').select('connection_id').where('agent_id', '=', agent.id).execute(),
     channelService.postTargets({ agentId: agent.id }),
     inboxService.forAgent({ agentId: agent.id }),
   ])

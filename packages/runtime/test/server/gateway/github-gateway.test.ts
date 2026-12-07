@@ -38,7 +38,7 @@ const app = { installationId: 7 }
 await db.insertInto('person').values({ id: 'usr_gitowner', email: 'git@example.com', role: 'owner', removed_at: null }).execute()
 for (const [id, net] of [['ag_gitgrant', 11], ['ag_gitnone0', 12]] as const) await db.insertInto('agent').values({ id, name: id, owner_id: 'usr_gitowner', instructions: '#', model: 'sonnet', net, channel_key: seal('k'.repeat(32)) }).execute()
 await db.insertInto('connection').values({ id: 'cn_gitgithub', kind: 'github', name: 'GitHub', owner_id: 'usr_gitowner', config: seal(JSON.stringify(app)), created_at: new Date() }).execute()
-await db.insertInto('connection_grant').values({ id: 'gr_gitgrant', connection_id: 'cn_gitgithub', agent_id: 'ag_gitgrant', created_at: new Date() }).execute()
+await db.insertInto('connection_access').values({ id: 'gr_gitgrant', connection_id: 'cn_gitgithub', agent_id: 'ag_gitgrant', created_at: new Date() }).execute()
 const realFetch = globalThis.fetch
 globalThis.fetch = (async (url: string | URL, init?: RequestInit) => String(url).startsWith('https://api.github.com/')
   ? Response.json({ token: GITHUB_TOKEN }, { status: 201 })
@@ -54,7 +54,7 @@ after(() => {
 const ask = (agent: string, path: string, method = 'GET') => realFetch(`${gw}/u/github${path}`, { method, headers: { authorization: `Agent ${agentToken({ id: agent, epoch: 0 })}` } })
 const owner = { id: 'usr_gitowner', email: 'git@example.com', role: 'owner' as const }
 const gitPermission = (state: 'allow' | 'ask' | 'deny', tools = ['git_read', 'git_push']) => permissions.set({ actor: owner, agentId: 'ag_gitgrant', connectionId: 'cn_gitgithub', tools, state })
-const events = () => db.selectFrom('connection_event').select(['tool', 'outcome']).where('agent_id', '=', 'ag_gitgrant').orderBy('id').execute()
+const events = () => db.selectFrom('tool_call').select(['tool', 'outcome']).where('agent_id', '=', 'ag_gitgrant').orderBy('id').execute()
 
 test('git_read hands out config only: no GitHub token in the reply or in ~/.gitconfig, and plain git clones and pushes through the gateway', async () => {
   await gitPermission('allow')
@@ -116,7 +116,7 @@ test('git is two permissions: Read code and Push branches; Never refuses, Ask fi
 test('the old git_credentials setting splits in two: Never and Always carry over to both, Ask first keeps the defaults', async () => {
   const { splitGitPermission } = await import('../../../src/plugins/github/tables.ts')
   await permissions.reset({ actor: owner, agentId: 'ag_gitgrant', connectionId: 'cn_gitgithub' })
-  const states = async () => (await db.selectFrom('tool_permission').select(['tool', 'state']).where('agent_id', '=', 'ag_gitgrant').orderBy('tool').execute()).map((row) => [row.tool, row.state])
+  const states = async () => (await db.selectFrom('tool_rule').select(['tool', 'state']).where('agent_id', '=', 'ag_gitgrant').orderBy('tool').execute()).map((row) => [row.tool, row.state])
   for (const [old, after] of [['deny', [['git_push', 'deny'], ['git_read', 'deny']]], ['allow', [['git_push', 'allow'], ['git_read', 'allow']]], ['ask', []]] as const) {
     await permissions.reset({ actor: owner, agentId: 'ag_gitgrant', connectionId: 'cn_gitgithub' })
     await gitPermission(old, ['git_credentials'])

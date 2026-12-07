@@ -183,7 +183,7 @@ async function audit({ agent, tool, reason, outcome, started }: { agent: Gateway
     if (started - (lastQuiet.get(key) ?? 0) < quietMs) return
     lastQuiet.set(key, started)
   }
-  await db.insertInto('connection_event').values({ agent_id: agent.id, connection_id: null, tool, reason, outcome, ms: Date.now() - started }).execute()
+  await db.insertInto('tool_call').values({ agent_id: agent.id, connection_id: null, tool, reason, outcome, ms: Date.now() - started }).execute()
 }
 
 function quietFor(tool: string): number {
