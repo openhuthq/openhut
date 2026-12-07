@@ -13,6 +13,7 @@ export const nextId = (): string => String((BigInt(Date.now() - 1420070400000) <
 
 export const sent: { channel: string; content: string }[] = []
 export const typing: string[] = []
+export const reacted: { channel: string; message: string; emoji: string }[] = []
 export const renamed: { id: string; name: string }[] = []
 export const identified: string[] = []
 export const deleted = new Set<string>()
@@ -48,6 +49,11 @@ const server = createServer(async (req, res) => {
     threads.set(m[2], m[1])
     dispatch('THREAD_CREATE', { ...channelOf(m[2]), newly_created: true })
     return json(201, channelOf(m[2]))
+  }
+  m = /^\/channels\/(\d+)\/messages\/(\d+)\/reactions\/([^/]+)\/@me$/.exec(path)
+  if (m && req.method === 'PUT') {
+    reacted.push({ channel: m[1], message: m[2], emoji: decodeURIComponent(m[3]) })
+    return res.writeHead(204).end()
   }
   m = /^\/channels\/(\d+)\/typing$/.exec(path)
   if (m) {

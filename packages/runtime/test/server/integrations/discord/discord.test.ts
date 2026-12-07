@@ -56,7 +56,7 @@ test('the invite link carries the bot\'s id and fixed permissions, no secret', (
   const id = '1198765432109876543'
   const link = new URL(discord.invite(`${Buffer.from(id).toString('base64')}.GhTq2x.secret-part-of-the-token`))
   assert.equal(link.origin + link.pathname, 'https://discord.com/oauth2/authorize')
-  assert.deepEqual(Object.fromEntries(link.searchParams), { client_id: id, permissions: '309304822784', scope: 'bot' })
+  assert.deepEqual(Object.fromEntries(link.searchParams), { client_id: id, permissions: '309304822848', scope: 'bot' })
 })
 
 test('channels to pick are the text channels of every server the bot joined, grouped by server', async (t) => {

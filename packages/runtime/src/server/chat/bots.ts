@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { Chat, ConsoleLogger, type Logger } from 'chat'
+import { Chat, ConsoleLogger, type Logger, type Message } from 'chat'
 import { DiscordAdapter } from '@chat-adapter/discord'
 import { createPostgresState } from '@chat-adapter/state-pg'
 import type pg from 'pg'
@@ -18,6 +18,7 @@ const TYPING_MS = 8_000
 const FOREVER_MS = 2 ** 31 - 1
 const quiet = new ConsoleLogger('warn')
 const CONNECTING = 'Connecting to Discord…'
+const SEEN = '👀'
 const MENTION = /<@!?(\d+)>/g
 const ANY_MENTION = /<(@!?|@&|#)(\d+)>/g
 const THREAD_EXISTS = /code\\*":\s*160004\b/
@@ -98,9 +99,11 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
   bot.adapter = adapter
   const state = createPostgresState({ client: { query: (text: string, params?: unknown[]) => pglite.query(text, params), end: async () => undefined } as unknown as pg.Pool, keyPrefix: agentId, logger: quiet })
   const sdk = new Chat({ userName: agentId, adapters: { discord: adapter }, state, concurrency: 'concurrent', logger: quiet })
-  sdk.onNewMention(async ({ id }, message) => {
+  const hear = async ({ id }: { id: string }, message: Message, overheard = false) => {
     const { guildId, channelId, threadId: inThread } = adapter.decodeThreadId(id)
     if (adapter.isDM(id) || !adapter.allowed.has(channelId) || message.author.isBot === true) return
+    if (overheard && !(inThread && await threadService.placed({ platform: 'discord', chat_id: channelId, thread_id: inThread, chat_name: '' }))) return
+    if (!overheard) void adapter.addReaction(id, message.id, SEEN).catch(() => undefined)
     const text = await named({ text: message.text, lookUp: (userId) => nameOf({ botToken: token, guildId, userId }) })
     const threadId = inThread ?? await adapter.threadOn({ channelId, messageId: message.id })
     if (!threadId) log.warn({ event: 'chat.discord_no_thread', agent: agentId, channel: channelId })
@@ -112,8 +115,10 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
       role: (roleId) => discord.roleName({ botToken: token, guildId, roleId }),
       channel: (id) => discord.channelName({ botToken: token, channelId: id }),
     } })
-    await inbox.receive({ agentId, where: place, title, said: [{ ref: message.id, at: message.metadata.dateSent, author: message.author.fullName || message.author.userName, text, meta: { to: taggedBots(message.text), ...mentions.length && { mentions } } }] })
-  })
+    await inbox.receive({ agentId, where: place, title, said: [{ ref: message.id, at: message.metadata.dateSent, author: message.author.fullName || message.author.userName, text, meta: { to: taggedBots(message.text), ...mentions.length && { mentions }, ...overheard && { overheard } } }] })
+  }
+  sdk.onNewMention((thread, message) => hear(thread, message))
+  sdk.onNewMessage((thread, message) => hear(thread, message, true))
   await sdk.initialize()
   running.set(agentId, bot)
   // ponytail: one Discord gateway per bot in the API process, no sharding; move to a worker if a bot outgrows one shard
