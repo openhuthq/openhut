@@ -331,3 +331,5 @@ the installer, agentd and the e2e run live here. `openhut-server.md` covers the 
   the CLI, which asks for the new password: `ssh -t root@<host> 'docker exec -it openhut openhut reset-owner'`.
   Without a terminal, curl the local socket (`/data/app/openhut.sock`):
   `ssh root@<host> 'docker exec -i openhut curl -fsS --unix-socket /data/app/openhut.sock -X POST -H "content-type: application/json" --data-binary @- http://localhost/api/owner-resets' <<< '{"password":"…"}'`.
+- The reset doesn't say which email the owner signs in with. Still "email and password don't match" after a reset means
+  the owner row has another email; sign-in failures aren't logged.
