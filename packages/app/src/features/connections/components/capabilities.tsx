@@ -15,7 +15,7 @@ import { PermissionPicker } from '@/features/connections/components/permissions'
 import { toastError } from '@/lib/toast'
 
 const AGENT_TOOLS = List(AgentTool)
-const REPOS = z.object({ data: z.array(z.string()) })
+const REPOS = z.object({ data: z.array(z.string()), manageUrl: z.optional(z.string()) })
 const KINDS = [
   { key: 'read', label: 'Read', icon: ViewIcon, hue: 'text-hue-blue' },
   { key: 'write', label: 'Write', icon: Edit02Icon, hue: 'text-hue-amber' },
@@ -79,13 +79,13 @@ function Kind({ kind, members, permissionOf, pick, off }: { kind: (typeof KINDS)
 }
 
 export function Repositories({ connection }: { connection: Connection }) {
-  const repos = useQuery({ queryKey: ['connection-repositories', connection.id], queryFn: () => request({ schema: REPOS, path: `/api/connections/${encodeURIComponent(connection.id)}/repositories` }).then((body) => body.data) })
+  const repos = useQuery({ queryKey: ['connection-repositories', connection.id], queryFn: () => request({ schema: REPOS, path: `/api/connections/${encodeURIComponent(connection.id)}/repositories` }) })
   const owner = connection.account.split(' · ')[0]
-  return <Section title="Repositories" action={repos.data && <span className="font-normal text-mute">{repos.data.length}</span>}>
+  return <Section title="Repositories" action={repos.data && <span className="flex items-center gap-3 font-normal text-mute">{repos.data.data.length}{repos.data.manageUrl && <a href={repos.data.manageUrl} target="_blank" rel="noreferrer" className="text-ink underline-offset-2 hover:underline">Manage on GitHub ↗</a>}</span>}>
     {repos.isPending ? <span className="h-20 animate-pulse rounded-lg bg-soft" />
       : repos.error ? <p className="m-0 text-[12.5px] text-mute">{repos.error.message}</p>
       : <div className={`${BOX} max-h-[202px] overflow-y-auto`}>
-        {repos.data.map((name) => <a key={name} href={`https://github.com/${owner}/${name}`} target="_blank" rel="noreferrer" className={`${ROW} group/repo shrink-0 text-ink no-underline hover:bg-hover`}>
+        {repos.data.data.map((name) => <a key={name} href={`https://github.com/${owner}/${name}`} target="_blank" rel="noreferrer" className={`${ROW} group/repo shrink-0 text-ink no-underline hover:bg-hover`}>
           <Glyph name="github" size={16} />
           <span className="min-w-0 flex-1 truncate text-[13.5px]">{name}</span>
           <I icon={ArrowUpRight01Icon} size={14} className="text-mute opacity-0 group-hover/repo:opacity-100" />
