@@ -5,7 +5,7 @@ import { Settings02Icon } from '@hugeicons/core-free-icons'
 import { HOVER, I, ICON_BUTTON } from '@/components/kit'
 import { Tooltip } from '@/components/ui/tooltip'
 import type { Agent } from '@openhut/common/agents/agent.ts'
-import { Overview, SpacePanel } from '@/app/routes/agent-panel'
+import { Overview, OverviewSkeleton, SpacePanel } from '@/app/routes/agent-panel'
 import { useThread } from '@/features/threads/api/threads'
 import { shownTitle } from '@/features/threads/sidebar'
 import { ErrorNote } from '@/components/error-note'
@@ -80,7 +80,10 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   const shown = useThread({ agentId, threadId: threadId ?? agentId }).data
   const space = shown?.origin?.space ? shown : undefined
   if (away) return <Redirect to={away} />
-  if (!agent.data) return <section className="grid flex-1 place-items-center bg-canvas">{!gone && <ErrorNote message={agent.error?.message} />}</section>
+  if (!agent.data) return <div className="flex min-w-0 flex-1">
+    <section className="grid flex-1 place-items-center bg-canvas">{!gone && <ErrorNote message={agent.error?.message} />}</section>
+    {!phone && !agent.error && !gone && <Dock open label="Overview"><OverviewSkeleton /></Dock>}
+  </div>
   const dialogs = dialog || !linked ? <Dialogs agent={agent.data} dialog={dialog} detail={detail} /> : <Dialogs agent={agent.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
   const hasBrowser = !phone && agent.data.browser && agent.data.canEdit
   const head = { title: space ? shownTitle(space.title) : undefined, open: docked, onToggle: () => setDocked(!docked) }
@@ -94,9 +97,9 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
     </div>
     {!phone && !(artifactId && enlarged) && <Dock open={docked} label={space ? shownTitle(space.title) : `${agent.data.name} overview`}>
       {space ? <SpacePanel thread={space} /> : <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pt-[18px] pb-4">
-        <Overview agent={agent.data} threadId={starting ? 'new' : threadId ?? agent.data.id} tasks={tasks.data} browsing={browsing}
+        {tasks.isPending ? <OverviewSkeleton bare /> : <Overview agent={agent.data} threadId={starting ? 'new' : threadId ?? agent.data.id} tasks={tasks.data} browsing={browsing}
           preview={hasBrowser ? <BrowserCard agent={agent.data} docked bare open onClose={() => undefined} onBrowsing={setBrowsing} /> : undefined}
-          onBrowser={hasBrowser ? () => navigate(agentPath({ agentId, dialog: 'browser' })) : undefined} />
+          onBrowser={hasBrowser ? () => navigate(agentPath({ agentId, dialog: 'browser' })) : undefined} />}
       </div>}
     </Dock>}
     {artifactPane.mounted && shownArtifact && <ArtifactDock key={shownArtifact} agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} onEnlarge={setEnlarged} onClose={leave} />}
