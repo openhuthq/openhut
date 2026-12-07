@@ -34,6 +34,7 @@ import { saidAfter } from '@/lib/said-after'
 import { CardReply } from '@/features/threads/components/card'
 import { plainError, toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { useAsks } from '@/lib/queries/asks'
 import { AgentFavicon } from '@/components/agent-favicon'
 import { stillPinned } from '@/lib/more-below'
 import { namesLine, useJoinThread, usePresence } from '@/lib/thread-live'
@@ -51,8 +52,21 @@ export function Chat({ agent, threadId, asks, actions, tools: after, onTitle, pa
   const tools = <>{actions}{after}</>
   const thread = useThread({ agentId: agent.id, threadId })
   const shown = useLast(thread.data)
-  if (!shown) return <ChatFrame agent={agent} tools={tools} onTitle={onTitle} panel={panel} composer={<ComposerSkeleton />}><div className="m-auto"><ErrorNote message={thread.error?.message} /></div></ChatFrame>
+  // Hold the first paint until the thread's open asks are in too, so their cards don't push the chat up after it lands.
+  const asksIn = !useAsks(agent.id).isPending
+  if (!shown || !asksIn) return <ChatFrame agent={agent} tools={tools} onTitle={onTitle} panel={panel} composer={<ComposerSkeleton />}>{thread.error ? <div className="m-auto"><ErrorNote message={thread.error.message} /></div> : <ThreadSkeleton />}</ChatFrame>
   return <ThreadView key={shown.id} thread={shown} fetchedAt={thread.dataUpdatedAt} agent={agent} asks={asks} actions={actions} tools={after} onTitle={onTitle} panel={panel} />
+}
+
+const LINE = 'block h-3.5 animate-pulse rounded-md bg-soft'
+
+function ThreadSkeleton() {
+  return <div aria-hidden className="mx-auto flex w-full max-w-[840px] flex-col gap-7 pt-1">
+    <i className="ml-auto block h-10 w-[42%] animate-pulse rounded-xl bg-soft" />
+    <div className="flex flex-col gap-2.5"><i className={cn(LINE, 'w-[78%]')} /><i className={cn(LINE, 'w-[92%]')} /><i className={cn(LINE, 'w-[56%]')} /></div>
+    <i className="ml-auto block h-10 w-[28%] animate-pulse rounded-xl bg-soft" />
+    <div className="flex flex-col gap-2.5"><i className={cn(LINE, 'w-[86%]')} /><i className={cn(LINE, 'w-[64%]')} /></div>
+  </div>
 }
 
 function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, panel }: { thread: ThreadWithMessages; fetchedAt: number; agent: Agent; asks: AskSlots; actions: ReactNode; tools: ReactNode; onTitle?: () => void; panel?: PanelToggle }) {

@@ -38,12 +38,15 @@ export function Capabilities({ connection, agents: granted, marked, title = 'Wha
   const shown = (tools.data ?? []).filter((tool) => tool.kind !== 'catch_all')
   if (tools.isPending) return <Section flush title={title}><span className="h-20 animate-pulse rounded-lg bg-soft" /></Section>
   if (!shown.length) return null
+  // Connection tools are named as agents call them (github_git_read); permissions are kept under the app's own name (git_read).
+  const plain = (names: string[]) => names.map((name) => name.startsWith(`${connection.kind}_`) ? name.slice(connection.kind.length + 1) : name)
   const permissionOf = (names: string[]): Permission | undefined => {
-    const seen = new Set(perAgent.flatMap((query) => (query.data ?? []).filter((tool) => names.includes(tool.name)).map((tool) => tool.permission)))
+    const wanted = plain(names)
+    const seen = new Set(perAgent.flatMap((query) => (query.data ?? []).filter((tool) => wanted.includes(tool.name)).map((tool) => tool.permission)))
     return seen.size === 1 ? [...seen][0] : undefined
   }
   const pick = (names: string[]) => (permission: Permission) => {
-    for (const agent of editable) set.mutate({ agentId: agent.id, connectionId: connection.id, tools: names, permission }, { onError: toastError })
+    for (const agent of editable) set.mutate({ agentId: agent.id, connectionId: connection.id, tools: plain(names), permission }, { onError: toastError })
   }
   const off = !editable.length
   return <Section flush title={title} action={off && <span className="font-normal text-mute">Give an agent access first</span>}>
@@ -99,12 +102,12 @@ export function Repositories({ connection }: { connection: Connection }) {
     {repos.data.manageUrl && <a href={repos.data.manageUrl} target="_blank" rel="noreferrer" className="text-ink underline-offset-2 hover:underline">GitHub ↗</a>}</span>}>
     {repos.isPending ? <span className="h-20 animate-pulse rounded-lg bg-soft" />
       : repos.error ? <p className="m-0 text-[12.5px] text-mute">{repos.error.message}</p>
-      : <div className="flex max-h-[200px] flex-col overflow-y-auto">
+      : <div className="flex max-h-[200px] flex-col overflow-x-hidden overflow-y-auto">
         {list.map((name) => <div key={name} className="group/repo flex h-9 min-w-0 shrink-0 items-center gap-2.5">
           <Glyph name="github" size={16} />
           <a href={`https://github.com/${owner}/${name}`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-[13.5px] text-ink no-underline hover:underline">{name}</a>
           {editable && list.length > 1 && <Button type="button" size="icon-sm" aria-label={`Remove ${name}`} disabled={change.isPending} onClick={() => change.mutate(list.filter((each) => each !== name))}
-            className="-mr-1 text-mute opacity-0 group-hover/repo:opacity-100 hover:text-fail focus-visible:opacity-100"><I icon={Cancel01Icon} size={14} /></Button>}
+            className="text-mute opacity-0 group-hover/repo:opacity-100 hover:text-fail focus-visible:opacity-100"><I icon={Cancel01Icon} size={14} /></Button>}
         </div>)}
       </div>}
   </Section>
