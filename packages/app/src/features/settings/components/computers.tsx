@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Cancel01Icon, Copy01Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, CloudIcon, Copy01Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import type { Computer, ComputerJoin } from '@openhut/common/computers/computer.ts'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-button'
@@ -43,7 +43,7 @@ function ComputerRow({ computer, admin, updating, onRemoved }: { computer: Compu
   const remove = useRemoveComputer()
   const [asking, setAsking] = useState(false)
   const cloud = !!useCloudUrl()
-  return <Row icon={<ComputerMark computer={computer} />} title={computer.here ? <>{cloud ? 'This computer' : computer.name} <span className="text-mute">· {cloud ? 'OpenHut Cloud' : 'this machine'}</span></> : computer.name} note={updating ? 'Updating…' : noteOf(computer)}>
+  return <Row icon={<ComputerMark computer={computer} cloud={cloud && computer.here} />} title={computer.here && !cloud ? <>{computer.name} <span className="text-mute">· this machine</span></> : computer.name} note={updating ? 'Updating…' : cloud && computer.here ? `${computer.agents || 'No'} agent${computer.agents === 1 ? '' : 's'}` : noteOf(computer)}>
     {updating && <Spinner className="mt-0" />}
     {admin && !computer.here && <Button type="button" variant="danger" className={PILL} disabled={remove.isPending} onClick={() => setAsking(true)}>Remove</Button>}
     <ConfirmDialog open={asking} onOpenChange={setAsking} question={`Remove ${computer.name}?`} detail="It disconnects and can’t run agents for this install anymore. You can add it again later." action="Remove"
@@ -51,10 +51,10 @@ function ComputerRow({ computer, admin, updating, onRemoved }: { computer: Compu
   </Row>
 }
 
-function ComputerMark({ computer }: { computer: Computer }) {
+function ComputerMark({ computer, cloud }: { computer: Computer; cloud: boolean }) {
   return <span className="relative inline-grid place-items-center">
-    <I icon={DEVICE_ICONS.server} size={20} className={DEVICE_HUE} />
-    <i className={cn('absolute -right-1 -bottom-0.5 size-2.5 rounded-full border-2 border-card', computer.online ? 'bg-pass' : 'bg-mute-2')} />
+    <I icon={cloud ? CloudIcon : DEVICE_ICONS.server} size={20} className={DEVICE_HUE} />
+    {!cloud && <i className={cn('absolute -right-1 -bottom-0.5 size-2.5 rounded-full border-2 border-card', computer.online ? 'bg-pass' : 'bg-mute-2')} />}
   </span>
 }
 

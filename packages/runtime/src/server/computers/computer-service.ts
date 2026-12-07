@@ -148,7 +148,7 @@ async function hear({ row, link, hello }: { row: Row; link: Link; hello: z.outpu
 }
 
 const cloudComputer = (agents: number): Computer => ({
-  id: HERE, object: 'computer', name: 'OpenHut Cloud', here: true, joined: true, online: true, version: config.version, gvisor: null,
+  id: HERE, object: 'computer', name: 'Cloud', here: true, joined: true, online: true, version: config.version, gvisor: null,
   features: { browser: false }, updateError: null, agents, seenAt: null,
 })
 
