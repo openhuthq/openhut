@@ -21,4 +21,8 @@ export function rateLimit({ keys, max }: { keys: string[]; max: number }): void 
   if (hits.size > 50_000) for (const [key, hit] of hits) if (hit.until <= now) hits.delete(key)
 }
 
+export function clearLimits(prefix: string): void {
+  for (const key of hits.keys()) if (key.startsWith(prefix)) hits.delete(key)
+}
+
 export const clientOf = (req: FastifyRequest): string => req.ip

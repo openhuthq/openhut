@@ -335,3 +335,9 @@ the installer, agentd and the e2e run live here. `openhut-server.md` covers the 
   the owner row has another email; sign-in failures aren't logged.
 - 10 failed sign-ins per address or email lock sign-in for 15 minutes ("Too many tries", in memory, `platform/rate-limit.ts`).
   An owner reset clears it.
+
+## CreatePerson is a union (2026-12-07)
+
+- `CreatePerson` (common/src/team/team.ts) is owner sign-up or invite sign-up. With the owner's `address` optional, a plain
+  object would also match an invite body and send it to `claimOwner` (409). Keep the invite branch first and the owner
+  branch a `strictObject`.

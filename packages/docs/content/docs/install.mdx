@@ -10,7 +10,7 @@ Installing for someone as an AI agent? A small machine or no domain yet is no re
 
 A Linux server or VM with Docker, or with `sudo` so the installer can add Docker (on Debian, Ubuntu and Alpine). Any distribution, x86_64 or arm64. That's all it takes to install.
 
-- **A domain, when you first open it.** The first screen asks for the HTTPS address your team will use, like `https://openhut.example.com`. Point its DNS (an `A` record) at the server and open ports **80** and **443**; OpenHut gets the certificate itself. You don't need it to install.
+- **A domain, when you first open it.** After you create the owner account, set the HTTPS address your team will use, like `https://openhut.example.com`, in **Settings › Admin › Address**. Point its DNS (an `A` record) at the server and open ports **80** and **443**; OpenHut gets the certificate itself. You don't need it to install.
 - **A small machine is fine.** 1 vCPU and 3 to 4 GB of memory run one or two agents. See [Hardware](#hardware) to size up.
 - **A dedicated machine.** OpenHut gets the host's Docker socket, which is root on that machine, so don't install it on a laptop or a computer you use for other work.
 
@@ -32,7 +32,7 @@ It downloads OpenHut, starts it and prints the address to open, like `http://203
 
 ### Open it right away
 
-Open that address in your browser. The first person to open it becomes the owner, so do it as soon as the installer finishes. Enter your name, email and a password.
+Open that address in your browser. The first person to open it becomes the owner, so do it as soon as the installer finishes. Enter your email and a password.
 
 </Step>
 <Step>

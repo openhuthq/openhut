@@ -214,9 +214,9 @@ async function claimedOwner(): Promise<boolean> {
   return !!(await db.selectFrom('person').select('id').where('role', '=', 'owner').where('pass', 'is not', null).executeTakeFirst())
 }
 
-async function claimOwner({ address, email, password }: { address: string; email: string; password: string }): Promise<Person> {
+async function claimOwner({ address, email, password }: { address?: string; email: string; password: string }): Promise<Person> {
   if (config.ownerEmail) throw new HttpError(409, HAS_OWNER)
-  const origin = checkAddress(address)
+  const origin = address ? checkAddress(address) : undefined
   const pass = await hashPassword(password)
   const owner = await db.transaction().execute(async (trx) => {
     const current = await trx.selectFrom('person').select(['id', 'pass']).where('role', '=', 'owner').executeTakeFirst()
@@ -227,7 +227,7 @@ async function claimOwner({ address, email, password }: { address: string; email
     if (!isUniqueViolation(err)) throw err
     throw await claimedOwner() ? new HttpError(409, HAS_OWNER) : new HttpError(409, 'Someone on the team already uses that email. Use another one.', { param: 'email' })
   })
-  await saveAddress(origin)
+  if (origin) await saveAddress(origin)
   emit({ name: 'setup.completed', actor: owner, target: { type: 'person', id: owner.id } })
   return personOf(owner)
 }
