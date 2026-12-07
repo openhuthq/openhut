@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ToolGroup, type Connection } from '@openhut/common/connections/connection.ts'
+import type { Connection } from '@openhut/common/connections/connection.ts'
 import type { OpenHutAgent } from '@/lib/openhut'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/empty-state'
@@ -18,7 +18,7 @@ import { I, MenuCard, Section, SetupSheet, SOFT_TRIGGER, AgentCheck } from '@/co
 import { Field, Success } from '@/components/sheet'
 import { Input } from '@/components/ui/input'
 import { fieldError, formError } from '@/lib/api-client'
-import { GROUPS, GroupIcon } from '@/features/connections/components/permissions'
+import { Capabilities, Repositories } from '@/features/connections/components/capabilities'
 import { shortDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { leave } from '@/lib/router'
@@ -44,7 +44,7 @@ export function AgentGrants({ connection, agents }: { connection: Connection; ag
   const granted = agents.filter((agent) => grants.data?.some((each) => each.agentId === agent.id))
   const summary = !granted.length ? 'No agents yet' : granted.length === 1 ? granted[0].name : `${granted[0].name} and ${granted.length - 1} more`
   return <DropdownMenu>
-    <DropdownMenuTrigger aria-label="Who can use it" className={cn(SOFT_TRIGGER, 'w-full gap-2 phone:h-12 phone:rounded-2xl phone:bg-card phone:px-3.5 phone:text-[16px] phone:font-normal dark:phone:bg-raised/75')}>
+    <DropdownMenuTrigger aria-label="Who can use it" className={cn(SOFT_TRIGGER, 'h-10 w-full gap-2 rounded-lg px-3 text-[13.5px] phone:h-12 phone:rounded-2xl phone:bg-card phone:px-3.5 phone:text-[16px] phone:font-normal dark:phone:bg-raised/75')}>
       {granted.length > 0 && <AgentFaces agents={granted} size={20} />}
       <span className="min-w-0 flex-1 truncate text-left">{summary}</span>
       <I icon={UnfoldMoreIcon} size={12} className="text-mute" />
@@ -122,9 +122,10 @@ function ManageSheet({ connection, agents }: { connection: Connection; agents: O
     if (field) reconnect.mutate({ [field.name]: String(new FormData(event.currentTarget).get(field.name) ?? '') }, { onSuccess: () => { setKeying(false); toast(`${connection.name} is reconnected`) } })
   }
   const label = authorize.isPending ? 'Finish in your browser…' : 'Reconnect'
+  const note = kindNote({ ...connection, account: connection.account.split(' · ')[0] })
   const blurb = problem ? <span className="flex min-w-0 items-center gap-1.5" title={problem.note}>
-    <span className="size-1.5 shrink-0 rounded-full bg-hue-amber" /><span className="shrink-0 font-medium text-hue-amber">{problem.title}</span><span className="text-mute">·</span><span className="truncate">{kindNote(connection)}</span>
-  </span> : kindNote(connection)
+    <span className="size-1.5 shrink-0 rounded-full bg-hue-amber" /><span className="shrink-0 font-medium text-hue-amber">{problem.title}</span><span className="text-mute">·</span><span className="truncate">{note}</span>
+  </span> : note
   const action = <Button variant="secondary" aria-expanded={field ? keying : undefined} disabled={authorize.isPending || reconnect.isPending} onClick={() => keying ? setKeying(false) : start()}
     className={cn('shrink-0 gap-1.5 text-[13px]', problem && 'bg-[color-mix(in_oklch,var(--hue-amber)_16%,transparent)] text-[color-mix(in_oklch,var(--hue-amber)_60%,var(--ink))] hover:bg-[color-mix(in_oklch,var(--hue-amber)_24%,transparent)]')}>
     <I icon={RefreshIcon} size={14} />{label}
@@ -142,31 +143,7 @@ function ManageSheet({ connection, agents }: { connection: Connection; agents: O
       </Field>
     </form>}
     <Section title="Who can use it"><AgentGrants connection={connection} agents={agents} /></Section>
-    <Tools connection={connection} />
+    {connection.kind === 'github' && <Repositories connection={connection} />}
+    <Capabilities connection={connection} agents={agents} />
   </SetupSheet>
-}
-
-function Tools({ connection }: { connection: Connection }) {
-  const tools = useConnectionTools(connection)
-  const list = tools.data ?? []
-  const catchAll = list.find((tool) => tool.kind === 'catch_all')
-  const shown = list.filter((tool) => tool.kind !== 'catch_all')
-  const actions = list.filter((tool) => tool.kind === 'action').length
-  const groups = ToolGroup.options.map((group) => ({ group, members: shown.filter((tool) => tool.group === group) })).filter((each) => each.members.length)
-  const count = catchAll ? `reaches ${actions} ${actions === 1 ? 'action' : 'actions'}` : tools.data?.length
-  if (tools.isPending) return <Section title="What agents can do"><div aria-hidden className="flex flex-col gap-3 phone:gap-0 phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/75 phone:[&>*+*]:shadow-[inset_0_1px_0_var(--hair)]">
-    {[0, 1, 2].map((row) => <div key={row} className="flex flex-col gap-2 phone:px-3.5 phone:py-3"><span className="h-4 w-32 animate-pulse rounded bg-soft phone:h-5" /><span className="h-3.5 w-48 animate-pulse rounded bg-soft phone:h-4" /></div>)}
-  </div></Section>
-  if (!list.length) return null
-  return <Section title="What agents can do" action={<span className="font-medium text-mute">{count}</span>}>
-    <Loaded query={tools}>{() => <div className="flex flex-col gap-3 px-0.5 phone:gap-0 phone:overflow-hidden phone:rounded-2xl phone:bg-card phone:px-0 dark:phone:bg-raised/75 phone:[&>*+*]:shadow-[inset_0_1px_0_var(--hair)]">
-      {groups.map(({ group, members }) => <div key={group} className="flex flex-col gap-1.5 phone:gap-1 phone:px-3.5 phone:py-3">
-        <span className="flex items-center gap-1.5 text-[12.5px] text-ink phone:gap-2.5 phone:text-[16px]" title={GROUPS[group].line}><GroupIcon group={group} />{GROUPS[group].label}</span>
-        <div className="flex flex-wrap gap-1 phone:hidden">{members.map((tool) => <Badge key={tool.name} variant="tag" title={tool.description}>{tool.label}</Badge>)}</div>
-        <span className="hidden text-[14px] text-mute phone:block">{members.map((tool) => tool.label).join(', ')}</span>
-      </div>)}
-      {catchAll && !actions && <p className="m-0 text-[12.5px] text-mute">{catchAll.label}. Agents haven’t used one yet.</p>}
-      {!list.length && <p className="m-0 text-[12.5px] text-mute">It lists no tools.</p>}
-    </div>}</Loaded>
-  </Section>
 }

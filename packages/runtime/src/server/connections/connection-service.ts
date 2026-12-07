@@ -151,6 +151,12 @@ export const connectionService = {
     return [...rows, ...keyed.map((info) => ({ id: info.id, kind: 'provider', name: info.name }))]
   },
 
+  async repositories({ actor, id }: { actor: Caller; id: string }): Promise<string[]> {
+    const connection = await connectionService.get({ actor, id })
+    if (connection.kind !== 'github') return []
+    return github.repositoriesOf(connectionService.unsealed((await connectionService.owned({ id })).config))
+  },
+
   async listTools({ actor, connectionId }: { actor: Caller; connectionId: string }): Promise<ConnectionTool[]> {
     const connection = await connectionService.get({ actor, id: connectionId })
     const tools = await toolsOf({ id: connection.id, kind: connection.kind }).catch((err: unknown) => {
