@@ -6,7 +6,7 @@ import type { ReadableStream } from 'node:stream/web'
 import { config } from '../config.ts'
 import type { Exec, Sandboxes, SandboxSpec, SandboxState } from './sandbox.ts'
 
-const USER = 'agent'
+const ROOT = '/opt/agent'
 const UP = ['ready', 'idle', 'running']
 const SPECS = `${config.data}/boat`
 
@@ -61,7 +61,7 @@ export const boat: Sandboxes = {
     const abort = new AbortController()
     const reply = await fetch(url(`/sandboxes/${(await boxOf(id)).id}/commands`), {
       method: 'POST', headers: headers(), signal: abort.signal,
-      body: JSON.stringify({ command: shell(command), user: USER, stream: true, timeoutSeconds: 600 }),
+      body: JSON.stringify({ command: inside(saved(id).spec, command), env: saved(id).spec.env, user: 'root', stream: true, timeoutSeconds: 600 }),
     })
     if (!reply.ok || !reply.body) throw new Error(`Boat answered ${reply.status}`)
     const stdout = new PassThrough()
@@ -83,7 +83,7 @@ export const boat: Sandboxes = {
     const box = await boxOf(spec.id)
     const up = UP.includes(box.state)
     if (!up) await call('POST', `/sandboxes/${box.id}/resume`, { ttlSeconds: null })
-    const ran = await call<Ran>('POST', `/sandboxes/${box.id}/commands`, { command: shell([spec.entrypoint, ...command]), env: spec.env, user: USER, timeoutSeconds: 600 })
+    const ran = await call<Ran>('POST', `/sandboxes/${box.id}/commands`, { command: inside(spec, [spec.entrypoint, ...command]), env: spec.env, user: 'root', timeoutSeconds: 600 })
     if (!up) await call('POST', `/sandboxes/${box.id}/stop`, {})
     return { code: ran.exitCode ?? -1, stdout: ran.stdout }
   },
@@ -102,12 +102,12 @@ export const boat: Sandboxes = {
 async function launch(box: string, spec: SandboxSpec) {
   const files = spec.mounts.filter((mount) => mount.readOnly && mount.host.startsWith(`${config.data}/`) && statSync(mount.host, { throwIfNoEntry: false })?.isFile())
   const script = [
-    ...files.map((mount) => `mkdir -p ${quote(dirname(mount.guest))} && echo ${readFileSync(mount.host).toString('base64')} | base64 -d > ${quote(mount.guest)}`),
-    ...spec.tmpfs.filter((each) => each.readOnly).map((each) => `mkdir -p ${quote(each.guest)} && chmod 555 ${quote(each.guest)}`),
+    ...files.map((mount) => `mkdir -p ${quote(ROOT + dirname(mount.guest))} && echo ${readFileSync(mount.host).toString('base64')} | base64 -d > ${quote(ROOT + mount.guest)}`),
+    ...spec.tmpfs.filter((each) => each.readOnly).map((each) => `mkdir -p ${quote(ROOT + each.guest)} && chmod 555 ${quote(ROOT + each.guest)}`),
   ].join('\n')
   const setup = await call<Ran>('POST', `/sandboxes/${box}/commands`, { command: 'sh -se', stdin: script, user: 'root' })
   if (setup.exitCode !== 0) throw new Error(`couldn't write the agent's files (exit ${setup.exitCode})`)
-  await call('POST', `/sandboxes/${box}/commands`, { command: shell([spec.entrypoint, ...spec.command]), env: spec.env, user: USER, detached: true })
+  await call('POST', `/sandboxes/${box}/commands`, { command: inside(spec, [spec.entrypoint, ...spec.command]), env: spec.env, user: 'root', detached: true })
 }
 
 async function boxes() {
@@ -144,8 +144,8 @@ function headers() {
   return { authorization: `Bearer ${config.boatToken}`, 'content-type': 'application/json' }
 }
 
-function shell(words: string[]) {
-  return words.map(quote).join(' ')
+function inside(spec: SandboxSpec, words: string[]) {
+  return ['chroot', `--userspec=${spec.user}`, ROOT, ...words].map(quote).join(' ')
 }
 
 function quote(word: string) {
