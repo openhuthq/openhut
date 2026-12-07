@@ -1,11 +1,11 @@
 import { useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { cn } from '@/lib/utils'
 
-export function useResizable({ key, label, min, room, edge }: { key: string; label: string; min: number; room: number; edge: 'left' | 'right' }) {
+export function useResizable({ key, label, min, max = Infinity, room, edge }: { key: string; label: string; min: number; max?: number; room: number; edge: 'left' | 'right' }) {
   const [width, setWidth] = useState(() => saved(key))
   const [dragging, setDragging] = useState(false)
   const resize = (next: number) => {
-    const clamped = Math.round(Math.max(min, Math.min(next, innerWidth - room)))
+    const clamped = Math.round(Math.max(min, Math.min(next, max, innerWidth - room)))
     setWidth(clamped)
     save(key, clamped)
   }

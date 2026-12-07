@@ -28,7 +28,7 @@ export const TINY_ICON = 'grid size-7 shrink-0 place-items-center rounded-md bor
 export const ICON_BUTTON = 'grid size-8 shrink-0 place-items-center rounded-lg border-0 bg-transparent p-0 text-body no-underline shadow-none hover:bg-hover hover:text-ink relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
 export const HINT = 'm-0 text-[12px]/[16px] text-mute [&_b]:font-medium [&_b]:text-body [&_code]:font-mono [&_code]:text-[11.5px] [&_code]:text-ink'
 
-export const SOFT_TRIGGER = cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'min-w-[136px] max-w-full justify-between')
+export const SOFT_TRIGGER = cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'min-w-[136px] max-w-full justify-between not-disabled:active:scale-100')
 
 export function I({ icon, size = 16, className }: { icon: IconSvgElement; size?: number; className?: string }) {
   return <HugeiconsIcon icon={icon} size={size} strokeWidth={1.6} className={cn('shrink-0', className)} aria-hidden="true" />
@@ -54,9 +54,9 @@ export function Status({ tone, children }: { tone: Tone; children: ReactNode }) 
   return <span className="inline-flex items-center gap-1.5 text-[13px] text-ink"><Dot tone={tone} />{children}</span>
 }
 
-export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  const inWindow = useContext(InWindow)
-  return <div className="flex flex-col gap-1.5"><div className={cn('flex items-center', inWindow ? 'px-2.5 text-[13px]/[18px] font-medium text-ink phone:px-3.5' : 'text-[13px]/[18px] font-medium text-ink')}>{title}<span className="ml-auto">{action}</span></div>{children}</div>
+export function Section({ title, action, flush, children }: { title: string; action?: ReactNode; flush?: boolean; children: ReactNode }) {
+  const inWindow = useContext(InWindow) && !flush
+  return <div className={cn('flex flex-col', flush ? 'gap-2.5' : 'gap-1.5')}><div className={cn('flex items-center text-[13px]/[18px] font-medium text-ink', inWindow && 'px-2.5 phone:px-3.5', flush && 'text-[14px]/[20px] font-semibold')}>{title}<span className="ml-auto text-[13px] font-normal">{action}</span></div>{children}</div>
 }
 
 export function MenuCard({ label, row = false, children }: { label: string; row?: boolean; children: ReactNode }) {

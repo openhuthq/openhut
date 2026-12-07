@@ -1,6 +1,6 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
-import { ArrowRight01Icon, Edit02Icon, ViewIcon } from '@hugeicons/core-free-icons'
+import { ArrowRight01Icon, Cancel01Icon, Edit02Icon, ViewIcon } from '@hugeicons/core-free-icons'
 import { AgentTool, Connection, type ConnectionTool, type Permission } from '@openhut/common/connections/connection.ts'
 import { List } from '@openhut/common/api.ts'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -21,7 +21,7 @@ const KINDS = [
   { key: 'write', label: 'Write', icon: Edit02Icon, hue: 'text-hue-amber' },
 ] as const
 const BOX = 'flex flex-col overflow-hidden rounded-lg border border-hair [&>*+*]:border-t [&>*+*]:border-hair'
-const ROW = 'flex h-10 min-w-0 items-center gap-2.5 px-3'
+const ROW = 'flex h-10 min-w-0 items-center gap-2.5 px-2.5'
 
 type Scope = { id: string; canEdit: boolean }[]
 
@@ -36,7 +36,7 @@ export function Capabilities({ connection, agents: granted, marked, title = 'Wha
   const set = useSetToolPermission()
   const editable = granted.filter((agent) => agent.canEdit)
   const shown = (tools.data ?? []).filter((tool) => tool.kind !== 'catch_all')
-  if (tools.isPending) return <Section title={title}><span className="h-20 animate-pulse rounded-lg bg-soft" /></Section>
+  if (tools.isPending) return <Section flush title={title}><span className="h-20 animate-pulse rounded-lg bg-soft" /></Section>
   if (!shown.length) return null
   const permissionOf = (names: string[]): Permission | undefined => {
     const seen = new Set(perAgent.flatMap((query) => (query.data ?? []).filter((tool) => names.includes(tool.name)).map((tool) => tool.permission)))
@@ -46,7 +46,7 @@ export function Capabilities({ connection, agents: granted, marked, title = 'Wha
     for (const agent of editable) set.mutate({ agentId: agent.id, connectionId: connection.id, tools: names, permission }, { onError: toastError })
   }
   const off = !editable.length
-  return <Section title={title} action={off && <span className="font-normal text-mute">Give an agent access first</span>}>
+  return <Section flush title={title} action={off && <span className="font-normal text-mute">Give an agent access first</span>}>
     <div className={BOX}>
       {KINDS.map((kind) => {
         const members = shown.filter((tool) => (tool.group === 'read') === (kind.key === 'read'))
@@ -69,7 +69,7 @@ function Kind({ kind, members, permissionOf, pick, off, open }: { kind: (typeof 
     </div>
     <CollapsibleContent>
       <div className="max-h-[248px] overflow-y-auto border-t border-hair bg-tint py-1">
-        {members.map((tool) => <div key={tool.name} className="flex h-8 min-w-0 items-center gap-3 pr-3 pl-[60px]">
+        {members.map((tool) => <div key={tool.name} className="flex h-8 min-w-0 items-center gap-3 pr-2.5 pl-[58px]">
           <span className="min-w-0 flex-1 truncate text-[12.5px] text-body" title={tool.description}>{tool.label}</span>
           <PermissionPicker compact value={permissionOf([tool.name])} label={tool.label} disabled={off} onPick={pick([tool.name])} />
         </div>)}
@@ -91,7 +91,7 @@ export function Repositories({ connection }: { connection: Connection }) {
   const list = repos.data?.data ?? []
   const addable = (repos.data?.available ?? []).filter((name) => !list.includes(name))
   const editable = connection.canDelete && !!repos.data?.available.length
-  return <Section title="Repositories" action={repos.data && <span className="flex items-center gap-3 font-normal text-mute">{list.length}
+  return <Section flush title="Repositories" action={repos.data && <span className="flex items-center gap-3 font-normal text-mute">{list.length}
     {editable && addable.length > 0 && <DropdownMenu>
       <DropdownMenuTrigger disabled={change.isPending} className="cursor-pointer border-0 bg-transparent p-0 text-[13px] text-ink hover:underline">Add repository</DropdownMenuTrigger>
       <MenuCard label="Add repository" row>{addable.map((name) => <DropdownMenuItem key={name} onClick={() => change.mutate([...list, name])}><Glyph name="github" size={14} />{name}</DropdownMenuItem>)}</MenuCard>
@@ -99,12 +99,12 @@ export function Repositories({ connection }: { connection: Connection }) {
     {repos.data.manageUrl && <a href={repos.data.manageUrl} target="_blank" rel="noreferrer" className="text-ink underline-offset-2 hover:underline">GitHub ↗</a>}</span>}>
     {repos.isPending ? <span className="h-20 animate-pulse rounded-lg bg-soft" />
       : repos.error ? <p className="m-0 text-[12.5px] text-mute">{repos.error.message}</p>
-      : <div className={`${BOX} max-h-[202px] overflow-y-auto`}>
-        {list.map((name) => <div key={name} className={`${ROW} group/repo shrink-0`}>
+      : <div className="flex max-h-[200px] flex-col overflow-y-auto">
+        {list.map((name) => <div key={name} className="group/repo flex h-9 min-w-0 shrink-0 items-center gap-2.5">
           <Glyph name="github" size={16} />
           <a href={`https://github.com/${owner}/${name}`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-[13.5px] text-ink no-underline hover:underline">{name}</a>
-          {editable && list.length > 1 && <Button type="button" variant="bare" aria-label={`Remove ${name}`} title="Remove" disabled={change.isPending} onClick={() => change.mutate(list.filter((each) => each !== name))}
-            className="h-auto p-0 text-[12.5px] font-normal text-mute opacity-0 group-hover/repo:opacity-100 hover:text-fail focus-visible:opacity-100">Remove</Button>}
+          {editable && list.length > 1 && <Button type="button" size="icon-sm" aria-label={`Remove ${name}`} disabled={change.isPending} onClick={() => change.mutate(list.filter((each) => each !== name))}
+            className="-mr-1 text-mute opacity-0 group-hover/repo:opacity-100 hover:text-fail focus-visible:opacity-100"><I icon={Cancel01Icon} size={14} /></Button>}
         </div>)}
       </div>}
   </Section>

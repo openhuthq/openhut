@@ -180,14 +180,14 @@ export function OverviewHead({ agent, onClose }: { agent: Agent; onClose: () => 
   </div>
 }
 
-export function Slide({ closing, className, children }: { closing: boolean; className?: string; children: ReactNode }) {
+export function Slide({ closing, from, className, children }: { closing: boolean; from?: number; className?: string; children: ReactNode }) {
   const node = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const element = node.current
     const duration = motionMs({ phase: closing ? 'close' : 'open', reduced: reducedMotion() })
     if (!element || !duration) return
     const full = `${element.getBoundingClientRect().width}px`
-    const shut = { width: '0px', opacity: 0 }
+    const shut = from ? { width: `${from}px`, opacity: 1 } : { width: '0px', opacity: 0 }
     const shown = { width: full, opacity: 1 }
     const run = element.animate(closing ? [shown, shut] : [shut, shown], { duration, easing: EASE_OUT, fill: closing ? 'forwards' : 'none' })
     return () => run.cancel()
