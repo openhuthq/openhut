@@ -5,7 +5,7 @@ import { runSlackAction } from '../../core/hooks.ts'
 import { inbox } from '../inbox/inbox.ts'
 import { slack, slackSigned, SlackSecrets } from '../integrations/slack/slack.ts'
 import { parseUpdate, telegram, TelegramSecrets, type TelegramUpdate } from '../integrations/telegram/telegram.ts'
-import { publicAddress } from '../platform/address.ts'
+import { stableAddress } from '../platform/address.ts'
 import { config } from '../platform/config.ts'
 import { db } from '../platform/db.ts'
 import { roster } from '../team/people.ts'
@@ -97,7 +97,7 @@ export const inbound = {
     const next = new Map<string, string>()
     for (const row of rows) {
       const botToken = TelegramSecrets.parse(JSON.parse(unseal(row.secrets))).botToken
-      const address = orgScope.run(row.org_id, publicAddress)
+      const address = orgScope.run(row.org_id, stableAddress)
       const url = `${address}/inbox/telegram/${row.agent_id}`
       next.set(row.agent_id, `${url} ${botToken}`)
       if (listening.get(row.agent_id) === next.get(row.agent_id) || !address.startsWith('https://')) continue

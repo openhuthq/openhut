@@ -5,7 +5,7 @@ import { Face } from '@/components/agent-face'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuEmpty, DropdownMenuFilter, DropdownMenuInput, DropdownMenuList, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ErrorNote } from '@/components/error-note'
-import { I, ICON_BUTTON, PICKED } from '@/components/kit'
+import { I, MenuCard, ICON_BUTTON, PICKED } from '@/components/kit'
 import { StatusMark } from '@/components/status-mark'
 import { threadRoute } from '@/config/paths'
 import { ago } from '@/lib/format'
@@ -32,14 +32,14 @@ export function WorkBoard() {
         {filter.agent.length > 0 && <Chip icon={<I icon={UserIcon} size={13} />} field="Agent" values={filter.agent.flatMap((id) => { const agent = byId.get(id); return agent ? [{ id, name: agent.name, mark: <Face agent={agent} size={14} /> }] : [] })} many="agents" onRemove={() => setFilter({ ...filter, agent: [] })} />}
         <DropdownMenu>
           <DropdownMenuTrigger aria-label="Filter" title="Filter" className={cn(ICON_BUTTON, 'size-7 rounded-md data-popup-open:bg-picked', on && PICKED)}><svg aria-hidden viewBox="0 0 16 16" width={15} height={15} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M2.5 4.5h11M4.75 8h6.5M7 11.5h2" /></svg></DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <MenuCard label="Filter" row>
             <FilterSub label="Status" icon={<StatusMark mark="todo" size={16} />} count={filter.status.length}>
               {STATES.map((state) => <Check key={state} label={STATE_LABEL[state]} checked={filter.status.includes(state)} onChange={() => setFilter({ ...filter, status: toggled({ list: filter.status, value: state }) })}><StatusMark mark={STATE_MARK[state]} size={16} still /></Check>)}
             </FilterSub>
             <FilterSub label="Agent" icon={<I icon={UserIcon} />} count={filter.agent.length}>
               {[...byId.values()].sort((a, b) => a.name.localeCompare(b.name)).map((agent) => <Check key={agent.id} label={agent.name} checked={filter.agent.includes(agent.id)} onChange={() => setFilter({ ...filter, agent: toggled({ list: filter.agent, value: agent.id }) })}><Face agent={agent} size={20} /></Check>)}
             </FilterSub>
-          </DropdownMenuContent>
+          </MenuCard>
         </DropdownMenu>
       </span>
     </header>
@@ -96,7 +96,7 @@ const HINT: Record<Column['state'], string> = {
 }
 
 function Lane({ column, byId, loaded }: { column: Column; byId: Map<string, Agent>; loaded: boolean }) {
-  return <section aria-label={column.label} className="flex w-[300px] shrink-0 flex-col">
+  return <section aria-label={column.label} className="flex min-w-[220px] flex-1 basis-0 flex-col">
     <h2 className="m-0 flex h-9 shrink-0 items-center gap-2 px-1 text-[13px] font-medium text-ink">
       <StatusMark mark={STATE_MARK[column.state]} size={14} still />{column.label}<span className="font-normal text-mute tabular-nums">{column.threads.length}</span>
     </h2>

@@ -90,7 +90,7 @@ const THREADS: Record<Threads, string> = {
 
 function ThreadsPicker({ value, disabled, onPick }: { value: Threads; disabled: boolean; onPick: (threads: Threads) => void }) {
   return <DropdownMenu>
-    <DropdownMenuTrigger className={cn(SOFT_TRIGGER, 'w-[260px] gap-2')} disabled={disabled} aria-label={`Threads: ${THREADS[value]}`}>
+    <DropdownMenuTrigger className={SOFT_TRIGGER} disabled={disabled} aria-label={`Threads: ${THREADS[value]}`}>
       <span className="min-w-0 flex-1 truncate text-left">{THREADS[value]}</span>
       <I icon={UnfoldMoreIcon} size={12} className="text-mute" />
     </DropdownMenuTrigger>

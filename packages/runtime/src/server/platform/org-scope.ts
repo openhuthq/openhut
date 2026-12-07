@@ -15,7 +15,7 @@ export const ALL = '*'
 const GLOBAL = new Set(['org', 'account', 'session', 'computer'])
 const KEYED = new Set(['setting', 'thread'])
 const ROOT = /^\/(api\/(cloud|computers\/link|health)|health|auth|sign-out)(\/|\?|$)/
-const SLUG = /^\/([a-z0-9][a-z0-9-]{1,38}[a-z0-9])(?=\/|$|\?)/
+const SLUG = /^\/([a-z0-9][a-z0-9_-]{1,38}[a-z0-9])(?=\/|$|\?)/
 
 type Scope = { org: string; seen?: Set<string> }
 type Org = { id: string; slug: string }
@@ -54,7 +54,7 @@ export const orgScope = {
   split(url: string): { org?: string; url: string } {
     if (single) return { url }
     const match = SLUG.exec(url)
-    const org = match && bySlug.get(match[1]!)
+    const org = match && (bySlug.get(match[1]!) ?? (slugs.has(match[1]!) ? match[1] : undefined))
     return org ? { org, url: url.slice(match[0].length) || '/' } : { url }
   },
 

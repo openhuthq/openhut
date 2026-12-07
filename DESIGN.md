@@ -105,7 +105,7 @@ Tokens live in `packages/app/src/index.css` and are redefined under `:root[data-
 ## Layout
 
 - **Spacing** is Tailwind's 4px scale. Rows in a list sit 4px apart.
-- **Shell.** Sidebar 290px · chat column at most 840px, shared with the composer · right panel on `sidebar`.
+- **Shell.** Sidebar 260px, fixed · chat column at most 840px, shared with the composer · right panel on `sidebar`.
 - **Dialogs.** Settings and Setup are one window size (1040 × 780) so nothing jumps between tabs; a 220px nav at 14px; page title 24px over a 14px subtitle.
 - **Rows.** 32px menu rows (44px on a phone), 48px settings rows: a 20px icon, a 14px title over a 13px muted note, the action flush right.
 

@@ -6,7 +6,7 @@ import type { Routine } from '@openhut/common/routines/routine.ts'
 import type { WebhookCall } from '@openhut/common/webhooks/summary.ts'
 import type { Webhook, WebhookCallMeta, WebhookCallRow, WebhookCard, WebhookThreads } from '@openhut/common/webhooks/webhook.ts'
 import { agentService } from '../agents/agent-service.ts'
-import { publicAddress } from '../platform/address.ts'
+import { stableAddress } from '../platform/address.ts'
 import { db, isUniqueViolation } from '../platform/db.ts'
 import type { Database } from '../platform/db-schema.ts'
 import { emit, log } from '../platform/events.ts'
@@ -167,7 +167,7 @@ export const inboxService = {
   },
 }
 
-export const urlOf = (id: string): string => `${publicAddress()}/inbox/${id}`
+export const urlOf = (id: string): string => `${stableAddress()}/inbox/${id}`
 
 export function signed({ headers, body, secret, now }: { headers: IncomingHttpHeaders; body: Buffer; secret: string; now: Date }): boolean {
   const digitalOcean = header(headers, 'x-digitalocean-signature') ?? header(headers, 'do-signature')

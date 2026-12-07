@@ -30,7 +30,7 @@ import { cn } from '@/lib/utils'
 
 const NAMES = ['Juniper', 'Scout', 'Pepper', 'Atlas', 'Maple', 'Biscuit', 'Nova', 'Otto']
 
-const PICKER = cn(SOFT_TRIGGER, 'w-[270px] min-w-0 max-w-full gap-2 phone:h-11 phone:w-auto phone:min-w-0 phone:max-w-[70%] phone:justify-end phone:border-0 phone:bg-transparent phone:px-0 phone:text-[16px] phone:text-mute phone:shadow-none phone:[&>span]:flex-initial phone:[&>span]:text-right')
+const PICKER = cn(SOFT_TRIGGER, 'w-[270px] phone:h-11 phone:w-auto phone:min-w-0 phone:max-w-[70%] phone:justify-end phone:border-0 phone:bg-transparent phone:px-0 phone:text-[16px] phone:text-mute phone:shadow-none phone:[&>span]:flex-initial phone:[&>span]:text-right')
 
 export type ModelSteps = ComponentType<{ step: ProviderId | undefined; signing: boolean; prepare: boolean; onSigned: () => void }>
 

@@ -71,6 +71,18 @@ export const orgs = {
     return { object: 'org', ...org }
   },
 
+  async rename({ accountId, slug, to }: { accountId: string; slug: string; to: string }): Promise<{ object: 'org'; id: string; slug: string; name: string }> {
+    const org = (await orgs.list(accountId)).find((each) => each.slug === slug && each.role === 'owner')
+    if (!org) throw new HttpError(404, 'There’s no such organization you own.')
+    if (normalSlug(to) === org.slug) return { object: 'org', id: org.id, slug: org.slug, name: org.name }
+    const check = await slugCheck(to)
+    if (!check.available) throw new HttpError(check.reason === 'taken' ? 409 : 400, check.reason === 'invalid' ? 'Use 3 to 40 lowercase letters, numbers and dashes.' : 'That address is taken. Pick another.', { param: 'slug' })
+    await orgScope.everywhere(() => db.updateTable('org').set({ slug: check.slug }).where('id', '=', org.id).execute())
+    orgScope.remember({ id: org.id, slug: check.slug })
+    log.info({ event: 'org.renamed', org: org.id, from: org.slug, to: check.slug })
+    return { object: 'org', id: org.id, slug: check.slug, name: org.name }
+  },
+
   async remove({ accountId, slug }: { accountId: string; slug: string }): Promise<{ id: string; object: 'org'; deleted: true }> {
     const org = (await orgs.list(accountId)).find((each) => each.slug === slug && each.role === 'owner')
     if (!org) throw new HttpError(404, 'There’s no such organization you own.')
@@ -137,6 +149,9 @@ export const cloudController: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/api/cloud/orgs', { schema: { body: z.object({ name: z.string().check(z.trim(), z.minLength(1), z.maxLength(60)), slug: z.optional(z.string().check(z.maxLength(100))) }) } },
     async (req) => orgs.create({ accountId: await signedIn(req), name: req.body.name, slug: req.body.slug || req.body.name }))
+
+  app.patch('/api/cloud/orgs/:slug', { schema: { params: z.object({ slug: z.string().check(z.maxLength(100)) }), body: z.object({ slug: z.string().check(z.maxLength(100)) }) } },
+    async (req) => orgs.rename({ accountId: await signedIn(req), slug: req.params.slug, to: req.body.slug }))
 
   app.delete('/api/cloud/orgs/:slug', { schema: { params: z.object({ slug: z.string().check(z.maxLength(100)) }) } }, async (req) => orgs.remove({ accountId: await signedIn(req), slug: req.params.slug }))
 

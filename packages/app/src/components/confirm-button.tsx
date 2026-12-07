@@ -27,7 +27,7 @@ export function ConfirmButton({ variant = 'danger', size, label, disabled, class
   </>
 }
 
-export function ConfirmDialog({ open, onOpenChange, question, detail, action, list, points, typed, onConfirm }: Confirmation & { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ConfirmDialog({ open, onOpenChange, question, detail, action, list, points, typed, safe, onConfirm }: Confirmation & { open: boolean; safe?: boolean; onOpenChange: (open: boolean) => void }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -51,7 +51,7 @@ export function ConfirmDialog({ open, onOpenChange, question, detail, action, li
     {error && <p role="alert" className="m-0 px-5 pb-4 text-[13px]/[18px] text-fail">{error}</p>}
     <DialogFoot>
       <Button type="button" variant="secondary" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
-      <Button type="button" variant="destructive" className="gap-2" disabled={busy || (Boolean(typed) && text.trim().toLowerCase() !== typed)} onClick={confirm}>{busy && <Spinner />}{action}</Button>
+      <Button type="button" variant={safe ? 'primary' : 'destructive'} className="gap-2" disabled={busy || (Boolean(typed) && text.trim().toLowerCase() !== typed)} onClick={confirm}>{busy && <Spinner />}{action}</Button>
     </DialogFoot>
   </AlertDialog>
 }

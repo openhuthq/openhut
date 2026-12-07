@@ -18,6 +18,8 @@ export const PROVIDERS = [
   { id: 'credits', kind: 'key', name: 'OpenHut Credits', short: 'OpenHut Credits', blurb: 'Hundreds of models, paid from your Cloud credits', keysAt: null, keyHint: null },
 ] as const satisfies readonly { id: ProviderId; kind: ProviderKind; name: string; short: string; blurb: string; keysAt: string | null; keyHint: string | null }[]
 
+export const KEY_PROVIDERS = PROVIDERS.filter((info) => info.kind === 'key' && info.id !== 'credits')
+
 export type ProviderInfo = (typeof PROVIDERS)[number]
 
 export const providerInfo = (id: ProviderId): ProviderInfo => PROVIDERS.find((each) => each.id === id) ?? PROVIDERS[0]

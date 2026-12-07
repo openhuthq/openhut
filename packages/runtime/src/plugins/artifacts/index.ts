@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { ArtifactAccess } from '@openhut/common/artifacts.ts'
 import { APP_PLATFORM, definePlugin, defineTool } from '../../core/plugin.ts'
 import { Origin } from '../../server/inbox/routines.ts'
-import { publicAddress } from '../../server/platform/address.ts'
+import { publicAddress, stableAddress } from '../../server/platform/address.ts'
 import { createTables } from './tables.ts'
 import { artifactController, fileController, shareController } from './routes.ts'
 import { artifactService, MAX_FILES } from './service.ts'
@@ -64,7 +64,7 @@ export const artifacts = definePlugin({
       run: async (input, { agent }) => {
         const row = await artifactService.shareAsAgent({ agentId: agent.id, ...input })
         const people = row.people.length ? ` Also shared with ${row.people.join(', ')}.` : ''
-        if (row.access === 'link' && row.share_token) return `Anyone with this link can open it: ${publicAddress()}/share/${row.share_token}.${people}`
+        if (row.access === 'link' && row.share_token) return `Anyone with this link can open it: ${stableAddress()}/share/${row.share_token}.${people}`
         return `${row.access === 'team' ? 'Anyone on the team' : 'Only people who can use you'} can open it.${people}`
       },
     }),
