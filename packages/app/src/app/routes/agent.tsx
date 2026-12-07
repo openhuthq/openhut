@@ -76,7 +76,11 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   const [tab, setTab] = useState('')
   const panel = tabs.length > 0
   const [wide, setWide] = useState(false)
-  const [docked, setDocked] = useState(false)
+  const [docked, setDock] = useState(() => localStorage.getItem(DOCKED) !== '0')
+  const setDocked = (open: boolean) => {
+    localStorage.setItem(DOCKED, open ? '1' : '0')
+    setDock(open)
+  }
   const panelPane = usePresence(panel)
   const panelBox = useRef<HTMLDivElement>(null)
   const dockBox = useRef<HTMLElement>(null)
@@ -135,6 +139,7 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
 }
 
 const DOCK_WIDTH = 400
+const DOCKED = 'openhut.overviewDocked'
 
 function Dock({ box, label, children }: { box: RefObject<HTMLElement | null>; label: string; children: ReactNode }) {
   const size = useResizable({ key: 'openhut.overviewWidth', label: 'Resize overview', min: 320, max: 640, room: 800, edge: 'left' })
