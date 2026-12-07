@@ -1,12 +1,12 @@
 # OpenHut
 
-Agents for a team, self-hosted only (owner, 2026-11-25: `openhut-private: brain/decisions/self-hosted-two-images.md`): one
+Agents for a team, self-hosted only (owner, 2026-11-25: `brain/decisions/self-hosted-two-images.md`): one
 `curl -fsSL https://openhut.dev | sh` on your own Linux server runs the web app and the runtime. A runtime runs many Hermes agents,
 each its own Docker container (under gVisor when the machine allows it, checked at startup), with their own Slack app, Telegram bot and Discord bot.
  Agents reach team data only through the runtime's gateway, which holds every key and checks each agent's grants on every
 call. You manage it from the app, or by asking an agent to change its own name, instructions, channels or connections, which you
-approve in the app (`openhut-private: brain/decisions/agents-change-themselves.md`). No hosted Cloud, no release signing.
-Scope and decisions: `openhut-private: brain/decisions/`.
+approve in the app (`brain/decisions/agents-change-themselves.md`). No hosted Cloud, no release signing.
+Scope and decisions: `brain/decisions/`.
 
 ## Packages
 
@@ -122,15 +122,14 @@ smoke-tests (`scripts/image-smoke.sh`) and pushes them by commit; run it by hand
 - The dashboard reads server data with `useQuery`/`useMutation` and writes responses back with `setQueryData`; forms
   are uncontrolled; which dialog is open lives in the URL.
 - Skyfleet's `brain/coding-style.md` applies in full: no comments in executable code (reasons go in the brain,
-  `openhut-private: brain/`), exported functions with more than one parameter take one object, no nested ternaries,
+  `brain/`), exported functions with more than one parameter take one object, no nested ternaries,
   no `any`, only `HttpError` throws with sentences for messages, tests mirror source paths, logging through evlog.
 - Single quotes, no semicolons, `.ts` imports; Node 22.18+ runs the TypeScript directly.
 - UI follows `DESIGN.md`; run its "Checks before merging UI" before a screen change merges.
 
 ## The brain
 
-The notes and decisions live in the private repo `openhuthq/openhut-private`, under `brain/` (written here as
-`openhut-private: brain/...`). Nothing in this repo depends on it; everything here is MIT.
+The notes and decisions live in `brain/` (decisions in `brain/decisions/`). They moved here from the archived `openhuthq/openhut-private` on 2026-12-07; its git history stays there.
 
 ## Shipping
 
@@ -144,7 +143,7 @@ push once and open the PR. After one review round with no open blocker, run `gh 
 fails, auto-merge waits; fix it and push again. The main ruleset has no bypass, so a red `gate` means fixing it, never
 forcing it. CI (`ci.yml`, Linux only) is typecheck, the tests (split in six, `TEST_SHARD`) and the browser
 run; `gate` waits on all of them. CI builds no image; Promote does. Deploy then ships main's newest green
-commit to openhut.dev. Reviewer loop and flaky tests: `openhut-private: brain/openhut-deploy.md`.
+commit to openhut.dev. Reviewer loop and flaky tests: `brain/openhut-deploy.md`.
 
 ## Dev loop
 
