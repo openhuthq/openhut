@@ -81,6 +81,7 @@ export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
   for (const row of (await sql<{ id: string; slug: string }>`select id, slug from org`.execute(db)).rows) orgScope.remember(row)
   await sql`create unique index if not exists chat_thread_org_key on thread (org_id, key) where key is not null`.execute(db)
   await upgrade.copyLegacy(pglite)
+  await upgrade.syncSequences(pglite)
   upgrade.done()
 })
 

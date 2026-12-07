@@ -30,7 +30,14 @@ async function rows({ data, query }: { data: string; query: string }): Promise<u
 
 test('a 0.6.1160 database upgrades in place: people, agents, threads and webhooks carry over, and a backup is kept', async () => {
   const install = oldInstall()
+  const old = await PGlite.create(join(install.data, 'pglite'), { loadDataDir: new Blob([readFileSync(FIXTURE)]) })
+  await old.exec(`insert into connection_event (id, agent_id, tool, reason, outcome, ms) values (41, 'ag_gwbpjiru', 'github_get_pr', '', 'allowed', 1)`)
+  await old.close()
   boot(install)
+  const pglite = await PGlite.create(join(install.data, 'pglite'))
+  await pglite.exec(`insert into tool_call (agent_id, tool, reason, outcome, ms) values ('ag_gwbpjiru', 'github_get_pr', '', 'allowed', 1)`)
+  assert.deepEqual((await pglite.query('select id from tool_call order by id')).rows, [{ id: 41 }, { id: 42 }])
+  await pglite.close()
   assert.deepEqual(await rows({ data: install.data, query: `select email, role from account join member on member.account_id = account.id` }), [{ email: 'owner@example.com', role: 'owner' }])
   assert.deepEqual((await rows({ data: install.data, query: 'select name from agent order by name' })).map((row) => (row as { name: string }).name), ['Chief of Staff', 'Growth', 'Ops', 'Support'])
   assert.equal((await rows({ data: install.data, query: 'select 1 from thread' })).length, 2)
