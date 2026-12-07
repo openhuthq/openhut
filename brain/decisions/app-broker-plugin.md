@@ -27,3 +27,6 @@ On Cloud, people had to make their own GitHub App and Google client before conne
 - **The apps:** it hands them to each org on every wake (`machines.shareApps`). They come from its env: `OPENHUT_GITHUB_APP` (the GitHub App as JSON: id, slug, name, owner, ownerType, ownerAvatar, pem, botId) and `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, the same Google client it uses for signing in to the Cloud.
 - **Callbacks:** `GET /oauth/callback` on the Cloud redirects to `/<org>/api/connection-authorizations/callback`.
 
+- **Set up 2026-12-07:**
+  - The GitHub App is `openhut-cloud` (id 6099711) in openhuthq. It's public, and its setup URL is `https://cloud.openhut.dev/oauth/callback`. The name "OpenHut" is reserved by another account. Its JSON lives in `/etc/openhut-cloud/env` as `OPENHUT_GITHUB_APP`.
+  - The Google client "OpenHut Cloud" (project `openhut`) has `https://cloud.openhut.dev/oauth/callback` as a redirect URI.
