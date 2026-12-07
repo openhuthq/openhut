@@ -161,7 +161,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
       {shownStep && !work && <span className={STATUS_ROW} role="status"><span className="min-w-0 truncate text-body phone:whitespace-normal">{shownStep === WAITING ? 'Waiting…' : <Patient step={shownStep} />}</span>{live && !blocks.length && <Since from={startedAt ? Date.parse(startedAt) : born.current} />}{live && stop && <StopButton name={agent.name} onStop={stop} />}</span>}
       {blocks.map((block, index) => block.type === 'text'
-        ? <div key={index} className={cn('msg-t text-sm', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
+        ? <div key={index} className={cn('msg-t text-[15px]/[22px]', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} agentId={agentId} card={part.data} done={said?.(doneText(part.data)) ?? false} />)}
@@ -220,7 +220,7 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
   const other = author && me && author !== me ? author : undefined
   if (other && call?.card) return <div className="flex flex-col items-end gap-1.5"><span className="text-[12.5px]/[16px] text-mute">{named(other)}</span><CallCardMessage call={call} card={call.card} name={other} text={text} /></div>
   const sentFiles = files.length > 0 && <div className={cn('flex max-w-[78%] flex-wrap gap-1.5', !other && 'justify-end')}>{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</div>
-  const bubble = (className: string) => text && <CopyMenu text={text}><div className={cn('max-w-[min(520px,78%)] rounded-xl px-3 py-1.5 text-sm [overflow-wrap:anywhere] transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none', className)}>{body}</div></CopyMenu>
+  const bubble = (className: string) => text && <CopyMenu text={text}><div className={cn('max-w-[min(520px,78%)] rounded-xl px-3 py-1.5 text-[15px]/[22px] [overflow-wrap:anywhere] transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none', className)}>{body}</div></CopyMenu>
   if (other) return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
     <Tooltip label={named(other)} side="bottom"><span className="shrink-0"><PersonFace name={named(other)} email={other} size={28} title="" /></span></Tooltip>
     <div className="flex min-w-0 flex-col items-start gap-1">

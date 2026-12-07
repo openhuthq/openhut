@@ -38,7 +38,11 @@ export const gatewayServer = {
   },
 
   create(): Server {
-    return createServer(LIMITS, (req, res) => void inAgentsOrg(req, () => handle(req, res)).catch((err: unknown) => fail(res, err)))
+    return createServer(LIMITS, gatewayServer.serve)
+  },
+
+  serve(req: IncomingMessage, res: ServerResponse): void {
+    void inAgentsOrg(req, () => handle(req, res)).catch((err: unknown) => fail(res, err))
   },
 }
 

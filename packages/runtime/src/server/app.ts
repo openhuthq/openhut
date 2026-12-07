@@ -1,3 +1,4 @@
+import { createServer } from 'node:http'
 import Fastify from 'fastify'
 import websocket from '@fastify/websocket'
 import { config } from './platform/config.ts'
@@ -32,7 +33,12 @@ await migrate()
 if (!config.cloud) writeCaddyfile()
 if (!config.cloud) await computerService.boot()
 
-const app = Fastify({ rewriteUrl: orgScope.rewriteUrl, logger: false, bodyLimit: 1 << 20, trustProxy: (address: string, hop: number) => hop === 0 && (config.behindProxy || address === '127.0.0.1'), forceCloseConnections: true }).withTypeProvider<ZodTypeProvider>()
+const app = Fastify({ serverFactory: (handler) => createServer((req, res) => {
+  const gateway = config.cloud ? /^\/gateway(\/.*)$/.exec(req.url ?? '') : null
+  if (!gateway) return handler(req, res)
+  req.url = gateway[1]
+  gatewayServer.serve(req, res)
+}), rewriteUrl: orgScope.rewriteUrl, logger: false, bodyLimit: 1 << 20, trustProxy: (address: string, hop: number) => hop === 0 && (config.behindProxy || address === '127.0.0.1'), forceCloseConnections: true }).withTypeProvider<ZodTypeProvider>()
 answerErrors(app)
 orgScope.hooks(app)
 app.setValidatorCompiler(validatorCompiler)
@@ -83,7 +89,7 @@ process.once('SIGTERM', async () => {
   process.exit(0)
 })
 emit({ name: 'app.started', properties: { at: config.installKind === 'server' ? config.port : config.socket, build: config.build, version: config.version, kind: config.installKind } })
-await gatewayServer.start().catch(async (err: unknown) => {
+if (!config.cloud) await gatewayServer.start().catch(async (err: unknown) => {
   log.error({ event: 'gateway.bind_failed', port: config.gatewayPort, error: messageOf(err) })
   await agentService.stopAll()
   process.exit(1)

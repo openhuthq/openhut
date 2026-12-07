@@ -17,6 +17,7 @@ export const config = {
   fakeSandbox: env.get('OPENHUT_FAKE_SANDBOX').default('false').asBool(), // tests only: agents in memory instead of Docker
   boatUrl: env.get('AGENTD_BOAT_URL').asString(), // Cloud: Boat's API; set, each agent runs in its own Boat box instead of Docker
   boatToken: env.get('AGENTD_BOAT_TOKEN').default('').asString(), // Cloud: the Boat API key
+  boatEnv: env.get('AGENTD_BOAT_ENV').default('cloud').asString(), // Cloud: the openhut-env label on this server's agent boxes, so a local copy never touches Cloud's
   boatSize: env.get('AGENTD_BOAT_SIZE').default('small').asString(), // Cloud: each agent box's Boat size
   gatewayPort: env.get('OPENHUT_GATEWAY_PORT').default('8081').asPortNumber(), // the agents' gateway, for the fence check; on a runtime the link serves it
   build: fileOr(join(ASSETS, 'BUILD'), 'dev'), // this runtime's build, reported to the main install

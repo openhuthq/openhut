@@ -19,6 +19,7 @@ const GATEWAY_PORT = env.get('OPENHUT_GATEWAY_PORT').default('8081').asPortNumbe
 const FAKE_SANDBOX = env.get('OPENHUT_FAKE_SANDBOX').default('false').asBool() // tests: agentd's in-memory sandbox runs in this process unless AGENTD_SOCK is set
 const FAKE_AGENTS = env.get('OPENHUT_FAKE_AGENTS').default('false').asBool() // dev off Linux: a running agent counts as answering, since nothing listens in the in-memory sandbox
 const AGENTD_SOCK = env.get('AGENTD_SOCK').asString() // the agent host's socket, when it runs as its own process
+const BOAT = !!env.get('AGENTD_BOAT_URL').asString() // Cloud: agents run in Boat boxes, so agentd needs no root and runs in this process
 const INSTALL_DIR = env.get('OPENHUT_INSTALL_DIR').default('/data').asString() // the update request, log and lock the updater shares
 export const HOSTING_FILE = env.get('OPENHUT_HOSTING_FILE').default(join(INSTALL_DIR, 'hosting.env')).asString() // per-install hosting settings (Cloud writes them), read over the environment and again when they change
 export const HOSTING = ['OPENHUT_BIND'] as const
@@ -70,7 +71,7 @@ export const config = {
   codexApi: 'https://chatgpt.com/backend-api/codex',
   codexAuthApi: 'https://auth.openai.com',
   agentdSocket: AGENTD_SOCK ?? '/run/agentd/agentd.sock',
-  agentdInProcess: FAKE_SANDBOX && !AGENTD_SOCK,
+  agentdInProcess: (FAKE_SANDBOX || BOAT) && !AGENTD_SOCK,
   secret: env.get('OPENHUT_SECRET').asString(), // the install's auth secret from the OS keychain (desktop); removed from the env below
   version: PackageJson.parse(JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'))).version,
   build: BUILD,

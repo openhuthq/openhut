@@ -6,7 +6,8 @@ chown -R openhut:openhut /data/app /data/caddy /data/update; chmod 0700 /data/ap
 touch /data/install.lock
 supervise() { log=$1; shift; while :; do "$@" >> "$log" 2>&1; sleep 2; done; }
 if [ -n "${AGENTD_BOAT_URL:-}" ]; then
-  AGENTD_DATA=/data/agentd supervise /data/log/agentd.log node --no-node-snapshot $J/packages/runtime/src/agentd/agentd.ts &
+  mkdir -p /data/agentd; chown -R openhut:openhut /data/agentd; chmod 0700 /data/agentd
+  export AGENTD_DATA=/data/agentd
   cd $J
   umask 077
   exec su-exec openhut node --no-node-snapshot $J/packages/runtime/src/server/app.ts

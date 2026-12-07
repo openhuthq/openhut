@@ -104,7 +104,7 @@ function DictationRow() {
 }
 
 function glyphOf({ id, name }: { id: VoiceProviderId; name: string }): BrandName {
-  return id === 'openrouter' && name !== providerInfo(id).name ? 'openhut' : id
+  return id === 'credits' || (id === 'openrouter' && name !== providerInfo(id).name) ? 'openhut' : id
 }
 
 function WebsiteRow() {
