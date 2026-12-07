@@ -320,3 +320,12 @@ the installer, agentd and the e2e run live here. `openhut-server.md` covers the 
 
 - A GitHub connection can pin repos (`config.repositories`); its tokens cover only those, even when the app install has more. Adding a repo on GitHub is not enough: add it on the connection (Repositories › Add repository).
 - PRs run no CI now, so a failing test first shows up when Promote runs and blocks the release. Run `npm test` in each package you touched before merging (the app has UI convention tests, e.g. no raw `<button>`).
+
+## Locked out of a server (2026-12-07)
+
+- The sign-in page shows "Sign in with Google" only when the install has a Google client and `google_sign_in` is on
+  (Settings › Admin › Apps › Google). "Forgot password" shows only once email (SMTP) is set up. agents.activepieces.dev
+  had neither, so a forgotten owner password meant no way in from the browser.
+- Owner recovery runs on the server itself (`/api/owner-resets` only answers local requests): it sets the owner's
+  password and ends their sessions. The owner runs it with their own new password:
+  `ssh root@<host> 'docker exec -i openhut curl -fsS -X POST -H "content-type: application/json" --data-binary @- http://127.0.0.1:8787/api/owner-resets' <<< '{"password":"…"}'`
