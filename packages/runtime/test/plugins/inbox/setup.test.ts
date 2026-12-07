@@ -9,9 +9,10 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { refresh, signIn } from '../../server/agents/signed-in.ts'
+import { addPeople } from '../../server/people.ts'
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_setupown', email: 'setup@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_setupown', email: 'setup@example.com', role: 'owner', removed_at: null })
 for (const id of ['ag_setupone', 'ag_setuptwo']) await db.insertInto('agent').values({ id, name: id, owner_id: 'usr_setupown', instructions: '#', model: 'sonnet', net: id.endsWith('one') ? 96 : 97, channel_key: seal('k'.repeat(48)) }).execute()
 signIn({ email: 'setup@example.com' })
 await refresh()

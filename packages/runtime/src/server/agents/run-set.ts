@@ -14,6 +14,7 @@ import { newId, seal } from '../platform/secrets.ts'
 import { recordsService, type Change, type Held } from '../platform/records.ts'
 import { apply } from './apply.ts'
 import { orgScope } from '../platform/org-scope.ts'
+import { roster } from '../team/people.ts'
 
 const MAX_AGENTS = 250
 const START_MS = 5_000
@@ -138,7 +139,7 @@ async function grantsOf({ agentId, connections }: { agentId: string; connections
 }
 
 async function ownerId(): Promise<string> {
-  const found = await db.selectFrom('person').select('id').where('role', '=', 'owner').executeTakeFirst()
+  const found = await db.selectFrom(roster()).select('id').where('role', '=', 'owner').executeTakeFirst()
   if (found) return found.id
   throw new HttpError(409, 'This install has no owner yet.')
 }

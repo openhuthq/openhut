@@ -10,14 +10,15 @@ import { settings } from '../../../src/server/platform/settings.ts'
 import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
 import type { Caller } from '../../../src/server/team/identity.ts'
 import { appWakes } from '../chat/app-wakes.ts'
+import { addPeople } from '../../server/people.ts'
 
 fakeAgentd()
 await migrate()
-await db.insertInto('person').values([
+await addPeople([
   { id: 'usr_cdboss0', email: 'boss@example.com', name: 'Boss', role: 'owner', removed_at: null },
   { id: 'usr_cdmoooo', email: 'mo@example.com', name: 'Mo', role: 'member', removed_at: null },
   { id: 'usr_cdbobbb', email: 'bob@example.com', name: 'Bob', role: 'member', removed_at: null },
-]).execute()
+])
 signIn()
 runSet.watch()
 await refresh()
@@ -84,7 +85,7 @@ test('the Inbox has only what\'s for the person and they can answer, newest firs
   assert.equal((await inboxOf(mo))[0], owners)
   assert.deepEqual((await inboxOf(mo)).sort(), [targeted, secret, owners, card].sort())
   assert.deepEqual(await inboxOf(bob), [])
-  await db.updateTable('ask').set({ agent_id: ops.id, person_id: bob.id }).where('id', '=', targeted).execute()
+  await db.updateTable('ask').set({ agent_id: ops.id, member_id: bob.id }).where('id', '=', targeted).execute()
   assert.deepEqual(await inboxOf(bob), [], 'Bob asked for it, but only its owner can change Ops')
 })
 

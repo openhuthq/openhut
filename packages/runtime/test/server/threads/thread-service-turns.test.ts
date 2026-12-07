@@ -12,11 +12,12 @@ import { threadController } from '../../../src/server/threads/thread-controller.
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { HERE } from '../../../src/server/team/home.ts'
 import { useFakeRecords } from '../agents/records-fake.ts'
+import { addPeople } from '../people.ts'
 
 await migrate()
 const WS = 'ws_turnctl'
 useFakeRecords({ by: HERE })
-await db.insertInto('person').values([{ id: 'usr_chatownr', email: 'owner@example.com', name: 'Olive', role: 'owner', removed_at: null }]).execute()
+await addPeople([{ id: 'usr_chatownr', email: 'owner@example.com', name: 'Olive', role: 'owner', removed_at: null }])
 
 const hermes = createServer((req, res) => {
   let raw = ''

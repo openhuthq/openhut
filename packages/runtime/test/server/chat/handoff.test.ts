@@ -16,11 +16,12 @@ import { taggedIn, threadService } from '../../../src/server/threads/thread-serv
 import { seed } from '../../../src/server/agents/seed.ts'
 import { useFakeRecords } from '../agents/records-fake.ts'
 import { fakeAgentd } from '../agents/signed-in.ts'
+import { addPeople } from '../people.ts'
 
 fakeAgentd()
 await migrate()
 useFakeRecords({ by: HERE })
-await db.insertInto('person').values([{ id: 'usr_hndownr', email: 'mo@example.com', role: 'owner', removed_at: null }, { id: 'usr_hndmembr', email: 'bo@example.com', role: 'member', removed_at: null }]).execute()
+await addPeople([{ id: 'usr_hndownr', email: 'mo@example.com', role: 'owner', removed_at: null }, { id: 'usr_hndmembr', email: 'bo@example.com', role: 'member', removed_at: null }])
 const agents = [['ag_hndchief', 'Egghead', 'a'], ['ag_hndcifix', 'CI Fixer', 'b'], ['ag_hnddbkpr', 'DB Keeper', 'c']] as const
 for (const [id, name, key] of agents) await db.insertInto('agent').values({ id, name, owner_id: 'usr_hndownr', owner: 'mo@example.com', instructions: '#', model: 'sonnet', net: 60 + key.charCodeAt(0), channel_key: seal(key.repeat(48)), awake: true, shared: true }).execute()
 const byKey = new Map(agents.map(([id, , key]) => [`Bearer ${key.repeat(48)}`, id]))

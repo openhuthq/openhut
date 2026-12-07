@@ -9,9 +9,10 @@ import { chat } from '../../src/server/chat/index.ts'
 import { db, migrate } from '../../src/server/platform/db.ts'
 import { agentToken, seal } from '../../src/server/platform/secrets.ts'
 import { throughCallTool } from '../helpers/through-call-tool.ts'
+import { addPeople } from '../server/people.ts'
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_mcpowner', email: 'mcp@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_mcpowner', email: 'mcp@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values([
   { id: 'ag_mcpclaud', name: 'Claude', owner_id: 'usr_mcpowner', instructions: '#', model: 'sonnet', net: 181, channel_key: seal('k'.repeat(48)), harness: 'claude-code' },
   { id: 'ag_mcphermy', name: 'Hermy', owner_id: 'usr_mcpowner', instructions: '#', model: 'sonnet', net: 182, channel_key: seal('k'.repeat(48)) },

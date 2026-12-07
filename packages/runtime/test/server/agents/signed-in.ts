@@ -27,7 +27,7 @@ export async function refresh(): Promise<void> {
 
 async function seed(): Promise<void> {
   const iso = (value: Date | string | null): string | null => value ? new Date(value).toISOString() : null
-  for (const row of await db.selectFrom('agent as a').innerJoin('person as p', 'p.id', 'a.owner_id').selectAll('a').select('p.email').orderBy('a.created_at').execute()) {
+  for (const row of await db.selectFrom('agent as a').innerJoin('member as m', 'm.id', 'a.owner_id').innerJoin('account as p', 'p.id', 'm.account_id').selectAll('a').select('p.email').orderBy('a.created_at').execute()) {
     const place = { parent: row.id, personal: !row.shared }
     const value: AgentRecord = { name: row.name, instructions: row.instructions, face: row.face, autoArchiveDays: 1, featured: false, createdAt: new Date(row.created_at).toISOString() }
     await recordsService.put({ collection: 'agent', id: row.id, parent: row.owner ?? row.email, personal: !row.shared, value })

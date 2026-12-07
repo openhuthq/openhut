@@ -36,7 +36,7 @@ test('while there is no owner, the first visitor becomes it; two racing visitors
   assert.equal(winner?.body.role, 'owner')
   assert.match(winner?.cookie ?? '', /^openhut_session=ohs_/)
   owner = winner?.cookie ?? ''
-  assert.equal((await db.selectFrom('person').select('id').where('role', '=', 'owner').execute()).length, 1)
+  assert.equal((await db.selectFrom('member').select('id').where('role', '=', 'owner').execute()).length, 1)
   assert.equal((await call({ method: 'POST', url: '/api/people', body: body('c@example.com') })).status, 409)
   assert.equal((await call({ url: '/api/me', cookie: owner })).status, 200)
   assert.equal((await call({ url: '/api/me' })).status, 401)
@@ -61,7 +61,7 @@ test('an invite link works once, and not after it expires', async () => {
   assert.deepEqual([joined.status, joined.body.role, joined.body.name], [200, 'member', 'Mia'])
   assert.equal((await call({ method: 'POST', url: '/api/people', body: { inviteToken: token, name: 'Eve', email: 'eve@example.com', password: PASSWORD } })).status, 410)
   const { body: late } = await call({ method: 'POST', url: '/api/invites', body: { role: 'admin' }, cookie: owner })
-  await db.updateTable('invite').set({ expires_at: new Date(Date.now() - 1000) }).execute()
+  await db.updateTable('code').set({ expires_at: new Date(Date.now() - 1000) }).where('kind', '=', 'invite').execute()
   const lateToken = late.link.split('/invite/')[1]
   assert.equal((await call({ url: `/api/invites/${lateToken}` })).status, 410)
   assert.equal((await call({ method: 'POST', url: '/api/people', body: { inviteToken: lateToken, name: 'Eve', email: 'eve@example.com', password: PASSWORD } })).status, 410)

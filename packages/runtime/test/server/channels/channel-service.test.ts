@@ -6,6 +6,7 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { config } from '../../../src/server/platform/config.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { channelService } from '../../../src/server/channels/channel-service.ts'
+import { addPeople } from '../people.ts'
 
 const slackApi = createServer((_req, res) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, channels: [{ id: 'C0PULSE001', name: 'pulse', is_member: true, num_members: 4 }] }))).listen(0, '127.0.0.1')
 await new Promise((resolve) => slackApi.once('listening', resolve))
@@ -13,7 +14,7 @@ test.after(() => slackApi.close())
 Object.assign(config, { slackApi: `http://127.0.0.1:${(slackApi.address() as AddressInfo).port}` })
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_postowner', email: 'post@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_postowner', email: 'post@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values([
   { id: 'ag_postpulse', name: 'Pulse', owner_id: 'usr_postowner', instructions: '#', model: 'claude:sonnet', net: 81, channel_key: seal('k'.repeat(48)), awake: true },
   { id: 'ag_postother', name: 'Ops', owner_id: 'usr_postowner', instructions: '#', model: 'claude:sonnet', net: 82, channel_key: seal('k'.repeat(48)), awake: true },

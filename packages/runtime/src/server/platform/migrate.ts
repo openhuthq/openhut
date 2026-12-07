@@ -6,10 +6,10 @@ const STEPS: RawBuilder<unknown>[] = [
   sql`alter table agent add column if not exists awake boolean not null default false`,
   sql`alter table agent add column if not exists last_active_at timestamptz`,
   sql`create table if not exists model_login (
-    person_id text not null references person(id), provider text not null check (provider in ('claude', 'codex')), secret text not null,
-    created_at timestamptz not null default now(), primary key (person_id, provider))`,
+    member_id text not null references member(id), provider text not null check (provider in ('claude', 'codex')), secret text not null,
+    created_at timestamptz not null default now(), primary key (member_id, provider))`,
   sql`alter table inbox_source add column if not exists created_by text`,
-  sql`create table if not exists credits_ok (thread_id text primary key, person_id text, created_at timestamptz not null default now())`,
+  sql`create table if not exists credits_ok (thread_id text primary key, member_id text, created_at timestamptz not null default now())`,
 ]
 
 export async function migrateAtBoot(): Promise<void> {

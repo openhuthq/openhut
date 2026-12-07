@@ -8,14 +8,15 @@ import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { seal, sha } from '../../../src/server/platform/secrets.ts'
 import { runSet } from '../../../src/server/agents/run-set.ts'
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
+import { addPeople } from '../people.ts'
 
 fakeAgentd()
 await migrate()
-await db.insertInto('person').values([
+await addPeople([
   { id: 'usr_tplown', email: 'own@example.com', role: 'member', removed_at: null },
   { id: 'usr_tplpal', email: 'pal@example.com', role: 'member', removed_at: null },
   { id: 'usr_tpladm', email: 'adm@example.com', role: 'admin', removed_at: null },
-]).execute()
+])
 await db.insertInto('agent').values({ id: 'ag_tplqaqa', name: 'AI QA', owner_id: 'usr_tplown', owner: 'own@example.com', shared: true, instructions: '# AI QA\n\nTests every pull request.', model: 'claude:sonnet', net: 140, channel_key: seal('k'.repeat(48)) }).execute()
 await db.insertInto('connection').values([
   { id: 'cn_tplgith', kind: 'github', name: 'GitHub', owner_id: 'usr_tplown', config: seal(JSON.stringify({ token: 'ghp_SECRETTOKEN' })) },
@@ -23,7 +24,7 @@ await db.insertInto('connection').values([
 ]).execute()
 await db.insertInto('connection_access').values([{ id: 'gr_tplone1', connection_id: 'cn_tplgith', agent_id: 'ag_tplqaqa' }, { id: 'gr_tpltwo2', connection_id: 'cn_tplpost', agent_id: 'ag_tplqaqa' }]).execute()
 await db.insertInto('channel').values({ id: 'ch_tplslak', agent_id: 'ag_tplqaqa', kind: 'telegram', status: 'connected', account: '@qa_bot', owner_address: '15550001111', open: false, allowed: '', secrets: seal(JSON.stringify({ botToken: '123:SECRETBOT' })) }).execute()
-for (const who of ['own', 'pal', 'adm']) await db.insertInto('session').values({ hash: sha(`tok-${who}`), person_id: `usr_tpl${who}`, expires_at: new Date(Date.now() + 60_000) }).execute()
+for (const who of ['own', 'pal', 'adm']) await db.insertInto('session').values({ id: `ses_${`tok-${who}`}`, token_hash: sha(`tok-${who}`), account_id: `acc_${`usr_tpl${who}`}`, expires_at: new Date(Date.now() + 60_000) }).execute()
 signIn()
 runSet.watch()
 await refresh()

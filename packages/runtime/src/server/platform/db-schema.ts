@@ -4,13 +4,12 @@ import type { ConnectionKind } from '@openhut/common/connections/connection.ts'
 type Timestamp = ColumnType<Date, Date | string | undefined, Date | string>
 
 export interface Database {
-  org: { id: string; slug: string; name: string; owner_email: string; created_at: Generated<Date> }
+  org: { id: string; slug: string; name: string; created_at: Generated<Date> }
+  account: { id: string; email: string; name: Generated<string>; picture: string | null; pass: string | null; google_sub: string | null; approved_at: Timestamp | null; created_at: Generated<Date> }
+  member: { org_id: Generated<string>; id: string; account_id: string; role: 'owner' | 'admin' | 'member'; created_at: Generated<Date>; removed_at: Timestamp | null }
+  session: { id: string; token_hash: string; account_id: string; device: string | null; expires_at: Timestamp; created_at: Generated<Date> }
+  code: { org_id: Generated<string>; id: string; kind: 'invite' | 'password_reset' | 'phone' | 'telegram' | 'oauth' | 'github_install'; token_hash: string | null; member_id: string | null; data: Generated<string>; expires_at: Timestamp; created_at: Generated<Date> }
   setting: { org_id: Generated<string>; name: string; value: string }
-  person: { org_id: Generated<string>; id: string; email: string; name: Generated<string>; picture: ColumnType<string | null, string | null | undefined, string | null>; pass: string | null; role: 'owner' | 'admin' | 'member'; created_at: Timestamp; removed_at: Timestamp | null }
-  session: { org_id: Generated<string>; hash: string; person_id: string; expires_at: Timestamp }
-  invite: { org_id: Generated<string>; hash: string; role: 'admin' | 'member'; created_by: string; expires_at: Timestamp }
-  password_reset: { org_id: Generated<string>; hash: string; person_id: string; expires_at: Timestamp }
-  phone_sign_in: { org_id: Generated<string>; hash: string; person_id: string; expires_at: Timestamp; session_hash: string | null; device: string | null; signed_in_at: Timestamp | null }
   computer: { org_id: Generated<string>; id: string; name: string; token_hash: string; expires_at: Timestamp | null; version: string | null; gvisor: boolean | null; update_error: string | null; seen_at: Timestamp | null; created_at: Generated<Date> }
   agent: { org_id: Generated<string>;
     id: string; name: string; owner_id: string; instructions: string; model: string; fallback_model: string | null; helper_models: Generated<string>; net: number
@@ -18,8 +17,8 @@ export interface Database {
     runs_on: Generated<string | null>; changed_by: Generated<string | null>; shared: Generated<boolean>; people: Generated<string>; owner: Generated<string | null>
     notify: Generated<string | null>; summary: Generated<string>; profile: Generated<string | null>; featured: Generated<boolean>; harness: Generated<'hermes' | 'claude-code'>
   }
-  model_login: { org_id: Generated<string>; person_id: string; provider: 'claude' | 'codex'; secret: string; created_at: Generated<Date> }
-  credits_ok: { org_id: Generated<string>; thread_id: string; person_id: string | null; created_at: Generated<Date> }
+  model_login: { org_id: Generated<string>; member_id: string; provider: 'claude' | 'codex'; secret: string; created_at: Generated<Date> }
+  credits_ok: { org_id: Generated<string>; thread_id: string; member_id: string | null; created_at: Generated<Date> }
   channel: { org_id: Generated<string>; id: string; agent_id: string; kind: 'slack' | 'telegram' | 'discord'; status: 'connected' | 'linking'; account: string | null; owner_address: string; secrets: string; open: boolean; allowed: string; created_at: Timestamp }
   connection: { org_id: Generated<string>;
     id: string; kind: ConnectionKind; name: string; account: Generated<string>; sign_in: Generated<boolean>; owner_id: string; config: string
@@ -85,6 +84,6 @@ export interface Database {
   ask: { org_id: Generated<string>;
     id: string; agent_id: string; kind: string; input: string; title: string; why: string; origin: string
     status: Generated<'open' | 'done' | 'declined' | 'expired' | 'undone'>; note: string | null; reply: string | null; told: Generated<boolean>; created_at: Generated<Date>
-    answered_at: Timestamp | null; expires_at: Timestamp | null; carry_on_at: Timestamp | null; remind_at: Timestamp | null; person_id: string | null; wake_id: string | null
+    answered_at: Timestamp | null; expires_at: Timestamp | null; carry_on_at: Timestamp | null; remind_at: Timestamp | null; member_id: string | null; wake_id: string | null
   }
 }

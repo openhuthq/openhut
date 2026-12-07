@@ -14,17 +14,18 @@ import { listen, type AppEvent } from '../../../src/server/platform/events.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { seal, sha } from '../../../src/server/platform/secrets.ts'
 import { taskChip } from '../../../src/server/threads/work.ts'
+import { addPeople } from '../../server/people.ts'
 
 await migrate()
 test.mock.method(agentd, 'resume', async () => { throw new Error('No computer in this test.') })
-await db.insertInto('person').values([
+await addPeople([
   { id: 'usr_tkown', email: 'mo@example.com', name: 'Mo', role: 'member', removed_at: null },
   { id: 'usr_tkout', email: 'out@example.com', role: 'member', removed_at: null },
-]).execute()
+])
 for (const [id, name] of [['ag_tkoneaaa', 'Ops'], ['ag_tktwoaaa', 'Growth']] as const) {
   await db.insertInto('agent').values({ id, name, owner_id: 'usr_tkown', owner: 'mo@example.com', shared: false, instructions: '#', model: 'sonnet', net: id === 'ag_tkoneaaa' ? 140 : 141, channel_key: seal('k'.repeat(48)) }).execute()
 }
-for (const who of ['own', 'out']) await db.insertInto('session').values({ hash: sha(`tok-${who}`), person_id: `usr_tk${who}`, expires_at: new Date(Date.now() + 60_000) }).execute()
+for (const who of ['own', 'out']) await db.insertInto('session').values({ id: `ses_${`tok-${who}`}`, token_hash: sha(`tok-${who}`), account_id: `acc_${`usr_tk${who}`}`, expires_at: new Date(Date.now() + 60_000) }).execute()
 const mo = { id: 'usr_tkown', email: 'mo@example.com', role: 'member' as const }
 const as = (who: string) => ({ cookie: `openhut_session=tok-${who}` })
 const app = Fastify()

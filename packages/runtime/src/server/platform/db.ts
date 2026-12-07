@@ -33,23 +33,28 @@ export const isUniqueViolation = (err: unknown): boolean => typeof err === 'obje
 
 export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
   await addOrgIds()
-  await sql`create table if not exists person (
-    id text primary key, email text unique not null, name text not null default '', pass text, role text not null check (role in ('owner', 'admin', 'member')),
-    created_at timestamptz not null default now(), removed_at timestamptz)`.execute(db)
-  await sql`alter table person add column if not exists picture text`.execute(db)
-  await sql`create unique index if not exists one_owner on person (role) where role = 'owner'`.execute(db)
-  await sql`create table if not exists session (hash text primary key, person_id text not null references person(id), expires_at timestamptz not null)`.execute(db)
-  await sql`create table if not exists invite (
-    hash text primary key, role text not null check (role in ('admin', 'member')), created_by text not null references person(id), expires_at timestamptz not null)`.execute(db)
-  await sql`create table if not exists password_reset (hash text primary key, person_id text not null references person(id), expires_at timestamptz not null)`.execute(db)
-  await sql`create table if not exists phone_sign_in (
-    hash text primary key, person_id text not null references person(id), expires_at timestamptz not null,
-    session_hash text unique, device text, signed_in_at timestamptz)`.execute(db)
+  await sql`create table if not exists org (id text primary key, slug text unique not null, name text not null default '', created_at timestamptz not null default now())`.execute(db)
+  await sql`create table if not exists account (
+    id text primary key, email text unique not null, name text not null default '', picture text, pass text, google_sub text unique,
+    approved_at timestamptz, created_at timestamptz not null default now())`.execute(db)
+  await sql`create table if not exists member (
+    org_id text not null default ${sql.lit(HOME_ORG)}, id text primary key, account_id text not null references account(id),
+    role text not null check (role in ('owner', 'admin', 'member')), created_at timestamptz not null default now(), removed_at timestamptz)`.execute(db)
+  await sql`create unique index if not exists member_account on member (org_id, account_id) where removed_at is null`.execute(db)
+  await sql`create unique index if not exists member_owner on member (org_id) where role = 'owner'`.execute(db)
+  await sql`create table if not exists session (
+    id text primary key, token_hash text unique not null, account_id text not null references account(id), device text,
+    expires_at timestamptz not null, created_at timestamptz not null default now())`.execute(db)
+  await sql`create table if not exists code (
+    org_id text not null default ${sql.lit(HOME_ORG)}, id text primary key,
+    kind text not null check (kind in ('invite', 'password_reset', 'phone', 'telegram', 'oauth', 'github_install')),
+    token_hash text unique, member_id text references member(id), data text not null default '{}', expires_at timestamptz not null,
+    created_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists computer (
     id text primary key, name text not null, token_hash text unique not null, expires_at timestamptz, version text, gvisor boolean,
     update_error text, seen_at timestamptz, created_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists agent (
-    id text primary key, name text not null, owner_id text not null references person(id), instructions text not null,
+    id text primary key, name text not null, owner_id text not null references member(id), instructions text not null,
     model text not null default 'claude:sonnet', net integer unique not null check (net between 1 and 250),
     wanted text not null default 'stopped' check (wanted in ('running', 'stopped')),
     channel_key text not null, created_at timestamptz not null default now(),
@@ -72,19 +77,14 @@ export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
   await migrateAtBoot()
   await addOrgIds()
   await sql`create index if not exists record_by_parent on record (org_id, collection, parent)`.execute(db)
-  await sql`create table if not exists org (id text primary key, slug text unique not null, name text not null, owner_email text not null, created_at timestamptz not null default now())`.execute(db)
-  if (orgScope.single) await sql`insert into org (id, slug, name, owner_email) values (${HOME_ORG}, 'home', '', '') on conflict do nothing`.execute(db)
+  if (orgScope.single) await sql`insert into org (id, slug) values (${HOME_ORG}, 'home') on conflict do nothing`.execute(db)
   for (const row of (await sql<{ id: string; slug: string }>`select id, slug from org`.execute(db)).rows) orgScope.remember(row)
-  await sql`alter table person drop constraint if exists person_email_key`.execute(db)
-  await sql`create unique index if not exists person_email on person (org_id, email)`.execute(db)
-  await sql`drop index if exists one_owner`.execute(db)
-  await sql`create unique index if not exists one_owner_per_org on person (org_id) where role = 'owner'`.execute(db)
   await sql`drop index if exists chat_thread_key`.execute(db)
   await sql`create unique index if not exists chat_thread_org_key on thread (org_id, key) where key is not null`.execute(db)
 })
 
 async function addOrgIds(): Promise<void> {
-  const { rows } = await sql<{ name: string }>`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name <> 'org' and table_name not like 'chat_state%'`.execute(db)
+  const { rows } = await sql<{ name: string }>`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('org', 'account', 'session', 'computer') and table_name not like 'chat_state%'`.execute(db)
   for (const { name } of rows) await sql`alter table ${sql.table(name)} add column if not exists org_id text not null default ${sql.lit(HOME_ORG)}`.execute(db)
 }
 

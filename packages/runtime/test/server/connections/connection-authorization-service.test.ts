@@ -8,11 +8,12 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { connectionAuthorizationService } from '../../../src/server/connections/connection-authorization-service.ts'
 import { connectionService } from '../../../src/server/connections/connection-service.ts'
 import { mcp } from '../../../src/server/integrations/mcp/mcp.ts'
+import { addPeople } from '../people.ts'
 
 const lan = Object.values(networkInterfaces()).flat().find((each) => each?.family === 'IPv4' && !each.internal)?.address
 const actor = { id: 'usr_aaaaaaaa', email: 'owner@example.com', role: 'owner' as const }
 await migrate()
-await db.insertInto('person').values({ id: actor.id, email: actor.email, role: 'owner' }).execute()
+await addPeople({ id: actor.id, email: actor.email, role: 'owner' })
 
 test('a sign-in registers OpenHut, finishes once, and its token reaches the tools', { skip: !lan && 'needs a non-loopback address' }, async () => {
   const server = await oauthMcpServer(lan ?? '')

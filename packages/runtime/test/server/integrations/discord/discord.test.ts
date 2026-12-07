@@ -6,6 +6,7 @@ import { seal } from '../../../../src/server/platform/secrets.ts'
 import { send } from '../../../../src/server/chat/bots.ts'
 import type { CardSpec } from '@openhut/common/cards/card.ts'
 import { HOME_ORG } from '../../../../src/server/platform/org-scope.ts'
+import { addPeople } from '../../people.ts'
 
 const at = (chat: string, thread?: string) => ({ platform: 'discord', chat_id: chat, ...thread && { thread_id: thread }, chat_name: '' })
 
@@ -180,7 +181,7 @@ test('a post tags only bots of agents in the same org that are in the server, an
   const tokenOf = (id: string) => `${Buffer.from(id).toString('base64')}.GhTq2x.secret`
   const [ME, FIXER, OUTSIDER, ABSENT] = ['3000000000000000001', '3000000000000000002', '3000000000000000003', '3000000000000000004']
   await migrate()
-  await db.insertInto('person').values({ id: 'usr_mention1', email: 'mention@example.com', role: 'owner', removed_at: null }).execute()
+  await addPeople({ id: 'usr_mention1', email: 'mention@example.com', role: 'owner', removed_at: null })
   const agents = [['ag_mention1', 'Egghead', HOME_ORG, ME], ['ag_mention2', 'CI Fixer', HOME_ORG, FIXER], ['ag_mention3', 'Outsider', 'org_b', OUTSIDER], ['ag_mention4', 'Absent', HOME_ORG, ABSENT]]
   for (const [index, [id, name, org, bot]] of agents.entries()) {
     await db.insertInto('agent').values({ id, name, org_id: org, owner_id: 'usr_mention1', instructions: '#', model: 'sonnet', net: 60 + index, channel_key: seal('k'.repeat(48)) }).execute()

@@ -11,9 +11,10 @@ import { inboxService } from '../../../src/server/inbox/inbox-service.ts'
 import { activity } from '../../../src/server/gateway/activity.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
 import { throughCallTool } from '../../helpers/through-call-tool.ts'
+import { addPeople } from '../people.ts'
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_rtgowner', email: 'rtg@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_rtgowner', email: 'rtg@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_rtgagent', name: 'Dev', owner_id: 'usr_rtgowner', instructions: '#', model: 'claude:sonnet', net: 71, channel_key: seal('k'.repeat(48)), awake: true }).execute()
 await db.insertInto('channel').values({ id: 'ch_rtgteleg', agent_id: 'ag_rtgagent', kind: 'telegram', status: 'connected', account: '@dev_bot', owner_address: '15550002222', open: true, allowed: '', secrets: '' }).execute()
 

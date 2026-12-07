@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { permissions } from '../../../src/server/permissions/permissions.ts'
 import type { ToolSpec } from '../../../src/server/integrations/connector.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
+import { addPeople } from '../people.ts'
 
 const DO = 'mcp.digitalocean.com/registry'
 const spec = (extra: Partial<ToolSpec>): ToolSpec => ({ name: 'tool', description: '', schema: {}, ...extra })
@@ -50,7 +51,7 @@ test('a catch-all tool leaves the list; its inner actions sit under their groups
 
 test('an inner action takes its own setting, else its group\'s, else its default; unlabeled ones ask', async () => {
   await migrate()
-  await db.insertInto('person').values({ id: 'usr_permsunit', email: 'unit@example.com', role: 'owner', removed_at: null }).execute()
+  await addPeople({ id: 'usr_permsunit', email: 'unit@example.com', role: 'owner', removed_at: null })
   await db.insertInto('agent').values({ id: 'ag_permsunit', name: 'Unit', owner_id: 'usr_permsunit', instructions: '#', model: 'claude:sonnet', net: 75, channel_key: 'k', awake: false }).execute()
   await db.insertInto('connection').values({ id: 'cn_permsunit1', kind: 'mcp', name: 'DigitalOcean', owner_id: 'usr_permsunit', config: '{}' }).execute()
   const actor = { id: 'usr_permsunit', email: 'unit@example.com', role: 'owner' as const }

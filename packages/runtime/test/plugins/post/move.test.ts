@@ -5,9 +5,10 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { recordsService } from '../../../src/server/platform/records.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
+import { addPeople } from '../../server/people.ts'
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_moveown1', email: 'move@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_moveown1', email: 'move@example.com', role: 'owner', removed_at: null })
 const notify = JSON.stringify({ default: { platform: 'discord', chat_id: '111', chat_name: '#alerts' }, rules: 'Outages go to #alerts.' })
 for (const [id, name, stored, net] of [['ag_movepol1', 'Police', notify, 97], ['ag_moveops1', 'Ops', null, 98]] as const) {
   await db.insertInto('agent').values({ id, name, owner_id: 'usr_moveown1', instructions: `You are ${name}.`, model: 'sonnet', net, channel_key: seal('k'.repeat(48)), notify: stored, awake: true }).execute()

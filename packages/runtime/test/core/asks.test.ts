@@ -24,12 +24,13 @@ import { config } from '../../src/server/platform/config.ts'
 import { plugins } from '../../src/core/plugins.ts'
 import { throughCallTool } from '../helpers/through-call-tool.ts'
 import { GENERIC, ownTools } from '../../src/core/skills.ts'
+import { addPeople } from '../server/people.ts'
 
 config.quietMs = 1000
 
 const agentd = fakeAgentd()
 await migrate()
-await db.insertInto('person').values({ id: 'usr_chgowner', email: 'chg@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_chgowner', email: 'chg@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_chgagent', name: 'Dev', owner_id: 'usr_chgowner', instructions: '#', model: 'claude:sonnet', net: 73, channel_key: seal('k'.repeat(48)), awake: false }).execute()
 await db.insertInto('channel').values({ id: 'ch_chgteleg', agent_id: 'ag_chgagent', kind: 'telegram', status: 'connected', account: '@chg_bot', owner_address: '15550002222', open: false, allowed: '', secrets: '' }).execute()
 

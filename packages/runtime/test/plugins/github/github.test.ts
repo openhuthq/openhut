@@ -8,9 +8,10 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { refresh, signIn } from '../../server/agents/signed-in.ts'
+import { addPeople } from '../../server/people.ts'
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_ghsignow', email: 'ghsign@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_ghsignow', email: 'ghsign@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_ghsignag', name: 'Database', owner_id: 'usr_ghsignow', instructions: '#', model: 'claude:sonnet', net: 71, channel_key: seal('k'.repeat(48)) }).execute()
 signIn({ email: 'ghsign@example.com' })
 await refresh()

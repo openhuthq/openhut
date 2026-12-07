@@ -5,9 +5,10 @@ import { activity } from '../../../src/plugins/chat/activity.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
+import { addPeople } from '../../server/people.ts'
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_actown01', email: 'act@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_actown01', email: 'act@example.com', role: 'owner', removed_at: null })
 const agents = [['ag_actchief', 'Chief', false], ['ag_actcifix', 'CI Fixer', true], ['ag_actdiary', 'Diary', false]] as const
 for (const [index, [id, name, shared]] of agents.entries()) {
   await db.insertInto('agent').values({ id, name, owner_id: 'usr_actown01', shared, instructions: '#', model: 'sonnet', net: 170 + index, channel_key: seal('k'.repeat(48)) }).execute()

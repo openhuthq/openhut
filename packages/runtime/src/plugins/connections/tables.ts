@@ -6,7 +6,7 @@ import { CallOutcome, ConnectionKind } from '@openhut/common/connections/connect
 export async function createTables(db: Kysely<Database>): Promise<void> {
   await sql`create table if not exists connection (
     id text primary key, kind text not null check (kind in (${sql.join(ConnectionKind.options.map((kind) => sql.lit(kind)))})),
-    name text not null, owner_id text not null references person(id), config text not null, everyone boolean not null default false,
+    name text not null, owner_id text not null references member(id), config text not null, everyone boolean not null default false,
     created_at timestamptz not null default now(), account text not null default '', sign_in boolean not null default false, changed_by text)`.execute(db)
   await sql`create table if not exists connection_access (
     id text primary key, connection_id text not null references connection(id) on delete cascade, agent_id text not null references agent(id) on delete cascade,

@@ -17,19 +17,20 @@ import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
 import { HERE } from '../../../src/server/team/home.ts'
 import { useFakeRecords } from '../agents/records-fake.ts'
+import { addPeople } from '../people.ts'
 
 const KEY = { authorization: 'Bearer test-key' }
 
 await migrate()
 useFakeRecords({ by: HERE })
-await db.insertInto('person').values([
+await addPeople([
   { id: 'usr_liveown', email: 'owner@example.com', name: 'Owner', role: 'owner', removed_at: null },
   { id: 'usr_livemia', email: 'mia@example.com', name: 'Mia', role: 'member', removed_at: null },
   { id: 'usr_livezed', email: 'zed@example.com', name: 'Zed', role: 'member', removed_at: null },
-]).execute()
+])
 await db.insertInto('session').values([
-  { hash: sha('ohs_livemia'), person_id: 'usr_livemia', expires_at: new Date(Date.now() + 600_000) },
-  { hash: sha('ohs_livezed'), person_id: 'usr_livezed', expires_at: new Date(Date.now() + 600_000) },
+  { id: `ses_${'ohs_livemia'}`, token_hash: sha('ohs_livemia'), account_id: `acc_${'usr_livemia'}`, expires_at: new Date(Date.now() + 600_000) },
+  { id: `ses_${'ohs_livezed'}`, token_hash: sha('ohs_livezed'), account_id: `acc_${'usr_livezed'}`, expires_at: new Date(Date.now() + 600_000) },
 ]).execute()
 await db.insertInto('agent').values({ id: 'ag_liveteam', name: 'Teamer', owner: 'owner@example.com', owner_id: 'usr_liveown', people: '["mia@example.com"]', instructions: '# Teamer', model: 'sonnet', net: 31, channel_key: seal('k'.repeat(48)), awake: true }).execute()
 const MIA = { cookie: 'openhut_session=ohs_livemia' }

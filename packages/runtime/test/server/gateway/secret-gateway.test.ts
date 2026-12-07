@@ -8,6 +8,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
 import { throughCallTool } from '../../helpers/through-call-tool.ts'
+import { addPeople } from '../people.ts'
 
 const VALUE = 'sk_test_OBVIOUS_FAKE_VALUE_123'
 const written: string[] = []
@@ -35,7 +36,7 @@ keyedRoute.origin = () => `http://127.0.0.1:${(fake.address() as AddressInfo).po
 
 fakeAgentd()
 await migrate()
-await db.insertInto('person').values({ id: 'usr_secowner', email: 'sec@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_secowner', email: 'sec@example.com', role: 'owner', removed_at: null })
 for (const [id, net] of [['ag_secagent', 81], ['ag_secother', 82]] as const) await db.insertInto('agent').values({ id, name: 'Pulse', owner_id: 'usr_secowner', instructions: '#', model: 'claude:sonnet', net, channel_key: seal('k'.repeat(48)), awake: false }).execute()
 signIn({ email: 'sec@example.com' })
 runSet.watch()

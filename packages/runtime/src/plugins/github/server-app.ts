@@ -14,6 +14,7 @@ import { page, posting } from '../../server/platform/page.ts'
 import { listOf } from '../../server/platform/responses.ts'
 import { settings } from '../../server/platform/settings.ts'
 import { isAdmin, requireAdmin, who, type Caller } from '../../server/team/identity.ts'
+import { roster } from '../../server/team/people.ts'
 
 const LAUNCH_MS = 15 * 60_000
 const launches = new Map<string, { url: string; manifest: string; expires: number }>()
@@ -22,7 +23,7 @@ export const serverAppService = {
   async get({ actor }: { actor: Caller }): Promise<GithubAppInfo> {
     const app = github.app()
     const asks = settings.githubAsks()
-    const askedBy = isAdmin(actor) && asks.length ? (await db.selectFrom('person').select(['name', 'email']).where('id', 'in', asks).execute()).map((person) => person.name || person.email) : []
+    const askedBy = isAdmin(actor) && asks.length ? (await db.selectFrom(roster()).select(['name', 'email']).where('id', 'in', asks).execute()).map((person) => person.name || person.email) : []
     if (!app) return { object: 'github_app', app: null, asked: asks.includes(actor.id), askedBy }
     const repositories = await github.repositories().catch((err: unknown) => {
       log.warn({ event: 'github.repositories_failed', error: messageOf(err) })

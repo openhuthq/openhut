@@ -29,6 +29,7 @@ import { liveThreads, type LiveTurnHandle } from './live.ts'
 import { statusChunk, turns, type TurnEnd, type TurnRun } from './turns.ts'
 import { threadMembers, type MemberRow } from './thread-members.ts'
 import { orgScope } from '../platform/org-scope.ts'
+import { roster } from '../team/people.ts'
 
 const TURN_MS = 2 * 60 * 60_000
 const DAY_MS = 24 * 60 * 60_000
@@ -888,7 +889,7 @@ async function waitingChanged(askId: string): Promise<void> {
 
 async function waitingOn(): Promise<Waiting> {
   const [asked, hooks] = await Promise.all([
-    db.selectFrom('ask').select(['agent_id', 'origin', 'kind', 'input', 'person_id']).where('status', '=', 'open').execute(),
+    db.selectFrom('ask').select(['agent_id', 'origin', 'kind', 'input', 'member_id']).where('status', '=', 'open').execute(),
     db.selectFrom('inbox_source').select(['id', 'last_at']).where('kind', '=', 'webhook').execute(),
   ])
   const kinds = Object.fromEntries(plugins().flatMap((plugin) => Object.entries(plugin.asks ?? {})))
@@ -896,7 +897,7 @@ async function waitingOn(): Promise<Waiting> {
   for (const ask of asked) {
     const id = await threadService.threadOfOrigin({ agentId: ask.agent_id, origin: JSON.parse(ask.origin) as { platform: string; chat_id: string } }).catch(() => undefined)
     const kind = kinds[ask.kind]
-    if (id) asks.set(id, [...asks.get(id) ?? [], { agentId: ask.agent_id, anyone: !kind?.replies && (kind?.anyone?.(JSON.parse(ask.input)) ?? false), personId: kind?.replies ? ask.person_id : null }])
+    if (id) asks.set(id, [...asks.get(id) ?? [], { agentId: ask.agent_id, anyone: !kind?.replies && (kind?.anyone?.(JSON.parse(ask.input)) ?? false), personId: kind?.replies ? ask.member_id : null }])
   }
   return { asks, calledAt: new Map(hooks.map((hook) => [hook.id, hook.last_at ? new Date(hook.last_at).getTime() : 0])) }
 }
@@ -907,7 +908,7 @@ async function viewOf(actor?: Caller): Promise<View> {
     actor ? threadMembers.of(actor.email) : new Map<string, MemberRow>(),
     actor ? agentService.visibleIds({ actor }) : new Set<string>(),
     db.selectFrom('agent').select(['id', 'owner']).execute(),
-    db.selectFrom('person').select('email').execute(),
+    db.selectFrom(roster()).select('email').execute(),
   ])
   return { waiting, personId: actor?.id, members, usable, owned: new Set(agents.filter((agent) => actor && agent.owner === actor.email).map((agent) => agent.id)), people: new Set(people.map((row) => row.email)) }
 }
@@ -965,14 +966,14 @@ async function namesNear(agent: AgentRow): Promise<string[]> {
 }
 
 async function peopleNames(): Promise<Map<string, string>> {
-  const rows = await db.selectFrom('person').select(['email', 'name']).where('removed_at', 'is', null).execute()
+  const rows = await db.selectFrom(roster()).select(['email', 'name']).where('removed_at', 'is', null).execute()
   return new Map(rows.filter((row) => row.name.trim()).map((row) => [row.email, row.name.trim()]))
 }
 
 async function mentionedPeople({ text, given = [] }: { text: string; given?: string[] }): Promise<string[]> {
   if (!given.length && !text.includes('@')) return []
   const names = await peopleNames()
-  const known = new Set((await db.selectFrom('person').select('email').where('removed_at', 'is', null).execute()).map((row) => row.email))
+  const known = new Set((await db.selectFrom(roster()).select('email').where('removed_at', 'is', null).execute()).map((row) => row.email))
   return [...new Set([...taggedIn({ text, names }), ...given])].filter((email) => known.has(email))
 }
 

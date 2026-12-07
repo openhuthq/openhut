@@ -11,6 +11,7 @@ import { inbound, telegramSecret } from '../../../src/server/channels/inbound.ts
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { chat } from '../../../src/server/chat/index.ts'
+import { addPeople } from '../people.ts'
 
 const sent: { chat_id: number; text: string }[] = []
 const telegram = createServer((req, res) => {
@@ -29,7 +30,7 @@ Object.assign(config, { telegramApi: `http://127.0.0.1:${(telegram.address() as 
 fakeAgentd()
 test.mock.method(chat, 'flush', async () => undefined)
 await migrate()
-await db.insertInto('person').values({ id: 'usr_tgowner1', email: 'tg@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_tgowner1', email: 'tg@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values([
   { id: 'ag_tgclaim1', name: 'Juniper', owner_id: 'usr_tgowner1', instructions: '#', model: 'claude:sonnet', net: 74, channel_key: seal('k'.repeat(48)), awake: false },
   { id: 'ag_tgclaim2', name: 'Rover', owner_id: 'usr_tgowner1', instructions: '#', model: 'claude:sonnet', net: 75, channel_key: seal('k'.repeat(48)), awake: false },

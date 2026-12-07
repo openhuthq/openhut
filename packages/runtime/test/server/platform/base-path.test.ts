@@ -10,9 +10,10 @@ import { underBase } from '../../../src/server/platform/web-app.ts'
 import { googleStateCookie, sessionToken, setSessionCookie } from '../../../src/server/team/identity.ts'
 import { phoneSignInController } from '../../../src/server/team/phone-sign-in-controller.ts'
 import { returnPath, teamService } from '../../../src/server/team/team-service.ts'
+import { addPeople } from '../people.ts'
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_baseown', email: 'base@example.com', role: 'owner' }).execute()
+await addPeople({ id: 'usr_baseown', email: 'base@example.com', role: 'owner' })
 const owner = { id: 'usr_baseown', email: 'base@example.com', role: 'owner' as const }
 const app = Fastify()
 answerErrors(app)

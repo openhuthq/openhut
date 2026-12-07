@@ -29,6 +29,7 @@ import { activity } from '../gateway/activity.ts'
 import { turns } from '../threads/turns.ts'
 import { sleep } from '../computers/sleep.ts'
 import { orgScope } from '../platform/org-scope.ts'
+import { roster } from '../team/people.ts'
 
 const RECONCILE_MS = 30_000
 const HEALTH_MS = 5_000
@@ -140,7 +141,7 @@ export const agentService = {
 
   async ownerOf({ id }: { id: string }): Promise<Caller> {
     const facts = await agentService.find({ id })
-    const person = await db.selectFrom('person').select(['id', 'email', 'role']).where('email', '=', facts.owner).where('removed_at', 'is', null).executeTakeFirst()
+    const person = await db.selectFrom(roster()).select(['id', 'email', 'role']).where('email', '=', facts.owner).where('removed_at', 'is', null).executeTakeFirst()
     if (!person) throw new HttpError(409, `${facts.value.name}'s owner isn't on the team any more, so it can't change itself. An admin can make someone else its owner.`)
     return person
   },
@@ -418,7 +419,7 @@ function accessOf(facts: Pick<AgentFacts, 'personal' | 'owner' | 'control'>): Ac
 }
 
 async function teamOnly({ owner, people, sidebars }: { owner: string; people: string[]; sidebars: string[] }): Promise<{ people: string[]; sidebars: string[] }> {
-  const members = new Set([owner, ...(await db.selectFrom('person').select('email').where('removed_at', 'is', null).execute()).map((row) => row.email)])
+  const members = new Set([owner, ...(await db.selectFrom(roster()).select('email').where('removed_at', 'is', null).execute()).map((row) => row.email)])
   const clean = (emails: string[]) => [...new Set(emails.map((email) => email.toLowerCase()))].filter((email) => email !== owner)
   const outside = [...clean(people), ...clean(sidebars)].find((email) => !members.has(email))
   if (outside) throw new HttpError(400, `${outside} isn’t on this team yet. Invite them first.`, { param: 'people' })

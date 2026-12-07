@@ -10,10 +10,11 @@ import { runSet } from '../../../src/server/agents/run-set.ts'
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
+import { addPeople } from '../people.ts'
 
 await migrate()
 await settings.setTimeZone('Europe/Berlin')
-await db.insertInto('person').values({ id: 'usr_rtnowner', email: 'rtn@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_rtnowner', email: 'rtn@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values([
   { id: 'ag_rtnfirst', name: 'Dev', owner_id: 'usr_rtnowner', instructions: '#', model: 'claude:sonnet', net: 61, channel_key: seal('k'.repeat(48)), awake: true },
   { id: 'ag_rtnother', name: 'Ops', owner_id: 'usr_rtnowner', instructions: '#', model: 'claude:sonnet', net: 62, channel_key: seal('k'.repeat(48)), awake: true },

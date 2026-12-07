@@ -6,9 +6,10 @@ import { settings } from '../../../src/server/platform/settings.ts'
 import { recordsService } from '../../../src/server/platform/records.ts'
 import { defaultModel } from '../../../src/server/agents/agent-service.ts'
 import { seed } from '../../../src/server/agents/seed.ts'
+import { addPeople } from '../people.ts'
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_seedownr', email: 'seed@example.com', role: 'owner' }).execute()
+await addPeople({ id: 'usr_seedownr', email: 'seed@example.com', role: 'owner' })
 
 test('self-hosted agents default to Claude; with OpenHut credits they default to the credits model', async () => {
   assert.equal(defaultModel(), 'claude:sonnet')

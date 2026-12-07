@@ -9,6 +9,7 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { browserController } from '../../../src/server/agents/browser-controller.ts'
 import { validatorCompiler } from 'fastify-type-provider-zod'
+import { addPeople } from '../people.ts'
 
 const KEY = { authorization: 'Bearer test-key' }
 const heard: string[] = []
@@ -23,7 +24,7 @@ const agentd = createServer((sock) => {
 agentd.unref()
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_browsown', email: 'owner@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_browsown', email: 'owner@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_browseon', name: 'Scout', owner_id: 'usr_browsown', instructions: '# Scout', model: 'sonnet', net: 21, channel_key: seal('k'.repeat(32)), web_browser: true }).execute()
 await db.insertInto('agent').values({ id: 'ag_browseof', name: 'Ops', owner_id: 'usr_browsown', instructions: '# Ops', model: 'sonnet', net: 22, channel_key: seal('k'.repeat(32)) }).execute()
 

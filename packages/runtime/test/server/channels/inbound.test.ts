@@ -6,12 +6,13 @@ import { seal } from '../../../src/server/platform/secrets.ts'
 import { inbound, once, relayedAt } from '../../../src/server/channels/inbound.ts'
 import { inbox } from '../../../src/server/inbox/inbox.ts'
 import { slack, slackSigned } from '../../../src/server/integrations/slack/slack.ts'
+import { addPeople } from '../people.ts'
 
 const SIGNING = 'b'.repeat(32)
 const PROXY = 'proxy-secret'
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_inbowner', email: 'inbound@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_inbowner', email: 'inbound@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_inbslack', name: 'Wren', owner_id: 'usr_inbowner', instructions: '#', model: 'claude:sonnet', net: 91, channel_key: seal('k'.repeat(48)), awake: false }).execute()
 await db.insertInto('channel').values({ id: 'ch_inbslack', agent_id: 'ag_inbslack', kind: 'slack', status: 'connected', account: null, owner_address: '', open: false, allowed: 'C0WREN0001', secrets: seal(JSON.stringify({ botToken: 'xoxb-wren', signingSecret: SIGNING })) }).execute()
 

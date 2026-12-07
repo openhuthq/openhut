@@ -2,12 +2,13 @@ import { sql, type Selectable } from 'kysely'
 import { db } from '../platform/db.ts'
 import type { Database } from '../platform/db-schema.ts'
 import { emit } from '../platform/events.ts'
+import { roster } from '../team/people.ts'
 
 export type MemberRow = Selectable<Database['thread_member']>
 
 export const threadMembers = {
   async join({ threadId, emails, at = new Date(), mentioned = false, seen }: { threadId: string; emails: string[]; at?: Date; mentioned?: boolean; seen?: Date }): Promise<void> {
-    const people = emails.length ? await db.selectFrom('person').select('email').where('email', 'in', [...new Set(emails)]).where('removed_at', 'is', null).execute() : []
+    const people = emails.length ? await db.selectFrom(roster()).select('email').where('email', 'in', [...new Set(emails)]).where('removed_at', 'is', null).execute() : []
     if (!people.length) return
     await db.insertInto('thread_member').values(people.map(({ email }) => ({ thread_id: threadId, email, joined_at: at, ...mentioned && { mentioned_at: at }, ...seen && { seen_at: seen } })))
       .onConflict((conflict) => conflict.columns(['thread_id', 'email']).doUpdateSet({

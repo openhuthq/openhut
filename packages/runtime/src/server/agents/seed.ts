@@ -9,6 +9,7 @@ import { recordsService } from '../platform/records.ts'
 import { HOME_ORG, orgScope } from '../platform/org-scope.ts'
 import { newId } from '../platform/secrets.ts'
 import { agentService, copiedSummaryOf } from './agent-service.ts'
+import { roster } from '../team/people.ts'
 
 const SEEDED = 'egghead_seeded'
 const RETRY_MS = 30_000
@@ -25,7 +26,7 @@ export const seed = {
 
   async run(): Promise<void> {
     if (await db.selectFrom('setting').select('name').where('name', '=', SEEDED).executeTakeFirst()) return
-    const owner = await db.selectFrom('person').select(['id', 'email', 'role']).where('role', '=', 'owner').where('removed_at', 'is', null).executeTakeFirst()
+    const owner = await db.selectFrom(roster()).select(['id', 'email', 'role']).where('role', '=', 'owner').where('removed_at', 'is', null).executeTakeFirst()
     if (!owner) return
     const id = orgScope.current() === HOME_ORG ? EGGHEAD.id : newId('ag')
     if (!(await recordsService.get({ collection: 'agent', id }))) {

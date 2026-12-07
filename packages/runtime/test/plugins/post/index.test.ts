@@ -5,9 +5,10 @@ import { channelService } from '../../../src/server/channels/channel-service.ts'
 import { chat } from '../../../src/server/chat/index.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
+import { addPeople } from '../../server/people.ts'
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_postown1', email: 'postown@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_postown1', email: 'postown@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_postnote', name: 'Police', owner_id: 'usr_postown1', instructions: '#', model: 'sonnet', net: 96, channel_key: seal('k'.repeat(48)) }).execute()
 mock.method(channelService, 'postTargets', async () => [
   { channel: 'ch_postdisc', chat: '111', place: '#alerts', target: 'discord:111' },

@@ -22,14 +22,15 @@ import { useFakeRecords } from '../agents/records-fake.ts'
 import type { SendChat } from '@openhut/common/threads/thread.ts'
 import { replyText } from '@openhut/common/threads/reply.ts'
 import { inbox } from '../../../src/server/inbox/inbox.ts'
+import { addPeople } from '../people.ts'
 
 await migrate()
 const WS = 'ws_chattest'
 const fake = useFakeRecords({ by: HERE })
-await db.insertInto('person').values([
+await addPeople([
   { id: 'usr_chatownr', email: 'owner@example.com', name: 'Olive', role: 'owner', removed_at: null },
   { id: 'usr_chatmate', email: 'mate@example.com', name: 'Mattie', role: 'member', removed_at: null },
-]).execute()
+])
 await db.insertInto('agent').values([
   { id: 'ag_chatrunn', name: 'Runner', owner_id: 'usr_chatownr', instructions: '# Runner', model: 'sonnet', net: 21, channel_key: seal('k'.repeat(48)), awake: true },
   { id: 'ag_chatcard', name: 'Carder', owner_id: 'usr_chatownr', instructions: '# Carder', model: 'sonnet', net: 23, channel_key: seal('k'.repeat(48)), awake: true },

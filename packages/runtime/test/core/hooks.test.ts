@@ -7,9 +7,10 @@ import { gatewayServer } from '../../src/server/gateway/gateway-server.ts'
 import { activity } from '../../src/server/gateway/activity.ts'
 import { db, migrate } from '../../src/server/platform/db.ts'
 import { agentToken, seal } from '../../src/server/platform/secrets.ts'
+import { addPeople } from '../server/people.ts'
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_hookownr', email: 'hooks@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_hookownr', email: 'hooks@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_hookagnt', name: 'Hooks', owner_id: 'usr_hookownr', instructions: '#', model: 'claude:sonnet', net: 91, channel_key: seal('k'.repeat(48)) }).execute()
 const server = gatewayServer.create().listen(0, '127.0.0.1')
 await new Promise((resolve) => server.once('listening', resolve))

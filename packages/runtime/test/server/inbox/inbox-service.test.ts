@@ -22,10 +22,11 @@ import { agentService } from '../../../src/server/agents/agent-service.ts'
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
 import { throughCallTool } from '../../helpers/through-call-tool.ts'
+import { addPeople } from '../people.ts'
 
 fakeAgentd()
 await migrate()
-await db.insertInto('person').values({ id: 'usr_hookownr', email: 'hook@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_hookownr', email: 'hook@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_hookpuls', name: 'Pulse', owner_id: 'usr_hookownr', instructions: '#', model: 'claude:sonnet', net: 91, channel_key: seal('k'.repeat(48)), awake: false }).execute()
 await db.insertInto('channel').values({ id: 'ch_hookslak', agent_id: 'ag_hookpuls', kind: 'slack', status: 'connected', account: null, owner_address: '', open: false, allowed: 'C0ALERTS', secrets: '' }).execute()
 signIn({ email: 'hook@example.com' })
@@ -170,7 +171,7 @@ test('the owner sees the last payload a webhook got', async () => {
 })
 
 test('a member who can chat with a whole-team agent can\'t touch its webhooks or routines, or approve add_webhook', async () => {
-  await db.insertInto('person').values({ id: 'usr_hookmmbr', email: 'member@example.com', role: 'member', removed_at: null }).execute()
+  await addPeople({ id: 'usr_hookmmbr', email: 'member@example.com', role: 'member', removed_at: null })
   const member = { id: 'usr_hookmmbr', email: 'member@example.com', role: 'member' as const }
   await agentService.update({ actor: owner, id: 'ag_hookpuls', patch: { shared: true } })
   assert.equal((await agentService.requireUse({ actor: member, id: 'ag_hookpuls' })).id, 'ag_hookpuls')

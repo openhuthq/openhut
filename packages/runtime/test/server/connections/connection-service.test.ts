@@ -11,10 +11,11 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
+import { addPeople } from '../people.ts'
 
 fakeAgentd()
 await migrate()
-await db.insertInto('person').values({ id: 'usr_permowner', email: 'perm@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_permowner', email: 'perm@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_permagent', name: 'Pulse', owner_id: 'usr_permowner', instructions: '#', model: 'claude:sonnet', net: 74, channel_key: seal('k'.repeat(48)), awake: false }).execute()
 await db.insertInto('connection').values({ id: 'cn_permdo0001', kind: 'mcp', name: 'DigitalOcean', owner_id: 'usr_permowner', config: seal('{}') }).execute()
 signIn({ email: 'perm@example.com' })

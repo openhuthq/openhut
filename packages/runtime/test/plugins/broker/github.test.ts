@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createVerify, generateKeyPairSync } from 'node:crypto'
 import { github } from '../../../src/plugins/broker/github.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
+import { addPeople } from '../../server/people.ts'
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const APP = { id: 42, slug: 'acme-openhut', name: 'acme-openhut', owner: 'acme', ownerType: 'Organization' as const, ownerAvatar: 'https://avatars.githubusercontent.com/u/1', pem: privateKey.export({ type: 'pkcs1', format: 'pem' }).toString(), botId: 99 }
@@ -50,7 +51,7 @@ test('the gateway\'s token is minted as the server app, then cached', async (t) 
   const { db, migrate } = await import('../../../src/server/platform/db.ts')
   const { seal } = await import('../../../src/server/platform/secrets.ts')
   await migrate()
-  await db.insertInto('person').values({ id: 'usr_ghtokenn', email: 'gh@example.com', role: 'owner', removed_at: null }).execute()
+  await addPeople({ id: 'usr_ghtokenn', email: 'gh@example.com', role: 'owner', removed_at: null })
   await db.insertInto('agent').values({ id: 'ag_ghtokenn', name: 'Dev', owner_id: 'usr_ghtokenn', instructions: '#', model: 'sonnet', net: 13, channel_key: seal('k'.repeat(32)) }).execute()
   await db.insertInto('connection').values({ id: 'cn_ghtokenn', kind: 'github', name: 'GitHub', owner_id: 'usr_ghtokenn', config: seal(JSON.stringify({ installationId: 8 })), created_at: new Date() }).execute()
   await assert.rejects(github.gitToken({ agentId: 'ag_ghtokenn' }), /No GitHub connection is granted/)

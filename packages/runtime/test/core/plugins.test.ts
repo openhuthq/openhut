@@ -25,7 +25,7 @@ test('migrate makes the core tables, then each plugin\'s, in list order', async 
   await migrate()
   await migrate()
   const tables = (await sql<{ name: string }>`select table_name as name from information_schema.tables where table_schema = 'public'`.execute(db)).rows.map((row) => row.name)
-  for (const table of ['person', 'agent', 'record', 'channel', 'telegram_code', 'connection', 'connection_access', 'tool_call', 'tool_rule', 'agent_key', 'ask', 'inbox_source', 'inbox_item', 'github_face', 'github_intro', 'artifact', 'artifact_file', 'task', 'task_pr', 'task_issue', 'task_activity']) assert.ok(tables.includes(table), table)
+  for (const table of ['org', 'account', 'member', 'session', 'code', 'agent', 'record', 'channel', 'telegram_code', 'connection', 'connection_access', 'tool_call', 'tool_rule', 'agent_key', 'ask', 'inbox_source', 'inbox_item', 'github_face', 'github_intro', 'artifact', 'artifact_file', 'task', 'task_pr', 'task_issue', 'task_activity']) assert.ok(tables.includes(table), table)
   const owners = plugins().filter((plugin) => plugin.migrate).map((plugin) => plugin.name)
   assert.deepEqual(owners, ['chat', 'channels', 'connections', 'keys', 'asks', 'inbox', 'post', 'github', 'artifacts', 'tasks'])
 })

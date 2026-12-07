@@ -13,6 +13,7 @@ import type { Caller } from '../team/identity.ts'
 import { taggedIn, threadService, type ThreadPlace } from '../threads/thread-service.ts'
 import { bots } from './bots.ts'
 import { orgScope } from '../platform/org-scope.ts'
+import { roster } from '../team/people.ts'
 
 const MAX_HOPS = 3
 const MAX_TRIES = 3
@@ -136,7 +137,7 @@ async function mayReach({ by, from, place, agentId }: { by: unknown; from: strin
     const channel = await db.selectFrom('channel').select('allowed').where('agent_id', '=', agentId).where('kind', '=', place.platform as 'discord').where('status', '=', 'connected').executeTakeFirst()
     return !!channel && channel.allowed.split(',').includes(place.chat_id)
   }
-  const person = typeof by === 'string' ? await db.selectFrom('person').select(['id', 'email', 'role']).where('email', '=', by).where('removed_at', 'is', null).executeTakeFirst() : undefined
+  const person = typeof by === 'string' ? await db.selectFrom(roster()).select(['id', 'email', 'role']).where('email', '=', by).where('removed_at', 'is', null).executeTakeFirst() : undefined
   const actor: Caller | undefined = person ?? await agentService.ownerOf({ id: from }).catch(() => undefined)
   return !!actor && (await agentService.visibleIds({ actor })).has(agentId)
 }

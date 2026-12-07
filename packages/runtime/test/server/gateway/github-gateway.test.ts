@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
+import { addPeople } from '../people.ts'
 
 const GITHUB_TOKEN = 'ghs_installation-token'
 const root = mkdtempSync(join(tmpdir(), 'openhut-git-'))
@@ -35,7 +36,7 @@ await migrate()
 const { settings } = await import('../../../src/server/platform/settings.ts')
 await settings.setGithubApp({ id: 42, slug: 'acme-hut', name: 'acme-hut', owner: 'acme', ownerType: 'Organization', ownerAvatar: '', pem: generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' }).toString(), botId: 99 })
 const app = { installationId: 7 }
-await db.insertInto('person').values({ id: 'usr_gitowner', email: 'git@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_gitowner', email: 'git@example.com', role: 'owner', removed_at: null })
 for (const [id, net] of [['ag_gitgrant', 11], ['ag_gitnone0', 12]] as const) await db.insertInto('agent').values({ id, name: id, owner_id: 'usr_gitowner', instructions: '#', model: 'sonnet', net, channel_key: seal('k'.repeat(32)) }).execute()
 await db.insertInto('connection').values({ id: 'cn_gitgithub', kind: 'github', name: 'GitHub', owner_id: 'usr_gitowner', config: seal(JSON.stringify(app)), created_at: new Date() }).execute()
 await db.insertInto('connection_access').values({ id: 'gr_gitgrant', connection_id: 'cn_gitgithub', agent_id: 'ag_gitgrant', created_at: new Date() }).execute()

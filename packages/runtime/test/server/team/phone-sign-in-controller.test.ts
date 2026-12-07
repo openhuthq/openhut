@@ -32,7 +32,7 @@ test('a code signs a phone in once and lands on the app; the code is the public 
   const token = url.split('/').at(-1) ?? ''
   assert.ok(url.startsWith(`${publicAddress()}/api/phone-sign-ins/ohp_`))
   assert.ok(Date.parse(expiresAt) - Date.now() <= 5 * 60_000)
-  assert.equal(await db.selectFrom('phone_sign_in').select('hash').where('hash', '=', token).executeTakeFirst(), undefined)
+  assert.equal(await db.selectFrom('code').select('id').where('token_hash', '=', token).executeTakeFirst(), undefined)
   const first = await redeem(token)
   assert.deepEqual([first.statusCode, first.headers.location], [302, '/'])
   const cookie = String(first.headers['set-cookie']).split(';')[0]
@@ -47,7 +47,7 @@ test('an expired code, a made-up code and a used code replaced by a newer one al
   const old = await code()
   await redeem(tokenOf(old))
   const expired = await code()
-  await db.updateTable('phone_sign_in').set({ expires_at: new Date(Date.now() - 1000) }).where('hash', '=', sha(tokenOf(expired))).execute()
+  await db.updateTable('code').set({ expires_at: new Date(Date.now() - 1000) }).where('token_hash', '=', sha(tokenOf(expired))).execute()
   assert.equal((await redeem(tokenOf(expired))).headers.location, '/login?error=phone')
   assert.equal((await redeem(tokenOf(old))).headers.location, '/login?error=phone')
   assert.equal((await redeem('ohp_made_up')).headers.location, '/login?error=phone')

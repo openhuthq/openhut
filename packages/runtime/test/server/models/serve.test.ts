@@ -7,12 +7,13 @@ import { providers } from '../../../src/server/models/providers/index.ts'
 import { consent, serve, subscriptions, threadOwner } from '../../../src/server/models/serve.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { asks } from '../../../src/core/asks.ts'
+import { addPeople } from '../people.ts'
 
 await migrate()
-await db.insertInto('person').values([
+await addPeople([
   { id: 'usr_servownr', email: 'owner@example.com', role: 'owner' },
   { id: 'usr_servmate', email: 'mate@example.com', role: 'member' },
-]).execute()
+])
 await db.insertInto('agent').values({ id: 'ag_servagnt', name: 'Server', owner_id: 'usr_servownr', owner: 'owner@example.com', instructions: '#', model: 'sonnet', net: 1, channel_key: seal('k'.repeat(32)) }).execute()
 await db.insertInto('thread').values({ id: 'th_servmate', agent_id: 'ag_servagnt', key: 'k1', title: 'Mate', origin: '{}' }).execute()
 await db.insertInto('thread_member').values([{ thread_id: 'th_servmate', email: 'mate@example.com', joined_at: new Date(1000) }, { thread_id: 'th_servmate', email: 'owner@example.com', joined_at: new Date(2000) }]).execute()

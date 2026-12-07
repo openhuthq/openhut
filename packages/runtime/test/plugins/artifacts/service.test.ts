@@ -15,16 +15,17 @@ import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { config } from '../../../src/server/platform/config.ts'
 import { webApp } from '../../../src/server/platform/web-app.ts'
 import { agentToken, seal, sha } from '../../../src/server/platform/secrets.ts'
+import { addPeople } from '../../server/people.ts'
 
 await migrate()
-await db.insertInto('person').values([
+await addPeople([
   { id: 'usr_artown', email: 'own@example.com', role: 'member', removed_at: null },
   { id: 'usr_artpal', email: 'pal@example.com', role: 'member', removed_at: null },
   { id: 'usr_artout', email: 'out@example.com', role: 'member', removed_at: null },
-]).execute()
+])
 await db.insertInto('agent').values({ id: 'ag_artone', name: 'Ops', owner_id: 'usr_artown', owner: 'own@example.com', shared: false, instructions: '#', model: 'sonnet', net: 120, channel_key: seal('k'.repeat(48)) }).execute()
 await db.insertInto('agent').values({ id: 'ag_arttwo', name: 'Growth', owner_id: 'usr_artown', owner: 'own@example.com', shared: false, instructions: '#', model: 'sonnet', net: 121, channel_key: seal('k'.repeat(48)) }).execute()
-for (const who of ['own', 'pal', 'out']) await db.insertInto('session').values({ hash: sha(`tok-${who}`), person_id: `usr_art${who}`, expires_at: new Date(Date.now() + 60_000) }).execute()
+for (const who of ['own', 'pal', 'out']) await db.insertInto('session').values({ id: `ses_${`tok-${who}`}`, token_hash: sha(`tok-${who}`), account_id: `acc_${`usr_art${who}`}`, expires_at: new Date(Date.now() + 60_000) }).execute()
 const owner = { id: 'usr_artown', email: 'own@example.com', role: 'member' as const }
 const pal = { id: 'usr_artpal', email: 'pal@example.com', role: 'member' as const }
 const outsider = { id: 'usr_artout', email: 'out@example.com', role: 'member' as const }

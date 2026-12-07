@@ -10,6 +10,7 @@ import { db } from './db.ts'
 import { listen, log, type AppEvent } from './events.ts'
 import { orgScope } from './org-scope.ts'
 import { HttpError, messageOf } from './http-error.ts'
+import { roster } from '../team/people.ts'
 
 const PUSHED = new Set(['computer', 'agent', 'thread', 'channel', 'connection', 'grant', 'skill', 'memory', 'provider', 'admin', 'routine', 'ask', 'task', 'credits'])
 const MAX_BUFFERED = 1 << 20
@@ -116,7 +117,7 @@ function activityOf({ working, waiting }: { working: boolean; waiting: boolean }
 }
 
 async function personOf(caller: Caller): Promise<Viewer['person']> {
-  const row = await db.selectFrom('person').select('name').where('id', '=', caller.id).executeTakeFirst()
+  const row = await db.selectFrom(roster()).select('name').where('id', '=', caller.id).executeTakeFirst()
   return { id: caller.id, email: caller.email, name: row?.name || caller.email }
 }
 

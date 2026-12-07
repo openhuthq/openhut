@@ -11,6 +11,7 @@ import { HttpError, messageOf } from '../../server/platform/http-error.ts'
 import { newId } from '../../server/platform/secrets.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
 import type { Caller } from '../../server/team/identity.ts'
+import { roster } from '../../server/team/people.ts'
 
 export const KEPT_DAYS = 90
 export const MAX_NOTES = 200
@@ -103,7 +104,7 @@ export async function agentBy(agentId: string): Promise<By> {
 }
 
 export async function userBy(actor: Caller): Promise<By> {
-  const row = await db.selectFrom('person').select(['name', 'email']).where('id', '=', actor.id).executeTakeFirst()
+  const row = await db.selectFrom(roster()).select(['name', 'email']).where('id', '=', actor.id).executeTakeFirst()
   return { kind: 'user', id: actor.id, name: row?.name || row?.email.split('@')[0] || actor.email || 'Someone' }
 }
 

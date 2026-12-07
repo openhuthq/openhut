@@ -4,8 +4,9 @@ import { sql } from 'kysely'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { orgScope } from '../../../src/server/platform/org-scope.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
+import { addPeople } from '../people.ts'
 
-const owner = () => orgScope.run('org_scopea', () => db.insertInto('person').values({ id: 'usr_scope', email: 'scope@example.com', role: 'owner' }).onConflict((oc) => oc.doNothing()).execute())
+const owner = () => orgScope.run('org_scopea', () => addPeople({ id: 'usr_scope', email: 'scope@example.com', role: 'owner' }))
 const agent = (id: string, net: number) => ({ id, name: id, owner_id: 'usr_scope', instructions: '#', model: 'sonnet', net, channel_key: seal('k'.repeat(48)) })
 
 test('two orgs share every table and see nothing of each other', async () => {

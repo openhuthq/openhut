@@ -6,9 +6,10 @@ import { resolveSlots } from '../../../src/server/models/model-slots.ts'
 import { agentd } from '../../../src/server/platform/agentd.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
+import { addPeople } from '../../server/people.ts'
 
 await migrate()
-await db.insertInto('person').values({ id: 'usr_drvownr0', email: 'driver@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_drvownr0', email: 'driver@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_driver00', name: 'Ops', owner_id: 'usr_drvownr0', instructions: '#', model: 'claude:sonnet', net: 21, channel_key: seal('k'.repeat(32)) }).execute()
 const heard: AgentEvents['content.written']['in'][] = []
 const order: string[] = []

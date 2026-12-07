@@ -12,10 +12,11 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { emit } from '../../../src/server/platform/events.ts'
 import { sleep } from '../../../src/server/computers/sleep.ts'
 import { HERE } from '../../../src/server/team/home.ts'
+import { addPeople } from '../people.ts'
 
 const agentd = fakeAgentd()
 await migrate()
-await db.insertInto('person').values({ id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner', removed_at: null }).execute()
+await addPeople({ id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_tokentst', name: 'Dev', owner_id: 'usr_tokenown', instructions: '# Dev', model: 'claude:sonnet', net: 7, channel_key: seal('k'.repeat(32)) }).execute()
 await db.insertInto('channel').values({ id: 'ch_tokentst', agent_id: 'ag_tokentst', kind: 'telegram', status: 'connected', account: '@dev_bot', owner_address: '15550001111', open: false, allowed: '', secrets: seal(JSON.stringify({ botToken: '123:abc' })) }).execute()
 const { fake, device } = signIn({ email: 'tokenowner@example.com' })

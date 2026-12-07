@@ -29,6 +29,7 @@ import { asks } from '../../core/asks.ts'
 import { routineService } from '../inbox/routines.ts'
 import { plugins } from '../../core/plugins.ts'
 import { labelOf } from '../threads/work.ts'
+import { roster } from '../team/people.ts'
 
 const COLUMNS = ['id', 'kind', 'name', 'account', 'sign_in', 'owner_id', 'created_at', 'reconnected_at'] as const
 const REPEATED = 3
@@ -439,7 +440,7 @@ async function connectionsOf({ rows }: { rows: Row[] }): Promise<Connection[]> {
   if (!rows.length) return []
   const ids = rows.map((row) => row.id)
   const [owners, counts, successes, recent] = await Promise.all([
-    db.selectFrom('person').select(['id', 'email']).where('id', 'in', rows.map((row) => row.owner_id)).execute(),
+    db.selectFrom(roster()).select(['id', 'email']).where('id', 'in', rows.map((row) => row.owner_id)).execute(),
     db.selectFrom('connection_access').select((eb) => ['connection_id', eb.fn.countAll<string>().as('n')]).where('connection_id', 'in', ids).groupBy('connection_id').execute(),
     db.selectFrom('tool_call').select((eb) => ['connection_id', eb.fn.max('at').as('at')]).where('connection_id', 'in', ids).where('outcome', '=', 'allowed').groupBy('connection_id').execute(),
     db.selectFrom((eb) => eb.selectFrom('tool_call as e').innerJoin('connection as c', 'c.id', 'e.connection_id')

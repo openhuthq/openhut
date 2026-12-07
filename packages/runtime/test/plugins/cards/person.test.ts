@@ -10,6 +10,7 @@ import { config } from '../../../src/server/platform/config.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
+import { addPeople } from '../../server/people.ts'
 
 fakeAgentd()
 await migrate()
@@ -18,7 +19,7 @@ const admin = person('admin', 'owner')
 const mo = person('mo', 'member')
 const ana = person('ana', 'member')
 const bob = person('bob', 'member')
-await db.insertInto('person').values([admin, mo, ana, bob].map((each) => ({ ...each, name: each.email, removed_at: null }))).execute()
+await addPeople([admin, mo, ana, bob].map((each) => ({ ...each, name: each.email, removed_at: null })))
 signIn()
 runSet.watch()
 await refresh()

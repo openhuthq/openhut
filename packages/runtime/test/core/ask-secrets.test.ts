@@ -9,14 +9,15 @@ import { connectionService } from '../../src/server/connections/connection-servi
 import { db, migrate } from '../../src/server/platform/db.ts'
 import { fakeAgentd, refresh, signIn } from '../server/agents/signed-in.ts'
 import { appWakes } from '../plugins/chat/app-wakes.ts'
+import { addPeople } from '../server/people.ts'
 
 fakeAgentd()
 await migrate()
-await db.insertInto('person').values([
+await addPeople([
   { id: 'usr_asadmin', email: 'admin@example.com', name: 'Admin', role: 'owner', removed_at: null },
   { id: 'usr_asowner', email: 'owner@example.com', name: 'Owner', role: 'member', removed_at: null },
   { id: 'usr_asother', email: 'other@example.com', name: 'Other', role: 'member', removed_at: null },
-]).execute()
+])
 signIn()
 runSet.watch()
 await refresh()
