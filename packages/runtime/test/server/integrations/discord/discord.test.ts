@@ -228,7 +228,7 @@ test('an agent\'s MEDIA: image goes up as a Discord attachment after the text, n
   const media = await mediaIn({ agentId: 'ag_x', text: 'Here is the preview.\n\nMEDIA:/opt/data/home/changelog.jpg\n\nMEDIA:/opt/data/home/gone.png\n\nThoughts?' })
   assert.equal(media.text, 'Here is the preview.\n\nMEDIA:/opt/data/home/gone.png\n\nThoughts?', 'a file that can\'t be read stays as its line')
   assert.deepEqual(media.files.map((file) => file.name), ['changelog.jpg'])
-  const posted: { body: BodyInit | null | undefined }[] = []
+  const posted: { body: unknown }[] = []
   t.mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
     const path = new URL(String(url)).pathname.replace('/api/v10', '')
     if (init?.method === 'POST') posted.push({ body: init.body })
