@@ -13,10 +13,10 @@ const THREADS = z.enum(WebhookThreads.options).describe('group (the default) kee
 
 export const inbox = definePlugin({
   name: 'inbox',
+  skill: { description: 'Follow up later (a promise you made, a reply you are waiting on) with a routine, and set up webhooks other services call.', guide: WEBHOOK_SETUP_PROMPT },
   migrate: createTables,
   routes: () => ({ '/api/routines': routineController, '/api/webhooks': webhookController, '/inbox': inboxReceiver, '/api/agents/:id/webhooks': setupController }),
   start: () => inboxService.start(),
-  agent: () => ({ instructions: WEBHOOK_SETUP_PROMPT }),
   afterTurn: async (input) => setupCard(input),
   tools: {
     show_webhook_setup: showWebhookSetup,

@@ -6,7 +6,6 @@ import { log } from '../platform/events.ts'
 import { serveMcp } from '../platform/mcp-transport.ts'
 import { agentService } from '../agents/agent-service.ts'
 import { mcpOf } from '../../core/mcp.ts'
-import { runLocal } from '../../core/hooks.ts'
 import { runHook } from '../../harnesses/hermes/events.ts'
 import { plugins } from '../../core/plugins.ts'
 import { forward } from '../relay/forward.ts'
@@ -64,8 +63,6 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (brokered && upstream) return brokerService.forward({ agent, upstream, path: brokered[2] + url.search, req, res })
   if (path === '/api/v1/mcp') return serveMcp({ server: mcpOf(agent), req, res, body: mcp })
   if (path === '/turn-state' && req.method === 'POST') return json(res, 200, turned({ agentId: agent.id, body: await readBody(req) }))
-  const local = /^\/tools\/(\w+)$/.exec(path)
-  if (local && req.method === 'POST') return json(res, 200, await runLocal({ agent, name: local[1], body: await readBody(req) }))
   const hook = /^\/hooks\/(\w+)$/.exec(path)
   if (hook && req.method === 'POST') return json(res, 200, await runHook({ agent, hook: hook[1], body: await readBody(req) }))
   if (path.startsWith('/test-llm/') && config.modelMode === 'test') return testModel({ path, body: await readBody(req), res })

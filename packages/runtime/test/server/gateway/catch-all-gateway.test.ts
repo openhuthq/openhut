@@ -13,6 +13,7 @@ import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { fakeDigitalOcean } from './fixtures/fake-digitalocean.ts'
 import { appCall } from '../../../src/server/threads/work.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
+import { throughCallTool } from '../../helpers/through-call-tool.ts'
 
 fakeAgentd()
 const digitalocean = await fakeDigitalOcean()
@@ -28,7 +29,7 @@ appWakes()
 
 const server = gatewayServer.create().listen(0, '127.0.0.1')
 await new Promise((resolve) => server.once('listening', resolve))
-const client = new Client({ name: 'hermes', version: '1' })
+const client = throughCallTool(new Client({ name: 'hermes', version: '1' }))
 await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/mcp`), { requestInit: { headers: { authorization: `Agent ${agentToken({ id: 'ag_doagent', epoch: 0 })}` } } }))
 const invoke = async (name: string, args: Record<string, unknown> = {}) => {
   const result = await client.callTool({ name: 'call_tool', arguments: { description: 'Check the cluster', name: 'mcp_mcp_invoke_tool', arguments: { name, arguments: args }, origin: { platform: 'api_server', chat_id: 'openhut-dosession' } } }) as { content: { text: string }[]; isError?: boolean }

@@ -33,7 +33,7 @@ export const tasks = definePlugin({
     prWatch.start()
     taskAsks.start()
   },
-  agent: ({ connections }) => ({ instructions: [TASKS_PROMPT, connections.some(({ kind }) => kind === 'github') && PR_NOTE, connections.some(({ kind }) => kind === 'linear') && ISSUE_NOTE].filter(Boolean).join('\n\n') }),
+  skill: { description: 'Use before you start work someone asked for that takes more than a quick answer: find, create and update the team\'s tasks, and link pull requests and issues.', guide: [TASKS_PROMPT, PR_NOTE, ISSUE_NOTE].join('\n\n') },
   askTasks: taskAsks.tasksOf,
   afterTurn: async (input) => taskService.card(input),
   connectorResult: async ({ agentId, kind, tool, args, text }) => {

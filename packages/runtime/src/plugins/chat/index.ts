@@ -10,6 +10,7 @@ import { teamActivity } from './activity.ts'
 
 export const chat = definePlugin({
   name: 'chat',
+  skill: { description: 'See what the other agents on your team did lately, before you repeat their work or answer for them.' },
   migrate: createTables,
   routes: () => ({ '/api/threads': threadController }),
   tools: { team_activity: teamActivity },

@@ -14,6 +14,7 @@ const KEPT_MS = 30 * 86_400_000
 
 export const post = definePlugin({
   name: 'post',
+  skill: { description: 'Post a message in one of your channels: a routine\'s result, a webhook alert, a report for the team.' },
   migrate: async (db) => {
     await sql`create table if not exists post_incident (agent_id text not null references agent(id) on delete cascade, chat_id text not null, key text not null,
       message_id text not null, created_at timestamptz not null default now(), primary key (agent_id, chat_id, key))`.execute(db)
@@ -28,7 +29,6 @@ export const post = definePlugin({
   },
   tools: {
     post_message: defineTool({
-      local: true,
       description: 'Post a message for people to see in one of your channels: a routine\'s result, a webhook alert, a report for the team. Where to post usually comes from your instructions or the routine\'s instructions; get_self\'s postTo lists every place you can post, and you can\'t post anywhere else. Don\'t use it to answer the chat you\'re in. Post only when a person needs to know something new or act. Never post "nothing to do", "no action needed", "outside cause", "still red, no change", "I\'m watching it" or "will confirm later": reply [SILENT] instead. Give every incident update the same incident key so updates go in its thread. Set resolved when it\'s over. Use the same card format as in chat when a short update is easier to scan as a card.',
       input: {
         place: z.string().trim().max(200).optional().describe('Where to post: a channel name like #alerts, or a chat from postTo. Leave it out only when your instructions name no place.'),
@@ -44,12 +44,10 @@ export const post = definePlugin({
         if (broken) return { text: 'The card in message isn\'t valid. Fix the spec block, or post plain text.', isError: true }
         log.info({ event: 'message.posted', agent: agent.id, channel: found.channel })
         const [platform, chatId = ''] = found.target.split(/:(.*)/)
-        if (platform !== 'discord' && (agent.harness ?? 'hermes') !== 'hermes') return { text: `You can post only in Discord channels, not in ${found.place}.`, isError: true }
         await db.deleteFrom('agent_post').where('created_at', '<', new Date(Date.now() - KEPT_MS)).execute()
         await db.insertInto('agent_post').values({ agent_id: agent.id, platform, chat_id: found.chat, place: found.place, text: card ? [rest, cardText(card)].filter(Boolean).join('\n\n') : message, incident: incident ?? null }).execute()
-        if (platform !== 'discord') return { send: { target: found.target, message } }
         const top = { platform, chat_id: chatId, chat_name: found.place }
-        const key = incident?.toLowerCase()
+        const key = platform === 'discord' ? incident?.toLowerCase() : undefined
         const open = key && await db.selectFrom('post_incident').select('message_id').where('agent_id', '=', agent.id).where('chat_id', '=', chatId).where('key', '=', key).executeTakeFirst()
         const thread = open ? await chat.refOf({ agentId: agent.id, place: top, messageId: open.message_id }) : undefined
         const messageId = await chat.send({ agentId: agent.id, place: { ...top, ...thread && { thread_id: thread } }, text: rest, ...card && { card } })

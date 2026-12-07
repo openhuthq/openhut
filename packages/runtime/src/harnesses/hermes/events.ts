@@ -63,10 +63,6 @@ export function hookNames(): Hook[] {
 
 export function manifest() {
   return {
-    tools: plugins().flatMap((plugin) => Object.entries(plugin.tools ?? {}).filter(([, tool]) => tool.local).map(([name, tool]) => {
-      const { $schema: _, ...parameters } = z.toJSONSchema(z.object(tool.input), { io: 'input' })
-      return { name, description: tool.description, parameters }
-    })),
     hooks: hookNames(),
   }
 }

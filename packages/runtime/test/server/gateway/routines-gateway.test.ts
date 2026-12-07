@@ -10,6 +10,7 @@ import { routineService } from '../../../src/server/inbox/routines.ts'
 import { inboxService } from '../../../src/server/inbox/inbox-service.ts'
 import { activity } from '../../../src/server/gateway/activity.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
+import { throughCallTool } from '../../helpers/through-call-tool.ts'
 
 await migrate()
 await db.insertInto('person').values({ id: 'usr_rtgowner', email: 'rtg@example.com', role: 'owner', removed_at: null }).execute()
@@ -25,7 +26,7 @@ const headers = { authorization: `Agent ${token}`, 'content-type': 'application/
 const origin = { platform: 'telegram', chat_id: '15550002222', chat_type: 'dm', chat_name: 'Mo', user_id: '15550002222' }
 
 async function mcp() {
-  const client = new Client({ name: 'hermes', version: '1' })
+  const client = throughCallTool(new Client({ name: 'hermes', version: '1' }))
   await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/api/v1/mcp`), { requestInit: { headers: { authorization: `Agent ${token}` } } }))
   return client
 }
@@ -37,13 +38,12 @@ test('MCP keepalives are not activity, so an idle Cloud computer can pause', asy
   assert.equal(activity.recent(60_000), false)
 })
 
-test('the agent sees four routine tools, and origin is not in the schema it gets', async () => {
+test('the openhut-inbox skill names the four routine tools, and origin is not in the schema describe_tool gives', async () => {
   const client = await mcp()
-  const { tools } = await client.listTools()
-  const names = tools.map((tool) => tool.name)
-  for (const name of ['schedule_routine', 'list_routines', 'run_routine', 'cancel_routine']) assert.ok(names.includes(name), name)
-  const schedule = tools.find((tool) => tool.name === 'schedule_routine')
-  assert.deepEqual(Object.keys(schedule?.inputSchema.properties ?? {}).sort(), ['at', 'cron', 'name', 'plan', 'replaces', 'until'])
+  const skill = textOf(await client.callTool({ name: 'read_skill', arguments: { name: 'openhut-inbox' } }))
+  for (const name of ['schedule_routine', 'list_routines', 'run_routine', 'cancel_routine']) assert.match(skill, new RegExp(`### ${name}\\n`), name)
+  const [schedule] = JSON.parse(textOf(await client.callTool({ name: 'describe_tool', arguments: { names: ['schedule_routine'] } }))) as { schema: { properties: Record<string, unknown> } }[]
+  assert.deepEqual(Object.keys(schedule?.schema.properties ?? {}).sort(), ['at', 'cron', 'name', 'plan', 'replaces', 'until'])
   await client.close()
 })
 

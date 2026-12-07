@@ -1,11 +1,9 @@
-import { ARTIFACTS_PROMPT } from '../../../src/plugins/artifacts/index.ts'
+import { IMAGES_PROMPT } from '../../../src/plugins/artifacts/index.ts'
+import { GENERIC, skillIndex } from '../../../src/core/skills.ts'
 import { plugins } from '../../../src/core/plugins.ts'
-import { TASKS_PROMPT } from '../../../src/plugins/tasks/index.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { WEBHOOK_SETUP_PROMPT } from '@openhut/common/webhooks/webhook.ts'
-import { CARD_PROMPT } from '@openhut/common/cards/card.ts'
-import { ASK_PROMPT, INTERVIEW_PROMPT, starterInstructions } from '@openhut/common/asks/ask.ts'
+import { INTERVIEW_PROMPT, starterInstructions } from '@openhut/common/asks/ask.ts'
 import { TALK_PROMPT } from '../../../src/plugins/base/index.ts'
 import { render, merge } from '../../../src/harnesses/hermes/render.ts'
 import { manifest } from '../../../src/harnesses/hermes/events.ts'
@@ -52,7 +50,7 @@ test('the base Hermes settings, the app chat and the openhut MCP server and plug
   assert.deepEqual(yaml.mcp_servers, { openhut: { url: 'http://10.200.3.1:8081/api/v1/mcp', headers: { Authorization: 'Agent ag_chantest.token' } } })
   assert.deepEqual(yaml.plugins.enabled, ['openhut'])
   assert.deepEqual(yaml.plugins.entries.openhut, { settings: manifest() })
-  assert.deepEqual(yaml.plugins.entries.openhut.settings.tools.map((tool: { name: string }) => tool.name), ['post_message'])
+  assert.equal(yaml.plugins.entries.openhut.settings.tools, undefined)
   assert.deepEqual(env, { OPENHUT_GATEWAY: 'http://10.200.3.1:8081', OPENHUT_AGENT_TOKEN: 'ag_chantest.token', API_SERVER_KEY: 'k'.repeat(32), API_SERVER_HOST: '0.0.0.0', API_SERVER_PORT: '8642' })
 })
 
@@ -136,10 +134,10 @@ test('with the browser switched on, the agent is told how to use agent-browser a
   assert.match(browsing.soul, /a person is using your browser/)
 })
 
-test('SOUL.md names the connected apps in one line, and adds only the ask and card guides when there are none', () => {
-  assert.equal(files().soul, `${TALK_PROMPT}\n\nYour name is Dev.\n\n# Dev\n${ASK_PROMPT}\n${WEBHOOK_SETUP_PROMPT}\n${CARD_PROMPT}\n${ARTIFACTS_PROMPT}\n\n${TASKS_PROMPT}\n`)
+test('SOUL.md carries the skill index and names the connected apps in one line; the feature guides live in the skills', () => {
+  assert.equal(files().soul, `${TALK_PROMPT}\n\nYour name is Dev.\n\n# Dev\n\n${skillIndex()}\n\n${IMAGES_PROMPT}\n`)
   const { soul } = files({ connections: [{ name: 'Excalidraw', kind: 'excalidraw' }, { name: 'Orders\nDB', kind: 'postgres' }] })
-  assert.equal(soul, `${TALK_PROMPT}\n\nYour name is Dev.\n\n# Dev\n\n## Connected apps\n\nThe openhut tools reach: Excalidraw, Orders DB (postgres). Call list_tools to see what each one does, and use it before doing the same work by hand.\n${ASK_PROMPT}\n${WEBHOOK_SETUP_PROMPT}\n${CARD_PROMPT}\n${ARTIFACTS_PROMPT}\n\n${TASKS_PROMPT}\n`)
+  assert.equal(soul, `${TALK_PROMPT}\n\nYour name is Dev.\n\n# Dev\n\n${skillIndex()}\n\n## Connected apps\n\nThe openhut tools reach: Excalidraw, Orders DB (postgres). Call list_tools to see what each one does, and use it before doing the same work by hand.\n\n${IMAGES_PROMPT}\n`)
 })
 
 test('saved keys: a stand-in per key in the env, and how to call through the gateway in SOUL.md', () => {
@@ -151,7 +149,7 @@ test('saved keys: a stand-in per key in the env, and how to call through the gat
 
 test('a new agent with its starter instructions is told to interview the person in its first chat, and stops once it has a job', () => {
   const fresh = files({ agent: { ...agent, name: 'Pulse', instructions: starterInstructions('Pulse') } })
-  assert.equal(fresh.soul, `${TALK_PROMPT}\n\nYour name is Pulse.\n\n${starterInstructions('Pulse')}\n${INTERVIEW_PROMPT}${ASK_PROMPT}\n${WEBHOOK_SETUP_PROMPT}\n${CARD_PROMPT}\n${ARTIFACTS_PROMPT}\n\n${TASKS_PROMPT}\n`)
+  assert.equal(fresh.soul, `${[TALK_PROMPT, `Your name is Pulse.\n\n${starterInstructions('Pulse')}`, skillIndex(), INTERVIEW_PROMPT, IMAGES_PROMPT].map((part) => part.trim()).join('\n\n')}\n`)
   assert.match(INTERVIEW_PROMPT, /update_self/)
   assert.match(INTERVIEW_PROMPT, /connect_app/)
   assert.doesNotMatch(files().soul, /Your first chat/)
@@ -196,12 +194,18 @@ test('the restart key moves only for what Hermes reads at boot: the token and th
     { token: 'ag_chantest.other' },
     { agent: { ...agent, slots: slots('codex:gpt-5.5') } },
   ]) assert.notEqual(key(restart), base, JSON.stringify(restart))
-  const tool = plugins().flatMap((plugin) => Object.values(plugin.tools ?? {})).find((each) => !each.local)!
-  const before = tool.description
-  tool.description = `${before} Changed.`
+  const tools = plugins().flatMap((plugin) => Object.entries(plugin.tools ?? {}))
+  const generic = tools.find(([name]) => GENERIC.has(name))![1]
+  const skilled = tools.find(([name]) => !GENERIC.has(name))![1]
+  const before = [generic.description, skilled.description]
+  generic.description = `${before[0]} Changed.`
+  skilled.description = `${before[1]} Changed.`
   try {
-    assert.notEqual(key(), base, 'Hermes lists the MCP tools once at boot, so a changed tool restarts it')
+    assert.notEqual(key(), base, 'Hermes lists the MCP tools once at boot, so a changed generic tool restarts it')
+    generic.description = before[0]!
+    assert.equal(key(), base, 'a tool in a skill reaches the agent through call_tool, so changing it needs no restart')
   } finally {
-    tool.description = before
+    generic.description = before[0]!
+    skilled.description = before[1]!
   }
 })

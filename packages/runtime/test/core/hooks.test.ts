@@ -17,13 +17,8 @@ const call = (path: string, body: unknown) => fetch(`http://127.0.0.1:${(server.
 const CARD = '```spec\n{"op":"add","path":"/root","value":"c"}\n{"op":"add","path":"/elements/c","value":{"type":"Card","props":{"title":"Deploy #142"}}}\n```'
 test.after(() => server.close())
 
-test('the manifest lists every local tool with its JSON schema, and which hooks the plugins use', () => {
-  const { tools, hooks } = manifest()
-  assert.deepEqual(tools.map((tool) => tool.name), ['post_message'])
-  assert.equal(tools[0].parameters.type, 'object')
-  assert.deepEqual(tools[0].parameters.required, ['message'])
-  assert.equal('$schema' in tools[0].parameters, false)
-  assert.deepEqual(hooks, ['transform_llm_output', 'subagent_start', 'subagent_stop'])
+test('the manifest lists which hooks the plugins use, and no tools: every tool reaches the agent through the gateway', () => {
+  assert.deepEqual(manifest(), { hooks: ['transform_llm_output', 'subagent_start', 'subagent_stop'] })
 })
 
 test('a Hermes hook goes to the plugins that handle it: a card becomes text on Telegram, and the app chat and plain words are left alone', async () => {

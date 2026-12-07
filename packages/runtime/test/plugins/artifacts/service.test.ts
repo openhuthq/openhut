@@ -184,13 +184,13 @@ test('over the gateway an agent publishes a PDF of several MB, and the card wait
   try {
     const since = new Date()
     const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(3 * 1024 * 1024, 32)]).toString('base64')
-    const call = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'publish_artifact', arguments: { files: [{ path: 'contract.pdf', base64: pdf }], origin: { platform: 'api_server', chat_id: 'th_gw.2' } } } }
+    const call = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'call_tool', arguments: { description: 'Publish the contract', name: 'publish_artifact', arguments: { files: [{ path: 'contract.pdf', base64: pdf }] }, origin: { platform: 'api_server', chat_id: 'th_gw.2' } } } }
     const res = await fetch(`${base}/api/v1/mcp`, { method: 'POST', headers, body: JSON.stringify(call) })
     const text = ((await res.json()) as { result: { content: { text: string }[] } }).result.content[0]!.text
     assert.match(text, /^Published "contract.pdf"/)
     assert.equal(artifactService.card({ agentId: 'ag_artone', threadId: 'th_other', since }), undefined)
     assert.equal(artifactService.card({ agentId: 'ag_artone', threadId: 'th_gw', since })?.data.kind, 'pdf')
-    const slack = { ...call, params: { ...call.params, arguments: { files: [{ path: 'n.md', text: '# n' }], origin: { platform: 'slack', chat_id: 'C1' } } } }
+    const slack = { ...call, params: { ...call.params, arguments: { description: 'Publish a note', name: 'publish_artifact', arguments: { files: [{ path: 'n.md', text: '# n' }] }, origin: { platform: 'slack', chat_id: 'C1' } } } }
     await fetch(`${base}/api/v1/mcp`, { method: 'POST', headers, body: JSON.stringify(slack) })
     assert.equal(artifactService.card({ agentId: 'ag_artone', threadId: 'C1', since }), undefined)
     assert.equal((await fetch(`${base}/turn-state`, { method: 'POST', headers, body: 'x'.repeat(2 << 20) })).status, 413)

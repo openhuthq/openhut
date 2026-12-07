@@ -23,6 +23,7 @@ const PARTS = { name: 'name', summary: 'job', instructions: 'instructions' } as 
 
 export const self = definePlugin({
   name: 'self',
+  skill: { description: 'Read your own settings and channels, change your name or instructions, or propose a new agent or a change to a teammate.' },
   agent: ({ agent }) => ({ instructions: `Your name is ${agent.name}.\n\n${agent.instructions}` }),
   tools: {
     get_self: defineTool({

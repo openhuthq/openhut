@@ -13,6 +13,8 @@ import { permissionController } from '../../server/permissions/permission-contro
 import { labelOf } from '../../server/threads/work.ts'
 import { github } from '../broker/github.ts'
 import { createTables } from './tables.ts'
+import { callOwn, ownTools, readSkill, schemaOf, skillIndex } from '../../core/skills.ts'
+import { ASK_PROMPT } from '@openhut/common/asks/ask.ts'
 
 const STATE = z.enum(['allow', 'ask', 'deny'])
 const PERMISSIONS = z.object({ read: STATE.optional(), create: STATE.optional(), update: STATE.optional(), delete: STATE.optional(), other: STATE.optional() })
@@ -40,30 +42,45 @@ export const connections = definePlugin({
     '/api/agent-tools': permissionController,
     '/api/connection-authorizations': connectionAuthorizationController,
   }),
-  agent: ({ connections: list }) => ({ instructions: connectedApps(list) }),
+  agent: ({ connections: list }) => ({ instructions: [skillIndex(), connectedApps(list)].filter(Boolean).join('\n\n') }),
+  skill: { description: 'Get access to an app you can\'t reach yet: ask your owner to connect it. Never ask for a password, key or token in chat.', guide: ASK_PROMPT },
   tools: {
     list_tools: defineTool({
       description: 'List the tools you may call, one line each.',
       input: { app: z.string().max(40).optional() },
       run: async ({ app }, { agent }) => toolList({ granted: await connectionService.tools({ agent }), app }),
     }),
+    read_skill: defineTool({
+      description: 'Read one of your OpenHut skills, like openhut-artifacts: what it is for, how to use it, and its tools with their descriptions. Run those tools with call_tool.',
+      input: { name: z.string().max(60).describe('The skill\'s name from your instructions, like openhut-tasks.') },
+      run: async ({ name }) => readSkill(name),
+    }),
     describe_tool: defineTool({
       description: 'Show the input schema of one or more tools.',
       input: { names: z.array(z.string().max(100)).min(1).max(20) },
       run: async ({ names }, { agent }) => {
         const byName = new Map((await connectionService.tools({ agent })).map((each) => [each.name, each.spec]))
-        return JSON.stringify(names.map((name) => ({ name, schema: byName.get(name)?.schema ?? null, description: byName.get(name)?.description ?? 'Not available to this agent' })))
+        const own = ownTools()
+        return JSON.stringify(names.map((name) => {
+          const owned = own.get(name)
+          if (owned) return { name, schema: schemaOf(owned.tool), description: owned.tool.description }
+          return { name, schema: byName.get(name)?.schema ?? null, description: byName.get(name)?.description ?? 'Not available to this agent' }
+        }))
       },
     }),
     call_tool: defineTool({
-      description: 'Run a tool from list_tools. Some tools wait for your owner\'s OK: then the call returns at once, and the result comes back to you as a message.',
+      description: 'Run a tool from an openhut skill or from list_tools. Some tools wait for your owner\'s OK: then the call returns at once, and the result comes back to you as a message.',
       input: {
         description: AskDescription,
         name: z.string().max(100),
         arguments: z.record(z.string(), z.unknown()).default({}),
         connectionId: z.string().max(100).optional(),
       },
-      run: ({ description, name, arguments: args, connectionId }, { agent, origin }) => connectionService.call({ agent, name, args, connectionId, reason: description, origin }),
+      run: ({ description, name, arguments: args, connectionId }, { agent, origin }) => {
+        const owned = ownTools().get(name)
+        if (owned) return callOwn({ owned, args: { description, ...args }, agent, origin })
+        return connectionService.call({ agent, name, args, connectionId, reason: description, origin })
+      },
     }),
   },
   asks: {

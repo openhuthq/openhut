@@ -22,6 +22,8 @@ import { agentService } from '../../src/server/agents/agent-service.ts'
 import { HERE } from '../../src/server/team/home.ts'
 import { config } from '../../src/server/platform/config.ts'
 import { plugins } from '../../src/core/plugins.ts'
+import { throughCallTool } from '../helpers/through-call-tool.ts'
+import { GENERIC, ownTools } from '../../src/core/skills.ts'
 
 config.quietMs = 1000
 
@@ -41,7 +43,7 @@ const server = gatewayServer.create().listen(0, '127.0.0.1')
 await new Promise((resolve) => server.once('listening', resolve))
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 const token = agentToken({ id: 'ag_chgagent', epoch: 0 })
-const client = new Client({ name: 'hermes', version: '1' })
+const client = throughCallTool(new Client({ name: 'hermes', version: '1' }))
 await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/api/v1/mcp`), { requestInit: { headers: { authorization: `Agent ${token}` } } }))
 const app = { platform: 'api_server', chat_id: 'openhut-chgsession' }
 const textOf = (result: Awaited<ReturnType<Client['callTool']>>) => (result.content as { text: string }[])[0].text
@@ -193,7 +195,8 @@ test('connect_app takes a url, a name or a token only for app mcp, and app mcp n
   const missing = await client.callTool({ name: 'connect_app', arguments: { description: 'Needed for the job', app: 'mcp', name: 'Thing', origin: app } })
   assert.equal(missing.isError, true)
   assert.match(textOf(missing), /Send the MCP server's url/)
-  assert.deepEqual((await client.listTools()).tools.map((tool) => tool.name).filter((name) => /connect|propose|request_connection/.test(name)), ['connect_app'])
+  assert.deepEqual((await client.listTools()).tools.map((tool) => tool.name).filter((name) => /connect|propose|request_connection/.test(name)), [])
+  assert.equal(ownTools().get('connect_app')?.skill, 'openhut-connections')
 })
 
 test('asks list newest first, and ones made at the same moment keep one order', async () => {
@@ -237,7 +240,7 @@ test('an agent changes its own instructions at once, with no approval, no restar
 test('a change that needs a restart is written at once and restarts only once the agent is quiet', async () => {
   activity.started('ag_chgagent')
   const applies = agentd.applies.length
-  const tool = plugins().flatMap((plugin) => Object.values(plugin.tools ?? {})).find((each) => !each.local)!
+  const tool = plugins().flatMap((plugin) => Object.entries(plugin.tools ?? {})).find(([name]) => GENERIC.has(name))![1]
   tool.description = `${tool.description} Changed.`
   await agentService.reapply({ id: 'ag_chgagent' })
   assert.ok(agentd.applies.slice(applies).some((each) => each.change === 'pending'))

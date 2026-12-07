@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { GENERIC } from '../../core/skills.ts'
 import { gatewayOf, type AgentCtx, type AgentPart } from '../../core/agent.ts'
 import { plugins } from '../../core/plugins.ts'
 import type { AgentFiles } from '../../server/platform/agentd.ts'
@@ -19,7 +20,7 @@ export function render(input: Omit<AgentCtx, 'gateway'>): AgentFiles {
     plugins: { enabled: [PYTHON_PLUGIN], entries: { [PYTHON_PLUGIN]: { settings: manifest() } } },
   }])
   const env = Object.assign({ OPENHUT_GATEWAY: ctx.gateway, OPENHUT_AGENT_TOKEN: ctx.token }, ...parts.map((part) => part.env))
-  const tools = plugins().flatMap((plugin) => Object.entries(plugin.tools ?? {}).filter(([, tool]) => !tool.local).map(([name, tool]) => [name, tool.description, Object.keys(tool.input)]))
+  const tools = plugins().flatMap((plugin) => Object.entries(plugin.tools ?? {}).filter(([name]) => GENERIC.has(name)).map(([name, tool]) => [name, tool.description, Object.keys(tool.input)]))
   const restart = createHash('sha256').update(JSON.stringify([config.version, ctx.gateway, ctx.token, tools, ...parts.map((part) => 'restart' in part ? part.restart : [part.config, part.env, part.auth])])).digest('hex')
   return {
     'config.yaml': `${JSON.stringify(merged, null, 2)}\n`,
