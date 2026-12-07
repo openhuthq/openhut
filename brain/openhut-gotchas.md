@@ -329,3 +329,9 @@ the installer, agentd and the e2e run live here. `openhut-server.md` covers the 
 - Owner recovery runs on the server itself (`/api/owner-resets` only answers local requests): it sets the owner's
   password and ends their sessions. The owner runs it with their own new password:
   `ssh root@<host> 'docker exec -i openhut curl -fsS -X POST -H "content-type: application/json" --data-binary @- http://127.0.0.1:8787/api/owner-resets' <<< '{"password":"…"}'`
+
+## CreatePerson is a union (2026-12-07)
+
+- `CreatePerson` (common/src/team/team.ts) is owner sign-up or invite sign-up. With the owner's `address` optional, a plain
+  object would also match an invite body and send it to `claimOwner` (409). Keep the invite branch first and the owner
+  branch a `strictObject`.
