@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import { AiBrain01Icon, CheckListIcon, TaskAdd01Icon, TaskEdit01Icon, ViewIcon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, CpuIcon, Globe02Icon, SourceCodeIcon, StarIcon, Delete02Icon, Cancel01Icon, HistoryIcon, Key01Icon, Link01Icon, Notification01Icon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { AiBrain01Icon, CheckListIcon, TaskAdd01Icon, TaskEdit01Icon, ViewIcon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, CpuIcon, Globe02Icon, SourceCodeIcon, StarIcon, Delete02Icon, Cancel01Icon, HistoryIcon, Key01Icon, Notification01Icon, SecurityLockIcon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { ChannelKind } from '@openhut/common/channels/channel.ts'
 import { Button } from '@/components/ui/button'
@@ -23,7 +23,7 @@ import { ActivityList } from '@/features/agents/components/activity-dialog'
 import { SkillsBrowser, type Crumb } from '@/features/agents/components/skills-dialog'
 import { useDeleteAgent } from '@/features/agents/api/agents'
 import { useChannels, useDeleteChannel } from '@/features/agents/api/channels'
-import { useCreateGrant, useDeleteGrant, useGrants } from '@/lib/queries/grants'
+import { useCreateGrant, useGrants } from '@/lib/queries/grants'
 import { useUpdateAgent } from '@/lib/queries/agents'
 import { ORDER } from '@/features/agents/channels/channel-kinds'
 import { HarnessRow, ModelRows } from '@/features/agents/components/model-rows'
@@ -43,7 +43,7 @@ import { PHONE, useMedia } from '@/lib/media'
 
 const SETUP_TABS = [
   { slug: 'general', name: 'General', icon: Settings02Icon, hue: 'text-hue-slate' },
-  { slug: 'connections', name: 'Connections', icon: Link01Icon, hue: 'text-hue-red' },
+  { slug: 'connections', name: 'Access', icon: SecurityLockIcon, hue: 'text-hue-red' },
   { slug: 'channels', name: 'Channels', icon: Notification01Icon, hue: 'text-hue-blue' },
   { slug: 'memory', name: 'Memory', icon: AiBrain01Icon, hue: 'text-hue-violet' },
   { slug: 'skills', name: 'Skills', icon: BookOpen01Icon, hue: 'text-hue-amber' },
@@ -234,22 +234,20 @@ function ConnectionsPane({ agent }: { agent: Agent }) {
   const connections = useConnections()
   const grants = useGrants({ agentId: agent.id })
   const createGrant = useCreateGrant()
-  const deleteGrant = useDeleteGrant()
-  const busy = createGrant.isPending || deleteGrant.isPending
   return <>
-    <Head bar title="Connections" subtitle={`Apps ${agent.name} can read and use`} count={connections.data ? (connections.data.length ? (countOf(grants.data?.length ?? 0, 'app on', 'apps on') ?? 'No apps on') : undefined) : undefined} action={agent.canEdit && !!connections.data?.length && <Add label="Add app" onClick={() => open('add-app')} />} />
+    <Head bar title="Access" subtitle={`Which apps ${agent.name} can use, and what it may do in them`} count={connections.data ? (connections.data.length ? (countOf(grants.data?.length ?? 0, 'app on', 'apps on') ?? 'No apps on') : undefined) : undefined} action={agent.canEdit && !!connections.data?.length && <Add label="Add app" onClick={() => open('add-app')} />} />
     <Body>
       <ErrorNote message={(connections.error ?? grants.error)?.message} />
       {!connections.data && !connections.error && <SceneLoading />}
       {connections.data && !connections.data.length && <EmptyState art="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${agent.name} can use it.`} action={agent.canEdit && <Button type="button" variant="primary" className="h-11 rounded-xl px-5 text-[16px]" onClick={() => open('add-app')}>Add an app</Button>} />}
       <Rows>{byName(connections.data ?? [], (each) => each.name).map((connection) => {
         const grant = grants.data?.find((each) => each.connectionId === connection.id)
-        const title = grant ? <Button type="button" variant="bare" className="h-auto max-w-full truncate p-0 text-left font-[inherit] text-[inherit]" onClick={() => open(`apps:${connection.id}`)} title="Permissions">{connection.name}</Button> : connection.name
-        return <Row key={connection.id} icon={<Glyph name={connectionBrand(connection)} size={22} />} title={title} note={integration(connection.kind)?.short ?? kindNote(connection)}>
-          <Switch checked={!!grant} aria-label={`${agent.name} can use ${connection.name}`} disabled={!agent.canEdit || busy}
-            onCheckedChange={(on) => on ? createGrant.mutate({ agentId: agent.id, connectionId: connection.id }, { onError: toastError }) : grant && deleteGrant.mutate(grant, { onError: toastError })} />
+        return <Row key={connection.id} icon={<Glyph name={connectionBrand(connection)} size={22} />} title={connection.name} note={integration(connection.kind)?.short ?? kindNote(connection)}>
+          {grant ? <Button type="button" variant="ghost" className={cn(PILL, TINT)} onClick={() => open(`apps:${connection.id}`)}>Manage</Button>
+            : agent.canEdit && <Button type="button" variant="ghost" className={cn(PILL, TINT)} disabled={createGrant.isPending} onClick={() => createGrant.mutate({ agentId: agent.id, connectionId: connection.id }, { onError: toastError })}>Add</Button>}
         </Row>
       })}</Rows>
+      {!!connections.data?.length && <p className="m-0 px-1 pt-3 text-[12.5px] text-mute">Your team adds apps in <a href="/connections" className="text-ink underline-offset-2 hover:underline">Settings › Apps</a>. Here you choose which ones {agent.name} uses.</p>}
     </Body>
   </>
 }
