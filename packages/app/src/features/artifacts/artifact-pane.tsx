@@ -5,7 +5,7 @@ import { ArrowExpand01Icon, ArrowLeft01Icon, ArrowShrink01Icon, Cancel01Icon, Co
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -13,7 +13,7 @@ import { CopyButton } from '@/components/copy-button'
 import { ConfirmPills, useConfirming } from '@/components/confirm-button'
 import { ErrorNote } from '@/components/error-note'
 import { PersonFace } from '@/components/custom/person-face'
-import { I } from '@/components/kit'
+import { I, MenuCard } from '@/components/kit'
 import { Face } from '@/components/agent-face'
 import { usePeople } from '@/lib/queries/people'
 import { request, RequestError } from '@/lib/api-client'
@@ -211,14 +211,14 @@ function MoreMenu({ view, onDelete }: { view: ArtifactView; onDelete: () => void
   const copy = () => copyText(link).then((ok) => { if (ok) toast('Link copied') })
   return <DropdownMenu>
     <DropdownMenuTrigger className={HEAD_ICON} aria-label="More" title="More"><I icon={MoreHorizontalIcon} size={16} /></DropdownMenuTrigger>
-    <DropdownMenuContent align="end">
+    <MenuCard label="More" row>
       <DropdownMenuItem onClick={() => window.open(withBase(view.src), '_blank', 'noopener')}><I icon={LinkSquare02Icon} />Open in new tab</DropdownMenuItem>
       <DropdownMenuItem onClick={() => void copy()}><I icon={Copy01Icon} />Copy link</DropdownMenuItem>
       {view.canManage && <>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onClick={onDelete}><I icon={Delete02Icon} />Delete</DropdownMenuItem>
       </>}
-    </DropdownMenuContent>
+    </MenuCard>
   </DropdownMenu>
 }
 

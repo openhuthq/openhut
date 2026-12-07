@@ -242,7 +242,7 @@ function ConnectionsPane({ agent }: { agent: Agent }) {
     <Body>
       <ErrorNote message={(connections.error ?? grants.error)?.message} />
       {!connections.data && !connections.error && <SceneLoading />}
-      {connections.data && !connections.data.length && <EmptyState art="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${agent.name} can use it.`} action={agent.canEdit && <Button type="button" variant="primary" className="h-11 rounded-xl px-5 text-[16px]" onClick={() => open('add-app')}>Add an app</Button>} />}
+      {connections.data && !connections.data.length && <EmptyState art="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${agent.name} can use it.`} action={agent.canEdit && <Button type="button" variant="primary" onClick={() => open('add-app')}>Add an app</Button>} />}
       {!!connections.data?.length && <div className="flex flex-col gap-7">
         <Section title={`${agent.name} uses`} action={<span className="font-normal text-mute">{used.length}</span>}>
           {used.length ? <Rows>{used.map((connection) => row(connection, <Button type="button" variant="ghost" className={cn(PILL, TINT)} onClick={() => open(`apps:${connection.id}`)}>Manage</Button>))}</Rows>

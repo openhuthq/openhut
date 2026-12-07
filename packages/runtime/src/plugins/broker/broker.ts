@@ -9,7 +9,7 @@ export const broker = {
 
   newState: (): string => {
     const state = randomBytes(24).toString('base64url')
-    return config.cloud ? `${orgScope.slugOf(orgScope.current())}.${state}` : state
+    return config.cloud ? `${orgScope.current()}.${state}` : state
   },
 
   async configure({ githubApp, googleClient }: { githubApp?: GithubApp; googleClient?: GoogleClient }): Promise<void> {

@@ -9,6 +9,7 @@ import { HttpError } from '../platform/http-error.ts'
 import { deleted } from '../platform/responses.ts'
 import { checkPassword, hashPassword, newId, newToken, sha } from '../platform/secrets.ts'
 import { settings } from '../platform/settings.ts'
+import { orgScope } from '../platform/org-scope.ts'
 import { google } from '../../plugins/broker/google.ts'
 import { smtp } from '../integrations/smtp/smtp.ts'
 import { accountOf, openSession, requireAdmin, SESSION_DAYS, type Caller } from './identity.ts'
@@ -26,7 +27,7 @@ export const teamService = {
   async setup(): Promise<Setup> {
     return {
       object: 'setup', open: !(await claimedOwner()), googleSignIn: settings.googleSignIn(), passwordReset: !!settings.smtp(),
-      cloudUrl: config.cloud ?? null, updatesManaged: !!config.cloud,
+      cloudUrl: config.cloud ?? null, updatesManaged: !!config.cloud, stableBase: config.cloud ? `/${orgScope.current()}` : '',
     }
   },
 

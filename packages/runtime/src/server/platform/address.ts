@@ -9,6 +9,8 @@ const UPSTREAM = `reverse_proxy 127.0.0.1:${config.port}`
 
 export const publicAddress = (): string => config.cloud ? `${config.cloud}/${orgScope.slugOf(orgScope.current())}` : settings.address() || `http://127.0.0.1:${config.port}`
 
+export const stableAddress = (): string => config.cloud ? `${config.cloud}/${orgScope.current()}` : publicAddress()
+
 export const basePath = (): string => new URL(publicAddress()).pathname.replace(/\/+$/, '')
 
 export const sitePath = (path: string): string => `${basePath()}${path}`

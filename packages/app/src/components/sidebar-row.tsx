@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { Dot, HOVER, PICKED } from '@/components/kit'
 import { cn } from '@/lib/utils'
 
-export const SIDEBAR_WIDTH = 'w-[290px]'
+export const SIDEBAR_WIDTH = 'w-[260px]'
 
 export function UnreadDot({ size = 8, className }: { size?: 8 | 12; className?: string }) {
   return <Dot tone="unread" size={size} role="img" aria-label="Unread" className={cn(size === 12 && 'shadow-[0_0_0_2px_var(--sidebar)]', className)} />

@@ -3,14 +3,14 @@ import { Link01Icon, MoreHorizontalIcon, PlusSignIcon } from '@hugeicons/core-fr
 import type { Invite, MemberRole, Person } from '@openhut/common/team/team.ts'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { PHONE, useMedia } from '@/lib/media'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Badge } from '@/components/ui/badge'
 import { ErrorNote } from '@/components/error-note'
-import { I, Loading, PILL, Section, Row, Rows, TINT } from '@/components/kit'
+import { I, MenuCard, Loading, PILL, Section, Row, Rows, TINT } from '@/components/kit'
 import { PersonFace } from '@/components/custom/person-face'
 import { useCreateInvite, useInvites, useRemovePerson, useRevokeInvite, useSetRole } from '@/features/people/api'
 import { useIsAdmin, useMe, usePeople } from '@/lib/queries/people'
@@ -61,10 +61,10 @@ function PersonRow({ person, you, admin }: { person: Person; you: boolean; admin
     <Badge variant="tag">{ROLE[person.role]}</Badge>
     {admin && person.role !== 'owner' && !you ? <DropdownMenu>
       <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label={`More options for ${person.name}`} title="More" disabled={setRole.isPending || remove.isPending} />}><I icon={MoreHorizontalIcon} size={16} /></DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <MenuCard label="More" row>
         <DropdownMenuItem onClick={() => setRole.mutate({ id: person.id, role: next }, { onSuccess: () => toast(`${person.name} is ${next === 'admin' ? 'an admin' : 'a member'} now`), onError: toastError })}>{next === 'admin' ? 'Make admin' : 'Make member'}</DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onClick={() => setAsking(true)}>Remove from team</DropdownMenuItem>
-      </DropdownMenuContent>
+      </MenuCard>
     </DropdownMenu> : <span className="w-7 phone:hidden" />}
     <ConfirmDialog open={asking} onOpenChange={setAsking} question={`Remove ${person.name}?`} detail={`${person.name} is signed out and can’t sign in again. Their agents stay.`} action="Remove"
       onConfirm={() => remove.mutate({ id: person.id }, { onSuccess: () => toast(`${person.name} removed`), onError: toastError })} />

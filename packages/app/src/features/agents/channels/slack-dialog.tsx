@@ -12,6 +12,8 @@ import { slackIcon } from '@/components/agent-face'
 import { SlackChannels } from '@/features/agents/channels/slack-channels'
 import { formError } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
+import { BASE } from '@/lib/base'
+import { useSetup } from '@/lib/queries/setup'
 
 const TOKENS = [
   { key: 'signingSecret', match: /^[a-f0-9]{32}$/, shown: (value: string) => `…${value.slice(-4)}`, label: 'Signing secret', where: 'Basic Information › App Credentials' },
@@ -20,6 +22,7 @@ const TOKENS = [
 type Tokens = Partial<Record<(typeof TOKENS)[number]['key'], string>>
 
 export function SlackDialog({ agent, channel, onClose }: { agent: Agent; channel: Channel | undefined; onClose: () => void }) {
+  const base = useSetup().data?.stableBase || BASE
   const createChannel = useCreateChannel()
   const [opened, setOpened] = useState(false)
   const [tokens, setTokens] = useState<Tokens>({})
@@ -45,8 +48,8 @@ export function SlackDialog({ agent, channel, onClose }: { agent: Agent; channel
     <Step n={1} title="Create the Slack app" state={channel || opened ? 'done' : 'now'}>
       {!channel && !opened && <>
         <div className="flex flex-wrap gap-1.5">
-          <a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href={slackCreateUrl(agent)} target="_blank" rel="noreferrer" onClick={() => setOpened(true)}><I icon={LinkSquare02Icon} size={12} />Create the Slack app</a>
-          <CopyButton text={JSON.stringify(slackManifest(agent), null, 2)} label="Copy manifest" className={PILL} />
+          <a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href={slackCreateUrl({ ...agent, base })} target="_blank" rel="noreferrer" onClick={() => setOpened(true)}><I icon={LinkSquare02Icon} size={12} />Create the Slack app</a>
+          <CopyButton text={JSON.stringify(slackManifest({ ...agent, base }), null, 2)} label="Copy manifest" className={PILL} />
         </div>
         <p className={HINT}>Slack opens with {agent.name}’s name and settings filled in. Pick your workspace, then <b>Create</b>.</p>
         <Button type="button" variant="text" className="w-fit text-[12px] font-normal text-mute" onClick={() => setOpened(true)}>I already made it</Button>

@@ -1,8 +1,6 @@
-import { withBase } from '@/lib/base'
-
-export function slackManifest({ id, name }: { id: string; name: string }) {
+export function slackManifest({ id, name, base }: { id: string; name: string; base: string }) {
   const display = name.slice(0, 35)
-  const url = `${location.origin}${withBase(`/inbox/slack/${id}`)}`
+  const url = `${location.origin}${base}/inbox/slack/${id}`
   return {
     _metadata: { major_version: 1, minor_version: 1 },
     display_information: { name: display, description: `${display}, an OpenHut agent`.slice(0, 140), background_color: '#1a1a2e' },
@@ -29,4 +27,4 @@ export function slackManifest({ id, name }: { id: string; name: string }) {
   }
 }
 
-export const slackCreateUrl = (agent: { id: string; name: string }) => `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(slackManifest(agent)))}`
+export const slackCreateUrl = (agent: { id: string; name: string; base: string }) => `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(slackManifest(agent)))}`

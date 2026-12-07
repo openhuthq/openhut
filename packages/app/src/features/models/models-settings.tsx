@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft01Icon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { SeatUsage } from '@openhut/common/admin/admin.ts'
-import { KEY_MESSAGE, PROVIDERS, ProviderId, providerInfo, type Provider, type ProviderInfo, type ProviderModel } from '@openhut/common/models/provider.ts'
+import { KEY_MESSAGE, KEY_PROVIDERS, PROVIDERS, ProviderId, providerInfo, type Provider, type ProviderInfo, type ProviderModel } from '@openhut/common/models/provider.ts'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Field, FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -33,7 +33,7 @@ const FIRST_SHOWN = 10
 const MIN_KEY = 8
 const MAX_KEY = 400
 const SUBSCRIPTIONS = PROVIDERS.filter((info) => info.kind === 'subscription')
-const KEYS = PROVIDERS.filter((info) => info.kind === 'key')
+const KEYS = KEY_PROVIDERS
 
 export function ModelsSettings() {
   const admin = useAdmin()

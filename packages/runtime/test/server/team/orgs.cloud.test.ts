@@ -38,3 +38,18 @@ test('an owner may own three orgs, and deleting one removes its rows', async () 
   assert.equal(orgScope.slugOf(third.id), undefined)
   await assert.rejects(orgs.remove({ accountId: 'acc_cloudwt1', slug: 'acme-two' }), /no such organization/)
 })
+
+test('an owner renames an org address; a taken or invalid one and a non-owner are refused', async () => {
+  const org = await orgs.create({ accountId: 'acc_cloudok1', name: 'Renamed', slug: 'acme-old' })
+  const renamed = await orgs.rename({ accountId: 'acc_cloudok1', slug: 'acme-old', to: 'acme-new' })
+  assert.equal(renamed.slug, 'acme-new')
+  assert.equal(orgScope.slugOf(org.id), 'acme-new')
+  const single = orgScope.single
+  orgScope.single = false
+  assert.equal(orgScope.split(`/${org.id}/inbox/x`).org, org.id)
+  assert.equal(orgScope.split('/acme-old/inbox/x').org, undefined)
+  orgScope.single = single
+  await assert.rejects(orgs.rename({ accountId: 'acc_cloudok1', slug: 'acme-new', to: 'acme-labs' }), /taken/)
+  await assert.rejects(orgs.rename({ accountId: 'acc_cloudok1', slug: 'acme-new', to: 'a' }), /lowercase/)
+  await assert.rejects(orgs.rename({ accountId: 'acc_cloudwt1', slug: 'acme-new', to: 'acme-mine' }), /no such organization/)
+})
