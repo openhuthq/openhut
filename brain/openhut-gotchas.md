@@ -300,3 +300,5 @@ the installer, agentd and the e2e run live here. `openhut-server.md` covers the 
 - **The Boat account is shared with CraftBlocks (2026-11-25).** BOAT_API_KEY's account also holds CraftBlocks' `cb-…` sandboxes (100+, some idle). OpenHut code and scripts must only list, stop or delete sandboxes carrying OpenHut's own labels, never by name or "all".
 
 - **Boat extra starts (2026-11-25).** Refuse starts past the plan with `boat billing extra-starts fail` (values: fail, wallet, invoice; on/off only toggle the invoice, and `off` still pays from the wallet). An old CLI rejects `fail`; it auto-updates on the next run.
+
+- **Discord: "wake only on mention" must still record untagged thread messages (2026-12-07).** The chat SDK sends an untagged message in a thread to `onNewMessage`, not `onNewMention`. Dropping that handler hid every untagged message from the OpenHut thread. `bots.ts` keeps them as `overheard`: saved, addressed to nobody, and handed to the agent with its next mention through `seeded()`.
