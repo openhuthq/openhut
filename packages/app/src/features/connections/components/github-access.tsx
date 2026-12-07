@@ -170,6 +170,7 @@ function useGiveGithub({ agent, ask, onClose }: { agent: Agent; ask: Ask; onClos
           <Avatar url={installation.account.avatarUrl} name={installation.account.login} org={org} size={20} /><span className="font-mono text-[12.5px] text-ink">{installation.account.login}/{repo}</span>
         </Check>)}</div>
         {!more && installation.repositories.length > SHOWN && <Button type="button" variant="text" className="w-fit text-[12.5px] font-normal text-mute" onClick={() => setMore(true)}>Show {installation.repositories.length - SHOWN} more</Button>}
+        <a href={org ? `https://github.com/organizations/${installation.account.login}/settings/installations/${installation.installationId}` : `https://github.com/settings/installations/${installation.installationId}`} target="_blank" rel="noreferrer" className="w-fit text-[12.5px] text-mute underline-offset-2 hover:text-ink hover:underline">Add a repository on GitHub ↗</a>
       </div>
       <div className="flex flex-col gap-1">
         <span className="text-xs font-medium text-mute">{agent.name} can</span>

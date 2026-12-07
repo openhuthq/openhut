@@ -10,7 +10,9 @@ import { deleted } from '../platform/responses.ts'
 import { slack } from '../integrations/slack/slack.ts'
 import { slackBlocks } from '../integrations/slack/slack-card.ts'
 import { telegram, TelegramSecrets } from '../integrations/telegram/telegram.ts'
-import { discord } from '../integrations/discord/discord.ts'
+import { discord, type Upload } from '../integrations/discord/discord.ts'
+import { fileInHome } from '@openhut/common/threads/thread.ts'
+import { agent as autonomous } from '../../core/agent.ts'
 import { discordProfile } from '../integrations/discord/profile.ts'
 import { bots } from '../chat/bots.ts'
 import { agentService, mayEdit, type AgentFacts } from '../agents/agent-service.ts'
@@ -25,15 +27,31 @@ import { discordCard } from '../integrations/discord/discord-card.ts'
 
 const CHANNEL_KINDS = new Set<ChannelKind>(['slack', 'discord'])
 const START = /^\/start(?:@\w+)?\s+([\w-]{16,64})$/
-const SENDERS: Record<string, (input: { botToken: string; place: Place; text: string; card?: CardSpec }) => Promise<Sent>> = {
+const SENDERS: Record<string, (input: { botToken: string; place: Place; text: string; card?: CardSpec; files: Upload[] }) => Promise<Sent>> = {
   slack: ({ botToken, place, text, card }) => slack.post({ botToken, channel: place.chat_id, threadTs: place.thread_id, text: card ? [text, cardText(card)].filter(Boolean).join('\n\n') : text, ...card && { blocks: slackBlocks(card) } }),
   telegram: ({ botToken, place, text, card }) => telegram.send({ botToken, chatId: place.chat_id, text: card ? [text, cardText(card)].filter(Boolean).join('\n\n') : text }),
-  discord: ({ botToken, place, text, card }) => {
+  discord: ({ botToken, place, text, card, files }) => {
     const embed = card && discordCard(card)
-    return discord.post({ botToken, channelId: place.chat_id, threadId: place.thread_id, text: card && !embed ? [text, cardText(card)].filter(Boolean).join('\n\n') : text, card: embed })
+    return discord.post({ botToken, channelId: place.chat_id, threadId: place.thread_id, text: card && !embed ? [text, cardText(card)].filter(Boolean).join('\n\n') : text, card: embed, files })
   },
 }
 const LABEL = { slack: 'Slack', telegram: 'Telegram', discord: 'Discord' } as const
+const MEDIA_LINE = /^[ \t]*MEDIA:[ \t]*(\S+)[ \t]*$/gm
+const MAX_UPLOAD = 10 << 20
+
+// ponytail: only Discord uploads an agent's MEDIA: files; Slack and Telegram still get the line as text
+export async function mediaIn({ agentId, text }: { agentId: string; text: string }): Promise<{ text: string; files: Upload[] }> {
+  const files: Upload[] = []
+  let out = text
+  for (const [line, path = ''] of text.matchAll(MEDIA_LINE)) {
+    const inside = fileInHome(path)
+    const data = inside ? await autonomous.content.read(agentId, { kind: 'file', name: inside }).catch(() => null) : null
+    if (!inside || !data || data.length > MAX_UPLOAD) continue
+    files.push({ name: inside.slice(inside.lastIndexOf('/') + 1), data })
+    out = out.replace(line, '')
+  }
+  return { text: files.length ? out.replace(/\n{3,}/g, '\n\n').trim() : text, files }
+}
 
 export const channelService = {
   async list({ agentId }: { agentId?: string }): Promise<Channel[]> {
@@ -159,13 +177,14 @@ export const channelService = {
   async send({ agentId, place, text, card }: { agentId: string; place: Place; text: string; card?: CardSpec }): Promise<Sent> {
     const sender = SENDERS[place.platform]
     if (!sender) throw new HttpError(400, `OpenHut can't post to ${place.platform}. Pick a Slack, Telegram or Discord channel.`)
-    if (!text.trim() && !card) throw new HttpError(400, 'Send the text to post.')
+    const media = place.platform === 'discord' ? await mediaIn({ agentId, text }) : { text, files: [] }
+    if (!media.text.trim() && !card && !media.files.length) throw new HttpError(400, 'Send the text to post.')
     const target = (await channelService.postTargets({ agentId })).find((each) => each.target === `${place.platform}:${place.chat_id}`)
     if (!target) throw new HttpError(400, `Can't post in ${place.chat_name || 'that channel'}. Connect it to the agent first.`)
     const row = await db.selectFrom('channel').select('secrets').where('id', '=', target.channel).executeTakeFirstOrThrow()
     const botToken = ChannelSecrets.parse(JSON.parse(unseal(row.secrets))).botToken
     if (!botToken) throw new HttpError(409, 'This channel has no bot token. Connect it again on the agent\'s page.')
-    return sender({ botToken, place, text, card })
+    return sender({ botToken, place, text: media.text, card, files: media.files })
   },
 
   async conversations({ id }: { actor: Caller; id: string }): Promise<Conversation[]> {

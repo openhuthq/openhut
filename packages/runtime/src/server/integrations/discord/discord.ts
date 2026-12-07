@@ -20,6 +20,7 @@ const TEXT = new Set([0, 5])
 const PERMISSIONS = '309304822848'
 const MESSAGE_CONTENT = (1 << 18) | (1 << 19)
 const MAX_LENGTH = 2000
+const MAX_FILES = 10
 const SUPPRESS_EMBEDS = 1 << 2
 const RETRIES = 3
 const MAX_WAIT_MS = 30_000
@@ -31,6 +32,7 @@ const NAME_TAG = /(?<![\w@])@([\p{L}\p{N}_.-]+)/gu
 const EVERYONE = new Set(['everyone', 'here'])
 const DELETED = 'That channel or thread was deleted in Discord.'
 export const DiscordSecrets = z.object({ botToken: z.string() })
+export type Upload = { name: string; data: Uint8Array }
 
 export const gone = (err: unknown): boolean => (err instanceof HttpError && err.status === 410) || GONE.test(messageOf(err))
 
@@ -123,7 +125,7 @@ export const discord = {
     return failed
   },
 
-  async post({ botToken, channelId, threadId, text, card }: { botToken: string; channelId: string; threadId?: string; text: string; card?: DiscordCard }): Promise<Sent> {
+  async post({ botToken, channelId, threadId, text, card, files = [] }: { botToken: string; channelId: string; threadId?: string; text: string; card?: DiscordCard; files?: Upload[] }): Promise<Sent> {
     const target = threadId ?? channelId
     let found = await call({ path: `/channels/${target}`, botToken })
     if (threadId && z.safeParse(Failure, found.body).data?.code === 10003) {
@@ -141,6 +143,7 @@ export const discord = {
       const tagged = await tagsIn({ botToken, guildId: info.guild_id, text, bots })
       for (const part of split(tagged.text)) sent.push(await created(write({ path: `/channels/${target}/messages`, botToken, body: { content: part, allowed_mentions: allowedOf(tagged), flags: SUPPRESS_EMBEDS } })))
     }
+    for (let at = 0; at < files.length; at += MAX_FILES) sent.push(await created(write({ path: `/channels/${target}/messages`, botToken, body: { allowed_mentions: { parse: [] } }, files: files.slice(at, at + MAX_FILES) })))
     if (card) {
       const pings = await tagsIn({ botToken, guildId: info.guild_id, text: words, bots })
       const content = [...pings.users.map((id) => `<@${id}>`), ...pings.roles.map((id) => `<@&${id}>`)].join(' ')
@@ -212,9 +215,9 @@ async function call({ path, botToken }: { path: string; botToken: string }): Pro
   return { ok: res.ok, status: res.status, body: await res.json().catch(() => undefined) }
 }
 
-async function write({ path, botToken, body }: { path: string; botToken: string; body: unknown }): Promise<unknown> {
+async function write({ path, botToken, body, files = [] }: { path: string; botToken: string; body: Record<string, unknown>; files?: Upload[] }): Promise<unknown> {
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(`${config.discordApi}${path}`, { method: 'POST', headers: { authorization: `Bot ${botToken}`, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) })
+    const res = await fetch(`${config.discordApi}${path}`, { method: 'POST', headers: { authorization: `Bot ${botToken}`, ...!files.length && { 'content-type': 'application/json' } }, body: files.length ? formOf({ body, files }) : JSON.stringify(body), signal: AbortSignal.timeout(files.length ? 60_000 : 10_000) })
       .catch((err: unknown) => { throw new HttpError(502, `Discord didn't answer (${messageOf(err).replaceAll(botToken, '…')}). Try again.`) })
     if (res.ok) return res.json().catch(() => undefined)
     const failure = z.safeParse(Failure, await res.json().catch(() => undefined)).data
@@ -229,6 +232,13 @@ async function write({ path, botToken, body }: { path: string; botToken: string;
     if (res.status === 403 || res.status === 404) throw new HttpError(400, `The bot can't post there (${failure?.message ?? `HTTP ${res.status}`}). In Discord, open the channel's settings, then Permissions, and let the bot send messages.`)
     throw new HttpError(502, `Discord refused the message (${failure?.message ?? `HTTP ${res.status}`}). Try again.`)
   }
+}
+
+function formOf({ body, files }: { body: Record<string, unknown>; files: Upload[] }): FormData {
+  const form = new FormData()
+  form.append('payload_json', JSON.stringify({ ...body, attachments: files.map((file, id) => ({ id, filename: file.name })) }))
+  files.forEach((file, id) => form.append(`files[${id}]`, new Blob([new Uint8Array(file.data)]), file.name))
+  return form
 }
 
 async function created(answer: Promise<unknown>): Promise<string> {
