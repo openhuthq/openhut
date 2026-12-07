@@ -3,12 +3,11 @@ import { flushSync } from 'react-dom'
 import * as z from 'zod/mini'
 import { useChat } from '@ai-sdk/react'
 import { DefaultChatTransport } from 'ai'
-import { ArrowDown02Icon, InformationCircleIcon, ArrowLeft01Icon, CheckmarkCircle02Icon, Clock01Icon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { ArrowDown02Icon, ArrowLeft01Icon, ArrowRight01Icon, CheckmarkCircle02Icon, Clock01Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import { openhut, type OpenHutAgent } from '@/lib/openhut'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Alert } from '@/components/ui/alert'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ErrorNote } from '@/components/error-note'
 import { I, ICON_BUTTON } from '@/components/kit'
@@ -46,7 +45,7 @@ import { retryableReply } from '@/features/threads/retry'
 import { leadAsked, threadRows } from '@/features/threads/rows'
 import { pendingStep, wakeTimer } from '@/features/threads/wake'
 
-export type PanelToggle = { open: boolean; onToggle: () => void; title?: string; overview?: ReactNode; label?: string }
+export type PanelToggle = { title?: string; open: boolean; onToggle: () => void }
 
 export function Chat({ agent, threadId, asks, actions, tools: after, onTitle, panel }: { agent: Agent; threadId: string; asks: AskSlots; actions?: ReactNode; tools?: ReactNode; onTitle?: () => void; panel?: PanelToggle }) {
   const tools = <>{actions}{after}</>
@@ -362,15 +361,8 @@ function authorOf(message: { metadata?: unknown }, lead: string): string {
 }
 
 function PanelButton({ agent, thread, panel }: { agent: Agent; thread?: ThreadWithMessages; panel: PanelToggle }) {
-  const [shown, setShown] = useState(false)
-  const button = <Button type="button" variant="bare" aria-label={panel.label ?? (panel.open ? `Hide ${panel.title ?? agent.name}'s panel` : `Show ${panel.title ?? agent.name}'s panel`)} aria-expanded={panel.open} onClick={panel.overview ? undefined : panel.onToggle}
-        className={cn('group/pill absolute top-[11px] left-1/2 flex h-[38px] max-w-[50%] -translate-x-1/2 items-center gap-2 rounded-full border-[0.5px] pr-3.5 pl-1.5 text-[14px] font-medium text-ink transition-[background-color,box-shadow,border-color] duration-300 phone:hidden', panel.open ? 'border-transparent bg-picked hover:bg-picked' : 'border-hair bg-card shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]')}>
-        {panel.title && thread ? <ThreadFaces ids={thread.members} size={24} /> : <Face agent={agent} size={24} snug className={cn(isWaking(agent) && WAKING_FACE)} />}<span className="truncate">{panel.title ?? agent.name}</span>{!panel.title && isWaking(agent) && <span className="shrink-0 font-normal text-mute">Waking up</span>}<span className="-mr-1.5 -ml-2 flex w-0 shrink-0 justify-end overflow-hidden text-mute opacity-0 transition-[width,margin,opacity] duration-150 ease-out group-hover/pill:ml-0 group-hover/pill:w-3.5 group-hover/pill:opacity-100 group-focus-visible/pill:ml-0 group-focus-visible/pill:w-3.5 group-focus-visible/pill:opacity-100 motion-reduce:transition-none"><I icon={InformationCircleIcon} size={14} /></span></Button>
-  if (!panel.overview) return button
-  return <Popover open={shown} onOpenChange={setShown}>
-    <PopoverTrigger render={button} />
-    <PopoverContent align="center" sideOffset={8} aria-label={`${agent.name} overview`} className="w-[320px] max-w-[320px] origin-(--transform-origin) gap-0 rounded-lg p-3 pt-5 transition-[opacity,scale] duration-150 ease-out data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none">
-      <div onClick={(event) => { if ((event.target as Element).closest('a,button')) setShown(false) }}>{panel.overview}</div>
-    </PopoverContent>
-  </Popover>
+  return <Button type="button" variant="bare" aria-expanded={panel.open} title={panel.open ? 'Hide overview' : 'Show overview'} onClick={panel.onToggle} className={cn('group/pill absolute top-[11px] left-1/2 flex h-[38px] max-w-[50%] -translate-x-1/2 items-center gap-2 rounded-full border-[0.5px] pr-3.5 pl-1.5 text-[14px] font-medium text-ink phone:hidden', panel.open ? 'border-transparent bg-picked' : 'border-hair bg-card hover:bg-hover')}>
+    {panel.title && thread ? <ThreadFaces ids={thread.members} size={24} /> : <Face agent={agent} size={24} snug className={cn(isWaking(agent) && WAKING_FACE)} />}<span className="truncate">{panel.title ?? agent.name}</span>{!panel.title && isWaking(agent) && <span className="shrink-0 font-normal text-mute">Waking up</span>}
+    <I icon={ArrowRight01Icon} size={14} className={cn('-mr-1 -ml-2 w-0 shrink-0 text-mute opacity-0 transition-all duration-200 group-hover/pill:ml-0 group-hover/pill:w-3.5 group-hover/pill:opacity-100', !panel.open && 'rotate-180')} />
+  </Button>
 }

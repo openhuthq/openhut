@@ -6,7 +6,7 @@ import { allowOnly } from '../../server/platform/db.ts'
 export async function createTables(db: Kysely<Database>): Promise<void> {
   await sql`create table if not exists task (
     id text primary key, agent_id text not null references agent(id) on delete cascade, title text not null, details text,
-    state text not null default 'todo', blocked_on text, origin text, thread_id text, origin_label text not null,
+    state text not null default 'todo', blocked_on text, origin text, thread_id text, origin_label text not null, steps jsonb not null default '[]',
     created_at timestamptz not null default now(), updated_at timestamptz not null default now(), closed_at timestamptz)`.execute(db)
   await sql`create index if not exists task_agent on task (agent_id, updated_at desc)`.execute(db)
   await allowOnly({ table: 'task', column: 'state', values: TaskState.options })

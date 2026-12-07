@@ -37,8 +37,8 @@ export function BrowserCard({ agent, open, docked, bare, onClose, onBrowsing }: 
         <Button type="button" variant="bare" aria-label="Close" title="Close" className={cn(TINY_ICON, 'size-6 text-mute hover:text-ink')} onClick={onClose}><I icon={Cancel01Icon} size={14} /></Button>
       </span>
     </div>}
-    <div className="relative overflow-hidden rounded-lg bg-tint">
-      <canvas ref={canvas} className={cn('block aspect-[16/10] w-full object-cover object-top', !live.busy && 'invisible')} aria-label={`The page ${agent.name} has open: ${live.page.title}`} />
+    <div className={cn('relative overflow-hidden bg-tint', !bare && 'rounded-lg')}>
+      <canvas ref={canvas} className={cn('block w-full object-cover object-top', live.busy ? 'aspect-[16/10]' : 'invisible aspect-[16/5]')} aria-label={`The page ${agent.name} has open: ${live.page.title}`} />
       {!live.busy && <p className="absolute inset-0 m-0 grid place-items-center text-[13px] text-mute">Not browsing right now</p>}
     </div>
     {live.busy && <div className="flex min-w-0 items-center gap-2 text-[12px] text-body"><I icon={Cursor01Icon} size={13} className="text-mute" /><span className="truncate">{doing}</span></div>}
@@ -96,7 +96,7 @@ export function BrowserDialog({ agent, onClose }: { agent: Agent; onClose: () =>
   }
   const address = addressOf(live.page.url)
   const left = Math.max(0, HOLD_IDLE_S - Math.round((now - lastInput) / 1000))
-  return <Dialog label="Browser" onClose={onClose} onEscape={mine ? () => undefined : undefined} className="flex h-[calc(100dvh-80px)] max-h-none w-[min(1480px,calc(100vw-120px))] max-w-none flex-col overflow-hidden">
+  return <Dialog label="Browser" onClose={onClose} onEscape={mine ? () => undefined : undefined} className="flex h-[88dvh] max-h-none w-[min(1440px,92vw)] max-w-none flex-col overflow-hidden">
     <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-hair px-4">
       <Face agent={agent} size={30} />
       <DialogTitle className="sr-only">Browser</DialogTitle>
