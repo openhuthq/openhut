@@ -99,3 +99,9 @@ test('a picked mention keeps room for its badge, removes in one keystroke and se
   assert.equal(plainText(text), '@Ops @Support plan it')
   assert.equal(plainText(`hi ${ROOM_BEFORE}@Ops${ROOM_AFTER}`), 'hi @Ops')
 })
+
+test('a tag of an agent that was renamed shows its current name', () => {
+  const agents = [{ id: 'ag_docs', name: 'Content Warden', discordUserId: '157' }]
+  assert.equal(withMentions({ text: '@Docs Writer how about now', agents, mentions: [{ id: '157', kind: 'agent', name: 'Docs Writer' }] }), '[@Content Warden](#@ag_docs) how about now')
+  assert.equal(withMentions({ text: '@Docs Writer hi', agents, mentions: [{ id: 'ag_docs', kind: 'agent', name: 'Docs Writer' }] }), '[@Content Warden](#@ag_docs) hi')
+})

@@ -209,14 +209,15 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
     if (adapter.isDM(id) || !adapter.allowed.has(channelId) || message.author.isBot === true) return
     if (overheard && !(inThread && await threadService.placed({ platform: 'discord', chat_id: channelId, thread_id: inThread, chat_name: '' }))) return
     if (!overheard) void adapter.addReaction(id, message.id, SEEN).catch(() => undefined)
-    const text = await named({ text: message.text, lookUp: (userId) => nameOf({ botToken: token, guildId, userId }) })
+    const bots = await botNames()
+    const text = await named({ text: message.text, lookUp: async (userId) => bots.get(userId) ?? nameOf({ botToken: token, guildId, userId }) })
     const threadId = inThread ?? await adapter.threadOn({ channelId, messageId: message.id })
     if (!threadId) log.warn({ event: 'chat.discord_no_thread', agent: agentId, channel: channelId })
     if (!overheard && threadId) bot.seen.set(threadId, [...bot.seen.get(threadId) ?? [], { at: id, message: message.id }])
     const place: ThreadPlace = { platform: 'discord', chat_id: channelId, ...threadId && { thread_id: threadId }, chat_name: '', url: `https://discord.com/channels/${guildId}/${threadId ?? channelId}` }
     const title = message.text.replace(/<@[!&]?\d+>|https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Discord'
     if (threadId && adapter.created.delete(threadId)) void adapter.setThreadTitle(adapter.encodeThreadId({ guildId, channelId, threadId }), title).catch(() => undefined)
-    const mentions = await mentionsOf({ text: message.text, agents: await botNames(), lookUp: {
+    const mentions = await mentionsOf({ text: message.text, agents: bots, lookUp: {
       person: (userId) => nameOf({ botToken: token, guildId, userId }),
       role: (roleId) => discord.roleName({ botToken: token, guildId, roleId }),
       channel: (id) => discord.channelName({ botToken: token, channelId: id }),

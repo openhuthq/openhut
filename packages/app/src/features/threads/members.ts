@@ -81,6 +81,11 @@ export function mentionParts({ text, agents, mentions = [], typed = false }: { t
   const byDiscord = new Map(agents.flatMap((agent) => agent.discordUserId ? [[agent.discordUserId, agent.name] as const] : []))
   const byName = new Map(agents.map((agent) => [agent.name.toLowerCase(), agent.id]))
   const canonical = new Map(known.map((name) => [name.toLowerCase(), name]))
+  for (const mention of mentions) {
+    const agent = mention.kind === 'agent' && agents.find((each) => each.id === mention.id || each.discordUserId === mention.id)
+    if (!agent || mention.name.toLowerCase() === agent.name.toLowerCase()) continue
+    canonical.set(mention.name.toLowerCase(), agent.name)
+  }
   const tags = known.map((name) => `@${escaped(name)}`)
   const discord = typed ? [] : ['<@!?(\\d+)>', '<@&(\\d+)>', '<#(\\d+)>']
   const named = tags.length ? [`(?<![\\p{L}\\p{N}_.])(${tags.join('|')})(?![\\p{L}\\p{N}_])`] : []
