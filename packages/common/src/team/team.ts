@@ -7,7 +7,7 @@ export type TeamRole = z.infer<typeof TeamRole>
 export const MemberRole = z.enum(['admin', 'member'])
 export type MemberRole = z.infer<typeof MemberRole>
 
-export const PASSWORD_MIN = 12
+export const PASSWORD_MIN = 8
 const Email = z.email('Enter an email address, like you@company.com.').check(z.maxLength(254), z.toLowerCase())
 const Password = z.string().check(z.minLength(PASSWORD_MIN, `Pick a password of at least ${PASSWORD_MIN} characters.`), z.maxLength(200))
 const Name = z.string().check(z.trim(), z.minLength(1, 'Enter your name.'), z.maxLength(80))
@@ -50,8 +50,8 @@ export const Invite = z.object({ id: z.string(), object: z.literal('invite'), ro
 export type Invite = z.infer<typeof Invite>
 
 export const CreatePerson = z.union([
-  z.object({ address: z.string().check(z.maxLength(300)), email: Email, password: Password }),
   z.object({ inviteToken: z.string().check(z.maxLength(200)), name: Name, email: Email, password: Password }),
+  z.strictObject({ address: z.optional(z.string().check(z.maxLength(300))), email: Email, password: Password }),
 ])
 export type CreatePerson = z.infer<typeof CreatePerson>
 

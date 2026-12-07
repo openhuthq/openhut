@@ -4,7 +4,7 @@ call() { out=$(curl -sS --unix-socket /data/app/openhut.sock -H 'content-type: a
   case "$out" in *'"url"'*) printf '%s\n' "$out" | sed -n 's/.*"url":"\([^"]*\)".*/\1/p' ;; *) printf '%s\n' "$out" | sed -n 's/.*"message":"\([^"]*\)".*/\1/p' >&2; exit 1 ;; esac; }
 case "${1:-}" in
   reset-owner) [ -t 0 ] || { echo "openhut: run it with a terminal: docker exec -it openhut openhut reset-owner" >&2; exit 2; }
-    printf 'New owner password (12 or more characters): ' >&2; stty -echo; read -r pass; stty echo; printf '\n' >&2
+    printf 'New owner password (8 or more characters): ' >&2; stty -echo; read -r pass; stty echo; printf '\n' >&2
     body=$(printf '%s' "$pass" | node -e 'let s="";process.stdin.on("data",(c)=>s+=c).on("end",()=>process.stdout.write(JSON.stringify({password:s})))')
     call -X POST http://openhut/api/owner-resets -d "$body" >/dev/null; echo "The owner's password is changed, and the owner is signed out everywhere." ;;
   address) if [ -n "${2:-}" ]; then call -X POST http://openhut/api/addresses -d "{\"address\":\"$2\"}"; else call http://openhut/api/addresses; fi ;;
