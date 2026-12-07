@@ -79,7 +79,7 @@ export function ResetPage() {
   const finish = useFinishReset()
   return <AuthForm title="Pick a new password" line="You’ll be signed in, and signed out everywhere else." error={finish.error} fields={['password']} busy={finish.isPending} button="Save password"
     onSubmit={(event) => finish.mutate({ token: query('token'), password: formValues(event)('password') })}>
-    <Field strong label="New password" hint="12 or more characters." error={fieldError(finish.error, 'password')}>{(control) => <Input {...control} name="password" type="password" required autoComplete="new-password" />}</Field>
+    <Field strong label="New password" hint="8 or more characters." error={fieldError(finish.error, 'password')}>{(control) => <Input {...control} name="password" type="password" required autoComplete="new-password" />}</Field>
   </AuthForm>
 }
 
