@@ -40,3 +40,7 @@ Drag the agent's picture from the sheet onto **Basic Information** › **App ico
 </Steps>
 
 Open Slack again in **Setup › Channels** to change its channels any time.
+
+### Know who's asking
+
+The app reads each sender's Slack email, so [Hut](/agents#hut) asks other agents as that person when the email matches someone on your team. An app made before December 2026 lacks that permission: in Slack, open the app's **OAuth & Permissions**, add the `users:read.email` scope and reinstall it. Until then, everyone in that Slack gets only the agents shared with the team.

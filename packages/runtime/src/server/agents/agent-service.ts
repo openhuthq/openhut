@@ -1,3 +1,4 @@
+import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
 import { isStarter, starterInstructions } from '@openhut/common/asks/ask.ts'
 import type { Selectable } from 'kysely'
 import { AgentRecord, ControlRecord, SUMMARY_MAX, HIDDEN_CHARACTERS, canUse, inSidebar, type Access, type Agent, type CreateAgent, type AgentHealth, type AgentStatus, type Grant, type Harness, type UpdateAgent } from '@openhut/common/agents/agent.ts'
@@ -121,6 +122,7 @@ export const agentService = {
 
   async delete({ actor, id }: { actor: Caller; id: string }): Promise<Deleted<'agent'>> {
     const facts = await agentService.find({ id })
+    if (id === EGGHEAD.id) throw new HttpError(409, `${facts.value.name} is your team's main agent, so it can't be deleted.`)
     if (!mayEdit({ facts, actor })) throw new HttpError(403, `Only ${facts.value.name}'s owner or an admin of this team can delete it.`)
     const children = (await Promise.all(CHILDREN.map((collection) => recordsService.list({ collection, workspace: facts.workspace, parent: id })))).flat()
     for (const child of [...children, { collection: 'memory' as const, id }, { collection: 'control' as const, id }]) {

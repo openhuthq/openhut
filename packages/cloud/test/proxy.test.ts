@@ -108,7 +108,7 @@ test('while its computer wakes, a member’s API call is answered at once with t
   const token = await signIn({ email: owner.email, name: null, sub: null })
   const waking = await send({ path: `${base}/api/me`, headers: { cookie: `oh_cloud=${token}` } })
   assert.deepEqual([waking.status, waking.headers['x-openhut-waking'], waking.headers['retry-after']], [503, 'waking', '2'])
-  assert.deepEqual(JSON.parse(waking.body).waking, { state: 'waking', agents: [{ id: 'ag_eggchief', name: 'Chief of Staff', profile: 'egghead' }] })
+  assert.deepEqual(JSON.parse(waking.body).waking, { state: 'waking', agents: [{ id: 'ag_eggchief', name: 'Hut', profile: 'egghead' }] })
   await db.updateTable('machine').set({ state: 'awake' }).where('org_id', '=', id).execute()
   const reply = await send({ path: `${base}/api/me`, headers: { cookie: `oh_cloud=${token}` } })
   assert.equal(reply.status, 200)

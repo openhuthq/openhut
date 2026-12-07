@@ -13,12 +13,15 @@ import { HOME } from '../team/home.ts'
 import type { Caller } from '../team/identity.ts'
 import { taggedIn, threadService, type ThreadPlace } from '../threads/thread-service.ts'
 import { bots } from './bots.ts'
+import { inbox } from '../inbox/inbox.ts'
 
 const MAX_HOPS = 3
 const MAX_TRIES = 3
 const SWEEP_MS = 5 * 60_000
 const NAMED_OLD = 'threads_named'
 export const STOPPED_HOPS = 'Stopped after 3 hand-offs between agents. Tag an agent to keep going.'
+
+export const unreachedNote = (names: string[]): string => `Couldn't pass this to ${names.join(' and ')}. ${names.length > 1 ? 'They aren\'t' : 'It isn\'t'} shared with the team, so ${names.length > 1 ? 'they' : 'it'} can't be reached from here.`
 
 export const retryable = (err: unknown): boolean => !(err instanceof HttpError && err.status === 502)
 
@@ -52,7 +55,7 @@ const deliver = durable<{ threadId: string; messageId: string }>('chat-deliver',
   const place = where.place
   const author = typeof metadataOf(message).agentId === 'string' ? String(metadataOf(message).agentId) : where.agentId
   try {
-    const sent = await channelService.send({ agentId: author, place, text: textOf(message), ...cardSpread(message) })
+    const sent = await channelService.send({ agentId: author, place, text: textOf(message), ...author !== where.agentId && { via: where.agentId }, ...cardSpread(message) })
     await threadService.updateMetadata({ threadId, messageId, change: (metadata) => ({ ...metadata, delivery: 'sent', ref: sent.messageId }) })
   } catch (err) {
     const deleted = gone(err)
@@ -69,16 +72,34 @@ const handoff = durable<{ threadId: string; messageId: string }>('chat-handoff',
   if (!message || metadata.handoff !== 'pending') return
   const where = await threadService.whereOf(threadId)
   const from = typeof metadata.agentId === 'string' ? metadata.agentId : where.agentId
-  const tagged = taggedIn({ text: textOf(message), names: await teamOf(from) }).filter((id) => id !== from)
+  const team = await teamOf(from)
+  const tagged = taggedIn({ text: textOf(message), names: team }).filter((id) => id !== from)
   const hops = typeof metadata.hops === 'number' ? metadata.hops : 0
   const halted = await threadService.halted(threadId)
   const stopped = !halted && hops >= MAX_HOPS && tagged.length > 0
   if (stopped) await threadService.stopChain({ threadId, id: `${messageId}-stop`, text: STOPPED_HOPS })
   const to = stopped || halted ? [] : (await Promise.all(tagged.map(async (agentId) => await mayReach({ by: metadata.by, from, place: where.place, agentId }) ? [agentId] : []))).flat()
+  const unreached = stopped || halted ? [] : tagged.filter((id) => !to.includes(id))
+  if (unreached.length) await threadService.note({ threadId, id: `${messageId}-unreached`, text: unreachedNote(unreached.map((id) => team.get(id) ?? id)) })
   const movedTo = to.length && threadId === where.agentId ? await threadService.moveReply({ threadId, messageId }) : undefined
   await threadService.updateMetadata({ threadId, messageId, change: (each) => ({ ...each, handoff: 'done', ...movedTo ? { moved: movedTo } : to.length && { to } }) })
-  log.info({ event: 'chat.handoff', thread: threadId, from, to, stopped, halted, movedTo })
+  log.info({ event: 'chat.handoff', thread: threadId, from, to, unreached, stopped, halted, movedTo })
   await chat.flush(movedTo ?? threadId)
+})
+
+const returned = durable<{ threadId: string; messageId: string }>('chat-return', 'each', async ({ threadId, messageId }) => {
+  const message = await threadService.message({ threadId, messageId })
+  const metadata = message ? metadataOf(message) : {}
+  if (!message || metadata.returned !== 'pending') return
+  const question = await threadService.message({ threadId, messageId: String(metadata.answered) })
+  const asked = question && metadataOf(question).asked as { agentId: string; threadId: string } | undefined
+  if (asked) {
+    const helper = (await threadService.whereOf(threadId)).agentId
+    const name = (await db.selectFrom('agent').select('name').where('id', '=', helper).executeTakeFirst())?.name ?? 'The agent'
+    const text = textOf(message).trim() || 'Nothing to add.'
+    await inbox.receive({ agentId: asked.agentId, where: asked.threadId, said: [{ ref: `${threadId}:${messageId}`, at: new Date(), author: name, text: `${name} answered (thread ${threadId}):\n\n${text}`, meta: { wake: true, silent: true, answer: { agentId: helper, threadId, question: textOf(question) } } }] })
+  }
+  await threadService.updateMetadata({ threadId, messageId, change: (each) => ({ ...each, returned: 'done' }) })
 })
 
 export const chat = {
@@ -120,6 +141,7 @@ export const chat = {
     const outstanding = await threadService.outstanding(threadId)
     for (const messageId of outstanding.deliver) await deliver.send(threadId, { threadId, messageId })
     for (const messageId of outstanding.handoff) await handoff.send(threadId, { threadId, messageId })
+    for (const messageId of outstanding.returned) await returned.send(threadId, { threadId, messageId })
     if (!outstanding.agents.length) return
     const known = await db.selectFrom('agent').select('id').where('id', 'in', outstanding.agents).execute()
     for (const { id } of known) await turn.send(`${threadId}:${id}`, { threadId, agentId: id })
@@ -133,13 +155,15 @@ async function teamOf(agentId: string): Promise<Map<string, string>> {
 }
 
 async function mayReach({ by, from, place, agentId }: { by: unknown; from: string; place?: ThreadPlace; agentId: string }): Promise<boolean> {
-  if (place && place.platform !== 'web') {
-    const channel = await db.selectFrom('channel').select('allowed').where('agent_id', '=', agentId).where('kind', '=', place.platform as 'discord').where('status', '=', 'connected').executeTakeFirst()
-    return !!channel && channel.allowed.split(',').includes(place.chat_id)
-  }
+  if (place && place.platform !== 'web') return await inChannel({ place, agentId }) || !!(await db.selectFrom('agent').select('shared').where('id', '=', agentId).executeTakeFirst())?.shared
   const person = typeof by === 'string' ? await db.selectFrom('person').select(['id', 'email', 'role']).where('email', '=', by).where('removed_at', 'is', null).executeTakeFirst() : undefined
   const actor: Caller | undefined = person ?? await agentService.ownerOf({ id: from }).catch(() => undefined)
   return !!actor && (await agentService.visibleIds({ actor })).has(agentId)
+}
+
+async function inChannel({ place, agentId }: { place: ThreadPlace; agentId: string }): Promise<boolean> {
+  const channel = await db.selectFrom('channel').select('allowed').where('agent_id', '=', agentId).where('kind', '=', place.platform as 'discord').where('status', '=', 'connected').executeTakeFirst()
+  return !!channel && channel.allowed.split(',').includes(place.chat_id)
 }
 
 const metadataOf = (message: ChatMessage): Record<string, unknown> => (message.metadata ?? {}) as Record<string, unknown>

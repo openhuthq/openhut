@@ -7,13 +7,18 @@ import { threadService } from '../../server/threads/thread-service.ts'
 import { createTables } from './tables.ts'
 import { team } from './team.ts'
 import { teamActivity } from './activity.ts'
+import { askAgent } from './ask.ts'
 
 export const chat = definePlugin({
   name: 'chat',
   skill: { description: 'See what the other agents on your team did lately, before you repeat their work or answer for them.' },
   migrate: createTables,
   routes: () => ({ '/api/threads': threadController }),
-  tools: { team_activity: teamActivity },
+  tools: { team_activity: teamActivity, ask_agent: askAgent },
+  afterTurn: async ({ agentId, threadId }) => {
+    const asked = (await threadService.unanswered({ threadId, agentId })).flatMap((each) => { const answer = (each.message.metadata as { answer?: unknown } | undefined)?.answer; return answer ? [answer] : [] })
+    return asked.length ? { type: 'data-asked', data: asked } : undefined
+  },
   agent: ({ agent, channelKey }) => ({
     instructions: team.prompt(agent.id),
     native: {

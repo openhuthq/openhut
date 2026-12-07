@@ -18,7 +18,7 @@ export function SampleProduct() {
     <aside className="flex w-[260px] shrink-0 flex-col gap-1 px-3 pt-16">
       <div className="mb-6 flex flex-col items-center gap-2">
         <Creature id="chief" size={56} />
-        <span className="text-[13px] text-ink">Chief of Staff</span>
+        <span className="text-[13px] text-ink">Hut</span>
       </div>
       {AGENTS.map((agent, index) => <div key={agent.id} className={index === 0 ? 'flex items-center gap-3 rounded-xl bg-picked p-2.5' : 'flex items-center gap-3 p-2.5'}>
         <Creature id={agent.id} size={36} />

@@ -15,6 +15,7 @@ import { HttpError, messageOf } from '../platform/http-error.ts'
 import { unseal } from '../platform/secrets.ts'
 import { threadService, type ThreadPlace } from '../threads/thread-service.ts'
 import { inbox } from '../inbox/inbox.ts'
+import { channelService } from '../channels/channel-service.ts'
 import type { MessageMention, Work } from '@openhut/common/threads/thread.ts'
 import { durationOf, summaryOf, troubleOf } from '@openhut/common/threads/summary.ts'
 import { workFeed } from '../threads/work.ts'
@@ -222,7 +223,9 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
       role: (roleId) => discord.roleName({ botToken: token, guildId, roleId }),
       channel: (id) => discord.channelName({ botToken: token, channelId: id }),
     } })
-    await inbox.receive({ agentId, where: place, title, said: [{ ref: message.id, at: message.metadata.dateSent, author: message.author.fullName || message.author.userName, text, meta: { to: taggedBots(message.text), ...mentions.length && { mentions }, ...overheard && { overheard } } }] })
+    const carried = await carriedFor({ place, agentId })
+    const to = taggedBots(message.text).map((id) => id === agentId && carried ? carried : id)
+    await inbox.receive({ agentId: carried ?? agentId, where: place, title, said: [{ ref: message.id, at: message.metadata.dateSent, author: message.author.fullName || message.author.userName, text, meta: { to, ...mentions.length && { mentions }, ...overheard && { overheard } } }] })
   }
   sdk.onNewMention((thread, message) => hear(thread, message))
   sdk.onNewMessage((thread, message) => hear(thread, message, true))
@@ -259,6 +262,12 @@ export async function mentionsOf({ text, agents, lookUp }: { text: string; agent
     return name ? [{ id, kind, name }] : []
   }))
   return named.flat()
+}
+
+async function carriedFor({ place, agentId }: { place: ThreadPlace; agentId: string }): Promise<string | undefined> {
+  const thread = await threadService.placed(place)
+  const lead = thread && (await threadService.whereOf(thread)).agentId
+  return lead && lead !== agentId && await channelService.carrierOf({ agentId: lead, place }) === agentId ? lead : undefined
 }
 
 function taggedBots(text: string): string[] {

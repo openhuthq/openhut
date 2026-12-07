@@ -19,7 +19,7 @@ const HOP = ['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding'
 const MAX_BODY = 1 << 20
 const MAX_ATTEMPTS = 10
 const WAKING_HEADER = 'x-openhut-waking'
-const EGGHEAD = { id: 'ag_eggchief', name: 'Chief of Staff', profile: 'egghead' }
+const EGGHEAD = { id: 'ag_eggchief', name: 'Hut', profile: 'egghead' }
 export const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json', '.ico': 'image/x-icon', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json' }
 type Org = NonNullable<Awaited<ReturnType<typeof orgs.bySlug>>>
 

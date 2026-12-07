@@ -24,7 +24,7 @@ const TYPES = ['public_channel,private_channel', 'mpim']
 const PAGES = 20
 const Posted = z.object({ ok: z.literal(true), ts: z.string() })
 const Permalink = z.object({ ok: z.literal(true), permalink: z.string() })
-const UserInfo = z.object({ ok: z.literal(true), user: z.object({ name: z.string(), real_name: z.optional(z.string()), profile: z.optional(z.object({ display_name: z.optional(z.string()) })) }) })
+const UserInfo = z.object({ ok: z.literal(true), user: z.object({ name: z.string(), real_name: z.optional(z.string()), profile: z.optional(z.object({ display_name: z.optional(z.string()), email: z.optional(z.string()) })) }) })
 const MAX_AGE_S = 300
 
 export const slack = {
@@ -78,8 +78,12 @@ export const slack = {
   },
 
   async userName({ botToken, userId }: { botToken: string; userId: string }): Promise<string | undefined> {
+    return (await slack.user({ botToken, userId }))?.name
+  },
+
+  async user({ botToken, userId }: { botToken: string; userId: string }): Promise<{ name: string; email?: string } | undefined> {
     const found = await call({ method: 'users.info', token: botToken, params: { user: userId }, schema: UserInfo }).catch(() => undefined)
-    return found?.ok ? found.data.user.profile?.display_name || found.data.user.real_name || found.data.user.name : undefined
+    return found?.ok ? { name: found.data.user.profile?.display_name || found.data.user.real_name || found.data.user.name, email: found.data.user.profile?.email } : undefined
   },
 }
 

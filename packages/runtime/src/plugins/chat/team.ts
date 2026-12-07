@@ -15,10 +15,10 @@ export const team = {
 
   async load(): Promise<void> {
     try {
-      const rows = await db.selectFrom('agent').select(['id', 'name', 'summary', 'instructions', 'shared', 'workspace']).orderBy('name').execute()
+      const rows = await db.selectFrom('agent').select(['id', 'name', 'summary', 'instructions', 'shared', 'workspace', 'profile']).orderBy('name').execute()
       for (const row of rows) {
         const mates = rows.filter((each) => each.id !== row.id && each.shared && (each.workspace ?? HOME) === (row.workspace ?? HOME))
-        const text = teamPrompt(mates.map((mate) => ({ name: mate.name, summary: mate.summary || jobOf({ instructions: mate.instructions, name: mate.name }) })))
+        const text = row.profile !== 'egghead' ? '' : teamPrompt(mates.map((mate) => ({ name: mate.name, summary: mate.summary || jobOf({ instructions: mate.instructions, name: mate.name }) })))
         if (lines.get(row.id) === text) continue
         lines.set(row.id, text)
         await apply.request(row.id)
@@ -31,7 +31,17 @@ export const team = {
   prompt: (agentId: string): string => lines.get(agentId) ?? '',
 }
 
+export const CHIEF_RULES = `
+## You answer for the team
+
+- Answer anything that doesn't name another agent.
+- When another agent owns the answer, ask it with ask_agent and answer yourself with its facts. Never pass a message on second-hand.
+- If an agent can't be asked for this person, say who owns it.
+- If nobody owns it, do it yourself or offer to set up an agent.
+- When something needs a person, name who can act.
+`
+
 export function teamPrompt(mates: { name: string; summary: string }[]): string {
-  if (!mates.length) return '\n## Your team\n\nNo other agents yet. If someone asks for work that needs one, propose it with create_agent.\n'
-  return `\n## Your team\n\nTag one by name in your reply to pass it work; it answers in the same thread. To set up a new agent or change one, propose it with create_agent or update_agent.\n\n${mates.map((mate) => `- ${mate.name} (@${mate.name}): ${mate.summary || 'no job written yet'}`).join('\n')}\n`
+  if (!mates.length) return `${CHIEF_RULES}\n## Your team\n\nNo other agents yet. If someone asks for work that needs one, propose it with create_agent.\n`
+  return `${CHIEF_RULES}\n## Your team\n\nTo set up a new agent or change one, propose it with create_agent or update_agent.\n\n${mates.map((mate) => `- ${mate.name}: ${mate.summary || 'no job written yet'}`).join('\n')}\n`
 }

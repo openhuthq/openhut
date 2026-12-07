@@ -64,8 +64,9 @@ export const inbound = {
     return once(`slack:${agentId}:${parsed.event_id}`, async () => {
       const text = await named({ text: event.text ?? '', lookUp: (userId) => slack.userName({ botToken: secrets.botToken, userId }) })
       const place: ThreadPlace = { platform: 'slack', chat_id: channel, thread_id: event.thread_ts ?? ts, chat_name: '' }
-      const author = await slack.userName({ botToken: secrets.botToken, userId: user }) ?? user
-      await inbox.receive({ agentId, where: place, title: titleOf(text), said: [{ ref: ts, at: new Date(Number(ts) * 1000), author, text }] })
+      const sender = await slack.user({ botToken: secrets.botToken, userId: user })
+      const asker = sender?.email && (await db.selectFrom('person').select('id').where('email', '=', sender.email.toLowerCase()).where('removed_at', 'is', null).executeTakeFirst())?.id
+      await inbox.receive({ agentId, where: place, title: titleOf(text), said: [{ ref: ts, at: new Date(Number(ts) * 1000), author: sender?.name ?? user, text, ...asker && { meta: { asker } } }] })
     })
   },
 

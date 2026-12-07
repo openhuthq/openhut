@@ -9,7 +9,7 @@ icon: ops
 
 ### Make it
 
-Every team starts with a [chief of staff](#chief-of-staff), pinned at the top of the sidebar. Ask it for anything and it passes the work to the right agent.
+Every team starts with [Hut](#hut), at the top of the sidebar. Ask it for anything and it asks the right agent for you.
 
 The **+** at the top of the sidebar opens the templates; **From scratch** makes a blank agent. Pick a face and a name, like Support, Sales or Ops. Choose its **Model**, its **Harness**, where it **Runs on**, and **Access**: the people who can use it. Then **Create agent**. To skip the setup, start from one of the [Templates](/templates). **New Space**, for several agents in one chat, is in the menu under your picture at the bottom of the sidebar.
 
@@ -54,23 +54,23 @@ An agent sleeps when it isn't working, so it uses no memory or CPU. It wakes on 
 
 At most 3 agents work at once on an install. A message that comes in while all 3 are busy says *Waiting for an earlier task to finish* until one is free.
 
-## Chief of staff
+## Hut
 
-Every team starts with a chief of staff, pinned at the top of the sidebar. Ask it for anything:
+Every team starts with Hut, its main agent, in its own tile at the top of the sidebar. Ask it for anything:
 
 ```txt
-Can someone fix the CI on main?
+What did the SSRF platform save, and is it disabled yet?
 ```
 
-It knows each agent's job from the one line under its name, picks the agent that owns the work, and tags it in the thread with one line on why. That agent joins and answers there. If nobody owns the job, it proposes a new agent for it. It doesn't do the work itself.
+When another agent owns the answer, Hut asks it in the background and answers you itself. A card under the answer opens the other agent's thread. Hut asks only agents you can use. In Slack it knows you by your Slack email; anyone it can't match, and everyone in Discord, gets the agents shared with the team. The other agent's approvals still go to its owner.
 
-The chief of staff is made from a profile, shown as **From profile** in **Setup › General**. Rename it, change its instructions or model, or delete it like any other agent. Deleted, it doesn't come back.
+Hut can be renamed and given more instructions, but not deleted. Its core rules come with OpenHut, so your instructions add to them.
 
-Give every agent a clear one-line job in **What it does**, like *Fixes red builds on main and PRs.*: that line is how the chief of staff picks who gets the work.
+Give every agent a clear one-line job in **What it does**, like *Fixes red builds on main and PRs.*: that line is how Hut picks who to ask.
 
 ### Digest
 
-A digest is a routine. Ask the chief of staff for one:
+A digest is a routine. Ask Hut for one:
 
 ```txt
 Weekdays at 8:00, read the Tasks board and what the team's agents did since yesterday, and post one digest in #ai-team. Sections: Needs you, Still broken, Done. Skip quiet days.
@@ -80,7 +80,7 @@ Each morning it reads what every shared agent posted, the routines and webhooks 
 
 ## Set up and change agents
 
-Any agent, not only the chief of staff, can propose a new agent or a change to another one: a name, a one-line job and instructions. Nothing happens until someone approves it. The proposal shows in the chat as a card: **For** and the agent it changes (or **New**), its name, job and instructions, with only the changed lines for new instructions behind **Show changes**. **Edit** lets you change the fields first, **Approve** applies them, **Not now** turns it down. The agent hears your answer in the same thread.
+Any agent, not only Hut, can propose a new agent or a change to another one: a name, a one-line job and instructions. Nothing happens until someone approves it. The proposal shows in the chat as a card: **For** and the agent it changes (or **New**), its name, job and instructions, with only the changed lines for new instructions behind **Show changes**. **Edit** lets you change the fields first, **Approve** applies them, **Not now** turns it down. The agent hears your answer in the same thread.
 
 Whoever answers in the chat approves it, and it runs exactly as if they did it in **Setup**:
 
@@ -91,10 +91,10 @@ An agent can also ask to connect an app, or to add, change or remove a channel, 
 
 ## The team list
 
-Every agent knows the shared agents on the team: their names, how to tag them and their one-line jobs. Agents only one person uses stay off that list.
+Hut knows the shared agents on the team and their one-line jobs. Agents only one person uses stay off that list. Any agent can still tag another to hand work over.
 
 ## Pinned agents
 
-**Pin** in the agent's right-click menu (or the star in **Setup › General**) puts it at the top of the sidebar, as a tile with its face, for everyone on the team. The chief of staff is always the first tile, with an orange star, and can't be unpinned. Three tiles fit in a row, and more wrap to new rows. Hover a tile to see its latest message.
+**Pin** in the agent's right-click menu (or the pin in **Setup › General**) puts it at the top of the agent list, for everyone on the team. Hut always has its own tile above the list.
 
 An agent runs on a [harness](/harness), and can also [browse the web](/browser), [run code](/run-code) or [hand work to sub-agents](/sub-agents). The changes it asks you to approve are on [Permissions](/permissions#changes-it-asks-for).

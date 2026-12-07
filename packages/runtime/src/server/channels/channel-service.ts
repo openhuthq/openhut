@@ -158,23 +158,24 @@ export const channelService = {
   },
 
   async postTargets({ agentId }: { agentId: string }): Promise<PostTarget[]> {
-    const rows = await db.selectFrom('channel').selectAll().where('agent_id', '=', agentId).where('status', '=', 'connected').orderBy('created_at').orderBy('id').execute()
-    const targets: PostTarget[] = []
-    for (const row of rows) {
-      if (row.kind === 'slack' || row.kind === 'discord') {
-        const names = await namesOf(row)
-        for (const chat of row.allowed.split(',').filter(Boolean)) {
-          const name = names.get(chat)
-          targets.push({ channel: row.id, chat, place: name ? `#${name}` : `${LABEL[row.kind]} channel ${chat}`, target: `${row.kind}:${chat}` })
-        }
-        continue
-      }
-      const chats = [...new Set([row.owner_address, ...(row.open ? [] : row.allowed.split(','))].filter(Boolean))]
-      for (const chat of chats) {
-        targets.push({ channel: row.id, chat, place: chat === row.owner_address ? `your ${LABEL[row.kind]}` : `${LABEL[row.kind]} chat ${chat}`, target: `${row.kind}:${chat}` })
+    const own = await ownTargets(agentId)
+    const taken = new Set(own.map((each) => each.target))
+    const rows = await db.selectFrom('agent').select(['id', 'workspace', 'shared']).execute()
+    const workspace = rows.find((row) => row.id === agentId)?.workspace ?? HOME
+    const borrowed: PostTarget[] = []
+    for (const carrier of rows.filter((row) => row.shared && row.id !== agentId && (row.workspace ?? HOME) === workspace).sort((a, b) => a.id.localeCompare(b.id))) {
+      for (const each of await ownTargets(carrier.id)) {
+        if (!each.target.startsWith('discord:') || taken.has(each.target)) continue
+        taken.add(each.target)
+        borrowed.push({ ...each, via: carrier.id })
       }
     }
-    return targets
+    return [...own, ...borrowed]
+  },
+
+  async carrierOf({ agentId, place }: { agentId: string; place: Place }): Promise<string | undefined> {
+    const found = (await channelService.postTargets({ agentId })).find((each) => each.target === `${place.platform}:${place.chat_id}`)
+    return found && (found.via ?? agentId)
   },
 
   async places({ agentId }: { agentId: string }): Promise<Place[]> {
@@ -182,17 +183,20 @@ export const channelService = {
     return targets.map((each) => ({ platform: each.target.split(':')[0] ?? '', chat_id: each.chat, chat_name: each.place })).filter((place) => place.platform in SENDERS)
   },
 
-  async send({ agentId, place, text, card }: { agentId: string; place: Place; text: string; card?: CardSpec }): Promise<Sent> {
+  async send({ agentId, place, text, card, via }: { agentId: string; place: Place; text: string; card?: CardSpec; via?: string }): Promise<Sent> {
     const sender = SENDERS[place.platform]
     if (!sender) throw new HttpError(400, `OpenHut can't post to ${place.platform}. Pick a Slack, Telegram or Discord channel.`)
     const media = place.platform === 'discord' ? await mediaIn({ agentId, text }) : { text, files: [] }
     if (!media.text.trim() && !card && !media.files.length) throw new HttpError(400, 'Send the text to post.')
-    const target = (await channelService.postTargets({ agentId })).find((each) => each.target === `${place.platform}:${place.chat_id}`)
+    const key = `${place.platform}:${place.chat_id}`
+    const own = (await ownTargets(agentId)).find((each) => each.target === key)
+    const lead = via && via !== agentId ? (await ownTargets(via)).find((each) => each.target === key) : undefined
+    const target = own ?? lead ?? (await channelService.postTargets({ agentId })).find((each) => each.target === key)
     if (!target) throw new HttpError(400, `Can't post in ${place.chat_name || 'that channel'}. Connect it to the agent first.`)
     const row = await db.selectFrom('channel').select('secrets').where('id', '=', target.channel).executeTakeFirstOrThrow()
     const botToken = ChannelSecrets.parse(JSON.parse(unseal(row.secrets))).botToken
     if (!botToken) throw new HttpError(409, 'This channel has no bot token. Connect it again on the agent\'s page.')
-    return sender({ botToken, place, text: media.text, card, files: media.files })
+    return sender({ botToken, place, text: own ? media.text : `${await signature({ agentId, platform: place.platform })} ${media.text}`, card, files: media.files })
   },
 
   async conversations({ id }: { actor: Caller; id: string }): Promise<Conversation[]> {
@@ -344,7 +348,32 @@ function channelOf({ held, qr }: { held: Held; qr: string | null }): Channel {
 }
 
 type Row = Selectable<Database['channel']>
-export type PostTarget = { channel: string; chat: string; place: string; target: string }
+export type PostTarget = { channel: string; chat: string; place: string; target: string; via?: string }
+
+async function ownTargets(agentId: string): Promise<PostTarget[]> {
+  const rows = await db.selectFrom('channel').selectAll().where('agent_id', '=', agentId).where('status', '=', 'connected').orderBy('created_at').orderBy('id').execute()
+  const targets: PostTarget[] = []
+  for (const row of rows) {
+    if (row.kind === 'slack' || row.kind === 'discord') {
+      const names = await namesOf(row)
+      for (const chat of row.allowed.split(',').filter(Boolean)) {
+        const name = names.get(chat)
+        targets.push({ channel: row.id, chat, place: name ? `#${name}` : `${LABEL[row.kind]} channel ${chat}`, target: `${row.kind}:${chat}` })
+      }
+      continue
+    }
+    const chats = [...new Set([row.owner_address, ...(row.open ? [] : row.allowed.split(','))].filter(Boolean))]
+    for (const chat of chats) {
+      targets.push({ channel: row.id, chat, place: chat === row.owner_address ? `your ${LABEL[row.kind]}` : `${LABEL[row.kind]} chat ${chat}`, target: `${row.kind}:${chat}` })
+    }
+  }
+  return targets
+}
+
+async function signature({ agentId, platform }: { agentId: string; platform: string }): Promise<string> {
+  const name = (await db.selectFrom('agent').select('name').where('id', '=', agentId).executeTakeFirst())?.name ?? 'Another agent'
+  return platform === 'discord' ? `**${name}:**` : `*${name}:*`
+}
 
 async function namesOf(row: Row): Promise<Map<string, string>> {
   try {
