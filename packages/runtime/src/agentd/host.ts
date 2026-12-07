@@ -2,6 +2,7 @@ import { chmodSync, chownSync, existsSync, readdirSync, readFileSync, realpathSy
 import { join } from 'node:path'
 import { config } from './config.ts'
 import { ID } from './network/ports.ts'
+import { boat } from './sandbox/boat.ts'
 import { docker } from './sandbox/docker.ts'
 import { memory } from './sandbox/memory.ts'
 import type { Mount, Sandboxes, SandboxSpec } from './sandbox/sandbox.ts'
@@ -13,7 +14,7 @@ export const AGENT_USER = `${AGENT_UID}:${AGENT_UID}`
 export const AS_ROOT = process.getuid?.() === 0
 export const AGENT_OWNER = AS_ROOT ? { uid: AGENT_UID, gid: AGENT_UID } : undefined
 export const TMP_MIB = 256
-export const box: Sandboxes = config.fakeSandbox ? memory : docker
+export const box: Sandboxes = config.fakeSandbox ? memory : config.boatUrl ? boat : docker
 
 export function home(id: string): string {
   return `${config.data}/agents/${id}`

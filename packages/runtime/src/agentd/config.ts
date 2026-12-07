@@ -15,6 +15,8 @@ export const config = {
   data: resolve(env.get('AGENTD_DATA').default('/data').asString()), // agentd's state: agent homes, update logs
   bin: join(ASSETS, 'bin'), // the agents' claude and agent-browser
   fakeSandbox: env.get('OPENHUT_FAKE_SANDBOX').default('false').asBool(), // tests only: agents in memory instead of Docker
+  boatUrl: env.get('AGENTD_BOAT_URL').asString(), // Cloud: the plane's Boat endpoint for this org; set, each agent runs in its own Boat box instead of Docker
+  boatToken: env.get('AGENTD_BOAT_TOKEN').default('').asString(), // Cloud: the org's token for that endpoint
   gatewayPort: env.get('OPENHUT_GATEWAY_PORT').default('8081').asPortNumber(), // the agents' gateway, for the fence check; on a runtime the link serves it
   build: fileOr(join(ASSETS, 'BUILD'), 'dev'), // this runtime's build, reported to the main install
   runtimeImage: env.get('OPENHUT_RUNTIME_IMAGE').default('').asString(), // the image this runtime runs as, set by install.sh join

@@ -11,28 +11,17 @@ export const memory: Sandboxes = {
   },
 
   async health() {
-    return { imageReady: true, gvisor: false }
+    return { imageReady: true, gvisor: false, pull: null }
   },
 
   async create(spec) {
     boxes.set(spec.id, { spec, running: false })
   },
 
-  async start(id) {
+  async set(id, state) {
     const box = found(id)
-    if (!box.running) Object.assign(box, { running: true, startedAt: new Date().toISOString() })
-  },
-
-  async stop({ id }) {
-    Object.assign(found(id), { running: false, paused: false })
-  },
-
-  async pause(id) {
-    found(id).paused = true
-  },
-
-  async unpause(id) {
-    found(id).paused = false
+    if (state === 'running' && !box.running) box.startedAt = new Date().toISOString()
+    Object.assign(box, { running: state === 'running' || (state === 'paused' && box.running), paused: state === 'paused' && box.running })
   },
 
   async processes(id) {
@@ -68,10 +57,6 @@ export const memory: Sandboxes = {
 
   async list() {
     return [...boxes.values()].map(({ spec, running, paused = false, startedAt }) => ({ id: spec.id, running, paused, startedAt, labels: spec.labels }))
-  },
-
-  async progress() {
-    return null
   },
 }
 

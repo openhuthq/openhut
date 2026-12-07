@@ -36,11 +36,11 @@ export const agents = {
     }
     if (!running) {
       if (!made.running || made.paused) return { applied: id, change: 'none' }
-      await box.pause(id)
+      await box.set(id, 'paused')
       return { applied: id, change: 'paused' }
     }
     if (made.paused) {
-      await box.unpause(id)
+      await box.set(id, 'running')
       return { applied: id, change: 'started' }
     }
     if (!made.running) {
@@ -67,14 +67,14 @@ export const agents = {
   async pause(id: string): Promise<{ paused: boolean }> {
     const made = await sandboxOf(id)
     if (!made?.running || made.paused) return { paused: !!made?.paused }
-    await box.pause(id)
+    await box.set(id, 'paused')
     return { paused: true }
   },
 
   async resume(id: string): Promise<{ resumed: boolean }> {
     const made = await sandboxOf(id)
     if (!made) return { resumed: false }
-    if (made.paused) await box.unpause(id)
+    if (made.paused) await box.set(id, 'running')
     else if (!made.running) {
       await firewall.require()
       await start(id)
@@ -116,15 +116,14 @@ export const agents = {
 }
 
 async function stop(id: string) {
-  if ((await sandboxOf(id))?.paused) await box.unpause(id)
-  await box.stop({ id, seconds: 10 })
+  await box.set(id, 'stopped')
 }
 
 async function start(id: string) {
   const made = await sandboxOf(id)
   if (made?.running) return
   if (made) boxOf(made).beforeStart(id)
-  await box.start(id)
+  await box.set(id, 'running')
 }
 
 function boxOf(made: SandboxState) {

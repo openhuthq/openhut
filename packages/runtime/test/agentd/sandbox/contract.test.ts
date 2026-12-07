@@ -35,7 +35,7 @@ test(`${box.name}: create lists the sandbox stopped with its labels`, { skip }, 
 })
 
 test(`${box.name}: start runs it with a startedAt`, { skip }, async () => {
-  await box.start(id)
+  await box.set(id, 'running')
   const state = await find(id)
   assert.equal(state?.running, true)
   assert.ok(state.startedAt && !Number.isNaN(Date.parse(state.startedAt)))
@@ -73,14 +73,14 @@ test(`${box.name}: run has no network, even with a net in its spec, though the s
 })
 
 test(`${box.name}: stop leaves it listed and not running`, { skip }, async () => {
-  await box.stop({ id, seconds: 1 })
+  await box.set(id, 'stopped', 1)
   const state = await find(id)
   assert.ok(state)
   assert.equal(state.running, false)
 })
 
 test(`${box.name}: start again runs it again`, { skip }, async () => {
-  await box.start(id)
+  await box.set(id, 'running')
   assert.equal((await find(id))?.running, true)
 })
 
@@ -95,6 +95,6 @@ test(`${box.name}: remove of an unknown id resolves`, { skip }, async () => {
 })
 
 test(`${box.name}: start and stop of an unknown id reject`, { skip }, async () => {
-  await assert.rejects(box.start(unknown))
-  await assert.rejects(box.stop({ id: unknown, seconds: 1 }))
+  await assert.rejects(box.set(unknown, 'running'))
+  await assert.rejects(box.set(unknown, 'stopped', 1))
 })

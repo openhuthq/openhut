@@ -34,7 +34,7 @@ export const commands = {
   },
   progress: {
     parse: () => ({}),
-    run: async () => ({ pull: await box.progress() }),
+    run: async () => ({ pull: (await box.health(config.image)).pull }),
   },
   fence: {
     parse: () => ({}),
