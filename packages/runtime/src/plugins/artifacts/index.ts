@@ -11,7 +11,7 @@ const ID = z.string().max(60).describe('The artifact\'s id, like art_k3m9x2.')
 const EMAILS = z.array(z.email().max(200)).max(50)
 const ACCESS = z.enum(ArtifactAccess.options)
 
-export const ARTIFACTS_PROMPT = 'To show someone a page, chart, report, PDF, image or document, publish it with publish_artifact instead of pasting it into the chat. It opens beside the chat in OpenHut. To change one, read it with read_artifact, then publish it again with its id and ver.'
+export const ARTIFACTS_PROMPT = 'To show an image in the chat, put it on its own line as MEDIA:<path>. To show someone a page, chart, report, PDF or document, publish it with publish_artifact instead of pasting it into the chat. It opens beside the chat in OpenHut. To change one, read it with read_artifact, then publish it again with its id and ver.'
 
 const pageOf = ({ agentId, id }: { agentId: string; id: string }): string => `${publicAddress()}/agents/${agentId}/a/${id}`
 

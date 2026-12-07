@@ -1,9 +1,13 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { Chat, ConsoleLogger, type Logger, type Message } from 'chat'
+import { Chat, ConsoleLogger, type AdapterPostableMessage, type FileUpload, type Logger, type Message } from 'chat'
 import { DiscordAdapter } from '@chat-adapter/discord'
 import { createPostgresState } from '@chat-adapter/state-pg'
 import type pg from 'pg'
-import { discord, DiscordSecrets, gone } from '../integrations/discord/discord.ts'
+import { botsIn, discord, DiscordSecrets, failureOf, gone, split, tagsIn } from '../integrations/discord/discord.ts'
+import type { Sent } from '@openhut/common/channels/channel.ts'
+import type { CardSpec } from '@openhut/common/cards/card.ts'
+import { cardText } from '../cards/card-service.ts'
+import { chatCard } from '../cards/chat-card.ts'
 import { config } from '../platform/config.ts'
 import { db, pglite } from '../platform/db.ts'
 import { listen, log } from '../platform/events.ts'
@@ -23,6 +27,11 @@ const CONNECTING = 'Connecting to Discord…'
 const SEEN = '👀'
 const DONE = '✅'
 const FAILED = '⚠️'
+const SUPPRESS_EMBEDS = 1 << 2
+const MAX_FILES = 10
+const RETRIES = 3
+const MAX_WAIT_MS = 30_000
+const NAME_TOKEN = /<@(?![!&]?\d+>)([^&!>\s][^>\s]*)>/g
 const MENTION = /<@!?(\d+)>/g
 const ANY_MENTION = /<(@!?|@&|#)(\d+)>/g
 const THREAD_EXISTS = /code\\*":\s*160004\b/
@@ -37,6 +46,25 @@ let syncing: Promise<void> = Promise.resolve()
 class Discord extends DiscordAdapter {
   allowed = new Set<string>()
   created = new Set<string>()
+  pings: { users: string[]; roles: string[] } = { users: [], roles: [] }
+
+  protected override buildMessagePayload(message: AdapterPostableMessage, options?: { clearContentForCard?: boolean }): ReturnType<DiscordAdapter['buildMessagePayload']> {
+    const built = super.buildMessagePayload(message, options)
+    const { users, roles } = this.pings
+    Object.assign(built.payload, { allowed_mentions: { parse: [], ...users.length && { users }, ...roles.length && { roles } } })
+    if (typeof built.payload.content === 'string') built.payload.content = built.payload.content.replace(NAME_TOKEN, '@$1')
+    if (!built.embedCount && !built.componentCount) built.payload.flags = (built.payload.flags ?? 0) | SUPPRESS_EMBEDS
+    return built
+  }
+
+  async place({ place, name }: { place: ThreadPlace; name: string }): Promise<string | undefined> {
+    const read = () => this.discordFetch(`/channels/${place.thread_id ?? place.chat_id}`, 'GET').then((res) => res.json() as Promise<{ guild_id?: string }>)
+    return read().catch(async (err: unknown) => {
+      if (!place.thread_id || !/\b10003\b/.test(messageOf(err))) throw err
+      await this.discordFetch(`/channels/${place.chat_id}/messages/${place.thread_id}/threads`, 'POST', { name: name.slice(0, 80) || 'Thread', auto_archive_duration: 1440 })
+      return read()
+    }).then((channel) => channel.guild_id)
+  }
 
   protected override async createDiscordThread(channelId: string, messageId: string): ReturnType<DiscordAdapter['createDiscordThread']> {
     if (!this.allowed.has(channelId)) throw new HttpError(403, 'The agent doesn\'t answer in that channel.')
@@ -117,6 +145,38 @@ export const bots = {
   },
 }
 
+export async function send({ botToken, place, text, card, files }: { botToken: string; place: ThreadPlace; text: string; card?: CardSpec; files: FileUpload[] }): Promise<Sent> {
+  const adapter = new Discord({ botToken, applicationId: discord.appIdOf(botToken), webhookVerifier: () => false, apiUrl: config.discordApi, logger: quiet, userName: 'openhut' })
+  const target = sdkId(place)
+  const posted: string[] = []
+  const post = async (message: AdapterPostableMessage) => {
+    for (let tries = 0; ; tries++) {
+      const done = await adapter.postMessage(target, message).then((sent) => posted.push(sent.id), (err: unknown) => err)
+      const wait = done instanceof Error && / 429 /.test(done.message) ? Number(/"retry_after":\s*([\d.]+)/.exec(done.message)?.[1] ?? 1) * 1000 : undefined
+      if (!(done instanceof Error)) return
+      if (wait === undefined || tries >= RETRIES || wait > MAX_WAIT_MS) throw done
+      await sleep(wait)
+    }
+  }
+  try {
+    const guildId = await adapter.place({ place, name: text.trim() || card?.elements[card.root]?.props.title?.toString() || '' })
+    if (text.trim()) {
+      const tagged = await tagsIn({ botToken, guildId, text, bots: await botsIn({ botToken, guildId, text }) })
+      adapter.pings = tagged
+      for (const part of split(tagged.text)) await post({ raw: part })
+      adapter.pings = { users: [], roles: [] }
+    }
+    for (let at = 0; at < files.length; at += MAX_FILES) await post({ raw: '', files: files.slice(at, at + MAX_FILES) })
+    const element = card && chatCard(card)
+    if (element) await post({ card: element, fallbackText: cardText(card) })
+    else if (card) for (const part of split(cardText(card))) await post({ raw: part })
+    const base = `https://discord.com/channels/${guildId ?? '@me'}`
+    return { url: `${base}/${place.thread_id ?? place.chat_id}/${posted[0] ?? ''}`, messageId: posted[0] ?? '' }
+  } catch (err) {
+    throw failureOf(err)
+  }
+}
+
 export function progressLine({ work, done }: { work: Work; done: boolean }): string {
   const summary = summaryOf(work)
   if (!summary) return ''
@@ -165,6 +225,12 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
   }
   sdk.onNewMention((thread, message) => hear(thread, message))
   sdk.onNewMessage((thread, message) => hear(thread, message, true))
+  sdk.onAction(async (event) => {
+    const { guildId, channelId, threadId } = adapter.decodeThreadId(event.threadId)
+    if (!adapter.allowed.has(channelId) || event.user.isBot === true) return
+    const place: ThreadPlace = { platform: 'discord', chat_id: channelId, ...threadId && { thread_id: threadId }, chat_name: '', url: `https://discord.com/channels/${guildId}/${threadId ?? channelId}` }
+    await inbox.receive({ agentId, where: place, title: 'Discord', said: [{ ref: `${event.messageId}:${event.actionId}:${event.user.userId}:${Date.now()}`, at: new Date(), author: event.user.fullName || event.user.userName, text: event.value ?? event.actionId, meta: { to: [agentId] } }] })
+  })
   await sdk.initialize()
   running.set(agentId, bot)
   // ponytail: one Discord gateway per bot in the API process, no sharding; move to a worker if a bot outgrows one shard

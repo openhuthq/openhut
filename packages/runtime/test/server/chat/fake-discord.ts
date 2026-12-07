@@ -38,11 +38,13 @@ const server = createServer(async (req, res) => {
   const path = new URL(req.url ?? '/', 'http://x').pathname.replace(/^\/api(\/v\d+)?/, '')
   const body = req.method === 'GET' ? {} : await bodyOf(req)
   const json = (status: number, value: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value))
+  if (path.startsWith('/interactions/')) return res.writeHead(204).end()
   if (req.headers.authorization !== `Bot ${TOKEN}`) return json(401, { message: '401: Unauthorized', code: 0 })
   if (path === '/gateway/bot') return json(200, { url: `ws://127.0.0.1:${port()}`, shards: 1, session_start_limit: { total: 1000, remaining: 1000, reset_after: 0, max_concurrency: 1 } })
   if (path === '/users/@me') return json(200, { id: BOT, username: 'pulse', discriminator: '0', bot: true })
   if (path === '/users/@me/guilds') return json(200, [])
   if (deleted.has(/^\/channels\/(\d+)/.exec(path)?.[1] ?? '')) return json(404, { message: 'Unknown Channel', code: 10003 })
+  if (/^\/interactions\/\d+\/[^/]+\/callback$/.test(path)) return res.writeHead(204).end()
   let m = /^\/channels\/(\d+)\/messages\/(\d+)\/threads$/.exec(path)
   if (m && req.method === 'POST') {
     if (refused.has(m[2])) return json(403, { message: 'Missing Permissions', code: 50013 })
@@ -121,4 +123,14 @@ export function say({ text, channel = CHANNEL, mention = false, role = false, bo
     mentions: mention ? [{ id: BOT, username: 'pulse', discriminator: '0', bot: true }] : [],
   })
   return id
+}
+
+export function click({ customId, channel = CHANNEL, message = nextId() }: { customId: string; channel?: string; message?: string }): void {
+  const user = { id: '700000000000000001', username: 'ana', global_name: 'Ana', discriminator: '0' }
+  dispatch('INTERACTION_CREATE', {
+    id: nextId(), application_id: BOT, type: 3, token: 'fake-interaction', version: 1, channel_id: channel, guild_id: GUILD,
+    channel: channelOf(channel), member: { user, roles: [], joined_at: new Date().toISOString(), permissions: '0' }, app_permissions: '0', locale: 'en-US', entitlements: [], authorizing_integration_owners: { '0': GUILD }, context: 0,
+    data: { custom_id: customId, component_type: 2 },
+    message: { id: message, channel_id: channel, type: 0, content: '', author: { id: BOT, username: 'pulse', discriminator: '0', bot: true }, timestamp: new Date().toISOString(), attachments: [], embeds: [], components: [], mentions: [], mention_roles: [], pinned: false, tts: false, mention_everyone: false, flags: 0 },
+  })
 }

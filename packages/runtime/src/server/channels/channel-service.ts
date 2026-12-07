@@ -10,11 +10,12 @@ import { deleted } from '../platform/responses.ts'
 import { slack } from '../integrations/slack/slack.ts'
 import { slackBlocks } from '../integrations/slack/slack-card.ts'
 import { telegram, TelegramSecrets } from '../integrations/telegram/telegram.ts'
-import { discord, type Upload } from '../integrations/discord/discord.ts'
+import { discord } from '../integrations/discord/discord.ts'
+import type { FileUpload } from 'chat'
 import { fileInHome } from '@openhut/common/threads/thread.ts'
 import { agent as autonomous } from '../../core/agent.ts'
 import { discordProfile } from '../integrations/discord/profile.ts'
-import { bots } from '../chat/bots.ts'
+import { bots, send as discordSend } from '../chat/bots.ts'
 import { agentService, mayEdit, type AgentFacts } from '../agents/agent-service.ts'
 import { recordsService, type Held } from '../platform/records.ts'
 import { HOME } from '../team/home.ts'
@@ -23,31 +24,27 @@ import { audienceOf } from './audience.ts'
 import { EXPIRED, telegramCodes, welcome, type Person } from './telegram-codes.ts'
 import type { CardSpec } from '@openhut/common/cards/card.ts'
 import { cardText } from '../cards/card-service.ts'
-import { discordCard } from '../integrations/discord/discord-card.ts'
 
 const CHANNEL_KINDS = new Set<ChannelKind>(['slack', 'discord'])
 const START = /^\/start(?:@\w+)?\s+([\w-]{16,64})$/
-const SENDERS: Record<string, (input: { botToken: string; place: Place; text: string; card?: CardSpec; files: Upload[] }) => Promise<Sent>> = {
+const SENDERS: Record<string, (input: { botToken: string; place: Place; text: string; card?: CardSpec; files: FileUpload[] }) => Promise<Sent>> = {
   slack: ({ botToken, place, text, card }) => slack.post({ botToken, channel: place.chat_id, threadTs: place.thread_id, text: card ? [text, cardText(card)].filter(Boolean).join('\n\n') : text, ...card && { blocks: slackBlocks(card) } }),
   telegram: ({ botToken, place, text, card }) => telegram.send({ botToken, chatId: place.chat_id, text: card ? [text, cardText(card)].filter(Boolean).join('\n\n') : text }),
-  discord: ({ botToken, place, text, card, files }) => {
-    const embed = card && discordCard(card)
-    return discord.post({ botToken, channelId: place.chat_id, threadId: place.thread_id, text: card && !embed ? [text, cardText(card)].filter(Boolean).join('\n\n') : text, card: embed, files })
-  },
+  discord: discordSend,
 }
 const LABEL = { slack: 'Slack', telegram: 'Telegram', discord: 'Discord' } as const
 const MEDIA_LINE = /^[ \t]*MEDIA:[ \t]*(\S+)[ \t]*$/gm
 const MAX_UPLOAD = 10 << 20
 
 // ponytail: only Discord uploads an agent's MEDIA: files; Slack and Telegram still get the line as text
-export async function mediaIn({ agentId, text }: { agentId: string; text: string }): Promise<{ text: string; files: Upload[] }> {
-  const files: Upload[] = []
+export async function mediaIn({ agentId, text }: { agentId: string; text: string }): Promise<{ text: string; files: FileUpload[] }> {
+  const files: FileUpload[] = []
   let out = text
   for (const [line, path = ''] of text.matchAll(MEDIA_LINE)) {
     const inside = fileInHome(path)
     const data = inside ? await autonomous.content.read(agentId, { kind: 'file', name: inside }).catch(() => null) : null
     if (!inside || !data || data.length > MAX_UPLOAD) continue
-    files.push({ name: inside.slice(inside.lastIndexOf('/') + 1), data })
+    files.push({ filename: inside.slice(inside.lastIndexOf('/') + 1), data: Buffer.from(data) })
     out = out.replace(line, '')
   }
   return { text: files.length ? out.replace(/\n{3,}/g, '\n\n').trim() : text, files }

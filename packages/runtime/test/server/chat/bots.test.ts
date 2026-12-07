@@ -97,6 +97,17 @@ test('in a thread the bot is in, every message reaches the thread, but only one 
   receive.mock.restore()
 })
 
+test('a card button clicked in Discord reaches the agent as the person\'s reply, the button\'s label', async () => {
+  const receive = mock.method(inbox, 'receive', async () => 'th_x')
+  discord.click({ customId: 'ok\nApprove' })
+  await until('the click', () => receive.mock.callCount() === 1)
+  const heard = receive.mock.calls[0]?.arguments[0]
+  assert.equal(heard?.said[0]?.text, 'Approve')
+  assert.equal(heard?.said[0]?.author, 'Ana')
+  assert.deepEqual(heard?.said[0]?.meta?.to, ['ag_botpolce'])
+  receive.mock.restore()
+})
+
 test('an untagged message is saved in the thread but wakes no agent', async () => {
   const where = { platform: 'discord', chat_id: discord.CHANNEL, thread_id: '900000000000000077', chat_name: '' }
   const threadId = await inbox.receive({ agentId: 'ag_botpolce', where, said: [{ ref: '900000000000000078', at: new Date(), author: 'Ana', text: 'context for later', meta: { to: [], overheard: true } }] })
