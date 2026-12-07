@@ -11,7 +11,9 @@ import { HttpError, messageOf } from '../platform/http-error.ts'
 import { unseal } from '../platform/secrets.ts'
 import { threadService, type ThreadPlace } from '../threads/thread-service.ts'
 import { inbox } from '../inbox/inbox.ts'
-import type { MessageMention } from '@openhut/common/threads/thread.ts'
+import type { MessageMention, Work } from '@openhut/common/threads/thread.ts'
+import { durationOf, summaryOf, troubleOf } from '@openhut/common/threads/summary.ts'
+import { workFeed } from '../threads/work.ts'
 
 const SYNC_MS = 10_000
 const TYPING_MS = 8_000
@@ -19,6 +21,8 @@ const FOREVER_MS = 2 ** 31 - 1
 const quiet = new ConsoleLogger('warn')
 const CONNECTING = 'Connecting to Discord…'
 const SEEN = '👀'
+const DONE = '✅'
+const FAILED = '⚠️'
 const MENTION = /<@!?(\d+)>/g
 const ANY_MENTION = /<(@!?|@&|#)(\d+)>/g
 const THREAD_EXISTS = /code\\*":\s*160004\b/
@@ -68,16 +72,57 @@ export const bots = {
     return failed.get(agentId) ?? CONNECTING
   },
 
-  async typing({ threadId, agentId }: { threadId: string; agentId?: string }): Promise<() => void> {
+  async typing({ threadId, agentId }: { threadId: string; agentId?: string }): Promise<() => Promise<void>> {
     const where = await threadService.whereOf(threadId)
     const place = where.place
     const bot = place?.platform === 'discord' ? running.get(agentId ?? where.agentId) : undefined
-    if (!bot || !place) return () => undefined
-    const tick = () => void bot.adapter.startTyping(sdkId(place)).catch(() => undefined)
+    if (!bot || !place) return async () => undefined
+    const target = sdkId(place)
+    const started = Date.now()
+    let work: Work | undefined
+    let shown = ''
+    let line: Promise<string | undefined> | undefined
+    const show = (done: boolean) => {
+      const text = work ? progressLine({ work: done ? work : { ...work, ms: Date.now() - started }, done }) : ''
+      if (!text || text === shown) return line
+      shown = text
+      line = (line ?? Promise.resolve(undefined)).then(async (id) => {
+        if (!id) return (await bot.adapter.postMessage(target, { raw: text })).id
+        await bot.adapter.editMessage(target, id, { raw: text }).catch(() => undefined)
+        return id
+      }).catch(() => undefined)
+      return line
+    }
+    const unwatch = workFeed.watch({ threadId, agentId: agentId ?? where.agentId, on: (next) => {
+      work = next
+      if (!line) void show(false)
+    } })
+    const tick = () => {
+      void bot.adapter.startTyping(target).catch(() => undefined)
+      void show(false)
+    }
     tick()
     const timer = setInterval(tick, TYPING_MS)
-    return () => clearInterval(timer)
+    return async () => {
+      clearInterval(timer)
+      unwatch()
+      await show(true)
+      const seen = bot.seen.get(place.thread_id ?? '') ?? []
+      bot.seen.delete(place.thread_id ?? '')
+      await Promise.all(seen.map(async ({ at, message }) => {
+        await bot.adapter.removeReaction(at, message, SEEN).catch(() => undefined)
+        await bot.adapter.addReaction(at, message, work?.error === undefined ? DONE : FAILED).catch(() => undefined)
+      }))
+    }
   },
+}
+
+export function progressLine({ work, done }: { work: Work; done: boolean }): string {
+  const summary = summaryOf(work)
+  if (!summary) return ''
+  const { failed } = troubleOf(work)
+  const mark = !done ? '⏳' : work.error === undefined ? '✓' : '✕'
+  return `-# ${mark} ${summary} · ${durationOf(work.ms)}${failed ? ` · ${failed} failed` : ''}`
 }
 
 async function sync(): Promise<void> {
@@ -94,7 +139,7 @@ async function sync(): Promise<void> {
 
 async function start({ agentId, token }: { agentId: string; token: string }): Promise<Bot> {
   const halt = new AbortController()
-  const bot = { token, halt, connected: false } as Bot
+  const bot = { token, halt, connected: false, seen: new Map() } as Bot
   const adapter = new Discord({ botToken: token, applicationId: discord.appIdOf(token), webhookVerifier: () => false, apiUrl: config.discordApi, logger: watch({ agentId, bot }), userName: agentId })
   bot.adapter = adapter
   const state = createPostgresState({ client: { query: (text: string, params?: unknown[]) => pglite.query(text, params), end: async () => undefined } as unknown as pg.Pool, keyPrefix: agentId, logger: quiet })
@@ -107,6 +152,7 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
     const text = await named({ text: message.text, lookUp: (userId) => nameOf({ botToken: token, guildId, userId }) })
     const threadId = inThread ?? await adapter.threadOn({ channelId, messageId: message.id })
     if (!threadId) log.warn({ event: 'chat.discord_no_thread', agent: agentId, channel: channelId })
+    if (!overheard && threadId) bot.seen.set(threadId, [...bot.seen.get(threadId) ?? [], { at: id, message: message.id }])
     const place: ThreadPlace = { platform: 'discord', chat_id: channelId, ...threadId && { thread_id: threadId }, chat_name: '', url: `https://discord.com/channels/${guildId}/${threadId ?? channelId}` }
     const title = message.text.replace(/<@[!&]?\d+>|https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Discord'
     if (threadId && adapter.created.delete(threadId)) void adapter.setThreadTitle(adapter.encodeThreadId({ guildId, channelId, threadId }), title).catch(() => undefined)
@@ -206,4 +252,4 @@ function reasonOf(error: string): string {
 
 const sdkId = (place: ThreadPlace): string => `discord:_:${place.chat_id}${place.thread_id ? `:${place.thread_id}` : ''}`
 
-type Bot = { token: string; adapter: Discord; halt: AbortController; connected: boolean }
+type Bot = { token: string; adapter: Discord; halt: AbortController; connected: boolean; seen: Map<string, { at: string; message: string }[]> }

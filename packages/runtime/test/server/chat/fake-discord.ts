@@ -13,7 +13,8 @@ export const nextId = (): string => String((BigInt(Date.now() - 1420070400000) <
 
 export const sent: { channel: string; content: string }[] = []
 export const typing: string[] = []
-export const reacted: { channel: string; message: string; emoji: string }[] = []
+export const reacted: { channel: string; message: string; emoji: string; removed?: boolean }[] = []
+export const edited: { channel: string; message: string; content: string }[] = []
 export const renamed: { id: string; name: string }[] = []
 export const identified: string[] = []
 export const deleted = new Set<string>()
@@ -51,9 +52,14 @@ const server = createServer(async (req, res) => {
     return json(201, channelOf(m[2]))
   }
   m = /^\/channels\/(\d+)\/messages\/(\d+)\/reactions\/([^/]+)\/@me$/.exec(path)
-  if (m && req.method === 'PUT') {
-    reacted.push({ channel: m[1], message: m[2], emoji: decodeURIComponent(m[3]) })
+  if (m && (req.method === 'PUT' || req.method === 'DELETE')) {
+    reacted.push({ channel: m[1], message: m[2], emoji: decodeURIComponent(m[3]), ...req.method === 'DELETE' && { removed: true } })
     return res.writeHead(204).end()
+  }
+  m = /^\/channels\/(\d+)\/messages\/(\d+)$/.exec(path)
+  if (m && req.method === 'PATCH') {
+    edited.push({ channel: m[1], message: m[2], content: String(body.content ?? '') })
+    return json(200, { id: m[2], channel_id: m[1], content: body.content, author: { id: BOT, username: 'pulse', bot: true }, timestamp: new Date().toISOString() })
   }
   m = /^\/channels\/(\d+)\/typing$/.exec(path)
   if (m) {

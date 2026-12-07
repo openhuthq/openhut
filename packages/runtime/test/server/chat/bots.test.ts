@@ -1,7 +1,8 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { startPlugins } from '../../../src/core/plugins.ts'
-import { bots, named } from '../../../src/server/chat/bots.ts'
+import { bots, named, progressLine } from '../../../src/server/chat/bots.ts'
+import { workFeed } from '../../../src/server/threads/work.ts'
 import { inbox } from '../../../src/server/inbox/inbox.ts'
 import { channelService } from '../../../src/server/channels/channel-service.ts'
 import { config } from '../../../src/server/platform/config.ts'
@@ -101,6 +102,29 @@ test('an untagged message is saved in the thread but wakes no agent', async () =
   const threadId = await inbox.receive({ agentId: 'ag_botpolce', where, said: [{ ref: '900000000000000078', at: new Date(), author: 'Ana', text: 'context for later', meta: { to: [], overheard: true } }] })
   assert.ok((await threadService.messages(threadId)).some((each) => each.message.parts.some((part) => part.type === 'text' && part.text === 'context for later')))
   assert.deepEqual((await threadService.outstanding(threadId)).agents, [])
+})
+
+test('while it works, the bot keeps one progress line in the thread like the web\'s, and swaps 👀 for ✅ when it\'s done', async () => {
+  const receive = mock.method(inbox, 'receive', async () => 'th_x')
+  const thread = discord.say({ text: 'consolidate the changelogs', mention: true })
+  await until('the mention', () => receive.mock.callCount() === 1)
+  receive.mock.restore()
+  const threadId = await threadService.placeThread({ agentId: 'ag_botpolce', place: { platform: 'discord', chat_id: discord.CHANNEL, thread_id: thread, chat_name: '' } })
+  const call = (status: 'running' | 'done' | 'failed', n: number) => ({ id: `c${n}`, tool: 'web_search', app: null, kind: 'read' as const, label: 'Search the web', past: 'Searched the web', ms: 0, status })
+  const stop = await bots.typing({ threadId, agentId: 'ag_botpolce' })
+  workFeed.show({ threadId, agentId: 'ag_botpolce', work: { calls: [call('running', 1)], ms: 0 } })
+  await until('the progress line', () => discord.sent.some((each) => each.channel === thread && each.content.startsWith('-# ⏳ Searched the web')))
+  workFeed.show({ threadId, agentId: 'ag_botpolce', work: { calls: [call('done', 1), call('done', 2), call('failed', 3)], ms: 4_000 } })
+  await stop()
+  assert.equal(discord.sent.filter((each) => each.channel === thread && each.content.startsWith('-#')).length, 1, 'one line, edited in place')
+  assert.equal(discord.edited.at(-1)?.content, '-# ✓ Searched the web twice · 4s · 1 failed')
+  assert.ok(discord.reacted.some((each) => each.message === thread && each.emoji === '👀' && each.removed))
+  assert.ok(discord.reacted.some((each) => each.message === thread && each.emoji === '✅' && !each.removed))
+})
+
+test('a turn that used no tools posts no progress line', async () => {
+  assert.equal(progressLine({ work: { calls: [], ms: 900 }, done: true }), '')
+  assert.equal(progressLine({ work: { calls: [], ms: 900, error: 'x' }, done: true }), '')
 })
 
 test('a new token restarts only that bot; one Discord refuses shows on the channel instead of Connected', async () => {
