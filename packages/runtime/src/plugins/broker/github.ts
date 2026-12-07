@@ -115,6 +115,19 @@ export const github = {
     }))
   },
 
+  async repositoriesOf(stored: unknown): Promise<string[]> {
+    const config = configOf(stored)
+    if (config.repositories) return config.repositories
+    const token = await fresh(config)
+    const names: string[] = []
+    for (let page = 1; names.length < MAX_REPOS; page++) {
+      const found = await call({ path: `/installation/repositories?per_page=100&page=${page}`, bearer: token, schema: Repositories })
+      names.push(...found.repositories.map((repo) => repo.name))
+      if (found.repositories.length < 100) break
+    }
+    return names
+  },
+
   async installationRequests(): Promise<{ account: string; requester: string }[]> {
     const requests = await call({ path: '/app/installation-requests', bearer: appJwt(serverApp()), schema: z.array(z.object({ account: z.object({ login: z.string() }), requester: z.object({ login: z.string() }) })) })
     return requests.map((each) => ({ account: each.account.login, requester: each.requester.login }))
