@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ComponentType } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
-import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
+import { ArrowUpRight01Icon } from '@hugeicons/core-free-icons'
 import { Face } from '@/components/agent-face'
 import { I } from '@/components/kit'
 import { threadRoute } from '@/config/paths'
@@ -108,16 +108,18 @@ function Line({ agent, ask, kinds, Body, gone, over, open, error, onToggle, onAn
   const id = `ask-body-${ask.id}`
   return <article data-moves inert={gone} aria-label={ask.title} className={cn(FOLD, 'transition-[grid-template-rows,margin,opacity,scale]', gone ? 'grid-rows-[0fr] scale-[.98] opacity-0 duration-[400ms]' : 'grid-rows-[1fr]', open && !gone && 'mt-1.5 mb-2.5')}>
     <div className={cn('min-h-0 overflow-hidden rounded-xl border-[0.5px] border-transparent', gone && 'border-0', open && 'border-hair bg-card shadow-[0_1px_2px_oklch(0%_0_0/.04)]')}>
+      <div className="flex items-center">
       <Button type="button" variant="bare" data-line aria-expanded={open} aria-controls={id} onClick={onToggle}
-        className={cn('flex min-h-14 w-full select-none items-center gap-3.5 rounded-xl px-4 py-2.5 text-[15.5px]/[1.35] phone:min-h-[62px] phone:px-3.5 phone:text-[17px]', open ? 'font-semibold text-ink' : 'text-body')}>
+        className={cn('flex min-h-14 min-w-0 flex-1 select-none items-center gap-3.5 rounded-xl px-4 py-2.5 text-[15.5px]/[1.35] phone:min-h-[62px] phone:px-3.5 phone:text-[17px]', open ? 'font-semibold text-ink' : 'text-body')}>
         {Icon ? <span className="grid size-6 shrink-0 place-items-center"><Icon ask={ask} /></span> : <Face agent={agent} size={32} label={agent.name} className="-mx-1" />}
         <span className="min-w-0 flex-1 text-pretty [overflow-wrap:anywhere]">{ask.title}</span>
         {Icon && <Face agent={agent} size={open ? 32 : 26} label={agent.name} className={open ? undefined : 'mx-[3px]'} />}
       </Button>
+      {open && ask.threadId && <a href={threadRoute({ agentId: ask.agentId, threadId: ask.threadId })} className="mr-4 inline-flex shrink-0 items-center gap-0.5 rounded-md text-xs text-mute no-underline hover:text-ink phone:mr-3.5">Open chat<I icon={ArrowUpRight01Icon} size={12} /></a>}
+      </div>
       <div id={id} data-moves inert={!open} className={cn(FOLD, open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
         <div className="min-h-0 overflow-hidden">{opened && !over && <div data-inbox-body tabIndex={-1} className="flex flex-col outline-none gap-1 px-4 pb-4 phone:px-3.5 phone:pb-3.5">
           <HoldAnswer value={onAnswer}><Body agent={agent} ask={ask} kinds={kinds} /></HoldAnswer>
-          {ask.threadId && <a href={threadRoute({ agentId: ask.agentId, threadId: ask.threadId })} className="mt-2 inline-flex items-center gap-1 self-start text-xs text-mute no-underline hover:text-ink">Open chat<I icon={ArrowRight01Icon} size={12} /></a>}
           <ErrorNote message={error} className="mt-2" />
         </div>}</div>
       </div>

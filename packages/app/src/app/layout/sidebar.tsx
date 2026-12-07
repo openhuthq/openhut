@@ -222,7 +222,7 @@ function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElem
   return <>
     <LongPressMenu menu={<>
       <DropdownMenuItem onClick={() => navigate(agentPath({ agentId: agent.id }))}><I icon={Message01Icon} size={16} />Open chat</DropdownMenuItem>
-      <DropdownMenuItem onClick={() => navigate(`${NEW_THREAD_PATH}?space=1&agent=${encodeURIComponent(agent.id)}`)}><I icon={UserGroupIcon} size={16} />New space with {agent.name}</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => navigate(`${NEW_THREAD_PATH}?space=1&agent=${encodeURIComponent(agent.id)}`)}><I icon={UserGroupIcon} size={16} />New space</DropdownMenuItem>
       {agent.canEdit && <DropdownMenuItem onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'setup' }))}><I icon={Settings02Icon} size={16} />Settings</DropdownMenuItem>}
       {agent.canEdit && <DropdownMenuItem onClick={() => share.mutate(agent, { onSuccess: () => toast('Shared as a template', 'Your team finds it in Templates.'), onError: toastError })}><I icon={Share08Icon} size={16} />Share as template</DropdownMenuItem>}
       {agent.canEdit && agent.id !== EGGHEAD.id && <DropdownMenuItem onClick={() => update.mutate({ featured: !agent.featured }, { onError: toastError })}><I icon={agent.featured ? PinOffIcon : PinIcon} size={16} />{agent.featured ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
