@@ -50,6 +50,15 @@
 - The docs screenshots in `packages/docs/public/screenshots/` still show the Fast Monkey name and monkey (seed data
   only, no real people).
 
+## CI runs only inside Promote (2026-12-07, openhut#958)
+
+- PRs and pushes to main run no CI; it ran twice (branch, then main) for nothing. `ci.yml` is `workflow_call` only:
+  Promote calls it on main's head and ships that commit if it passes. `deploy.yml` follows Promote, not CI.
+- The ruleset `main: gate` (id 27949186) must not require the `gate` check, or no PR can merge. Changing it is the
+  owner's call in GitHub › Settings › Rules; agents are blocked from editing rulesets.
+- The control plane (`packages/cloud`) deploys by hand: `git archive <sha>:packages/cloud` piped to the plane over SSH,
+  `docker build` there, then `sh /opt/openhut-cloud/plane-deploy.sh <tag>`. Env lives in `/etc/openhut-cloud/env`.
+
 ## CI: the gate, main and releases (2026-11-24)
 
 Decision: `decisions/gated-main-and-tag-versioned-releases.md`. Plan and review: https://claude.ai/artifact/8wKKMcdB51mpH79DbgG4uw.
