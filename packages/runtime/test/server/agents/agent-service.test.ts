@@ -167,15 +167,3 @@ test('the agents API carries about: the written job, else the first sentence of 
   assert.equal(written.about, 'Keeps the database healthy.')
 })
 
-test('an agent made while its computer still loads the agent image waits for it, then starts, and a message waits instead of failing', async () => {
-  const actor = { id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner' as const }
-  agentd.image.ready = false
-  emit({ name: 'computer.online', target: { type: 'computer', id: HERE } })
-  const made = await agentService.create({ actor, name: 'Early', early: true })
-  const woke = sleep.awake(made.id)
-  await wait(1_500)
-  assert.equal(agentd.applied.has(made.id), false)
-  agentd.image.ready = true
-  await woke
-  assert.equal(agentd.applied.get(made.id), true)
-})

@@ -43,10 +43,12 @@ test('Slack\'s URL check is answered, and a request it didn\'t sign is refused',
 test('a mention becomes one message in its Slack thread, and a retry of the same event is dropped', async (t) => {
   const received = t.mock.method(inbox, 'receive', async () => undefined)
   t.mock.method(slack, 'userName', async ({ userId }: { userId: string }) => (userId === 'U0SARA' ? 'Sara' : 'Wren'))
+  t.mock.method(slack, 'user', async () => ({ name: 'Sara', email: 'inbound@example.com' }))
   assert.deepEqual(await inbound.slack(request(mention('Ev0ONE'))), {})
   assert.deepEqual(await inbound.slack(request(mention('Ev0ONE'))), { duplicate: true })
   assert.equal(received.mock.callCount(), 1)
-  const [arg] = received.mock.calls[0].arguments as [{ where: unknown; said: { author: string; text: string }[] }]
+  const [arg] = received.mock.calls[0].arguments as [{ where: unknown; said: { author: string; text: string; meta?: { asker?: string } }[] }]
+  assert.equal(arg.said[0].meta?.asker, 'usr_inbowner', 'a Slack email that matches a person on the team')
   assert.deepEqual(arg.where, { platform: 'slack', chat_id: 'C0WREN0001', thread_id: '1765000000.000100', chat_name: '' })
   assert.deepEqual(arg.said.map(({ author, text }) => ({ author, text })), [{ author: 'Sara', text: '@Wren check the deploy' }])
   const elsewhere = mention('Ev0TWO')

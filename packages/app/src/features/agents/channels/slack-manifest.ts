@@ -13,7 +13,7 @@ export function slackManifest({ id, name }: { id: string; name: string }) {
     oauth_config: {
       scopes: {
         bot: ['app_mentions:read', 'channels:history', 'channels:join', 'channels:read', 'chat:write', 'files:read', 'files:write', 'groups:history', 'groups:read',
-          'mpim:history', 'mpim:read', 'reactions:read', 'users:read'],
+          'mpim:history', 'mpim:read', 'reactions:read', 'users:read', 'users:read.email'],
       },
     },
     settings: {

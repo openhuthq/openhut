@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
-import { chat, STOPPED_HOPS } from '../../../src/server/chat/index.ts'
+import { chat, STOPPED_HOPS, unreachedNote } from '../../../src/server/chat/index.ts'
 import { channelService } from '../../../src/server/channels/channel-service.ts'
 import { inbox } from '../../../src/server/inbox/inbox.ts'
 import { config } from '../../../src/server/platform/config.ts'
@@ -155,14 +155,42 @@ test('after the hop limit stops a chain, no agent turn starts from it and the no
   replies.clear()
 })
 
-test('a tagged agent the person can\'t use is not woken', async () => {
+test('a tagged agent the person can\'t use is not woken, and the thread says so', async () => {
   await db.insertInto('agent').values({ id: 'ag_hndprivt', name: 'Private', owner_id: 'usr_hndownr', instructions: '#', model: 'sonnet', net: 99, channel_key: seal('p'.repeat(48)), awake: true, shared: false }).execute()
   replies.set('ag_hndchief', () => '@Private take this.')
   const id = await webThread()
   calls.length = 0
   await inbox.receive({ agentId: 'ag_hndchief', where: id, said: [{ ...said('a1', 'help'), author: 'bo@example.com' }] })
   assert.deepEqual(calls.map((call) => call.agentId), ['ag_hndchief'])
+  assert.deepEqual((await replyRows(id)).at(-1), ['lead', unreachedNote(['Private'])])
   await db.deleteFrom('agent').where('id', '=', 'ag_hndprivt').execute()
+  replies.clear()
+})
+
+test('discord: a shared agent that isn\'t in the channel still gets the hand-off, and its answer goes out through the lead\'s bot', async () => {
+  const sent = mock.method(channelService, 'send', async ({ agentId }: Parameters<typeof channelService.send>[0]) => ({ url: '', messageId: `d${Math.random()}${agentId}` }))
+  replies.set('ag_hndchief', () => '@DB Keeper how many configs?')
+  replies.set('ag_hnddbkpr', () => '25 configs.')
+  const id = await threadService.placeThread({ agentId: 'ag_hndchief', place: { platform: 'discord', chat_id: '777', thread_id: '778', chat_name: '' } })
+  calls.length = 0
+  await inbox.receive({ agentId: 'ag_hndchief', where: id, said: [{ ...said('dc1', 'what did they pull?'), author: 'Mo' }] })
+  assert.deepEqual(calls.map((call) => call.agentId), ['ag_hndchief', 'ag_hnddbkpr'])
+  assert.deepEqual(sent.mock.calls.map((call) => [call.arguments[0]?.agentId, call.arguments[0]?.text, call.arguments[0]?.via]), [['ag_hndchief', '@DB Keeper how many configs?', undefined], ['ag_hnddbkpr', '25 configs.', 'ag_hndchief']], 'the helper posts as itself, through the lead\'s bot')
+  sent.mock.restore()
+  replies.clear()
+})
+
+test('discord: a private agent outside the channel is not woken, and the channel is told', async () => {
+  await db.insertInto('agent').values({ id: 'ag_hndprivd', name: 'Hidden', owner_id: 'usr_hndownr', instructions: '#', model: 'sonnet', net: 98, channel_key: seal('h'.repeat(48)), awake: true, shared: false }).execute()
+  const sent = mock.method(channelService, 'send', async ({ agentId }: Parameters<typeof channelService.send>[0]) => ({ url: '', messageId: `d${Math.random()}${agentId}` }))
+  replies.set('ag_hndchief', () => '@Hidden take this.')
+  const id = await threadService.placeThread({ agentId: 'ag_hndchief', place: { platform: 'discord', chat_id: '779', thread_id: '780', chat_name: '' } })
+  calls.length = 0
+  await inbox.receive({ agentId: 'ag_hndchief', where: id, said: [{ ...said('dc2', 'help'), author: 'Mo' }] })
+  assert.deepEqual(calls.map((call) => call.agentId), ['ag_hndchief'])
+  assert.deepEqual(sent.mock.calls.map((call) => call.arguments[0]?.text), ['@Hidden take this.', unreachedNote(['Hidden'])])
+  sent.mock.restore()
+  await db.deleteFrom('agent').where('id', '=', 'ag_hndprivd').execute()
   replies.clear()
 })
 
@@ -236,13 +264,50 @@ test('kill points: a crash anywhere heals on the next sweep, with nothing lost a
   })
 })
 
-test('Chief of Staff is seeded once with its profile, and deleting it never brings it back', async () => {
+test('Hut is seeded once with its profile, and comes back if its record is removed', async () => {
   await seed.run()
   await seed.run()
   const value = await db.selectFrom('agent').select(['name', 'profile', 'featured', 'summary']).where('id', '=', EGGHEAD.id).executeTakeFirstOrThrow()
-  assert.deepEqual([value.name, value.profile, value.featured, value.summary], ['Chief of Staff', 'egghead', true, EGGHEAD.summary])
+  assert.deepEqual([value.name, value.profile, value.featured, value.summary], ['Hut', 'egghead', true, EGGHEAD.summary])
   assert.equal((await db.selectFrom('agent').select('id').where('profile', '=', 'egghead').execute()).length, 1)
   await db.deleteFrom('agent').where('id', '=', EGGHEAD.id).execute()
   await seed.run()
-  assert.equal(await db.selectFrom('agent').select('id').where('id', '=', EGGHEAD.id).executeTakeFirst(), undefined)
+  assert.equal((await db.selectFrom('agent').select('name').where('id', '=', EGGHEAD.id).executeTakeFirst())?.name, 'Hut')
+})
+
+test('Hut asks another agent in the background: the helper answers in its own thread, and the answer comes back to Hut, which replies with a card', async () => {
+  const { ask } = await import('../../../src/plugins/chat/ask.ts')
+  await db.updateTable('agent').set({ profile: 'egghead' }).where('id', '=', 'ag_hndchief').execute()
+  replies.set('ag_hnddbkpr', () => '25 configs.')
+  replies.set('ag_hndchief', () => 'DB Keeper says 25.')
+  const id = await webThread()
+  const turnOf = mock.method(threadService, 'turnOf', () => ({ threadId: id }))
+  await assert.rejects(ask({ from: 'ag_hndcifix', name: 'DB Keeper', question: 'how many?' }), /Only Hut/)
+  assert.match(await ask({ from: 'ag_hndchief', name: 'DB Keeper', question: 'How many configs did platform X save?' }), /^Asked DB Keeper\./)
+  turnOf.mock.restore()
+  const back = (await threadService.messages(id)).find((each) => (each.message.metadata as { answer?: unknown }).answer)
+  const answer = (back?.message.metadata as { answer: { agentId: string; threadId: string } }).answer
+  assert.equal(answer.agentId, 'ag_hnddbkpr')
+  assert.deepEqual(await replyRows(answer.threadId), [['lead', '25 configs.']])
+  assert.deepEqual(await replyRows(id), [['lead', 'DB Keeper says 25.']])
+  const card = (await threadService.messages(id)).at(-1)?.message.parts.find((part) => part.type === 'data-asked')
+  assert.ok(card, 'the reply carries the asked card')
+  await db.updateTable('agent').set({ profile: null }).where('id', '=', 'ag_hndchief').execute()
+  replies.clear()
+})
+
+test('Hut never asks a private agent for someone it can\'t match, and asks as the person when it can', async () => {
+  const { ask } = await import('../../../src/plugins/chat/ask.ts')
+  await db.updateTable('agent').set({ profile: 'egghead' }).where('id', '=', 'ag_hndchief').execute()
+  await db.updateTable('agent').set({ shared: false }).where('id', '=', 'ag_hnddbkpr').execute()
+  const id = await webThread()
+  const turnOf = mock.method(threadService, 'turnOf', () => ({ threadId: id }))
+  assert.match(await ask({ from: 'ag_hndchief', name: 'DB Keeper', question: 'x' }), /^Don't ask DB Keeper/)
+  turnOf.mock.mockImplementation(() => ({ threadId: id, asker: 'usr_hndownr' }))
+  const received = mock.method(inbox, 'receive', async () => id)
+  assert.match(await ask({ from: 'ag_hndchief', name: 'DB Keeper', question: 'x' }), /^Asked DB Keeper\./)
+  received.mock.restore()
+  turnOf.mock.restore()
+  await db.updateTable('agent').set({ shared: true }).where('id', '=', 'ag_hnddbkpr').execute()
+  await db.updateTable('agent').set({ profile: null }).where('id', '=', 'ag_hndchief').execute()
 })

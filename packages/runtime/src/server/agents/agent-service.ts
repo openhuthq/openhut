@@ -1,3 +1,4 @@
+import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
 import { isStarter, starterInstructions } from '@openhut/common/asks/ask.ts'
 import type { Selectable } from 'kysely'
 import { randomBytes } from 'node:crypto'
@@ -125,6 +126,7 @@ export const agentService = {
 
   async delete({ actor, id }: { actor: Caller; id: string }): Promise<Deleted<'agent'>> {
     const facts = await agentService.find({ id })
+    if (facts.value.profile === EGGHEAD.profile) throw new HttpError(409, `${facts.value.name} is your team's main agent, so it can't be deleted.`)
     if (!mayEdit({ facts, actor })) throw new HttpError(403, `Only ${facts.value.name}'s owner or an admin of this team can delete it.`)
     for (const leave of removal.all()) await leave(id).catch((err: unknown) => log.warn({ event: 'agent.child_not_removed', agent: id, error: messageOf(err) }))
     await agent.remove(id, { keep: true }).catch((err: unknown) => log.warn({ event: 'agent.remove_failed', agent: id, error: messageOf(err) }))
