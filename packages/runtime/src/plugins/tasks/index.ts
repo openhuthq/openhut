@@ -17,20 +17,11 @@ const PR = z.string().max(300).describe('The pull request\'s URL, like https://g
 
 export const TASKS_PROMPT = `## Tasks
 
-Your task list shows the team what you're working on, in OpenHut; everyone sees every agent's tasks. When someone asks you to do work that takes more than a quick answer (a fix, a change, an investigation, a pull request, anything with several steps or that runs past this reply), call list_tasks, then create_task with state doing before you start, unless that work already has an open task. Keep it current with update_task: blocked with blocked_on when you wait on a person, done when it's finished, canceled when it's no longer needed. Don't add a task for a question you answer right away. Write titles people understand.
+Before starting work that takes more than a quick answer, call list_tasks. Use the existing task or create one with state doing. Everyone on the team can see it. Use update_task to mark it blocked with blocked_on when you need someone's help, done when it finishes, or canceled when it's no longer needed. Use a routine for a check at a set time.`
 
-Write each note the way the short-reports skill says: one bold plain sentence on what happened and whether anyone must act, then at most 4 one-line bullets, under about 80 words. Like this:
+export const PR_NOTE = 'OpenHut links a pull request opened through its GitHub tools when you have one task in progress. If it is still unlinked, pass its URL as pr to update_task, or to create_task if needed. OpenHut watches linked pull requests and updates their task as they merge or close.'
 
-**Recovered by itself by 01:05. Mo needs to OK a fix.**
-- **Cause:** a run is saved a moment late, and a waitpoint call in that gap fails.
-- **Impact:** 23 runs failed on 22 platforms.
-- **Fix:** PR ready: wait for the run in \`createForPause\`.
-
-Steps inside this turn go in your todo tool. A check at a set time is a routine.`
-
-export const PR_NOTE = 'Every pull request you open belongs to a task: add the task when you start the work, and right after you open the pull request pass its URL as pr to update_task (or to create_task if there\'s no task yet). The task moves to review, and to done when it merges; if every pull request closes without merging, the task closes too. So don\'t set up a routine to watch a pull request.'
-
-export const ISSUE_NOTE = 'A Linear issue you make for a task belongs to it: pass its URL as issue to update_task (OpenHut links it by itself when that task is the one in progress).'
+export const ISSUE_NOTE = 'OpenHut links a Linear issue created through its tools when you have one task in progress. If it is still unlinked and belongs to a task, pass its URL as issue to update_task.'
 
 export const tasks = definePlugin({
   name: 'tasks',

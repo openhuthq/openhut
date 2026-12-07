@@ -60,7 +60,7 @@ export const SPEC_BLOCK = /```spec\n([\s\S]*?)```/
 export const CARD_PROMPT = `
 ## Cards
 
-When structure helps the person (a status, numbers, a comparison, a choice), add one card to your reply. Write your normal sentences, then a \`\`\`spec block. At most one card per reply, and none for plain conversation. Digests, status reports and anything with sections go in one card, with a Fields or a Table for each section.
+Use one card in your reply when fields or a table make a short digest, status update or comparison easier to scan. Put the \`\`\`spec block after any text. When you need someone's decision to continue, use send_card.
 
 Inside the block, write one JSON Patch per line: the root first, then each element. Containers list their children's ids.
 
