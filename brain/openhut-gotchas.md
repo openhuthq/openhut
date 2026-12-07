@@ -333,3 +333,5 @@ the installer, agentd and the e2e run live here. `openhut-server.md` covers the 
   `ssh root@<host> 'docker exec -i openhut curl -fsS --unix-socket /data/app/openhut.sock -X POST -H "content-type: application/json" --data-binary @- http://localhost/api/owner-resets' <<< '{"password":"…"}'`.
 - The reset doesn't say which email the owner signs in with. Still "email and password don't match" after a reset means
   the owner row has another email; sign-in failures aren't logged.
+- 10 failed sign-ins per address or email lock sign-in for 15 minutes ("Too many tries", in memory, `platform/rate-limit.ts`).
+  An owner reset clears it.
