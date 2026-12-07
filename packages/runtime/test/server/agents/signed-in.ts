@@ -1,48 +1,21 @@
 import { createServer } from 'node:net'
-import type { AgentRecord, ControlRecord } from '@openhut/common/agents/agent.ts'
-import type { ChannelRecord } from '@openhut/common/channels/channel.ts'
-import type { RoutineRecord } from '@openhut/common/routines/routine.ts'
 import { runSet } from '../../../src/server/agents/run-set.ts'
-import { audienceOf } from '../../../src/server/channels/audience.ts'
 import { db } from '../../../src/server/platform/db.ts'
-import { recordsService } from '../../../src/server/platform/records.ts'
-import { unseal } from '../../../src/server/platform/secrets.ts'
 import { HERE } from '../../../src/server/team/home.ts'
-import { useFakeRecords } from './records-fake.ts'
-
+import { threadService } from '../../../src/server/threads/thread-service.ts'
 
 export function signIn(_: { email?: string } = {}) {
-  const device = { me: HERE }
-  const fake = useFakeRecords({ by: HERE })
-  return { fake, device }
+  return { device: { me: HERE } }
 }
 
-let seeded = false
-
 export async function refresh(): Promise<void> {
-  if (!seeded) await seed()
-  seeded = true
   await runSet.refresh()
 }
 
-async function seed(): Promise<void> {
-  const iso = (value: Date | string | null): string | null => value ? new Date(value).toISOString() : null
-  for (const row of await db.selectFrom('agent as a').innerJoin('member as m', 'm.id', 'a.owner_id').innerJoin('account as p', 'p.id', 'm.account_id').selectAll('a').select('p.email').orderBy('a.created_at').execute()) {
-    const place = { parent: row.id, personal: !row.shared }
-    const value: AgentRecord = { name: row.name, instructions: row.instructions, face: row.face, autoArchiveDays: 1, featured: false, createdAt: new Date(row.created_at).toISOString() }
-    await recordsService.put({ collection: 'agent', id: row.id, parent: row.owner ?? row.email, personal: !row.shared, value })
-    const grants = await db.selectFrom('connection_access').select(['connection_id', 'created_at']).where('agent_id', '=', row.id).execute()
-    const control: ControlRecord = { runsOn: HERE, model: row.model, codeExecution: row.code_execution, browser: row.web_browser, grants: grants.map((grant) => ({ connection: grant.connection_id, at: new Date(grant.created_at).toISOString() })), people: [], sidebars: [] }
-    await recordsService.put({ collection: 'control', ...place, value: control })
-    for (const channel of await db.selectFrom('channel').selectAll().where('agent_id', '=', row.id).execute()) {
-      const record: ChannelRecord = { kind: channel.kind, status: channel.status, account: channel.account, ...audienceOf(channel), createdAt: new Date(channel.created_at).toISOString() }
-      await recordsService.put({ collection: 'channel', id: channel.id, ...place, value: record, ...channel.secrets && { secret: JSON.parse(unseal(channel.secrets)) } })
-    }
-    for (const routine of await db.selectFrom('inbox_source').selectAll().where('agent_id', '=', row.id).where('kind', '=', 'schedule').execute()) {
-      const record: RoutineRecord = { name: routine.name, plan: routine.plan, at: iso(routine.at), cron: routine.cron, until: iso(routine.until), origin: routine.origin, createdAt: new Date(routine.created_at).toISOString() }
-      await recordsService.put({ collection: 'routine', id: routine.id, ...place, value: record })
-    }
-  }
+export async function putMessage({ id, thread, message }: { id: string; thread: string; message: Record<string, unknown> }): Promise<void> {
+  const body = JSON.stringify({ ...message, id })
+  await db.insertInto('message').values({ id, thread_id: thread, body }).onConflict((oc) => oc.column('id').doUpdateSet({ body })).execute()
+  threadService.reread()
 }
 
 export function fakeAgentd({ path = process.env.AGENTD_SOCK }: { path?: string } = {}) {

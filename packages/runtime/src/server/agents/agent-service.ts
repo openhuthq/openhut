@@ -1,13 +1,15 @@
 import { isStarter, starterInstructions } from '@openhut/common/asks/ask.ts'
 import type { Selectable } from 'kysely'
-import { AgentRecord, ControlRecord, SUMMARY_MAX, HIDDEN_CHARACTERS, canUse, inSidebar, type Access, type Agent, type CreateAgent, type AgentHealth, type AgentStatus, type Grant, type Harness, type UpdateAgent } from '@openhut/common/agents/agent.ts'
+import { randomBytes } from 'node:crypto'
+import { SUMMARY_MAX, HIDDEN_CHARACTERS, canUse, inSidebar, type Access, type Agent, type AgentRecord, type ControlRecord, type CreateAgent, type AgentHealth, type AgentStatus, type Grant, type Harness, type UpdateAgent } from '@openhut/common/agents/agent.ts'
 import type { Deleted } from '@openhut/common/api.ts'
 import { splitModelKey } from '@openhut/common/models/provider.ts'
 import { db, findRow } from '../platform/db.ts'
 import type { Database } from '../platform/db-schema.ts'
 import { config } from '../platform/config.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
-import { agentToken, newId, sameSecret, unseal } from '../platform/secrets.ts'
+import { agentToken, newId, sameSecret, seal, unseal } from '../platform/secrets.ts'
+import { portsFree } from '../platform/network.ts'
 import { agentd, features, type Change } from '../platform/agentd.ts'
 import { agent, type AgentCtx } from '../../core/agent.ts'
 import { forward } from '../relay/forward.ts'
@@ -16,14 +18,14 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { liveService } from '../platform/live-service.ts'
 import { deleted } from '../platform/responses.ts'
 import { connectionService } from '../connections/connection-service.ts'
-import { isAdmin, peopleOf, type Caller } from '../team/identity.ts'
+import { isAdmin, type Caller } from '../team/identity.ts'
 import { resolveSlots } from '../models/model-slots.ts'
 import { providerService } from '../models/provider-service.ts'
-import { recordsService, type Held } from '../platform/records.ts'
 import { HERE } from '../team/home.ts'
 import { runSet } from './run-set.ts'
 import { discord, DiscordSecrets } from '../integrations/discord/discord.ts'
 import { apply } from './apply.ts'
+import { removal } from './removal.ts'
 import { seed } from './seed.ts'
 import { activity } from '../gateway/activity.ts'
 import { turns } from '../threads/turns.ts'
@@ -47,7 +49,7 @@ export const defaultModel = (): string => {
 }
 const JOB_MAX = 120
 const GENERIC = /^(answer|reply|respond|be|keep it|stay)\b[^.!?]{0,40}\b(brief(ly)?|short|concise(ly)?|helpful|friendly|polite|clear(ly)?)[.!?]?$/i
-const CHILDREN = ['channel', 'routine', 'skill'] as const
+const MAX_AGENTS = 250
 const restarting = new Set<string>()
 const moving = new Set<string>()
 
@@ -64,8 +66,7 @@ export const agentService = {
   },
 
   async visibleIds({ actor }: { actor: Caller }): Promise<Set<string>> {
-    const rows = await db.selectFrom('agent').select(['id', 'owner', 'shared', 'people']).execute()
-    return new Set(rows.filter((row) => mayUse({ access: rowAccess({ row, actor }), actor })).map((row) => row.id))
+    return new Set((await everything()).filter((facts) => mayUse({ access: accessOf(facts), actor })).map((facts) => facts.id))
   },
 
   async requireVisible({ actor, id }: { actor: Caller; id: string }): Promise<void> {
@@ -74,18 +75,15 @@ export const agentService = {
 
   async find({ id }: { id: string }): Promise<AgentFacts> {
     const row = await db.selectFrom('agent').selectAll().where('id', '=', id).executeTakeFirst()
-    const agent = await recordsService.get({ collection: 'agent', id })
-    const control = agent && await recordsService.get({ collection: 'control', id })
-    const facts = agent && factsOf({ agent, control, row })
+    const [facts] = row ? await factsFor([row]) : []
     if (facts) return facts
     throw new HttpError(404, 'That agent doesn\'t exist. It may have been deleted.')
   },
 
   async requireUse({ actor, id }: { actor: Caller; id: string }): Promise<AgentRow> {
-    const row = await db.selectFrom('agent').selectAll().where('id', '=', id).executeTakeFirst()
-    if (!row) throw new HttpError(404, 'That agent doesn\'t run on this computer.')
-    if (!mayUse({ access: rowAccess({ row, actor }), actor })) throw new HttpError(403, `Ask ${row.owner ?? 'its owner'} to give you access to ${row.name}.`)
-    return row
+    const facts = await agentService.find({ id })
+    if (!mayUse({ access: accessOf(facts), actor })) throw new HttpError(403, `Ask ${facts.owner || 'its owner'} to give you access to ${facts.row.name}.`)
+    return facts.row
   },
 
   async requireOwner({ actor, id }: { actor: Caller; id: string }): Promise<AgentFacts> {
@@ -95,7 +93,7 @@ export const agentService = {
   },
 
   async named({ from, name }: { from: string; name: string }): Promise<{ id: string; name: string }> {
-    const rows = await db.selectFrom('agent').select(['id', 'name', 'owner', 'shared']).execute()
+    const rows = (await db.selectFrom('agent').select(['id', 'name', 'owner_id', 'shared']).execute()).map((row) => ({ ...row, owner: row.owner_id }))
     const owner = rows.find((row) => row.id === from)?.owner
     const wanted = name.trim().replace(/^@/, '').toLowerCase()
     const found = rows.filter((row) => (row.shared || row.owner === owner) && (row.id === name.trim() || row.name.toLowerCase() === wanted))
@@ -110,11 +108,14 @@ export const agentService = {
     const browser = await requireComputer(runsOn).then((health) => !!health.features?.browser, (err: unknown) => { if (!early) throw err; return false })
     const access = await teamOnly({ owner: actor.email, people, sidebars })
     const text = (instructions || starterInstructions(clean)).slice(0, 20_000)
-    const value: AgentRecord = { name: clean, instructions: text, face: face ?? null, autoArchiveDays: 1, ...summary?.trim() && { summary: oneLine(summary) }, ...profile && { profile }, featured, createdAt: new Date().toISOString() }
-    await recordsService.put({ collection: 'agent', id, parent: actor.email, personal: !shared, value })
-    const control: ControlRecord = { runsOn, model: model ?? defaultModel(), codeExecution: true, browser, grants: [], ...access, ...harness && { harness } }
-    await recordsService.put({ collection: 'control', parent: id, personal: !shared, value: control })
-    emit({ name: 'agent.created', actor, target: { type: 'agent', id, name: clean, model: control.model } })
+    const picked = model ?? defaultModel()
+    await db.insertInto('agent').values({
+      id, name: clean, owner_id: actor.id, instructions: text, face: face ?? null, summary: summary?.trim() ? oneLine(summary) : '', profile: profile ?? null, featured,
+      model: picked, harness: harness ?? 'hermes', runs_on: runsOn, net: await freeNet(), web_browser: browser, shared, channel_key: seal(randomBytes(24).toString('hex')),
+    }).execute()
+    await setAccess({ id, ...access })
+    emit({ name: 'agent.created', actor, target: { type: 'agent', id, name: clean, model: picked } })
+    await tellAgent(id)
     return agentService.get({ actor, id })
   },
 
@@ -125,11 +126,9 @@ export const agentService = {
   async delete({ actor, id }: { actor: Caller; id: string }): Promise<Deleted<'agent'>> {
     const facts = await agentService.find({ id })
     if (!mayEdit({ facts, actor })) throw new HttpError(403, `Only ${facts.value.name}'s owner or an admin of this team can delete it.`)
-    const children = (await Promise.all(CHILDREN.map((collection) => recordsService.list({ collection, parent: id })))).flat()
-    for (const child of [...children, { collection: 'memory' as const, id }, { collection: 'control' as const, id }]) {
-      await recordsService.remove({ collection: child.collection, id: child.id }).catch((err: unknown) => log.warn({ event: 'agent.child_not_removed', agent: id, error: messageOf(err) }))
-    }
-    await recordsService.remove({ collection: 'agent', id })
+    for (const leave of removal.all()) await leave(id).catch((err: unknown) => log.warn({ event: 'agent.child_not_removed', agent: id, error: messageOf(err) }))
+    await agent.remove(id, { keep: true }).catch((err: unknown) => log.warn({ event: 'agent.remove_failed', agent: id, error: messageOf(err) }))
+    await db.deleteFrom('agent').where('id', '=', id).execute()
     emit({ name: 'agent.deleted', actor, target: { type: 'agent', id, name: facts.value.name } })
     return deleted({ id, object: 'agent' })
   },
@@ -198,7 +197,7 @@ export const agentService = {
 
   async listGrants({ agentId, connectionId }: { agentId?: string; connectionId?: string }): Promise<Grant[]> {
     const all = agentId ? [await agentService.find({ id: agentId })] : await everything()
-    return all.flatMap((facts) => (facts.control?.grants ?? []).filter((grant) => !connectionId || grant.connection === connectionId)
+    return all.flatMap((facts) => facts.control.grants.filter((grant) => !connectionId || grant.connection === connectionId)
       .map((grant) => grantOf({ agentId: facts.id, connectionId: grant.connection, at: grant.at })))
   },
 
@@ -257,9 +256,10 @@ export function placeOf(row: Pick<AgentRow, 'shared'>): { personal: boolean } {
 async function granted({ actor, agentId, connectionId }: { actor: Caller; agentId: string; connectionId: string }): Promise<Grant> {
   const facts = await requireOwner({ actor, id: agentId })
   await connectionService.get({ actor, id: connectionId })
-  const at = new Date().toISOString()
-  await editControl({ facts, change: (value) => value.grants.some((grant) => grant.connection === connectionId) ? value : { ...value, grants: [...value.grants, { connection: connectionId, at }] } })
-  const grant = grantOf({ agentId, connectionId, at: facts.control?.grants.find((each) => each.connection === connectionId)?.at ?? at })
+  await db.insertInto('connection_access').values({ id: newId('gr'), agent_id: agentId, connection_id: connectionId }).onConflict((oc) => oc.columns(['connection_id', 'agent_id']).doNothing()).execute()
+  await tellAgent(agentId)
+  const at = (await agentService.find({ id: agentId })).control.grants.find((each) => each.connection === connectionId)?.at ?? new Date().toISOString()
+  const grant = grantOf({ agentId, connectionId, at })
   emit({ name: 'grant.created', actor, target: { type: 'grant', id: grant.id, agentId, connectionId } })
   return grant
 }
@@ -267,8 +267,9 @@ async function granted({ actor, agentId, connectionId }: { actor: Caller; agentI
 async function ungranted({ actor, id }: { actor: Caller; id: string }): Promise<Deleted<'grant'>> {
   const [agentId = '', connectionId = ''] = id.split('~')
   const facts = await requireOwner({ actor, id: agentId })
-  if (!facts.control?.grants.some((grant) => grant.connection === connectionId)) throw new HttpError(404, 'That grant doesn\'t exist. It may have been removed already.')
-  await editControl({ facts, change: (value) => ({ ...value, grants: value.grants.filter((grant) => grant.connection !== connectionId) }) })
+  if (!facts.control.grants.some((grant) => grant.connection === connectionId)) throw new HttpError(404, 'That grant doesn\'t exist. It may have been removed already.')
+  await db.deleteFrom('connection_access').where('agent_id', '=', agentId).where('connection_id', '=', connectionId).execute()
+  await tellAgent(agentId)
   emit({ name: 'grant.deleted', actor, target: { type: 'grant', id, agentId, connectionId } })
   return deleted({ id, object: 'grant' })
 }
@@ -287,18 +288,15 @@ async function updated({ actor, id, patch }: { actor: Caller; id: string; patch:
   if (target !== from) await move({ facts: found, from, to: target })
   const facts = target === from ? found : await agentService.find({ id })
   const personal = shared === undefined ? facts.personal : !shared
-  const access = people || sidebars ? await teamOnly({ owner: facts.owner, people: people ?? facts.control?.people ?? [], sidebars: sidebars ?? facts.control?.sidebars ?? [] }) : {}
-  const resealed = personal !== facts.personal
+  const access = people || sidebars ? await teamOnly({ owner: facts.owner, people: people ?? facts.control.people, sidebars: sidebars ?? facts.control.sidebars }) : undefined
   const name = fields.name === undefined ? undefined : cleanName(fields.name)
-  if (Object.keys(fields).length || resealed) {
-    const change = (value: AgentRecord): AgentRecord => ({ ...value, ...name && fields.instructions === undefined && isStarter(value) && { instructions: starterInstructions(name) }, ...fields, ...name && { name } })
-    await recordsService.put({ collection: 'agent', id, parent: facts.owner, personal, value: change(facts.value), reapply: (latest) => ({ value: change(AgentRecord.parse(latest.value)) }) })
-  }
-  if (controls) {
-    const change = (value: ControlRecord): ControlRecord => ({ ...value, ...model && { model }, ...codeExecution !== undefined && { codeExecution }, ...browser !== undefined && { browser }, ...harness && { harness }, ...access })
-    await editControl({ facts, personal, change })
-  }
-  if (resealed) await reseal({ facts, personal })
+  const value: AgentRecord = { ...facts.value, ...name && fields.instructions === undefined && isStarter(facts.value) && { instructions: starterInstructions(name) }, ...fields, ...name && { name } }
+  await db.updateTable('agent').set({
+    name: value.name, instructions: value.instructions, face: value.face, summary: value.summary ?? '', profile: value.profile ?? null, featured: value.featured, auto_archive_days: value.autoArchiveDays,
+    shared: !personal, ...model && { model }, ...codeExecution !== undefined && { code_execution: codeExecution }, ...browser !== undefined && { web_browser: browser }, ...harness && { harness },
+  }).where('id', '=', id).execute()
+  if (access) await setAccess({ id, ...access })
+  await tellAgent(id)
   if (wanted === 'running') await sleep.awake(id)
   if (wanted === 'stopped') await sleep.rest(id)
   emit({ name: 'agent.updated', actor, target: { type: 'agent', id, fields: Object.keys(patch) } })
@@ -341,18 +339,6 @@ async function requireOwner({ actor, id }: { actor: Caller; id: string }): Promi
   return facts
 }
 
-async function editControl({ facts, personal = facts.personal, change }: { facts: AgentFacts; personal?: boolean; change: (value: ControlRecord) => ControlRecord }): Promise<void> {
-  if (!facts.control) throw new HttpError(409, `${facts.value.name}'s settings aren't saved yet. Try again in a moment.`)
-  await recordsService.put({ collection: 'control', parent: facts.id, personal, value: change(facts.control), reapply: (latest) => ({ value: change(ControlRecord.parse(latest.value)) }) })
-}
-
-async function reseal({ facts, personal }: { facts: AgentFacts; personal: boolean }): Promise<void> {
-  const memory = await recordsService.get({ collection: 'memory', id: facts.id })
-  const children = (await Promise.all(CHILDREN.map(async (collection) => (await recordsService.list({ collection, parent: facts.id })).map((child) => ({ ...child, collection }))))).flat()
-  if (memory && !memory.deleted) await recordsService.put({ collection: 'memory', parent: facts.id, personal, value: memory.value })
-  for (const child of children) await recordsService.put({ collection: child.collection, id: child.id, parent: facts.id, personal, value: child.value, secret: child.secret })
-}
-
 async function requireComputer(id: string) {
   const row = await db.selectFrom('computer').select('name').where('id', '=', id).where('expires_at', 'is', null).executeTakeFirst()
   if (!row && id !== HERE) throw new HttpError(400, 'That computer isn’t part of this install.', { param: 'runsOn' })
@@ -365,7 +351,7 @@ async function requireComputer(id: string) {
 async function move({ facts, from, to }: { facts: AgentFacts; from: string; to: string }): Promise<void> {
   await requireComputer(to)
   if (!forward.online(from)) throw new HttpError(409, `The computer ${facts.value.name} runs on is offline, so its memory and files can’t be copied. Start it, then move ${facts.value.name}.`, { param: 'runsOn' })
-  const place = (runsOn: string) => editControl({ facts, change: (value) => ({ ...value, runsOn }) })
+  const place = async (runsOn: string) => { await db.updateTable('agent').set({ runs_on: runsOn }).where('id', '=', facts.id).execute() }
   await activity.quiet({ agentId: facts.id, ms: config.quietMs })
   if (moving.has(facts.id)) throw new HttpError(409, `${facts.value.name} is already moving. Wait for it to finish.`, { param: 'runsOn' })
   moving.add(facts.id)
@@ -410,12 +396,8 @@ function mayUse({ access, actor }: { access: Access; actor: Caller }): boolean {
   return isAdmin(actor) || canUse(access, actor.email)
 }
 
-function rowAccess({ row, actor }: { row: Pick<AgentRow, 'owner' | 'shared' | 'people'>; actor: Caller }): Access {
-  return { owner: row.owner ?? actor.email, shared: row.shared, people: peopleOf(row.people), sidebars: [] }
-}
-
 function accessOf(facts: Pick<AgentFacts, 'personal' | 'owner' | 'control'>): Access {
-  return { owner: facts.owner, shared: !facts.personal, people: facts.control?.people ?? [], sidebars: facts.control?.sidebars ?? [] }
+  return { owner: facts.owner, shared: !facts.personal, people: facts.control.people, sidebars: facts.control.sidebars }
 }
 
 async function teamOnly({ owner, people, sidebars }: { owner: string; people: string[]; sidebars: string[] }): Promise<{ people: string[]; sidebars: string[] }> {
@@ -427,17 +409,42 @@ async function teamOnly({ owner, people, sidebars }: { owner: string; people: st
 }
 
 async function everything(): Promise<AgentFacts[]> {
-  const rows = await db.selectFrom('agent').selectAll().execute()
-  const byId = new Map(rows.map((row) => [row.id, row]))
-  const [agents, controls] = await Promise.all([recordsService.list({ collection: 'agent' }), recordsService.list({ collection: 'control' })])
-  const control = new Map(controls.map((each) => [each.id, each]))
-  return agents.flatMap((agent) => factsOf({ agent, control: control.get(agent.id) ?? null, row: byId.get(agent.id) }) ?? []).sort((a, b) => a.value.createdAt.localeCompare(b.value.createdAt))
+  return factsFor(await db.selectFrom('agent').selectAll().orderBy('created_at').execute())
 }
 
-function factsOf({ agent, control, row }: { agent: Held; control: Held | null; row: AgentRow | undefined }): AgentFacts | null {
-  const value = AgentRecord.safeParse(agent.value).data
-  if (!value || !agent.parent) return null
-  return { id: agent.id, owner: agent.parent, personal: !!agent.personal, by: agent.by, value, control: ControlRecord.safeParse(control?.value).data ?? null, row }
+async function factsFor(rows: AgentRow[]): Promise<AgentFacts[]> {
+  if (!rows.length) return []
+  const ids = rows.map((row) => row.id)
+  const [people, access, grants] = await Promise.all([
+    db.selectFrom(roster()).select(['id', 'email']).execute(),
+    db.selectFrom('agent_access').select(['agent_id', 'member_id', 'kind']).where('agent_id', 'in', ids).execute(),
+    db.selectFrom('connection_access').select(['agent_id', 'connection_id', 'created_at']).where('agent_id', 'in', ids).orderBy('created_at').execute(),
+  ])
+  const email = new Map(people.map((person) => [person.id, person.email]))
+  const emails = ({ id, kind }: { id: string; kind: 'use' | 'sidebar' }) => access.filter((each) => each.agent_id === id && each.kind === kind).flatMap((each) => email.get(each.member_id) ?? [])
+  return rows.map((row) => ({
+    id: row.id, owner: email.get(row.owner_id) ?? '', personal: !row.shared, row,
+    value: { name: row.name, instructions: row.instructions, face: row.face, autoArchiveDays: row.auto_archive_days, ...row.summary && { summary: row.summary }, ...row.profile && { profile: row.profile }, featured: row.featured, createdAt: new Date(row.created_at).toISOString() },
+    control: {
+      runsOn: row.runs_on ?? HERE, model: row.model, codeExecution: row.code_execution, browser: row.web_browser, harness: row.harness,
+      grants: grants.filter((each) => each.agent_id === row.id).map((each) => ({ connection: each.connection_id, at: new Date(each.created_at).toISOString() })),
+      people: emails({ id: row.id, kind: 'use' }), sidebars: emails({ id: row.id, kind: 'sidebar' }),
+    },
+  }))
+}
+
+async function setAccess({ id, people, sidebars }: { id: string; people: string[]; sidebars: string[] }): Promise<void> {
+  const members = await db.selectFrom(roster()).select(['id', 'email']).where('removed_at', 'is', null).execute()
+  const idsOf = (emails: string[]) => members.filter((member) => emails.includes(member.email)).map((member) => member.id)
+  await db.deleteFrom('agent_access').where('agent_id', '=', id).execute()
+  const rows = [...idsOf(people).map((member) => ({ agent_id: id, member_id: member, kind: 'use' as const })), ...idsOf(sidebars).map((member) => ({ agent_id: id, member_id: member, kind: 'sidebar' as const }))]
+  if (rows.length) await db.insertInto('agent_access').values(rows).execute()
+}
+
+async function freeNet(): Promise<number> {
+  const used = new Set((await orgScope.everywhere(() => db.selectFrom('agent').select('net').execute())).map((row) => row.net))
+  for (let net = 1; net <= MAX_AGENTS; net++) if (!used.has(net) && await portsFree(net)) return net
+  throw new HttpError(409, `This computer already runs ${MAX_AGENTS} agents. Run some on another computer first.`)
 }
 
 async function discordUserOf(agentId: string): Promise<string | null> {
@@ -452,7 +459,7 @@ async function discordUserOf(agentId: string): Promise<string | null> {
 
 async function agentOf({ facts, actor, states }: { facts: AgentFacts; actor: Caller; states: Record<string, string> | undefined }): Promise<Agent> {
   const { value, control, row } = facts
-  const here = !!row
+  const here = true
   const health = here ? await healthOf({ row, state: states?.[facts.id] }) : { health: null, detail: '' }
   const discordUserId = here ? await discordUserOf(facts.id) : null
   return {
@@ -600,9 +607,6 @@ export const jobOf = ({ instructions, name }: { instructions: string; name: stri
   return sentence.charAt(0).toUpperCase() + sentence.slice(1)
 }
 
-export const copiedSummaryOf = (instructions: string): string => instructions.split('\n').map((line) => line.trim()).find((line) => line && !line.startsWith('#')) ?? ''
-  .replace(/^([-*+>]|\d+\.)\s+/, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*+|__|`/g, '')
-
 function grantOf({ agentId, connectionId, at }: { agentId: string; connectionId: string; at: string }): Grant {
   return { id: `${agentId}~${connectionId}`, object: 'grant', agentId, connectionId, createdAt: at }
 }
@@ -615,4 +619,4 @@ export function cleanName(name: string): string {
 
 export type AgentRow = Selectable<Database['agent']>
 export type GatewayAgent = { id: string; owner_id: string; net: number; harness?: Harness }
-export type AgentFacts = { id: string; owner: string; personal: boolean; by: string | null; value: AgentRecord; control: ControlRecord | null; row: AgentRow | undefined }
+export type AgentFacts = { id: string; owner: string; personal: boolean; value: AgentRecord; control: ControlRecord; row: AgentRow }

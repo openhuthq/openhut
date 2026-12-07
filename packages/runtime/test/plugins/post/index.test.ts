@@ -37,8 +37,6 @@ test('post_message posts in the place it names, by name or chat, on Discord and 
   assert.deepEqual(await run({ place: '#random', message: 'hi' }), { text: 'You can\'t post in #random. Pass place as one of: #alerts, #ops, your Telegram.', isError: true })
 })
 
-test('without a place, post_message uses the agent\'s old usual place, else asks for one', async () => {
+test('without a place, post_message asks for one', async () => {
   assert.deepEqual(await run({ message: 'DB down' }), { text: 'Say where to post with place. Pass place as one of: #alerts, #ops, your Telegram.', isError: true })
-  await db.updateTable('agent').set({ notify: JSON.stringify({ default: { platform: 'discord', chat_id: '222', chat_name: '#ops' }, rules: 'Outages only.' }) }).where('id', '=', 'ag_postnote').execute()
-  assert.equal(await run({ message: 'DB down again' }), 'Posted in #ops.')
 })

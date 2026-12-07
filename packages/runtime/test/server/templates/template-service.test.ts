@@ -17,7 +17,7 @@ await addPeople([
   { id: 'usr_tplpal', email: 'pal@example.com', role: 'member', removed_at: null },
   { id: 'usr_tpladm', email: 'adm@example.com', role: 'admin', removed_at: null },
 ])
-await db.insertInto('agent').values({ id: 'ag_tplqaqa', name: 'AI QA', owner_id: 'usr_tplown', owner: 'own@example.com', shared: true, instructions: '# AI QA\n\nTests every pull request.', model: 'claude:sonnet', net: 140, channel_key: seal('k'.repeat(48)) }).execute()
+await db.insertInto('agent').values({ id: 'ag_tplqaqa', name: 'AI QA', owner_id: 'usr_tplown', shared: true, instructions: '# AI QA\n\nTests every pull request.', model: 'claude:sonnet', net: 140, channel_key: seal('k'.repeat(48)) }).execute()
 await db.insertInto('connection').values([
   { id: 'cn_tplgith', kind: 'github', name: 'GitHub', owner_id: 'usr_tplown', config: seal(JSON.stringify({ token: 'ghp_SECRETTOKEN' })) },
   { id: 'cn_tplpost', kind: 'postgres', name: 'Prod DB', owner_id: 'usr_tplown', config: seal(JSON.stringify({ url: 'postgres://u:SECRETPASS@db/prod' })) },

@@ -2,8 +2,6 @@ import { createHmac } from 'node:crypto'
 import type { IncomingHttpHeaders } from 'node:http'
 import * as z from 'zod/mini'
 import { runSlackAction } from '../../core/hooks.ts'
-import { asks } from '../../core/asks.ts'
-import { APP_PLATFORM } from '../../core/plugin.ts'
 import { inbox } from '../inbox/inbox.ts'
 import { slack, slackSigned, SlackSecrets } from '../integrations/slack/slack.ts'
 import { parseUpdate, telegram, TelegramSecrets, type TelegramUpdate } from '../integrations/telegram/telegram.ts'
@@ -13,7 +11,6 @@ import { db } from '../platform/db.ts'
 import { listen, log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { keyFor, sameSecret, unseal } from '../platform/secrets.ts'
-import { recordsService } from '../platform/records.ts'
 import type { ThreadPlace } from '../threads/thread-service.ts'
 import { audienceOf } from './audience.ts'
 import { orgScope } from '../platform/org-scope.ts'
@@ -43,7 +40,6 @@ export const inbound = {
   start(): void {
     listen(({ name }) => { if (/^channel\./.test(name)) void inbound.listenTelegram() })
     void inbound.listenTelegram()
-    void orgScope.each(() => inbound.dropWhatsapp()).catch((err: unknown) => log.warn({ event: 'channel.whatsapp_cleanup_failed', error: messageOf(err) }))
   },
 
   async slack({ agentId, headers, body }: { agentId: string; headers: IncomingHttpHeaders; body: Buffer }): Promise<unknown> {
@@ -110,24 +106,6 @@ export const inbound = {
     listening = next
   },
 
-  async dropWhatsapp(): Promise<void> {
-    const rows = await db.selectFrom('record').select(['id', 'parent', 'value']).where('collection', '=', 'channel').where('deleted', '=', false).execute()
-    const gone = rows.filter((row) => (JSON.parse(row.value) as { kind?: string }).kind === 'whatsapp')
-    if (!gone.length) return
-    const told = new Set<string>()
-    for (const row of gone) {
-      await recordsService.remove({ collection: 'channel', id: row.id })
-      const owner = row.parent && (await db.selectFrom('agent').select('owner').where('id', '=', row.parent).executeTakeFirst())?.owner
-      if (!row.parent || !owner || told.has(owner)) continue
-      told.add(owner)
-      await asks.create({ agentId: row.parent, kind: 'send_card', description: 'WhatsApp is no longer part of OpenHut.', origin: { platform: APP_PLATFORM, chat_id: row.parent }, input: {
-        icon: 'chat', title: 'WhatsApp was removed',
-        text: 'OpenHut no longer connects agents to WhatsApp, so it was disconnected. Slack, Telegram and Discord still work.',
-        actions: [{ label: 'Got it', reply: 'Got it.' }],
-      } }).catch((err: unknown) => log.warn({ event: 'channel.whatsapp_note_failed', agent: row.parent, error: messageOf(err) }))
-    }
-    log.info({ event: 'channel.whatsapp_removed', channels: gone.length, owners: told.size })
-  },
 }
 
 export function relayedAt({ header: value, signature, secret = config.proxySecret }: { header: string; signature: string; secret?: string }): number | undefined {

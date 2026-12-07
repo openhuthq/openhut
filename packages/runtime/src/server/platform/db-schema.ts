@@ -12,14 +12,16 @@ export interface Database {
   setting: { org_id: Generated<string>; name: string; value: string }
   computer: { org_id: Generated<string>; id: string; name: string; token_hash: string; expires_at: Timestamp | null; version: string | null; gvisor: boolean | null; update_error: string | null; seen_at: Timestamp | null; created_at: Generated<Date> }
   agent: { org_id: Generated<string>;
-    id: string; name: string; owner_id: string; instructions: string; model: string; fallback_model: string | null; helper_models: Generated<string>; net: number
-    awake: Generated<boolean>; last_active_at: Timestamp | null; code_execution: Generated<boolean>; web_browser: Generated<boolean>; face: Generated<string | null>; token_epoch: Generated<number>; channel_key: string; created_at: Timestamp
-    runs_on: Generated<string | null>; changed_by: Generated<string | null>; shared: Generated<boolean>; people: Generated<string>; owner: Generated<string | null>
-    notify: Generated<string | null>; summary: Generated<string>; profile: Generated<string | null>; featured: Generated<boolean>; harness: Generated<'hermes' | 'claude-code'>
+    id: string; name: string; owner_id: string; instructions: string; summary: Generated<string>; face: Generated<string | null>; profile: Generated<string | null>; featured: Generated<boolean>
+    model: string; fallback_model: string | null; helper_models: Generated<string>; harness: Generated<'hermes' | 'claude-code'>; runs_on: Generated<string | null>; net: number
+    code_execution: Generated<boolean>; web_browser: Generated<boolean>; shared: Generated<boolean>; auto_archive_days: Generated<number | null>
+    awake: Generated<boolean>; channel_key: string; token_epoch: Generated<number>; last_active_at: Timestamp | null; created_at: Generated<Date>
   }
+  agent_access: { org_id: Generated<string>; agent_id: string; member_id: string; kind: 'use' | 'sidebar' }
+  message: { org_id: Generated<string>; id: string; thread_id: string; body: string; session: string | null; created_at: Generated<Date> }
   model_login: { org_id: Generated<string>; member_id: string; provider: 'claude' | 'codex'; secret: string; created_at: Generated<Date> }
   credits_ok: { org_id: Generated<string>; thread_id: string; member_id: string | null; created_at: Generated<Date> }
-  channel: { org_id: Generated<string>; id: string; agent_id: string; kind: 'slack' | 'telegram' | 'discord'; status: 'connected' | 'linking'; account: string | null; owner_address: string; secrets: string; open: boolean; allowed: string; created_at: Timestamp }
+  channel: { org_id: Generated<string>; id: string; agent_id: string; kind: 'slack' | 'telegram' | 'discord'; status: 'connected' | 'linking'; account: string | null; owner_address: string; secrets: string; open: boolean; allowed: string; names: Generated<string>; created_at: Generated<Date> }
   connection: { org_id: Generated<string>;
     id: string; kind: ConnectionKind; name: string; account: Generated<string>; sign_in: Generated<boolean>; owner_id: string; config: string
     everyone: Generated<boolean>; created_at: Timestamp; changed_by: Generated<string | null>; reconnected_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>
@@ -30,7 +32,6 @@ export interface Database {
     outcome: 'allowed' | 'asked' | 'denied' | 'failed'; ms: number; approved_by: Generated<string | null>; problem: Generated<'auth' | null>
   }
   tool_rule: { org_id: Generated<string>; agent_id: string; connection_id: string; tool: string; state: 'allow' | 'ask' | 'deny'; changed_by: string; changed_at: Generated<Date> }
-  record: { org_id: Generated<string>; key: string; collection: string; id: string; parent: string | null; ver: number; value: string; secret: string | null; personal: boolean; deleted: boolean }
   thread: { org_id: Generated<string>; id: string; agent_id: string; key: string | null; title: string; origin: string; channel: Generated<string>; place: ColumnType<string | null, string | null | undefined, string | null>; archived_at: ColumnType<Date | null, Date | null | undefined, Date | null>; title_by: Generated<'auto' | 'person'>; created_at: Generated<Date> }
   thread_member: { org_id: Generated<string>; thread_id: string; email: string; joined_at: Timestamp | null; seen_at: Timestamp | null; archived_at: Timestamp | null; mentioned_at: Timestamp | null }
   turn: { org_id: Generated<string>; id: string; thread_id: string; agent_id: string | null; created_at: Generated<Date> }

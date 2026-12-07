@@ -55,19 +55,17 @@ export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
     update_error text, seen_at timestamptz, created_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists agent (
     id text primary key, name text not null, owner_id text not null references member(id), instructions text not null,
-    model text not null default 'claude:sonnet', net integer unique not null check (net between 1 and 250),
-    wanted text not null default 'stopped' check (wanted in ('running', 'stopped')),
-    channel_key text not null, created_at timestamptz not null default now(),
-    code_execution boolean not null default true, web_browser boolean not null default false, face text,
-    size text not null default 'standard' check (size in ('standard', 'large', 'xlarge')), token_epoch integer not null default 0,
-    fallback_model text, helper_models text not null default '{}', runs_on text, changed_by text, workspace text,
-    shared boolean not null default false, owner text, people text not null default '[]')`.execute(db)
-  await sql`alter table agent drop column if exists workspace`.execute(db)
-  await sql`create table if not exists record (
-    key text primary key, collection text not null, id text not null, parent text, ver integer not null,
-    value text not null, secret text, personal boolean not null default false, deleted boolean not null default false)`.execute(db)
-  await sql`drop index if exists record_by_parent`.execute(db)
-  await sql`alter table record drop column if exists workspace`.execute(db)
+    summary text not null default '', face text, profile text, featured boolean not null default false,
+    model text not null default 'claude:sonnet', fallback_model text, helper_models text not null default '{}', harness text not null default 'hermes',
+    runs_on text, net integer unique not null check (net between 1 and 250), code_execution boolean not null default true,
+    web_browser boolean not null default false, shared boolean not null default false, auto_archive_days integer default 1,
+    awake boolean not null default false, channel_key text not null, token_epoch integer not null default 0,
+    last_active_at timestamptz, created_at timestamptz not null default now())`.execute(db)
+  await sql`create table if not exists agent_access (
+    agent_id text not null references agent(id) on delete cascade, member_id text not null references member(id) on delete cascade,
+    kind text not null check (kind in ('use', 'sidebar')), primary key (agent_id, member_id, kind))`.execute(db)
+  await sql`create table if not exists message (
+    id text primary key, thread_id text not null, body text not null, session text, created_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists template (
     id text primary key, agent_id text not null unique, name text not null, face text, summary text not null, instructions text not null,
     apps text[] not null default '{}', shared_by text not null, created_at timestamptz not null default now())`.execute(db)
@@ -76,7 +74,7 @@ export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
   const { migrateAtBoot } = await import('./migrate.ts')
   await migrateAtBoot()
   await addOrgIds()
-  await sql`create index if not exists record_by_parent on record (org_id, collection, parent)`.execute(db)
+  await sql`create index if not exists message_by_thread on message (org_id, thread_id, id)`.execute(db)
   if (orgScope.single) await sql`insert into org (id, slug) values (${HOME_ORG}, 'home') on conflict do nothing`.execute(db)
   for (const row of (await sql<{ id: string; slug: string }>`select id, slug from org`.execute(db)).rows) orgScope.remember(row)
   await sql`drop index if exists chat_thread_key`.execute(db)

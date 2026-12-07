@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
-import { recordsService } from '../../../src/server/platform/records.ts'
 import { defaultModel } from '../../../src/server/agents/agent-service.ts'
 import { seed } from '../../../src/server/agents/seed.ts'
 import { addPeople } from '../people.ts'
@@ -21,6 +20,6 @@ test('the Chief of Staff is made at boot, before this computer\'s agents can run
   const started = Date.now()
   await seed.run()
   assert.ok(Date.now() - started < 5_000)
-  const control = (await recordsService.list({ collection: 'control', parent: EGGHEAD.id }))[0]?.value as { model: string; browser: boolean }
-  assert.deepEqual([control.model, control.browser], ['openrouter:deepseek/deepseek-v4.1-flash', false])
+  const row = await db.selectFrom('agent').select(['model', 'web_browser']).where('id', '=', EGGHEAD.id).executeTakeFirstOrThrow()
+  assert.deepEqual([row.model, row.web_browser], ['openrouter:deepseek/deepseek-v4.1-flash', false])
 })

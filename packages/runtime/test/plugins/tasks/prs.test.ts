@@ -13,7 +13,7 @@ import { addPeople } from '../../server/people.ts'
 await migrate()
 const { told } = appWakes()
 await addPeople({ id: 'usr_prown', email: 'pr@example.com', role: 'member', removed_at: null })
-await db.insertInto('agent').values({ id: 'ag_prone', name: 'Ops', owner_id: 'usr_prown', owner: 'pr@example.com', shared: false, instructions: '#', model: 'sonnet', net: 150, channel_key: seal('k'.repeat(48)) }).execute()
+await db.insertInto('agent').values({ id: 'ag_prone', name: 'Ops', owner_id: 'usr_prown', shared: false, instructions: '#', model: 'sonnet', net: 150, channel_key: seal('k'.repeat(48)) }).execute()
 const ctx = { agent: { id: 'ag_prone', owner_id: 'usr_prown', net: 150 }, origin: { platform: 'api_server', chat_id: 'ag_prone' } }
 const app = { id: 1, slug: 'acme', name: 'acme', owner: 'acme', ownerType: 'Organization' as const, ownerAvatar: '', pem: '', botId: 1 }
 

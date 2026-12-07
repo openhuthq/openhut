@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { agentToken, seal } from '../../../src/server/platform/secrets.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
-import { recordsService } from '../../../src/server/platform/records.ts'
 import { runSet } from '../../../src/server/agents/run-set.ts'
 import { HttpError } from '../../../src/server/platform/http-error.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
@@ -19,7 +18,7 @@ await migrate()
 await addPeople({ id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_tokentst', name: 'Dev', owner_id: 'usr_tokenown', instructions: '# Dev', model: 'claude:sonnet', net: 7, channel_key: seal('k'.repeat(32)) }).execute()
 await db.insertInto('channel').values({ id: 'ch_tokentst', agent_id: 'ag_tokentst', kind: 'telegram', status: 'connected', account: '@dev_bot', owner_address: '15550001111', open: false, allowed: '', secrets: seal(JSON.stringify({ botToken: '123:abc' })) }).execute()
-const { fake, device } = signIn({ email: 'tokenowner@example.com' })
+const { device } = signIn({ email: 'tokenowner@example.com' })
 runSet.watch()
 await refresh()
 const token = agentToken({ id: 'ag_tokentst', epoch: 0 })
@@ -115,11 +114,10 @@ test('a new agent has Browser on when this computer can run one', async () => {
   agentd.features.browser = false
 })
 
-test('a deleted agent leaves this computer and its records', async () => {
+test('a deleted agent leaves this computer', async () => {
   const made = await agentService.create({ actor: owner, name: 'Brief' })
   await agentService.delete({ actor: owner, id: made.id })
   assert.equal(await db.selectFrom('agent').select('id').where('id', '=', made.id).executeTakeFirst(), undefined)
-  assert.equal((await recordsService.get({ collection: 'agent', id: made.id }))?.deleted, true)
 })
 
 test('an agent this computer couldn\'t set up says so as its health, with the reason, until a later try works', async () => {
@@ -151,50 +149,6 @@ test('an agent\'s one-line job is its own field, featured and harness are stored
   assert.deepEqual([changed.summary, changed.featured], ['Keeps main green.', true], 'editing the instructions no longer changes the job')
   assert.deepEqual(await db.selectFrom('agent').select(['summary', 'featured', 'harness']).where('id', '=', made.id).executeTakeFirstOrThrow(), { summary: 'Keeps main green.', featured: true, harness: 'claude-code' })
   assert.equal((await agentService.update({ actor: owner, id: made.id, patch: { harness: 'hermes' } })).harness, 'hermes')
-})
-
-test('a summary never breaks a record: long ones are clamped, and the copies 0.6.886 made at boot are cleared while written ones stay', async () => {
-  const { seed } = await import('../../../src/server/agents/seed.ts')
-  const owner = { id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner' as const }
-  const long = `You are DB Keeper. ${'You own the database, its migrations and its backups. '.repeat(4)}`.trim()
-  assert.ok(long.length > 200)
-  const keeper = await agentService.create({ actor: owner, name: 'DB Keeper', instructions: `# DB Keeper\n${long}\nMore.` })
-  const written = await agentService.create({ actor: owner, name: 'Writer', instructions: '# Writer\nWrites the changelog.', summary: 'Writes the changelog every Friday.' })
-  const copied = await agentService.create({ actor: owner, name: 'Copied', instructions: '# Copied\nAnswers   support tickets.' })
-  const put = async (id: string, summary: string) => {
-    const held = await recordsService.get({ collection: 'agent', id })
-    await recordsService.put({ collection: 'agent', id, parent: held?.parent, personal: !!held?.personal, value: { ...(held?.value as object), summary } })
-  }
-  await put(keeper.id, long)
-  await put(copied.id, 'Answers support tickets.')
-  const listed = new Map((await agentService.list({ actor: owner })).map((agent) => [agent.id, agent]))
-  assert.equal(listed.get(keeper.id)?.summary.length, 200, 'a 230-character summary from 0.6.886 still parses, clamped')
-  await seed.upgrade()
-  const after = new Map((await agentService.list({ actor: owner })).map((agent) => [agent.id, agent.summary]))
-  assert.deepEqual([after.get(keeper.id), after.get(copied.id), after.get(written.id)], ['', '', 'Writes the changelog every Friday.'])
-  assert.equal((await db.selectFrom('agent').select('summary').where('id', '=', keeper.id).executeTakeFirstOrThrow()).summary, '')
-})
-
-test('a Chief of Staff still wearing any earlier seed face (full body, round head, bust) gets the current one at boot; a face someone changed stays', async () => {
-  const { seed } = await import('../../../src/server/agents/seed.ts')
-  const { EGGHEAD } = await import('@openhut/common/agents/profiles.ts')
-  const { readFileSync } = await import('node:fs')
-  const old = readFileSync(new URL('./fixtures/old-egghead-face.txt', import.meta.url), 'utf8')
-  const owner = { id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner' as const }
-  const head = readFileSync(new URL('./fixtures/head-egghead-face.txt', import.meta.url), 'utf8')
-  const seeded = await agentService.create({ actor: owner, name: 'Egg One', face: old, summary: 'Chief of staff.' })
-  const rounded = await agentService.create({ actor: owner, name: 'Egg Three', face: head })
-  const bust = await agentService.create({ actor: owner, name: 'Egg Four', face: readFileSync(new URL('./fixtures/bust-egghead-face.txt', import.meta.url), 'utf8') })
-  const changed = await agentService.create({ actor: owner, name: 'Egg Two', face: 'data:image/png;base64,iVBORw0KGgo=' })
-  await seed.upgrade()
-  const faces = new Map((await agentService.list({ actor: owner })).map((agent) => [agent.id, agent]))
-  assert.equal(faces.get(seeded.id)?.face, EGGHEAD.face)
-  assert.equal(faces.get(rounded.id)?.face, EGGHEAD.face)
-  assert.equal(faces.get(bust.id)?.face, EGGHEAD.face)
-  assert.match(EGGHEAD.face, /"hat":"crown"/, 'the default is a regular creature look')
-  assert.equal(faces.get(seeded.id)?.summary, 'Chief of staff.', 'a written summary stays')
-  assert.equal(faces.get(changed.id)?.face, 'data:image/png;base64,iVBORw0KGgo=')
-  assert.ok(EGGHEAD.face.length < 60_000)
 })
 
 test('an agent carries its Discord bot\'s user id once Discord is connected, else null', async () => {

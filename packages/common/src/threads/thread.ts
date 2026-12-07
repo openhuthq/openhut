@@ -68,8 +68,6 @@ export type Thread = z.infer<typeof Thread>
 export const ThreadWithMessages = z.extend(Thread, { messages: z.array(ChatMessage) })
 export type ThreadWithMessages = z.infer<typeof ThreadWithMessages>
 
-export const MessageValue = z.object({ message: ChatMessage, session: z.optional(z.string().check(z.maxLength(120))) })
-export type MessageValue = z.infer<typeof MessageValue>
 
 const People = z.array(z.email().check(z.maxLength(254), z.toLowerCase())).check(z.maxLength(20))
 

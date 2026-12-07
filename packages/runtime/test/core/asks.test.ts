@@ -268,6 +268,7 @@ test('a grant made in the app reaches the agent at once without a restart, even 
 })
 
 test('asking for the same thing twice while it is open gives back the first ask', async () => {
+  await db.insertInto('channel').values({ id: 'ch_chgteleg', agent_id: 'ag_chgagent', kind: 'telegram', status: 'connected', account: '@chg_bot', owner_address: '15550002222', open: false, allowed: '', secrets: '' }).onConflict((oc) => oc.column('id').doNothing()).execute()
   const first = idIn(textOf(await client.callTool({ name: 'update_channel', arguments: { description: 'Same.', id: 'ch_chgteleg', allowed: ['15550004444'], origin: app } })))
   const again = idIn(textOf(await client.callTool({ name: 'update_channel', arguments: { description: 'Same again.', id: 'ch_chgteleg', allowed: ['15550004444'], origin: app } })))
   assert.equal(again, first)

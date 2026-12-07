@@ -14,7 +14,7 @@ await addPeople([
   { id: 'usr_servownr', email: 'owner@example.com', role: 'owner' },
   { id: 'usr_servmate', email: 'mate@example.com', role: 'member' },
 ])
-await db.insertInto('agent').values({ id: 'ag_servagnt', name: 'Server', owner_id: 'usr_servownr', owner: 'owner@example.com', instructions: '#', model: 'sonnet', net: 1, channel_key: seal('k'.repeat(32)) }).execute()
+await db.insertInto('agent').values({ id: 'ag_servagnt', name: 'Server', owner_id: 'usr_servownr', instructions: '#', model: 'sonnet', net: 1, channel_key: seal('k'.repeat(32)) }).execute()
 await db.insertInto('thread').values({ id: 'th_servmate', agent_id: 'ag_servagnt', key: 'k1', title: 'Mate', origin: '{}' }).execute()
 await db.insertInto('thread_member').values([{ thread_id: 'th_servmate', email: 'mate@example.com', joined_at: new Date(1000) }, { thread_id: 'th_servmate', email: 'owner@example.com', joined_at: new Date(2000) }]).execute()
 await db.insertInto('inbox_source').values({ id: 'rt_servrtne', agent_id: 'ag_servagnt', kind: 'schedule', name: 'Digest', origin: '{}', created_by: 'usr_servmate' }).execute()

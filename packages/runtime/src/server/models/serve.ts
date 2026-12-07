@@ -49,7 +49,7 @@ export async function threadOwner(threadId: string): Promise<string | undefined>
     .where('person.removed_at', 'is', null).orderBy('thread_member.joined_at').executeTakeFirst() : undefined
   if (first) return first.id
   const agentId = thread?.agent_id ?? threadId
-  const owner = await db.selectFrom('agent').innerJoin(roster(), 'person.email', 'agent.owner').select('person.id').where('agent.id', '=', agentId).where('person.removed_at', 'is', null).executeTakeFirst()
+  const owner = await db.selectFrom('agent').innerJoin(roster(), 'person.id', 'agent.owner_id').select('person.id').where('agent.id', '=', agentId).where('person.removed_at', 'is', null).executeTakeFirst()
   return owner?.id
 }
 

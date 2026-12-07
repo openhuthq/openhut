@@ -18,15 +18,14 @@ import { connectionService } from '../../../src/server/connections/connection-se
 import { channelService } from '../../../src/server/channels/channel-service.ts'
 import { chat } from '../../../src/server/chat/index.ts'
 import { asks } from '../../../src/core/asks.ts'
-import { useFakeRecords } from '../agents/records-fake.ts'
 import type { SendChat } from '@openhut/common/threads/thread.ts'
 import { replyText } from '@openhut/common/threads/reply.ts'
 import { inbox } from '../../../src/server/inbox/inbox.ts'
+import { putMessage } from '../agents/signed-in.ts'
 import { addPeople } from '../people.ts'
 
 await migrate()
 const WS = 'ws_chattest'
-const fake = useFakeRecords({ by: HERE })
 await addPeople([
   { id: 'usr_chatownr', email: 'owner@example.com', name: 'Olive', role: 'owner', removed_at: null },
   { id: 'usr_chatmate', email: 'mate@example.com', name: 'Mattie', role: 'member', removed_at: null },
@@ -60,7 +59,6 @@ const hermes = createServer((req, res) => {
       { agent_id: 'ag_chatrunn', connection_id: null, tool: 'postgres_query', reason: 'count orders', outcome: 'allowed', ms: 12 },
       { agent_id: 'ag_chatrunn', connection_id: null, tool: 'telegram POST /bot…/sendMessage', reason: '', outcome: 'allowed', ms: 30 },
     ]).execute()
-    if (seen.body?.messages.at(-1)?.content === 'cloud dies') await fake.offline(true)
     res.writeHead(200, { 'content-type': 'text/event-stream' })
     if (full.has(seen.session)) return res.end(`data: ${JSON.stringify({ error: { message: 'queue_full' } })}\n\n`)
     if (lost.has(seen.session) || lostAll) return res.end(`data: ${JSON.stringify({ error: { message: 'unknown_execution', code: 'unknown_execution' } })}\n\n`)
@@ -137,7 +135,7 @@ test('a turn streams the agent\'s reply in order, with one work part that stores
   const first = (await messagesOf(thread.id))[0]
   assert.equal(seen.session, thread.id, 'the Hermes session is the thread id')
   assert.equal(first.metadata?.author, 'owner@example.com')
-  assert.deepEqual([...fake.rows.values()].filter((row) => row.collection === 'message').map((row) => row.parent), ['ag_chatrunn', 'ag_chatrunn'])
+  assert.deepEqual((await db.selectFrom('message').select('thread_id').where('thread_id', '=', 'ag_chatrunn').execute()).map((row) => row.thread_id), ['ag_chatrunn', 'ag_chatrunn'])
   assert.deepEqual(seen.body?.messages.slice(1), [{ role: 'user', content: 'How many orders?' }])
   assert.equal(seen.body?.messages[0].role, 'system')
   assert.match(String(seen.body?.messages[0].content), /saved in \/opt\/data\/home\/uploads/)
@@ -448,22 +446,13 @@ test('several people chat with one shared agent through its runner: each message
   await team.close()
 })
 
-test('if the cloud goes away mid-turn, the answer waits on this computer and lands once it is back', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatdrop', name: 'Drop', owner_id: 'usr_chatownr', instructions: '# Drop', model: 'sonnet', net: 25, channel_key: seal('k'.repeat(48)), awake: true }).execute()
-  assert.equal((await say('ag_chatdrop', 'cloud dies')).statusCode, 200)
-  assert.deepEqual((await messagesOf('ag_chatdrop')).map((message) => message.role), ['user'])
-  assert.equal(fake.outbox.length, 1)
-  await fake.offline(false)
-  assert.deepEqual((await messagesOf('ag_chatdrop')).map((message) => message.role), ['user', 'assistant'])
-})
-
 test('messages sort by their ids, and a routine\'s output becomes a message', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatsort', name: 'Sort', owner_id: 'usr_chatownr', instructions: '# Sort', model: 'sonnet', net: 26, channel_key: seal('k'.repeat(48)), awake: true }).execute()
-  const put = (id: string, text: string) => fake.write({ collection: 'message', id, parent: 'ag_chatsort', value: { message: { id, role: 'user', parts: [{ type: 'text', text }] } } })
-  put('msg_000000002b', 'second')
-  put('msg_000000001a', 'first')
+  const put = (id: string, text: string) => putMessage({ id, thread: 'ag_chatsort', message: { id, role: 'user', parts: [{ type: 'text', text }] } })
+  await put('msg_000000002b', 'second')
+  await put('msg_000000001a', 'first')
   assert.deepEqual((await messagesOf('ag_chatsort')).map((message) => message.parts[0].text), ['first', 'second'])
-  fake.write({ collection: 'message', id: 'msg_000000003c', parent: 'ag_chatsort', value: { message: { id: 'msg_000000003c', role: 'assistant', parts: [{ type: 'text', text: 'answered' }] } } })
+  await putMessage({ id: 'msg_000000003c', thread: 'ag_chatsort', message: { id: 'msg_000000003c', role: 'assistant', parts: [{ type: 'text', text: 'answered' }] } })
   const updatedAt = async () => (await app.inject({ method: 'GET', url: '/api/threads/ag_chatsort', headers: as() })).json().updatedAt as string
   const before = await updatedAt()
   assert.equal(await wake({ agentId: 'ag_chatsort', text: 'Daily summary' }), '214 orders.', 'the reply is the text after the last tool step')
@@ -509,7 +498,7 @@ test('a webhook thread placed in Discord is read only on the web; its saved repl
 })
 
 test('a message keeps each agent it tags by id, so a rename doesn\'t lose the tag', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatname', name: 'Docs Writer', owner_id: 'usr_chatownr', owner: 'owner@example.com', shared: true, instructions: '# Docs', model: 'sonnet', net: 97, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chatname', name: 'Docs Writer', owner_id: 'usr_chatownr', shared: true, instructions: '# Docs', model: 'sonnet', net: 97, channel_key: seal('k'.repeat(48)), awake: true }).execute()
   const id = await threadService.placeThread({ agentId: 'ag_chatname', place: { platform: 'discord', chat_id: '446', thread_id: '557', chat_name: 'docs' } })
   const messageId = threadService.inboundId({ threadId: id, at: new Date(), ref: 'tag1' })
   await threadService.add({ threadId: id, messages: [{ id: messageId, role: 'user', parts: [{ type: 'text', text: '@Docs Writer how about now' }] }] })
@@ -519,7 +508,7 @@ test('a message keeps each agent it tags by id, so a rename doesn\'t lose the ta
 
 
 test('archive is per person: an archived thread leaves that person\'s list until they unarchive it or it gets a new message; the agent\'s main chat can\'t be archived', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatarch', name: 'Archer', owner_id: 'usr_chatownr', owner: 'owner@example.com', shared: true, instructions: '# Archer', model: 'sonnet', net: 63, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chatarch', name: 'Archer', owner_id: 'usr_chatownr', shared: true, instructions: '# Archer', model: 'sonnet', net: 63, channel_key: seal('k'.repeat(48)), awake: true }).execute()
   const place = { platform: 'discord', chat_id: '444', thread_id: '555', chat_name: 'alerts' }
   const id = await threadService.placeThread({ agentId: 'ag_chatarch', place })
   await threadService.add({ threadId: id, messages: [{ id: threadService.inboundId({ threadId: id, at: new Date(), ref: '1' }), role: 'user', parts: [{ type: 'text', text: 'disk full' }] }] })
@@ -551,7 +540,7 @@ test('idle threads archive after the agent\'s limit, never the main chat or a Ne
   const thread = async (agentId: string, ref: string, ago: number) => {
     const id = await threadService.placeThread({ agentId, place: { platform: 'discord', chat_id: '444', thread_id: ref, chat_name: 'alerts' } })
     const message = threadService.inboundId({ threadId: id, at: new Date(Date.now() - ago), ref })
-    await fake.write({ collection: 'message', id: message, parent: id, value: { message: { id: message, role: 'user', parts: [{ type: 'text', text: 'hi' }] } } })
+    await putMessage({ id: message, thread: id, message: { id: message, role: 'user', parts: [{ type: 'text', text: 'hi' }] } })
     return id
   }
   const old = await thread('ag_chatidle', 'i1', 3 * DAY)
@@ -573,12 +562,12 @@ test('idle threads archive after the agent\'s limit, never the main chat or a Ne
 test('a thread waits on someone while it shows a webhook setup card for a webhook not called since', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatwait', name: 'Waiter', owner_id: 'usr_chatownr', instructions: '# Waiter', model: 'sonnet', net: 30, channel_key: seal('k'.repeat(48)), awake: true }).execute()
   await db.insertInto('inbox_source').values({ id: 'wh_chatwait', agent_id: 'ag_chatwait', kind: 'webhook', name: 'DO', origin: '{}' }).execute()
-  fake.write({ collection: 'message', id: 'msg_000000005a', parent: 'ag_chatwait', value: { message: { id: 'msg_000000005a', role: 'assistant', parts: [{ type: 'data-webhook-setup', data: { webhookId: 'wh_chatwait', title: 'Set it up', steps: ['a'] } }] } } })
+  await putMessage({ id: 'msg_000000005a', thread: 'ag_chatwait', message: { id: 'msg_000000005a', role: 'assistant', parts: [{ type: 'data-webhook-setup', data: { webhookId: 'wh_chatwait', title: 'Set it up', steps: ['a'] } }] } })
   const waiting = async () => ((await app.inject({ method: 'GET', url: '/api/threads', headers: as() })).json().data as { id: string; waiting: boolean }[]).find((thread) => thread.id === 'ag_chatwait')?.waiting
   assert.equal(await waiting(), true)
   await say('ag_chatwait', 'Done: Set it up')
   assert.equal(await waiting(), false, 'pressing Done clears it')
-  fake.write({ collection: 'message', id: 'msg_000000009a', parent: 'ag_chatwait', value: { message: { id: 'msg_000000009a', role: 'assistant', parts: [{ type: 'data-webhook-setup', data: { webhookId: 'wh_chatwait', title: 'Again', steps: ['a'] } }] } } })
+  await putMessage({ id: 'msg_000000009a', thread: 'ag_chatwait', message: { id: 'msg_000000009a', role: 'assistant', parts: [{ type: 'data-webhook-setup', data: { webhookId: 'wh_chatwait', title: 'Again', steps: ['a'] } }] } })
   assert.equal(await waiting(), true)
   await db.updateTable('inbox_source').set({ last_at: new Date() }).where('id', '=', 'wh_chatwait').execute()
   assert.equal(await waiting(), false, 'a call after the card clears it too')
@@ -663,7 +652,7 @@ test('a reply cut off before any text is asked again once, in a fresh session, a
 })
 
 test('a thread starts on its first message: named from it, listed as mine with who started it, and done once the agent answers until it is seen', async () => {
-  await db.insertInto('agent').values({ id: 'ag_chatnewt', name: 'Newt', owner_id: 'usr_chatownr', owner: 'owner@example.com', shared: true, instructions: '# Newt', model: 'sonnet', net: 64, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  await db.insertInto('agent').values({ id: 'ag_chatnewt', name: 'Newt', owner_id: 'usr_chatownr', shared: true, instructions: '# Newt', model: 'sonnet', net: 64, channel_key: seal('k'.repeat(48)), awake: true }).execute()
   const made = await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatnewt'], text: 'Hey @Newt why did SMB churn jump in October? Thanks' } })
   assert.equal(made.statusCode, 200, made.body)
   const thread = made.json()
@@ -838,15 +827,14 @@ test('clearing a chat deletes the files uploaded to it from the agent\'s home, a
   assert.equal(saved.has('report.csv'), true)
 })
 
-test('clearing a chat leaves one tombstone per message, written by the runner', async () => {
+test('clearing a chat deletes its messages', async () => {
   await say('ag_chatrunn', 'One')
   await say('ag_chatrunn', 'Two')
   const before = (await messagesOf('ag_chatrunn')).map((message) => message.id)
   assert.equal(before.length, 4)
   assert.equal((await app.inject({ method: 'DELETE', url: '/api/threads/ag_chatrunn', headers: as() })).statusCode, 200)
   assert.deepEqual(await messagesOf('ag_chatrunn'), [])
-  const me = HERE
-  assert.deepEqual(before.map((id) => [fake.rows.get(id)?.deleted, fake.rows.get(id)?.by]), before.map(() => [true, me]))
+  assert.equal((await db.selectFrom('message').select('id').where('id', 'in', before).execute()).length, 0)
   await say('ag_chatrunn', 'Fresh start')
   assert.notEqual((await messagesOf('ag_chatrunn'))[0].id, before[0])
 })

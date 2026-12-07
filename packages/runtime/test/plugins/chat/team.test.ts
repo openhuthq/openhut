@@ -27,7 +27,7 @@ test('every agent\'s team list names the shared agents only, never a private one
   await addPeople({ id: 'usr_teamown', email: 'team@example.com', role: 'owner', removed_at: null })
   const agents = [['ag_teamshrd', 'CI Fixer', true], ['ag_teamprvt', 'Secret Diary', false], ['ag_teamaskr', 'Helper', false]] as const
   for (const [index, [id, name, shared]] of agents.entries()) {
-    await db.insertInto('agent').values({ id, name, owner_id: 'usr_teamown', owner: 'team@example.com', shared, summary: `${name} job.`, instructions: '#', model: 'sonnet', net: 150 + index, channel_key: seal('k'.repeat(48)) }).execute()
+    await db.insertInto('agent').values({ id, name, owner_id: 'usr_teamown', shared, summary: `${name} job.`, instructions: '#', model: 'sonnet', net: 150 + index, channel_key: seal('k'.repeat(48)) }).execute()
   }
   await team.load()
   const helper = team.prompt('ag_teamaskr')

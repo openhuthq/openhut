@@ -5,7 +5,7 @@ import { pipeUIMessageStreamToResponse, type UIMessage, type UIMessageChunk } fr
 import { applySpecPatch, pipeJsonRender, SPEC_DATA_PART_TYPE, type JsonPatch } from '@json-render/core'
 import type { CardSpec } from '@openhut/common/cards/card.ts'
 import * as z from 'zod/mini'
-import { AGENT_HOME, ChatMessage, fileInHome, MAX_FILES, MessageValue, THREAD_TITLE_MAX, ToolProgress, UPLOADS, uploadName, Work, type AgentEnd, type ChatCall, type ChatFile, type CreateThread, type HomeFile, type SendChat, type Thread, type ThreadOrigin, type ThreadSource, type ThreadStatus, type ThreadWithMessages, type UploadFile } from '@openhut/common/threads/thread.ts'
+import { AGENT_HOME, ChatMessage, fileInHome, MAX_FILES, THREAD_TITLE_MAX, ToolProgress, UPLOADS, uploadName, Work, type AgentEnd, type ChatCall, type ChatFile, type CreateThread, type HomeFile, type SendChat, type Thread, type ThreadOrigin, type ThreadSource, type ThreadStatus, type ThreadWithMessages, type UploadFile } from '@openhut/common/threads/thread.ts'
 import type { Place } from '@openhut/common/channels/channel.ts'
 import { replyText, STEP } from '@openhut/common/threads/reply.ts'
 import type { Deleted } from '@openhut/common/api.ts'
@@ -16,11 +16,11 @@ import { emit, listen, log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { deleted } from '../platform/responses.ts'
 import { agentService } from '../agents/agent-service.ts'
+import { removal } from '../agents/removal.ts'
 import { apply } from '../agents/apply.ts'
 import { HERE } from '../team/home.ts'
 import { newId } from '../platform/secrets.ts'
-import { recordsService } from '../platform/records.ts'
-import { peopleOf, type Caller } from '../team/identity.ts'
+import type { Caller } from '../team/identity.ts'
 import { plugins } from '../../core/plugins.ts'
 import { providers } from '../models/providers/index.ts'
 import { sleep } from '../computers/sleep.ts'
@@ -71,7 +71,10 @@ const NAMING_CHARS = 2000
 const NAMING_MS = 60_000
 let lastMs = 0
 
-recordsService.onChange((change) => { if (change.collection === 'message') cache.clear() })
+removal.on(async (agentId) => {
+  await db.deleteFrom('message').where((eb) => eb.or([eb('thread_id', '=', agentId), eb('thread_id', 'in', eb.selectFrom('thread').select('id').where('agent_id', '=', agentId))])).execute()
+  cache.clear()
+})
 
 listen(({ name, target }) => {
   if (target?.type === 'ask') void waitingChanged(target.id)
@@ -79,6 +82,10 @@ listen(({ name, target }) => {
 })
 
 export const threadService = {
+  reread(): void {
+    cache.clear()
+  },
+
   async list({ actor, archived = false, mine = false }: { actor: Caller; archived?: boolean; mine?: boolean }): Promise<Thread[]> {
     const view = await viewOf(actor)
     const agents = (await db.selectFrom('agent').selectAll().execute()).filter((agent) => view.usable.has(agent.id))
@@ -375,7 +382,7 @@ export const threadService = {
     const chat = await chatOf(id)
     const agent = await runner({ actor, id: chat.agent.id })
     const said = await saidOf(chat)
-    for (const each of said) await recordsService.remove({ collection: 'message', id: each.id, queue: true })
+    await db.deleteFrom('message').where('thread_id', '=', id).execute()
     if (chat.row) await db.deleteFrom('thread').where('id', '=', id).execute()
     if (chat.row) await db.deleteFrom('thread_member').where('thread_id', '=', id).execute()
     cache.delete(id)
@@ -453,7 +460,7 @@ export const threadService = {
       resumed.set(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id }) ?? chat.agent.id}`, at)
       failedBefore.set(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id }) ?? chat.agent.id}`, failsOf(reply.message))
       answeredHere.delete(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id })}`)
-      await recordsService.remove({ collection: 'message', id: reply.id, queue: true })
+      await db.deleteFrom('message').where('id', '=', reply.id).execute()
     }
     if (trailing.length) cache.delete(chat.id)
     if (!asked) return { agentId: (trailing.length === 1 && replier({ message: trailing[0].message, lead: chat.agent.id })) || chat.agent.id }
@@ -523,7 +530,7 @@ export const threadService = {
     if (!found) return
     const metadata = found.message.metadata && typeof found.message.metadata === 'object' ? found.message.metadata as Record<string, unknown> : {}
     const message = { ...found.message, metadata: change(metadata) }
-    await recordsService.put({ collection: 'message', id: messageId, parent: chat.id, value: { message, ...found.session && { session: found.session } } satisfies MessageValue, queue: true })
+    await db.updateTable('message').set({ body: JSON.stringify(message) }).where('id', '=', messageId).execute()
     cache.delete(chat.id)
     emit({ name: 'thread.updated', target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
   },
@@ -580,7 +587,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     signal.addEventListener('abort', () => live.end(), { once: true })
     const members = membersOf({ said, lead })
     const names = await namesOf(members)
-    const asked = together({ asked: waiting.map((each) => each.message), names, lead, others: members.filter((each) => each !== agent.id).map((each) => names.get(each) ?? each), shared: !web || agent.shared || peopleOf(agent.people).length > 0, inThread: !!chat.row?.place && !!(JSON.parse(chat.row.place) as ThreadPlace).thread_id })
+    const asked = together({ asked: waiting.map((each) => each.message), names, lead, others: members.filter((each) => each !== agent.id).map((each) => names.get(each) ?? each), shared: !web || agent.shared || !!await db.selectFrom('agent_access').select('agent_id').where('agent_id', '=', agent.id).where('kind', '=', 'use').executeTakeFirst(), inThread: !!chat.row?.place && !!(JSON.parse(chat.row.place) as ThreadPlace).thread_id })
     const turn = { threadId: chat.id, personId: personOf(waiting) }
     let spoke = false
     const writer = { write: (chunk: UIMessageChunk) => {
@@ -823,10 +830,10 @@ async function runner({ actor, id }: { actor: Caller; id: string }): Promise<Age
 function saidOf({ id, agent }: Chat): Promise<Said[]> {
   const held = cache.get(id)
   if (held) return held
-  const found = recordsService.list({ collection: 'message', parent: id }).then((rows) => rows.flatMap((row) => {
-    const value = z.safeParse(MessageValue, row.value).data
-    return value ? [{ id: row.id, by: row.by, message: { ...value.message, id: row.id }, session: value.session }] : []
-  }).sort((a, b) => a.id < b.id ? -1 : 1))
+  const found = db.selectFrom('message').select(['id', 'body', 'session']).where('thread_id', '=', id).orderBy('id').execute().then((rows) => rows.flatMap((row) => {
+    const message = z.safeParse(ChatMessage, JSON.parse(row.body)).data
+    return message ? [{ id: row.id, by: HERE, message: { ...message, id: row.id }, session: row.session ?? undefined }] : []
+  }))
   cache.set(id, found)
   found.catch(() => { if (cache.get(id) === found) cache.delete(id) })
   return found
@@ -834,7 +841,8 @@ function saidOf({ id, agent }: Chat): Promise<Said[]> {
 
 async function write({ chat, message: given, session }: { chat: Chat; message: ChatMessage; session?: string }): Promise<void> {
   const message = await withAgentMentions({ chat, message: given })
-  await recordsService.put({ collection: 'message', id: message.id, parent: chat.id, value: { message, ...session && { session } } satisfies MessageValue, queue: true })
+  const body = JSON.stringify(message)
+  await db.insertInto('message').values({ id: message.id, thread_id: chat.id, body, session: session ?? null }).onConflict((oc) => oc.column('id').doUpdateSet({ body, ...session && { session } })).execute()
   cache.delete(chat.id)
   if (chat.row) await db.updateTable('thread').set({ archived_at: null }).where('id', '=', chat.id).where('archived_at', 'is not', null).execute()
   if (chat.row) await threadMembers.revive(chat.id)
@@ -907,10 +915,10 @@ async function viewOf(actor?: Caller): Promise<View> {
     waitingOn(),
     actor ? threadMembers.of(actor.email) : new Map<string, MemberRow>(),
     actor ? agentService.visibleIds({ actor }) : new Set<string>(),
-    db.selectFrom('agent').select(['id', 'owner']).execute(),
+    db.selectFrom('agent').select(['id', 'owner_id']).execute(),
     db.selectFrom(roster()).select('email').execute(),
   ])
-  return { waiting, personId: actor?.id, members, usable, owned: new Set(agents.filter((agent) => actor && agent.owner === actor.email).map((agent) => agent.id)), people: new Set(people.map((row) => row.email)) }
+  return { waiting, personId: actor?.id, members, usable, owned: new Set(agents.filter((agent) => actor && agent.owner_id === actor.id).map((agent) => agent.id)), people: new Set(people.map((row) => row.email)) }
 }
 
 function waitsOn({ id, view }: { id: string; view: View }): boolean {

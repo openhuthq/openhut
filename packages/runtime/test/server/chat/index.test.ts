@@ -15,11 +15,9 @@ import { HERE } from '../../../src/server/team/home.ts'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { post } from '../../../src/plugins/post/index.ts'
-import { useFakeRecords } from '../agents/records-fake.ts'
 import { addPeople } from '../people.ts'
 
 await migrate()
-useFakeRecords({ by: HERE })
 await addPeople({ id: 'usr_hubownr', email: 'hub@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_hubagent', name: 'Hubby', owner_id: 'usr_hubownr', instructions: '#', model: 'sonnet', net: 41, channel_key: seal('k'.repeat(48)), awake: true }).execute()
 

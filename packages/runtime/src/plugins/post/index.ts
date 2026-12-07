@@ -1,15 +1,11 @@
 import { sql } from 'kysely'
 import * as z from 'zod'
-import type { Place } from '@openhut/common/channels/channel.ts'
 import { definePlugin, defineTool } from '../../core/plugin.ts'
 import { channelService, type PostTarget } from '../../server/channels/channel-service.ts'
 import { cardOf, cardText } from '../../server/cards/card-service.ts'
 import { chat } from '../../server/chat/index.ts'
 import { db } from '../../server/platform/db.ts'
 import { log } from '../../server/platform/events.ts'
-import { messageOf } from '../../server/platform/http-error.ts'
-import { moveToInstructions } from './move.ts'
-import { orgScope } from '../../server/platform/org-scope.ts'
 
 const KEPT_MS = 30 * 86_400_000
 
@@ -23,7 +19,6 @@ export const post = definePlugin({
       place text not null, text text not null, incident text, created_at timestamptz not null default now())`.execute(db)
     await sql`create index if not exists agent_post_agent on post (agent_id, created_at desc)`.execute(db)
   },
-  start: () => void orgScope.each(moveToInstructions).catch((err: unknown) => log.warn({ event: 'post.move_failed', error: messageOf(err) })),
   afterTurn: async ({ agentId, since }) => {
     const rows = await db.selectFrom('post').select(['platform', 'chat_id', 'place', 'text']).where('agent_id', '=', agentId).where('created_at', '>=', since).orderBy('seq').execute()
     return rows.length ? { type: 'data-notified', data: rows.map((row) => ({ place: { platform: row.platform, chat_id: row.chat_id, chat_name: row.place }, text: row.text })) } : undefined
@@ -39,7 +34,7 @@ export const post = definePlugin({
       },
       run: async ({ place, message, incident, resolved }, { agent }) => {
         const targets = await channelService.postTargets({ agentId: agent.id })
-        const found = place ? targets.find(named(place)) : await usualOf({ agentId: agent.id, targets })
+        const found = place ? targets.find(named(place)) : undefined
         if (!found) return { text: `${place ? `You can't post in ${place}.` : 'Say where to post with place.'} ${targets.length ? `Pass place as one of: ${targets.map((each) => each.place).join(', ')}.` : 'You aren\'t in any channel you can post in. Ask your owner to add one.'}`, isError: true }
         const { rest, card, broken } = cardOf(message)
         if (broken) return { text: 'The card in message isn\'t valid. Fix the spec block, or post plain text.', isError: true }
@@ -63,10 +58,4 @@ export const post = definePlugin({
 function named(place: string): (target: PostTarget) => boolean {
   const wanted = place.replace(/^#/, '').trim().toLowerCase()
   return (target) => target.chat === place || target.channel === place || target.place.replace(/^#/, '').toLowerCase() === wanted
-}
-
-async function usualOf({ agentId, targets }: { agentId: string; targets: PostTarget[] }): Promise<PostTarget | undefined> {
-  const row = await db.selectFrom('agent').select('notify').where('id', '=', agentId).executeTakeFirst()
-  const usual = row?.notify ? (JSON.parse(row.notify) as { default?: Place | null }).default : null
-  return usual ? targets.find((each) => each.target.startsWith(`${usual.platform}:`) && each.chat === usual.chat_id) : undefined
 }

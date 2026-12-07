@@ -6,7 +6,7 @@ export async function createTables(db: Kysely<Database>): Promise<void> {
     id text primary key, agent_id text not null references agent(id) on delete cascade, kind text not null check (kind in ('schedule', 'webhook')), name text not null,
     origin text not null, created_at timestamptz not null default now(), plan text not null default '', at timestamptz, cron text, until timestamptz, next_run_at timestamptz,
     run_id text, run_status text check (run_status in ('open', 'told', 'quiet', 'failed')), run_picked_at timestamptz, run_at timestamptz, run_text text,
-    failures integer not null default 0, secret text, last_at timestamptz)`.execute(db)
+    failures integer not null default 0, secret text, last_at timestamptz, created_by text)`.execute(db)
   await sql`create index if not exists inbox_source_due on inbox_source (next_run_at) where next_run_at is not null`.execute(db)
   await sql`create table if not exists inbox_item (
     id text primary key, source_id text not null references inbox_source(id) on delete cascade, agent_id text not null, digest text not null, text text not null,

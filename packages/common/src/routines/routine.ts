@@ -29,13 +29,3 @@ export const UpdateRoutine = z.object({ until: z.optional(z.nullable(z.string().
 export type UpdateRoutine = z.infer<typeof UpdateRoutine>
 export type ListRoutines = z.infer<typeof ListRoutines>
 
-export const RoutineRecord = z.object({
-  name: z.string(),
-  plan: z.string(),
-  at: z.nullable(z.string()),
-  cron: z.nullable(z.string()),
-  until: z.nullable(z.string()),
-  origin: z.string(),
-  createdAt: z.string(),
-})
-export type RoutineRecord = z.infer<typeof RoutineRecord>

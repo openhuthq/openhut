@@ -23,8 +23,8 @@ await addPeople([
   { id: 'usr_artpal', email: 'pal@example.com', role: 'member', removed_at: null },
   { id: 'usr_artout', email: 'out@example.com', role: 'member', removed_at: null },
 ])
-await db.insertInto('agent').values({ id: 'ag_artone', name: 'Ops', owner_id: 'usr_artown', owner: 'own@example.com', shared: false, instructions: '#', model: 'sonnet', net: 120, channel_key: seal('k'.repeat(48)) }).execute()
-await db.insertInto('agent').values({ id: 'ag_arttwo', name: 'Growth', owner_id: 'usr_artown', owner: 'own@example.com', shared: false, instructions: '#', model: 'sonnet', net: 121, channel_key: seal('k'.repeat(48)) }).execute()
+await db.insertInto('agent').values({ id: 'ag_artone', name: 'Ops', owner_id: 'usr_artown', shared: false, instructions: '#', model: 'sonnet', net: 120, channel_key: seal('k'.repeat(48)) }).execute()
+await db.insertInto('agent').values({ id: 'ag_arttwo', name: 'Growth', owner_id: 'usr_artown', shared: false, instructions: '#', model: 'sonnet', net: 121, channel_key: seal('k'.repeat(48)) }).execute()
 for (const who of ['own', 'pal', 'out']) await db.insertInto('session').values({ id: `ses_${`tok-${who}`}`, token_hash: sha(`tok-${who}`), account_id: `acc_${`usr_art${who}`}`, expires_at: new Date(Date.now() + 60_000) }).execute()
 const owner = { id: 'usr_artown', email: 'own@example.com', role: 'member' as const }
 const pal = { id: 'usr_artpal', email: 'pal@example.com', role: 'member' as const }
