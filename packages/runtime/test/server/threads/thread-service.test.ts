@@ -507,6 +507,16 @@ test('a webhook thread placed in Discord is read only on the web; its saved repl
   posted.mock.restore()
 })
 
+test('a message keeps each agent it tags by id, so a rename doesn\'t lose the tag', async () => {
+  await db.insertInto('agent').values({ id: 'ag_chatname', name: 'Docs Writer', owner_id: 'usr_chatownr', owner: 'owner@example.com', shared: true, instructions: '# Docs', model: 'sonnet', net: 97, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS }).execute()
+  const id = await threadService.placeThread({ agentId: 'ag_chatname', place: { platform: 'discord', chat_id: '446', thread_id: '557', chat_name: 'docs' } })
+  const messageId = threadService.inboundId({ threadId: id, at: new Date(), ref: 'tag1' })
+  await threadService.add({ threadId: id, messages: [{ id: messageId, role: 'user', parts: [{ type: 'text', text: '@Docs Writer how about now' }] }] })
+  const thread = (await app.inject({ method: 'GET', url: `/api/threads/${id}`, headers: as() })).json() as { messages: { id: string; metadata: { mentions?: unknown } }[] }
+  assert.deepEqual(thread.messages.find((each) => each.id === messageId)?.metadata.mentions, [{ id: 'ag_chatname', kind: 'agent', name: 'Docs Writer' }])
+})
+
+
 test('archive is per person: an archived thread leaves that person\'s list until they unarchive it or it gets a new message; the agent\'s main chat can\'t be archived', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatarch', name: 'Archer', owner_id: 'usr_chatownr', owner: 'owner@example.com', shared: true, instructions: '# Archer', model: 'sonnet', net: 63, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS }).execute()
   const place = { platform: 'discord', chat_id: '444', thread_id: '555', chat_name: 'alerts' }

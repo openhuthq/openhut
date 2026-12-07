@@ -91,7 +91,7 @@ test('in a thread the bot is in, every message reaches the thread, but only one 
   assert.equal(heard?.said[0]?.text, 'thanks, and the logs?')
   assert.equal(heard?.said[0]?.meta?.overheard, true, 'an untagged message is kept without waking the agent')
   assert.equal((mention?.where as { thread_id?: string }).thread_id, thread)
-  assert.equal(mention?.said[0]?.text, `<@${discord.BOT}> and the logs?`)
+  assert.equal(mention?.said[0]?.text, '@Database Police and the logs?')
   assert.equal(mention?.said[0]?.meta?.overheard, undefined)
   assert.deepEqual(mention?.said[0]?.meta?.mentions, [{ id: discord.BOT, kind: 'agent', name: 'Database Police' }], 'the mention is saved with the agent it names')
   receive.mock.restore()

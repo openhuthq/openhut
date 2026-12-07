@@ -67,7 +67,7 @@ test('web: the lead tags another agent, which answers in the same thread; the th
   const thread = await threadService.get({ id })
   assert.deepEqual([thread.lead, thread.members], ['ag_hndchief', ['ag_hndchief', 'ag_hndcifix']])
   const reply = (await threadService.messages(id)).find((each) => each.message.role === 'assistant')?.message.metadata
-  assert.deepEqual(reply, { answered: (reply as { answered?: string } | undefined)?.answered, hops: 1, by: 'mo@example.com', handoff: 'done', to: ['ag_hndcifix'] })
+  assert.deepEqual(reply, { answered: (reply as { answered?: string } | undefined)?.answered, hops: 1, by: 'mo@example.com', handoff: 'done', to: ['ag_hndcifix'], mentions: [{ id: 'ag_hndcifix', kind: 'agent', name: 'CI Fixer' }] })
   calls.length = 0
   replies.set('ag_hndchief', () => 'Thanks.')
   await inbox.receive({ agentId: 'ag_hndchief', where: id, said: [said('w2', 'great')] })

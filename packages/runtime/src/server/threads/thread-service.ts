@@ -830,12 +830,25 @@ function saidOf({ id, agent }: Chat): Promise<Said[]> {
   return found
 }
 
-async function write({ chat, message, session }: { chat: Chat; message: ChatMessage; session?: string }): Promise<void> {
+async function write({ chat, message: given, session }: { chat: Chat; message: ChatMessage; session?: string }): Promise<void> {
+  const message = await withAgentMentions({ chat, message: given })
   await recordsService.put({ collection: 'message', id: message.id, parent: chat.id, workspace: workspaceOf(chat.agent), value: { message, ...session && { session } } satisfies MessageValue, queue: true })
   cache.delete(chat.id)
   if (chat.row) await db.updateTable('chat_thread').set({ archived_at: null }).where('id', '=', chat.id).where('archived_at', 'is not', null).execute()
   if (chat.row) await threadMembers.revive(chat.id)
   emit({ name: 'thread.updated', target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
+}
+
+// Each agent a message tags is kept by id, so the chip still names it after a rename.
+async function withAgentMentions({ chat, message }: { chat: Chat; message: ChatMessage }): Promise<ChatMessage> {
+  const text = textOf(message)
+  if (!text.includes('@')) return message
+  const names = await workspaceNames(chat.agent)
+  const tagged = taggedIn({ text, names })
+  const meta = metaOf(message)
+  const kept = Array.isArray(meta.mentions) ? meta.mentions as { id: string; kind: string }[] : []
+  const added = tagged.filter((id) => !kept.some((each) => each.kind === 'agent' && each.id === id)).map((id) => ({ id, kind: 'agent' as const, name: names.get(id)! }))
+  return added.length ? { ...message, metadata: { ...meta, mentions: [...kept, ...added] } } : message
 }
 
 async function joinFrom({ threadId, message, seen }: { threadId: string; message: ChatMessage; seen?: Date }): Promise<void> {
