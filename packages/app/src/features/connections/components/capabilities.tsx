@@ -5,6 +5,7 @@ import { AgentTool, Connection, type ConnectionTool, type Permission } from '@op
 import { List } from '@openhut/common/api.ts'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Glyph } from '@/components/glyph'
+import { Button } from '@/components/ui/button'
 import { I, MenuCard, Section } from '@/components/kit'
 import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { request } from '@/lib/api-client'
@@ -102,8 +103,8 @@ export function Repositories({ connection }: { connection: Connection }) {
         {list.map((name) => <div key={name} className={`${ROW} group/repo shrink-0`}>
           <Glyph name="github" size={16} />
           <a href={`https://github.com/${owner}/${name}`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-[13.5px] text-ink no-underline hover:underline">{name}</a>
-          {editable && list.length > 1 && <button type="button" aria-label={`Remove ${name}`} title="Remove" disabled={change.isPending} onClick={() => change.mutate(list.filter((each) => each !== name))}
-            className="cursor-pointer border-0 bg-transparent p-0 text-[12.5px] text-mute opacity-0 group-hover/repo:opacity-100 hover:text-fail focus-visible:opacity-100">Remove</button>}
+          {editable && list.length > 1 && <Button type="button" variant="bare" aria-label={`Remove ${name}`} title="Remove" disabled={change.isPending} onClick={() => change.mutate(list.filter((each) => each !== name))}
+            className="h-auto p-0 text-[12.5px] font-normal text-mute opacity-0 group-hover/repo:opacity-100 hover:text-fail focus-visible:opacity-100">Remove</Button>}
         </div>)}
       </div>}
   </Section>
