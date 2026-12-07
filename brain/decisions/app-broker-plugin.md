@@ -23,3 +23,7 @@ On Cloud, people had to make their own GitHub App and Google client before conne
 ## Consequences
 - **Callback routing:** Cloud sign-ins put the org slug in `state`, and one proxy rule routes the fixed callback URL to that org.
 - **Shared GitHub key:** every Cloud install holds OpenHut's GitHub App private key, so one compromised org could mint tokens for every org. If that becomes a concern, the control plane mints the tokens instead, and only `broker.token` changes.
+- **Where it lives:** the control plane is `packages/cloud`, a workspace with its own `package-lock.json` for its Docker image (`docker build packages/cloud`).
+- **The apps:** it hands them to each org on every wake (`machines.shareApps`). They come from its env: `OPENHUT_GITHUB_APP` (the GitHub App as JSON: id, slug, name, owner, ownerType, ownerAvatar, pem, botId) and `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, the same Google client it uses for signing in to the Cloud.
+- **Callbacks:** `GET /oauth/callback` on the Cloud redirects to `/<org>/api/connection-authorizations/callback`.
+

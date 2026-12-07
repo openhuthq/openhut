@@ -1,6 +1,6 @@
 import { sql, type Kysely } from 'kysely'
 import type { Database } from '../../server/platform/db-schema.ts'
-import { GIT_TOOLS } from '../../server/integrations/github/github.ts'
+import { GIT_TOOLS } from '../broker/github.ts'
 
 export async function createTables(db: Kysely<Database>): Promise<void> {
   await sql`create table if not exists github_face (agent_id text primary key references agent(id) on delete cascade, sha256 text not null, png text not null, url text)`.execute(db)

@@ -5,10 +5,10 @@ import { db } from './db.ts'
 import { emit } from './events.ts'
 import { seal, unseal } from './secrets.ts'
 
-const GoogleClient = z.object({ id: z.string(), secret: z.string() })
+export const GoogleClient = z.object({ id: z.string(), secret: z.string() })
 const Smtp = z.object({ host: z.string(), port: z.number(), user: z.string(), password: z.string(), from: z.string() })
 const CodexTokens = z.object({ accessToken: z.string(), refreshToken: z.string() })
-const GithubApp = z.object({
+export const GithubApp = z.object({
   id: z.number(), slug: z.string(), name: z.string(), owner: z.string(), ownerType: z.enum(['User', 'Organization']), ownerAvatar: z.string(),
   pem: z.string(), botId: z.number(),
 })

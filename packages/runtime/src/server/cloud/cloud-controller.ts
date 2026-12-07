@@ -4,11 +4,12 @@ import * as z from 'zod/mini'
 import { adminToken } from '../admin/admin-token.ts'
 import { admin } from '../team/identity.ts'
 import { cloudService } from './cloud-service.ts'
+import { GithubApp, GoogleClient } from '../platform/settings.ts'
 
 const Secret = z.string().check(z.minLength(20), z.maxLength(500))
 const ByToken = { onRequest: adminToken.require }
 const BootstrapRequest = { schema: { body: z.object({ bootstrap: Secret, adminToken: Secret, openrouterKey: z.string().check(z.minLength(10), z.maxLength(500)), openrouterLabel: z.string().check(z.maxLength(60)) }) } }
-const SecretsRequest = { ...ByToken, schema: { body: z.object({ adminToken: z.optional(Secret), openrouterKey: z.optional(z.string().check(z.minLength(10), z.maxLength(500))) }) } }
+const SecretsRequest = { ...ByToken, schema: { body: z.object({ adminToken: z.optional(Secret), openrouterKey: z.optional(z.string().check(z.minLength(10), z.maxLength(500))), githubApp: z.optional(GithubApp), googleClient: z.optional(GoogleClient) }) } }
 const UpdateRequest = { ...ByToken, schema: { body: z.object({ version: z.string().check(z.regex(/^[\w.-]{1,64}$/)) }) } }
 
 export const cloudController: FastifyPluginAsyncZod = async (app) => {

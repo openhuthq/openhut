@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto'
 import * as z from 'zod/mini'
 import type { GOOGLE_KINDS } from '@openhut/common/connections/connection.ts'
-import { settings } from '../../platform/settings.ts'
-import { HttpError } from '../../platform/http-error.ts'
-import type { Connector, ConnectorContext, ToolSpec } from '../connector.ts'
-import { mcp } from '../mcp/mcp.ts'
+import { settings } from '../../server/platform/settings.ts'
+import { HttpError } from '../../server/platform/http-error.ts'
+import type { Connector, ConnectorContext, ToolSpec } from '../../server/integrations/connector.ts'
+import { mcp } from '../../server/integrations/mcp/mcp.ts'
 
 const SCOPE = 'https://www.googleapis.com/auth/'
 const server = (product: string) => `https://${product}mcp.googleapis.com/mcp/v1`

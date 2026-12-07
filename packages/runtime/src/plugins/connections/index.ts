@@ -11,7 +11,7 @@ import { connectionAuthorizationController, connectionController, connectionEven
 import { grantController } from '../../server/agents/agent-controller.ts'
 import { permissionController } from '../../server/permissions/permission-controller.ts'
 import { labelOf } from '../../server/threads/work.ts'
-import { github } from '../../server/integrations/github/github.ts'
+import { github } from '../broker/github.ts'
 import { createTables } from './tables.ts'
 
 const STATE = z.enum(['allow', 'ask', 'deny'])

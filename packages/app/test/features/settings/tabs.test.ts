@@ -10,8 +10,10 @@ test('settings are yours first (Profile, Phone), then the organization’s, with
   assert.equal(tabsFor({ owner: true }).at(-1)?.name, 'Admin')
 })
 
-test('on Cloud, Billing opens the control plane', () => {
-  assert.equal(tabsFor({ cloudUrl: 'https://cloud.openhut.dev' }).find(({ slug }) => slug === 'billing')?.href, 'https://cloud.openhut.dev/billing')
+test('on Cloud, Billing opens the control plane and Admin is hidden, since the Cloud sets it up', () => {
+  const tabs = tabsFor({ owner: true, cloudUrl: 'https://cloud.openhut.dev' })
+  assert.equal(tabs.find(({ slug }) => slug === 'billing')?.href, 'https://cloud.openhut.dev/billing')
+  assert.ok(!tabs.some(({ slug }) => slug === 'admin'))
 })
 
 test('the phone app leaves out what only makes sense on a computer: Computers, Phone and Admin', () => {

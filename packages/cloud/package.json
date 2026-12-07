@@ -1,0 +1,28 @@
+{
+  "name": "@openhut/cloud",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "dev": "DEV_SIGN_IN=1 CLOUD_DOMAIN=cloud.localhost:8790 CLOUD_URL=http://cloud.localhost:8790 node --watch src/server.ts",
+    "typecheck": "tsc -p .",
+    "test": "node --test --test-force-exit ${TEST_SHARD:+--test-shard=$TEST_SHARD} \"test/**/*.test.ts\"",
+    "check": "npm run typecheck && npm test",
+    "demo": "node scripts/demo.ts",
+    "release": "node scripts/release.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.5.8",
+    "fastify": "5.12.8",
+    "kysely": "0.29.6",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/pg": "8.23.1",
+    "typescript": "5.9.3"
+  }
+}

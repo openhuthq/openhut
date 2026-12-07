@@ -1,17 +1,17 @@
-import { randomBytes } from 'node:crypto'
 import type { Selectable } from 'kysely'
 import { db } from '../platform/db.ts'
+import { broker } from '../../plugins/broker/broker.ts'
 import type { Database } from '../platform/db-schema.ts'
 import { seal, unseal } from '../platform/secrets.ts'
 import { CONNECTION_TITLES as TITLES, GOOGLE_KINDS, SIGN_IN_KINDS, type ConnectionAuthorization, type CreateConnectionAuthorization } from '@openhut/common/connections/connection.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { emit } from '../platform/events.ts'
 import { asks } from '../../core/asks.ts'
-import { github } from '../integrations/github/github.ts'
-import { google, type GoogleKind } from '../integrations/google/google.ts'
+import { github } from '../../plugins/broker/github.ts'
+import { google, type GoogleKind } from '../../plugins/broker/google.ts'
 import { MCP_SERVERS, mcp, type SignIn } from '../integrations/mcp/mcp.ts'
 import type { Caller } from '../team/identity.ts'
-import { callbackBase, connectionService } from './connection-service.ts'
+import { connectionService } from './connection-service.ts'
 import type { Secret } from './connection-records.ts'
 
 const SIGN_IN_MS = 15 * 60_000
@@ -24,7 +24,7 @@ export const connectionAuthorizationService = {
     if (!kind) throw new HttpError(400, 'Pass the kind to sign in to, or the connectionId to reconnect.', { param: 'kind' })
     const url = kind === 'mcp' ? serverUrl({ existing, given }) : knownServer(kind)
     if (kind === 'mcp' && !url) throw new HttpError(400, 'Paste the MCP server URL.', { param: 'url' })
-    const state = randomBytes(24).toString('base64url')
+    const state = broker.newState()
     if (askId && (await asks.get({ actor, id: askId })).kind !== 'connect_app') throw new HttpError(400, 'That ask isn\'t for connecting an app.', { param: 'askId' })
     const base = { kind, name: existing?.name ?? name ?? TITLES[kind], actor, connectionId: existing?.id, expires: Date.now() + SIGN_IN_MS, askId, permissions }
     if (kind === 'github') {

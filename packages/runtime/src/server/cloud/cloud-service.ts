@@ -9,7 +9,8 @@ import { db, pglite } from '../platform/db.ts'
 import { emit, listen, log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { sameSecret, sha } from '../platform/secrets.ts'
-import { settings } from '../platform/settings.ts'
+import { settings, type GithubApp, type GoogleClient } from '../platform/settings.ts'
+import { broker } from '../../plugins/broker/broker.ts'
 import { adminToken } from '../admin/admin-token.ts'
 
 const run = promisify(execFile)
@@ -37,10 +38,11 @@ export const cloudService = {
     emit({ name: 'cloud.bootstrapped', actor: CLOUD })
   },
 
-  async secrets({ adminToken: token, openrouterKey }: { adminToken?: string; openrouterKey?: string }): Promise<void> {
+  async secrets({ adminToken: token, openrouterKey, githubApp, googleClient }: { adminToken?: string; openrouterKey?: string; githubApp?: GithubApp; googleClient?: GoogleClient }): Promise<void> {
     if (openrouterKey) await providerService.setKey({ id: 'openrouter', key: openrouterKey })
     if (token) await settings.setAdminToken(token)
-    emit({ name: 'cloud.secrets_rotated', actor: CLOUD, properties: { adminToken: !!token, openrouterKey: !!openrouterKey } })
+    await broker.configure({ githubApp, googleClient })
+    emit({ name: 'cloud.secrets_rotated', actor: CLOUD, properties: { adminToken: !!token, openrouterKey: !!openrouterKey, githubApp: !!githubApp, googleClient: !!googleClient } })
   },
 
   async flush(): Promise<void> {

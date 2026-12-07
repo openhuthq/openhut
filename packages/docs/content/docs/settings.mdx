@@ -36,11 +36,11 @@ Owners and admins take a copy of everything the team has here with **Export data
 
 ## Admin
 
-Only the owner, the person who set up the install, sees it. **Settings › Admin** has:
+Only the owner, the person who set up the install, sees it. On OpenHut Cloud there's no Admin: updates, the address and the apps are set up for you. **Settings › Admin** has:
 
-- **Updates:** see [Updates](/updates). On OpenHut Cloud updates happen for you, so it isn't there.
-
+- **Updates:** see [Updates](/updates).
+- **Apps › GitHub:** your team's GitHub App. See [Apps](/apps).
+- **Apps › Google:** your own Google OAuth client, for the [Google apps](/apps) and for signing in with Google. Only people in your team can sign in.
 - **Address:** the HTTPS address of your install, like `https://openhut.example.com`. Point its DNS at the server first; OpenHut gets the certificate itself on ports 80 and 443 and shows until when it's valid.
-- **Sign in with Google:** paste your own Google OAuth client so your team can sign in with Google. Only people in your team can. The same client serves the [Google apps](/apps).
 - **Email:** an SMTP server (host, port, username, password, from address) for password reset emails. **Send test email** checks it.
 - **Share usage data:** sends a daily count to openhut.dev. See [Security and data](/security#whats-sent-to-openhutdev).
