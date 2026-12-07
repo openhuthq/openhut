@@ -327,8 +327,14 @@ the installer, agentd and the e2e run live here. `openhut-server.md` covers the 
   (Settings › Admin › Apps › Google). "Forgot password" shows only once email (SMTP) is set up. agents.activepieces.dev
   had neither, so a forgotten owner password meant no way in from the browser.
 - Owner recovery runs on the server itself (`/api/owner-resets` only answers local requests): it sets the owner's
-  password and ends their sessions. The owner runs it with their own new password:
-  `ssh root@<host> 'docker exec -i openhut curl -fsS -X POST -H "content-type: application/json" --data-binary @- http://127.0.0.1:8787/api/owner-resets' <<< '{"password":"…"}'`
+  password and ends their sessions. Curl to it from outside the container gets 403, even over SSH. The owner runs
+  the CLI, which asks for the new password: `ssh -t root@<host> 'docker exec -it openhut openhut reset-owner'`.
+  Without a terminal, curl the local socket (`/data/app/openhut.sock`):
+  `ssh root@<host> 'docker exec -i openhut curl -fsS --unix-socket /data/app/openhut.sock -X POST -H "content-type: application/json" --data-binary @- http://localhost/api/owner-resets' <<< '{"password":"…"}'`.
+- The reset doesn't say which email the owner signs in with. Still "email and password don't match" after a reset means
+  the owner row has another email; sign-in failures aren't logged.
+- 10 failed sign-ins per address or email lock sign-in for 15 minutes ("Too many tries", in memory, `platform/rate-limit.ts`).
+  An owner reset clears it.
 
 ## CreatePerson is a union (2026-12-07)
 
