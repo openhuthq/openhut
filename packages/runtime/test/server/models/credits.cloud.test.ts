@@ -47,7 +47,7 @@ test('box time comes out of the same credits, once per dollar, and an org at zer
   const { compute } = await import('../../../src/server/models/compute.cloud.ts')
   const { addPeople } = await import('../people.ts')
   await addPeople({ id: 'usr_compute', email: 'compute@example.com', role: 'owner' })
-  await db.insertInto('agent').values({ id: 'ag_compute', name: 'Box', owner_id: 'usr_compute', instructions: '#', net: 77, channel_key: 'k', awake: true }).execute()
+  await db.insertInto('agent').values({ id: 'ag_compute', name: 'Box', owner_id: 'usr_compute', instructions: '#', model: 'claude:sonnet', net: 77, channel_key: 'k', awake: true }).execute()
   const rested: string[] = []
   mock.method(sleep, 'rest', async (id: string) => { rested.push(id) })
   const costs = mock.method(agentd, 'costs', async () => ({ costs: { ag_compute: 0.5 } }))
