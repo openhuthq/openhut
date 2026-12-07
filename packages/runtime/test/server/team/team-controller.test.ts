@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import Fastify from 'fastify'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
 import { db, migrate } from '../../../src/server/platform/db.ts'
+import { clearLimits } from '../../../src/server/platform/rate-limit.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { inviteController, meController, peopleController, installSettingsController, sessionController } from '../../../src/server/team/team-controller.ts'
 
@@ -41,13 +42,15 @@ test('while there is no owner, the first visitor becomes it; two racing visitors
   assert.equal((await call({ url: '/api/me' })).status, 401)
 })
 
-test('sign-in is rate limited per address and per email', async () => {
+test('sign-in is rate limited per address and per email, until an owner reset clears it', async () => {
   const email = (await call({ url: '/api/me', cookie: owner })).body.user.email
   const tries = []
   for (let i = 0; i < 11; i++) tries.push((await call({ method: 'POST', url: '/api/sessions', body: { email, password: 'wrong password!' }, from: '10.9.9.9' })).status)
   assert.deepEqual([tries[0], tries[10]], [401, 429])
   assert.equal((await call({ method: 'POST', url: '/api/sessions', body: { email, password: PASSWORD } })).status, 429)
   assert.equal((await call({ method: 'POST', url: '/api/sessions', body: { email: 'nobody@example.com', password: PASSWORD }, from: '10.9.9.9' })).status, 429)
+  clearLimits('login:')
+  assert.equal((await call({ method: 'POST', url: '/api/sessions', body: { email, password: PASSWORD }, from: '10.9.9.9' })).status, 200)
 })
 
 test('an invite link works once, and not after it expires', async () => {

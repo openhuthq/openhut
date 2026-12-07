@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import * as z from 'zod/mini'
 import { PASSWORD_MIN, CreateInvite, CreatePasswordReset, CreatePerson, CreateSession, FinishPasswordReset, UpdateMe, UpdatePerson, UpdateInstallSettings } from '@openhut/common/team/team.ts'
-import { clientOf, rateLimit, requireUnder } from '../platform/rate-limit.ts'
+import { clearLimits, clientOf, rateLimit, requireUnder } from '../platform/rate-limit.ts'
 import { checkAddress, clearAddress, publicAddress, saveAddress, sitePath } from '../platform/address.ts'
 import { deleted, IdParams, listOf } from '../platform/responses.ts'
 import { clearSessionCookie, cookieOf, googleStateCookie, googleState, issuerState, issuerStateCookie, requireLocal, requireSignIn, sessionToken, setSessionCookie, who } from './identity.ts'
@@ -35,7 +35,10 @@ export const addressController: FastifyPluginAsyncZod = async (app) => {
 }
 
 export const ownerResetController: FastifyPluginAsyncZod = async (app) => {
-  app.post('/', { onRequest: requireLocal, schema: { body: OwnerReset } }, async (req) => teamService.resetOwner(req.body))
+  app.post('/', { onRequest: requireLocal, schema: { body: OwnerReset } }, async (req) => {
+    clearLimits('login:')
+    return teamService.resetOwner(req.body)
+  })
 }
 
 export const peopleController: FastifyPluginAsyncZod = async (app) => {
