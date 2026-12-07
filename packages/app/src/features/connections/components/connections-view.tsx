@@ -1,5 +1,3 @@
-import { useState } from 'react'
-import { AppSearch } from '@/features/connections/components/add-app'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
@@ -29,17 +27,9 @@ export function AppsSettings() {
   const connections = useConnections()
   const quick = useQuickConnect()
   const returned = new URLSearchParams(useSearch()).get('error') ?? undefined
-  const [query, setQuery] = useState(() => String((history.state as { query?: unknown } | null)?.query ?? ''))
-  const search = (value: string) => {
-    history.replaceState({ ...(history.state as object | null), query: value }, '')
-    setQuery(value)
-  }
-  const words = query.trim().toLowerCase()
-  const rows = appRows({ items: INTEGRATIONS, connections: connections.data ?? [] }).filter((row) => `${row.title} ${typeof row.note === 'string' ? row.note : ''}`.toLowerCase().includes(words))
+  const rows = appRows({ items: INTEGRATIONS, connections: connections.data ?? [] })
   return <div className="flex flex-col gap-4">
     <ErrorNote message={returned} />
-    <AppSearch value={query} onChange={search} />
-    {!rows.length && <p className="m-0 py-6 text-center text-[15px] text-mute">No app matches “{query.trim()}”.</p>}
     <Rows>{rows.map((row) => <Row key={row.key} icon={<Glyph name={row.brand} size={20} />} title={row.title} note={row.note} href={row.href ?? (row.item && `/connections/new/${row.item.name}`)}>
       {row.connection ? <StatusBadge status={row.connection.status} /> : row.item && <ConnectAction item={row.item} quick={quick} />}
     </Row>)}</Rows>

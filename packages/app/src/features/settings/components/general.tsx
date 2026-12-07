@@ -44,6 +44,7 @@ export function ProfileSettings() {
     <Row icon={<PersonFace name={name} email={email} size={24} />} title="Name" note={email} wide>
       <SaveField key={name} name="name" label="Name" value={me?.user.name ?? ''} placeholder="Your name" pending={update.isPending} onSave={(value) => update.mutate(value, { onError: toastError })} />
     </Row>
+    <ThemeRow />
   </Rows>
 }
 
@@ -68,18 +69,14 @@ function SaveField({ name, label, value, placeholder, pending, onSave }: { name:
   </form>
 }
 
-export function AppearanceSettings() {
+function ThemeRow() {
   const theme = useTheme()
   const look = useLook()
-  return <>
-  <Rows>
-    <Row icon={<I icon={look === 'dark' ? Moon02Icon : Sun03Icon} size={20} className="text-hue-slate" />} title="Theme" note={isPhone() ? 'On this phone' : 'In this browser'} wide>
-      <ToggleGroup variant="segmented" aria-label="Theme" value={theme} onPick={(value) => setTheme(value as Theme)} className="phone:grid phone:w-full phone:grid-cols-3">
-        {THEMES.map(({ value, name, icon }) => <ToggleGroupItem key={value} value={value} className="text-[13px] phone:justify-center phone:text-[15px]"><I icon={icon} size={14} />{name}</ToggleGroupItem>)}
-      </ToggleGroup>
-    </Row>
-  </Rows>
-  </>
+  return <Row icon={<I icon={look === 'dark' ? Moon02Icon : Sun03Icon} size={20} className="text-hue-slate" />} title="Theme" note={isPhone() ? 'On this phone' : 'In this browser'} wide>
+    <ToggleGroup variant="segmented" aria-label="Theme" value={theme} onPick={(value) => setTheme(value as Theme)} className="phone:grid phone:w-full phone:grid-cols-3">
+      {THEMES.map(({ value, name, icon }) => <ToggleGroupItem key={value} value={value} className="text-[13px] phone:justify-center phone:text-[15px]"><I icon={icon} size={14} />{name}</ToggleGroupItem>)}
+    </ToggleGroup>
+  </Row>
 }
 
 export function VoiceSettings() {

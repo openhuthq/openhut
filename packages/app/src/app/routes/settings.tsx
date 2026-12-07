@@ -1,28 +1,28 @@
-import { Fragment, type MouseEvent } from 'react'
+import { Fragment, type MouseEvent, type ReactNode } from 'react'
 import { PhoneSettings } from '@/features/settings/components/phone'
 import { isPhone } from '@/lib/native'
 import { PHONE, useMedia } from '@/lib/media'
 import { PushList, PushPage, SheetTitle } from '@/components/push-list'
 import { ComputersSettings } from '@/features/settings/components/computers'
-import { ModelsSettings, ModelsStep, SubscriptionsSettings } from '@/features/models/models-settings'
+import { ModelsSettings, ModelsStep, UsageSettings } from '@/features/models/models-settings'
 import { stepOf } from '@/lib/models'
 import { AdminSettings } from '@/features/settings/components/admin'
 import { GitHubDialogs, GitHubRow } from '@/features/connections/components/github-app'
 import { PeopleSettings } from '@/features/people/people'
 import { AppsSettings, AppsSheet } from '@/features/connections/components/connections-view'
 import { tabsFor } from '@/features/settings/tabs'
-import { useIsAdmin } from '@/lib/queries/people'
+import { useIsOwner } from '@/lib/queries/people'
 import { UpdatesSettings } from '@/features/settings/components/updates'
-import { AppearanceSettings, VoiceSettings, GeneralSettings, ProfileSettings } from '@/features/settings/components/general'
+import { VoiceSettings, GeneralSettings, ProfileSettings } from '@/features/settings/components/general'
 import { useSetup } from '@/lib/queries/setup'
-import { AppWindow, HOVER, I, PHONE_TABS, PICKED } from '@/components/kit'
-import { navigate, useOpen, usePath } from '@/lib/router'
+import { AppWindow, HOVER, I, PHONE_TABS, PICKED, Section } from '@/components/kit'
+import { navigate, Redirect, useOpen, usePath } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
 export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: () => void }) {
   const phone = useMedia(PHONE)
   const setup = useSetup().data
-  const tabs = tabsFor({ admin: useIsAdmin(), phone: isPhone(), cloudUrl: setup?.cloudUrl, updatesManaged: setup?.updatesManaged })
+  const tabs = tabsFor({ owner: useIsOwner(), phone: isPhone(), cloudUrl: setup?.cloudUrl })
   const tab = asked || (phone ? '' : 'people')
   const current = tabs.find(({ slug }) => slug === tab) ?? tabs[0]
   const nav = <nav aria-label="Settings" className={cn('no-scrollbar flex w-[198px] shrink-0 flex-col gap-0.5 overflow-y-auto px-3 py-4', PHONE_TABS)}>
@@ -64,18 +64,27 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
   </AppWindow>
 }
 
+function AdminPage({ children }: { children: ReactNode }) {
+  const updatesManaged = useSetup().data?.updatesManaged
+  return <>
+    {!updatesManaged && <Section title="Updates"><UpdatesSettings /></Section>}
+    <Section title="Setup">{children}</Section>
+  </>
+}
+
 function Tab({ tab, opened }: { tab: string; opened: string | null }) {
   switch (tab) {
-    case 'admin': return <AdminSettings githubRow={<GitHubRow />} githubDialog={(extra) => <GitHubDialogs opened={opened} extra={extra} />} />
+    case 'admin': return <AdminPage><AdminSettings githubRow={<GitHubRow />} githubDialog={(extra) => <GitHubDialogs opened={opened} extra={extra} />} /></AdminPage>
     case 'computers': return <ComputersSettings />
     case 'phone': return <PhoneSettings />
     case 'profile': return <ProfileSettings />
-    case 'appearance': return <AppearanceSettings />
+    case 'appearance': return <Redirect to="/settings/profile" />
     case 'voice': return <VoiceSettings />
-    case 'subscriptions': return <SubscriptionsSettings />
+    case 'subscriptions': return <Redirect to="/settings/models" />
+    case 'usage': return <UsageSettings />
     case 'models': return <ModelsSettings />
     case 'apps': return <AppsSettings />
-    case 'updates': return <UpdatesSettings />
+    case 'updates': return <Redirect to="/settings/admin" />
     case 'people': return <PeopleSettings />
     default: return <GeneralSettings />
   }
