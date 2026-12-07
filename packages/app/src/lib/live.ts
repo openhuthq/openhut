@@ -5,6 +5,7 @@ import { openChannel, type Channel } from '@/lib/live-socket'
 import { liveThreads, ThreadEvent, type LiveAgentBoard } from '@/lib/thread-live'
 import type { OpenHutAgent } from '@/lib/openhut'
 import { creditsRanOut } from '@/lib/cloud'
+import { onWaking, waking } from '@/lib/waking'
 import { agentKey, AGENTS_KEY, ASKS_KEY, CHANNELS_KEY, COMPUTERS_KEY, CONNECTIONS_KEY, GRANTS_KEY, LISTED_THREADS_KEY, MEMORY_KEY, PROVIDERS_KEY, ROUTINES_KEY, SKILL_KEY, SKILLS_KEY, TASKS_KEY, THREAD_KEY, threadKey, THREADS_KEY } from '@/lib/query-keys'
 
 const FILTERS: Record<string, QueryFilters[]> = {
@@ -101,6 +102,13 @@ export function followEvents(client: QueryClient): void {
     check()
     if (!follow.channel && follow.retry && follow.heard) open()
   }
+
+  let asleep = false
+  onWaking(() => {
+    const was = asleep
+    asleep = waking() !== null
+    if (was && !asleep && !follow.channel) open()
+  })
 
   open()
   setInterval(check, CHECK_MS)

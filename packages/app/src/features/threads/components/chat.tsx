@@ -19,8 +19,9 @@ import { membersOf, RenameField, ThreadFaces } from '@/features/threads/componen
 import { shownTitle } from '@/features/threads/sidebar'
 import { usePhoneBack } from '@/lib/layout'
 import { PHONE, useMedia } from '@/lib/media'
+import { useLast } from '@/lib/motion'
 import { agentState } from '@/components/status-badge'
-import { RetryApply, troubleOf } from '@/components/agent-status'
+import { isWaking, RetryApply, troubleOf, WAKING_FACE } from '@/components/agent-status'
 import { useAgents } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
 import { joinsOf, taggedAgents } from '@/features/threads/members'
@@ -50,8 +51,9 @@ export type PanelToggle = { open: boolean; onToggle: () => void; title?: string;
 export function Chat({ agent, threadId, asks, actions, tools: after, onTitle, panel }: { agent: Agent; threadId: string; asks: AskSlots; actions?: ReactNode; tools?: ReactNode; onTitle?: () => void; panel?: PanelToggle }) {
   const tools = <>{actions}{after}</>
   const thread = useThread({ agentId: agent.id, threadId })
-  if (!thread.data) return <ChatFrame agent={agent} tools={tools} onTitle={onTitle} panel={panel} composer={<ComposerSkeleton />}><div className="m-auto"><ErrorNote message={thread.error?.message} /></div></ChatFrame>
-  return <ThreadView key={thread.data.id} thread={thread.data} fetchedAt={thread.dataUpdatedAt} agent={agent} asks={asks} actions={actions} tools={after} onTitle={onTitle} panel={panel} />
+  const shown = useLast(thread.data)
+  if (!shown) return <ChatFrame agent={agent} tools={tools} onTitle={onTitle} panel={panel} composer={<ComposerSkeleton />}><div className="m-auto"><ErrorNote message={thread.error?.message} /></div></ChatFrame>
+  return <ThreadView key={shown.id} thread={shown} fetchedAt={thread.dataUpdatedAt} agent={agent} asks={asks} actions={actions} tools={after} onTitle={onTitle} panel={panel} />
 }
 
 function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, panel }: { thread: ThreadWithMessages; fetchedAt: number; agent: Agent; asks: AskSlots; actions: ReactNode; tools: ReactNode; onTitle?: () => void; panel?: PanelToggle }) {
@@ -216,8 +218,8 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
       {panel && head && !panel.title && <a href={agentPath({ agentId: agent.id })} className="float flex h-[33px] shrink-0 items-center gap-1 rounded-full border-[0.5px] border-hair bg-card pr-3.5 pl-2 text-[14px] font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)] phone:hidden"><I icon={ArrowLeft01Icon} size={17} />Main chat</a>}
       {panel && <PanelButton agent={agent} thread={thread} panel={panel} />}
       {!panel && !onTitle && (!thread || thread.id === agent.id) && <span className="absolute top-3 left-1/2 flex max-w-[50%] -translate-x-1/2 flex-col items-center gap-2 phone:hidden">
-        <a href={agentPath(agent.canEdit ? { agentId: agent.id, dialog: 'customize' } : { agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={agent.canEdit ? `Customize ${agent.name}` : `Set up ${agent.name}`} title={agent.canEdit ? 'Customize' : undefined} className="rounded-full"><Face agent={agent} size={56} /></a>
-        <a href={agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={`Set up ${agent.name}`} className="max-w-full truncate rounded-full border-[0.5px] border-hair bg-card px-3.5 py-1.5 text-[14px]/[20px] font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">{agent.name}</a>
+        <a href={agentPath(agent.canEdit ? { agentId: agent.id, dialog: 'customize' } : { agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={agent.canEdit ? `Customize ${agent.name}` : `Set up ${agent.name}`} title={agent.canEdit ? 'Customize' : undefined} className="rounded-full"><Face agent={agent} size={56} className={cn(isWaking(agent) && WAKING_FACE)} /></a>
+        <a href={agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={`Set up ${agent.name}`} className="max-w-full truncate rounded-full border-[0.5px] border-hair bg-card px-3.5 py-1.5 text-[14px]/[20px] font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">{agent.name}{isWaking(agent) && <span className="font-normal text-mute"> Waking up</span>}</a>
       </span>}
       <span className="float ml-auto flex items-center gap-0.5 phone:col-start-3 phone:h-11 phone:min-w-11 phone:justify-center phone:justify-self-end phone:rounded-full phone:bg-card phone:px-0 phone:[&>*]:size-11">{tools}</span>
     </div>
@@ -312,7 +314,7 @@ function ChatEmpty({ agent }: { agent: Agent }) {
   const offline = useOffline(agent)
   const note = offline ? `${agent.name}’s computer is offline. It answers when it’s back.` : {
     running: '',
-    starting: `Starting ${agent.name}. You can type now.`,
+    starting: `${agent.name} is waking up. Usually under 30 seconds. You can type now.`,
     no_seat: `${agent.name} needs a model to answer.`,
     setup_failed: `${agent.name} couldn’t start. OpenHut keeps trying.`,
     not_answering: `${agent.name} isn’t answering. It restarts on its own.`,
@@ -324,7 +326,7 @@ function ChatEmpty({ agent }: { agent: Agent }) {
 }
 
 function Welcome({ agent, children }: { agent: Agent; children?: ReactNode }) {
-  return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5"><span className="-mt-1"><Face agent={agent} size={28} /></span><div className="flex min-w-0 flex-col gap-2">
+  return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5"><span className="-mt-1"><Face agent={agent} size={28} className={cn(isWaking(agent) && WAKING_FACE)} /></span><div className="flex min-w-0 flex-col gap-2">
     <div className="msg-t text-sm">
       <p>Hey! I’m {agent.name}.</p>
       <p>{agent.summary || 'Ask me anything, or tell me what my job is.'}</p>
@@ -339,7 +341,7 @@ function waking(agent: Agent): boolean {
 }
 
 function StartedLine({ seconds }: { seconds: number }) {
-  return <div className="-mb-4 flex min-w-0 items-center gap-1.5 text-[13px]/[18px] text-mute phone:-mb-2" role="status"><I icon={CheckmarkCircle02Icon} size={14} className="text-pass" />Started machine<span>· {seconds}s</span></div>
+  return <div className="-mb-4 flex min-w-0 items-center gap-1.5 text-[13px]/[18px] text-mute phone:-mb-2" role="status"><I icon={CheckmarkCircle02Icon} size={14} className="text-pass" />Woke up<span>· {seconds}s</span></div>
 }
 
 function Details({ text }: { text: string }) {
@@ -363,7 +365,7 @@ function PanelButton({ agent, thread, panel }: { agent: Agent; thread?: ThreadWi
   const [shown, setShown] = useState(false)
   const button = <Button type="button" variant="bare" aria-label={panel.label ?? (panel.open ? `Hide ${panel.title ?? agent.name}'s panel` : `Show ${panel.title ?? agent.name}'s panel`)} aria-expanded={panel.open} onClick={panel.overview ? undefined : panel.onToggle}
         className={cn('absolute top-[11px] left-1/2 flex h-[38px] max-w-[50%] -translate-x-1/2 items-center gap-2 rounded-full border-[0.5px] pr-3.5 pl-1.5 text-[14px] font-medium text-ink transition-[background-color,box-shadow,border-color] duration-300 phone:hidden', panel.open ? 'border-transparent bg-picked hover:bg-picked' : 'border-hair bg-card shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]')}>
-        {panel.title && thread ? <ThreadFaces ids={thread.members} size={24} /> : <Face agent={agent} size={24} snug />}<span className="truncate">{panel.title ?? agent.name}</span></Button>
+        {panel.title && thread ? <ThreadFaces ids={thread.members} size={24} /> : <Face agent={agent} size={24} snug className={cn(isWaking(agent) && WAKING_FACE)} />}<span className="truncate">{panel.title ?? agent.name}</span>{!panel.title && isWaking(agent) && <span className="shrink-0 font-normal text-mute">Waking up</span>}</Button>
   if (!panel.overview) return button
   return <Popover open={shown} onOpenChange={setShown}>
     <PopoverTrigger render={button} />

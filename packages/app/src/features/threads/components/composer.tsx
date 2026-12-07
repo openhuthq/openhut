@@ -102,7 +102,7 @@ export function Composer({ agent, threadId, busy, quiet, answered = false, attac
   return <div className="composer-dock shrink-0 px-8 pb-5 transition-[padding] phone:px-4 phone:pb-3">
     {credits}
     {!credits && (!ready || state === 'not_answering') && !busy && !quiet && <NotReady agent={agent} />}
-    {!credits && starting && <p className={cn(HINT, 'mx-auto mb-2 flex max-w-[768px] items-center gap-1.5')} role="status"><Orb state="connecting" size={16} />Starting… your message will send.</p>}
+    {!credits && starting && <p className={cn(HINT, 'mx-auto mb-2 flex max-w-[768px] items-center gap-1.5')} role="status"><Orb state="connecting" size={16} />Waking up… your message will send.</p>}
     <form className="relative mx-auto flex max-w-[768px] flex-col gap-2 rounded-[10px] border border-mid bg-card px-3 pt-3 pb-2.5 shadow-[0_1px_2px_oklch(0%_0_0/.05)] transition-[border-color] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:pt-2 phone:pb-2" onSubmit={submit}>
       {mentions.picker}
       <TypingNow threadId={threadId} />
@@ -187,7 +187,7 @@ function placeholderOf(agent: Agent) {
 function NotReady({ agent }: { agent: Agent }) {
   const state = agentState(agent)
   const reason = {
-    starting: 'It\'s still starting. You can type as soon as it answers.',
+    starting: 'It\'s still waking up. You can type as soon as it answers.',
     no_seat: 'Its model isn\'t connected.',
     setup_failed: agent.healthDetail,
     not_answering: 'It restarts on its own.',

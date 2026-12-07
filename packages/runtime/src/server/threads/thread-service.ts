@@ -961,8 +961,8 @@ async function mentionedPeople({ text, given = [] }: { text: string; given?: str
   return [...new Set([...taggedIn({ text, names }), ...given])].filter((email) => known.has(email))
 }
 
-function previewOf(said: Said[]): string {
-  return said.filter((each) => !isWake(each.message) && !metaOf(each.message).silent).map((each) => textOf(each.message).replace(/\s+/g, ' ').trim()).findLast(Boolean)?.slice(0, 200) ?? ''
+export function previewOf(said: Said[]): string {
+  return said.filter((each, at) => !isWake(each.message) && !metaOf(each.message).silent && !(metaOf(each.message).failed && at < said.length - 1)).map((each) => textOf(each.message).replace(/\s+/g, ' ').trim()).findLast(Boolean)?.slice(0, 200) ?? ''
 }
 
 function textOf(message: UIMessage | ChatMessage): string {
@@ -1156,7 +1156,7 @@ function modelFailure({ name, message }: { name: string; message: string }): str
   if (/\b401\b|not logged in|sign-in|setup-token/i.test(message)) return `${name} isn't ready: its Claude seat isn't signed in. An owner or admin connects the seat in Admin, then try again.`
   if (/\b429\b|rate limit/i.test(message)) return `${name}'s model is rate limited right now. Try again in a few minutes.`
   if (/^(request )?aborted\.?$|timed? ?out/i.test(message.trim())) return `Stopped: ${name}'s model took too long to answer. Ask again.`
-  if (/needs a yes before it uses OpenHut credits/i.test(message)) return `${name} is waiting for your OK to use OpenHut credits.`
+  if (/needs a yes/i.test(message)) return `${name} is waiting for your OK to use OpenHut credits.`
   if (/\b402\b|out of credits|insufficient credits/i.test(message)) return `${name}'s model is out of credits.`
   return `${name}'s model failed: ${shortReason(message)}`
 }

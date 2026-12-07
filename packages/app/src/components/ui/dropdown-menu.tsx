@@ -8,6 +8,7 @@ import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { TOUCH, useMedia } from '@/lib/media'
 import { usePath } from '@/lib/router'
+import { withoutBase } from '@/lib/base'
 
 export const DropdownMenu = Menu.Root
 export const DropdownMenuTrigger = Menu.Trigger
@@ -92,7 +93,7 @@ export function LongPressMenu({ menu, children }: { menu: ReactNode; children: R
   }, [path])
   const change = (next: boolean) => {
     const rect = trigger.current?.getBoundingClientRect()
-    if (next && (!rect || location.pathname !== path || pressedOn !== path || rect.right <= 0 || rect.left >= innerWidth)) return
+    if (next && (!rect || withoutBase(location.pathname) !== path || pressedOn !== path || rect.right <= 0 || rect.left >= innerWidth)) return
     if (next) toast.dismiss()
     setOpen(next)
     setHole(next && rect ? inside(rect) : undefined)
@@ -109,7 +110,7 @@ export function LongPressMenu({ menu, children }: { menu: ReactNode; children: R
 }
 
 let pressedOn = ''
-if (typeof window !== 'undefined') addEventListener('pointerdown', () => { pressedOn = location.pathname }, true)
+if (typeof window !== 'undefined') addEventListener('pointerdown', () => { pressedOn = withoutBase(location.pathname) }, true)
 
 const GUTTER = 16
 

@@ -2,11 +2,15 @@ import { type ReactNode } from 'react'
 import { ErrorNote } from '@/components/error-note'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
+import { useWaking } from '@/lib/waking'
+import { useLast } from '@/lib/motion'
 
 type Me = { data: unknown; error: Error | null; isFetching: boolean; refetch: () => unknown }
 
 export function Gate({ me, children }: { me: Me; children: ReactNode }) {
-  if (me.data) return children
+  const waking = useWaking()
+  const open = useLast(me.data || waking?.state === 'waking' ? true : null)
+  if (open) return children
   if (me.error) return <Down error={me.error} retrying={me.isFetching} onRetry={() => void me.refetch()} />
   return <Waiting />
 }
