@@ -1,12 +1,12 @@
 import type { AgentCtx } from '../../core/agent.ts'
-import { plugins } from '../../core/plugins.ts'
+import { pluginsFor } from '../../core/plugins.ts'
 import { providers } from '../../server/models/providers/index.ts'
 
 export const MEMORY = '/opt/data/memories/MEMORY.md'
 const HARNESS_COPIES = ['CronCreate', 'CronDelete', 'CronList', 'RemoteTrigger', 'ScheduleWakeup']
 
 export function settings(ctx: AgentCtx): string {
-  const parts = plugins().map((plugin) => plugin.agent?.(ctx) ?? {})
+  const parts = pluginsFor(ctx.agent).map((plugin) => plugin.agent?.(ctx) ?? {})
   const slot = ctx.agent.slots.primary
   const provider = providers[slot.provider]
   const { model } = provider.route({ gateway: ctx.gateway, token: ctx.token, model: slot.model, contextLength: slot.contextLength })
@@ -24,6 +24,6 @@ export function settings(ctx: AgentCtx): string {
 }
 
 export function instructions(ctx: AgentCtx): string {
-  const prompts = plugins().flatMap((plugin) => plugin.agent?.(ctx).instructions?.trim() || [])
+  const prompts = pluginsFor(ctx.agent).flatMap((plugin) => plugin.agent?.(ctx).instructions?.trim() || [])
   return `${[...prompts, `@${MEMORY}`].join('\n\n')}\n`
 }

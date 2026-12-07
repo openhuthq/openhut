@@ -7,6 +7,7 @@ import { Face } from '@/components/agent-face'
 import { I } from '@/components/kit'
 import { threadRoute } from '@/config/paths'
 import { StatusMark } from '@/components/status-mark'
+import { CalmEmpty } from '@/components/calm-empty'
 import { ErrorNote } from '@/components/error-note'
 import { BackButton } from '@/components/push-list'
 import { Button } from '@/components/ui/button'
@@ -136,21 +137,6 @@ function UndoBar({ held, agent, onUndo }: { held: Held; agent: Agent | undefined
   </div>
 }
 
-const BARS = [['w-2/5', 'w-3/4'], ['w-1/3', 'w-3/5'], ['w-1/2', 'w-2/3']]
-
 function CaughtUp({ agents }: { agents: Agent[] }) {
-  return <div className="mx-auto mt-[22vh] flex w-full max-w-[400px] flex-col items-center px-6 pb-20 text-center transition-opacity duration-150 starting:opacity-0">
-    <div aria-hidden className="mb-8 flex w-full flex-col gap-2 [mask-image:linear-gradient(to_bottom,black_25%,transparent_95%)]">
-      {agents.slice(0, 3).map((agent, index) => <div key={agent.id} className="flex h-[52px] items-center gap-3 rounded-xl border-[0.5px] border-hair bg-card px-3.5 shadow-[0_1px_2px_oklch(0%_0_0/.04)]">
-        <Face agent={agent} size={26} snug />
-        <span className="flex flex-1 flex-col gap-2">
-          <i className={cn('block h-[7px] rounded-full bg-[color-mix(in_oklch,var(--ink)_16%,transparent)]', BARS[index][0])} />
-          <i className={cn('block h-[7px] rounded-full bg-[color-mix(in_oklch,var(--ink)_8%,transparent)]', BARS[index][1])} />
-        </span>
-        <StatusMark mark="done" size={16} />
-      </div>)}
-    </div>
-    <h2 className="m-0 text-[15px]/[20px] font-medium text-ink">Nothing needs you right now</h2>
-    <p className="m-0 mt-2 text-[14px]/[20px] text-balance text-mute">Questions and approvals from your agents will show up here.</p>
-  </div>
+  return <CalmEmpty className="mt-[22vh] pb-20" title="Nothing needs you right now" line="Questions and approvals from your agents will show up here." faces={agents.slice(0, 3).map((agent) => <Face key={agent.id} agent={agent} size={26} snug />)} />
 }

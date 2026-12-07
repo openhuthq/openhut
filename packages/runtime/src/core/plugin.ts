@@ -42,6 +42,7 @@ export type AskKind<I extends z.ZodObject = z.ZodObject, A extends z.ZodObject |
 
 export type Plugin = {
   name: string
+  only?: (agent: { profile?: string | null }) => boolean
   asks?: Record<string, AskKind<z.ZodObject, z.ZodObject | undefined>>
   agent?: (ctx: AgentCtx) => AgentPart
   tools?: Record<string, Tool>

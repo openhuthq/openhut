@@ -12,6 +12,7 @@ import { ago } from '@/lib/format'
 import { useAgents } from '@/lib/queries/agents'
 import { navigate, useSearch } from '@/lib/router'
 import { cn } from '@/lib/utils'
+import { CalmEmpty } from '@/components/calm-empty'
 import { useWork } from '@/features/work/api'
 import { STATE_LABEL, STATE_MARK, STATES, filterBoard, filterSearch, readFilter, toggled, type BoardFilter, type Column, type Work } from '@/features/work/model'
 
@@ -44,8 +45,9 @@ export function WorkBoard() {
       </span>
     </header>
     <ErrorNote message={work.error?.message} />
-    <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto px-6 pt-4 pb-4">
+    <div className="relative flex min-h-0 flex-1 gap-4 overflow-x-auto px-6 pt-4 pb-4">
       {columns.map((column) => <Lane key={column.state} column={column} byId={byId} />)}
+      {work.data?.length === 0 && <CalmEmpty className="pointer-events-none absolute inset-x-0 top-[22vh]" title="No work yet" line="When an agent takes on a task in a thread, it shows up here." faces={agents.slice(0, 3).map((agent) => <Face key={agent.id} agent={agent} size={26} snug />)} />}
     </div>
   </section>
 }
@@ -89,7 +91,7 @@ function Chip({ icon, field, values, many, onRemove }: { icon: ReactNode; field:
 }
 
 function Lane({ column, byId }: { column: Column; byId: Map<string, Agent> }) {
-  return <section aria-label={column.label} className="flex max-w-[380px] min-w-[240px] flex-1 basis-0 flex-col">
+  return <section aria-label={column.label} className="flex w-[300px] shrink-0 flex-col">
     <h2 className="m-0 flex h-9 shrink-0 items-center gap-2 px-1 text-[13px] font-medium text-ink">
       <StatusMark mark={STATE_MARK[column.state]} size={14} />{column.label}<span className="font-normal text-mute tabular-nums">{column.threads.length}</span>
     </h2>

@@ -126,7 +126,8 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   const stored = thread.messages.map(uiMessageOf)
   const storedIds = new Set(stored.map((message) => message.id))
   const tail = chat.messages.at(-1)
-  const live = streaming && tail?.role === 'assistant' && !storedIds.has(tail.id) ? tail : undefined
+  const answered = stored.at(-1)?.role === 'assistant'
+  const live = (streaming || !answered) && tail?.role === 'assistant' && !storedIds.has(tail.id) ? tail : undefined
   const optimistic = chat.messages.filter((message) => message.role === 'user').slice(stored.filter((message) => message.role === 'user').length)
   const agents = useAgents().data
   const rows = threadRows({ stored, live, optimistic, lead: thread.lead, turns: thread.turns, busy })

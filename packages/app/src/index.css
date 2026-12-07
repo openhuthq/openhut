@@ -23,7 +23,7 @@
   --shadow-pop: 0 12px 32px oklch(0% 0 0 / .1), 0 1px 2px oklch(0% 0 0 / .06);
   --shadow-lift: 0 1px 2px #1c1c1c0d;
   --shadow-peek: 0 4px 12px -4px #1c1c1c1f, 0 0 0 .5px #1c1c1c14;
-  --shadow-dialog: 0 24px 80px oklch(0% 0 0 / .22);
+  --shadow-dialog: 0 10px 15px -3px oklch(0% 0 0 / .1), 0 4px 6px -4px oklch(0% 0 0 / .1);
   --shadow-sheet: 0 10px 15px -3px oklch(0% 0 0 / .1), 0 4px 6px -4px oklch(0% 0 0 / .1);
   --color-badge-secondary: oklch(.97 0 0);
   --color-badge-secondary-foreground: oklch(.205 0 0);
@@ -149,7 +149,8 @@
     --color-tone-red: #f08a8a; --color-tone-red-subtle: oklch(66% .19 25 / .16);
     --color-tone-amber: #e9b26a; --color-tone-amber-subtle: oklch(78% .12 70 / .14);
   }
-  :root[data-theme='dark'] :is(.shadow-menu, .shadow-pop, .shadow-dialog, .shadow-sheet, .shadow-peek, .shadow-lift) { --tw-shadow-color: oklch(0% 0 0 / .5); --tw-ring-shadow: 0 0 0 1px oklch(100% 0 0 / .08) }
+  :root[data-theme='dark'] :is(.shadow-menu, .shadow-pop, .shadow-peek, .shadow-lift) { --tw-shadow-color: oklch(0% 0 0 / .5); --tw-ring-shadow: 0 0 0 1px oklch(100% 0 0 / .08) }
+  :root[data-theme='dark'] :is(.shadow-dialog, .shadow-sheet) { --tw-shadow-color: oklch(0% 0 0 / .5) }
   * { box-sizing: border-box }
   html, body { background: var(--sidebar); color: var(--ink); margin: 0 }
   body { font-family: var(--sans); font-size: 15px; font-weight: 450; line-height: 1.5; -webkit-font-smoothing: antialiased }

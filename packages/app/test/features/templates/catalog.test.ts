@@ -10,7 +10,7 @@ const wear = (face: string) => {
 }
 
 test('every template has its own id and look, a one-line outcome, instructions, two examples and a category; two are featured beside From scratch', () => {
-  assert.equal(TEMPLATES.length, 31)
+  assert.equal(TEMPLATES.length, 30)
   assert.equal(new Set(TEMPLATES.map((each) => each.id)).size, TEMPLATES.length)
   assert.equal(new Set(TEMPLATES.map((each) => wear(each.face))).size, TEMPLATES.length)
   for (const template of TEMPLATES) {
@@ -34,7 +34,7 @@ test('All shows everything; a category shows only its own, and team templates sh
   const team = fromTeam({ id: 'tpl_abc', object: 'template', name: 'Billing Bot', face: null, summary: 'Chases unpaid invoices.', instructions: '# Billing', apps: ['linear'], sharedBy: 'maya@example.com', canRemove: false, createdAt: '2026-11-30T10:00:00.000Z' })
   const all = [...TEMPLATES, team]
   assert.equal(inCategory({ templates: all, category: 'All' }).length, all.length)
-  assert.deepEqual(inCategory({ templates: all, category: 'Team' }).map((each) => each.id), ['egghead', 'standup-summary', 'meeting-notes', 'recruiting-coordinator', 'tpl_abc'])
+  assert.deepEqual(inCategory({ templates: all, category: 'Team' }).map((each) => each.id), ['standup-summary', 'meeting-notes', 'recruiting-coordinator', 'tpl_abc'])
   assert.ok(inCategory({ templates: all, category: 'Engineering' }).some((each) => each.id === 'ai-qa'))
   for (const category of CATEGORIES.filter((each) => each !== 'All')) {
     assert.ok(inCategory({ templates: all, category }).every((each) => each.category === category), category)

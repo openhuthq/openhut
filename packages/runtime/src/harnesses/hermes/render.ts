@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { GENERIC } from '../../core/skills.ts'
 import { gatewayOf, type AgentCtx, type AgentPart } from '../../core/agent.ts'
-import { plugins } from '../../core/plugins.ts'
+import { plugins, pluginsFor } from '../../core/plugins.ts'
 import type { AgentFiles } from '../../server/platform/agentd.ts'
 import { config } from '../../server/platform/config.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
@@ -14,7 +14,7 @@ type HermesPart = { prompt?: string; config?: Record<string, unknown>; env?: Rec
 
 export function render(input: Omit<AgentCtx, 'gateway'>): AgentFiles {
   const ctx = { ...input, gateway: gatewayOf(input.agent.net) }
-  const parts = plugins().map((plugin) => hermesPart(plugin.agent?.(ctx) ?? {}))
+  const parts = pluginsFor(ctx.agent).map((plugin) => hermesPart(plugin.agent?.(ctx) ?? {}))
   const merged = merge([...parts.map((part) => part.config ?? {}), {
     mcp_servers: { openhut: { url: `${ctx.gateway}/api/v1/mcp`, headers: { Authorization: `Agent ${ctx.token}` } } },
     plugins: { enabled: [PYTHON_PLUGIN], entries: { [PYTHON_PLUGIN]: { settings: manifest() } } },

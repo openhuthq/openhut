@@ -276,7 +276,7 @@ test('Hut is seeded once with its profile, and comes back if its record is remov
 })
 
 test('Hut asks another agent in the background: the helper answers in its own thread, and the answer comes back to Hut, which replies with a card', async () => {
-  const { ask } = await import('../../../src/plugins/chat/ask.ts')
+  const { ask } = await import('../../../src/plugins/hut/ask.ts')
   await db.updateTable('agent').set({ profile: 'egghead' }).where('id', '=', 'ag_hndchief').execute()
   replies.set('ag_hnddbkpr', () => '25 configs.')
   replies.set('ag_hndchief', () => 'DB Keeper says 25.')
@@ -297,7 +297,7 @@ test('Hut asks another agent in the background: the helper answers in its own th
 })
 
 test('Hut never asks a private agent for someone it can\'t match, and asks as the person when it can', async () => {
-  const { ask } = await import('../../../src/plugins/chat/ask.ts')
+  const { ask } = await import('../../../src/plugins/hut/ask.ts')
   await db.updateTable('agent').set({ profile: 'egghead' }).where('id', '=', 'ag_hndchief').execute()
   await db.updateTable('agent').set({ shared: false }).where('id', '=', 'ag_hnddbkpr').execute()
   const id = await webThread()

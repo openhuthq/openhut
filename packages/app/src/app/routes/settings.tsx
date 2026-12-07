@@ -14,6 +14,7 @@ import { tabsFor } from '@/features/settings/tabs'
 import { useIsOwner } from '@/lib/queries/people'
 import { UpdatesSettings } from '@/features/settings/components/updates'
 import { VoiceSettings, GeneralSettings, ProfileSettings } from '@/features/settings/components/general'
+import { BillingSettings } from '@/features/settings/components/billing'
 import { useSetup } from '@/lib/queries/setup'
 import { AppWindow, HOVER, I, PHONE_TABS, PICKED, Section } from '@/components/kit'
 import { navigate, Redirect, useOpen, usePath } from '@/lib/router'
@@ -80,6 +81,7 @@ function Tab({ tab, opened }: { tab: string; opened: string | null }) {
     case 'profile': return <ProfileSettings />
     case 'appearance': return <Redirect to="/settings/profile" />
     case 'voice': return <VoiceSettings />
+    case 'billing': return <BillingSettings />
     case 'subscriptions': return <Redirect to="/settings/models" />
     case 'usage': return <UsageSettings />
     case 'models': return <ModelsSettings />

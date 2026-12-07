@@ -15,10 +15,11 @@ test('only threads with progress are work', () => {
   assert.deepEqual(withProgress([{ id: 'a', progress: null }, work('b')] as Thread[]).map((each) => each.id), ['b'])
 })
 
-test('columns follow the states, newest first; Needs you always shows; done stays a week', () => {
+test('every state is a column, newest first, even with nothing in it; done stays a week', () => {
   const threads = [work('a', { updatedAt: hoursAgo(5) }), work('b', { updatedAt: hoursAgo(2) }), work('c', { state: 'in_review' }), work('d', { state: 'done', updatedAt: hoursAgo(30) }), work('e', { state: 'done', updatedAt: hoursAgo(24 * 9) })]
   const columns = boardColumns({ threads, now: NOW })
   assert.deepEqual(columns.map((column) => [column.state, column.threads.map((each) => each.id)]), [['needs_you', []], ['working', ['b', 'a']], ['in_review', ['c']], ['done', ['d']]])
+  assert.deepEqual(boardColumns({ threads: [], now: NOW }).map((column) => column.state), ['needs_you', 'working', 'in_review', 'done'])
 })
 
 test('the filter reads and writes the URL, and narrows by agent and status', () => {

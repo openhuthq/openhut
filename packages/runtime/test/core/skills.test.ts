@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { plugins } from '../../src/core/plugins.ts'
+import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
+import { plugins, pluginsFor } from '../../src/core/plugins.ts'
 import { GENERIC, ownTools, readSkill, skillIndex, toolsOf } from '../../src/core/skills.ts'
 
 test('every plugin with tools is a skill', () => {
@@ -9,13 +10,13 @@ test('every plugin with tools is a skill', () => {
 })
 
 test('read_skill serves a plugin\'s guidance and its tools\' full descriptions from the server, never their schemas', () => {
-  const skill = readSkill(' OpenHut-Artifacts ')
+  const skill = readSkill({ name: ' OpenHut-Artifacts ' })
   assert.match(skill, /^# openhut-artifacts\n\nPublish web pages.* Tools: publish_artifact, read_artifact, list_artifacts, share_artifact\.\n/)
   assert.match(skill, /Use publish_artifact for standalone pages/)
   assert.ok(skill.includes(`### publish_artifact\n\n${ownTools().get('publish_artifact')!.tool.description}`))
   assert.doesNotMatch(skill, /"type":|maxLength/)
-  assert.match(readSkill('openhut-cards'), /### send_card[\s\S]+approves it in OpenHut first|### send_card[\s\S]+They answer in OpenHut first/)
-  assert.match(readSkill('openhut-nope'), /^No skill named openhut-nope\. Pick one of: openhut-chat, /)
+  assert.match(readSkill({ name: 'openhut-cards' }), /### send_card[\s\S]+approves it in OpenHut first|### send_card[\s\S]+They answer in OpenHut first/)
+  assert.match(readSkill({ name: 'openhut-nope' }), /^No skill named openhut-nope\. Pick one of: openhut-chat, /)
 })
 
 test('every OpenHut tool but the generic ones runs through call_tool, and the index names every skill', () => {
@@ -24,4 +25,16 @@ test('every OpenHut tool but the generic ones runs through call_tool, and the in
   assert.ok(![...GENERIC].some((name) => own.has(name)))
   for (const plugin of plugins().filter((each) => each.skill)) assert.match(skillIndex(), new RegExp(`\n- openhut-${plugin.name}: `))
   assert.match(skillIndex(), /Read one with read_skill/)
+})
+
+test('only Hut gets the hut skill: asking, creating and changing other agents', () => {
+  const mine = ownTools(pluginsFor({ profile: EGGHEAD.profile }))
+  const others = ownTools(pluginsFor({ profile: null }))
+  for (const name of ['ask_agent', 'create_agent', 'update_agent']) {
+    assert.ok(mine.has(name), name)
+    assert.ok(!others.has(name), name)
+  }
+  assert.match(skillIndex(pluginsFor({ profile: EGGHEAD.profile })), /\n- openhut-hut: /)
+  assert.doesNotMatch(skillIndex(pluginsFor({ profile: null })), /openhut-hut/)
+  assert.match(readSkill({ name: 'openhut-hut', list: pluginsFor({ profile: null }) }), /^No skill named openhut-hut/)
 })

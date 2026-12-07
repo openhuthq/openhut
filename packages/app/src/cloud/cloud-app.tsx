@@ -6,10 +6,9 @@ import { Glyph } from '@/components/glyph'
 import { BIG, EntryScreen } from '@/features/auth/entry'
 import { type CloudMe } from '@/lib/cloud'
 import { slugOf } from '@/lib/org-slug'
-import { dollars } from '@/lib/credits'
 import { formValues } from '@/lib/form'
 import { Redirect, usePath } from '@/lib/router'
-import { useBilling, useCreateOrg, useMe, useSlug } from '@/cloud/api'
+import { useCreateOrg, useMe, useSlug } from '@/cloud/api'
 
 const QUIET_LINK = 'text-mute no-underline hover:text-ink'
 const TERMS_LINK = 'text-body underline underline-offset-2 hover:text-ink'
@@ -24,7 +23,6 @@ export function CloudApp() {
   </EntryScreen>
   if (!me.data) return <SignIn to={path} />
   if (!me.data.approved) return <Waitlist email={me.data.email} />
-  if (path === '/billing') return <BillingPage me={me.data} />
   if (path === '/new' || (path === '/' && me.data.orgs.length === 0)) return <NameStep me={me.data} />
   const first = me.data.orgs[0]
   if (path === '/' && first) return <Go to={`/${first.slug}/`} />
@@ -78,24 +76,5 @@ function NameStep({ me }: { me: CloudMe }) {
       </div>
       <Button type="submit" variant="primary" className={BIG} disabled={blocked}>{create.isPending ? 'Continue…' : 'Continue'}</Button>
     </form>
-  </EntryScreen>
-}
-
-function BillingPage({ me }: { me: CloudMe }) {
-  const billing = useBilling()
-  const home = me.orgs[0]
-  return <EntryScreen title="Billing" line={billing.data ? `${dollars(billing.data.balance)} left` : undefined}
-    foot={home && <a className={QUIET_LINK} href={`/${home.slug}/`} target="_self">Back to {home.name}</a>}>
-    <ErrorNote message={billing.error?.message} />
-    {billing.data && <ul className="m-0 flex w-full list-none flex-col rounded-xl border border-hair p-0 text-left text-[14px]/[20px]">
-      {billing.data.byOrg.map((org) => <li key={org.slug} className="flex h-11 items-center gap-2.5 border-b border-hair px-3.5">
-        <span className="min-w-0 flex-1 truncate text-ink">{org.name}</span>
-        <span className="text-body tabular-nums">{dollars(org.usd)}</span>
-      </li>)}
-      <li className="flex h-11 items-center gap-2.5 px-3.5 font-medium">
-        <span className="flex-1 text-ink">This month</span>
-        <span className="text-ink tabular-nums">{dollars(billing.data.total)}</span>
-      </li>
-    </ul>}
   </EntryScreen>
 }

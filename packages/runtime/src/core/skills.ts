@@ -17,9 +17,9 @@ export function toolsOf({ plugin, list = plugins() }: { plugin: Plugin; list?: P
   return [...own, ...asks]
 }
 
-export function ownTools(): Map<string, Owned> {
-  return new Map(plugins().filter((plugin) => plugin.name !== 'asks')
-    .flatMap((plugin) => toolsOf({ plugin }).map(([name, tool]): [string, Owned] => [name, { name, tool, skill: `${SKILL_PREFIX}${plugin.name}` }])))
+export function ownTools(list: Plugin[] = plugins()): Map<string, Owned> {
+  return new Map(list.filter((plugin) => plugin.name !== 'asks')
+    .flatMap((plugin) => toolsOf({ plugin, list }).map(([name, tool]): [string, Owned] => [name, { name, tool, skill: `${SKILL_PREFIX}${plugin.name}` }])))
 }
 
 function describe({ plugin, list }: { plugin: Plugin; list: Plugin[] }): string {
@@ -42,12 +42,12 @@ export function skillFile({ plugin, list = plugins() }: { plugin: Plugin; list?:
   return `${head}${guide}${tools.length ? `\n## Tools\n\n${how}\n\n${listed}\n` : ''}`
 }
 
-export function readSkill(name: string): string {
+export function readSkill({ name, list = plugins() }: { name: string; list?: Plugin[] }): string {
   const wanted = name.trim().toLowerCase()
-  const plugin = plugins().find((each) => each.skill && `${SKILL_PREFIX}${each.name}` === wanted)
-  const file = plugin && skillFile({ plugin })
+  const plugin = list.find((each) => each.skill && `${SKILL_PREFIX}${each.name}` === wanted)
+  const file = plugin && skillFile({ plugin, list })
   if (file) return file
-  return `No skill named ${name}. Pick one of: ${plugins().filter((each) => each.skill).map((each) => `${SKILL_PREFIX}${each.name}`).join(', ')}.`
+  return `No skill named ${name}. Pick one of: ${list.filter((each) => each.skill).map((each) => `${SKILL_PREFIX}${each.name}`).join(', ')}.`
 }
 
 export const schemaOf = (tool: Tool): unknown => z.toJSONSchema(z.object(tool.input), { io: 'input', unrepresentable: 'any' })
