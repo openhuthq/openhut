@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowExpand01Icon, ArrowRight01Icon, Message01Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
+import { ArrowExpand01Icon, ArrowRight01Icon, CloudIcon, Message01Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Progress, PrState } from '@openhut/common/threads/progress.ts'
 import { GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestIcon } from '@hugeicons/core-free-icons'
@@ -17,6 +17,10 @@ import { memberOf } from '@/lib/places'
 import { ago } from '@/lib/format'
 import { navigate, open } from '@/lib/router'
 import { cn } from '@/lib/utils'
+import { HERE } from '@/lib/openhut'
+import { DEVICE_ICONS } from '@/lib/computers'
+import { nameOf, useComputers } from '@/lib/queries/computers'
+import { useCloudUrl } from '@/lib/queries/setup'
 
 const FIRST: Record<string, number> = { needs_you: 0, in_review: 1, working: 2 }
 const MARK = { needs_you: 'needs', working: 'working', in_review: 'review', done: 'done' } as const
@@ -32,6 +36,8 @@ const ROW = cn('flex h-9 w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 
 
 export function Overview({ agent, threadId, browsing, preview, onBrowser }: { agent: Agent; threadId: string; browsing: boolean; preview?: ReactNode; onBrowser?: () => void }) {
   const threads = useThreads()
+  const computers = useComputers()
+  const cloudUrl = useCloudUrl()
   const all = sideThreads((threads.data ?? []).filter((thread) => thread.id !== agent.id && memberOf({ thread, agentId: agent.id })))
   const rows = useRows([...all].sort((one, other) => Date.parse(repliedAt(other)) - Date.parse(repliedAt(one))))
   if (threads.isPending) return <OverviewSkeleton bare />
@@ -60,6 +66,13 @@ export function Overview({ agent, threadId, browsing, preview, onBrowser }: { ag
           <Tooltip label="Open larger"><Button type="button" variant="bare" aria-label="Open computer larger" onClick={onBrowser} className="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-md bg-card/80 p-0 text-mute hover:text-ink"><I icon={ArrowExpand01Icon} size={14} /></Button></Tooltip>
         </div>
       </Fold>}
+      {!onBrowser && !agent.runsNowhere && <Group title="Computer">
+        <span className={CARD_ROW}>
+          <I icon={cloudUrl && (agent.runsOn ?? HERE) === HERE ? CloudIcon : DEVICE_ICONS.server} size={15} className="shrink-0 text-mute" />
+          <span className="min-w-0 flex-1 truncate">{nameOf({ computers: computers.data, id: agent.runsOn ?? HERE })}</span>
+          <span className="flex shrink-0 items-center gap-1.5 text-[12.5px] text-mute">{!agent.asleep && <Dot tone="on" />}{agent.asleep ? 'Asleep' : 'Awake'}</span>
+        </span>
+      </Group>}
       {progress && progress.steps.length > 0 && <Fold title="Progress" note={`${progress.steps.filter((step) => step.done).length} of ${progress.steps.length}`} peek={<Step step={progress.steps.find((step) => !step.done) ?? progress.steps[progress.steps.length - 1]} />}>
         {progress.steps.map((step, index) => <Step key={index} step={step} />)}
       </Fold>}

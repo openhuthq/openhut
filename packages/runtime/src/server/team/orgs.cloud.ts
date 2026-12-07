@@ -11,7 +11,7 @@ import { orgScope } from '../platform/org-scope.ts'
 import { newId } from '../platform/secrets.ts'
 import { credits } from '../models/credits.cloud.ts'
 import { agentService } from '../agents/agent-service.ts'
-import { clearSessionCookie, cookieOf, openSession, sessionAccount, setSessionCookie } from './identity.ts'
+import { clearSessionCookie, cookieOf, openSession, sessionAccount, setSessionCookie, who } from './identity.ts'
 
 const MAX_OWNED = 3
 const SIGN_IN_MS = 10 * 60_000
@@ -47,7 +47,7 @@ export const orgs = {
     const list = await orgs.list(accountId)
     const name = suggestedName({ email: account.email, name: account.name })
     const free = await freeSlug(name)
-    return { object: 'account', email: account.email, name: account.name, approved: !!account.approved_at, balance: await left(list), orgs: list.map(({ slug, name }) => ({ slug, name })), suggestion: { name, slug: free } }
+    return { object: 'account', email: account.email, name: account.name, approved: !!account.approved_at, orgs: list.map(({ slug, name }) => ({ slug, name })), suggestion: { name, slug: free } }
   },
 
   list: (accountId: string): Promise<OrgLine[]> => orgScope.everywhere(() => db.selectFrom('member').innerJoin('org', 'org.id', 'member.org_id')
@@ -85,11 +85,6 @@ export const orgs = {
     return { id: org.id, object: 'org', deleted: true }
   },
 
-  async billing(accountId: string) {
-    const list = await orgs.list(accountId)
-    const byOrg = await Promise.all(list.map(async (org) => ({ slug: org.slug, name: org.name, usd: (await balanceOf(org.id))?.used ?? 0 })))
-    return { object: 'billing', balance: await left(list), total: byOrg.reduce((sum, org) => sum + org.usd, 0), byOrg }
-  },
 
   beginSignIn(to: string): { url: string; state: string } {
     const state = randomBytes(18).toString('base64url')
@@ -145,7 +140,7 @@ export const cloudController: FastifyPluginAsyncZod = async (app) => {
 
   app.delete('/api/cloud/orgs/:slug', { schema: { params: z.object({ slug: z.string().check(z.maxLength(100)) }) } }, async (req) => orgs.remove({ accountId: await signedIn(req), slug: req.params.slug }))
 
-  app.get('/api/cloud/billing', async (req) => orgs.billing(await signedIn(req)))
+  app.get('/api/credits', async (req) => { await who(req); return credits.balance() })
 }
 
 async function signedIn(req: Parameters<typeof sessionAccount>[0]): Promise<string> {
@@ -172,9 +167,3 @@ async function freeSlug(name: string): Promise<string> {
   return `${root}-${randomBytes(2).toString('hex')}`
 }
 
-const balanceOf = (org: string) => orgScope.run(org, () => credits.balance()).catch(() => undefined)
-
-async function left(list: OrgLine[]): Promise<number> {
-  const owned = list.filter((org) => org.role === 'owner')
-  return (await Promise.all(owned.map(async (org) => (await balanceOf(org.id))?.left ?? 0))).reduce((sum, each) => sum + each, 0)
-}

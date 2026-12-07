@@ -1,8 +1,9 @@
 import * as z from 'zod/mini'
 import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { request } from '@/lib/api-client'
 import { openhut } from '@/lib/openhut'
 import { useCloudUrl } from '@/lib/queries/setup'
-import { CLOUD_KEY, CREDITS_OUT_KEY } from '@/lib/query-keys'
+import { CLOUD_KEY, CREDITS_KEY, CREDITS_OUT_KEY } from '@/lib/query-keys'
 
 const Org = z.object({ slug: z.string(), name: z.string() })
 export type Org = z.infer<typeof Org>
@@ -11,7 +12,6 @@ export const CloudMe = z.object({
   email: z.string(),
   name: z.string(),
   approved: z.boolean(),
-  balance: z.number(),
   orgs: z.array(Org),
   suggestion: z.object({ name: z.string(), slug: z.string() }),
 })
@@ -20,8 +20,7 @@ export type CloudMe = z.infer<typeof CloudMe>
 export const SlugCheck = z.object({ available: z.boolean(), reason: z.optional(z.enum(['taken', 'reserved', 'invalid'])), slug: z.string() })
 export type SlugCheck = z.infer<typeof SlugCheck>
 
-export const Billing = z.object({ balance: z.number(), total: z.number(), byOrg: z.array(z.object({ slug: z.string(), name: z.string(), usd: z.number() })) })
-export type Billing = z.infer<typeof Billing>
+const Balance = z.object({ granted: z.number(), used: z.number(), left: z.number() })
 
 export class CloudError extends Error {
   readonly status: number
@@ -44,12 +43,13 @@ export function useCloud() {
   return useQuery({ queryKey: CLOUD_KEY, queryFn: () => cloudCall({ url: `${cloudUrl}/api/cloud/me`, schema: CloudMe }), enabled: !!cloudUrl, staleTime: 60_000, retry: false })
 }
 
-export function orgUrl({ cloudUrl, slug }: { cloudUrl: string; slug: string }): string {
-  return `${cloudUrl}/${slug}/`
+export function useCredits() {
+  const cloudUrl = useCloudUrl()
+  return useQuery({ queryKey: CREDITS_KEY, queryFn: () => request({ schema: Balance, path: '/api/credits' }), enabled: !!cloudUrl, staleTime: 60_000 })
 }
 
-export function billingUrl(cloudUrl: string): string {
-  return `${cloudUrl}/billing`
+export function orgUrl({ cloudUrl, slug }: { cloudUrl: string; slug: string }): string {
+  return `${cloudUrl}/${slug}/`
 }
 
 export function useCreditsOut(): boolean {
@@ -58,5 +58,5 @@ export function useCreditsOut(): boolean {
 
 export function creditsRanOut(client: QueryClient): void {
   client.setQueryData(CREDITS_OUT_KEY, true)
-  void client.invalidateQueries({ queryKey: CLOUD_KEY })
+  void client.invalidateQueries({ queryKey: CREDITS_KEY })
 }

@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import * as z from 'zod/mini'
 import { useChat } from '@ai-sdk/react'
 import { DefaultChatTransport } from 'ai'
-import { ArrowDown02Icon, ArrowLeft01Icon, ArrowRight01Icon, CheckmarkCircle02Icon, Clock01Icon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { ArrowDown02Icon, ArrowLeft01Icon, ArrowRight01Icon, Clock01Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import { openhut, type OpenHutAgent } from '@/lib/openhut'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Alert } from '@/components/ui/alert'
@@ -44,7 +44,7 @@ import { Composer, ComposerSkeleton, ClearChat } from '@/features/threads/compon
 import { useAttachments, fileDrop } from '@/features/threads/components/file-drop'
 import { retryableReply } from '@/features/threads/retry'
 import { leadAsked, threadRows } from '@/features/threads/rows'
-import { pendingStep, wakeTimer } from '@/features/threads/wake'
+import { pendingStep } from '@/features/threads/wake'
 
 export type PanelToggle = { title?: string; open: boolean; onToggle: () => void }
 
@@ -126,10 +126,10 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   const stored = thread.messages.map(uiMessageOf)
   const storedIds = new Set(stored.map((message) => message.id))
   const tail = chat.messages.at(-1)
-  const live = streaming && tail?.role === 'assistant' && !storedIds.has(tail.id) ? tail : undefined
+  const answered = stored.at(-1)?.role === 'assistant'
+  const live = (streaming || !answered) && tail?.role === 'assistant' && !storedIds.has(tail.id) ? tail : undefined
   const optimistic = chat.messages.filter((message) => message.role === 'user').slice(stored.filter((message) => message.role === 'user').length)
   const agents = useAgents().data
-  const wakes = useRef(wakeTimer()).current
   const rows = threadRows({ stored, live, optimistic, lead: thread.lead, turns: thread.turns, busy })
   const shown = rows.flatMap((row) => row.kind === 'message' && (agent.runsHere || row.message.role === 'user' || row.message.parts.some((part) => part.type !== 'step-start') || !row.live) ? [row.message] : [])
   const last = shown.at(-1)
@@ -158,16 +158,13 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
           const watched = livePresence.agentId === row.agentId && livePresence.state !== 'idle'
           const startedAt = thread.turns.find((turn) => turn.agentId === row.agentId)?.startedAt
           const wakingNow = row.state === 'starting' && !watched && waking(other)
-          wakes.pending({ agentId: row.agentId, waking: wakingNow, at: startedAt ? Date.parse(startedAt) : Date.now() })
           return <AgentReply key={`pending-${row.agentId}`} agent={other} named={thread.members.length > 1} threadId={thread.id} startedAt={thread.turns.find((turn) => turn.agentId === row.agentId)?.startedAt} message={{ id: `pending-${row.agentId}`, role: 'assistant', parts: [] }} step={pendingStep({ queued: row.state === 'queued', watched, status, waking: wakingNow, name: other.name })} live onStop={stopOne && (() => stopOne(row.agentId))} />
         }
         const message = row.message
         const index = shown.indexOf(message)
         if (index < 0) return null
         const author = authorOf(message, thread.lead)
-        if (row.live) wakes.replied({ agentId: author, at: Date.now() })
-        const took = message.role === 'assistant' && message === [...shown].reverse().find((each) => each.role === 'assistant' && authorOf(each, thread.lead) === author) ? wakes.took(author) : undefined
-        return <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}{took !== undefined && <StartedLine seconds={took} />}<Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={row.live || retries.current.has(message.id)} step={row.live && status ? status : retries.current.has(message.id) ? `Starting ${nameOf(authorOf(message, thread.lead)) ?? agent.name}…` : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={row.live || retries.current.has(message.id) ? undefined : retryFor(message)} onStop={(row.live || retries.current.has(message.id)) && busy ? stopOne : undefined} />{joined(joins[index]?.after ?? [])}</Fragment>
+        return <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={row.live || retries.current.has(message.id)} step={row.live && status ? status : retries.current.has(message.id) ? `Starting ${nameOf(authorOf(message, thread.lead)) ?? agent.name}…` : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={row.live || retries.current.has(message.id) ? undefined : retryFor(message)} onStop={(row.live || retries.current.has(message.id)) && busy ? stopOne : undefined} />{joined(joins[index]?.after ?? [])}</Fragment>
       })}
     </> : thread.id === agent.id && <ChatEmpty agent={agent} />}
     <asks.Pending agent={agent} threadId={thread.id} shown={new Set(chat.messages.flatMap(changesOf))} />
@@ -339,7 +336,7 @@ function ChatEmpty({ agent }: { agent: Agent }) {
 
 function Welcome({ agent, children }: { agent: Agent; children?: ReactNode }) {
   return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5"><span className="-mt-1"><Face agent={agent} size={28} className={cn(isWaking(agent) && WAKING_FACE)} /></span><div className="flex min-w-0 flex-col gap-2">
-    <div className="msg-t text-sm">
+    <div className="msg-t text-[15px]/[22px]">
       <p>Hey! I’m {agent.name}.</p>
       <p>{agent.summary || 'Ask me anything, or tell me what my job is.'}</p>
     </div>
@@ -350,10 +347,6 @@ function Welcome({ agent, children }: { agent: Agent; children?: ReactNode }) {
 function waking(agent: Agent): boolean {
   const state = agentState(agent)
   return state === 'asleep' || state === 'starting'
-}
-
-function StartedLine({ seconds }: { seconds: number }) {
-  return <div className="-mb-4 flex min-w-0 items-center gap-1.5 text-[13px]/[18px] text-mute phone:-mb-2" role="status"><I icon={CheckmarkCircle02Icon} size={14} className="text-pass" />Woke up<span>· {seconds}s</span></div>
 }
 
 function Details({ text }: { text: string }) {

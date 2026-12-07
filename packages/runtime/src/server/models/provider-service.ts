@@ -38,7 +38,7 @@ export const providerService = {
       if (id !== 'compatible') throw new HttpError(400, `${providerInfo(id).short} has a fixed address.`, { param: 'baseUrl' })
       await settings.setProviderBaseUrl(id, patch.baseUrl)
     }
-    if (id === 'credits' && patch.apiKey !== undefined) throw new HttpError(409, 'OpenHut credits come with your Cloud org and take no key.', { param: 'apiKey' })
+    if (id === 'credits' && patch.apiKey !== undefined) throw new HttpError(409, 'OpenHut Credits come with your Cloud org and take no key.', { param: 'apiKey' })
     if (id === 'compatible' && patch.apiKey !== undefined && !settings.providerBaseUrl(id)) throw new HttpError(400, 'Enter the API base URL first, like https://api.x.ai/v1.', { param: 'baseUrl' })
     if (patch.apiKey !== undefined) await connect({ actor, id, key: patch.apiKey })
     if (patch.models) await switchModels({ id, changes: patch.models })

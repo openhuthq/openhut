@@ -7,7 +7,6 @@ export type Tab = { slug: string; name: string; icon: IconSvgElement; hue: strin
 
 const YOU: Tab[] = [
   { slug: 'profile', name: 'Profile', icon: UserCircleIcon, hue: 'text-hue-slate', subtitle: 'Your name and how OpenHut looks', scope: 'you' },
-  { slug: 'billing', name: 'Billing', icon: Coins01Icon, hue: 'text-hue-amber', subtitle: 'Your balance, which your organizations spend from', scope: 'you', external: true },
   { slug: 'phone', name: 'Phone', icon: DEVICE_ICONS.iphone, hue: DEVICE_HUE, subtitle: 'Chat with your agents on your iPhone', scope: 'you' },
 ]
 
@@ -16,6 +15,7 @@ const ORG: Tab[] = [
   { slug: 'people', name: 'People', icon: UserGroupIcon, hue: 'text-hue-amber', subtitle: 'Who’s on your team, and invite links', scope: 'org' },
   { slug: 'computers', name: 'Computers', icon: DEVICE_ICONS.mac, hue: DEVICE_HUE, subtitle: 'Where your agents run', scope: 'org' },
   { slug: 'models', name: 'Models', icon: AiMagicIcon, hue: 'text-hue-violet', subtitle: 'The plans and keys your agents think with', scope: 'org' },
+  { slug: 'billing', name: 'Billing', icon: Coins01Icon, hue: 'text-hue-amber', subtitle: 'Credits your agents spend on models and computers', scope: 'org' },
   { slug: 'usage', name: 'Usage', icon: Analytics01Icon, hue: 'text-hue-sky', subtitle: 'What your agents used this week', scope: 'org' },
   { slug: 'voice', name: 'Voice', icon: Mic01Icon, hue: 'text-hue-teal', subtitle: 'Talk to your agents instead of typing', scope: 'org' },
   { slug: 'apps', name: 'Apps', icon: PlugSocketIcon, hue: 'text-hue-red', subtitle: 'What your agents can read and use', scope: 'org', href: '/connections' },
@@ -25,10 +25,7 @@ const ADMIN: Tab = { slug: 'admin', name: 'Admin', icon: ShieldUserIcon, hue: 't
 const NOT_ON_PHONE = new Set(['computers', 'phone', 'admin'])
 
 export function tabsFor({ owner = false, phone = false, cloudUrl = null }: { owner?: boolean; phone?: boolean; cloudUrl?: string | null } = {}): Tab[] {
-  const you = YOU.flatMap((tab) => {
-    if (tab.slug !== 'billing') return [tab]
-    return cloudUrl ? [{ ...tab, href: `${cloudUrl}/billing` }] : []
-  })
-  const tabs = [...you, ...ORG, ...owner && !cloudUrl ? [ADMIN] : []]
+  const org = cloudUrl ? ORG : ORG.filter(({ slug }) => slug !== 'billing')
+  const tabs = [...YOU, ...org, ...owner && !cloudUrl ? [ADMIN] : []]
   return phone ? tabs.filter(({ slug }) => !NOT_ON_PHONE.has(slug)) : tabs
 }

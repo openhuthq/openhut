@@ -21,11 +21,10 @@ export function withProgress(threads: Thread[]): Work[] {
 
 export function boardColumns({ threads, now = Date.now() }: { threads: Work[]; now?: number }): Column[] {
   const newest = [...threads].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-  const columns = STATES.map((state) => ({
+  return STATES.map((state) => ({
     state, label: STATE_LABEL[state],
     threads: newest.filter((thread) => thread.progress.state === state && (state !== 'done' || now - Date.parse(thread.updatedAt) < WEEK)),
   }))
-  return columns.filter((column) => column.threads.length || column.state === 'needs_you')
 }
 
 export function readFilter(search: string): BoardFilter {

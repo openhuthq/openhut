@@ -10,7 +10,7 @@ import { db } from '../server/platform/db.ts'
 import { agentSubnet } from '../server/platform/network.ts'
 
 export type AgentCtx = {
-  agent: { id: string; name: string; instructions: string; slots: Slots; net: number; code_execution: boolean; web_browser: boolean; harness?: HarnessId }
+  agent: { id: string; name: string; instructions: string; slots: Slots; net: number; code_execution: boolean; web_browser: boolean; harness?: HarnessId; profile?: string | null }
   gateway: string
   token: string
   channelKey: string

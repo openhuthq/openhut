@@ -28,13 +28,13 @@ export function WorkBoard() {
       <span className="flex text-mute"><I icon={KanbanIcon} size={16} /></span>
       <h1 className="m-0 text-[14px] font-medium text-ink">Work</h1>
       <span className="ml-auto flex min-w-0 items-center gap-1.5">
-        {filter.status.length > 0 && <Chip icon={<StatusMark mark="todo" size={13} />} field="Status" values={filter.status.map((state) => ({ id: state, name: STATE_LABEL[state], mark: <StatusMark mark={STATE_MARK[state]} size={13} /> }))} many="statuses" onRemove={() => setFilter({ ...filter, status: [] })} />}
+        {filter.status.length > 0 && <Chip icon={<StatusMark mark="todo" size={13} />} field="Status" values={filter.status.map((state) => ({ id: state, name: STATE_LABEL[state], mark: <StatusMark mark={STATE_MARK[state]} size={13} still /> }))} many="statuses" onRemove={() => setFilter({ ...filter, status: [] })} />}
         {filter.agent.length > 0 && <Chip icon={<I icon={UserIcon} size={13} />} field="Agent" values={filter.agent.flatMap((id) => { const agent = byId.get(id); return agent ? [{ id, name: agent.name, mark: <Face agent={agent} size={14} /> }] : [] })} many="agents" onRemove={() => setFilter({ ...filter, agent: [] })} />}
         <DropdownMenu>
           <DropdownMenuTrigger aria-label="Filter" title="Filter" className={cn(ICON_BUTTON, 'size-7 rounded-md data-popup-open:bg-picked', on && PICKED)}><svg aria-hidden viewBox="0 0 16 16" width={15} height={15} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M2.5 4.5h11M4.75 8h6.5M7 11.5h2" /></svg></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <FilterSub label="Status" icon={<StatusMark mark="todo" size={16} />} count={filter.status.length}>
-              {STATES.map((state) => <Check key={state} label={STATE_LABEL[state]} checked={filter.status.includes(state)} onChange={() => setFilter({ ...filter, status: toggled({ list: filter.status, value: state }) })}><StatusMark mark={STATE_MARK[state]} size={16} /></Check>)}
+              {STATES.map((state) => <Check key={state} label={STATE_LABEL[state]} checked={filter.status.includes(state)} onChange={() => setFilter({ ...filter, status: toggled({ list: filter.status, value: state }) })}><StatusMark mark={STATE_MARK[state]} size={16} still /></Check>)}
             </FilterSub>
             <FilterSub label="Agent" icon={<I icon={UserIcon} />} count={filter.agent.length}>
               {[...byId.values()].sort((a, b) => a.name.localeCompare(b.name)).map((agent) => <Check key={agent.id} label={agent.name} checked={filter.agent.includes(agent.id)} onChange={() => setFilter({ ...filter, agent: toggled({ list: filter.agent, value: agent.id }) })}><Face agent={agent} size={20} /></Check>)}
@@ -45,7 +45,7 @@ export function WorkBoard() {
     </header>
     <ErrorNote message={work.error?.message} />
     <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto px-6 pt-4 pb-4">
-      {columns.map((column) => <Lane key={column.state} column={column} byId={byId} />)}
+      {columns.map((column) => <Lane key={column.state} column={column} byId={byId} loaded={!!work.data} />)}
     </div>
   </section>
 }
@@ -88,13 +88,21 @@ function Chip({ icon, field, values, many, onRemove }: { icon: ReactNode; field:
   </span>
 }
 
-function Lane({ column, byId }: { column: Column; byId: Map<string, Agent> }) {
-  return <section aria-label={column.label} className="flex max-w-[380px] min-w-[240px] flex-1 basis-0 flex-col">
+const HINT: Record<Column['state'], string> = {
+  needs_you: 'Questions and approvals waiting on you',
+  working: 'Tasks an agent is doing right now',
+  in_review: 'Work waiting for someone to check it',
+  done: 'Finished work',
+}
+
+function Lane({ column, byId, loaded }: { column: Column; byId: Map<string, Agent>; loaded: boolean }) {
+  return <section aria-label={column.label} className="flex w-[300px] shrink-0 flex-col">
     <h2 className="m-0 flex h-9 shrink-0 items-center gap-2 px-1 text-[13px] font-medium text-ink">
-      <StatusMark mark={STATE_MARK[column.state]} size={14} />{column.label}<span className="font-normal text-mute tabular-nums">{column.threads.length}</span>
+      <StatusMark mark={STATE_MARK[column.state]} size={14} still />{column.label}<span className="font-normal text-mute tabular-nums">{column.threads.length}</span>
     </h2>
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-1 pb-2">
       {column.threads.map((thread) => { const agent = byId.get(thread.agentId); return agent && <Card key={thread.id} thread={thread} agent={agent} /> })}
+      {loaded && column.threads.length === 0 && <p className="m-0 flex h-[88px] shrink-0 items-center justify-center rounded-lg border border-dashed border-hair px-4 text-center text-[13px]/[18px] text-mute">{HINT[column.state]}</p>}
     </div>
   </section>
 }

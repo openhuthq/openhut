@@ -183,10 +183,10 @@ export const agentService = {
   },
 
   async byToken({ token, from }: { token: string; from?: string }): Promise<GatewayAgent | undefined> {
-    const row = await db.selectFrom('agent').select(['id', 'owner_id', 'net', 'token_epoch', 'runs_on', 'harness']).where('id', '=', token.split('.')[0]).executeTakeFirst()
+    const row = await db.selectFrom('agent').select(['id', 'owner_id', 'net', 'token_epoch', 'runs_on', 'harness', 'profile']).where('id', '=', token.split('.')[0]).executeTakeFirst()
     if (!row || !sameSecret({ given: token, expected: agentToken({ id: row.id, epoch: row.token_epoch }) })) return undefined
     if (from && (from !== (row.runs_on ?? HERE) || moving.has(row.id))) return undefined
-    return { id: row.id, owner_id: row.owner_id, net: row.net, harness: row.harness }
+    return { id: row.id, owner_id: row.owner_id, net: row.net, harness: row.harness, profile: row.profile }
   },
 
   async revokeToken({ actor, id }: { actor: Caller; id: string }): Promise<Agent> {
@@ -620,5 +620,5 @@ export function cleanName(name: string): string {
 }
 
 export type AgentRow = Selectable<Database['agent']>
-export type GatewayAgent = { id: string; owner_id: string; net: number; harness?: Harness }
+export type GatewayAgent = { id: string; owner_id: string; net: number; harness?: Harness; profile?: string | null }
 export type AgentFacts = { id: string; owner: string; personal: boolean; value: AgentRecord; control: ControlRecord; row: AgentRow }

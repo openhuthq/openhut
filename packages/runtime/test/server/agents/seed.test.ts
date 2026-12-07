@@ -25,6 +25,17 @@ test('Hut is made at boot, before this computer\'s agents can run, on the defaul
   assert.deepEqual([row.model, row.web_browser], ['openrouter:deepseek/deepseek-v4.1-flash', false])
 })
 
+test('a Hut still named Chief of Staff, the old default, is renamed Hut; a name someone chose stays', async () => {
+  const owner = await db.selectFrom(roster()).select(['id', 'email', 'role']).where('role', '=', 'owner').executeTakeFirstOrThrow()
+  await agentService.update({ actor: owner, id: EGGHEAD.id, patch: { name: 'Chief of Staff' } })
+  await seed.run()
+  assert.equal((await agentService.find({ id: EGGHEAD.id })).value.name, 'Hut')
+  await agentService.update({ actor: owner, id: EGGHEAD.id, patch: { name: 'Jarvis' } })
+  await seed.run()
+  assert.equal((await agentService.find({ id: EGGHEAD.id })).value.name, 'Jarvis')
+  await agentService.update({ actor: owner, id: EGGHEAD.id, patch: { name: 'Hut' } })
+})
+
 test('Hut can\'t be deleted, and comes back if its row goes missing', async () => {
   const owner = await db.selectFrom(roster()).select(['id', 'email', 'role']).where('role', '=', 'owner').executeTakeFirstOrThrow()
   await assert.rejects(agentService.delete({ actor: owner, id: EGGHEAD.id }), /can't be deleted/)

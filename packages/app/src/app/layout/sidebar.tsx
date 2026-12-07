@@ -160,12 +160,6 @@ function restingLine({ agent, preview }: Contact): string {
   return isWaking(agent) ? 'Waking up' : preview
 }
 
-function Star() {
-  return <span role="img" aria-label="Hut" className="absolute right-0 bottom-0 grid size-[18px] place-items-center rounded-full bg-star text-white shadow-[0_0_0_2px_var(--sidebar)]">
-    <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor" aria-hidden><path d="m12 2.5 2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.2 1.3-6.6L2.5 9.3l6.6-.8z" /></svg>
-  </span>
-}
-
 function Tile({ contact, board, active }: { contact: Contact; board: LiveAgentBoard | undefined; active: boolean }) {
   const { agent } = contact
   const { working, unread: news, line } = stateOf({ contact, board })
@@ -182,7 +176,7 @@ function Tile({ contact, board, active }: { contact: Contact; board: LiveAgentBo
       className={cn('row relative flex h-[92px] max-w-full min-w-[88px] flex-col items-center justify-center gap-1.5 rounded-[10px] px-2 text-inherit no-underline data-popup-open:bg-picked', HOVER, active && PICKED)}>
       <span className={cn('relative grid size-14 place-items-center', !agent.online && 'opacity-45')}>
         <WorkingRing working={working}><Face agent={agent} size={56} snug className={cn(isWaking(agent) && WAKING_FACE)} /></WorkingRing>
-        {dot ? <UnreadDot size={12} className="absolute right-0.5 bottom-0.5" /> : agent.profile === EGGHEAD.profile && <Star />}
+        {dot && <UnreadDot size={12} className="absolute right-0.5 bottom-0.5" />}
       </span>
       <span className={cn('block max-w-full truncate text-center text-[13px]/[18px]', agent.online && trouble ? 'text-fail' : 'text-ink')}>{agent.name}</span>
     </a>

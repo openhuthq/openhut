@@ -14,6 +14,7 @@ import { labelOf } from '../../server/threads/work.ts'
 import { github } from '../broker/github.ts'
 import { createTables } from './tables.ts'
 import { callOwn, ownTools, readSkill, schemaOf, skillIndex } from '../../core/skills.ts'
+import { pluginsFor } from '../../core/plugins.ts'
 import { ASK_PROMPT } from '@openhut/common/asks/ask.ts'
 
 const STATE = z.enum(['allow', 'ask', 'deny'])
@@ -42,7 +43,7 @@ export const connections = definePlugin({
     '/api/tool-rules': permissionController,
     '/api/connection-authorizations': connectionAuthorizationController,
   }),
-  agent: ({ connections: list }) => ({ instructions: [skillIndex(), connectedApps(list)].filter(Boolean).join('\n\n') }),
+  agent: ({ agent, connections: list }) => ({ instructions: [skillIndex(pluginsFor(agent)), connectedApps(list)].filter(Boolean).join('\n\n') }),
   skill: { description: 'Get access to an app you can\'t reach yet: ask your owner to connect it. Never ask for a password, key or token in chat.', guide: ASK_PROMPT },
   tools: {
     list_tools: defineTool({
@@ -53,14 +54,14 @@ export const connections = definePlugin({
     read_skill: defineTool({
       description: 'Read one of your OpenHut skills, like openhut-artifacts: what it is for, how to use it, and its tools with their descriptions. Run those tools with call_tool.',
       input: { name: z.string().max(60).describe('The skill\'s name from your instructions, like openhut-progress.') },
-      run: async ({ name }) => readSkill(name),
+      run: async ({ name }, { agent }) => readSkill({ name, list: pluginsFor(agent) }),
     }),
     describe_tool: defineTool({
       description: 'Show the input schema of one or more tools.',
       input: { names: z.array(z.string().max(100)).min(1).max(20) },
       run: async ({ names }, { agent }) => {
         const byName = new Map((await connectionService.tools({ agent })).map((each) => [each.name, each.spec]))
-        const own = ownTools()
+        const own = ownTools(pluginsFor(agent))
         return JSON.stringify(names.map((name) => {
           const owned = own.get(name)
           if (owned) return { name, schema: schemaOf(owned.tool), description: owned.tool.description }
@@ -77,7 +78,7 @@ export const connections = definePlugin({
         connectionId: z.string().max(100).optional(),
       },
       run: ({ description, name, arguments: args, connectionId }, { agent, origin }) => {
-        const owned = ownTools().get(name)
+        const owned = ownTools(pluginsFor(agent)).get(name)
         if (owned) return callOwn({ owned, args: { description, ...args }, agent, origin })
         return connectionService.call({ agent, name, args, connectionId, reason: description, origin })
       },

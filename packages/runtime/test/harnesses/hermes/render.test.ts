@@ -1,6 +1,6 @@
 import { IMAGES_PROMPT } from '../../../src/plugins/artifacts/index.ts'
 import { GENERIC, skillIndex } from '../../../src/core/skills.ts'
-import { plugins } from '../../../src/core/plugins.ts'
+import { plugins, pluginsFor } from '../../../src/core/plugins.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { INTERVIEW_PROMPT, starterInstructions } from '@openhut/common/asks/ask.ts'
@@ -136,9 +136,9 @@ test('with the browser switched on, the agent is told how to use agent-browser a
 })
 
 test('SOUL.md carries the skill index and names the connected apps in one line; the feature guides live in the skills', () => {
-  assert.equal(files().soul, `${TALK_PROMPT}\n\nYour name is Dev.\n\n# Dev\n\n${skillIndex()}\n\n${IMAGES_PROMPT}\n`)
+  assert.equal(files().soul, `${TALK_PROMPT}\n\nYour name is Dev.\n\n# Dev\n\n${skillIndex(pluginsFor({}))}\n\n${IMAGES_PROMPT}\n`)
   const { soul } = files({ connections: [{ name: 'Excalidraw', kind: 'excalidraw' }, { name: 'Orders\nDB', kind: 'postgres' }] })
-  assert.equal(soul, `${TALK_PROMPT}\n\nYour name is Dev.\n\n# Dev\n\n${skillIndex()}\n\n## Connected apps\n\nThe openhut tools reach: Excalidraw, Orders DB (postgres). Call list_tools to see what each one does, and use it before doing the same work by hand.\n\n${IMAGES_PROMPT}\n`)
+  assert.equal(soul, `${TALK_PROMPT}\n\nYour name is Dev.\n\n# Dev\n\n${skillIndex(pluginsFor({}))}\n\n## Connected apps\n\nThe openhut tools reach: Excalidraw, Orders DB (postgres). Call list_tools to see what each one does, and use it before doing the same work by hand.\n\n${IMAGES_PROMPT}\n`)
 })
 
 test('saved keys: a stand-in per key in the env, and how to call through the gateway in SOUL.md', () => {
@@ -150,7 +150,7 @@ test('saved keys: a stand-in per key in the env, and how to call through the gat
 
 test('a new agent with its starter instructions is told to interview the person in its first chat, and stops once it has a job', () => {
   const fresh = files({ agent: { ...agent, name: 'Pulse', instructions: starterInstructions('Pulse') } })
-  assert.equal(fresh.soul, `${[TALK_PROMPT, `Your name is Pulse.\n\n${starterInstructions('Pulse')}`, skillIndex(), INTERVIEW_PROMPT, IMAGES_PROMPT].map((part) => part.trim()).join('\n\n')}\n`)
+  assert.equal(fresh.soul, `${[TALK_PROMPT, `Your name is Pulse.\n\n${starterInstructions('Pulse')}`, skillIndex(pluginsFor({})), INTERVIEW_PROMPT, IMAGES_PROMPT].map((part) => part.trim()).join('\n\n')}\n`)
   assert.match(INTERVIEW_PROMPT, /update_self/)
   assert.match(INTERVIEW_PROMPT, /connect_app/)
   assert.doesNotMatch(files().soul, /Your first chat/)

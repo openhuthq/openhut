@@ -15,7 +15,7 @@ export const PROVIDERS = [
   { id: 'openrouter', kind: 'key', name: 'OpenRouter', short: 'OpenRouter', blurb: 'One key for hundreds of models', keysAt: 'openrouter.ai/keys', keyHint: 'sk-or-v1-…' },
   { id: 'openai', kind: 'key', name: 'OpenAI', short: 'OpenAI', blurb: 'GPT models with your OpenAI key', keysAt: 'platform.openai.com/api-keys', keyHint: 'sk-…' },
   { id: 'compatible', kind: 'key', name: 'OpenAI-compatible', short: 'OpenAI-compatible', blurb: 'Any API like xAI, Groq or your own server', keysAt: null, keyHint: null },
-  { id: 'credits', kind: 'key', name: 'OpenHut credits', short: 'Credits', blurb: 'Hundreds of models, paid from your Cloud credits', keysAt: null, keyHint: null },
+  { id: 'credits', kind: 'key', name: 'OpenHut Credits', short: 'OpenHut Credits', blurb: 'Hundreds of models, paid from your Cloud credits', keysAt: null, keyHint: null },
 ] as const satisfies readonly { id: ProviderId; kind: ProviderKind; name: string; short: string; blurb: string; keysAt: string | null; keyHint: string | null }[]
 
 export type ProviderInfo = (typeof PROVIDERS)[number]
@@ -68,7 +68,7 @@ export type UpdateProvider = z.infer<typeof UpdateProvider>
 export const ProviderParams = z.object({ id: ProviderId })
 export type ProviderParams = z.infer<typeof ProviderParams>
 
-export const VOICE_PROVIDERS = ['openrouter', 'openai'] as const satisfies readonly ProviderId[]
+export const VOICE_PROVIDERS = ['credits', 'openrouter', 'openai'] as const satisfies readonly ProviderId[]
 export const VoiceProviderId = z.enum(VOICE_PROVIDERS)
 export type VoiceProviderId = z.infer<typeof VoiceProviderId>
 

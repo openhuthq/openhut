@@ -5,7 +5,7 @@ import { settings } from '../platform/settings.ts'
 import { providerService } from './provider-service.ts'
 
 const WELCOME_USD = 5
-const LABEL = 'OpenHut credits'
+const LABEL = 'OpenHut Credits'
 const Key = z.object({ data: z.object({ limit: z.nullable(z.number()), usage: z.number() }) })
 
 export const credits = {

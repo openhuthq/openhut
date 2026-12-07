@@ -36,6 +36,7 @@ export const computerService = {
     await db.deleteFrom('computer').where('expires_at', '<', new Date()).execute()
     const rows = await db.selectFrom('computer').selectAll().where('expires_at', 'is', null).orderBy('created_at').execute()
     const counts = await agentCounts()
+    if (config.cloud) return [cloudComputer(counts.get(HERE) ?? 0), ...await Promise.all(rows.filter((row) => row.id !== HERE).map((row) => computerOf({ row, agents: counts.get(row.id) ?? 0 })))]
     return Promise.all(rows.sort((a, b) => Number(b.id === HERE) - Number(a.id === HERE)).map((row) => computerOf({ row, agents: counts.get(row.id) ?? 0 })))
   },
 
@@ -145,6 +146,11 @@ async function hear({ row, link, hello }: { row: Row; link: Link; hello: z.outpu
   await db.updateTable('computer').set({ name, version: hello.version, gvisor: hello.gvisor, update_error: hello.updateError, seen_at: new Date() }).where('id', '=', row.id).execute()
   emit({ name: 'computer.online', target: { type: 'computer', id: row.id, version: hello.version } })
 }
+
+const cloudComputer = (agents: number): Computer => ({
+  id: HERE, object: 'computer', name: 'Cloud', here: true, joined: true, online: true, version: config.version, gvisor: null,
+  features: { browser: false }, updateError: null, agents, seenAt: null,
+})
 
 async function agentCounts(): Promise<Map<string, number>> {
   const rows = await db.selectFrom('agent').select(['runs_on']).execute()

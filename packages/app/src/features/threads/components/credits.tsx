@@ -4,7 +4,7 @@ import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { I, ICON_BUTTON } from '@/components/kit'
 import { agentPath } from '@/config/paths'
-import { billingUrl, useCloud, useCreditsOut } from '@/lib/cloud'
+import { useCredits, useCreditsOut } from '@/lib/cloud'
 import { creditsState, dollars } from '@/lib/credits'
 import { useCloudUrl } from '@/lib/queries/setup'
 import { navigate } from '@/lib/router'
@@ -14,7 +14,7 @@ const DISMISSED = 'openhut.low-credits.'
 
 export function useCreditsCard({ agent, threadId }: { agent: Agent; threadId: string }) {
   const cloudUrl = useCloudUrl()
-  const balance = useCloud().data?.balance
+  const balance = useCredits().data?.left
   const refused = useCreditsOut()
   const [dismissed, setDismissed] = useState(() => seen(threadId))
   const state = creditsState({ balance, model: agent.model, refused })
@@ -31,7 +31,7 @@ function CreditsCard({ agent, cloudUrl, out, balance, onDismiss }: { agent: Agen
       : <><b className="font-medium text-ink">Credits are low:</b> {dollars(balance)} left.</>}</span>
     <span className="flex shrink-0 items-center gap-1.5">
       {out && <Button type="button" variant="secondary" size="sm" onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' }))}>Use Claude</Button>}
-      <a href={billingUrl(cloudUrl)} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Billing</a>
+      <a href="/settings/billing" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Billing</a>
       {!out && <Button type="button" variant="bare" className={cn(ICON_BUTTON)} aria-label="Dismiss" title="Dismiss" onClick={onDismiss}><I icon={Cancel01Icon} size={14} /></Button>}
     </span>
   </div>

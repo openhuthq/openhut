@@ -8,6 +8,7 @@ import { agentService } from './agent-service.ts'
 import { roster } from '../team/people.ts'
 
 const RETRY_MS = 30_000
+const OLD_NAME = 'Chief of Staff'
 
 export const seed = {
   start(): void {
@@ -18,7 +19,9 @@ export const seed = {
   },
 
   async run(): Promise<void> {
-    if (await db.selectFrom('agent').select('id').where('profile', '=', EGGHEAD.profile).executeTakeFirst()) return
+    const found = await db.selectFrom('agent').select(['id', 'name']).where('profile', '=', EGGHEAD.profile).executeTakeFirst()
+    if (found?.name === OLD_NAME) await agentService.update({ actor: await agentService.ownerOf({ id: found.id }), id: found.id, patch: { name: EGGHEAD.name } })
+    if (found) return
     const owner = await db.selectFrom(roster()).select(['id', 'email', 'role']).where('role', '=', 'owner').where('removed_at', 'is', null).executeTakeFirst()
     if (!owner) return
     const id = orgScope.current() === HOME_ORG ? EGGHEAD.id : newId('ag')

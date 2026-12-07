@@ -1,4 +1,3 @@
-import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
 import type { ConnectionKind } from '@openhut/common/connections/connection.ts'
 import type { TeamTemplate } from '@openhut/common/templates.ts'
 import { randomLook, type Eyewear, type Extra, type Hat, type Look } from '../../lib/face.ts'
@@ -334,18 +333,7 @@ const DRAFTS: Draft[] = [
   },
 ]
 
-const EGG: Template = {
-  id: EGGHEAD.profile, name: EGGHEAD.name, face: EGGHEAD.face, category: 'Team', apps: [],
-  summary: EGGHEAD.summary,
-  about: 'Knows every agent’s job. Ask it for anything and it tags the agent that owns the work, so you never have to remember who does what.',
-  examples: [
-    { ask: 'Can someone fix the CI on main?', answer: 'That’s CI Fixer’s job. @CI Fixer main is red on migrations/0042 since 09:40, can you take it?' },
-    { ask: 'Who can tell me why signups dropped this week?', answer: 'Growth Report tracks signups. @Growth Report can you compare this week with last and say what changed?' },
-  ],
-  instructions: EGGHEAD.instructions,
-}
-
-export const TEMPLATES: Template[] = [EGG, ...DRAFTS.map(({ wear, description, does, ...draft }) => ({
+export const TEMPLATES: Template[] = [...DRAFTS.map(({ wear, description, does, ...draft }) => ({
   ...draft,
   about: description,
   face: faceOf({ id: draft.id, wear }),
