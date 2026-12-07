@@ -26,8 +26,10 @@ const CARD_ROW = 'flex h-10 w-full shrink-0 items-center gap-2.5 rounded-none px
 const ROW = cn('flex h-9 w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-[14px] font-normal text-ink no-underline', HOVER)
 
 export function Overview({ agent, threadId, tasks, browsing, preview, onBrowser }: { agent: Agent; threadId: string; tasks: Task[] | undefined; browsing: boolean; preview?: ReactNode; onBrowser?: () => void }) {
-  const all = sideThreads((useThreads().data ?? []).filter((thread) => thread.id !== agent.id && memberOf({ thread, agentId: agent.id })))
+  const threads = useThreads()
+  const all = sideThreads((threads.data ?? []).filter((thread) => thread.id !== agent.id && memberOf({ thread, agentId: agent.id })))
   const rows = useRows([...all].sort((one, other) => Date.parse(repliedAt(other)) - Date.parse(repliedAt(one))))
+  if (threads.isPending) return <OverviewSkeleton bare />
   const taskOf = threadTasks(tasks ?? [])
   const working = rows.filter((row) => taskOf.get(row.thread.id)).sort((one, other) => FIRST[taskOf.get(one.thread.id)?.state ?? ''] - FIRST[taskOf.get(other.thread.id)?.state ?? ''])
   const recent = rows.filter((row) => !taskOf.get(row.thread.id)).slice(0, 3)
@@ -152,4 +154,17 @@ function Group({ title, note, onMore, children }: { title: string; note?: string
     </div>
     <div className={CARD}>{children}</div>
   </section>
+}
+
+const BAR = 'block animate-pulse rounded-md bg-soft'
+
+// Same shape as the overview (a Threads card of four rows, then two section headers), so nothing moves when it lands.
+export function OverviewSkeleton({ bare }: { bare?: boolean }) {
+  const body = <div aria-hidden className="flex animate-[fadein_.2s_ease-out_.3s_both] flex-col gap-5">
+    <div className="flex flex-col gap-2"><i className={cn(BAR, 'mx-1 h-3 w-16')} /><div className="flex flex-col divide-y-[0.5px] divide-hair overflow-hidden rounded-lg border-[0.5px] border-hair bg-card">
+      {['w-24', 'w-44', 'w-40', 'w-36', 'w-24'].map((width, index) => <span key={index} className="flex h-10 items-center gap-2.5 px-3"><i className={cn(BAR, 'size-4 rounded-full')} /><i className={cn(BAR, 'h-3', width)} /></span>)}
+    </div></div>
+    <i className={cn(BAR, 'mx-1 h-3 w-20')} />
+  </div>
+  return bare ? body : <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pt-[18px] pb-4">{body}</div>
 }
