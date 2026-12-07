@@ -13,7 +13,7 @@ import { telegram, TelegramSecrets } from '../integrations/telegram/telegram.ts'
 import { discord } from '../integrations/discord/discord.ts'
 import type { FileUpload } from 'chat'
 import { fileInHome } from '@openhut/common/threads/thread.ts'
-import { agent as autonomous } from '../../core/agent.ts'
+import { agent as autonomous, type ContentRef } from '../../core/agent.ts'
 import { discordProfile } from '../integrations/discord/profile.ts'
 import { bots, send as discordSend } from '../chat/bots.ts'
 import { agentService, mayEdit, type AgentFacts } from '../agents/agent-service.ts'
@@ -36,15 +36,26 @@ const LABEL = { slack: 'Slack', telegram: 'Telegram', discord: 'Discord' } as co
 const MEDIA_LINE = /^[ \t]*MEDIA:[ \t]*(\S+)[ \t]*$/gm
 const MAX_UPLOAD = 10 << 20
 
+const CACHE = '/opt/data/cache/'
+
+// A MEDIA: path in the agent's home, or in the cache folder where Hermes saves screenshots.
+function mediaRef(path: string): ContentRef | undefined {
+  const name = fileInHome(path)
+  if (name) return { kind: 'file', name }
+  const rest = path.startsWith(CACHE) ? path.slice(CACHE.length) : ''
+  const segments = rest.split('/')
+  return rest.length < 1024 && segments.length <= 3 && segments.every((each) => each && each !== '.' && each !== '..' && !each.includes('\0')) ? { kind: 'cache', name: rest } : undefined
+}
+
 // ponytail: only Discord uploads an agent's MEDIA: files; Slack and Telegram still get the line as text
 export async function mediaIn({ agentId, text }: { agentId: string; text: string }): Promise<{ text: string; files: FileUpload[] }> {
   const files: FileUpload[] = []
   let out = text
   for (const [line, path = ''] of text.matchAll(MEDIA_LINE)) {
-    const inside = fileInHome(path)
-    const data = inside ? await autonomous.content.read(agentId, { kind: 'file', name: inside }).catch(() => null) : null
-    if (!inside || !data || data.length > MAX_UPLOAD) continue
-    files.push({ filename: inside.slice(inside.lastIndexOf('/') + 1), data: Buffer.from(data) })
+    const ref = mediaRef(path)
+    const data = ref ? await autonomous.content.read(agentId, ref).catch(() => null) : null
+    if (!ref || !data || data.length > MAX_UPLOAD) continue
+    files.push({ filename: ref.name.slice(ref.name.lastIndexOf('/') + 1), data: Buffer.from(data) })
     out = out.replace(line, '')
   }
   return { text: files.length ? out.replace(/\n{3,}/g, '\n\n').trim() : text, files }

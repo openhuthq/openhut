@@ -7,6 +7,7 @@ export function pathOf(ref: ContentRef): string {
     case 'skill': return `skills/${ref.name}/SKILL.md`
     case 'file': return `home/${ref.name}`
     case 'upload': return `home/uploads/${ref.name}`
+    case 'cache': return `cache/${ref.name}`
     case 'instructions': throw new HttpError(400, 'Instructions change through the agent\'s settings.')
   }
 }

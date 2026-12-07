@@ -11,7 +11,7 @@ const ID = z.string().max(60).describe('The artifact\'s id, like art_k3m9x2.')
 const EMAILS = z.array(z.email().max(200)).max(50)
 const ACCESS = z.enum(ArtifactAccess.options)
 
-export const ARTIFACTS_PROMPT = 'To show an image in chat, save it under ~/ (your home; files in /opt/data/cache can\'t be sent, so copy them first) and put MEDIA:~/<path> on its own line. Use publish_artifact for standalone pages, charts, PDFs, documents and reports that need more room than a short reply. Summarize the result in chat. To revise one, read it with read_artifact and pass its ID as artifact and its version as ver to publish_artifact.'
+export const ARTIFACTS_PROMPT = 'To show an image in chat, put MEDIA:<path> on its own line. Use publish_artifact for standalone pages, charts, PDFs, documents and reports that need more room than a short reply. Summarize the result in chat. To revise one, read it with read_artifact and pass its ID as artifact and its version as ver to publish_artifact.'
 
 const pageOf = ({ agentId, id }: { agentId: string; id: string }): string => `${publicAddress()}/agents/${agentId}/a/${id}`
 
