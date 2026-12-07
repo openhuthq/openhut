@@ -31,7 +31,7 @@ export function SetupPage() {
       }, () => undefined)
     }}>
     <Field strong label="Address" hint="The HTTPS address your team will open. Point its DNS at this server first; OpenHut gets the certificate itself." error={fieldError(createPerson.error, 'address')}>{(control) =>
-      <Input variant="lg" {...control} name="address" type="url" required defaultValue={location.protocol === 'https:' ? location.origin : ''} placeholder="https://agents.example.com" autoComplete="url" />}</Field>
+      <Input {...control} name="address" type="url" required defaultValue={location.protocol === 'https:' ? location.origin : ''} placeholder="https://agents.example.com" autoComplete="url" />}</Field>
     <CredentialFields error={createPerson.error} />
   </AuthForm>
 }
@@ -55,9 +55,9 @@ export function SignInPage() {
       const field = formValues(event)
       createSession.mutate({ email: field('email'), password: field('password') })
     }}>
-    {setup?.googleSignIn && <a href="/api/google-sign-in" className={`${BIG} inline-flex items-center rounded-[10px] border border-hair text-ink no-underline hover:bg-hover`}><Glyph name="google_sign_in" size={16} />Continue with Google</a>}
-    <Field strong label="Email" error={fieldError(createSession.error, 'email')}>{(control) => <Input variant="lg" {...control} name="email" type="email" required autoComplete="email" placeholder="you@company.com" />}</Field>
-    <Field strong label="Password" error={fieldError(createSession.error, 'password')}>{(control) => <Input variant="lg" {...control} name="password" type="password" required autoComplete="current-password" />}</Field>
+    {setup?.googleSignIn && <a href="/api/google-sign-in" className={`${BIG} inline-flex items-center rounded-lg border border-hair text-ink no-underline hover:bg-hover`}><Glyph name="google_sign_in" size={16} />Continue with Google</a>}
+    <Field strong label="Email" error={fieldError(createSession.error, 'email')}>{(control) => <Input {...control} name="email" type="email" required autoComplete="email" placeholder="you@company.com" />}</Field>
+    <Field strong label="Password" error={fieldError(createSession.error, 'password')}>{(control) => <Input {...control} name="password" type="password" required autoComplete="current-password" />}</Field>
   </AuthForm>
 }
 
@@ -76,7 +76,7 @@ function ForgotPassword({ onBack }: { onBack: () => void }) {
   return <AuthForm title="Forgot password" line="We’ll email you a link to pick a new one." error={start.error} fields={['email']} busy={start.isPending} button="Send link"
     foot={<Button type="button" variant="text" className={QUIET} onClick={onBack}>Back to sign in</Button>}
     onSubmit={(event) => start.mutate({ email: formValues(event)('email') })}>
-    <Field strong label="Email" error={fieldError(start.error, 'email')}>{(control) => <Input variant="lg" {...control} name="email" type="email" required autoComplete="email" placeholder="you@company.com" />}</Field>
+    <Field strong label="Email" error={fieldError(start.error, 'email')}>{(control) => <Input {...control} name="email" type="email" required autoComplete="email" placeholder="you@company.com" />}</Field>
   </AuthForm>
 }
 
@@ -84,7 +84,7 @@ export function ResetPage() {
   const finish = useFinishReset()
   return <AuthForm title="Pick a new password" line="You’ll be signed in, and signed out everywhere else." error={finish.error} fields={['password']} busy={finish.isPending} button="Save password"
     onSubmit={(event) => finish.mutate({ token: query('token'), password: formValues(event)('password') })}>
-    <Field strong label="New password" hint="12 or more characters." error={fieldError(finish.error, 'password')}>{(control) => <Input variant="lg" {...control} name="password" type="password" required autoComplete="new-password" />}</Field>
+    <Field strong label="New password" hint="12 or more characters." error={fieldError(finish.error, 'password')}>{(control) => <Input {...control} name="password" type="password" required autoComplete="new-password" />}</Field>
   </AuthForm>
 }
 
@@ -100,7 +100,7 @@ export function InvitePage({ token }: { token: string }) {
       const field = formValues(event)
       createPerson.mutate({ inviteToken: token, name: field('name'), email: field('email'), password: field('password') })
     }}>
-    <Field strong label="Your name" error={fieldError(createPerson.error, 'name')}>{(control) => <Input variant="lg" {...control} name="name" required autoComplete="name" maxLength={80} placeholder="Sam Lee" />}</Field>
+    <Field strong label="Your name" error={fieldError(createPerson.error, 'name')}>{(control) => <Input {...control} name="name" required autoComplete="name" maxLength={80} placeholder="Sam Lee" />}</Field>
     <CredentialFields error={createPerson.error} />
   </AuthForm>
 }
