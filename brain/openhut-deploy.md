@@ -50,6 +50,10 @@
 - The docs screenshots in `packages/docs/public/screenshots/` still show the Fast Monkey name and monkey (seed data
   only, no real people).
 
+## Release targets (2026-12-07)
+
+- A release goes to agents.activepieces.dev (Settings › Updates) and cloud.openhut.dev (Boat snapshot + `release` row). internal.openhut.dev is no longer a release target (owner).
+
 ## CI runs only inside Promote (2026-12-07, openhut#958)
 
 - PRs and pushes to main run no CI; it ran twice (branch, then main) for nothing. `ci.yml` is `workflow_call` only:
