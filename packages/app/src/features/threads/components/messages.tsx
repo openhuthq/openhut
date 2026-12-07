@@ -55,7 +55,7 @@ type AgentPart = AgentMessage['parts'][number]
 export const ChatFiles = createContext<{ agentId: string; threadId: string; save: (path: string) => void }>({ agentId: '', threadId: '', save: () => undefined })
 
 
-export type AskSlots = { Cards: ComponentType<{ agent: Agent; ids: string[] }>; Pending: ComponentType<{ agent: Agent; shown: Set<string> }> }
+export type AskSlots = { Cards: ComponentType<{ agent: Agent; ids: string[] }>; Pending: ComponentType<{ agent: Agent; threadId: string; shown: Set<string> }> }
 
 export const ChatAsks = createContext<AskSlots>({ Cards: () => null, Pending: () => null })
 

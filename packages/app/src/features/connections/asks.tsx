@@ -56,7 +56,7 @@ const ConnectRow: AskRow = ({ agent, ask, compact }) => {
   const detail = granted ? granted.account.split(' · ')[0] || granted.name : detailOf(wanted)
   const dialog = opened && ask.status === 'open' && <ConnectDialog agent={agent} ask={ask} wanted={wanted} onClose={() => open()} />
   if (inbox) return <>
-    <RequestCard agent={agent} change={ask} title={ask.title} actions={<Button type="button" variant="primary" size="sm" onClick={() => open(`connect:${ask.id}`)}>{wanted.token ? 'Add key' : 'Connect'}</Button>} />
+    <RequestCard agent={agent} change={ask} title={ask.title} actions={<Button type="button" variant="primary" size="sm" onClick={() => open(`connect:${ask.id}`)}>{wanted.token ? 'Add key' : `Connect ${nameOf(wanted)}`}</Button>} />
     {dialog}
   </>
   return <>
