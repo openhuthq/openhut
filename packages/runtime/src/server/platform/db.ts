@@ -6,6 +6,7 @@ import { config } from './config.ts'
 import type { Database } from './db-schema.ts'
 import { HttpError } from './http-error.ts'
 import { HOME_ORG, orgScope } from './org-scope.ts'
+import { upgrade } from './upgrade.ts'
 
 const ID = /^[a-z]+_[a-z0-9]{8}$/
 
@@ -16,12 +17,12 @@ export const DB_TEMPLATE = join(config.installDir, 'pglite-template.tar.gz')
 export const pglite = await PGlite.create(DIR, !existsSync(DIR) && existsSync(DB_TEMPLATE) ? { loadDataDir: new Blob([readFileSync(DB_TEMPLATE)]) } : {})
 export const db = new Kysely<Database>({ dialect: new PGliteDialect({ pglite }), plugins: [orgScope.plugin] })
 
-if ((await pglite.query(`select 1 from information_schema.tables where table_schema = 'public' and table_name = 'install_setting'`)).rows.length) {
-  await pglite.exec('drop schema if exists pgboss cascade; drop schema public cascade; create schema public')
-}
+await upgrade.backUp(pglite)
+await upgrade.setAsideLegacy(pglite)
 
 await orgScope.everywhere(() => sql`create table if not exists setting (
   org_id text not null default ${sql.lit(HOME_ORG)}, name text not null, value text not null, primary key (org_id, name))`.execute(db))
+await upgrade.copyLegacySettings(pglite)
 
 export async function findRow<T extends 'agent' | 'channel' | 'connection_access'>({ table, id, missing }: { table: T; id: string; missing: string }): Promise<Selectable<Database[T]>> {
   const [row] = ID.test(id) ? (await sql<Selectable<Database[T]>>`select * from ${sql.table(table)} where id = ${id} and org_id = ${orgScope.current()}`.execute(db)).rows : []
@@ -79,6 +80,8 @@ export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
   if (orgScope.single) await sql`insert into org (id, slug) values (${HOME_ORG}, 'home') on conflict do nothing`.execute(db)
   for (const row of (await sql<{ id: string; slug: string }>`select id, slug from org`.execute(db)).rows) orgScope.remember(row)
   await sql`create unique index if not exists chat_thread_org_key on thread (org_id, key) where key is not null`.execute(db)
+  await upgrade.copyLegacy(pglite)
+  upgrade.done()
 })
 
 async function addOrgIds(): Promise<void> {
