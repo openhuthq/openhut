@@ -55,7 +55,7 @@ export function kindOf(tool: string): StepKind {
   return 'other'
 }
 
-const HIDDEN = new Set(['get_self', 'list_tools', 'describe_tool'])
+const HIDDEN = new Set(['get_self', 'list_tools', 'describe_tool', 'read_skill'])
 
 function hidden(tool: string) {
   return HIDDEN.has(shortName(tool))

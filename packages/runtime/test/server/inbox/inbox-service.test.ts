@@ -21,6 +21,7 @@ import { runSet } from '../../../src/server/agents/run-set.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
+import { throughCallTool } from '../../helpers/through-call-tool.ts'
 
 fakeAgentd()
 await migrate()
@@ -114,12 +115,13 @@ test('add_webhook waits for approval; approving creates the webhook and tells th
   await new Promise((resolve) => server.once('listening', resolve))
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   const token = agentToken({ id: 'ag_hookpuls', epoch: 0 })
-  const client = new Client({ name: 'hermes', version: '1' })
+  const client = throughCallTool(new Client({ name: 'hermes', version: '1' }))
   await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/api/v1/mcp`), { requestInit: { headers: { authorization: `Agent ${token}` } } }))
-  const listed = new Map((await client.listTools()).tools.map((tool) => [tool.name, tool.inputSchema]))
+  const described = JSON.parse(((await client.callTool({ name: 'describe_tool', arguments: { names: ['set_webhook_threads', 'add_webhook'] } })).content as { text: string }[])[0]!.text) as { name: string; schema: { properties: Record<string, { enum?: string[] }> } }[]
+  const listed = new Map(described.map((each) => [each.name, each.schema]))
   assert.deepEqual(Object.keys(listed.get('set_webhook_threads')?.properties ?? {}).sort(), ['card', 'filter', 'fingerprint', 'id', 'thread', 'threads'])
-  assert.deepEqual((listed.get('set_webhook_threads')?.properties?.threads as { enum?: string[] }).enum, ['group', 'each'])
-  assert.deepEqual((listed.get('add_webhook')?.properties?.threads as { enum?: string[] }).enum, ['group', 'each'])
+  assert.deepEqual(listed.get('set_webhook_threads')?.properties.threads?.enum, ['group', 'each'])
+  assert.deepEqual(listed.get('add_webhook')?.properties.threads?.enum, ['group', 'each'])
   const slack = { platform: 'slack', chat_id: 'C0ALERTS', chat_type: 'group', chat_name: 'db-alerts' }
   const asked = await client.callTool({ name: 'add_webhook', arguments: { description: 'React to Postgres alerts.', name: 'DO Postgres alerts', threads: 'each', origin: slack } })
   const text = (asked.content as { text: string }[])[0].text

@@ -28,7 +28,7 @@ const Card = z.object({
 
 export const cards = definePlugin({
   name: 'cards',
-  agent: () => ({ instructions: CARD_PROMPT }),
+  skill: { description: 'Load before you put a card (a ```spec block) in a reply, or ask a person a decision on a card in their Inbox.', guide: CARD_PROMPT },
   asks: {
     send_card: defineAsk({
       input: Card,

@@ -4,12 +4,12 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { config } from '../../../src/server/platform/config.ts'
-import { agentToken, seal } from '../../../src/server/platform/secrets.ts'
+import { seal } from '../../../src/server/platform/secrets.ts'
 import { channelService } from '../../../src/server/channels/channel-service.ts'
-import { gatewayServer } from '../../../src/server/gateway/gateway-server.ts'
 
 const slackApi = createServer((_req, res) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, channels: [{ id: 'C0PULSE001', name: 'pulse', is_member: true, num_members: 4 }] }))).listen(0, '127.0.0.1')
 await new Promise((resolve) => slackApi.once('listening', resolve))
+test.after(() => slackApi.close())
 Object.assign(config, { slackApi: `http://127.0.0.1:${(slackApi.address() as AddressInfo).port}` })
 
 await migrate()
@@ -39,24 +39,4 @@ test('an open Telegram channel posts only to its owner, and an agent with no cha
   await db.updateTable('channel').set({ open: false }).where('id', '=', 'ch_posttgram').execute()
   await db.deleteFrom('channel').where('id', '=', 'ch_postdisco').execute()
   assert.deepEqual(await channelService.postTargets({ agentId: 'ag_postother' }), [])
-})
-
-test('the post plugin\'s local post_message answers only with the calling agent\'s own targets, for Hermes to send', async () => {
-  const server = gatewayServer.create().listen(0, '127.0.0.1')
-  await new Promise((resolve) => server.once('listening', resolve))
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/tools/post_message`
-  const post = (args: unknown, token = agentToken({ id: 'ag_postpulse', epoch: 0 })) => fetch(url, { method: 'POST', headers: { authorization: `Agent ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ args, origin: { platform: 'api_server', chat_id: 'openhut-x' } }) })
-  assert.deepEqual(await (await post({ place: 'C0PULSE001', message: ' DB is healthy. ' })).json(), { send: { target: 'slack:C0PULSE001', message: 'DB is healthy.' } })
-  assert.deepEqual(await (await post({ place: '987654321', message: 'hi' })).json(), { send: { target: 'telegram:987654321', message: 'hi' } })
-  const other = await post({ place: 'C0PULSE001', message: 'hi' }, agentToken({ id: 'ag_postother', epoch: 0 }))
-  assert.equal(other.status, 400)
-  assert.match(((await other.json()) as { error: { message: string } }).error.message, /You can't post in C0PULSE001\. You aren't in any channel you can post in/)
-  const empty = await post({ place: 'C0PULSE001', message: '  ' })
-  assert.equal(empty.status, 400)
-  assert.match(((await empty.json()) as { error: { message: string } }).error.message, /Send the message to post/)
-  assert.equal((await post({ nope: true })).status, 400)
-  assert.equal((await post({ place: 'C0PULSE001', message: 'hi' }, 'nope')).status, 401)
-  assert.equal((await fetch(url.replace('post_message', 'get_self'), { method: 'POST', headers: { authorization: `Agent ${agentToken({ id: 'ag_postpulse', epoch: 0 })}` }, body: '{}' })).status, 404, 'an MCP tool is not a local tool')
-  server.close()
-  slackApi.close()
 })

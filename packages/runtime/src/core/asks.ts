@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { sql, type Kysely, type Selectable } from 'kysely'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
-import { ApproveAsk, ASK_PROMPT, DeclineAsk, ListAsks, RemindAsk, type Ask } from '@openhut/common/asks/ask.ts'
+import { ApproveAsk, DeclineAsk, ListAsks, RemindAsk, type Ask } from '@openhut/common/asks/ask.ts'
 import { agentService } from '../server/agents/agent-service.ts'
 import { Origin } from '../server/inbox/routines.ts'
 import { allowOnly, db } from '../server/platform/db.ts'
@@ -130,7 +130,6 @@ export function asksPlugin(list: Plugin[]): Plugin {
     name: 'asks',
     migrate: createTables,
     routes: () => ({ '/api/asks': controller }),
-    agent: () => ({ instructions: ASK_PROMPT }),
     tools,
     afterTurn: async ({ agentId, since }) => {
       const ids = await asks.inChat({ agentId, since })

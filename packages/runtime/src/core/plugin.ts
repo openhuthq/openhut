@@ -7,12 +7,11 @@ import type { AgentCtx, AgentEvents, AgentPart, Handler } from './agent.ts'
 import type { Origin } from '../server/inbox/routines.ts'
 import type { Caller } from '../server/team/identity.ts'
 
-export type ToolResult = string | { text: string; isError: boolean } | { send: { target: string; message: string } }
+export type ToolResult = string | { text: string; isError: boolean }
 
 export type Tool<S extends z.ZodRawShape = z.ZodRawShape> = {
   description: string
   input: S
-  local?: true
   run(input: z.infer<z.ZodObject<S>>, ctx: { agent: GatewayAgent; origin: unknown }): Promise<ToolResult>
 }
 
@@ -46,6 +45,7 @@ export type Plugin = {
   asks?: Record<string, AskKind<z.ZodObject, z.ZodObject | undefined>>
   agent?: (ctx: AgentCtx) => AgentPart
   tools?: Record<string, Tool>
+  skill?: { description: string; guide?: string }
   on?: { [E in keyof AgentEvents]?: Handler<E> }
   start?: () => void
   migrate?: (db: Kysely<Database>) => Promise<void>

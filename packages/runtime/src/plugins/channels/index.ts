@@ -17,6 +17,7 @@ const FOR = TargetAgent.optional().describe('Another agent on your team whose ch
 
 export const channels = definePlugin({
   name: 'channels',
+  skill: { description: 'Add, change or remove the Telegram, Discord or Slack channels people message you on.' },
   migrate: createTables,
   routes: () => ({ '/api/channels': channelController, '/api/agents/:id/places': placeController, '/inbox/slack': slackReceiver, '/inbox/telegram': telegramReceiver }),
   start: () => {

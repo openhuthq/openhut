@@ -4,6 +4,7 @@ import type { ToolSpec } from '../integrations/connector.ts'
 import { permissions } from '../permissions/permissions.ts'
 import { redactValues } from '../connections/redact.ts'
 import { db } from '../platform/db.ts'
+import { ownTools } from '../../core/skills.ts'
 
 const MAX_CALLS = 50
 const watching = new Map<string, (work: Work) => void>()
@@ -18,7 +19,7 @@ export const workFeed = {
 }
 const MAX_INPUT = 1000
 const MAX_OUTPUT = 2000
-const HIDDEN = new Set(['get_self', 'list_tools', 'describe_tool'])
+const HIDDEN = new Set(['get_self', 'list_tools', 'describe_tool', 'read_skill'])
 const ASKS = new Set(['add_channel', 'update_channel', 'remove_channel', 'connect_app', 'add_secret', 'add_webhook', 'send_card'])
 type Kind = ToolCall['kind']
 const BUILT_IN: Record<string, [string, string, Kind]> = {
@@ -139,7 +140,10 @@ export function turnWork({ agent, started }: { agent: { id: string; owner_id: st
   return {
     async tool(progress: ToolProgress): Promise<Work | undefined> {
       const tool = progress.tool ?? progress.name
-      const short = tool?.split('__').at(-1)
+      const named = tool?.split('__').at(-1)
+      const label = progress.label?.trim()
+      const own = named === 'call_tool' && label && ownTools().has(label)
+      const short = own ? label : named
       if (!short || HIDDEN.has(short)) return undefined
       const id = typeof progress.toolCallId === 'string' ? progress.toolCallId : `t${chips.length}`
       const known = chips.find((chip) => chip.call.id === id)
@@ -148,7 +152,6 @@ export function turnWork({ agent, started }: { agent: { id: string; owner_id: st
         if (done) known.call = { ...known.call, status: ASKS.has(short) ? 'asked' : 'done', ms: Date.now() - known.start, ...TASK_CHANGES.has(short) && await taskChip({ agentId: agent.id, since: known.start }) }
         return view()
       }
-      const label = progress.label?.trim()
       if (short === 'call_tool' && label) {
         tools ??= connectionService.tools({ agent }).catch(() => [])
         const found = (await tools).find((each) => each.name === label)
@@ -157,7 +160,7 @@ export function turnWork({ agent, started }: { agent: { id: string; owner_id: st
       } else if (TASK_TOOLS.has(short)) {
         const call = { ...builtIn({ name: short }), ...done && TASK_CHANGES.has(short) && await taskChip({ agentId: agent.id, since: Date.now() - 5_000 }), id, ms: 0, status: done ? 'done' as const : 'running' as const }
         chips.push({ start: Date.now(), name: short, app: false, call })
-      } else chips.push({ start: Date.now(), name: short, app: false, call: { ...builtIn({ name: short, input: short === 'send_card' ? undefined : label }), id, ms: 0, status: done ? 'done' : 'running' } })
+      } else chips.push({ start: Date.now(), name: short, app: false, call: { ...builtIn({ name: short, input: short === 'send_card' || own ? undefined : label }), id, ms: 0, status: done ? 'done' : 'running' } })
       return view()
     },
 

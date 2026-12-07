@@ -54,18 +54,29 @@ export function testAnthropic({ req, body, res }: { req: IncomingMessage; body: 
     .end(JSON.stringify({ id: `msg_${Date.now()}`, type: 'message', role: 'assistant', model: request.model ?? 'openhut-test', content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 } }))
 }
 
+function through({ callTool, tool, args }: { callTool: string; tool: string; args: unknown }): { name: string; args: string } {
+  const given = typeof args === 'object' && args !== null ? args as Record<string, unknown> : {}
+  return { name: callTool, args: JSON.stringify({ description: typeof given.description === 'string' ? given.description : 'Run an OpenHut tool for the test', name: tool, arguments: given }) }
+}
+
 function replyTo({ last, callTool, shell, schedule, names }: { last: { role?: string; content?: unknown }; callTool: string | undefined; shell: string | undefined; schedule: string | undefined; names: string[] }): { content?: string; tool?: { name: string; args: string }; tools?: { name: string; args: string }[] } {
   if (last.role === 'tool') return { content: `TOOL RESULT: ${asText(last.content).slice(0, 20_000)}` }
   const routine = /Routine rt_\w+: time for "([^"]+)"/.exec(asText(last.content))?.[1]
   if (routine) return { content: `ROUTINE RAN: ${routine}` }
   const wanted = /routine:\s*(\{[\s\S]+\})\s*$/i.exec(lastText(last.content))?.[1]
   if (wanted && schedule) return { tool: { name: schedule, args: wanted } }
+  if (wanted && callTool) return { tool: through({ callTool, tool: 'schedule_routine', args: JSON.parse(wanted) }) }
+  const call = ({ tool, args }: z.infer<typeof DirectCall>): { name: string; args: string } | undefined => {
+    const name = names.find((each) => each.endsWith(tool))
+    if (name) return { name, args: JSON.stringify(args ?? {}) }
+    return callTool ? through({ callTool, tool, args }) : undefined
+  }
   const many = z.safeParse(z.array(DirectCall), jsonOf(/calls:\s*(\[[\s\S]+\])\s*$/i.exec(lastText(last.content))?.[1])).data
-  const found = many?.flatMap((call) => names.filter((name) => name.endsWith(call.tool)).slice(0, 1).map((name) => ({ name, args: JSON.stringify(call.args ?? {}) })))
+  const found = many?.flatMap((each) => call(each) ?? [])
   if (found?.length) return { tools: found }
   const direct = DirectCall.safeParse(jsonOf(/call:\s*(\{[\s\S]+\})\s*$/i.exec(lastText(last.content))?.[1])).data
-  const named = direct && names.find((name) => name.endsWith(direct.tool))
-  if (direct && named) return { tool: { name: named, args: JSON.stringify(direct.args ?? {}) } }
+  const named = direct && call(direct)
+  if (named) return { tool: named }
   const sql = /sql:\s*([\s\S]+?)\s*$/i.exec(asText(last.content))?.[1]
   if (sql && callTool) return { tool: { name: callTool, args: JSON.stringify({ description: 'Look up the data the user asked for', name: 'postgres_query', arguments: { sql } }) } }
   const command = /browser:\s*([a-z][a-z -]*(?:\s+[^\s'"`$;&|<>\\]+)*)\s*"?\s*$/i.exec(lastText(last.content))?.[1]

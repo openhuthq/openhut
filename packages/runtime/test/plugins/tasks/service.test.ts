@@ -179,13 +179,10 @@ test('each note reaches the agent as a message in the chat the task came from', 
   assert.match(waiting[1]!, /Mo added a note: "And iPhone \\"mini\\"\./)
 })
 
-test('the plugin is on, its tools clash with none, the PR line needs GitHub, and chips show titles', async () => {
+test('the plugin is on, its tools clash with none, its skill holds the PR and issue lines, and chips show titles', async () => {
   assert.ok(plugins().includes(tasks))
   assert.doesNotThrow(() => checked(plugins()))
-  const ctx = (kinds: string[]) => ({ agent: { id: 'ag_tkoneaaa', name: 'Ops', instructions: '', slots: {}, net: 1, code_execution: false, web_browser: false }, gateway: '', token: '', channelKey: '', connections: kinds.map((kind) => ({ name: kind, kind })), secrets: [] }) as unknown as Parameters<NonNullable<typeof tasks.agent>>[0]
-  assert.equal(tasks.agent(ctx([])).instructions, TASKS_PROMPT)
-  assert.equal(tasks.agent(ctx(['github'])).instructions, `${TASKS_PROMPT}\n\n${PR_NOTE}`)
-  assert.equal(tasks.agent(ctx(['github', 'linear'])).instructions, `${TASKS_PROMPT}\n\n${PR_NOTE}\n\n${ISSUE_NOTE}`)
+  assert.equal(tasks.skill.guide, `${TASKS_PROMPT}\n\n${PR_NOTE}\n\n${ISSUE_NOTE}`)
   const since = Date.now()
   const id = idIn(await tasks.tools.create_task.run({ title: 'Rename the billing page' }, agent()) as string)
   assert.deepEqual(await taskChip({ agentId: 'ag_tkoneaaa', since }), { input: 'Rename the billing page' })

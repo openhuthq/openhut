@@ -11,6 +11,7 @@ const KEY_LINE = 'Paste the key, on one line, to save it.'
 
 export const keys = definePlugin({
   name: 'keys',
+  skill: { description: 'Ask your owner for an API key or token you need. You get a stand-in in your terminal, never the key.' },
   migrate: createTables,
   routes: () => ({ '/api/agent-secrets': secretController }),
   agent: ({ secrets }) => ({

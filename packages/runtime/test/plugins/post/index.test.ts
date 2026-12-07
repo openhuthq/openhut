@@ -17,14 +17,15 @@ mock.method(channelService, 'postTargets', async () => [
 const sent = mock.method(chat, 'send', async () => 'msg_1')
 const run = (input: Record<string, unknown>) => post.tools?.post_message?.run(input as never, { agent: { id: 'ag_postnote' }, origin: {} } as never)
 
-test('post_message posts in the place it names, by name or chat, and Hermes sends to other platforms', async () => {
+test('post_message posts in the place it names, by name or chat, on Discord and Telegram alike, through the server', async () => {
   const since = new Date(Date.now() - 1000)
   assert.equal(await run({ place: '#Alerts', message: 'DB down' }), 'Posted in #alerts.')
   assert.equal(await run({ place: 'ops', message: 'Fixed' }), 'Posted in #ops.')
-  assert.deepEqual(await run({ place: '123', message: 'FYI' }), { send: { target: 'telegram:123', message: 'FYI' } })
+  assert.equal(await run({ place: '123', message: 'FYI' }), 'Posted in your Telegram.')
   assert.deepEqual(sent.mock.calls.map((call) => call.arguments[0]), [
     { agentId: 'ag_postnote', place: { platform: 'discord', chat_id: '111', chat_name: '#alerts' }, text: 'DB down' },
     { agentId: 'ag_postnote', place: { platform: 'discord', chat_id: '222', chat_name: '#ops' }, text: 'Fixed' },
+    { agentId: 'ag_postnote', place: { platform: 'telegram', chat_id: '123', chat_name: 'your Telegram' }, text: 'FYI' },
   ])
   const after = await post.afterTurn?.({ agentId: 'ag_postnote', since } as never)
   assert.deepEqual(after, { type: 'data-notified', data: [

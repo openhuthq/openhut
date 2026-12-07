@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
+import { throughCallTool } from '../../helpers/through-call-tool.ts'
 
 const VALUE = 'sk_test_OBVIOUS_FAKE_VALUE_123'
 const written: string[] = []
@@ -46,7 +47,7 @@ const gateway = gatewayServer.create().listen(0, '127.0.0.1')
 await once(gateway, 'listening')
 const gw = `http://127.0.0.1:${(gateway.address() as AddressInfo).port}`
 const token = agentToken({ id: 'ag_secagent', epoch: 0 })
-const client = new Client({ name: 'hermes', version: '1' })
+const client = throughCallTool(new Client({ name: 'hermes', version: '1' }))
 await client.connect(new StreamableHTTPClientTransport(new URL(`${gw}/api/v1/mcp`), { requestInit: { headers: { authorization: `Agent ${token}` } } }))
 const call = (path: string, headers: Record<string, string> = {}, agent = token) => fetch(`${gw}${path}`, { headers: { authorization: `Agent ${agent}`, ...headers } })
 const textOf = (result: Awaited<ReturnType<Client['callTool']>>) => (result.content as { text: string }[])[0].text
