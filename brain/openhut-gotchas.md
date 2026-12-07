@@ -329,3 +329,5 @@ the installer, agentd and the e2e run live here. `openhut-server.md` covers the 
 - Owner recovery runs on the server itself (`/api/owner-resets` only answers local requests): it sets the owner's
   password and ends their sessions. Curl to it from outside the container gets 403, even over SSH. The owner runs
   the CLI, which asks for the new password: `ssh -t root@<host> 'docker exec -it openhut openhut reset-owner'`.
+  Without a terminal, curl the local socket (`/data/app/openhut.sock`):
+  `ssh root@<host> 'docker exec -i openhut curl -fsS --unix-socket /data/app/openhut.sock -X POST -H "content-type: application/json" --data-binary @- http://localhost/api/owner-resets' <<< '{"password":"…"}'`.
