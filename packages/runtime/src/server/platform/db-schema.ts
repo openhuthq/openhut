@@ -15,7 +15,7 @@ export interface Database {
     id: string; name: string; owner_id: string; instructions: string; summary: Generated<string>; face: Generated<string | null>; profile: Generated<string | null>; featured: Generated<boolean>
     model: string; fallback_model: string | null; helper_models: Generated<string>; harness: Generated<'hermes' | 'claude-code'>; runs_on: Generated<string | null>; net: number
     code_execution: Generated<boolean>; web_browser: Generated<boolean>; shared: Generated<boolean>; auto_archive_days: Generated<number | null>
-    awake: Generated<boolean>; channel_key: string; token_epoch: Generated<number>; last_active_at: Timestamp | null; created_at: Generated<Date>
+    awake: Generated<boolean>; channel_key: string; token_epoch: Generated<number>; compute_usd: Generated<number>; last_active_at: Timestamp | null; created_at: Generated<Date>
   }
   agent_access: { org_id: Generated<string>; agent_id: string; member_id: string; kind: 'use' | 'sidebar' }
   message: { org_id: Generated<string>; id: string; thread_id: string; body: string; session: string | null; created_at: Generated<Date> }

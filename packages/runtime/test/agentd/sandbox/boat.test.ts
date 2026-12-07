@@ -1,0 +1,106 @@
+import { after, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer, type IncomingMessage } from 'node:http'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { AddressInfo } from 'node:net'
+
+type Box = { id: string; state: string; subdomain: string; labels: Record<string, string> }
+const boxes = new Map<string, Box>()
+const calls: string[] = []
+const commands: { box: string; command: string; detached: boolean; stdin?: string }[] = []
+let snapshot: 'missing' | 'saving' | 'ready' = 'missing'
+let made = 0
+
+const read = async (req: IncomingMessage) => {
+  let text = ''
+  for await (const chunk of req) text += chunk
+  return text ? JSON.parse(text) as Record<string, unknown> : {}
+}
+const fake = createServer((req, res) => void (async () => {
+  const body = await read(req)
+  const path = (req.url ?? '').split('?')[0]!
+  calls.push(`${req.method} ${path}`)
+  const send = (status: number, value: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value))
+  const box = boxes.get(path.split('/')[2] ?? '')
+  if (req.method === 'GET' && path.startsWith('/saved-snapshots/')) {
+    if (snapshot === 'missing') return send(404, { error: { message: 'not_found' } })
+    return send(200, { snapshot: { status: snapshot === 'saving' ? (snapshot = 'ready', 'saving') : 'ready' } })
+  }
+  if (req.method === 'POST' && path === '/saved-snapshots') return snapshot = 'saving', send(200, {})
+  if (req.method === 'POST' && path === '/sandboxes') {
+    const id = `bx_${++made}`
+    const labels = body.labels as Record<string, string>
+    boxes.set(id, { id, state: 'ready', subdomain: `box-${made}`, labels })
+    return send(200, { sandbox: boxes.get(id), hostedPorts: labels['openhut.agent'] ? [{ url: `https://box-${made}-8642.on.boat.dev` }] : [] })
+  }
+  if (req.method === 'GET' && path === '/sandboxes') return send(200, { sandboxes: [...boxes.values()].filter((each) => each.labels['openhut-env'] === 'cloud') })
+  if (!box) return send(404, { error: { message: 'no such box' } })
+  if (req.method === 'GET' && path.endsWith('/usage')) return send(200, { dollars: 0.25 })
+  if (req.method === 'GET' && path.includes('/commands/')) return send(200, { running: false, exitCode: 0, stdout: '' })
+  if (req.method === 'GET') return send(200, { sandbox: box })
+  if (req.method === 'POST' && path.endsWith('/stop')) return box.state = 'archived', send(200, {})
+  if (req.method === 'POST' && path.endsWith('/resume')) return box.state = 'ready', send(200, {})
+  if (req.method === 'POST' && path.endsWith('/commands')) {
+    commands.push({ box: box.id, command: String(body.command), detached: body.detached === true, stdin: body.stdin as string | undefined })
+    return send(200, { processId: 'p1', exitCode: 0, stdout: String(body.command).startsWith('ps ') ? 'hermes\npython3\n' : '' })
+  }
+  if (req.method === 'DELETE') return boxes.delete(box.id), send(200, {})
+  send(404, {})
+})())
+await new Promise<void>((done) => fake.listen(0, '127.0.0.1', done))
+after(() => fake.close())
+
+const data = mkdtempSync(join(tmpdir(), 'boat-'))
+process.env.AGENTD_DATA = data
+process.env.AGENTD_BOAT_URL = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`
+process.env.AGENTD_BOAT_TOKEN = 'test'
+const { boat } = await import('../../../src/agentd/sandbox/boat.ts')
+
+mkdirSync(join(data, 'agent-conf/ag_boattest'), { recursive: true })
+writeFileSync(join(data, 'agent-conf/ag_boattest/.env'), 'API_SERVER_KEY=k\n')
+const plugins = mkdtempSync(join(tmpdir(), 'plugins-'))
+writeFileSync(join(plugins, 'one.py'), 'print(1)\n')
+const spec = {
+  id: 'ag_boattest', image: 'hermes', cpus: 1, memoryMib: 512, user: '10000:10000', entrypoint: '/opt/hermes/bin/hermes', command: ['gateway', 'run'], env: { HOME: '/opt/data/home' },
+  mounts: [{ host: join(data, 'agent-conf/ag_boattest/.env'), guest: '/opt/data/.env', readOnly: true }, { host: plugins, guest: '/opt/data/plugins', readOnly: true }],
+  tmpfs: [], labels: { 'openhut.spec': '5' },
+}
+
+test('the first agent box waits for the agent snapshot, which is baked once and its bake box deleted', async () => {
+  await boat.create(spec)
+  assert.equal(snapshot, 'ready')
+  assert.ok(calls.includes('POST /saved-snapshots'))
+  assert.ok(commands.some((each) => each.stdin?.includes('docker export')), 'the bake unpacks the agent image')
+  assert.deepEqual([...boxes.values()].map((box) => box.labels['openhut.agent']), ['ag_boattest'], 'only the agent box is left')
+  assert.equal(await boat.address?.('ag_boattest'), 'https://box-2-8642.on.boat.dev')
+})
+
+test('applying again keeps the same box, so the agent keeps its files', async () => {
+  await boat.create(spec)
+  assert.equal(boxes.size, 1)
+})
+
+test('running writes the agent files and starts Hermes in /opt/agent; pausing stops the box; waking resumes it', async () => {
+  commands.length = 0
+  await boat.set('ag_boattest', 'running')
+  const [setup, start] = commands
+  assert.match(setup!.stdin!, /base64 -d > '\/opt\/agent\/opt\/data\/\.env'/)
+  assert.match(setup!.stdin!, /tar -xz -C '\/opt\/agent\/opt\/data\/plugins'/)
+  assert.equal(start!.detached, true)
+  assert.match(start!.command, /^'chroot' '--userspec=10000:10000' '\/opt\/agent' '\/opt\/hermes\/bin\/hermes' 'gateway' 'run'$/)
+  assert.deepEqual((await boat.list()).map(({ id, running }) => [id, running]), [['ag_boattest', true]])
+  assert.deepEqual(await boat.processes('ag_boattest'), ['hermes', 'python3'])
+  await boat.set('ag_boattest', 'paused')
+  assert.deepEqual((await boat.list()).map(({ running, paused }) => [running, paused]), [[false, true]])
+  calls.length = 0
+  await boat.set('ag_boattest', 'running')
+  assert.ok(calls.includes('POST /sandboxes/bx_2/resume'))
+})
+
+test('costs are per agent; removing deletes the box', async () => {
+  assert.deepEqual(await boat.costs?.(), { ag_boattest: 0.25 })
+  await boat.remove('ag_boattest')
+  assert.equal(boxes.size, 0)
+})

@@ -60,7 +60,7 @@ export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
     runs_on text, net integer unique not null check (net between 1 and 250), code_execution boolean not null default true,
     web_browser boolean not null default false, shared boolean not null default false, auto_archive_days integer default 1,
     awake boolean not null default false, channel_key text not null, token_epoch integer not null default 0,
-    last_active_at timestamptz, created_at timestamptz not null default now())`.execute(db)
+    compute_usd real not null default 0, last_active_at timestamptz, created_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists avatar (
     agent_id text not null references agent(id) on delete cascade, platform text not null check (platform in ('github', 'discord')),
     sha256 text, png text, url text, nick boolean not null default false, primary key (agent_id, platform))`.execute(db)

@@ -32,6 +32,14 @@ export const commands = {
     parse: () => ({}),
     run: async () => ({ states: await agents.states() }),
   },
+  address: {
+    parse: (v: Fields) => ({ id: agentId(v.id) }),
+    run: async ({ id }: { id: string }) => ({ url: await box.address?.(id) ?? null }),
+  },
+  costs: {
+    parse: () => ({}),
+    run: async () => ({ costs: await box.costs?.() ?? {} }),
+  },
   progress: {
     parse: () => ({}),
     run: async () => ({ pull: (await box.health(config.image)).pull }),
