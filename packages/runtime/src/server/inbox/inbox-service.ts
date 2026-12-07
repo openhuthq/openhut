@@ -19,6 +19,7 @@ import { inbox } from './inbox.ts'
 import { routineService, type Origin } from './routines.ts'
 import { threadService } from '../threads/thread-service.ts'
 import { attempt, evaluate } from './expressions.ts'
+import { orgScope } from '../platform/org-scope.ts'
 
 export const BODY_MAX = 256 * 1024
 const FINGERPRINT_MS = 24 * 60 * 60_000
@@ -131,7 +132,7 @@ export const inboxService = {
 
   start(): void {
     if (ticking) return
-    const run = () => void inboxService.tick().catch((err: unknown) => log.error({ event: 'inbox.tick_failed', error: messageOf(err) }))
+    const run = () => void orgScope.each(() => inboxService.tick()).catch((err: unknown) => log.error({ event: 'inbox.tick_failed', error: messageOf(err) }))
     ticking = setInterval(run, TICK_MS)
     ticking.unref()
     run()

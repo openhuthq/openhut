@@ -7,7 +7,7 @@ import { routineService } from '../../../src/server/inbox/routines.ts'
 import { inboxService } from '../../../src/server/inbox/inbox-service.ts'
 import { recordsService, type Held } from '../../../src/server/platform/records.ts'
 import { runSet } from '../../../src/server/agents/run-set.ts'
-import { fakeAgentd, HOME, refresh, signIn } from '../agents/signed-in.ts'
+import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 
@@ -124,13 +124,13 @@ test('until passing ends a routine', async () => {
 
 test('a routine is backed up as a record, and a routine record from another computer is scheduled here', async () => {
   const id = idOf(await routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'Weekly digest', plan: 'Sum up.', cron: '0 9 * * 1', origin: app } }))
-  const held = await recordsService.get({ collection: 'routine', workspace: HOME, id })
+  const held = await recordsService.get({ collection: 'routine', id })
   assert.deepEqual([held?.parent, (held?.value as { name?: string })?.name], ['ag_rtnfirst', 'Weekly digest'])
   await routineService.applyRecords({ agentId: 'ag_rtnother', records: [{ ...held, id: 'rt_fromthere', parent: 'ag_rtnother' } as Held] })
   const arrived = (await routineService.list({ actor: owner, agentId: 'ag_rtnother' })).find((each) => each.id === 'rt_fromthere')
   assert.equal(arrived?.name, 'Weekly digest')
   await routineService.cancel({ agentId: 'ag_rtnfirst', id, reason: 'done' })
-  assert.equal((await recordsService.get({ collection: 'routine', workspace: HOME, id }))?.deleted, true)
+  assert.equal((await recordsService.get({ collection: 'routine', id }))?.deleted, true)
 })
 
 test('changing the time zone moves the next run of repeating routines', async () => {

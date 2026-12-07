@@ -7,7 +7,6 @@ import { timeOfId, type Origin } from '../../server/inbox/routines.ts'
 import { db } from '../../server/platform/db.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
 import { settings } from '../../server/platform/settings.ts'
-import { HOME } from '../../server/team/home.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
 
 const DAY_MS = 86_400_000
@@ -29,9 +28,8 @@ export const teamActivity = defineTool({
 export async function activity({ agentId, since, name }: { agentId: string; since?: string; name?: string }): Promise<string> {
   const from = since ? new Date(since) : new Date(Date.now() - DAY_MS)
   if (Number.isNaN(from.getTime())) throw new HttpError(400, `${since} isn't a time. Use an ISO time like 2026-12-01T08:00:00+01:00.`)
-  const rows = await db.selectFrom('agent').select(['id', 'name', 'shared', 'workspace']).orderBy('name').execute()
-  const workspace = rows.find((row) => row.id === agentId)?.workspace ?? HOME
-  const team = rows.filter((row) => (row.id === agentId || row.shared) && (row.workspace ?? HOME) === workspace)
+  const rows = await db.selectFrom('agent').select(['id', 'name', 'shared']).orderBy('name').execute()
+  const team = rows.filter((row) => row.id === agentId || row.shared)
   const picked = name ? team.filter((row) => row.name.toLowerCase() === name.replace(/^@/, '').trim().toLowerCase()) : team
   if (!picked.length) throw new HttpError(404, `There's no agent named ${name} on your team. Pick one of: ${team.map((row) => row.name).join(', ')}.`)
   const names = new Map(picked.map((row) => [row.id, row.name]))

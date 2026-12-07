@@ -11,6 +11,7 @@ import { smtp } from '../integrations/smtp/smtp.ts'
 import { connectionService } from '../connections/connection-service.ts'
 import { requireAdmin, type Caller } from './identity.ts'
 import { googleRedirectUri } from './team-service.ts'
+import { orgScope } from '../platform/org-scope.ts'
 
 const USAGE_MS = 86_400_000
 
@@ -69,7 +70,7 @@ export const installSettingsService = {
   },
 
   startUsageData(): void {
-    setInterval(() => void sendUsage().catch((err: unknown) => log.warn({ event: 'usage.failed', error: messageOf(err) })), USAGE_MS).unref()
+    setInterval(() => void orgScope.each(sendUsage).catch((err: unknown) => log.warn({ event: 'usage.failed', error: messageOf(err) })), USAGE_MS).unref()
   },
 }
 

@@ -20,7 +20,7 @@ import { isAdmin, peopleOf, type Caller } from '../team/identity.ts'
 import { resolveSlots } from '../models/model-slots.ts'
 import { providerService } from '../models/provider-service.ts'
 import { recordsService, type Held } from '../platform/records.ts'
-import { HERE, HOME } from '../team/home.ts'
+import { HERE } from '../team/home.ts'
 import { runSet } from './run-set.ts'
 import { discord, DiscordSecrets } from '../integrations/discord/discord.ts'
 import { apply } from './apply.ts'
@@ -28,6 +28,7 @@ import { seed } from './seed.ts'
 import { activity } from '../gateway/activity.ts'
 import { turns } from '../threads/turns.ts'
 import { sleep } from '../computers/sleep.ts'
+import { orgScope } from '../platform/org-scope.ts'
 
 const RECONCILE_MS = 30_000
 const HEALTH_MS = 5_000
@@ -38,8 +39,11 @@ const IMAGE_POLL_MS = 1_000
 let bootedAt = 0
 const PORT_TAKEN = 'Another program answers on this agent’s port, likely another OpenHut on this computer. Quit it, then stop and start this agent.'
 const DEFAULT_MODEL = 'claude:sonnet'
-const CREDITS_MODEL = 'openrouter:deepseek/deepseek-v4.1-flash'
-export const defaultModel = (): string => providerService.credits('openrouter') ? CREDITS_MODEL : DEFAULT_MODEL
+const CREDITS_MODEL = 'deepseek/deepseek-v4.1-flash'
+export const defaultModel = (): string => {
+  const managed = (['credits', 'openrouter'] as const).find((id) => providerService.credits(id))
+  return managed ? `${managed}:${CREDITS_MODEL}` : DEFAULT_MODEL
+}
 const JOB_MAX = 120
 const GENERIC = /^(answer|reply|respond|be|keep it|stay)\b[^.!?]{0,40}\b(brief(ly)?|short|concise(ly)?|helpful|friendly|polite|clear(ly)?)[.!?]?$/i
 const CHILDREN = ['channel', 'routine', 'skill'] as const
@@ -69,8 +73,8 @@ export const agentService = {
 
   async find({ id }: { id: string }): Promise<AgentFacts> {
     const row = await db.selectFrom('agent').selectAll().where('id', '=', id).executeTakeFirst()
-    const agent = await recordsService.get({ collection: 'agent', workspace: HOME, id })
-    const control = agent && await recordsService.get({ collection: 'control', workspace: HOME, id })
+    const agent = await recordsService.get({ collection: 'agent', id })
+    const control = agent && await recordsService.get({ collection: 'control', id })
     const facts = agent && factsOf({ agent, control, row })
     if (facts) return facts
     throw new HttpError(404, 'That agent doesn\'t exist. It may have been deleted.')
@@ -99,18 +103,16 @@ export const agentService = {
     return { id: found[0].id, name: found[0].name }
   },
 
-  async create({ actor, id = newId('ag'), name, instructions, model, face, workspace, shared = false, people = [], sidebars = [], runsOn = HERE, summary, harness, profile, featured = false, early = false }: { actor: Caller; id?: string; name: string; instructions?: string; profile?: string; featured?: boolean; early?: boolean } & Pick<CreateAgent, 'model' | 'face' | 'workspace' | 'shared' | 'people' | 'sidebars' | 'runsOn' | 'summary' | 'harness'>): Promise<Agent> {
+  async create({ actor, id = newId('ag'), name, instructions, model, face, shared = false, people = [], sidebars = [], runsOn = HERE, summary, harness, profile, featured = false, early = false }: { actor: Caller; id?: string; name: string; instructions?: string; profile?: string; featured?: boolean; early?: boolean } & Pick<CreateAgent, 'model' | 'face' | 'shared' | 'people' | 'sidebars' | 'runsOn' | 'summary' | 'harness'>): Promise<Agent> {
     const clean = cleanName(name)
     requireModel(model)
-    if (workspace && workspace !== HOME) throw new HttpError(400, 'This install has one team.', { param: 'workspace' })
-    const ws = HOME
     const browser = await requireComputer(runsOn).then((health) => !!health.features?.browser, (err: unknown) => { if (!early) throw err; return false })
     const access = await teamOnly({ owner: actor.email, people, sidebars })
     const text = (instructions || starterInstructions(clean)).slice(0, 20_000)
     const value: AgentRecord = { name: clean, instructions: text, face: face ?? null, autoArchiveDays: 1, ...summary?.trim() && { summary: oneLine(summary) }, ...profile && { profile }, featured, createdAt: new Date().toISOString() }
-    await recordsService.put({ collection: 'agent', id, workspace: ws, parent: actor.email, personal: !shared, value })
+    await recordsService.put({ collection: 'agent', id, parent: actor.email, personal: !shared, value })
     const control: ControlRecord = { runsOn, model: model ?? defaultModel(), codeExecution: true, browser, grants: [], ...access, ...harness && { harness } }
-    await recordsService.put({ collection: 'control', parent: id, workspace: ws, personal: !shared, value: control })
+    await recordsService.put({ collection: 'control', parent: id, personal: !shared, value: control })
     emit({ name: 'agent.created', actor, target: { type: 'agent', id, name: clean, model: control.model } })
     return agentService.get({ actor, id })
   },
@@ -122,11 +124,11 @@ export const agentService = {
   async delete({ actor, id }: { actor: Caller; id: string }): Promise<Deleted<'agent'>> {
     const facts = await agentService.find({ id })
     if (!mayEdit({ facts, actor })) throw new HttpError(403, `Only ${facts.value.name}'s owner or an admin of this team can delete it.`)
-    const children = (await Promise.all(CHILDREN.map((collection) => recordsService.list({ collection, workspace: facts.workspace, parent: id })))).flat()
+    const children = (await Promise.all(CHILDREN.map((collection) => recordsService.list({ collection, parent: id })))).flat()
     for (const child of [...children, { collection: 'memory' as const, id }, { collection: 'control' as const, id }]) {
-      await recordsService.remove({ collection: child.collection, workspace: facts.workspace, id: child.id }).catch((err: unknown) => log.warn({ event: 'agent.child_not_removed', agent: id, error: messageOf(err) }))
+      await recordsService.remove({ collection: child.collection, id: child.id }).catch((err: unknown) => log.warn({ event: 'agent.child_not_removed', agent: id, error: messageOf(err) }))
     }
-    await recordsService.remove({ collection: 'agent', workspace: facts.workspace, id })
+    await recordsService.remove({ collection: 'agent', id })
     emit({ name: 'agent.deleted', actor, target: { type: 'agent', id, name: facts.value.name } })
     return deleted({ id, object: 'agent' })
   },
@@ -169,11 +171,10 @@ export const agentService = {
     }
   },
 
-  async statuses({ workspace }: { workspace?: string } = {}): Promise<Record<string, { status: AgentStatus; asleep: boolean; health: AgentHealth | null; detail?: string }>> {
+  async statuses(): Promise<Record<string, { status: AgentStatus; asleep: boolean; health: AgentHealth | null; detail?: string }>> {
     const rows = await db.selectFrom('agent').selectAll().execute()
     const states = await agent.status()
-    const mine = workspace ? rows.filter((row) => (row.workspace ?? HOME) === workspace) : rows
-    return Object.fromEntries(await Promise.all(mine.map(async (row) => {
+    return Object.fromEntries(await Promise.all(rows.map(async (row) => {
       const { health, detail } = await healthOf({ row, state: states?.[row.id] })
       return [row.id, { status: statusOf(states?.[row.id]), asleep: !row.awake, health: health === 'setup_failed' ? 'not_answering' : health, ...detail && { detail } }] as const
     })))
@@ -232,10 +233,10 @@ export const agentService = {
   async boot(): Promise<void> {
     bootedAt = Date.now()
     seed.start()
-    if (!forward.linked(HERE)) await agentService.sync({ computer: HERE }).catch((err: unknown) => log.info({ event: 'agent.sync_waits', computer: HERE, error: messageOf(err) }))
-    await reconcileSafely()
-    setInterval(() => void reconcileSafely(), RECONCILE_MS)
-    setInterval(() => void watchHealth().catch((err: unknown) => log.warn({ event: 'health.watch_failed', error: messageOf(err) })), HEALTH_MS)
+    if (!forward.linked(HERE)) await orgScope.each(() => agentService.sync({ computer: HERE })).catch((err: unknown) => log.info({ event: 'agent.sync_waits', computer: HERE, error: messageOf(err) }))
+    await orgScope.each(reconcileSafely)
+    setInterval(() => void orgScope.each(reconcileSafely), RECONCILE_MS)
+    setInterval(() => void orgScope.each(watchHealth).catch((err: unknown) => log.warn({ event: 'health.watch_failed', error: messageOf(err) })), HEALTH_MS)
   },
 }
 
@@ -248,8 +249,8 @@ function modelNameOf(key: string): string | null {
   return split ? providerService.catalog(split.provider).find((model) => model.id === split.model)?.name ?? null : null
 }
 
-export function placeOf(row: Pick<AgentRow, 'workspace' | 'shared'>): { workspace: string; personal: boolean } {
-  return { workspace: row.workspace ?? HOME, personal: !row.shared }
+export function placeOf(row: Pick<AgentRow, 'shared'>): { personal: boolean } {
+  return { personal: !row.shared }
 }
 
 async function granted({ actor, agentId, connectionId }: { actor: Caller; agentId: string; connectionId: string }): Promise<Grant> {
@@ -290,7 +291,7 @@ async function updated({ actor, id, patch }: { actor: Caller; id: string; patch:
   const name = fields.name === undefined ? undefined : cleanName(fields.name)
   if (Object.keys(fields).length || resealed) {
     const change = (value: AgentRecord): AgentRecord => ({ ...value, ...name && fields.instructions === undefined && isStarter(value) && { instructions: starterInstructions(name) }, ...fields, ...name && { name } })
-    await recordsService.put({ collection: 'agent', id, workspace: facts.workspace, parent: facts.owner, personal, value: change(facts.value), reapply: (latest) => ({ value: change(AgentRecord.parse(latest.value)) }) })
+    await recordsService.put({ collection: 'agent', id, parent: facts.owner, personal, value: change(facts.value), reapply: (latest) => ({ value: change(AgentRecord.parse(latest.value)) }) })
   }
   if (controls) {
     const change = (value: ControlRecord): ControlRecord => ({ ...value, ...model && { model }, ...codeExecution !== undefined && { codeExecution }, ...browser !== undefined && { browser }, ...harness && { harness }, ...access })
@@ -341,14 +342,14 @@ async function requireOwner({ actor, id }: { actor: Caller; id: string }): Promi
 
 async function editControl({ facts, personal = facts.personal, change }: { facts: AgentFacts; personal?: boolean; change: (value: ControlRecord) => ControlRecord }): Promise<void> {
   if (!facts.control) throw new HttpError(409, `${facts.value.name}'s settings aren't saved yet. Try again in a moment.`)
-  await recordsService.put({ collection: 'control', parent: facts.id, workspace: facts.workspace, personal, value: change(facts.control), reapply: (latest) => ({ value: change(ControlRecord.parse(latest.value)) }) })
+  await recordsService.put({ collection: 'control', parent: facts.id, personal, value: change(facts.control), reapply: (latest) => ({ value: change(ControlRecord.parse(latest.value)) }) })
 }
 
 async function reseal({ facts, personal }: { facts: AgentFacts; personal: boolean }): Promise<void> {
-  const memory = await recordsService.get({ collection: 'memory', workspace: facts.workspace, id: facts.id })
-  const children = (await Promise.all(CHILDREN.map(async (collection) => (await recordsService.list({ collection, workspace: facts.workspace, parent: facts.id })).map((child) => ({ ...child, collection }))))).flat()
-  if (memory && !memory.deleted) await recordsService.put({ collection: 'memory', parent: facts.id, workspace: facts.workspace, personal, value: memory.value })
-  for (const child of children) await recordsService.put({ collection: child.collection, id: child.id, parent: facts.id, workspace: facts.workspace, personal, value: child.value, secret: child.secret })
+  const memory = await recordsService.get({ collection: 'memory', id: facts.id })
+  const children = (await Promise.all(CHILDREN.map(async (collection) => (await recordsService.list({ collection, parent: facts.id })).map((child) => ({ ...child, collection }))))).flat()
+  if (memory && !memory.deleted) await recordsService.put({ collection: 'memory', parent: facts.id, personal, value: memory.value })
+  for (const child of children) await recordsService.put({ collection: child.collection, id: child.id, parent: facts.id, personal, value: child.value, secret: child.secret })
 }
 
 async function requireComputer(id: string) {
@@ -427,7 +428,7 @@ async function teamOnly({ owner, people, sidebars }: { owner: string; people: st
 async function everything(): Promise<AgentFacts[]> {
   const rows = await db.selectFrom('agent').selectAll().execute()
   const byId = new Map(rows.map((row) => [row.id, row]))
-  const [agents, controls] = await Promise.all([recordsService.list({ collection: 'agent', workspace: HOME }), recordsService.list({ collection: 'control', workspace: HOME })])
+  const [agents, controls] = await Promise.all([recordsService.list({ collection: 'agent' }), recordsService.list({ collection: 'control' })])
   const control = new Map(controls.map((each) => [each.id, each]))
   return agents.flatMap((agent) => factsOf({ agent, control: control.get(agent.id) ?? null, row: byId.get(agent.id) }) ?? []).sort((a, b) => a.value.createdAt.localeCompare(b.value.createdAt))
 }
@@ -435,7 +436,7 @@ async function everything(): Promise<AgentFacts[]> {
 function factsOf({ agent, control, row }: { agent: Held; control: Held | null; row: AgentRow | undefined }): AgentFacts | null {
   const value = AgentRecord.safeParse(agent.value).data
   if (!value || !agent.parent) return null
-  return { id: agent.id, workspace: agent.workspace, owner: agent.parent, personal: !!agent.personal, by: agent.by, value, control: ControlRecord.safeParse(control?.value).data ?? null, row }
+  return { id: agent.id, owner: agent.parent, personal: !!agent.personal, by: agent.by, value, control: ControlRecord.safeParse(control?.value).data ?? null, row }
 }
 
 async function discordUserOf(agentId: string): Promise<string | null> {
@@ -458,7 +459,7 @@ async function agentOf({ facts, actor, states }: { facts: AgentFacts; actor: Cal
     status: here ? statusOf(states?.[facts.id]) : 'missing', health: health.health, healthDetail: health.detail, summary: value.summary ?? '', about: value.summary || jobOf({ instructions: value.instructions, name: value.name }), profile: value.profile ?? null, featured: value.featured, harness: control?.harness ?? 'hermes', discordUserId, net: here ? row.net : 0,
     instructions: value.instructions, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, face: value.face, canEdit: mayEdit({ facts, actor }),
     runsHere: here, runsNowhere: !here, runsOn: control?.runsOn ?? null, runsOnName: null, runsOnServer: false,
-    changedBy: null, workspace: null, shared: !facts.personal, people: facts.control?.people ?? [], sidebars: facts.control?.sidebars ?? [], inSidebar: inSidebar(accessOf(facts), actor.email), owner: facts.owner,
+    changedBy: null, shared: !facts.personal, people: facts.control?.people ?? [], sidebars: facts.control?.sidebars ?? [], inSidebar: inSidebar(accessOf(facts), actor.email), owner: facts.owner,
     canManage: mayEdit({ facts, actor }), ...apply.state(facts.id), autoArchiveDays: value.autoArchiveDays, createdAt: value.createdAt,
   }
 }
@@ -613,4 +614,4 @@ export function cleanName(name: string): string {
 
 export type AgentRow = Selectable<Database['agent']>
 export type GatewayAgent = { id: string; owner_id: string; net: number; harness?: Harness }
-export type AgentFacts = { id: string; workspace: string; owner: string; personal: boolean; by: string | null; value: AgentRecord; control: ControlRecord | null; row: AgentRow | undefined }
+export type AgentFacts = { id: string; owner: string; personal: boolean; by: string | null; value: AgentRecord; control: ControlRecord | null; row: AgentRow | undefined }

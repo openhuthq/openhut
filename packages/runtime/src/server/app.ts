@@ -2,6 +2,7 @@ import Fastify from 'fastify'
 import websocket from '@fastify/websocket'
 import { watchFile } from 'node:fs'
 import { config, HOSTING_FILE, readHosting } from './platform/config.ts'
+import { orgScope } from './platform/org-scope.ts'
 import { db, migrate } from './platform/db.ts'
 import { emit, log } from './platform/events.ts'
 import { answerErrors, messageOf } from './platform/http-error.ts'
@@ -39,17 +40,20 @@ const applyHosting = async (): Promise<void> => {
   if (config.publicUrl && settings.address() !== addressOf(config.publicUrl)) await saveAddress(addressOf(config.publicUrl))
   await teamService.pinOwner()
 }
-await applyHosting()
-watchFile(HOSTING_FILE, { interval: 1000 }, () => {
-  if (!readHosting()) return
-  emit({ name: 'hosting.changed' })
-  void applyHosting().catch((err: unknown) => log.warn({ event: 'hosting.apply_failed', error: messageOf(err) }))
-})
-writeCaddyfile()
+if (!config.cloud) {
+  await applyHosting()
+  watchFile(HOSTING_FILE, { interval: 1000 }, () => {
+    if (!readHosting()) return
+    emit({ name: 'hosting.changed' })
+    void applyHosting().catch((err: unknown) => log.warn({ event: 'hosting.apply_failed', error: messageOf(err) }))
+  })
+  writeCaddyfile()
+}
 await computerService.boot()
 
-const app = Fastify({ logger: false, bodyLimit: 1 << 20, trustProxy: (address: string, hop: number) => hop === 0 && (config.behindProxy || address === '127.0.0.1'), forceCloseConnections: true }).withTypeProvider<ZodTypeProvider>()
+const app = Fastify({ rewriteUrl: orgScope.rewriteUrl, logger: false, bodyLimit: 1 << 20, trustProxy: (address: string, hop: number) => hop === 0 && (config.behindProxy || address === '127.0.0.1'), forceCloseConnections: true }).withTypeProvider<ZodTypeProvider>()
 answerErrors(app)
+orgScope.hooks(app)
 guardProxy(app)
 app.setValidatorCompiler(validatorCompiler)
 app.setSerializerCompiler(serializerCompiler)
@@ -62,7 +66,7 @@ await app.register(healthController, { prefix: '/health' })
 await app.register(healthController, { prefix: '/api/health' })
 await app.register(machineController, { prefix: '/api' })
 await app.register(cloudController, { prefix: '/api/cloud' })
-await app.register(exportController, { prefix: '/api/export' })
+if (!config.cloud) await app.register(exportController, { prefix: '/api/export' })
 await app.register(meController, { prefix: '/api/me' })
 await app.register(subscriptionController, { prefix: '/api/me/subscriptions' })
 await app.register(setupController, { prefix: '/api/setup' })

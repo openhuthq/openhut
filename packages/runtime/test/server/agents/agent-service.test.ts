@@ -7,7 +7,7 @@ import { recordsService } from '../../../src/server/platform/records.ts'
 import { runSet } from '../../../src/server/agents/run-set.ts'
 import { HttpError } from '../../../src/server/platform/http-error.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
-import { fakeAgentd, HOME, refresh, signIn } from './signed-in.ts'
+import { fakeAgentd, refresh, signIn } from './signed-in.ts'
 import { setTimeout as wait } from 'node:timers/promises'
 import { emit } from '../../../src/server/platform/events.ts'
 import { sleep } from '../../../src/server/computers/sleep.ts'
@@ -118,7 +118,7 @@ test('a deleted agent leaves this computer and its records', async () => {
   const made = await agentService.create({ actor: owner, name: 'Brief' })
   await agentService.delete({ actor: owner, id: made.id })
   assert.equal(await db.selectFrom('agent').select('id').where('id', '=', made.id).executeTakeFirst(), undefined)
-  assert.equal((await recordsService.get({ collection: 'agent', workspace: HOME, id: made.id }))?.deleted, true)
+  assert.equal((await recordsService.get({ collection: 'agent', id: made.id }))?.deleted, true)
 })
 
 test('an agent this computer couldn\'t set up says so as its health, with the reason, until a later try works', async () => {
@@ -129,7 +129,7 @@ test('an agent this computer couldn\'t set up says so as its health, with the re
   const failed = await agentService.get({ actor: owner, id: made.id })
   assert.equal(failed.health, 'setup_failed')
   assert.match(failed.healthDetail, /Pool overlaps/)
-  assert.equal((await agentService.statuses({ workspace: HOME }))[made.id]?.health, 'not_answering')
+  assert.equal((await agentService.statuses())[made.id]?.health, 'not_answering')
   agentd.failing.delete(made.id)
   await agentService.reapply({ id: made.id })
   assert.notEqual((await agentService.get({ actor: owner, id: made.id })).health, 'setup_failed')
@@ -161,8 +161,8 @@ test('a summary never breaks a record: long ones are clamped, and the copies 0.6
   const written = await agentService.create({ actor: owner, name: 'Writer', instructions: '# Writer\nWrites the changelog.', summary: 'Writes the changelog every Friday.' })
   const copied = await agentService.create({ actor: owner, name: 'Copied', instructions: '# Copied\nAnswers   support tickets.' })
   const put = async (id: string, summary: string) => {
-    const held = await recordsService.get({ collection: 'agent', workspace: HOME, id })
-    await recordsService.put({ collection: 'agent', id, workspace: HOME, parent: held?.parent, personal: !!held?.personal, value: { ...(held?.value as object), summary } })
+    const held = await recordsService.get({ collection: 'agent', id })
+    await recordsService.put({ collection: 'agent', id, parent: held?.parent, personal: !!held?.personal, value: { ...(held?.value as object), summary } })
   }
   await put(keeper.id, long)
   await put(copied.id, 'Answers support tickets.')

@@ -3,21 +3,21 @@ import { jobOf } from '../../server/agents/agent-service.ts'
 import { db } from '../../server/platform/db.ts'
 import { listen, log } from '../../server/platform/events.ts'
 import { messageOf } from '../../server/platform/http-error.ts'
-import { HOME } from '../../server/team/home.ts'
+import { orgScope } from '../../server/platform/org-scope.ts'
 
 const lines = new Map<string, string>()
 
 export const team = {
   start(): void {
     listen(({ name }) => { if (/^agent\.(created|updated|deleted|synced)$/.test(name)) void team.load() })
-    void team.load()
+    void orgScope.each(() => team.load())
   },
 
   async load(): Promise<void> {
     try {
-      const rows = await db.selectFrom('agent').select(['id', 'name', 'summary', 'instructions', 'shared', 'workspace']).orderBy('name').execute()
+      const rows = await db.selectFrom('agent').select(['id', 'name', 'summary', 'instructions', 'shared']).orderBy('name').execute()
       for (const row of rows) {
-        const mates = rows.filter((each) => each.id !== row.id && each.shared && (each.workspace ?? HOME) === (row.workspace ?? HOME))
+        const mates = rows.filter((each) => each.id !== row.id && each.shared)
         const text = teamPrompt(mates.map((mate) => ({ name: mate.name, summary: mate.summary || jobOf({ instructions: mate.instructions, name: mate.name }) })))
         if (lines.get(row.id) === text) continue
         lines.set(row.id, text)

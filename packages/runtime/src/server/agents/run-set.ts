@@ -12,8 +12,8 @@ import { HttpError, messageOf } from '../platform/http-error.ts'
 import { portsFree } from '../platform/network.ts'
 import { newId, seal } from '../platform/secrets.ts'
 import { recordsService, type Change, type Held } from '../platform/records.ts'
-import { HOME } from '../team/home.ts'
 import { apply } from './apply.ts'
+import { orgScope } from '../platform/org-scope.ts'
 
 const MAX_AGENTS = 250
 const START_MS = 5_000
@@ -27,7 +27,7 @@ const greetings = new Map<string, () => Promise<void>>()
 export const runSet = {
   async start(): Promise<void> {
     runSet.watch()
-    const done = runSet.refresh().catch((err: unknown) => log.warn({ event: 'run_set.refresh_failed', error: messageOf(err) }))
+    const done = orgScope.each(() => runSet.refresh()).catch((err: unknown) => log.warn({ event: 'run_set.refresh_failed', error: messageOf(err) }))
     await Promise.race([done, new Promise((resolve) => setTimeout(resolve, START_MS).unref())])
   },
 
@@ -38,7 +38,7 @@ export const runSet = {
 
   refresh: (): Promise<void> => serial(refreshOnce),
 
-  project: ({ workspace, id }: { workspace: string; id: string }): Promise<void> => serial(() => project({ workspace, id })),
+  project: ({ id }: { id: string }): Promise<void> => serial(() => project({ id })),
 
   settle: (id: string): Promise<void> => settle(id),
 
@@ -55,41 +55,39 @@ function serial(step: () => Promise<void>): Promise<void> {
 }
 
 async function heard(change: Change): Promise<void> {
-  const id = CHILD_KINDS.has(change.collection) ? (await recordsService.get({ collection: change.collection, workspace: change.workspace, id: change.id }).catch(() => null))?.parent : AGENT_KINDS.has(change.collection) ? change.id : undefined
+  const id = CHILD_KINDS.has(change.collection) ? (await recordsService.get({ collection: change.collection, id: change.id }).catch(() => null))?.parent : AGENT_KINDS.has(change.collection) ? change.id : undefined
   if (!id) return
   if (change.collection !== 'agent' && change.collection !== 'control' && !await db.selectFrom('agent').select('id').where('id', '=', id).executeTakeFirst()) return
-  await runSet.project({ workspace: change.workspace, id })
+  await runSet.project({ id })
     .then(() => change.backup ? undefined : apply.request(id))
     .catch((err: unknown) => log.warn({ event: 'run_set.apply_failed', agent: id, error: messageOf(err) }))
 }
 
 async function refreshOnce(): Promise<void> {
   const ids = new Set<string>()
-  for (const agent of await recordsService.list({ collection: 'agent', workspace: HOME })) {
-    await project({ workspace: HOME, id: agent.id }).catch((err: unknown) => log.warn({ event: 'run_set.apply_failed', agent: agent.id, error: messageOf(err) }))
+  for (const agent of await recordsService.list({ collection: 'agent' })) {
+    await project({ id: agent.id }).catch((err: unknown) => log.warn({ event: 'run_set.apply_failed', agent: agent.id, error: messageOf(err) }))
     ids.add(agent.id)
   }
   for (const row of await db.selectFrom('agent').select('id').execute()) ids.add(row.id)
   for (const id of ids) await apply.request(id).catch((err: unknown) => log.warn({ event: 'run_set.apply_failed', agent: id, error: messageOf(err) }))
 }
 
-async function project({ workspace, id }: { workspace: string; id: string }): Promise<void> {
-  if (workspace !== HOME) return
-  const [agent, control] = await Promise.all([recordsService.get({ collection: 'agent', workspace, id }), recordsService.get({ collection: 'control', workspace, id })])
+async function project({ id }: { id: string }): Promise<void> {
+  const [agent, control] = await Promise.all([recordsService.get({ collection: 'agent', id }), recordsService.get({ collection: 'control', id })])
   if (agent && control && placeable({ agent, control })) await keep({ agent, control })
 }
 
 async function settle(id: string): Promise<void> {
   const row = await db.selectFrom('agent').selectAll().where('id', '=', id).executeTakeFirst()
   if (!row) return
-  const workspace = row.workspace ?? HOME
-  const [agent, control] = await Promise.all([recordsService.get({ collection: 'agent', workspace, id }), recordsService.get({ collection: 'control', workspace, id })])
-  if (workspace !== HOME || !agent || !control || !placeable({ agent, control })) {
-    if (workspace !== HOME || agent?.deleted || control?.deleted) await leave(row)
+  const [agent, control] = await Promise.all([recordsService.get({ collection: 'agent', id }), recordsService.get({ collection: 'control', id })])
+  if (!agent || !control || !placeable({ agent, control })) {
+    if (agent?.deleted || control?.deleted) await leave(row)
     return
   }
-  const children = async (collection: 'skill') => recordsService.list({ collection, workspace, parent: id })
-  const [skills, memory] = await Promise.all([children('skill'), recordsService.get({ collection: 'memory', workspace, id })])
+  const children = async (collection: 'skill') => recordsService.list({ collection, parent: id })
+  const [skills, memory] = await Promise.all([children('skill'), recordsService.get({ collection: 'memory', id })])
   await agentService.reapply({ id })
   await memoryService.applyRecord({ agentId: id, record: memory && !memory.deleted ? memory : null })
   await skillService.applyRecords({ agentId: id, records: skills })
@@ -107,14 +105,14 @@ async function keep({ agent, control }: { agent: Held; control: Held }): Promise
   const placed = ControlRecord.parse(control.value)
   const fields = {
     name: value.name, instructions: value.instructions, face: value.face, model: placed.model, code_execution: placed.codeExecution, web_browser: placed.browser,
-    runs_on: placed.runsOn, workspace: agent.workspace === HOME ? null : agent.workspace, shared: !agent.personal, people: JSON.stringify(placed.people), owner: agent.parent ?? null,
+    runs_on: placed.runsOn, shared: !agent.personal, people: JSON.stringify(placed.people), owner: agent.parent ?? null,
     summary: value.summary ?? '', profile: value.profile ?? null, featured: value.featured, harness: placed.harness ?? 'hermes',
   }
   const row = await db.selectFrom('agent').select('id').where('id', '=', agent.id).executeTakeFirst()
   if (row) await db.updateTable('agent').set(fields).where('id', '=', agent.id).execute()
   else await db.insertInto('agent').values({ id: agent.id, ...fields, owner_id: await ownerId(), net: await freeNet(), channel_key: seal(randomBytes(24).toString('hex')), created_at: value.createdAt }).execute()
   await grantsOf({ agentId: agent.id, connections: placed.grants.map((grant) => grant.connection) })
-  const children = async (collection: 'channel' | 'routine') => recordsService.list({ collection, workspace: agent.workspace, parent: agent.id })
+  const children = async (collection: 'channel' | 'routine') => recordsService.list({ collection, parent: agent.id })
   const [channels, routines] = await Promise.all([children('channel'), children('routine')])
   const greet = await channelService.applyRecords({ agentId: agent.id, records: channels })
   const before = greetings.get(agent.id)

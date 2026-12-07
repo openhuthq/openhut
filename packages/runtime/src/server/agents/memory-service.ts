@@ -35,13 +35,13 @@ export const memoryService = {
       emit({ name: 'memory.updated', actor, target: { type: 'memory', id: agentId, file: target, entries: entries.length } })
     }
     const changed = (value: MemoryRecord): MemoryRecord => ({ ...value, ...Object.fromEntries(TARGETS.filter((target) => patch[target]).map((target) => [target, next[target]])) })
-    await recordsService.put({ collection: 'memory', parent: agentId, workspace: facts.workspace, personal: facts.personal, value: next, reapply: (latest) => ({ value: changed(MemoryRecord.safeParse(latest.value).data ?? raw) }) })
+    await recordsService.put({ collection: 'memory', parent: agentId, personal: facts.personal, value: next, reapply: (latest) => ({ value: changed(MemoryRecord.safeParse(latest.value).data ?? raw) }) })
     if (facts.row) await memoryService.applyRecord({ agentId, record: { value: next } })
     return memoryOf({ agentId, raw: next })
   },
 
   async backUp({ agentId }: { agentId: string }): Promise<void> {
-    const row = await db.selectFrom('agent').select(['workspace', 'shared']).where('id', '=', agentId).executeTakeFirst()
+    const row = await db.selectFrom('agent').select(['shared']).where('id', '=', agentId).executeTakeFirst()
     if (!row) return
     const value = await disk(agentId)
     const text = JSON.stringify(value)
@@ -64,7 +64,7 @@ export const memoryService = {
 
 async function rawOf(facts: AgentFacts): Promise<MemoryRecord> {
   if (facts.row) return disk(facts.id)
-  const held = await recordsService.get({ collection: 'memory', workspace: facts.workspace, id: facts.id })
+  const held = await recordsService.get({ collection: 'memory', id: facts.id })
   return MemoryRecord.safeParse(held?.value).data ?? { notes: null, people: null }
 }
 

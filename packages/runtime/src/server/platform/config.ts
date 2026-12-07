@@ -38,6 +38,8 @@ const unslashed = (url: string | undefined): string | undefined => url?.replace(
 
 export const config = {
   dataDir: DATA,
+  cloud: unslashed(env.get('OPENHUT_CLOUD').asString()), // Cloud: the base address (https://cloud.openhut.dev); every org lives under /<slug> and the database holds many orgs
+  openrouterProvisioningKey: env.get('OPENROUTER_PROVISIONING_KEY').asString(), // Cloud: the OpenRouter management key that mints each org's credits key
   port: env.get('PORT').default('8787').asPortNumber(), // the server's HTTP port
   host: env.get('OPENHUT_HOST').default('127.0.0.1').asString(), // the address it listens on
   gatewayPort: GATEWAY_PORT,

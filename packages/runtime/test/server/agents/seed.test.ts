@@ -6,7 +6,6 @@ import { settings } from '../../../src/server/platform/settings.ts'
 import { recordsService } from '../../../src/server/platform/records.ts'
 import { defaultModel } from '../../../src/server/agents/agent-service.ts'
 import { seed } from '../../../src/server/agents/seed.ts'
-import { HOME } from '../../../src/server/team/home.ts'
 
 await migrate()
 await db.insertInto('person').values({ id: 'usr_seedownr', email: 'seed@example.com', role: 'owner' }).execute()
@@ -21,6 +20,6 @@ test('the Chief of Staff is made at boot, before this computer\'s agents can run
   const started = Date.now()
   await seed.run()
   assert.ok(Date.now() - started < 5_000)
-  const control = (await recordsService.list({ collection: 'control', workspace: HOME, parent: EGGHEAD.id }))[0]?.value as { model: string; browser: boolean }
+  const control = (await recordsService.list({ collection: 'control', parent: EGGHEAD.id }))[0]?.value as { model: string; browser: boolean }
   assert.deepEqual([control.model, control.browser], ['openrouter:deepseek/deepseek-v4.1-flash', false])
 })

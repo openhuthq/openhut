@@ -1,7 +1,7 @@
 import * as z from 'zod/mini'
 import { Timestamp, atLeastOneField } from '../api.ts'
 
-export const ProviderId = z.enum(['claude', 'codex', 'openrouter', 'openai', 'compatible'])
+export const ProviderId = z.enum(['claude', 'codex', 'openrouter', 'openai', 'compatible', 'credits'])
 export type ProviderId = z.infer<typeof ProviderId>
 
 export const ProviderKind = z.enum(['subscription', 'key'])
@@ -15,13 +15,14 @@ export const PROVIDERS = [
   { id: 'openrouter', kind: 'key', name: 'OpenRouter', short: 'OpenRouter', blurb: 'One key for hundreds of models', keysAt: 'openrouter.ai/keys', keyHint: 'sk-or-v1-…' },
   { id: 'openai', kind: 'key', name: 'OpenAI', short: 'OpenAI', blurb: 'GPT models with your OpenAI key', keysAt: 'platform.openai.com/api-keys', keyHint: 'sk-…' },
   { id: 'compatible', kind: 'key', name: 'OpenAI-compatible', short: 'OpenAI-compatible', blurb: 'Any API like xAI, Groq or your own server', keysAt: null, keyHint: null },
+  { id: 'credits', kind: 'key', name: 'OpenHut credits', short: 'Credits', blurb: 'Hundreds of models, paid from your Cloud credits', keysAt: null, keyHint: null },
 ] as const satisfies readonly { id: ProviderId; kind: ProviderKind; name: string; short: string; blurb: string; keysAt: string | null; keyHint: string | null }[]
 
 export type ProviderInfo = (typeof PROVIDERS)[number]
 
 export const providerInfo = (id: ProviderId): ProviderInfo => PROVIDERS.find((each) => each.id === id) ?? PROVIDERS[0]
 
-export const ModelKey = z.string().check(z.regex(/^(claude|codex|openrouter|openai|compatible):\S{1,200}$/, 'Use provider:model, like claude:sonnet.'))
+export const ModelKey = z.string().check(z.regex(/^(claude|codex|openrouter|openai|compatible|credits):\S{1,200}$/, 'Use provider:model, like claude:sonnet.'))
 export type ModelKey = z.infer<typeof ModelKey>
 
 export function splitModelKey(key: string): { provider: ProviderId; model: string } | undefined {

@@ -9,6 +9,7 @@ import { db } from '../../server/platform/db.ts'
 import { log } from '../../server/platform/events.ts'
 import { messageOf } from '../../server/platform/http-error.ts'
 import { moveToInstructions } from './move.ts'
+import { orgScope } from '../../server/platform/org-scope.ts'
 
 const KEPT_MS = 30 * 86_400_000
 
@@ -22,7 +23,7 @@ export const post = definePlugin({
       place text not null, text text not null, incident text, created_at timestamptz not null default now())`.execute(db)
     await sql`create index if not exists agent_post_agent on agent_post (agent_id, created_at desc)`.execute(db)
   },
-  start: () => void moveToInstructions().catch((err: unknown) => log.warn({ event: 'post.move_failed', error: messageOf(err) })),
+  start: () => void orgScope.each(moveToInstructions).catch((err: unknown) => log.warn({ event: 'post.move_failed', error: messageOf(err) })),
   afterTurn: async ({ agentId, since }) => {
     const rows = await db.selectFrom('agent_post').select(['platform', 'chat_id', 'place', 'text']).where('agent_id', '=', agentId).where('created_at', '>=', since).orderBy('seq').execute()
     return rows.length ? { type: 'data-notified', data: rows.map((row) => ({ place: { platform: row.platform, chat_id: row.chat_id, chat_name: row.place }, text: row.text })) } : undefined

@@ -7,6 +7,7 @@ import { threadService } from '../../server/threads/thread-service.ts'
 import { createTables } from './tables.ts'
 import { team } from './team.ts'
 import { teamActivity } from './activity.ts'
+import { orgScope } from '../../server/platform/org-scope.ts'
 
 export const chat = definePlugin({
   name: 'chat',
@@ -28,7 +29,7 @@ export const chat = definePlugin({
   }),
   start: () => {
     team.start()
-    void threadService.backfillMembers()
-    void threadService.recover().finally(() => hub.start())
+    void orgScope.each(() => threadService.backfillMembers())
+    void orgScope.each(() => threadService.recover()).finally(() => hub.start())
   },
 })

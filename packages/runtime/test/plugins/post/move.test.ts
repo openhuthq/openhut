@@ -5,14 +5,13 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { recordsService } from '../../../src/server/platform/records.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
-import { HOME } from '../../../src/server/team/home.ts'
 
 await migrate()
 await db.insertInto('person').values({ id: 'usr_moveown1', email: 'move@example.com', role: 'owner', removed_at: null }).execute()
 const notify = JSON.stringify({ default: { platform: 'discord', chat_id: '111', chat_name: '#alerts' }, rules: 'Outages go to #alerts.' })
 for (const [id, name, stored, net] of [['ag_movepol1', 'Police', notify, 97], ['ag_moveops1', 'Ops', null, 98]] as const) {
   await db.insertInto('agent').values({ id, name, owner_id: 'usr_moveown1', instructions: `You are ${name}.`, model: 'sonnet', net, channel_key: seal('k'.repeat(48)), notify: stored, awake: true }).execute()
-  await recordsService.put({ collection: 'agent', id, workspace: HOME, value: { name, instructions: `You are ${name}.`, face: null, awake: true, autoArchiveDays: 1, featured: false, createdAt: new Date().toISOString() } })
+  await recordsService.put({ collection: 'agent', id, value: { name, instructions: `You are ${name}.`, face: null, awake: true, autoArchiveDays: 1, featured: false, createdAt: new Date().toISOString() } })
 }
 const discord = JSON.stringify({ platform: 'discord', chat_id: '222', chat_type: 'group', chat_name: 'ops', place: '#ops' })
 const app = JSON.stringify({ platform: 'api_server', chat_id: 'ag_moveops1', place: 'the OpenHut app' })
@@ -25,7 +24,7 @@ await db.insertInto('inbox_source').values([
 await db.insertInto('chat_thread').values({ id: 'th_moveold1', agent_id: 'ag_moveops1', key: 'discord:222:x', title: 'CPU high', origin: JSON.stringify({ platform: 'webhook', label: 'DO alerts' }), channel: 'discord', place: discord }).execute()
 await db.insertInto('inbox_thread').values({ source_id: 'wh_movedisc', group_key: '', thread_id: 'th_moveold1' }).execute()
 
-const instructionsOf = async (id: string) => ((await recordsService.get({ collection: 'agent', workspace: HOME, id }))?.value as { instructions: string }).instructions
+const instructionsOf = async (id: string) => ((await recordsService.get({ collection: 'agent', id }))?.value as { instructions: string }).instructions
 
 test('the notify rules and usual place move into the agent\'s instructions', () => {
   assert.equal(rulesText(notify), '## Where to post\nYour usual place to post is #alerts: post_message posts there when you leave place out.\nOutages go to #alerts.')
@@ -49,5 +48,5 @@ test('at boot, notify rules, routine places and webhook channels move into instr
   assert.equal((await db.selectFrom('inbox_source').select('origin').where('id', '=', 'rt_moveapp1').executeTakeFirstOrThrow()).origin, app)
   assert.equal(JSON.parse((await db.selectFrom('inbox_source').select('origin').where('id', '=', 'wh_movedisc').executeTakeFirstOrThrow()).origin).platform, 'api_server')
   assert.deepEqual(await db.selectFrom('inbox_thread').selectAll().where('source_id', '=', 'wh_movedisc').execute(), [])
-  assert.equal(((await recordsService.get({ collection: 'routine', workspace: HOME, id: 'rt_movedisc' }))?.value as { plan: string }).plan, routine.plan)
+  assert.equal(((await recordsService.get({ collection: 'routine', id: 'rt_movedisc' }))?.value as { plan: string }).plan, routine.plan)
 })

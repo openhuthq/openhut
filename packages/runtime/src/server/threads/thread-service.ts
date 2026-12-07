@@ -17,7 +17,7 @@ import { HttpError, messageOf } from '../platform/http-error.ts'
 import { deleted } from '../platform/responses.ts'
 import { agentService } from '../agents/agent-service.ts'
 import { apply } from '../agents/apply.ts'
-import { HERE, HOME } from '../team/home.ts'
+import { HERE } from '../team/home.ts'
 import { newId } from '../platform/secrets.ts'
 import { recordsService } from '../platform/records.ts'
 import { peopleOf, type Caller } from '../team/identity.ts'
@@ -28,6 +28,7 @@ import { turnWork, workFeed } from './work.ts'
 import { liveThreads, type LiveTurnHandle } from './live.ts'
 import { statusChunk, turns, type TurnEnd, type TurnRun } from './turns.ts'
 import { threadMembers, type MemberRow } from './thread-members.ts'
+import { orgScope } from '../platform/org-scope.ts'
 
 const TURN_MS = 2 * 60 * 60_000
 const DAY_MS = 24 * 60 * 60_000
@@ -353,7 +354,7 @@ export const threadService = {
   },
 
   startArchiving(): void {
-    const sweep = () => void threadService.archiveIdle().catch((err: unknown) => log.warn({ event: 'thread.archive_sweep_failed', error: messageOf(err) }))
+    const sweep = () => void orgScope.each(() => threadService.archiveIdle()).catch((err: unknown) => log.warn({ event: 'thread.archive_sweep_failed', error: messageOf(err) }))
     sweep()
     setInterval(sweep, ARCHIVE_SWEEP_MS).unref()
   },
@@ -373,7 +374,7 @@ export const threadService = {
     const chat = await chatOf(id)
     const agent = await runner({ actor, id: chat.agent.id })
     const said = await saidOf(chat)
-    for (const each of said) await recordsService.remove({ collection: 'message', workspace: workspaceOf(agent), id: each.id, queue: true })
+    for (const each of said) await recordsService.remove({ collection: 'message', id: each.id, queue: true })
     if (chat.row) await db.deleteFrom('chat_thread').where('id', '=', id).execute()
     if (chat.row) await db.deleteFrom('thread_member').where('thread_id', '=', id).execute()
     cache.delete(id)
@@ -451,7 +452,7 @@ export const threadService = {
       resumed.set(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id }) ?? chat.agent.id}`, at)
       failedBefore.set(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id }) ?? chat.agent.id}`, failsOf(reply.message))
       answeredHere.delete(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id })}`)
-      await recordsService.remove({ collection: 'message', workspace: workspaceOf(chat.agent), id: reply.id, queue: true })
+      await recordsService.remove({ collection: 'message', id: reply.id, queue: true })
     }
     if (trailing.length) cache.delete(chat.id)
     if (!asked) return { agentId: (trailing.length === 1 && replier({ message: trailing[0].message, lead: chat.agent.id })) || chat.agent.id }
@@ -521,7 +522,7 @@ export const threadService = {
     if (!found) return
     const metadata = found.message.metadata && typeof found.message.metadata === 'object' ? found.message.metadata as Record<string, unknown> : {}
     const message = { ...found.message, metadata: change(metadata) }
-    await recordsService.put({ collection: 'message', id: messageId, parent: chat.id, workspace: workspaceOf(chat.agent), value: { message, ...found.session && { session: found.session } } satisfies MessageValue, queue: true })
+    await recordsService.put({ collection: 'message', id: messageId, parent: chat.id, value: { message, ...found.session && { session: found.session } } satisfies MessageValue, queue: true })
     cache.delete(chat.id)
     emit({ name: 'thread.updated', target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
   },
@@ -634,7 +635,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     const hops = Math.max(0, ...waiting.map((each) => hopsOf(each.message))) + 1
     const by = byOf(waiting)
     const personId = personOf(waiting)
-    const tags = silent ? [] : taggedIn({ text, names: await workspaceNames(chat.agent) }).filter((each) => each !== agent.id)
+    const tags = silent ? [] : taggedIn({ text, names: await teamNames() }).filter((each) => each !== agent.id)
     const metadata = {
       ...agent.id !== lead && { agentId: agent.id }, answered, hops, ...by && { by }, ...personId && { personId },
       ...waiting.every((each) => isWake(each.message)) && { wake: true },
@@ -776,9 +777,9 @@ async function namesOf(ids: string[]): Promise<Map<string, string>> {
   return new Map(rows.map((row) => [row.id, row.name]))
 }
 
-async function workspaceNames(agent: AgentRow): Promise<Map<string, string>> {
-  const rows = await db.selectFrom('agent').select(['id', 'name', 'workspace']).execute()
-  return new Map(rows.filter((row) => (row.workspace ?? HOME) === workspaceOf(agent)).map((row) => [row.id, row.name]))
+async function teamNames(): Promise<Map<string, string>> {
+  const rows = await db.selectFrom('agent').select(['id', 'name']).execute()
+  return new Map(rows.map((row) => [row.id, row.name]))
 }
 
 export function taggedIn({ text, names }: { text: string; names: Map<string, string> }): string[] {
@@ -821,7 +822,7 @@ async function runner({ actor, id }: { actor: Caller; id: string }): Promise<Age
 function saidOf({ id, agent }: Chat): Promise<Said[]> {
   const held = cache.get(id)
   if (held) return held
-  const found = recordsService.list({ collection: 'message', workspace: workspaceOf(agent), parent: id }).then((rows) => rows.flatMap((row) => {
+  const found = recordsService.list({ collection: 'message', parent: id }).then((rows) => rows.flatMap((row) => {
     const value = z.safeParse(MessageValue, row.value).data
     return value ? [{ id: row.id, by: row.by, message: { ...value.message, id: row.id }, session: value.session }] : []
   }).sort((a, b) => a.id < b.id ? -1 : 1))
@@ -832,7 +833,7 @@ function saidOf({ id, agent }: Chat): Promise<Said[]> {
 
 async function write({ chat, message: given, session }: { chat: Chat; message: ChatMessage; session?: string }): Promise<void> {
   const message = await withAgentMentions({ chat, message: given })
-  await recordsService.put({ collection: 'message', id: message.id, parent: chat.id, workspace: workspaceOf(chat.agent), value: { message, ...session && { session } } satisfies MessageValue, queue: true })
+  await recordsService.put({ collection: 'message', id: message.id, parent: chat.id, value: { message, ...session && { session } } satisfies MessageValue, queue: true })
   cache.delete(chat.id)
   if (chat.row) await db.updateTable('chat_thread').set({ archived_at: null }).where('id', '=', chat.id).where('archived_at', 'is not', null).execute()
   if (chat.row) await threadMembers.revive(chat.id)
@@ -843,7 +844,7 @@ async function write({ chat, message: given, session }: { chat: Chat; message: C
 async function withAgentMentions({ chat, message }: { chat: Chat; message: ChatMessage }): Promise<ChatMessage> {
   const text = textOf(message)
   if (!text.includes('@')) return message
-  const names = await workspaceNames(chat.agent)
+  const names = await teamNames()
   const tagged = taggedIn({ text, names })
   const meta = metaOf(message)
   const kept = Array.isArray(meta.mentions) ? meta.mentions as { id: string; kind: string }[] : []
@@ -960,7 +961,7 @@ export function titleOf({ text, names }: { text: string; names: string[] }): str
 const escaped = (text: string): string => text.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&')
 
 async function namesNear(agent: AgentRow): Promise<string[]> {
-  return [...(await workspaceNames(agent)).values(), ...(await peopleNames()).values()]
+  return [...(await teamNames()).values(), ...(await peopleNames()).values()]
 }
 
 async function peopleNames(): Promise<Map<string, string>> {
@@ -983,9 +984,6 @@ function textOf(message: UIMessage | ChatMessage): string {
   return replyText(message.parts)
 }
 
-function workspaceOf(agent: AgentRow): string {
-  return agent.workspace ?? HOME
-}
 
 export function placedId(ms: number): string {
   return idAt({ ms, tail: randomBytes(6).toString('base64url') })

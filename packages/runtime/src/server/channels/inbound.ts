@@ -16,6 +16,7 @@ import { keyFor, sameSecret, unseal } from '../platform/secrets.ts'
 import { recordsService } from '../platform/records.ts'
 import type { ThreadPlace } from '../threads/thread-service.ts'
 import { audienceOf } from './audience.ts'
+import { orgScope } from '../platform/org-scope.ts'
 import { channelService } from './channel-service.ts'
 
 const SEEN_DAYS = 7
@@ -42,7 +43,7 @@ export const inbound = {
   start(): void {
     listen(({ name }) => { if (/^channel\./.test(name)) void inbound.listenTelegram() })
     void inbound.listenTelegram()
-    void inbound.dropWhatsapp().catch((err: unknown) => log.warn({ event: 'channel.whatsapp_cleanup_failed', error: messageOf(err) }))
+    void orgScope.each(() => inbound.dropWhatsapp()).catch((err: unknown) => log.warn({ event: 'channel.whatsapp_cleanup_failed', error: messageOf(err) }))
   },
 
   async slack({ agentId, headers, body }: { agentId: string; headers: IncomingHttpHeaders; body: Buffer }): Promise<unknown> {
@@ -95,11 +96,11 @@ export const inbound = {
   },
 
   async listenTelegram(): Promise<void> {
-    const address = publicAddress()
-    const rows = await db.selectFrom('channel').select(['agent_id', 'secrets']).where('kind', '=', 'telegram').execute()
+    const rows = await orgScope.everywhere(() => db.selectFrom('channel').select(['org_id', 'agent_id', 'secrets']).where('kind', '=', 'telegram').execute())
     const next = new Map<string, string>()
     for (const row of rows) {
       const botToken = TelegramSecrets.parse(JSON.parse(unseal(row.secrets))).botToken
+      const address = orgScope.run(row.org_id, publicAddress)
       const url = `${address}/inbox/telegram/${row.agent_id}`
       next.set(row.agent_id, `${url} ${botToken}`)
       if (listening.get(row.agent_id) === next.get(row.agent_id) || !address.startsWith('https://')) continue
@@ -110,12 +111,12 @@ export const inbound = {
   },
 
   async dropWhatsapp(): Promise<void> {
-    const rows = await db.selectFrom('record').select(['id', 'workspace', 'parent', 'value']).where('collection', '=', 'channel').where('deleted', '=', false).execute()
+    const rows = await db.selectFrom('record').select(['id', 'parent', 'value']).where('collection', '=', 'channel').where('deleted', '=', false).execute()
     const gone = rows.filter((row) => (JSON.parse(row.value) as { kind?: string }).kind === 'whatsapp')
     if (!gone.length) return
     const told = new Set<string>()
     for (const row of gone) {
-      await recordsService.remove({ collection: 'channel', workspace: row.workspace, id: row.id })
+      await recordsService.remove({ collection: 'channel', id: row.id })
       const owner = row.parent && (await db.selectFrom('agent').select('owner').where('id', '=', row.parent).executeTakeFirst())?.owner
       if (!row.parent || !owner || told.has(owner)) continue
       told.add(owner)

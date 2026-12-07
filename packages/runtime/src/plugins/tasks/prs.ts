@@ -6,6 +6,7 @@ import { log } from '../../server/platform/events.ts'
 import { messageOf } from '../../server/platform/http-error.ts'
 import { guardedFetch } from '../../server/platform/network.ts'
 import { taskService, type PrCheck } from './service.ts'
+import { orgScope } from '../../server/platform/org-scope.ts'
 
 const TICK_MS = 60_000
 const FLOOR = 500
@@ -89,7 +90,7 @@ export const prWatch = {
   },
 
   start(): void {
-    setInterval(() => void prWatch.round().catch((err: unknown) => log.warn({ event: 'tasks.pr_round_failed', error: messageOf(err) })), TICK_MS).unref()
+    setInterval(() => void orgScope.each(() => prWatch.round()).catch((err: unknown) => log.warn({ event: 'tasks.pr_round_failed', error: messageOf(err) })), TICK_MS).unref()
   },
 
   resetBudget(): void {

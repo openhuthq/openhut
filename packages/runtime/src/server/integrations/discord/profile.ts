@@ -6,6 +6,7 @@ import { listen, log } from '../../platform/events.ts'
 import { messageOf } from '../../platform/http-error.ts'
 import { unseal } from '../../platform/secrets.ts'
 import { DiscordSecrets } from './discord.ts'
+import { orgScope } from '../../platform/org-scope.ts'
 
 const NAME_LIMIT_MS = 30 * 60_000
 const MAX_WAIT_MS = 2 ** 31 - 1
@@ -29,8 +30,10 @@ export const discordProfile = {
       if (renamed || connected || name === 'agent.face_saved') void discordProfile.sync(agentId)
       if (name === 'channel.deleted' || name === 'agent.deleted') problems.delete(agentId)
     })
-    void db.selectFrom('channel').select('agent_id').where('kind', '=', 'discord').where('status', '=', 'connected').execute()
-      .then((rows) => Promise.all(rows.map((row) => discordProfile.sync(row.agent_id))))
+    void orgScope.each(async () => {
+      const rows = await db.selectFrom('channel').select('agent_id').where('kind', '=', 'discord').where('status', '=', 'connected').execute()
+      await Promise.all(rows.map((row) => discordProfile.sync(row.agent_id)))
+    })
       .catch((err: unknown) => log.warn({ event: 'discord.profile_boot_failed', error: messageOf(err) }))
   },
 

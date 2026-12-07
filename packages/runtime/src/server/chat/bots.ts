@@ -17,6 +17,7 @@ import { threadService, type ThreadPlace } from '../threads/thread-service.ts'
 import { inbox } from '../inbox/inbox.ts'
 import type { MessageMention, Work } from '@openhut/common/threads/thread.ts'
 import { durationOf, summaryOf, troubleOf } from '@openhut/common/threads/summary.ts'
+import { orgScope } from '../platform/org-scope.ts'
 import { workFeed } from '../threads/work.ts'
 
 const SYNC_MS = 10_000
@@ -186,13 +187,13 @@ export function progressLine({ work, done }: { work: Work; done: boolean }): str
 }
 
 async function sync(): Promise<void> {
-  const rows = await db.selectFrom('channel').innerJoin('agent', 'agent.id', 'channel.agent_id').select(['channel.agent_id', 'channel.secrets', 'channel.allowed'])
-    .where('channel.kind', '=', 'discord').where('channel.status', '=', 'connected').execute()
-  const wanted = new Map(rows.map((row) => [row.agent_id, { token: DiscordSecrets.parse(JSON.parse(unseal(row.secrets))).botToken, allowed: row.allowed.split(',').filter(Boolean) }]))
+  const rows = await orgScope.everywhere(() => db.selectFrom('channel').innerJoin('agent', (join) => join.onRef('agent.id', '=', 'channel.agent_id').onRef('agent.org_id', '=', 'channel.org_id')).select(['channel.org_id', 'channel.agent_id', 'channel.secrets', 'channel.allowed'])
+    .where('channel.kind', '=', 'discord').where('channel.status', '=', 'connected').execute())
+  const wanted = new Map(rows.map((row) => [row.agent_id, { org: row.org_id, token: DiscordSecrets.parse(JSON.parse(unseal(row.secrets))).botToken, allowed: row.allowed.split(',').filter(Boolean) }]))
   expected = new Set(wanted.keys())
   for (const [agentId, bot] of running) if (wanted.get(agentId)?.token !== bot.token) stop(agentId)
-  for (const [agentId, { token, allowed }] of wanted) {
-    const bot = running.get(agentId) ?? await start({ agentId, token })
+  for (const [agentId, { org, token, allowed }] of wanted) {
+    const bot = running.get(agentId) ?? await orgScope.run(org, () => start({ agentId, token }))
     bot.adapter.allowed = new Set(allowed)
   }
 }

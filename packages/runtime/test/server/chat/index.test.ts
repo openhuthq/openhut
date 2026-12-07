@@ -20,7 +20,7 @@ import { useFakeRecords } from '../agents/records-fake.ts'
 await migrate()
 useFakeRecords({ by: HERE })
 await db.insertInto('person').values({ id: 'usr_hubownr', email: 'hub@example.com', role: 'owner', removed_at: null }).execute()
-await db.insertInto('agent').values({ id: 'ag_hubagent', name: 'Hubby', owner_id: 'usr_hubownr', instructions: '#', model: 'sonnet', net: 41, channel_key: seal('k'.repeat(48)), awake: true, workspace: 'ws_hub' }).execute()
+await db.insertInto('agent').values({ id: 'ag_hubagent', name: 'Hubby', owner_id: 'usr_hubownr', instructions: '#', model: 'sonnet', net: 41, channel_key: seal('k'.repeat(48)), awake: true }).execute()
 
 const CARD_JSONL = [
   '{"op":"add","path":"/root","value":"card"}',
@@ -116,7 +116,7 @@ test('two messages that arrive before the turn runs get one answer, and a messag
 })
 
 test('two bots mentioned in one Discord message share one thread and one message, and each answers through its own bot', async () => {
-  await db.insertInto('agent').values({ id: 'ag_hubother', name: 'Other', owner_id: 'usr_hubownr', instructions: '#', model: 'sonnet', net: 42, channel_key: seal('k'.repeat(48)), awake: true, workspace: 'ws_hub' }).execute()
+  await db.insertInto('agent').values({ id: 'ag_hubother', name: 'Other', owner_id: 'usr_hubownr', instructions: '#', model: 'sonnet', net: 42, channel_key: seal('k'.repeat(48)), awake: true }).execute()
   const sent = mock.method(channelService, 'send', async () => ({ url: '', messageId: '905' }))
   const place = { ...general, thread_id: '700' }
   const at = new Date()

@@ -18,7 +18,6 @@ import { discordProfile } from '../integrations/discord/profile.ts'
 import { bots, send as discordSend } from '../chat/bots.ts'
 import { agentService, mayEdit, type AgentFacts } from '../agents/agent-service.ts'
 import { recordsService, type Held } from '../platform/records.ts'
-import { HOME } from '../team/home.ts'
 import type { Caller } from '../team/identity.ts'
 import { audienceOf } from './audience.ts'
 import { EXPIRED, telegramCodes, welcome, type Person } from './telegram-codes.ts'
@@ -65,9 +64,9 @@ export const channelService = {
   async list({ agentId }: { agentId?: string }): Promise<Channel[]> {
     if (agentId) {
       const facts = await agentService.find({ id: agentId })
-      return named(await recordsService.list({ collection: 'channel', workspace: facts.workspace, parent: agentId }))
+      return named(await recordsService.list({ collection: 'channel', parent: agentId }))
     }
-    return named(await recordsService.list({ collection: 'channel', workspace: HOME }))
+    return named(await recordsService.list({ collection: 'channel' }))
   },
 
   async get({ actor, id }: { actor: Caller; id: string }): Promise<Channel> {
@@ -80,12 +79,12 @@ export const channelService = {
   async create({ actor, ...body }: CreateChannel & { actor: Caller }): Promise<Channel> {
     const facts = await owned({ actor, agentId: body.agentId })
     const name = facts.value.name
-    const existing = channelsOf(await recordsService.list({ collection: 'channel', workspace: facts.workspace, parent: facts.id }))
+    const existing = channelsOf(await recordsService.list({ collection: 'channel', parent: facts.id }))
     if (existing.some((channel) => channel.kind === body.kind)) throw new HttpError(409, `${name} already has ${LABEL[body.kind]}. Disconnect it first.`)
     const audience = audienceOfBody(body)
     const { status, account, secret } = await setupOf({ body, facts })
     const id = newId('ch')
-    const held = await recordsService.put({ collection: 'channel', id, parent: facts.id, workspace: facts.workspace, personal: facts.personal, value: { kind: body.kind, status, account, ...audience, createdAt: new Date().toISOString() } satisfies ChannelRecord, secret })
+    const held = await recordsService.put({ collection: 'channel', id, parent: facts.id, personal: facts.personal, value: { kind: body.kind, status, account, ...audience, createdAt: new Date().toISOString() } satisfies ChannelRecord, secret })
     emit({ name: 'channel.created', actor, target: { type: 'channel', id, kind: body.kind, agentId: facts.id } })
     const row = await db.selectFrom('channel').selectAll().where('id', '=', id).executeTakeFirst()
     return channelOf({ held: held ?? await recordOf(id), qr: row?.kind === 'telegram' && row.status === 'linking' ? await claimLink(row) : null })
@@ -127,7 +126,7 @@ export const channelService = {
     if (!known) {
       const facts = await agentService.find({ id: agentId })
       const add = (value: ChannelRecord): ChannelRecord => ({ ...value, allowed: [...new Set([...value.allowed, person.userId])], names: { ...value.names, [person.userId]: person.name } })
-      await recordsService.put({ collection: 'channel', id: row.id, parent: agentId, workspace: facts.workspace, personal: facts.personal, value: add(current), secret: held.secret, reapply: (latest) => ({ value: add(ChannelRecord.parse(latest.value)), secret: latest.secret }) })
+      await recordsService.put({ collection: 'channel', id: row.id, parent: agentId, personal: facts.personal, value: add(current), secret: held.secret, reapply: (latest) => ({ value: add(ChannelRecord.parse(latest.value)), secret: latest.secret }) })
       emit({ name: 'channel.updated', target: { type: 'channel', id: row.id, kind: 'telegram', agentId } })
     }
     await telegram.send({ botToken, chatId: person.chatId, text: welcome(person.name) }).catch(() => undefined)
@@ -148,7 +147,7 @@ export const channelService = {
     if (current.kind === 'discord' && botToken && added.length) await discord.enter({ botToken, ids: added, bot: account ?? 'The bot' })
     const live = current.kind === 'discord' && !!patch.allowed?.length ? { status: 'connected' as const } : {}
     const change = (value: ChannelRecord): ChannelRecord => ({ ...value, ...live, account, ...patch.allowed && { allowed: [...new Set(patch.allowed)] }, ...!CHANNEL_KINDS.has(current.kind) && patch.open !== undefined && { open: patch.open } })
-    const saved = await recordsService.put({ collection: 'channel', id, parent: facts.id, workspace: facts.workspace, personal: facts.personal, value: change(current), secret: held.secret, reapply: (latest) => ({ value: change(ChannelRecord.parse(latest.value)), secret: latest.secret }) })
+    const saved = await recordsService.put({ collection: 'channel', id, parent: facts.id, personal: facts.personal, value: change(current), secret: held.secret, reapply: (latest) => ({ value: change(ChannelRecord.parse(latest.value)), secret: latest.secret }) })
     emit({ name: 'channel.updated', actor, target: { type: 'channel', id, kind: current.kind, agentId: facts.id } })
     if (current.kind === 'discord' && botToken && added.length) {
       const failed = await discord.greet({ botToken, ids: added, bot: account ?? 'The bot' })
@@ -213,7 +212,7 @@ export const channelService = {
   async delete({ actor, id }: { actor: Caller; id: string }): Promise<Deleted<'channel'>> {
     const held = await recordOf(id)
     const facts = await owned({ actor, agentId: held.parent ?? '' })
-    await recordsService.remove({ collection: 'channel', workspace: facts.workspace, id })
+    await recordsService.remove({ collection: 'channel', id })
     emit({ name: 'channel.deleted', actor, target: { type: 'channel', id, kind: ChannelRecord.parse(held.value).kind, agentId: facts.id } })
     return deleted({ id, object: 'channel' })
   },
@@ -259,7 +258,7 @@ async function owned({ actor, agentId }: { actor: Caller; agentId: string }): Pr
 }
 
 async function recordOf(id: string): Promise<Held> {
-  const held = await recordsService.get({ collection: 'channel', workspace: HOME, id })
+  const held = await recordsService.get({ collection: 'channel', id })
   if (held && !held.deleted) return held
   throw new HttpError(404, 'That channel doesn\'t exist. It may have been disconnected.')
 }
@@ -301,7 +300,7 @@ async function claimed({ row, botToken, person }: { row: Row; botToken: string; 
   const facts = await agentService.find({ id: row.agent_id })
   const held = await recordOf(row.id)
   const own = (value: ChannelRecord): ChannelRecord => ({ ...value, status: 'connected', ownerAddress: person.userId, names: { ...value.names, [person.userId]: person.name } })
-  await recordsService.put({ collection: 'channel', id: row.id, parent: row.agent_id, workspace: facts.workspace, personal: facts.personal, value: own(ChannelRecord.parse(held.value)), secret: held.secret, reapply: (latest) => ({ value: own(ChannelRecord.parse(latest.value)), secret: latest.secret }) })
+  await recordsService.put({ collection: 'channel', id: row.id, parent: row.agent_id, personal: facts.personal, value: own(ChannelRecord.parse(held.value)), secret: held.secret, reapply: (latest) => ({ value: own(ChannelRecord.parse(latest.value)), secret: latest.secret }) })
   await db.updateTable('channel').set({ status: 'connected', owner_address: person.userId }).where('id', '=', row.id).execute()
   await telegramCodes.stop({ channelId: row.id, kind: 'claim' })
   await telegram.send({ botToken, chatId: person.chatId, text: welcome(person.name) }).catch(() => undefined)

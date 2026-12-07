@@ -35,7 +35,7 @@ export const skillService = {
   async update({ actor, id, patch }: { actor: Caller; id: string; patch: UpdateSkill }): Promise<Skill> {
     const { agentId, path } = partsOf(id)
     const facts = await editable({ actor, agentId })
-    await recordsService.put({ collection: 'skill', id: recordIdOf({ agentId, path }), parent: agentId, workspace: facts.workspace, personal: facts.personal, value: { path, body: patch.body } })
+    await recordsService.put({ collection: 'skill', id: recordIdOf({ agentId, path }), parent: agentId, personal: facts.personal, value: { path, body: patch.body } })
     if (facts.row) await writeSkill({ agentId, path, body: patch.body })
     emit({ name: 'skill.updated', actor, target: { type: 'skill', id, agentId } })
     return skillService.get({ actor, id })
@@ -45,14 +45,14 @@ export const skillService = {
     const skill = await skillService.get({ actor, id })
     const facts = await editable({ actor, agentId: skill.agentId })
     if (skill.builtIn) throw new HttpError(400, 'Built-in skills come with OpenHut and can\'t be deleted. Only skills the agent learned can.')
-    await recordsService.remove({ collection: 'skill', workspace: facts.workspace, id: recordIdOf({ agentId: skill.agentId, path: skill.path }) })
+    await recordsService.remove({ collection: 'skill', id: recordIdOf({ agentId: skill.agentId, path: skill.path }) })
     if (facts.row) await agent.content.remove(skill.agentId, [{ kind: 'skill', name: skill.path }])
     emit({ name: 'skill.deleted', actor, target: { type: 'skill', id, agentId: skill.agentId } })
     return { id, object: 'skill', deleted: true }
   },
 
   async backUp({ agentId }: { agentId: string }): Promise<void> {
-    const row = await db.selectFrom('agent').select(['workspace', 'shared']).where('id', '=', agentId).executeTakeFirst()
+    const row = await db.selectFrom('agent').select(['shared']).where('id', '=', agentId).executeTakeFirst()
     if (!row) return
     for (const path of await learned(agentId)) {
       const body = (await agent.content.read(agentId, { kind: 'skill', name: path }))?.toString('utf8')
@@ -91,7 +91,7 @@ async function editable({ actor, agentId }: { actor: Caller; agentId: string }):
 }
 
 async function records(facts: AgentFacts): Promise<SkillRecord[]> {
-  const held = await recordsService.list({ collection: 'skill', workspace: facts.workspace, parent: facts.id })
+  const held = await recordsService.list({ collection: 'skill', parent: facts.id })
   return held.flatMap((each) => SkillRecord.safeParse(each.value).data ?? [])
 }
 

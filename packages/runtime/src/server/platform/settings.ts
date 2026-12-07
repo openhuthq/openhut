@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import * as z from 'zod/mini'
 import { ProviderModel } from '@openhut/common/models/provider.ts'
 import { db } from './db.ts'
+import { orgScope } from './org-scope.ts'
 import { emit } from './events.ts'
 import { seal, unseal } from './secrets.ts'
 
@@ -13,8 +14,21 @@ export const GithubApp = z.object({
   pem: z.string(), botId: z.number(),
 })
 const StoredCatalog = z.object({ at: z.string(), models: z.array(ProviderModel) })
-const loaded = await db.selectFrom('install_setting').select(['name', 'value']).execute()
-const rows = new Map(loaded.map((row) => [row.name, row.value]))
+const byOrg = new Map<string, Map<string, string>>()
+for (const row of await orgScope.everywhere(() => db.selectFrom('install_setting').select(['org_id', 'name', 'value']).execute())) {
+  if (!byOrg.has(row.org_id)) byOrg.set(row.org_id, new Map())
+  byOrg.get(row.org_id)!.set(row.name, row.value)
+}
+const mine = (): Map<string, string> => {
+  const org = orgScope.current()
+  if (!byOrg.has(org)) byOrg.set(org, new Map())
+  return byOrg.get(org)!
+}
+const rows = {
+  get: (name: string): string | undefined => mine().get(name),
+  set: (name: string, value: string): void => { mine().set(name, value) },
+  delete: (name: string): void => { mine().delete(name) },
+}
 
 export const settings = {
   seatToken: (): string => {
@@ -101,6 +115,8 @@ export const settings = {
   setCloudBootstrapped: () => write('cloud_bootstrapped', 'yes'),
   voiceProvider: (): string | undefined => rows.get('voice_provider') || undefined,
   setVoiceProvider: (value: string) => write('voice_provider', value),
+  creditsKey: (): string | undefined => rows.get('credits_key') || undefined,
+  setCreditsKey: (hash: string) => write('credits_key', hash),
   providerLabel: (provider: string): string => rows.get(`provider_label_${provider}`) ?? '',
   setProviderLabel: (provider: string, label: string) => label ? write(`provider_label_${provider}`, label) : forget(`provider_label_${provider}`),
   async installId(): Promise<string> {

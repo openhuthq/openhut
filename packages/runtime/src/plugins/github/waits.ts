@@ -5,6 +5,7 @@ import { db } from '../../server/platform/db.ts'
 import { listen, log } from '../../server/platform/events.ts'
 import { messageOf } from '../../server/platform/http-error.ts'
 import type { Caller } from '../../server/team/identity.ts'
+import { orgScope } from '../../server/platform/org-scope.ts'
 
 const POLL_MS = 60_000
 const WAIT_MS = 7 * 24 * 60 * 60_000
@@ -46,6 +47,6 @@ export const installWaits = {
       const actor = event.actor as Caller
       void installWaits.add({ askId: event.target.id, actor, permissions: event.properties?.permissions }).catch((err: unknown) => log.warn({ event: 'github.install_wait_failed', error: messageOf(err) }))
     })
-    setInterval(() => { void installWaits.poll().catch((err: unknown) => log.warn({ event: 'github.install_poll_failed', error: messageOf(err) })) }, POLL_MS).unref()
+    setInterval(() => { void orgScope.each(() => installWaits.poll()).catch((err: unknown) => log.warn({ event: 'github.install_poll_failed', error: messageOf(err) })) }, POLL_MS).unref()
   },
 }

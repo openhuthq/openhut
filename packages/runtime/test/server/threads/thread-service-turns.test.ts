@@ -43,8 +43,8 @@ const lead = 'ag_turnlead'
 const other = 'ag_turnothr'
 async function pair(): Promise<string> {
   await db.insertInto('agent').values([
-    { id: lead, name: 'Lead', owner_id: 'usr_chatownr', instructions: '# Lead', model: 'sonnet', net: 81, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS },
-    { id: other, name: 'Other', owner_id: 'usr_chatownr', instructions: '# Other', model: 'sonnet', net: 82, channel_key: seal('k'.repeat(48)), awake: true, workspace: WS },
+    { id: lead, name: 'Lead', owner_id: 'usr_chatownr', instructions: '# Lead', model: 'sonnet', net: 81, channel_key: seal('k'.repeat(48)), awake: true },
+    { id: other, name: 'Other', owner_id: 'usr_chatownr', instructions: '# Other', model: 'sonnet', net: 82, channel_key: seal('k'.repeat(48)), awake: true },
   ]).onConflict((conflict) => conflict.column('id').doNothing()).execute()
   const threadId = await threadService.open({ agentId: lead, title: 'Turns', origin: { platform: 'app', label: 'OpenHut' } })
   await threadService.add({ threadId, messages: [{ id: threadService.inboundId({ threadId, at: new Date(), ref: `turns${Math.random()}` }), role: 'user', parts: [{ type: 'text', text: 'hold me' }], metadata: { author: 'mo@example.com', to: [lead, other] } }] })

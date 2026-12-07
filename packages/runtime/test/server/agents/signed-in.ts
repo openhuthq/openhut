@@ -7,10 +7,9 @@ import { audienceOf } from '../../../src/server/channels/audience.ts'
 import { db } from '../../../src/server/platform/db.ts'
 import { recordsService } from '../../../src/server/platform/records.ts'
 import { unseal } from '../../../src/server/platform/secrets.ts'
-import { HERE, HOME } from '../../../src/server/team/home.ts'
+import { HERE } from '../../../src/server/team/home.ts'
 import { useFakeRecords } from './records-fake.ts'
 
-export { HOME }
 
 export function signIn(_: { email?: string } = {}) {
   const device = { me: HERE }
@@ -29,9 +28,9 @@ export async function refresh(): Promise<void> {
 async function seed(): Promise<void> {
   const iso = (value: Date | string | null): string | null => value ? new Date(value).toISOString() : null
   for (const row of await db.selectFrom('agent as a').innerJoin('person as p', 'p.id', 'a.owner_id').selectAll('a').select('p.email').orderBy('a.created_at').execute()) {
-    const place = { workspace: HOME, parent: row.id, personal: !row.shared }
+    const place = { parent: row.id, personal: !row.shared }
     const value: AgentRecord = { name: row.name, instructions: row.instructions, face: row.face, autoArchiveDays: 1, featured: false, createdAt: new Date(row.created_at).toISOString() }
-    await recordsService.put({ collection: 'agent', id: row.id, workspace: HOME, parent: row.owner ?? row.email, personal: !row.shared, value })
+    await recordsService.put({ collection: 'agent', id: row.id, parent: row.owner ?? row.email, personal: !row.shared, value })
     const grants = await db.selectFrom('connection_grant').select(['connection_id', 'created_at']).where('agent_id', '=', row.id).execute()
     const control: ControlRecord = { runsOn: HERE, model: row.model, codeExecution: row.code_execution, browser: row.web_browser, grants: grants.map((grant) => ({ connection: grant.connection_id, at: new Date(grant.created_at).toISOString() })), people: [], sidebars: [] }
     await recordsService.put({ collection: 'control', ...place, value: control })

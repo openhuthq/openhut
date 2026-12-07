@@ -200,7 +200,7 @@ function Tile({ contact, board, active }: { contact: Contact; board: LiveAgentBo
       className={cn('row relative flex h-[92px] max-w-full min-w-[88px] flex-col items-center justify-center gap-1.5 rounded-[10px] px-2 text-inherit no-underline data-popup-open:bg-picked', HOVER, active && PICKED)}>
       <span className={cn('relative grid size-14 place-items-center', !agent.online && 'opacity-45')}>
         <WorkingRing working={working}><Face agent={agent} size={56} snug className={cn(isWaking(agent) && WAKING_FACE)} /></WorkingRing>
-        {dot ? <UnreadDot size={12} className="absolute right-0.5 bottom-0.5" /> : agent.id === EGGHEAD.id && <Star />}
+        {dot ? <UnreadDot size={12} className="absolute right-0.5 bottom-0.5" /> : agent.profile === EGGHEAD.profile && <Star />}
       </span>
       <span className={cn('block max-w-full truncate text-center text-[13px]/[18px]', agent.online && trouble ? 'text-fail' : 'text-ink')}>{agent.name}</span>
     </a>
@@ -229,7 +229,7 @@ function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElem
       <DropdownMenuItem onClick={() => navigate(`${NEW_THREAD_PATH}?space=1&agent=${encodeURIComponent(agent.id)}`)}><I icon={UserGroupIcon} size={16} />New space</DropdownMenuItem>
       {agent.canEdit && <DropdownMenuItem onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'setup' }))}><I icon={Settings02Icon} size={16} />Settings</DropdownMenuItem>}
       {agent.canEdit && <DropdownMenuItem onClick={() => share.mutate(agent, { onSuccess: () => toast('Shared as a template', 'Your team finds it in Templates.'), onError: toastError })}><I icon={Share08Icon} size={16} />Share as template</DropdownMenuItem>}
-      {agent.canEdit && agent.id !== EGGHEAD.id && <DropdownMenuItem onClick={() => update.mutate({ featured: !agent.featured }, { onError: toastError })}><I icon={agent.featured ? PinOffIcon : PinIcon} size={16} />{agent.featured ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
+      {agent.canEdit && agent.profile !== EGGHEAD.profile && <DropdownMenuItem onClick={() => update.mutate({ featured: !agent.featured }, { onError: toastError })}><I icon={agent.featured ? PinOffIcon : PinIcon} size={16} />{agent.featured ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
       {agent.canEdit && agent.canManage && <DropdownMenuItem variant="destructive" disabled={!agent.online} onClick={() => setDeleting(true)}><I icon={Delete02Icon} size={16} />Delete…</DropdownMenuItem>}
     </>}>{children}</LongPressMenu>
     <ConfirmDialog open={deleting} onOpenChange={setDeleting} question={`Delete ${agent.name}?`} detail="Its chats, memory and skills go with it." action="Delete" onConfirm={() => remove.mutate(undefined, { onError: toastError })} />

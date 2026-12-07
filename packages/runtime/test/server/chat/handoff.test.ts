@@ -11,7 +11,7 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { HttpError } from '../../../src/server/platform/http-error.ts'
 import { recordsService } from '../../../src/server/platform/records.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
-import { HERE, HOME } from '../../../src/server/team/home.ts'
+import { HERE } from '../../../src/server/team/home.ts'
 import { taggedIn, threadService } from '../../../src/server/threads/thread-service.ts'
 import { seed } from '../../../src/server/agents/seed.ts'
 import { useFakeRecords } from '../agents/records-fake.ts'
@@ -241,11 +241,11 @@ test('kill points: a crash anywhere heals on the next sweep, with nothing lost a
 test('Chief of Staff is seeded once with its profile, and deleting it never brings it back', async () => {
   await seed.run()
   await seed.run()
-  const held = await recordsService.get({ collection: 'agent', workspace: HOME, id: EGGHEAD.id })
+  const held = await recordsService.get({ collection: 'agent', id: EGGHEAD.id })
   const value = held?.value as { name: string; profile: string; featured: boolean; summary: string }
   assert.deepEqual([value.name, value.profile, value.featured, value.summary], ['Chief of Staff', 'egghead', true, EGGHEAD.summary])
-  assert.equal((await recordsService.list({ collection: 'agent', workspace: HOME })).filter((each) => (each.value as { profile?: string }).profile === 'egghead').length, 1)
-  await recordsService.remove({ collection: 'agent', workspace: HOME, id: EGGHEAD.id })
+  assert.equal((await recordsService.list({ collection: 'agent' })).filter((each) => (each.value as { profile?: string }).profile === 'egghead').length, 1)
+  await recordsService.remove({ collection: 'agent', id: EGGHEAD.id })
   await seed.run()
-  assert.equal((await recordsService.get({ collection: 'agent', workspace: HOME, id: EGGHEAD.id }))?.deleted, true)
+  assert.equal((await recordsService.get({ collection: 'agent', id: EGGHEAD.id }))?.deleted, true)
 })

@@ -9,10 +9,10 @@ import { gone } from '../integrations/discord/discord.ts'
 import { db } from '../platform/db.ts'
 import { listen, log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
-import { HOME } from '../team/home.ts'
 import type { Caller } from '../team/identity.ts'
 import { taggedIn, threadService, type ThreadPlace } from '../threads/thread-service.ts'
 import { bots } from './bots.ts'
+import { orgScope } from '../platform/org-scope.ts'
 
 const MAX_HOPS = 3
 const MAX_TRIES = 3
@@ -84,11 +84,11 @@ const handoff = durable<{ threadId: string; messageId: string }>('chat-handoff',
 export const chat = {
   start(): void {
     bots.start()
-    const sweep = () => void chat.sweep().catch((err: unknown) => log.warn({ event: 'chat.sweep_failed', error: messageOf(err) }))
+    const sweep = () => void orgScope.each(() => chat.sweep()).catch((err: unknown) => log.warn({ event: 'chat.sweep_failed', error: messageOf(err) }))
     sweep()
     setInterval(sweep, SWEEP_MS).unref()
     listen(({ name }) => { if (name === 'agent.applied') sweep() })
-    void chat.nameOld().catch((err: unknown) => log.warn({ event: 'thread.name_old_failed', error: messageOf(err) }))
+    void orgScope.each(() => chat.nameOld()).catch((err: unknown) => log.warn({ event: 'thread.name_old_failed', error: messageOf(err) }))
   },
 
   async nameOld(): Promise<void> {
@@ -127,9 +127,8 @@ export const chat = {
 }
 
 async function teamOf(agentId: string): Promise<Map<string, string>> {
-  const rows = await db.selectFrom('agent').select(['id', 'name', 'workspace']).execute()
-  const workspace = rows.find((row) => row.id === agentId)?.workspace ?? HOME
-  return new Map(rows.filter((row) => (row.workspace ?? HOME) === workspace).map((row) => [row.id, row.name]))
+  const rows = await db.selectFrom('agent').select(['id', 'name']).execute()
+  return new Map(rows.map((row) => [row.id, row.name]))
 }
 
 async function mayReach({ by, from, place, agentId }: { by: unknown; from: string; place?: ThreadPlace; agentId: string }): Promise<boolean> {

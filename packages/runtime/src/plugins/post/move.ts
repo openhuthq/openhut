@@ -5,7 +5,6 @@ import { elsewhere, routineService, type Origin } from '../../server/inbox/routi
 import { db } from '../../server/platform/db.ts'
 import { log } from '../../server/platform/events.ts'
 import { recordsService } from '../../server/platform/records.ts'
-import { HOME } from '../../server/team/home.ts'
 
 const RULES_MOVED = 'notify_rules_moved'
 const MAX = 20_000
@@ -53,11 +52,10 @@ function nameOf(name: string): string {
 }
 
 async function addToInstructions({ agentId, text }: { agentId: string; text: string }): Promise<void> {
-  const agent = await db.selectFrom('agent').select('workspace').where('id', '=', agentId).executeTakeFirst()
-  const held = agent && await recordsService.get({ collection: 'agent', workspace: agent.workspace ?? HOME, id: agentId })
+  const held = await recordsService.get({ collection: 'agent', id: agentId })
   const value = held && AgentRecord.safeParse(held.value).data
   if (!held || !value || value.instructions.includes(text)) return
   const instructions = `${value.instructions.trimEnd()}\n\n${text}`
   if (instructions.length > MAX) return log.warn({ event: 'post.instructions_full', agent: agentId })
-  await recordsService.put({ collection: 'agent', id: agentId, workspace: held.workspace, parent: held.parent, personal: !!held.personal, value: { ...value, instructions } })
+  await recordsService.put({ collection: 'agent', id: agentId, parent: held.parent, personal: !!held.personal, value: { ...value, instructions } })
 }

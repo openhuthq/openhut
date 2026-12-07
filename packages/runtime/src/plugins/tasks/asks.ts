@@ -7,6 +7,7 @@ import { Origin } from '../../server/inbox/routines.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
 import type { Caller } from '../../server/team/identity.ts'
 import { agentBy, changed, move, prsOf, settle, userBy, type TaskRow } from './service.ts'
+import { orgScope } from '../../server/platform/org-scope.ts'
 
 const CHANGES = new Set(['ask.created', 'ask.done', 'ask.declined', 'ask.expired'])
 const WAITING = 'Waiting for an answer'
@@ -34,8 +35,10 @@ export const taskAsks = {
     listen(({ name, target, actor }) => {
       if (target && CHANGES.has(name)) next({ askId: target.id, actor: actor as Caller | undefined })
     })
-    void db.selectFrom('task_ask').innerJoin('ask', 'ask.id', 'task_ask.ask_id').select('ask.id').where('task_ask.answered', '=', false).where('ask.status', '!=', 'open').execute()
-      .then((rows) => rows.forEach((row) => next({ askId: row.id })))
+    void orgScope.each(async () => {
+      const rows = await db.selectFrom('task_ask').innerJoin('ask', 'ask.id', 'task_ask.ask_id').select('ask.id').where('task_ask.answered', '=', false).where('ask.status', '!=', 'open').execute()
+      rows.forEach((row) => next({ askId: row.id }))
+    })
       .catch((err: unknown) => log.warn({ event: 'tasks.asks_catch_up_failed', error: messageOf(err) }))
   },
 }

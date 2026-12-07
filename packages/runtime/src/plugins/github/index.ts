@@ -9,6 +9,7 @@ import { serverAppController } from './server-app.ts'
 import { installWaits } from './waits.ts'
 import { BODY_TOOLS, signed, signingOf, threadOf } from './sign.ts'
 import { createTables } from './tables.ts'
+import { orgScope } from '../../server/platform/org-scope.ts'
 
 export const github = definePlugin({
   name: 'github',
@@ -28,7 +29,7 @@ export const github = definePlugin({
     return { ...args, body: signed({ body: typeof args.body === 'string' ? args.body : '', name: agent.name, face: await faceService.publicUrl({ agentId }) }) }
   },
   start: () => {
-    void checkTools()
+    void orgScope.each(checkTools)
     installWaits.start()
   },
 })

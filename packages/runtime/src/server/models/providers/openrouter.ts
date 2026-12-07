@@ -27,6 +27,7 @@ const STARTERS = [
 ]
 
 export const openrouter = keyed({ id: 'openrouter', origin: config.openrouterApi, listModels, starters: STARTERS })
+export const credits = keyed({ id: 'credits', origin: config.openrouterApi, listModels, starters: STARTERS })
 
 async function listModels(key: string): Promise<ListedModel[]> {
   await getJson({ id: 'openrouter', url: `${config.openrouterApi}/v1/key`, key })

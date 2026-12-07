@@ -5,6 +5,7 @@ import { Kysely, PGliteDialect, sql, type Selectable } from 'kysely'
 import { config } from './config.ts'
 import type { Database } from './db-schema.ts'
 import { HttpError } from './http-error.ts'
+import { HOME_ORG, orgScope } from './org-scope.ts'
 
 const ID = /^[a-z]+_[a-z0-9]{8}$/
 
@@ -13,19 +14,24 @@ mkdirSync(config.dataDir, { recursive: true, mode: 0o700 })
 const DIR = `${config.dataDir}/pglite`
 export const DB_TEMPLATE = join(config.installDir, 'pglite-template.tar.gz')
 export const pglite = await PGlite.create(DIR, !existsSync(DIR) && existsSync(DB_TEMPLATE) ? { loadDataDir: new Blob([readFileSync(DB_TEMPLATE)]) } : {})
-export const db = new Kysely<Database>({ dialect: new PGliteDialect({ pglite }) })
+export const db = new Kysely<Database>({ dialect: new PGliteDialect({ pglite }), plugins: [orgScope.plugin] })
 
-await sql`create table if not exists install_setting (name text primary key, value text not null)`.execute(db)
+await orgScope.everywhere(async () => {
+  await sql`create table if not exists install_setting (name text primary key, value text not null)`.execute(db)
+  await sql`alter table install_setting add column if not exists org_id text not null default ${sql.lit(HOME_ORG)}`.execute(db)
+  await sql`alter table install_setting drop constraint if exists install_setting_pkey, add primary key (org_id, name)`.execute(db)
+})
 
 export async function findRow<T extends 'agent' | 'channel' | 'connection_grant'>({ table, id, missing }: { table: T; id: string; missing: string }): Promise<Selectable<Database[T]>> {
-  const [row] = ID.test(id) ? (await sql<Selectable<Database[T]>>`select * from ${sql.table(table)} where id = ${id}`.execute(db)).rows : []
+  const [row] = ID.test(id) ? (await sql<Selectable<Database[T]>>`select * from ${sql.table(table)} where id = ${id} and org_id = ${orgScope.current()}`.execute(db)).rows : []
   if (!row) throw new HttpError(404, missing)
   return row
 }
 
 export const isUniqueViolation = (err: unknown): boolean => typeof err === 'object' && err !== null && 'code' in err && err.code === '23505'
 
-export async function migrate(): Promise<void> {
+export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
+  await addOrgIds()
   await sql`create table if not exists person (
     id text primary key, email text unique not null, name text not null default '', pass text, role text not null check (role in ('owner', 'admin', 'member')),
     created_at timestamptz not null default now(), removed_at timestamptz)`.execute(db)
@@ -50,10 +56,12 @@ export async function migrate(): Promise<void> {
     size text not null default 'standard' check (size in ('standard', 'large', 'xlarge')), token_epoch integer not null default 0,
     fallback_model text, helper_models text not null default '{}', runs_on text, changed_by text, workspace text,
     shared boolean not null default false, owner text, people text not null default '[]')`.execute(db)
+  await sql`alter table agent drop column if exists workspace`.execute(db)
   await sql`create table if not exists record (
-    key text primary key, collection text not null, id text not null, workspace text not null, parent text, ver integer not null,
+    key text primary key, collection text not null, id text not null, parent text, ver integer not null,
     value text not null, secret text, personal boolean not null default false, deleted boolean not null default false)`.execute(db)
-  await sql`create index if not exists record_by_parent on record (collection, workspace, parent)`.execute(db)
+  await sql`drop index if exists record_by_parent`.execute(db)
+  await sql`alter table record drop column if exists workspace`.execute(db)
   await sql`create table if not exists team_template (
     id text primary key, agent_id text not null unique, name text not null, face text, summary text not null, instructions text not null,
     apps text[] not null default '{}', shared_by text not null, created_at timestamptz not null default now())`.execute(db)
@@ -61,11 +69,27 @@ export async function migrate(): Promise<void> {
   for (const plugin of plugins()) await plugin.migrate?.(db)
   const { migrateAtBoot } = await import('./migrate.ts')
   await migrateAtBoot()
+  await addOrgIds()
+  await sql`create index if not exists record_by_parent on record (org_id, collection, parent)`.execute(db)
+  await sql`create table if not exists org (id text primary key, slug text unique not null, name text not null, owner_email text not null, created_at timestamptz not null default now())`.execute(db)
+  if (orgScope.single) await sql`insert into org (id, slug, name, owner_email) values (${HOME_ORG}, 'home', '', '') on conflict do nothing`.execute(db)
+  for (const row of (await sql<{ id: string; slug: string }>`select id, slug from org`.execute(db)).rows) orgScope.remember(row)
+  await sql`alter table person drop constraint if exists person_email_key`.execute(db)
+  await sql`create unique index if not exists person_email on person (org_id, email)`.execute(db)
+  await sql`drop index if exists one_owner`.execute(db)
+  await sql`create unique index if not exists one_owner_per_org on person (org_id) where role = 'owner'`.execute(db)
+  await sql`drop index if exists chat_thread_key`.execute(db)
+  await sql`create unique index if not exists chat_thread_org_key on chat_thread (org_id, key) where key is not null`.execute(db)
+})
+
+async function addOrgIds(): Promise<void> {
+  const { rows } = await sql<{ name: string }>`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name <> 'org' and table_name not like 'chat_state%'`.execute(db)
+  for (const { name } of rows) await sql`alter table ${sql.table(name)} add column if not exists org_id text not null default ${sql.lit(HOME_ORG)}`.execute(db)
 }
 
 export async function allowOnly({ table, column, values }: { table: string; column: string; values: readonly string[] }): Promise<void> {
   const name = `${table}_${column}_check`
-  const { rows } = await sql<{ def: string }>`select pg_get_constraintdef(oid) as def from pg_constraint where conname = ${name}`.execute(db)
+  const { rows } = await sql<{ def: string }>`select pg_get_constraintdef(oid) as def from pg_constraint where conname = ${name} and conrelid = ${table}::regclass`.execute(db)
   const current = new Set([...(rows[0]?.def ?? '').matchAll(/'([^']*)'/g)].map((match) => match[1]))
   if (current.size === values.length && values.every((value) => current.has(value))) return
   await sql`alter table ${sql.table(table)} drop constraint if exists ${sql.id(name)}, add constraint ${sql.id(name)} check (${sql.ref(column)} in (${sql.join(values.map((value) => sql.lit(value)))}))`.execute(db)

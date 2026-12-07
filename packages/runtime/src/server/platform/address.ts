@@ -3,10 +3,11 @@ import { join } from 'node:path'
 import { config } from './config.ts'
 import { HttpError } from './http-error.ts'
 import { settings } from './settings.ts'
+import { orgScope } from './org-scope.ts'
 
 const UPSTREAM = `reverse_proxy 127.0.0.1:${config.port}`
 
-export const publicAddress = (): string => settings.address() || `http://127.0.0.1:${config.port}`
+export const publicAddress = (): string => config.cloud ? `${config.cloud}/${orgScope.slugOf(orgScope.current())}` : settings.address() || `http://127.0.0.1:${config.port}`
 
 export const basePath = (): string => new URL(publicAddress()).pathname.replace(/\/+$/, '')
 

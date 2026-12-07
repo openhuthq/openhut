@@ -8,6 +8,7 @@ import { taskAsks } from './asks.ts'
 import { taskService } from './service.ts'
 import { log } from '../../server/platform/events.ts'
 import { messageOf } from '../../server/platform/http-error.ts'
+import { orgScope } from '../../server/platform/org-scope.ts'
 
 const ID = z.string().max(40).describe('The task\'s id, like tk_ab12cd34.')
 const TITLE = z.string().trim().min(1).max(120).describe('Plain words people understand, like "Fix the Safari login redirect".')
@@ -29,7 +30,7 @@ export const tasks = definePlugin({
   migrate: createTables,
   routes: () => ({ '/api/tasks': taskController }),
   start: () => {
-    void taskService.closeFinished().catch((err: unknown) => log.warn({ event: 'tasks.close_finished_failed', error: messageOf(err) }))
+    void orgScope.each(() => taskService.closeFinished()).catch((err: unknown) => log.warn({ event: 'tasks.close_finished_failed', error: messageOf(err) }))
     prWatch.start()
     taskAsks.start()
   },

@@ -1,3 +1,4 @@
+import { orgScope } from '../platform/org-scope.ts'
 import type { Selectable } from 'kysely'
 import { Cron } from 'croner'
 import * as z from 'zod/mini'
@@ -13,7 +14,6 @@ import { newId, sha } from '../platform/secrets.ts'
 import { settings } from '../platform/settings.ts'
 import { agentService, mayEdit, placeOf as recordPlace, type AgentFacts } from '../agents/agent-service.ts'
 import { recordsService, type Held } from '../platform/records.ts'
-import { HOME } from '../team/home.ts'
 import { threadService } from '../threads/thread-service.ts'
 import { inbox } from './inbox.ts'
 import { APP_PLATFORM } from '../../core/plugin.ts'
@@ -105,10 +105,10 @@ export const routineService = {
       const rows = await db.selectFrom('inbox_source').selectAll().where('agent_id', '=', agentId).where('kind', '=', 'schedule').orderBy('next_run_at', (ob) => ob.asc().nullsLast()).execute()
       return Promise.all(rows.map(routineOf))
     }
-    const held = await recordsService.list({ collection: 'routine', workspace: facts.workspace, parent: agentId })
+    const held = await recordsService.list({ collection: 'routine', parent: agentId })
     return Promise.all(held.flatMap((each) => {
       const value = RoutineRecord.safeParse(each.value).data
-      return value ? [routineOf({ ...value, at: dateOf(value.at), until: dateOf(value.until), id: each.id, agent_id: agentId, kind: 'schedule', secret: null, last_at: null, next_run_at: null, run_id: null, run_status: null, run_picked_at: null, run_at: null, run_text: null, failures: 0, threads: 'each', filter: null, fingerprint: null, thread: null, card: null, skipped: 0, created_by: null, created_at: new Date(value.createdAt) })] : []
+      return value ? [routineOf({ ...value, at: dateOf(value.at), until: dateOf(value.until), id: each.id, org_id: orgScope.current(), agent_id: agentId, kind: 'schedule', secret: null, last_at: null, next_run_at: null, run_id: null, run_status: null, run_picked_at: null, run_at: null, run_text: null, failures: 0, threads: 'each', filter: null, fingerprint: null, thread: null, card: null, skipped: 0, created_by: null, created_at: new Date(value.createdAt) })] : []
     }))
   },
 
@@ -117,7 +117,7 @@ export const routineService = {
     const agentId = row?.agent_id ?? await parentOf(id)
     if (!agentId) throw new HttpError(404, `There's no routine ${id}.`)
     const facts = await editable({ actor, id: agentId })
-    await recordsService.remove({ collection: 'routine', workspace: facts.workspace, id })
+    await recordsService.remove({ collection: 'routine', id })
     await db.deleteFrom('inbox_source').where('id', '=', id).execute()
     changed({ name: 'routine.ended', agentId, routineId: id, properties: { reason: 'stopped by the owner' } })
     return deleted({ id, object: 'routine' })
@@ -383,7 +383,7 @@ async function editable({ actor, id }: { actor: Caller; id: string }): Promise<A
 }
 
 async function parentOf(id: string): Promise<string | undefined> {
-  const held = await recordsService.get({ collection: 'routine', workspace: HOME, id })
+  const held = await recordsService.get({ collection: 'routine', id })
   return held && !held.deleted ? held.parent : undefined
 }
 
@@ -393,12 +393,12 @@ async function upload(row: RoutineRow): Promise<void> {
 }
 
 async function forget(row: Pick<RoutineRow, 'id' | 'agent_id'>): Promise<void> {
-  await backUp({ row, step: (agent) => recordsService.remove({ collection: 'routine', workspace: recordPlace(agent).workspace, id: row.id, queue: true }) })
+  await backUp({ row, step: (agent) => recordsService.remove({ collection: 'routine', id: row.id, queue: true }) })
 }
 
 async function backUp({ row, step }: { row: Pick<RoutineRow, 'id' | 'agent_id'>; step: (agent: Parameters<typeof recordPlace>[0]) => Promise<unknown> }): Promise<void> {
   try {
-    const agent = await db.selectFrom('agent').select(['workspace', 'shared']).where('id', '=', row.agent_id).executeTakeFirst()
+    const agent = await db.selectFrom('agent').select(['shared']).where('id', '=', row.agent_id).executeTakeFirst()
     if (agent) await step(agent)
   } catch (err) {
     log.warn({ event: 'routine.backup_failed', routine: row.id, error: messageOf(err) })

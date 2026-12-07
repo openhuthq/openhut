@@ -20,7 +20,7 @@ export function useFakeRecords({ by = 'this-device' }: { by?: string } = {}) {
   }
   const store = async (row: Held): Promise<Held> => {
     rows.set(keyOf({ collection: row.collection, id: row.id }), row)
-    await changed({ collection: row.collection, id: row.id, ver: row.ver, workspace: row.workspace })
+    await changed({ collection: row.collection, id: row.id, ver: row.ver })
     return row
   }
 
@@ -35,8 +35,8 @@ export function useFakeRecords({ by = 'this-device' }: { by?: string } = {}) {
       const key = keyOf(input)
       const current = rows.get(key)
       if (!current || current.ver === (seen.get(key) ?? 0)) {
-        const { collection, id, workspace, parent, personal } = input
-        return see(await store({ collection, id, workspace, parent, ver: (current?.ver ?? 0) + 1, by, value: deleted ? null : patch.value, secret: deleted ? undefined : patch.secret, personal, deleted: deleted || undefined }))
+        const { collection, id, parent, personal } = input
+        return see(await store({ collection, id, parent, ver: (current?.ver ?? 0) + 1, by, value: deleted ? null : patch.value, secret: deleted ? undefined : patch.secret, personal, deleted: deleted || undefined }))
       }
       see(current)
       if (!input.reapply) throw new HttpError(409, 'Someone changed this a moment ago. Try again.')
@@ -47,21 +47,21 @@ export function useFakeRecords({ by = 'this-device' }: { by?: string } = {}) {
   }
 
   Object.assign(recordsService, {
-    list: async ({ collection, workspace, parent }: { collection: Held['collection']; workspace: string; parent?: string }) =>
-      [...rows.values()].filter((row) => row.collection === collection && row.workspace === workspace && (parent === undefined || row.parent === parent) && !row.deleted).map(see),
-    get: async ({ collection, workspace, id }: { collection: Held['collection']; workspace: string; id: string }) => {
+    list: async ({ collection, parent }: { collection: Held['collection']; parent?: string }) =>
+      [...rows.values()].filter((row) => row.collection === collection && (parent === undefined || row.parent === parent) && !row.deleted).map(see),
+    get: async ({ collection, id }: { collection: Held['collection']; id: string }) => {
       const row = rows.get(keyOf({ collection, id }))
-      return row?.collection === collection && row.workspace === workspace ? see(row) : null
+      return row?.collection === collection ? see(row) : null
     },
     put: (input: PutRecord) => put({ ...input, id: idOf(input) }),
-    remove: async ({ collection, workspace, id, queue }: { collection: Held['collection']; workspace: string; id: string; queue?: boolean }) => {
+    remove: async ({ collection, id, queue }: { collection: Held['collection']; id: string; queue?: boolean }) => {
       const current = rows.get(keyOf({ collection, id }))
-      if (current?.collection === collection && current.workspace === workspace && !current.deleted) await put({ ...current, value: null, queue, deleted: true, reapply: (latest) => latest.deleted ? null : { value: null } })
+      if (current?.collection === collection && !current.deleted) await put({ ...current, value: null, queue, deleted: true, reapply: (latest) => latest.deleted ? null : { value: null } })
     },
-    lease: async ({ collection, workspace, id, refresh }: { collection: Held['collection']; workspace: string; id: string; refresh: (secret: Secret) => Promise<Secret> }) => {
+    lease: async ({ collection, id, refresh }: { collection: Held['collection']; id: string; refresh: (secret: Secret) => Promise<Secret> }) => {
       if (offline) throw new HttpError(502, 'OpenHut Cloud didn’t answer. Check this computer’s internet connection.')
       const current = rows.get(id)
-      if (!current || current.deleted || current.collection !== collection || current.workspace !== workspace) throw new HttpError(404, 'That record doesn’t exist anymore.')
+      if (!current || current.deleted || current.collection !== collection) throw new HttpError(404, 'That record doesn’t exist anymore.')
       leases.push(id)
       see(current)
       const secret = await refresh(z.parse(z.record(z.string(), z.unknown()), current.secret))
