@@ -19,10 +19,9 @@ await db.insertInto('post').values([
   { agent_id: 'ag_actcifix', platform: 'discord', chat_id: '1', place: '#agents', text: 'Old news.', created_at: hours(30) },
   { agent_id: 'ag_actdiary', platform: 'discord', chat_id: '1', place: '#private', text: 'Dear diary.', created_at: hours(1) },
 ]).execute()
-await db.insertInto('task').values({ id: 'tk_actfix01', agent_id: 'ag_actcifix', title: 'Fix Chat Evals', state: 'done', origin_label: 'Discord' }).execute()
-await db.insertInto('task_activity').values({ id: 'ta_actfix01', task_id: 'tk_actfix01', kind: 'state', by_kind: 'agent', by_id: 'ag_actcifix', by_name: 'CI Fixer', state: 'done', created_at: hours(1) }).execute()
+await db.insertInto('thread').values({ id: 'th_actfix01', agent_id: 'ag_actcifix', title: 'Fix Chat Evals', origin: '{}', progress_state: 'done', progress_at: hours(1) }).execute()
 const threadId = await threadService.open({ agentId: 'ag_actcifix', title: 'Nightly check', origin: { platform: 'routine', label: 'Nightly check' } })
-await db.insertInto('inbox_source').values({ id: 'rt_actnight', agent_id: 'ag_actcifix', kind: 'schedule', name: 'Nightly check', plan: 'Check main.', cron: '0 3 * * *', origin: JSON.stringify({ platform: 'api_server', chat_id: threadId }) }).execute()
+await db.insertInto('routine').values({ id: 'rt_actnight', agent_id: 'ag_actcifix', name: 'Nightly check', plan: 'Check main.', cron: '0 3 * * *', origin: JSON.stringify({ platform: 'api_server', chat_id: threadId }) }).execute()
 const wake = threadService.inboundId({ threadId, at: hours(3), ref: 'ru_1' })
 await threadService.add({ threadId, messages: [{ id: wake, role: 'user', parts: [{ type: 'text', text: 'Routine rt_actnight: time.' }], metadata: { routine: 'rt_actnight', to: ['ag_actcifix'] } }] })
 await threadService.closing({ threadId, agentId: 'ag_actcifix', answered: wake, text: 'Main was green all night.' })
@@ -32,7 +31,7 @@ test('team_activity lists what the team\'s shared agents did in the last 24 hour
   const lines = text.split('\n')
   assert.match(lines[0], /^Since .+, newest first\.$/)
   assert.match(lines[1], /CI Fixer ran routine "Nightly check": Main was green all night\.$/)
-  assert.match(lines[2], /CI Fixer's task "Fix Chat Evals": moved to done, by CI Fixer$/)
+  assert.match(lines[2], /CI Fixer's thread "Fix Chat Evals": Done$/)
   assert.match(lines[3], /CI Fixer posted in #agents \(incident "Chat Evals on main"\): Main is red: Chat Evals\.$/)
   assert.equal(lines.length, 4)
   assert.doesNotMatch(text, /Old news|Dear diary/)

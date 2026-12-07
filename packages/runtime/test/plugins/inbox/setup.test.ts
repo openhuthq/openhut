@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import Fastify from 'fastify'
 import { validatorCompiler } from 'fastify-type-provider-zod'
 import '../../../src/plugins/inbox/index.ts'
-import { setupCard, setupController, showWebhookSetup } from '../../../src/plugins/inbox/setup.ts'
+import { setupCard, showWebhookSetup } from '../../../src/plugins/inbox/setup.ts'
+import { webhookController } from '../../../src/server/inbox/inbox-controller.ts'
 import { inboxService } from '../../../src/server/inbox/inbox-service.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
@@ -21,7 +22,7 @@ const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_setupo
 const app = Fastify()
 answerErrors(app)
 app.setValidatorCompiler(validatorCompiler)
-await app.register(setupController, { prefix: '/api/agents/:id/webhooks' })
+await app.register(webhookController, { prefix: '/api/webhooks' })
 const as = { authorization: 'Bearer test-key' }
 test.after(() => app.close())
 
@@ -32,9 +33,9 @@ test('in the app the setup is a card with the real webhook, fetched only by the 
   const since = new Date()
   assert.match(String(await showWebhookSetup.run(input, { agent: agent('ag_setupone'), origin: { platform: 'api_server', chat_id: 'openhut-x' } })), /setup card is in the chat/)
   assert.deepEqual(setupCard({ agentId: 'ag_setupone', since }), { type: 'data-webhook-setup', data: input })
-  const res = await app.inject({ method: 'GET', url: `/api/agents/ag_setupone/webhooks/${hook.id}/setup`, headers: as })
-  assert.deepEqual(res.json(), { object: 'webhook_setup', address: hook.url, secret: hook.secret })
-  assert.equal((await app.inject({ method: 'GET', url: `/api/agents/ag_setuptwo/webhooks/${hook.id}/setup`, headers: as })).statusCode, 404)
+  const res = (await app.inject({ method: 'GET', url: `/api/webhooks/${hook.id}`, headers: as })).json()
+  assert.deepEqual([res.url, res.secret], [hook.url, hook.secret])
+  assert.equal((await app.inject({ method: 'GET', url: '/api/webhooks/wh_nothere1', headers: as })).statusCode, 404)
 })
 
 test('off the app it gives the real address and no secret, and another agent\'s webhook is refused', async () => {

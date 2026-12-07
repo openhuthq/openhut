@@ -17,7 +17,7 @@ for (const [name, about, model, wanted] of AGENTS) {
   ids[name] = agent.id
   await api('PATCH', `/api/agents/${agent.id}`, { model, wanted })
 }
-if (orders) for (const agentId of [ids.Ops, ids.Support]) await api('POST', '/api/grants', { agentId, connectionId: orders.id })
+if (orders) for (const agentId of [ids.Ops, ids.Support]) await api('POST', '/api/connection-access', { agentId, connectionId: orders.id })
 console.log(JSON.stringify({ agents: ids, connection: orders?.id ?? null }))
 
 async function api<T>(method: string, path: string, body?: unknown) {

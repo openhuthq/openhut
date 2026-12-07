@@ -25,6 +25,8 @@ export const webhookController: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/', CreateWebhookRequest, async (req) => inboxService.createSource({ actor: await who(req), ...req.body }))
 
+  app.get('/:id', IdRequest, async (req) => inboxService.webhook({ actor: await who(req), id: req.params.id }))
+
   app.patch('/:id', UpdateWebhookRequest, async (req) => inboxService.updateWebhook({ actor: await who(req), id: req.params.id, ...req.body }))
 
   app.post('/:id/rotations', IdRequest, async (req) => inboxService.rotateSecret({ actor: await who(req), id: req.params.id }))

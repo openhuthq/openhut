@@ -6,7 +6,7 @@ import { inboxService, urlOf } from '../../server/inbox/inbox-service.ts'
 import { inboxReceiver, routineController, webhookController } from '../../server/inbox/inbox-controller.ts'
 import { createTables } from './tables.ts'
 import { WEBHOOK_SETUP_PROMPT } from '@openhut/common/webhooks/webhook.ts'
-import { setupCard, setupController, showWebhookSetup } from './setup.ts'
+import { setupCard, showWebhookSetup } from './setup.ts'
 
 const FUNCTION = z.string().max(2000)
 const THREADS = z.enum(WebhookThreads.options).describe('group (the default) keeps related calls in one thread: alerts, CI runs, pull requests, reports. each starts a new thread per call: forms, orders, signups.')
@@ -15,7 +15,7 @@ export const inbox = definePlugin({
   name: 'inbox',
   skill: { description: 'Follow up later (a promise you made, a reply you are waiting on) with a routine, and set up webhooks other services call.', guide: WEBHOOK_SETUP_PROMPT },
   migrate: createTables,
-  routes: () => ({ '/api/routines': routineController, '/api/webhooks': webhookController, '/inbox': inboxReceiver, '/api/agents/:id/webhooks': setupController }),
+  routes: () => ({ '/api/routines': routineController, '/api/webhooks': webhookController, '/inbox': inboxReceiver }),
   start: () => inboxService.start(),
   afterTurn: async (input) => setupCard(input),
   tools: {

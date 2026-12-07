@@ -73,7 +73,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   const touch = useTouchThread()
   const tagged = useRef<string[]>([])
   const transport = useMemo(() => new DefaultChatTransport<AgentMessage>({
-    api: `${threadPath(thread.id)}/chat`,
+    api: `${threadPath(thread.id)}/messages`,
     fetch: async (url, init) => {
       const response = await openhut.fetch({ path: String(url), init })
       const moved = response.headers.get(MOVED)
@@ -85,7 +85,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
       tagged.current = []
       return { body: { trigger, message: trigger === 'submit-message' ? messages.at(-1) : undefined, ...(trigger === 'regenerate-message' && messageId ? { messageId } : {}), ...(people.length ? { people } : {}) } }
     },
-    prepareReconnectToStreamRequest: () => ({ api: `${threadPath(thread.id)}/stream` }),
+    prepareReconnectToStreamRequest: () => ({ api: `${threadPath(thread.id)}/events` }),
   }), [thread.id, agent.id])
   const [status, setStatus] = useState('')
   const chat = useChat<AgentMessage>({ id: thread.id, messages: thread.messages.map(uiMessageOf), transport, onData: (part) => { if (part.type === 'data-status') setStatus(part.data.text) }, onFinish: () => { setStatus(''); touch(thread) } })

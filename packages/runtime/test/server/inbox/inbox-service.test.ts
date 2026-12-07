@@ -90,8 +90,8 @@ test('a repeat of the same delivery is dropped', async () => {
   const again = await post({ id: hook.id, body, headers: { 'x-digitalocean-signature': doSigned({ secret: hook.secret, body, at: Math.floor(Date.now() / 1000) + 1 }) } })
   assert.equal(first.json().repeat, false)
   assert.equal(again.statusCode, 200)
-  assert.deepEqual(again.json(), { object: 'inbox_item', id: null, repeat: true })
-  assert.equal((await db.selectFrom('inbox_item').select('id').where('source_id', '=', hook.id).execute()).length, 1)
+  assert.deepEqual(again.json(), { object: 'delivery', id: null, repeat: true })
+  assert.equal((await db.selectFrom('delivery').select('id').where('webhook_id', '=', hook.id).execute()).length, 1)
 })
 
 test('a body over 256 KB is refused with 413', async () => {
@@ -152,7 +152,7 @@ test('a routine set up in Slack runs in its own thread in the app, and can run w
   const reply = await routineService.schedule({ agentId: 'ag_hookpuls', input: { name: 'Check slow queries', plan: 'Look at pg_stat_statements.', cron: '0 9 * * *', origin: slack } })
   assert.match(reply, /in its own thread in the OpenHut app/)
   const id = /rt_[a-z0-9]+/.exec(reply)?.[0] ?? ''
-  const row = await db.selectFrom('inbox_source').select('origin').where('id', '=', id).executeTakeFirstOrThrow()
+  const row = await db.selectFrom('routine').select('origin').where('id', '=', id).executeTakeFirstOrThrow()
   const origin = JSON.parse(row.origin) as { platform: string; chat_id: string }
   assert.equal(origin.platform, 'api_server')
   assert.equal((await threadService.get({ id: origin.chat_id })).title, 'Check slow queries')
@@ -188,7 +188,7 @@ test('a member who can chat with a whole-team agent can\'t touch its webhooks or
     inboxService.stopRoutine({ actor: member, id: routine }),
     asks.approve({ actor: member, id: 'chg_hookmmbr' }),
   ]) await assert.rejects(attempt, { status: 403 })
-  assert.equal((await db.selectFrom('inbox_source').select('id').where('name', 'in', ['Mine', 'Sneaky', 'Renamed']).execute()).length, 0)
+  assert.equal((await db.selectFrom('webhook').select('id').where('name', 'in', ['Mine', 'Sneaky', 'Renamed']).execute()).length, 0)
   assert.equal((await asks.approve({ actor: owner, id: 'chg_hookmmbr' })).status, 'done')
 })
 
@@ -229,7 +229,7 @@ test('in group mode an alert and its recovery share a thread; a resend is counte
   assert.doesNotMatch(triggered.text, /set_webhook_threads/)
   assert.equal(told[first].threadId, triggered.threadId)
   assert.deepEqual({ author: triggered.metadata?.author, call: triggered.metadata?.call }, { author: 'DO alerts', call: { webhookId: hook.id, card: { title: 'CPU high · pulse-db', status: 'STATE_TRIGGERED', details: '95%', link: 'https://cloud.digitalocean.com/monitoring', icon } } })
-  const item = await db.selectFrom('inbox_item').select(['seen', 'sample', 'thread_id']).where('source_id', '=', hook.id).where('text', 'like', '%g-2%').executeTakeFirstOrThrow()
+  const item = await db.selectFrom('delivery').select(['seen', 'sample', 'thread_id']).where('webhook_id', '=', hook.id).where('text', 'like', '%g-2%').executeTakeFirstOrThrow()
   assert.equal(item.seen, 2)
   assert.match(item.sample ?? '', /"value":96/)
   assert.equal(item.thread_id, triggered.threadId)
@@ -263,16 +263,16 @@ test('a repeat of a call already told counts on its message, in the batch row an
 test('a crash after a call is claimed but before its message is saved heals on the sender\'s retry: one message, counted twice', async () => {
   const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'Crashy' })
   const body = alert('evt-crash')
-  const source = await db.selectFrom('inbox_source').selectAll().where('id', '=', hook.id).executeTakeFirstOrThrow()
+  const source = await db.selectFrom('webhook').selectAll().where('id', '=', hook.id).executeTakeFirstOrThrow()
   const fingerprint = (await import('../../../src/server/platform/secrets.ts')).sha('evt-crash')
-  await db.insertInto('inbox_item').values({ id: 'hd_crashed1', source_id: source.id, agent_id: source.agent_id, fingerprint, text: body, created_at: new Date() }).execute()
+  await db.insertInto('delivery').values({ id: 'hd_crashed1', webhook_id: source.id, agent_id: source.agent_id, fingerprint, text: body, created_at: new Date() }).execute()
   const before = told.length
   const res = await post({ id: hook.id, body, headers: { 'x-digitalocean-signature': doSigned({ secret: hook.secret, body }) } })
   assert.equal(res.json().repeat, true)
   assert.equal(told.length, before + 1, 'the lost message is delivered on the retry')
   await post({ id: hook.id, body, headers: { 'x-digitalocean-signature': doSigned({ secret: hook.secret, body }) } })
   assert.equal(told.length, before + 1, 'and only once')
-  const item = await db.selectFrom('inbox_item').select(['seen', 'thread_id', 'message_id']).where('id', '=', 'hd_crashed1').executeTakeFirstOrThrow()
+  const item = await db.selectFrom('delivery').select(['seen', 'thread_id', 'message_id']).where('id', '=', 'hd_crashed1').executeTakeFirstOrThrow()
   assert.equal(item.seen, 3)
   assert.ok(item.thread_id && item.message_id)
 })

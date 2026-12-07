@@ -8,13 +8,13 @@ const SECRET_LIST = List(AgentSecret)
 const DELETED_SECRET = Deleted('agent_key')
 
 export function useSecrets(agentId: string) {
-  return useQuery({ queryKey: agentSecretsKey(agentId), queryFn: () => request({ schema: SECRET_LIST, of: agentId, path: `/api/agent-secrets?${new URLSearchParams({ agentId })}` }).then((page) => page.data) })
+  return useQuery({ queryKey: agentSecretsKey(agentId), queryFn: () => request({ schema: SECRET_LIST, of: agentId, path: `/api/agent-keys?${new URLSearchParams({ agentId })}` }).then((page) => page.data) })
 }
 
 export function useReplaceSecret(agentId: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, value }: { id: string; value: string }) => request({ schema: AgentSecret, of: agentId, path: `/api/agent-secrets/${encodeURIComponent(id)}`, method: 'POST', body: { value } }),
+    mutationFn: ({ id, value }: { id: string; value: string }) => request({ schema: AgentSecret, of: agentId, path: `/api/agent-keys/${encodeURIComponent(id)}`, method: 'PATCH', body: { value } }),
     onSuccess: (saved) => client.setQueryData<AgentSecret[]>(agentSecretsKey(agentId), (all) => all?.map((each) => each.id === saved.id ? saved : each)),
   })
 }
@@ -22,7 +22,7 @@ export function useReplaceSecret(agentId: string) {
 export function useDeleteSecret(agentId: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) => request({ schema: DELETED_SECRET, of: agentId, path: `/api/agent-secrets/${encodeURIComponent(id)}`, method: 'DELETE' }),
+    mutationFn: (id: string) => request({ schema: DELETED_SECRET, of: agentId, path: `/api/agent-keys/${encodeURIComponent(id)}`, method: 'DELETE' }),
     onSuccess: ({ id }) => client.setQueryData<AgentSecret[]>(agentSecretsKey(agentId), (all) => all?.filter((each) => each.id !== id)),
   })
 }

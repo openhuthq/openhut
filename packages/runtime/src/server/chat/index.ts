@@ -18,7 +18,6 @@ import { roster } from '../team/people.ts'
 const MAX_HOPS = 3
 const MAX_TRIES = 3
 const SWEEP_MS = 5 * 60_000
-const NAMED_OLD = 'threads_named'
 export const STOPPED_HOPS = 'Stopped after 3 hand-offs between agents. Tag an agent to keep going.'
 
 export const retryable = (err: unknown): boolean => !(err instanceof HttpError && err.status === 502)
@@ -89,14 +88,8 @@ export const chat = {
     sweep()
     setInterval(sweep, SWEEP_MS).unref()
     listen(({ name }) => { if (name === 'agent.applied') sweep() })
-    void orgScope.each(() => chat.nameOld()).catch((err: unknown) => log.warn({ event: 'thread.name_old_failed', error: messageOf(err) }))
   },
 
-  async nameOld(): Promise<void> {
-    if (await db.selectFrom('setting').select('name').where('name', '=', NAMED_OLD).executeTakeFirst()) return
-    for (const threadId of await threadService.unnamed()) await naming.send(threadId, { threadId })
-    await db.insertInto('setting').values({ name: NAMED_OLD, value: new Date().toISOString() }).onConflict((conflict) => conflict.column('name').doNothing()).execute()
-  },
 
   async sweep(): Promise<void> {
     for (const threadId of await threadService.all()) await chat.flush(threadId).catch((err: unknown) => log.warn({ event: 'chat.flush_failed', thread: threadId, error: messageOf(err) }))

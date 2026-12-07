@@ -1,5 +1,4 @@
 import { definePlugin } from '../../core/plugin.ts'
-import { subagentController } from './subagent-controller.ts'
 import { subagentService } from './subagent-service.ts'
 
 export const subagents = definePlugin({
@@ -9,5 +8,4 @@ export const subagents = definePlugin({
     'subagent.started': async ({ agent, event }) => subagentService.started({ agentId: agent.id, ...event }),
     'subagent.stopped': async ({ agent, event }) => subagentService.stopped({ agentId: agent.id, ...event }),
   },
-  routes: () => ({ '/api/agents': subagentController }),
 })

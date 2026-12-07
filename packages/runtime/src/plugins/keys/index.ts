@@ -13,7 +13,7 @@ export const keys = definePlugin({
   name: 'keys',
   skill: { description: 'Ask your owner for an API key or token you need. You get a stand-in in your terminal, never the key.' },
   migrate: createTables,
-  routes: () => ({ '/api/agent-secrets': secretController }),
+  routes: () => ({ '/api/agent-keys': secretController }),
   agent: ({ secrets }) => ({
     instructions: keysNote(secrets),
     secrets: Object.fromEntries(secrets.map(({ name }) => [`OPENHUT_SECRET_${name}`, secretPlaceholder(name)])),

@@ -1,4 +1,5 @@
 import * as z from 'zod/mini'
+import { Progress } from './progress.ts'
 import { Timestamp } from '../api.ts'
 import { Place } from '../channels/channel.ts'
 
@@ -60,6 +61,7 @@ export const Thread = z.object({
   seenAt: z.nullable(Timestamp),
   source: ThreadSource,
   titleBy: z.enum(['auto', 'person']),
+  progress: z.nullable(Progress),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })
@@ -173,12 +175,12 @@ export const CreateThread = z.object({
 })
 export type CreateThread = z.infer<typeof CreateThread>
 
-export const RenameThread = z.object({ title: z.string().check(z.trim(), z.minLength(1), z.maxLength(THREAD_TITLE_MAX)) })
-export type RenameThread = z.infer<typeof RenameThread>
+export const UpdateThread = z.object({ title: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(THREAD_TITLE_MAX))), progress: z.optional(z.enum(['working', 'done'])), archived: z.optional(z.boolean()), seen: z.optional(z.literal(true)) })
+export type UpdateThread = z.infer<typeof UpdateThread>
 
 export const MOVED = 'x-moved-to'
 
-export const ListThreads = z.object({ archived: z.optional(z.enum(['true', 'false'])), mine: z.optional(z.enum(['1', 'true'])) })
+export const ListThreads = z.object({ archived: z.optional(z.enum(['true', 'false'])), mine: z.optional(z.enum(['1', 'true'])), progress: z.optional(z.enum(['1', 'true'])) })
 export type ListThreads = z.infer<typeof ListThreads>
 
 

@@ -134,7 +134,7 @@ export function BrowserDialog({ agent, onClose }: { agent: Agent; onClose: () =>
 }
 
 function livePath({ agentId, fps }: { agentId: string; fps: number }) {
-  return `/api/browsers/${encodeURIComponent(agentId)}/live?fps=${fps}`
+  return `/api/agents/${encodeURIComponent(agentId)}/browser?fps=${fps}`
 }
 
 function addressOf(url: string) {

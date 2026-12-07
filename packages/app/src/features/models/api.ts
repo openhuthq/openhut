@@ -25,7 +25,7 @@ export function useConnectProvider() {
 export function useRefreshProvider() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (id: ProviderId) => request({ schema: Provider, path: `${pathOf(id)}/refresh`, method: 'POST' }),
+    mutationFn: (id: ProviderId) => request({ schema: Provider, path: `${pathOf(id)}/refreshes`, method: 'POST' }),
     onSuccess: () => client.invalidateQueries({ queryKey: PROVIDERS_KEY }),
   })
 }

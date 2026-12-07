@@ -31,17 +31,17 @@ await db.insertInto('agent').values({ id: 'ag_browseof', name: 'Ops', owner_id: 
 const app = Fastify()
 app.setValidatorCompiler(validatorCompiler)
 await app.register(websocket)
-await app.register(browserController, { prefix: '/api/browsers' })
+await app.register(browserController, { prefix: '/api/agents' })
 await app.ready()
 
 test('the live view is refused without the key, from another site, and while the agent\'s browser is off', async () => {
-  assert.deepEqual(await closed(await app.injectWS('/api/browsers/ag_browseon/live')), { code: 4401, reason: 'Sign in first.' })
-  assert.equal((await closed(await app.injectWS('/api/browsers/ag_browseon/live', { headers: { ...KEY, origin: 'https://evil.example' } }))).code, 4403)
-  assert.deepEqual(await closed(await app.injectWS('/api/browsers/ag_browseof/live', { headers: KEY })), { code: 4409, reason: 'Turn on Browser for Ops first.' })
+  assert.deepEqual(await closed(await app.injectWS('/api/agents/ag_browseon/browser')), { code: 4401, reason: 'Sign in first.' })
+  assert.equal((await closed(await app.injectWS('/api/agents/ag_browseon/browser', { headers: { ...KEY, origin: 'https://evil.example' } }))).code, 4403)
+  assert.deepEqual(await closed(await app.injectWS('/api/agents/ag_browseof/browser', { headers: KEY })), { code: 4409, reason: 'Turn on Browser for Ops first.' })
 })
 
 test('frames come down as agent-browser sent them and the viewer\'s acks go up to agentd', async () => {
-  const ws = await app.injectWS('/api/browsers/ag_browseon/live?fps=2', { headers: KEY })
+  const ws = await app.injectWS('/api/agents/ag_browseon/browser?fps=2', { headers: KEY })
   const [frame] = await once(ws, 'message')
   assert.equal(String(frame), '{"data":"/9j/","seq":1,"type":"frame"}')
   ws.send('{"type":"ack","seq":1}')

@@ -17,7 +17,7 @@ export const providerController: FastifyPluginAsyncZod = async (app) => {
 
   app.patch('/:id', UpdateRequest, async (req) => providerService.update({ actor: await admin(req), id: req.params.id, patch: req.body }))
 
-  app.post('/:id/refresh', ParamsRequest, async (req) => {
+  app.post('/:id/refreshes', ParamsRequest, async (req) => {
     await admin(req)
     return providerService.refresh(req.params)
   })

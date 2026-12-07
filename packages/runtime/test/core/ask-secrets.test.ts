@@ -1,6 +1,5 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { sql } from 'kysely'
 import { asks, forgetSecrets } from '../../src/core/asks.ts'
 import { agentService } from '../../src/server/agents/agent-service.ts'
 import { runSet } from '../../src/server/agents/run-set.ts'
@@ -49,7 +48,7 @@ test('a secret in an ask never leaves the server, for the owner, another person 
     assert.equal(listed.length, 2)
     assert.doesNotMatch(JSON.stringify([listed, await asks.waiting({ actor })]), new RegExp(FAKE))
   }
-  for (const id of ids) assert.doesNotMatch(JSON.stringify([await asks.get({ actor: owner, id }), await asks.remind({ actor: owner, id, at: null })]), new RegExp(FAKE))
+  for (const id of ids) assert.doesNotMatch(JSON.stringify(await asks.get({ actor: owner, id })), new RegExp(FAKE))
   assert.deepEqual((await asks.get({ actor: owner, id: ids[0]! })).input, { kind: 'telegram', allowed: [] })
   assert.deepEqual((await asks.get({ actor: owner, id: ids[1]! })).input.arguments, { ...CALL.arguments, apiKey: '[hidden]', db: 'postgres://app:[hidden]@db.example.com/app' }, 'the rest of the call stays readable')
 })
@@ -89,13 +88,10 @@ test('old answered asks lose their secrets at boot, open ones keep them, and a s
   const input = JSON.stringify(CHANNEL)
   const old = { agent_id: ops.id, kind: 'add_channel', input, title: 'Add Telegram', why: 'Old.', origin: '{"platform":"api_server","chat_id":"x"}' }
   await db.insertInto('ask').values([{ ...old, id: 'chg_asdone01', status: 'done' }, { ...old, id: 'chg_asopen01', status: 'open' }]).execute()
-  await db.schema.createTable('change_request').addColumn('id', 'text').addColumn('input', 'text').execute()
-  await sql`insert into change_request (id, input) values ('chg_asdone01', ${input}), ('chg_asopen01', ${input})`.execute(db)
-  const before = async () => (await sql<{ id: string; input: string }>`select id, input from ask union all select id, input from change_request order by id`.execute(db)).rows
+  const before = async () => db.selectFrom('ask').select(['id', 'input']).where('id', 'in', ['chg_asdone01', 'chg_asopen01']).orderBy('id').execute()
   await forgetSecrets()
   const once = await before()
-  assert.deepEqual(once.map((row) => [row.id, row.input.includes(FAKE)]), [['chg_asdone01', false], ['chg_asdone01', false], ['chg_asopen01', true], ['chg_asopen01', true]])
+  assert.deepEqual(once.map((row) => [row.id, row.input.includes(FAKE)]), [['chg_asdone01', false], ['chg_asopen01', true]])
   await forgetSecrets()
   assert.deepEqual(await before(), once)
-  await db.schema.dropTable('change_request').execute()
 })

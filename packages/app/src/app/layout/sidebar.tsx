@@ -70,7 +70,7 @@ export function Sidebar({ contacts, activeId, collapsed, onNew }: {
     {size.handle}
     <div className={cn('flex h-full flex-col transition-opacity duration-300 starting:opacity-0 phone:w-full', size.sized ? 'w-(--resized)' : SIDEBAR_WIDTH)}>
     <div className="flex h-[60px] shrink-0 items-start gap-2 pt-3 pr-3 pl-[52px] phone:items-center phone:pt-0 phone:pl-3">
-      <span className="ml-auto flex gap-2"><InboxButton /><HeadLink href="/tasks" label="Tasks" icon={KanbanIcon} /><Tooltip label="New agent"><Button type="button" variant="bare" aria-label="New agent" className={HEAD_BUTTON} onClick={all.length ? () => open('templates') : onNew}><I icon={PlusSignIcon} size={17} /></Button></Tooltip></span>
+      <span className="ml-auto flex gap-2"><InboxButton /><HeadLink href="/work" label="Work" icon={KanbanIcon} /><Tooltip label="New agent"><Button type="button" variant="bare" aria-label="New agent" className={HEAD_BUTTON} onClick={all.length ? () => open('templates') : onNew}><I icon={PlusSignIcon} size={17} /></Button></Tooltip></span>
     </div>
     <div className="relative flex min-h-0 flex-1 flex-col">
       <nav ref={edges.ref} aria-label="Agents" className={cn('no-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 pb-3', edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px,#000_calc(100%-48px),transparent)]', edges.top && !edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px)]', !edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,#000_calc(100%-48px),transparent)]')}>

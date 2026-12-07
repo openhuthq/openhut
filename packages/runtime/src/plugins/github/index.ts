@@ -14,7 +14,7 @@ import { orgScope } from '../../server/platform/org-scope.ts'
 export const github = definePlugin({
   name: 'github',
   migrate: createTables,
-  routes: () => ({ '/api/agent-faces': faceController, '/api/github-app': serverAppController }),
+  routes: () => ({ '/api/agents': faceController, '/api/github-app': serverAppController }),
   agent: ({ agent, connections }) => ({ instructions: connections.some(({ kind }) => kind === 'github') ? trailerNote(agent.name) : '' }),
   connectorCall: async ({ agentId, kind, tool, args }) => {
     if (kind !== 'github' || !settings.githubFooter()) return args

@@ -75,7 +75,7 @@ export function useUpdateAgent(agentId: string) {
 export function useRetryApply(agentId: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: () => request({ schema: Agent, of: agentId, path: `${agentPath(agentId)}/apply`, method: 'POST' }),
+    mutationFn: () => request({ schema: Agent, of: agentId, path: `${agentPath(agentId)}/applies`, method: 'POST' }),
     onSuccess: (agent) => {
       client.setQueryData(agentKey(agent.id), agent)
       client.setQueryData<OpenHutAgent[]>(AGENTS_KEY, (agents) => agents?.map((each) => each.id === agent.id ? { ...each, ...agent } : each))
@@ -93,6 +93,6 @@ const woken = new Map<string, number>()
 export function wakeAgent({ agentId, now = Date.now() }: { agentId: string; now?: number }): boolean {
   if (now - (woken.get(agentId) ?? -Infinity) < WAKE_EVERY_MS) return false
   woken.set(agentId, now)
-  void openhut.fetch({ path: `${agentPath(agentId)}/wake`, init: { method: 'POST' } }).catch(() => undefined)
+  void openhut.fetch({ path: agentPath(agentId), init: { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ awake: true }) } }).catch(() => undefined)
   return true
 }

@@ -84,6 +84,7 @@ export const CreateAgent = z.object({
 export type CreateAgent = z.infer<typeof CreateAgent>
 
 export const UpdateAgentFields = {
+  awake: z.optional(z.literal(true)),
   name: z.optional(AgentName),
   instructions: z.optional(z.string().check(z.maxLength(20_000))),
   model: z.optional(ModelKey),

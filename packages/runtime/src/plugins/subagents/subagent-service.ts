@@ -1,7 +1,5 @@
 import * as z from 'zod'
 import type { Subagent } from '@openhut/common/agents/subagent.ts'
-import { agentService } from '../../server/agents/agent-service.ts'
-import type { Caller } from '../../server/team/identity.ts'
 import { liveThreads } from '../../server/threads/live.ts'
 
 const DONE_FOR_MS = 10_000
@@ -32,10 +30,7 @@ export const subagentService = {
     return undefined
   },
 
-  async list({ actor, agentId }: { actor: Caller; agentId: string }): Promise<Subagent[]> {
-    await agentService.get({ actor, id: agentId })
-    return current(agentId)
-  },
+  current: (agentId: string): Subagent[] => current(agentId),
 }
 
 function publish(agentId: string): void {

@@ -1,3 +1,4 @@
+import { STATE_NAMES } from '../progress/service.ts'
 import * as z from 'zod'
 import { replyText } from '@openhut/common/threads/reply.ts'
 import type { ChatMessage } from '@openhut/common/threads/thread.ts'
@@ -17,7 +18,7 @@ type Line = { at: number; text: string }
 type Said = { id: string; message: ChatMessage }
 
 export const teamActivity = defineTool({
-  description: 'Read what your team\'s agents did lately, newest first, one line each: what they posted with post_message, their finished routine and webhook runs, and their task changes. Use it for a digest or a catch-up; for open work, also read list_tasks.',
+  description: 'Read what your team\'s agents did lately, newest first, one line each: what they posted with post_message, their finished routine and webhook runs, and where the work in their threads moved. Use it for a digest or a catch-up; for open work, also read list_work.',
   input: {
     since: z.string().max(40).optional().describe('ISO time to start from, like 2026-12-01T08:00:00+01:00. Leave out for the last 24 hours.'),
     agent: z.string().max(80).optional().describe('One agent\'s name, to see only its activity.'),
@@ -34,7 +35,7 @@ export async function activity({ agentId, since, name }: { agentId: string; sinc
   if (!picked.length) throw new HttpError(404, `There's no agent named ${name} on your team. Pick one of: ${team.map((row) => row.name).join(', ')}.`)
   const names = new Map(picked.map((row) => [row.id, row.name]))
   const ids = [...names.keys()]
-  const lines = [...await posts({ ids, from, names }), ...await routines({ ids, from, names }), ...await webhooks({ ids, from, names }), ...await tasks({ ids, from, names })]
+  const lines = [...await posts({ ids, from, names }), ...await routines({ ids, from, names }), ...await webhooks({ ids, from, names }), ...await moved({ ids, from, names })]
   const shown = lines.sort((a, b) => b.at - a.at).slice(0, MAX_LINES)
   const head = `Since ${timeOf(from.getTime())} (${settings.timeZone()}), newest first.`
   if (!shown.length) return `${head}\nNothing happened.`
@@ -47,7 +48,7 @@ async function posts({ ids, from, names }: { ids: string[]; from: Date; names: M
 }
 
 async function routines({ ids, from, names }: { ids: string[]; from: Date; names: Map<string, string> }): Promise<Line[]> {
-  const rows = await db.selectFrom('inbox_source').select(['id', 'agent_id', 'name', 'origin']).where('agent_id', 'in', ids).where('kind', '=', 'schedule').execute()
+  const rows = await db.selectFrom('routine').select(['id', 'agent_id', 'name', 'origin']).where('agent_id', 'in', ids).execute()
   const lines: Line[] = []
   for (const row of rows) {
     const where = await inbox.whereOf({ agentId: row.agent_id, origin: JSON.parse(row.origin) as Origin }).catch(() => undefined)
@@ -62,9 +63,9 @@ async function routines({ ids, from, names }: { ids: string[]; from: Date; names
 }
 
 async function webhooks({ ids, from, names }: { ids: string[]; from: Date; names: Map<string, string> }): Promise<Line[]> {
-  const rows = await db.selectFrom('inbox_item').innerJoin('inbox_source', 'inbox_source.id', 'inbox_item.source_id')
-    .select(['inbox_item.agent_id', 'inbox_item.thread_id', 'inbox_item.message_id', 'inbox_source.name'])
-    .where('inbox_item.agent_id', 'in', ids).where('inbox_item.created_at', '>=', from).where('inbox_item.message_id', 'is not', null).execute()
+  const rows = await db.selectFrom('delivery').innerJoin('webhook', 'webhook.id', 'delivery.webhook_id')
+    .select(['delivery.agent_id', 'delivery.thread_id', 'delivery.message_id', 'webhook.name'])
+    .where('delivery.agent_id', 'in', ids).where('delivery.created_at', '>=', from).where('delivery.message_id', 'is not', null).execute()
   const threads = new Map<string, Said[]>()
   const lines: Line[] = []
   for (const row of rows) {
@@ -78,14 +79,10 @@ async function webhooks({ ids, from, names }: { ids: string[]; from: Date; names
   return lines
 }
 
-async function tasks({ ids, from, names }: { ids: string[]; from: Date; names: Map<string, string> }): Promise<Line[]> {
-  const rows = await db.selectFrom('task_activity').innerJoin('task', 'task.id', 'task_activity.task_id')
-    .select(['task.agent_id', 'task.title', 'task_activity.kind', 'task_activity.state', 'task_activity.text', 'task_activity.pr_number', 'task_activity.pr_event', 'task_activity.by_name', 'task_activity.created_at'])
-    .where('task.agent_id', 'in', ids).where('task_activity.created_at', '>=', from).where('task_activity.kind', 'in', ['state', 'pr']).execute()
-  return rows.map((row) => {
-    const what = row.kind === 'pr' ? `PR #${row.pr_number} ${row.pr_event}` : `moved to ${row.state}${row.text ? ` (${row.text})` : ''}`
-    return { at: new Date(row.created_at).getTime(), text: `${names.get(row.agent_id)}'s task "${row.title}": ${what}, by ${row.by_name}` }
-  })
+async function moved({ ids, from, names }: { ids: string[]; from: Date; names: Map<string, string> }): Promise<Line[]> {
+  const rows = await db.selectFrom('thread').select(['agent_id', 'title', 'progress_state', 'waiting_on', 'progress_at'])
+    .where('agent_id', 'in', ids).where('progress_at', '>=', from).where('progress_state', 'is not', null).execute()
+  return rows.map((row) => ({ at: new Date(row.progress_at ?? from).getTime(), text: `${names.get(row.agent_id)}'s thread "${row.title}": ${STATE_NAMES[row.progress_state ?? 'working']}${row.waiting_on ? ` (${row.waiting_on})` : ''}` }))
 }
 
 function replyTo({ said, asked, agentId }: { said: Said[]; asked: Said; agentId: string }): { id: string; text: string } | undefined {

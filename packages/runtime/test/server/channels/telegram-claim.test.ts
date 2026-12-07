@@ -72,7 +72,7 @@ test('a bot token alone makes a linking channel with a one-time Start link, and 
   assert.equal(owned.ownerAddress, '123456789')
   assert.deepEqual(owned.names, { 123456789: 'Sam' })
   assert.deepEqual(sent.map((each) => [each.chat_id, each.text]), [[555551111, 'That link expired or was already used. Open the newest one in OpenHut.'], [123456789, 'Hi Sam, you\'re in. Ask me anything.']])
-  assert.deepEqual(await db.selectFrom('telegram_code').select('kind').where('channel_id', '=', made.id).execute(), [], 'no claim code outlives the claim')
+  assert.deepEqual((await codesOf(made.id)), [], 'no claim code outlives the claim')
 })
 
 test('an invite link lets one more person in, once', async () => {
@@ -110,7 +110,7 @@ test('through the webhook, an invite lets a stranger in, strangers get one line 
 test('codes live in the database, so a restarted runtime shows the same Start link and still honours an invite', async () => {
   const made = await channelService.create({ actor, kind: 'telegram', agentId: 'ag_tgclaim2', botToken: token, open: false, allowed: [] })
   assert.ok(made.qr)
-  const stored = await db.selectFrom('telegram_code').selectAll().where('channel_id', '=', made.id).execute()
+  const stored = await codesOf(made.id)
   assert.deepEqual(stored.map((row) => row.kind), ['claim'])
   assert.ok(stored[0].sealed && !stored[0].sealed.includes(/start=(.+)$/.exec(made.qr ?? '')?.[1] ?? 'x'), 'the claim code is sealed at rest')
   const restarted = await import(`../../../src/server/channels/telegram-codes.ts?restart=${Date.now()}`) as typeof import('../../../src/server/channels/telegram-codes.ts')
@@ -161,3 +161,8 @@ test('saving a Discord bot\'s channels picks up the name it has in Discord now, 
   const listed = (await channelService.list({ agentId: 'ag_tgclaim3' })).find((each) => each.id === made.id)
   assert.deepEqual(listed?.names, { '1234567890123456789': 'Activepieces › #agents' })
 })
+
+async function codesOf(channelId: string): Promise<{ kind: string; sealed?: string }[]> {
+  const rows = await db.selectFrom('code').select('data').where('kind', '=', 'telegram').execute()
+  return rows.map((row) => JSON.parse(row.data) as { channelId: string; kind: string; sealed?: string }).filter((data) => data.channelId === channelId)
+}

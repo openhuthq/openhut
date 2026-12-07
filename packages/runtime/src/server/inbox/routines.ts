@@ -40,7 +40,7 @@ export const Origin = z.looseObject({
 })
 export type Origin = z.infer<typeof Origin>
 type Stored = Origin & { place: string }
-type RoutineRow = Selectable<Database['inbox_source']>
+type RoutineRow = Selectable<Database['routine']>
 type ScheduleInput = { name: string; plan: string; at?: string; cron?: string; until?: string; origin?: unknown; replaces?: string }
 
 const ranToday = new Map<string, { day: string; count: number; capLogged: boolean }>()
@@ -57,7 +57,7 @@ export const routineService = {
     const plan = input.plan.trim().slice(0, ROUTINE_PLAN_MAX)
     if (!name || !plan) throw new HttpError(400, 'Give the routine a name and a plan.')
     if (!!input.at === !!input.cron) throw new HttpError(400, 'Send either at (one time) or cron (repeating), not both.')
-    const old = input.replaces ? await db.selectFrom('inbox_source').selectAll().where('id', '=', input.replaces).where('agent_id', '=', agentId).where('kind', '=', 'schedule').executeTakeFirst() : undefined
+    const old = input.replaces ? await db.selectFrom('routine').selectAll().where('id', '=', input.replaces).where('agent_id', '=', agentId).executeTakeFirst() : undefined
     if (input.replaces && !old) throw new HttpError(404, `No routine ${input.replaces}. Call list_routines to see yours.`)
     const given = old ? { success: true as const, data: hermesOrigin(originOf(old)) } : z.safeParse(Origin, input.origin)
     if (!given.success) throw new HttpError(400, 'You can only set up routines from a chat you\'re in.')
@@ -66,7 +66,7 @@ export const routineService = {
     const here = !(await elsewhere(given.data))
     const origin = here ? given.data : await ownThread({ agentId, id, name })
     const place = await placeOf(origin)
-    const active = await db.selectFrom('inbox_source').select((eb) => eb.fn.countAll<number>().as('n')).where('agent_id', '=', agentId).where('kind', '=', 'schedule').executeTakeFirstOrThrow()
+    const active = await db.selectFrom('routine').select((eb) => eb.fn.countAll<number>().as('n')).where('agent_id', '=', agentId).executeTakeFirstOrThrow()
     if (!old && Number(active.n) >= MAX_ACTIVE) throw new HttpError(409, `You already have ${MAX_ACTIVE} routines. Stop one with cancel_routine first.`)
     const now = new Date()
     const at = input.at ? timeOf({ value: input.at, field: 'at' }) : null
@@ -76,20 +76,20 @@ export const routineService = {
     const nextRunAt = at ?? nextOf({ cron: checkedCron(input.cron ?? ''), after: now })
     const fields = { name, plan, at, cron: input.cron ?? null, until, origin: JSON.stringify({ ...origin, place }), next_run_at: nextRunAt }
     const row = old
-      ? await db.updateTable('inbox_source').set({ ...fields, failures: 0 }).where('id', '=', old.id).returningAll().executeTakeFirstOrThrow()
-      : await db.insertInto('inbox_source').values({ id, agent_id: agentId, kind: 'schedule', ...fields, created_by: await threadService.talkingTo({ agentId, origin: given.data }) ?? null }).returningAll().executeTakeFirstOrThrow()
+      ? await db.updateTable('routine').set({ ...fields, failures: 0 }).where('id', '=', old.id).returningAll().executeTakeFirstOrThrow()
+      : await db.insertInto('routine').values({ id, agent_id: agentId, ...fields, created_by: await threadService.talkingTo({ agentId, origin: given.data }) ?? null }).returningAll().executeTakeFirstOrThrow()
     changed({ name: old ? 'routine.updated' : 'routine.scheduled', agentId, routineId: row.id, properties: { cron: row.cron, at: at?.toISOString() } })
     return `${old ? 'Changed' : 'Scheduled'} ${row.id}, next ${nextRunAt ? shortTime(nextRunAt) : 'never'}${row.cron ? ` (its cron runs in ${settings.timeZone()})` : ''}. Each run reaches you ${here ? 'in this chat' : 'in its own thread'} in the OpenHut app. If people should see the result somewhere, the plan says where, and you post it with post_message.${endless ? ' No end date, as the owner set it.' : ''}`
   },
 
   async listForAgent({ agentId }: { agentId: string }): Promise<string> {
-    const rows = await db.selectFrom('inbox_source').selectAll().where('agent_id', '=', agentId).where('kind', '=', 'schedule').orderBy('created_at').execute()
+    const rows = await db.selectFrom('routine').selectAll().where('agent_id', '=', agentId).orderBy('created_at').execute()
     if (!rows.length) return 'No routines.'
     return [`Times are in ${settings.timeZone()}.`, ...rows.map((row) => `${row.id} ${row.name} · ${row.cron ?? 'once'} · ${row.next_run_at ? `next ${shortTime(new Date(row.next_run_at))}` : stoppedOf(row) ?? 'running now'}`)].join('\n')
   },
 
   async cancel({ agentId, id, reason }: { agentId: string; id: string; reason: string }): Promise<string> {
-    const gone = await db.deleteFrom('inbox_source').where('id', '=', id).where('agent_id', '=', agentId).where('kind', '=', 'schedule').returningAll().executeTakeFirst()
+    const gone = await db.deleteFrom('routine').where('id', '=', id).where('agent_id', '=', agentId).returningAll().executeTakeFirst()
     if (!gone) throw new HttpError(404, `No routine ${id}. Call list_routines to see yours.`)
     changed({ name: 'routine.ended', agentId, routineId: id, properties: { reason: reason.slice(0, 200) || 'cancelled' } })
     return 'Stopped.'
@@ -97,24 +97,24 @@ export const routineService = {
 
   async list({ actor, agentId }: { actor: Caller; agentId: string }): Promise<Routine[]> {
     await editable({ actor, id: agentId })
-    const rows = await db.selectFrom('inbox_source').selectAll().where('agent_id', '=', agentId).where('kind', '=', 'schedule').orderBy('next_run_at', (ob) => ob.asc().nullsLast()).execute()
+    const rows = await db.selectFrom('routine').selectAll().where('agent_id', '=', agentId).orderBy('next_run_at', (ob) => ob.asc().nullsLast()).execute()
     return Promise.all(rows.map(routineOf))
   },
 
   async stop({ actor, id }: { actor: Caller; id: string }): Promise<Deleted<'routine'>> {
-    const row = await db.selectFrom('inbox_source').select('agent_id').where('id', '=', id).where('kind', '=', 'schedule').executeTakeFirst()
+    const row = await db.selectFrom('routine').select('agent_id').where('id', '=', id).executeTakeFirst()
     const agentId = row?.agent_id
     if (!agentId) throw new HttpError(404, `There's no routine ${id}.`)
     await editable({ actor, id: agentId })
-    await db.deleteFrom('inbox_source').where('id', '=', id).execute()
+    await db.deleteFrom('routine').where('id', '=', id).execute()
     changed({ name: 'routine.ended', agentId, routineId: id, properties: { reason: 'stopped by the owner' } })
     return deleted({ id, object: 'routine' })
   },
 
   async retime(): Promise<void> {
     const now = new Date()
-    const rows = await db.selectFrom('inbox_source').select(['id', 'cron']).where('cron', 'is not', null).where('next_run_at', 'is not', null).execute()
-    for (const row of rows) await db.updateTable('inbox_source').set({ next_run_at: nextOf({ cron: row.cron ?? '', after: now }) }).where('id', '=', row.id).execute()
+    const rows = await db.selectFrom('routine').select(['id', 'cron']).where('cron', 'is not', null).where('next_run_at', 'is not', null).execute()
+    for (const row of rows) await db.updateTable('routine').set({ next_run_at: nextOf({ cron: row.cron ?? '', after: now }) }).where('id', '=', row.id).execute()
   },
 
   setTimeZone: async (zone: string): Promise<void> => {
@@ -128,33 +128,33 @@ export const routineService = {
   async moveToApp({ row, line }: { row: RoutineRow; line: string }): Promise<void> {
     const origin = await ownThread({ agentId: row.agent_id, id: row.id, name: row.name })
     const plan = row.plan.includes(line) ? row.plan : `${row.plan.trimEnd()}\n${line}`
-    const next = await db.updateTable('inbox_source').set({ plan, origin: JSON.stringify({ ...origin, place: await placeOf(origin) }) }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
+    const next = await db.updateTable('routine').set({ plan, origin: JSON.stringify({ ...origin, place: await placeOf(origin) }) }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
   },
 
   async runNow({ actor, agentId, id }: { actor?: Caller; agentId?: string; id: string }): Promise<void> {
-    const row = await db.selectFrom('inbox_source').selectAll().where('id', '=', id).where('kind', '=', 'schedule').$if(!!agentId, (qb) => qb.where('agent_id', '=', agentId ?? '')).executeTakeFirst()
+    const row = await db.selectFrom('routine').selectAll().where('id', '=', id).$if(!!agentId, (qb) => qb.where('agent_id', '=', agentId ?? '')).executeTakeFirst()
     if (!row) throw new HttpError(404, agentId ? `No routine ${id}. Call list_routines to see yours.` : `There's no routine ${id}.`)
     if (actor) await editable({ actor, id: row.agent_id })
     const agent = await db.selectFrom('agent').select(['name']).where('id', '=', row.agent_id).executeTakeFirstOrThrow()
     if (running(await lastRun(row))) throw new HttpError(409, `${row.name} is running now. Wait for this run to finish.`)
     if (await fire({ row, now: new Date(), early: true })) return
-    const after = await db.selectFrom('inbox_source').select(['run_status', 'run_text']).where('id', '=', id).executeTakeFirst()
+    const after = await db.selectFrom('routine').select(['run_status', 'run_text']).where('id', '=', id).executeTakeFirst()
     if (after?.run_status === 'failed' && after.run_text) throw new HttpError(409, `${row.name} couldn't run: ${after.run_text}`)
     throw new HttpError(409, `${agent.name} already ran ${MAX_RUNS_A_DAY} routines today. Try again tomorrow.`)
   },
 
   async get({ id }: { id: string }): Promise<Routine> {
-    const row = await db.selectFrom('inbox_source').selectAll().where('id', '=', id).where('kind', '=', 'schedule').executeTakeFirst()
+    const row = await db.selectFrom('routine').selectAll().where('id', '=', id).executeTakeFirst()
     if (!row) throw new HttpError(404, `There's no routine ${id}. A one-time routine ends once it runs.`)
     return routineOf(row)
   },
 
   async update({ actor, id, until }: { actor: Caller; id: string; until?: string | null }): Promise<Routine> {
-    const row = await db.selectFrom('inbox_source').selectAll().where('id', '=', id).where('kind', '=', 'schedule').executeTakeFirst()
+    const row = await db.selectFrom('routine').selectAll().where('id', '=', id).executeTakeFirst()
     if (!row) throw new HttpError(404, `There's no routine ${id}.`)
     await editable({ actor, id: row.agent_id })
     if (until !== undefined && !row.cron) throw new HttpError(400, 'A one-time routine has no end date.')
-    const next = await db.updateTable('inbox_source').set({
+    const next = await db.updateTable('routine').set({
       ...until !== undefined && { until: until === null ? null : untilOf({ value: until, now: new Date(), most: null }) },
     }).where('id', '=', id).returningAll().executeTakeFirstOrThrow()
     changed({ name: 'routine.updated', agentId: row.agent_id, routineId: id })
@@ -164,9 +164,9 @@ export const routineService = {
 }
 
 async function tickOnce(now: Date): Promise<void> {
-  const expired = await db.deleteFrom('inbox_source').where('kind', '=', 'schedule').where('until', '<=', now).returningAll().execute()
+  const expired = await db.deleteFrom('routine').where('until', '<=', now).returningAll().execute()
   for (const row of expired) changed({ name: 'routine.ended', agentId: row.agent_id, routineId: row.id, properties: { reason: 'until passed' } })
-  const due = await db.selectFrom('inbox_source').selectAll().where('kind', '=', 'schedule').where('next_run_at', '<=', now).orderBy('next_run_at').execute()
+  const due = await db.selectFrom('routine').selectAll().where('next_run_at', '<=', now).orderBy('next_run_at').execute()
   for (const row of due) await fire({ row, now }).catch((err: unknown) => log.warn({ event: 'routine.fire_failed', routine: row.id, error: messageOf(err) }))
 }
 
@@ -176,10 +176,10 @@ async function fire({ row, now, early = false }: { row: RoutineRow; now: Date; e
   const origin = hermesOrigin(originOf(row))
   const refused = await placeOf(origin).then(() => null, (err: unknown) => messageOf(err))
   if (refused) {
-    const failed = await db.updateTable('inbox_source').set((eb) => ({ run_status: 'failed', run_text: refused, run_at: now, failures: eb('failures', '+', 1), next_run_at: nextRunOf({ row, now, early }) }))
+    const failed = await db.updateTable('routine').set((eb) => ({ run_status: 'failed', run_text: refused, run_at: now, failures: eb('failures', '+', 1), next_run_at: nextRunOf({ row, now, early }) }))
       .where('id', '=', row.id).returningAll().executeTakeFirst()
     changed({ name: 'routine.run', agentId: row.agent_id, routineId: row.id, properties: { status: 'failed', reason: refused } })
-    if (failed && (!failed.cron || failed.failures >= MAX_FAILURES)) await db.updateTable('inbox_source').set({ next_run_at: null }).where('id', '=', row.id).execute()
+    if (failed && (!failed.cron || failed.failures >= MAX_FAILURES)) await db.updateTable('routine').set({ next_run_at: null }).where('id', '=', row.id).execute()
     return false
   }
   const at = early || !row.next_run_at ? now : new Date(row.next_run_at)
@@ -188,11 +188,11 @@ async function fire({ row, now, early = false }: { row: RoutineRow; now: Date; e
   await inbox.receive({ agentId: row.agent_id, where: await inbox.whereOf({ agentId: row.agent_id, origin }), title: row.name, said: [{ ref, at, author: row.name, text, meta: { wake: true, routine: row.id, origin } }] })
   changed({ name: 'routine.run', agentId: row.agent_id, routineId: row.id, properties: { run: ref, status: 'open' } })
   if (!row.cron) {
-    await db.deleteFrom('inbox_source').where('id', '=', row.id).execute()
+    await db.deleteFrom('routine').where('id', '=', row.id).execute()
     changed({ name: 'routine.ended', agentId: row.agent_id, routineId: row.id, properties: { reason: 'ran once' } })
     return true
   }
-  await db.updateTable('inbox_source').set({ run_status: null, run_text: null, run_at: now, failures: 0, next_run_at: nextRunOf({ row, now, early }) }).where('id', '=', row.id).execute()
+  await db.updateTable('routine').set({ run_status: null, run_text: null, run_at: now, failures: 0, next_run_at: nextRunOf({ row, now, early }) }).where('id', '=', row.id).execute()
   return true
 }
 
@@ -237,7 +237,7 @@ function underCap({ agentId, now }: { agentId: string; now: Date }): boolean {
 }
 
 async function openRun(agentId: string): Promise<boolean> {
-  const rows = await db.selectFrom('inbox_source').selectAll().where('agent_id', '=', agentId).where('kind', '=', 'schedule').execute()
+  const rows = await db.selectFrom('routine').selectAll().where('agent_id', '=', agentId).execute()
   return (await Promise.all(rows.map(lastRun))).some(running)
 }
 

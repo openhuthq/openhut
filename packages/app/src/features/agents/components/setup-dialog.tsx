@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import { AiBrain01Icon, CheckListIcon, TaskAdd01Icon, TaskEdit01Icon, ViewIcon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, CpuIcon, Globe02Icon, SourceCodeIcon, StarIcon, Delete02Icon, Cancel01Icon, HistoryIcon, Key01Icon, Notification01Icon, SecurityLockIcon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { AiBrain01Icon, CheckListIcon, TaskEdit01Icon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, CpuIcon, Globe02Icon, SourceCodeIcon, StarIcon, Delete02Icon, Cancel01Icon, HistoryIcon, Key01Icon, Notification01Icon, SecurityLockIcon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { ChannelKind } from '@openhut/common/channels/channel.ts'
 import { Button } from '@/components/ui/button'
@@ -67,7 +67,7 @@ export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; t
   const go = (detail?: string) => navigate(agentPath({ agentId: agent.id, dialog: 'setup', ...detail && { detail } }), true)
   if (phone) return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex flex-col overflow-hidden bg-sidebar"><SheetClose value={onClose}>
     <DialogTitle className="sr-only">{`Setup · ${agent.name}`}</DialogTitle>
-    {tab === 'tasks' && <PushPage key="tasks" back="Runtime" label="Tasks" onBack={() => go('runtime')}><div className="flex min-h-0 flex-1 flex-col px-4"><Body><TaskTools /></Body></div></PushPage>}
+    {tab === 'tasks' && <PushPage key="tasks" back="Runtime" label="Work" onBack={() => go('runtime')}><div className="flex min-h-0 flex-1 flex-col px-4"><Body><TaskTools /></Body></div></PushPage>}
     {tab !== 'tasks' && (tab && SETUP_TABS.some((each) => each.slug === tab)
       ? <PushPage key={current.slug} back="Setup" label={current.name} onBack={() => go()}><div className="flex min-h-0 flex-1 flex-col px-4"><Pane agent={agent} tab={current.slug} /></div></PushPage>
       : <PushList head={<><Face agent={agent} size={44} /><span className="truncate text-[17px] font-semibold">{agent.name}</span></>} items={SETUP_TABS} onPick={go} />)}
@@ -169,7 +169,7 @@ function RuntimePane({ agent }: { agent: Agent }) {
   const updateAgent = useUpdateAgent(agent.id)
   const [tools, setTools] = useState(false)
   const phone = useMedia(PHONE)
-  if (tools) return <><Head title="Runtime" crumb={{ label: 'Tasks', onBack: () => setTools(false) }} /><Body><TaskTools /></Body></>
+  if (tools) return <><Head title="Runtime" crumb={{ label: 'Work', onBack: () => setTools(false) }} /><Body><TaskTools /></Body></>
   return <>
     <Head title="Runtime" subtitle={`Where and how ${agent.name} runs`} />
     <Body>
@@ -178,7 +178,7 @@ function RuntimePane({ agent }: { agent: Agent }) {
         <HarnessRow agent={agent} />
         <ArchiveRow agent={agent} disabled={!agent.canEdit} onPick={(autoArchiveDays) => updateAgent.mutate({ autoArchiveDays }, { onError: toastError })} />
         <Button type="button" variant="bare" className={cn(LINE, 'hover:bg-hover')} onClick={() => phone ? navigate(agentPath({ agentId: agent.id, dialog: 'setup', detail: 'tasks' }), true) : setTools(true)}>
-          <I icon={CheckListIcon} size={15} className="text-mute" />Tasks<span className={VALUE}>{TASK_TOOLS.length} tools<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>
+          <I icon={CheckListIcon} size={15} className="text-mute" />Work<span className={VALUE}>{TASK_TOOLS.length} tools<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>
         </Button>
       </div>
     </Body>
@@ -186,10 +186,8 @@ function RuntimePane({ agent }: { agent: Agent }) {
 }
 
 const TASK_TOOLS: { icon: IconSvgElement; name: string; line: string }[] = [
-  { icon: TaskAdd01Icon, name: 'Add a task', line: 'Tracks work that outlasts one chat' },
-  { icon: CheckListIcon, name: 'Check tasks', line: 'Sees what’s open before starting' },
-  { icon: TaskEdit01Icon, name: 'Update a task', line: 'Moves it, adds a note or links a pull request' },
-  { icon: ViewIcon, name: 'Read a task', line: 'Reads its details, pull requests and notes' },
+  { icon: TaskEdit01Icon, name: 'Update progress', line: 'Sets a thread’s status and steps, and links a pull request' },
+  { icon: CheckListIcon, name: 'Check the team’s work', line: 'Sees what’s open before starting' },
 ]
 
 function TaskTools() {

@@ -35,11 +35,11 @@ export const connections = definePlugin({
   name: 'connections',
   migrate: createTables,
   routes: () => ({
-    '/api/grants': grantController,
+    '/api/connection-access': grantController,
     '/api/connections': connectionController,
-    '/api/connection-events': connectionEventController,
-    '/api/connection-tools': connectionToolController,
-    '/api/agent-tools': permissionController,
+    '/api/tool-calls': connectionEventController,
+    '/api/tools': connectionToolController,
+    '/api/tool-rules': permissionController,
     '/api/connection-authorizations': connectionAuthorizationController,
   }),
   agent: ({ connections: list }) => ({ instructions: [skillIndex(), connectedApps(list)].filter(Boolean).join('\n\n') }),
@@ -52,7 +52,7 @@ export const connections = definePlugin({
     }),
     read_skill: defineTool({
       description: 'Read one of your OpenHut skills, like openhut-artifacts: what it is for, how to use it, and its tools with their descriptions. Run those tools with call_tool.',
-      input: { name: z.string().max(60).describe('The skill\'s name from your instructions, like openhut-tasks.') },
+      input: { name: z.string().max(60).describe('The skill\'s name from your instructions, like openhut-progress.') },
       run: async ({ name }) => readSkill(name),
     }),
     describe_tool: defineTool({

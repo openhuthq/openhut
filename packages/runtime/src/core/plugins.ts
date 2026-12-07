@@ -13,7 +13,7 @@ import { cards } from '../plugins/cards/index.ts'
 import { subagents } from '../plugins/subagents/index.ts'
 import { github } from '../plugins/github/index.ts'
 import { artifacts } from '../plugins/artifacts/index.ts'
-import { tasks } from '../plugins/tasks/index.ts'
+import { progress } from '../plugins/progress/index.ts'
 import { HttpError } from '../server/platform/http-error.ts'
 import type { Plugin } from './plugin.ts'
 import { asksPlugin } from './asks.ts'
@@ -26,7 +26,7 @@ export const startPlugins = (): void => { for (const plugin of plugins()) plugin
 
 function ordered(): Plugin[] {
   const before = [base, models, chat, channels, self, connections, keys, browser, onboarding]
-  const after = [inbox, post, cards, subagents, github, artifacts, tasks]
+  const after = [inbox, post, cards, subagents, github, artifacts, progress]
   return checked([...before, asksPlugin([...before, ...after]), ...after])
 }
 
@@ -34,8 +34,5 @@ export function checked(list: Plugin[]): Plugin[] {
   const names = list.flatMap((plugin) => Object.keys(plugin.tools ?? {}))
   const clash = names.find((name, index) => names.indexOf(name) !== index)
   if (clash) throw new HttpError(500, `Two plugins define the tool ${clash}.`)
-  const prefixes = list.flatMap((plugin) => Object.keys(plugin.routes?.() ?? {}))
-  const shared = prefixes.find((prefix, index) => prefixes.indexOf(prefix) !== index)
-  if (shared) throw new HttpError(500, `Two plugins serve ${shared}.`)
   return list
 }

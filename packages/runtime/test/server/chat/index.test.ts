@@ -79,7 +79,7 @@ test('a Discord message is saved before the turn, the reply is saved before it i
   assert.notEqual(await inbox.receive({ agentId: 'ag_hubagent', where: { ...general, thread_id: '300' }, title: 'y', said: [said('300', 'other')] }), id)
   const thread = await threadService.get({ id })
   assert.deepEqual([thread.title, thread.readOnly, thread.continueUrl], ['is prod up?', true, 'https://discord.com/channels/1/200'])
-  const refused = await app.inject({ method: 'POST', url: `/api/threads/${id}/chat`, headers: { authorization: 'Bearer test-key' }, payload: { trigger: 'submit-message', message: { id: 'm1', role: 'user', parts: [{ type: 'text', text: 'from the web' }] } } })
+  const refused = await app.inject({ method: 'POST', url: `/api/threads/${id}/messages`, headers: { authorization: 'Bearer test-key' }, payload: { trigger: 'submit-message', message: { id: 'm1', role: 'user', parts: [{ type: 'text', text: 'from the web' }] } } })
   assert.deepEqual([refused.statusCode, refused.json().error.message], [409, 'This thread is in Discord. Reply there.'])
   sent.mock.restore()
 })

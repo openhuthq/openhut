@@ -290,25 +290,3 @@ test('two plugins can\'t define one ask kind, and a kind with a tool becomes an 
   assert.deepEqual(Object.keys(plugin.tools ?? {}), ['do_x'])
   assert.deepEqual(Object.keys(plugin.tools?.do_x.input ?? {}), ['description', 'x'])
 })
-
-test('change requests from before the upgrade become asks with the same ids, and a pending one can still be approved', async () => {
-  await db.schema.createTable('change_request').ifNotExists()
-    .addColumn('id', 'text', (col) => col.primaryKey()).addColumn('agent_id', 'text').addColumn('action', 'text').addColumn('input', 'text').addColumn('summary', 'text')
-    .addColumn('why', 'text').addColumn('origin', 'text').addColumn('status', 'text').addColumn('note', 'text').addColumn('told', 'boolean')
-    .addColumn('created_at', 'timestamptz').addColumn('decided_at', 'timestamptz').addColumn('expires_at', 'timestamptz').addColumn('result', 'text').execute()
-  const old = { agent_id: 'ag_chgagent', why: 'Old.', origin: JSON.stringify(app), created_at: new Date(), expires_at: null, result: null }
-  await sql`insert into change_request (id, agent_id, action, input, summary, why, origin, status, note, told, created_at, decided_at, expires_at, result) values
-    ('chg_oldpend1', ${old.agent_id}, 'update_self', '{"name":"Legacy"}', 'Rename to Legacy', ${old.why}, ${old.origin}, 'pending', null, false, now(), null, null, null),
-    ('chg_olddeny1', ${old.agent_id}, 'update_self', '{"name":"Nope"}', 'Rename to Nope', ${old.why}, ${old.origin}, 'denied', 'No', true, now(), now(), null, null)`.execute(db)
-  await migrate()
-  await migrate()
-  const rows = await db.selectFrom('ask').select(['id', 'kind', 'status', 'title', 'note']).where('id', 'like', 'chg_old%').orderBy('id').execute()
-  assert.deepEqual(rows, [
-    { id: 'chg_olddeny1', kind: 'update_self', status: 'declined', title: 'Rename to Nope', note: 'No' },
-    { id: 'chg_oldpend1', kind: 'update_self', status: 'open', title: 'Rename to Legacy', note: null },
-  ])
-  assert.equal((await asks.approve({ actor: owner, id: 'chg_oldpend1' })).status, 'done')
-  assert.equal((await db.selectFrom('agent').select('name').where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow()).name, 'Legacy')
-})
-
-test.after(() => { void client.close(); server.close() })

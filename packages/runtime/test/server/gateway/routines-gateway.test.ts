@@ -57,10 +57,10 @@ test('a routine scheduled over MCP from Telegram runs in its own app thread', as
   assert.match(textOf(scheduled), /^Scheduled rt_[a-z0-9]+, next .+\. Each run reaches you in its own thread in the OpenHut app\./)
   const id = /rt_[a-z0-9]+/.exec(textOf(scheduled))?.[0] ?? ''
   assert.match(textOf(await client.callTool({ name: 'list_routines', arguments: {} })), new RegExp(`^Times are in \\S+\\.\\n${id} Remind Mo · 0 9 \\* \\* 5 · next `))
-  await db.updateTable('inbox_source').set({ next_run_at: new Date(Date.now() - 60_000) }).where('id', '=', id).execute()
+  await db.updateTable('routine').set({ next_run_at: new Date(Date.now() - 60_000) }).where('id', '=', id).execute()
   await inboxService.tick()
   assert.match(told[told.length - 1]?.text ?? '', new RegExp(`^Routine ${id}: time for "Remind Mo"`))
-  const last = await routineService.lastRun(await db.selectFrom('inbox_source').selectAll().where('id', '=', id).executeTakeFirstOrThrow())
+  const last = await routineService.lastRun(await db.selectFrom('routine').selectAll().where('id', '=', id).executeTakeFirstOrThrow())
   assert.equal(last?.status, 'open')
   assert.equal(textOf(await client.callTool({ name: 'cancel_routine', arguments: { id, reason: 'Sent' } })), 'Stopped.')
   assert.equal(textOf(await client.callTool({ name: 'list_routines', arguments: {} })), 'No routines.')

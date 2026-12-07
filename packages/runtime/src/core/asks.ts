@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { sql, type Kysely, type Selectable } from 'kysely'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
-import { ApproveAsk, DeclineAsk, ListAsks, RemindAsk, type Ask } from '@openhut/common/asks/ask.ts'
+import { ApproveAsk, DeclineAsk, ListAsks, type Ask } from '@openhut/common/asks/ask.ts'
 import { agentService } from '../server/agents/agent-service.ts'
 import { Origin } from '../server/inbox/routines.ts'
 import { allowOnly, db } from '../server/platform/db.ts'
@@ -85,13 +85,6 @@ export const asks = {
     return oneAtATime({ id, work: () => declining({ actor, id, note }) })
   },
 
-  async remind({ actor, id, at }: { actor: Caller; id: string; at: string | null }): Promise<Ask> {
-    const row = await owned({ actor, id })
-    if (!await isFor({ actor, row })) throw new HttpError(403, 'Only the person this waits for can set a reminder.')
-    const next = await db.updateTable('ask').set({ remind_at: at === null ? null : new Date(at) }).where('id', '=', id).where('status', '=', 'open').returningAll().executeTakeFirst()
-    if (next) emit({ name: 'ask.reminded', actor, target: { type: 'ask', id, agentId: row.agent_id, kind: row.kind } })
-    return askOf(next ?? row)
-  },
 
   async get({ actor, id }: { actor: Caller; id: string }): Promise<Ask> {
     return askOf(await owned({ actor, id }))
@@ -109,7 +102,7 @@ export const asks = {
 
   async waiting({ actor }: { actor: Caller }): Promise<Ask[]> {
     await sweep()
-    const rows = await db.selectFrom('ask').selectAll().where('status', '=', 'open').where('remind_at', 'is', null).orderBy('created_at', 'desc').orderBy('id', 'desc').execute()
+    const rows = await db.selectFrom('ask').selectAll().where('status', '=', 'open').orderBy('created_at', 'desc').orderBy('id', 'desc').execute()
     const may = await Promise.all(rows.map(async (row) => await isFor({ actor, row }) && canAnswer({ actor, row })))
     return asksOf(rows.filter((_, index) => may[index]))
   },
@@ -146,8 +139,6 @@ export function asksPlugin(list: Plugin[]): Plugin {
 export async function forgetSecrets(): Promise<void> {
   const names = Object.entries(kinds()).flatMap(([name, kind]) => Object.values(kind.input.shape).some(isSecret) ? [name] : [])
   await forget(await db.selectFrom('ask').selectAll().where('status', '!=', 'open').where('kind', 'in', names).execute())
-  const { rows } = await sql<{ found: string | null }>`select to_regclass('change_request')::text as found`.execute(db)
-  if (rows[0]?.found) await sql`update change_request set input = ask.input from ask where ask.id = change_request.id and ask.status <> 'open' and ask.input <> change_request.input`.execute(db)
 }
 
 async function forget(rows: Row[]): Promise<void> {
@@ -238,13 +229,11 @@ async function sweep(): Promise<void> {
   const names = Object.keys(kinds())
   const now = new Date()
   const unanswered = await db.updateTable('ask').set({ carry_on_at: null }).where('status', '=', 'open').where('carry_on_at', '<=', now).returningAll().execute()
-  const due = await db.updateTable('ask').set({ remind_at: null }).where('status', '=', 'open').where('remind_at', '<=', now).returningAll().execute()
   const late = await db.updateTable('ask').set({ status: 'expired', answered_at: now }).where('status', '=', 'open').where('expires_at', '<=', now).returningAll().execute()
   const gone = await db.updateTable('ask').set((eb) => ({ status: 'expired', answered_at: now, reply: sql<string>`${eb.ref('title')} || ${' didn\'t happen: OpenHut can\'t do this kind of ask any more.'}` }))
     .where('status', '=', 'open').where('kind', 'not in', names.length ? names : ['']).returningAll().execute()
   await forget([...late, ...gone])
   for (const row of [...unanswered, ...gone]) await tell(row)
-  for (const row of due) emit({ name: 'ask.due', target: { type: 'ask', id: row.id, agentId: row.agent_id, kind: row.kind } })
   for (const row of [...late, ...gone]) emit({ name: 'ask.expired', target: { type: 'ask', id: row.id, agentId: row.agent_id, kind: row.kind } })
 }
 
@@ -342,21 +331,19 @@ function originOf(row: Pick<Row, 'origin'>): Origin {
 }
 
 async function asksOf(rows: Row[]): Promise<Ask[]> {
-  const found = await Promise.all(plugins().map((plugin) => plugin.askTasks?.(rows.map((row) => row.id))))
-  const tasks = new Map(found.flatMap((each) => [...each ?? []]))
-  return rows.map((row) => shown({ row, task: tasks.get(row.id) ?? null }))
+  return rows.map((row) => shown(row))
 }
 
 async function askOf(row: Row): Promise<Ask> {
   return (await asksOf([row]))[0]!
 }
 
-function shown({ row, task }: { row: Row; task: Ask['task'] }): Ask {
+function shown(row: Row): Ask {
   const answer = kinds()[row.kind]?.answer
   const form = answer && row.status === 'open' ? z.toJSONSchema(answer, { io: 'input' }) : undefined
   return {
     id: row.id, object: 'ask', kind: row.kind, agentId: row.agent_id, title: row.title, description: row.why, input: withoutSecrets(row),
-    status: row.status, note: row.note, anyone: anyone(row), task, threadId: threadOf(row), remindAt: row.remind_at ? new Date(row.remind_at).toISOString() : null, ...form && { form }, createdAt: row.created_at.toISOString(), answeredAt: row.answered_at ? new Date(row.answered_at).toISOString() : null,
+    status: row.status, note: row.note, anyone: anyone(row), threadId: threadOf(row), ...form && { form }, createdAt: row.created_at.toISOString(), answeredAt: row.answered_at ? new Date(row.answered_at).toISOString() : null,
   }
 }
 
@@ -371,26 +358,13 @@ const controller: FastifyPluginAsyncZod = async (app) => {
   app.post('/:id/approvals', { schema: { params: IdParams, body: ApproveAsk } }, async (req) => asks.approve({ actor: await who(req), id: req.params.id, answer: req.body?.answer }))
   app.post('/:id/undos', { schema: { params: IdParams } }, async (req) => asks.undo({ actor: await who(req), id: req.params.id }))
   app.post('/:id/declines', { schema: { params: IdParams, body: DeclineAsk } }, async (req) => asks.decline({ actor: await who(req), id: req.params.id, note: req.body?.note }))
-  app.post('/:id/reminders', { schema: { params: IdParams, body: RemindAsk } }, async (req) => asks.remind({ actor: await who(req), id: req.params.id, at: req.body.at }))
 }
 
 async function createTables(database: Kysely<Database>): Promise<void> {
   await sql`create table if not exists ask (
     id text primary key, agent_id text not null references agent(id) on delete cascade, kind text not null, input text not null, title text not null, why text not null,
-    origin text not null, status text not null default 'open', note text, reply text, told boolean not null default false, created_at timestamptz not null default now(),
-    answered_at timestamptz, expires_at timestamptz)`.execute(database)
-  await sql`alter table ask add column if not exists wake_id text, add column if not exists carry_on_at timestamptz, add column if not exists remind_at timestamptz, add column if not exists member_id text`.execute(database)
+    origin text not null, status text not null default 'open', note text, reply text, told boolean not null default false, member_id text, wake_id text,
+    created_at timestamptz not null default now(), answered_at timestamptz, expires_at timestamptz, carry_on_at timestamptz)`.execute(database)
   await sql`create index if not exists ask_by_agent on ask (agent_id, created_at desc)`.execute(database)
   await allowOnly({ table: 'ask', column: 'status', values: STATUSES })
-  const { rows } = await sql<{ found: string | null }>`select to_regclass('change_request')::text as found`.execute(database)
-  if (!rows[0]?.found) return
-  await sql`alter table change_request add column if not exists expires_at timestamptz, add column if not exists result text`.execute(database)
-  await sql`insert into ask (id, agent_id, kind, input, title, why, origin, status, note, reply, told, created_at, answered_at, expires_at)
-    select id, agent_id, action, input, summary, why, origin,
-      case status when 'pending' then 'open' when 'approved' then 'done' when 'denied' then 'declined' else 'expired' end, note,
-      case status when 'approved' then 'Approved and done: ' || summary || '.' || coalesce(' The result: ' || result, '')
-        when 'denied' then 'Not approved: ' || summary || '.' || coalesce(' They said: "' || note || '"', '')
-        when 'expired' then 'Nobody answered in time: ' || summary || ' didn''t happen.' end,
-      told, created_at, decided_at, expires_at
-    from change_request where agent_id in (select id from agent) on conflict (id) do nothing`.execute(database)
 }

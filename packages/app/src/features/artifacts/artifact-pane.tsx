@@ -229,7 +229,7 @@ function SharePopover({ agent, view, icon }: { agent: Agent; view: ArtifactView;
   const path = `/api/artifacts/${encodeURIComponent(view.id)}`
   const save = (next: ArtifactView) => client.setQueryData(artifactKey(view.id), next)
   const update = useMutation({ mutationFn: (body: { access?: ArtifactAccess; add?: string[]; remove?: string[] }) => request({ schema: ArtifactView, path, method: 'PATCH', body }), onSuccess: save, onError: toastError })
-  const reset = useMutation({ mutationFn: () => request({ schema: ArtifactView, path: `${path}/link`, method: 'POST' }), onSuccess: save, onError: toastError })
+  const reset = useMutation({ mutationFn: () => request({ schema: ArtifactView, path: `${path}/links`, method: 'POST' }), onSuccess: save, onError: toastError })
   const add = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const field = event.currentTarget.elements.namedItem('person')

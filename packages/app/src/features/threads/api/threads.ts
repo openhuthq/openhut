@@ -45,7 +45,7 @@ export function emptyThread({ agentId, threadId }: { agentId: string; threadId: 
   return {
     id: threadId, object: 'thread', agentId, lead: agentId, members: [agentId], title: '', origin: { platform: 'app', label: 'App' }, place: null, readOnly: false, continueUrl: null,
     waiting: false, activeTurn: null, turns: [], ends: [], preview: '', archivedAt: null, archived: false, startedBy: null, status: null, seenAt: null, source: 'app',
-    titleBy: 'auto', createdAt: at, updatedAt: at, messages: [],
+    titleBy: 'auto', progress: null, createdAt: at, updatedAt: at, messages: [],
   }
 }
 
@@ -91,7 +91,7 @@ export function useRenameThread(thread: Pick<SourcedThread, 'id' | 'agentId'>) {
 
 export function useSeeThread() {
   const client = useQueryClient()
-  return ({ agentId, threadId }: { agentId: string; threadId: string }) => request({ schema: SourcedThread, of: agentId, path: `${threadPath(threadId)}/seen`, method: 'POST' })
+  return ({ agentId, threadId }: { agentId: string; threadId: string }) => request({ schema: SourcedThread, of: agentId, path: threadPath(threadId), method: 'PATCH', body: { seen: true } })
     .then(() => client.invalidateQueries({ queryKey: LISTED_THREADS_KEY }), () => undefined)
 }
 
@@ -106,7 +106,7 @@ export function useUnarchiveThread(thread: SourcedThread) {
 function useSetArchived({ thread, action }: { thread: SourcedThread; action: 'archive' | 'unarchive' }) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: () => request({ schema: SourcedThread, of: thread.agentId, path: `${threadPath(thread.id)}/${action}`, method: 'POST' }),
+    mutationFn: () => request({ schema: SourcedThread, of: thread.agentId, path: threadPath(thread.id), method: 'PATCH', body: { archived: action === 'archive' } }),
     onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: THREADS_KEY, exact: true }), client.invalidateQueries({ queryKey: LISTED_THREADS_KEY }), client.invalidateQueries({ queryKey: threadKey(thread.id) })]),
   })
 }
@@ -114,13 +114,13 @@ function useSetArchived({ thread, action }: { thread: SourcedThread; action: 'ar
 export function useRetryReply({ agentId, threadId }: { agentId: string; threadId: string }) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (messageId: string) => request({ schema: THREAD_WITH_MESSAGES, of: agentId, path: `${threadPath(threadId)}/retry`, method: 'POST', body: { messageId } }),
+    mutationFn: (messageId: string) => request({ schema: THREAD_WITH_MESSAGES, of: agentId, path: `${threadPath(threadId)}/retries`, method: 'POST', body: { messageId } }),
     onSettled: () => client.invalidateQueries({ queryKey: threadKey(threadId) }),
   })
 }
 
 export function stopThread({ agentId, threadId, only }: { agentId: string; threadId: string; only?: string }) {
-  return request({ schema: SourcedThread, of: agentId, path: `${threadPath(threadId)}/stop${only ? `?agentId=${encodeURIComponent(only)}` : ''}`, method: 'POST' })
+  return request({ schema: SourcedThread, of: agentId, path: `${threadPath(threadId)}/stops${only ? `?agentId=${encodeURIComponent(only)}` : ''}`, method: 'POST' })
 }
 
 export function threadPath(threadId: string) {
@@ -165,10 +165,10 @@ export function useThumb({ agentId, threadId, path, mediaType }: { agentId: stri
   }).data
 }
 
-const SetupValues = z.object({ address: z.string(), secret: z.string() })
+const SetupValues = z.object({ url: z.string(), secret: z.string() })
 
 export const webhookSetupQuery = ({ agentId, webhookId }: { agentId: string; webhookId: string }) => queryOptions({
   queryKey: webhookSetupKey({ agentId, webhookId }),
-  queryFn: () => request({ schema: SetupValues, of: agentId, path: `/api/agents/${encodeURIComponent(agentId)}/webhooks/${encodeURIComponent(webhookId)}/setup` }),
+  queryFn: () => request({ schema: SetupValues, of: agentId, path: `/api/webhooks/${encodeURIComponent(webhookId)}` }).then(({ url, secret }) => ({ address: url, secret })),
   staleTime: Infinity,
 })

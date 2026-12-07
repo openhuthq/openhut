@@ -11,13 +11,16 @@ export const agentController: FastifyPluginAsyncZod = async (app) => {
 
   app.get('/:id', { schema: { params: IdParams } }, async (req) => agentService.get({ actor: await who(req), id: req.params.id }))
 
-  app.patch('/:id', UpdateRequest, async (req) => agentService.update({ actor: await who(req), id: req.params.id, patch: req.body }))
+  app.patch('/:id', UpdateRequest, async (req) => {
+    const actor = await who(req)
+    const { awake, ...patch } = req.body
+    if (awake) await agentService.wake({ actor, id: req.params.id })
+    return Object.keys(patch).length ? agentService.update({ actor, id: req.params.id, patch }) : agentService.get({ actor, id: req.params.id })
+  })
 
   app.delete('/:id', { schema: { params: IdParams } }, async (req) => agentService.delete({ actor: await who(req), id: req.params.id }))
 
-  app.post('/:id/wake', { schema: { params: IdParams } }, async (req) => agentService.wake({ actor: await who(req), id: req.params.id }))
-
-  app.post('/:id/apply', { schema: { params: IdParams } }, async (req) => agentService.retryApply({ actor: await who(req), id: req.params.id }))
+  app.post('/:id/applies', { schema: { params: IdParams } }, async (req) => agentService.retryApply({ actor: await who(req), id: req.params.id }))
   app.delete('/:id/token', { schema: { params: IdParams } }, async (req) => agentService.revokeToken({ actor: await who(req), id: req.params.id }))
 }
 

@@ -25,12 +25,12 @@ import { ErrorBoundary } from '@/components/error-boundary'
 import { ASK_KINDS } from '@/app/asks'
 import { OneAsk } from '@/features/asks/card'
 import { Inbox } from '@/features/inbox/inbox'
-import { TaskPage, TasksBoard } from '@/features/tasks/board'
-import { PhoneTask, PhoneTasks } from '@/features/tasks/phone'
+import { WorkBoard } from '@/features/work/board'
+import { PhoneWork } from '@/features/work/phone'
 import { NewThread } from '@/features/threads/components/new-thread'
 import { ThreadsDialog } from '@/features/threads/components/threads-dialog'
 
-export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'agent' } | { page: 'inbox' } | { page: 'tasks' } | { page: 'new-thread' } | { page: 'missing' }>
+export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'agent' } | { page: 'inbox' } | { page: 'work' } | { page: 'new-thread' } | { page: 'missing' }>
 
 export function Shell({ route }: { route: ShellRoute }) {
   const agents = useAgents()
@@ -75,9 +75,8 @@ export function Shell({ route }: { route: ShellRoute }) {
         : <AgentView key={route.agentId} agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} />)}
       {route.page === 'home' && agents.data && <Home first={contacts[0]?.agent.id} adding={route.adding} />}
       {route.page === 'inbox' && (phone ? <PhonePage><Inbox kinds={ASK_KINDS} Body={OneAsk} /></PhonePage> : <Inbox kinds={ASK_KINDS} Body={OneAsk} />)}
-      {route.page === 'tasks' && !phone && (route.taskId ? <TaskPage key={route.taskId} taskId={route.taskId} /> : <TasksBoard />)}
-      {route.page === 'tasks' && phone && <PhonePage grouped><PhoneTasks /></PhonePage>}
-      {route.page === 'tasks' && phone && route.taskId && <PhonePage key={route.taskId} to="/tasks" grouped><PhoneTask taskId={route.taskId} /></PhonePage>}
+      {route.page === 'work' && !phone && <WorkBoard />}
+      {route.page === 'work' && phone && <PhonePage grouped><PhoneWork /></PhonePage>}
       {route.page === 'new-thread' && agents.data && (phone ? <PhonePage><NewThread key={space ? `space:${asked ?? ''}` : lead?.id} lead={space ? undefined : lead} with={space ? contacts.find(({ agent }) => agent.id === asked)?.agent : undefined} /></PhonePage> : <NewThread key={space ? `space:${asked ?? ''}` : lead?.id} lead={space ? undefined : lead} with={space ? contacts.find(({ agent }) => agent.id === asked)?.agent : undefined} />)}
       {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>

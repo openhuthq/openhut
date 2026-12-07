@@ -59,7 +59,7 @@ export type AskSlots = { Cards: ComponentType<{ agent: Agent; ids: string[] }>; 
 
 export const ChatAsks = createContext<AskSlots>({ Cards: () => null, Pending: () => null })
 
-export const ChatParts = createContext<{ Artifact: ComponentType<{ agentId: string; threadId: string; data: unknown }>; Task: ComponentType<{ data: unknown }> }>({ Artifact: () => null, Task: () => null })
+export const ChatParts = createContext<{ Artifact: ComponentType<{ agentId: string; threadId: string; data: unknown }> }>({ Artifact: () => null })
 
 function NotifiedRow({ notified }: { notified: Notified[number] }) {
   return <span className={cn(SYSTEM, 'self-center')} title={notified.text}>Posted in <PlaceIcon platform={notified.place.platform} size={14} /><span className="font-medium text-body">{placeName(notified.place)}</span></span>
@@ -155,7 +155,6 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} agentId={agentId} card={part.data} done={said?.(doneText(part.data)) ?? false} />)}
       {message.parts.map((part, index) => part.type === 'data-artifact' && <parts.Artifact key={index} agentId={agentId} threadId={threadId} data={part.data} />)}
-      {message.parts.map((part, index) => part.type === 'data-tasks' && <parts.Task key={index} data={part.data} />)}
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
       {thinking && (liveThread ? <span className="flex min-w-0 items-center gap-2"><WorkStatus threadId={liveThread} name={agent.name} from={startedAt ? Date.parse(startedAt) : born.current} />{stop && <StopButton name={agent.name} onStop={stop} />}</span> : <Orb state="solving" label="Thinking" className="mt-1" />)}
       {!live && error === 'Stopped.' && <span role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[14px]/[20px] text-body phone:-mt-1.5 phone:text-[15px]/[20px] phone:min-h-[34px] phone:[&>button]:-my-[5px]"><span className="min-w-0 flex-1">{error}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
@@ -317,7 +316,6 @@ export function uiMessageOf(message: ChatMessage): AgentMessage {
     if (part.type === 'data-asks' || part.type === 'data-changes') return [{ type: 'data-asks', data: z.safeParse(z.array(z.string()), part.data).data ?? [] }]
     if (part.type === 'data-webhook-setup') return z.safeParse(WebhookSetup, part.data).data ? [{ type: 'data-webhook-setup', data: z.parse(WebhookSetup, part.data) }] : []
     if (part.type === 'data-artifact') return [{ type: 'data-artifact', data: part.data }]
-    if (part.type === 'data-tasks') return [{ type: 'data-tasks', data: part.data }]
     if (part.type === 'data-notified') return z.safeParse(Notified, part.data).data ? [{ type: 'data-notified', data: z.parse(Notified, part.data) }] : []
     if (part.type === 'data-spec') return [{ type: 'data-spec', data: part.data as SpecDataPart }]
     if (part.type === 'data-step') return [{ type: 'data-step', data: {} }]

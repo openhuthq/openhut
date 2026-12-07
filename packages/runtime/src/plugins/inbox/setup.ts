@@ -1,9 +1,7 @@
-import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import * as z from 'zod'
 import { APP_PLATFORM, defineTool } from '../../core/plugin.ts'
 import { inboxService } from '../../server/inbox/inbox-service.ts'
 import { Origin } from '../../server/inbox/routines.ts'
-import { who } from '../../server/team/identity.ts'
 
 const KEPT_MS = 60 * 60_000
 const shown = new Map<string, { at: number; card: SetupCard }>()
@@ -35,6 +33,3 @@ export function setupCard({ agentId, since }: { agentId: string; since: Date }):
   return { type: 'data-webhook-setup', data: held.card }
 }
 
-export const setupController: FastifyPluginAsyncZod = async (app) => {
-  app.get('/:webhookId/setup', { schema: { params: z.object({ id: z.string(), webhookId: z.string() }) } }, async (req) => inboxService.setup({ actor: await who(req), agentId: req.params.id, id: req.params.webhookId }))
-}

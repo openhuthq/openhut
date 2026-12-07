@@ -29,7 +29,6 @@ export const chat = definePlugin({
   }),
   start: () => {
     team.start()
-    void orgScope.each(() => threadService.backfillMembers())
     void orgScope.each(() => threadService.recover()).finally(() => hub.start())
   },
 })

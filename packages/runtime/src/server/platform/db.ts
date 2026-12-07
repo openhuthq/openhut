@@ -61,6 +61,9 @@ export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
     web_browser boolean not null default false, shared boolean not null default false, auto_archive_days integer default 1,
     awake boolean not null default false, channel_key text not null, token_epoch integer not null default 0,
     last_active_at timestamptz, created_at timestamptz not null default now())`.execute(db)
+  await sql`create table if not exists avatar (
+    agent_id text not null references agent(id) on delete cascade, platform text not null check (platform in ('github', 'discord')),
+    sha256 text, png text, url text, nick boolean not null default false, primary key (agent_id, platform))`.execute(db)
   await sql`create table if not exists agent_access (
     agent_id text not null references agent(id) on delete cascade, member_id text not null references member(id) on delete cascade,
     kind text not null check (kind in ('use', 'sidebar')), primary key (agent_id, member_id, kind))`.execute(db)
@@ -71,13 +74,10 @@ export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
     apps text[] not null default '{}', shared_by text not null, created_at timestamptz not null default now())`.execute(db)
   const { plugins } = await import('../../core/plugins.ts')
   for (const plugin of plugins()) await plugin.migrate?.(db)
-  const { migrateAtBoot } = await import('./migrate.ts')
-  await migrateAtBoot()
   await addOrgIds()
   await sql`create index if not exists message_by_thread on message (org_id, thread_id, id)`.execute(db)
   if (orgScope.single) await sql`insert into org (id, slug) values (${HOME_ORG}, 'home') on conflict do nothing`.execute(db)
   for (const row of (await sql<{ id: string; slug: string }>`select id, slug from org`.execute(db)).rows) orgScope.remember(row)
-  await sql`drop index if exists chat_thread_key`.execute(db)
   await sql`create unique index if not exists chat_thread_org_key on thread (org_id, key) where key is not null`.execute(db)
 })
 

@@ -13,8 +13,6 @@ import { ErrorBoundary } from '@/components/error-boundary'
 import { useQueryClient } from '@tanstack/react-query'
 import { AGENT_DIALOGS, agentPath, goneAgentPath, threadRoute, type AgentDialog } from '@/config/paths'
 import { ArtifactDock, NotesMarkdown } from '@/features/artifacts/artifact-pane'
-import { TaskCards } from '@/features/tasks/components'
-import { useTasks } from '@/features/tasks/api'
 import { useLast, usePresence } from '@/lib/motion'
 import { ArtifactCardLink } from '@/features/artifacts/artifact-card'
 import { useAgent, useAgents } from '@/lib/queries/agents'
@@ -72,11 +70,9 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   const leave = () => navigate(threadRoute({ agentId, threadId: threadId ?? agentId }), true)
   const artifactPane = usePresence(!!artifactId)
   const shownArtifact = useLast(artifactId)
-  const tasks = useTasks({ agentId, live: false })
   const [browsing, setBrowsing] = useState(false)
   const [docked, setDocked] = useState(true)
-  const showRef = useRef(openTask)
-  const parts = useMemo(() => ({ Artifact: ArtifactCardLink, Task: ({ data }: { data: unknown }) => <TaskCards data={data} onOpen={(id) => showRef.current(id)} /> }), [])
+  const parts = useMemo(() => ({ Artifact: ArtifactCardLink }), [])
   const shown = useThread({ agentId, threadId: threadId ?? agentId }).data
   const space = shown?.origin?.space ? shown : undefined
   if (away) return <Redirect to={away} />
@@ -97,7 +93,7 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
     </div>
     {!phone && !(artifactId && enlarged) && <Dock open={docked} label={space ? shownTitle(space.title) : `${agent.data.name} overview`}>
       {space ? <SpacePanel thread={space} /> : <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pt-[18px] pb-4">
-        {tasks.isPending ? <OverviewSkeleton bare /> : <Overview agent={agent.data} threadId={starting ? 'new' : threadId ?? agent.data.id} tasks={tasks.data} browsing={browsing}
+        {<Overview agent={agent.data} threadId={starting ? 'new' : threadId ?? agent.data.id} browsing={browsing}
           preview={hasBrowser ? <BrowserCard agent={agent.data} docked bare open onClose={() => undefined} onBrowsing={setBrowsing} /> : undefined}
           onBrowser={hasBrowser ? () => navigate(agentPath({ agentId, dialog: 'browser' })) : undefined} />}
       </div>}
@@ -144,9 +140,5 @@ function SetupChild({ agent }: { agent: Agent }) {
   if (name === 'add-app') return <ForAgent.Provider value={agent.id}><AddAppDialog onClose={back} /></ForAgent.Provider>
   const dialog = AGENT_DIALOGS.find((each) => each === name && each !== 'setup')
   return dialog ? <Dialogs agent={agent} dialog={dialog} detail={detail} onClose={back} /> : null
-}
-
-function openTask(id: string) {
-  navigate(`/tasks/${encodeURIComponent(id)}`)
 }
 

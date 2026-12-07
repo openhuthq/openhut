@@ -50,11 +50,11 @@ async function pair(): Promise<string> {
   return threadId
 }
 const view = async (threadId: string) => (await app.inject({ method: 'GET', url: `/api/threads/${threadId}`, headers: as() })).json() as { turns: { agentId: string; state: string }[]; messages: { id: string; role: string; parts: { type: string; text?: string }[]; metadata?: { agentId?: string } }[] }
-const stop = (threadId: string, agentId?: string) => app.inject({ method: 'POST', url: `/api/threads/${threadId}/stop${agentId ? `?agentId=${agentId}` : ''}`, headers: as() })
+const stop = (threadId: string, agentId?: string) => app.inject({ method: 'POST', url: `/api/threads/${threadId}/stops${agentId ? `?agentId=${agentId}` : ''}`, headers: as() })
 const replyOf = async (threadId: string, agentId: string) => (await view(threadId)).messages.find((message) => message.role === 'assistant' && (message.metadata?.agentId ?? lead) === agentId)
 const retry = async (threadId: string, agentId: string) => {
   const messageId = (await replyOf(threadId, agentId))?.id
-  return { sent: app.inject({ method: 'POST', url: `/api/threads/${threadId}/retry`, headers: as(), payload: { messageId } }) }
+  return { sent: app.inject({ method: 'POST', url: `/api/threads/${threadId}/retries`, headers: as(), payload: { messageId } }) }
 }
 const settled = async (threadId: string) => { for (let tries = 0; tries < 100 && (await view(threadId)).turns.length; tries++) await pause(20) }
 const rows = async (threadId: string) => (await view(threadId)).messages.filter((message) => message.role === 'assistant').map((message) => `${message.metadata?.agentId === other ? 'other' : 'lead'}:${message.parts.some((part) => part.type === 'text') ? 'answered' : 'stopped'}`)
@@ -119,7 +119,7 @@ const SEQUENCES: { name: string; steps: (threadId: string, running: Promise<unkn
       await stop(threadId)
       await settled(threadId)
       const messageId = (await replyOf(threadId, other))?.id
-      const retried = app.inject({ method: 'POST', url: `/api/threads/${threadId}/retry`, headers: as(), payload: { messageId } })
+      const retried = app.inject({ method: 'POST', url: `/api/threads/${threadId}/retries`, headers: as(), payload: { messageId } })
       const stopped = stop(threadId)
       running.push(retried, stopped)
       await Promise.all([retried, stopped])

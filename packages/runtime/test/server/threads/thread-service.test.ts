@@ -108,7 +108,7 @@ await app.register(threadController, { prefix: '/api/threads' })
 const as = () => ({ authorization: 'Bearer test-key' })
 const messagesOf = async (id: string) => (await app.inject({ method: 'GET', url: `/api/threads/${id}`, headers: as() })).json().messages as { id: string; role: string; parts: { type: string; text?: string; data?: { calls?: { past: string }[] } }[]; metadata?: { author?: string; wake?: boolean } }[]
 const say = (threadId: string, text: string) => app.inject({
-  method: 'POST', url: `/api/threads/${threadId}/chat`, headers: as(),
+  method: 'POST', url: `/api/threads/${threadId}/messages`, headers: as(),
   payload: { trigger: 'submit-message', message: { id: `m${Date.now()}`, role: 'user', parts: [{ type: 'text', text }] } },
 })
 
@@ -189,7 +189,7 @@ test('an agent has one conversation, and Hermes keeps its history: a turn sends 
   await say(thread.id, 'Second')
   assert.deepEqual(seen.body?.messages.slice(1), [{ role: 'user', content: 'Second' }])
   assert.equal(seen.session, session)
-  await app.inject({ method: 'POST', url: `/api/threads/${thread.id}/chat`, headers: as(), payload: { trigger: 'regenerate-message' } })
+  await app.inject({ method: 'POST', url: `/api/threads/${thread.id}/messages`, headers: as(), payload: { trigger: 'regenerate-message' } })
   assert.deepEqual(seen.body?.messages.slice(1), [{ role: 'user', content: 'Second' }])
   const saved = (await app.inject({ method: 'GET', url: `/api/threads/${thread.id}`, headers: as() })).json()
   assert.deepEqual(saved.messages.map((message: { role: string }) => message.role), ['user', 'assistant', 'user', 'assistant'])
@@ -266,7 +266,7 @@ test('threads need the enrolled key, and a message to a sleeping agent wakes it 
 })
 
 test('the same client message sent twice is saved once', async () => {
-  const send = () => app.inject({ method: 'POST', url: '/api/threads/ag_chatrunn/chat', headers: as(), payload: { trigger: 'submit-message', message: { id: 'retried-id', role: 'user', parts: [{ type: 'text', text: 'once please' }] } } })
+  const send = () => app.inject({ method: 'POST', url: '/api/threads/ag_chatrunn/messages', headers: as(), payload: { trigger: 'submit-message', message: { id: 'retried-id', role: 'user', parts: [{ type: 'text', text: 'once please' }] } } })
   await send()
   await send()
   const kept = (await app.inject({ method: 'GET', url: '/api/threads/ag_chatrunn', headers: as() })).json()
@@ -294,7 +294,7 @@ const upload = ({ threadId, name, body, headers = as() }: { threadId: string; na
   headers: { ...headers, 'content-type': 'application/octet-stream' }, payload: body,
 })
 const sendParts = ({ threadId, parts }: { threadId: string; parts: Record<string, unknown>[] }) => app.inject({
-  method: 'POST', url: `/api/threads/${threadId}/chat`, headers: as(),
+  method: 'POST', url: `/api/threads/${threadId}/messages`, headers: as(),
   payload: { trigger: 'submit-message', message: { id: `m${Date.now()}`, role: 'user', parts } },
 })
 
@@ -514,19 +514,19 @@ test('archive is per person: an archived thread leaves that person\'s list until
   await threadService.add({ threadId: id, messages: [{ id: threadService.inboundId({ threadId: id, at: new Date(), ref: '1' }), role: 'user', parts: [{ type: 'text', text: 'disk full' }] }] })
   const listed = async (query = '') => ((await app.inject({ method: 'GET', url: `/api/threads${query}`, headers: as() })).json().data as { id: string }[]).map((thread) => thread.id).filter((each) => each === id)
   assert.deepEqual(await listed(), [id])
-  const archived = await app.inject({ method: 'POST', url: `/api/threads/${id}/archive`, headers: as() })
+  const archived = await app.inject({ method: 'PATCH', url: `/api/threads/${id}`, headers: as(), payload: { archived: true } })
   assert.equal(archived.statusCode, 200)
   assert.deepEqual([archived.json().archived, archived.json().archivedAt], [true, null])
   assert.deepEqual(await listed(), [])
   const teammate = { id: 'usr_chatmate', email: 'mate@example.com', role: 'member' as const }
   assert.ok((await threadService.list({ actor: teammate })).some((thread) => thread.id === id), 'a teammate still sees it')
   assert.deepEqual(await listed('?archived=true'), [id])
-  assert.equal((await app.inject({ method: 'POST', url: `/api/threads/${id}/unarchive`, headers: as() })).json().archivedAt, null)
+  assert.equal((await app.inject({ method: 'PATCH', url: `/api/threads/${id}`, headers: as(), payload: { archived: false } })).json().archivedAt, null)
   assert.deepEqual(await listed(), [id])
-  await app.inject({ method: 'POST', url: `/api/threads/${id}/archive`, headers: as() })
+  await app.inject({ method: 'PATCH', url: `/api/threads/${id}`, headers: as(), payload: { archived: true } })
   await threadService.add({ threadId: id, messages: [{ id: threadService.inboundId({ threadId: id, at: new Date(), ref: '2' }), role: 'user', parts: [{ type: 'text', text: 'disk full again' }] }] })
   assert.deepEqual(await listed(), [id], 'new activity unarchives it')
-  assert.equal((await app.inject({ method: 'POST', url: '/api/threads/ag_chatarch/archive', headers: as() })).statusCode, 400)
+  assert.equal((await app.inject({ method: 'PATCH', url: '/api/threads/ag_chatarch', headers: as(), payload: { archived: true } })).statusCode, 400)
 })
 
 test('idle threads archive after the agent\'s limit, never the main chat or a Never agent, and a revived thread stays out', async () => {
@@ -561,7 +561,7 @@ test('idle threads archive after the agent\'s limit, never the main chat or a Ne
 
 test('a thread waits on someone while it shows a webhook setup card for a webhook not called since', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatwait', name: 'Waiter', owner_id: 'usr_chatownr', instructions: '# Waiter', model: 'sonnet', net: 30, channel_key: seal('k'.repeat(48)), awake: true }).execute()
-  await db.insertInto('inbox_source').values({ id: 'wh_chatwait', agent_id: 'ag_chatwait', kind: 'webhook', name: 'DO', origin: '{}' }).execute()
+  await db.insertInto('webhook').values({ id: 'wh_chatwait', agent_id: 'ag_chatwait', name: 'DO', secret: 'x' }).execute()
   await putMessage({ id: 'msg_000000005a', thread: 'ag_chatwait', message: { id: 'msg_000000005a', role: 'assistant', parts: [{ type: 'data-webhook-setup', data: { webhookId: 'wh_chatwait', title: 'Set it up', steps: ['a'] } }] } })
   const waiting = async () => ((await app.inject({ method: 'GET', url: '/api/threads', headers: as() })).json().data as { id: string; waiting: boolean }[]).find((thread) => thread.id === 'ag_chatwait')?.waiting
   assert.equal(await waiting(), true)
@@ -569,7 +569,7 @@ test('a thread waits on someone while it shows a webhook setup card for a webhoo
   assert.equal(await waiting(), false, 'pressing Done clears it')
   await putMessage({ id: 'msg_000000009a', thread: 'ag_chatwait', message: { id: 'msg_000000009a', role: 'assistant', parts: [{ type: 'data-webhook-setup', data: { webhookId: 'wh_chatwait', title: 'Again', steps: ['a'] } }] } })
   assert.equal(await waiting(), true)
-  await db.updateTable('inbox_source').set({ last_at: new Date() }).where('id', '=', 'wh_chatwait').execute()
+  await db.updateTable('webhook').set({ last_at: new Date() }).where('id', '=', 'wh_chatwait').execute()
   assert.equal(await waiting(), false, 'a call after the card clears it too')
 })
 
@@ -584,7 +584,7 @@ test('a turn keeps going when the person leaves mid-reply and is saved whole; on
   await db.insertInto('agent').values({ id: 'ag_chatgone', name: 'Gone', owner_id: 'usr_chatownr', instructions: '# Gone', model: 'sonnet', net: 31, channel_key: seal('k'.repeat(48)), awake: true }).execute()
   const url = await app.listen({ port: 0, host: '127.0.0.1' })
   const leave = new AbortController()
-  const res = await fetch(`${url}/api/threads/ag_chatgone/chat`, {
+  const res = await fetch(`${url}/api/threads/ag_chatgone/messages`, {
     method: 'POST', signal: leave.signal, headers: { ...as(), 'content-type': 'application/json' },
     body: JSON.stringify({ trigger: 'submit-message', message: { id: 'm-slow', role: 'user', parts: [{ type: 'text', text: 'slow' }] } }),
   })
@@ -598,7 +598,7 @@ test('a turn keeps going when the person leaves mid-reply and is saved whole; on
   const started = Date.now()
   const stopped = say('ag_chatgone', 'slow')
   await new Promise((resolve) => setTimeout(resolve, 100))
-  assert.equal((await app.inject({ method: 'POST', url: '/api/threads/ag_chatgone/stop', headers: as() })).statusCode, 200)
+  assert.equal((await app.inject({ method: 'POST', url: '/api/threads/ag_chatgone/stops', headers: as() })).statusCode, 200)
   assert.doesNotMatch((await stopped).body, /then done/)
   assert.ok(Date.now() - started < 300)
   assert.equal((await app.inject({ method: 'GET', url: '/api/threads/ag_chatgone', headers: as() })).json().activeTurn, null)
@@ -608,7 +608,7 @@ test('a reply stopped before it said anything is kept as a stopped reply, so it 
   await db.insertInto('agent').values({ id: 'ag_chathush', name: 'Hush', owner_id: 'usr_chatownr', instructions: '# Hush', model: 'sonnet', net: 33, channel_key: seal('k'.repeat(48)), awake: true }).execute()
   const stopped = say('ag_chathush', 'quiet start')
   await new Promise((resolve) => setTimeout(resolve, 100))
-  assert.equal((await app.inject({ method: 'POST', url: '/api/threads/ag_chathush/stop', headers: as() })).statusCode, 200)
+  assert.equal((await app.inject({ method: 'POST', url: '/api/threads/ag_chathush/stops', headers: as() })).statusCode, 200)
   await stopped
   while ((await app.inject({ method: 'GET', url: '/api/threads/ag_chathush', headers: as() })).json().activeTurn) await new Promise((resolve) => setTimeout(resolve, 20))
   const last = (await messagesOf('ag_chathush')).at(-1)
@@ -619,14 +619,14 @@ test('a reply stopped before it said anything is kept as a stopped reply, so it 
 test('a turn that starts after Stop, like a Retry tapped just before it, ends as a stopped reply without asking the agent; a later Retry runs', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatlate', name: 'Late', owner_id: 'usr_chatownr', instructions: '# Late', model: 'sonnet', net: 34, channel_key: seal('k'.repeat(48)), awake: true }).execute()
   await threadService.add({ threadId: 'ag_chatlate', messages: [{ id: threadService.inboundId({ threadId: 'ag_chatlate', at: new Date(), ref: 'late1' }), role: 'user', parts: [{ type: 'text', text: 'quiet start' }], metadata: { author: 'mo@example.com', to: ['ag_chatlate'] } }] })
-  assert.equal((await app.inject({ method: 'POST', url: '/api/threads/ag_chatlate/stop', headers: as() })).statusCode, 200)
+  assert.equal((await app.inject({ method: 'POST', url: '/api/threads/ag_chatlate/stops', headers: as() })).statusCode, 200)
   const asked = seen.session
   await threadService.answer({ threadId: 'ag_chatlate' })
   assert.equal(seen.session, asked)
   const stopped = (await messagesOf('ag_chatlate')).at(-1)
   assert.equal(stopped?.role, 'assistant')
   assert.deepEqual(stopped?.parts.filter((part) => part.type === 'text'), [])
-  const retried = await app.inject({ method: 'POST', url: '/api/threads/ag_chatlate/chat', headers: { ...as(), 'content-type': 'application/json' }, payload: { trigger: 'regenerate-message', messageId: stopped?.id } })
+  const retried = await app.inject({ method: 'POST', url: '/api/threads/ag_chatlate/messages', headers: { ...as(), 'content-type': 'application/json' }, payload: { trigger: 'regenerate-message', messageId: stopped?.id } })
   assert.equal(retried.statusCode, 200)
   while ((await app.inject({ method: 'GET', url: '/api/threads/ag_chatlate', headers: as() })).json().activeTurn) await new Promise((resolve) => setTimeout(resolve, 20))
   assert.deepEqual((await messagesOf('ag_chatlate')).at(-1)?.parts.filter((part) => part.type === 'text').map((part) => part.text), ['Late.'])
@@ -665,14 +665,13 @@ test('a thread starts on its first message: named from it, listed as mine with w
   assert.equal(named.length, asks, 'later replies leave the name alone')
   const mine = async () => ((await app.inject({ method: 'GET', url: '/api/threads?mine=1', headers: as() })).json().data as { id: string; status: string | null; title: string }[])
   assert.deepEqual((await mine()).map((each) => each.id), [thread.id], 'mine lists the threads I started, never main chats')
-  const opened = await app.inject({ method: 'POST', url: `/api/threads/${thread.id}/seen`, headers: as() })
+  const opened = await app.inject({ method: 'PATCH', url: `/api/threads/${thread.id}`, headers: as(), payload: { seen: true } })
   assert.equal(opened.json().status, null)
   assert.ok(opened.json().seenAt)
   assert.deepEqual((await threadService.list({ actor: { id: 'usr_chatmate', email: 'mate@example.com', role: 'member' }, mine: true })).map((each) => each.id), [], 'a teammate\'s mine leaves it out')
   const renamed = await app.inject({ method: 'PATCH', url: `/api/threads/${thread.id}`, headers: as(), payload: { title: 'October churn' } })
   assert.deepEqual([renamed.json().title, renamed.json().titleBy], ['October churn', 'person'])
   assert.equal(await threadService.autoName({ threadId: thread.id }), undefined)
-  await chat.nameOld()
   assert.equal((await mine())[0].title, 'October churn', 'a name a person gave is never replaced')
   assert.equal((await app.inject({ method: 'PATCH', url: '/api/threads/ag_chatnewt', headers: as(), payload: { title: 'x' } })).statusCode, 400)
   assert.equal((await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_nobody'], text: 'hi' } })).statusCode, 404)

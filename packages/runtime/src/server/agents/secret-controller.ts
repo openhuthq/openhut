@@ -7,7 +7,7 @@ import { secretService } from './secret-service.ts'
 export const secretController: FastifyPluginAsyncZod = async (app) => {
   app.get('/', ListRequest, async (req) => listOf({ req, data: await secretService.list({ actor: await who(req), agentId: req.query.agentId }) }))
 
-  app.post('/:id', ReplaceRequest, async (req) => secretService.replace({ actor: await who(req), id: req.params.id, value: req.body.value }))
+  app.patch('/:id', ReplaceRequest, async (req) => secretService.replace({ actor: await who(req), id: req.params.id, value: req.body.value }))
 
   app.delete('/:id', DeleteRequest, async (req) => secretService.delete({ actor: await who(req), id: req.params.id }))
 }

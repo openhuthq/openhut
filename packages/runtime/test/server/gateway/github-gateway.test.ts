@@ -114,18 +114,6 @@ test('git is two permissions: Read code and Push branches; Never refuses, Ask fi
   assert.equal((await pushRefs()).status, 200)
 })
 
-test('the old git_credentials setting splits in two: Never and Always carry over to both, Ask first keeps the defaults', async () => {
-  const { splitGitPermission } = await import('../../../src/plugins/github/tables.ts')
-  await permissions.reset({ actor: owner, agentId: 'ag_gitgrant', connectionId: 'cn_gitgithub' })
-  const states = async () => (await db.selectFrom('tool_rule').select(['tool', 'state']).where('agent_id', '=', 'ag_gitgrant').orderBy('tool').execute()).map((row) => [row.tool, row.state])
-  for (const [old, after] of [['deny', [['git_push', 'deny'], ['git_read', 'deny']]], ['allow', [['git_push', 'allow'], ['git_read', 'allow']]], ['ask', []]] as const) {
-    await permissions.reset({ actor: owner, agentId: 'ag_gitgrant', connectionId: 'cn_gitgithub' })
-    await gitPermission(old, ['git_credentials'])
-    await splitGitPermission(db)
-    assert.deepEqual(await states(), after)
-  }
-})
-
 test('only git smart HTTP passes, and only for an agent granted GitHub', async () => {
   assert.equal((await ask('ag_gitgrant', '/acme/api/info/refs?service=git-upload-pack')).status, 200)
   for (const [path, method] of [

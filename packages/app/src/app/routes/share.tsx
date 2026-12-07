@@ -8,7 +8,7 @@ import { ChatMarkdown } from '@/features/threads/components/messages'
 import { request, RequestError } from '@/lib/api-client'
 
 export function SharePage({ token }: { token: string }) {
-  const shared = useQuery({ queryKey: ['share', token], queryFn: () => request({ schema: SharedArtifact, path: `/api/share/${encodeURIComponent(token)}` }), retry: retryUnlessGone })
+  const shared = useQuery({ queryKey: ['share', token], queryFn: () => request({ schema: SharedArtifact, path: `/api/shared-artifacts/${encodeURIComponent(token)}` }), retry: retryUnlessGone })
   const gone = shared.error instanceof RequestError && shared.error.status === 404
   const data = shared.data
   return <main className="flex h-dvh flex-col bg-canvas text-ink">

@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { agentService } from '../agents/agent-service.ts'
-import { CreateThread, DeleteThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, MOVED, ReadFile, RenameThread, RetryReply, SendChat, StopThread, UploadFile } from '@openhut/common/threads/thread.ts'
+import { CreateThread, DeleteThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, MOVED, ReadFile, UpdateThread, RetryReply, SendChat, StopThread, UploadFile } from '@openhut/common/threads/thread.ts'
 import { IdParams, listOf } from '../platform/responses.ts'
 import { requireSignIn, who } from '../team/identity.ts'
 import { chat } from '../chat/index.ts'
@@ -16,7 +16,7 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
   app.addHook('onRequest', async (req) => { arrived.set(req, threadService.tick()) })
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_req, body, done) => done(null, body))
 
-  app.get('/', ListRequest, async (req) => listOf({ req, data: await threadService.list({ actor: await who(req), archived: req.query.archived === 'true', mine: !!req.query.mine }) }))
+  app.get('/', ListRequest, async (req) => listOf({ req, data: await threadService.list({ actor: await who(req), archived: req.query.archived === 'true', mine: !!req.query.mine, progress: !!req.query.progress }) }))
 
   app.post('/', CreateRequest, async (req) => {
     const actor = await who(req)
@@ -31,19 +31,19 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
     return threadService.get({ id: req.params.id, actor })
   })
 
-  app.patch('/:id', RenameRequest, async (req) => threadService.rename({ actor: await who(req), id: req.params.id, title: req.body.title }))
+  app.patch('/:id', UpdateRequest, async (req) => {
+    const actor = await who(req)
+    const { archived, seen, ...rest } = req.body
+    if (archived !== undefined) await threadService.archive({ actor, id: req.params.id, archived })
+    if (seen) await threadService.seen({ actor, id: req.params.id })
+    return rest.title || rest.progress ? threadService.update({ actor, id: req.params.id, ...rest }) : threadService.view({ actor, id: req.params.id })
+  })
 
-  app.post('/:id/seen', IdRequest, async (req) => threadService.seen({ actor: await who(req), id: req.params.id }))
-
-  app.get('/:id/stream', { schema: { params: IdParams } }, async (req, reply) => threadService.stream({ actor: await who(req), id: req.params.id, reply }))
+  app.get('/:id/events', { schema: { params: IdParams } }, async (req, reply) => threadService.stream({ actor: await who(req), id: req.params.id, reply }))
 
   app.delete('/:id', DeleteRequest, async (req) => threadService.delete({ actor: await who(req), id: req.params.id, uploads: req.body?.uploads ?? [] }))
 
-  app.post('/:id/archive', IdRequest, async (req) => threadService.archive({ actor: await who(req), id: req.params.id, archived: true }))
-
-  app.post('/:id/unarchive', IdRequest, async (req) => threadService.archive({ actor: await who(req), id: req.params.id, archived: false }))
-
-  app.post('/:id/chat', ChatRequest, async (req, reply) => {
+  app.post('/:id/messages', ChatRequest, async (req, reply) => {
     const sent = await threadService.chat({ actor: await who(req), id: req.params.id, body: req.body })
     if (sent.movedTo && sent.said) {
       await inbox.receive({ agentId: sent.agentId, where: sent.movedTo, said: [sent.said] }).catch((err: unknown) => log.warn({ event: 'thread.chat_failed', thread: sent.movedTo, error: messageOf(err) }))
@@ -55,7 +55,7 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
     return threadService.follow({ id: req.params.id, after, reply })
   })
 
-  app.post('/:id/retry', RetryRequest, async (req) => {
+  app.post('/:id/retries', RetryRequest, async (req) => {
     const actor = await who(req)
     const started = threadService.nextTurn(req.params.id, RETRY_WAIT_MS)
     await threadService.chat({ actor, id: req.params.id, body: { trigger: 'regenerate-message', messageId: req.body.messageId }, at: arrived.get(req) })
@@ -64,7 +64,7 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
     return threadService.get({ id: req.params.id, actor })
   })
 
-  app.post('/:id/stop', StopRequest, async (req) => threadService.stop({ actor: await who(req), id: req.params.id, agentId: req.query.agentId, at: arrived.get(req) }))
+  app.post('/:id/stops', StopRequest, async (req) => threadService.stop({ actor: await who(req), id: req.params.id, agentId: req.query.agentId, at: arrived.get(req) }))
 
   app.post('/:id/files', UploadRequest, async (req) => threadService.upload({ actor: await who(req), id: req.params.id, file: req.query, body: req.body }))
 
@@ -78,10 +78,9 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
 const SignedIn = { onRequest: requireSignIn }
 const ListRequest = { schema: { querystring: ListThreads } }
 const CreateRequest = { schema: { body: CreateThread } }
-const IdRequest = { schema: { params: IdParams } }
 const StopRequest = { schema: { params: IdParams, querystring: StopThread } }
 const RetryRequest = { schema: { params: IdParams, body: RetryReply } }
-const RenameRequest = { schema: { params: IdParams, body: RenameThread } }
+const UpdateRequest = { schema: { params: IdParams, body: UpdateThread } }
 const ChatRequest = { schema: { params: IdParams, body: SendChat } }
 const DeleteRequest = { schema: { params: IdParams, body: DeleteThread } }
 const UploadRequest = { onRequest: requireSignIn, bodyLimit: MAX_FILE_BYTES, schema: { params: IdParams, querystring: UploadFile } }

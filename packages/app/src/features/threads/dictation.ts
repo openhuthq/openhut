@@ -43,7 +43,7 @@ export async function toWav(blob: Blob): Promise<Blob> {
 }
 
 export async function transcribe(audio: Blob): Promise<string> {
-  const response = await openhut.fetch({ path: '/api/voice/transcribe', init: { method: 'POST', body: audio, headers: { 'content-type': 'audio/wav' } } })
+  const response = await openhut.fetch({ path: '/api/transcriptions', init: { method: 'POST', body: audio, headers: { 'content-type': 'audio/wav' } } })
   const payload: unknown = await response.json().catch(() => null)
   if (response.ok) return textOf(payload)
   throw new DictationError(problemOf({ status: response.status, payload }))

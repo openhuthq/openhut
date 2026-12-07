@@ -1,41 +1,40 @@
 import type { ReactNode } from 'react'
 import { ArrowRight01Icon, Cancel01Icon, KanbanIcon, Search01Icon, UserIcon } from '@hugeicons/core-free-icons'
-import type { Task } from '@openhut/common/tasks.ts'
+import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Face } from '@/components/agent-face'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuEmpty, DropdownMenuFilter, DropdownMenuInput, DropdownMenuList, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ErrorNote } from '@/components/error-note'
 import { I, ICON_BUTTON, PICKED } from '@/components/kit'
+import { StatusMark } from '@/components/status-mark'
+import { threadRoute } from '@/config/paths'
 import { ago } from '@/lib/format'
 import { useAgents } from '@/lib/queries/agents'
 import { navigate, useSearch } from '@/lib/router'
 import { cn } from '@/lib/utils'
-import { useBoardTasks, useTask } from '@/features/tasks/api'
-import { Detail } from '@/features/tasks/components'
-import { StatusMark } from '@/components/status-mark'
-import { BOARD_LABEL, TASK_MARK, BOARD_STATES, filterBoard, filterSearch, readFilter, teammateOf, toggled, type BoardFilter, type Column, type Teammate } from '@/features/tasks/model'
+import { useWork } from '@/features/work/api'
+import { STATE_LABEL, STATE_MARK, STATES, filterBoard, filterSearch, readFilter, toggled, type BoardFilter, type Column, type Work } from '@/features/work/model'
 
-export function TasksBoard() {
+export function WorkBoard() {
   const agents = useAgents().data ?? []
-  const tasks = useBoardTasks()
+  const work = useWork()
   const filter = readFilter(useSearch())
-  const setFilter = (next: BoardFilter) => navigate(`/tasks${filterSearch(next)}`, true)
-  const usable = new Map(agents.map((agent) => [agent.id, agent]))
-  const byId = new Map<string, Teammate>([...(tasks.data ?? []).map((task) => [task.agentId, teammateOf({ task, agents: usable })] as const), ...usable])
-  const columns = filterBoard({ tasks: tasks.data ?? [], filter })
+  const setFilter = (next: BoardFilter) => navigate(`/work${filterSearch(next)}`, true)
+  const byId = new Map(agents.map((agent) => [agent.id, agent]))
+  const columns = filterBoard({ threads: work.data ?? [], filter })
   const on = filter.status.length > 0 || filter.agent.length > 0
-  return <section aria-label="Tasks" className="flex min-w-0 flex-1 flex-col bg-canvas">
+  return <section aria-label="Work" className="flex min-w-0 flex-1 flex-col bg-canvas">
     <header className="flex h-[44px] shrink-0 items-center gap-2 border-b-[0.5px] border-hair pr-3 pl-5">
       <span className="flex text-mute"><I icon={KanbanIcon} size={16} /></span>
-      <h1 className="m-0 text-[14px] font-medium text-ink">Tasks</h1>
+      <h1 className="m-0 text-[14px] font-medium text-ink">Work</h1>
       <span className="ml-auto flex min-w-0 items-center gap-1.5">
-        {filter.status.length > 0 && <Chip icon={<StatusMark mark={TASK_MARK.todo} size={13} />} field="Status" values={filter.status.map((state) => ({ id: state, name: BOARD_LABEL[state] ?? state, mark: <StatusMark mark={TASK_MARK[state]} size={13} /> }))} many="statuses" onRemove={() => setFilter({ ...filter, status: [] })} />}
+        {filter.status.length > 0 && <Chip icon={<StatusMark mark="todo" size={13} />} field="Status" values={filter.status.map((state) => ({ id: state, name: STATE_LABEL[state], mark: <StatusMark mark={STATE_MARK[state]} size={13} /> }))} many="statuses" onRemove={() => setFilter({ ...filter, status: [] })} />}
         {filter.agent.length > 0 && <Chip icon={<I icon={UserIcon} size={13} />} field="Agent" values={filter.agent.flatMap((id) => { const agent = byId.get(id); return agent ? [{ id, name: agent.name, mark: <Face agent={agent} size={14} /> }] : [] })} many="agents" onRemove={() => setFilter({ ...filter, agent: [] })} />}
         <DropdownMenu>
           <DropdownMenuTrigger aria-label="Filter" title="Filter" className={cn(ICON_BUTTON, 'size-7 rounded-md data-popup-open:bg-picked', on && PICKED)}><svg aria-hidden viewBox="0 0 16 16" width={15} height={15} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M2.5 4.5h11M4.75 8h6.5M7 11.5h2" /></svg></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <FilterSub label="Status" icon={<StatusMark mark={TASK_MARK.todo} size={16} />} count={filter.status.length}>
-              {BOARD_STATES.map((state) => <Check key={state} label={BOARD_LABEL[state] ?? state} checked={filter.status.includes(state)} onChange={() => setFilter({ ...filter, status: toggled({ list: filter.status, value: state }) })}><StatusMark mark={TASK_MARK[state]} size={16} /></Check>)}
+            <FilterSub label="Status" icon={<StatusMark mark="todo" size={16} />} count={filter.status.length}>
+              {STATES.map((state) => <Check key={state} label={STATE_LABEL[state]} checked={filter.status.includes(state)} onChange={() => setFilter({ ...filter, status: toggled({ list: filter.status, value: state }) })}><StatusMark mark={STATE_MARK[state]} size={16} /></Check>)}
             </FilterSub>
             <FilterSub label="Agent" icon={<I icon={UserIcon} />} count={filter.agent.length}>
               {[...byId.values()].sort((a, b) => a.name.localeCompare(b.name)).map((agent) => <Check key={agent.id} label={agent.name} checked={filter.agent.includes(agent.id)} onChange={() => setFilter({ ...filter, agent: toggled({ list: filter.agent, value: agent.id }) })}><Face agent={agent} size={20} /></Check>)}
@@ -44,7 +43,7 @@ export function TasksBoard() {
         </DropdownMenu>
       </span>
     </header>
-    <ErrorNote message={tasks.error?.message} />
+    <ErrorNote message={work.error?.message} />
     <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto px-6 pt-4 pb-4">
       {columns.map((column) => <Lane key={column.state} column={column} byId={byId} />)}
     </div>
@@ -89,46 +88,28 @@ function Chip({ icon, field, values, many, onRemove }: { icon: ReactNode; field:
   </span>
 }
 
-function Lane({ column, byId }: { column: Column; byId: Map<string, Teammate> }) {
+function Lane({ column, byId }: { column: Column; byId: Map<string, Agent> }) {
   return <section aria-label={column.label} className="flex max-w-[380px] min-w-[240px] flex-1 basis-0 flex-col">
     <h2 className="m-0 flex h-9 shrink-0 items-center gap-2 px-1 text-[13px] font-medium text-ink">
-      <StatusMark mark={TASK_MARK[column.state]} size={14} />{column.label}<span className="font-normal text-mute tabular-nums">{column.tasks.length}</span>
+      <StatusMark mark={STATE_MARK[column.state]} size={14} />{column.label}<span className="font-normal text-mute tabular-nums">{column.threads.length}</span>
     </h2>
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-1 pb-2">
-      {column.tasks.map((task) => <Card key={task.id} task={task} agent={byId.get(task.agentId)!} />)}
+      {column.threads.map((thread) => { const agent = byId.get(thread.agentId); return agent && <Card key={thread.id} thread={thread} agent={agent} /> })}
     </div>
   </section>
 }
 
-function Card({ task, agent }: { task: Task; agent: Teammate }) {
-  return <a href={`/tasks/${encodeURIComponent(task.id)}`}
-    title={task.state === 'blocked' && task.blockedOn ? `Waiting on: ${task.blockedOn}` : undefined}
+function Card({ thread, agent }: { thread: Work; agent: Agent }) {
+  const { steps, waitingOn } = thread.progress
+  return <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })}
+    title={waitingOn ? `Waiting on: ${waitingOn}` : undefined}
     className="flex h-[88px] shrink-0 flex-col justify-between rounded-lg border-[0.5px] border-hair bg-card px-3 py-2.5 no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">
-    <span className="line-clamp-2 text-[14px]/[20px] text-ink">{task.title}</span>
+    <span className="line-clamp-2 text-[14px]/[20px] text-ink">{thread.title}</span>
     <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-mute">
       <Face agent={agent} size={18} snug />
       <span className="truncate">{agent.name}</span>
-      <time dateTime={task.updatedAt} className="shrink-0 tabular-nums">· {ago(task.updatedAt)}</time>
+      <time dateTime={thread.updatedAt} className="shrink-0 tabular-nums">· {ago(thread.updatedAt)}</time>
+      {steps.length > 0 && <span className="ml-auto shrink-0 tabular-nums">{steps.filter((step) => step.done).length}/{steps.length}</span>}
     </span>
   </a>
-}
-
-
-export function TaskPage({ taskId }: { taskId: string }) {
-  const task = useTask(taskId)
-  const usable = useAgents().data?.find((each) => each.id === task.data?.agentId)
-  const agent = task.data && (usable ?? teammateOf({ task: task.data, agents: new Map() }))
-  return <section aria-label="Issue" className="flex min-w-0 flex-1 flex-col bg-canvas">
-    <header className="flex h-[44px] shrink-0 items-center gap-2 border-b-[0.5px] border-hair pr-3 pl-5">
-      <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-[14px]">
-        <a href="/tasks" className="flex shrink-0 items-center gap-2 font-medium text-ink no-underline hover:text-body"><I icon={KanbanIcon} size={16} className="text-mute" />Tasks</a>
-        <span aria-hidden className="text-mute-2">/</span>
-        <span className="min-w-0 truncate text-body">{task.data?.title}</span>
-      </nav>
-    </header>
-    <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-      <ErrorNote message={task.error?.message} />
-      {task.data && agent && <Detail agent={agent} task={task.data} wide notes={!!usable} />}
-    </div>
-  </section>
 }

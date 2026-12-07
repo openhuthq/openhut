@@ -20,7 +20,7 @@ test('read_skill serves a plugin\'s guidance and its tools\' full descriptions f
 
 test('every OpenHut tool but the generic ones runs through call_tool, and the index names every skill', () => {
   const own = ownTools()
-  for (const name of ['publish_artifact', 'send_card', 'create_task', 'post_message']) assert.ok(own.has(name), name)
+  for (const name of ['publish_artifact', 'send_card', 'update_thread', 'post_message']) assert.ok(own.has(name), name)
   assert.ok(![...GENERIC].some((name) => own.has(name)))
   for (const plugin of plugins().filter((each) => each.skill)) assert.match(skillIndex(), new RegExp(`\n- openhut-${plugin.name}: `))
   assert.match(skillIndex(), /Read one with read_skill/)

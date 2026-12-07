@@ -1,11 +1,11 @@
 import * as z from 'zod'
-import type { TaskChecks } from '@openhut/common/tasks.ts'
+import type { Checks } from '@openhut/common/threads/progress.ts'
 import { github } from '../broker/github.ts'
 import { config } from '../../server/platform/config.ts'
 import { log } from '../../server/platform/events.ts'
 import { messageOf } from '../../server/platform/http-error.ts'
 import { guardedFetch } from '../../server/platform/network.ts'
-import { taskService, type PrCheck } from './service.ts'
+import { progressService, type PrCheck } from './service.ts'
 import { orgScope } from '../../server/platform/org-scope.ts'
 
 const TICK_MS = 60_000
@@ -17,7 +17,7 @@ const budget = { remaining: Infinity, reset: 0 }
 
 type Answer = { status: number; etag: string | null; body: unknown }
 
-export function checksOf(runs: z.infer<typeof Runs>['check_runs']): TaskChecks {
+export function checksOf(runs: z.infer<typeof Runs>['check_runs']): Checks {
   if (!runs.length) return null
   if (runs.some((run) => run.conclusion && FAILED.has(run.conclusion))) return 'failing'
   if (runs.some((run) => run.status !== 'completed')) return 'pending'
@@ -31,7 +31,7 @@ async function get({ path, token, etag }: { path: string; token: string; etag?: 
   return { status: res.status, etag: res.headers.get('etag'), body: res.ok ? await res.json() : await res.text() }
 }
 
-async function checksAt({ repo, head, token }: { repo: string; head: string; token: string }): Promise<TaskChecks | undefined> {
+async function checksAt({ repo, head, token }: { repo: string; head: string; token: string }): Promise<Checks | undefined> {
   const answer = await get({ path: `/repos/${repo}/commits/${head}/check-runs?per_page=100`, token })
   return answer.status === 200 ? checksOf(Runs.parse(answer.body).check_runs) : undefined
 }
@@ -41,9 +41,8 @@ const lowOnBudget = (): boolean => budget.remaining < FLOOR && Date.now() < budg
 export const prWatch = {
   async round(): Promise<{ checked: number; moved: number; failed: number; remaining: number; ms: number } | undefined> {
     const started = Date.now()
-    await taskService.sweep()
     if (!github.app() || lowOnBudget()) return undefined
-    const rows = await taskService.watched()
+    const rows = await progressService.watched()
     if (!rows.length) return undefined
     const tokens = new Map<string, Promise<{ token: string } | { error: string }>>()
     let [checked, moved, failed] = [0, 0, 0]
@@ -52,8 +51,8 @@ export const prWatch = {
       checked++
       const fail = async ({ terminal, error }: { terminal: boolean; error: string }) => {
         failed++
-        const fails = await taskService.failed({ taskId: row.task_id, url: row.url, terminal })
-        if (fails === 1 || terminal) log.warn({ event: 'tasks.pr_check_failed', agent: row.agent_id, task: row.task_id, repo: row.repo, pr: row.number, terminal, error })
+        const fails = await progressService.failed({ threadId: row.thread_id, url: row.url, terminal })
+        if (fails === 1 || terminal) log.warn({ event: 'progress.pr_check_failed', agent: row.agent_id, thread: row.thread_id, repo: row.repo, pr: row.number, terminal, error })
       }
       try {
         if (!tokens.has(row.agent_id)) tokens.set(row.agent_id, github.gitToken({ agentId: row.agent_id }).then((token) => ({ token }), (err: unknown) => ({ error: messageOf(err) })))
@@ -70,27 +69,27 @@ export const prWatch = {
           await fail({ terminal: true, error: String(answer.body).slice(0, 200) })
           continue
         } else if (answer.status === 304) {
-          next = { state: 'open', ...row.checks === 'pending' && row.head && { checks: await checksAt({ repo: row.repo, head: row.head, token }) } }
+          next = { state: 'open', ...row.checks === 'pending' && row.head && { checks: await checksAt({ repo: row.repo ?? '', head: row.head, token }) } }
         } else if (answer.status === 200) {
           const pull = Pull.parse(answer.body)
           const state = pull.merged || pull.merged_at ? 'merged' : pull.state
-          next = { state, title: pull.title.slice(0, 300), head: pull.head.sha, etag: answer.etag, mergedAt: pull.merged_at ?? null, ...state === 'open' && { checks: await checksAt({ repo: row.repo, head: pull.head.sha, token }) } }
+          next = { state, title: pull.title.slice(0, 300), head: pull.head.sha, etag: answer.etag, mergedAt: pull.merged_at ?? null, ...state === 'open' && { checks: await checksAt({ repo: row.repo ?? '', head: pull.head.sha, token }) } }
         } else {
           await fail({ terminal: false, error: `GitHub answered ${answer.status}` })
           continue
         }
-        if (await taskService.checked({ taskId: row.task_id, url: row.url, next })) moved++
+        if (await progressService.checked({ threadId: row.thread_id, url: row.url, next })) moved++
       } catch (err) {
         await fail({ terminal: false, error: messageOf(err) })
       }
     }
     const result = { checked, moved, failed, remaining: Number.isFinite(budget.remaining) ? budget.remaining : -1, ms: Date.now() - started }
-    log.info({ event: 'tasks.pr_round', ...result })
+    log.info({ event: 'progress.pr_round', ...result })
     return result
   },
 
   start(): void {
-    setInterval(() => void orgScope.each(() => prWatch.round()).catch((err: unknown) => log.warn({ event: 'tasks.pr_round_failed', error: messageOf(err) })), TICK_MS).unref()
+    setInterval(() => void orgScope.each(() => prWatch.round()).catch((err: unknown) => log.warn({ event: 'progress.pr_round_failed', error: messageOf(err) })), TICK_MS).unref()
   },
 
   resetBudget(): void {

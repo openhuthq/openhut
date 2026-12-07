@@ -28,7 +28,6 @@ import { computerController } from './computers/computer-controller.ts'
 import { computerService } from './computers/computer-service.ts'
 import { listenLocally } from './team/identity.ts'
 import { plugins, startPlugins } from '../core/plugins.ts'
-import { subscriptionController } from './models/subscription-controller.ts'
 
 await migrate()
 const applyHosting = async (): Promise<void> => {
@@ -58,22 +57,21 @@ await app.register(websocket, { options: { maxPayload: 1 << 20 } })
 await app.register(healthController, { prefix: '/health' })
 await app.register(healthController, { prefix: '/api/health' })
 await app.register(meController, { prefix: '/api/me' })
-await app.register(subscriptionController, { prefix: '/api/me/subscriptions' })
 await app.register(setupController, { prefix: '/api/setup' })
 await app.register(ownerResetController, { prefix: '/api/owner-resets' })
-await app.register(addressController, { prefix: '/api/addresses' })
-await app.register(peopleController, { prefix: '/api/people' })
+await app.register(addressController, { prefix: '/api/address' })
+await app.register(peopleController, { prefix: '/api/members' })
 await app.register(sessionController, { prefix: '/api/sessions' })
 await app.register(inviteController, { prefix: '/api/invites' })
 await app.register(passwordResetController, { prefix: '/api/password-resets' })
 await app.register(googleSignInController, { prefix: '/api/google-sign-in' })
 await app.register(phoneSignInController, { prefix: '/api/phone-sign-ins' })
 await app.register(phoneController, { prefix: '/api/phones' })
-await app.register(installSettingsController, { prefix: '/api/install-settings' })
+await app.register(installSettingsController, { prefix: '/api/settings' })
 await app.register(computerController, { prefix: '/api/computers' })
 await app.register(agentController, { prefix: '/api/agents' })
 await app.register(skillController, { prefix: '/api/skills' })
-await app.register(memoryController, { prefix: '/api/memories' })
+await app.register(memoryController, { prefix: '/api/agents' })
 await app.register(templateController, { prefix: '/api/templates' })
 for (const plugin of plugins()) {
   for (const [prefix, routes] of Object.entries(plugin.routes?.() ?? {})) await app.register(routes, { prefix })

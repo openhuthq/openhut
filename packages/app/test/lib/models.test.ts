@@ -14,7 +14,7 @@ test('a key model says its context and prices; a subscription model says its not
   const router = provider('openrouter', [])
   assert.equal(describe({ provider: router, model: model('x', { contextLength: 500_000, inputPrice: 15, outputPrice: 75 }) }), '500K context · $15 / $75 per 1M tokens')
   assert.equal(describe({ provider: router, model: model('x') }), '')
-  assert.equal(describe({ provider: provider('claude', [], 'model_login'), model: model('opus', { note: 'Most capable' }) }), 'Most capable')
+  assert.equal(describe({ provider: provider('claude', [], 'subscription'), model: model('opus', { note: 'Most capable' }) }), 'Most capable')
 })
 
 test('an unknown model is named by its id', () => {
@@ -31,7 +31,7 @@ test('search matches the name or the id, in any case', () => {
 test('what the app says after connecting: models found and how many are on, or that a subscription signed in', () => {
   assert.equal(foundNotice({ provider: provider('openrouter', [model('a'), model('b', { on: false })]) }), 'Found 2 models. 1 is on. Turn on the ones your agents can use.')
   assert.equal(foundNotice({ provider: provider('openrouter', [model('a', { on: false })]) }), 'Found 1 model. None are on yet. Turn on the ones your agents can use.')
-  assert.equal(foundNotice({ provider: provider('codex', [model('gpt-5.5')], 'model_login') }), 'Signed in. 1 model found.')
+  assert.equal(foundNotice({ provider: provider('codex', [model('gpt-5.5')], 'subscription') }), 'Signed in. 1 model found.')
 })
 
 test('updated reads as just now, minutes, hours or days', () => {
@@ -87,7 +87,7 @@ test('Models marks the one new agents use: Claude Sonnet first, else the first c
 })
 
 test('a picked model says where it runs for you: your plan, OpenHut credits with a price tier on Cloud, else a team key', () => {
-  assert.equal(sourceOf({ provider: provider('claude', [], 'model_login'), model: model('opus'), cloud: true }), 'Your plan')
+  assert.equal(sourceOf({ provider: provider('claude', [], 'subscription'), model: model('opus'), cloud: true }), 'Your plan')
   const router = provider('openrouter', [])
   assert.equal(sourceOf({ provider: router, model: model('deepseek/deepseek-v4.1-flash', { outputPrice: 0.42 }), cloud: true }), 'Credits · $')
   assert.equal(sourceOf({ provider: router, model: model('x-ai/grok-4.7', { outputPrice: 6 }), cloud: true }), 'Credits · $$')
