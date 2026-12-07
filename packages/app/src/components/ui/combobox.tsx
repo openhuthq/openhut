@@ -13,7 +13,7 @@ export const Autocomplete = AutocompletePrimitive.Root
 export const AutocompleteInput = AutocompletePrimitive.Input
 
 export function ComboboxChips({ className, children, ...props }: ComponentProps<typeof ComboboxPrimitive.Chips>) {
-  return <ComboboxPrimitive.InputGroup className="flex min-h-8 min-w-0 cursor-text flex-wrap items-center gap-1 rounded-lg border border-hair bg-card p-[3px] focus-within:border-mid data-disabled:cursor-not-allowed data-disabled:opacity-60">
+  return <ComboboxPrimitive.InputGroup className="flex min-h-8 min-w-0 cursor-text flex-wrap items-center gap-1 rounded-lg border border-hair bg-card p-[3px] data-disabled:cursor-not-allowed data-disabled:opacity-60">
     <ComboboxPrimitive.Chips className={cn('contents', className)} {...props}>{children}</ComboboxPrimitive.Chips>
   </ComboboxPrimitive.InputGroup>
 }
