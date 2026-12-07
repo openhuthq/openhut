@@ -138,13 +138,11 @@ One PR per feature. A feature and its dependent steps go on one branch, built by
 on each other's merges and get rebased onto main one by one. Split work across agents only when the parts are truly
 independent (different files, no ordering).
 
-CI is not part of the edit loop. Iterate locally (`npm run check`, one test file, the dev app) until it is green, then
-push once and open the PR. After one review round with no open blocker, run `gh pr merge --auto --merge` and stop: no
-`gh run watch`, `gh pr checks` or sleep loops (the account's API limit is 5000/h, shared by every agent). If `gate`
-fails, auto-merge waits; fix it and push again. The main ruleset has no bypass, so a red `gate` means fixing it, never
-forcing it. CI (`ci.yml`, Linux only) is typecheck, the tests (split in six, `TEST_SHARD`) and the browser
-run; `gate` waits on all of them. CI builds no image; Promote does. Deploy then ships main's newest green
-commit to openhut.dev. Reviewer loop and flaky tests: `brain/openhut-deploy.md`.
+CI is not part of the edit loop, and PRs don't run it. Iterate locally (`npm run check`, one test file, the dev app) until it is green, then
+push once, open the PR and merge it (`gh pr merge --merge`); main has no required check. CI (`ci.yml`, Linux only: typecheck, the tests split in
+six with `TEST_SHARD`, and the browser run) runs only inside Promote, on main's tip, before it builds the images. A red CI stops the release:
+fix it on main and promote again. Deploy (openhut.dev and the docs) runs after a successful Promote. Reviewer loop and flaky tests:
+`brain/openhut-deploy.md`.
 
 ## Dev loop
 

@@ -171,3 +171,8 @@ Easy to get wrong in pictures and copy (caught in review, 2026-11-22):
 - Marketing copy says outcomes, not technicals (owner, 2026-11-22): what the person gets ("waiting on any Mac you sign in to"), never how it works (keys, records, relay). Plainness beats cleverness: "Private, even from us" was rejected as cryptic (owner, 2026-11-22); "End-to-end encrypted. We can't read your data." is fine because people know the phrase. Pictures may show the mechanism without labels; the details live behind "How it works" and "Security" links.
 - index.html is one file with the hero's app replica in it: new sections must prefix their classes (e.g. `oc-`), since generic names like `.mac` or `.bubble` collide with the replica's and break the other demo silently.
 - Checking the live home page from a script: plain `curl https://openhut.dev/` gets a 302 to `install.sh` (that's what makes `curl openhut.dev | sh` work). Send a browser User-Agent and `Accept: text/html` to get the page, and search the text with tags stripped: headings are split across lines.
+
+## Hero (2026-12-07, openhut#958)
+
+- The headline sits 80–160px from the top (`clamp(80px,10vw,160px)`). For comparison: Tasklet is at ~170px, Linear ~205px, Vercel ~460px. Under 100px on desktop looks cramped.
+- The rotating word sits on a `--sun` marker, like Tasklet's highlight.

@@ -1,6 +1,6 @@
 name: Promote
 
-# The release. Takes main's newest green CI run, builds both images for that exact commit (openhut and openhut-runtime,
+# The release. Runs CI on main's tip, then builds both images for that exact commit (openhut and openhut-runtime,
 # linux/amd64 and linux/arm64 on native runners, tagged by commit; runtime-image.yml, with its smoke when `smoke` is on), then
 # tags them `stable` and publishes that build's install.sh (pinned to both by digest, with its OPENHUT_BUILD) as
 # dl.openhut.dev/channels/stable/install.sh, which openhut.dev/ redirects to. Servers' Settings › Updates compare that
@@ -26,24 +26,19 @@ env:
   REPO: ghcr.io/openhuthq
 
 jobs:
-  green:
+  ci:
     if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  green:
+    needs: ci
     runs-on: ubuntu-latest
     outputs:
-      sha: ${{ steps.green.outputs.sha }}
-      run: ${{ steps.green.outputs.run }}
+      sha: ${{ github.sha }}
+      run: ${{ github.run_id }}
     steps:
-      - name: Main's newest green CI run
-        id: green
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          read -r run sha <<EOF
-          $(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push --status success --limit 1 --json databaseId,headSha -q '.[0] | "\(.databaseId) \(.headSha)"')
-          EOF
-          [ -n "$sha" ] || { echo "::error::No main commit has passed CI yet."; exit 1; }
-          echo "Promoting ${sha::8} (CI run $run)" | tee -a "$GITHUB_STEP_SUMMARY"
-          printf 'run=%s\nsha=%s\n' "$run" "$sha" >> "$GITHUB_OUTPUT"
+      - run: echo "Promoting ${GITHUB_SHA::8}, CI passed in this run" | tee -a "$GITHUB_STEP_SUMMARY"
 
   image:
     needs: green
