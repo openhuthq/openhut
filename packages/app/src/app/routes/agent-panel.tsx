@@ -6,15 +6,12 @@ import { GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestIcon } from '@hug
 import type { IconSvgElement } from '@hugeicons/react'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
-import { Face } from '@/components/agent-face'
 import { Dot, HOVER, I } from '@/components/kit'
-import { agentState } from '@/components/status-badge'
 import { StatusMark, type Mark } from '@/components/status-mark'
 import { Glyph } from '@/components/glyph'
 import { agentPath, threadRoute } from '@/config/paths'
 import { useThreads } from '@/features/threads/api/threads'
-import { ThreadFaces, useRows } from '@/features/threads/components/thread-list'
-import { useAgents } from '@/lib/queries/agents'
+import { useRows } from '@/features/threads/components/thread-list'
 import { repliedAt, shownTitle, sideThreads, unread, type Row } from '@/features/threads/sidebar'
 import { memberOf } from '@/lib/places'
 import { ago } from '@/lib/format'
@@ -126,27 +123,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   </section>
 }
 
-export function SpacePanel({ thread }: { thread: { title: string; members: string[] } }) {
-  const name = shownTitle(thread.title)
-  const all = useAgents().data ?? []
-  const agents = thread.members.flatMap((id) => all.find((agent) => agent.id === id) ?? [])
-  return <>
-    <div className="flex h-[60px] shrink-0 items-center gap-2.5 pr-3 pl-[22px]">
-      <ThreadFaces ids={agents.map((agent) => agent.id)} size={32} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[14px]/[18px] font-medium text-ink">{name}</span>
-        <span className="truncate text-[12px]/[16px] text-mute">One shared chat · tag an agent with @</span>
-      </span>
-    </div>
-    <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pt-2 pb-4">
-      <Section title="Agents">
-        {agents.map((agent) => <a key={agent.id} href={agentPath({ agentId: agent.id })} className={ROW}>
-          <Face agent={agent} size={20} snug /><span className="min-w-0 flex-1 truncate">{agent.name}</span>{agentState(agent) === 'running' && <Dot tone="on" role="img" aria-label="Running" title="Running" />}
-        </a>)}
-      </Section>
-    </div>
-  </>
-}
 
 
 function Group({ title, note, onMore, children }: { title: string; note?: string; onMore?: () => void; children: ReactNode }) {

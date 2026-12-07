@@ -65,7 +65,6 @@ export function Shell({ route }: { route: ShellRoute }) {
   order.current = contacts.map(({ agent }) => agent.id)
   const asked = new URLSearchParams(search).get('agent')
   const lead = contacts.find(({ agent }) => agent.id === asked)?.agent ?? contacts[0]?.agent
-  const space = new URLSearchParams(search).has('space')
   return <div data-collapsed={hidden || undefined} className="group/shell relative flex h-dvh overflow-hidden bg-canvas pt-[env(safe-area-inset-top)] phone:bg-sidebar pb-[env(safe-area-inset-bottom)] text-left">
     {!phone && <Tooltip label={hidden ? 'Show sidebar ⌘\\' : 'Hide sidebar ⌘\\'}><Button type="button" variant="bare" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} aria-expanded={!hidden} onClick={() => setCollapsed((on) => !on)} className={cn(ICON_BUTTON, 'absolute top-3 left-3 z-30')}><I icon={SidebarLeftIcon} size={18} /></Button></Tooltip>}
     <ErrorBoundary><Sidebar contacts={agents.data && contacts} activeId={threadId && threadId !== activeId ? undefined : activeId} collapsed={hidden} onNew={newAgent} /></ErrorBoundary>
@@ -77,7 +76,7 @@ export function Shell({ route }: { route: ShellRoute }) {
       {route.page === 'inbox' && (phone ? <PhonePage><Inbox kinds={ASK_KINDS} Body={OneAsk} /></PhonePage> : <Inbox kinds={ASK_KINDS} Body={OneAsk} />)}
       {route.page === 'work' && !phone && <WorkBoard />}
       {route.page === 'work' && phone && <PhonePage grouped><PhoneWork /></PhonePage>}
-      {route.page === 'new-thread' && agents.data && (phone ? <PhonePage><NewThread key={space ? `space:${asked ?? ''}` : lead?.id} lead={space ? undefined : lead} with={space ? contacts.find(({ agent }) => agent.id === asked)?.agent : undefined} /></PhonePage> : <NewThread key={space ? `space:${asked ?? ''}` : lead?.id} lead={space ? undefined : lead} with={space ? contacts.find(({ agent }) => agent.id === asked)?.agent : undefined} />)}
+      {route.page === 'new-thread' && lead && (phone ? <PhonePage><NewThread key={lead.id} lead={lead} /></PhonePage> : <NewThread key={lead.id} lead={lead} />)}
       {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>
     {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} onScratch={newAgent} />}

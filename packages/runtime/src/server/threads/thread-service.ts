@@ -146,7 +146,7 @@ export const threadService = {
     checkFiles({ id: 'new', role: 'user', parts })
     const lead = agentIds[0]
     const to = [...new Set([...agentIds, ...await taggedFor({ actor, text: body.text })])]
-    const id = await threadService.open({ agentId: lead, title: titleOf({ text: body.text, names: await namesNear(agents[0]) }), origin: body.space ? { ...APP_ORIGIN, space: true } : APP_ORIGIN })
+    const id = await threadService.open({ agentId: lead, title: titleOf({ text: body.text, names: await namesNear(agents[0]) }), origin: APP_ORIGIN })
     const people = await mentionedPeople({ text: body.text, given: body.people })
     return { id, agentId: lead, said: { ref: randomBytes(6).toString('base64url'), at: new Date(), author: actor.email, text: body.text, parts, meta: { to, personId: actor.id, ...people.length && { people } } } }
   },
