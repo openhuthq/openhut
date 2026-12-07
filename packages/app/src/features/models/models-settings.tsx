@@ -13,6 +13,7 @@ import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { useAgents } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
+import { EmptyState } from '@/components/empty-state'
 import { PhoneTitle } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
 import { Busy, DialogCard, HINT, I, PILL, SetupSheet, Section, Status, CardTitle, ListNote, Row, Rows, TINT } from '@/components/kit'
@@ -35,20 +36,11 @@ const SUBSCRIPTIONS = PROVIDERS.filter((info) => info.kind === 'subscription')
 const KEYS = PROVIDERS.filter((info) => info.kind === 'key')
 
 export function ModelsSettings() {
-  return <ProviderSections kinds={KEYS} />
-}
-
-export function SubscriptionsSettings() {
-  return <ProviderSections kinds={SUBSCRIPTIONS} />
-}
-
-function ProviderSections({ kinds }: { kinds: readonly ProviderInfo[] }) {
   const admin = useAdmin()
   const dialog = useOpen()
   const providers = useProviders().data
   const testModel = admin.data?.seat.mode === 'test'
-  const subscriptions = kinds === SUBSCRIPTIONS
-  const usage = useSeatUsage(subscriptions && !!admin.data && !testModel && admin.data.seat.set)
+  const usage = useSeatUsage(!!admin.data && !testModel && admin.data.seat.set)
   useEffect(() => {
     if (returningTo) document.querySelector<HTMLElement>(`[data-provider=${returningTo}]`)?.focus()
     returningTo = undefined
@@ -57,22 +49,31 @@ function ProviderSections({ kinds }: { kinds: readonly ProviderInfo[] }) {
   const used = inUse(providers)
   const row = (id: ProviderId) => {
     const provider = providers?.find((each) => each.id === id)
-    return provider && <ProviderRow key={id} provider={provider} lead={none && id === 'claude'} used={used === id} note={provider.connected ? notesOf({ provider, testModel }) : providerInfo(id).blurb} />
+    return provider && <ProviderRow key={id} provider={provider} lead={none && id === 'claude'} used={used === id} note={provider.connected ? (id === 'claude' && usageLine(usage.data)) || notesOf({ provider, testModel }) : providerInfo(id).blurb} />
   }
   return <>
     <ErrorNote message={admin.error?.message} />
     {providers && <>
-      {none && subscriptions && <p className={cn(HINT, 'px-2.5')}>Connect one so your agents can think. Most people use Claude.</p>}
-      {subscriptions
-        ? <Rows>{kinds.map((info) => row(info.id))}</Rows>
-        : <Section title="API keys">
-          <ListNote>Agents use these keys but never see them.</ListNote>
-          <Rows>{kinds.map((info) => row(info.id))}</Rows>
-        </Section>}
+      <Section title="Your plans">
+        <ListNote>{none ? 'Connect a plan so your agents can think.' : 'Your plan only runs the turns you start.'}</ListNote>
+        <Rows>{SUBSCRIPTIONS.map((info) => row(info.id))}</Rows>
+      </Section>
+      <Section title="Team keys">
+        <ListNote>Everyone shares these keys, and agents never see them.</ListNote>
+        <Rows>{KEYS.map((info) => row(info.id))}</Rows>
+      </Section>
     </>}
-    {subscriptions && usage.data?.agents.some((agent) => agent.costUsd > 0) && <Spend usage={usage.data} />}
-    {subscriptions && dialog === 'seat' && <SeatSignIn />}
+    {dialog === 'seat' && <SeatSignIn />}
   </>
+}
+
+export function UsageSettings() {
+  const admin = useAdmin()
+  const testModel = admin.data?.seat.mode === 'test'
+  const usage = useSeatUsage(!!admin.data && !testModel && admin.data.seat.set)
+  if (usage.data?.agents.some((agent) => agent.costUsd > 0)) return <Spend usage={usage.data} />
+  if (usage.isLoading) return null
+  return <EmptyState art="usage" title="No usage yet" line="Each agent’s spend shows here once it uses your Claude plan." />
 }
 
 function notesOf({ provider, testModel }: { provider: Provider; testModel: boolean }) {
@@ -83,7 +84,7 @@ function notesOf({ provider, testModel }: { provider: Provider; testModel: boole
 
 function ProviderRow({ provider, note, lead, used }: { provider: Provider; note: string; lead: boolean; used: boolean }) {
   const subscription = provider.kind === 'subscription'
-  return <Row icon={<Glyph name={provider.id} size={20} />} title={providerInfo(provider.id).short} note={<span className="phone:line-clamp-2">{used ? `${note} · In use` : note}{provider.connected && <span className="hidden phone:inline">{` · ${subscription ? 'Signed in' : 'Connected'}`}</span>}</span>}>
+  return <Row icon={<Glyph name={provider.id} size={20} />} title={providerInfo(provider.id).short} note={<span className="phone:line-clamp-2">{used ? `${note}, in use` : note}{provider.connected && <span className="hidden phone:inline">{` · ${subscription ? 'Signed in' : 'Connected'}`}</span>}</span>}>
     {provider.connected
       ? <><span className="phone:hidden"><Status tone="on">{subscription ? 'Signed in' : 'Connected'}</Status></span><Button type="button" variant="ghost" className={cn(PILL, TINT)} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id) }}>Manage</Button></>
       : <Button type="button" variant={lead ? 'primary' : 'ghost'} className={cn(PILL, TINT)} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id === 'claude' ? 'seat' : provider.id) }}>{subscription ? 'Sign in' : 'Add key'}</Button>}
@@ -97,7 +98,7 @@ export function ModelsStep({ id }: { id: ProviderId }) {
   const clearNotice = useCallback(() => setNotice(''), [])
   if (!provider) return <div className="flex-1" />
   if (provider.connected) return <Manage provider={provider} notice={notice} clearNotice={clearNotice} />
-  if (id === 'claude') return <Redirect to="/settings/subscriptions" />
+  if (id === 'claude') return <Redirect to="/settings/models" />
   if (id === 'codex') return <CodexSignInStep onSignedIn={() => setNotice(found(id))} />
   return <ConnectKey provider={provider} onConnected={() => setNotice(found(id))} />
 }
@@ -108,7 +109,7 @@ export function leave(id: ProviderId) {
 }
 
 function backOf(id: ProviderId): string {
-  return providerInfo(id).kind === 'subscription' ? 'Subscriptions' : 'Models'
+  return 'Models'
 }
 
 function StepTitle({ id, children }: { id: ProviderId; children: string }) {
@@ -236,7 +237,7 @@ function Spend({ usage }: { usage: SeatUsage }) {
   const total = used.reduce((sum, agent) => sum + agent.costUsd, 0)
   const week = usage.windows.find((each) => each.kind === 'seven_day')
   const agents = useAgents().data ?? []
-  return <Section title="Claude this week" action={<span className="text-mute">{[usageLine(usage), week && `${week.percent}% of the weekly limit`].filter(Boolean).join(' · ')}</span>}>
+  return <Section title="Claude this week" action={<span className="text-mute">{week ? `${week.percent}% of your weekly limit used` : usageLine(usage)}</span>}>
     <Rows>{used.map((agent) => {
       const known = agents.find((each) => each.id === agent.agentId)
       return <Row key={agent.agentId} icon={known ? <Face agent={known} size={20} /> : <i className="size-5 rounded-[24%] bg-hover" />} title={agent.agentName}>
@@ -250,8 +251,8 @@ function Spend({ usage }: { usage: SeatUsage }) {
 function usageLine(usage: SeatUsage | undefined) {
   const fiveHour = usage?.windows.find((each) => each.kind === 'five_hour')
   if (!fiveHour) return undefined
-  const reset = fiveHour.resetsAt ? ` · resets ${resetTime.format(new Date(fiveHour.resetsAt))}` : ''
-  return `${Math.round(fiveHour.percent)}% of the 5-hour limit used${reset}`
+  const reset = fiveHour.resetsAt ? `, resets at ${resetTime.format(new Date(fiveHour.resetsAt))}` : ''
+  return `${Math.round(fiveHour.percent)}% of your 5-hour limit used${reset}`
 }
 
 const DOWNLOAD_POLL_MS = 1000

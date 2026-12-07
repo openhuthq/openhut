@@ -4,7 +4,7 @@ description: "Your own settings first, then your team's: name, website, people, 
 icon: finance
 ---
 
-Settings has two groups. **You** follows you: **Profile**, **Appearance**, **Subscriptions**, **Phone**, and on OpenHut Cloud **Billing**. The group under your team's name changes the whole team: **General**, **People**, **Computers**, **Models**, **Apps**, **Updates** and **Admin**. On OpenHut Cloud, updates happen for you, so **Updates** isn't there.
+Settings has two groups. **You** follows you: **Profile**, **Phone**, and on OpenHut Cloud **Billing**. The group under your team's name changes the whole team: **General**, **People**, **Computers**, **Models**, **Usage**, **Voice**, **Apps** and, for the owner, **Admin**.
 
 On OpenHut Cloud you sign in with Google. The first time, you name your organization (we suggest one from your email) and it starts on its own computer. Opening an organization signs you in with that same account, with no password. Your menu, at the bottom of the sidebar, lists your organizations: pick one to switch, or **New organization** to make another.
 
@@ -12,13 +12,15 @@ On OpenHut Cloud you sign in with Google. The first time, you name your organiza
 
 Change the name your team sees in **Settings › Profile**: type it under **Name** and press **Save**.
 
-## Appearance
+Pick how OpenHut looks in **Settings › Profile**, under **Theme**: **System** (the default) follows your computer, or choose **Light** or **Dark**. The choice is saved in this browser only.
 
-Each person picks how OpenHut looks in **Settings › Appearance**, under **Theme**: **System** (the default) follows your computer, or choose **Light** or **Dark**. The choice is saved in this browser only.
+## Models
 
-## Subscriptions
+**Settings › Models** has your [Claude](/claude) and [ChatGPT](/codex) plans under **Your plans**, and the [API keys](/api-keys) the whole team shares under **Team keys**.
 
-Your own [Claude](/claude) and [ChatGPT](/codex) plans are in **Settings › Subscriptions**. API keys the whole team shares are in **Settings › Models**.
+## Usage
+
+**Settings › Usage** shows what each agent spent on your Claude plan this week.
 
 ## General
 
@@ -34,7 +36,9 @@ Owners and admins take a copy of everything the team has here with **Export data
 
 ## Admin
 
-Owner and admins only. **Settings › Admin** has:
+Only the owner, the person who set up the install, sees it. **Settings › Admin** has:
+
+- **Updates:** see [Updates](/updates). On OpenHut Cloud updates happen for you, so it isn't there.
 
 - **Address:** the HTTPS address of your install, like `https://openhut.example.com`. Point its DNS at the server first; OpenHut gets the certificate itself on ports 80 and 443 and shows until when it's valid.
 - **Sign in with Google:** paste your own Google OAuth client so your team can sign in with Google. Only people in your team can. The same client serves the [Google apps](/apps).

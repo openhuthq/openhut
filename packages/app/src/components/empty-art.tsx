@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
+import { usageScene } from '@/components/usage-art'
 
-export type EmptyKind = 'webhooks' | 'routines' | 'memory' | 'skills' | 'vault' | 'activity' | 'connections'
+export type EmptyKind = 'webhooks' | 'routines' | 'memory' | 'skills' | 'vault' | 'activity' | 'connections' | 'usage'
 
 const ink = '#0b0b0b'
 const straw = '#f7c948'
@@ -35,6 +36,7 @@ function Mascot({ transform, mood = 'looking' }: { transform: string; mood?: 'lo
 }
 
 const scenes: Record<EmptyKind, ReactElement> = {
+  usage: usageScene,
   webhooks: <>
     <path d='M68 93V68l21-9v34z' fill={cream} />
     <path d='M72 92V79a5 5 0 0 1 10 0v13z' fill='#fff' strokeWidth='2.5' />

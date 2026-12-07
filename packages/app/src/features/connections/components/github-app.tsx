@@ -31,7 +31,7 @@ export function GitHubRow() {
   if (!info) return null
   const app = info.app
   const asked = info.askedBy.length ? ` · ${info.askedBy.join(', ')} asked for it` : ''
-  return <Row icon={<Glyph name="github" size={20} />} title="GitHub" note={app ? `${app.slug}[bot] · on ${app.owner}${repos(app.repositories, ' · ')}` : `Not set up · Agents open pull requests as your team’s bot${asked}`}>
+  return <Row icon={<Glyph name="github" size={20} />} title="GitHub" note={app ? `${app.slug}[bot] · on ${app.owner}${repos(app.repositories, ' · ')}` : `Lets agents open pull requests as your team’s bot${asked}`}>
     <Button type="button" variant="ghost" className={PILL} onClick={() => open('github')}>{app ? 'Manage' : 'Set up'}</Button>
   </Row>
 }

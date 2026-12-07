@@ -26,6 +26,10 @@ export function useOwner(): string {
   return useMe().data?.user.email ?? ''
 }
 
+export function useIsOwner(): boolean {
+  return useMe().data?.user.role === 'owner'
+}
+
 export function useIsAdmin(): boolean {
   const role = useMe().data?.user.role
   return role === 'owner' || role === 'admin'

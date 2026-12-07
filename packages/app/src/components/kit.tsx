@@ -56,7 +56,7 @@ export function Status({ tone, children }: { tone: Tone; children: ReactNode }) 
 
 export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   const inWindow = useContext(InWindow)
-  return <div className="flex flex-col gap-1.5"><div className={cn('flex items-center', inWindow ? 'px-2.5 text-[12px]/[16px] text-mute phone:px-3.5' : 'text-[12px]/[16px] text-mute')}>{title}<span className="ml-auto">{action}</span></div>{children}</div>
+  return <div className="flex flex-col gap-1.5"><div className={cn('flex items-center', inWindow ? 'px-2.5 text-[13px]/[18px] font-medium text-ink phone:px-3.5' : 'text-[13px]/[18px] font-medium text-ink')}>{title}<span className="ml-auto">{action}</span></div>{children}</div>
 }
 
 export function MenuCard({ label, row = false, children }: { label: string; row?: boolean; children: ReactNode }) {
