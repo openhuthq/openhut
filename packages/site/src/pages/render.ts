@@ -93,7 +93,7 @@ export function footer() {
   const col = (title: string, links: [string, string][]) => `<div class="sf-col"><h2>${title}</h2>${links.map(([label, href]) => `<a href="${href}"${href.startsWith('https://github.com/openhuthq') ? ' data-location="footer"' : ''}>${esc(label)}</a>`).join('')}</div>`
   return `<footer class="sf">
   <div class="sf-top">
-    <div class="sf-brand"><a class="sf-logo" href="/">${hut({ size: 30, cheeks: false })}OpenHut</a><p>Self-improving agents for your team, on your own server.</p></div>
+    <div class="sf-brand"><a class="sf-logo" href="/">${hut({ size: 30, cheeks: false })}OpenHut</a><p>Company agents that run the everyday work and get better every week. On your own server.</p></div>
     <div class="sf-cols">
       ${col('Solutions', TEAMS.map((team) => [team.name, `/solutions/${team.slug}`]))}
       ${col('Product', [['Docs', '/docs/'], ['Changelog', '/changelog'], ['Compare', '/#compare']])}
@@ -137,7 +137,7 @@ function teamPage({ team, illustration }: { team: Team; illustration: string }):
   </section>
   <section class="tp-agents" id="agents">
     <div class="pg-wrap">
-      <div class="tp-agents-head"><div><h2>Ready-made agents for ${esc(team.lower)}</h2><p>Start from one, then change anything by telling it in the chat.</p></div></div>
+      <div class="tp-agents-head"><div><h2>Jobs you can hand off today</h2><p>Pick one, give it the job and change anything by telling it in the chat.</p></div></div>
       <div class="tp-grid">${grid}</div>
     </div>
   </section>
@@ -148,7 +148,7 @@ function teamPage({ team, illustration }: { team: Team; illustration: string }):
     </div>
   </section>
   <section class="tp-band"><div class="pg-wrap tp-band-box">
-    <h2>Give your team its first agent</h2>
+    <h2>Hand off your first job</h2>
     <p>Join the waitlist and we’ll write when it’s your turn.</p>
     ${joinButton({ location: `solutions-${team.slug}`, style: 'wl-btn wl-light' })}
   </div></section>
@@ -192,7 +192,7 @@ function templatePage({ t, illustration }: { t: Card; illustration: string }): P
 </header>
 <main>
   <section class="ap-own" aria-labelledby="own">
-    <div class="ap-own-head"><h2 id="own">Works on its own</h2><p>It doesn’t wait to be asked. It reacts to events, runs on a schedule, and answers when you mention it.</p></div>
+    <div class="ap-own-head"><h2 id="own">Works on its own</h2><p>It doesn’t wait to be asked. It reacts to events, keeps its own schedule and answers when you mention it.</p></div>
     <div class="ap-own-row">
       <ul class="ap-trigs">
         ${trigger({ kind: 'webhook', label: 'Webhook', tech: `POST /webhooks/${t.id}`, when: copy.webhook[0], does: copy.webhook[1] })}
