@@ -16,7 +16,7 @@ export function CalmEmpty({ title, line, faces = [], action, className }: { titl
         <StatusMark mark="done" size={16} />
       </div>)}
     </div>
-    <h2 className="m-0 text-[15px]/[20px] font-medium text-ink">{title}</h2>
+    <h2 className="m-0 text-base/[20px] font-medium text-ink">{title}</h2>
     <p className="m-0 mt-2 max-w-[360px] text-[14px]/[20px] text-balance text-mute">{line}</p>
     {action && <div className="mt-4">{action}</div>}
   </div>

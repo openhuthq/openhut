@@ -130,7 +130,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
     </div>
     <div className="flex shrink-0 flex-col items-center gap-4 px-6 pt-4 pb-6">
       {problem === 'camera' && <>
-        <p role="alert" className="m-0 text-[15px]/[21px] text-balance text-body">Couldn’t open the camera. Let OpenHut use it in Settings, then come back.</p>
+        <p role="alert" className="m-0 text-base/[21px] text-balance text-body">Couldn’t open the camera. Let OpenHut use it in Settings, then come back.</p>
         <Button type="button" variant="primary" className={BIG} onClick={() => { store(RETURN_KEY, '1'); location.href = 'app-settings:' }}>Open Settings</Button>
       </>}
       {problem !== 'camera' && <Button type="button" variant={asking ? 'secondary' : 'primary'} className={BIG} onClick={() => void tap()}><I icon={QrCodeIcon} size={20} />{expired || problem === 'wrong' ? 'Scan again' : 'Scan QR code'}</Button>}
@@ -142,12 +142,12 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
           setOpening(true)
           void openInstance(origin)
         }}>
-          <label className="px-1 text-[15px] text-body" htmlFor="address">Your OpenHut address</label>
+          <label className="px-1 text-base text-body" htmlFor="address">Your OpenHut address</label>
           <Input id="address" name="address" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" autoFocus required placeholder="agents.example.com" className="h-11 text-[16px]" value={address} onChange={(event) => { setAddress(event.target.value); if (problem === 'address') setProblem(undefined) }} />
-          {problem === 'address' && <p role="alert" className="m-0 px-1 text-[15px] text-fail">That isn’t a web address. Enter it like agents.example.com or localhost:8787.</p>}
+          {problem === 'address' && <p role="alert" className="m-0 px-1 text-base text-fail">That isn’t a web address. Enter it like agents.example.com or localhost:8787.</p>}
           <Button type="submit" variant="primary" className={BIG} disabled={!address.trim() || opening} onPointerDown={(event) => event.preventDefault()}>{opening ? <><Spinner className="mt-0 border-card/40 border-t-card" />Opening…</> : 'Continue'}</Button>
         </form>
-        : <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={() => { if (location.origin === LAUNCHER || adding) { setProblem(undefined); setAsking(true) } else { coverLoad(); location.assign('/login?password') } }}>Sign in with a password</Button>}
+        : <Button type="button" variant="text" className="h-11 text-base text-body" onClick={() => { if (location.origin === LAUNCHER || adding) { setProblem(undefined); setAsking(true) } else { coverLoad(); location.assign('/login?password') } }}>Sign in with a password</Button>}
     </div>
   </div>
 }
@@ -184,9 +184,9 @@ function Unreachable({ host, onScan, onChange }: { host: string; onScan: () => v
     </div>
     <div className="flex shrink-0 flex-col items-center gap-4 px-6 pt-4 pb-6">
       <Button type="button" variant="primary" className={BIG} disabled={trying} onClick={() => { setTrying(true); void savedInstance().then((instance) => { if (instance) location.replace(`${instance}/`); else onScan() }) }}>{trying ? <><Spinner className="mt-0 border-card/40 border-t-card" />Trying…</> : 'Try again'}</Button>
-      {other && <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={() => void openHut(other.origin)}>Open {other.name}</Button>}
-      <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={onChange}>Change address</Button>
-      {!other && <Button type="button" variant="text" className="h-11 text-[15px] text-body" onClick={onScan}>Scan a new code</Button>}
+      {other && <Button type="button" variant="text" className="h-11 text-base text-body" onClick={() => void openHut(other.origin)}>Open {other.name}</Button>}
+      <Button type="button" variant="text" className="h-11 text-base text-body" onClick={onChange}>Change address</Button>
+      {!other && <Button type="button" variant="text" className="h-11 text-base text-body" onClick={onScan}>Scan a new code</Button>}
     </div>
   </div>
 }

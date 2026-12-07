@@ -186,7 +186,7 @@ export function Viewer({ view }: { view: Pick<ArtifactView, 'id' | 'kind' | 'src
     case 'file': return <div className="flex size-full flex-col items-center justify-center gap-3 p-6 text-center">
       <KindTile kind="file" title={view.title} large />
       <div className="flex flex-col gap-0.5">
-        <span className="text-[15px] break-all text-ink">{view.title}</span>
+        <span className="text-base break-all text-ink">{view.title}</span>
         {view.size !== undefined && <span className="text-[13px] text-mute">{sizeOf(view.size)}</span>}
       </div>
       <a href={src} download={view.title} className={buttonVariants({ variant: 'secondary' })}>Download</a>

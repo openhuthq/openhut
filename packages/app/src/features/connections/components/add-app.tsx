@@ -31,7 +31,7 @@ export function AddAppDialog({ onClose }: { onClose: () => void }) {
       <Rows>{byName(items, (item) => item.title).map((item) => <Row key={item.name} icon={<Glyph name={item.name} size={20} />} title={item.title} note={item.short} disabled={quick.pending} onClick={() => connect(item)}>
         <span className={cn(PILL, TINT, 'inline-flex items-center')}>Connect</span>
       </Row>)}</Rows>
-      {!items.length && <p className="m-0 py-6 text-center text-[15px] text-mute">No app matches “{query.trim()}”.</p>}
+      {!items.length && <p className="m-0 py-6 text-center text-base text-mute">No app matches “{query.trim()}”.</p>}
     </div>
   </PushPage>
   return <Dialog size="narrow" nested label="Add an app" onClose={onClose} className="flex h-[min(500px,calc(100vh-48px))] w-[min(440px,calc(100vw-32px))] flex-col px-6 pt-5">

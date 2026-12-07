@@ -37,7 +37,7 @@ export type ModelSteps = ComponentType<{ step: ProviderId | undefined; signing: 
 export function NewAgentDialog({ onClose, modelSteps }: { onClose: () => void; modelSteps: ModelSteps }) {
   return <DialogCard onClose={onClose} className="max-h-[calc(100vh-32px)] w-[480px] p-6 phone:bg-sidebar phone:px-4 phone:pt-2">
     <Button type="button" size="icon-sm" aria-label="Close" title="Close" className="absolute top-3 right-3 rounded-full phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
-    <DialogTitle className="text-[15px]/[22px] font-medium phone:sr-only">New agent</DialogTitle>
+    <DialogTitle className="text-base/[22px] font-medium phone:sr-only">New agent</DialogTitle>
     <AgentForm modelSteps={modelSteps} onClose={onClose} />
   </DialogCard>
 }
@@ -101,7 +101,7 @@ function AgentForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onC
       <Row title="Access"><AccessPicker owner={me?.email ?? ''} value={access} onChange={setAccess} className={PICKER} /></Row>
       <Row title="Owner"><span className={cn(PICKER, 'pointer-events-none')}>{me && <PersonFace name={me.name} email={me.email} size={16} />}<span className="min-w-0 flex-1 truncate text-left">{me?.name ?? ''}</span></span></Row>
     </div>
-    <Button type="submit" variant="primary" className="h-10 w-full justify-center rounded-[10px] text-[15px] phone:hidden" disabled={createAgent.isPending || !model}>{createAgent.isPending ? 'Creating…' : 'Create agent'}</Button>
+    <Button type="submit" variant="primary" className="h-10 w-full justify-center rounded-[10px] text-base phone:hidden" disabled={createAgent.isPending || !model}>{createAgent.isPending ? 'Creating…' : 'Create agent'}</Button>
     <ErrorNote message={createAgent.error?.message} />
   </form>
 }

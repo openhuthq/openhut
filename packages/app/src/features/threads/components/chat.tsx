@@ -184,7 +184,7 @@ export function NewChat({ agent, tools, panel }: { agent: Agent; tools?: ReactNo
   return <ChatFrame agent={agent} tools={tools} panel={panel} onFiles={attachments.add}
     composer={<Composer agent={agent} threadId={agent.id} busy={create.isPending} quiet attachments={attachments} placeholder={`Start a new thread with ${agent.name}`} onSend={send} onStop={() => undefined} />}>
     <title>{`New thread · ${agent.name} · OpenHut`}</title>
-    <p className="m-auto text-[15px] text-mute transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none">New thread with {agent.name}</p>
+    <p className="m-auto text-base text-mute transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none">New thread with {agent.name}</p>
   </ChatFrame>
 }
 
@@ -336,7 +336,7 @@ function ChatEmpty({ agent }: { agent: Agent }) {
 
 function Welcome({ agent, children }: { agent: Agent; children?: ReactNode }) {
   return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5"><span className="-mt-1"><Face agent={agent} size={28} className={cn(isWaking(agent) && WAKING_FACE)} /></span><div className="flex min-w-0 flex-col gap-2">
-    <div className="msg-t text-[15px]/[22px]">
+    <div className="msg-t text-base/[22px]">
       <p>Hey! I’m {agent.name}.</p>
       <p>{agent.summary || 'Ask me anything, or tell me what my job is.'}</p>
     </div>

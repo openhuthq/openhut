@@ -70,7 +70,7 @@ export function PayloadButton({ title, text }: { title: string; text: string }) 
     <Button type="button" variant="bare" className="h-auto cursor-pointer p-0 text-[13.5px] text-mute underline underline-offset-2 hover:text-ink" onClick={() => setOpen(true)}>Show payload</Button>
     {open && <DialogCard onClose={() => setOpen(false)} className="max-h-[min(680px,calc(100vh-48px))] w-[640px]">
       <div className="flex items-center gap-2">
-        <DialogTitle className="min-w-0 flex-1 truncate text-[15px]/[22px]">{title}</DialogTitle>
+        <DialogTitle className="min-w-0 flex-1 truncate text-base/[22px]">{title}</DialogTitle>
         <CopyButton text={json} label="Copy" />
         <Button type="button" size="icon-sm" aria-label="Close" title="Close" tabIndex={-1} className="-mr-2" onClick={() => setOpen(false)}><I icon={Cancel01Icon} size={15} /></Button>
       </div>

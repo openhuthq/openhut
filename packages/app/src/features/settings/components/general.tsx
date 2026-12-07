@@ -74,7 +74,7 @@ function ThemeRow() {
   const look = useLook()
   return <Row icon={<I icon={look === 'dark' ? Moon02Icon : Sun03Icon} size={20} className="text-hue-slate" />} title="Theme" note={isPhone() ? 'On this phone' : 'In this browser'} wide>
     <ToggleGroup variant="segmented" aria-label="Theme" value={theme} onPick={(value) => setTheme(value as Theme)} className="phone:grid phone:w-full phone:grid-cols-3">
-      {THEMES.map(({ value, name, icon }) => <ToggleGroupItem key={value} value={value} className="text-[13px] phone:justify-center phone:text-[15px]"><I icon={icon} size={14} />{name}</ToggleGroupItem>)}
+      {THEMES.map(({ value, name, icon }) => <ToggleGroupItem key={value} value={value} className="text-[13px] phone:justify-center phone:text-base"><I icon={icon} size={14} />{name}</ToggleGroupItem>)}
     </ToggleGroup>
   </Row>
 }

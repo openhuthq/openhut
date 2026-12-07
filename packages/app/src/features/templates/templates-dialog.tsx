@@ -68,7 +68,7 @@ function Library({ templates, category, onCategory, body, onOpen, onScratch }: {
   return <>
     <div className="no-scrollbar shrink-0 overflow-x-auto px-8 pt-4 phone:px-4 phone:[mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]">
       <ToggleGroup variant={phone ? 'pill' : undefined} className={phone ? 'w-max flex-nowrap pr-4' : undefined} value={category} onPick={(value) => { onCategory(value as Category); body.current?.scrollTo({ top: 0 }) }} aria-label="Category">
-        {CATEGORIES.map((each) => <ToggleGroupItem key={each} value={each} className="phone:h-9 phone:shrink-0 phone:px-4 phone:text-[15px]">{each}</ToggleGroupItem>)}
+        {CATEGORIES.map((each) => <ToggleGroupItem key={each} value={each} className="phone:h-9 phone:shrink-0 phone:px-4 phone:text-base">{each}</ToggleGroupItem>)}
       </ToggleGroup>
     </div>
     <div ref={body} className="h-[572px] max-h-[calc(100vh-220px)] min-h-0 overflow-y-auto px-8 pt-5 pb-3 phone:h-auto phone:max-h-none phone:flex-1 phone:px-4">
@@ -156,7 +156,7 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
           <span className="shrink-0"><Face agent={shown(template)} size={phone ? 56 : 96} /></span>
           <div className="flex min-w-0 flex-col phone:w-full">
             <h2 className="m-0 text-[20px]/[26px] font-semibold text-ink phone:sr-only">{template.name}</h2>
-            <p className="m-0 mt-2 text-[15px]/[1.55] text-body phone:mt-0 phone:text-[15px]/[20px]">{template.summary}</p>
+            <p className="m-0 mt-2 text-base/[1.55] text-body phone:mt-0 phone:text-base/[20px]">{template.summary}</p>
             {!phone && <div className="mt-5 flex items-center gap-2"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>}
             {template.apps.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-[13px] text-mute">Works with
               {template.apps.filter(isBrand).map((kind) => <span key={kind} role="img" aria-label={CONNECTION_TITLES[kind]} title={CONNECTION_TITLES[kind]} className="inline-flex"><Glyph name={kind} size={16} /></span>)}</p>}
@@ -164,7 +164,7 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
           </div>
         </div>
         {phone && <PhoneActions template={template} link={link} />}
-        {template.about && <Section title="What it does"><p className="m-0 text-[15px]/[1.6] text-body phone:text-[15px]/[21px]">{template.about}</p></Section>}
+        {template.about && <Section title="What it does"><p className="m-0 text-base/[1.6] text-body phone:text-base/[21px]">{template.about}</p></Section>}
         {template.examples.length > 0 && <Section title="Examples"><Examples template={template} /></Section>}
       </div>
     </div>

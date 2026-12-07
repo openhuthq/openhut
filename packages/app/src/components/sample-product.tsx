@@ -26,7 +26,7 @@ export function SampleProduct() {
       </div>)}
     </aside>
     <main className="m-2 flex min-w-0 flex-1 flex-col rounded-2xl bg-canvas px-10 pt-16 pb-8">
-      <div className="mx-auto flex w-full max-w-[680px] flex-1 flex-col gap-6 text-[15px]/[24px]">
+      <div className="mx-auto flex w-full max-w-[680px] flex-1 flex-col gap-6 text-base/[24px]">
         {SAID.map((said) => said.mine
           ? <p key={said.text} className="m-0 self-end rounded-2xl bg-soft px-4 py-2.5 text-ink">{said.text}</p>
           : <p key={said.text} className="m-0 text-body">{said.text}</p>)}

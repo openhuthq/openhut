@@ -61,10 +61,10 @@ export function NewThread({ lead }: { lead: OpenHutAgent }) {
       <form onSubmit={submit} className="relative flex w-full flex-col gap-2 rounded-[10px] border border-mid bg-card px-3 pt-3 pb-2.5 shadow-[0_1px_2px_oklch(0%_0_0/.05)] transition-[border-color] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:[&>[role=listbox]]:w-full">
         {mentions.picker}
         <div className="relative flex">
-          <MentionLayer box={box} className="px-1.5 py-0.5 text-[15px]/[1.55]" />
+          <MentionLayer box={box} className="px-1.5 py-0.5 text-base/[1.55]" />
           <Textarea ref={box} variant="composer" name="text" rows={2} aria-label="Message" placeholder={`Message ${lead.name}`} autoFocus defaultValue={first}
             onInput={(event) => { setText(event.currentTarget.value); keepDraft({ threadId: draft, text: event.currentTarget.value }); mentions.watch(event.currentTarget) }} onClick={(event) => mentions.watch(event.currentTarget)} onBlur={mentions.close} onKeyDown={keys}
-            className="relative min-h-[48px] w-full px-1.5 py-0.5 text-[15px]/[1.55] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent field-sizing-content [scrollbar-gutter:stable]" />
+            className="relative min-h-[48px] w-full px-1.5 py-0.5 text-base/[1.55] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent field-sizing-content [scrollbar-gutter:stable]" />
         </div>
         <div className="flex items-center justify-end">
           <Button type="submit" variant="send" className="rounded-full" aria-label="Send" title="Send" disabled={!ready}><I icon={ArrowUp02Icon} className="text-primary-foreground" /></Button>

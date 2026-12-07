@@ -27,7 +27,7 @@ export class ErrorBoundary extends Component<Props, { failed: boolean }> {
     return <div role="alert" data-error className="flex min-h-0 flex-1 flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-ink in-[[role=dialog]]:pt-0">
       {(this.props.page || this.props.onBack) && <div className="hidden pt-4 phone:block"><BackButton label={this.context || 'Back'} onBack={this.props.onBack ?? leave} /></div>}
       <div className="m-auto flex max-w-[320px] flex-col items-center gap-3 p-6 text-center">
-        <p className="m-0 text-[15px]/[21px] text-body">This part didn’t load.</p>
+        <p className="m-0 text-base/[21px] text-body">This part didn’t load.</p>
         <Button type="button" variant="secondary" onClick={this.retry}>Try again</Button>
       </div>
     </div>

@@ -49,7 +49,7 @@ export function PhoneWork() {
       : <>
         <div className="no-scrollbar shrink-0 overflow-x-auto px-4 pt-1 pb-3 [mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]">
           <ToggleGroup variant="pill" className="w-max flex-nowrap pr-4" value={state} onPick={(value) => pick({ status: [value as ProgressState] })} aria-label="Status">
-            {STATES.map((each) => <ToggleGroupItem key={each} value={each} className="h-9 shrink-0 gap-1.5 px-3.5 text-[15px]">
+            {STATES.map((each) => <ToggleGroupItem key={each} value={each} className="h-9 shrink-0 gap-1.5 px-3.5 text-base">
               <StatusMark mark={STATE_MARK[each]} size={14} /><span className="ml-1.5">{STATE_LABEL[each]}</span><span className="ml-1.5 tabular-nums opacity-60">{columns.find((one) => one.state === each)?.threads.length ?? 0}</span>
             </ToggleGroupItem>)}
           </ToggleGroup>
@@ -57,7 +57,7 @@ export function PhoneWork() {
         <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(var(--safe-bottom)+24px)]">
           {column?.threads.length
             ? <Rows>{column.threads.flatMap((thread) => { const agent = byId.get(thread.agentId); return agent ? [<Row key={thread.id} icon={<span className="-m-1.5 grid"><Face agent={agent} size={34} /></span>} title={thread.title} note={thread.progress.waitingOn ? `${agent.name}: ${thread.progress.waitingOn}` : `${agent.name} · ${ago(thread.updatedAt)} ago`} onClick={() => navigate(threadRoute({ agentId: thread.agentId, threadId: thread.id }))} />] : [] })}</Rows>
-            : <p className="m-0 py-10 text-center text-[15px] text-mute">Nothing in {STATE_LABEL[state]}.</p>}
+            : <p className="m-0 py-10 text-center text-base text-mute">Nothing in {STATE_LABEL[state]}.</p>}
         </div>
       </>}
   </section>
