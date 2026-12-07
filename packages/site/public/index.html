@@ -95,7 +95,7 @@ h1,h2,h3{text-wrap:balance;font-weight:600;letter-spacing:-.03em}
 .pill:hover{background:var(--mid)}
 
 /* hero */
-.hero{padding:28px 0 16px;text-align:center}
+.hero{padding:clamp(40px,6vw,80px) 0 16px;text-align:center}
 .hero-top{position:relative}
 .sun{position:absolute;right:max(0px,calc(50% - 470px));top:-16px;width:64px;height:64px;pointer-events:none}
 .troop{display:flex;justify-content:center;gap:4px;margin-bottom:18px}
@@ -104,7 +104,7 @@ h1,h2,h3{text-wrap:balance;font-weight:600;letter-spacing:-.03em}
 .sub{margin:14px auto 0;max-width:44em;font-size:17px;line-height:1.5;color:var(--body);text-wrap:balance}
 .crew{display:flex;justify-content:center;align-items:center;gap:4px;margin-bottom:12px}
 .crew img{object-fit:contain}
-.rot{display:inline-block;text-align:center;transition:opacity .35s,transform .35s}
+.rot{display:inline-block;text-align:center;color:oklch(62% .12 190);transition:opacity .35s,transform .35s}
 .rot.out{opacity:0;transform:translateY(-.25em)}
 .rot.in{opacity:0;transform:translateY(.25em);transition:none}
 .hero .sub{max-width:none;text-wrap:nowrap}

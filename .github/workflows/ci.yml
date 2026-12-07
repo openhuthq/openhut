@@ -1,18 +1,13 @@
 name: CI
 
-# The merge gate: OpenHut checked as a web app and a server, Linux only.
+# The release gate: OpenHut checked as a web app and a server, Linux only. Promote calls it on main before it builds; PRs don't run it.
 
 on:
-  push:
-    branches: ['**']
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   typecheck:
