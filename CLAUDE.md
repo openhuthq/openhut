@@ -74,8 +74,8 @@ An npm-workspaces monorepo run with Turborepo, laid out like Skyfleet.
 - **`packages/phone`** — the iPhone app: a Capacitor shell (`capacitor.config.ts`, `ios/`) whose bundle is the App's `dist`. On launch the App shows
   its scan screen (`features/phone/scan-page.tsx`, native bits in `lib/native.ts`) and then opens the team's own address in the WebView, so the phone
   runs that install's App same-origin with the normal session cookie. Settings › Phone (`features/settings/components/phone.tsx`) shows a QR code of
-  `POST /api/phone-sign-ins`' URL (the public address plus a one-time token, 5 minutes, only its hash kept in `phone_sign_in`); `GET
-  /api/phone-sign-ins/<token>` sets the cookie and redirects to `/` (any failure goes to `/login?error=phone`), and `/api/phones` lists and signs out
+  `POST /api/phone-codes`' URL (the public address plus a one-time token, 5 minutes, only its hash kept in `phone_sign_in`); `GET
+  /api/phone-codes/<token>` sets the cookie and redirects to `/` (any failure goes to `/login?error=phone`), and `/api/sessions` lists and signs out
   your phones. `packages/phone/build-sim.sh` builds it for the iOS Simulator with the dev-only `openhut://sign-in?url=` link (`VITE_PHONE_DEV_LINKS=1`); a signed-in phone runs the hut's own App, so build the App that hut serves with the same flag, or the link is ignored there.
 - **`packages/cloud`** — the OpenHut Cloud control plane (cloud.openhut.dev): orgs, machines on Boat, the proxy and billing. It moved here from the archived `openhut-cloud` repo. It is deployed by hand as a Docker image (`brain/decisions/app-broker-plugin.md`).
 - **`packages/common`** — `@openhut/common`, the API contract: Zod Mini request schemas and response types.

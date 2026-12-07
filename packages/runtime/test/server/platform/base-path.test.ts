@@ -19,7 +19,7 @@ const app = Fastify()
 answerErrors(app)
 app.setValidatorCompiler(validatorCompiler)
 app.setSerializerCompiler(serializerCompiler)
-await app.register(phoneSignInController, { prefix: '/api/phone-sign-ins' })
+await app.register(phoneSignInController, { prefix: '/api/phone-codes' })
 app.get('/session', async (req, reply) => {
   setSessionCookie({ reply, token: 'ohs_new' })
   return { token: sessionToken(req) ?? null }
@@ -36,7 +36,7 @@ test('at the root nothing changes: same cookies, same paths, same links', async 
   assert.equal(String(res.headers['set-cookie']), 'openhut_session=ohs_new; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000; Secure')
   assert.equal(res.json().token, 'ohs_old')
   assert.equal(googleStateCookie({ value: 's', maxAge: 600 }), 'openhut_google_state=s; HttpOnly; SameSite=Lax; Path=/api/google-sign-in; Max-Age=600; Secure')
-  assert.equal((await app.inject({ url: '/api/phone-sign-ins/ohp_nope' })).headers.location, '/login?error=phone')
+  assert.equal((await app.inject({ url: '/api/phone-codes/ohp_nope' })).headers.location, '/login?error=phone')
   assert.match((await teamService.createInvite({ actor: owner, role: 'member' })).link ?? '', /^https:\/\/agents\.example\.com\/invite\/ohi_/)
 })
 
@@ -49,7 +49,7 @@ test('under a path every cookie, redirect and link carries it, and two organizat
   assert.equal(String(res.headers['set-cookie']), 'openhut_session_acme=ohs_new; HttpOnly; SameSite=Strict; Path=/acme/; Max-Age=2592000; Secure')
   assert.equal(res.json().token, 'ohs_acme')
   assert.equal(googleStateCookie({ value: 's', maxAge: 600 }), 'openhut_google_state_acme=s; HttpOnly; SameSite=Lax; Path=/acme/api/google-sign-in; Max-Age=600; Secure')
-  assert.equal((await app.inject({ url: '/api/phone-sign-ins/ohp_nope' })).headers.location, '/acme/login?error=phone')
+  assert.equal((await app.inject({ url: '/api/phone-codes/ohp_nope' })).headers.location, '/acme/login?error=phone')
   assert.match((await teamService.createInvite({ actor: owner, role: 'member' })).link ?? '', /^https:\/\/cloud\.openhut\.dev\/acme\/invite\/ohi_/)
   assert.equal(underBase({ html: INDEX, base: '/acme' }), '<!doctype html><html><head><base href="/acme/"><meta charset="utf-8"><link rel="icon" href="/acme/favicon.svg"><script type="module" src="/acme/assets/index-abc.js"></script><link rel="stylesheet" href="//cdn.example.com/x.css"></head><body></body></html>')
   assert.equal(underBase({ html: '<head><base href="/"></head>', base: '/acme' }), '<head><base href="/acme/"></head>')
