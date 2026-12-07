@@ -55,9 +55,9 @@ export function SignInPage() {
       const field = formValues(event)
       createSession.mutate({ email: field('email'), password: field('password') })
     }}>
+    {setup?.googleSignIn && <a href="/api/google-sign-in" className={`${BIG} inline-flex items-center rounded-[10px] border border-hair text-ink no-underline hover:bg-hover`}><Glyph name="google_sign_in" size={16} />Continue with Google</a>}
     <Field strong label="Email" error={fieldError(createSession.error, 'email')}>{(control) => <Input variant="lg" {...control} name="email" type="email" required autoComplete="email" placeholder="you@company.com" />}</Field>
     <Field strong label="Password" error={fieldError(createSession.error, 'password')}>{(control) => <Input variant="lg" {...control} name="password" type="password" required autoComplete="current-password" />}</Field>
-    {setup?.googleSignIn && <a href="/api/google-sign-in" className={`${BIG} inline-flex items-center rounded-[10px] border border-hair text-ink no-underline hover:bg-hover`}><Glyph name="google_sign_in" size={16} />Sign in with Google</a>}
   </AuthForm>
 }
 
