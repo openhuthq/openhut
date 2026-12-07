@@ -1003,7 +1003,7 @@ async function seeded({ said, session, message, agentId, lead, names, waiting }:
   const missed = said.slice(known + 1).filter((each) => !asked.has(each.id) && !metaOf(each.message).silent).slice(-SEED)
   if (!missed.length) return message
   const lines = missed.map(({ message: each }) => `${replier({ message: each, lead }) === agentId ? 'You' : labelOf({ message: each, names, lead }) ?? 'They'}: ${each.parts.map((part) => part.type === 'text' && typeof part.text === 'string' ? part.text : '').join('').trim().slice(0, SEED_CHARS).replace(LABEL, '> ')}`)
-  return { ...message, parts: [{ type: 'text', text: `Earlier in this chat, before you joined this conversation:\n\n${lines.join('\n\n')}\n\nNow:\n\n` }, ...message.parts] }
+  return { ...message, parts: [{ type: 'text', text: `${known < 0 ? 'Earlier in this chat' : 'Said in this chat since your last reply'}:\n\n${lines.join('\n\n')}\n\nNow:\n\n` }, ...message.parts] }
 }
 
 function labelOf({ message, names, lead }: { message: ChatMessage; names: Map<string, string>; lead: string }): string | undefined {

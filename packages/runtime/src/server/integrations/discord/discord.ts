@@ -4,7 +4,6 @@ import { config } from '../../platform/config.ts'
 import { db } from '../../platform/db.ts'
 import { HttpError, messageOf } from '../../platform/http-error.ts'
 import { unseal } from '../../platform/secrets.ts'
-import { cardWords, type DiscordCard } from './discord-card.ts'
 
 const Me = z.object({ username: z.string() })
 const App = z.object({ flags: z.optional(z.number()), bot_public: z.optional(z.boolean()) })
@@ -20,19 +19,23 @@ const TEXT = new Set([0, 5])
 const PERMISSIONS = '309304822848'
 const MESSAGE_CONTENT = (1 << 18) | (1 << 19)
 const MAX_LENGTH = 2000
-const MAX_FILES = 10
-const SUPPRESS_EMBEDS = 1 << 2
-const RETRIES = 3
-const MAX_WAIT_MS = 30_000
-const Target = z.object({ guild_id: z.optional(z.string()), parent_id: z.optional(z.nullable(z.string())) })
-const Created = z.object({ id: z.string() })
-const Failure = z.object({ message: z.optional(z.string()), code: z.optional(z.number()), retry_after: z.optional(z.number()) })
 const GONE = /code\\*":\s*100(03|08)\b/
 const NAME_TAG = /(?<![\w@])@([\p{L}\p{N}_.-]+)/gu
 const EVERYONE = new Set(['everyone', 'here'])
 const DELETED = 'That channel or thread was deleted in Discord.'
 export const DiscordSecrets = z.object({ botToken: z.string() })
-export type Upload = { name: string; data: Uint8Array }
+
+export function failureOf(err: unknown): HttpError {
+  if (err instanceof HttpError) return err
+  const text = messageOf(err)
+  const status = Number(/\b([45]\d\d)\b/.exec(text)?.[1] ?? 0)
+  if (gone(text)) return new HttpError(410, DELETED)
+  if (/does not belong to channel/.test(text)) return new HttpError(400, 'That thread isn\'t in the channel. Post in the channel instead.')
+  if (status === 429) return new HttpError(429, 'Discord is rate limiting the bot. Try again in a minute.')
+  if (status === 401) return new HttpError(400, 'Discord didn\'t accept the bot token. Reset it on the Bot page and connect Discord again.')
+  if (status === 403 || status === 404) return new HttpError(400, 'The bot can\'t post there. In Discord, open the channel\'s settings, then Permissions, and let the bot send messages.')
+  return new HttpError(502, `Discord refused the message (${text.slice(0, 200)}). Try again.`)
+}
 
 export const gone = (err: unknown): boolean => (err instanceof HttpError && err.status === 410) || GONE.test(messageOf(err))
 
@@ -125,34 +128,6 @@ export const discord = {
     return failed
   },
 
-  async post({ botToken, channelId, threadId, text, card, files = [] }: { botToken: string; channelId: string; threadId?: string; text: string; card?: DiscordCard; files?: Upload[] }): Promise<Sent> {
-    const target = threadId ?? channelId
-    let found = await call({ path: `/channels/${target}`, botToken })
-    if (threadId && z.safeParse(Failure, found.body).data?.code === 10003) {
-      await created(write({ path: `/channels/${channelId}/messages/${threadId}/threads`, botToken, body: { name: (text.trim() || card?.embeds[0]?.title || 'Thread').slice(0, 80) } }))
-      found = await call({ path: `/channels/${target}`, botToken })
-    }
-    const info = z.safeParse(Target, found.body).data
-    if (z.safeParse(Failure, found.body).data?.code === 10003) throw new HttpError(410, DELETED)
-    if (!found.ok || !info) throw new HttpError(400, `The bot can't see that channel (HTTP ${found.status}). In Discord, open the channel's settings, then Permissions, and add the bot.`)
-    if (threadId && info.parent_id !== channelId) throw new HttpError(400, 'That thread isn\'t in the channel. Post in the channel instead.')
-    const words = card ? cardWords(card) : ''
-    const bots = await botsIn({ botToken, guildId: info.guild_id, text: `${text}\n${words}` })
-    const sent: string[] = []
-    if (text.trim()) {
-      const tagged = await tagsIn({ botToken, guildId: info.guild_id, text, bots })
-      for (const part of split(tagged.text)) sent.push(await created(write({ path: `/channels/${target}/messages`, botToken, body: { content: part, allowed_mentions: allowedOf(tagged), flags: SUPPRESS_EMBEDS } })))
-    }
-    for (let at = 0; at < files.length; at += MAX_FILES) sent.push(await created(write({ path: `/channels/${target}/messages`, botToken, body: { allowed_mentions: { parse: [] } }, files: files.slice(at, at + MAX_FILES) })))
-    if (card) {
-      const pings = await tagsIn({ botToken, guildId: info.guild_id, text: words, bots })
-      const content = [...pings.users.map((id) => `<@${id}>`), ...pings.roles.map((id) => `<@&${id}>`)].join(' ')
-      sent.push(await created(write({ path: `/channels/${target}/messages`, botToken, body: { content, embeds: card.embeds, components: card.components, allowed_mentions: allowedOf(pings) } })))
-    }
-    const message = sent[0] ?? ''
-    const base = `https://discord.com/channels/${info.guild_id ?? '@me'}`
-    return { url: `${base}/${target}/${message}`, messageId: message }
-  },
 }
 
 export function mention({ text, bots }: { text: string; bots: { name: string; id: string }[] }): { text: string; users: string[] } {
@@ -198,7 +173,7 @@ async function memberNamed({ botToken, guildId, name }: { botToken: string; guil
   return exact.length === 1 ? exact[0]?.user.id : undefined
 }
 
-async function botsIn({ botToken, guildId, text }: { botToken: string; guildId?: string; text: string }): Promise<{ name: string; id: string }[]> {
+export async function botsIn({ botToken, guildId, text }: { botToken: string; guildId?: string; text: string }): Promise<{ name: string; id: string }[]> {
   if (!guildId || !text.includes('@')) return []
   const rows = await db.selectFrom('channel').innerJoin('agent', 'agent.id', 'channel.agent_id').select(['agent.name', 'agent.workspace', 'channel.secrets'])
     .where('channel.kind', '=', 'discord').where('channel.status', '=', 'connected').execute()
@@ -213,38 +188,6 @@ async function call({ path, botToken }: { path: string; botToken: string }): Pro
   const res = await fetch(`${config.discordApi}${path}`, { headers: { authorization: `Bot ${botToken}` }, signal: AbortSignal.timeout(10_000) })
     .catch((err: unknown) => { throw new HttpError(502, `Discord didn't answer (${messageOf(err).replaceAll(botToken, '…')}). Try again.`) })
   return { ok: res.ok, status: res.status, body: await res.json().catch(() => undefined) }
-}
-
-async function write({ path, botToken, body, files = [] }: { path: string; botToken: string; body: Record<string, unknown>; files?: Upload[] }): Promise<unknown> {
-  for (let attempt = 0; ; attempt++) {
-    const res = await fetch(`${config.discordApi}${path}`, { method: 'POST', headers: { authorization: `Bot ${botToken}`, ...!files.length && { 'content-type': 'application/json' } }, body: files.length ? formOf({ body, files }) : JSON.stringify(body), signal: AbortSignal.timeout(files.length ? 60_000 : 10_000) })
-      .catch((err: unknown) => { throw new HttpError(502, `Discord didn't answer (${messageOf(err).replaceAll(botToken, '…')}). Try again.`) })
-    if (res.ok) return res.json().catch(() => undefined)
-    const failure = z.safeParse(Failure, await res.json().catch(() => undefined)).data
-    const wait = (failure?.retry_after ?? Number(res.headers.get('retry-after') ?? 1)) * 1000
-    if (res.status === 429 && attempt < RETRIES && wait <= MAX_WAIT_MS) {
-      await new Promise((resolve) => setTimeout(resolve, wait))
-      continue
-    }
-    if (res.status === 429) throw new HttpError(429, 'Discord is rate limiting the bot. Try again in a minute.')
-    if (failure?.code === 10003 || failure?.code === 10008) throw new HttpError(410, DELETED)
-    if (res.status === 401) throw new HttpError(400, 'Discord didn\'t accept the bot token. Reset it on the Bot page and connect Discord again.')
-    if (res.status === 403 || res.status === 404) throw new HttpError(400, `The bot can't post there (${failure?.message ?? `HTTP ${res.status}`}). In Discord, open the channel's settings, then Permissions, and let the bot send messages.`)
-    throw new HttpError(502, `Discord refused the message (${failure?.message ?? `HTTP ${res.status}`}). Try again.`)
-  }
-}
-
-function formOf({ body, files }: { body: Record<string, unknown>; files: Upload[] }): FormData {
-  const form = new FormData()
-  form.append('payload_json', JSON.stringify({ ...body, attachments: files.map((file, id) => ({ id, filename: file.name })) }))
-  files.forEach((file, id) => form.append(`files[${id}]`, new Blob([new Uint8Array(file.data)]), file.name))
-  return form
-}
-
-async function created(answer: Promise<unknown>): Promise<string> {
-  const parsed = z.safeParse(Created, await answer)
-  if (!parsed.success) throw new HttpError(502, 'Discord took the message but didn\'t say where it went. Check the channel.')
-  return parsed.data.id
 }
 
 export function split(text: string): string[] {

@@ -13,4 +13,4 @@ Answers went out through our own REST code per channel, while typing and reactio
 One output with an adapter per channel means one thing for the agent to learn and one code path to fix. Waiting for the end of the turn avoids edit rate limits, text cut mid-stream and half-built cards.
 
 ## Consequences
-The prompt has no channel rules. `discord.post` and `discord-card.ts` go away. Slack and Telegram move to adapters only if agents use them; otherwise their code is deleted. We keep message splitting, @Name tags with `allowed_mentions`, starting a thread on the first reply, and durable delivery with retries.
+The prompt has no channel rules. `discord.post` and `discord-card.ts` are gone: every Discord post goes through the Chat SDK adapter (`send` in `chat/bots.ts`), and a card's buttons come back through `onAction`. Slack and Telegram move to adapters only if agents use them; otherwise their code is deleted. We keep message splitting, @Name tags with `allowed_mentions`, starting a thread on the first reply, and durable delivery with retries.

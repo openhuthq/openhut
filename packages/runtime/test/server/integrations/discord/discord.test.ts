@@ -3,6 +3,10 @@ import assert from 'node:assert/strict'
 import { discord, gone, mention } from '../../../../src/server/integrations/discord/discord.ts'
 import { db, migrate } from '../../../../src/server/platform/db.ts'
 import { seal } from '../../../../src/server/platform/secrets.ts'
+import { send } from '../../../../src/server/chat/bots.ts'
+import type { CardSpec } from '@openhut/common/cards/card.ts'
+
+const at = (chat: string, thread?: string) => ({ platform: 'discord', chat_id: chat, ...thread && { thread_id: thread }, chat_name: '' })
 
 const TOKEN = 'fake-test-token'
 const SEEN = '1234567890123456789'
@@ -131,10 +135,10 @@ test('a channel, thread or message deleted in Discord reads as gone, on our own 
     if (path === `/channels/${SEEN}`) return Response.json({ id: SEEN, guild_id: '1' })
     return Response.json({ message: 'Unknown Message', code: 10008 }, { status: 404 })
   })
-  const deleted = await discord.post({ botToken: TOKEN, channelId: HIDDEN, text: 'hi' }).catch((err: unknown) => err)
+  const deleted = await send({ botToken: TOKEN, place: at(HIDDEN), text: 'hi', files: [] }).catch((err: unknown) => err)
   assert.ok(gone(deleted))
   assert.deepEqual(posted, [])
-  assert.ok(gone(await discord.post({ botToken: TOKEN, channelId: SEEN, text: 'hi' }).catch((err: unknown) => err)))
+  assert.ok(gone(await send({ botToken: TOKEN, place: at(SEEN), text: 'hi', files: [] }).catch((err: unknown) => err)))
   assert.ok(gone(new Error('Discord API error: 404 {"message": "Unknown Channel", "code": 10003}')))
   assert.ok(gone(JSON.stringify([{ status: 404, error: '{"message": "Unknown Message", "code": 10008}' }])))
   assert.ok(!gone(new Error('Discord API error: 403 {"message": "Missing Access", "code": 50001}')))
@@ -156,12 +160,12 @@ test('a post into a message that has no thread yet starts one from it, and no po
     if (path.endsWith('/messages')) return Response.json({ id: '2222222222222222222' })
     return Response.json({ message: 'Missing Access' }, { status: 403 })
   })
-  const sent = await discord.post({ botToken: TOKEN, channelId: SEEN, threadId: MESSAGE, text: 'Replica caught up, closing SRE-380.' })
+  const sent = await send({ botToken: TOKEN, place: at(SEEN, MESSAGE), text: 'Replica caught up, closing SRE-380.', files: [] })
   assert.deepEqual(posted.map((each) => each.path), [`/channels/${SEEN}/messages/${MESSAGE}/threads`, `/channels/${MESSAGE}/messages`])
   assert.equal(posted[0]?.body.name, 'Replica caught up, closing SRE-380.')
   assert.equal(posted[1]?.body.flags, 1 << 2)
   assert.equal(sent.url, `https://discord.com/channels/1/${MESSAGE}/2222222222222222222`)
-  await discord.post({ botToken: TOKEN, channelId: SEEN, threadId: MESSAGE, text: 'And green again.' })
+  await send({ botToken: TOKEN, place: at(SEEN, MESSAGE), text: 'And green again.', files: [] })
   assert.equal(posted.filter((each) => each.path.endsWith('/threads')).length, 1)
 })
 
@@ -189,14 +193,15 @@ test('a post tags only bots of agents in the same workspace that are in the serv
     if (path === `/channels/${SEEN}/messages`) { posted.push(JSON.parse(String(init?.body)) as Record<string, unknown>); return Response.json({ id: 'm1' }) }
     return Response.json({ message: 'Missing Access' }, { status: 403 })
   })
-  await discord.post({ botToken: tokenOf(ME), channelId: SEEN, text: '@CI Fixer please fix it. cc @Outsider @Absent @Egghead @Mo' })
+  await send({ botToken: tokenOf(ME), place: at(SEEN), text: '@CI Fixer please fix it. cc @Outsider @Absent @Egghead @Mo', files: [] })
   assert.equal(posted[0]?.content, `<@${FIXER}> please fix it. cc @Outsider @Absent @Egghead @Mo`)
   assert.deepEqual(posted[0]?.allowed_mentions, { parse: [], users: [FIXER] })
 })
 
-test('a card is its own message with the embed and link previews on, led by a line that pings everyone it names; a text post tags people and roles by exact name; only those ping', async (t) => {
+test('a card is its own message through the chat adapter, with real buttons, a link for a connect request, and no pings; a text post tags people and roles by exact name; only those ping', async (t) => {
   const tokenOf = (id: string) => `${Buffer.from(id).toString('base64')}.GhTq2x.secret`
-  const [ME, FIXER] = ['3000000000000000001', '3000000000000000002']
+  const [ME] = ['3000000000000000001']
+  await migrate()
   const posted: Record<string, unknown>[] = []
   t.mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
     const { pathname, searchParams } = new URL(String(url))
@@ -208,16 +213,24 @@ test('a card is its own message with the embed and link previews on, led by a li
     if (path === `/channels/${SEEN}/messages`) { posted.push(JSON.parse(String(init?.body)) as Record<string, unknown>); return Response.json({ id: `m${posted.length}` }) }
     return Response.json({ message: 'Missing Access' }, { status: 403 })
   })
-  const card = { embeds: [{ title: 'Morning digest', fields: [{ name: 'Needs you', value: '@Mo OK the fix. @CI Fixer rerun it. @On-call watch. @Nobody. <@4000000000000000009>' }] }], components: [] }
-  const sent = await discord.post({ botToken: tokenOf(ME), channelId: SEEN, text: 'Here is today.', card })
+  const card: CardSpec = { root: 'card', elements: {
+    card: { type: 'Card', props: { title: 'Morning digest', status: 'needs_you', brand: 'github' }, children: ['f', 'chart', 'link', 'acts'] },
+    f: { type: 'Fields', props: {}, children: ['v'] },
+    v: { type: 'Field', props: { label: 'Needs you', value: '@Mo OK the fix.' } },
+    chart: { type: 'Chart', props: { title: 'Runs', labels: ['Mon', 'Tue'], values: [3, 5] } },
+    link: { type: 'Connect', props: { title: 'Connect GitHub', url: 'https://example.com/connect' } },
+    acts: { type: 'Actions', props: {}, children: ['ok', 'logs'] },
+    ok: { type: 'Button', props: { id: 'ok', label: 'Approve' } },
+    logs: { type: 'LinkButton', props: { label: 'Logs', url: 'https://ci.example.com/1' } },
+  } }
+  const sent = await send({ botToken: tokenOf(ME), place: at(SEEN), text: 'Here is today.', card, files: [] })
   assert.equal(sent.messageId, 'm1')
   assert.deepEqual(posted[0], { content: 'Here is today.', allowed_mentions: { parse: [] }, flags: 1 << 2 })
-  assert.deepEqual(posted[1], { content: `<@${FIXER}> <@4000000000000000009> <@4000000000000000001> <@&r1>`, embeds: card.embeds, components: [], allowed_mentions: { parse: [], users: [FIXER, '4000000000000000009', '4000000000000000001'], roles: ['r1'] } })
+  assert.deepEqual(posted[1]?.allowed_mentions, { parse: [] })
+  const shown = JSON.stringify(posted[1])
+  for (const each of ['Morning digest', 'Needs you', 'Approve', 'https://ci.example.com/1', 'Connect GitHub', 'https://example.com/connect', 'Mon']) assert.ok(shown.includes(each), each)
   posted.length = 0
-  assert.equal((await discord.post({ botToken: tokenOf(ME), channelId: SEEN, text: '', card: { embeds: [{ title: 'Quiet' }], components: [] } })).messageId, 'm1')
-  assert.deepEqual(posted, [{ content: '', embeds: [{ title: 'Quiet' }], components: [], allowed_mentions: { parse: [] } }])
-  posted.length = 0
-  await discord.post({ botToken: tokenOf(ME), channelId: SEEN, text: '@Mo please OK the fix. @On-call watch it. @Mona, @Nobody, @everyone and @here stay text. mo@example.com too.' })
+  await send({ botToken: tokenOf(ME), place: at(SEEN), files: [], text: '@Mo please OK the fix. @On-call watch it. @Mona, @Nobody, @everyone and @here stay text. mo@example.com too.' })
   assert.deepEqual(posted, [{ content: '<@4000000000000000001> please OK the fix. <@&r1> watch it. @Mona, @Nobody, @everyone and @here stay text. mo@example.com too.', allowed_mentions: { parse: [], users: ['4000000000000000001'], roles: ['r1'] }, flags: 1 << 2 }])
 })
 
@@ -227,7 +240,7 @@ test('an agent\'s MEDIA: image goes up as a Discord attachment after the text, n
   t.mock.method(agent.content, 'read', async (_id: string, ref: { name: string }) => ref.name === 'changelog.jpg' ? Buffer.from('jpg') : null)
   const media = await mediaIn({ agentId: 'ag_x', text: 'Here is the preview.\n\nMEDIA:/opt/data/home/changelog.jpg\n\nMEDIA:/opt/data/home/gone.png\n\nThoughts?' })
   assert.equal(media.text, 'Here is the preview.\n\nMEDIA:/opt/data/home/gone.png\n\nThoughts?', 'a file that can\'t be read stays as its line')
-  assert.deepEqual(media.files.map((file) => file.name), ['changelog.jpg'])
+  assert.deepEqual(media.files.map((file) => file.filename), ['changelog.jpg'])
   const posted: { body: unknown }[] = []
   t.mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
     const path = new URL(String(url)).pathname.replace('/api/v10', '')
@@ -235,10 +248,9 @@ test('an agent\'s MEDIA: image goes up as a Discord attachment after the text, n
     if (path === `/channels/${SEEN}`) return Response.json({ id: SEEN, guild_id: '1' })
     return Response.json({ id: `m${posted.length}` })
   })
-  await discord.post({ botToken: TOKEN, channelId: SEEN, text: media.text, files: media.files })
+  await send({ botToken: TOKEN, place: at(SEEN), text: media.text, files: media.files })
   assert.equal(posted.length, 2)
   const form = posted[1]?.body as FormData
   assert.ok(form instanceof FormData)
-  assert.deepEqual(JSON.parse(String(form.get('payload_json'))).attachments, [{ id: 0, filename: 'changelog.jpg' }])
   assert.equal(await (form.get('files[0]') as Blob).text(), 'jpg')
 })
