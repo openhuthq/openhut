@@ -315,3 +315,8 @@ the installer, agentd and the e2e run live here. `openhut-server.md` covers the 
 
 - After switching branches under a running `npm run demo`, Vite can keep serving the old files, even after a reload. Restart the demo.
 - To see a sheet with real-shaped data the demo lacks (a GitHub connection, its tools, grants), load a script that overrides `window.fetch` for those `/api/...` paths, then `history.pushState` to the route. Do not commit the script.
+
+## GitHub connections and CI (2026-12-07)
+
+- A GitHub connection can pin repos (`config.repositories`); its tokens cover only those, even when the app install has more. Adding a repo on GitHub is not enough: add it on the connection (Repositories › Add repository).
+- PRs run no CI now, so a failing test first shows up when Promote runs and blocks the release. Run `npm test` in each package you touched before merging (the app has UI convention tests, e.g. no raw `<button>`).
