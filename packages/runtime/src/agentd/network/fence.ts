@@ -21,7 +21,7 @@ const CONNECT_TIMEOUT = /^curl: \(28\) (Connection timed out|Failed to connect)/
 const UNRESOLVED = /^curl: \(6\)|Resolving timed out/
 
 export async function proveFence({ box, spec, timeoutMs = TIMEOUT_MS }: { box: Sandboxes; spec: Omit<SandboxSpec, 'entrypoint' | 'command' | 'net'>; timeoutMs?: number }): Promise<FenceReport> {
-  if (box.name === 'memory') return { ok: true, sandbox: box.name, skipped: 'memory agents have no network fence', checks: [] }
+  if (box.name !== 'docker') return { ok: true, sandbox: box.name, skipped: `${box.name} agents have no network fence`, checks: [] }
   const ready = await box.ready()
   if (!ready.ok) return { ok: false, sandbox: box.name, skipped: ready.reason ?? 'the sandbox is not ready', checks: [] }
   const listener = createServer((sock) => sock.end('HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n')).listen(0, '0.0.0.0')
@@ -30,7 +30,7 @@ export async function proveFence({ box, spec, timeoutMs = TIMEOUT_MS }: { box: S
   let timer: NodeJS.Timeout | undefined
   const probe = async () => {
     await box.create({ ...spec, entrypoint: '/usr/bin/env', command: ['sleep', String(timeoutMs / 1000)], net: FENCE_NET })
-    await box.start(spec.id)
+    await box.set(spec.id, 'running')
     const timeout = new Promise<string>((done) => { timer = setTimeout(() => done(`timed out after ${timeoutMs / 1000} s`), timeoutMs) })
     return Promise.race([box.exec({ id: spec.id, command: ['/bin/sh', '-c', scriptOf(probes)] }).then((run) => text(run.stdout)), timeout])
   }

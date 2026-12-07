@@ -20,7 +20,7 @@ const FAKE_SANDBOX = env.get('OPENHUT_FAKE_SANDBOX').default('false').asBool() /
 const FAKE_AGENTS = env.get('OPENHUT_FAKE_AGENTS').default('false').asBool() // dev off Linux: a running agent counts as answering, since nothing listens in the in-memory sandbox
 const AGENTD_SOCK = env.get('AGENTD_SOCK').asString() // the agent host's socket, when it runs as its own process
 const INSTALL_DIR = env.get('OPENHUT_INSTALL_DIR').default('/data').asString() // the update request, log and lock the updater shares
-export const HOSTING_FILE = join(INSTALL_DIR, 'hosting.env') // per-install hosting settings (Cloud writes them), read over the environment and again when they change
+export const HOSTING_FILE = env.get('OPENHUT_HOSTING_FILE').default(join(INSTALL_DIR, 'hosting.env')).asString() // per-install hosting settings (Cloud writes them), read over the environment and again when they change
 export const HOSTING = ['PUBLIC_URL', 'AUTH_ISSUER', 'CLOUD_URL', 'OWNER_EMAIL', 'CLOUD_PROXY_SECRET_SHA256', 'OPENHUT_PROXY_SECRET', 'CLOUD_BOOTSTRAP_SHA256', 'UPDATES', 'OPENROUTER_LABEL', 'OPENHUT_BIND'] as const
 let hosted: Record<string, string> = {}
 

@@ -20,7 +20,7 @@ export const docker: Sandboxes = {
 
   async health(image) {
     const ready = await imageReady(image)
-    return { imageReady: ready, gvisor: ready ? await gvisorOn(image) : undefined }
+    return { imageReady: ready, gvisor: ready ? await gvisorOn(image) : undefined, pull: pullOf(await readFile(PULL_LOG, 'utf8').catch(() => '')) }
   },
 
   async create(spec) {
@@ -31,20 +31,12 @@ export const docker: Sandboxes = {
     await cli(...createArgs({ spec: { ...spec, image: await digestOf(spec.image) }, gvisor: await gvisorOn(spec.image) }))
   },
 
-  async start(id) {
-    await cli('start', `ag-${id}`)
-  },
-
-  async stop({ id, seconds }) {
-    await cli('stop', '-t', String(seconds), `ag-${id}`)
-  },
-
-  async pause(id) {
-    await cli('pause', `ag-${id}`)
-  },
-
-  async unpause(id) {
-    await cli('unpause', `ag-${id}`)
+  async set(id, state, seconds = 10) {
+    const [running, paused] = (await cli('inspect', '--format', '{{.State.Running}} {{.State.Paused}}', `ag-${id}`)).trim().split(' ').map((flag) => flag === 'true')
+    if (paused && state !== 'paused') await cli('unpause', `ag-${id}`)
+    if (state === 'running' && !running) await cli('start', `ag-${id}`)
+    if (state === 'paused' && running && !paused) await cli('pause', `ag-${id}`)
+    if (state === 'stopped' && running) await cli('stop', '-t', String(seconds), `ag-${id}`)
   },
 
   async processes(id) {
@@ -93,10 +85,6 @@ export const docker: Sandboxes = {
     })
     const rows: unknown = JSON.parse(out)
     return (Array.isArray(rows) ? rows : []).flatMap(stateOf)
-  },
-
-  async progress() {
-    return pullOf(await readFile(PULL_LOG, 'utf8').catch(() => ''))
   },
 }
 

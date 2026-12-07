@@ -35,7 +35,7 @@ async function watch() {
     return
   }
   const running = (await box.list().catch(() => [])).filter((each) => ID.test(each.id) && each.running)
-  await Promise.all(running.map((each) => box.stop({ id: each.id, seconds: 5 }).catch((e) => console.error(`watchdog: stop failed: ${errorText(e)}`))))
+  await Promise.all(running.map((each) => box.set(each.id, 'stopped', 5).catch((e) => console.error(`watchdog: stop failed: ${errorText(e)}`))))
   console.error(`watchdog: firewall missing; stopped ${running.length} agents at ${new Date().toISOString()}`)
 }
 
