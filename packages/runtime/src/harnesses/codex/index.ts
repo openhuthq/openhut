@@ -8,7 +8,7 @@ import { HttpError } from '../../server/platform/http-error.ts'
 import { agentToken } from '../../server/platform/secrets.ts'
 import { acpTurn } from '../acp.ts'
 import { acpSessions } from '../acp-sessions.ts'
-import { pipeOf, promptOf } from '../claude-code/index.ts'
+import { openhutMcp, pipeOf, promptOf } from '../claude-code/index.ts'
 import { DESCRIBE, MEMORY } from '../claude-code/settings.ts'
 import { REASONING_EFFORT } from '../hermes/render.ts'
 
@@ -30,7 +30,7 @@ export const codex: Harness = {
     yield* acpTurn({
       open: () => pipeOf({ agent, signal }),
       cwd: AGENT_HOME,
-      mcpServers: [{ type: 'http', name: 'openhut', url: `${gatewayOf(agent.net)}/api/v1/mcp`, headers: [{ name: 'Authorization', value: `Agent ${token}` }] }],
+      mcpServers: [openhutMcp({ net: agent.net, token, session })],
       system,
       session: known,
       prompt: [{ type: 'text', text: system }, ...promptOf(message)],
