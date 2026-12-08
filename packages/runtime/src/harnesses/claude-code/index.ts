@@ -26,10 +26,8 @@ export const claudeCode: Harness = {
     const { token_epoch: epoch } = await db.selectFrom('agent').select('token_epoch').where('id', '=', agent.id).executeTakeFirstOrThrow()
     const token = agentToken({ id: agent.id, epoch })
     const { session: known } = await agentd.acpSession({ id: agent.id, key: session })
-    const sock = await forward.acp({ agent, signal })
     yield* acpTurn({
-      stream: ndJsonStream(Writable.toWeb(sock), Readable.toWeb(sock) as ReadableStream<Uint8Array>),
-      close: () => sock.destroy(),
+      open: () => pipeOf({ agent, signal }),
       cwd: AGENT_HOME,
       mcpServers: [{ type: 'http', name: 'openhut', url: `${gatewayOf(agent.net)}/api/v1/mcp`, headers: [{ name: 'Authorization', value: `Agent ${token}` }] }],
       system,
@@ -39,6 +37,11 @@ export const claudeCode: Harness = {
       started: (id) => agentd.acpSession({ id: agent.id, key: session, set: id }),
     })
   },
+}
+
+export async function pipeOf({ agent, signal }: { agent: { id: string; net: number; channel_key: string }; signal: AbortSignal }) {
+  const sock = await forward.acp({ agent, signal })
+  return { stream: ndJsonStream(Writable.toWeb(sock), Readable.toWeb(sock) as ReadableStream<Uint8Array>), close: () => sock.destroy() }
 }
 
 export function promptOf(message: object): ContentBlock[] {
