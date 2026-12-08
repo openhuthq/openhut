@@ -25,6 +25,26 @@ export function fileLines() {
   return (tree: MdNode) => lift(tree)
 }
 
+// In your own message the files show above the bubble, so inside it they are only names.
+export function fileNames() {
+  return (tree: MdNode) => rename(tree)
+}
+
+function rename(node: MdNode): void {
+  if (!node.children) return
+  node.children = node.children.map((child) => {
+    const path = fileOf(child)
+    if (path) return { type: 'inlineCode', value: path.slice(path.lastIndexOf('/') + 1) }
+    rename(child)
+    return child
+  })
+}
+
+export function filesNamedIn(text: string): string[] {
+  const named = [...text.matchAll(/`([^`\n]+)`|\]\(([^)\s]+)\)/g)].flatMap((match) => homeFile(match[1] ?? match[2] ?? '') ?? [])
+  return [...new Set(named)]
+}
+
 function lift(node: MdNode): void {
   if (!node.children) return
   node.children = node.children.flatMap((child) => {

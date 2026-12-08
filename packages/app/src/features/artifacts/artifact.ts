@@ -1,5 +1,6 @@
 import * as z from 'zod/mini'
 import type * as Contract from '@openhut/common/artifacts.ts'
+import { sizeOf } from '../../lib/format.ts'
 
 export const ArtifactAccess: z.ZodMiniType<Contract.ArtifactAccess> = z.enum(['private', 'team', 'link'])
 export type ArtifactAccess = Contract.ArtifactAccess
@@ -37,11 +38,6 @@ export function paneWidth({ total, fraction }: { total: number; fraction: number
   return Math.round(Math.min(total - MIN_CHAT, Math.max(MIN_PANE, total * fraction)))
 }
 
-export function sizeOf(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1).replace(/\.0$/, '')} MB`
-}
 
 const KIND_WORD: Record<ArtifactKind, string> = { page: 'Page', pdf: 'PDF', image: 'Image', md: 'Notes', file: 'File' }
 export const ACCESS_WORD: Record<ArtifactAccess, string> = { private: 'Private', team: 'Team', link: 'Anyone with link' }

@@ -22,7 +22,7 @@ export function AccessPicker({ owner, value, onChange, disabled = false, title, 
     <DropdownMenuTrigger className={className} disabled={disabled} aria-label={`Access: ${label}`}>
       {title && <><I icon={UserMultipleIcon} size={15} className="shrink-0 text-mute" /><span className="shrink-0">{title}</span></>}
       <span className={title ? ROW_VALUE : 'flex min-w-0 flex-1 items-center gap-2'}>
-        <Stack members={having} />
+        {!title && <Stack members={having} />}
         <span className={cn('min-w-0 truncate', !title && 'flex-1 text-left')}>{label}</span>
         <I icon={UnfoldMoreIcon} size={12} className="shrink-0 text-mute" />
       </span>

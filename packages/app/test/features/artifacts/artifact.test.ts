@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { expiryOf, keptSrc, metaOf, paneWidth, sizeOf } from '../../../src/features/artifacts/artifact.ts'
+import { expiryOf, keptSrc, metaOf, paneWidth } from '../../../src/features/artifacts/artifact.ts'
+import { sizeOf } from '../../../src/lib/format.ts'
 
 test('the pane keeps 420px for the chat and at least 360px for itself', () => {
   assert.equal(paneWidth({ total: 1024, fraction: 0.5 }), 512)
