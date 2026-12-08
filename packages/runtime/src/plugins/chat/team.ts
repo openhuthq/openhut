@@ -41,7 +41,9 @@ export const CHIEF_RULES = `
 - When something needs a person, name who can act.
 `
 
+const LIST_FIRST = 'Before you answer anything about which agents exist, what they do, or how to set up, change, consolidate or split them, call list_agents. It shows every agent the person you\'re talking to can use, personal ones too. Never say an agent doesn\'t exist without calling it.'
+
 export function teamPrompt(mates: { name: string; summary: string }[]): string {
-  if (!mates.length) return `${CHIEF_RULES}\n## Your team\n\nNo other shared agents. list_agents shows the personal ones the person you're talking to can use. If someone asks for work that needs a new one, propose it with create_agent.\n`
-  return `${CHIEF_RULES}\n## Your team\n\nThese are the shared agents; list_agents also shows the personal ones the person you're talking to can use. To set up a new agent or change one, propose it with create_agent or update_agent.\n\n${mates.map((mate) => `- ${mate.name}: ${mate.summary || 'no job written yet'}`).join('\n')}\n`
+  if (!mates.length) return `${CHIEF_RULES}\n## Your team\n\n${LIST_FIRST}\n`
+  return `${CHIEF_RULES}\n## Your team\n\n${LIST_FIRST}\n\nShared agents, for a quick start (not the whole team):\n\n${mates.map((mate) => `- ${mate.name}: ${mate.summary || 'no job written yet'}`).join('\n')}\n`
 }

@@ -38,7 +38,8 @@ test('only Hut gets a team list, naming the shared agents only, never a private 
   assert.equal(team.prompt('ag_teamaskr'), '')
   await db.updateTable('agent').set({ shared: false }).where('id', '=', 'ag_teamshrd').execute()
   await team.load()
-  assert.match(team.prompt('ag_teamegg'), /No other shared agents/)
+  assert.match(team.prompt('ag_teamegg'), /call list_agents/)
+  assert.doesNotMatch(team.prompt('ag_teamegg'), /No other/)
 })
 
 test('list_agents shows Hut every agent the person asking can use, personal ones too; with nobody asking, shared ones only', async () => {
