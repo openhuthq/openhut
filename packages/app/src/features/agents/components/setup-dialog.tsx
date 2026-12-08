@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import { AiBrain01Icon, CheckListIcon, TaskEdit01Icon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, CpuIcon, Globe02Icon, SourceCodeIcon, PinIcon, PinOffIcon, Delete02Icon, Cancel01Icon, HistoryIcon, Key01Icon, Notification01Icon, SecurityLockIcon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { AiBrain01Icon, CheckListIcon, TaskEdit01Icon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, Globe02Icon, SourceCodeIcon, PinIcon, PinOffIcon, Delete02Icon, Cancel01Icon, HistoryIcon, Key01Icon, Notification01Icon, SecurityLockIcon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { ChannelKind } from '@openhut/common/channels/channel.ts'
 import { Button } from '@/components/ui/button'
@@ -50,7 +50,6 @@ const SETUP_TABS = [
   { slug: 'skills', name: 'Skills', icon: BookOpen01Icon, hue: 'text-hue-amber' },
   { slug: 'routines', name: 'Routines', icon: HistoryIcon, hue: 'text-hue-green' },
   { slug: 'webhooks', name: 'Webhooks', icon: WebhookIcon, hue: 'text-hue-sky' },
-  { slug: 'runtime', name: 'Runtime', icon: CpuIcon, hue: 'text-hue-violet' },
   { slug: 'keys', name: 'Vault', icon: Key01Icon, hue: 'text-hue-amber' },
   { slug: 'activity', name: 'Activity', icon: Analytics01Icon, hue: 'text-hue-blue' },
 ] as const
@@ -63,12 +62,13 @@ const ICON_ACTION = 'grid size-8 place-items-center rounded-lg p-0 text-mute hov
 const KINDS: Record<ChannelKind, string> = { slack: 'Slack', discord: 'Discord', telegram: 'Telegram' }
 
 export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; tab: string | undefined; onClose: () => void; children?: ReactNode }) {
+  if (tab === 'runtime') tab = 'general'
   const current = SETUP_TABS.find((each) => each.slug === tab) ?? SETUP_TABS[0]
   const phone = useMedia(PHONE)
   const go = (detail?: string) => navigate(agentPath({ agentId: agent.id, dialog: 'setup', ...detail && { detail } }), true)
   if (phone) return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex flex-col overflow-hidden bg-sidebar"><SheetClose value={onClose}>
     <DialogTitle className="sr-only">{`Setup · ${agent.name}`}</DialogTitle>
-    {tab === 'tasks' && <PushPage key="tasks" back="Runtime" label="Work" onBack={() => go('runtime')}><div className="flex min-h-0 flex-1 flex-col px-4"><Body><TaskTools /></Body></div></PushPage>}
+    {tab === 'tasks' && <PushPage key="tasks" back="General" label="Work" onBack={() => go('general')}><div className="flex min-h-0 flex-1 flex-col px-4"><Body><TaskTools /></Body></div></PushPage>}
     {tab !== 'tasks' && (tab && SETUP_TABS.some((each) => each.slug === tab)
       ? <PushPage key={current.slug} back="Setup" label={current.name} onBack={() => go()}><div className="flex min-h-0 flex-1 flex-col px-4"><Pane agent={agent} tab={current.slug} /></div></PushPage>
       : <PushList head={<><Face agent={agent} size={44} /><span className="truncate text-base font-semibold">{agent.name}</span></>} items={SETUP_TABS} onPick={go} />)}
@@ -99,7 +99,6 @@ function Pane({ agent, tab }: { agent: Agent; tab: typeof SETUP_TABS[number]['sl
     case 'skills': return <SkillsPane agent={agent} />
     case 'routines': return <RoutinesPane agent={agent} />
     case 'webhooks': return <WebhooksPane agent={agent} />
-    case 'runtime': return <RuntimePane agent={agent} />
     case 'keys': return <><Head title="Vault" subtitle={`Keys and secrets ${agent.name} uses`} /><Body><KeysList agent={agent} /></Body></>
     case 'activity': return <><Head title="Activity" subtitle={`What ${agent.name} did with your apps`} /><Body><ActivityList agent={agent} /></Body></>
     default: return <GeneralPane agent={agent} />
@@ -137,6 +136,9 @@ function GeneralPane({ agent }: { agent: Agent }) {
   const features = useFeatures(agent.runsOn ?? undefined)
   const change = (patch: Parameters<typeof updateAgent.mutate>[0]) => updateAgent.mutate(patch, { onError: toastError })
   const browser = features.browser || agent.browser
+  const [tools, setTools] = useState(false)
+  const phone = useMedia(PHONE)
+  if (tools) return <><Head title="General" crumb={{ label: 'Work', onBack: () => setTools(false) }} /><Body><TaskTools /></Body></>
   return <>
     <h2 className="sr-only">General</h2>
     <Body>
@@ -162,22 +164,11 @@ function GeneralPane({ agent }: { agent: Agent }) {
           <Switch className={cn(browser && 'ml-auto')} checked={agent.browser} aria-label="Browser" disabled={!browser || !agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ browser: !agent.browser })} /></label>
         {agent.canManage && <label className={LINE}><I icon={SourceCodeIcon} size={15} className="text-mute" />Run code<Switch className="ml-auto" checked={agent.codeExecution} aria-label="Run code" disabled={!agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ codeExecution: !agent.codeExecution })} /></label>}
       </div>
-    </Body>
-  </>
-}
-
-function RuntimePane({ agent }: { agent: Agent }) {
-  const updateAgent = useUpdateAgent(agent.id)
-  const [tools, setTools] = useState(false)
-  const phone = useMedia(PHONE)
-  if (tools) return <><Head title="Runtime" crumb={{ label: 'Work', onBack: () => setTools(false) }} /><Body><TaskTools /></Body></>
-  return <>
-    <Head title="Runtime" subtitle={`Where and how ${agent.name} runs`} />
-    <Body>
-      <div className={cn(CARD, 'mt-4')}>
+      <h3 className="m-0 mt-6 mb-1.5 text-xs font-normal text-mute phone:px-3.5 phone:text-[13px]">Runtime</h3>
+      <div className={CARD}>
         <RunsOnRow agent={agent} />
         <HarnessRow agent={agent} />
-        <ArchiveRow agent={agent} disabled={!agent.canEdit} onPick={(autoArchiveDays) => updateAgent.mutate({ autoArchiveDays }, { onError: toastError })} />
+        <ArchiveRow agent={agent} disabled={!agent.canEdit} onPick={(autoArchiveDays) => change({ autoArchiveDays })} />
         <Button type="button" variant="bare" className={cn(LINE, 'px-2.5 hover:bg-hover')} onClick={() => phone ? navigate(agentPath({ agentId: agent.id, dialog: 'setup', detail: 'tasks' }), true) : setTools(true)}>
           <I icon={CheckListIcon} size={15} className="text-mute" />Work<span className={VALUE}>{TASK_TOOLS.length} tools<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>
         </Button>
