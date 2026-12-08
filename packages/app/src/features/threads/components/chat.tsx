@@ -39,7 +39,7 @@ import { AgentFavicon } from '@/components/agent-favicon'
 import { stillPinned } from '@/lib/more-below'
 import { namesLine, useJoinThread, usePresence } from '@/lib/thread-live'
 import { webhookOf } from '@/features/threads/components/webhook-message'
-import { ChatAsks, ChatFiles, Day, JoinedLine, Message, AgentReply, Authored, changesOf, workOf, uiMessageOf, type AgentMessage, type AskSlots } from '@/features/threads/components/messages'
+import { ThinkingDock, ChatAsks, ChatFiles, Day, JoinedLine, Message, AgentReply, Authored, changesOf, workOf, uiMessageOf, type AgentMessage, type AskSlots } from '@/features/threads/components/messages'
 import { Composer, ComposerSkeleton, ClearChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop } from '@/features/threads/components/file-drop'
 import { retryableReply } from '@/features/threads/retry'
@@ -211,6 +211,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
   const lastTop = useRef(0)
   const [away, setAway] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  const [dock, setDock] = useState<HTMLDivElement | null>(null)
   const stick = () => {
     const element = log.current
     if (!element || !pinned.current) return
@@ -256,12 +257,13 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
       setAway(!pinned.current)
       setScrolled(element.scrollTop > 8)
     }}>
-      <div className="mx-auto flex w-full max-w-[768px] flex-1 flex-col gap-7 phone:gap-5">{children}</div>
+      <div className="mx-auto flex w-full max-w-[768px] flex-1 flex-col gap-7 phone:gap-5"><ThinkingDock value={dock}>{children}</ThinkingDock></div>
     </div>
     {away && <div className="relative h-0 px-8 phone:px-3"><div className="relative mx-auto max-w-[768px]">
       <Button type="button" variant="bare" aria-label="Scroll to the latest message" title="Scroll to bottom" className="absolute -top-12 left-1/2 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-hair bg-card text-ink shadow-pop hover:bg-hover"
         onClick={() => log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' })}><I icon={ArrowDown02Icon} size={18} /></Button>
     </div></div>}
+    <div className="shrink-0 px-8 phone:px-4"><div ref={setDock} className="mx-auto flex max-w-[768px] flex-col empty:hidden" /></div>
     {composer}
   </section>
 }

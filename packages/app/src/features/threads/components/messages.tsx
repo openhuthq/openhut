@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { Children, createContext, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode, type ComponentType, type MouseEvent } from 'react'
 import * as z from 'zod/mini'
 import { threadRoute } from '@/config/paths'
@@ -13,7 +14,6 @@ import { ChatCall, fileInHome, ToolProgress, WAITING, Work, type ChatMessage, ty
 import { DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { I } from '@/components/kit'
-import { Orb } from '@/components/orb'
 import { Mention } from '@/features/threads/components/mention-layer'
 import { useOwner, usePeople } from '@/lib/queries/people'
 import { personName } from '@/lib/format'
@@ -40,7 +40,7 @@ import { cn } from '@/lib/utils'
 import { WAKING_FACE } from '@/components/agent-status'
 import { WAKING_UP } from '@/features/threads/wake'
 import { Code, Md, OutLink, TaskBox, WideTable } from '@/components/markdown'
-import { SeenBy, Since, STATUS_ROW, WorkStatus } from '@/features/threads/components/live'
+import { SeenBy, Since, WorkStatus } from '@/features/threads/components/live'
 import { CallText, webhookOf, WebhookMessage } from '@/features/threads/components/webhook-message'
 import { callOf } from '@/lib/webhook-call'
 import { CallCardMessage } from '@/components/call-card'
@@ -62,6 +62,7 @@ export type AskSlots = { Cards: ComponentType<{ agent: Agent; ids: string[] }>; 
 
 export const ChatAsks = createContext<AskSlots>({ Cards: () => null, Pending: () => null })
 
+export const ThinkingDock = createContext<HTMLElement | null>(null)
 export const ChatParts = createContext<{ Artifact: ComponentType<{ agentId: string; threadId: string; data: unknown }> }>({ Artifact: () => null })
 
 function NotifiedRow({ notified }: { notified: Notified[number] }) {
@@ -152,13 +153,23 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const finished = !live && (blocks.length > 0 || error !== undefined)
   useEffect(() => { if (finished) forget(key) }, [finished, key])
   const shownStep = stage.current === 'thinking' && stageOf({ step, spoke: false }) !== 'thinking' ? undefined : step
-  const thinking = live && !blocks.length && !shownStep && !work?.calls.some((call) => call.status === 'running')
   const handed = z.safeParse(Handed, message.metadata).data?.to.filter((id) => id !== agent.id) ?? []
-  return <>{named && <div className={cn(SYSTEM, 'justify-center')}>Message from <span className={cn('inline-flex items-center gap-1 font-medium text-body', live && 'talking')}><Face agent={agent} size={16} />{agent.name}</span></div>}<div data-reply={message.id} data-author={agent.id} className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
+  const dock = useContext(ThinkingDock)
+  const waiting = live && !blocks.length
+  const status = waiting && <div role="status" className="flex h-12 min-w-0 items-center gap-3 pb-2 text-[14px]/[20px] text-body phone:text-base/[20px]">
+    <span className={cn('grid size-12 shrink-0 origin-bottom place-items-center', step === WAKING_UP ? WAKING_FACE : 'talking motion-safe:animate-[hop_1.8s_ease-in-out_infinite]')}><Face agent={agent} size={48} snug label={agent.name} /></span>
+    {shownStep && shownStep !== WAITING ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate"><Patient step={shownStep} /></span><span className="text-mute"><Since from={startedAt ? Date.parse(startedAt) : born.current} /></span></span>
+      : shownStep === WAITING ? <span className="truncate">Waiting…</span>
+      : liveThread ? <WorkStatus threadId={liveThread} name={agent.name} from={startedAt ? Date.parse(startedAt) : born.current} />
+      : <span className="truncate">Thinking…</span>}
+    {stop && <StopButton name={agent.name} onStop={stop} />}
+  </div>
+  const docked = status && dock ? createPortal(status, dock) : status
+  if (waiting && !work && !ids.length) return docked
+  return <>{waiting && docked}{named && !waiting && <div className={cn(SYSTEM, 'justify-center')}>Message from <span className={cn('inline-flex items-center gap-1 font-medium text-body', live && 'talking')}><Face agent={agent} size={16} />{agent.name}</span></div>}<div data-reply={message.id} data-author={agent.id} className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
     <Tooltip label={agent.name} side="bottom"><span className={cn('-mt-1 shrink-0', live && !blocks.length && 'talking', live && step === WAKING_UP && WAKING_FACE)}><Face agent={agent} size={28} /></span></Tooltip>
     <CopyMenu text={textOf(message)}><div className={cn(agentRowHeight({ named, answered: blocks.length > 0 || !!work }), 'flex min-w-0 flex-col gap-2 rounded-xl transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu')}>
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
-      {shownStep && !work && <span className={STATUS_ROW} role="status"><span className="min-w-0 truncate text-body phone:whitespace-normal">{shownStep === WAITING ? 'Waiting…' : <Patient step={shownStep} />}</span>{live && !blocks.length && <Since from={startedAt ? Date.parse(startedAt) : born.current} />}{live && stop && <StopButton name={agent.name} onStop={stop} />}</span>}
       {blocks.map((block, index) => block.type === 'text'
         ? <div key={index} className={cn('msg-t text-base/[22px]', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
@@ -167,7 +178,6 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
       {message.parts.map((part, index) => part.type === 'data-artifact' && <parts.Artifact key={index} agentId={agentId} threadId={threadId} data={part.data} />)}
       {message.parts.flatMap((part, index) => part.type === 'data-asked' ? part.data.map((each, at) => <AskedCard key={`${index}-${at}`} asked={each} helper={agents.find((agent) => agent.id === each.agentId)} />) : [])}
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
-      {thinking && (liveThread ? <span className="flex min-w-0 items-center gap-2"><WorkStatus threadId={liveThread} name={agent.name} from={startedAt ? Date.parse(startedAt) : born.current} />{stop && <StopButton name={agent.name} onStop={stop} />}</span> : <Orb state="solving" label="Thinking" className="mt-1" />)}
       {!live && error === 'Stopped.' && <span role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[14px]/[20px] text-body phone:-mt-1.5 phone:text-base/[20px] phone:min-h-[34px] phone:[&>button]:-my-[5px]"><span className="min-w-0 flex-1">{error}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
       {!live && error !== undefined && error !== 'Stopped.' && <ErrorLines agentId={agent.id} error={shownError} onRetry={onRetry} />}
     </div></CopyMenu>
