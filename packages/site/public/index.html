@@ -226,6 +226,7 @@ h1,h2,h3{text-wrap:balance;font-weight:600;letter-spacing:-.03em}
 .marks{margin-left:auto;display:flex;align-items:center;gap:4px}
 .marks small{font-size:11.5px;font-weight:400;color:var(--a-mute)}
 .pf{display:block;flex:none;border-radius:50%}
+.pf.lf{display:grid;place-items:center;overflow:hidden;font-weight:600;line-height:1;user-select:none}
 .mk{display:block;flex:none}
 .mk.working{animation:spin 1s linear infinite}
 
@@ -345,6 +346,67 @@ h1,h2,h3{text-wrap:balance;font-weight:600;letter-spacing:-.03em}
 #app .cp-specs .abtn{flex:none;height:28px;padding:0 10px;border-radius:6px;background:#ebebeb;font-size:13px;font-weight:500}
 #app .cp-body .bz-scr:has(>p){aspect-ratio:auto;min-height:128px}
 #app .tiny .nb{position:absolute;top:-2px;right:-2px;min-width:17px;height:17px;padding:0 4px;border:2px solid var(--a-card);border-radius:999px;background:#c7880a;color:white;font:700 10px/13px inherit;font-style:normal;text-align:center}
+/* Inbox and Work (features/inbox/inbox.tsx, features/work/board.tsx) */
+#app.on-page .chat,#app.on-page .demo-dock{display:none}
+#app .pagev{flex:1;min-width:0;display:flex;flex-direction:column;margin:12px;border:1px solid var(--a-hair);border-radius:12px;background:#fcfcfc;overflow:hidden}
+#app .pagev[hidden]{display:none}
+#app .side-h .ib[aria-current=true]{background:var(--a-picked)}
+#app .side-h .inbox.none::after{display:none}
+#app .ibx{flex:1;overflow:auto}
+#app .ibx h1{max-width:592px;margin:76px auto 22px;padding:0 32px;font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.03em}
+#app .ibx h1 span{font-weight:400;color:var(--a-mute)}
+#app .ibx-list{max-width:592px;margin:0 auto;padding:0 16px}
+#app .ibx-line{border:1px solid transparent;border-radius:12px}
+#app .ibx-line.open{margin:6px 0 10px;border-color:var(--a-hair);background:white;box-shadow:0 1px 2px #0000000a}
+#app .ibx-row{display:flex;align-items:center}
+#app .ibx-row>button{flex:1;min-width:0;min-height:56px;display:flex;align-items:center;gap:14px;padding:10px 16px;border-radius:12px;font-size:16px;text-align:left;color:var(--a-body,#3f3f46)}
+#app .ibx-row>button:hover{background:var(--a-hover)}
+#app .ibx-line.open .ibx-row>button{font-weight:600;color:var(--a-ink)}
+#app .ibx-line.open .ibx-row>button:hover{background:none}
+#app .ibx-row a{display:inline-flex;align-items:center;gap:2px;margin-right:16px;font-size:12px;color:var(--a-mute)}
+#app .ibx-body{display:flex;flex-direction:column;gap:12px;padding:0 16px 16px 62px;font-size:14px;line-height:21px}
+#app .ibx-body p{margin:0}
+#app .ibx-btns{display:flex;gap:8px}
+#app .ibx-btns button{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--a-hair);background:white;font-size:13px;font-weight:500}
+#app .ibx-btns .pri{border-color:#1e3a8a;background:#1e3a8a;color:white}
+#app .calm{margin:80px auto 0;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+#app .calm-cards{display:flex;flex-direction:column;gap:8px;width:352px;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
+#app .calm-cards div{display:flex;align-items:center;gap:12px;height:52px;padding:0 14px;border:1px solid var(--a-hair);border-radius:12px;background:white;color:var(--a-mute)}
+#app .calm-cards span{flex:1;display:flex;flex-direction:column;gap:7px}
+#app .calm-cards i{display:block;height:6px;width:50%;border-radius:3px;background:var(--a-soft)}
+#app .calm-cards i+i{width:95%}
+#app .calm b{margin-top:14px;font-size:15px;font-weight:600}
+#app .calm span{max-width:240px;font-size:14px;line-height:21px;color:var(--a-mute)}
+#app .undo{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:8px 8px 8px 12px;border-radius:22px;background:var(--a-ink);color:white;font-size:15px;overflow:hidden}
+#app .undo button{height:32px;padding:0 10px;border-radius:999px;font-weight:600;color:white}
+#app .undo i{position:absolute;left:0;right:0;bottom:0;height:2px;background:currentColor;opacity:.45;transform-origin:left;animation:undo-left 5s linear forwards}
+@keyframes undo-left{to{transform:scaleX(0)}}
+#app .wk-h{display:flex;align-items:center;gap:8px;height:44px;flex:none;padding:0 12px 0 20px;border-bottom:1px solid var(--a-hair);font-size:14px;font-weight:500}
+#app .wk-h .ib{margin-left:auto}
+#app .wk{flex:1;min-height:0;display:flex;gap:12px;overflow-x:auto;padding:16px}
+#app .wk-col{flex:1 1 0;min-width:170px;display:flex;flex-direction:column}
+#app .wk-col h2{display:flex;align-items:center;gap:8px;height:36px;margin:0;padding:0 4px;font-size:13px;font-weight:500}
+#app .wk-col h2 span{font-weight:400;color:var(--a-mute)}
+#app .wk-cards{display:flex;flex-direction:column;gap:8px;padding-top:4px}
+#app .wk-card{display:flex;gap:12px;height:120px;flex:none;padding:12px;border:1px solid var(--a-hair);border-radius:8px;background:white;text-align:left}
+#app .wk-card:hover{background:#f7f7f7}
+#app .wk-card.empty{height:auto;border-style:dashed;background:none}
+#app .wk-f{position:relative;flex:none;width:36px;height:36px}
+#app .wk-f .sm{position:absolute;right:-4px;bottom:-4px;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:white}
+#app .wk-m{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+#app .wk-top{display:flex;align-items:center;gap:6px;height:18px;font-size:12px;color:var(--a-mute)}
+#app .wk-top .own{margin-left:auto;display:flex;align-items:center;gap:6px}
+#app .wk-top .own.need{color:var(--a-ink)}
+#app .wk-t{height:40px;font-size:14px;line-height:20px;color:var(--a-ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#app .wk-b{display:flex;align-items:center;gap:8px;height:20px}
+#app .wk-chips{flex:1;min-width:0;display:flex;gap:6px}
+#app .wk-chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border:1px solid var(--a-hair);border-radius:6px;font-size:11.5px;color:var(--a-body,#3f3f46)}
+#app .wk-steps{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--a-mute)}
+#app .wk-steps span{display:flex;gap:3px}
+#app .wk-steps i{display:block;width:12px;height:4px;border-radius:999px;background:var(--a-soft)}
+#app .wk-steps i.on{background:var(--st)}
+#app .wk-e{display:flex;flex-direction:column;gap:4px;font-size:14px;line-height:20px}
+#app .wk-e small{font-size:13px;line-height:18px;color:var(--a-mute)}
 /* floating cards: Threads and Browser (features/agents/panel.tsx, browser.tsx) */
 .fcard{position:absolute;top:56px;right:12px;z-index:20;display:flex;flex-direction:column;gap:10px;width:360px;padding:16px 16px 12px;border:1px solid var(--a-hair);border-radius:16px;background:var(--a-card);box-shadow:0 12px 32px oklch(0% 0 0 / .1),0 1px 2px oklch(0% 0 0 / .06);animation:grow .15s cubic-bezier(.2,.8,.2,1)}
 .fcard.thr{width:340px;max-height:min(520px,calc(100% - 196px))}
@@ -897,8 +959,8 @@ h3.ct{font-size:15px;font-weight:600;letter-spacing:-.01em}
               <div class="side-h">
                 <button class="ib" data-act="collapse" data-tip="Hide sidebar ⌘\" aria-label="Hide sidebar" data-icon="SidebarLeft"></button>
                 <span class="sp">
-                  <button class="ib inbox" data-act="noop" data-tip="Inbox · 1" aria-label="Inbox · 1" data-icon="Inbox"></button>
-                  <button class="ib" data-act="noop" data-tip="Tasks" aria-label="Tasks" data-icon="Kanban"></button>
+                  <button class="ib inbox" id="inboxBtn" data-act="inbox" data-tip="Inbox · 1" aria-label="Inbox · 1" data-icon="Inbox"></button>
+                  <button class="ib" id="workBtn" data-act="work" data-tip="Work" aria-label="Work" data-icon="Kanban"></button>
                   <button class="ib" data-act="new" data-tip="New agent" aria-label="New agent" data-icon="PlusSign"></button>
                 </span>
               </div>
@@ -933,6 +995,7 @@ h3.ct{font-size:15px;font-weight:600;letter-spacing:-.01em}
               </form>
             </div>
           </section>
+          <section class="pagev" id="pageV" hidden></section>
           <aside class="demo-dock" id="demoDock" aria-label="Computer"></aside>
         </div>
       </div>
@@ -1219,7 +1282,10 @@ new MutationObserver(centerFaces).observe(app, { childList: true, subtree: true 
 addEventListener('load', centerFaces)
 /* people faces: packages/app/src/lib/sprite-face.ts, built */
 var SPRITE=(()=>{var h=Object.defineProperty;var P=Object.getOwnPropertyDescriptor;var j=Object.getOwnPropertyNames;var D=Object.prototype.hasOwnProperty;var z=(s,t)=>{for(var e in t)h(s,e,{get:t[e],enumerable:!0})},O=(s,t,e,M)=>{if(t&&typeof t=="object"||typeof t=="function")for(let i of j(t))!D.call(s,i)&&i!==e&&h(s,i,{get:()=>t[i],enumerable:!(M=P(t,i))||M.enumerable});return s};var G=s=>O(h({},"__esModule",{value:!0}),s);var n3={};z(n3,{spriteFace:()=>r3});var n="#0b0b0b",c="#19B3B1",L="#FF7A59",f="#ee8149",C="#64ae59",m="#3d8fdc",Z="#e4587e",Q="#f7c948",l="#b79cf2",d="#9ab7ff",H="#0e7f7e",J="#8a72c4",K="#2e6ba5";function N(s,t,e){return"#"+[1,3,5].map(i=>{let y=parseInt(s.slice(i,i+2),16),$=parseInt(t.slice(i,i+2),16);return Math.round(y+($-y)*e).toString(16).padStart(2,"0")}).join("")}var U=(s,t)=>N(s,"#ffffff",t);function V(s){let t=2166136261;for(let e=0;e<s.length;e++)t=Math.imul(t^s.charCodeAt(e),16777619);return t=t||1,e=>(t^=t<<13,t^=t>>>17,t^=t<<5,e[Math.floor((t>>>0)/4294967296*e.length)])}var p=(s,t)=>`<path d="${s}" fill="${t}"/>`,r=(s,t,e)=>`<path d="${s}" fill="none" stroke="${t}" stroke-width="${e}"/>`,o=(s,t,e,M,i)=>`<ellipse cx="${s}" cy="${t}" rx="${e}" ry="${M}" fill="${i}"/>`,g=(s,t)=>`<g transform="${s}">${t}</g>`,W={[c]:[H,[L,Z,Q]],[L]:["#c4553a",[c,m,d]],[f]:["#b36137",[c,m,l]],[C]:["#4b8343",[Z,l,L]],[m]:[K,[Q,f,L]],[Z]:["#ab425f",[C,c,Q]],[Q]:["#c49a2c",[m,l,c]],[l]:[J,[C,Q,f]],[d]:["#6f8bd1",[L,Q,f]]},a=(s,t,e=2.5)=>`<path d="${s}" fill="${t}" stroke="${n}" stroke-width="${e}"/>`,b=s=>p(s,"#fff"),u=(s,t,e)=>g(`translate(${s} ${t}) scale(${e})`,b("M0-6Q1-1 5 0Q1 1 0 6Q-1 1-5 0Q-1-1 0-6Z")),X={water:{colors:[c,m,d],eyes:[49,54],items:["drop","bubble"],body:"M56 11C55 27 80 38 80 55C81 72 68 84 50 84C32 84 20 74 20 58C20 41 40 33 51 15Q55 8 56 11Z",band:"M75 41Q80 48 80 55C81 72 68 84 50 84Q32 84 24 72C38 81 60 76 68 65Q76 55 75 41Z",details:()=>b("M43 34C41 39 34 43 31 49Q28 53 28 48C29 42 35 36 40 33Q44 30 43 34Z")+o(27,55,1.8,2.4,"#fff")+r("M61 75q6-2 9-6","#fff",2.5)},leaf:{colors:[C,c,Q,f],eyes:[47,50],items:["twig","drop"],body:"M78 15C75 28 84 46 73 62C63 77 45 83 28 75L24 81Q21 82 20 79L24 71C13 53 23 35 36 28C49 20 67 25 78 15Z",band:"M78 15C75 28 84 46 73 62C63 77 45 83 28 75L24 81Q21 82 20 79L24 71Q41 79 57 69C73 59 75 37 78 15Z",details:(s,t)=>r("M25 75q4-5 10-9m-5 5 1-7M57 40q10-7 17-17m-10 12 1-7m-5 10 9-1",t,2.5)+b("M30 38Q35 29 47 29Q49 30 46 32Q36 34 33 39Q29 43 30 38Z")},flame:{colors:[f,L,Q],eyes:[50,51],items:["spark"],body:"M56 10C54 24 68 27 67 39Q74 35 73 28C83 41 85 59 76 72C66 87 39 88 26 74C14 61 19 45 28 34Q27 44 33 44C32 28 50 25 56 10Z",band:"M73 28C83 41 85 59 76 72C66 87 39 88 26 74Q20 68 19 59C27 73 42 79 59 74C74 70 80 51 73 28Z",details:s=>p("M29 67C36 69 36 65 34 59Q43 64 45 70Q49 75 55 72Q62 69 65 62Q69 75 59 79Q39 86 29 67Z",s===Q?f:Q)+b("M51 25Q50 30 45 36Q42 40 40 39Q38 36 43 31Z")+o(38,43,1.8,2,"#fff")},cloud:{colors:[d,m,l,c],eyes:[50,51],items:["drop","flake"],armY:7,body:"M28 45C25 34 37 29 45 35C50 17 75 20 73 42C81 41 86 48 84 58Q83 65 77 69Q71 75 62 72Q51 79 39 73C26 77 16 70 16 59Q15 47 28 45Z",band:"M84 58Q83 65 77 69Q71 75 62 72Q51 79 39 73C26 77 16 70 16 59Q22 70 38 65Q49 72 61 65Q76 69 84 58Z",details:(s,t)=>r("M20 50q4-5 10-3m34-2q3-4 10-3",t,2.5)+b("M51 36Q53 28 61 28Q66 28 64 31Q57 31 54 37Q51 41 51 36Z")},star:{colors:[Q,Z,l,L,f],eyes:[50,49],items:["spark"],armY:5,body:"M45 19Q50 5 55 18L63 35L80 37Q93 38 83 48L70 59L73 75Q75 89 63 82L50 74L35 82Q23 88 27 74L30 59L17 48Q7 38 21 37L38 35Z",band:"M83 48L70 59L73 75Q75 89 63 82L50 74L35 82Q23 88 27 74L29 69Q28 79 37 74L50 67L66 76L63 56Z",details:(s,t)=>r("M53 22l5 12M21 42l8 3",t,2.5)+b("M49 21Q51 18 51 22L48 33Q46 38 43 37Q41 36 43 32Z")+u(65,69,.57)},pebble:{colors:[l,c,Z,f,d],eyes:[50,52],items:["twig","crystal"],body:"M19 51C22 41 37 36 46 29Q57 22 66 29Q73 33 77 44C83 50 87 60 80 67Q72 78 54 79L36 78C20 78 13 66 19 51Z",band:"M77 44C83 50 87 60 80 67Q72 78 54 79L36 78C25 78 18 72 17 64L32 70L51 73L68 67L79 58Z",details:(s,t)=>p("M22 52Q33 47 42 37Q35 49 20 57ZM58 29l6 2 7 7-5-1Z",t)+o(36,43,2.1,1.6,t)+o(40,39,1.4,1.2,n)+o(73,59,2,1.6,n)+o(70,63,1.5,1.1,t)+b("M44 35q6-7 13-6 2 1-1 3l-10 4q-4 1-2-1Z")},snowball:{colors:[m,d,l],eyes:[49,51],items:["flake"],body:"M21 48Q18 39 27 32Q30 24 39 24Q46 17 56 22Q67 19 73 30Q82 34 79 44Q86 53 79 62Q78 72 67 76Q60 84 50 80Q39 85 32 77Q20 76 21 66Q14 57 21 48Z",band:"M79 44Q86 53 79 62Q78 72 67 76Q60 84 50 80Q39 85 32 77Q20 76 21 66Q27 72 34 69Q41 77 50 71Q59 76 64 68Q74 69 74 60Q82 54 79 44Z",details:(s,t)=>u(36,36,1.17)+u(44,30,.56)+u(70,45,.66)+r("M55 28q4-2 7 1M26 62l2 2",t,2.5)},sprout:{colors:[f,Q,L,C],eyes:[50,55],items:["twig","drop"],shoot:r("M49 38q2-11 6-16",n,3)+a("M52 30Q38 32 33 20Q45 17 52 30Z",C)+a("M52 28Q52 13 70 12Q69 25 52 28Z",C)+r("M57 23l6-5","#4b8343",2.5),body:"M24 46C25 35 36 32 49 33C65 31 76 35 77 46C80 62 70 75 58 80L50 86Q48 87 46 83C30 80 18 64 24 46Z",band:"M77 46C80 62 70 75 58 80L50 86Q48 87 46 83Q34 80 28 71Q51 83 67 63Q73 56 72 46Z",details:(s,t)=>a("M24 46C25 35 36 32 49 33C65 31 76 35 77 46Q71 50 65 47Q59 51 52 48Q44 52 37 48Q29 51 24 46Z",t)+r("M32 41q3 3 6 0m5-3q3 3 6 0m7 3q3 3 6 0",n,2.5)+b("M27 53q2-4 4-1l-1 7q-2 4-4 0Z")},bubble:{colors:[c,d,Z,l,m],eyes:[50,49],items:["bubble","drop"],body:"M81 50C81 68 68 82 50 82C32 82 19 68 19 50C19 32 32 19 50 19C68 19 81 32 81 50Z",band:"M75 31Q81 39 81 50C81 68 68 82 50 82Q32 82 23 66C42 84 72 70 75 49Q77 39 75 31Z",details:s=>r("M65 33q5 3 6 9M37 71q6 3 11 3",s===l||s===Z?d:l,3)+b("M29 39C31 32 39 26 45 26Q49 26 46 30C39 32 36 34 32 40Q28 43 29 39Z")+o(26,46,1.9,2.7,"#fff")+u(68,65,.75)+a("M81 20a4 4 0 1 1-8 0a4 4 0 1 1 8 0Z",s)+o(76,19,1.2,1.2,"#fff")},crystal:{colors:[l,c,m,Z,d],eyes:[49,49],items:["crystal","spark"],body:"M21 39L44 16L61 18L79 34L77 63L57 84L36 80L20 64Z",band:"M61 18L79 34L77 63L57 84L36 80L20 64L33 67L59 70L67 38Z",details:(s,t)=>p("M21 39L44 16L33 36L30 46Z",t)+r("M21 39l12-3 34 2 12-4M44 16 33 36m28-18 6 20-4 26M20 64l13 3 26 3 18-7m-18 7-2 14",n,2.5)+b("M38 32L45 21L54 22L44 32Z")+b("M71 41l4-2-2 13-3 4Z")}},q=r("M-6 11q6 5 12-1",n,2.6),k=s=>o(s,0,3.2,3.2,n),_=k(-9)+k(9),t3=[_+q,r("M-13 2q4-6 8 0M5 2q4-6 8 0",n,3)+a("M-5 10q5 8 10 0z",n,2),k(-9)+r("M5 1q4-5 8 0",n,3)+q,r("M-13 1h8M5 1h8",n,3)+r("M-6 11q6 3 12-1",n,2.6),_+o(0,13,3,3.6,n),o(-9,0,4.2,4.2,n)+o(9,0,4.2,4.2,n)+o(-7.5,-1.5,1.4,1.4,"#fff")+o(10.5,-1.5,1.4,1.4,"#fff")+q],s3=o(-14,8,4,2.5,"#EDB5AE")+o(14,8,4,2.5,"#EDB5AE"),v={wave:"M35 63Q20 69 16 53C15 48 11 49 11 54Q12 75 35 69Z",low:"M36 62Q22 60 16 70C13 75 17 77 20 73Q25 66 36 68Z",out:"M36 61Q22 66 14 61C10 59 8 63 12 66Q23 74 36 67Z",hold:"M36 61Q22 68 15 59Q12 56 10 59Q8 62 12 65Q22 75 36 67Z"},e3={drop:a("M0-14C0-11 5-8 5-5a5 5 0 0 1-10 0Q-5-9 0-14Z",m)+o(-1.6,-6,1.1,1.7,"#fff"),twig:r("M0 2q-2-7 2-15m-3 10-4-4",n,2.5)+a("M0-7q-7 0-7-7 7 0 7 7Z",C)+a("M1-10q1-7 8-7-1 6-8 7Z",C),spark:a("M0-16Q1-9 6-8Q1-6 0 0Q-1-6-6-8Q-1-9 0-16Z",Q),flake:r("M0 0v-14m-5.8 3.5 11.6 7m-11.6 0 11.6-7",n,3)+o(0,-7,2.3,2.3,d),bubble:a("M5-5a5 5 0 1 1-10 0a5 5 0 1 1 10 0Z",l)+o(-1.5,-6.5,1.5,1.5,"#fff"),crystal:a("M0 0l-4-5 1-6 4-3 4 5-1 6Z",c)+r("M1-10l-1 5","#fff",2)};function r3(s){let t=V(s+"/sprite"),e=t(Object.values(X)),M=t(e.colors),[i,y]=W[M],$=U(t(y),.76),w=t(["hold","hold","wave","low","out"]),x=w==="hold"?g("translate(13 59)",e3[t(e.items)]):"",A=a(v[w],M)+x+g("translate(100 0) scale(-1 1)",a(v[t(["wave","low","out"])],M)),E=p(e.body,M)+p(e.band,i)+e.details(M,i)+r(e.body,n,3),[T,B]=e.eyes,S=g(`translate(${T} ${B})`,s3+t(t3)),F=t([-8,-4,0,4,8]),R=t([!0,!1])?" translate(100 0) scale(-1 1)":"",Y=g(`translate(0 ${e.armY||0})${R}`,A),I=g(`rotate(${F} 50 50)`,Y+(e.shoot||"")+E+S);return`<circle cx="50" cy="50" r="50" fill="${$}"/>${I}`}return G(n3);})();
-const pface = (email, size) => `<svg class="pf" viewBox="0 0 100 100" width="${size}" height="${size}" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${SPRITE.spriteFace(email.toLowerCase())}</svg>`
+const HUES = ['--hue-amber', '--hue-blue', '--hue-green', '--hue-red', '--hue-sky', '--hue-teal', '--hue-violet']
+const hueOf = email => { let h = 0; for (const c of email.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return HUES[h % HUES.length] }
+const initials = (name, n) => name.split(/[\s@._-]+/).map(w => w[0] || '').slice(0, n).join('').toUpperCase() || '?'
+const pface = (email, size) => { const h = hueOf(email); return `<span class="pf lf" aria-hidden="true" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .4)}px;color:var(${h});background:color-mix(in oklch,var(${h}) 18%,transparent)">${initials(nameOf(email), size < 24 ? 1 : 2)}</span>` }
 const BRAND = { google: 'google-sheets', google_chat: 'google-chat', google_contacts: 'google-contacts' }
 const glyph = (k, s = 16) => lg(BRAND[k] || k, s)
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR
@@ -1448,9 +1514,52 @@ const paintDock = () => {
     <div class="cp-body"><div class="cp-specs"><dl>${specs.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${a.browser ? '<button class="abtn" data-act="bigbrowser">Take over</button>' : ''}</div>
     ${a.browser ? `<div class="bz-scr">${live ? PAGE : '<p>Not browsing right now</p>'}</div>` : ''}</div>`
 }
-const render = () => { renderSide(); renderChat(); paintCard(); paintDock() }
-const select = a => { if (a === current) return; current = a; if (card !== 'threads') card = null; pageOpen = false; closeFloat(); render(); hop($(`#agents [data-agent="${a.id}"] .cr`)); if (!a.played && a.running) play(a) }
-const openThread = t => { current.thread = t.id; pageOpen = false; render() }
+
+/* Inbox and Work */
+let view = 'chat', heldAsk = null
+const ASKS = [{ id: 'k1', a: 'support', t: 's2', title: 'Send the $260 refund for order #4471?', text: 'Stripe says order #4471 asked for a $260 refund. That is over your $200 limit, so I left it for you.', options: [['Send refund', true], ['Leave it', false]], reply: { 'Send refund': 'Sent. Order #4471 is refunded, $260, and the customer has a note.', 'Leave it': "Okay, I'll leave order #4471 as it is." } }]
+let askOpen = 'k1'
+const STATE = { needs: ['Needs you', '#c7880a', '<circle cx="8" cy="8" r="6" fill="none" stroke="#c7880a" stroke-width="1.5"/><path d="M8 5v3.4M8 11h.01" stroke="#c7880a" stroke-width="1.6" stroke-linecap="round"/>'], working: ['Working', '#3b82f6', '<circle cx="8" cy="8" r="6" fill="none" stroke="#3b82f6" stroke-width="1.5" stroke-dasharray="2.2 2.2"/>'], review: ['In review', '#16a34a', '<path d="M1.8 8s2.3-4.2 6.2-4.2S14.2 8 14.2 8s-2.3 4.2-6.2 4.2S1.8 8 1.8 8Z" fill="none" stroke="#16a34a" stroke-width="1.4"/><circle cx="8" cy="8" r="1.8" fill="#16a34a"/>'], done: ['Done', '#8a8a8a', '<circle cx="8" cy="8" r="6" fill="none" stroke="#8a8a8a" stroke-width="1.4"/><path d="m5.4 8.2 1.8 1.8 3.4-3.6" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>'] }
+const EMPTY = { needs: ["You're all caught up", 'Questions and approvals for you land here.'], working: ["No one's working", 'Give an agent a task and it shows up here.'], review: ['Nothing to review', 'Work waiting for someone to check it.'], done: ['Nothing finished this week', 'Finished work stays here for 7 days.'] }
+const WORK = [
+  { a: 'support', t: 's2', title: 'Refund over $200 for order #4471', state: 'needs', owner: 'maya@acme.com', at: now - 3 * HOUR, steps: [1, 0, 0], links: [] },
+  { a: 'growth', t: 'g3', title: 'Q1 pricing test', state: 'working', owner: 'david@acme.com', at: now - 50 * MIN, steps: [1, 1, 0, 0], links: [] },
+  { a: 'ops', t: 'o2', title: 'Payment failed for Northwind', state: 'working', owner: 'pablo@acme.com', at: now - 3 * HOUR, steps: [1, 1, 0], links: [] },
+  { a: 'ops', t: null, title: 'Retry failed payouts twice before flagging them', state: 'review', owner: 'maya@acme.com', at: now - 5 * HOUR, steps: [1, 1, 1], links: [['pr', '#212']] },
+  { a: 'sales', t: null, title: 'Northwind follow-up', state: 'done', owner: 'maya@acme.com', at: now - 26 * HOUR, steps: [1, 1], links: [] },
+  { a: 'growth', t: 'g2', title: 'Weekly signups post', state: 'done', owner: 'david@acme.com', at: now - 4 * DAY, steps: [1, 1], links: [] },
+]
+const sm = (st, s = 14) => `<svg width="${s}" height="${s}" viewBox="0 0 16 16" role="img" aria-label="${STATE[st][0]}">${STATE[st][2]}</svg>`
+const openAsks = () => ASKS.filter(k => !k.done)
+const paintNav = () => {
+  const n = openAsks().length, ib = $('#inboxBtn')
+  ib.classList.toggle('none', !n); ib.dataset.tip = n ? `Inbox · ${n}` : 'Inbox'; ib.setAttribute('aria-label', ib.dataset.tip)
+  ib.setAttribute('aria-current', view === 'inbox'); $('#workBtn').setAttribute('aria-current', view === 'work')
+}
+const paintPage = () => {
+  const pv = $('#pageV')
+  app.classList.toggle('on-page', view !== 'chat'); pv.hidden = view === 'chat'; paintNav()
+  if (view === 'inbox') {
+    const list = openAsks()
+    pv.innerHTML = `<div class="ibx">${list.length ? `<h1>Inbox <span>${list.length}</span></h1><div class="ibx-list">${list.map(k => { const a = byId(k.a), open = askOpen === k.id; return `<article class="ibx-line${open ? ' open' : ''}"><div class="ibx-row"><button data-act="askline" data-ask="${k.id}" aria-expanded="${open}">${face(a.look, 32)}<span>${esc(k.title)}</span></button>${open ? `<a href="#" data-act="askchat" data-ask="${k.id}">Open chat${ic('ArrowUpRight01', 12)}</a>` : ''}</div>${open ? `<div class="ibx-body"><p>${esc(k.text)}</p><div class="ibx-btns">${k.options.map(([o, rec]) => `<button class="${rec ? 'pri' : ''}" data-act="askanswer" data-ask="${k.id}" data-opt="${o}">${o}</button>`).join('')}</div></div>` : ''}</article>` }).join('')}</div>` : `<div class="calm"><div class="calm-cards">${AGENTS.slice(1, 4).map(a => `<div>${face(a.look, 26)}<span><i></i><i></i></span>${ic('CheckmarkCircle02', 14)}</div>`).join('')}</div><b>Nothing needs you right now</b><span>Questions and approvals from your agents will show up here.</span></div>`}</div>${heldAsk ? `<div class="undo" role="status">${face(byId(heldAsk.k.a).look, 28)}<span>${esc(heldAsk.o)}</span><button data-act="askundo">Undo</button><i></i></div>` : ''}`
+  } else if (view === 'work') {
+    const cols = ['needs', 'working', 'review', 'done'].map(st => [st, WORK.filter(w => w.state === st)])
+    pv.innerHTML = `<header class="wk-h">${ic('Kanban', 16)}<span>Work</span><button class="ib" data-act="noop" aria-label="Filter" data-tip="Filter"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4.5h11M4.5 8h7M6.5 11.5h3"/></svg></button></header>
+      <div class="wk">${cols.map(([st, ws]) => `<section class="wk-col" aria-label="${STATE[st][0]}"><h2>${sm(st)}${STATE[st][0]}<span>${ws.length}</span></h2><div class="wk-cards">${ws.length ? ws.map(w => { const a = byId(w.a), d = w.steps.filter(Boolean).length, nm = nameOf(w.owner); return `<button class="wk-card" data-act="workopen" data-w="${WORK.indexOf(w)}" style="--st:${STATE[st][1]}"><span class="wk-f">${face(a.look, 36)}<span class="sm">${sm(st)}</span></span><span class="wk-m"><span class="wk-top"><span>${esc(a.name)}</span><span>·</span><span>${ago(w.at)}</span><span class="own${st === 'needs' ? ' need' : ''}" title="${st === 'needs' ? 'Waiting on' : 'Owner:'} ${nm}">${nm}${pface(w.owner, 18)}</span></span><span class="wk-t">${esc(w.title)}</span><span class="wk-b"><span class="wk-chips">${w.links.map(([, l]) => `<span class="wk-chip"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-4"/></svg>${l}</span>`).join('')}</span><span class="wk-steps" title="${d} of ${w.steps.length} steps done"><span>${w.steps.map(x => `<i class="${x ? 'on' : ''}"></i>`).join('')}</span>${d}/${w.steps.length}</span></span></span></button>` }).join('') : `<div class="wk-card empty"><span class="wk-e"><span>${EMPTY[st][0]}</span><small>${EMPTY[st][1]}</small></span></div>`}</div></section>`).join('')}</div>`
+  } else pv.innerHTML = ''
+}
+const goView = v => { view = v; closeFloat(); paintPage() }
+const settleAsk = () => {
+  if (!heldAsk) return
+  const { k, o } = heldAsk, a = byId(k.a), t = a.threads.find(x => x.id === k.t)
+  clearTimeout(heldAsk.timer); heldAsk = null; k.done = true
+  t.waiting = false; t.msgs.push(['u', o]); t.msgs.push(['a', k.reply[o]]); t.at = Date.now()
+  const w = WORK.find(x => x.t === k.t); if (w) { w.state = 'done'; w.steps = w.steps.map(() => 1); w.at = Date.now() }
+  renderSide(); if (current === a && a.thread === t.id) renderChat(); paintPage()
+}
+const render = () => { renderSide(); renderChat(); paintCard(); paintDock(); paintPage() }
+const select = a => { if (view !== 'chat') { view = 'chat'; paintPage() } if (a === current) return; current = a; if (card !== 'threads') card = null; pageOpen = false; closeFloat(); render(); hop($(`#agents [data-agent="${a.id}"] .cr`)); if (!a.played && a.running) play(a) }
+const openThread = t => { view = 'chat'; current.thread = t.id; pageOpen = false; render() }
 
 /* the scripted demo: the question types itself, the agent works, then streams its answer */
 const reply = async (a, t, steps, text) => {
@@ -1711,6 +1820,13 @@ const ACTS = {
   connections: () => openSettings('apps'),
   you: b => { const m = pop(`<div class="prow">${pface(ME.email, 28)}<span style="display:grid;line-height:1.25"><span>${ME.name}</span><small style="font-size:11.5px;color:var(--a-mute)">${ME.email}</small></span></div><hr><button class="choice">${`<span style="color:var(--a-mute)">${ic('Logout01', 15)}</span>`}<span class="tx">Sign out</span></button>`); m.addEventListener('click', e => { if (e.target.closest('.choice')) closeFloat() }); openFloat(b, m, 'start', true) },
   setup: () => openSetup('general'),
+  inbox: () => goView(view === 'inbox' ? 'chat' : 'inbox'),
+  work: () => goView(view === 'work' ? 'chat' : 'work'),
+  askline: el => { askOpen = askOpen === el.dataset.ask ? null : el.dataset.ask; paintPage() },
+  askchat: el => { const k = ASKS.find(x => x.id === el.dataset.ask), a = byId(k.a); view = 'chat'; a.thread = k.t; if (a === current) render(); else select(a) },
+  askanswer: el => { settleAsk(); const k = ASKS.find(x => x.id === el.dataset.ask); k.done = true; heldAsk = { k, o: el.dataset.opt, timer: setTimeout(settleAsk, 5000) }; paintPage() },
+  askundo: () => { clearTimeout(heldAsk.timer); heldAsk.k.done = false; askOpen = heldAsk.k.id; heldAsk = null; paintPage() },
+  workopen: el => { const w = WORK[el.dataset.w], a = byId(w.a); view = 'chat'; a.thread = w.t || a.id; if (a === current) render(); else select(a) },
   computer: () => { pageOpen = false; dockOpen = !dockOpen; if (dockOpen && card === 'threads') card = null; hideTip(); renderHead(); paintCard(); paintDock() },
   openpage: () => { pageWide = false; pageOpen = true; if (card === 'threads') card = null; renderHead(); paintCard(); paintDock() },
   enlargepage: () => { pageWide = !pageWide; paintDock() },
