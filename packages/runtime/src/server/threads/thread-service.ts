@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { FastifyReply } from 'fastify'
 import type { Selectable } from 'kysely'
-import { pipeUIMessageStreamToResponse, type UIMessage, type UIMessageChunk } from 'ai'
+import { type UIMessage, type UIMessageChunk } from 'ai'
 import { applySpecPatch, pipeJsonRender, SPEC_DATA_PART_TYPE, type JsonPatch } from '@json-render/core'
 import type { CardSpec } from '@openhut/common/cards/card.ts'
 import * as z from 'zod/mini'
@@ -479,14 +479,10 @@ export const threadService = {
     return movedTo
   },
 
-  async follow({ id, after, reply }: { id: string; after: Promise<string | undefined>; reply: FastifyReply }): Promise<void> {
-    const closed = new AbortController()
-    reply.raw.on('close', () => closed.abort())
+  async follow({ after, reply }: { after: Promise<string | undefined>; reply: FastifyReply }): Promise<FastifyReply> {
     const turnId = await after
-    const stream = turnId ? turns.subscribe({ thread: id, id: turnId, signal: closed.signal }) : null
-    reply.hijack()
-    if (stream) pipeUIMessageStreamToResponse({ response: reply.raw, stream, headers: { [TURN]: turnId } })
-    else reply.raw.end()
+    if (turnId) reply.header(TURN, turnId)
+    return reply.send('')
   },
 
   nextTurn: (id: string, ms?: number): Promise<string | undefined> => turns.next({ thread: id, ms }),
