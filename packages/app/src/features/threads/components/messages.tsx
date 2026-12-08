@@ -30,7 +30,7 @@ import { PlaceIcon } from '@/components/place-icon'
 import { doneText, WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
 import { homePathsIn, linkHomeFiles } from '@/features/threads/files'
 import { agentRowHeight, orbOf, splitLive, errorParts, errorUnder, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
-import { RetryButton, StopButton, WorkLine } from '@/features/threads/components/work'
+import { RetryButton, StopButton, SubagentRows, Thoughts, WorkLine } from '@/features/threads/components/work'
 import { Orb } from '@/components/orb'
 import { MessageCard } from '@/features/threads/components/card'
 import { bullets, media, settled } from '@/lib/markdown'
@@ -44,7 +44,7 @@ import { CallText, webhookOf, WebhookMessage } from '@/features/threads/componen
 import { callOf } from '@/lib/webhook-call'
 import { CallCardMessage } from '@/components/call-card'
 import { FileChip } from '@/features/threads/components/file-drop'
-import { ImageViewer, ZoomImage } from '@/features/threads/components/image-viewer'
+import { ZoomImage } from '@/features/threads/components/image-viewer'
 
 const SYSTEM = 'flex min-w-0 items-center gap-1.5 text-[13px]/[18px] text-mute'
 
@@ -53,8 +53,9 @@ type Asked = z.infer<typeof Asked>
 
 export type AgentMessage = UIMessage<unknown, { tool: ToolProgress; calls: ChatCall[]; work: Work; spec: SpecDataPart; asks: string[]; notified: Notified; 'webhook-setup': WebhookSetup; artifact: unknown; tasks: unknown; asked: Asked[]; step: Record<string, never>; status: TurnStatus }>
 type AgentPart = AgentMessage['parts'][number]
+const ThoughtMeta = z.object({ openhut: z.object({ ms: z.number() }) })
 
-export const ChatFiles = createContext<{ agentId: string; threadId: string; save: (path: string) => void }>({ agentId: '', threadId: '', save: () => undefined })
+export const ChatFiles = createContext<{ agentId: string; threadId: string; show: (path: string) => void }>({ agentId: '', threadId: '', show: () => undefined })
 
 
 export type AskSlots = { Cards: ComponentType<{ agent: Agent; ids: string[] }>; Pending: ComponentType<{ agent: Agent; threadId: string; shown: Set<string> }> }
@@ -133,6 +134,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const failed = (message.metadata as { failed?: boolean } | undefined)?.failed === true
   const blocks = failed || failure ? [] : blocksOf(message)
   const ids = changesOf(message)
+  const thoughts = message.parts.flatMap((part) => part.type === 'reasoning' ? [{ text: part.text, state: part.state, ms: z.safeParse(ThoughtMeta, part.providerMetadata).data?.openhut.ms }] : [])
   const stored = workOf(message)
   const work = stored && withoutCards(stored)
   const error = failure ?? (failed ? textOf(message) : errorUnder({ work, answered: blocks.length > 0 }) ?? (message.parts.some((part) => part.type !== 'step-start') ? undefined : 'Stopped.'))
@@ -165,10 +167,12 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
     {stop && <StopButton name={agent.name} onStop={stop} />}
   </div>
   const docked = status && dock ? createPortal(status, dock) : status
-  if (waiting && !work && !ids.length) return docked
+  if (waiting && !work && !ids.length && !thoughts.length) return docked
   return <>{waiting && docked}{named && !waiting && <div className={cn(SYSTEM, 'justify-center')}>Message from <span className={cn('inline-flex items-center gap-1 font-medium text-body', live && 'talking')}><Face agent={agent} size={16} />{agent.name}</span></div>}<div data-reply={message.id} data-author={agent.id} className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
     <Tooltip label={agent.name} side="bottom"><span className={cn('-mt-1 shrink-0', live && !blocks.length && 'talking')}><Face agent={agent} size={28} /></span></Tooltip>
     <CopyMenu text={textOf(message)}><div className={cn(agentRowHeight({ named, answered: blocks.length > 0 || !!work }), 'flex min-w-0 flex-col gap-2 rounded-xl transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu')}>
+      {thoughts.length > 0 && <Thoughts thoughts={thoughts} live={live} />}
+      {live && <SubagentRows agentId={agent.id} />}
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} docked={waiting} onRetry={onRetry} />}
       {blocks.map((block, index) => block.type === 'text'
         ? <div key={index} className={cn('msg-t text-base/[22px]', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
@@ -260,14 +264,14 @@ function CopyMenu({ text, children }: { text: string; children: ReactElement }) 
 }
 
 function SentFile({ name, path, mediaType }: { name: string; path: string; mediaType: string }) {
-  const { agentId, threadId, save } = useContext(ChatFiles)
+  const { agentId, threadId, show } = useContext(ChatFiles)
   const thumb = useThumb({ agentId, threadId, path, mediaType })
-  const [open, setOpen] = useState(false)
-  return <>
-    {thumb ? <Button type="button" variant="bare" aria-label={`Open ${name}`} onClick={() => setOpen(true)} className="block h-auto cursor-zoom-in overflow-hidden rounded-xl border-[0.5px] border-hair bg-transparent p-0"><img src={thumb} alt={name} className="block max-h-[240px] max-w-[min(320px,100%)] object-cover" /></Button>
-      : <FileChip name={name} image={mediaType.startsWith('image/')} onOpen={() => save(path)} />}
-    {open && thumb && <ImageViewer src={thumb} name={name} onClose={() => setOpen(false)} />}
-  </>
+  if (!thumb) return <FileChip name={name} image={mediaType.startsWith('image/')} onOpen={() => show(path)} />
+  return <Thumb src={thumb} name={name} onOpen={() => show(path)} />
+}
+
+function Thumb({ src, name, onOpen }: { src: string; name: string; onOpen: () => void }) {
+  return <Button type="button" variant="bare" aria-label={`Open ${name}`} onClick={onOpen} className="block h-auto w-fit cursor-pointer overflow-hidden rounded-xl border-[0.5px] border-hair bg-transparent p-0"><img src={src} alt={name} className="block max-h-[240px] max-w-[min(320px,100%)] object-cover" /></Button>
 }
 
 function FileCode({ children, className }: { children?: ReactNode; className?: string }) {
@@ -285,10 +289,10 @@ function ChatImage({ src, alt }: { src?: string | Blob; alt?: string }) {
 }
 
 function HomeImage({ path }: { path: string }) {
-  const { agentId, threadId, save } = useContext(ChatFiles)
+  const { agentId, threadId, show } = useContext(ChatFiles)
   const thumb = useThumb({ agentId, threadId, path, mediaType: mediaTypeOf(path) })
-  if (!thumb) return <FileChip name={nameOf(path)} image onOpen={() => save(path)} />
-  return <ZoomImage src={thumb} name={nameOf(path)} className="max-w-[520px] border border-hair" />
+  if (!thumb) return <FileChip name={nameOf(path)} image onOpen={() => show(path)} />
+  return <Thumb src={thumb} name={nameOf(path)} onOpen={() => show(path)} />
 }
 
 function mediaTypeOf(path: string) {
@@ -339,6 +343,7 @@ export function changesOf(message: AgentMessage): string[] {
 export function uiMessageOf(message: ChatMessage): AgentMessage {
   return { id: message.id, role: message.role, metadata: message.metadata, parts: message.parts.flatMap((part): AgentPart[] => {
     if (part.type === 'text' && typeof part.text === 'string') return [{ type: 'text', text: part.text }]
+    if (part.type === 'reasoning' && typeof part.text === 'string') return [{ type: 'reasoning', text: part.text, state: part.state === 'streaming' ? 'streaming' : 'done', providerMetadata: z.safeParse(ThoughtMeta, part.providerMetadata).data }]
     if (part.type === 'data-tool') return [{ type: 'data-tool', data: z.safeParse(ToolProgress, part.data).data ?? {} }]
     if (part.type === 'data-work') return z.safeParse(Work, part.data).data ? [{ type: 'data-work', id: 'work', data: z.parse(Work, part.data) }] : []
     if (part.type === 'data-calls') return [{ type: 'data-calls', data: z.safeParse(z.array(ChatCall), part.data).data ?? [] }]

@@ -38,7 +38,11 @@ const NOTE: Record<ArtifactAccess, string> = {
   link: 'Anyone with the link can view it. No sign-in.',
 }
 
-export function ArtifactDock({ agent, artifactId, row, enlarged, closing = false, instant = false, onEnlarge, onClose }: { agent: Agent; artifactId: string; row: HTMLElement | null; enlarged: boolean; closing?: boolean; instant?: boolean; onEnlarge: (enlarged: boolean) => void; onClose: () => void }) {
+export type PaneProps = { sheet?: boolean; still?: boolean; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }
+
+// pane: something other than an artifact shown in the same dock, like a file from the agent's home.
+export function ArtifactDock({ agent, artifactId, row, enlarged, closing = false, instant = false, pane, onEnlarge, onClose }: { agent: Agent; artifactId: string; row: HTMLElement | null; enlarged: boolean; closing?: boolean; instant?: boolean; pane?: (props: PaneProps) => ReactNode; onEnlarge: (enlarged: boolean) => void; onClose: () => void }) {
+  const shown = (props: PaneProps) => pane ? pane(props) : <ArtifactPane key={artifactId} agent={agent} artifactId={artifactId} {...props} />
   const split = useSplit(row)
   const sheet = split.total > 0 && split.total < DOCK_FROM
   useEffect(() => { if (sheet) onEnlarge(false) }, [sheet, onEnlarge])
@@ -56,12 +60,12 @@ export function ArtifactDock({ agent, artifactId, row, enlarged, closing = false
   }, [enlarged, onEnlarge])
   if (!split.total) return null
   if (enlarged && !sheet) return <section aria-label="Artifact" className="flex min-w-0 flex-1 flex-col bg-card">
-    <ArtifactPane key={artifactId} agent={agent} artifactId={artifactId} enlarged onEnlarge={onEnlarge} onClose={onClose} />
+    {shown({ enlarged: true, onEnlarge, onClose })}
   </section>
   if (sheet) return <Dialog size="window" label="Artifact" onClose={onClose}>
-    <ArtifactPane key={artifactId} agent={agent} artifactId={artifactId} sheet onClose={onClose} />
+    {shown({ sheet: true, onClose })}
   </Dialog>
-  return <SplitPane split={split} label="Artifact" closing={closing} instant={instant || shrunk}>{(still) => <ArtifactPane key={artifactId} agent={agent} artifactId={artifactId} still={still} enlarged={false} onEnlarge={onEnlarge} onClose={onClose} />}</SplitPane>
+  return <SplitPane split={split} label="Artifact" closing={closing} instant={instant || shrunk}>{(still) => shown({ still, enlarged: false, onEnlarge, onClose })}</SplitPane>
 }
 
 function SplitPane({ split, label, closing, instant, children }: { split: ReturnType<typeof useSplit>; label: string; closing: boolean; instant: boolean; children: (still: boolean) => ReactNode }) {

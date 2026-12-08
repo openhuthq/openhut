@@ -12,6 +12,7 @@ import { ErrorBoundary } from '@/components/error-boundary'
 import { useQueryClient } from '@tanstack/react-query'
 import { AGENT_DIALOGS, agentPath, artifactPath, goneAgentPath, threadRoute, type AgentDialog } from '@/config/paths'
 import { ArtifactDock, NotesMarkdown } from '@/features/artifacts/artifact-pane'
+import { FILE_PREFIX, FilePane } from '@/features/threads/components/file-pane'
 import { useLast, usePresence } from '@/lib/motion'
 import { ArtifactCardLink } from '@/features/artifacts/artifact-card'
 import { useAgent, useAgents } from '@/lib/queries/agents'
@@ -104,7 +105,8 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
           onBrowser={hasBrowser ? () => navigate(agentPath({ agentId, dialog: 'browser' })) : undefined} />}
       </div>
     </Dock>}
-    {artifactPane.mounted && shownArtifact && !(artifactPane.closing && docked) && <ArtifactDock agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} instant={swapped} onEnlarge={setEnlarged} onClose={leave} />}
+    {artifactPane.mounted && shownArtifact && !(artifactPane.closing && docked) && <ArtifactDock agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} instant={swapped} onEnlarge={setEnlarged} onClose={leave}
+      pane={shownArtifact.startsWith(FILE_PREFIX) ? (props) => <FilePane key={shownArtifact} agentId={agentId} threadId={threadId ?? agentId} path={shownArtifact.slice(FILE_PREFIX.length)} {...props} /> : undefined} />}
     </div></ChatParts></NotesMarkdown>
     {dialogs}
   </>

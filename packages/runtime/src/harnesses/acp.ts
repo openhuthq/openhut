@@ -72,6 +72,8 @@ function eventOf(update: SessionUpdate): ChatEvent | undefined {
   switch (update.sessionUpdate) {
     case 'agent_message_chunk':
       return update.content.type === 'text' ? { type: 'text', delta: update.content.text } : undefined
+    case 'agent_thought_chunk':
+      return update.content.type === 'text' ? { type: 'reasoning', delta: update.content.text } : undefined
     case 'tool_call':
     case 'tool_call_update': {
       const meta = update._meta?.claudeCode

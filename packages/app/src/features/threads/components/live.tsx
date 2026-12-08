@@ -113,7 +113,7 @@ export function WorkStatus({ threadId, from, agentId }: { threadId: string; from
 
 function helpingLine(helping: { title: string }[]): string {
   const [first] = helping
-  return helping.length === 1 ? `Sub-agent: ${first!.title}` : `${helping.length} sub-agents: ${first!.title}`
+  return helping.length === 1 ? `Sub-agent: ${first!.title}` : `${helping.length} sub-agents working`
 }
 
 export function Since({ from }: { from: number }) {

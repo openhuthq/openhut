@@ -15,6 +15,7 @@ import { navigate } from '@/lib/router'
 import { toast, toastError } from '@/lib/toast'
 import { StatusMark } from '@/components/status-mark'
 import { cn } from '@/lib/utils'
+import { useAgentsLive } from '@/lib/thread-live'
 import { CARD_SHELL } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
 import { useAgentTools, useConnections, useSetToolPermission } from '@/lib/queries/connections'
@@ -60,6 +61,38 @@ export function WorkLine({ agent, work: all, notes = [], live, answered, docked 
     {work.calls.filter((call) => call.status === 'blocked').map((call) => <Blocked key={call.id} agent={agent} call={call} />)}
     {now}
   </>
+}
+
+export type Thought = { text: string; state?: 'streaming' | 'done'; ms?: number }
+
+// While the model reasons, its last lines show faded at the top; once it moves on they fold into "Thought for 1m 20s".
+export function Thoughts({ thoughts, live }: { thoughts: Thought[]; live: boolean }) {
+  const text = thoughts.map((each) => each.text.trim()).filter(Boolean).join('\n\n')
+  if (!text) return null
+  const ms = thoughts.reduce((sum, each) => sum + (each.ms ?? 0), 0)
+  if (live && thoughts.at(-1)?.state === 'streaming') return <div className="flex flex-col gap-0.5 border-l-[1.5px] border-hair py-0.5 pl-3 text-sm" role="status">
+    <span className="text-body">Thinking</span>
+    <div className="flex max-h-[66px] flex-col justify-end overflow-hidden text-mute [mask-image:linear-gradient(to_bottom,transparent,black_45%)]"><Md text={text} compact className="text-sm text-mute" /></div>
+  </div>
+  return <Collapsible className="text-sm text-body">
+    <CollapsibleTrigger className="group/thought -ml-1 flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent py-[3px] pr-2 pl-1 text-left text-inherit hover:bg-tint">
+      <span className="text-mute">{ms >= 1000 ? `Thought for ${durationOf(ms)}` : 'Thought'}</span>
+      <I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute-2 [transition:transform_.15s] group-data-panel-open/thought:rotate-90" />
+    </CollapsibleTrigger>
+    <CollapsibleContent><div className="mt-1 mb-0.5 ml-[9px] border-l-[1.5px] border-hair py-0.5 pl-3"><Md text={text} compact className="text-sm text-mute" /></div></CollapsibleContent>
+  </Collapsible>
+}
+
+// More than one sub-agent at once: one row each, so a long hand-off shows what is still running.
+export function SubagentRows({ agentId }: { agentId: string }) {
+  const children = useAgentsLive().get(agentId)?.subagents ?? []
+  if (children.length < 2) return null
+  return <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-sm">
+    {children.map((child) => <li key={child.id} className="flex min-w-0 items-center gap-2 py-[3px]">
+      {child.status === 'working' ? <Orb state="working" size={16} /> : <StatusMark mark={child.status === 'done' ? 'done' : 'failed'} size={12} />}
+      <span className={cn('min-w-0 truncate', child.status === 'working' ? 'text-body' : 'text-mute')}>Sub-agent: {child.title}</span>
+    </li>)}
+  </ul>
 }
 
 function Mark({ call, size = 14 }: { call: ToolCall; size?: number }) {

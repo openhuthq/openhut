@@ -9,6 +9,7 @@ import { manifest } from './events.ts'
 
 const EMPTY_AUTH = { version: 1, providers: {} }
 const PYTHON_PLUGIN = 'openhut'
+export const REASONING_EFFORT = 'medium'
 
 type HermesPart = { prompt?: string; config?: Record<string, unknown>; env?: Record<string, string>; auth?: object; restart?: unknown }
 
@@ -18,6 +19,7 @@ export function render(input: Omit<AgentCtx, 'gateway'>): AgentFiles {
   const merged = merge([...parts.map((part) => part.config ?? {}), {
     mcp_servers: { openhut: { url: `${ctx.gateway}/api/v1/mcp`, headers: { Authorization: `Agent ${ctx.token}` } } },
     plugins: { enabled: [PYTHON_PLUGIN], entries: { [PYTHON_PLUGIN]: { settings: manifest() } } },
+    agent: { reasoning_effort: REASONING_EFFORT },
   }])
   const env = Object.assign({ OPENHUT_GATEWAY: ctx.gateway, OPENHUT_AGENT_TOKEN: ctx.token }, ...parts.map((part) => part.env))
   const tools = plugins().flatMap((plugin) => Object.entries(plugin.tools ?? {}).filter(([name]) => GENERIC.has(name)).map(([name, tool]) => [name, tool.description, Object.keys(tool.input)]))

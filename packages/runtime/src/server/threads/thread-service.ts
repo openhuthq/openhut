@@ -1118,6 +1118,8 @@ async function relay({ agent, session, message, writer, signal, work, retry = fa
   const asked = await openAiOf({ agentId: agent.id, message })
   let text = 0
   let open = false
+  let thought = 0
+  let thinking = 0
   let finish: string | null | undefined
   let ended = false
   let status = ''
@@ -1133,7 +1135,19 @@ async function relay({ agent, session, message, writer, signal, work, retry = fa
     if (event.type === 'error') throw new Error(modelFailure({ name: agent.name, message: event.message }))
     if (event.type === 'done') ({ finish, ended } = event)
     if (event.type === 'status') say(event.text)
-    if (event.type === 'tool' || event.type === 'text') say('')
+    if (event.type === 'tool' || event.type === 'text' || event.type === 'reasoning') say('')
+    if (thinking && event.type !== 'reasoning' && event.type !== 'status') {
+      writer.write({ type: 'reasoning-end', id: `r${thought}`, providerMetadata: { openhut: { ms: Date.now() - thinking } } })
+      thinking = 0
+    }
+    if (event.type === 'reasoning') {
+      if (open) writer.write({ type: 'text-end', id: `t${text}` })
+      open = false
+      if (!thinking) writer.write({ type: 'reasoning-start', id: `r${++thought}` })
+      thinking ||= Date.now()
+      writer.write({ type: 'reasoning-delta', id: `r${thought}`, delta: event.delta })
+      continue
+    }
     if (event.type === 'tool') {
       if (open) writer.write({ type: 'text-end', id: `t${text}` })
       if (open) writer.write({ type: STEP, data: {} })
@@ -1146,6 +1160,7 @@ async function relay({ agent, session, message, writer, signal, work, retry = fa
     open = true
     writer.write({ type: 'text-delta', id: `t${text}`, delta: event.delta })
   }
+  if (thinking) writer.write({ type: 'reasoning-end', id: `r${thought}`, providerMetadata: { openhut: { ms: Date.now() - thinking } } })
   if (open) writer.write({ type: 'text-end', id: `t${text}` })
   if (text) return undefined
   if (finish === 'cancelled') return `Stopped: ${agent.name} was interrupted before it answered. Ask again.`

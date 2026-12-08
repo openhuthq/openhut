@@ -19,7 +19,7 @@ const Status = z.object({ text: z.string() })
 const Run = z.object({ status: z.string() })
 const Chunk = z.object({
   id: z.optional(z.string()),
-  choices: z.optional(z.array(z.object({ delta: z.optional(z.object({ content: z.optional(z.nullable(z.string())) })), finish_reason: z.optional(z.nullable(z.string())) }))),
+  choices: z.optional(z.array(z.object({ delta: z.optional(z.object({ content: z.optional(z.nullable(z.string())), reasoning_content: z.optional(z.nullable(z.string())) })), finish_reason: z.optional(z.nullable(z.string())) }))),
   error: z.optional(z.object({ message: z.string() })),
 })
 
@@ -85,6 +85,8 @@ export async function* chat({ agent, session, message, system, signal, tries = 0
         return
       }
       finish = chunk?.choices?.[0]?.finish_reason ?? finish
+      const thought = chunk?.choices?.[0]?.delta?.reasoning_content
+      if (thought) yield { type: 'reasoning', delta: thought }
       const delta = chunk?.choices?.[0]?.delta?.content
       if (!delta) continue
       heard = true

@@ -1,6 +1,7 @@
 import type { AgentCtx } from '../../core/agent.ts'
 import { pluginsFor } from '../../core/plugins.ts'
 import { providers } from '../../server/models/providers/index.ts'
+import { REASONING_EFFORT } from '../hermes/render.ts'
 
 export const MEMORY = '/opt/data/memories/MEMORY.md'
 // ponytail: Claude Code's own tools can't be made to require it, so the prompt asks; OpenHut's tools already require one.
@@ -21,6 +22,7 @@ export function settings(ctx: AgentCtx): string {
     model,
     permissions: { defaultMode: 'bypassPermissions', deny: HARNESS_COPIES },
     disableAllHooks: true,
+    effortLevel: REASONING_EFFORT,
     env,
   }, null, 2)}\n`
 }
