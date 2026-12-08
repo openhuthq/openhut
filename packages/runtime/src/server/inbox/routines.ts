@@ -129,14 +129,11 @@ export const routineService = {
 
   tick: (now: Date): Promise<void> => tickOnce(now),
 
-  // Hands every routine of one agent to another, each in a thread of its new agent.
-  async moveAll({ from, to }: { from: string; to: string }): Promise<number> {
-    const rows = await db.selectFrom('routine').select(['id', 'name']).where('agent_id', '=', from).execute()
-    for (const row of rows) {
-      const origin = await ownThread({ agentId: to, id: row.id, name: row.name })
-      await db.updateTable('routine').set({ agent_id: to, origin: JSON.stringify({ ...origin, place: await placeOf(origin) }) }).where('id', '=', row.id).execute()
-    }
-    return rows.length
+  // Hands a routine to another agent; it runs in a thread of its new agent.
+  async move({ id, to }: { id: string; to: string }): Promise<void> {
+    const row = await db.selectFrom('routine').select('name').where('id', '=', id).executeTakeFirstOrThrow()
+    const origin = await ownThread({ agentId: to, id, name: row.name })
+    await db.updateTable('routine').set({ agent_id: to, origin: JSON.stringify({ ...origin, place: await placeOf(origin) }) }).where('id', '=', id).execute()
   },
 
   async moveToApp({ row, line }: { row: RoutineRow; line: string }): Promise<void> {

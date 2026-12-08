@@ -53,6 +53,7 @@ test('list_agents shows Hut every agent the person asking can use, personal ones
   for (const [index, [id, name, owner_id, shared]] of agents.entries()) {
     await db.insertInto('agent').values({ id, name, owner_id, shared, summary: `${name} job.`, profile: id === 'ag_lsthut' ? 'egghead' : null, instructions: `You are ${name}.`, model: 'sonnet', net: 170 + index, channel_key: seal('k'.repeat(48)) }).execute()
   }
+  await db.insertInto('routine').values({ id: 'rt_lstmine', agent_id: 'ag_lstmine', name: 'Morning digest', origin: '{}', plan: 'Sum up the night.', cron: '0 9 * * *' }).execute()
   const run = () => listAgents.run({}, { agent: { id: 'ag_lsthut', owner_id: 'usr_lsta', net: 170 }, origin: {} } as never) as Promise<string>
   const turnOf = mock.method(threadService, 'turnOf', () => ({ threadId: 'th_x' }))
   assert.match(await run(), /Shared One/)
@@ -60,6 +61,7 @@ test('list_agents shows Hut every agent the person asking can use, personal ones
   turnOf.mock.mockImplementation(() => ({ threadId: 'th_x', asker: 'usr_lsta' }))
   const forA = await run()
   assert.match(forA, /"name": "Mine"[\s\S]*"place": "personal"[\s\S]*"instructions": "You are Mine\."/)
+  assert.match(forA, /"id": "rt_lstmine",\s*"name": "Morning digest",\s*"when": "0 9 \* \* \*",\s*"plan": "Sum up the night\."/)
   assert.match(forA, /Shared One/)
   assert.doesNotMatch(forA, /Bs Diary/)
   turnOf.mock.restore()

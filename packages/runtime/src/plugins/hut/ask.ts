@@ -34,14 +34,15 @@ export async function ask({ from, name, question }: { from: string; name: string
 }
 
 export const listAgents = defineTool({
-  description: 'Every agent the person you\'re talking to can use, besides you, with its job, whether it\'s shared or personal, and its whole instructions. Your team list names shared agents only: read this before you say an agent doesn\'t exist, or to compare agents.',
+  description: 'Every agent the person you\'re talking to can use, besides you, with its job, whether it\'s shared or personal, its whole instructions and its routines. Your team list names shared agents only: read this before you say an agent doesn\'t exist, or to compare or consolidate agents or split one: create_agent, update_agent, move_routine, delete_agent.',
   input: {},
   run: async (_, { agent: me }) => {
     const rows = await db.selectFrom('agent').select(['id', 'name', 'summary', 'instructions', 'shared']).where('id', '!=', me.id).orderBy('name').execute()
     const visible = await visibleTo(threadService.turnOf(me.id)?.asker)
     const team = rows.filter((row) => visible ? visible.has(row.id) : row.shared)
     if (!team.length) return 'No other agents the person you\'re talking to can use.'
-    return JSON.stringify(team.map(({ name, summary, instructions, shared }) => ({ name, job: summary, place: shared ? 'shared' : 'personal', instructions })), null, 2)
+    const routines = await db.selectFrom('routine').select(['id', 'agent_id', 'name', 'cron', 'at', 'plan']).where('agent_id', 'in', team.map((row) => row.id)).execute()
+    return JSON.stringify(team.map(({ id, name, summary, instructions, shared }) => ({ name, job: summary, place: shared ? 'shared' : 'personal', instructions, routines: routines.filter((each) => each.agent_id === id).map(({ id, name, cron, at, plan }) => ({ id, name, when: cron ?? at, plan })) })), null, 2)
   },
 })
 

@@ -5,6 +5,7 @@ import { defineAsk, definePlugin, TargetAgent } from '../../core/plugin.ts'
 import { agentService } from '../../server/agents/agent-service.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
 import { askAgent, listAgents } from './ask.ts'
+import { db } from '../../server/platform/db.ts'
 import { routineService } from '../../server/inbox/routines.ts'
 
 const Name = z.string().min(1).max(40)
@@ -20,7 +21,7 @@ const PARTS = { name: 'name', summary: 'job', instructions: 'instructions' } as 
 export const hut = definePlugin({
   name: 'hut',
   only: (agent) => agent.profile === EGGHEAD.profile,
-  skill: { description: 'Run the team for the person you\'re talking to: list the agents they can use, ask one, set one up, change, merge or delete one. Each works only as far as that person may.' },
+  skill: { description: 'Run the team for the person you\'re talking to: list the agents they can use, ask one, set one up, change or delete one, or move a routine between them. Each works only as far as that person may.' },
   tools: { ask_agent: askAgent, list_agents: listAgents },
   asks: {
     create_agent: defineAsk({
@@ -52,6 +53,23 @@ export const hut = definePlugin({
         return `${target.name} has the change now.`
       },
     }),
+    move_routine: defineAsk({
+      input: z.object({ routine: z.string().min(1).max(60).describe('The routine\'s id, from list_agents.'), to: TargetAgent.describe('The agent that takes it over.') }),
+      answer: z.object({}),
+      anyone: () => true,
+      tool: `Propose moving a routine from one agent to another, keeping its schedule and plan. The person in this chat approves it, and it applies only if they may change both agents. ${ONLY_ASKED}`,
+      title: async ({ agentId, input, applied }) => {
+        const [row, to] = await Promise.all([routineOf(input.routine), agentService.named({ from: agentId, name: input.to })])
+        return `${applied ? 'Moved' : 'Move'} ${row.name} to ${to.name}`
+      },
+      run: async ({ actor, ask }) => {
+        const [row, to] = await Promise.all([routineOf(ask.input.routine), agentService.named({ from: ask.agentId, name: ask.input.to })])
+        await agentService.requireOwner({ actor, id: row.agent_id })
+        await agentService.requireOwner({ actor, id: to.id })
+        await routineService.move({ id: row.id, to: to.id })
+        return `${row.name} now runs on ${to.name}.`
+      },
+    }),
     delete_agent: defineAsk({
       input: z.object({ agent: TargetAgent }),
       answer: z.object({}),
@@ -68,25 +86,11 @@ export const hut = definePlugin({
         return `${target.name} is deleted.`
       },
     }),
-    merge_agents: defineAsk({
-      input: z.object({ from: TargetAgent.describe('The agent that goes away.'), into: TargetAgent.describe('The agent that stays.'), instructions: Instructions.describe('The whole new instructions of the agent that stays, covering both jobs.') }),
-      answer: z.object({ instructions: Instructions }),
-      anyone: () => true,
-      tool: `Propose merging two agents into one: the one that stays gets the instructions you write and all the routines of the other, then the other is deleted. Read both with list_agents first. Channels and apps don't move: set them up on the one that stays first. The person in this chat approves it, and it applies only if they may change both. ${ONLY_ASKED}`,
-      title: async ({ agentId, input, applied }) => {
-        const [from, into] = [await agentService.named({ from: agentId, name: input.from }), await agentService.named({ from: agentId, name: input.into })]
-        if (from.id === into.id) throw new HttpError(400, 'Pick two different agents.')
-        if (from.id === agentId) throw new HttpError(400, 'You can\'t merge yourself away.')
-        return `${applied ? 'Merged' : 'Merge'} ${from.name} into ${into.name}`
-      },
-      run: async ({ actor, ask, answer }) => {
-        const [from, into] = [await agentService.named({ from: ask.agentId, name: ask.input.from }), await agentService.named({ from: ask.agentId, name: ask.input.into })]
-        await agentService.requireOwner({ actor, id: from.id })
-        await agentService.update({ actor, id: into.id, patch: { instructions: answer.instructions } })
-        const moved = await routineService.moveAll({ from: from.id, to: into.id })
-        await agentService.delete({ actor, id: from.id })
-        return `Merged ${from.name} into ${into.name}: new instructions, ${moved} routine${moved === 1 ? '' : 's'} moved, ${from.name} deleted.`
-      },
-    }),
   },
 })
+
+async function routineOf(id: string): Promise<{ id: string; name: string; agent_id: string }> {
+  const row = await db.selectFrom('routine').select(['id', 'name', 'agent_id']).where('id', '=', id).executeTakeFirst()
+  if (!row) throw new HttpError(404, `There's no routine ${id}. Take its id from list_agents.`)
+  return row
+}
