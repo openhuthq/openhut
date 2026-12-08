@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { keepComposerDown, takeComposerFocus } from '@/lib/layout'
-import { ArrowUp02Icon, Attachment01Icon, Cancel01Icon, EraserIcon, Loading03Icon, Mic01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { CornerDownLeftIcon, Attachment01Icon, Cancel01Icon, EraserIcon, Loading03Icon, Mic01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -43,7 +43,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   const refocus = useRef(false)
   const pressed = useRef<Role | undefined>(undefined)
   const changed = useRef(0)
-  useEffect(() => { changed.current = Date.now() }, [busy])
+  useEffect(() => { changed.current = Date.now() }, [busy, empty]) // Stop and Send share one spot, so a press right after it turns is ignored.
   useEffect(() => {
     if (!refocus.current) return
     refocus.current = false
@@ -120,8 +120,8 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
           {voice.phase === 'recording' && <Tooltip label="Cancel (Esc)"><Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Cancel recording" onClick={voice.cancel}><I icon={Cancel01Icon} size={16} /></Button></Tooltip>}
           {dictation && !listening && <Tooltip label="Dictate ⌥Space"><Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Dictate" disabled={!ready} onClick={() => void voice.start()}><I icon={Mic01Icon} size={16} /></Button></Tooltip>}
           {listening ? <Button type="button" size="icon" className={cn('rounded-full', HIT_44, voice.phase === 'transcribing' && 'bg-hover')} aria-label={voice.phase === 'recording' ? 'Done' : 'Transcribing'} disabled={voice.phase === 'transcribing'} onClick={voice.finish}>{voice.phase === 'recording' ? <I icon={Tick02Icon} className="text-primary-foreground" /> : <I icon={Loading03Icon} className="animate-spin text-ink" />}</Button>
-          : <>{busy && <Tooltip label="Stop"><Button type="button" variant="bare" className={cn(ICON_BUTTON, HIT_44)} aria-label="Stop" onMouseDown={(event) => event.preventDefault()} onPointerDown={() => { pressed.current = 'stop' }} onClick={() => { if (!pressHolds({ pressed: pressed.current, role: 'stop', changedAt: changed.current, now: Date.now() })) return; keepComposerDown(); onStop() }}><span className="size-2.5 rounded-[2px] bg-ink" /></Button></Tooltip>}
-          <Button type="submit" size="icon" className={cn('rounded-full', HIT_44)} onMouseDown={(event) => event.preventDefault()} aria-label="Send" title={busy ? 'Send now. It’s answered after the current step' : 'Send (Enter). Shift+Enter for a new line'} disabled={!ready || nothing || attachments.uploading}><I icon={ArrowUp02Icon} className="text-primary-foreground" /></Button></>}</span>
+          : busy && nothing ? <Tooltip label="Stop"><Button type="button" size="icon" className={cn('rounded-lg', HIT_44)} aria-label="Stop" onMouseDown={(event) => event.preventDefault()} onPointerDown={() => { pressed.current = 'stop' }} onClick={() => { if (!pressHolds({ pressed: pressed.current, role: 'stop', changedAt: changed.current, now: Date.now() })) return; keepComposerDown(); onStop() }}><span className="size-2.5 rounded-[2px] bg-primary-foreground" /></Button></Tooltip>
+          : <Button type="submit" size="icon" className={cn('rounded-lg', HIT_44)} onMouseDown={(event) => event.preventDefault()} aria-label="Send" title={busy ? 'Send now. It’s answered after the current step' : 'Send (Enter). Shift+Enter for a new line'} disabled={!ready || nothing || attachments.uploading}><I icon={CornerDownLeftIcon} className="text-primary-foreground" /></Button>}</span>
       </div>
     </form>
     {voice.problem && <VoiceProblem problem={voice.problem} onRetry={voice.canRetry ? voice.retry : undefined} />}

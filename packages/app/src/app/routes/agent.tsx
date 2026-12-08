@@ -10,7 +10,7 @@ import { Overview, OverviewSkeleton } from '@/app/routes/agent-panel'
 import { ErrorNote } from '@/components/error-note'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { useQueryClient } from '@tanstack/react-query'
-import { AGENT_DIALOGS, agentPath, goneAgentPath, threadRoute, type AgentDialog } from '@/config/paths'
+import { AGENT_DIALOGS, agentPath, artifactPath, goneAgentPath, threadRoute, type AgentDialog } from '@/config/paths'
 import { ArtifactDock, NotesMarkdown } from '@/features/artifacts/artifact-pane'
 import { useLast, usePresence } from '@/lib/motion'
 import { ArtifactCardLink } from '@/features/artifacts/artifact-card'
@@ -43,11 +43,16 @@ const ASKS: AskSlots = {
 }
 
 const LAST_THREAD = new Map<string, string>()
+const LAST_ARTIFACT = new Map<string, string>()
 
-export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, detail }: { agentId: string; threadId?: string; artifactId?: string; dialog: AgentDialog | undefined; detail: string | undefined }) {
+export function AgentView({ agentId, threadId: routeThread, artifactId: routeArtifact, dialog, detail }: { agentId: string; threadId?: string; artifactId?: string; dialog: AgentDialog | undefined; detail: string | undefined }) {
   if (!dialog && routeThread) LAST_THREAD.set(agentId, routeThread)
   if (!dialog && !routeThread) LAST_THREAD.delete(agentId)
+  if (!dialog && routeArtifact) LAST_ARTIFACT.set(agentId, routeArtifact)
+  if (!dialog && !routeArtifact) LAST_ARTIFACT.delete(agentId)
   const threadId = routeThread ?? (dialog ? LAST_THREAD.get(agentId) : undefined)
+  // A dialog's URL has no artifact, so the open one is remembered and the right pane stays put.
+  const artifactId = routeArtifact ?? (dialog ? LAST_ARTIFACT.get(agentId) : undefined)
   const fetched = useAgent(agentId)
   const agent = { ...fetched, data: useLast(fetched.data) }
   const agents = useAgents()
@@ -114,7 +119,9 @@ function Dock({ open, instant = false, label, children }: { open: boolean; insta
 }
 
 function Dialogs({ agent, dialog, detail, onClose }: { agent: Agent; dialog: AgentDialog | undefined; detail: string | undefined; onClose?: () => void }) {
-  const close = onClose ?? (() => fromOtherPage() ? history.back() : navigate(threadRoute({ agentId: agent.id, threadId: LAST_THREAD.get(agent.id) ?? agent.id })))
+  const threadId = LAST_THREAD.get(agent.id) ?? agent.id
+  const artifactId = LAST_ARTIFACT.get(agent.id)
+  const close = onClose ?? (() => fromOtherPage() ? history.back() : navigate(artifactId ? artifactPath({ agentId: agent.id, threadId, artifactId }) : threadRoute({ agentId: agent.id, threadId })))
   switch (dialog) {
     case 'setup': return <SetupDialog agent={agent} tab={detail} onClose={close}><SetupChild agent={agent} /></SetupDialog>
     case 'new': return <NewAgentDialog onClose={close} modelSteps={NewAgentSteps} />
