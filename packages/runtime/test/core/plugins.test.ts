@@ -13,7 +13,7 @@ test('two plugins with the same tool name fail at boot', () => {
 test('every openhut tool comes from exactly one plugin', () => {
   const names = plugins().flatMap((plugin) => Object.keys(plugin.tools ?? {}))
   assert.equal(new Set(names).size, names.length)
-  assert.equal(names.length, 29)
+  assert.equal(names.length, 30)
 })
 
 test('migrate makes the core tables, then each plugin\'s, in list order', async () => {
@@ -28,7 +28,7 @@ test('migrate makes the core tables, then each plugin\'s, in list order', async 
 test('the plugins serve their own API routes', () => {
   const served = Object.fromEntries(plugins().filter((plugin) => plugin.routes).map((plugin) => [plugin.name, Object.keys(plugin.routes?.() ?? {})]))
   assert.deepEqual(served.inbox, ['/api/routines', '/api/webhooks', '/inbox'])
-  assert.deepEqual(served.chat, ['/api/threads'])
+  assert.deepEqual(served.chat, ['/api/threads', '/api/chat-identities'])
   assert.deepEqual(served.github, ['/api/agents', '/api/github-app'])
   assert.deepEqual(served.artifacts, ['/api/artifacts', '/api/shared-artifacts', '/a'])
   assert.equal(served.progress, undefined)

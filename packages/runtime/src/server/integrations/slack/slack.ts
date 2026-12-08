@@ -23,6 +23,7 @@ const DM_SCOPES = ['im:history']
 const TYPES = ['public_channel,private_channel', 'mpim']
 const PAGES = 20
 const Posted = z.object({ ok: z.literal(true), ts: z.string() })
+const UploadSlot = z.object({ ok: z.literal(true), upload_url: z.string(), file_id: z.string() })
 const Permalink = z.object({ ok: z.literal(true), permalink: z.string() })
 const UserInfo = z.object({ ok: z.literal(true), user: z.object({ name: z.string(), real_name: z.optional(z.string()), profile: z.optional(z.object({ display_name: z.optional(z.string()), email: z.optional(z.string()) })) }) })
 const MAX_AGE_S = 300
@@ -75,6 +76,30 @@ export const slack = {
     if (!sent.ok) throw new HttpError(sent.error === 'ratelimited' ? 429 : 400, `Slack refused the message (${sent.error}). ${sent.error === 'not_in_channel' ? 'Add the agent to the channel in Slack.' : 'Try again.'}`)
     const link = await call({ method: 'chat.getPermalink', token: botToken, params: { channel, message_ts: sent.data.ts }, schema: Permalink }).catch(() => undefined)
     return { url: link?.ok ? link.data.permalink : '', messageId: sent.data.ts }
+  },
+
+  async update({ botToken, channel, ts, text, blocks }: { botToken: string; channel: string; ts: string; text: string; blocks: object[] }): Promise<void> {
+    const done = await call({ method: 'chat.update', token: botToken, params: { channel, ts, text, blocks: JSON.stringify(blocks) }, schema: Ok })
+    if (!done.ok) throw new HttpError(400, `Slack didn't update the message (${done.error}).`)
+  },
+
+  async ephemeral({ botToken, channel, user, threadTs, text }: { botToken: string; channel: string; user: string; threadTs?: string; text: string }): Promise<void> {
+    await call({ method: 'chat.postEphemeral', token: botToken, params: { channel, user, text, ...threadTs && { thread_ts: threadTs } }, schema: Ok })
+  },
+
+  async upload({ botToken, channel, threadTs, files }: { botToken: string; channel: string; threadTs?: string; files: { filename: string; data: Buffer | Blob | ArrayBuffer }[] }): Promise<void> {
+    const ids: { id: string; title: string }[] = []
+    for (const file of files) {
+      const blob = new Blob([file.data as ArrayBuffer])
+      const slot = await call({ method: 'files.getUploadURLExternal', token: botToken, params: { filename: file.filename, length: String(blob.size) }, schema: UploadSlot })
+      if (!slot.ok) throw new HttpError(400, `Slack refused the file ${file.filename} (${slot.error}).`)
+      const res = await fetch(slot.data.upload_url, { method: 'POST', body: blob, signal: AbortSignal.timeout(60_000) })
+      if (!res.ok) throw new HttpError(502, `Slack didn't take the file ${file.filename} (HTTP ${res.status}).`)
+      ids.push({ id: slot.data.file_id, title: file.filename })
+    }
+    if (!ids.length) return
+    const done = await call({ method: 'files.completeUploadExternal', token: botToken, params: { files: JSON.stringify(ids), channel_id: channel, ...threadTs && { thread_ts: threadTs } }, schema: Ok })
+    if (!done.ok) throw new HttpError(400, `Slack didn't share the files (${done.error}).`)
   },
 
   async userName({ botToken, userId }: { botToken: string; userId: string }): Promise<string | undefined> {

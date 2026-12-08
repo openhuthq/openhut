@@ -5,6 +5,7 @@ import { chat as hub } from '../../server/chat/index.ts'
 import { threadController } from '../../server/threads/thread-controller.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
 import { createTables } from './tables.ts'
+import { createIdentityTable, identityController } from '../../server/reply/identity.ts'
 import { team } from './team.ts'
 import { teamActivity } from './activity.ts'
 import { orgScope } from '../../server/platform/org-scope.ts'
@@ -12,8 +13,8 @@ import { orgScope } from '../../server/platform/org-scope.ts'
 export const chat = definePlugin({
   name: 'chat',
   skill: { description: 'See what the other agents on your team did lately, before you repeat their work or answer for them.' },
-  migrate: createTables,
-  routes: () => ({ '/api/threads': threadController }),
+  migrate: async (db) => { await createTables(db); await createIdentityTable(db) },
+  routes: () => ({ '/api/threads': threadController, '/api/chat-identities': identityController }),
   tools: { team_activity: teamActivity },
   afterTurn: async ({ agentId, threadId }) => {
     const asked = (await threadService.unanswered({ threadId, agentId })).flatMap((each) => { const answer = (each.message.metadata as { answer?: unknown } | undefined)?.answer; return answer ? [answer] : [] })

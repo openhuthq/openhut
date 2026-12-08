@@ -66,6 +66,7 @@ export interface Database {
   ask: { org_id: Generated<string>;
     id: string; agent_id: string; kind: string; input: string; title: string; why: string; origin: string
     status: Generated<'open' | 'done' | 'declined' | 'expired' | 'undone'>; note: string | null; reply: string | null; told: Generated<boolean>; created_at: Generated<Date>
-    answered_at: Timestamp | null; expires_at: Timestamp | null; carry_on_at: Timestamp | null; member_id: string | null; wake_id: string | null
+    answered_at: Timestamp | null; expires_at: Timestamp | null; carry_on_at: Timestamp | null; member_id: string | null; wake_id: string | null; posted: Generated<string | null>
   }
+  chat_identity: { org_id: Generated<string>; platform: string; user_id: string; member_id: string; linked_at: Generated<Date> }
 }

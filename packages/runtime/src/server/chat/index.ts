@@ -15,6 +15,9 @@ import { bots } from './bots.ts'
 import { orgScope } from '../platform/org-scope.ts'
 import { roster } from '../team/people.ts'
 import { inbox } from '../inbox/inbox.ts'
+import { asks } from '../../core/asks.ts'
+import { notesOf, replyCards } from '../reply/cards.ts'
+import { repost } from '../reply/actions.ts'
 
 const MAX_HOPS = 3
 const MAX_TRIES = 3
@@ -55,8 +58,14 @@ const deliver = durable<{ threadId: string; messageId: string }>('chat-deliver',
   const place = where.place
   const author = typeof metadataOf(message).agentId === 'string' ? String(metadataOf(message).agentId) : where.agentId
   try {
-    const sent = await channelService.send({ agentId: author, place, text: textOf(message), ...author !== where.agentId && { via: where.agentId }, ...cardSpread(message) })
+    const via = author !== where.agentId ? { via: where.agentId } : {}
+    const text = [textOf(message), ...notesOf(message.parts)].filter(Boolean).join('\n\n')
+    const sent = text.trim() || cardIn(message) ? await channelService.send({ agentId: author, place, text, ...via, ...cardSpread(message) }) : { messageId: '' }
     await threadService.updateMetadata({ threadId, messageId, change: (metadata) => ({ ...metadata, delivery: 'sent', ref: sent.messageId }) })
+    for (const each of await replyCards({ parts: message.parts, agentId: author, threadId })) {
+      const posted = await channelService.postCard({ agentId: author, place, card: each.card, ...via }).catch((err: unknown) => log.warn({ event: 'chat.card_failed', thread: threadId, error: messageOf(err) }))
+      if (posted && each.askId) await asks.keepPost({ id: each.askId, post: { agentId: author, place, ref: posted.messageId } })
+    }
   } catch (err) {
     const deleted = gone(err)
     if (last || deleted) await threadService.updateMetadata({ threadId, messageId, change: (metadata) => ({ ...metadata, delivery: 'failed', error: messageOf(err) }) })
@@ -105,6 +114,7 @@ const returned = durable<{ threadId: string; messageId: string }>('chat-return',
 export const chat = {
   start(): void {
     bots.start()
+    listen(({ name, target }) => { if (/^ask\.(done|declined|undone|expired)$/.test(name) && target?.id) void repost(target.id) })
     const sweep = () => void orgScope.each(() => chat.sweep()).catch((err: unknown) => log.warn({ event: 'chat.sweep_failed', error: messageOf(err) }))
     sweep()
     setInterval(sweep, SWEEP_MS).unref()
