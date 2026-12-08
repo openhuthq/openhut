@@ -9,11 +9,14 @@ const SAVE_MS = 1000
 const DEADLINE_MS = 2 * 60 * 60_000 + 60_000
 const GRACE_MS = 15_000
 const KEPT_MS = 60_000
+const POLL_MS = 20_000
+const BATCH_MS = 100
 const ABANDONED = 'Stopped: this reply stopped responding, so OpenHut ended it. Ask again.'
 
 type Listener = (chunk?: UIMessageChunk) => void
 type Turn = { id: string; thread: string; agentId: string; chunks: UIMessageChunk[]; saved: number; saving: Promise<void>; ended: boolean; running: boolean; abort: AbortController; listeners: Set<Listener>; startedAt: string }
 export type TurnRun = { signal: AbortSignal; write: (chunk: UIMessageChunk) => void }
+export type TurnRead = { chunks: UIMessageChunk[]; next: number; closed: boolean }
 export type TurnEnd = { message: UIMessage; failed: boolean }
 
 export const statusChunk = (text: string): UIMessageChunk => ({ type: 'data-status', data: { text } satisfies TurnStatus, transient: true })
@@ -70,6 +73,14 @@ export const turns = {
     })
   },
 
+  async read({ thread, id, offset, wait, signal }: { thread: string; id: string; offset: number; wait: boolean; signal?: AbortSignal }): Promise<TurnRead> {
+    const turn = active.get(thread)?.find((each) => each.id === id) ?? finished.get(id)
+    if (!turn) return { chunks: [], next: offset, closed: true }
+    if (wait && offset >= turn.chunks.length && !turn.ended) await arrival({ turn, signal })
+    const chunks = turn.chunks.slice(offset)
+    return { chunks: latestData(chunks), next: offset + chunks.length, closed: turn.ended && offset + chunks.length >= turn.chunks.length }
+  },
+
   next({ thread, ms = 5 * 60_000 }: { thread: string; ms?: number }): Promise<string | undefined> {
     return new Promise((resolve) => {
       const set = waiters.get(thread) ?? new Set<(id: string) => void>()
@@ -112,6 +123,31 @@ export const turns = {
       await db.deleteFrom('turn').where('id', '=', row.id).execute()
     }
   },
+}
+
+function latestData(chunks: UIMessageChunk[]): UIMessageChunk[] {
+  const last = new Map<string, number>()
+  chunks.forEach((chunk, index) => { if (chunk.type.startsWith('data-') && 'id' in chunk && chunk.id) last.set(`${chunk.type}:${chunk.id}`, index) })
+  return chunks.filter((chunk, index) => !(chunk.type.startsWith('data-') && 'id' in chunk && chunk.id) || last.get(`${chunk.type}:${chunk.id}`) === index)
+}
+
+function arrival({ turn, signal }: { turn: Turn; signal?: AbortSignal }): Promise<void> {
+  return new Promise((resolve) => {
+    let timer = setTimeout(done, POLL_MS).unref()
+    const heard: Listener = (chunk) => {
+      turn.listeners.delete(heard)
+      clearTimeout(timer)
+      timer = setTimeout(done, chunk ? BATCH_MS : 0).unref()
+    }
+    function done() {
+      turn.listeners.delete(heard)
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', done)
+      resolve()
+    }
+    turn.listeners.add(heard)
+    signal?.addEventListener('abort', done, { once: true })
+  })
 }
 
 async function slot(signal: AbortSignal): Promise<void> {

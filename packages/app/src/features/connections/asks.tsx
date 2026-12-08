@@ -28,7 +28,7 @@ import { open, useOpen } from '@/lib/router'
 import { AppIcon } from '@/components/app-icon'
 import { cn } from '@/lib/utils'
 
-const State = z.enum(['allow', 'ask', 'deny'])
+const State = z.catch(z.enum(['allow', 'ask']), 'ask')
 const WantedApp = z.object({
   app: ConnectionKind,
   url: z.optional(z.string()),
@@ -44,7 +44,7 @@ const OPTION = 'flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-l
 const IDLE = 'shadow-[inset_0_0_0_1px_var(--hair)] hover:bg-hover'
 const PICKED = 'bg-tint shadow-[inset_0_0_0_1.5px_var(--ink)]'
 const ALL_ALLOWED: Record<ToolGroup, Permission> = { read: 'allow', create: 'allow', update: 'allow', delete: 'allow', other: 'allow' }
-const SUGGESTED: Record<ToolGroup, Permission> = { read: 'allow', create: 'ask', update: 'ask', delete: 'deny', other: 'ask' }
+const SUGGESTED: Record<ToolGroup, Permission> = { read: 'allow', create: 'ask', update: 'ask', delete: 'ask', other: 'ask' }
 
 const ConnectRow: AskRow = ({ agent, ask, compact }) => {
   const wanted = z.safeParse(WantedApp, ask.input).data

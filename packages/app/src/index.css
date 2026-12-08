@@ -224,7 +224,7 @@
   .msg-t.doc :is(h3, h4, h5, h6) { font-size: 15px }
   .msg-t a { color: inherit; text-decoration: underline; text-decoration-color: var(--mid); text-decoration-thickness: 1px; text-underline-offset: 3px }
   .msg-t a:hover { text-decoration-color: currentColor }
-  .msg-t a.link-chip { display: inline-flex; align-items: center; gap: 5px; vertical-align: -3px; max-width: 100%; padding: 0 7px 0 5px; border-radius: 6px; background: var(--soft); font-size: .875em; line-height: 1.6; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .msg-t a.link-chip { display: inline-flex; align-items: center; gap: 5px; vertical-align: -5px; max-width: 100%; padding: 2px 8px 2px 6px; border-radius: 6px; background: var(--soft); font-size: .875em; line-height: 1.6; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .msg-t a.link-chip:hover { background: var(--mid) }
   .msg-t blockquote { border-left: 3px solid var(--mid); padding-left: 14px; color: var(--body) }
   .msg-t hr { border: 0; border-top: 1px solid var(--hair); margin: 24px 0 }

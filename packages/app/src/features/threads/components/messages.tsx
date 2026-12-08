@@ -281,7 +281,7 @@ function SentFile({ name, path, mediaType }: { name: string; path: string; media
 }
 
 function Thumb({ src, name, square, onOpen }: { src: string; name: string; square?: boolean; onOpen: () => void }) {
-  return <Button type="button" variant="bare" aria-label={`Open ${name}`} onClick={onOpen} className="block h-auto w-fit cursor-pointer overflow-hidden rounded-xl border-[0.5px] border-hair bg-transparent p-0"><img src={src} alt={name} className={cn('block object-cover', square ? 'size-20' : 'max-h-[240px] max-w-[min(320px,100%)]')} /></Button>
+  return <Button type="button" variant="bare" aria-label={`Open ${name}`} onClick={onOpen} className="block h-auto w-fit max-w-full cursor-pointer overflow-hidden rounded-xl border-[0.5px] border-hair bg-transparent p-0"><img src={src} alt={name} className={cn('!m-0 block !rounded-none object-cover', square ? 'size-20' : 'max-h-[240px] max-w-[320px]')} /></Button>
 }
 
 function FileCode({ children, className }: { children?: ReactNode; className?: string }) {

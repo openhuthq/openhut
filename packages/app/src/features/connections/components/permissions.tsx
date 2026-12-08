@@ -7,7 +7,6 @@ import { cn } from '@/lib/utils'
 export const PERMISSIONS: { value: Permission; label: string; state: string; dot: string }[] = [
   { value: 'allow', label: 'Allow', state: 'Allow', dot: 'bg-hue-green' },
   { value: 'ask', label: 'Ask first', state: 'Ask first', dot: 'bg-hue-amber' },
-  { value: 'deny', label: 'Never', state: 'Never', dot: 'bg-hue-red' },
 ]
 
 const choiceOf = (permission: Permission) => PERMISSIONS.find((each) => each.value === permission) ?? PERMISSIONS[1]

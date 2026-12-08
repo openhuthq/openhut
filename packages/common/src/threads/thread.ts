@@ -177,6 +177,11 @@ export const UpdateThread = z.object({ title: z.optional(z.string().check(z.trim
 export type UpdateThread = z.infer<typeof UpdateThread>
 
 export const MOVED = 'x-moved-to'
+export const TURN = 'x-openhut-turn'
+
+export const TurnParams = z.object({ id: z.string(), turnId: z.string() })
+export const ReadTurn = z.object({ offset: z.optional(z.string().check(z.regex(/^(-1|\d{1,9})$/))), live: z.optional(z.enum(['long-poll'])), cursor: z.optional(z.string()) })
+export type ReadTurn = z.infer<typeof ReadTurn>
 
 export const ListThreads = z.object({ archived: z.optional(z.enum(['true', 'false'])), mine: z.optional(z.enum(['1', 'true'])), progress: z.optional(z.enum(['1', 'true'])) })
 export type ListThreads = z.infer<typeof ListThreads>

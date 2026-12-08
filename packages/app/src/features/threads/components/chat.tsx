@@ -2,7 +2,6 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type R
 import { flushSync } from 'react-dom'
 import * as z from 'zod/mini'
 import { useChat } from '@ai-sdk/react'
-import { DefaultChatTransport } from 'ai'
 import { ArrowDown02Icon, ArrowLeft01Icon, ArrowRight01Icon, Clock01Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import { openhut, type OpenHutAgent } from '@/lib/openhut'
 import type { Agent } from '@openhut/common/agents/agent.ts'
@@ -28,6 +27,7 @@ import { MOVED } from '@openhut/common/threads/thread.ts'
 import { agentPath, artifactPath, threadRoute } from '@/config/paths'
 import { FILE_PREFIX, opensInPane } from '@/features/threads/components/file-pane'
 import { navigate } from '@/lib/router'
+import { TurnTransport } from '@/features/threads/api/turn-stream'
 import { saveFile, useCreateThread, useSeeThread, stopThread, useRetryReply, threadPath, useRenameThread, useThread, useUnarchiveThread, useTouchThread, type ThreadWithMessages } from '@/features/threads/api/threads'
 import { PLATFORM_WORD, placeName, sourceOf, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
@@ -48,8 +48,6 @@ import { leadAsked, threadRows } from '@/features/threads/rows'
 import { pendingStep } from '@/features/threads/wake'
 
 export type PanelToggle = { title?: string; open: boolean; onToggle: () => void }
-
-const STALL_MS = 60_000
 
 export function Chat({ agent, threadId, asks, actions, tools: after, onTitle, panel }: { agent: Agent; threadId: string; asks: AskSlots; actions?: ReactNode; tools?: ReactNode; onTitle?: () => void; panel?: PanelToggle }) {
   const tools = <>{actions}{after}</>
@@ -75,7 +73,11 @@ function ThreadSkeleton() {
 function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, panel }: { thread: ThreadWithMessages; fetchedAt: number; agent: Agent; asks: AskSlots; actions: ReactNode; tools: ReactNode; onTitle?: () => void; panel?: PanelToggle }) {
   const touch = useTouchThread()
   const tagged = useRef<string[]>([])
-  const transport = useMemo(() => new DefaultChatTransport<AgentMessage>({
+  const activeTurn = useRef(thread.activeTurn)
+  activeTurn.current = thread.activeTurn
+  const transport = useMemo(() => new TurnTransport<AgentMessage>({
+    threadId: thread.id,
+    activeTurn: () => activeTurn.current,
     api: `${threadPath(thread.id)}/messages`,
     fetch: async (url, init) => {
       const response = await openhut.fetch({ path: String(url), init })
@@ -88,7 +90,6 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
       tagged.current = []
       return { body: { trigger, message: trigger === 'submit-message' ? messages.at(-1) : undefined, ...(trigger === 'regenerate-message' && messageId ? { messageId } : {}), ...(people.length ? { people } : {}) } }
     },
-    prepareReconnectToStreamRequest: () => ({ api: `${threadPath(thread.id)}/events` }),
   }), [thread.id, agent.id])
   const [status, setStatus] = useState('')
   const chat = useChat<AgentMessage>({ id: thread.id, messages: thread.messages.map(uiMessageOf), transport, onData: (part) => { if (part.type === 'data-status') setStatus(part.data.text) }, onFinish: () => { setStatus(''); touch(thread) } })
@@ -122,19 +123,6 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   const me = useOwner()
   useEffect(() => { if (ready) chat.setMessages(thread.messages.map(uiMessageOf)) }, [thread.messages])
   useEffect(() => { if (ready && thread.activeTurn) void chat.resumeStream() }, [thread.activeTurn, fetchedAt, ready])
-  // ponytail: the stream has no keepalive, so one cut silently (a server restart behind the proxy) looks like a quiet step.
-  // After a minute of silence during a turn, reconnect; the replay starts from the turn's first chunk and the turn itself keeps running.
-  const heard = useRef(Date.now())
-  useEffect(() => { heard.current = Date.now() }, [chat.messages, status])
-  useEffect(() => {
-    if (!streaming || !thread.activeTurn) return
-    const timer = setInterval(() => {
-      if (Date.now() - heard.current < STALL_MS) return
-      heard.current = Date.now()
-      void chat.stop().then(() => chat.resumeStream())
-    }, 5000)
-    return () => clearInterval(timer)
-  }, [streaming, thread.activeTurn])
   useSeen({ agentId: agent.id, threadId: thread.id, count: thread.messages.length })
   const [queued, setQueued] = useState<{ message: AgentMessage; sent: AbortController }[]>([])
   useEffect(() => {

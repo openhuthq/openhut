@@ -65,22 +65,11 @@ export function WorkLine({ agent, work: all, notes = [], live, answered, docked 
 
 export type Thought = { text: string; state?: 'streaming' | 'done'; ms?: number }
 
-// While the model reasons, its last lines show faded at the top; once it moves on they fold into "Thought for 1m 20s".
 export function Thoughts({ thoughts, live }: { thoughts: Thought[]; live: boolean }) {
-  const text = thoughts.map((each) => each.text.trim()).filter(Boolean).join('\n\n')
-  if (!text) return null
+  if (!thoughts.some((each) => each.text.trim())) return null
+  if (live && thoughts.at(-1)?.state === 'streaming') return <span className="text-sm text-body" role="status">Thinking</span>
   const ms = thoughts.reduce((sum, each) => sum + (each.ms ?? 0), 0)
-  if (live && thoughts.at(-1)?.state === 'streaming') return <div className="flex flex-col gap-0.5 border-l-[1.5px] border-hair py-0.5 pl-3 text-sm" role="status">
-    <span className="text-body">Thinking</span>
-    <div className="flex max-h-[66px] flex-col justify-end overflow-hidden text-mute [mask-image:linear-gradient(to_bottom,transparent,black_45%)]"><Md text={text} compact className="text-sm text-mute" /></div>
-  </div>
-  return <Collapsible className="text-sm text-body">
-    <CollapsibleTrigger className="group/thought -ml-1 flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent py-[3px] pr-2 pl-1 text-left text-inherit hover:bg-tint">
-      <span className="text-mute">{ms >= 1000 ? `Thought for ${durationOf(ms)}` : 'Thought'}</span>
-      <I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute-2 [transition:transform_.15s] group-data-panel-open/thought:rotate-90" />
-    </CollapsibleTrigger>
-    <CollapsibleContent><div className="mt-1 mb-0.5 ml-[9px] border-l-[1.5px] border-hair py-0.5 pl-3"><Md text={text} compact className="text-sm text-mute" /></div></CollapsibleContent>
-  </Collapsible>
+  return <span className="text-sm text-mute">{ms >= 1000 ? `Thought for ${durationOf(ms)}` : 'Thought'}</span>
 }
 
 // More than one sub-agent at once: one row each, so a long hand-off shows what is still running.
@@ -165,7 +154,7 @@ const NOW_SET = { allow: 'Always allow', ask: 'Ask first' }
 
 function AppBlocked({ agent, call, connectionId }: { agent: Agent; call: ToolCall; connectionId: string }) {
   const now = useAgentTools({ agentId: agent.id, connectionId }).data?.find((tool) => tool.name === call.tool)?.permission
-  if (now && now !== 'deny') return <span className="min-w-0 flex-1 text-[13px] text-mute">{call.label} was set to Never. It’s {NOW_SET[now]} now.</span>
+  if (now) return <span className="min-w-0 flex-1 text-[13px] text-mute">{call.label} was set to Never. It’s {NOW_SET[now]} now.</span>
   return <>
     <span className="min-w-0 flex-1 text-[13px] text-ink">{call.label} is set to Never</span>
     <span className="flex shrink-0 gap-1.5">

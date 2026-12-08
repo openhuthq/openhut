@@ -19,6 +19,8 @@ const ANY: Record<Exclude<ToolGroup, 'create'>, { description: string; annotatio
   other: { description: 'Any action the app doesn\'t label' },
 }
 
+const ruleOf = (state: 'allow' | 'ask' | 'deny'): Permission => state === 'allow' ? 'allow' : 'ask'
+
 export const permissions = {
   groupOf(spec: ToolSpec): ToolGroup {
     const operation = labelOf({ spec, key: 'operation' })
@@ -33,10 +35,7 @@ export const permissions = {
 
   defaultOf(spec: ToolSpec): Permission {
     const group = permissions.groupOf(spec)
-    if (labelOf({ spec, key: 'risk' }) === 'high') return 'deny'
-    if (isCatchAll(spec)) return 'ask'
-    if (group === 'delete' || (spec.annotations?.destructiveHint === true && !saves(spec))) return 'deny'
-    return group === 'read' ? 'allow' : 'ask'
+    return group === 'read' && labelOf({ spec, key: 'risk' }) !== 'high' && !isCatchAll(spec) ? 'allow' : 'ask'
   },
 
   isCatchAll,
@@ -60,12 +59,13 @@ export const permissions = {
 
   async decide({ agentId, connectionId, spec }: { agentId: string; connectionId: string; spec: ToolSpec }): Promise<Permission> {
     const rows = await db.selectFrom('tool_rule').select(['tool', 'state']).where('agent_id', '=', agentId).where('connection_id', '=', connectionId).where('tool', 'in', [spec.name, `*${permissions.groupOf(spec)}`]).execute()
-    return (rows.find((row) => row.tool === spec.name) ?? rows[0])?.state ?? (await allowsAll(connectionId) ? 'allow' : permissions.defaultOf(spec))
+    const state = (rows.find((row) => row.tool === spec.name) ?? rows[0])?.state
+    return state ? ruleOf(state) : await allowsAll(connectionId) ? 'allow' : permissions.defaultOf(spec)
   },
 
   async list({ agentId, connectionId, tools }: { agentId: string; connectionId: string; tools: ToolSpec[] }): Promise<AgentTool[]> {
     const rows = await db.selectFrom('tool_rule').select(['tool', 'state']).where('agent_id', '=', agentId).where('connection_id', '=', connectionId).execute()
-    const set = new Map(rows.map((row) => [row.tool, row.state]))
+    const set = new Map(rows.map((row) => [row.tool, ruleOf(row.state)]))
     const all = await allowsAll(connectionId)
     return tools.map((spec) => {
       const fallback = all ? 'allow' : permissions.defaultOf(spec)

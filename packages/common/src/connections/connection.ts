@@ -44,7 +44,7 @@ export const ConnectionTool = z.object({
 })
 export type ConnectionTool = z.infer<typeof ConnectionTool>
 
-export const Permission = z.enum(['allow', 'ask', 'deny'])
+export const Permission = z.enum(['allow', 'ask'])
 export type Permission = z.infer<typeof Permission>
 
 export const AgentTool = z.object({
