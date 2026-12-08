@@ -27,8 +27,11 @@ import { useDictation } from '@/lib/dictation'
 import { insertAt, isDictateKey, useDictate } from '@/features/threads/dictation'
 import type { Problem } from '@/features/threads/voice'
 
+const DOCK = 'composer-dock shrink-0 px-8 pb-5 transition-[padding] phone:px-4 phone:pb-3'
+const BOX = 'relative mx-auto flex max-w-[768px] flex-col gap-2 rounded-[10px] border border-mid bg-card px-3 pt-3 pb-2.5 shadow-[0_1px_2px_oklch(0%_0_0/.05)] transition-[border-color] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:pt-2 phone:pb-2'
+
 export function ComposerSkeleton() {
-  return <div className="shrink-0 px-8 pb-5 transition-[padding] phone:px-4 phone:pb-3"><div className="mx-auto h-[108px] max-w-[768px] rounded-xl border border-hair bg-sidebar phone:h-[82px]" /></div>
+  return <div className={DOCK}><div className={cn(BOX, 'h-[114.5px] phone:h-[82px]')} /></div>
 }
 
 export function Composer({ agent, threadId, busy, quiet, attachments, clear, placeholder, members = [], onSend, onStop }: { agent: Agent; threadId: string; busy: boolean; quiet: boolean; attachments: Attachments; clear?: ReactNode; placeholder?: string; members?: string[]; onSend: (text: string, people: string[]) => void; onStop: () => void }) {
@@ -94,10 +97,10 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     event.preventDefault()
     attachments.add(Array.from(event.clipboardData.files))
   }
-  return <div className="composer-dock shrink-0 px-8 pb-5 transition-[padding] phone:px-4 phone:pb-3">
+  return <div className={DOCK}>
     {credits}
     {!credits && (!ready || state === 'not_answering') && !busy && !quiet && <NotReady agent={agent} />}
-    <form className="relative mx-auto flex max-w-[768px] flex-col gap-2 rounded-[10px] border border-mid bg-card px-3 pt-3 pb-2.5 shadow-[0_1px_2px_oklch(0%_0_0/.05)] transition-[border-color] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:pt-2 phone:pb-2" onSubmit={submit}>
+    <form className={BOX} onSubmit={submit}>
       {mentions.picker}
       <TypingNow threadId={threadId} />
       {attachments.items.length > 0 && <div className="flex flex-wrap gap-1.5">{attachments.items.map((each) => <FileChip key={each.key} name={each.name} image={each.image} thumb={each.thumb} busy={!each.file} onRemove={() => attachments.remove(each.key)} />)}</div>}
