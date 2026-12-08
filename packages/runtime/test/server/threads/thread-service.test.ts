@@ -24,6 +24,7 @@ import { replyText } from '@openhut/common/threads/reply.ts'
 import { inbox } from '../../../src/server/inbox/inbox.ts'
 import { putMessage } from '../agents/signed-in.ts'
 import { addPeople } from '../people.ts'
+import { replyOf } from './reply.ts'
 
 await migrate()
 const WS = 'ws_chattest'
@@ -108,10 +109,10 @@ app.setValidatorCompiler(validatorCompiler)
 await app.register(threadController, { prefix: '/api/threads' })
 const as = () => ({ authorization: 'Bearer test-key' })
 const messagesOf = async (id: string) => (await app.inject({ method: 'GET', url: `/api/threads/${id}`, headers: as() })).json().messages as { id: string; role: string; parts: { type: string; text?: string; data?: { calls?: { past: string }[] } }[]; metadata?: { author?: string; wake?: boolean } }[]
-const say = (threadId: string, text: string) => app.inject({
+const say = async (threadId: string, text: string) => replyOf({ threadId, res: await app.inject({
   method: 'POST', url: `/api/threads/${threadId}/messages`, headers: as(),
   payload: { trigger: 'submit-message', message: { id: `m${Date.now()}`, role: 'user', parts: [{ type: 'text', text }] } },
-})
+}) })
 
 test.after(() => { hermes.close(); return app.close() })
 
@@ -294,10 +295,10 @@ const upload = ({ threadId, name, body, headers = as() }: { threadId: string; na
   method: 'POST', url: `/api/threads/${threadId}/files?name=${encodeURIComponent(name)}&type=${name.endsWith('.png') ? 'image/png' : 'text/plain'}`,
   headers: { ...headers, 'content-type': 'application/octet-stream' }, payload: body,
 })
-const sendParts = ({ threadId, parts }: { threadId: string; parts: Record<string, unknown>[] }) => app.inject({
+const sendParts = async ({ threadId, parts }: { threadId: string; parts: Record<string, unknown>[] }) => replyOf({ threadId, res: await app.inject({
   method: 'POST', url: `/api/threads/${threadId}/messages`, headers: as(),
   payload: { trigger: 'submit-message', message: { id: `m${Date.now()}`, role: 'user', parts } },
-})
+}) })
 
 test('a file uploaded to a chat lands in the agent\'s uploads folder under a safe name', async () => {
   const thread = { id: 'ag_chatrunn' }
@@ -430,9 +431,9 @@ test('several people chat with one shared agent through its runner: each message
     const sent = await threadService.chat({ actor: { id: 'usr_chatownr', email: req.params.email, role: 'owner' as const }, id: 'ag_chatteam', body: req.body })
     const after = threadService.nextTurn('ag_chatteam')
     if (sent.said) await inbox.receive({ agentId: sent.agentId, where: 'ag_chatteam', said: [sent.said] })
-    return threadService.follow({ id: 'ag_chatteam', after, reply })
+    return threadService.follow({ after, reply })
   })
-  const asks = (text: string, author: string) => team.inject({ method: 'POST', url: `/as/${author}`, payload: { trigger: 'submit-message', message: { id: 'client-id', role: 'user', parts: [{ type: 'text', text }], metadata: { author: 'forged@example.com' } } } })
+  const asks = async (text: string, author: string) => replyOf({ threadId: 'ag_chatteam', res: await team.inject({ method: 'POST', url: `/as/${author}`, payload: { trigger: 'submit-message', message: { id: 'client-id', role: 'user', parts: [{ type: 'text', text }], metadata: { author: 'forged@example.com' } } } }) })
   const waited = (text: string, author: string, ref: string) => ({ id: threadService.inboundId({ threadId: 'ag_chatteam', at: new Date(), ref }), role: 'user' as const, parts: [{ type: 'text' as const, text }], metadata: { author, ref, to: ['ag_chatteam'] } })
   await threadService.add({ threadId: 'ag_chatteam', messages: [waited('Is 4471 shipped?', 'ana@example.com', 'r1'), waited('Check order 4471 for Lena', 'sara@example.com', 'r2')] })
   assert.equal((await asks('And tell her in the support channel', 'mo@example.com')).statusCode, 200)
