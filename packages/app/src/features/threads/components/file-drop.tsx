@@ -73,15 +73,26 @@ export function kindOf(name: string): string {
   return KINDS[ext] ?? (ext ? ext.toUpperCase() : 'File')
 }
 
-// Like shadcn's Attachment: an icon tile, the name, and what kind of file it is.
-export function FileChip({ name, image, thumb, busy, onOpen, onRemove }: { name: string; image: boolean; thumb?: string; busy?: boolean; onOpen?: () => void; onRemove?: () => void }) {
-  const tile = <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg bg-soft text-mute">
-    {thumb ? <img src={thumb} alt="" className={cn('size-full object-cover', busy && 'opacity-60')} /> : busy ? <Spinner className="size-3.5" /> : <I icon={image ? Image01Icon : File01Icon} size={15} />}
-  </span>
-  const body = <>{tile}<span className="flex min-w-0 flex-col text-left leading-tight"><span className="truncate text-[13px] font-medium text-ink">{name}</span><span className="truncate text-xs text-mute">{busy ? 'Uploading…' : kindOf(name)}</span></span></>
-  const card = 'inline-flex h-auto w-[220px] max-w-full items-center gap-2.5 rounded-xl border-[0.5px] border-hair bg-card p-1.5 pr-3 align-middle font-sans font-normal'
+// As ChatGPT shows attachments: a wide card with the name and kind once sent, a square tile in the composer.
+export function FileChip({ name, image, onOpen }: { name: string; image: boolean; onOpen?: () => void }) {
+  const body = <>
+    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-soft text-sky-500"><I icon={image ? Image01Icon : File01Icon} size={18} /></span>
+    <span className="flex min-w-0 flex-col text-left leading-snug"><span className="truncate text-sm font-semibold text-ink">{name}</span><span className="truncate text-[13px] text-mute">{kindOf(name)}</span></span>
+  </>
+  const card = 'inline-flex h-auto w-[320px] max-w-full items-center gap-3 rounded-2xl border-[0.5px] border-hair bg-card p-3 align-middle font-sans font-normal'
   if (onOpen) return <Button type="button" variant="bare" className={cn(card, 'cursor-pointer hover:bg-hover')} title={`Open ${name}`} onClick={onOpen}>{body}</Button>
-  return <span className={card} title={name}>{body}{onRemove && <Button type="button" variant="bare" className="-mr-1.5 ml-auto grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-mute hover:bg-hover hover:text-ink" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove}><I icon={Cancel01Icon} size={12} /></Button>}</span>
+  return <span className={card} title={name}>{body}</span>
+}
+
+export function FileTile({ name, image, thumb, busy, onRemove }: { name: string; image: boolean; thumb?: string; busy?: boolean; onRemove?: () => void }) {
+  return <span className="group relative grid size-[120px] shrink-0 overflow-hidden rounded-2xl border-[0.5px] border-hair bg-soft" title={name}>
+    {thumb && <img src={thumb} alt={name} className={cn('size-full object-cover', busy && 'opacity-60')} />}
+    {!thumb && <>
+      <span className="grid place-items-center pt-4 text-mute">{busy ? <Spinner className="size-4" /> : <I icon={image ? Image01Icon : File01Icon} size={20} />}</span>
+      <span className="flex min-w-0 items-center gap-1 self-end px-2.5 pb-2.5 text-xs text-ink"><I icon={image ? Image01Icon : File01Icon} size={12} className="shrink-0 text-sky-500" /><span className="truncate">{name}</span></span>
+    </>}
+    {onRemove && <Button type="button" variant="bare" className="absolute top-1.5 right-1.5 grid size-6 cursor-pointer place-items-center rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove}><I icon={Cancel01Icon} size={12} /></Button>}
+  </span>
 }
 
 export function fileDrop(onFiles?: (files: File[]) => void) {

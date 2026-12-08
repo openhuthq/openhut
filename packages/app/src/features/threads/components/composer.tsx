@@ -15,7 +15,7 @@ import { TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import { useTyping } from '@/lib/thread-live'
 import { PresenceFaces, TypingNow } from '@/features/threads/components/live'
-import { FileChip, type Attachments } from '@/features/threads/components/file-drop'
+import { FileTile, type Attachments } from '@/features/threads/components/file-drop'
 import { useMentions } from '@/features/threads/components/mention-picker'
 import { MentionLayer } from '@/features/threads/components/mention-layer'
 import { plainText } from '@/features/threads/members'
@@ -103,7 +103,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     <form className={BOX} onSubmit={submit}>
       {mentions.picker}
       <TypingNow threadId={threadId} />
-      {attachments.items.length > 0 && <div className="flex flex-wrap gap-1.5">{attachments.items.map((each) => <FileChip key={each.key} name={each.name} image={each.image} thumb={each.thumb} busy={!each.file} onRemove={() => attachments.remove(each.key)} />)}</div>}
+      {attachments.items.length > 0 && <div className="flex flex-wrap gap-2">{attachments.items.map((each) => <FileTile key={each.key} name={each.name} image={each.image} thumb={each.thumb} busy={!each.file} onRemove={() => attachments.remove(each.key)} />)}</div>}
       <Input ref={picker} type="file" multiple hidden onChange={(event) => { attachments.add(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
       <div key={sent} className={cn('relative flex', voice.phase === 'recording' && 'invisible')}>
       {voice.phase === 'recording' && <Listening levels={voice.levels} started={voice.started} />}
