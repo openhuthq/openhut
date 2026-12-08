@@ -50,3 +50,11 @@ test('messages sent while a reply streams show after it, saved ones first, then 
   const rows = threadRows({ stored: [first, saved], live: chief('m2'), optimistic: [], queued: [sending], lead: 'chief', turns: [{ agentId: 'chief', state: 'running' }], busy: true })
   assert.deepEqual(rows.map((row) => row.kind === 'message' ? `${row.message.id}${row.live ? ':live' : ''}` : row.agentId), ['m1', 'm2:live', 'm3', 'qlocal'])
 })
+
+test('an agent that already answered and is woken again (an approval, a routine) still shows its running turn', () => {
+  const stored = [{ id: 'm1', role: 'user' }, { id: 'm2', role: 'assistant' }]
+  const live = { id: 'm3', role: 'assistant' }
+  assert.deepEqual(threadRows({ stored, live, optimistic: [], lead: 'ag_a', turns: [{ agentId: 'ag_a', state: 'running' }], busy: true }).map((row) => row.kind === 'message' ? [row.message.id, row.live] : [row.kind]), [['m1', false], ['m2', false], ['m3', true]])
+  assert.deepEqual(threadRows({ stored, optimistic: [], lead: 'ag_a', turns: [{ agentId: 'ag_a', state: 'running' }], busy: true }).at(-1), { kind: 'pending', agentId: 'ag_a', state: 'starting' })
+  assert.equal(threadRows({ stored, optimistic: [], lead: 'ag_a', turns: [], busy: false }).length, 2)
+})
