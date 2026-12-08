@@ -65,7 +65,7 @@ export function Sidebar({ contacts, activeId, collapsed, onNew }: {
     </div>
     <div className="relative flex min-h-0 flex-1 flex-col">
       <nav ref={edges.ref} aria-label="Agents" className={cn('no-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 pb-3', edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px,#000_calc(100%-48px),transparent)]', edges.top && !edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px)]', !edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,#000_calc(100%-48px),transparent)]')}>
-        {pins.length > 0 && <div className="grid shrink-0 grid-cols-[repeat(auto-fill,92px)] justify-center gap-1 pt-[13px] pb-4">
+        {pins.length > 0 && <div className="grid shrink-0 grid-cols-3 gap-1 pt-[13px] pb-4">
           {pins.map((contact) => <Tile key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId && !threadId} />)}
         </div>}
         {loose.map((contact) => <AgentRow key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
@@ -169,7 +169,7 @@ function Tile({ contact, board, active }: { contact: Contact; board: LiveAgentBo
     <p className="m-0 line-clamp-2 text-[14px]/[20px] text-body [overflow-wrap:anywhere]">{line}</p>
   </>}>
     <a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined} data-unread={dot || undefined} title={trouble}
-      className={cn('row relative flex size-[92px] flex-col items-center justify-center gap-1.5 rounded-[10px] px-2 text-inherit no-underline data-popup-open:bg-picked', HOVER, active && PICKED)}>
+      className={cn('row relative flex aspect-square w-full min-w-0 flex-col items-center justify-center gap-1.5 rounded-[10px] px-2 text-inherit no-underline data-popup-open:bg-picked', HOVER, active && PICKED)}>
       <span className={cn('relative grid size-14 place-items-center', !agent.online && 'opacity-45')}>
         <WorkingRing working={working}><Face agent={agent} size={56} snug className={cn(isWaking(agent) && WAKING_FACE)} /></WorkingRing>
         {dot && <UnreadDot size={12} className="absolute right-0.5 bottom-0.5" />}

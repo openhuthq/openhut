@@ -156,8 +156,8 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const handed = z.safeParse(Handed, message.metadata).data?.to.filter((id) => id !== agent.id) ?? []
   const dock = useContext(ThinkingDock)
   const waiting = live && !blocks.length
-  const status = waiting && <div role="status" className="flex h-12 min-w-0 items-center gap-3 pb-2 text-[14px]/[20px] text-body phone:text-base/[20px]">
-    <span className={cn('grid size-12 shrink-0 origin-bottom place-items-center', step === WAKING_UP ? WAKING_FACE : 'talking motion-safe:animate-[hop_1.8s_ease-in-out_infinite]')}><Face agent={agent} size={48} snug label={agent.name} /></span>
+  const status = waiting && <div role="status" className="mb-3 flex h-8 min-w-0 items-center gap-2.5 pl-0.5 text-[14px]/[20px] text-body phone:text-base/[20px]">
+    <span className={cn('grid size-8 shrink-0 origin-bottom place-items-center', step === WAKING_UP ? WAKING_FACE : 'talking motion-safe:animate-[hop_1.8s_ease-in-out_infinite]')}><Face agent={agent} size={32} snug label={agent.name} /></span>
     {shownStep && shownStep !== WAITING ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate"><Patient step={shownStep} /></span><span className="text-mute"><Since from={startedAt ? Date.parse(startedAt) : born.current} /></span></span>
       : shownStep === WAITING ? <span className="truncate">Waiting…</span>
       : liveThread ? <WorkStatus threadId={liveThread} name={agent.name} from={startedAt ? Date.parse(startedAt) : born.current} />
