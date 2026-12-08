@@ -17,7 +17,6 @@ import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { agentToken, seal } from '../../../src/server/platform/secrets.ts'
-import { runSet } from '../../../src/server/agents/run-set.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
@@ -30,7 +29,6 @@ await addPeople({ id: 'usr_hookownr', email: 'hook@example.com', role: 'owner', 
 await db.insertInto('agent').values({ id: 'ag_hookpuls', name: 'Pulse', owner_id: 'usr_hookownr', instructions: '#', model: 'claude:sonnet', net: 91, channel_key: seal('k'.repeat(48)), awake: false }).execute()
 await db.insertInto('channel').values({ id: 'ch_hookslak', agent_id: 'ag_hookpuls', kind: 'slack', status: 'connected', account: null, owner_address: '', open: false, allowed: 'C0ALERTS', secrets: '' }).execute()
 signIn({ email: 'hook@example.com' })
-runSet.watch()
 await refresh()
 const owner = { id: 'usr_hookownr', email: 'hook@example.com', role: 'owner' as const }
 const { told, settled } = appWakes()
@@ -243,7 +241,7 @@ test('a filter that throws or times out drops the call, and an empty string clea
   const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'Strict' })
   await doPost({ hook, body: '{"n":1}' })
   await settle()
-  assert.match(await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, filter: 'p => p.nope.deeper' }), /- filter: error: .*Cannot read properties of undefined/)
+  assert.match(await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, filter: 'p => p.nope.deeper' }), /- filter: error: .*cannot read propert(y|ies) .*of undefined/i)
   assert.equal((await doPost({ hook, body: '{"n":2}' })).json().skipped, true)
   await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, filter: 'p => { for (;;) {} }' })
   assert.equal((await doPost({ hook, body: '{"n":3}' })).json().skipped, true)

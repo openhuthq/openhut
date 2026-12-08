@@ -7,12 +7,11 @@ import { acpBox, GUEST } from '../acp-box.ts'
 export const FILES = ['openhut.json', 'config.toml', 'AGENTS.md'] as const
 const ACP_HOST = join(config.bin, 'codex-acp')
 const ACP_GUEST = '/opt/codex-acp'
-const SKILLS = `${config.assets}/vendor/hermes-skills`
-const MOUNTS = createHash('sha256').update(`${ACP_HOST}\n${SKILLS}`).digest('hex').slice(0, 16)
+const MOUNTS = createHash('sha256').update(ACP_HOST).digest('hex').slice(0, 16)
 
 export const codexBox = acpBox({
   harness: 'codex',
-  version: `codex-1-${MOUNTS}`,
+  version: `codex-2-${MOUNTS}`,
   files: FILES,
   homeDirs: ['/.codex', '/home', '/memories', '/skills'],
   settings: `${GUEST}/.codex/openhut.json`,
@@ -23,7 +22,6 @@ export const codexBox = acpBox({
     { host: `${conf(id)}/openhut.json`, guest: `${GUEST}/.codex/openhut.json`, readOnly: true },
     { host: `${conf(id)}/config.toml`, guest: `${GUEST}/.codex/config.toml`, readOnly: true },
     { host: `${conf(id)}/AGENTS.md`, guest: `${GUEST}/.codex/AGENTS.md`, readOnly: true },
-    { host: SKILLS, guest: `${GUEST}/home/.agents/skills`, readOnly: true },
     { host: ACP_HOST, guest: ACP_GUEST, readOnly: true },
   ],
 })

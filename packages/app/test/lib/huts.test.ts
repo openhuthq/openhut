@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { placeOf, returnTo, withHut, withoutHut, type Hut } from '../../src/lib/huts.ts'
+import { placeOf, returnTo, signInUrl, withHut, withoutHut, type Hut } from '../../src/lib/huts.ts'
 
 const a: Hut = { origin: 'http://127.0.0.1:8799', name: 'OpenHut', website: null }
 const b: Hut = { origin: 'http://localhost:8800', name: 'OpenHut', website: null }
@@ -31,4 +31,11 @@ test('two cloud orgs on one host stay two huts, and a legacy bare-origin save gi
 test('the switcher names a cloud org Cloud and a self-hosted hut by its host', () => {
   assert.equal(placeOf(acme.origin), 'Cloud')
   assert.equal(placeOf(b.origin), 'localhost:8800')
+})
+
+test('a scanned code signs in on a root install and on a cloud org, and nothing else counts', () => {
+  assert.ok(signInUrl('https://agents.example.com/api/phone-codes/ohp_abc'))
+  assert.ok(signInUrl('https://cloud.openhut.dev/acme/api/phone-codes/ohp_abc'))
+  assert.equal(signInUrl('https://cloud.openhut.dev/acme/api/sessions'), undefined)
+  assert.equal(signInUrl('javascript:alert(1)'), undefined)
 })

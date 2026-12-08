@@ -266,7 +266,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
       <span className="float ml-auto flex items-center gap-0.5 phone:col-start-3 phone:h-11 phone:min-w-11 phone:justify-center phone:justify-self-end phone:rounded-full phone:bg-card phone:px-0 phone:[&>*]:size-11">{tools}</span>
     </div>
     <div className="flex min-h-0 flex-1 flex-col transition-[padding] duration-300 ease-out min-[1180px]:in-data-threads:pr-[352px]">
-    <div ref={log} className={cn(away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-auto px-8 py-5 transition-[padding] [scrollbar-gutter:stable_both-edges] phone:px-4')} aria-live="polite" onTouchMove={closeKeyboard} onClick={(event) => { if (!(event.target as Element).closest('a, button, input, textarea, [role=button], [role=menuitem]')) closeKeyboard() }} onScroll={(event) => {
+    <div ref={log} className={cn(away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-8 py-5 transition-[padding] [scrollbar-gutter:stable_both-edges] phone:px-4')} aria-live="polite" onTouchMove={closeKeyboard} onClick={(event) => { if (!(event.target as Element).closest('a, button, input, textarea, [role=button], [role=menuitem]')) closeKeyboard() }} onScroll={(event) => {
       const element = event.currentTarget
       pinned.current = stillPinned({ pinned: pinned.current, scrollHeight: element.scrollHeight, scrollTop: element.scrollTop, clientHeight: element.clientHeight, lastTop: lastTop.current })
       lastTop.current = element.scrollTop

@@ -2,7 +2,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { asks } from '../../../src/core/asks.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
-import { runSet } from '../../../src/server/agents/run-set.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
 import { appWakes } from '../chat/app-wakes.ts'
@@ -17,7 +16,6 @@ await addPeople([
   { id: 'usr_aaoutsd', email: 'out@example.com', name: 'Out', role: 'member', removed_at: null },
 ])
 signIn()
-runSet.watch()
 await refresh()
 const mo = { id: 'usr_aamoooo', email: 'mo@example.com', role: 'member' as const }
 const bob = { id: 'usr_aabobbb', email: 'bob@example.com', role: 'member' as const }

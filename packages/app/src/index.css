@@ -186,6 +186,7 @@
   .msg-t.said :is(p, li) { white-space: pre-wrap }
   .msg-t.said :is(p, ul, ol) { margin-bottom: 8px }
   .msg-t.said code { background: color-mix(in oklch, currentColor 16%, transparent) }
+  .msg-t.said pre code { background: transparent }
   .msg-t.said a { text-decoration-color: currentColor }
   .msg-t.inline { display: inline; font-size: inherit; line-height: inherit }
   .msg-t > :first-child { margin-top: 0 }
@@ -237,6 +238,7 @@
   .msg-t :is(th, td) { border-bottom: 1px solid var(--hair); padding: 8px 12px; text-align: left; vertical-align: top; overflow-wrap: normal }
   .msg-t tr:last-child > td { border-bottom: 0 }
   @media (max-width: 640px) { .msg-t :is(th, td) { white-space: nowrap } }
+  @media (max-width: 640px) { .msg-t pre { white-space: pre-wrap; overflow-wrap: anywhere } }
   .msg-t th { font-size: 13px; font-weight: 500; color: var(--mute) }
   .msg-t td code { white-space: nowrap }
 }

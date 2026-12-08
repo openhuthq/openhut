@@ -18,7 +18,6 @@ const READABLE: Kind[] = ['skill', 'memory', 'file', 'upload', 'cache']
 const WRITABLE: Kind[] = ['skill', 'memory', 'upload']
 const REMOVABLE: Kind[] = ['upload', 'skill-folder']
 
-let fence: Promise<FenceReport> | undefined
 
 export const commands = {
   health: {
@@ -43,14 +42,6 @@ export const commands = {
   costs: {
     parse: () => ({}),
     run: async () => ({ costs: await box.costs?.() ?? {} }),
-  },
-  progress: {
-    parse: () => ({}),
-    run: async () => ({ pull: (await box.health(config.image)).pull }),
-  },
-  fence: {
-    parse: () => ({}),
-    run: async (): Promise<FenceReport> => fence && (await fence).ok ? fence : checkFence(),
   },
   apply: {
     parse: (v: Fields) => ({ id: agentId(v.id), harness: harnessOf(v.harness), net: netOf(v.net), files: harnesses[harnessOf(v.harness)].validateFiles(v.files), browser: v.browser === true, running: v.running === true, force: v.force === true, restart: v.restart !== false }),
@@ -105,10 +96,6 @@ export const commands = {
   usage: {
     parse: (v: Fields) => ({ since: sinceOf(v.since) }),
     run: async ({ since }: { since: number }) => ({ usage: hermesBox.usage(since) }),
-  },
-  messages: {
-    parse: (v: Fields) => ({ since: sinceOf(v.since) }),
-    run: async ({ since }: { since: number }) => ({ messages: hermesBox.messages(since) }),
   },
   'acp-session': {
     parse: (v: Fields) => ({ id: agentId(v.id), key: keyOf(v.key), set: v.set === undefined ? undefined : sessionOf(v.set) }),
@@ -170,15 +157,14 @@ function pathsOf({ value, kinds }: { value: unknown; kinds: Kind[] }): string[] 
 
 export function checkFence(): Promise<FenceReport> {
   const spec = scratchSpec({ id: 'fence', mounts: [{ host: RESOLV, guest: '/etc/resolv.conf', readOnly: true }], tmpfs: [{ guest: '/tmp', sizeMib: 16 }] })
-  fence = proveFence({ box, spec }).then((report) => {
+  return proveFence({ box, spec }).then((report) => {
     for (const line of fenceLines(report)) (report.ok ? console.log : console.error)(line)
     return report
   })
-  return fence
 }
 
 type Fields = Record<string, unknown>
-export type Stream = { sock: Duplex; rest: string; queue: (work: () => Promise<unknown>) => Promise<unknown> }
+export type Stream = { sock: Duplex; rest: string }
 export type Command = {
   parse: (value: Fields) => Record<string, unknown>
   run: (request: never, stream: Stream) => Promise<object | undefined>

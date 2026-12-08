@@ -2,7 +2,6 @@ import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { asks, forgetSecrets } from '../../src/core/asks.ts'
 import { agentService } from '../../src/server/agents/agent-service.ts'
-import { runSet } from '../../src/server/agents/run-set.ts'
 import { channelService } from '../../src/server/channels/channel-service.ts'
 import { connectionService } from '../../src/server/connections/connection-service.ts'
 import { db, migrate } from '../../src/server/platform/db.ts'
@@ -18,7 +17,6 @@ await addPeople([
   { id: 'usr_asother', email: 'other@example.com', name: 'Other', role: 'member', removed_at: null },
 ])
 signIn()
-runSet.watch()
 await refresh()
 const admin = { id: 'usr_asadmin', email: 'admin@example.com', role: 'owner' as const }
 const owner = { id: 'usr_asowner', email: 'owner@example.com', role: 'member' as const }

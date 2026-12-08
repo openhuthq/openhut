@@ -6,7 +6,6 @@ import { templateController } from '../../../src/server/templates/template-contr
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { seal, sha } from '../../../src/server/platform/secrets.ts'
-import { runSet } from '../../../src/server/agents/run-set.ts'
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { addPeople } from '../people.ts'
 
@@ -26,7 +25,6 @@ await db.insertInto('connection_access').values([{ id: 'gr_tplone1', connection_
 await db.insertInto('channel').values({ id: 'ch_tplslak', agent_id: 'ag_tplqaqa', kind: 'telegram', status: 'connected', account: '@qa_bot', owner_address: '15550001111', open: false, allowed: '', secrets: seal(JSON.stringify({ botToken: '123:SECRETBOT' })) }).execute()
 for (const who of ['own', 'pal', 'adm']) await db.insertInto('session').values({ id: `ses_${`tok-${who}`}`, token_hash: sha(`tok-${who}`), account_id: `acc_${`usr_tpl${who}`}`, expires_at: new Date(Date.now() + 60_000) }).execute()
 signIn()
-runSet.watch()
 await refresh()
 
 const as = (who: string) => ({ cookie: `openhut_session=tok-${who}` })

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
-import { runSet } from '../../../src/server/agents/run-set.ts'
 import Fastify from 'fastify'
 import { validatorCompiler } from 'fastify-type-provider-zod'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
@@ -24,7 +23,6 @@ const admin = person('usr_accadmin', 'admin')
 await addPeople([person('usr_acctmown', 'owner'), owner, picked, other, admin])
 await db.insertInto('agent').values({ id: 'ag_accesst1', name: 'Pepper', owner_id: owner.id, instructions: '# Pepper', model: 'claude:sonnet', net: 9, channel_key: seal('k'.repeat(32)) }).execute()
 signIn({ email: owner.email })
-runSet.watch()
 await refresh()
 
 const ID = 'ag_accesst1'

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { FastifyReply } from 'fastify'
 import type { Selectable } from 'kysely'
-import { pipeUIMessageStreamToResponse, type UIMessage, type UIMessageChunk } from 'ai'
+import { type UIMessage, type UIMessageChunk } from 'ai'
 import { applySpecPatch, pipeJsonRender, SPEC_DATA_PART_TYPE, type JsonPatch } from '@json-render/core'
 import type { CardSpec } from '@openhut/common/cards/card.ts'
 import * as z from 'zod/mini'
@@ -417,7 +417,7 @@ export const threadService = {
     id = await threadService.agentIdOf(id)
     await agentService.requireUse({ actor, id })
     if (!Buffer.isBuffer(body) || !body.length) throw new HttpError(400, 'Send the file\'s bytes as the request body, with Content-Type: application/octet-stream. Empty files can\'t be attached.')
-    const path = (await autonomous.content.write({ id, ref: { kind: 'upload', name: safeFileName(file.name) }, body, by: 'person' })).name
+    const path = (await autonomous.content.write({ id, ref: { kind: 'upload', name: safeFileName(file.name) }, body })).name
     return { object: 'file', name: path.slice(path.lastIndexOf('/') + 1), path: `${AGENT_HOME}/${path}`, size: body.length, mediaType: file.type && MEDIA_TYPE.test(file.type) ? file.type : 'application/octet-stream' }
   },
 
@@ -479,14 +479,10 @@ export const threadService = {
     return movedTo
   },
 
-  async follow({ id, after, reply }: { id: string; after: Promise<string | undefined>; reply: FastifyReply }): Promise<void> {
-    const closed = new AbortController()
-    reply.raw.on('close', () => closed.abort())
+  async follow({ after, reply }: { after: Promise<string | undefined>; reply: FastifyReply }): Promise<FastifyReply> {
     const turnId = await after
-    const stream = turnId ? turns.subscribe({ thread: id, id: turnId, signal: closed.signal }) : null
-    reply.hijack()
-    if (stream) pipeUIMessageStreamToResponse({ response: reply.raw, stream, headers: { [TURN]: turnId } })
-    else reply.raw.end()
+    if (turnId) reply.header(TURN, turnId)
+    return reply.send('')
   },
 
   nextTurn: (id: string, ms?: number): Promise<string | undefined> => turns.next({ thread: id, ms }),

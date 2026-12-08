@@ -73,6 +73,9 @@ export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
   await sql`create table if not exists template (
     id text primary key, agent_id text not null unique, name text not null, face text, summary text not null, instructions text not null,
     apps text[] not null default '{}', shared_by text not null, created_at timestamptz not null default now())`.execute(db)
+  await sql`create table if not exists acp_session (
+    agent_id text not null references agent(id) on delete cascade, harness text not null, key text not null, session text not null,
+    updated_at timestamptz not null default now(), primary key (agent_id, harness, key))`.execute(db)
   const { plugins } = await import('../../core/plugins.ts')
   for (const plugin of plugins()) await plugin.migrate?.(db)
   await addOrgIds()

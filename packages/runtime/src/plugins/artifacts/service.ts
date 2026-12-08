@@ -140,7 +140,7 @@ function showCard({ agentId, threadId, artifact }: { agentId: string; threadId?:
   if (threadId) shown.set(`${agentId}:${threadId}`, { at: Date.now(), card: { id: artifact.id, title: artifact.title, kind: artifact.kind, access: artifact.access, size: artifact.size } })
 }
 
-const reserved = (port: number): boolean => [config.port, config.gatewayPort, AGENT_API_PORT].includes(port) || (config.agentHostNet && port >= 18_000 && port < 19_000)
+const reserved = (port: number): boolean => [config.port, config.gatewayPort, AGENT_API_PORT].includes(port)
 
 export const artifactService = {
   async publish({ agentId, threadId, createdBy, artifact, title, files, remove = [], ver }: { agentId: string; threadId?: string; createdBy: string; artifact?: string; title?: string; files: FileInput[]; remove?: string[]; ver?: number }): Promise<Artifact> {

@@ -70,7 +70,6 @@ test('a forged token gets 401, and so does the old token right after a revoke', 
   const ask = (bearer: string) => fetch(`${gw}/u/anthropic/v1/messages`, { method: 'POST', headers: { authorization: `Bearer ${bearer}` }, body: '{}' })
   assert.equal((await ask(old)).status, 200)
   const { refresh, signIn } = await import('../agents/signed-in.ts')
-  const { runSet } = await import('../../../src/server/agents/run-set.ts')
   signIn({ email: 'broker@example.com' })
   await refresh()
   await agentService.revokeToken({ actor: { id: 'usr_brokerow', email: 'broker@example.com', role: 'owner' as const }, id: 'ag_brokerrv' })
