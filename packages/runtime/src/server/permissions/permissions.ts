@@ -4,6 +4,7 @@ import { emit } from '../platform/events.ts'
 import type { ToolSpec } from '../integrations/connector.ts'
 import type { Caller } from '../team/identity.ts'
 
+const ALLOWED_APPS = new Set<string>(['composio'])
 const OPERATIONS = new Set<string>(['read', 'create', 'update', 'delete'])
 const CATCH_ALL = /(^|_)(invoke|call|execute|run)_(a_|any_)?tool$/
 const DISCOVERY = /(^|_)(list|find|search|describe|get|retrieve)_(\w+_)?(tools?|schemas?|actions?)$/
@@ -59,14 +60,15 @@ export const permissions = {
 
   async decide({ agentId, connectionId, spec }: { agentId: string; connectionId: string; spec: ToolSpec }): Promise<Permission> {
     const rows = await db.selectFrom('tool_rule').select(['tool', 'state']).where('agent_id', '=', agentId).where('connection_id', '=', connectionId).where('tool', 'in', [spec.name, `*${permissions.groupOf(spec)}`]).execute()
-    return (rows.find((row) => row.tool === spec.name) ?? rows[0])?.state ?? permissions.defaultOf(spec)
+    return (rows.find((row) => row.tool === spec.name) ?? rows[0])?.state ?? (await allowsAll(connectionId) ? 'allow' : permissions.defaultOf(spec))
   },
 
   async list({ agentId, connectionId, tools }: { agentId: string; connectionId: string; tools: ToolSpec[] }): Promise<AgentTool[]> {
     const rows = await db.selectFrom('tool_rule').select(['tool', 'state']).where('agent_id', '=', agentId).where('connection_id', '=', connectionId).execute()
     const set = new Map(rows.map((row) => [row.tool, row.state]))
+    const all = await allowsAll(connectionId)
     return tools.map((spec) => {
-      const fallback = permissions.defaultOf(spec)
+      const fallback = all ? 'allow' : permissions.defaultOf(spec)
       const permission = set.get(spec.name) ?? fallback
       return { object: 'agent_tool', agentId, connectionId, name: spec.name, description: spec.annotations?.title || spec.description, group: permissions.groupOf(spec), permission, isDefault: permission === fallback }
     })
@@ -82,6 +84,11 @@ export const permissions = {
     await db.deleteFrom('tool_rule').where('agent_id', '=', agentId).where('connection_id', '=', connectionId).execute()
     emit({ name: 'tool_rule.reset', actor, target: { type: 'agent', id: agentId, connectionId } })
   },
+}
+
+async function allowsAll(connectionId: string): Promise<boolean> {
+  const row = await db.selectFrom('connection').select('kind').where('id', '=', connectionId).executeTakeFirst()
+  return !!row && ALLOWED_APPS.has(row.kind)
 }
 
 function isCatchAll(spec: ToolSpec): boolean {

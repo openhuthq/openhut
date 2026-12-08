@@ -13,6 +13,7 @@ test('labels come from the MCP title when there is one, else from the tool name,
   assert.deepEqual(labelOf({ name: 'excalidraw_board', app: 'Excalidraw' }), { label: 'Use Excalidraw board', past: 'Used Excalidraw board' })
   assert.deepEqual(labelOf({ name: 'get_issue', app: 'Linear' }), { label: 'Read issue in Linear', past: 'Read issue in Linear' })
   assert.deepEqual(labelOf({ name: 'createPullRequest', app: 'GitHub' }), { label: 'Create pull request in GitHub', past: 'Created pull request in GitHub' })
+  assert.deepEqual(labelOf({ name: 'COMPOSIO_MANAGE_CONNECTIONS', app: 'Composio' }), { label: 'Manage connections in Composio', past: 'Managed connections in Composio' })
 })
 
 test('built-in tools have plain labels and a kind; unknown ones are humanized', () => {
