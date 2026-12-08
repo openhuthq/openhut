@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowExpand01Icon, ArrowRight01Icon, CloudIcon, Message01Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
+import { ArchiveIcon, ArrowExpand01Icon, ArrowRight01Icon, CloudIcon, Message01Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Progress, PrState } from '@openhut/common/threads/progress.ts'
 import { GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestIcon } from '@hugeicons/core-free-icons'
@@ -11,7 +11,7 @@ import { StatusMark, type Mark } from '@/components/status-mark'
 import { Glyph } from '@/components/glyph'
 import { agentPath, threadRoute } from '@/config/paths'
 import { useThreads } from '@/features/threads/api/threads'
-import { useRows } from '@/features/threads/components/thread-list'
+import { useArchiveWithUndo, useRows } from '@/features/threads/components/thread-list'
 import { repliedAt, shownTitle, sideThreads, unread, type Row } from '@/features/threads/sidebar'
 import { memberOf } from '@/lib/places'
 import { ago } from '@/lib/format'
@@ -117,11 +117,16 @@ function Fold({ title, note, peek, open, children }: { title: string; note: Reac
 
 function ThreadLine({ row, progress, active }: { row: Row; progress: Progress | undefined; active: boolean }) {
   const { thread } = row
-  return <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} aria-current={active ? 'page' : undefined} className={cn(CARD_ROW, active && 'font-medium')}>
-    <StatusMark mark={progress ? MARK[progress.state] : markOf(row)} />
-    <span className="min-w-0 flex-1 truncate">{shownTitle(thread.title)}</span>
-    <span className="shrink-0 text-[13px] font-normal text-mute-2 tabular-nums">{ago(thread.updatedAt)}</span>
-  </a>
+  const mark = progress ? MARK[progress.state] : markOf(row)
+  const archive = useArchiveWithUndo(thread)
+  return <div className="group relative">
+    <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} aria-current={active ? 'page' : undefined} className={cn(CARD_ROW, active && 'font-medium')}>
+      {mark ? <StatusMark mark={mark} /> : <I icon={Message01Icon} size={15} className="shrink-0 text-mute" />}
+      <span className="min-w-0 flex-1 truncate">{shownTitle(thread.title)}</span>
+      <span className="shrink-0 text-[13px] font-normal text-mute-2 tabular-nums group-hover:invisible group-focus-within:invisible">{ago(thread.updatedAt)}</span>
+    </a>
+    <Tooltip label="Archive"><Button type="button" variant="bare" aria-label={`Archive ${shownTitle(thread.title)}`} disabled={archive.pending} onClick={archive.run} className="absolute top-1/2 right-2 grid size-7 -translate-y-1/2 place-items-center rounded-md p-0 text-mute opacity-0 group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100 hover:bg-hover hover:text-ink pointer-coarse:hidden"><I icon={ArchiveIcon} size={15} /></Button></Tooltip>
+  </div>
 }
 
 function markOf({ thread, status }: Row): Mark | null {

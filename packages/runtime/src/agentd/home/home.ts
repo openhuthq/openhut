@@ -116,6 +116,18 @@ function isSkillPath(value: unknown): value is string {
   return segments.length <= MAX_DEPTH && segments.every((segment) => SEGMENT.test(segment))
 }
 
+export function skillsFound({ heads, manifest }: { heads: { file: string; head: string }[]; manifest: string }): { skills: SkillHead[]; bundled: string } {
+  const skills: SkillHead[] = []
+  const dirs = heads.map(({ file, head }) => ({ segments: file.split('/').slice(0, -1), head })).sort((a, b) => a.segments.join('/').localeCompare(b.segments.join('/')))
+  for (const { segments, head } of dirs) {
+    const path = segments.join('/')
+    if (skills.length >= MAX_SKILLS || !segments.length || segments.length > MAX_DEPTH || !segments.every((each) => SEGMENT.test(each))) continue
+    if (skills.some((skill) => path.startsWith(`${skill.path}/`))) continue
+    skills.push({ path, head: head.slice(0, HEAD_BYTES) })
+  }
+  return { skills, bundled: manifest.slice(0, MANIFEST_BYTES) }
+}
+
 export function listSkills(root: string): { skills: SkillHead[]; bundled: string } {
   const skills: SkillHead[] = []
   walk({ root, dir: '', depth: 1, skills })

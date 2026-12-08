@@ -4,7 +4,7 @@ import { hermesBox } from '../harnesses/hermes/agentd/index.ts'
 import { agents, harnesses, type Harness } from './agents.ts'
 import { browser, MAX_FPS } from './browser.ts'
 import { config } from './config.ts'
-import { agentHome, type Kind } from './home/home.ts'
+import { agentHome, skillsFound, type Kind } from './home/home.ts'
 import { MAX_FILE_BASE64 } from './home/uploads.ts'
 import { box, scratchSpec } from './host.ts'
 import { fenceLines, proveFence, type FenceReport } from './network/fence.ts'
@@ -74,7 +74,7 @@ export const commands = {
   },
   skills: {
     parse: (v: Fields) => ({ id: agentId(v.id) }),
-    run: async ({ id }: { id: string }) => agentHome.skills(id),
+    run: async ({ id }: { id: string }) => config.boatUrl ? skillsFound(await agents.skillsInside(id)) : agentHome.skills(id),
   },
   read: {
     parse: (v: Fields) => ({ id: agentId(v.id), path: pathOf({ value: v.path, kinds: READABLE }) }),
