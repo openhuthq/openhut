@@ -6,6 +6,7 @@ const OwnerType = z.enum(['User', 'Organization'])
 export const GithubAppInfo = z.object({
   object: z.literal('github_app'),
   app: z.nullable(z.object({
+    managed: z.boolean(),
     name: z.string(),
     slug: z.string(),
     avatarUrl: z.string(),

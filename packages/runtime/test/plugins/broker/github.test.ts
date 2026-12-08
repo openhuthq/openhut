@@ -25,9 +25,9 @@ test('the server\'s app is made on the chosen owner, comes back to this server, 
 
 test('the manifest code becomes the stored app, with its owner and bot', async (t) => {
   t.mock.method(globalThis, 'fetch', async (url: string) => String(url).includes('/app-manifests/')
-    ? Response.json({ id: 42, slug: 'acme-openhut', name: 'acme-openhut', pem: APP.pem, owner: { login: 'acme', type: 'Organization', avatar_url: APP.ownerAvatar } }, { status: 201 })
+    ? Response.json({ id: 42, slug: 'acme-openhut', name: 'acme-openhut', pem: APP.pem, client_id: 'Iv1', client_secret: 's', owner: { login: 'acme', type: 'Organization', avatar_url: APP.ownerAvatar } }, { status: 201 })
     : Response.json({ id: 99, login: 'acme-openhut[bot]' }))
-  assert.deepEqual(await github.created('code1'), APP)
+  assert.deepEqual(await github.created('code1'), { ...APP, clientId: 'Iv1', clientSecret: 's' })
 })
 
 test('git_read routes git through the gateway as the server app\'s bot; connections from the old app-per-connect say to reconnect', async () => {

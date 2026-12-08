@@ -6,6 +6,8 @@ import { serverAppController, serverAppService } from '../../../src/plugins/gith
 import { connectionAuthorizationService } from '../../../src/server/connections/connection-authorization-service.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
+import { config } from '../../../src/server/platform/config.ts'
+import { orgScope } from '../../../src/server/platform/org-scope.ts'
 import { addPeople } from '../../server/people.ts'
 
 await migrate()
@@ -56,7 +58,7 @@ test('the setup posts the manifest to GitHub, and the callback stores the app an
   assert.match(launch.body, /acme-openhut/)
   t.mock.restoreAll()
   t.mock.method(globalThis, 'fetch', async (input: string) => String(input).includes('/app-manifests/')
-    ? Response.json({ id: 7, slug: 'acme-openhut', name: 'acme-openhut', pem: 'pem', owner: { login: 'acme', type: 'Organization', avatar_url: 'https://a/acme' } }, { status: 201 })
+    ? Response.json({ id: 7, slug: 'acme-openhut', name: 'acme-openhut', pem: 'pem', client_id: 'Iv1', client_secret: 's', owner: { login: 'acme', type: 'Organization', avatar_url: 'https://a/acme' } }, { status: 201 })
     : Response.json({ id: 99 }))
   const back = await app.inject({ method: 'GET', url: `/api/github-app/callback?state=${state}&code=c1` })
   assert.equal(back.statusCode, 302)
@@ -88,4 +90,34 @@ test('a member gives access to picked repositories of an installation; repositor
   const made = await serverAppService.connect({ actor: member, installationId: 5, repositories: ['docs', 'app'] })
   assert.equal(made.account, 'acme · 2 repos · acme-openhut[bot]')
   await settings.setGithubApp(null)
+})
+
+test('on Cloud every org uses the GitHub App one admin set up, and sees only the installs GitHub confirms its person made', async (t) => {
+  const pem = (await import('node:crypto')).generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' }).toString()
+  await orgScope.run('org_admin', () => settings.setGithubApp({ id: 8, slug: 'openhut', name: 'OpenHut', owner: 'openhuthq', ownerType: 'Organization', ownerAvatar: '', pem, botId: 98, clientId: 'Iv1', clientSecret: 's' }))
+  Object.assign(config, { cloud: 'https://cloud.test', githubOrg: 'org_admin' })
+  t.after(() => Object.assign(config, { cloud: undefined, githubOrg: undefined }))
+  const account = { login: 'acme', type: 'Organization', avatar_url: 'https://a/acme' }
+  t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
+    const url = new URL(input)
+    if (url.pathname === '/login/oauth/access_token') return Response.json(JSON.parse(String(init?.body)).code === 'good' ? { access_token: 'ghu_x' } : { error: 'bad_verification_code' })
+    if (url.pathname === '/user/installations') return Response.json({ installations: [{ id: 5 }] })
+    if (url.pathname === '/app/installations') return Response.json([{ id: 5, account }, { id: 6, account: { ...account, login: 'other' } }])
+    if (url.pathname.startsWith('/app/installations/')) return Response.json({ id: Number(url.pathname.split('/')[3]), account })
+    if (url.pathname === '/installation/repositories') return Response.json({ total_count: 1, repositories: [{ name: 'app' }] })
+    return Response.json({ token: 'ghs_x' }, { status: 201 })
+  })
+  assert.equal((await serverAppService.get({ actor: admin })).app?.managed, true)
+  assert.deepEqual(await serverAppService.installations(), [])
+  const stolen = await connectionAuthorizationService.create({ actor: member, kind: 'github' })
+  assert.match((await connectionAuthorizationService.finish({ state: stolen.id, installation_id: '6', code: 'good' })).error ?? '', /can't reach that GitHub install/)
+  const bare = await connectionAuthorizationService.create({ actor: member, kind: 'github' })
+  assert.match((await connectionAuthorizationService.finish({ state: bare.id, installation_id: '5' })).error ?? '', /didn't say who installed it/)
+  const mine = await connectionAuthorizationService.create({ actor: member, kind: 'github' })
+  assert.equal(mine.authorizationUrl, `https://github.com/apps/openhut/installations/new?state=${mine.id}`)
+  const done = await connectionAuthorizationService.finish({ state: mine.id, installation_id: '5', code: 'good' })
+  assert.ok(done.connectionId)
+  assert.deepEqual((await serverAppService.installations()).map((each) => each.installationId), [5])
+  await assert.rejects(serverAppService.connect({ actor: member, installationId: 6, repositories: ['app'] }), /isn't installed there any more/)
+  await assert.rejects(serverAppService.remove({ actor: admin }), /runs this GitHub App for you/)
 })

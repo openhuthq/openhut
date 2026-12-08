@@ -66,6 +66,7 @@ export const config = {
   openrouterApi: process.env.OPENHUT_OPENROUTER_API || 'https://openrouter.ai/api', // a local fake in tests
   openaiApi: 'https://api.openai.com',
   githubApi: env.get('OPENHUT_GITHUB_API').default('https://api.github.com').asString(), // a local fake in tests
+  githubOrg: env.get('OPENHUT_GITHUB_ORG').asString(), // on Cloud, the org whose GitHub App every org uses
   githubMcp: env.get('OPENHUT_GITHUB_MCP').default('https://api.githubcopilot.com/mcp/').asString(), // a local fake in tests
   facesUrl: env.get('OPENHUT_FACES_URL').default('https://openhut.dev/api/faces').asString(), // where agents' faces for GitHub footers are uploaded
   codexApi: 'https://chatgpt.com/backend-api/codex',
