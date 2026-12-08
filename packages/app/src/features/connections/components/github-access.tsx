@@ -62,12 +62,12 @@ export function GitHubAskRow({ agent, ask, compact }: { agent: Agent; ask: Ask; 
   return <>
     <div className={cn('flex min-w-0 items-center gap-3', compact ? 'h-7' : 'min-h-11 rounded-lg px-2')} data-ask={ask.id}>
       <span className="grid size-6 shrink-0 place-items-center"><Glyph name="github" size={compact ? 16 : 20} /></span>
-      <span className={cn('flex min-w-0 flex-1 flex-col', compact ? 'text-[13px]' : 'text-[13.5px]')}>
+      <span className={cn('flex min-w-0 flex-1 flex-col', compact ? 'text-[13px]' : 'text-sm')}>
         <span className="flex min-w-0 items-center gap-1 whitespace-nowrap"><span className="shrink-0 text-ink">GitHub</span>{app && !note && <><span className="text-mute">·</span><Avatar url={app.ownerAvatar} name={app.owner} org={app.ownerType === 'Organization'} size={20} /><span className="truncate text-ink">{app.owner}</span></>}{compact && <><span className="text-mute">·</span><span className="truncate text-mute">{askLine(ask)}</span></>}</span>
-        {!note && !compact && <span className="truncate text-[12.5px] text-mute">{askLine(ask)}</span>}
-        {note && !compact && <span className="flex items-center gap-1.5 text-[12px] text-mute">{dot && <Dot tone="wait" />}{note}</span>}
+        {!note && !compact && <span className="truncate text-[13px] text-mute">{askLine(ask)}</span>}
+        {note && !compact && <span className="flex items-center gap-1.5 text-xs text-mute">{dot && <Dot tone="wait" />}{note}</span>}
       </span>
-      {ask.status === 'done' && <span className={cn('inline-flex items-center gap-1.5 text-ink', compact ? 'text-[12.5px]' : 'h-7 text-[13px]')}><I icon={CheckmarkCircle02Icon} size={compact ? 14 : 16} className="text-hue-green" />{!compact && 'Connected'}</span>}
+      {ask.status === 'done' && <span className={cn('inline-flex items-center gap-1.5 text-ink', compact ? 'text-[13px]' : 'h-7 text-[13px]')}><I icon={CheckmarkCircle02Icon} size={compact ? 14 : 16} className="text-hue-green" />{!compact && 'Connected'}</span>}
       {ask.status === 'declined' && <span className="text-[13px] text-mute">Not now</span>}
       {ask.status === 'expired' && <span className="text-[13px] text-mute">Expired</span>}
       {action}
@@ -77,11 +77,11 @@ export function GitHubAskRow({ agent, ask, compact }: { agent: Agent; ask: Ask; 
 }
 
 function RowAction({ agent, may, askId, admin, app, asked, waiting, installUrl, onAsk }: { agent: Agent; may: boolean; askId: string; admin: boolean; app: boolean; asked: boolean; waiting: boolean; installUrl?: string; onAsk: () => void }) {
-  const quiet = useContext(HoldAnswer) ? { variant: 'primary', size: 'sm' } as const : { variant: 'ghost', className: PILL } as const
+  const quiet = useContext(HoldAnswer) ? { variant: 'default', size: 'sm' } as const : { variant: 'ghost', className: PILL } as const
   const main = useContext(HoldAnswer) ? quiet : { variant: 'secondary', className: PILL } as const
   if (!app && admin) return <Button type="button" {...main} onClick={() => open(`connect:${askId}`)}>Connect GitHub</Button>
   if (!app) return asked ? <Button type="button" variant="ghost" className={cn(PILL, 'text-mute')} disabled>Asked</Button> : <Button type="button" {...quiet} onClick={onAsk}>Ask an admin</Button>
-  if (!may) return <span className="text-[12.5px] text-mute">Waiting for {agent.name}’s owner</span>
+  if (!may) return <span className="text-[13px] text-mute">Waiting for {agent.name}’s owner</span>
   if (waiting && installUrl) return <Button type="button" {...quiet} onClick={() => void copyText(installUrl).then(() => toast('Link copied', 'Send it to the owner of the account on GitHub.'))}>Copy link</Button>
   return <Button type="button" {...main} onClick={() => open(`connect:${askId}`)}>Connect GitHub</Button>
 }
@@ -138,7 +138,7 @@ function useGiveGithub({ agent, ask, onClose }: { agent: Agent; ask: Ask; onClos
   }
   if (!app || !installations) return {
     title, blurb: `${agent.name} works as ${app ? `${app.slug}[bot]` : 'your team’s bot'}. No sign-in.`,
-    foot: <>{cancel}<Button type="button" variant="primary" disabled>Give access</Button></>,
+    foot: <>{cancel}<Button type="button" disabled>Give access</Button></>,
     children: <div className="flex flex-col gap-1" aria-busy="true">
       <span className="text-xs font-medium text-mute">Repositories</span>
       <div className="-mx-2 flex flex-col">{SKELETON.map((width) => <span key={width} className="flex h-8 items-center gap-2.5 px-2"><i className="size-4 rounded-[4px] bg-soft" /><i className="size-5 rounded-[5px] bg-soft" /><i className={cn('h-3 animate-pulse rounded bg-soft', width)} /></span>)}</div>
@@ -151,8 +151,8 @@ function useGiveGithub({ agent, ask, onClose }: { agent: Agent; ask: Ask; onClos
     error: formError(authorize.error, []),
     safe: 'Not an owner there? GitHub asks the owner for you.',
     foot: <><Button type="button" variant="secondary" onClick={() => void copyText(app.installUrl).then(() => toast('Link copied'))}>Copy link</Button>
-      {authorize.isPending && blocked && authorize.url ? <a href={authorize.url} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'primary' })} onClick={() => setBlocked(false)}>Open GitHub</a>
-        : <Button type="button" variant="primary" disabled={authorize.isPending} onClick={install}>{authorize.isPending ? 'Waiting for GitHub…' : installLabel}</Button>}</>,
+      {authorize.isPending && blocked && authorize.url ? <a href={authorize.url} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'default' })} onClick={() => setBlocked(false)}>Open GitHub</a>
+        : <Button type="button" disabled={authorize.isPending} onClick={install}>{authorize.isPending ? 'Waiting for GitHub…' : installLabel}</Button>}</>,
     children: authorize.isPending ? <Rows><Row icon={<i aria-hidden className="block size-5 animate-pulse rounded-full bg-soft" />} title="Installing on GitHub…" /></Rows> : undefined,
   }
   const shown = more ? installation.repositories : installation.repositories.slice(0, SHOWN)
@@ -160,7 +160,7 @@ function useGiveGithub({ agent, ask, onClose }: { agent: Agent; ask: Ask; onClos
   const org = installation.account.type === 'Organization'
   return {
     title, blurb: `${agent.name} works as ${app.slug}[bot]. No sign-in.`,
-    foot: <>{cancel}<Button type="button" variant="primary" disabled={!picked.size} onClick={() => give({ installationId: installation.installationId, repositories: [...picked] })}>Give access</Button></>,
+    foot: <>{cancel}<Button type="button" disabled={!picked.size} onClick={() => give({ installationId: installation.installationId, repositories: [...picked] })}>Give access</Button></>,
     children: <>
       {installations.length > 1 && <div className="flex flex-wrap gap-1.5">{installations.map((each) => <Button key={each.installationId} type="button" variant={each === installation ? 'secondary' : 'ghost'} size="sm" onClick={() => { setAccount(each.account.login); setPicked(new Set()); setMore(false) }}>
         <Avatar url={each.account.avatarUrl} name={each.account.login} org={each.account.type === 'Organization'} size={20} />{each.account.login}</Button>)}</div>}
@@ -169,8 +169,8 @@ function useGiveGithub({ agent, ask, onClose }: { agent: Agent; ask: Ask; onClos
         <div className="-mx-2 flex flex-col">{shown.map((repo) => <Check key={repo} checked={picked.has(repo)} onChange={() => toggle(repo)}>
           <Avatar url={installation.account.avatarUrl} name={installation.account.login} org={org} size={20} /><span className="font-mono text-[12.5px] text-ink">{installation.account.login}/{repo}</span>
         </Check>)}</div>
-        {!more && installation.repositories.length > SHOWN && <Button type="button" variant="text" className="w-fit text-[12.5px] font-normal text-mute" onClick={() => setMore(true)}>Show {installation.repositories.length - SHOWN} more</Button>}
-        <a href={org ? `https://github.com/organizations/${installation.account.login}/settings/installations/${installation.installationId}` : `https://github.com/settings/installations/${installation.installationId}`} target="_blank" rel="noreferrer" className="w-fit text-[12.5px] text-mute underline-offset-2 hover:text-ink hover:underline">Add a repository on GitHub ↗</a>
+        {!more && installation.repositories.length > SHOWN && <Button type="button" variant="link" className="w-fit text-[13px] font-normal text-mute" onClick={() => setMore(true)}>Show {installation.repositories.length - SHOWN} more</Button>}
+        <a href={org ? `https://github.com/organizations/${installation.account.login}/settings/installations/${installation.installationId}` : `https://github.com/settings/installations/${installation.installationId}`} target="_blank" rel="noreferrer" className="w-fit text-[13px] text-mute underline-offset-2 hover:text-ink hover:underline">Add a repository on GitHub ↗</a>
       </div>
       <div className="flex flex-col gap-1">
         <span className="text-xs font-medium text-mute">{agent.name} can</span>

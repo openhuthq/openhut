@@ -41,7 +41,7 @@ export function SlackDialog({ agent, channel, onClose }: { agent: Agent; channel
     setTokens((now) => ({ ...now, [kind.key]: token }))
   }
   const foot = live || channel
-    ? <Button type="button" variant={live ? 'primary' : 'secondary'} onClick={onClose}>{live ? 'Done' : 'Close'}</Button>
+    ? <Button type="button" variant={live ? 'default' : 'secondary'} onClick={onClose}>{live ? 'Done' : 'Close'}</Button>
     : createChannel.isPending ? <Busy label="Checking with Slack…" /> : <Button type="button" data-cancel variant="secondary" onClick={onClose}>Cancel</Button>
   return <SetupSheet brand="slack" title={channel ? `${agent.name} on Slack` : `Connect ${agent.name} to Slack`} blurb={live ? `${channel.account ?? 'Its app'} is live.` : `${agent.name} gets its own Slack app.`} eta={channel ? undefined : '3 minutes'}
     safe="Only people in its channels can talk to it." error={formError(createChannel.error, [])} foot={foot} onClose={onClose}>
@@ -52,7 +52,7 @@ export function SlackDialog({ agent, channel, onClose }: { agent: Agent; channel
           <CopyButton text={JSON.stringify(slackManifest({ ...agent, base }), null, 2)} label="Copy manifest" className={PILL} />
         </div>
         <p className={HINT}>Slack opens with {agent.name}’s name and settings filled in. Pick your workspace, then <b>Create</b>.</p>
-        <Button type="button" variant="text" className="w-fit text-[12px] font-normal text-mute" onClick={() => setOpened(true)}>I already made it</Button>
+        <Button type="button" variant="link" className="w-fit text-xs font-normal text-mute" onClick={() => setOpened(true)}>I already made it</Button>
       </>}
     </Step>
     <Step n={2} title="Paste the token and secret" state={channel ? 'done' : opened ? 'now' : 'next'} tag={channel?.account ?? undefined}>
@@ -60,11 +60,11 @@ export function SlackDialog({ agent, channel, onClose }: { agent: Agent; channel
         <label className="flex flex-col gap-1.5"><span className="text-xs font-medium text-mute">Paste each one here. OpenHut works out which is which.</span>
           <Input mono value="" placeholder="Paste a token or secret" autoComplete="off" aria-invalid={wrong || undefined} disabled={createChannel.isPending}
             onChange={(event) => take(event.target.value)} onPaste={(event: ClipboardEvent<HTMLInputElement>) => { event.preventDefault(); take(event.clipboardData.getData('text')) }} /></label>
-        {wrong && <p className="m-0 text-[12px] text-fail">That isn’t a Slack bot token or signing secret. Bot tokens start with xoxb-. The signing secret is 32 letters and numbers.</p>}
+        {wrong && <p className="m-0 text-xs text-fail">That isn’t a Slack bot token or signing secret. Bot tokens start with xoxb-. The signing secret is 32 letters and numbers.</p>}
         <div className="flex flex-col gap-1.5">{TOKENS.map((each) => <div key={each.key} className="flex items-center gap-2 text-[13px]">
           {tokens[each.key] ? <I icon={Tick02Icon} size={14} className="text-pass" /> : <span className="size-3.5 rounded-[4px] border-[1.5px] border-mute-2" />}
           <span className="shrink-0 whitespace-nowrap">{each.label}</span>
-          <span className="ml-auto truncate pl-3 font-mono text-[11.5px] text-mute">{tokens[each.key] ? each.shown(tokens[each.key] ?? '') : each.where}</span>
+          <span className="ml-auto truncate pl-3 font-mono text-xs text-mute">{tokens[each.key] ? each.shown(tokens[each.key] ?? '') : each.where}</span>
         </div>)}</div>
       </>}
     </Step>
@@ -78,13 +78,13 @@ export function SlackDialog({ agent, channel, onClose }: { agent: Agent; channel
 function SharedNote({ agent, channel }: { agent: Agent; channel: Channel }) {
   const shared = (useConversations(channel).data ?? []).filter((each) => each.shared && channel.allowed.includes(each.id))
   if (!shared.length) return null
-  return <p className="m-0 rounded-lg bg-warning-subtle px-3 py-2 text-[12px]/[16px] text-warning-foreground">{shared.map((each) => `#${each.name}`).join(', ')} {shared.length === 1 ? 'includes' : 'include'} people outside your workspace. They could ask {agent.name} to use everything it has access to.</p>
+  return <p className="m-0 rounded-lg bg-warning-subtle px-3 py-2 text-xs text-warning-foreground">{shared.map((each) => `#${each.name}`).join(', ')} {shared.length === 1 ? 'includes' : 'include'} people outside your workspace. They could ask {agent.name} to use everything it has access to.</p>
 }
 
 function FaceNote({ agent }: { agent: Agent }) {
   const [src, setSrc] = useState<string>()
   useEffect(() => { void slackIcon(agent).then((png) => setSrc(`data:image/png;base64,${png}`)) }, [agent])
-  return <div className="flex items-center gap-3 rounded-lg bg-soft px-3 py-2.5 text-[12px]/[16px] text-body">
+  return <div className="flex items-center gap-3 rounded-lg bg-soft px-3 py-2.5 text-xs text-body">
     {src && <img src={src} alt={`${agent.name}’s picture`} width={36} height={36} draggable className="shrink-0 cursor-grab rounded-lg" />}
     <span><b className="font-medium text-ink">Optional:</b> give it its face. Drag this picture onto <b className="font-medium text-ink">Basic Information › App icon</b> in Slack.</span>
   </div>

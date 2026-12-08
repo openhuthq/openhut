@@ -42,17 +42,17 @@ export function SkillsBrowser({ agent, head }: { agent: Agent; head: (crumb?: Cr
   const groups: [string, Skill[]][] = [['Learned', all.filter((skill) => !skill.builtIn)], ['Built in', all.filter((skill) => skill.builtIn)]]
   return <>
     {head()}
-    <div className="mb-1.5 flex min-h-[26px] items-center pr-8 phone:pr-0 text-[12px]/[16px] text-mute">{all.length > 0 && (all.length === 1 ? '1 skill' : `${all.length} skills`)}</div>
+    <div className="mb-1.5 flex min-h-[26px] items-center pr-8 phone:pr-0 text-xs text-mute">{all.length > 0 && (all.length === 1 ? '1 skill' : `${all.length} skills`)}</div>
     <ErrorNote message={skills.error?.message} />
     {!skills.data && !skills.error && <SceneLoading />}
     {skills.data && !all.length && <EmptyState art="skills" title="No skills yet" line={`Show ${agent.name} how to do something once, and it remembers how.`} />}
     {all.length > 0 && <nav aria-label="Skills" className="no-scrollbar -ml-2.5 flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 phone:pr-0 pb-2">
       {groups.filter(([, list]) => list.length).map(([label, list]) => <section key={label} className="flex flex-col not-first:mt-4">
-        <h3 className="m-0 px-2.5 pb-1 text-[12px] font-medium text-mute">{label}</h3>
+        <h3 className="m-0 px-2.5 pb-1 text-xs font-medium text-mute">{label}</h3>
         {list.map((skill) => <Button key={skill.id} type="button" variant="bare" onClick={() => setPicked(skill)}
           className="flex h-[52px] w-full shrink-0 items-center gap-3 rounded-md px-2.5 text-left hover:bg-hover">
           <SkillMark skill={skill} />
-          <span className="grid min-w-0 flex-1"><span className="truncate text-[13.5px] font-medium text-ink">{skill.name}</span><span className="truncate text-[12.5px] text-mute">{skill.description || skill.path}</span></span>
+          <span className="grid min-w-0 flex-1"><span className="truncate text-sm font-medium text-ink">{skill.name}</span><span className="truncate text-[13px] text-mute">{skill.description || skill.path}</span></span>
           {skill.id in drafts && <span className="size-1.5 shrink-0 rounded-full bg-ink" title="Unsaved changes" aria-label="Unsaved changes" />}
         </Button>)}
       </section>)}
@@ -95,12 +95,12 @@ function SkillDetail({ agent, skillId, draft, setDraft, onDeleted }: { agent: Ag
         {skill.data.description && <p className="m-0 mb-3 text-[13px]/[19px] text-body">{skill.data.description}</p>}
         {readable({ body, name: skill.data.name }).trim() && <div className={PROSE}><Markdown remarkPlugins={[remarkGfm]}>{readable({ body, name: skill.data.name })}</Markdown></div>}
       </div>
-      : <Textarea variant="editor" aria-label="Skill" maxLength={SKILL_MAX_LENGTH} readOnly={!editable} value={body} onChange={(event) => setDraft(event.target.value === saved ? undefined : event.target.value)} className="min-h-0 flex-1 rounded-lg text-[12.5px]/[1.7]" />)}
+      : <Textarea variant="editor" aria-label="Skill" maxLength={SKILL_MAX_LENGTH} readOnly={!editable} value={body} onChange={(event) => setDraft(event.target.value === saved ? undefined : event.target.value)} className="min-h-0 flex-1 rounded-lg text-[13px]" />)}
     {editable && (view === 'source' || changed) && <div className="mt-3 flex items-center gap-2">
-      <span className="text-[12px] text-mute">{body.length.toLocaleString('en')} / {SKILL_MAX_LENGTH.toLocaleString('en')} characters</span>
+      <span className="text-xs text-mute">{body.length.toLocaleString('en')} / {SKILL_MAX_LENGTH.toLocaleString('en')} characters</span>
       <span className="ml-auto flex gap-2">
         {changed && <Button type="button" variant="secondary" onClick={() => setDraft(undefined)}>Discard</Button>}
-        <Button type="button" variant="primary" disabled={!changed || updateSkill.isPending} onClick={() => updateSkill.mutate(body, { onSuccess: () => setDraft(undefined), onError: toastError })}>Save</Button>
+        <Button type="button" disabled={!changed || updateSkill.isPending} onClick={() => updateSkill.mutate(body, { onSuccess: () => setDraft(undefined), onError: toastError })}>Save</Button>
       </span>
     </div>}
   </div>

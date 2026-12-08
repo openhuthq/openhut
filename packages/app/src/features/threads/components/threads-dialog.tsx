@@ -64,7 +64,7 @@ function DialogRow({ row, who }: { row: Row; who: boolean }) {
     <a data-row href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} className={ROW}>
       <StatusIcon status={status} />
       {renaming ? <RenameField title={thread.title} onDone={done} /> : <span className="min-w-0 flex-1 truncate font-normal">{shownTitle(thread.title)}</span>}
-      <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-mute tabular-nums">
+      <span className="flex shrink-0 items-center gap-1.5 text-xs text-mute tabular-nums">
         {starter && <span className="mr-1">{starter}</span>}
         <RowFaces ids={membersOf(thread)} />
         <time dateTime={thread.updatedAt} className="min-w-7 text-right">{ago(thread.updatedAt)}<span className="hidden phone:inline"> ago</span></time>
@@ -82,7 +82,7 @@ function ArchivedRow({ thread, who }: { thread: SourcedThread; who: boolean }) {
     <a data-row href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} className="flex min-w-0 flex-1 items-center gap-2 text-ink no-underline outline-none">
       <StatusIcon status={null} />
       <span className="min-w-0 flex-1 truncate">{shownTitle(thread.title)}</span>
-      {starter && <span className="shrink-0 text-[12px] text-mute">{starter}</span>}
+      {starter && <span className="shrink-0 text-xs text-mute">{starter}</span>}
       <RowFaces ids={membersOf(thread)} />
     </a>
     <Button type="button" variant="secondary" size="sm" className={TINT} disabled={unarchive.isPending} onClick={restore}>Unarchive</Button>

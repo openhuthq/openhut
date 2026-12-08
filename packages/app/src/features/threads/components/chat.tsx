@@ -184,7 +184,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
       })}
     </> : thread.id === agent.id && <ChatEmpty agent={agent} />}
     <asks.Pending agent={agent} threadId={thread.id} shown={new Set(chat.messages.flatMap(changesOf))} />
-    {!agent.runsHere && !busy && last?.role === 'user' && !troubleOf(agent) && <p className="m-0 text-right text-[12.5px] text-mute">{agent.runsNowhere ? `No computer runs ${agent.name} now. ${agent.canManage ? 'Run it here to get an answer.' : `Ask an admin to run ${agent.name} on their computer.`}` : `Sent to ${agent.runsOnName ?? 'your other computer'}. ${agent.name} answers when it’s on.`}</p>}
+    {!agent.runsHere && !busy && last?.role === 'user' && !troubleOf(agent) && <p className="m-0 text-right text-[13px] text-mute">{agent.runsNowhere ? `No computer runs ${agent.name} now. ${agent.canManage ? 'Run it here to get an answer.' : `Ask an admin to run ${agent.name} on their computer.`}` : `Sent to ${agent.runsOnName ?? 'your other computer'}. ${agent.name} answers when it’s on.`}</p>}
     {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="error-outline" role="alert"><span>{plainError(chat.error.message)}</span><Button type="button" variant="secondary" size="sm" className="ml-auto" onClick={retry}>Try again</Button></Alert>}
   </ChatFrame></CardReply></ChatFiles></ChatAsks>
 }
@@ -239,14 +239,14 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
     <div data-compact={scrolled || undefined} className={cn('group/head still relative flex shrink-0', panel ? 'h-[60px]' : 'h-[116px]', 'items-start gap-2 px-4 pt-3 phone:grid phone:grid-cols-[1fr_auto_1fr] phone:px-4', head ? 'phone:h-auto phone:grid-cols-[44px_minmax(0,1fr)_44px] phone:items-start phone:pb-2 phone:data-compact:items-center phone:in-data-keyboard:items-center' : 'phone:h-16 phone:items-center phone:pt-0')}>
       <Button type="button" variant="bare" aria-label="All agents" className={cn(ICON_BUTTON, 'float hidden size-11 justify-self-start rounded-full bg-card text-ink phone:grid')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
       {onTitle && !head
-        ? <Button type="button" variant="bare" className="float flex h-10 min-w-0 items-center gap-2 rounded-full bg-card pr-4 pl-1.5 text-ink" onClick={onTitle}><Face agent={agent} size={28} /><span className="truncate text-[16px] font-semibold">{agent.name}</span></Button>
+        ? <Button type="button" variant="bare" className="float flex h-10 min-w-0 items-center gap-2 rounded-full bg-card pr-4 pl-1.5 text-ink" onClick={onTitle}><Face agent={agent} size={28} /><span className="truncate text-base font-semibold">{agent.name}</span></Button>
         : <>{agent.applyError && !agent.applying && agentState(agent) !== 'running' && <RetryApply agent={agent} />}</>}
       {head && (panel ? <span className="hidden phone:contents"><ThreadHead thread={thread} /></span> : <ThreadHead thread={thread} />)}
-      {panel && head && !panel.title && <a href={agentPath({ agentId: agent.id })} className="float flex h-[33px] shrink-0 items-center gap-1 rounded-full border-[0.5px] border-hair bg-card pr-3.5 pl-2 text-[14px] font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)] phone:hidden"><I icon={ArrowLeft01Icon} size={17} />Main chat</a>}
+      {panel && head && !panel.title && <a href={agentPath({ agentId: agent.id })} className="float flex h-[33px] shrink-0 items-center gap-1 rounded-full border-[0.5px] border-hair bg-card pr-3.5 pl-2 text-sm font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)] phone:hidden"><I icon={ArrowLeft01Icon} size={17} />Main chat</a>}
       {panel && <PanelButton agent={agent} thread={thread} panel={panel} />}
       {!panel && !onTitle && (!thread || thread.id === agent.id) && <span className="absolute top-3 left-1/2 flex max-w-[50%] -translate-x-1/2 flex-col items-center gap-2 phone:hidden">
         <a href={agentPath(agent.canEdit ? { agentId: agent.id, dialog: 'customize' } : { agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={agent.canEdit ? `Customize ${agent.name}` : `Set up ${agent.name}`} title={agent.canEdit ? 'Customize' : undefined} className="rounded-full"><Face agent={agent} size={56} className={cn(isWaking(agent) && WAKING_FACE)} /></a>
-        <a href={agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={`Set up ${agent.name}`} className="max-w-full truncate rounded-full border-[0.5px] border-hair bg-card px-3.5 py-1.5 text-[14px]/[20px] font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">{agent.name}{isWaking(agent) && <span className="font-normal text-mute"> Waking up</span>}</a>
+        <a href={agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={`Set up ${agent.name}`} className="max-w-full truncate rounded-full border-[0.5px] border-hair bg-card px-3.5 py-1.5 text-sm font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">{agent.name}{isWaking(agent) && <span className="font-normal text-mute"> Waking up</span>}</a>
       </span>}
       <span className="float ml-auto flex items-center gap-0.5 phone:col-start-3 phone:h-11 phone:min-w-11 phone:justify-center phone:justify-self-end phone:rounded-full phone:bg-card phone:px-0 phone:[&>*]:size-11">{tools}</span>
     </div>
@@ -286,14 +286,14 @@ function ThreadHead({ thread }: { thread: ThreadWithMessages }) {
   }
   const full = 'phone:group-data-compact/head:hidden phone:in-data-keyboard:hidden'
   return <span className="absolute top-3 left-1/2 flex w-[min(560px,60%)] -translate-x-1/2 flex-col items-center gap-1 phone:static phone:col-start-2 phone:w-auto phone:min-w-0 phone:translate-x-0">
-    <span className="hidden h-11 max-w-full min-w-0 items-center gap-2 phone:group-data-compact/head:flex phone:in-data-keyboard:flex"><ThreadFaces ids={ids} size={24} /><span className="truncate text-[16px] font-semibold text-ink">{shownTitle(thread.title)}</span></span>
+    <span className="hidden h-11 max-w-full min-w-0 items-center gap-2 phone:group-data-compact/head:flex phone:in-data-keyboard:flex"><ThreadFaces ids={ids} size={24} /><span className="truncate text-base font-semibold text-ink">{shownTitle(thread.title)}</span></span>
     <span className={cn('contents', full)}><ThreadFaces ids={ids} size={40} /></span>
     {renaming
-      ? <RenameField title={thread.title} onDone={done} className="h-8 max-w-[420px] text-center text-[16px] font-semibold" />
-      : <Button type="button" variant="bare" title="Rename" onClick={() => setRenaming(true)} className={cn('h-8 max-w-full rounded-md px-2 text-[16px] font-semibold text-ink hover:bg-hover', full)}><span className="truncate">{rename.isPending ? rename.variables : shownTitle(thread.title)}</span></Button>}
-    <span className={cn('flex max-w-full min-w-0 items-center gap-1.5 text-[12.5px] text-mute phone:flex-wrap phone:justify-center', full)}>
+      ? <RenameField title={thread.title} onDone={done} className="h-8 max-w-[420px] text-center text-base font-semibold" />
+      : <Button type="button" variant="bare" title="Rename" onClick={() => setRenaming(true)} className={cn('h-8 max-w-full rounded-md px-2 text-base font-semibold text-ink hover:bg-hover', full)}><span className="truncate">{rename.isPending ? rename.variables : shownTitle(thread.title)}</span></Button>}
+    <span className={cn('flex max-w-full min-w-0 items-center gap-1.5 text-[13px] text-mute phone:flex-wrap phone:justify-center', full)}>
       <span className="truncate phone:line-clamp-2 phone:text-center phone:whitespace-normal phone:text-balance">{[crew, starter && `started by ${starter}`, thread.archived && 'Archived'].filter(Boolean).join(' · ')}</span>
-      {thread.archived && <Button type="button" variant="text" disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })} className="h-auto shrink-0 text-[12.5px]">Unarchive</Button>}
+      {thread.archived && <Button type="button" variant="link" disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })} className="h-auto shrink-0 text-[13px]">Unarchive</Button>}
       <SourceChip thread={thread} />
     </span>
   </span>
@@ -306,7 +306,7 @@ function SourceChip({ thread }: { thread: SourcedThread }) {
   if (source.platform === 'app') return null
   const text = source.label === source.word ? source.word : `${source.word} · ${source.label}`
   const body = <>{source.platform === 'discord' ? <Glyph name="discord" size={12} /> : <I icon={SOURCE_ICON[source.platform]} size={12} />}<span className="truncate">{text}</span></>
-  const chip = 'inline-flex h-[22px] min-w-0 shrink items-center gap-1 rounded-full bg-soft px-2 text-[12px] text-body no-underline'
+  const chip = 'inline-flex h-[22px] min-w-0 shrink items-center gap-1 rounded-full bg-soft px-2 text-xs text-body no-underline'
   return thread.origin?.url ? <a href={thread.origin.url} target="_blank" rel="noreferrer" className={cn(chip, 'hover:bg-mid')}>{body}</a> : <span className={chip}>{body}</span>
 }
 
@@ -324,10 +324,10 @@ function ContinueBar({ thread }: { thread: SourcedThread }) {
   const place = thread.place
   const where = place ? PLATFORM_WORD[place.platform] ?? place.platform : 'the other app'
   return <div className="shrink-0 px-8 pb-5 transition-[padding] phone:px-3 phone:pb-3">
-    <div className="mx-auto flex max-w-[768px] items-center gap-2.5 rounded-xl bg-sidebar py-2.5 pr-2.5 pl-3.5 text-[13.5px] text-body phone:flex-wrap">
+    <div className="mx-auto flex max-w-[768px] items-center gap-2.5 rounded-xl bg-sidebar py-2.5 pr-2.5 pl-3.5 text-sm text-body phone:flex-wrap">
       {place && <PlaceIcon platform={place.platform} size={16} />}
       <span className="min-w-0 flex-1">This conversation continues in {place?.chat_name ? placeName(place) : where}</span>
-      {thread.continueUrl && <a href={thread.continueUrl} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Open in {where}<span className="text-[11px] text-mute">↗</span></a>}
+      {thread.continueUrl && <a href={thread.continueUrl} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Open in {where}<span className="text-xs text-mute">↗</span></a>}
     </div>
   </div>
 }
@@ -370,7 +370,7 @@ function waking(agent: Agent): boolean {
 function Details({ text }: { text: string }) {
   return <Collapsible className="flex flex-col items-center gap-1.5 text-[13px]">
     <CollapsibleTrigger className="group/details inline-flex cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-mute hover:text-ink">Details<span className="[transition:transform_.15s] group-data-panel-open/details:rotate-90">›</span></CollapsibleTrigger>
-    <CollapsibleContent><p className="m-0 max-w-[400px] rounded-lg bg-tint px-3 py-2 text-left font-mono text-[12px]/[1.5] [overflow-wrap:anywhere] text-body">{text}</p></CollapsibleContent>
+    <CollapsibleContent><p className="m-0 max-w-[400px] rounded-lg bg-tint px-3 py-2 text-left font-mono text-xs [overflow-wrap:anywhere] text-body">{text}</p></CollapsibleContent>
   </Collapsible>
 }
 
@@ -385,7 +385,7 @@ function authorOf(message: { metadata?: unknown }, lead: string): string {
 }
 
 function PanelButton({ agent, thread, panel }: { agent: Agent; thread?: ThreadWithMessages; panel: PanelToggle }) {
-  return <Button type="button" variant="bare" aria-expanded={panel.open} title={panel.open ? 'Hide overview' : 'Show overview'} onClick={panel.onToggle} className={cn('group/pill absolute top-[11px] left-1/2 flex h-[38px] max-w-[50%] -translate-x-1/2 items-center gap-2 rounded-full border-[0.5px] pr-3.5 pl-1.5 text-[14px] font-medium text-ink phone:hidden', panel.open ? 'border-transparent bg-picked' : 'border-hair bg-card hover:bg-hover')}>
+  return <Button type="button" variant="bare" aria-expanded={panel.open} title={panel.open ? 'Hide overview' : 'Show overview'} onClick={panel.onToggle} className={cn('group/pill absolute top-[11px] left-1/2 flex h-[38px] max-w-[50%] -translate-x-1/2 items-center gap-2 rounded-full border-[0.5px] pr-3.5 pl-1.5 text-sm font-medium text-ink phone:hidden', panel.open ? 'border-transparent bg-picked' : 'border-hair bg-card hover:bg-hover')}>
     {panel.title && thread ? <ThreadFaces ids={thread.members} size={24} /> : <Face agent={agent} size={24} snug className={cn(isWaking(agent) && WAKING_FACE)} />}<span className="truncate">{panel.title ?? agent.name}</span>{!panel.title && isWaking(agent) && <span className="shrink-0 font-normal text-mute">Waking up</span>}
     <I icon={ArrowRight01Icon} size={14} className={cn('-mr-1 -ml-2 w-0 shrink-0 text-mute opacity-0 transition-all duration-200 group-hover/pill:ml-0 group-hover/pill:w-3.5 group-hover/pill:opacity-100', !panel.open && 'rotate-180')} />
   </Button>

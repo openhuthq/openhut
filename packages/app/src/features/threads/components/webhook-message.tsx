@@ -32,10 +32,10 @@ export function WebhookMessage({ webhook, at }: { webhook: WebhookSource; at?: s
     <CardHead icon={<I icon={WebhookIcon} size={17} />} tone={summary.severity ? TONE[summary.severity] : 'info'} title={summary.title}
       status={[summary.severity && SEVERITY[summary.severity], webhook.source.name, time].filter(Boolean).join(' · ')} />
     {(summary.subtitle || summary.fields.length > 0) && <CardBody>
-      {summary.subtitle && <span className="text-[13.5px] text-body [overflow-wrap:anywhere]">{summary.subtitle}</span>}
+      {summary.subtitle && <span className="text-sm text-body [overflow-wrap:anywhere]">{summary.subtitle}</span>}
       {summary.fields.length > 0 && <Fields>{summary.fields.map((field) => <FieldRow key={field.label} label={field.label}><span className="tabular-nums">{valueOf(field.value)}</span></FieldRow>)}</Fields>}
     </CardBody>}
-    <CollapsibleContent><pre className="m-0 max-h-[320px] overflow-auto border-t border-hair bg-[color-mix(in_oklch,var(--card),var(--ink)_2.5%)] px-3.5 py-3 font-mono text-[12px]/[1.55] text-body">{json}</pre></CollapsibleContent>
+    <CollapsibleContent><pre className="m-0 max-h-[320px] overflow-auto border-t border-hair bg-[color-mix(in_oklch,var(--card),var(--ink)_2.5%)] px-3.5 py-3 font-mono text-xs text-body">{json}</pre></CollapsibleContent>
     <CardFoot quiet={<CollapsibleTrigger className="group/payload inline-flex cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent p-0 text-[13px] text-mute hover:text-ink">
       Payload · {sizeOf(json)}<I icon={ArrowDown01Icon} size={12} className="[transition:transform_.15s] group-data-panel-open/payload:rotate-180" />
     </CollapsibleTrigger>}>

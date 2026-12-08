@@ -17,7 +17,7 @@ export function ConvoRow({ face, name, line, mark, loud = false, unread = false,
     className={cn('row group/row relative flex h-[53px] w-full shrink-0 items-center gap-2 rounded-[10px] pr-2.5 pl-[7px] text-left text-inherit no-underline data-popup-open:bg-picked', HOVER, active && PICKED, className)}>
     <span className="grid size-10 shrink-0 place-items-center">{face}</span>
     <span className="flex min-w-0 flex-1 flex-col">
-      <span className="flex h-5 min-w-0 items-center text-[14px]/[20px] text-ink">{typeof name === 'string' ? <span className="truncate">{name}</span> : name}</span>
+      <span className="flex h-5 min-w-0 items-center text-sm text-ink">{typeof name === 'string' ? <span className="truncate">{name}</span> : name}</span>
       <span className={cn('truncate text-[13px]/[18px]', loud ? 'text-ink' : 'text-body')}>{line}</span>
     </span>
     {mark ?? (unread && <UnreadDot />)}

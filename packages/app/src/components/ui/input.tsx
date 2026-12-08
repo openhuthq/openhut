@@ -1,20 +1,10 @@
 import type { ComponentProps } from 'react'
-import { cva, type VariantProps } from 'class-variance-authority'
+import { Input as InputPrimitive } from '@base-ui/react/input'
 import { CancelCircleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from '@/lib/utils'
 
-export const inputVariants = cva('w-full border border-hair bg-card px-3 py-0 text-ink aria-invalid:border-fail', {
-  variants: {
-    variant: {
-      default: 'h-8 rounded-lg focus-visible:outline-none',
-      title: 'h-auto rounded-none border-0 border-b bg-transparent px-0 py-1 text-[18px] font-medium focus:outline-none',
-      chip: 'h-7 w-auto rounded-full',
-    },
-    mono: { true: 'font-mono text-[12px] phone:font-sans phone:text-[16px]', false: '' },
-  },
-  defaultVariants: { variant: 'default', mono: false },
-})
+const INPUT = 'h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm text-ink transition-colors phone:text-base outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40'
 
 function clear(input: HTMLInputElement | null | undefined) {
   if (!input) return
@@ -23,9 +13,9 @@ function clear(input: HTMLInputElement | null | undefined) {
   input.focus()
 }
 
-export function Input({ className, variant, mono, ...props }: ComponentProps<'input'> & VariantProps<typeof inputVariants>) {
+export function Input({ className, mono, ...props }: ComponentProps<'input'> & { mono?: boolean }) {
   const technical = mono || props.type === 'password' || props.type === 'url' || props.type === 'search'
-  const input = <input data-slot="input" className={cn(inputVariants({ variant, mono }), props.type === 'search' && 'pr-8 [&::-webkit-search-cancel-button]:appearance-none', className)} {...technical && { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false }} {...props} />
+  const input = <InputPrimitive data-slot="input" className={cn(INPUT, mono && 'font-mono phone:font-sans', props.type === 'search' && 'pr-8 [&::-webkit-search-cancel-button]:appearance-none', className)} {...technical && { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false }} {...props} />
   if (props.type !== 'search') return input
   return <span className="relative flex min-w-0 flex-1 items-center">
     {input}

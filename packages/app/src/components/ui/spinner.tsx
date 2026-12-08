@@ -1,6 +1,7 @@
-import type { ComponentProps } from 'react'
+import { Loading03Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from '@/lib/utils'
 
-export function Spinner({ className, ...props }: ComponentProps<'span'>) {
-  return <span aria-hidden="true" className={cn('mt-0.5 size-3.5 shrink-0 animate-spin rounded-full border-2 border-soft border-t-ink', className)} {...props} />
+export function Spinner({ className }: { className?: string }) {
+  return <HugeiconsIcon icon={Loading03Icon} data-slot="spinner" role="status" aria-label="Loading" className={cn('size-4 shrink-0 animate-spin', className)} />
 }

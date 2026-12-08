@@ -98,7 +98,7 @@ function Home({ first, adding }: { first: string | undefined; adding: boolean })
   if (first) return <Redirect to={agentPath({ agentId: first })} />
   return <section className="relative flex min-w-0 flex-1 flex-col bg-canvas">
     <PhoneTop />
-    <EmptyState mood="asleep" line="No agents yet" className="m-auto" action={<Button type="button" variant="text" onClick={() => open('templates')}>Start from a template</Button>} />
+    <EmptyState mood="asleep" line="No agents yet" className="m-auto" action={<Button type="button" variant="link" onClick={() => open('templates')}>Start from a template</Button>} />
     {adding && <NewAgentDialog onClose={() => navigate('/')} modelSteps={NewAgentSteps} />}
   </section>
 }

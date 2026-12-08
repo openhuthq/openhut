@@ -34,7 +34,7 @@ function KeyRow({ agent, secret }: { agent: Agent; secret: AgentSecret }) {
       <I icon={Key01Icon} size={17} className="shrink-0 text-hue-amber" />
       <span className="grid min-w-0 flex-1">
         <span className="truncate font-mono text-[12.5px] text-ink">{secret.name}</span>
-        <span className="truncate text-[12px] text-mute">{secret.hosts.join(', ')} · {secret.usedAt ? `Used ${ago(secret.usedAt)} ago` : 'Not used yet'}</span>
+        <span className="truncate text-xs text-mute">{secret.hosts.join(', ')} · {secret.usedAt ? `Used ${ago(secret.usedAt)} ago` : 'Not used yet'}</span>
       </span>
       {agent.canEdit && !replacing && <span className="flex shrink-0 gap-1">
         <Button type="button" variant="ghost" size="sm" onClick={() => setReplacing(true)}>Replace</Button>
@@ -44,7 +44,7 @@ function KeyRow({ agent, secret }: { agent: Agent; secret: AgentSecret }) {
     </div>
     {replacing && <form className="flex gap-2 pl-8" onSubmit={(event) => replace.mutate({ id: secret.id, value: formValues(event)('value') }, { onSuccess: () => setReplacing(false), onError: toastError })}>
       <Input type="password" name="value" aria-label={`New ${secret.name} key`} placeholder="Paste the new key" autoComplete="off" spellCheck={false} required maxLength={4000} autoFocus className="flex-1" />
-      <Button type="submit" variant="primary" size="sm" disabled={replace.isPending}>Save</Button>
+      <Button type="submit" size="sm" disabled={replace.isPending}>Save</Button>
       <Button type="button" variant="ghost" size="sm" onClick={() => setReplacing(false)}>Cancel</Button>
     </form>}
   </div>

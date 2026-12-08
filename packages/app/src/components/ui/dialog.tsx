@@ -43,7 +43,7 @@ export function firstFocusable(popup: HTMLElement | null) {
     const style = getComputedStyle(element)
     return (element.scrollHeight > element.clientHeight && SCROLLING.has(style.overflowY)) || (element.scrollWidth > element.clientWidth && SCROLLING.has(style.overflowX))
   }
-  const found = [...popup?.querySelectorAll<HTMLElement>('*') ?? []].find((element) => element.checkVisibility({ visibilityProperty: true }) && (element.matches(FOCUSABLE) || scrolls(element)))
+  const found = [...popup?.querySelectorAll<HTMLElement>('*') ?? []].find((element) => element.checkVisibility({ visibilityProperty: true }) && element.getAttribute('aria-label') !== 'Close' && (element.matches(FOCUSABLE) || scrolls(element)))
   return popup?.querySelector<HTMLElement>('[data-autofocus]') ?? found ?? true
 }
 
@@ -167,7 +167,7 @@ export function DialogDescription({ className, ...props }: ComponentProps<typeof
 export function DialogHead({ title, subtitle, onClose }: { title: string; subtitle?: ReactNode; onClose?: () => void }) {
   return <DialogHeader>
     <div className="min-w-0 flex-1"><DialogTitle className="phone:group-data-[size=confirm]/dialog:text-[17px]/[22px] phone:group-data-[size=confirm]/dialog:font-semibold">{title}</DialogTitle>{subtitle && <DialogDescription className="phone:group-data-[size=confirm]/dialog:text-[13px]/[18px]">{subtitle}</DialogDescription>}</div>
-    {onClose && <Button type="button" size="icon-sm" onClick={onClose} aria-label="Close" title="Close">{ICONS.x}</Button>}
+    {onClose && <Button variant="ghost" type="button" size="icon-sm" onClick={onClose} aria-label="Close" title="Close">{ICONS.x}</Button>}
   </DialogHeader>
 }
 

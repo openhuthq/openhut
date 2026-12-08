@@ -14,7 +14,7 @@ import { Spinner } from '@/components/ui/spinner'
 export type Point = { icon: IconSvgElement; text: string }
 type Confirmation = { question: string; detail: string; action: string; list?: string[]; points?: Point[]; typed?: string; onConfirm: () => unknown }
 
-export function ConfirmButton({ variant = 'danger', size, label, disabled, className, children, ...confirmation }: Confirmation & ButtonVariants & {
+export function ConfirmButton({ variant = 'destructive', size, label, disabled, className, children, ...confirmation }: Confirmation & ButtonVariants & {
   label?: string
   className?: string
   disabled?: boolean
@@ -51,7 +51,7 @@ export function ConfirmDialog({ open, onOpenChange, question, detail, action, li
     {error && <p role="alert" className="m-0 px-5 pb-4 text-[13px]/[18px] text-fail">{error}</p>}
     <DialogFoot>
       <Button type="button" variant="secondary" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
-      <Button type="button" variant={safe ? 'primary' : 'destructive'} className="gap-2" disabled={busy || (Boolean(typed) && text.trim().toLowerCase() !== typed)} onClick={confirm}>{busy && <Spinner />}{action}</Button>
+      <Button type="button" variant={safe ? 'default' : 'destructive'} className="gap-2" disabled={busy || (Boolean(typed) && text.trim().toLowerCase() !== typed)} onClick={confirm}>{busy && <Spinner />}{action}</Button>
     </DialogFoot>
   </AlertDialog>
 }
@@ -66,9 +66,9 @@ export function ConfirmIcon({ label, icon, danger, disabled, question, action, b
 
 export function ConfirmPills({ box, question, action, danger, busy, onCancel, onConfirm }: { box: RefObject<HTMLDivElement | null>; question: string; action: string; danger?: boolean; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
   return <div ref={box} role="group" aria-label={question} className="flex min-w-0 animate-grow items-center gap-1.5">
-    <span className="min-w-0 truncate text-[12px] text-mute">{question}</span>
+    <span className="min-w-0 truncate text-xs text-mute">{question}</span>
     <Button type="button" data-cancel variant="secondary" className={PILL} autoFocus onClick={onCancel}>Cancel</Button>
-    <Button type="button" variant={danger ? 'destructive' : 'primary'} className={PILL} disabled={busy} onClick={onConfirm}>{action}</Button>
+    <Button type="button" variant={danger ? 'destructive' : 'default'} className={PILL} disabled={busy} onClick={onConfirm}>{action}</Button>
   </div>
 }
 

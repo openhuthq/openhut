@@ -30,20 +30,20 @@ export function RequestCard({ agent, change, action, title, description = change
 }) {
   const pending = change.status === 'open'
   const why = typeof description === 'string' ? <Md text={description} compact /> : description
-  if (useContext(HoldAnswer)) return <div className="flex min-w-0 flex-col gap-3 text-[14.5px]/[1.5] phone:text-[16px]">
+  if (useContext(HoldAnswer)) return <div className="flex min-w-0 flex-col gap-3 text-base phone:text-[16px]">
     {why && <span className="text-mute [overflow-wrap:anywhere]">{why}</span>}
     {children}
     <ErrorNote message={error} />
     <div className="-mt-1.5 first:mt-4"><AskActions agent={agent} ask={change} words={words}>{actions}</AskActions></div>
   </div>
-  return <div data-ask className="flex max-w-[560px] min-w-0 flex-col gap-2.5 overflow-hidden rounded-lg border border-hair bg-card px-4 pt-3.5 pb-4 text-[14px]/[1.5] phone:text-[16px]">
+  return <div data-ask className="flex max-w-[560px] min-w-0 flex-col gap-2.5 overflow-hidden rounded-lg border border-hair bg-card px-4 pt-3.5 pb-4 text-sm phone:text-[16px]">
     <div className="flex flex-col gap-1">
     <div className="flex min-w-0 items-start gap-3">
       <span className="relative mt-px shrink-0"><Face agent={agent} size={24} />
         {action && <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-card"><I icon={action.icon} size={13} className={action.hue} /></span>}
       </span>
       <span className="min-w-0 flex-1 text-base/[24px] font-semibold text-ink [overflow-wrap:anywhere] [&_b]:font-semibold">{typeof title === 'string' ? <Md text={title} inline /> : title}</span>
-      {aside && <span className="shrink-0 text-[12px]/[24px] whitespace-nowrap text-mute">{aside}</span>}
+      {aside && <span className="shrink-0 text-xs whitespace-nowrap text-mute">{aside}</span>}
     </div>
     {why && <span className="pl-9 text-mute [overflow-wrap:anywhere]">{why}</span>}
     </div>
@@ -64,7 +64,7 @@ export function Option({ label, hint, recommended, danger, disabled, onClick, ty
 
 function OptionText({ label, hint, recommended, danger }: { label: ReactNode; hint?: ReactNode; recommended?: boolean; danger?: boolean }) {
   return <>
-    <span className={cn('flex flex-wrap items-center gap-2 text-[14px]/[20px] font-medium phone:text-[16px]', danger && 'text-fail')}>{label}{recommended && <span className="rounded-md bg-[color-mix(in_oklch,var(--hue-blue)_14%,transparent)] px-1.5 text-[12px]/[18px] font-medium text-hue-blue">Recommended</span>}</span>
+    <span className={cn('flex flex-wrap items-center gap-2 text-sm font-medium phone:text-[16px]', danger && 'text-fail')}>{label}{recommended && <span className="rounded-md bg-[color-mix(in_oklch,var(--hue-blue)_14%,transparent)] px-1.5 text-xs font-medium text-hue-blue">Recommended</span>}</span>
     {hint && <span className="text-[13px]/[18px] font-normal text-mute phone:text-base">{hint}</span>}
   </>
 }
@@ -75,17 +75,17 @@ export function NotNow({ disabled, onClick, label = 'Not now', className }: { di
 }
 
 function Outcome({ decided }: { decided: Decided }) {
-  if (decided.tone === 'secondary') return <span className="text-[14px] text-mute">{decided.label}</span>
-  return <span className="inline-flex items-center gap-1.5 text-[14.5px] font-medium text-ink"><I icon={CheckmarkCircle02Icon} size={16} className="animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)] text-hue-green" />{decided.label}</span>
+  if (decided.tone === 'secondary') return <span className="text-sm text-mute">{decided.label}</span>
+  return <span className="inline-flex items-center gap-1.5 text-base font-medium text-ink"><I icon={CheckmarkCircle02Icon} size={16} className="animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)] text-hue-green" />{decided.label}</span>
 }
 
 export function Details({ label = 'Details', open, children }: { label?: string; open?: boolean; children: ReactNode }) {
-  return <Collapsible defaultOpen={open} className="flex flex-col gap-2 text-[12.5px]">
+  return <Collapsible defaultOpen={open} className="flex flex-col gap-2 text-[13px]">
     <CollapsibleTrigger className="group/details -ml-1 inline-flex w-fit cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-1 py-0.5 text-mute hover:text-ink phone:-my-2.5 phone:min-h-11 phone:w-full">{label}<span className="[transition:transform_.15s] group-data-panel-open/details:rotate-90">›</span></CollapsibleTrigger>
-    <CollapsibleContent><div className="flex flex-col gap-1.5 pl-1 text-[12.5px]/[1.5] text-body [overflow-wrap:anywhere]">{children}</div></CollapsibleContent>
+    <CollapsibleContent><div className="flex flex-col gap-1.5 pl-1 text-[13px] text-body [overflow-wrap:anywhere]">{children}</div></CollapsibleContent>
   </Collapsible>
 }
 
 export function Quiet({ agent, line }: { agent: Agent; line: string }) {
-  return <div className="flex flex-col items-center gap-3 py-8 text-center"><Face agent={agent} size={44} /><p className="m-0 max-w-[300px] text-[13.5px]/[1.5] text-balance text-body">{line}</p></div>
+  return <div className="flex flex-col items-center gap-3 py-8 text-center"><Face agent={agent} size={44} /><p className="m-0 max-w-[300px] text-sm text-balance text-body">{line}</p></div>
 }

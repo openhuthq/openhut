@@ -18,7 +18,7 @@ type CardStatus = typeof CARD_STATUSES[number]
 
 export const CardReply = createContext<((text: string) => boolean) | undefined>(undefined)
 
-const VARIANTS = { primary: 'primary', danger: 'destructive' } as const
+const VARIANTS = { primary: 'default', danger: 'destructive' } as const
 
 const ICON: Record<CardIcon, IconSvgElement> = { place: Location01Icon, time: Clock01Icon, date: Calendar03Icon, star: StarIcon, link: Link01Icon, person: UserIcon, file: File01Icon, code: SourceCodeIcon, chart: BarChartIcon, alert: Alert02Icon, check: CheckmarkCircle02Icon, money: Money03Icon, mail: Mail01Icon }
 const TONE: Record<CardStatus, CardTone> = { needs_you: 'needs', done: 'done', info: 'info', failed: 'failed' }
@@ -52,8 +52,8 @@ export const MessageCard = createRenderer(cardCatalog, {
   Chart: ({ element: { props } }) => {
     const top = Math.max(...props.values.map(Math.abs), 1)
     return <figure className="m-0 flex flex-col gap-1.5">
-      <figcaption className="text-[12.5px] font-medium text-ink">{props.title}</figcaption>
-      {props.labels.map((label, i) => <div key={i} className="grid grid-cols-[minmax(0,90px)_1fr_auto] items-center gap-2 text-[12.5px]">
+      <figcaption className="text-[13px] font-medium text-ink">{props.title}</figcaption>
+      {props.labels.map((label, i) => <div key={i} className="grid grid-cols-[minmax(0,90px)_1fr_auto] items-center gap-2 text-[13px]">
         <span className="truncate text-mute">{label}</span>
         <span className="flex h-2.5">
           <span className="rounded-sm bg-primary" style={{ flexGrow: Math.abs(props.values[i] ?? 0) }} />
@@ -75,7 +75,7 @@ export const MessageCard = createRenderer(cardCatalog, {
     const brand = props.brand && isBrand(props.brand) ? props.brand : undefined
     return <div className="flex min-w-0 items-center gap-3">
       <span className="grid size-6 shrink-0 place-items-center">{brand && <Glyph name={brand} size={20} />}</span>
-      <span className="min-w-0 flex-1 truncate text-[13.5px]"><span className="text-ink">{props.title}</span>{props.subtitle && <span className="text-mute"> · {props.subtitle}</span>}</span>
+      <span className="min-w-0 flex-1 truncate text-sm"><span className="text-ink">{props.title}</span>{props.subtitle && <span className="text-mute"> · {props.subtitle}</span>}</span>
     </div>
   },
 })

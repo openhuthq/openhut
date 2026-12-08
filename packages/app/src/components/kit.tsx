@@ -18,8 +18,8 @@ const FLAT = 'min-[641px]:[&_[data-slot=button]]:rounded-full'
 
 export const GLASS = 'bg-sidebar'
 export const HOVER = 'hover:bg-hover'
-export const ROW = 'flex h-8 w-full items-center gap-2.5 rounded-md border-0 bg-transparent px-2.5 text-left text-[14px] font-normal whitespace-nowrap text-ink no-underline hover:bg-hover'
-export const ROW_VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-[14px] text-ink'
+export const ROW = 'flex h-8 w-full items-center gap-2.5 rounded-md border-0 bg-transparent px-2.5 text-left text-sm font-normal whitespace-nowrap text-ink no-underline hover:bg-hover'
+export const ROW_VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-sm text-ink'
 export const PICKED = 'bg-picked hover:bg-picked'
 export const PILL = 'h-7 rounded-full px-3 text-[13px] font-normal phone:h-11 phone:rounded-xl phone:px-3.5'
 export const TINT = 'phone:-mr-1 phone:bg-transparent phone:px-1 phone:text-[16px] phone:font-normal phone:text-hue-blue phone:shadow-none phone:not-disabled:hover:bg-transparent'
@@ -51,7 +51,7 @@ export function Dot({ tone, pulse, size = 6, className, ...props }: ComponentPro
 }
 
 export function Status({ tone, children }: { tone: Tone; children: ReactNode }) {
-  return <span className="inline-flex items-center gap-1.5 text-[14px] text-ink"><Dot tone={tone} />{children}</span>
+  return <span className="inline-flex items-center gap-1.5 text-sm text-ink"><Dot tone={tone} />{children}</span>
 }
 
 export function Section({ title, action, flush, children }: { title: string; action?: ReactNode; flush?: boolean; children: ReactNode }) {
@@ -84,8 +84,8 @@ export function AppWindow({ label, back = 'Back', nav, onClose, onEscape, childr
   return <Dialog size="window" label={label} onClose={onClose} onEscape={onEscape} className="phone:flex-col phone:bg-sidebar">
     <InWindow value={back}><SheetClose value={onClose}>
       {nav}
-      <section aria-label={label} className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col text-[14px]/[20px] phone:static', FLAT)}>
-        <Button type="button" size="icon" aria-label="Close" title="Close (Esc)" className="float absolute top-2.5 right-2.5 z-10 rounded-full phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
+      <section aria-label={label} className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col text-sm phone:static', FLAT)}>
+        <Button variant="ghost" type="button" size="icon" aria-label="Close" title="Close (Esc)" className="absolute top-2.5 right-2.5 z-10 phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
         {children}
       </section>
     </SheetClose></InWindow>
@@ -104,20 +104,20 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
   const body = <>
     {inWindow && <div className="hidden pt-4 phone:block"><PhoneTitle back={back} title={title} onBack={onClose} /></div>}
     <div className={cn('flex items-start gap-3.5 px-5 pt-5 pb-4 phone:px-4', inWindow && 'items-center px-8 pt-[26px] pr-14 phone:px-4 phone:pt-0')}>
-      {inWindow && <Button type="button" data-back size="icon-sm" aria-label="Back" title="All connections" className="-ml-2 phone:hidden" onClick={onClose}><I icon={ArrowLeft01Icon} size={16} /></Button>}
+      {inWindow && <Button variant="ghost" type="button" data-back size="icon-sm" aria-label="Back" title="All connections" className="-ml-2 phone:hidden" onClick={onClose}><I icon={ArrowLeft01Icon} size={16} /></Button>}
       {icon ?? <Glyph name={brand} size={inWindow ? 30 : 28} />}
       <div className="grid min-w-0 flex-1 gap-1">
-        <div className="flex items-center gap-2"><DialogTitle className={inWindow ? 'text-[22px]/[30px] font-semibold phone:sr-only' : 'text-base/[22px] font-medium'}>{title}</DialogTitle>{eta && <span className="inline-flex items-center gap-1 text-[11.5px] text-mute-2"><I icon={Clock01Icon} size={12} />{eta}</span>}</div>
-        <p className="m-0 text-[14px]/[20px] text-body">{blurb}</p>
+        <div className="flex items-center gap-2"><DialogTitle className={inWindow ? 'text-[24px]/[32px] font-semibold phone:sr-only' : 'text-base/[22px] font-medium'}>{title}</DialogTitle>{eta && <span className="inline-flex items-center gap-1 text-xs text-mute-2"><I icon={Clock01Icon} size={12} />{eta}</span>}</div>
+        <p className="m-0 text-sm text-body">{blurb}</p>
       </div>
       {action}
-      {!inWindow && <Button type="button" size="icon-sm" aria-label="Close" tabIndex={-1} className="-mt-1 -mr-1" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>}
+      {!inWindow && <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" tabIndex={-1} className="-mt-1 -mr-1" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>}
     </div>
     {!children && <div className="flex-1" />}
     {children && <div onScroll={(event) => setUnder(event.currentTarget.scrollTop > 0)} className={cn('flex min-h-0 flex-1 flex-col gap-5 overflow-auto border-t-[0.5px] border-transparent transition-[border-color] px-5 pt-1 pb-5', under && 'border-hair', ' phone:px-4 phone:[&_input]:h-11 phone:[&_input]:text-[16px] phone:pb-10 phone:in-data-keyboard:pb-40', inWindow && 'no-scrollbar fade-b px-8 pb-6 phone:px-4')}>{children}</div>}
     {error && <p role="alert" className="m-0 border-t border-hair bg-[color-mix(in_oklch,var(--fail)_8%,transparent)] px-5 py-2.5 text-[13px] text-ink">{error}</p>}
     <div className={cn('flex items-center gap-3 border-t-[0.5px] border-hair px-5 py-3 [&_button]:text-[13px] phone:flex-col phone:items-stretch phone:px-4 phone:pb-[calc(var(--safe-bottom)+12px)] phone:[&_button]:text-[16px]', inWindow && 'px-8 phone:px-4 phone:[&:not(:has(button:not([data-cancel]),a[href]))]:hidden')}>
-      {safe && <span className="min-w-0 flex-1 text-[12px]/[16px] text-mute">{safe}</span>}
+      {safe && <span className="min-w-0 flex-1 text-xs text-mute">{safe}</span>}
       <span className={cn('ml-auto flex shrink-0 gap-2 phone:ml-0 phone:flex-col-reverse phone:[&>*]:h-12 phone:[&>*]:w-full phone:[&>*]:justify-center phone:[&>*]:rounded-xl', inWindow && 'phone:[&>[data-cancel]]:hidden')}>{foot}</span>
     </div>
   </>
@@ -130,14 +130,14 @@ const DOT = { done: 'bg-success-subtle text-success-foreground', now: 'bg-ink te
 
 export function Step({ n, title, state = 'next', tag, children }: { n: number; title: string; state?: keyof typeof DOT; tag?: ReactNode; children?: ReactNode }) {
   return <div className="grid grid-cols-[22px_minmax(0,1fr)] gap-x-3 gap-y-2.5">
-    <span className={cn('grid size-[22px] place-items-center rounded-full text-[11px] font-semibold', DOT[state])}>{state === 'done' ? <I icon={Tick02Icon} size={12} /> : n}</span>
-    <span className={cn('flex items-center gap-2 text-[14px]/[20px] font-medium', state === 'next' && 'text-mute-2')}>{title}{tag && <span className="text-[12px] font-normal text-mute">· {tag}</span>}</span>
+    <span className={cn('grid size-[22px] place-items-center rounded-full text-xs font-semibold', DOT[state])}>{state === 'done' ? <I icon={Tick02Icon} size={12} /> : n}</span>
+    <span className={cn('flex items-center gap-2 text-sm font-medium', state === 'next' && 'text-mute-2')}>{title}{tag && <span className="text-xs font-normal text-mute">· {tag}</span>}</span>
     {children && <div className="col-start-2 flex flex-col gap-3">{children}</div>}
   </div>
 }
 
 export function Busy({ label }: { label: string }) {
-  return <Button type="button" variant="primary" disabled><Spinner className="mt-0 border-primary-foreground/30 border-t-primary-foreground" />{label}</Button>
+  return <Button type="button" disabled><Spinner />{label}</Button>
 }
 
 export function Dots() {
@@ -145,7 +145,7 @@ export function Dots() {
 }
 
 export function Loading() {
-  return <p role="status" className="m-0 flex items-center gap-2 p-5 text-[14px] text-mute"><Spinner />Loading…</p>
+  return <p role="status" className="m-0 flex items-center gap-2 p-5 text-sm text-mute"><Spinner />Loading…</p>
 }
 
 export function ListNote({ children }: { children: ReactNode }) {
@@ -159,8 +159,8 @@ const TOP = 'flex max-h-[34px] shrink-0 items-center self-stretch'
 export function Row({ icon, title, note, href, onClick, disabled, wide, children }: { icon: ReactNode; title: ReactNode; note?: ReactNode; href?: string; onClick?: () => void; disabled?: boolean; wide?: boolean; children?: ReactNode }) {
   const body = <>
     <span className={cn(TOP, 'w-6 justify-center phone:w-7 phone:[&>svg]:size-7 phone:[&>img]:size-7')}>{icon}</span>
-    <span className="flex min-w-0 flex-1 flex-col self-center"><span className="truncate text-[14px]/[20px]">{title}</span>{note && <span className="text-[13px]/[18px] text-pretty text-mute phone:[text-wrap:wrap]">{note}</span>}</span>
-    {children && <span className={cn(TOP, 'gap-2 text-[14px] phone:max-h-none phone:self-center phone:-my-1.5', wide && 'phone:my-0 phone:basis-full phone:pl-11 phone:[&>*]:flex-1')}>{children}</span>}
+    <span className="flex min-w-0 flex-1 flex-col self-center"><span className="truncate text-sm">{title}</span>{note && <span className="text-[13px]/[18px] text-pretty text-mute phone:[text-wrap:wrap]">{note}</span>}</span>
+    {children && <span className={cn(TOP, 'gap-2 text-sm phone:max-h-none phone:self-center phone:-my-1.5', wide && 'phone:my-0 phone:basis-full phone:pl-11 phone:[&>*]:flex-1')}>{children}</span>}
   </>
   if (href) return <a href={href} {...href.startsWith('http') && { target: '_blank', rel: 'noreferrer' }} className={cn(SETTINGS_ROW, wide && 'phone:flex-wrap', 'cursor-pointer hover:bg-hover focus-visible:bg-hover')}>{body}</a>
   if (onClick) return <Button type="button" variant="bare" disabled={disabled} className={cn(SETTINGS_ROW, wide && 'phone:flex-wrap', 'not-disabled:hover:bg-hover')} onClick={onClick}>{body}</Button>
@@ -191,6 +191,6 @@ export function Check({ checked, disabled, onChange, children }: { checked: bool
 export function AgentCheck({ agent, checked, disabled, onChange }: { agent: { id: string; name: string; instructions: string; about: string }; checked: boolean; disabled?: boolean; onChange: () => void }) {
   return <Check checked={checked} disabled={disabled} onChange={onChange}>
     <Face agent={agent} size={28} />
-    <span className="grid min-w-0 leading-tight"><span className="text-[13px] font-medium phone:text-[16px] phone:font-normal">{agent.name}</span>{agent.about && <span className="truncate text-[11.5px] text-mute phone:text-[13px]">{agent.about}</span>}</span>
+    <span className="grid min-w-0 leading-tight"><span className="text-[13px] font-medium phone:text-[16px] phone:font-normal">{agent.name}</span>{agent.about && <span className="truncate text-xs text-mute phone:text-[13px]">{agent.about}</span>}</span>
   </Check>
 }

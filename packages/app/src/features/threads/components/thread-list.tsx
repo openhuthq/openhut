@@ -76,13 +76,13 @@ export function RenameField({ title, onDone, className }: { title: string; onDon
         event.preventDefault()
         finish((event.currentTarget.elements.namedItem('title') as HTMLInputElement).value)
       }}>
-        <div className="flex flex-col gap-3 px-5 pt-5 pb-2"><DialogTitle className="text-[17px] font-semibold">Rename thread</DialogTitle>
-          <Input autoFocus name="title" defaultValue={title} aria-label="Thread name" maxLength={80} className="h-11 text-[16px]" onFocus={(event) => event.currentTarget.select()} /></div>
-        <DialogFoot><Button type="button" variant="secondary" onClick={() => onDone(null)}>Cancel</Button><Button type="submit" variant="primary">Save</Button></DialogFoot>
+        <div className="flex flex-col gap-3 px-5 pt-5 pb-2"><DialogTitle className="text-base font-semibold">Rename thread</DialogTitle>
+          <Input autoFocus name="title" defaultValue={title} aria-label="Thread name" maxLength={80} className="h-11 text-base" onFocus={(event) => event.currentTarget.select()} /></div>
+        <DialogFoot><Button type="button" variant="secondary" onClick={() => onDone(null)}>Cancel</Button><Button type="submit">Save</Button></DialogFoot>
       </form>
     </Dialog></span>
   </>
-  return <Input autoFocus defaultValue={title} aria-label="Thread name" maxLength={80} className={cn('h-7 min-w-0 flex-1 px-1.5 text-[14px]', className)}
+  return <Input autoFocus defaultValue={title} aria-label="Thread name" maxLength={80} className={cn('h-7 min-w-0 flex-1 px-1.5 text-sm', className)}
     onFocus={(event) => event.currentTarget.select()} onClick={(event) => event.preventDefault()}
     onBlur={(event) => finish(event.currentTarget.value)}
     onKeyDown={(event) => {

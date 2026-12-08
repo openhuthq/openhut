@@ -81,7 +81,7 @@ export function Sidebar({ contacts, activeId, collapsed, onNew }: {
       <UpdateEverything />
       <div className="flex w-full items-center gap-2.5">
         <You />
-        <a href="/connections" className={cn(RAISED, 'flex h-9 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-[14px]/[20px] font-medium phone:h-11')}>
+        <a href="/connections" className={cn(RAISED, 'flex h-9 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium phone:h-11')}>
           <span aria-hidden className="flex shrink-0 -space-x-1">{POPULAR.map((name) => <span key={name} className="grid size-[18px] place-items-center rounded-full bg-raised ring-[1.5px] ring-(--raised)"><Glyph name={name} size={12} /></span>)}</span>
           Connect apps
         </a>
@@ -107,7 +107,7 @@ function RailAgent({ contact, board, active }: { contact: Contact; board: LiveAg
 
 function RailCard({ face, name, line, mark }: { face: ReactNode; name: string; line: string; mark?: Mark }) {
   return <>
-    <span className="flex min-w-0 items-center gap-2">{face}<span className="truncate text-[14px]/[20px] text-ink">{name}</span></span>
+    <span className="flex min-w-0 items-center gap-2">{face}<span className="truncate text-sm text-ink">{name}</span></span>
     {line && <p className="m-0 flex items-start gap-1.5 text-[13px]/[18px] text-body">{mark && <StatusMark mark={mark} size={14} className="mt-0.5" />}<span className="line-clamp-2 [overflow-wrap:anywhere]">{line}</span></p>}
   </>
 }
@@ -169,9 +169,9 @@ function Tile({ contact, board, active }: { contact: Contact; board: LiveAgentBo
   return <RowMenu agent={agent}><HoverCard card={<>
     <span className="flex min-w-0 items-center gap-2">
       <span className="relative flex shrink-0"><Face agent={agent} size={20} />{dot && <i aria-hidden className="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-unread shadow-[0_0_0_1.5px_var(--card)]" />}</span>
-      <span className="truncate text-[14px]/[20px] text-ink">{agent.name}</span>
+      <span className="truncate text-sm text-ink">{agent.name}</span>
     </span>
-    <p className="m-0 line-clamp-2 text-[14px]/[20px] text-body [overflow-wrap:anywhere]">{line}</p>
+    <p className="m-0 line-clamp-2 text-sm text-body [overflow-wrap:anywhere]">{line}</p>
   </>}>
     <a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined} data-unread={dot || undefined} title={trouble}
       className={cn('row relative flex aspect-square w-[calc((100%-0.5rem)/3)] min-w-0 flex-col items-center justify-center gap-1.5 rounded-[10px] px-2 text-inherit no-underline data-popup-open:bg-picked', HOVER, active && PICKED)}>
@@ -226,7 +226,7 @@ function HutMark({ website, className }: { website: string | null | undefined; c
 }
 
 const YOU_MENU = 'w-[calc(100vw-16px)] min-w-0 max-w-none rounded-[22px] border border-hair p-2 shadow-[0_6px_18px_oklch(0%_0_0/.06),0_1px_1px_oklch(0%_0_0/.05)] phone:rounded-[22px] pointer-coarse:p-2'
-const YOU_ROW = 'h-11 gap-2 rounded-xl px-3 text-[16px] [&_svg]:size-[18px] phone:rounded-xl'
+const YOU_ROW = 'h-11 gap-2 rounded-xl px-3 text-base [&_svg]:size-[18px] phone:rounded-xl'
 
 function You() {
   const email = useOwner()
@@ -252,7 +252,7 @@ function You() {
       <PersonFace name={name} email={email} size={32} className="rounded-lg" />
     </DropdownMenuTrigger>
     {isPhone() ? <DropdownMenuContent side="top" align="start" sideOffset={8} edge={8} className={YOU_MENU}>
-      <div className="flex h-11 items-center gap-2 px-3"><span className="grid w-[18px] shrink-0 place-items-center"><PersonFace name={name} email={email} size={18} /></span><span className="grid min-w-0 leading-tight"><span className="truncate text-[16px]/[20px] font-medium">{name}</span><span className="truncate text-[13px]/[17px] text-mute">{email}</span></span></div>
+      <div className="flex h-11 items-center gap-2 px-3"><span className="grid w-[18px] shrink-0 place-items-center"><PersonFace name={name} email={email} size={18} /></span><span className="grid min-w-0 leading-tight"><span className="truncate text-base font-medium">{name}</span><span className="truncate text-[13px]/[17px] text-mute">{email}</span></span></div>
       <div className="-mx-1 my-1 h-px bg-hair" />
       <div className="flex flex-col">
         {huts.map((hut) => <DropdownMenuItem key={hut.origin} className={cn(YOU_ROW, hut.origin === at && 'bg-hover')} onClick={() => { if (hut.origin !== at) void openHut(hut.origin, hut.name) }}>
@@ -274,7 +274,7 @@ function You() {
         <DropdownMenuItem variant="destructive" className={YOU_ROW} disabled={signOut.isPending} onClick={() => setAsking(true)}><I icon={Logout01Icon} size={18} />{`Sign out of ${here}`}</DropdownMenuItem>
       </div>
     </DropdownMenuContent> : <DropdownMenuContent side="top" align="start" className="min-w-[220px]">
-      <div className="flex items-center gap-2 px-2 pt-1.5 pb-2"><span className="grid w-4 shrink-0 place-items-center"><PersonFace name={name} email={email} size={20} /></span><span className="grid min-w-0"><span className="truncate text-[14px]/[18px] text-ink">{name}</span><span className="truncate text-[12px]/[16px] text-mute">{email}</span></span></div>
+      <div className="flex items-center gap-2 px-2 pt-1.5 pb-2"><span className="grid w-4 shrink-0 place-items-center"><PersonFace name={name} email={email} size={20} /></span><span className="grid min-w-0"><span className="truncate text-sm text-ink">{name}</span><span className="truncate text-xs text-mute">{email}</span></span></div>
       <DropdownMenuSeparator />
       <OrganizationsMenu />
       <DropdownMenuItem onClick={() => navigate('/settings/profile')}><I icon={Settings02Icon} size={16} />Settings</DropdownMenuItem>

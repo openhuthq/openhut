@@ -26,7 +26,7 @@ export function WorkBoard() {
   return <section aria-label="Work" className="flex min-w-0 flex-1 flex-col bg-canvas">
     <header className="flex h-[44px] shrink-0 items-center gap-2 border-b-[0.5px] border-hair pr-3 pl-5">
       <span className="flex text-mute"><I icon={KanbanIcon} size={16} /></span>
-      <h1 className="m-0 text-[14px] font-medium text-ink">Work</h1>
+      <h1 className="m-0 text-sm font-medium text-ink">Work</h1>
       <span className="ml-auto flex min-w-0 items-center gap-1.5">
         {filter.status.length > 0 && <Chip icon={<StatusMark mark="todo" size={13} />} field="Status" values={filter.status.map((state) => ({ id: state, name: STATE_LABEL[state], mark: <StatusMark mark={STATE_MARK[state]} size={13} still /> }))} many="statuses" onRemove={() => setFilter({ ...filter, status: [] })} />}
         {filter.agent.length > 0 && <Chip icon={<I icon={UserIcon} size={13} />} field="Agent" values={filter.agent.flatMap((id) => { const agent = byId.get(id); return agent ? [{ id, name: agent.name, mark: <Face agent={agent} size={14} /> }] : [] })} many="agents" onRemove={() => setFilter({ ...filter, agent: [] })} />}
@@ -77,7 +77,7 @@ function Check({ label, checked, onChange, children }: { label: string; checked:
 }
 
 function Chip({ icon, field, values, many, onRemove }: { icon: ReactNode; field: string; values: { id: string; name: string; mark: ReactNode }[]; many: string; onRemove: () => void }) {
-  return <span className="flex h-7 min-w-0 items-center divide-x-[0.5px] divide-hair rounded-md border-[0.5px] border-hair text-[12.5px]">
+  return <span className="flex h-7 min-w-0 items-center divide-x-[0.5px] divide-hair rounded-md border-[0.5px] border-hair text-[13px]">
     <span className="flex h-full shrink-0 items-center gap-1.5 px-2 text-body"><span className="flex text-mute">{icon}</span>{field}</span>
     <span className="flex h-full shrink-0 items-center px-2 text-mute">{values.length > 1 ? 'is any of' : 'is'}</span>
     <span className="flex h-full min-w-0 items-center gap-1.5 px-2 text-ink">
@@ -112,8 +112,8 @@ function Card({ thread, agent }: { thread: Work; agent: Agent }) {
   return <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })}
     title={waitingOn ? `Waiting on: ${waitingOn}` : undefined}
     className="flex h-[88px] shrink-0 flex-col justify-between rounded-lg border-[0.5px] border-hair bg-card px-3 py-2.5 no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">
-    <span className="line-clamp-2 text-[14px]/[20px] text-ink">{thread.title}</span>
-    <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-mute">
+    <span className="line-clamp-2 text-sm text-ink">{thread.title}</span>
+    <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-mute">
       <Face agent={agent} size={18} snug />
       <span className="truncate">{agent.name}</span>
       <time dateTime={thread.updatedAt} className="shrink-0 tabular-nums">· {ago(thread.updatedAt)}</time>

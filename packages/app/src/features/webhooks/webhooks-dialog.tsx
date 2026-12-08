@@ -27,7 +27,7 @@ export function WebhooksDialog({ agent, onClose }: { agent: Agent; onClose: () =
   return <DialogCard onClose={onClose} className="max-h-[min(680px,calc(100vh-48px))] w-[560px] gap-0 overflow-hidden p-0">
     <div className="flex items-center gap-3 px-6 pt-6 pb-4">
       <DialogTitle className="min-w-0 flex-1 text-base/[22px] font-medium">Webhooks</DialogTitle>
-      <Button type="button" size="icon-sm" aria-label="Close" title="Close" tabIndex={-1} className="-mr-2" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
+      <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" title="Close" tabIndex={-1} className="-mr-2" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
     </div>
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-6 pb-4">
       <ErrorNote message={webhooks.error?.message} />
@@ -42,7 +42,7 @@ export function WebhooksDialog({ agent, onClose }: { agent: Agent; onClose: () =
       create.mutate({ name: formValues(event)('name') }, { onSuccess: () => form.reset() })
     }}>
       <Input name="name" aria-label="Webhook name" placeholder="What calls it, like DigitalOcean alerts" maxLength={60} required className="flex-1" />
-      <Button type="submit" variant="primary" disabled={create.isPending}>Add webhook</Button>
+      <Button type="submit" disabled={create.isPending}>Add webhook</Button>
     </form>
     {create.error && <ErrorNote className="mx-6 mb-4" message={create.error.message} />}
   </DialogCard>
@@ -55,28 +55,28 @@ function WebhookItem({ agent, webhook }: { agent: Agent; webhook: Webhook }) {
   const { confirming, setConfirming, box } = useConfirming()
   return <section ref={box} className="flex flex-col gap-3 rounded-xl bg-sidebar p-4">
     <div className="flex min-w-0 items-center gap-2">
-      <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">{webhook.name}</span>
-      <span className="shrink-0 text-[12px] text-mute">{webhook.lastAt ? `Last called ${ago(webhook.lastAt)} ago` : 'Not called yet'}</span>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{webhook.name}</span>
+      <span className="shrink-0 text-xs text-mute">{webhook.lastAt ? `Last called ${ago(webhook.lastAt)} ago` : 'Not called yet'}</span>
       {!confirming && <Tooltip label="Delete webhook"><Button type="button" variant="bare" className={cn(TINY_ICON, 'text-fail')} aria-label={`Delete ${webhook.name}`} onClick={() => setConfirming(true)}><I icon={Delete02Icon} size={15} /></Button></Tooltip>}
     </div>
-    <Field label="Address"><code className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink" title={webhook.url}>{webhook.url}</code><CopyButton text={webhook.url} label="Copy" variant="ghost" /></Field>
-    <Field label="Secret"><code className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink">{`${webhook.secret.slice(0, 6)}••••••••${webhook.secret.slice(-4)}`}</code>
+    <Field label="Address"><code className="min-w-0 flex-1 truncate font-mono text-xs text-ink" title={webhook.url}>{webhook.url}</code><CopyButton text={webhook.url} label="Copy" variant="ghost" /></Field>
+    <Field label="Secret"><code className="min-w-0 flex-1 truncate font-mono text-xs text-ink">{`${webhook.secret.slice(0, 6)}••••••••${webhook.secret.slice(-4)}`}</code>
       <CopyButton text={webhook.secret} label="Copy" variant="ghost" />
       <Button type="button" variant="ghost" size="sm" disabled={rotate.isPending} onClick={() => rotate.mutate(webhook.id, { onError: toastError })}><I icon={RefreshIcon} size={13} className="text-hue-amber" />New secret</Button>
     </Field>
     <Field label="Threads"><ThreadsPicker value={webhook.threads} disabled={update.isPending} onPick={(threads) => update.mutate({ id: webhook.id, threads }, { onError: toastError })} /></Field>
     {webhook.filter && <div className="flex min-w-0 items-start gap-2 text-[13px]"><span className="w-16 shrink-0 pt-1.5 text-mute">Wakes on</span>
-      <span className="grid min-w-0 flex-1 gap-1.5"><code className="rounded-md bg-soft px-2 py-1.5 font-mono text-[12px]/[1.5] whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{webhook.filter}</code>
-        {Boolean(webhook.skipped) && <span className="text-[12.5px] text-mute">{webhook.skipped} skipped since the last wake</span>}</span>
+      <span className="grid min-w-0 flex-1 gap-1.5"><code className="rounded-md bg-soft px-2 py-1.5 font-mono text-xs whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{webhook.filter}</code>
+        {Boolean(webhook.skipped) && <span className="text-[13px] text-mute">{webhook.skipped} skipped since the last wake</span>}</span>
     </div>}
     {(webhook.lastPayload !== null || webhook.preview) && <div className="flex min-w-0 items-start gap-2">
-      <div className="min-w-0 flex-1">{webhook.lastPayload !== null && <Details label="Last call"><pre className="m-0 max-h-56 overflow-auto font-mono text-[11.5px]/[1.5] whitespace-pre-wrap text-ink">{pretty(webhook.lastPayload)}</pre></Details>}</div>
+      <div className="min-w-0 flex-1">{webhook.lastPayload !== null && <Details label="Last call"><pre className="m-0 max-h-56 overflow-auto font-mono text-xs whitespace-pre-wrap text-ink">{pretty(webhook.lastPayload)}</pre></Details>}</div>
       {webhook.preview && <PreviewCard card={webhook.preview} name={webhook.name} />}
     </div>}
     {confirming && <div className="flex items-center gap-2 text-[13px]">
       <span>Calls to this address stop reaching {agent.name}.</span>
       <span className="ml-auto flex gap-2"><Button type="button" variant="secondary" size="sm" autoFocus onClick={() => setConfirming(false)}>Cancel</Button>
-        <Button type="button" variant="danger" size="sm" disabled={remove.isPending} onClick={() => remove.mutate(webhook.id, { onError: toastError })}>Delete</Button></span>
+        <Button type="button" variant="destructive" size="sm" disabled={remove.isPending} onClick={() => remove.mutate(webhook.id, { onError: toastError })}>Delete</Button></span>
     </div>}
   </section>
 }

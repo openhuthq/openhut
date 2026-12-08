@@ -50,9 +50,9 @@ function PhoneRow({ phone }: { phone: Phone }) {
     {confirming
       ? <div ref={box} className="flex items-center gap-1.5">
         <Button type="button" variant="secondary" className={PILL} autoFocus onClick={() => setConfirming(false)}>Cancel</Button>
-        <Button type="button" variant="danger" className={PILL} disabled={signOut.isPending} onClick={() => signOut.mutate({ id: phone.id })}>Sign out</Button>
+        <Button type="button" variant="destructive" className={PILL} disabled={signOut.isPending} onClick={() => signOut.mutate({ id: phone.id })}>Sign out</Button>
       </div>
-      : <Button type="button" variant="danger" className={PILL} aria-label={`Sign out ${phone.device}`} onClick={() => setConfirming(true)}>Sign out</Button>}
+      : <Button type="button" variant="destructive" className={PILL} aria-label={`Sign out ${phone.device}`} onClick={() => setConfirming(true)}>Sign out</Button>}
   </Row>
 }
 

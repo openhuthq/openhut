@@ -20,7 +20,7 @@ export function CredentialFields({ error }: { error: Error | null }) {
     <Field strong label="Email" error={fieldError(error, 'email')}>{(control) => <Input {...control} name="email" type="email" required autoComplete="email" maxLength={254} placeholder="you@company.com" />}</Field>
     <Field strong label="Password" error={fieldError(error, 'password')}>{(control) => <>
       <Input {...control} name="password" type="password" required autoComplete="new-password" placeholder={`${PASSWORD_MIN}+ characters`} onInput={(event) => setPassword(event.currentTarget.value)} />
-      <div className="mt-1 flex flex-col gap-1.5 text-[12px] text-mute" role="status">
+      <div className="mt-1 flex flex-col gap-1.5 text-xs text-mute" role="status">
         <div className="grid grid-cols-4 gap-1" aria-hidden="true">{[1, 2, 3, 4].map((bar) => <i key={bar} className={cn('h-1 rounded-full transition-colors duration-200', bar <= score ? TONE[score] : 'bg-soft')} />)}</div>
         <span>{score === 1 ? `${missing} more ${missing === 1 ? 'character' : 'characters'} to go.` : LABELS[score]}</span>
       </div>

@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { Add01Icon, AlertCircleIcon, CheckmarkCircle02Icon, Key01Icon, LinkSquare02Icon } from '@hugeicons/core-free-icons'
+import { Add01Icon, AlertCircleIcon, Cancel01Icon, CheckmarkCircle02Icon, Key01Icon, LinkSquare02Icon } from '@hugeicons/core-free-icons'
 import * as z from 'zod/mini'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
@@ -9,7 +9,9 @@ import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Glyph } from '@/components/glyph'
 import { isBrand, type BrandName } from '@/components/brand-icons'
-import { I, PILL, SetupSheet } from '@/components/kit'
+import { DialogCard, I, PILL, SetupSheet } from '@/components/kit'
+import { DialogTitle } from '@/components/ui/dialog'
+import { Face } from '@/components/agent-face'
 import { HoldAnswer, useAnswer } from '@/lib/queries/asks'
 import { askLine, toolAnswer, toolChoices, toolDetails, toolOutcome, undoable, type AskExtra, type AskIcon, type AskRow, type ToolChoice } from '@/lib/asks'
 import { Details, RequestCard } from '@/components/request-card'
@@ -17,7 +19,7 @@ import { CARD_SHELL } from '@/components/chat-card'
 import { useGrants } from '@/lib/queries/grants'
 import { openSignInTab, useAuthorizeConnection } from '@/features/connections/api/connections'
 import { useConnections } from '@/lib/queries/connections'
-import { connectionBrand, titleOf } from '@/config/catalog'
+import { connectionBrand, integration, titleOf } from '@/config/catalog'
 import { GroupIcon, GROUPS, PermissionPicker } from '@/features/connections/components/permissions'
 import { GitHubAskRow } from '@/features/connections/components/github-access'
 import { Field } from '@/components/sheet'
@@ -56,22 +58,22 @@ const ConnectRow: AskRow = ({ agent, ask, compact }) => {
   const detail = granted ? granted.account.split(' · ')[0] || granted.name : detailOf(wanted)
   const dialog = opened && ask.status === 'open' && <ConnectDialog agent={agent} ask={ask} wanted={wanted} onClose={() => open()} />
   if (inbox) return <>
-    <RequestCard agent={agent} change={ask} title={ask.title} actions={<Button type="button" variant="primary" size="sm" onClick={() => open(`connect:${ask.id}`)}>{wanted.token ? 'Add key' : `Connect ${nameOf(wanted)}`}</Button>} />
+    <RequestCard agent={agent} change={ask} title={ask.title} actions={<Button type="button" size="sm" onClick={() => open(`connect:${ask.id}`)}>{wanted.token ? 'Add key' : `Connect ${nameOf(wanted)}`}</Button>} />
     {dialog}
   </>
   return <>
     <div className={cn('flex min-w-0 items-center gap-3', compact ? 'h-7' : 'min-h-11 rounded-lg px-2')} data-ask={ask.id}>
       <span className="grid size-6 shrink-0 place-items-center"><Glyph name={brandOf(wanted)} size={compact ? 16 : 20} /></span>
-      <span className={cn('flex min-w-0 flex-1 flex-col', compact ? 'text-[13px]' : 'text-[13.5px]')}>
+      <span className={cn('flex min-w-0 flex-1 flex-col', compact ? 'text-[13px]' : 'text-sm')}>
         <span className="flex min-w-0 items-center gap-1 whitespace-nowrap"><span className="shrink-0 text-ink">{nameOf(wanted)}{typeof ask.input.agent === 'string' && <span className="text-mute"> for {ask.input.agent}</span>}</span>{(compact ? ask.description : detail) && <><span className="text-mute">·</span><span className="truncate text-mute">{compact ? askLine(ask) : detail}</span></>}</span>
-        {!compact && <span className="truncate text-[12.5px] text-mute">{askLine(ask)}</span>}
+        {!compact && <span className="truncate text-[13px] text-mute">{askLine(ask)}</span>}
       </span>
-      {done && <span className={cn('inline-flex items-center gap-1.5 text-ink', compact ? 'text-[12.5px]' : 'h-7 text-[13px]')}><I icon={CheckmarkCircle02Icon} size={compact ? 14 : 16} className="animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)] text-hue-green" />{!compact && 'Connected'}</span>}
+      {done && <span className={cn('inline-flex items-center gap-1.5 text-ink', compact ? 'text-[13px]' : 'h-7 text-[13px]')}><I icon={CheckmarkCircle02Icon} size={compact ? 14 : 16} className="animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)] text-hue-green" />{!compact && 'Connected'}</span>}
       {ask.status === 'declined' && <span className="text-[13px] text-mute">Not now</span>}
       {ask.status === 'expired' && <span className="text-[13px] text-mute">Expired</span>}
       {ask.status === 'open' && (agent.canEdit || ask.anyone
         ? <Button type="button" variant="secondary" className={PILL} onClick={() => open(`connect:${ask.id}`)}>{wanted.token ? 'Add key' : 'Connect'}</Button>
-        : <span className="text-[12.5px] text-mute">Waiting for {agent.name}’s owner</span>)}
+        : <span className="text-[13px] text-mute">Waiting for {agent.name}’s owner</span>)}
     </div>
     {dialog}
   </>
@@ -81,7 +83,7 @@ export const rows = { connect_app: ConnectRow }
 
 const LABEL: Record<Exclude<ToolChoice, 'decline'>, string> = { always: 'Always allow', once: 'Allow once' }
 const CHOICE_ORDER: ToolChoice[] = ['decline', 'always', 'once']
-const BUTTON = { once: 'primary', always: 'secondary', decline: 'ghost' } as const
+const BUTTON = { once: 'default', always: 'secondary', decline: 'ghost' } as const
 
 const ToolAsk: AskExtra = ({ agent, ask }) => {
   const answer = useAnswer(agent.id)
@@ -104,7 +106,7 @@ const ToolAsk: AskExtra = ({ agent, ask }) => {
     {undoable(ask) && <span className="inline-flex items-center gap-1.5 text-[13px] text-ink"><I icon={AlertCircleIcon} size={14} className="text-hue-red" />This can’t be undone.</span>}
     <Details>
       <span className="flex items-center gap-1.5 text-ink"><AppIcon brand={brand} size={18} />{lines[0]}</span>
-      <span className="font-mono text-[12px]/[1.55] whitespace-pre-wrap">{lines.slice(1, 6).join('\n')}{lines.length > 6 && <span className="block text-mute-2">+{lines.length - 6} more lines</span>}</span>
+      <span className="font-mono text-xs whitespace-pre-wrap">{lines.slice(1, 6).join('\n')}{lines.length > 6 && <span className="block text-mute-2">+{lines.length - 6} more lines</span>}</span>
     </Details>
   </RequestCard>
 }
@@ -138,31 +140,34 @@ function ConnectDialog({ agent, ask, wanted, onClose }: { agent: Agent; ask: Ask
   const approve = (body: object) => answer.mutate({ id: ask.id, verb: 'approvals', body: { answer: { ...body, permissions } } }, { onSuccess: onClose })
   const decline = () => answer.mutate({ id: ask.id, verb: 'declines', body: {} }, { onSuccess: onClose })
   const sheet = { modal: true, brand, title: `Connect ${name}`, blurb: `${agent.name} asked for this`, onClose }
-  if (authorize.isPending) return <SetupSheet {...sheet} foot={<Button type="button" variant="secondary" onClick={() => { authorize.reset(); onClose() }}>Cancel</Button>}>
-    <div className="flex flex-col items-center gap-2 py-8 text-center">
-      <Spinner className="mt-0 size-5" />
-      <p className="m-0 mt-2 text-[14px] font-medium text-ink">Waiting for {name} sign-in…</p>
-      <p className="m-0 text-[13px] text-mute">We opened it in a new tab. Come back here when you’re done.</p>
-      {authorize.url && <p className="m-0 mt-3 text-[12.5px] text-mute">Didn’t open? <a href={authorize.url} target="_blank" rel="noreferrer" className="text-ink underline underline-offset-2">Open again</a></p>}
-    </div>
-  </SetupSheet>
   const connect = (fields: Record<string, string>) => {
     if (chosen) return approve({ connectionId: chosen })
     if (!signIn) return approve({ fields })
     authorize.mutate({ kind: wanted.app === 'mcp' ? 'mcp' : signInKind(wanted.app), name, url: wanted.url, askId: ask.id, permissions, tab: openSignInTab() }, { onSuccess: (done) => { if (done) onClose() } })
   }
+  if (signIn) return <LinkCard agent={agent} name={name} brand={brand} app={wanted.app} waiting={authorize.isPending ? authorize.url ?? '' : undefined} error={answer.error?.message ?? authorize.error?.message} busy={answer.isPending}
+    existing={existing} chosen={chosen} onChoose={setChoice}
+    onConnect={() => connect({})} onCancel={() => authorize.reset()} onDecline={decline} onClose={onClose} />
+  if (authorize.isPending) return <SetupSheet {...sheet} foot={<Button type="button" variant="secondary" onClick={() => { authorize.reset(); onClose() }}>Cancel</Button>}>
+    <div className="flex flex-col items-center gap-2 py-8 text-center">
+      <Spinner className="size-5" />
+      <p className="m-0 mt-2 text-sm font-medium text-ink">Waiting for {name} sign-in…</p>
+      <p className="m-0 text-[13px] text-mute">We opened it in a new tab. Come back here when you’re done.</p>
+      {authorize.url && <p className="m-0 mt-3 text-[13px] text-mute">Didn’t open? <a href={authorize.url} target="_blank" rel="noreferrer" className="text-ink underline underline-offset-2">Open again</a></p>}
+    </div>
+  </SetupSheet>
   return <SetupSheet {...sheet} error={answer.error?.message ?? authorize.error?.message} safe={`${agent.name} gets access as soon as you connect.`}
     onSubmit={(event) => connect(fieldsOf({ wanted, field: formValues(event) }))}
-    foot={<><Button type="button" data-cancel variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={answer.isPending}>Connect</Button></>}>
+    foot={<><Button type="button" data-cancel variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={answer.isPending}>Connect</Button></>}>
     <div className="flex flex-col gap-1.5">
       {existing.map((connection) => <Button key={connection.id} type="button" variant="bare" aria-pressed={chosen === connection.id} onClick={() => setChoice(connection.id)} className={cn(OPTION, chosen === connection.id ? PICKED : IDLE)}>
         <Glyph name={connectionBrand(connection)} size={20} />
-        <span className="flex min-w-0 flex-1 flex-col"><span className="truncate text-[13px] text-ink">Use existing: {connection.name}</span><span className="truncate text-[12px] text-mute">{connection.account || `Connected by ${connection.ownerName}`} · {connection.agents === 1 ? '1 agent uses it' : `${connection.agents} agents use it`}</span></span>
+        <span className="flex min-w-0 flex-1 flex-col"><span className="truncate text-[13px] text-ink">Use existing: {connection.name}</span><span className="truncate text-xs text-mute">{connection.account || `Connected by ${connection.ownerName}`} · {connection.agents === 1 ? '1 agent uses it' : `${connection.agents} agents use it`}</span></span>
         {chosen === connection.id && <I icon={CheckmarkCircle02Icon} size={16} className="text-ink" />}
       </Button>)}
       {signIn ? <Button type="button" variant="bare" aria-pressed={!chosen} onClick={() => setChoice(null)} className={cn(OPTION, chosen ? IDLE : PICKED)}>
         <span className="grid size-5 place-items-center text-ink"><I icon={Add01Icon} size={16} /></span>
-        <span className="flex min-w-0 flex-1 flex-col"><span className="text-[13px] text-ink">{existing.length ? `Sign in to another ${name} account` : `Sign in to ${name}`}</span><span className="text-[12px] text-mute">Opens {name} in a new tab</span></span>
+        <span className="flex min-w-0 flex-1 flex-col"><span className="text-[13px] text-ink">{existing.length ? `Sign in to another ${name} account` : `Sign in to ${name}`}</span><span className="text-xs text-mute">Opens {name} in a new tab</span></span>
         <I icon={LinkSquare02Icon} size={14} className="text-mute" />
       </Button> : <>
         {existing.length > 0 && <Button type="button" variant="bare" aria-pressed={!chosen} onClick={() => setChoice(null)} className={cn(OPTION, chosen ? IDLE : PICKED)}>
@@ -173,15 +178,49 @@ function ConnectDialog({ agent, ask, wanted, onClose }: { agent: Agent; ask: Ask
       </>}
     </div>
     <div className="flex flex-col gap-1">
-      <span className="text-[12px]/[16px] text-mute">{agent.name} will be able to:</span>
+      <span className="text-xs text-mute">{agent.name} will be able to:</span>
       {SHOWN.map((group) => <div key={group} className="flex h-9 items-center gap-2.5">
         <GroupIcon group={group} />
         <span className="flex-1 text-[13px] text-ink">{GROUPS[group].label}</span>
         <PermissionPicker value={permissions[group]} label={GROUPS[group].label} onPick={(permission) => setPermissions({ ...permissions, [group]: permission })} />
       </div>)}
     </div>
-    <p className="m-0 text-[12.5px] text-mute">Not now? <Button type="button" variant="link" className="h-auto p-0 text-[12.5px] text-ink" disabled={answer.isPending} onClick={decline}>Tell {agent.name} to do without it</Button></p>
+    <p className="m-0 text-[13px] text-mute">Not now? <Button type="button" variant="link" className="h-auto p-0 text-[13px] text-ink" disabled={answer.isPending} onClick={decline}>Tell {agent.name} to do without it</Button></p>
   </SetupSheet>
+}
+
+function LinkCard({ agent, name, brand, app, waiting, error, busy, existing, chosen, onChoose, onConnect, onCancel, onDecline, onClose }: {
+  agent: Agent; name: string; brand: BrandName; app: string; waiting?: string; error?: string; busy: boolean; existing: Connection[]; chosen?: string; onChoose: (id: string | null) => void
+  onConnect: () => void; onCancel: () => void; onDecline: () => void; onClose: () => void
+}) {
+  const known = integration(app)
+  const use = app === 'mcp' || !known ? '' : `: ${known.short}`
+  const using = existing.find((connection) => connection.id === chosen)
+  const idle = use ? use.slice(2) : `${agent.name} wants to use it`
+  const line = waiting === undefined ? idle : 'Finish in the tab we opened.'
+  return <DialogCard onClose={onClose} className="w-[400px] items-center gap-0 p-6 text-center phone:w-auto">
+    <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" className="absolute top-3 right-3" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
+    <div className="flex items-center gap-3">
+      <span className="grid size-16 place-items-center rounded-xl bg-soft shadow-[inset_0_0_0_0.5px_var(--hair)]"><Face agent={agent} size={44} snug /></span>
+      <span aria-hidden className="flex items-center gap-1.5">{['', '[animation-delay:200ms]', '[animation-delay:400ms]'].map((delay) => <i key={delay} className={cn('size-1.5 rounded-full bg-mute-2', waiting !== undefined && 'animate-[blinkdot_1.2s_infinite]', delay)} />)}</span>
+      <span className="grid size-16 place-items-center rounded-xl bg-soft shadow-[inset_0_0_0_0.5px_var(--hair)]"><Glyph name={brand} size={34} /></span>
+    </div>
+    <DialogTitle className="mt-5 text-[24px] font-semibold">{waiting === undefined ? `Connect ${name}` : `Signing in to ${name}…`}</DialogTitle>
+    <p className="m-0 mt-1 max-w-[300px] text-sm text-mute">{line}</p>
+    {waiting === undefined && existing.length > 0 && <div className="mt-4 flex w-full flex-col gap-1.5 text-left">
+      {existing.map((connection) => <Button key={connection.id} type="button" variant="bare" aria-pressed={chosen === connection.id} onClick={() => onChoose(connection.id)} className={cn(OPTION, chosen === connection.id ? PICKED : IDLE)}>
+        <span className="flex min-w-0 flex-1 flex-col"><span className="truncate text-[13px] text-ink">Use {connection.name}</span><span className="truncate text-xs text-mute">{connection.account || `Connected by ${connection.ownerName}`}</span></span>
+      </Button>)}
+      <Button type="button" variant="bare" aria-pressed={!chosen} onClick={() => onChoose(null)} className={cn(OPTION, chosen ? IDLE : PICKED)}><span className="text-[13px] text-ink">Sign in to another account</span></Button>
+    </div>}
+    {error && <p role="alert" className="m-0 mt-4 w-full rounded-lg bg-[color-mix(in_oklch,var(--fail)_8%,transparent)] px-3 py-2 text-left text-[13px] text-ink">{error}</p>}
+    {waiting === undefined
+      ? <Button type="button" className="mt-8 w-full justify-center" disabled={busy} onClick={onConnect}>{using ? `Use ${using.name}` : `Connect ${name}`}</Button>
+      : <Button type="button" variant="secondary" className="mt-8 w-full justify-center" disabled><Spinner />Waiting for {name}</Button>}
+    {waiting === undefined
+      ? <Button type="button" variant="bare" className="mt-2 h-8 text-sm text-mute hover:text-ink" disabled={busy} onClick={onDecline}>Not now</Button>
+      : <span className="mt-2 flex h-8 items-center gap-3 text-sm text-mute">{waiting && <a href={waiting} target="_blank" rel="noreferrer" className="text-ink underline underline-offset-2">Open again</a>}<Button type="button" variant="bare" className="h-8 text-sm text-mute hover:text-ink" onClick={onCancel}>Cancel</Button></span>}
+  </DialogCard>
 }
 
 function KeyFields({ wanted }: { wanted: Wanted }) {
@@ -193,7 +232,7 @@ function KeyFields({ wanted }: { wanted: Wanted }) {
   return <div className="flex flex-col gap-2">
     {wanted.guide && <p className="m-0 text-[13px]/[19px] text-body">{wanted.guide}</p>}
     <Field label={wanted.token ?? 'Token'}><Input mono name="token" type="password" required autoComplete="off" placeholder={`Paste your ${wanted.token ?? 'token'}`} /></Field>
-    {wanted.link && <a href={wanted.link} target="_blank" rel="noreferrer" className="w-fit text-[12.5px] text-ink underline underline-offset-2">Make one in {nameOf(wanted)} ↗</a>}
+    {wanted.link && <a href={wanted.link} target="_blank" rel="noreferrer" className="w-fit text-[13px] text-ink underline underline-offset-2">Make one in {nameOf(wanted)} ↗</a>}
   </div>
 }
 

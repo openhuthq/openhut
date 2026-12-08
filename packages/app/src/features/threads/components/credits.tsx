@@ -24,7 +24,7 @@ export function useCreditsCard({ agent, threadId }: { agent: Agent; threadId: st
 }
 
 function CreditsCard({ agent, cloudUrl, out, balance, onDismiss }: { agent: Agent; cloudUrl: string; out: boolean; balance: number; onDismiss: () => void }) {
-  return <div role="status" className="mx-auto mb-2.5 flex max-w-[680px] items-center gap-2.5 rounded-xl border border-hair bg-card py-2 pr-2 pl-3.5 text-[13.5px]/[20px] text-body phone:flex-wrap">
+  return <div role="status" className="mx-auto mb-2.5 flex max-w-[680px] items-center gap-2.5 rounded-xl border border-hair bg-card py-2 pr-2 pl-3.5 text-sm text-body phone:flex-wrap">
     <I icon={Coins01Icon} size={16} className="shrink-0 text-hue-amber" />
     <span className="min-w-0 flex-1">{out
       ? <><b className="font-medium text-ink">Out of credits.</b> {agent.name} runs on an OpenHut model.</>

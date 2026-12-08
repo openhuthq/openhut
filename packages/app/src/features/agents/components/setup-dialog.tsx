@@ -55,9 +55,9 @@ const SETUP_TABS = [
   { slug: 'activity', name: 'Activity', icon: Analytics01Icon, hue: 'text-hue-blue' },
 ] as const
 
-const LINE = 'flex h-[42px] w-full items-center gap-3 text-[13.5px] text-ink no-underline'
+const LINE = 'flex h-[42px] w-full items-center gap-3 text-sm text-ink no-underline'
 const PHONE_GROUP = 'flex flex-col phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/75 phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[58px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair phone:[&>*]:h-auto phone:[&>*]:min-h-12 phone:[&>*]:px-3.5 phone:[&>*]:gap-4 phone:[&>*]:text-[16px]'
-const VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-[13.5px] text-body'
+const VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-sm text-body'
 const CARD = 'flex flex-col -mx-2.5 phone:mx-0 phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/75 [&>*]:mx-0 [&>*]:flex [&>*]:h-auto [&>*]:min-h-10 [&>*]:w-full [&>*]:items-center [&>*]:gap-3 [&>*]:rounded-lg [&>*]:px-2.5 [&>*]:text-[13.5px] phone:[&>*]:rounded-none phone:[&>*]:px-3'
 const ICON_ACTION = 'grid size-8 place-items-center rounded-lg p-0 text-mute hover:bg-hover hover:text-ink'
 const KINDS: Record<ChannelKind, string> = { slack: 'Slack', discord: 'Discord', telegram: 'Telegram' }
@@ -71,7 +71,7 @@ export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; t
     {tab === 'tasks' && <PushPage key="tasks" back="Runtime" label="Work" onBack={() => go('runtime')}><div className="flex min-h-0 flex-1 flex-col px-4"><Body><TaskTools /></Body></div></PushPage>}
     {tab !== 'tasks' && (tab && SETUP_TABS.some((each) => each.slug === tab)
       ? <PushPage key={current.slug} back="Setup" label={current.name} onBack={() => go()}><div className="flex min-h-0 flex-1 flex-col px-4"><Pane agent={agent} tab={current.slug} /></div></PushPage>
-      : <PushList head={<><Face agent={agent} size={44} /><span className="truncate text-[17px] font-semibold">{agent.name}</span></>} items={SETUP_TABS} onPick={go} />)}
+      : <PushList head={<><Face agent={agent} size={44} /><span className="truncate text-base font-semibold">{agent.name}</span></>} items={SETUP_TABS} onPick={go} />)}
     <InWindow value={current?.name ?? 'Setup'}><div className="absolute inset-x-0 top-3 bottom-0 z-20 flex flex-col overflow-hidden bg-sidebar empty:hidden">{children}</div></InWindow></SheetClose>
   </Dialog>
   return <Dialog size="window" label={`Setup · ${agent.name}`} onClose={onClose} className="flex overflow-hidden phone:flex-col phone:bg-sidebar">
@@ -84,7 +84,7 @@ export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; t
       </Button>)}
     </nav>
     <section role="tabpanel" aria-label={current.name} className="relative flex min-h-0 min-w-0 flex-1 flex-col pt-[26px] pb-6 pl-[34px] phone:pt-4 phone:pl-4">
-      <Button type="button" size="icon" aria-label="Close" title="Close (Esc)" className="absolute top-2.5 right-2.5 z-10 rounded-full text-mute phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
+      <Button variant="ghost" type="button" size="icon" aria-label="Close" title="Close (Esc)" className="absolute top-2.5 right-2.5 z-10 phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
       <Pane agent={agent} tab={current.slug} />
     </section>
     {children}
@@ -111,13 +111,13 @@ function Head({ title, subtitle, count, action, crumb, bar }: { title: string; s
     {crumb
       ? <h2 className="m-0 flex min-w-0 items-center gap-1.5 pr-[52px] text-base/[22px] font-medium phone:pr-0"><Button type="button" variant="bare" className="h-auto p-0 text-base font-medium text-mute hover:text-ink" onClick={crumb.onBack}>{title}</Button><I icon={ArrowRight01Icon} size={13} className="shrink-0 text-mute-2" /><span className="min-w-0 truncate">{crumb.label}</span></h2>
       : <h2 className="m-0 pr-[52px] text-base/[22px] font-medium phone:sr-only">{title}</h2>}
-    {subtitle && <p className="m-0 pr-[52px] text-[12.5px]/[18px] text-mute phone:pr-0">{subtitle}</p>}
-    {bar || count || action ? <div className="mt-[18px] mb-1.5 flex min-h-[26px] items-center pr-8 text-[12px]/[16px] text-mute phone:px-3.5 phone:text-[13px]">{count}<span className="ml-auto">{action}</span></div> : <div className="h-[18px]" />}
+    {subtitle && <p className="m-0 pr-[52px] text-[13px] text-mute phone:pr-0">{subtitle}</p>}
+    {bar || count || action ? <div className="mt-[18px] mb-1.5 flex min-h-[26px] items-center pr-8 text-xs text-mute phone:px-3.5 phone:text-[13px]">{count}<span className="ml-auto">{action}</span></div> : <div className="h-[18px]" />}
   </div>
 }
 
 function Add({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
-  return <Button type="button" variant="primary" className={cn(PILL, 'gap-1', TINT)} disabled={disabled} onClick={onClick}><I icon={PlusSignIcon} size={14} />{label}</Button>
+  return <Button type="button" className={cn(PILL, 'gap-1', TINT)} disabled={disabled} onClick={onClick}><I icon={PlusSignIcon} size={14} />{label}</Button>
 }
 
 function Body({ children }: { children: ReactNode }) {
@@ -143,8 +143,8 @@ function GeneralPane({ agent }: { agent: Agent }) {
       <div className="mb-5 flex items-center gap-3.5 pr-10 phone:pr-0">
         <Button type="button" variant="bare" aria-label="Edit name and face" disabled={!agent.canEdit} onClick={() => open('customize')} className="h-auto shrink-0 rounded-full p-0"><Face agent={agent} size={52} /></Button>
         <span className="flex min-w-0 flex-1 flex-col items-start">
-          <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('customize')} className="h-auto max-w-full truncate p-0 text-[17px]/[24px] font-semibold text-ink">{agent.name}</Button>
-          <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('does')} className="h-auto max-w-full truncate p-0 text-[13.5px]/[20px] font-normal text-mute hover:text-ink">{agent.summary || 'Add what it does'}</Button>
+          <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('customize')} className="h-auto max-w-full truncate p-0 text-base font-semibold text-ink">{agent.name}</Button>
+          <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('does')} className="h-auto max-w-full truncate p-0 text-sm font-normal text-mute hover:text-ink">{agent.summary || 'Add what it does'}</Button>
         </span>
         <span className="flex shrink-0 items-center gap-0.5">
           {agent.canEdit && agent.profile !== EGGHEAD.profile && <Button type="button" variant="bare" aria-pressed={agent.featured} aria-label={agent.featured ? 'Unpin from the top of the sidebar' : 'Pin to the top of the sidebar'} title={agent.featured ? 'Pinned to the top of the sidebar' : 'Pin to the top of the sidebar'} className={ICON_ACTION} disabled={updateAgent.isPending} onClick={() => change({ featured: !agent.featured })}>
@@ -158,7 +158,7 @@ function GeneralPane({ agent }: { agent: Agent }) {
         <AccessPicker owner={agent.owner ?? agent.ownerId} value={{ shared: agent.shared, people: agent.people }} title="Who can use it" className={cn(ROW, 'data-disabled:hover:bg-transparent')} disabled={!agent.canManage}
           onChange={(access) => updateAgent.mutate(access, { onError: toastError })} />
         <label className={LINE} title={browser ? undefined : 'The computer it runs on can’t give agents a browser.'}><I icon={Globe02Icon} size={15} className="text-mute" />Browser
-          {!browser && <span className="ml-auto text-[12.5px] text-mute">Not available</span>}
+          {!browser && <span className="ml-auto text-[13px] text-mute">Not available</span>}
           <Switch className={cn(browser && 'ml-auto')} checked={agent.browser} aria-label="Browser" disabled={!browser || !agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ browser: !agent.browser })} /></label>
         {agent.canManage && <label className={LINE}><I icon={SourceCodeIcon} size={15} className="text-mute" />Run code<Switch className="ml-auto" checked={agent.codeExecution} aria-label="Run code" disabled={!agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ codeExecution: !agent.codeExecution })} /></label>}
       </div>
@@ -195,7 +195,7 @@ function TaskTools() {
   return <div className="flex flex-col">
     {TASK_TOOLS.map((tool) => <div key={tool.name} className="flex min-h-[52px] items-center gap-3">
       <I icon={tool.icon} size={15} className="shrink-0 text-mute" />
-      <span className="grid min-w-0 flex-1"><span className="truncate text-[13.5px] text-ink">{tool.name}</span><span className="truncate text-[12px] text-mute">{tool.line}</span></span>
+      <span className="grid min-w-0 flex-1"><span className="truncate text-sm text-ink">{tool.name}</span><span className="truncate text-xs text-mute">{tool.line}</span></span>
     </div>)}
   </div>
 }
@@ -242,15 +242,15 @@ function ConnectionsPane({ agent }: { agent: Agent }) {
     <Body>
       <ErrorNote message={(connections.error ?? grants.error)?.message} />
       {!connections.data && !connections.error && <SceneLoading />}
-      {connections.data && !connections.data.length && <EmptyState art="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${agent.name} can use it.`} action={agent.canEdit && <Button type="button" variant="primary" onClick={() => open('add-app')}>Add an app</Button>} />}
+      {connections.data && !connections.data.length && <EmptyState art="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${agent.name} can use it.`} action={agent.canEdit && <Button type="button" onClick={() => open('add-app')}>Add an app</Button>} />}
       {!!connections.data?.length && <div className="flex flex-col gap-7">
         <Section title={`${agent.name} uses`} action={<span className="font-normal text-mute">{used.length}</span>}>
           {used.length ? <Rows>{used.map((connection) => row(connection, <Button type="button" variant="ghost" className={cn(PILL, TINT)} onClick={() => open(`apps:${connection.id}`)}>Manage</Button>))}</Rows>
-            : <p className="m-0 px-2.5 text-[12.5px] text-mute">Nothing yet. Add one below.</p>}
+            : <p className="m-0 px-2.5 text-[13px] text-mute">Nothing yet. Add one below.</p>}
         </Section>
         {(other.length > 0 || agent.canEdit) && <Section title="Other team apps" action={agent.canEdit && <Add label="New app" onClick={() => open('add-app')} />}>
           {other.length > 0 && <Rows>{other.map((connection) => row(connection, agent.canEdit && <Button type="button" variant="ghost" className={cn(PILL, TINT)} disabled={createGrant.isPending} onClick={() => createGrant.mutate({ agentId: agent.id, connectionId: connection.id }, { onError: toastError })}>Add</Button>))}</Rows>}
-          <p className="m-0 px-2.5 text-[12.5px] text-mute">Apps are shared by the whole team. Manage them in <a href="/connections" className="text-ink underline-offset-2 hover:underline">Settings › Apps</a>.</p>
+          <p className="m-0 px-2.5 text-[13px] text-mute">Apps are shared by the whole team. Manage them in <a href="/connections" className="text-ink underline-offset-2 hover:underline">Settings › Apps</a>.</p>
         </Section>}
       </div>}
     </Body>
@@ -303,7 +303,7 @@ function RoutinesPane({ agent }: { agent: Agent }) {
       {!routines.data && !routines.error && <SceneLoading />}
       {routines.data && !routines.data.length && <EmptyState art="routines" title="No routines yet" line={`Ask ${agent.name} to do something on a schedule, like every Monday morning.`} />}
       {routines.data?.map((routine) => <Go key={routine.id} icon={HistoryIcon} label={routine.name} to={`routines:${routine.id}`} chevron="none"
-        value={<span className="truncate text-[12.5px] text-mute">{routine.stopped ? 'Stopped' : routine.nextRunAt ? nextOf({ at: new Date(routine.nextRunAt), now }) : ''}</span>} />)}
+        value={<span className="truncate text-[13px] text-mute">{routine.stopped ? 'Stopped' : routine.nextRunAt ? nextOf({ at: new Date(routine.nextRunAt), now }) : ''}</span>} />)}
     </Body>
   </>
 }
@@ -318,7 +318,7 @@ function WebhooksPane({ agent }: { agent: Agent }) {
       {!webhooks.data && !webhooks.error && <SceneLoading />}
       {webhooks.data && !webhooks.data.length && <EmptyState art="webhooks" title="No webhooks yet" line={`Another app can start a thread with ${agent.name}, like Stripe when a payment fails.`} />}
       {webhooks.data?.map((webhook) => <Go key={webhook.id} icon={WebhookIcon} label={webhook.name} to="webhooks" chevron="none"
-        value={<span className="text-[12.5px] text-mute">{webhook.lastAt ? `Called ${ago(webhook.lastAt)} ago` : 'Not called yet'}</span>} />)}
+        value={<span className="text-[13px] text-mute">{webhook.lastAt ? `Called ${ago(webhook.lastAt)} ago` : 'Not called yet'}</span>} />)}
     </Body>
   </>
 }

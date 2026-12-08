@@ -11,12 +11,12 @@ export const SheetClose = createContext<(() => void) | undefined>(undefined)
 export function DoneButton() {
   const close = useContext(SheetClose)
   if (!close) return null
-  return <Button type="button" variant="bare" className="ml-auto h-11 shrink-0 px-0 text-[16px] font-semibold text-hue-blue" onClick={close}>Done</Button>
+  return <Button type="button" variant="bare" className="ml-auto h-11 shrink-0 px-0 text-base font-semibold text-hue-blue" onClick={close}>Done</Button>
 }
 
 export function SheetTitle({ title, done = true }: { title: ReactNode; done?: boolean }) {
   return <div className="flex min-h-11 items-start gap-3 px-4 pb-2">
-    <h2 className="m-0 min-w-0 flex-1 pt-2 text-[22px]/[28px] font-semibold text-balance">{title}</h2>
+    <h2 className="m-0 min-w-0 flex-1 pt-2 text-[24px]/[32px] font-semibold text-balance">{title}</h2>
     {done && <DoneButton />}
   </div>
 }
@@ -29,14 +29,14 @@ export function PushList({ head, items, onPick }: { head: ReactNode; items: read
   return <section aria-label="Sections" className="flex min-h-0 flex-1 animate-[levelback_.2s_ease-out] flex-col gap-4 overflow-y-auto px-4 pt-4 pb-[calc(var(--safe-bottom)+24px)]">
     <div className="flex min-h-11 items-center gap-3">{head}<DoneButton /></div>
     <div className={GROUPED}>{items.map(({ slug, name, icon, hue }) => <Button key={slug} type="button" variant="bare" onClick={() => onPick(slug)}
-      className="flex min-h-11 w-full items-center gap-4 rounded-none! px-3.5 text-[16px]! text-ink">
+      className="flex min-h-11 w-full items-center gap-4 rounded-none! px-3.5 text-base! text-ink">
       <span className="grid w-7 shrink-0 place-items-center"><I icon={icon} size={20} className={hue} /></span><span className="flex-1 text-left">{name}</span><I icon={ArrowRight01Icon} size={14} className="text-mute" />
     </Button>)}</div>
   </section>
 }
 
 export function BackButton({ label, onBack, className }: { label: string; onBack: () => void; className?: string }) {
-  return <Button type="button" data-back variant="bare" className={cn('ml-2 flex h-11 w-fit items-center gap-0.5 px-1 text-[16px] text-hue-blue', className)} onClick={onBack}><I icon={ArrowLeft01Icon} size={20} />{label}</Button>
+  return <Button type="button" data-back variant="bare" className={cn('ml-2 flex h-11 w-fit items-center gap-0.5 px-1 text-base text-hue-blue', className)} onClick={onBack}><I icon={ArrowLeft01Icon} size={20} />{label}</Button>
 }
 
 export function PhoneTitle({ back, title, onBack }: { back: string; title: string; onBack: () => void }) {

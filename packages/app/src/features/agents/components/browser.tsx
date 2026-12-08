@@ -29,7 +29,7 @@ export function BrowserCard({ agent, open, docked, bare, onClose, onBrowsing }: 
   const last = live.actions[0]
   const doing = last ? `${ACTION_WORDS[last.action] ?? last.action}${live.page.title ? ` · ${live.page.title}` : ''}` : live.page.title || host
   return <section aria-label="Browser" hidden={!open} className={cn('flex flex-col gap-2.5 border-hair bg-card', bare && 'gap-2', !bare && docked && 'rounded-xl border-[0.5px] p-2.5', !docked && 'absolute top-[56px] right-3 z-20 w-[360px] rounded-2xl border p-4 pb-3 shadow-pop')}>
-    {!bare && <div className="flex items-center gap-2 text-[12px]/[16px] text-mute">
+    {!bare && <div className="flex items-center gap-2 text-xs text-mute">
       <span className="min-w-0 truncate">{docked ? 'Computer' : 'Browser'}{live.busy && host && <span> · {host}</span>}</span>
       {live.busy && <Dot tone="on" aria-label="Live" />}
       <span className="ml-auto flex items-center gap-0.5">
@@ -41,7 +41,7 @@ export function BrowserCard({ agent, open, docked, bare, onClose, onBrowsing }: 
       <canvas ref={canvas} className={cn('block w-full object-cover object-top', live.busy ? 'aspect-[16/10]' : 'invisible aspect-[16/5]')} aria-label={`The page ${agent.name} has open: ${live.page.title}`} />
       {!live.busy && <p className="absolute inset-0 m-0 grid place-items-center text-[13px] text-mute">Not browsing right now</p>}
     </div>
-    {live.busy && <div className="flex min-w-0 items-center gap-2 text-[12px] text-body"><I icon={Cursor01Icon} size={13} className="text-mute" /><span className="truncate">{doing}</span></div>}
+    {live.busy && <div className="flex min-w-0 items-center gap-2 text-xs text-body"><I icon={Cursor01Icon} size={13} className="text-mute" /><span className="truncate">{doing}</span></div>}
   </section>
 }
 
@@ -104,16 +104,16 @@ export function BrowserDialog({ agent, onClose }: { agent: Agent; onClose: () =>
         <span className={cn('inline-flex shrink-0', address.secure ? 'text-pass' : 'text-mute')} aria-label={address.secure ? 'Secure connection' : undefined}>{address.secure ? ICONS.lock : ICONS.globe}</span>
         <span className="truncate"><span className="text-ink">{address.host || 'about:blank'}</span><span className="text-mute">{address.rest}</span></span>
       </div>
-      {mine ? <Badge variant="pill-ink">You’re in control</Badge>
-        : <Badge variant="pill"><i className={cn('size-[7px] rounded-full', live.state === 'live' ? 'animate-[blive_1.6s_ease-in-out_infinite] bg-fail' : 'bg-mute-2')} />{live.state === 'live' ? 'Live' : live.state === 'closed' ? 'No page open' : 'Connecting'}</Badge>}
+      {mine ? <Badge>You’re in control</Badge>
+        : <Badge variant="secondary"><i className={cn('size-[7px] rounded-full', live.state === 'live' ? 'animate-[blive_1.6s_ease-in-out_infinite] bg-fail' : 'bg-mute-2')} />{live.state === 'live' ? 'Live' : live.state === 'closed' ? 'No page open' : 'Connecting'}</Badge>}
       <span className="flex-1" />
-      <Button type="button" variant="primary" title={mine ? undefined : `Use the page yourself, to log in or get past a check. ${name} waits until you hand back, close this, or 2 minutes pass without input.`} disabled={!mine && live.state !== 'live'} onClick={() => live.hold(!mine)}>{mine ? `Hand back to ${name}` : 'Take over'}</Button>
-      <Button type="button" size="icon-sm" aria-label="Close" title={mine ? 'Close (hands back)' : 'Close (Esc)'} onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
+      <Button type="button" title={mine ? undefined : `Use the page yourself, to log in or get past a check. ${name} waits until you hand back, close this, or 2 minutes pass without input.`} disabled={!mine && live.state !== 'live'} onClick={() => live.hold(!mine)}>{mine ? `Hand back to ${name}` : 'Take over'}</Button>
+      <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" title={mine ? 'Close (hands back)' : 'Close (Esc)'} onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
     </header>
     <div className="flex min-h-0 flex-1 flex-col">
       {live.error && <ErrorNote message={live.error} />}
       <section className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Browser window">
-        {(mine || live.held) && <div className={cn('flex h-[34px] min-w-0 shrink-0 items-center border-b px-3 text-[12.5px]', mine ? 'border-b-transparent bg-ink font-medium text-card' : 'border-hair bg-soft text-mute')} role="status">
+        {(mine || live.held) && <div className={cn('flex h-[34px] min-w-0 shrink-0 items-center border-b px-3 text-[13px]', mine ? 'border-b-transparent bg-ink font-medium text-card' : 'border-hair bg-soft text-mute')} role="status">
           <span className="truncate">{mine ? `${name} is paused · hands back in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} if idle` : live.held ? `Someone in another window is using ${name}’s browser. Take over to use it here.` : ''}</span>
         </div>}
         <div className={cn('relative min-h-0 flex-1 bg-tint leading-[0] outline-none', mine ? 'cursor-crosshair' : 'cursor-not-allowed')} ref={screen} tabIndex={mine ? 0 : -1} role="application" aria-label={`${name}’s page`}

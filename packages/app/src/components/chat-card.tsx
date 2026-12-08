@@ -22,8 +22,8 @@ export function CardHead({ icon, media, tone = 'info', title, status, aside, ope
     {media}
     {icon && <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', TILE[tone])}>{icon}</span>}
     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <span className="truncate text-[14px]/[20px] font-medium text-ink">{title}</span>
-      {status && <span className={cn('flex min-w-0 items-center gap-1.5 text-[12px]/[16px] font-medium', LINE[tone])}>{tone !== 'info' && <span className={cn('size-1.5 shrink-0 rounded-full', DOT[tone])} />}<span className="truncate">{status}</span></span>}
+      <span className="truncate text-sm font-medium text-ink">{title}</span>
+      {status && <span className={cn('flex min-w-0 items-center gap-1.5 text-xs font-medium', LINE[tone])}>{tone !== 'info' && <span className={cn('size-1.5 shrink-0 rounded-full', DOT[tone])} />}<span className="truncate">{status}</span></span>}
     </span>
     {aside}
     {opens && <I icon={ArrowRight01Icon} size={16} className="shrink-0 text-mute" />}
@@ -31,7 +31,7 @@ export function CardHead({ icon, media, tone = 'info', title, status, aside, ope
 }
 
 export function CardBody({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('flex min-w-0 flex-col gap-3 px-3.5 pb-3.5 text-[14px]/[1.55]', className)}>{children}</div>
+  return <div className={cn('flex min-w-0 flex-col gap-3 px-3.5 pb-3.5 text-sm', className)}>{children}</div>
 }
 
 export function CardFoot({ quiet, children }: { quiet?: ReactNode; children?: ReactNode }) {
@@ -45,7 +45,7 @@ export const CARD_BUTTON = 'h-8 rounded-lg px-3 text-[13px] font-medium'
 export const CARD_SECONDARY = 'bg-soft text-ink not-disabled:hover:bg-[color-mix(in_oklch,var(--soft),var(--ink)_6%)]'
 
 export function Fields({ children }: { children: ReactNode }) {
-  return <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13.5px]">{children}</dl>
+  return <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">{children}</dl>
 }
 
 export function FieldRow({ label, children }: { label: ReactNode; children: ReactNode }) {

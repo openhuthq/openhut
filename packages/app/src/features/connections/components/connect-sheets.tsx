@@ -49,7 +49,7 @@ function sheetOf(item: Integration) {
   return { brand: item.name, title: `Connect ${item.title}`, blurb: item.short }
 }
 
-const FOOT = (close: () => void, busy: boolean, label: string) => <><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>{busy ? <Busy label="Connecting…" /> : <Button type="submit" variant="primary">{label}</Button>}</>
+const FOOT = (close: () => void, busy: boolean, label: string) => <><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>{busy ? <Busy label="Connecting…" /> : <Button type="submit">{label}</Button>}</>
 
 function PostgresSheet({ item, close, returned }: FlowProps) {
   const create = useCreateConnection()
@@ -78,7 +78,7 @@ function PostgresSheet({ item, close, returned }: FlowProps) {
         <span />
         <Field label="Password"><Input mono name="password" type="password" required autoComplete="off" /></Field>
       </div>}
-    <span className="flex items-center gap-2 text-[12px] text-mute">Use a read-only role.<CopyButton text={ROLE_SQL} label="Copy SQL" className={PILL} /></span>
+    <span className="flex items-center gap-2 text-xs text-mute">Use a read-only role.<CopyButton text={ROLE_SQL} label="Copy SQL" className={PILL} /></span>
   </SetupSheet>
 }
 
@@ -105,7 +105,7 @@ function ClickHouseSheet({ item, close, returned }: FlowProps) {
         <Field label="Password"><Input mono name="password" type="password" autoComplete="off" /></Field>
         <Field label="Database"><Input mono name="database" placeholder="e.g. default" autoComplete="off" /></Field>
       </div>}
-    <span className="flex items-center gap-2 text-[12px] text-mute">Use a user that can only read.<CopyButton text={CLICKHOUSE_SQL} label="Copy SQL" className={PILL} /></span>
+    <span className="flex items-center gap-2 text-xs text-mute">Use a user that can only read.<CopyButton text={CLICKHOUSE_SQL} label="Copy SQL" className={PILL} /></span>
   </SetupSheet>
 }
 
@@ -128,7 +128,7 @@ function BetterStackSheet({ item, close, returned }: FlowProps) {
     foot={FOOT(close, create.isPending, 'Test and connect')}>
     {name(fieldError(create.error, 'name'))}
     <Field label="Telemetry API token" error={fieldError(create.error, 'token')}><Input mono name="token" type="password" required placeholder="Paste the token" autoComplete="off" /></Field>
-    <span className="flex items-center gap-2 text-[12px] text-mute">From API tokens › Team-based tokens, the one marked Telemetry.<a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href="https://betterstack.com/settings/api-tokens/0" target="_blank" rel="noreferrer">Open Better Stack</a></span>
+    <span className="flex items-center gap-2 text-xs text-mute">From API tokens › Team-based tokens, the one marked Telemetry.<a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href="https://betterstack.com/settings/api-tokens/0" target="_blank" rel="noreferrer">Open Better Stack</a></span>
   </SetupSheet>
 }
 
@@ -143,7 +143,7 @@ function ConvexSheet({ item, close, returned }: FlowProps) {
     foot={FOOT(close, create.isPending, 'Test and connect')}>
     {name(fieldError(create.error, 'name'))}
     <Field label="Deploy key" error={fieldError(create.error, 'deployKey')}><Input mono name="deployKey" type="password" required placeholder="e.g. prod:happy-otter-123|eyJ…" autoComplete="off" /></Field>
-    <span className="flex items-center gap-2 text-[12px] text-mute">From Settings › Deploy keys. Convex’s official MCP server runs on this computer with it.<a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href="https://dashboard.convex.dev" target="_blank" rel="noreferrer">Open Convex</a></span>
+    <span className="flex items-center gap-2 text-xs text-mute">From Settings › Deploy keys. Convex’s official MCP server runs on this computer with it.<a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href="https://dashboard.convex.dev" target="_blank" rel="noreferrer">Open Convex</a></span>
   </SetupSheet>
 }
 
@@ -213,7 +213,7 @@ function GitHubSheet(props: FlowProps) {
   return <SetupSheet {...sheetOf(item)} blurb="An admin sets GitHub up once for your team." onClose={close}
     foot={<><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>
       {info.asked ? <span className="inline-flex h-8 items-center gap-1.5 px-1 text-[13px] text-mute"><Dot tone="wait" className="animate-none" />Asked. Waiting for an admin to set up GitHub</span>
-        : <Button type="button" variant="primary" disabled={askAdmin.isPending} onClick={() => askAdmin.mutate(undefined)}>Ask an admin</Button>}</>} />
+        : <Button type="button" disabled={askAdmin.isPending} onClick={() => askAdmin.mutate(undefined)}>Ask an admin</Button>}</>} />
 }
 
 function QuickSheet({ item, close, returned }: FlowProps) {
@@ -221,7 +221,7 @@ function QuickSheet({ item, close, returned }: FlowProps) {
   const again = quick.error || returned ? 'Try again' : 'Connect'
   return <SetupSheet {...sheetOf(item)} onClose={close} error={formError(quick.error, []) ?? returned}
     foot={<><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>
-      <Button type="button" variant="primary" disabled={quick.pending} onClick={() => quick.connect(item)}>{quick.pending ? 'Connecting…' : again}</Button></>} />
+      <Button type="button" disabled={quick.pending} onClick={() => quick.connect(item)}>{quick.pending ? 'Connecting…' : again}</Button></>} />
 }
 
 export function useQuickConnect() {

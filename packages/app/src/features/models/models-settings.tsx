@@ -87,7 +87,7 @@ function ProviderRow({ provider, note, lead, used }: { provider: Provider; note:
   return <Row icon={<Glyph name={provider.id} size={20} />} title={providerInfo(provider.id).short} note={<span className="phone:line-clamp-2">{used ? `${note}, in use` : note}{provider.connected && <span className="hidden phone:inline">{` · ${subscription ? 'Signed in' : 'Connected'}`}</span>}</span>}>
     {provider.connected
       ? <><span className="phone:hidden"><Status tone="on">{subscription ? 'Signed in' : 'Connected'}</Status></span><Button type="button" variant="ghost" className={cn(PILL, TINT)} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id) }}>Manage</Button></>
-      : <Button type="button" variant={lead ? 'primary' : 'ghost'} className={cn(PILL, TINT)} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id === 'claude' ? 'seat' : provider.id) }}>{subscription ? 'Sign in' : 'Add key'}</Button>}
+      : <Button type="button" variant={lead ? 'default' : 'ghost'} className={cn(PILL, TINT)} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id === 'claude' ? 'seat' : provider.id) }}>{subscription ? 'Sign in' : 'Add key'}</Button>}
   </Row>
 }
 
@@ -116,7 +116,7 @@ function StepTitle({ id, children }: { id: ProviderId; children: string }) {
   return <>
     <div className="hidden shrink-0 pt-4 phone:block"><PhoneTitle back={backOf(id)} title={children} onBack={() => leave(id)} /></div>
     <h2 className="m-0 flex shrink-0 items-center gap-2 pt-[26px] pr-[52px] pb-1.5 pl-[26px] text-base/[22px] font-medium phone:hidden">
-      <Button type="button" data-back size="icon-sm" aria-label={`Back to ${backOf(id)}`} title="Back" onClick={() => leave(id)}><I icon={ArrowLeft01Icon} size={16} /></Button>{children}
+      <Button variant="ghost" type="button" data-back size="icon-sm" aria-label={`Back to ${backOf(id)}`} title="Back" onClick={() => leave(id)}><I icon={ArrowLeft01Icon} size={16} /></Button>{children}
     </h2>
   </>
 }
@@ -139,7 +139,7 @@ function ConnectKey({ provider, onConnected }: { provider: Provider; onConnected
     }}
     foot={<>
       <Button type="button" data-cancel variant="secondary" onClick={() => leave(provider.id)}>Cancel</Button>
-      {connect.isPending ? <Busy label="Connecting…" /> : <Button type="submit" variant="primary">Connect</Button>}
+      {connect.isPending ? <Busy label="Connecting…" /> : <Button type="submit">Connect</Button>}
     </>}>
     {provider.id === 'compatible' && <Field label="Base URL" strong hint="The address before /chat/completions." error={baseError}>
       {(control) => <Input {...control} mono type="url" name="baseUrl" required defaultValue={provider.baseUrl ?? ''} maxLength={300} autoComplete="off" spellCheck={false} placeholder="e.g. https://api.x.ai/v1" />}
@@ -154,13 +154,13 @@ function CodexSignInStep({ onSignedIn }: { onSignedIn: () => void }) {
   const cancel = () => leave('codex')
   const { signIn, error, restart } = useCodexSignIn(onSignedIn)
   return <SetupSheet brand="codex" title="ChatGPT" blurb="Sign in with your ChatGPT plan. One for this whole install." error={error?.message} onClose={cancel}
-    foot={<><Button type="button" variant="ghost" onClick={cancel}>Cancel</Button>{error && <Button type="button" variant="primary" onClick={restart}>Start again</Button>}</>}>
+    foot={<><Button type="button" variant="ghost" onClick={cancel}>Cancel</Button>{error && <Button type="button" onClick={restart}>Start again</Button>}</>}>
     <div className="flex items-center gap-3 rounded-lg bg-sidebar py-3 pr-3 pl-4">
-      <span className="flex-1 font-mono text-[22px] tracking-[.08em]" aria-label="Sign-in code">{signIn?.userCode ?? '····-····'}</span>
+      <span className="flex-1 font-mono text-[24px] tracking-[.08em]" aria-label="Sign-in code">{signIn?.userCode ?? '····-····'}</span>
       {signIn && <CopyButton text={signIn.userCode} label="Copy" variant="ghost" className={PILL} />}
     </div>
-    {signIn && <a href={signIn.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'primary' }), 'h-10 justify-center')}>Sign in with ChatGPT</a>}
-    {!error && <span className="inline-flex items-center gap-2 text-[13px] text-mute"><Spinner className="mt-0" />{signIn ? 'Enter the code above, then come back.' : 'Getting a code…'}</span>}
+    {signIn && <a href={signIn.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'default' }), 'h-10 justify-center')}>Sign in with ChatGPT</a>}
+    {!error && <span className="inline-flex items-center gap-2 text-[13px] text-mute"><Spinner />{signIn ? 'Enter the code above, then come back.' : 'Getting a code…'}</span>}
   </SetupSheet>
 }
 
@@ -196,11 +196,11 @@ function Manage({ provider, notice, clearNotice }: { provider: Provider; notice:
         {confirming
           ? <>
             <Button type="button" variant="secondary" className={PILL} onClick={() => setConfirming(false)}>Cancel</Button>
-            <Button type="button" variant="danger" className={PILL} disabled={disconnect.isPending} onClick={() => { leave(provider.id); disconnect.mutate(provider.id) }}>{off}</Button>
+            <Button type="button" variant="destructive" className={PILL} disabled={disconnect.isPending} onClick={() => { leave(provider.id); disconnect.mutate(provider.id) }}>{off}</Button>
           </>
           : <>
             {!fixed && <Button type="button" variant="ghost" className={PILL} disabled={refresh.isPending} onClick={() => { clearNotice(); refresh.mutate(provider.id, { onError: toastError }) }}>{refresh.isPending ? 'Refreshing…' : 'Refresh models'}</Button>}
-            {!keepsSignedIn && <Button type="button" variant="danger" className={PILL} onClick={() => setConfirming(true)}>{off}</Button>}
+            {!keepsSignedIn && <Button type="button" variant="destructive" className={PILL} onClick={() => setConfirming(true)}>{off}</Button>}
           </>}
       </Row></Rows></div>
       {notice && <p role="status" className="m-0 flex items-center gap-2 px-2.5 text-[13px]/[18px] text-body"><I icon={Tick02Icon} size={16} className="text-success-foreground" />{notice}</p>}
@@ -216,9 +216,9 @@ function Manage({ provider, notice, clearNotice }: { provider: Provider; notice:
         <p className={cn(HINT, 'px-2.5 pt-2.5 pb-1')}>Models you turn off are hidden when you choose an agent’s model.</p>
         <Rows>
           {visible.map((model) => <ModelRow key={model.id} provider={provider} model={model} onSwitch={toggle} />)}
-          {!shown.length && <p className="m-0 px-2.5 py-1 text-[12px] text-mute">No models match.</p>}
+          {!shown.length && <p className="m-0 px-2.5 py-1 text-xs text-mute">No models match.</p>}
         </Rows>
-        {!query.trim() && !all && shown.length > FIRST_SHOWN && <div className="px-2.5 pt-1.5"><Button type="button" variant="text" className="text-[12px]" onClick={() => setAll(true)}>Show all {count(shown.length)}</Button></div>}
+        {!query.trim() && !all && shown.length > FIRST_SHOWN && <div className="px-2.5 pt-1.5"><Button type="button" variant="link" className="text-xs" onClick={() => setAll(true)}>Show all {count(shown.length)}</Button></div>}
       </div>
     </div>
   </div>
@@ -307,13 +307,13 @@ export function SeatSignIn({ start: prepared, onClose = () => open(), onDone = (
       <p className="m-0 text-[13px]/[18px] text-body">{opened ? <>Press <b>Authorize</b> on claude.ai, then paste the code here.</> : 'Sign in with your Claude plan. One for this whole install.'}</p>
       {start.error && <FieldError>{start.error.message}</FieldError>}
       {!opened && !start.error && (signIn?.url
-        ? <a href={signIn.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'primary' }), 'h-10 justify-center')} onClick={() => setOpened(true)}>Sign in with Claude</a>
-        : <span className="inline-flex items-center gap-2 text-[13px] text-mute"><Spinner className="mt-0" />{download ? `Getting Claude Code ready · ${download.total ? Math.floor((download.done / download.total) * 100) : 0}%` : 'Getting ready…'}</span>)}
+        ? <a href={signIn.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'default' }), 'h-10 justify-center')} onClick={() => setOpened(true)}>Sign in with Claude</a>
+        : <span className="inline-flex items-center gap-2 text-[13px] text-mute"><Spinner />{download ? `Getting Claude Code ready · ${download.total ? Math.floor((download.done / download.total) * 100) : 0}%` : 'Getting ready…'}</span>)}
       {opened && <>
         <Input ref={code} mono name="code" required minLength={10} autoComplete="off" spellCheck={false} aria-label="Code from claude.ai" placeholder="Paste the code from claude.ai" autoFocus onInput={() => setPicked(false)} />
-        {picked && <p className="m-0 -mt-1 text-[12px] text-mute">Pasted your code from claude.ai.</p>}
+        {picked && <p className="m-0 -mt-1 text-xs text-mute">Pasted your code from claude.ai.</p>}
         {complete.error && <FieldError>{complete.error.message}</FieldError>}
-        <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={complete.isPending}>{complete.isPending ? 'Connecting…' : 'Connect'}</Button></div>
+        <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" disabled={complete.isPending}>{complete.isPending ? 'Connecting…' : 'Connect'}</Button></div>
       </>}
     </form>
   </DialogCard>
