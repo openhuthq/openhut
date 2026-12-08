@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { claudeCodeBox, type ClaudeCodeFiles } from '../harnesses/claude-code/agentd.ts'
+import { codexBox, type CodexFiles } from '../harnesses/codex/agentd.ts'
 import { hermesBox, type AgentFiles } from '../harnesses/hermes/agentd/index.ts'
 import { browser, POLICY_FILE, policyOf } from './browser.ts'
 import { config } from './config.ts'
@@ -13,12 +14,12 @@ const TRASH = `${config.data}/trash`
 const TRASH_MS = 30 * 24 * 60 * 60_000
 const GUEST = '/opt/data'
 
-export const harnesses = { hermes: hermesBox, 'claude-code': claudeCodeBox }
+export const harnesses = { hermes: hermesBox, 'claude-code': claudeCodeBox, codex: codexBox }
 
 export const agents = {
   async apply({ id, harness, net, files, browser: on, running, force, restart }: Desired): Promise<{ applied: string; change: Change }> {
     const runtime = harnesses[harness]
-    const { promptsChanged } = runtime.writeConf(id, files as AgentFiles & ClaudeCodeFiles)
+    const { promptsChanged } = runtime.writeConf(id, files as AgentFiles & ClaudeCodeFiles & CodexFiles)
     writeIfChanged(`${conf(id)}/${POLICY_FILE}`, policyOf(id))
     const want = specOf({ id, net, browser: on, harness })
     if (promptsChanged) await runtime.refreshPrompts(want)
@@ -166,7 +167,7 @@ async function start(id: string) {
 }
 
 function boxOf(made: SandboxState) {
-  return made.labels['openhut.harness'] === 'claude-code' ? claudeCodeBox : hermesBox
+  return harnesses[made.labels['openhut.harness'] as Harness] ?? hermesBox
 }
 
 async function list() {
@@ -204,5 +205,5 @@ function specOf({ id, net, browser: on, harness }: { id: string; net: number; br
 }
 
 export type Change = 'created' | 'started' | 'restarted' | 'stopped' | 'paused' | 'pending' | 'none'
-type Desired = { id: string; harness: Harness; net: number; files: AgentFiles | ClaudeCodeFiles; browser: boolean; running: boolean; force: boolean; restart: boolean }
+type Desired = { id: string; harness: Harness; net: number; files: AgentFiles | ClaudeCodeFiles | CodexFiles; browser: boolean; running: boolean; force: boolean; restart: boolean }
 export type Harness = keyof typeof harnesses

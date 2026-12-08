@@ -13,7 +13,7 @@ export type AgentHealth = z.infer<typeof AgentHealth>
 export const Wanted = z.enum(['running', 'stopped'])
 export type Wanted = z.infer<typeof Wanted>
 
-export const Harness = z.enum(['hermes', 'claude-code'])
+export const Harness = z.enum(['hermes', 'claude-code', 'codex'])
 export type Harness = z.infer<typeof Harness>
 
 export const Agent = z.object({

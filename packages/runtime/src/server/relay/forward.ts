@@ -1,9 +1,11 @@
 import { request as httpRequest } from 'node:http'
 import { connect } from 'node:net'
 import { duplexPair, Readable, type Duplex } from 'node:stream'
+import { createWebSocketStream, WebSocket } from 'ws'
 import type { Mux } from '@openhut/common/tunnel/mux.ts'
 import { db } from '../platform/db.ts'
 import { HttpError } from '../platform/http-error.ts'
+import { unseal } from '../platform/secrets.ts'
 import { agentApiUrl } from '../platform/network.ts'
 import { config } from '../platform/config.ts'
 import { log } from '../platform/events.ts'
@@ -98,6 +100,29 @@ export const forward = {
     if (on !== HERE) throw new HttpError(503, OFFLINE)
     if (request.to === 'agentd' && !config.hereTokenSha256) return localAgentd()
     throw new HttpError(503, OFFLINE)
+  },
+
+  async acp({ agent, signal }: { agent: { id: string; net: number; channel_key: string }; signal?: AbortSignal }): Promise<Duplex> {
+    const on = await forward.computerOf(agent.id)
+    const headers = { authorization: `Bearer ${unseal(agent.channel_key)}` }
+    const direct = !links.has(on) && on === HERE
+    const ws = direct
+      ? new WebSocket(`${(await baseOf(agent)).replace(/^http/, 'ws')}/acp`, { headers })
+      : new WebSocket('ws://agent/acp', { headers, createConnection: () => forward.open({ on, request: { to: 'agent', net: agent.net } }) as never })
+    await new Promise<void>((resolve, reject) => {
+      const fail = (err: unknown) => {
+        if (direct) boxes.delete(agent.id)
+        ws.terminate()
+        reject(err instanceof Error ? err : new Error(String(err)))
+      }
+      ws.once('open', () => resolve())
+      ws.once('error', fail)
+      ws.once('unexpected-response', (_req, res) => fail(new Error(`The agent answered ${res.statusCode}.`)))
+      signal?.addEventListener('abort', () => fail(signal.reason), { once: true })
+    })
+    const stream = createWebSocketStream(ws)
+    stream.on('error', () => stream.destroy())
+    return stream
   },
 
   async fetch({ agent, path, init }: { agent: { id: string; net: number }; path: string; init: RequestInit }): Promise<Response> {

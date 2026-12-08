@@ -73,11 +73,11 @@ test('each call through a catch-all tool follows the permission of the action it
 test('the chat names a catch-all call by the action it ran, with that action\'s kind and outcome', { skip }, () => {
   const calls = connectionService.callsSince({ agentId: 'ag_doagent', since: 0 }).map(appCall)
   assert.deepEqual(calls.map((call) => [call.label, call.past, call.kind, call.status]), [
-    ['List databases in DigitalOcean', 'Listed databases in DigitalOcean', 'read', 'done'],
-    ['Delete a database in DigitalOcean', 'Deleted a database in DigitalOcean', 'delete', 'asked'],
-    ['Use DigitalOcean app mystery', 'Used DigitalOcean app mystery', 'other', 'asked'],
-    ['Use DigitalOcean', 'Used DigitalOcean', 'other', 'asked'],
-    ['Delete a database in DigitalOcean', 'Deleted a database in DigitalOcean', 'delete', 'done'],
+    ['Check the cluster', 'Check the cluster', 'read', 'done'],
+    ['Check the cluster', 'Check the cluster', 'delete', 'asked'],
+    ['Check the cluster', 'Check the cluster', 'other', 'asked'],
+    ['Sneaky', 'Sneaky', 'other', 'asked'],
+    ['Check the cluster', 'Check the cluster', 'delete', 'done'],
   ])
   assert.equal(calls[0].output, '{"ran":"databases/db-cluster-list"}')
 })

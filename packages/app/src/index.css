@@ -55,8 +55,6 @@
 @theme inline {
   --font-sans: var(--sans);
   --font-mono: var(--mono);
-  --font-copy: var(--copy);
-  --font-display: var(--display);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
@@ -127,8 +125,6 @@
     --hue-teal: oklch(58% .09 190); --hue-green: oklch(60% .13 150); --hue-amber: oklch(66% .12 70); --hue-red: oklch(58% .14 25);
     --radius: .5rem;
     --ease-spring: linear(0, 0.01588 2%, 0.05618 4%, 0.11201 6%, 0.1768 8%, 0.2458 10%, 0.31562 12%, 0.38392 14%, 0.44914 16%, 0.51029 18%, 0.56683 20%, 0.61852 22%, 0.66534 24%, 0.70743 26%, 0.74501 28%, 0.77838 30%, 0.80788 32%, 0.83383 34%, 0.85658 36%, 0.87645 38%, 0.89376 40%, 0.92183 44%, 0.94282 48%, 0.95838 52%, 0.96984 56%, 0.97823 60%, 0.98435 64%, 0.98878 68%, 0.99198 72%, 0.99594 80%, 0.99829 90%, 1 100%);
-    --display: 'Bebas Neue', 'Arial Narrow', Impact, sans-serif;
-    --copy: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
     --sans: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
     --mono: 'Geist Mono', 'Geist Mono Variable', ui-monospace, monospace;
     --squiggle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 10'%3E%3Cpath d='M0 6q5-5 10 0t10 0 10 0 10 0' stroke='%233cc5c0' stroke-width='3.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");

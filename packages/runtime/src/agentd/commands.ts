@@ -1,5 +1,5 @@
 import type { Duplex } from 'node:stream'
-import { ACP_COMMAND, claudeCodeBox } from '../harnesses/claude-code/agentd.ts'
+import { claudeCodeBox } from '../harnesses/claude-code/agentd.ts'
 import { hermesBox } from '../harnesses/hermes/agentd/index.ts'
 import { agents, harnesses, type Harness } from './agents.ts'
 import { browser, MAX_FPS } from './browser.ts'
@@ -113,24 +113,6 @@ export const commands = {
   'acp-session': {
     parse: (v: Fields) => ({ id: agentId(v.id), key: keyOf(v.key), set: v.set === undefined ? undefined : sessionOf(v.set) }),
     run: async ({ id, key, set }: { id: string; key: string; set?: string }) => ({ session: claudeCodeBox.session({ id, key, set }) }),
-  },
-  acp: {
-    stream: true,
-    parse: (v: Fields) => ({ id: agentId(v.id) }),
-    run: async ({ id }: { id: string }, { sock, rest }: Stream) => {
-      const proc = await box.exec({ id, command: ACP_COMMAND, stdin: true })
-      const { stdin } = proc
-      if (!stdin) throw new Error('no stdin')
-      stdin.on('error', () => sock.destroy())
-      if (rest) stdin.write(rest)
-      sock.pipe(stdin)
-      proc.stdout.pipe(sock)
-      sock.on('close', () => proc.kill())
-      sock.on('error', () => sock.destroy())
-      sock.resume()
-      proc.exit.finally(() => sock.end()).catch(() => undefined)
-      return undefined
-    },
   },
   'browser-live': {
     stream: true,

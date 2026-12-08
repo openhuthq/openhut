@@ -1,4 +1,5 @@
 import { claudeCode } from '../harnesses/claude-code/index.ts'
+import { codex } from '../harnesses/codex/index.ts'
 import { pathOf, refOf, removable } from './content.ts'
 import { handlers, written } from '../harnesses/hermes/events.ts'
 import { hermes } from '../harnesses/hermes/index.ts'
@@ -71,7 +72,7 @@ export type AutonomousAgent = {
   attach(x: { id: string; fps?: number; onLine: (line: string) => void; onEnd: () => void }): Stream
 }
 
-const harnesses = (): Record<HarnessId, Harness> => ({ hermes, 'claude-code': claudeCode })
+const harnesses = (): Record<HarnessId, Harness> => ({ hermes, 'claude-code': claudeCode, codex })
 
 export const agentOf = (row: { harness?: HarnessId | null }): Harness => harnesses()[row.harness ?? 'hermes']
 

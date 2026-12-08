@@ -22,15 +22,11 @@ export const chat = definePlugin({
   },
   agent: ({ agent, channelKey }) => ({
     instructions: team.prompt(agent.id),
-    native: {
-      hermes: {
-        config: { platform_toolsets: { api_server: ['hermes-api-server', 'openhut', 'openhut-local'] } },
-        env: {
-          API_SERVER_KEY: channelKey,
-          ...(config.agentHostNet ? { API_SERVER_HOST: '127.0.0.1', API_SERVER_PORT: String(AGENT_API_PORT_BASE + agent.net) } : { API_SERVER_HOST: '0.0.0.0', API_SERVER_PORT: String(AGENT_API_PORT) }),
-        },
-      },
+    secrets: {
+      API_SERVER_KEY: channelKey,
+      ...(config.agentHostNet ? { API_SERVER_HOST: '127.0.0.1', API_SERVER_PORT: String(AGENT_API_PORT_BASE + agent.net) } : { API_SERVER_HOST: '0.0.0.0', API_SERVER_PORT: String(AGENT_API_PORT) }),
     },
+    native: { hermes: { config: { platform_toolsets: { api_server: ['hermes-api-server', 'openhut', 'openhut-local'] } } } },
   }),
   start: () => {
     team.start()

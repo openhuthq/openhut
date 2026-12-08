@@ -5,7 +5,7 @@ import { REASONING_EFFORT } from '../hermes/render.ts'
 
 export const MEMORY = '/opt/data/memories/MEMORY.md'
 // ponytail: Claude Code's own tools can't be made to require it, so the prompt asks; OpenHut's tools already require one.
-const DESCRIBE = 'Give every Bash and Task call a description: one short sentence for your owner, starting with a verb, like "Run the runtime tests". It is the line they see for that step.'
+export const DESCRIBE = 'Give every Bash and Task call a description: one short sentence for your owner, starting with a verb, like "Run the runtime tests". It is the line they see for that step.'
 const HARNESS_COPIES = ['CronCreate', 'CronDelete', 'CronList', 'RemoteTrigger', 'ScheduleWakeup']
 
 export function settings(ctx: AgentCtx): string {

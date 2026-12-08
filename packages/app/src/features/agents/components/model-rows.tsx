@@ -18,13 +18,24 @@ import { firstModel } from '@/lib/models'
 export const HARNESSES: { id: Harness; name: string }[] = [
   { id: 'hermes', name: 'Hermes' },
   { id: 'claude-code', name: 'Claude Code' },
+  { id: 'codex', name: 'Codex' },
 ]
+
+export function modelsFor(harness: Harness): { only?: ProviderId; except?: ProviderId } {
+  if (harness === 'claude-code') return { only: 'claude' }
+  return harness === 'codex' ? { except: 'claude' } : {}
+}
+
+function otherModel(providers: Provider[] | undefined): string | null {
+  return providers?.filter((provider) => provider.id !== 'claude').map((provider) => firstModel(providers, provider.id)).find(Boolean) ?? null
+}
 
 export function claudeCodeReady(providers: Provider[] | undefined): boolean {
   return providers?.some((provider) => provider.id === 'claude' && provider.connected && provider.models.some((model) => model.on)) ?? false
 }
 
 export function modelFor({ harness, model, providers }: { harness: Harness; model: string | null; providers: Provider[] | undefined }): string | null {
+  if (harness === 'codex') return model && !model.startsWith('claude:') ? model : otherModel(providers)
   if (harness !== 'claude-code' || model?.startsWith('claude:')) return model
   return firstModel(providers, 'claude')
 }
@@ -55,7 +66,7 @@ export function ModelRows({ agent }: { agent: Agent }) {
     setWanted(id)
     open(id)
   }
-  return <ModelPicker providers={providers} only={agent.harness === 'claude-code' ? 'claude' : undefined} value={model} onPick={(key) => key && update.mutate({ model: key }, { onError: toastError })} onSetUp={admin && agent.canEdit ? setUp : undefined} disabled={!agent.canEdit} className={ROW} label="Model" row>
+  return <ModelPicker providers={providers} {...modelsFor(agent.harness)} value={model} onPick={(key) => key && update.mutate({ model: key }, { onError: toastError })} onSetUp={admin && agent.canEdit ? setUp : undefined} disabled={!agent.canEdit} className={ROW} label="Model" row>
     <I icon={AiMagicIcon} size={15} className="text-mute" />Model<span className={ROW_VALUE}><ModelValue providers={providers} value={model} known={model === agent.model ? agent.modelName : null} /></span>
   </ModelPicker>
 }
@@ -73,21 +84,23 @@ export function HarnessRow({ agent }: { agent: Agent }) {
       <I icon={CpuIcon} size={15} className="shrink-0 text-mute" /><span className="shrink-0">Harness</span>
       <span className={ROW_VALUE}><span className="truncate">{nameOf(harness)}</span><I icon={UnfoldMoreIcon} size={12} className="text-mute" /></span>
     </DropdownMenuTrigger>
-    <HarnessMenu value={harness} ready={claudeCodeReady(providers)} onPick={pick} row />
+    <HarnessMenu value={harness} ready={claudeCodeReady(providers)} codexReady={!!otherModel(providers)} onPick={pick} row />
   </DropdownMenu>
 }
 
-export function HarnessMenu({ value, ready, row, onPick }: { value: Harness; ready: boolean; row?: boolean; onPick: (harness: Harness) => void }) {
+export function HarnessMenu({ value, ready, codexReady, row, onPick }: { value: Harness; ready: boolean; codexReady: boolean; row?: boolean; onPick: (harness: Harness) => void }) {
   return <MenuCard label="Harness" row={row}>
     {HARNESSES.map((each) => {
-      const off = each.id === 'claude-code' && !ready && value !== each.id
-      return <Choice key={each.id} icon={<HarnessIcon harness={each.id} />} name={each.name} detail={off ? 'Connect Claude' : undefined}
+      const needs = (each.id === 'claude-code' && !ready && 'Connect Claude') || (each.id === 'codex' && !codexReady && 'Connect a model')
+      const off = !!needs && value !== each.id
+      return <Choice key={each.id} icon={<HarnessIcon harness={each.id} />} name={each.name} detail={off ? needs : undefined}
         selected={value === each.id} onClick={() => off ? navigate('/settings/models') : onPick(each.id)} />
     })}
   </MenuCard>
 }
 
 export function HarnessIcon({ harness, size = 16 }: { harness: Harness; size?: number }) {
+  if (harness === 'codex') return <Glyph name="codex" size={size} />
   return harness === 'claude-code' ? <Glyph name="claude" size={size} /> : <img src={hermesLogo} alt="" width={size} height={size} className="shrink-0 rounded-full bg-white" />
 }
 

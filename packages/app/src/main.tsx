@@ -11,9 +11,6 @@ import sprite from '@/logos.svg?raw'
 import '@fontsource-variable/inter/wght.css'
 import '@fontsource/geist-mono/400.css'
 import '@fontsource/geist-mono/500.css'
-import '@fontsource/ibm-plex-mono/400.css'
-import '@fontsource/ibm-plex-mono/500.css'
-import '@fontsource/bebas-neue/400.css'
 import '@/index.css'
 
 followEvents(queryClient)
