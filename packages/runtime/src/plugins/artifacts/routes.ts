@@ -1,16 +1,17 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import * as z from 'zod'
-import { UpdateArtifact } from '@openhut/common/artifacts.ts'
+import { KeepAwake, UpdateArtifact } from '@openhut/common/artifacts.ts'
 import { IdParams } from '../../server/platform/responses.ts'
 import { who } from '../../server/team/identity.ts'
 import { artifactService } from './service.ts'
 
-const SANDBOX = 'sandbox allow-scripts allow-forms allow-popups allow-modals; frame-ancestors \'self\''
+export const SANDBOX = 'sandbox allow-scripts allow-forms allow-popups allow-modals; frame-ancestors \'self\''
 
 export const artifactController: FastifyPluginAsyncZod = async (app) => {
   app.get('/', ListRequest, async (req) => artifactService.list({ actor: await who(req), agentId: req.query.agent }))
   app.get('/:id', { schema: { params: IdParams } }, async (req) => artifactService.view({ actor: await who(req), id: req.params.id }))
   app.patch('/:id', UpdateRequest, async (req) => artifactService.update({ actor: await who(req), id: req.params.id, patch: req.body }))
+  app.patch('/:id/live', { schema: { params: IdParams, body: KeepAwake } }, async (req) => artifactService.keepAwake({ actor: await who(req), id: req.params.id, awake: req.body.awake }))
   app.post('/:id/links', { schema: { params: IdParams } }, async (req) => artifactService.resetLink({ actor: await who(req), id: req.params.id }))
   app.delete('/:id', { schema: { params: IdParams } }, async (req, reply) => {
     await artifactService.remove({ actor: await who(req), id: req.params.id })

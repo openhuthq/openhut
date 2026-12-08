@@ -55,7 +55,7 @@ export interface Database {
   webhook_thread: { org_id: Generated<string>; webhook_id: string; group_key: string; thread_id: string }
   artifact: { org_id: Generated<string>;
     id: string; agent_id: string; created_by: string; title: string; titled: Generated<boolean>; access: Generated<'private' | 'team' | 'link'>; people: Generated<string[]>; entry: Generated<string>
-    share_token: string | null; ver: Generated<number>; created_at: Generated<Date>; updated_at: Generated<Date>
+    share_token: string | null; ver: Generated<number>; created_at: Generated<Date>; updated_at: Generated<Date>; live_port: number | null; preview_token: string | null
   }
   artifact_file: { org_id: Generated<string>; artifact_id: string; path: string; type: string; body: Uint8Array }
   template: { org_id: Generated<string>; id: string; agent_id: string; name: string; face: string | null; summary: string; instructions: string; apps: string[]; shared_by: string; created_at: Generated<Date> }

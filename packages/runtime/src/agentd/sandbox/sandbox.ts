@@ -31,5 +31,6 @@ export type Sandboxes = {
   run(req: { spec: SandboxSpec; command: string[] }): Promise<{ code: number; stdout: string }>
   list(): Promise<SandboxState[]>
   address?(id: string): Promise<string | undefined>
+  expose?(id: string, port: number): Promise<string>
   costs?(): Promise<Record<string, number>>
 }

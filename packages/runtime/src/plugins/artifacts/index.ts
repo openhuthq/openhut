@@ -3,6 +3,7 @@ import { ArtifactAccess } from '@openhut/common/artifacts.ts'
 import { APP_PLATFORM, definePlugin, defineTool } from '../../core/plugin.ts'
 import { Origin } from '../../server/inbox/routines.ts'
 import { publicAddress, stableAddress } from '../../server/platform/address.ts'
+import { HttpError } from '../../server/platform/http-error.ts'
 import { createTables } from './tables.ts'
 import { artifactController, fileController, shareController } from './routes.ts'
 import { artifactService, MAX_FILES } from './service.ts'
@@ -13,7 +14,7 @@ const ACCESS = z.enum(ArtifactAccess.options)
 
 export const IMAGES_PROMPT = 'To show an image in chat, put MEDIA:<path> on its own line.'
 
-export const ARTIFACTS_PROMPT = 'Use publish_artifact for standalone pages, charts, PDFs, documents and reports that need more room than a short reply. Summarize the result in chat. To revise one, read it with read_artifact and pass its ID as artifact and its version as ver to publish_artifact.'
+export const ARTIFACTS_PROMPT = 'Use publish_artifact for standalone pages, charts, PDFs, documents and reports that need more room than a short reply. Summarize the result in chat. To revise one, read it with read_artifact and pass its ID as artifact and its version as ver to publish_artifact. Published files cost nothing to keep, so publish files by default. Only when someone wants to work on a site with you live, publish it as files first, then call publish_artifact with artifact and port and start your dev server as it tells you: they watch it reload as you save, while your computer stays awake. When the work is done, build the site and publish the files: that ends the live preview.'
 
 const pageOf = ({ agentId, id }: { agentId: string; id: string }): string => `${publicAddress()}/agents/${agentId}/a/${id}`
 
@@ -34,14 +35,20 @@ export const artifacts = definePlugin({
           path: z.string().min(1).max(200).describe('Like index.html or assets/chart.js.'),
           text: z.string().optional().describe('The file as text, for HTML, CSS, JavaScript, Markdown, SVG or CSV.'),
           base64: z.string().optional().describe('The file as base64, for a PDF, image or other binary file.'),
-        })).max(MAX_FILES),
+        })).max(MAX_FILES).optional().describe('Leave out when you send port.'),
+        port: z.number().int().min(1024).max(65535).optional().describe('Show the dev server you run on this port live instead of files, in the artifact you send. Publishing files again ends it.'),
         remove: z.array(z.string().max(200)).max(MAX_FILES).optional().describe('Paths to delete from an existing artifact.'),
         ver: z.number().int().optional().describe('The ver you last read. If it changed since, nothing is saved.'),
       },
       run: async (input, { agent, origin }) => {
         const place = Origin.safeParse(origin).data
         const threadId = place?.platform === APP_PLATFORM ? place.chat_id.split('.')[0] : undefined
-        const published = await artifactService.publish({ agentId: agent.id, threadId, createdBy: agent.owner_id, ...input })
+        if (input.port !== undefined) {
+          if (!input.artifact || input.files?.length || input.remove?.length) throw new HttpError(400, 'Send artifact and port with no files: publish the site as files first, then show it live.', { param: 'port' })
+          const live = await artifactService.goLive({ agentId: agent.id, threadId, artifact: input.artifact, port: input.port })
+          return `"${live.title}" now shows port ${input.port} live at ${new URL(publicAddress()).origin}${live.path}. Start your dev server listening on 0.0.0.0:${input.port} with the base path ${live.path}, for Vite: npx vite --host 0.0.0.0 --port ${input.port} --base ${live.path} (Next.js: basePath, Astro: base). Leave it running: the preview reloads as you save. When the work is done, build the site and publish the files to end the live preview.`
+        }
+        const published = await artifactService.publish({ agentId: agent.id, threadId, createdBy: agent.owner_id, ...input, files: input.files ?? [] })
         return `Published "${published.title}" (${published.id}, ver ${published.ver}, ${published.access}). It opens at ${pageOf({ agentId: agent.id, id: published.id })}.`
       },
     }),

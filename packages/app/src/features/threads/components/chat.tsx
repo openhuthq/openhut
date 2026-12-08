@@ -33,6 +33,7 @@ import { PLATFORM_WORD, placeName, sourceOf, type SourcedThread } from '@/lib/pl
 import { PlaceIcon } from '@/components/place-icon'
 import { saidAfter } from '@/lib/said-after'
 import { CardReply } from '@/features/threads/components/card'
+import { chatSay } from '@/lib/chat-say'
 import { plainError, toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useAsks } from '@/lib/queries/asks'
@@ -172,6 +173,11 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
     const pending = [...retries.current.values()].filter((each) => each.agentId === only).map((each) => each.sent)
     return Promise.all(pending).then(() => stopThread({ agentId: agent.id, threadId: thread.id, only })).catch(toastError)
   } : undefined
+  useEffect(() => {
+    if (thread.readOnly) return
+    chatSay.set(send)
+    return () => chatSay.set(undefined)
+  })
   const clear = !phone && agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />
   return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} panel={panel} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={() => void stopThread({ agentId: agent.id, threadId: thread.id }).catch(toastError)} />}>
     {rows.length ? <>

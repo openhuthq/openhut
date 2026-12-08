@@ -147,6 +147,11 @@ export const boat: Sandboxes = {
     return saved(id)?.url
   },
 
+  async expose(id, port) {
+    const box = await boxOf(id)
+    return (await call<{ url: string }>('POST', `/sandboxes/${box.id}/host`, { port, public: false, localhost: true })).url
+  },
+
   async costs() {
     const listed = (await boxes()).filter((box) => box.labels['openhut.agent'])
     const priced = await Promise.all(listed.map(async (box) => [box.labels['openhut.agent']!, (await call<{ dollars: number }>('GET', `/sandboxes/${box.id}/usage`)).dollars] as const))
@@ -223,7 +228,7 @@ async function launch(box: string, spec: SandboxSpec) {
   ].join('\n')
   const setup = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: 'sh -se', stdin: script, user: 'root', detached: true }))
   if (setup.exitCode !== 0) throw new Error(`couldn't write the agent's files: ${setup.stderr?.trim() || `exit ${setup.exitCode}`}`)
-  await call('POST', `/sandboxes/${box}/commands`, { command: inside(spec, ['/bin/sh', '-c', 'while :; do "$@"; sleep 1; done', 'agent', spec.entrypoint, ...spec.command]), env: spec.env, user: 'root', detached: true })
+  await call('POST', `/sandboxes/${box}/commands`, { command: inside(spec, ['/bin/sh', '-c', 'while :; do "$@"; sleep 1; done', 'agent', spec.entrypoint, ...spec.command]), env: { ...spec.env, __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: '.on.boat.dev' }, user: 'root', detached: true })
 }
 
 async function resume(box: string) {

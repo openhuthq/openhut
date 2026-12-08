@@ -23,7 +23,8 @@ let linked = false
 function accept(open: Record<string, unknown>, stream: Duplex): void {
   const id = typeof open.id === 'string' && ID.test(open.id) ? open.id : undefined
   if (open.to === 'agentd') return join(stream, connect(config.socket))
-  if (open.to === 'agent' && Number.isInteger(open.net) && Number(open.net) >= 1 && Number(open.net) <= 250) return join(stream, connect(AGENT_API_PORT, agentIp(Number(open.net))))
+  const port = open.port === undefined ? AGENT_API_PORT : Number(open.port)
+  if (open.to === 'agent' && Number.isInteger(open.net) && Number(open.net) >= 1 && Number(open.net) <= 250 && Number.isInteger(port) && port >= 1024 && port <= 65535) return join(stream, connect(port, agentIp(Number(open.net))))
   if (open.to === 'pack' && id) return pack(id, stream)
   if (open.to === 'unpack' && id) return unpack(id, stream)
   stream.destroy()

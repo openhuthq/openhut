@@ -28,17 +28,19 @@ import { computerController } from './computers/computer-controller.ts'
 import { computerService } from './computers/computer-service.ts'
 import { listenLocally } from './team/identity.ts'
 import { plugins, startPlugins } from '../core/plugins.ts'
+import { livePreviews } from '../plugins/artifacts/live.ts'
 
 await migrate()
 if (!config.cloud) writeCaddyfile()
 if (!config.cloud) await computerService.boot()
 
-const app = Fastify({ serverFactory: (handler) => createServer((req, res) => {
+const app = Fastify({ serverFactory: (handler) => livePreviews.attach(createServer((req, res) => {
+  if (livePreviews.serve(req, res)) return
   const gateway = config.cloud ? /^\/gateway(\/.*)$/.exec(req.url ?? '') : null
   if (!gateway) return handler(req, res)
   req.url = gateway[1]
   gatewayServer.serve(req, res)
-}), rewriteUrl: orgScope.rewriteUrl, logger: false, bodyLimit: 1 << 20, trustProxy: (address: string, hop: number) => hop === 0 && (config.behindProxy || address === '127.0.0.1'), forceCloseConnections: true }).withTypeProvider<ZodTypeProvider>()
+})), rewriteUrl: orgScope.rewriteUrl, logger: false, bodyLimit: 1 << 20, trustProxy: (address: string, hop: number) => hop === 0 && (config.behindProxy || address === '127.0.0.1'), forceCloseConnections: true }).withTypeProvider<ZodTypeProvider>()
 answerErrors(app)
 orgScope.hooks(app)
 app.setValidatorCompiler(validatorCompiler)

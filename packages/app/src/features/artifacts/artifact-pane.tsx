@@ -26,6 +26,7 @@ import { EASE_OUT, motionMs, reducedMotion } from '@/lib/motion'
 import { ACCESS_WORD, ArtifactView, DOCK_FROM, keptSrc, paneWidth, sizeOf, type ArtifactAccess, type ShownSrc } from '@/features/artifacts/artifact'
 import { ACCESS_ICON, artifactKey, fetchArtifact, KindTile, retryUnlessGone } from '@/features/artifacts/artifact-card'
 import { withBase } from '@/lib/base'
+import { askAgent, awakeLive, LiveBar, LivePill } from '@/features/artifacts/live-bar'
 
 export const NotesMarkdown = createContext<ComponentType<{ text: string }>>(({ text }) => <p className="m-0 whitespace-pre-wrap">{text}</p>)
 
@@ -146,7 +147,8 @@ function saveFraction(fraction: number) {
 }
 
 function ArtifactPane({ agent, artifactId, sheet, still, enlarged, onEnlarge, onClose }: { agent: Agent; artifactId: string; sheet?: boolean; still?: boolean; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
-  const view = useQuery({ queryKey: artifactKey(artifactId), queryFn: () => fetchArtifact(artifactId), retry: retryUnlessGone })
+  const view = useQuery({ queryKey: artifactKey(artifactId), queryFn: () => fetchArtifact(artifactId), retry: retryUnlessGone, refetchInterval: (query) => query.state.data?.canManage && query.state.data.kind === 'page' ? 15_000 : false })
+  const [reloads, setReloads] = useState(0)
   const client = useQueryClient()
   const { confirming, setConfirming, box } = useConfirming()
   const remove = useMutation({
@@ -155,13 +157,15 @@ function ArtifactPane({ agent, artifactId, sheet, still, enlarged, onEnlarge, on
     onError: toastError,
   })
   const data = view.data
+  const live = data && awakeLive(data)
   const close = <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Close" title="Close" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
   const gone = view.error instanceof RequestError && view.error.status === 404
   const actions = confirming
     ? <ConfirmPills box={box} question="Delete for everyone?" action="Delete" danger busy={remove.isPending} onCancel={() => setConfirming(false)} onConfirm={() => remove.mutate()} />
     : <>
-      {data?.canManage && <SharePopover key={data.id} agent={agent} view={data} icon={sheet} />}
-      {data && <MoreMenu key={data.id} view={data} onDelete={() => setConfirming(true)} />}
+      {data && live && <Button size="sm" type="button" onClick={() => askAgent(`Build "${data.title}" (${data.id}) and publish it as files.`)}>Publish</Button>}
+      {data?.canManage && <SharePopover key={`share:${data.id}`} agent={agent} view={data} icon={sheet} />}
+      {data && <MoreMenu key={`more:${data.id}`} view={data} onDelete={() => setConfirming(true)} />}
       {onEnlarge && data && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label={enlarged ? 'Shrink' : 'Enlarge'} title={enlarged ? 'Shrink' : 'Enlarge'} onClick={() => onEnlarge(!enlarged)}><I icon={enlarged ? ArrowShrink01Icon : ArrowExpand01Icon} size={16} /></Button>}
       {!sheet && close}
     </>
@@ -171,11 +175,13 @@ function ArtifactPane({ agent, artifactId, sheet, still, enlarged, onEnlarge, on
       {data && !sheet && <KindTile kind={data.kind} title={data.title} small />}
       <span className="min-w-0 truncate font-medium">{data?.title}</span>
       {data && <span className="inline-flex shrink-0 items-center gap-[5px] rounded-full bg-soft py-0.5 pr-2 pl-[7px] text-xs text-mute"><I icon={ACCESS_ICON[data.access]} size={11} />{ACCESS_WORD[data.access]}</span>}
+      {live && <LivePill />}
       <span className="flex-1" />
       {actions}
     </header>
+    {data && <LiveBar view={data} agentName={agent.name} onReload={() => setReloads((count) => count + 1)} />}
     <div className={cn('relative min-h-0 flex-1 overflow-hidden', still && 'pointer-events-none')}>
-      {data ? <Viewer view={data} /> : <div className="grid size-full place-items-center">{gone ? <p className="m-0 p-6 text-center text-mute">This was deleted, or you can’t open it.</p> : <ErrorNote message={view.error?.message} />}</div>}
+      {data && live ? <iframe key={reloads} title={data.title} src={withBase(live.url)} sandbox="allow-scripts allow-forms allow-popups allow-modals" referrerPolicy="no-referrer" className="block size-full border-0 bg-card" /> : data ? <Viewer view={data} /> : <div className="grid size-full place-items-center">{gone ? <p className="m-0 p-6 text-center text-mute">This was deleted, or you can’t open it.</p> : <ErrorNote message={view.error?.message} />}</div>}
     </div>
   </div>
 }
@@ -218,7 +224,7 @@ function MoreMenu({ view, onDelete }: { view: ArtifactView; onDelete: () => void
   return <DropdownMenu>
     <DropdownMenuTrigger className={HEAD_ICON} aria-label="More" title="More"><I icon={MoreHorizontalIcon} size={16} /></DropdownMenuTrigger>
     <MenuCard label="More" row>
-      <DropdownMenuItem onClick={() => window.open(withBase(view.src), '_blank', 'noopener')}><I icon={LinkSquare02Icon} />Open in new tab</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => window.open(withBase(view.live && !view.live.asleep ? view.live.url : view.src), '_blank', 'noopener')}><I icon={LinkSquare02Icon} />Open in new tab</DropdownMenuItem>
       <DropdownMenuItem onClick={() => void copy()}><I icon={Copy01Icon} />Copy link</DropdownMenuItem>
       {view.canManage && <>
         <DropdownMenuSeparator />

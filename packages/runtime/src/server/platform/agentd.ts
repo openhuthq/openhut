@@ -20,6 +20,7 @@ export const agentd = {
   ps: ({ on = HERE }: On = {}) => ask({ on, wait: false, request: { cmd: 'ps' }, doing: 'list the agents', schema: z.object({ states: z.record(z.string(), z.string()) }) }),
   costs: () => ask({ request: { cmd: 'costs' }, doing: 'read the agents\' compute cost', schema: z.object({ costs: z.record(z.string(), z.number()) }) }),
   address: ({ id }: { id: string }) => ask({ request: { cmd: 'address', id }, doing: 'find the agent', schema: z.object({ url: z.nullable(z.string()) }) }),
+  expose: ({ id, port }: { id: string; port: number }) => ask({ request: { cmd: 'expose', id, port }, doing: 'open the live preview', schema: z.object({ url: z.nullable(z.string()) }) }),
   apply: ({ id, harness, net, files, browser, running, force = false, restart = true, on }: { id: string; harness?: Harness; net: number; files: AgentFiles; browser: boolean; running: boolean; force?: boolean; restart?: boolean } & On) =>
     ask({ on, request: { cmd: 'apply', id, harness, net, files, browser, running, force, restart }, doing: 'set up the agent', schema: z.object({ applied: z.string(), change: Change }) }),
   stop: ({ id, on }: { id: string } & On) => ask({ on, request: { cmd: 'stop', id }, doing: 'stop the agent', schema: z.object({ stopped: z.string() }) }),
