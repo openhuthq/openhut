@@ -18,6 +18,7 @@ const POLL_MS = 500
 const AGENT_BROWSER = { version: '0.43.0', x64: '598f2fcb649a6b7a11b7a5c49b3e1269ed56e6a4bd4e361c6d7e8813e7716fcb3600f7cbf57c908cc1c2ea3059ae1c2a0c122f51e4cc093fcfd9cab75cb3d207', arm64: 'f030b6df82c69570a7f00d985c693ac28cb5b938f27b1bed1ddfd33901cbad5dac7d43190fae3b1d31c427217edb3d49d68477e0b681e63a8727d7744440be0b' }
 const SNAPSHOT = `openhut-agent-${createHash('sha256').update(`${config.image} ${AGENT_BROWSER.version}`).digest('hex').slice(0, 12)}`
 const SMALL_FILE = 1_000_000
+const SETTLE_SECONDS = 900
 const BAKE = [
   'set -eu',
   'c=$(mktemp -d); echo "{}" > "$c/config.json"',
@@ -212,6 +213,7 @@ async function launch(box: string, spec: SandboxSpec) {
   })
   const dirs = spec.mounts.filter((mount) => mount.readOnly && statSync(mount.host, { throwIfNoEntry: false })?.isDirectory())
   const script = [
+    `n=0; while stat -f -c %T ${ROOT} | grep -q fuse && [ $n -lt ${SETTLE_SECONDS} ]; do sleep 1; n=$((n+1)); done`,
     `mountpoint -q ${ROOT}/proc || mount -t proc proc ${ROOT}/proc`,
     `mountpoint -q ${ROOT}/dev || mount --rbind /dev ${ROOT}/dev`,
     `pkill -u ${spec.user.split(':')[0]} || true`,
@@ -219,7 +221,7 @@ async function launch(box: string, spec: SandboxSpec) {
     ...files.map((mount) => `mkdir -p ${quote(ROOT + dirname(mount.guest))} && echo ${readFileSync(mount.host).toString('base64')} | base64 -d > ${quote(ROOT + mount.guest)}`),
     ...spec.tmpfs.filter((each) => each.readOnly).map((each) => `mkdir -p ${quote(ROOT + each.guest)} && chmod 555 ${quote(ROOT + each.guest)}`),
   ].join('\n')
-  const setup = await call<Ran>('POST', `/sandboxes/${box}/commands`, { command: 'sh -se', stdin: script, user: 'root' })
+  const setup = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: 'sh -se', stdin: script, user: 'root', detached: true }))
   if (setup.exitCode !== 0) throw new Error(`couldn't write the agent's files: ${setup.stderr?.trim() || `exit ${setup.exitCode}`}`)
   await call('POST', `/sandboxes/${box}/commands`, { command: inside(spec, [spec.entrypoint, ...spec.command]), env: spec.env, user: 'root', detached: true })
 }

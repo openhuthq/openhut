@@ -87,6 +87,8 @@ test('running writes the agent files and starts Hermes in /opt/agent; pausing st
   await boat.set('ag_boattest', 'running')
   const [setup, start] = commands
   assert.match(setup!.stdin!, /base64 -d > '\/opt\/agent\/opt\/data\/\.env'/)
+  assert.equal(setup!.detached, true, 'the setup may wait out a lazy restore, so it runs detached')
+  assert.match(setup!.stdin!.split('\n')[0]!, /^n=0; while stat -f -c %T \/opt\/agent \| grep -q fuse/, 'it waits until \/opt\/agent is the real disk before mounting \/proc and \/dev')
   assert.match(setup!.stdin!, /tar -xz -C '\/opt\/agent\/opt\/data\/plugins'/)
   assert.equal(start!.detached, true)
   assert.match(start!.command, /^'chroot' '--userspec=10000:10000' '\/opt\/agent' '\/opt\/hermes\/bin\/hermes' 'gateway' 'run'$/)
