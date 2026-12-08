@@ -47,6 +47,7 @@ import { useAttachments, fileDrop } from '@/features/threads/components/file-dro
 import { retryableReply } from '@/features/threads/retry'
 import { leadAsked, threadRows } from '@/features/threads/rows'
 import { pendingStep } from '@/features/threads/wake'
+import { ProgressBar } from '@/features/threads/components/progress-bar'
 
 export type PanelToggle = { title?: string; open: boolean; onToggle: () => void }
 
@@ -264,6 +265,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
       </span>}
       <span className="float ml-auto flex items-center gap-0.5 phone:col-start-3 phone:h-11 phone:min-w-11 phone:justify-center phone:justify-self-end phone:rounded-full phone:bg-card phone:px-0 phone:[&>*]:size-11">{tools}</span>
     </div>
+    <div className="flex min-h-0 flex-1 flex-col transition-[padding] duration-300 ease-out min-[1180px]:in-data-threads:pr-[352px]">
     <div ref={log} className={cn(away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-auto px-8 py-5 transition-[padding] [scrollbar-gutter:stable_both-edges] phone:px-4')} aria-live="polite" onTouchMove={closeKeyboard} onClick={(event) => { if (!(event.target as Element).closest('a, button, input, textarea, [role=button], [role=menuitem]')) closeKeyboard() }} onScroll={(event) => {
       const element = event.currentTarget
       pinned.current = stillPinned({ pinned: pinned.current, scrollHeight: element.scrollHeight, scrollTop: element.scrollTop, clientHeight: element.clientHeight, lastTop: lastTop.current })
@@ -278,7 +280,9 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
         onClick={() => log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' })}><I icon={ArrowDown02Icon} size={18} /></Button>
     </div></div>}
     <div className="shrink-0 px-8 phone:px-4"><div ref={setDock} className="mx-auto flex max-w-[768px] flex-col empty:hidden" /></div>
+    {thread && <ProgressBar threadId={thread.id} />}
     {composer}
+    </div>
   </section>
 }
 
@@ -399,7 +403,7 @@ function authorOf(message: { metadata?: unknown }, lead: string): string {
 }
 
 function PanelButton({ agent, thread, panel }: { agent: Agent; thread?: ThreadWithMessages; panel: PanelToggle }) {
-  return <Button type="button" variant="bare" aria-expanded={panel.open} title={panel.open ? 'Hide overview' : 'Show overview'} onClick={panel.onToggle} className={cn('group/pill absolute top-[11px] left-1/2 flex h-[38px] max-w-[50%] -translate-x-1/2 items-center gap-2 rounded-full border-[0.5px] pr-3.5 pl-1.5 text-sm font-medium text-ink phone:hidden', panel.open ? 'border-transparent bg-picked' : 'border-hair bg-card hover:bg-hover')}>
+  return <Button type="button" variant="bare" aria-expanded={panel.open} title={panel.open ? 'Hide threads' : 'Show threads'} onClick={panel.onToggle} className={cn('group/pill absolute top-[11px] left-1/2 flex h-[38px] max-w-[50%] -translate-x-1/2 items-center gap-2 rounded-full border-[0.5px] pr-3.5 pl-1.5 text-sm font-medium text-ink phone:hidden', panel.open ? 'border-transparent bg-picked' : 'border-hair bg-card hover:bg-hover')}>
     {panel.title && thread ? <ThreadFaces ids={thread.members} size={24} /> : <Face agent={agent} size={24} snug />}<span className="truncate">{panel.title ?? agent.name}</span>
     <I icon={ArrowRight01Icon} size={14} className={cn('-mr-1 -ml-2 w-0 shrink-0 text-mute opacity-0 transition-all duration-200 group-hover/pill:ml-0 group-hover/pill:w-3.5 group-hover/pill:opacity-100', !panel.open && 'rotate-180')} />
   </Button>

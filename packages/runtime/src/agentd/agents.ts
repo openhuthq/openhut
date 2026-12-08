@@ -7,11 +7,10 @@ import { AGENT_USER, box, conf, home, scratchSpec, TMP_MIB, writeIfChanged } fro
 import { firewall } from './network/firewall.ts'
 import { ID, RESOLV } from './network/ports.ts'
 import type { SandboxSpec, SandboxState } from './sandbox/sandbox.ts'
+import { AGENT_BOX } from '@openhut/common/agents/box.ts'
 
 const TRASH = `${config.data}/trash`
 const TRASH_MS = 30 * 24 * 60 * 60_000
-const AGENT_MEMORY_MIB = 1024
-const AGENT_CPUS = 1
 const GUEST = '/opt/data'
 
 export const harnesses = { hermes: hermesBox, 'claude-code': claudeCodeBox }
@@ -196,7 +195,7 @@ function stale(made: SandboxState) {
 function specOf({ id, net, browser: on, harness }: { id: string; net: number; browser: boolean; harness: Harness }): SandboxSpec {
   const agent = harnesses[harness].spec(id)
   return {
-    ...agent, id, image: config.image, cpus: AGENT_CPUS, memoryMib: on ? browser.memoryMib : AGENT_MEMORY_MIB, user: AGENT_USER,
+    ...agent, id, image: config.image, cpus: AGENT_BOX.cpus, memoryMib: on ? browser.memoryMib : AGENT_BOX.memoryMib, user: AGENT_USER,
     mounts: [{ host: RESOLV, guest: '/etc/resolv.conf', readOnly: true }, ...agent.mounts, ...(on ? browser.mounts(id) : [])],
     tmpfs: [{ guest: '/tmp', sizeMib: on ? browser.tmpMib : TMP_MIB }, ...agent.tmpfs],
     labels: { ...agent.labels, 'openhut.browser': on ? 'on' : 'off' },

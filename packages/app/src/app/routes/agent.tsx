@@ -1,17 +1,16 @@
 import { stepOf } from '@/lib/models'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useResizable } from '@/components/resize-handle'
+import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { Settings02Icon } from '@hugeicons/core-free-icons'
+import { ComputerIcon, Message01Icon, Settings02Icon } from '@hugeicons/core-free-icons'
 import { HOVER, I, ICON_BUTTON } from '@/components/kit'
 import { Tooltip } from '@/components/ui/tooltip'
 import type { Agent } from '@openhut/common/agents/agent.ts'
-import { Overview, OverviewSkeleton } from '@/app/routes/agent-panel'
+import { COMPUTER_PANE, ComputerDot, ComputerPane, ComputerWindow, HeadIcon, NeedsBadge, ThreadsCard, useAgentThreads } from '@/app/routes/agent-panel'
 import { ErrorNote } from '@/components/error-note'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { useQueryClient } from '@tanstack/react-query'
 import { AGENT_DIALOGS, agentPath, artifactPath, goneAgentPath, threadRoute, type AgentDialog } from '@/config/paths'
-import { ArtifactDock, NotesMarkdown } from '@/features/artifacts/artifact-pane'
+import { ArtifactDock, NotesMarkdown, type PaneProps } from '@/features/artifacts/artifact-pane'
 import { FILE_PREFIX, FilePane } from '@/features/threads/components/file-pane'
 import { useLast, usePresence } from '@/lib/motion'
 import { ArtifactCardLink } from '@/features/artifacts/artifact-card'
@@ -73,51 +72,65 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
   const [enlarged, setEnlarged] = useState(false)
   useEffect(() => setEnlarged(false), [artifactId])
   const leave = () => navigate(threadRoute({ agentId, threadId: threadId ?? agentId }), true)
-  const showOverview = () => { setDocked(true); leave() }
   const artifactPane = usePresence(!!artifactId)
   const shownArtifact = useLast(artifactId)
   const [browsing, setBrowsing] = useState(false)
-  const [docked, setDocked] = useState(true)
   const viewing = !!artifactId
-  const [swapped, setSwapped] = useState(false)
-  useEffect(() => { if (!viewing) return; setSwapped(docked); setDocked(false) }, [viewing])
+  const [threadsPref, setThreadsPref] = useStoredFlag({ key: 'openhut.threadsOpen', fallback: true })
+  const [threadsInSplit, setThreadsInSplit] = useState(false)
+  useEffect(() => { if (viewing) setThreadsInSplit(false) }, [viewing])
+  const threadsOpen = viewing ? threadsInSplit : threadsPref
+  const toggleThreads = () => viewing ? setThreadsInSplit(!threadsInSplit) : setThreadsPref(!threadsPref)
+  const [computerHidden, setComputerHidden] = useStoredFlag({ key: 'openhut.computerHidden', fallback: false })
+  const [computerPinned, setComputerPinned] = useState(false)
+  const computerTab = artifactId === COMPUTER_PANE
+  const threads = useAgentThreads(agentId)
   const parts = useMemo(() => ({ Artifact: ArtifactCardLink }), [])
   if (away) return <Redirect to={away} />
   if (!agent.data) return <div className="flex min-w-0 flex-1">
     <section className="grid flex-1 place-items-center bg-canvas">{!gone && <ErrorNote message={agent.error?.message} />}</section>
-    {!phone && !agent.error && !gone && <Dock open label="Overview"><OverviewSkeleton /></Dock>}
   </div>
   const dialogs = dialog || !linked ? <Dialogs agent={agent.data} dialog={dialog} detail={detail} /> : <Dialogs agent={agent.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
   const hasBrowser = !phone && agent.data.browser && agent.data.canEdit
-  const head = { open: docked || viewing, onToggle: () => viewing ? showOverview() : setDocked(!docked) }
-  const actions = phone ? <AgentActions agent={agent.data} /> : <Tooltip label="Settings"><a href={agentPath({ agentId, dialog: 'setup', detail: 'general' })} aria-label={`Settings for ${agent.data.name}`} className={cn(ICON_BUTTON, 'grid size-9 place-items-center rounded-full text-mute hover:text-ink', HOVER)}><I icon={Settings02Icon} size={17} /></a></Tooltip>
+  const hasComputer = !phone && !agent.data.runsNowhere
+  const floating = hasComputer && !computerTab && !computerHidden && (browsing || computerPinned)
+  const toggleComputer = () => {
+    if (computerTab) { setComputerHidden(true); setComputerPinned(false); return leave() }
+    if (floating) { setComputerHidden(true); setComputerPinned(false); return }
+    setComputerHidden(false)
+    setComputerPinned(true)
+  }
+  const expandComputer = () => navigate(artifactPath({ agentId, threadId: threadId ?? agentId, artifactId: COMPUTER_PANE }))
+  const takeOver = () => navigate(agentPath({ agentId, dialog: 'browser' }))
+  const data = agent.data
+  const preview = hasBrowser ? <BrowserCard agent={data} docked bare open onClose={() => undefined} onBrowsing={setBrowsing} /> : undefined
+  const paneOf = (id: string) => {
+    if (id === COMPUTER_PANE) return (props: PaneProps) => <ComputerPane agent={data} browsing={browsing} preview={preview} enlarged={props.enlarged} onEnlarge={props.onEnlarge} onTakeOver={hasBrowser ? takeOver : undefined}
+      onClose={() => { setComputerHidden(false); setComputerPinned(true); props.onClose() }} />
+    if (id.startsWith(FILE_PREFIX)) return (props: PaneProps) => <FilePane key={id} agentId={agentId} threadId={threadId ?? agentId} path={id.slice(FILE_PREFIX.length)} {...props} />
+    return undefined
+  }
+  const head = { open: threadsOpen, onToggle: toggleThreads }
+  const settings = <Tooltip label="Settings"><a href={agentPath({ agentId, dialog: 'setup', detail: 'general' })} aria-label={`Settings for ${agent.data.name}`} className={cn(ICON_BUTTON, 'grid size-9 place-items-center rounded-full text-mute hover:text-ink', HOVER)}><I icon={Settings02Icon} size={17} /></a></Tooltip>
+  const actions = phone ? <AgentActions agent={agent.data} /> : <>
+    <HeadIcon icon={Message01Icon} label="Threads" active={threadsOpen} onClick={toggleThreads} badge={<NeedsBadge count={threads.needs} />} />
+    {hasComputer && <HeadIcon icon={ComputerIcon} label="Computer" active={floating || computerTab} onClick={toggleComputer} badge={<ComputerDot agent={agent.data} browsing={browsing} />} />}
+    {settings}
+  </>
   return <>
     <SyncFace agent={agent.data} />
-    <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={setRow} className="relative flex min-w-0 flex-1">
+    <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={setRow} data-threads={!phone && threadsOpen && !viewing ? '' : undefined} className="relative flex min-w-0 flex-1">
     <div hidden={!!artifactId && enlarged} className="group/chat relative flex min-w-0 flex-1">
       {starting ? <NewChat key={agentId} agent={agent.data} tools={actions} panel={phone ? undefined : head} /> : <ErrorBoundary key={threadId}><Chat agent={agent.data} threadId={threadId ?? agent.data.id} asks={ASKS} actions={actions}
         onTitle={phone ? () => navigate(agentPath({ agentId, dialog: 'setup' })) : undefined} panel={phone ? undefined : head} /></ErrorBoundary>}
+      {!phone && threadsOpen && <ThreadsCard agent={agent.data} threadId={starting ? 'new' : threadId ?? agent.data.id} onClose={toggleThreads} />}
     </div>
-    {!phone && <Dock open={docked && !viewing} instant={artifactPane.mounted} label={`${agent.data.name} overview`}>
-      <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pt-[18px] pb-4">
-        {<Overview agent={agent.data} threadId={starting ? 'new' : threadId ?? agent.data.id} browsing={browsing}
-          preview={hasBrowser ? <BrowserCard agent={agent.data} docked bare open onClose={() => undefined} onBrowsing={setBrowsing} /> : undefined}
-          onBrowser={hasBrowser ? () => navigate(agentPath({ agentId, dialog: 'browser' })) : undefined} />}
-      </div>
-    </Dock>}
-    {artifactPane.mounted && shownArtifact && !(artifactPane.closing && docked) && <ArtifactDock agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} instant={swapped} onEnlarge={setEnlarged} onClose={leave}
-      pane={shownArtifact.startsWith(FILE_PREFIX) ? (props) => <FilePane key={shownArtifact} agentId={agentId} threadId={threadId ?? agentId} path={shownArtifact.slice(FILE_PREFIX.length)} {...props} /> : undefined} />}
+    {artifactPane.mounted && shownArtifact && <ArtifactDock agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} onEnlarge={setEnlarged} onClose={leave}
+      pane={paneOf(shownArtifact)} />}
+    {hasComputer && !computerTab && <ComputerWindow agent={agent.data} browsing={browsing} shown={floating} preview={preview} onExpand={expandComputer} onHide={toggleComputer} />}
     </div></ChatParts></NotesMarkdown>
     {dialogs}
   </>
-}
-
-function Dock({ open, instant = false, label, children }: { open: boolean; instant?: boolean; label: string; children: ReactNode }) {
-  const size = useResizable({ key: 'openhut.overviewWidth', label: 'Resize overview', min: 260, max: 540, room: 800, edge: 'left' })
-  const width = size.sized ? 'w-(--resized) max-w-[540px]' : 'w-[300px]'
-  return <div inert={!open} style={size.style} className={cn('flex shrink-0 overflow-hidden', !size.dragging && !instant && 'transition-[width] duration-300 ease-out', open ? width : 'w-0')}>
-    <aside aria-label={label} className={cn('relative flex shrink-0 flex-col border-l border-hair bg-canvas', width)}>{size.handle}{children}</aside>
-  </div>
 }
 
 function Dialogs({ agent, dialog, detail, onClose }: { agent: Agent; dialog: AgentDialog | undefined; detail: string | undefined; onClose?: () => void }) {
@@ -154,3 +167,13 @@ function SetupChild({ agent }: { agent: Agent }) {
   return dialog ? <Dialogs agent={agent} dialog={dialog} detail={detail} onClose={back} /> : null
 }
 
+function useStoredFlag({ key, fallback }: { key: string; fallback: boolean }): [boolean, (value: boolean) => void] {
+  const [value, setValue] = useState(() => {
+    try { return { '1': true, '0': false }[localStorage.getItem(key) ?? ''] ?? fallback } catch { return fallback }
+  })
+  const set = (next: boolean) => {
+    setValue(next)
+    try { localStorage.setItem(key, next ? '1' : '0') } catch { return }
+  }
+  return [value, set]
+}
