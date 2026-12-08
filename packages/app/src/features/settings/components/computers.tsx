@@ -44,7 +44,7 @@ function ComputerRow({ computer, admin, updating, onRemoved }: { computer: Compu
   const [asking, setAsking] = useState(false)
   const cloud = !!useCloudUrl()
   return <Row icon={<ComputerMark computer={computer} cloud={cloud && computer.here} />} title={computer.here && !cloud ? <>{computer.name} <span className="text-mute">· this machine</span></> : computer.name} note={updating ? 'Updating…' : cloud && computer.here ? `${computer.agents || 'No'} agent${computer.agents === 1 ? '' : 's'}` : noteOf(computer)}>
-    {updating && <Spinner className="mt-0" />}
+    {updating && <Spinner />}
     {admin && !computer.here && <Button type="button" variant="destructive" className={PILL} disabled={remove.isPending} onClick={() => setAsking(true)}>Remove</Button>}
     <ConfirmDialog open={asking} onOpenChange={setAsking} question={`Remove ${computer.name}?`} detail="It disconnects and can’t run agents for this install anymore. You can add it again later." action="Remove"
       onConfirm={() => remove.mutate({ id: computer.id }, { onSuccess: (removed) => onRemoved({ name: computer.name, command: removed.uninstall }), onError: (error) => toast(`Couldn’t remove ${computer.name}`, error.message) })} />
@@ -80,12 +80,12 @@ function AddComputer() {
     <Head title="Add a computer" onClose={close} />
     <div className="flex flex-col gap-4 text-[13px]/[18px]">
       <ErrorNote message={join.error?.message} />
-      {join.isPending && <p className="m-0 flex items-center gap-2 text-mute"><Spinner className="mt-0" />Making a command…</p>}
+      {join.isPending && <p className="m-0 flex items-center gap-2 text-mute"><Spinner />Making a command…</p>}
       {join.data && <>
         <p className="m-0 text-body">Run this on the other machine. It needs Linux with Docker.</p>
         <Command text={join.data.command} />
-        <p className="m-0 text-[12px]/[16px] text-mute">{left ? `Expires in ${Math.min(10, Math.ceil(left / 60_000))} minutes, works once.` : 'This command expired.'} The machine connects out to this server, so it can sit behind a firewall.</p>
-        {left > 0 && <p className="m-0 flex items-center gap-2 text-mute"><Spinner className="mt-0" />Waiting for it to connect…</p>}
+        <p className="m-0 text-xs text-mute">{left ? `Expires in ${Math.min(10, Math.ceil(left / 60_000))} minutes, works once.` : 'This command expired.'} The machine connects out to this server, so it can sit behind a firewall.</p>
+        {left > 0 && <p className="m-0 flex items-center gap-2 text-mute"><Spinner />Waiting for it to connect…</p>}
         {!left && <div><Button type="button" variant="secondary" className={PILL} onClick={() => mutate()}>Make a new command</Button></div>}
       </>}
     </div>
@@ -107,7 +107,7 @@ function Head({ title, onClose }: { title: string; onClose: () => void }) {
 function Command({ text }: { text: string }) {
   return <div className="flex items-start gap-2 rounded-lg bg-soft p-3">
     <code className="min-w-0 flex-1 font-mono text-[12.5px]/[18px] break-all text-ink select-all">{text}</code>
-    <Button type="button" variant="bare" className="flex shrink-0 items-center gap-1 text-[12.5px] text-body hover:text-ink" onClick={() => void copyText(text).then((copied) => { if (copied) toast('Copied') })}><I icon={Copy01Icon} size={13} />Copy</Button>
+    <Button type="button" variant="bare" className="flex shrink-0 items-center gap-1 text-[13px] text-body hover:text-ink" onClick={() => void copyText(text).then((copied) => { if (copied) toast('Copied') })}><I icon={Copy01Icon} size={13} />Copy</Button>
   </div>
 }
 

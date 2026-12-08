@@ -28,9 +28,9 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
   const current = tabs.find(({ slug }) => slug === tab) ?? tabs[0]
   const nav = <nav aria-label="Settings" className={cn('no-scrollbar flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto px-3 py-4', PHONE_TABS)}>
     {tabs.map(({ slug, name, icon, hue, scope, external, href = `/settings/${slug}` }, index) => <Fragment key={slug}>
-      {tabs[index - 1]?.scope !== scope && <span className={cn('px-[9px] pb-1 text-[12px]/[16px] font-medium text-mute phone:hidden', index > 0 && 'pt-4')}>{scope === 'you' ? 'You' : 'Organization'}</span>}
+      {tabs[index - 1]?.scope !== scope && <span className={cn('px-[9px] pb-1 text-xs font-medium text-mute phone:hidden', index > 0 && 'pt-4')}>{scope === 'you' ? 'You' : 'Organization'}</span>}
       <a href={href} aria-current={slug === tab ? 'page' : undefined} {...external ? { target: '_blank', rel: 'noreferrer' } : { onClick: (event: MouseEvent) => { event.preventDefault(); navigate(href, true) } }}
-        className={cn('flex items-center gap-[9px] rounded-lg px-[9px] py-[6px] text-[14px]/[20px] text-ink no-underline', HOVER, slug === tab && PICKED)}><I icon={icon} size={18} className={hue} /><span className="truncate">{name}</span>{external && <span className="ml-auto text-[11px] text-mute">↗</span>}</a>
+        className={cn('flex items-center gap-[9px] rounded-lg px-[9px] py-[6px] text-sm text-ink no-underline', HOVER, slug === tab && PICKED)}><I icon={icon} size={18} className={hue} /><span className="truncate">{name}</span>{external && <span className="ml-auto text-xs text-mute">↗</span>}</a>
     </Fragment>)}
   </nav>
   const opened = useOpen()
@@ -48,7 +48,7 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
           <div className="flex flex-col gap-9"><Tab tab={tab} opened={opened} /></div>
         </div>
       </PushPage>
-      : <PushList head={<h2 className="m-0 text-[22px]/[28px] font-semibold">Settings</h2>} items={tabs} onPick={(slug) => { const picked = tabs.find((each) => each.slug === slug); if (picked?.external && picked.href) window.open(picked.href, '_blank', 'noreferrer'); else navigate(`/settings/${slug}`, true) }} />}
+      : <PushList head={<h2 className="m-0 text-[24px]/[32px] font-semibold">Settings</h2>} items={tabs} onPick={(slug) => { const picked = tabs.find((each) => each.slug === slug); if (picked?.external && picked.href) window.open(picked.href, '_blank', 'noreferrer'); else navigate(`/settings/${slug}`, true) }} />}
   </AppWindow>
   return <AppWindow label="Settings" back={step ? current?.name ?? 'Models' : new URLSearchParams(location.search).has('for') ? 'Add an app' : 'Apps'} nav={phone ? undefined : nav} onClose={onClose}>
     {step && <ModelsStep id={step} />}
@@ -56,7 +56,7 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
     {!step && !apps && <>
       <div className="shrink-0 pt-9 pr-[60px] pb-2 pl-[58px] phone:hidden">
         <h2 className="m-0 text-[24px]/[32px] font-semibold">{current?.name}</h2>
-        <p className="m-0 mt-1 text-[14px]/[20px] text-body">{current?.subtitle}</p>
+        <p className="m-0 mt-1 text-sm text-body">{current?.subtitle}</p>
       </div>
       <div key={tab} className="no-scrollbar fade-b flex min-h-0 flex-1 flex-col overflow-y-auto px-12 pt-7 pb-12 phone:px-4 phone:pt-4">
         <div className="flex flex-col gap-10"><Tab tab={tab} opened={opened} /></div>

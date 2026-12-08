@@ -12,7 +12,7 @@ const ICONS: ToasterProps['icons'] = {
   error: <I icon={Alert02Icon} size={20} className="text-fail" />,
   warning: <I icon={Alert02Icon} size={20} className="text-hue-amber" />,
   info: <I icon={InformationCircleIcon} size={20} className="text-hue-slate" />,
-  loading: <Spinner className="mt-0 size-5" />,
+  loading: <Spinner className="size-5" />,
 }
 
 const PRESSES = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'click'] as const

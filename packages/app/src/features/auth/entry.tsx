@@ -6,7 +6,7 @@ import { SampleProduct } from '@/components/sample-product'
 import { formError } from '@/lib/api-client'
 import type { Mood } from '@/lib/hut'
 
-export const BIG = 'h-10 w-full justify-center gap-2 rounded-lg text-[14px]'
+export const BIG = 'h-10 w-full justify-center gap-2 rounded-lg text-sm'
 
 export function AuthForm({ title, line, error, fields, busy, button, foot, onSubmit, children }: {
   title: string
@@ -41,9 +41,9 @@ export function EntryScreen({ title, line, foot, mood, moving = false, children 
           <Hut mood={mood} className={moving ? 'size-full' : 'still size-full'} />
         </span>
         <h1 className="m-0 text-[24px]/[32px] font-semibold tracking-[-.015em]">{title}</h1>
-        {line && <p className="m-0 text-[14px]/[20px] text-mute">{line}</p>}
+        {line && <p className="m-0 text-sm text-mute">{line}</p>}
       </div>
-      <div className="flex w-full flex-col gap-3 text-[14px]/[20px] empty:hidden">{children}</div>
+      <div className="flex w-full flex-col gap-3 text-sm empty:hidden">{children}</div>
       {foot && <div className="text-[13px]/[18px] text-mute">{foot}</div>}
     </div>
   </div>

@@ -48,7 +48,7 @@ export function PresenceFaces({ agent: viewed, threadId, members }: { agent: Age
       <FaceStack faces={faces} size={22} max={3} label={names} />
     </PopoverTrigger>
     <PopoverContent className="w-[280px] gap-0 p-2">
-      <p className="m-0 px-2 pt-1 pb-1.5 text-[12px] text-mute">In this thread</p>
+      <p className="m-0 px-2 pt-1 pb-1.5 text-xs text-mute">In this thread</p>
       {(agents.length ? agents : [agent]).map((each) => <Row key={each.id} face={<Face agent={each} size={24} />} name={each.name} state={each.id === agent.id ? AGENT_WORD[live.state] : AGENT_WORD.idle} tone={each.id === agent.id && live.state === 'replying' ? 'text-success-foreground' : undefined} />)}
       {people.map((person) => <Row key={person.id} face={<PersonFace name={nameOf(person)} email={person.email} size={24} />} name={nameOf(person)} you={person.email === me} state={PERSON_WORD[person.state]} />)}
     </PopoverContent>
@@ -67,7 +67,7 @@ export function TypingNow({ threadId }: { threadId: string }) {
   const me = useOwner()
   const typing = usePresence(threadId).typing.filter((person) => person.email !== me)
   if (!typing.length) return null
-  return <p role="status" className="absolute bottom-full left-4 m-0 mb-2 flex items-center gap-1.5 text-[12.5px] text-mute">
+  return <p role="status" className="absolute bottom-full left-4 m-0 mb-2 flex items-center gap-1.5 text-[13px] text-mute">
     <span className="flex items-center gap-0.5">{typing.slice(0, 3).map((person) => <PersonFace key={person.id} name={nameOf(person)} email={person.email} size={18} />)}</span>
     {typingLine(typing.map((person) => nameOf(person).split(' ')[0]))}…
   </p>
@@ -77,7 +77,7 @@ export function SeenBy({ threadId }: { threadId: string }) {
   const me = useOwner()
   const others = usePresence(threadId).people.filter((person) => person.email !== me)
   if (!others.length) return null
-  return <span className="inline-flex items-center gap-1.5 text-[12px] text-mute">
+  return <span className="inline-flex items-center gap-1.5 text-xs text-mute">
     Seen by<FaceStack overlap size={14} label={namesLine(others.map((person) => nameOf(person)))} faces={others.map((person) => ({ key: person.id, name: nameOf(person), face: <PersonFace name={nameOf(person)} email={person.email} size={14} /> }))} />
   </span>
 }

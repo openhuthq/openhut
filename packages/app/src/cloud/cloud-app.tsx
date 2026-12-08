@@ -72,7 +72,7 @@ function NameStep({ me }: { me: CloudMe }) {
       <Input id="org-name" className="h-10 text-base" name="name" required maxLength={60} autoComplete="organization" autoFocus defaultValue={me.suggestion.name} onInput={(event) => setName(event.currentTarget.value)} />
       {check?.available === false
         ? <p className="m-0 text-[13px] text-fail">{SLUG_REASONS[check.reason ?? 'taken']}</p>
-        : <p className="m-0 text-[12.5px] text-mute">{location.host}/<span className="text-ink">{address}</span></p>}
+        : <p className="m-0 text-[13px] text-mute">{location.host}/<span className="text-ink">{address}</span></p>}
       </div>
       <Button type="submit" className={BIG} disabled={blocked}>{create.isPending ? 'Continue…' : 'Continue'}</Button>
     </form>

@@ -66,7 +66,7 @@ export function ConfirmIcon({ label, icon, danger, disabled, question, action, b
 
 export function ConfirmPills({ box, question, action, danger, busy, onCancel, onConfirm }: { box: RefObject<HTMLDivElement | null>; question: string; action: string; danger?: boolean; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
   return <div ref={box} role="group" aria-label={question} className="flex min-w-0 animate-grow items-center gap-1.5">
-    <span className="min-w-0 truncate text-[12px] text-mute">{question}</span>
+    <span className="min-w-0 truncate text-xs text-mute">{question}</span>
     <Button type="button" data-cancel variant="secondary" className={PILL} autoFocus onClick={onCancel}>Cancel</Button>
     <Button type="button" variant={danger ? 'destructive' : 'default'} className={PILL} disabled={busy} onClick={onConfirm}>{action}</Button>
   </div>

@@ -156,11 +156,11 @@ function CodexSignInStep({ onSignedIn }: { onSignedIn: () => void }) {
   return <SetupSheet brand="codex" title="ChatGPT" blurb="Sign in with your ChatGPT plan. One for this whole install." error={error?.message} onClose={cancel}
     foot={<><Button type="button" variant="ghost" onClick={cancel}>Cancel</Button>{error && <Button type="button" onClick={restart}>Start again</Button>}</>}>
     <div className="flex items-center gap-3 rounded-lg bg-sidebar py-3 pr-3 pl-4">
-      <span className="flex-1 font-mono text-[22px] tracking-[.08em]" aria-label="Sign-in code">{signIn?.userCode ?? '····-····'}</span>
+      <span className="flex-1 font-mono text-[24px] tracking-[.08em]" aria-label="Sign-in code">{signIn?.userCode ?? '····-····'}</span>
       {signIn && <CopyButton text={signIn.userCode} label="Copy" variant="ghost" className={PILL} />}
     </div>
     {signIn && <a href={signIn.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'default' }), 'h-10 justify-center')}>Sign in with ChatGPT</a>}
-    {!error && <span className="inline-flex items-center gap-2 text-[13px] text-mute"><Spinner className="mt-0" />{signIn ? 'Enter the code above, then come back.' : 'Getting a code…'}</span>}
+    {!error && <span className="inline-flex items-center gap-2 text-[13px] text-mute"><Spinner />{signIn ? 'Enter the code above, then come back.' : 'Getting a code…'}</span>}
   </SetupSheet>
 }
 
@@ -216,9 +216,9 @@ function Manage({ provider, notice, clearNotice }: { provider: Provider; notice:
         <p className={cn(HINT, 'px-2.5 pt-2.5 pb-1')}>Models you turn off are hidden when you choose an agent’s model.</p>
         <Rows>
           {visible.map((model) => <ModelRow key={model.id} provider={provider} model={model} onSwitch={toggle} />)}
-          {!shown.length && <p className="m-0 px-2.5 py-1 text-[12px] text-mute">No models match.</p>}
+          {!shown.length && <p className="m-0 px-2.5 py-1 text-xs text-mute">No models match.</p>}
         </Rows>
-        {!query.trim() && !all && shown.length > FIRST_SHOWN && <div className="px-2.5 pt-1.5"><Button type="button" variant="link" className="text-[12px]" onClick={() => setAll(true)}>Show all {count(shown.length)}</Button></div>}
+        {!query.trim() && !all && shown.length > FIRST_SHOWN && <div className="px-2.5 pt-1.5"><Button type="button" variant="link" className="text-xs" onClick={() => setAll(true)}>Show all {count(shown.length)}</Button></div>}
       </div>
     </div>
   </div>
@@ -308,10 +308,10 @@ export function SeatSignIn({ start: prepared, onClose = () => open(), onDone = (
       {start.error && <FieldError>{start.error.message}</FieldError>}
       {!opened && !start.error && (signIn?.url
         ? <a href={signIn.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'default' }), 'h-10 justify-center')} onClick={() => setOpened(true)}>Sign in with Claude</a>
-        : <span className="inline-flex items-center gap-2 text-[13px] text-mute"><Spinner className="mt-0" />{download ? `Getting Claude Code ready · ${download.total ? Math.floor((download.done / download.total) * 100) : 0}%` : 'Getting ready…'}</span>)}
+        : <span className="inline-flex items-center gap-2 text-[13px] text-mute"><Spinner />{download ? `Getting Claude Code ready · ${download.total ? Math.floor((download.done / download.total) * 100) : 0}%` : 'Getting ready…'}</span>)}
       {opened && <>
         <Input ref={code} mono name="code" required minLength={10} autoComplete="off" spellCheck={false} aria-label="Code from claude.ai" placeholder="Paste the code from claude.ai" autoFocus onInput={() => setPicked(false)} />
-        {picked && <p className="m-0 -mt-1 text-[12px] text-mute">Pasted your code from claude.ai.</p>}
+        {picked && <p className="m-0 -mt-1 text-xs text-mute">Pasted your code from claude.ai.</p>}
         {complete.error && <FieldError>{complete.error.message}</FieldError>}
         <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" disabled={complete.isPending}>{complete.isPending ? 'Connecting…' : 'Connect'}</Button></div>
       </>}

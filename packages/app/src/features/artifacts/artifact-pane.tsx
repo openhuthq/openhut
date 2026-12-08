@@ -80,7 +80,7 @@ function SplitPane({ split, label, closing, children }: { split: ReturnType<type
     <div role="separator" aria-orientation="vertical" aria-label="Resize" aria-valuenow={Math.round(width / split.total * 100)} tabIndex={0} data-dragging={split.dragging || undefined}
       className="group/divider relative z-10 -mx-1 w-[9px] shrink-0 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1 after:w-px after:bg-hair after:transition-[background,width,left] hover:after:left-[3.5px] hover:after:w-0.5 hover:after:bg-mid focus-visible:after:left-[3.5px] focus-visible:after:w-0.5 focus-visible:after:bg-ink data-dragging:after:left-[3.5px] data-dragging:after:w-0.5 data-dragging:after:bg-ink"
       {...split.handlers(width)}>
-      {split.dragging && <span className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-1/2 rounded-md bg-ink px-1.5 py-0.5 font-mono text-[11px] whitespace-nowrap text-card">{width} px</span>}
+      {split.dragging && <span className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-1/2 rounded-md bg-ink px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-card">{width} px</span>}
     </div>
     <section ref={pane} aria-label={label} className="flex w-(--pw) shrink-0 overflow-hidden bg-card" style={{ '--pw': `${width}px` } as CSSProperties}>
       <div className="flex w-(--pw) shrink-0 flex-col">{children(split.dragging)}</div>
@@ -164,7 +164,7 @@ function ArtifactPane({ agent, artifactId, sheet, still, enlarged, onEnlarge, on
       {sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Back" title="Back" onClick={onClose}><I icon={ArrowLeft01Icon} size={18} /></Button>}
       {data && !sheet && <KindTile kind={data.kind} title={data.title} small />}
       <span className="min-w-0 truncate font-medium">{data?.title}</span>
-      {data && <span className="inline-flex shrink-0 items-center gap-[5px] rounded-full bg-soft py-0.5 pr-2 pl-[7px] text-[12px] text-mute"><I icon={ACCESS_ICON[data.access]} size={11} />{ACCESS_WORD[data.access]}</span>}
+      {data && <span className="inline-flex shrink-0 items-center gap-[5px] rounded-full bg-soft py-0.5 pr-2 pl-[7px] text-xs text-mute"><I icon={ACCESS_ICON[data.access]} size={11} />{ACCESS_WORD[data.access]}</span>}
       <span className="flex-1" />
       {actions}
     </header>
@@ -246,31 +246,31 @@ function SharePopover({ agent, view, icon }: { agent: Agent; view: ArtifactView;
   return <Popover>
     <PopoverTrigger className={icon ? HEAD_ICON : cn(buttonVariants({ variant: 'ghost' }), 'px-2.5 data-popup-open:bg-soft')} aria-label="Share" title={icon ? 'Share' : undefined}><I icon={Share03Icon} size={16} />{!icon && 'Share'}</PopoverTrigger>
     <PopoverContent className="w-80">
-      <span className="text-[12px] text-mute">People with access</span>
+      <span className="text-xs text-mute">People with access</span>
       <form onSubmit={add} className="flex flex-col gap-1">
         <Input name="person" placeholder="Add people by name or email" autoComplete="off" className="border-0 bg-sidebar px-2.5 text-[13px]" disabled={update.isPending} />
-        {missing && <span role="alert" className="text-[12px] text-fail">{missing}</span>}
+        {missing && <span role="alert" className="text-xs text-fail">{missing}</span>}
       </form>
       <div className="flex min-h-9 items-center gap-2.5">
         <Face agent={agent} size={28} />
-        <span className="flex min-w-0 flex-1 flex-col leading-[1.3]"><span className="truncate">Everyone who can use {agent.name}</span><small className="text-[12px] text-mute">From the agent’s access</small></span>
-        <span className="text-[12px] text-mute">Owners</span>
+        <span className="flex min-w-0 flex-1 flex-col leading-[1.3]"><span className="truncate">Everyone who can use {agent.name}</span><small className="text-xs text-mute">From the agent’s access</small></span>
+        <span className="text-xs text-mute">Owners</span>
       </div>
       {view.people.map((email) => <div key={email} className="flex min-h-9 items-center gap-2.5">
         <PersonFace name={nameOf(email)} email={email} size={28} />
-        <span className="flex min-w-0 flex-1 flex-col leading-[1.3]"><span className="truncate">{nameOf(email)}</span><small className="truncate text-[12px] text-mute">{email}</small></span>
-        <span className="text-[12px] text-mute">Can view</span>
+        <span className="flex min-w-0 flex-1 flex-col leading-[1.3]"><span className="truncate">{nameOf(email)}</span><small className="truncate text-xs text-mute">{email}</small></span>
+        <span className="text-xs text-mute">Can view</span>
         <Button variant="ghost" type="button" size="icon-sm" aria-label={`Remove ${email}`} title="Remove" disabled={update.isPending} onClick={() => update.mutate({ remove: [email] })}><I icon={Cancel01Icon} size={14} /></Button>
       </div>)}
       <div role="separator" className="my-0.5 h-px bg-hair" />
-      <span className="text-[12px] text-mute">General access</span>
+      <span className="text-xs text-mute">General access</span>
       <ToggleGroup variant="segmented" value={view.access} onPick={(access) => update.mutate({ access: access as ArtifactAccess })} aria-label="General access" className="grid grid-cols-3 rounded-[10px] p-[3px]">
         {(['private', 'team', 'link'] as const).map((access) => <ToggleGroupItem key={access} value={access} className="h-[30px] justify-center rounded-lg text-[13px] whitespace-nowrap">{ACCESS_WORD[access]}</ToggleGroupItem>)}
       </ToggleGroup>
       <span className="text-[13px] text-mute">{NOTE[view.access]}</span>
       {view.shareUrl && <>
         <div className="flex items-center gap-1.5">
-          <span className="flex h-8 min-w-0 flex-1 items-center truncate rounded-lg bg-sidebar px-2.5 font-mono text-[12px] text-body">{shown}</span>
+          <span className="flex h-8 min-w-0 flex-1 items-center truncate rounded-lg bg-sidebar px-2.5 font-mono text-xs text-body">{shown}</span>
           <CopyButton text={`${location.origin}${withBase(view.shareUrl)}`} label="Copy" size="default" />
         </div>
         <Button type="button" variant="link" className="self-start text-[13px]" disabled={reset.isPending} onClick={() => reset.mutate()}>Reset link</Button>

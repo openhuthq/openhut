@@ -35,10 +35,10 @@ export function UpdatesSettings() {
     <div className="flex items-center gap-3 px-2.5">
       <Hut mood={ready ? undefined : 'happy'} className={cn('size-11', running && '[&>svg]:animate-[hop_1.2s_ease-in-out_infinite]')} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="text-[14px]/[20px] font-medium">{titleOf({ server, running, failed: !!failed, to })}</span>
+        <span className="text-sm font-medium">{titleOf({ server, running, failed: !!failed, to })}</span>
         <span className="text-[13px]/[18px] text-mute">{running ? 'OpenHut restarts once. Agents pick up where they left off.' : <>OpenHut {server.build}{ready && to && ` → ${to}`} · <a href={WHATS_NEW} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-hue-blue no-underline hover:underline">What’s new<I icon={ArrowUpRight01Icon} size={12} /></a></>}</span>
       </div>
-      {running && <Spinner className="mt-0" />}
+      {running && <Spinner />}
       {!running && (failed || server.updateAvailable) && <Button type="button" onClick={() => run.mutate()}>{failed ? 'Try again' : 'Update now'}</Button>}
     </div>
     {failed && <ErrorNote message={sentence(failed.reason) ?? 'The update stopped before it finished.'} />}

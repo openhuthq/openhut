@@ -57,7 +57,7 @@ export function NewThread({ lead }: { lead: OpenHutAgent }) {
     <title>New thread · OpenHut</title>
     <div className="m-auto flex w-full max-w-[768px] flex-col items-center gap-5 px-8 pb-20 phone:mt-6 phone:mb-0 phone:px-4 phone:pb-0">
       <Face agent={lead} size={48} snug />
-      <h1 className="m-0 text-[22px]/[28px] font-medium tracking-[-0.01em] text-ink">New thread with {lead.name}</h1>
+      <h1 className="m-0 text-[24px]/[32px] font-medium tracking-[-0.01em] text-ink">New thread with {lead.name}</h1>
       <form onSubmit={submit} className="relative flex w-full flex-col gap-2 rounded-[10px] border border-mid bg-card px-3 pt-3 pb-2.5 shadow-[0_1px_2px_oklch(0%_0_0/.05)] transition-[border-color] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:[&>[role=listbox]]:w-full">
         {mentions.picker}
         <div className="relative flex">
@@ -70,7 +70,7 @@ export function NewThread({ lead }: { lead: OpenHutAgent }) {
           <Button type="submit" size="icon" className="rounded-full" aria-label="Send" title="Send" disabled={!ready}><I icon={ArrowUp02Icon} className="text-primary-foreground" /></Button>
         </div>
       </form>
-      <p className="m-0 text-[12.5px]/[18px] font-book text-mute">Tag more agents with @ to bring them in.</p>
+      <p className="m-0 text-[13px] font-book text-mute">Tag more agents with @ to bring them in.</p>
     </div>
   </section>
 }

@@ -1,30 +1,30 @@
-import type { ComponentProps } from 'react'
+import { mergeProps } from '@base-ui/react/merge-props'
+import { useRender } from '@base-ui/react/use-render'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
-const STATUS = 'inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-md border border-transparent px-2 py-0.5 text-xs/4 font-medium whitespace-nowrap [&_svg]:pointer-events-none [&_svg]:size-3 [&_svg]:shrink-0'
-
-const variants = cva('', {
-  variants: {
-    variant: {
-      secondary: 'bg-badge-secondary text-badge-secondary-foreground',
-      destructive: 'bg-badge-destructive text-white',
-      outline: 'border-badge-outline text-badge-outline-foreground',
-      success: 'bg-success-subtle text-success-foreground',
-      warning: 'bg-warning-subtle text-warning-foreground',
-      tag: 'rounded-md bg-soft px-[7px] py-px text-[11px] font-medium text-mute',
-      'tag-success': 'rounded-md bg-success-subtle px-[7px] py-px text-[11px] font-medium text-success-foreground',
-      count: 'shrink-0 rounded-[5px] bg-soft px-[5px] text-xs font-medium text-mute',
-      pill: 'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-soft px-2.5 text-[12px] font-[550] whitespace-nowrap text-body',
-      'pill-ink': 'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-ink px-2.5 text-[12px] font-[550] whitespace-nowrap text-card',
-      chip: 'inline-flex h-7 items-center gap-1.5 rounded-full bg-canvas px-2.5 text-sm font-medium text-body shadow-[inset_0_0_0_1px_var(--hair)] [&_svg]:size-[13px] [&_svg]:text-ink',
+export const badgeVariants = cva(
+  'group/badge inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-md border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3!',
+  {
+    variants: {
+      variant: {
+        default: 'bg-primary text-primary-foreground [a]:hover:bg-primary/80',
+        secondary: 'bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80',
+        destructive: 'bg-destructive/10 text-destructive dark:bg-destructive/20 [a]:hover:bg-destructive/20',
+        outline: 'border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground',
+        ghost: 'hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50',
+        link: 'text-primary underline-offset-4 hover:underline',
+      },
     },
+    defaultVariants: { variant: 'default' },
   },
-  defaultVariants: { variant: 'secondary' },
-})
+)
 
-const STATUS_VARIANTS = new Set(['secondary', 'destructive', 'outline', 'success', 'warning'])
-
-export function Badge({ className, variant = 'secondary', ...props }: ComponentProps<'span'> & VariantProps<typeof variants>) {
-  return <span data-slot="badge" className={cn(STATUS_VARIANTS.has(variant ?? '') && STATUS, variants({ variant }), className)} {...props} />
+export function Badge({ className, variant = 'default', render, ...props }: useRender.ComponentProps<'span'> & VariantProps<typeof badgeVariants>) {
+  return useRender({
+    defaultTagName: 'span',
+    props: mergeProps<'span'>({ className: cn(badgeVariants({ variant }), className) }, props),
+    render,
+    state: { slot: 'badge', variant },
+  })
 }

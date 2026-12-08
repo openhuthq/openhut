@@ -21,7 +21,7 @@ export function ToolPermissionsDialog({ agent, connectionId, onClose }: { agent:
       {connection && <Glyph name={connectionBrand(connection)} size={28} />}
       <span className="flex min-w-0 flex-1 flex-col">
         <DialogTitle className="truncate text-base/[22px] font-medium">{connection?.name ?? '…'}</DialogTitle>
-        {connection && <span className="truncate text-[12.5px] text-mute">{kindNote({ ...connection, account: connection.account.split(' · ')[0] })}</span>}
+        {connection && <span className="truncate text-[13px] text-mute">{kindNote({ ...connection, account: connection.account.split(' · ')[0] })}</span>}
       </span>
       <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" title="Close" tabIndex={-1} className="-mt-1 -mr-2" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
     </div>

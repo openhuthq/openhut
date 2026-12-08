@@ -12,6 +12,7 @@ import { navigate, open } from '@/lib/router'
 import { useEffect, useState } from 'react'
 import type { ProviderId } from '@openhut/common/models/provider.ts'
 import { Glyph } from '@/components/glyph'
+import hermesLogo from '@/assets/hermes.png'
 import { firstModel } from '@/lib/models'
 
 export const HARNESSES: { id: Harness; name: string }[] = [
@@ -87,7 +88,7 @@ export function HarnessMenu({ value, ready, row, onPick }: { value: Harness; rea
 }
 
 export function HarnessIcon({ harness, size = 16 }: { harness: Harness; size?: number }) {
-  return harness === 'claude-code' ? <Glyph name="claude" size={size} /> : <I icon={CpuIcon} size={size} />
+  return harness === 'claude-code' ? <Glyph name="claude" size={size} /> : <img src={hermesLogo} alt="" width={size} height={size} className="shrink-0 rounded-full bg-white" />
 }
 
 export function nameOf(harness: Harness): string {

@@ -44,7 +44,7 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
     {opened === 'google-sign-in' && <GoogleSignInSheet settings={data} />}
     {opened === 'email' && <SmtpSheet settings={data} />}
     {githubDialog(<label className="flex items-center gap-3 border-t border-hair pt-4">
-      <span className="grid min-w-0 flex-1 gap-0.5"><span className="text-[13px] text-ink">Sign agents’ work</span><span className="text-[12px] text-mute">{data.githubFooter ? 'Adds “Opened by <agent>, an AI agent” under their pull requests, issues and first comments' : 'Off · no footer'}</span></span>
+      <span className="grid min-w-0 flex-1 gap-0.5"><span className="text-[13px] text-ink">Sign agents’ work</span><span className="text-xs text-mute">{data.githubFooter ? 'Adds “Opened by <agent>, an AI agent” under their pull requests, issues and first comments' : 'Off · no footer'}</span></span>
       <Switch checked={data.githubFooter} aria-label="Sign agents’ work on GitHub" onCheckedChange={(on) => update.mutate({ githubFooter: on }, { onError: toastError })} />
     </label>)}
   </Rows>
@@ -83,7 +83,7 @@ function GoogleSignInSheet({ settings }: { settings: InstallSettings }) {
       ? <><Button type="button" variant="secondary" onClick={() => update.mutate({ googleSignIn: false }, { onSuccess: close })}>Turn off</Button><Button type="button" onClick={close}>Done</Button></>
       : <><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button><Button type="submit">Turn on</Button></>}>
     {settings.google.set
-      ? <p className="m-0 text-[13px]/[18px] text-body">Client {settings.google.clientId}. Redirect URI: <code className="font-mono text-[12px] break-all text-ink">{settings.google.signInRedirectUri}</code></p>
+      ? <p className="m-0 text-[13px]/[18px] text-body">Client {settings.google.clientId}. Redirect URI: <code className="font-mono text-xs break-all text-ink">{settings.google.signInRedirectUri}</code></p>
       : <GoogleClientGuide redirectUris={[settings.google.signInRedirectUri, settings.google.connectionsRedirectUri]} error={update.error} />}
   </SetupSheet>
 }

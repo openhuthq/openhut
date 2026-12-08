@@ -21,7 +21,7 @@ const DECIDED: Partial<Record<Ask['status'], Decided>> = {
 const PENCIL = { icon: PencilEdit02Icon, hue: 'text-hue-blue' }
 
 function Diff({ lines, unchanged }: { lines: DiffLine[]; unchanged: number }) {
-  return <div className="flex flex-col overflow-hidden rounded-[10px] bg-canvas font-mono text-[12px]/[1.7]" data-diff>
+  return <div className="flex flex-col overflow-hidden rounded-[10px] bg-canvas font-mono text-xs" data-diff>
     <div className="flex max-h-64 flex-col overflow-y-auto">
       {lines.map((line, index) => line.kind === 'gone'
         ? <div key={index} className="flex gap-2.5 bg-tone-red-subtle/60 px-3 py-0.5 text-mute"><span className="text-tone-red" aria-label="Removed">−</span><span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{line.text}</span></div>
@@ -59,7 +59,7 @@ const SelfChange: AskExtra = ({ agent, ask }) => {
   const diff = instructions === undefined ? undefined : changedLines({ before: open ? agent.instructions : before.instructions ?? '', after: instructions })
   const count = diff ? diff.removed + diff.added : 0
   const toggle = diff && count > 0 && <Button type="button" variant="ghost" size="sm" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide changes' : `Show ${count === 1 ? '1 change' : `${count} changes`}`}</Button>
-  const tally = diff && count > 0 && <span className="font-mono text-[12px] text-mute"><span className="text-tone-red">−{diff.removed}</span> <span className="text-tone-green">+{diff.added}</span></span>
+  const tally = diff && count > 0 && <span className="font-mono text-xs text-mute"><span className="text-tone-red">−{diff.removed}</span> <span className="text-tone-green">+{diff.added}</span></span>
   return <RequestCard agent={agent} change={ask} action={PENCIL} aside={ago(ask.createdAt)}
     title={<><b>{agent.name}</b> {verbOf({ status: ask.status, renamed: name !== undefined, instructions: instructions !== undefined })}</>}
     description={`“${ask.description}”`} error={answer.error?.message} decided={DECIDED[ask.status]}
@@ -113,24 +113,24 @@ const AgentChange: AskExtra = ({ agent, ask }) => {
       {diff && count > 0 && !editing && <Button type="button" variant="ghost" size="sm" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide changes' : `Show ${count === 1 ? '1 change' : `${count} changes`}`}</Button>}
     </>}>
     <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] items-start gap-x-4 gap-y-2.5 text-[13px]">
-      <Row label="For"><span className="flex h-7 min-w-0 items-center gap-2 text-ink">{target ? <Face agent={target} size={20} /> : <Face agent={face} size={20} />}<span className="truncate">{name}</span>{creating && <span className="rounded-full border border-hair px-1.5 text-[11px]/[16px] text-mute">New</span>}</span></Row>
+      <Row label="For"><span className="flex h-7 min-w-0 items-center gap-2 text-ink">{target ? <Face agent={target} size={20} /> : <Face agent={face} size={20} />}<span className="truncate">{name}</span>{creating && <span className="rounded-full border border-hair px-1.5 text-xs text-mute">New</span>}</span></Row>
       {!editing && !creating && change.name !== undefined && <Row label="Name"><span className="flex min-w-0 flex-wrap items-center gap-2">
         {target && <><span className="rounded-lg bg-soft px-2.5 py-1 text-mute">{target.name}</span><I icon={ArrowRight02Icon} size={16} className="text-mute" /></>}
         <span className="rounded-lg bg-tone-green-subtle px-2.5 py-1 text-ink">{change.name}</span>
       </span></Row>}
       {!editing && change.summary !== undefined && <Row label="Job"><span className="block py-1 leading-5 text-ink [overflow-wrap:anywhere]">{change.summary || '—'}</span></Row>}
       {!editing && change.instructions !== undefined && <Row label="Instructions">{creating || !diff
-        ? <pre className="m-0 max-h-48 overflow-y-auto rounded-[10px] bg-canvas px-3 py-1 font-mono text-[12px]/[1.7] whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{change.instructions}</pre>
+        ? <pre className="m-0 max-h-48 overflow-y-auto rounded-[10px] bg-canvas px-3 py-1 font-mono text-xs whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{change.instructions}</pre>
         : count === 0 ? <span className="block leading-7 text-mute">No changes</span>
         : <div className="flex flex-col gap-1.5">
-          <span className="font-mono text-[12px] leading-7 text-mute"><span className="text-tone-red">−{diff.removed}</span> <span className="text-tone-green">+{diff.added}</span> lines</span>
+          <span className="font-mono text-xs leading-7 text-mute"><span className="text-tone-red">−{diff.removed}</span> <span className="text-tone-green">+{diff.added}</span> lines</span>
           {shown && <Diff lines={diff.lines} unchanged={diff.unchanged} />}
         </div>}</Row>}
     </dl>
     {open && <form id={formId} className={editing ? 'flex flex-col gap-2' : 'hidden'} onSubmit={approve}>
-      {editing && (creating || change.name !== undefined) && <label className="flex flex-col gap-1 text-[12.5px] text-mute">Name<Input name="name" defaultValue={change.name} maxLength={40} required /></label>}
-      {editing && (creating || change.summary !== undefined) && <label className="flex flex-col gap-1 text-[12.5px] text-mute">Job<Input name="summary" defaultValue={change.summary} maxLength={200} /></label>}
-      {editing && (creating || change.instructions !== undefined) && <label className="flex flex-col gap-1 text-[12.5px] text-mute">Instructions<Textarea name="instructions" defaultValue={change.instructions} maxLength={20_000} className="min-h-40" /></label>}
+      {editing && (creating || change.name !== undefined) && <label className="flex flex-col gap-1 text-[13px] text-mute">Name<Input name="name" defaultValue={change.name} maxLength={40} required /></label>}
+      {editing && (creating || change.summary !== undefined) && <label className="flex flex-col gap-1 text-[13px] text-mute">Job<Input name="summary" defaultValue={change.summary} maxLength={200} /></label>}
+      {editing && (creating || change.instructions !== undefined) && <label className="flex flex-col gap-1 text-[13px] text-mute">Instructions<Textarea name="instructions" defaultValue={change.instructions} maxLength={20_000} className="min-h-40" /></label>}
     </form>}
   </RequestCard>
 }

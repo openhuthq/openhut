@@ -47,7 +47,7 @@ function AskList({ agent, asks, kinds }: { agent: Agent; asks: Ask[]; kinds: Ask
         const Row = kinds.rows[ask.kind]
         return Row && <Row key={ask.id} agent={agent} ask={ask} compact={all} />
       })}
-      {!all && <p className="m-0 mt-1 border-t border-hair px-2 pt-2.5 pb-1 text-[12.5px] text-mute"><span className="text-ink">{done} of {rows.length} done</span> · {agent.name} continues when the rest are done</p>}
+      {!all && <p className="m-0 mt-1 border-t border-hair px-2 pt-2.5 pb-1 text-[13px] text-mute"><span className="text-ink">{done} of {rows.length} done</span> · {agent.name} continues when the rest are done</p>}
     </div>}
     {asks.filter((each) => !kinds.rows[each.kind]).map((ask) => <OneAsk key={ask.id} agent={agent} ask={ask} kinds={kinds} />)}
   </>
@@ -79,7 +79,7 @@ function AskCard({ agent, ask, extra: Extra }: { agent: Agent; ask: Ask; extra: 
   const folded = fields.some(([, field]) => isLong(field))
   return <RequestCard agent={agent} change={ask} error={answer.error?.message} title={ask.title}
     actions={folded && !editing && <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>Edit</Button>}>
-    {details.length > 0 && <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13.5px]">{details.flatMap(([key, value]) => flat(key, value)).map(([key, value]) => <div key={key} className="contents">
+    {details.length > 0 && <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">{details.flatMap(([key, value]) => flat(key, value)).map(([key, value]) => <div key={key} className="contents">
       <dt className="text-mute">{plainKey(key)}</dt>
       <dd className="m-0 max-h-48 overflow-y-auto text-ink [overflow-wrap:anywhere]"><Md text={value} compact /></dd>
     </div>)}</dl>}
@@ -95,8 +95,8 @@ function FormField({ name, field, value }: { name: string; field: Field; value: 
   const label = field.description ?? plainKey(name)
   const given = typeof value === 'string' ? value : undefined
   if (field.type === 'boolean') return <label className="flex items-center gap-2 text-[13px] text-ink"><Switch name={name} defaultChecked={value === true} aria-label={label} />{label}</label>
-  if (isLong(field)) return <label className="flex flex-col gap-1 text-[12.5px] text-mute">{label}<Textarea name={name} aria-label={label} defaultValue={given} maxLength={field.maxLength} className="min-h-40" /></label>
-  return <label className="flex flex-col gap-1 text-[12.5px] text-mute">{label}<Input name={name} aria-label={label} type={field.secret ? 'password' : 'text'} autoComplete="off" required={field.secret} defaultValue={field.secret ? undefined : given} maxLength={field.maxLength} placeholder={field.secret ? `Paste the ${label.toLowerCase()}` : undefined} /></label>
+  if (isLong(field)) return <label className="flex flex-col gap-1 text-[13px] text-mute">{label}<Textarea name={name} aria-label={label} defaultValue={given} maxLength={field.maxLength} className="min-h-40" /></label>
+  return <label className="flex flex-col gap-1 text-[13px] text-mute">{label}<Input name={name} aria-label={label} type={field.secret ? 'password' : 'text'} autoComplete="off" required={field.secret} defaultValue={field.secret ? undefined : given} maxLength={field.maxLength} placeholder={field.secret ? `Paste the ${label.toLowerCase()}` : undefined} /></label>
 }
 
 function isLong(field: Field): boolean {

@@ -87,7 +87,7 @@ export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
     </div>
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" onClickCapture={(event) => { if (!hold.settling()) return; event.preventDefault(); event.stopPropagation() }}>
       <ErrorNote message={asks.error?.message} />
-      {(live.size > 0 || !asks.data) && <h1 className="mx-auto mt-[76px] mb-[22px] w-full max-w-[592px] px-8 text-[32px]/[1.1] font-semibold tracking-[-.03em] phone:mt-1.5 phone:mb-3 phone:px-5 phone:text-[34px]">Inbox {live.size > 0 && <span className="font-normal text-mute tabular-nums">{live.size}</span>}</h1>}
+      {(live.size > 0 || !asks.data) && <h1 className="mx-auto mt-[76px] mb-[22px] w-full max-w-[592px] px-8 text-[24px]/[32px] font-semibold tracking-[-.03em] phone:mt-1.5 phone:mb-3 phone:px-5 phone:text-[34px]">Inbox {live.size > 0 && <span className="font-normal text-mute tabular-nums">{live.size}</span>}</h1>}
       <div className={cn('mx-auto w-full max-w-[592px] px-4 phone:px-1.5', live.size > 0 && 'pb-[120px]')}>
         {rows.map((ask) => {
           const agent = agents.find((each) => each.id === ask.agentId)
@@ -111,7 +111,7 @@ function Line({ agent, ask, kinds, Body, gone, over, open, error, onToggle, onAn
     <div className={cn('min-h-0 overflow-hidden rounded-xl border-[0.5px] border-transparent', gone && 'border-0', open && 'border-hair bg-card shadow-[0_1px_2px_oklch(0%_0_0/.04)]')}>
       <div className="flex items-center">
       <Button type="button" variant="bare" data-line aria-expanded={open} aria-controls={id} onClick={onToggle}
-        className={cn('flex min-h-14 min-w-0 flex-1 select-none items-center gap-3.5 rounded-xl px-4 py-2.5 text-[15.5px]/[1.35] phone:min-h-[62px] phone:px-3.5 phone:text-[17px]', open ? 'font-semibold text-ink' : 'text-body')}>
+        className={cn('flex min-h-14 min-w-0 flex-1 select-none items-center gap-3.5 rounded-xl px-4 py-2.5 text-base phone:min-h-[62px] phone:px-3.5 phone:text-[17px]', open ? 'font-semibold text-ink' : 'text-body')}>
         {Icon ? <span className="grid size-6 shrink-0 place-items-center"><Icon ask={ask} /></span> : <Face agent={agent} size={32} label={agent.name} className="-mx-1" />}
         <span className="min-w-0 flex-1 text-pretty [overflow-wrap:anywhere]">{ask.title}</span>
         {Icon && <Face agent={agent} size={open ? 32 : 26} label={agent.name} className={open ? undefined : 'mx-[3px]'} />}
@@ -129,7 +129,7 @@ function Line({ agent, ask, kinds, Body, gone, over, open, error, onToggle, onAn
 }
 
 function UndoBar({ held, agent, onUndo }: { held: Held; agent: Agent | undefined; onUndo: () => void }) {
-  return <div className="pointer-events-auto relative flex min-h-11 max-w-[460px] animate-[undo-in_.2s_cubic-bezier(.2,.85,.25,1)] items-center gap-3 overflow-hidden rounded-[22px] bg-ink py-2 pr-2 pl-3 text-[14.5px]/[1.35] text-card phone:text-[16px]">
+  return <div className="pointer-events-auto relative flex min-h-11 max-w-[460px] animate-[undo-in_.2s_cubic-bezier(.2,.85,.25,1)] items-center gap-3 overflow-hidden rounded-[22px] bg-ink py-2 pr-2 pl-3 text-base text-card phone:text-[16px]">
     {agent && <Face agent={agent} size={28} className="-my-1" />}
     <span className="line-clamp-3 min-w-0 text-pretty [overflow-wrap:anywhere]">{held.said}</span>
     <Button type="button" variant="bare" onClick={onUndo} className="h-8 shrink-0 rounded-full px-2.5 font-semibold">Undo</Button>

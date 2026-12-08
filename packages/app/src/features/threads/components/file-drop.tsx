@@ -68,8 +68,8 @@ export type Attachments = ReturnType<typeof useAttachments>
 
 export function FileChip({ name, image, thumb, busy, onOpen, onRemove }: { name: string; image: boolean; thumb?: string; busy?: boolean; onOpen?: () => void; onRemove?: () => void }) {
   const icon = thumb ? <img src={thumb} alt="" className="size-[18px] shrink-0 rounded-[3px] object-cover" /> : <I icon={image ? Image01Icon : File01Icon} size={14} className="shrink-0 text-mute" />
-  const body = <>{busy && !thumb ? <Spinner className="mt-0 size-3" /> : icon}<span className={cn('truncate', busy && thumb && 'text-mute')}>{name}</span>{busy && thumb && <Spinner className="mt-0 size-3" />}</>
-  const chip = 'inline-flex h-7 max-w-[240px] items-center gap-1.5 rounded-md bg-soft px-2 align-middle font-sans text-[12.5px] text-ink'
+  const body = <>{busy && !thumb ? <Spinner className="size-3" /> : icon}<span className={cn('truncate', busy && thumb && 'text-mute')}>{name}</span>{busy && thumb && <Spinner className="size-3" />}</>
+  const chip = 'inline-flex h-7 max-w-[240px] items-center gap-1.5 rounded-md bg-soft px-2 align-middle font-sans text-[13px] text-ink'
   if (onOpen) return <Button type="button" variant="bare" className={cn(chip, 'cursor-pointer hover:bg-mid')} title={`Save ${name}`} onClick={onOpen}>{body}</Button>
   return <span className={chip} title={name}>{body}{onRemove && <Button type="button" variant="bare" className="-mr-1 grid size-5 shrink-0 cursor-pointer place-items-center rounded-sm text-mute hover:text-ink" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove}><I icon={Cancel01Icon} size={12} /></Button>}</span>
 }

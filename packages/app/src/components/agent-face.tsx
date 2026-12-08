@@ -63,7 +63,7 @@ export function FaceStack({ faces, size, max = Infinity, overlap = false, ring =
       return label ? face : <Tooltip key={each.key} label={each.name}>{face}</Tooltip>
     })}
     {more > 0 && (overlap
-      ? <span className="ml-0.5 text-[12px] text-mute tabular-nums">+{more}</span>
+      ? <span className="ml-0.5 text-xs text-mute tabular-nums">+{more}</span>
       : <span className="grid place-items-center rounded-full bg-soft text-[10.5px] font-semibold text-body" style={{ width: size, height: size }}>+{more}</span>)}
   </span>
 }

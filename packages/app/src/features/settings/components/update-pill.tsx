@@ -49,7 +49,7 @@ function UpdateCard({ hut, title, note, children }: { hut?: ReactNode; title: st
     <div className="flex items-center gap-3">
       {hut}
       <div className="grid min-w-0 gap-0.5">
-        <span className="text-[14px] font-semibold">{title}</span>
+        <span className="text-sm font-semibold">{title}</span>
         <span className="text-[13px] text-body">{note}</span>
       </div>
     </div>

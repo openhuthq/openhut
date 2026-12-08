@@ -21,7 +21,7 @@ export function CustomizeDialog({ agent, draft = false, onClose }: { agent: Agen
       const field = formValues(event)
       updateAgent.mutate({ name: field('name').trim(), face: field('face') }, { onSuccess: () => { releaseKickoff(agent.id); onClose() } })
     }}>
-      <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" title="Close" className="absolute top-3 right-3 rounded-full" onClick={cancel}><I icon={Cancel01Icon} size={15} /></Button>
+      <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" title="Close" className="absolute top-3 right-3" onClick={cancel}><I icon={Cancel01Icon} size={15} /></Button>
       <DialogTitle className="text-base/[22px] font-medium">Customize</DialogTitle>
       <FacePicker initial={agent.face ?? JSON.stringify(lookOf(agent))} />
       <Input name="name" autoComplete="off" required maxLength={40} defaultValue={agent.name} aria-label="Name" onInput={(event) => checkName(event.currentTarget)} className="h-10 rounded-lg text-center text-base font-medium" />

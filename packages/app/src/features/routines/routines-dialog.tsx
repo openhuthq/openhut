@@ -43,7 +43,7 @@ function Split({ agent, routines, open }: { agent: Agent; routines: Routine[]; o
         <StatusCircle routine={each} />
         <span className="grid min-w-0 gap-0.5">
           <span className="truncate text-[13px]/[18px]">{each.name}</span>
-          <span className="truncate text-[12px]/[16px] text-mute">{lineOf({ routine: each, now })}</span>
+          <span className="truncate text-xs text-mute">{lineOf({ routine: each, now })}</span>
         </span>
       </a>)}
     </nav>
@@ -60,7 +60,7 @@ function Detail({ agent, routine, now }: { agent: Agent; routine: Routine; now: 
   return <section className="flex min-w-0 flex-1 flex-col">
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-7 pt-6 pb-8">
       <div className="grid gap-1.5">
-        <h2 className="m-0 text-[18px]/[1.3] font-semibold text-balance">{routine.name}</h2>
+        <h2 className="m-0 text-base font-semibold text-balance">{routine.name}</h2>
         <p className="m-0 flex flex-wrap items-center gap-x-1.5 text-[13px] text-body">
           <span>{routine.stopped ?? whenOf(routine)}</span>
           {routine.until && !routine.stopped && <><span className="text-mute-2">·</span><span>until {dateOf(new Date(routine.until))}</span></>}
@@ -69,11 +69,11 @@ function Detail({ agent, routine, now }: { agent: Agent; routine: Routine; now: 
       {agent.canEdit && !routine.stopped && routine.cron && <Settings agent={agent} routine={routine} />}
       <div className="flex gap-3">
         <Face agent={agent} size={28} className="mt-0.5 shrink-0" />
-        <p className="m-0 max-w-[60ch] text-[14px]/[1.6] whitespace-pre-wrap text-ink">{routine.plan}</p>
+        <p className="m-0 max-w-[60ch] text-sm whitespace-pre-wrap text-ink">{routine.plan}</p>
       </div>
       {routine.last && <div className="ml-10 grid gap-1">
-        <span className="text-[12px] text-mute">Last time · {dayOf({ at: new Date(routine.last.at), now })}, {timeOf(new Date(routine.last.at))}</span>
-        <p className="m-0 flex max-w-[60ch] gap-1.5 text-[14px]/[1.6] whitespace-pre-wrap text-ink">
+        <span className="text-xs text-mute">Last time · {dayOf({ at: new Date(routine.last.at), now })}, {timeOf(new Date(routine.last.at))}</span>
+        <p className="m-0 flex max-w-[60ch] gap-1.5 text-sm whitespace-pre-wrap text-ink">
           {routine.last.status === 'failed' && <I icon={CancelCircleIcon} size={15} className="mt-[3px] shrink-0 text-fail" />}
           {saidOf(routine.last)}
         </p>

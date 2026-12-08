@@ -29,13 +29,13 @@ export function RunsOnRow({ agent }: { agent: Agent }) {
       <DropdownMenuTrigger className={cn(ROW, 'h-auto min-h-8 py-1.5 whitespace-normal')} disabled={!!going || !agent.canManage}>
         <I icon={DEVICE_ICONS.server} size={15} className="shrink-0 text-mute" /><span className="shrink-0">Runs on</span>
         <span className={ROW_VALUE}>{going
-          ? <><Spinner className="mt-0" /><span className="truncate">Moving to {going}…</span></>
+          ? <><Spinner /><span className="truncate">Moving to {going}…</span></>
           : <>{here && !here.online && <Dot tone="off" />}<span className="text-right [overflow-wrap:anywhere]">{nameOf({ computers, id: from })}{here && !here.online && ' · Offline'}</span></>}
           <I icon={UnfoldMoreIcon} size={12} className="text-mute" /></span>
       </DropdownMenuTrigger>
       <ComputerMenu computers={computers ?? []} value={from} admin row onPick={go} />
     </DropdownMenu>
-    {line && <p role="status" className="m-0 px-2.5 py-1 text-[12.5px]/[1.45] text-body">{line}</p>}
+    {line && <p role="status" className="m-0 px-2.5 py-1 text-[13px] text-body">{line}</p>}
   </>
 }
 

@@ -46,7 +46,7 @@ function InviteRow({ invite }: { invite: Invite }) {
   const [asking, setAsking] = useState(false)
   return <Row icon={<I icon={Link01Icon} size={16} className="text-mute" />} title={`${ROLE[invite.role]} invite link`}
     note={`Made ${shortDate.format(new Date(invite.createdAt))} · expires ${shortDate.format(new Date(invite.expiresAt))}`}>
-    <Button type="button" variant="ghost" className="h-7 px-2.5 text-[13px] text-fail phone:-mr-1 phone:h-11 phone:bg-transparent phone:px-1 phone:text-[16px]" disabled={revoke.isPending} onClick={() => setAsking(true)}>Revoke</Button>
+    <Button type="button" variant="destructive" size="sm" disabled={revoke.isPending} onClick={() => setAsking(true)}>Revoke</Button>
     <ConfirmDialog open={asking} onOpenChange={setAsking} question="Revoke this invite link?" detail="Anyone who has it can’t join with it anymore." action="Revoke"
       onConfirm={() => revoke.mutate({ id: invite.id }, { onSuccess: () => toast('Invite link revoked', 'It no longer works.'), onError: toastError })} />
   </Row>
@@ -57,8 +57,8 @@ function PersonRow({ person, you, admin }: { person: Person; you: boolean; admin
   const remove = useRemovePerson()
   const [asking, setAsking] = useState(false)
   const next = person.role === 'admin' ? 'member' : 'admin'
-  return <Row icon={<PersonFace name={person.name} email={person.email} size={24} />} title={<span className="flex items-center gap-2">{person.name}{you && <span className="text-[12px] text-mute">You</span>}</span>} note={person.email}>
-    <Badge variant="tag">{ROLE[person.role]}</Badge>
+  return <Row icon={<PersonFace name={person.name} email={person.email} size={24} />} title={<span className="flex items-center gap-2">{person.name}{you && <span className="text-xs text-mute">You</span>}</span>} note={person.email}>
+    <Badge variant="secondary">{ROLE[person.role]}</Badge>
     {admin && person.role !== 'owner' && !you ? <DropdownMenu>
       <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label={`More options for ${person.name}`} title="More" disabled={setRole.isPending || remove.isPending} />}><I icon={MoreHorizontalIcon} size={16} /></DropdownMenuTrigger>
       <MenuCard label="More" row>
@@ -94,34 +94,34 @@ function InviteButton() {
       <ToggleGroupItem value="member" className="justify-center">Member</ToggleGroupItem>
       <ToggleGroupItem value="admin" className="justify-center">Admin</ToggleGroupItem>
     </ToggleGroup>
-    <span className="text-[12px] text-body phone:text-base">{role === 'admin' ? 'Also invites people and changes settings.' : 'Chats with the agents the team shares, and makes their own.'}</span>
+    <span className="text-xs text-body phone:text-base">{role === 'admin' ? 'Also invites people and changes settings.' : 'Chats with the agents the team shares, and makes their own.'}</span>
   </>
   const trigger = <Button type="button" className={cn(PILL, 'gap-1', TINT)} onClick={phone ? () => open('invite') : undefined}><I icon={PlusSignIcon} size={14} />Invite</Button>
   if (phone) return <>
     {trigger}
     {opened && <Dialog size="narrow" label="Invite someone" onClose={close} className="flex flex-col gap-4 px-4 pt-2 pb-[calc(var(--safe-bottom)+16px)]">
-      <div className="flex items-center justify-between"><DialogTitle className="text-[22px]/[28px] font-semibold">Invite someone</DialogTitle><Button type="button" variant="bare" className="h-11 px-0 text-[16px] font-semibold text-hue-blue" onClick={close}>Done</Button></div>
+      <div className="flex items-center justify-between"><DialogTitle className="text-[24px]/[32px] font-semibold">Invite someone</DialogTitle><Button type="button" variant="bare" className="h-11 px-0 text-base font-semibold text-hue-blue" onClick={close}>Done</Button></div>
       {link
         ? <>
           <p className="m-0 rounded-xl bg-soft px-3 py-3 text-base break-all text-ink">{link}</p>
-          {typeof navigator.share === 'function' && <Button type="button" className="h-12 w-full justify-center rounded-xl text-[16px]" onClick={() => void share({ url: link })}>Share</Button>}
-          <Button type="button" variant="secondary" className="h-12 w-full justify-center rounded-xl text-[16px]" onClick={() => void copy(link)}>Copy link</Button>
+          {typeof navigator.share === 'function' && <Button type="button" size="lg" className="w-full" onClick={() => void share({ url: link })}>Share</Button>}
+          <Button type="button" variant="secondary" size="lg" className="w-full" onClick={() => void copy(link)}>Copy link</Button>
         </>
         : <>
           {roles}
-          <Button type="button" className="h-12 w-full justify-center gap-1.5 rounded-xl text-[16px]" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={16} />{invite.isPending ? 'Making the link…' : 'Make invite link'}</Button>
+          <Button type="button" size="lg" className="w-full" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={16} />{invite.isPending ? 'Making the link…' : 'Make invite link'}</Button>
         </>}
       <ErrorNote message={invite.error?.message} />
-      <span className="text-[14px] text-mute">Works once, for 7 days. They pick their name and password.</span>
+      <span className="text-sm text-mute">Works once, for 7 days. They pick their name and password.</span>
     </Dialog>}
   </>
   return <Popover open={opened} onOpenChange={(on) => open(on ? 'invite' : undefined)}>
     <PopoverTrigger render={<Button type="button" className={cn(PILL, 'gap-1', TINT)} />}><I icon={PlusSignIcon} size={14} />Invite</PopoverTrigger>
     <PopoverContent className="w-[280px] gap-2.5 text-sm">
       {roles}
-      <Button type="button" className="h-8 w-full gap-1.5" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={14} />{invite.isPending ? 'Making the link…' : 'Copy invite link'}</Button>
+      <Button type="button" className="w-full" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={14} />{invite.isPending ? 'Making the link…' : 'Copy invite link'}</Button>
       <ErrorNote message={invite.error?.message} />
-      <span className="text-[12px] text-mute">Works once, for 7 days. They pick their name and password.</span>
+      <span className="text-xs text-mute">Works once, for 7 days. They pick their name and password.</span>
     </PopoverContent>
   </Popover>
 }

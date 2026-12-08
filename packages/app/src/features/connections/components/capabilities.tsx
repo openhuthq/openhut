@@ -65,15 +65,15 @@ function Kind({ kind, members, permissionOf, pick, off, open }: { kind: (typeof 
       <CollapsibleTrigger className="group/kind flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2.5 border-0 bg-transparent p-0 text-left">
         <I icon={ArrowRight01Icon} size={14} className="text-mute [transition:transform_.15s] group-data-panel-open/kind:rotate-90" />
         <I icon={kind.icon} size={16} className={kind.hue} />
-        <span className="text-[13.5px] text-ink">{kind.label}</span>
-        <span className="text-[12.5px] text-mute">{members.length} actions</span>
+        <span className="text-sm text-ink">{kind.label}</span>
+        <span className="text-[13px] text-mute">{members.length} actions</span>
       </CollapsibleTrigger>
       <PermissionPicker value={permissionOf(members.map((tool) => tool.name))} label={`${kind.label}: all`} disabled={off} onPick={pick(members.map((tool) => tool.name))} />
     </div>
     <CollapsibleContent>
       <div className="max-h-[248px] overflow-y-auto border-t border-hair bg-tint py-1">
         {members.map((tool) => <div key={tool.name} className="flex h-8 min-w-0 items-center gap-3 pr-2.5 pl-[58px]">
-          <span className="min-w-0 flex-1 truncate text-[12.5px] text-body" title={tool.description}>{tool.label}</span>
+          <span className="min-w-0 flex-1 truncate text-[13px] text-body" title={tool.description}>{tool.label}</span>
           <PermissionPicker compact value={permissionOf([tool.name])} label={tool.label} disabled={off} onPick={pick([tool.name])} />
         </div>)}
       </div>
@@ -101,11 +101,11 @@ export function Repositories({ connection }: { connection: Connection }) {
     </DropdownMenu>}
     {repos.data.manageUrl && <a href={repos.data.manageUrl} target="_blank" rel="noreferrer" className="text-ink underline-offset-2 hover:underline">GitHub ↗</a>}</span>}>
     {repos.isPending ? <span className="h-20 animate-pulse rounded-lg bg-soft" />
-      : repos.error ? <p className="m-0 text-[12.5px] text-mute">{repos.error.message}</p>
+      : repos.error ? <p className="m-0 text-[13px] text-mute">{repos.error.message}</p>
       : <div className="flex max-h-[200px] flex-col overflow-x-hidden overflow-y-auto">
         {list.map((name) => <div key={name} className="group/repo flex h-9 min-w-0 shrink-0 items-center gap-2.5">
           <Glyph name="github" size={16} />
-          <a href={`https://github.com/${owner}/${name}`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-[13.5px] text-ink no-underline hover:underline">{name}</a>
+          <a href={`https://github.com/${owner}/${name}`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-sm text-ink no-underline hover:underline">{name}</a>
           {editable && list.length > 1 && <Button variant="ghost" type="button" size="icon-sm" aria-label={`Remove ${name}`} disabled={change.isPending} onClick={() => change.mutate(list.filter((each) => each !== name))}
             className="text-mute opacity-0 group-hover/repo:opacity-100 hover:text-fail focus-visible:opacity-100"><I icon={Cancel01Icon} size={14} /></Button>}
         </div>)}

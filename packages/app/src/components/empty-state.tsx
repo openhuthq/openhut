@@ -14,7 +14,7 @@ export function EmptyState({ title, line, action, art, inline, mood = 'looking',
   </div>
   return <div data-slot="empty-state" className={cn('flex flex-col items-center gap-3 px-6 py-10 text-center', className)}>
     <Hut mood={mood} className="size-12" />
-    <p className="m-0 max-w-[360px] text-[14px]/[1.5] text-balance text-body">{line}</p>
+    <p className="m-0 max-w-[360px] text-sm text-balance text-body">{line}</p>
     {action}
   </div>
 }

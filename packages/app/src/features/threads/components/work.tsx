@@ -27,21 +27,21 @@ export function WorkLine({ agent, work: all, notes = [], live, answered, onRetry
   const { finished: work, running } = splitLive({ work: all, live })
   const { failed, blocked } = troubleOf(work)
   const marks = [...new Map(work.calls.map((call) => [call.connectionId ?? kindOf(call.tool), call])).values()].slice(0, 3)
-  const now = running && <div className="flex min-w-0 items-center gap-2 py-[3px] text-[13.5px] text-body" role="status">
+  const now = running && <div className="flex min-w-0 items-center gap-2 py-[3px] text-sm text-body" role="status">
     <Orb state={orbOf(running.tool)} className="-mx-[3px]" />
     <span className={cn('truncate', LIVE)}>{running.label}…</span>
   </div>
   if (!work.calls.length) return now
   const only = work.calls.length === 1 && !notes.length ? work.calls[0] : undefined
   if (only) return <>
-    <ul className="m-0 -ml-1 list-none p-0 pl-1 text-[13.5px] text-body"><Row call={only} ms={work.ms} />
+    <ul className="m-0 -ml-1 list-none p-0 pl-1 text-sm text-body"><Row call={only} ms={work.ms} />
       {work.error !== undefined && answered && <li className="flex flex-wrap items-center gap-2 py-1 text-body"><StatusMark mark="failed" size={12} />{work.error}{onRetry && <RetryButton onRetry={onRetry} />}</li>}
     </ul>
     {only.status === 'blocked' && <Blocked agent={agent} call={only} />}
     {now}
   </>
   return <>
-    <Collapsible defaultOpen={work.error !== undefined} className="text-[13.5px] text-body">
+    <Collapsible defaultOpen={work.error !== undefined} className="text-sm text-body">
       <CollapsibleTrigger className="group/work -ml-1 flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent py-[3px] pr-2 pl-1 text-left text-inherit hover:bg-tint">
         <span className="flex shrink-0 items-center gap-1">{marks.map((call) => <Mark key={call.id} call={call} />)}</span>
         <span className="truncate">{summaryOf(work)}</span>
@@ -51,7 +51,7 @@ export function WorkLine({ agent, work: all, notes = [], live, answered, onRetry
         <I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute-2 [transition:transform_.15s] group-data-panel-open/work:rotate-90" />
       </CollapsibleTrigger>
       <CollapsibleContent><ul className="mt-1 mr-0 mb-0.5 ml-[9px] flex list-none flex-col gap-0.5 border-l-[1.5px] border-hair py-0.5 pr-0 pl-3">
-        {notes.map((note, index) => <li key={`note-${index}`} className="py-[3px] text-mute"><Md text={note} compact className="text-[13.5px] text-mute" /></li>)}
+        {notes.map((note, index) => <li key={`note-${index}`} className="py-[3px] text-mute"><Md text={note} compact className="text-sm text-mute" /></li>)}
         {work.calls.map((call) => <Row key={call.id} call={call} />)}
         {work.error !== undefined && answered && <li className="flex flex-wrap items-center gap-2 py-1 text-body"><StatusMark mark="failed" size={12} />{work.error}{onRetry && <RetryButton onRetry={onRetry} />}</li>}
       </ul></CollapsibleContent>
@@ -76,7 +76,7 @@ function Row({ call, ms }: { call: ToolCall; ms?: number }) {
   const head = <span className="flex min-w-0 items-center gap-2">
     <Mark call={call} />
     <span className={cn('shrink-0', status ? 'text-ink' : 'text-body')}>{labelOf(call)}</span>
-    {hint && <span className="min-w-0 truncate font-mono text-[11.5px] text-mute-2">{hint}</span>}
+    {hint && <span className="min-w-0 truncate font-mono text-xs text-mute-2">{hint}</span>}
     {ms !== undefined && ms > 10_000 && <span className="shrink-0 text-mute-2">· {durationOf(ms)}</span>}
     {call.status === 'running' && <Orb state={orbOf(call.tool)} size={16} />}
     {status && <span className="inline-flex shrink-0 items-center gap-1 text-fail"><StatusMark mark={status[1]} size={12} />{status[0]}</span>}
@@ -103,7 +103,7 @@ export function RetryButton({ onRetry }: { onRetry: () => unknown }) {
     setPressed(true)
     void Promise.resolve(onRetry()).finally(() => setPressed(false))
   }
-  return <Button type="button" variant="secondary" className={cn(PILL, 'gap-1.5 not-italic')} disabled={pressed} aria-busy={pressed} onClick={press}>{pressed && <Spinner className="mt-0" />}Retry</Button>
+  return <Button type="button" variant="secondary" className={cn(PILL, 'gap-1.5 not-italic')} disabled={pressed} aria-busy={pressed} onClick={press}>{pressed && <Spinner />}Retry</Button>
 }
 
 function labelOf(call: ToolCall) {
@@ -114,8 +114,8 @@ function labelOf(call: ToolCall) {
 function Detail({ title, text }: { title: string; text: string }) {
   const lines = text.split('\n')
   return <div className="flex flex-col gap-1">
-    <span className="text-[11.5px] text-mute-2">{title}</span>
-    <pre className="m-0 overflow-hidden rounded-lg bg-sidebar px-2.5 py-2 font-mono text-[11.5px]/[1.55] [overflow-wrap:anywhere] whitespace-pre-wrap text-body">{lines.slice(0, 5).join('\n')}{lines.length > 5 && <span className="block text-mute-2">+{lines.length - 5} more lines</span>}</pre>
+    <span className="text-xs text-mute-2">{title}</span>
+    <pre className="m-0 overflow-hidden rounded-lg bg-sidebar px-2.5 py-2 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap text-body">{lines.slice(0, 5).join('\n')}{lines.length > 5 && <span className="block text-mute-2">+{lines.length - 5} more lines</span>}</pre>
   </div>
 }
 

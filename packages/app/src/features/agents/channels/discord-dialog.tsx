@@ -53,10 +53,10 @@ export function DiscordDialog({ agent, channel, onClose }: { agent: Agent; chann
         {channel && !joined && <>
           {channel.link && <div><a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href={channel.link} target="_blank" rel="noreferrer"><I icon={LinkSquare02Icon} size={12} />Add {agent.name} to a server</a></div>}
           <p className={HINT}>Discord opens with the right permissions already ticked. Pick the server, then <b>Authorize</b>.</p>
-          <span className="inline-flex items-center gap-2 text-[12px] text-mute"><Spinner className="mt-0 size-3" />Waiting for {agent.name} to join…</span>
+          <span className="inline-flex items-center gap-2 text-xs text-mute"><Spinner className="size-3" />Waiting for {agent.name} to join…</span>
           <ErrorNote message={conversations.error?.message} />
         </>}
-        {live && channel.link && <a className="w-fit text-[12px] text-mute" href={channel.link} target="_blank" rel="noreferrer">Add it to another server</a>}
+        {live && channel.link && <a className="w-fit text-xs text-mute" href={channel.link} target="_blank" rel="noreferrer">Add it to another server</a>}
       </Step>
     </form>
     <Step n={3} title="Pick its channels" state={joined ? 'now' : 'next'}>

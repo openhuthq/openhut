@@ -53,7 +53,7 @@ export function WebhookSetupCard({ agentId, card, done }: { agentId: string; car
 function Value({ label, shown, copy, action }: { label: string; shown: string; copy: string; action: string }) {
   return <div className="flex min-h-8 min-w-0 items-center gap-2 text-[13px] phone:flex-wrap phone:gap-y-1 phone:py-1">
     <span className="w-16 shrink-0 text-mute">{label}</span>
-    <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink phone:basis-full phone:whitespace-normal phone:[overflow-wrap:anywhere]">{shown}</code>
+    <code className="min-w-0 flex-1 truncate font-mono text-xs text-ink phone:basis-full phone:whitespace-normal phone:[overflow-wrap:anywhere]">{shown}</code>
     <CopyButton text={copy} label={action} variant="ghost" className="phone:-ml-2.5" />
   </div>
 }

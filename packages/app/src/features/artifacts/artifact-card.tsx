@@ -71,8 +71,8 @@ function CardLink({ agentId, threadId, card }: { agentId: string; threadId: stri
   const body = <>
     <KindTile kind={shown.kind} title={shown.title} />
     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <b className="truncate text-[14px]/[20px] font-medium">{shown.title}</b>
-      <span className="flex items-center gap-1 text-[12px]/[16px] font-medium text-mute"><I icon={ACCESS_ICON[shown.access]} size={11} />{metaOf(shown)}</span>
+      <b className="truncate text-sm font-medium">{shown.title}</b>
+      <span className="flex items-center gap-1 text-xs font-medium text-mute"><I icon={ACCESS_ICON[shown.access]} size={11} />{metaOf(shown)}</span>
     </span>
     <I icon={card.kind === 'file' ? Download04Icon : ArrowRight01Icon} size={16} className="shrink-0 text-mute" />
   </>

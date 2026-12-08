@@ -78,7 +78,7 @@ function PostgresSheet({ item, close, returned }: FlowProps) {
         <span />
         <Field label="Password"><Input mono name="password" type="password" required autoComplete="off" /></Field>
       </div>}
-    <span className="flex items-center gap-2 text-[12px] text-mute">Use a read-only role.<CopyButton text={ROLE_SQL} label="Copy SQL" className={PILL} /></span>
+    <span className="flex items-center gap-2 text-xs text-mute">Use a read-only role.<CopyButton text={ROLE_SQL} label="Copy SQL" className={PILL} /></span>
   </SetupSheet>
 }
 
@@ -105,7 +105,7 @@ function ClickHouseSheet({ item, close, returned }: FlowProps) {
         <Field label="Password"><Input mono name="password" type="password" autoComplete="off" /></Field>
         <Field label="Database"><Input mono name="database" placeholder="e.g. default" autoComplete="off" /></Field>
       </div>}
-    <span className="flex items-center gap-2 text-[12px] text-mute">Use a user that can only read.<CopyButton text={CLICKHOUSE_SQL} label="Copy SQL" className={PILL} /></span>
+    <span className="flex items-center gap-2 text-xs text-mute">Use a user that can only read.<CopyButton text={CLICKHOUSE_SQL} label="Copy SQL" className={PILL} /></span>
   </SetupSheet>
 }
 
@@ -128,7 +128,7 @@ function BetterStackSheet({ item, close, returned }: FlowProps) {
     foot={FOOT(close, create.isPending, 'Test and connect')}>
     {name(fieldError(create.error, 'name'))}
     <Field label="Telemetry API token" error={fieldError(create.error, 'token')}><Input mono name="token" type="password" required placeholder="Paste the token" autoComplete="off" /></Field>
-    <span className="flex items-center gap-2 text-[12px] text-mute">From API tokens › Team-based tokens, the one marked Telemetry.<a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href="https://betterstack.com/settings/api-tokens/0" target="_blank" rel="noreferrer">Open Better Stack</a></span>
+    <span className="flex items-center gap-2 text-xs text-mute">From API tokens › Team-based tokens, the one marked Telemetry.<a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href="https://betterstack.com/settings/api-tokens/0" target="_blank" rel="noreferrer">Open Better Stack</a></span>
   </SetupSheet>
 }
 
@@ -143,7 +143,7 @@ function ConvexSheet({ item, close, returned }: FlowProps) {
     foot={FOOT(close, create.isPending, 'Test and connect')}>
     {name(fieldError(create.error, 'name'))}
     <Field label="Deploy key" error={fieldError(create.error, 'deployKey')}><Input mono name="deployKey" type="password" required placeholder="e.g. prod:happy-otter-123|eyJ…" autoComplete="off" /></Field>
-    <span className="flex items-center gap-2 text-[12px] text-mute">From Settings › Deploy keys. Convex’s official MCP server runs on this computer with it.<a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href="https://dashboard.convex.dev" target="_blank" rel="noreferrer">Open Convex</a></span>
+    <span className="flex items-center gap-2 text-xs text-mute">From Settings › Deploy keys. Convex’s official MCP server runs on this computer with it.<a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href="https://dashboard.convex.dev" target="_blank" rel="noreferrer">Open Convex</a></span>
   </SetupSheet>
 }
 

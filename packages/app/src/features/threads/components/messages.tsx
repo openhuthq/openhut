@@ -96,7 +96,7 @@ function ErrorLines({ agentId, error, onRetry }: { agentId: string; error: strin
   const { head, hint } = errorParts(error)
   const rest = withoutRetry(hint).trim()
   const shown = rest && `, ${rest.charAt(0).toLowerCase()}${rest.slice(1)}`
-  return <span role="alert" className="flex min-h-5 items-center gap-2 text-[14px]/[20px] text-body phone:text-base/[20px]">
+  return <span role="alert" className="flex min-h-5 items-center gap-2 text-sm text-body phone:text-base/[20px]">
     <I icon={AlertCircleIcon} size={15} className="shrink-0 text-fail" />
     <span className="min-w-0 flex-1 truncate">{shown ? head.replace(/[.!]$/, '') : head}{shown && <span className="text-mute">{shown.split(/(Setup)/).map((part, index) => part === 'Setup' ? <a key={index} href={`${agentPath({ agentId, dialog: 'setup', detail: 'general' })}`} className="text-hue-blue no-underline">Setup</a> : part)}</span>}</span>
     {onRetry && <span className="-my-1 shrink-0"><RetryButton onRetry={onRetry} /></span>}
@@ -156,7 +156,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const handed = z.safeParse(Handed, message.metadata).data?.to.filter((id) => id !== agent.id) ?? []
   const dock = useContext(ThinkingDock)
   const waiting = live && !blocks.length
-  const status = waiting && <div role="status" className="mb-3 flex h-8 min-w-0 items-center gap-2.5 pl-0.5 text-[14px]/[20px] text-ink phone:text-base/[20px]">
+  const status = waiting && <div role="status" className="mb-3 flex h-8 min-w-0 items-center gap-2.5 pl-0.5 text-sm text-ink phone:text-base/[20px]">
     <span className={cn('grid size-8 shrink-0 origin-bottom place-items-center', step === WAKING_UP ? WAKING_FACE : 'talking motion-safe:animate-[hop_1.8s_ease-in-out_infinite]')}><Face agent={agent} size={32} snug label={agent.name} /></span>
     {shownStep && shownStep !== WAITING ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate"><Patient step={shownStep} /></span><span className="text-mute"><Since from={startedAt ? Date.parse(startedAt) : born.current} /></span></span>
       : shownStep === WAITING ? <span className="truncate">Waiting…</span>
@@ -178,7 +178,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
       {message.parts.map((part, index) => part.type === 'data-artifact' && <parts.Artifact key={index} agentId={agentId} threadId={threadId} data={part.data} />)}
       {message.parts.flatMap((part, index) => part.type === 'data-asked' ? part.data.map((each, at) => <AskedCard key={`${index}-${at}`} asked={each} helper={agents.find((agent) => agent.id === each.agentId)} />) : [])}
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
-      {!live && error === 'Stopped.' && <span role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[14px]/[20px] text-body phone:-mt-1.5 phone:text-base/[20px] phone:min-h-[34px] phone:[&>button]:-my-[5px]"><span className="min-w-0 flex-1">{error}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
+      {!live && error === 'Stopped.' && <span role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-body phone:-mt-1.5 phone:text-base/[20px] phone:min-h-[34px] phone:[&>button]:-my-[5px]"><span className="min-w-0 flex-1">{error}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
       {!live && error !== undefined && error !== 'Stopped.' && <ErrorLines agentId={agent.id} error={shownError} onRetry={onRetry} />}
     </div></CopyMenu>
   </div>{handed.length > 0 && !live && <HandoffLine from={agent} to={handed.flatMap((id) => agents.find((each) => each.id === id) ?? [])} />}</>
@@ -227,7 +227,7 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
   const people = usePeople().data
   const named = (email: string) => people?.find((person) => person.email === email)?.name || personName(email)
   const other = author && me && author !== me ? author : undefined
-  if (other && call?.card) return <div className="flex flex-col items-end gap-1.5"><span className="text-[12.5px]/[16px] text-mute">{named(other)}</span><CallCardMessage call={call} card={call.card} name={other} text={text} /></div>
+  if (other && call?.card) return <div className="flex flex-col items-end gap-1.5"><span className="text-[13px] text-mute">{named(other)}</span><CallCardMessage call={call} card={call.card} name={other} text={text} /></div>
   const sentFiles = files.length > 0 && <div className={cn('flex max-w-[78%] flex-wrap gap-1.5', !other && 'justify-end')}>{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</div>
   const bubble = (className: string) => text && <CopyMenu text={text}><div className={cn('max-w-[min(520px,78%)] rounded-xl px-3 py-1.5 text-base/[22px] [overflow-wrap:anywhere] transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none', className)}>{body}</div></CopyMenu>
   if (other) return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">

@@ -43,7 +43,7 @@ export function firstFocusable(popup: HTMLElement | null) {
     const style = getComputedStyle(element)
     return (element.scrollHeight > element.clientHeight && SCROLLING.has(style.overflowY)) || (element.scrollWidth > element.clientWidth && SCROLLING.has(style.overflowX))
   }
-  const found = [...popup?.querySelectorAll<HTMLElement>('*') ?? []].find((element) => element.checkVisibility({ visibilityProperty: true }) && (element.matches(FOCUSABLE) || scrolls(element)))
+  const found = [...popup?.querySelectorAll<HTMLElement>('*') ?? []].find((element) => element.checkVisibility({ visibilityProperty: true }) && element.getAttribute('aria-label') !== 'Close' && (element.matches(FOCUSABLE) || scrolls(element)))
   return popup?.querySelector<HTMLElement>('[data-autofocus]') ?? found ?? true
 }
 

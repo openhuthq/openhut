@@ -50,12 +50,12 @@ function Header({ detail, onBack, onClose }: { detail?: Template; onBack: () => 
       : <span className="grid size-7 shrink-0 place-items-center text-mute"><I icon={GridViewIcon} size={16} /></span>}
     {detail
       ? <>
-        <Button type="button" variant="bare" onClick={onBack} className="text-[14px] text-mute hover:text-ink">Templates</Button>
+        <Button type="button" variant="bare" onClick={onBack} className="text-sm text-mute hover:text-ink">Templates</Button>
         <I icon={ArrowRight01Icon} size={13} className="shrink-0 text-mute-2" />
-        <DialogTitle className="truncate text-[14px] font-medium">{detail.name}</DialogTitle>
+        <DialogTitle className="truncate text-sm font-medium">{detail.name}</DialogTitle>
       </>
       : <>
-        <DialogTitle className="text-[14px] font-medium">Templates</DialogTitle>
+        <DialogTitle className="text-sm font-medium">Templates</DialogTitle>
       </>}
   </header>
 }
@@ -90,7 +90,7 @@ function Card({ template, onOpen, big = false, by }: { template: Template; onOpe
       ? <span className="grid h-[132px] place-items-center" style={{ background: backdrop(template) }}><span className="transition-transform duration-200 ease-(--ease-spring) group-hover:scale-105"><Face agent={shown(template)} size={84} /></span></span>
       : <span className="px-4 pt-4"><Face agent={shown(template)} size={40} /></span>}
     <span className={cn('flex flex-col gap-1 px-4 pb-4', big ? 'pt-3.5' : 'pt-3')}>
-      <span className="text-[14px]/[20px] font-medium text-ink">{template.name}</span>
+      <span className="text-sm font-medium text-ink">{template.name}</span>
       <span className="line-clamp-2 min-h-[36px] text-[13px]/[18px] font-book text-mute">{template.summary}</span>
       {by && <SharedBy email={by} className="mt-1" />}
     </span>
@@ -102,7 +102,7 @@ function Scratch({ onClick }: { onClick: () => void }) {
     className="group flex min-w-0 flex-col items-stretch overflow-hidden rounded-xl border border-dashed border-mid bg-card text-left transition-colors duration-150 hover:border-mute-2 focus-visible:border-mute-2">
     <span className="grid h-[132px] place-items-center bg-tint"><span className="grid size-14 place-items-center rounded-full border border-mid text-body transition-transform duration-200 ease-(--ease-spring) group-hover:scale-105"><I icon={PlusSignIcon} size={22} /></span></span>
     <span className="flex flex-col gap-1 px-4 pt-3.5 pb-4">
-      <span className="text-[14px]/[20px] font-medium text-ink">From scratch</span>
+      <span className="text-sm font-medium text-ink">From scratch</span>
       <span className="line-clamp-2 min-h-[36px] text-[13px]/[18px] font-book text-mute">Name it and tell it its job.</span>
     </span>
   </Button>
@@ -118,7 +118,7 @@ function PhoneActions({ template, link }: { template: Template; link: string }) 
   const make = (shared: boolean, customize = false) => create.mutate({ template, shared, customize }, { onError: toastError })
   const [copied, setCopied] = useState(false)
   return <div className="mt-4 flex flex-col gap-4">
-    <Button type="button" className="h-12 w-full justify-center rounded-xl text-[16px]" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
+    <Button type="button" size="lg" className="w-full" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
     <Rows>
       <Row icon={<I icon={UserGroupIcon} size={20} className="text-hue-blue" />} title="Create for the team" disabled={create.isPending} onClick={() => make(true)} />
       <Row icon={<I icon={PencilEdit02Icon} size={20} className="text-hue-blue" />} title="Customize first" disabled={create.isPending} onClick={() => make(false, true)} />
@@ -155,7 +155,7 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
         <div className="flex items-center gap-8 overflow-hidden rounded-xl border border-hair bg-sidebar p-6 phone:gap-3.5 phone:rounded-2xl phone:border-0 phone:bg-card phone:p-4 dark:phone:bg-raised/75">
           <span className="shrink-0"><Face agent={shown(template)} size={phone ? 56 : 96} /></span>
           <div className="flex min-w-0 flex-col phone:w-full">
-            <h2 className="m-0 text-[20px]/[26px] font-semibold text-ink phone:sr-only">{template.name}</h2>
+            <h2 className="m-0 text-[24px]/[32px] font-semibold text-ink phone:sr-only">{template.name}</h2>
             <p className="m-0 mt-2 text-base/[1.55] text-body phone:mt-0 phone:text-base/[20px]">{template.summary}</p>
             {!phone && <div className="mt-5 flex items-center gap-2"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>}
             {template.apps.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-[13px] text-mute">Works with
@@ -173,7 +173,7 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
 
 function SharedBy({ email, className }: { email: string; className?: string }) {
   const name = usePeople().data?.find((person) => person.email === email)?.name || personName(email)
-  return <span className={cn('text-[12.5px] text-mute', className)}>Shared by {name}</span>
+  return <span className={cn('text-[13px] text-mute', className)}>Shared by {name}</span>
 }
 
 function Shared({ team, onRemoved }: { team: NonNullable<Template['team']>; onRemoved: () => void }) {
@@ -191,12 +191,12 @@ function Examples({ template }: { template: Template }) {
       <div className="flex gap-3">
         {me ? <PersonFace name={me.name} email={me.email} size={28} /> : <span className="size-7 shrink-0" />}
         <div className="flex min-w-0 flex-col items-start gap-1"><span className="text-[13px] text-body">{me?.name ?? 'You'}</span>
-          <span className="rounded-[4px_14px_14px_14px] bg-soft px-3.5 py-2 text-[14px]/[1.5] text-ink">{example.ask}</span></div>
+          <span className="rounded-[4px_14px_14px_14px] bg-soft px-3.5 py-2 text-sm text-ink">{example.ask}</span></div>
       </div>
       <div className="flex gap-3">
         <span className="-mx-[3px] -mt-[3px]"><Face agent={shown(template)} size={34} /></span>
         <div className="flex min-w-0 flex-col gap-1"><span className="text-[13px] text-body">{template.name}</span>
-          <span className="text-[14px]/[1.6] text-ink">{example.answer}</span></div>
+          <span className="text-sm text-ink">{example.answer}</span></div>
       </div>
     </div>)}
   </div>
@@ -204,7 +204,7 @@ function Examples({ template }: { template: Template }) {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section className="mt-9 flex flex-col gap-3">
-    <h3 className="m-0 flex items-center text-[14px]/[20px] font-medium text-ink phone:text-[17px]/[22px] phone:font-semibold">{title}</h3>
+    <h3 className="m-0 flex items-center text-sm font-medium text-ink phone:text-[17px]/[22px] phone:font-semibold">{title}</h3>
     {children}
   </section>
 }

@@ -31,8 +31,8 @@ const PR_ICON: Record<PrState, { icon: IconSvgElement; tone: string }> = {
   closed: { icon: GitPullRequestClosedIcon, tone: 'text-fail' },
   gone: { icon: GitPullRequestClosedIcon, tone: 'text-mute' },
 }
-const CARD_ROW = 'flex h-10 w-full shrink-0 items-center gap-2.5 rounded-none px-3 text-left text-[14px] font-normal text-ink no-underline hover:bg-hover'
-const ROW = cn('flex h-9 w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-[14px] font-normal text-ink no-underline', HOVER)
+const CARD_ROW = 'flex h-10 w-full shrink-0 items-center gap-2.5 rounded-none px-3 text-left text-sm font-normal text-ink no-underline hover:bg-hover'
+const ROW = cn('flex h-9 w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-normal text-ink no-underline', HOVER)
 
 export function Overview({ agent, threadId, browsing, preview, onBrowser }: { agent: Agent; threadId: string; browsing: boolean; preview?: ReactNode; onBrowser?: () => void }) {
   const threads = useThreads()
@@ -80,12 +80,12 @@ export function Overview({ agent, threadId, browsing, preview, onBrowser }: { ag
         {prs.map((pr) => { const state = (pr.state ?? 'open') as PrState; return <a key={pr.url} href={pr.url} target="_blank" rel="noreferrer" className={CARD_ROW}>
           <span className={cn('flex shrink-0', PR_ICON[state].tone)}><I icon={PR_ICON[state].icon} size={15} /></span>
           <span className="min-w-0 flex-1 truncate">{pr.title ?? pr.url.split('/').slice(3, 5).join('/')}</span>
-          <span className="shrink-0 text-[12.5px] text-mute-2 tabular-nums">{pr.label} · {PR_WORD[state]}</span>
+          <span className="shrink-0 text-[13px] text-mute-2 tabular-nums">{pr.label} · {PR_WORD[state]}</span>
         </a> })}
         {issues.map((issue) => <a key={issue.url} href={issue.url} target="_blank" rel="noreferrer" className={CARD_ROW}>
           <span className="grid size-[15px] shrink-0 place-items-center"><Glyph name="linear" size={13} /></span>
           <span className="min-w-0 flex-1 truncate">{issue.title ?? issue.label}</span>
-          {issue.title && <span className="shrink-0 font-mono text-[12px] text-mute-2">{issue.label}</span>}
+          {issue.title && <span className="shrink-0 font-mono text-xs text-mute-2">{issue.label}</span>}
         </a>)}
       </Fold>}
     </>}
@@ -120,7 +120,7 @@ function ThreadLine({ row, progress, active }: { row: Row; progress: Progress | 
   return <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} aria-current={active ? 'page' : undefined} className={cn(CARD_ROW, active && 'font-medium')}>
     <StatusMark mark={progress ? MARK[progress.state] : markOf(row)} />
     <span className="min-w-0 flex-1 truncate">{shownTitle(thread.title)}</span>
-    <span className="shrink-0 text-[12.5px] font-normal text-mute-2 tabular-nums">{ago(thread.updatedAt)}</span>
+    <span className="shrink-0 text-[13px] font-normal text-mute-2 tabular-nums">{ago(thread.updatedAt)}</span>
   </a>
 }
 
@@ -131,7 +131,7 @@ function markOf({ thread, status }: Row): Mark | null {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section aria-label={title} className="flex flex-col gap-1">
-    <div className="flex h-7 items-center px-2.5"><h3 className="m-0 text-[12px]/[16px] font-medium text-mute">{title}</h3></div>
+    <div className="flex h-7 items-center px-2.5"><h3 className="m-0 text-xs font-medium text-mute">{title}</h3></div>
     {children}
   </section>
 }
@@ -167,5 +167,5 @@ function MachineState({ agent }: { agent: Agent }) {
     : agent.health === 'starting' ? ['wait', 'Starting']
       : agent.health === 'not_answering' || agent.health === 'setup_failed' || agent.health === 'no_seat' ? ['bad', 'Not answering']
         : ['on', 'Awake']
-  return <span className="flex shrink-0 items-center gap-1.5 text-[12.5px] text-mute" title={agent.healthDetail || undefined}>{tone && <Dot tone={tone} />}{label}</span>
+  return <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-mute" title={agent.healthDetail || undefined}>{tone && <Dot tone={tone} />}{label}</span>
 }

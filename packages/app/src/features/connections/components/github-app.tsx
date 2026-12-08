@@ -55,7 +55,7 @@ function repos(count: number | null, before: string): string {
 export function Avatar({ url, name, org, size = 24 }: { url: string; name: string; org: boolean; size?: number }) {
   const [broken, setBroken] = useState(false)
   const shape = org ? 'rounded-[5px]' : 'rounded-full'
-  if (broken || !url) return <span className={cn(SIZES[size] ?? 'size-6', 'grid shrink-0 place-items-center bg-ink text-[11px] font-semibold text-card', shape)}>{initialsOf({ name, count: 1 })}</span>
+  if (broken || !url) return <span className={cn(SIZES[size] ?? 'size-6', 'grid shrink-0 place-items-center bg-ink text-xs font-semibold text-card', shape)}>{initialsOf({ name, count: 1 })}</span>
   return <img src={url} alt="" width={size} height={size} onError={() => setBroken(true)} className={cn('shrink-0 object-cover shadow-[0_0_0_1px_var(--hair)]', shape)} />
 }
 
@@ -235,7 +235,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
       blurb: `on ${app.owner}`,
       safe: live ? (blocked && !lost ? 'Your browser blocked the window.' : undefined) : <ConfirmButton variant="destructive" size="sm" question="Remove GitHub?" detail="Agents lose access to GitHub." action="Remove"
         onConfirm={() => remove.mutateAsync(undefined).then(onClose)}>Remove</ConfirmButton>,
-      foot: <><a href={app.settingsUrl} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center text-[12.5px] text-mute no-underline hover:text-ink hover:underline">Add an avatar on GitHub</a>{action()}</>,
+      foot: <><a href={app.settingsUrl} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center text-[13px] text-mute no-underline hover:text-ink hover:underline">Add an avatar on GitHub</a>{action()}</>,
       children: line(),
     },
   }

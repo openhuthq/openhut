@@ -113,7 +113,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
         <Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Attach files" title="Attach files" disabled={!ready} onClick={() => picker.current?.click()}><I icon={Attachment01Icon} size={16} /></Button>
         {clear}
         <span className="ml-auto flex items-center gap-2"><PresenceFaces agent={agent} threadId={threadId} members={members} />
-          {voice.phase === 'transcribing' && <span className="text-[12.5px] text-mute" role="status">Transcribing…</span>}
+          {voice.phase === 'transcribing' && <span className="text-[13px] text-mute" role="status">Transcribing…</span>}
           {voice.phase === 'recording' && <Tooltip label="Cancel (Esc)"><Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Cancel recording" onClick={voice.cancel}><I icon={Cancel01Icon} size={16} /></Button></Tooltip>}
           {dictation && !listening && <Tooltip label="Dictate ⌥Space"><Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Dictate" disabled={!ready} onClick={() => void voice.start()}><I icon={Mic01Icon} size={16} /></Button></Tooltip>}
           {listening ? <Button type="button" size="icon" className={cn('rounded-full', HIT_44, voice.phase === 'transcribing' && 'bg-hover')} aria-label={voice.phase === 'recording' ? 'Done' : 'Transcribing'} disabled={voice.phase === 'transcribing'} onClick={voice.finish}>{voice.phase === 'recording' ? <I icon={Tick02Icon} className="text-primary-foreground" /> : <I icon={Loading03Icon} className="animate-spin text-ink" />}</Button>
@@ -130,7 +130,7 @@ function Listening({ levels, started }: { levels: number[]; started: number }) {
   return <div className="visible absolute inset-x-0 top-0 flex h-[25px] items-center gap-2.5 px-1.5" role="status" aria-label="Recording">
     <span className="size-2 shrink-0 animate-[blinkdot_1.2s_infinite] rounded-full bg-fail" />
     <span className="flex h-[22px] flex-1 items-center justify-end gap-0.5 overflow-hidden">{levels.map((level, index) => <i key={index} className="h-[clamp(3px,calc(3px+var(--i)*40px),22px)] w-[2px] shrink-0 rounded-full bg-ink/75" style={{ '--i': level } as CSSProperties} />)}</span>
-    <span className="font-mono text-[12px] text-body tabular-nums">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
+    <span className="font-mono text-xs text-body tabular-nums">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
   </div>
 }
 
@@ -149,7 +149,7 @@ function VoiceProblem({ problem, onRetry }: { problem: Problem; onRetry?: () => 
   return <p className={cn(HINT, 'mx-auto mt-2 flex max-w-[768px] items-center gap-1.5 px-1 text-fail [&_a]:text-fail [&_a]:underline')} role="alert">
     <span className="size-1.5 shrink-0 rounded-full bg-fail" />
     <span>{PROBLEMS[problem]}</span>
-    {onRetry && <Button type="button" variant="link" className="text-[12px] font-normal text-fail underline" onClick={onRetry}>Try again</Button>}
+    {onRetry && <Button type="button" variant="link" className="text-xs font-normal text-fail underline" onClick={onRetry}>Try again</Button>}
   </p>
 }
 
