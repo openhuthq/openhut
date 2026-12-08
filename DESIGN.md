@@ -5,9 +5,9 @@ description: A calm, monochrome work app for a team of AI agents. One near-black
 
 colors:
   ink: "#1c1c1c"            # dark: "#f5f5f5"
-  body: "#1c1c1cad"         # ink 68% · dark "#f5f5f5a8"
-  mute: "#1c1c1c8f"         # ink 56% · dark "#f5f5f58a"
-  mute-2: "#1c1c1c66"       # ink 40% · dark "#f5f5f561"
+  body: "#1c1c1ccc"         # ink 80% · dark "#f5f5f5d1"
+  mute: "#1c1c1cad"         # ink 68% · dark "#f5f5f5ad"
+  mute-2: "#1c1c1c85"       # ink 52% · dark "#f5f5f580"
   canvas: "#ffffff"         # dark "#161616" — chat and page surface
   sidebar: "#f5f5f5"        # dark "#0e0e0e" — sidebar and right panel
   card: "#ffffff"           # dark "#1f1f1f" — anything raised

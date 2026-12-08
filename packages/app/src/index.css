@@ -118,7 +118,7 @@
   :root {
     color-scheme: light;
     --sidebar: #f5f5f5; --hover: #1c1c1c0f; --picked: #1c1c1c14; --canvas: #ffffff; --card: #ffffff; --raised: #ffffff; --soft: #1c1c1c0f; --mid: #1c1c1c24;
-    --hair: #1c1c1c14; --ink: #1c1c1c; --body: #1c1c1cad; --mute: #1c1c1c8f; --mute-2: #1c1c1c66;
+    --hair: #1c1c1c14; --ink: #1c1c1c; --body: #1c1c1ccc; --mute: #1c1c1cad; --mute-2: #1c1c1c85;
     --tint: #1c1c1c0a; --wait: #D9824A; --unread: #1680f3; --star: #f59312;
     --primary: #1c1c1c; --primary-hover: #363636; --on-primary: #fff; --breeze: var(--ink);
     --night: #0b0b0c; --night-muted: #9a9aa2;
@@ -136,7 +136,7 @@
   :root[data-theme='dark'] {
     color-scheme: dark;
     --sidebar: #0e0e0e; --hover: #f5f5f50f; --picked: #f5f5f514; --canvas: #161616; --card: #1f1f1f; --raised: #2c2c2c; --soft: #f5f5f514; --mid: #f5f5f51f;
-    --hair: #f5f5f512; --ink: #f5f5f5; --body: #f5f5f5a8; --mute: #f5f5f58a; --mute-2: #f5f5f561;
+    --hair: #f5f5f512; --ink: #f5f5f5; --body: #f5f5f5d1; --mute: #f5f5f5ad; --mute-2: #f5f5f580;
     --tint: #f5f5f50d; --wait: #e0935f;
     --primary: #f5f5f5; --primary-hover: #dbdbdb; --on-primary: #161616;
     --pass: oklch(72% .18 145); --fail: oklch(66% .19 25);
