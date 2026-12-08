@@ -178,7 +178,9 @@ function applied(row: Row): boolean {
 function askCard(row: Row): CardSpec {
   const input = JSON.parse(row.input) as Record<string, unknown>
   const choices = choicesOf(row)
-  const answered = row.status === 'open' || applied(row) ? undefined : row.note ? `${ANSWERED[row.status] ?? row.status}: ${row.note}` : ANSWERED[row.status]
+  const replies = !!kinds()[row.kind]?.replies
+  const word = replies && row.status === 'done' ? 'Answered' : ANSWERED[row.status] ?? row.status
+  const answered = row.status === 'open' || applied(row) ? undefined : row.note ? `${word}: ${row.note}` : word
   const elements: Record<string, CardElement> = {}
   const children: string[] = []
   const add = (id: string, element: CardElement) => { elements[id] = element; children.push(id) }
@@ -191,7 +193,7 @@ function askCard(row: Row): CardSpec {
   elements.open = { type: 'LinkButton', props: { label: 'Open in OpenHut', url: `${publicAddress()}/inbox` } }
   add('actions', { type: 'Actions', props: {}, children: [...buttons, 'open'] })
   const status = answered ? (row.status === 'done' ? 'done' : 'info') : row.status === 'done' ? 'done' : 'needs_you'
-  elements.card = { type: 'Card', props: { title: row.title.slice(0, 150), subtitle: row.why.slice(0, 300), status }, children }
+  elements.card = { type: 'Card', props: { title: row.title.slice(0, 150), ...!replies && { subtitle: row.why.slice(0, 300) }, status }, children }
   return { root: 'card', elements }
 }
 

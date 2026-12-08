@@ -5,6 +5,7 @@ import { config } from '../../server/platform/config.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
 import { unseal } from '../../server/platform/secrets.ts'
 import { forward } from '../../server/relay/forward.ts'
+import { listen } from '../../server/platform/events.ts'
 
 const STARTING_STATUS = [502, 503, 504]
 const POLL_MS = 1000
@@ -107,6 +108,11 @@ async function stopRun({ agent, run }: { agent: { id: string; net: number; chann
 }
 
 const DOWN = new Map<string, number>()
+const RESTARTING = /^agent\.(applying|applied|updated)$/
+listen(({ name, target }) => {
+  const starting = name === 'agent.health_changed' && String((target as { health?: unknown } | undefined)?.health).endsWith(':starting')
+  if (target?.id && (starting || RESTARTING.test(name))) DOWN.delete(String(target.id))
+})
 
 async function call({ agent, session, message, system, signal, onStarting }: { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal; onStarting: () => void }): Promise<ReadableStream<Uint8Array>> {
   const down = (DOWN.get(agent.id) ?? 0) > Date.now() - config.startWaitMs

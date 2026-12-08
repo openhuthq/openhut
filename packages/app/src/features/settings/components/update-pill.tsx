@@ -14,6 +14,7 @@ export function UpdateEverything() {
   const client = useQueryClient()
   const [doing, setDoing] = useState('')
   const servers = behind({ computers, admins })
+
   const run = useMutation({
     mutationFn: async () => {
       const outcomes = await updateServers({
@@ -27,6 +28,14 @@ export function UpdateEverything() {
     onError: toastError,
     onSettled: () => setDoing(''),
   })
+  const ongoing = run.isPending ? undefined : admins.find((each) => each.admin?.server.update?.status === 'running')
+  const since = ongoing?.admin?.server.update?.startedAt
+  useEffect(() => {
+    if (!since) return
+    const timer = setInterval(() => void client.invalidateQueries({ queryKey: COMPUTERS_KEY }), 3000)
+    return () => clearInterval(timer)
+  }, [since, client])
+  if (since) return <UpdateCard title={`Updating ${computers.find((each) => each.id === ongoing?.computer.id)?.name ?? ''}…`.replace(' …', '…')} note="Your agents keep working"><Rider since={since} /></UpdateCard>
   if (!servers.length) return null
   const what = [...servers.map((server) => `${server.name} → ${admins.find((each) => each.computer.id === server.id)?.admin?.server.latestBuild ?? 'latest'}`)].filter(Boolean).join(', ')
   if (run.isPending) return <UpdateCard title={doing || 'Updating…'} note="Your agents keep working"><Rider key={doing} /></UpdateCard>
@@ -49,12 +58,13 @@ function UpdateCard({ hut, title, note, children }: { hut?: ReactNode; title: st
 }
 
 // ponytail: servers report no percentage, so the bar eases toward 95% over time; use real progress if the update API ever sends it
-function Rider() {
-  const [seconds, setSeconds] = useState(0)
+function Rider({ since }: { since?: string }) {
+  const start = since ? Date.parse(since) : undefined
+  const [seconds, setSeconds] = useState(() => start ? Math.max(0, (Date.now() - start) / 1000) : 0)
   useEffect(() => {
-    const timer = setInterval(() => setSeconds((each) => each + 1), 1000)
+    const timer = setInterval(() => setSeconds((each) => start ? Math.max(0, (Date.now() - start) / 1000) : each + 1), 1000)
     return () => clearInterval(timer)
-  }, [])
+  }, [start])
   const at = Math.max(4, Math.round(95 * (1 - Math.exp(-seconds / 60))))
   return <div className="relative -mt-1 h-10">
     <Meter className="absolute inset-x-0 bottom-1 h-2 rounded-full bg-soft" value={at} aria-label="Update progress" />

@@ -1,3 +1,4 @@
+import { stepOf } from '@/lib/models'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useResizable } from '@/components/resize-handle'
 import { cn } from '@/lib/utils'
@@ -133,6 +134,8 @@ function Dialogs({ agent, dialog, detail, onClose }: { agent: Agent; dialog: Age
 function SetupChild({ agent }: { agent: Agent }) {
   const [name = '', detail] = (useOpen() ?? '').split(':')
   const back = () => open()
+  const step = stepOf(name)
+  if (step) return <NewAgentSteps step={step} signing={step === 'claude'} prepare={false} onSigned={back} />
   if (name === 'add-app') return <ForAgent.Provider value={agent.id}><AddAppDialog onClose={back} /></ForAgent.Provider>
   const dialog = AGENT_DIALOGS.find((each) => each === name && each !== 'setup')
   return dialog ? <Dialogs agent={agent} dialog={dialog} detail={detail} onClose={back} /> : null

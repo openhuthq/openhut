@@ -26,40 +26,30 @@ export function ModelPicker({ providers, only, value, onPick, onSetUp, label, no
   children?: ReactNode
 }) {
   const offered = PROVIDERS.filter((info) => !only || info.id === only)
-  const connected = offered.flatMap((info) => providers?.find((each) => each.id === info.id && each.connected) ?? [])
-  const missing = offered.filter((info) => !connected.some((provider) => provider.id === info.id))
-  const groups = connected.length + (missing.length > 0 ? 1 : 0)
+  const connectedOf = (id: ProviderId) => providers?.find((each) => each.id === id && each.connected)
+  const credits = connectedOf('credits')
+  const groups = GROUPS.map((group) => ({ ...group, members: offered.filter((info) => info.kind === group.kind && info.id !== 'credits') })).filter((group) => group.members.length > 0)
   return <DropdownMenu>
     <DropdownMenuTrigger className={className ?? SOFT_TRIGGER} disabled={disabled} aria-label={`${label}: ${find({ providers, key: value }).model?.name ?? value ?? none?.name ?? 'None'}`}>
       {children ?? <ModelValue providers={providers} value={value} none={none} />}
     </DropdownMenuTrigger>
     <MenuCard label={label} row={row}>
       {none && <Choice icon={none.icon} name={none.name} selected={value === null} onClick={() => onPick(null)} />}
-      {connected.map((provider, index) => {
-        const separate = index > 0 || Boolean(none)
-        if (provider.models.filter((model) => model.on).length > SEARCH_FROM) return <ProviderMenu key={provider.id} provider={provider} value={value} onPick={onPick} />
-        return <Models key={provider.id} provider={provider} value={value} labelled={groups > 1} separate={separate} onPick={onPick} />
-      })}
-      {missing.length > 0 && <>
-        {(connected.length > 0 || none) && <DropdownMenuSeparator />}
-        {groups > 1 && <DropdownMenuLabel>{onSetUp ? 'Connect' : 'Not set up'}</DropdownMenuLabel>}
-        {missing.map((info) => <Choice key={info.id} icon={<Glyph name={info.id} size={16} />} name={info.id === 'compatible' ? 'Other' : info.short} detail={info.id === 'compatible' ? 'OpenAI-compatible' : undefined} disabled={!onSetUp} onClick={() => onSetUp?.(info.id)} />)}
-      </>}
+      {credits && !only && <ProviderMenu provider={credits} value={value} onPick={onPick} />}
+      {groups.map((group, index) => <div key={group.kind}>
+        {(index > 0 || none || (credits && !only)) && <DropdownMenuSeparator />}
+        {groups.length > 1 && <DropdownMenuLabel>{group.label}</DropdownMenuLabel>}
+        {group.members.map((info) => {
+          const provider = connectedOf(info.id)
+          if (provider) return <ProviderMenu key={info.id} provider={provider} value={value} onPick={onPick} />
+          return <Choice key={info.id} icon={<Glyph name={info.id} size={16} />} name={info.id === 'compatible' ? 'Other' : info.short} detail={onSetUp ? 'Connect' : 'Not set up'} disabled={!onSetUp} onClick={() => onSetUp?.(info.id)} />
+        })}
+      </div>)}
     </MenuCard>
   </DropdownMenu>
 }
 
-function Models({ provider, value, labelled, separate, onPick }: { provider: Provider; value: string | null; labelled: boolean; separate: boolean; onPick: (key: string) => void }) {
-  const cloud = !!useCloudUrl()
-  return <>
-    {separate && <DropdownMenuSeparator />}
-    {labelled && <DropdownMenuLabel>{providerInfo(provider.id).short}</DropdownMenuLabel>}
-    {provider.models.filter((model) => model.on).map((model) => {
-      const key = modelKey({ provider: provider.id, model: model.id })
-      return <Choice key={model.id} icon={<Glyph name={glyphOf({ provider: provider.id, model: model.id })} size={16} />} name={model.name} detail={sourceOf({ provider, model, cloud })} selected={key === value} onClick={() => onPick(key)} />
-    })}
-  </>
-}
+const GROUPS = [{ kind: 'subscription', label: 'Subscriptions' }, { kind: 'key', label: 'API keys' }] as const
 
 function ProviderMenu({ provider, value, onPick }: { provider: Provider; value: string | null; onPick: (key: string) => void }) {
   const models = provider.models.filter((model) => model.on)
