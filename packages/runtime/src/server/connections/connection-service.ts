@@ -379,7 +379,7 @@ async function signedArgs({ agentId, kind, tool, args }: { agentId: string; kind
 
 async function record({ agentId, connectionId, tool, reason, outcome, ms = 0, approvedBy = null, app, spec, action, args, output, error }: { agentId: string; connectionId: string | null; tool: string; reason: string; outcome: Outcome; ms?: number; approvedBy?: string | null; app?: string; spec?: ToolSpec; action?: Action; args: Record<string, unknown>; output?: string; error?: string }): Promise<void> {
   const calls = journal.get(agentId) ?? []
-  calls.push({ at: Date.now(), name: tool, connectionId, app: app ?? null, spec, action, args, outcome, ms, output: output?.slice(0, JOURNAL_TEXT), error: error?.slice(0, JOURNAL_TEXT) })
+  calls.push({ at: Date.now(), name: tool, reason, connectionId, app: app ?? null, spec, action, args, outcome, ms, output: output?.slice(0, JOURNAL_TEXT), error: error?.slice(0, JOURNAL_TEXT) })
   journal.set(agentId, calls.slice(-JOURNAL))
   await db.insertInto('tool_call').values({ agent_id: agentId, connection_id: connectionId, tool, reason: reason.slice(0, 500), outcome, ms, approved_by: approvedBy, problem: outcome === 'failed' ? problemOf(error) : null }).execute()
 }
@@ -477,7 +477,7 @@ export const problemOf = (error?: string): 'auth' | null => error && SIGNED_OUT.
 const isSignIn = (kind: ConnectionKind): boolean => (SIGN_IN_KINDS as readonly string[]).includes(kind)
 
 export type ReachableConnection = { id: string; kind: ConnectionKind; name: string }
-export type AppCall = { at: number; name: string; connectionId: string | null; app: string | null; spec?: ToolSpec; action?: Action; args: Record<string, unknown>; outcome: Outcome; ms: number; output?: string; error?: string }
+export type AppCall = { at: number; name: string; reason?: string; connectionId: string | null; app: string | null; spec?: ToolSpec; action?: Action; args: Record<string, unknown>; outcome: Outcome; ms: number; output?: string; error?: string }
 type Outcome = 'allowed' | 'asked' | 'denied' | 'failed'
 type Action = { spec: ToolSpec; label: string }
 export type AgentTool = { name: string; connection: ReachableConnection; spec: ToolSpec }

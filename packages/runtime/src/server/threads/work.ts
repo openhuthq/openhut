@@ -19,6 +19,7 @@ export const workFeed = {
 }
 const MAX_INPUT = 1000
 const MAX_OUTPUT = 2000
+const MAX_SAID = 120
 const HIDDEN = new Set(['get_self', 'list_tools', 'describe_tool', 'read_skill'])
 const ASKS = new Set(['create_agent', 'update_agent', 'add_channel', 'update_channel', 'remove_channel', 'connect_app', 'add_secret', 'add_webhook', 'send_card'])
 type Kind = ToolCall['kind']
@@ -113,7 +114,7 @@ export function appCall(call: AppCall): Omit<ToolCall, 'id'> {
     tool: spec?.name ?? call.name, app: call.app, ...call.connectionId && { connectionId: call.connectionId },
     kind: spec ? kindOf(spec) : 'other', ...labelOf({ name: spec?.name ?? call.name, app: call.app, title: call.action?.label ?? spec?.annotations?.title }),
     ...input && { input }, ...call.output && { output: clip(call.output, MAX_OUTPUT) }, ...call.error && { error: clip(call.error, MAX_OUTPUT) },
-    ms: call.ms, status,
+    ...said(call.reason), ms: call.ms, status,
   }
 }
 
@@ -147,16 +148,17 @@ export function turnWork({ agent, started }: { agent: { id: string; owner_id: st
       const id = typeof progress.toolCallId === 'string' ? progress.toolCallId : `t${chips.length}`
       const known = chips.find((chip) => chip.call.id === id)
       const done = progress.status === 'completed'
+      const ownWords = said(typeof progress.description === 'string' ? progress.description : undefined)
       if (known) {
-        if (done) known.call = { ...known.call, status: ASKS.has(short) ? 'asked' : 'done', ms: Date.now() - known.start }
+        if (done) known.call = { ...known.call, ...ownWords, status: ASKS.has(short) ? 'asked' : 'done', ms: Date.now() - known.start }
         return view()
       }
       if (short === 'call_tool' && label) {
         tools ??= connectionService.tools({ agent }).catch(() => [])
         const found = (await tools).find((each) => each.name === label)
         const base = found ? { tool: found.spec.name, app: found.connection.name, connectionId: found.connection.id, kind: kindOf(found.spec), ...labelOf({ name: found.spec.name, app: found.connection.name, title: found.spec.annotations?.title }) } : builtIn({ name: label })
-        chips.push({ start: Date.now(), name: label, app: true, call: { ...base, id, ms: 0, status: done ? 'done' : 'running' } })
-      } else chips.push({ start: Date.now(), name: short, app: false, call: { ...builtIn({ name: short, input: short === 'send_card' || own || QUIET.has(short) ? undefined : label }), id, ms: 0, status: done ? 'done' : 'running' } })
+        chips.push({ start: Date.now(), name: label, app: true, call: { ...base, ...ownWords, id, ms: 0, status: done ? 'done' : 'running' } })
+      } else chips.push({ start: Date.now(), name: short, app: false, call: { ...builtIn({ name: short, input: short === 'send_card' || own || QUIET.has(short) ? undefined : label }), ...QUIET.has(short) ? {} : ownWords, id, ms: 0, status: done ? 'done' : 'running' } })
       return view()
     },
 
@@ -165,6 +167,12 @@ export function turnWork({ agent, started }: { agent: { id: string; owner_id: st
       return work.calls.length ? work : undefined
     },
   }
+}
+
+// The agent's own one-line description of a call (call_tool's description, Claude Code's Bash and Task) beats the fixed label.
+function said(text: string | undefined): { label: string; past: string } | Record<string, never> {
+  const line = text?.trim().split('\n')[0]
+  return line && line.length >= 3 ? { label: clip(line, MAX_SAID), past: clip(line, MAX_SAID) } : {}
 }
 
 function clip(text: string, max: number): string {

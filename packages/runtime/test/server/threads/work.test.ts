@@ -67,3 +67,15 @@ test('a call through a catch-all tool takes its label and kind from the inner ac
   }))
   assert.deepEqual([call.tool, call.label, call.past, call.kind], ['databases/db-cluster-list', 'List databases in DigitalOcean', 'Listed databases in DigitalOcean', 'read'])
 })
+
+test('the agent\'s own description is the row\'s label when it gave one', async () => {
+  const { turnWork } = await import('../../../src/server/threads/work.ts')
+  const work = turnWork({ agent: { id: 'a-said', owner_id: 'o' }, started: Date.now() })
+  const bash = await work.tool({ tool: 'Bash', toolCallId: 'b1', status: 'pending', label: 'pnpm test', description: 'Run the runtime tests' })
+  assert.equal(bash?.calls[0].past, 'Run the runtime tests')
+  assert.equal(bash?.calls[0].input, 'pnpm test', 'the command still shows when opened')
+  const read = await work.tool({ tool: 'Read', toolCallId: 'r1', status: 'pending', label: 'Read work.ts' })
+  assert.equal(read?.calls[1].past, 'Read a file', 'no description keeps the fixed label')
+  const record: AppCall = { at: Date.now(), name: 'list_issues', reason: 'Find open bugs about tool rows', connectionId: 'c', app: 'Linear', args: {}, outcome: 'allowed', ms: 5 }
+  assert.equal(appCall(record).past, 'Find open bugs about tool rows')
+})
