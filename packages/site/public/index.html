@@ -289,7 +289,8 @@ h1,h2,h3{text-wrap:balance;font-weight:600;letter-spacing:-.03em}
 .composer textarea:disabled{cursor:not-allowed}
 .c-row{display:flex;align-items:center;gap:4px}
 .c-row .end{margin-left:auto;display:flex;align-items:center;gap:8px}
-.typing{position:absolute;bottom:100%;left:16px;margin:0 0 8px;font-size:12.5px;color:var(--a-mute)}
+.typing{position:absolute;bottom:100%;left:16px;margin:0 0 8px;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--a-mute)}
+.typing[hidden]{display:none}
 .here{display:flex;align-items:center;gap:4px;height:32px;border-radius:999px}
 .here:hover{opacity:.75}
 .send{flex:none;width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:var(--a-ink);color:#fff}
@@ -304,6 +305,7 @@ h1,h2,h3{text-wrap:balance;font-weight:600;letter-spacing:-.03em}
 #app .chat{margin:12px 0;background:#fcfcfc;border:1px solid var(--a-hair);border-radius:12px 0 0 12px}
 #app.dock-closed .chat{margin-right:12px;border-radius:12px}
 #app .log-in{justify-content:flex-start;max-width:768px}
+#app .log{padding-bottom:36px}
 #app .mu p{background:#1e3a8a;color:white;padding:6px 12px}
 #app .composer form{max-width:768px;background:white;border-color:#e4e4e4;border-radius:10px;box-shadow:0 1px 2px #0001}
 #app .send{width:30px;height:30px;border-radius:8px;background:#1e3a8a}
@@ -1602,7 +1604,7 @@ const play = async a => {
 const peerTyping = async () => {
   await sleep(1400)
   if (current.id !== 'ops' || threadOf(current).id !== 'ops') return
-  $('#typing').textContent = 'David is typing…'; $('#typing').hidden = false
+  $('#typing').innerHTML = `${pface('david@acme.com', 18)}David is typing…`; $('#typing').hidden = false
   await sleep(2400)
   $('#typing').hidden = true
 }
