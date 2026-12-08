@@ -2,7 +2,7 @@ import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { progress } from '../../../src/plugins/progress/index.ts'
 import { checksOf, prWatch } from '../../../src/plugins/progress/prs.ts'
-import { PR_FAILS, settle } from '../../../src/plugins/progress/service.ts'
+import { ownerOf, PR_FAILS, settle } from '../../../src/plugins/progress/service.ts'
 import { github } from '../../../src/plugins/broker/github.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
@@ -53,6 +53,16 @@ test('checks read failing over pending over passing; an open PR is review, all c
   assert.deepEqual(settle([{ number: 3, state: 'gone' }]), { state: 'needs_you', waitingOn: '#3 can\'t be found on GitHub anymore' })
 })
 
+test('an owner is one teammate, by email, full name or first name', () => {
+  const people = [{ name: 'Mo Saleh', email: 'Mo@acme.com' }, { name: 'Hazem Adel', email: 'hazem@acme.com' }, { name: 'Hazem Ali', email: 'ha@acme.com' }]
+  assert.equal(ownerOf({ people, said: 'mo' }), 'mo@acme.com')
+  assert.equal(ownerOf({ people, said: 'Hazem Ali' }), 'ha@acme.com')
+  assert.equal(ownerOf({ people, said: 'hazem@acme.com' }), 'hazem@acme.com')
+  assert.equal(ownerOf({ people, said: ' ' }), null)
+  assert.throws(() => ownerOf({ people, said: 'Hazem' }), /More than one/)
+  assert.throws(() => ownerOf({ people, said: 'Zed' }), /Mo Saleh, Hazem Adel, Hazem Ali/)
+})
+
 test('the main chat has no progress; a thread gets state, steps and links, and shows them in its view', async () => {
   await assert.rejects(update({ state: 'working' }, { agent: { id: 'ag_progone1' }, origin: { platform: 'api_server', chat_id: 'ag_progone1' } }), /no progress of its own/)
   const { id, ctx } = await thread()
@@ -61,7 +71,7 @@ test('the main chat has no progress; a thread gets state, steps and links, and s
   assert.equal(await update({ state: 'needs_you', waiting_on: 'Mo to pick a date' }, ctx), '"Work 1" needs you: Mo to pick a date.')
   assert.equal(await update({ issue: 'https://linear.app/acme/issue/ap-12' }, ctx), 'Linked AP-12. "Work 1" needs you: Mo to pick a date.')
   const view = await threadService.view({ actor: OWNER, id })
-  assert.deepEqual(view.progress, { state: 'needs_you', waitingOn: 'Mo to pick a date', steps: [{ text: 'Find it', done: true }, { text: 'Fix it', done: false }], links: [{ url: 'https://linear.app/acme/issue/AP-12', kind: 'issue', label: 'AP-12', title: null, state: null, checks: null }] })
+  assert.deepEqual(view.progress, { state: 'needs_you', waitingOn: 'Mo to pick a date', owner: null, steps: [{ text: 'Find it', done: true }, { text: 'Fix it', done: false }], links: [{ url: 'https://linear.app/acme/issue/AP-12', kind: 'issue', label: 'AP-12', title: null, state: null, checks: null }] })
   assert.deepEqual((await threadService.list({ actor: OWNER, progress: true })).map((each) => each.id), [id])
   assert.match(await progress.tools!.list_work!.run({}, { agent: { id: 'ag_progone1' } } as never) as string, /yours · Needs you · Work 1 · waits on Mo to pick a date · AP-12/)
   await threadService.update({ actor: OWNER, id, progress: 'done' })

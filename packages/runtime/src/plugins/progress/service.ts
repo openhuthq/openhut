@@ -7,6 +7,7 @@ import { db } from '../../server/platform/db.ts'
 import type { Database } from '../../server/platform/db-schema.ts'
 import { emit, log } from '../../server/platform/events.ts'
 import { HttpError, messageOf } from '../../server/platform/http-error.ts'
+import { teamService } from '../../server/team/team-service.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
 
 const MAX_LISTED = 50
@@ -25,7 +26,16 @@ export const OLD_POLL_MS = 15 * 60_000
 type ThreadRow = Selectable<Database['thread']>
 type LinkRow = Selectable<Database['thread_link']>
 export type PrCheck = { state: PrState; title?: string | null; checks?: Checks; head?: string | null; etag?: string | null; mergedAt?: string | null }
-type Change = { state?: 'working' | 'needs_you' | 'done'; waiting_on?: string; title?: string; steps?: Step[]; pr?: string; issue?: string }
+type Change = { state?: 'working' | 'needs_you' | 'done'; waiting_on?: string; owner?: string; title?: string; steps?: Step[]; pr?: string; issue?: string }
+
+export function ownerOf({ people, said }: { people: { name: string; email: string }[]; said: string }): string | null {
+  const want = said.trim().toLowerCase()
+  if (!want) return null
+  const found = people.filter((person) => [person.email, person.name, person.name.split(' ')[0]].some((name) => name?.toLowerCase() === want))
+  if (found.length === 1 && found[0]) return found[0].email.toLowerCase()
+  const names = people.map((person) => person.name).join(', ')
+  throw new HttpError(400, found.length ? `More than one teammate is "${said}". Pass their email.` : `No teammate is "${said}". Pass one of: ${names}.`, { param: 'owner' })
+}
 
 export function parsePr(url: string): { url: string; repo: string; number: number } {
   const match = PR_URL.exec(url.trim())
@@ -117,13 +127,14 @@ async function tellAgent({ row, text }: { row: ThreadRow; text: string }): Promi
 }
 
 export const progressService = {
-  async update({ agentId, origin, state, waiting_on, title, steps, pr, issue }: { agentId: string; origin: unknown } & Change): Promise<string> {
+  async update({ agentId, origin, state, waiting_on, owner, title, steps, pr, issue }: { agentId: string; origin: unknown } & Change): Promise<string> {
     if (state === 'needs_you' && !waiting_on?.trim()) throw new HttpError(400, 'Say what you wait on in waiting_on, like "Mo to pick a launch date".', { param: 'waiting_on' })
     if (pr) parsePr(pr)
     if (issue) parseIssue(issue)
+    const owned = owner === undefined ? undefined : ownerOf({ people: await teamService.listPeople(), said: owner })
     let row = await threadOf({ agentId, origin })
-    if (title?.trim() || steps) {
-      row = await db.updateTable('thread').set({ ...title?.trim() && { title: title.trim(), title_by: 'person' as const }, ...steps && { steps: JSON.stringify(steps) }, progress_at: new Date() })
+    if (title?.trim() || steps || owned !== undefined) {
+      row = await db.updateTable('thread').set({ ...title?.trim() && { title: title.trim(), title_by: 'person' as const }, ...steps && { steps: JSON.stringify(steps) }, ...owned !== undefined && { owner: owned }, progress_at: new Date() })
         .where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
     }
     if (state) row = await move({ row, state, waitingOn: waiting_on?.trim() ?? null })

@@ -1272,7 +1272,7 @@ function threadOf({ chat: { id, agent, row }, said, view }: { chat: Chat; said: 
 
 function progressOf({ row, links }: { row?: Selectable<Database['thread']>; links: Link[] }): Progress | null {
   if (!row?.progress_state) return null
-  return { state: row.progress_state, waitingOn: row.waiting_on, steps: row.steps, links }
+  return { state: row.progress_state, waitingOn: row.waiting_on, owner: row.owner, steps: row.steps, links }
 }
 
 export function endsOf({ said, lead }: { said: Pick<Said, 'id' | 'message'>[]; lead: string }): AgentEnd[] {

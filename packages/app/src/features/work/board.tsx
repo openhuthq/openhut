@@ -3,6 +3,7 @@ import { ArrowRight01Icon, Cancel01Icon, CircleIcon, GitPullRequestIcon, KanbanI
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Face } from '@/components/agent-face'
 import { Creature } from '@/components/creature'
+import { PersonFace } from '@/components/custom/person-face'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuEmpty, DropdownMenuFilter, DropdownMenuInput, DropdownMenuList, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ErrorNote } from '@/components/error-note'
@@ -11,6 +12,7 @@ import { StatusMark } from '@/components/status-mark'
 import { threadRoute } from '@/config/paths'
 import { ago } from '@/lib/format'
 import { useAgents } from '@/lib/queries/agents'
+import { usePeople } from '@/lib/queries/people'
 import { navigate, useSearch } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { useWork } from '@/features/work/api'
@@ -103,7 +105,7 @@ function linkTone(link: Work['progress']['links'][number]) {
   return PR_TONE[link.state ?? ''] ?? 'text-mute-2'
 }
 
-const CARD = 'flex h-[112px] shrink-0 gap-2 rounded-lg py-3 pr-3 pl-2'
+const CARD = 'flex h-[120px] shrink-0 gap-2 rounded-lg py-3 pr-3 pl-2'
 const CHIP = 'flex h-5 shrink-0 items-center gap-1 rounded-md border-[0.5px] border-hair px-1.5 text-xs text-mute tabular-nums'
 
 function Lane({ column, byId, loaded }: { column: Column; byId: Map<string, Agent>; loaded: boolean }) {
@@ -137,33 +139,42 @@ function Empty({ state }: { state: Column['state'] }) {
 }
 
 function Card({ thread, agent, state }: { thread: Work; agent: Agent; state: Column['state'] }) {
-  const { steps, waitingOn, links } = thread.progress
+  const { steps, waitingOn, owner, links } = thread.progress
+  const person = usePeople().data?.find((each) => each.email === owner)
+  const handle = owner?.split('@')[0] ?? ''
+  const name = person?.name ?? handle.charAt(0).toUpperCase() + handle.slice(1)
   const done = steps.filter((step) => step.done).length
   const { shown, more } = shownLinks(links)
   return <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })}
     title={waitingOn ? `Waiting on: ${waitingOn}` : undefined}
-    className={cn(CARD, 'border-[0.5px] border-hair bg-card no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]')}>
-    <span className="flex w-12 shrink-0 flex-col items-center gap-1">
-      <Badge state={state}><Face agent={agent} size={28} snug /></Badge>
-      <span className="line-clamp-2 w-12 text-center text-[10.5px]/[13px] break-words text-mute">{agent.name}</span>
+    className="group flex h-[120px] shrink-0 gap-3 rounded-lg border-[0.5px] border-hair bg-card p-3 no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">
+    <span className="relative flex size-9 shrink-0">
+      <Face agent={agent} size={36} snug />
+      <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-card transition-colors group-hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]"><StatusMark mark={STATE_MARK[state]} size={14} still /></span>
     </span>
-    <span className="flex min-w-0 flex-1 flex-col justify-between">
-      <span className="flex items-start gap-2.5">
-        <span className="line-clamp-2 h-10 min-w-0 flex-1 text-sm/5 text-ink">{thread.title}</span>
-        <time dateTime={thread.updatedAt} className="shrink-0 text-xs/5 text-mute tabular-nums">{ago(thread.updatedAt)}</time>
-      </span>
-      <span className="flex h-5 min-w-0 items-center gap-1.5 overflow-hidden">
+    <span className="flex min-w-0 flex-1 flex-col gap-2">
+    <span className="flex h-[18px] min-w-0 items-center gap-1.5 text-xs text-mute">
+      <span className="truncate">{agent.name}</span>
+      <span className="text-mute-2">·</span>
+      <time dateTime={thread.updatedAt} className="shrink-0 tabular-nums">{ago(thread.updatedAt)}</time>
+      {owner && <span className="ml-auto flex shrink-0 items-center gap-1.5" title={state === 'needs_you' ? `Waiting on ${name}` : `Owner: ${name}`}>
+        <span className={state === 'needs_you' ? 'text-ink' : undefined}>{name.split(' ')[0]}</span>
+        <PersonFace name={name} email={owner} size={18} title="" />
+      </span>}
+    </span>
+    <span className="line-clamp-2 h-10 text-sm/5 text-ink">{thread.title}</span>
+    <span className="flex h-5 min-w-0 items-center gap-2">
+      <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
         {shown.map((link) => <span key={link.url} title={linkTip(link)} className={CHIP}>
           <I icon={link.kind === 'pr' ? GitPullRequestIcon : CircleIcon} size={11} className={linkTone(link)} />{link.label}
         </span>)}
         {more > 0 && <span className={CHIP}>+{more}</span>}
       </span>
-      <span className="flex h-3.5 items-center justify-end gap-2" title={steps.length ? `${done} of ${steps.length} steps done` : undefined}>
-        {steps.length > 0 && <>
-          <span className="flex gap-[3px]">{steps.map((step, index) => <i key={index} className={cn('block h-1 w-3.5 rounded-full', step.done ? STEP_TONE[state] : 'bg-soft')} />)}</span>
-          <span className="text-xs text-mute tabular-nums">{done}/{steps.length}</span>
-        </>}
-      </span>
+      {steps.length > 0 && <span className="flex shrink-0 items-center gap-2" title={`${done} of ${steps.length} steps done`}>
+        <span className="flex gap-[3px]">{steps.map((step, index) => <i key={index} className={cn('block h-1 w-3 rounded-full', step.done ? STEP_TONE[state] : 'bg-soft')} />)}</span>
+        <span className="text-xs text-mute tabular-nums">{done}/{steps.length}</span>
+      </span>}
+    </span>
     </span>
   </a>
 }

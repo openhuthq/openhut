@@ -8,7 +8,7 @@ const hoursAgo = (hours: number) => new Date(NOW - hours * 3_600_000).toISOStrin
 
 function work(id: string, patch: Partial<Work['progress']> & { agentId?: string; updatedAt?: string } = {}): Work {
   const { agentId = 'ag_1', updatedAt = hoursAgo(1), ...progress } = patch
-  return { id, agentId, title: id, updatedAt, progress: { state: 'working', waitingOn: null, steps: [], links: [], ...progress } } as Work
+  return { id, agentId, title: id, updatedAt, progress: { state: 'working', waitingOn: null, owner: null, steps: [], links: [], ...progress } } as Work
 }
 
 test('only threads with progress are work', () => {
