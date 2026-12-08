@@ -3,19 +3,14 @@ import { agentService } from '../agents/agent-service.ts'
 import { channelService } from '../channels/channel-service.ts'
 import { log } from '../platform/events.ts'
 import { messageOf } from '../platform/http-error.ts'
-import { threadService } from '../threads/thread-service.ts'
 import { identity, type ChannelUser } from './identity.ts'
 
 const LABEL: Record<string, string> = { discord: 'Discord', slack: 'Slack', telegram: 'Telegram' }
-export const ACTION = /^(ask|stop):/
+export const ACTION = /^ask:/
 
 export async function act({ user, agentId, actionId, owner }: { user: ChannelUser; agentId: string; actionId: string; owner?: boolean }): Promise<string | undefined> {
-  const [kind = '', id = '', choice = ''] = actionId.split(':')
+  const [, id = '', choice = ''] = actionId.split(':')
   try {
-    if (kind === 'stop') {
-      await threadService.stop({ actor: await agentService.ownerOf({ id: agentId }), id, ...choice && { agentId: choice } })
-      return undefined
-    }
     const member = owner ? await agentService.ownerOf({ id: agentId }) : await identity.memberOf(user)
     if (!member) {
       const place = LABEL[user.platform] ?? user.platform
