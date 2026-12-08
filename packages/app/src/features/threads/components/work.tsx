@@ -20,7 +20,7 @@ import { CARD_SHELL } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
 import { useAgentTools, useConnections, useSetToolPermission } from '@/lib/queries/connections'
 import { connectionBrand } from '@/config/catalog'
-import { durationOf, hintOf, inputShown, kindOf, splitLive, stackOf, summaryOf, troubleOf, type StepKind } from '@/features/threads/steps'
+import { durationOf, hintOf, inputShown, kindOf, runsOf, splitLive, stackOf, summaryOf, troubleOf, type StepKind } from '@/features/threads/steps'
 
 // docked: the reply's status row already shows the running step, so the label would repeat it.
 export function WorkLine({ agent, work: all, notes = [], live, answered, docked = false, onRetry }: { agent: Agent; work: Work; notes?: string[]; live: boolean; answered: boolean; docked?: boolean; onRetry?: () => unknown }) {
@@ -36,7 +36,8 @@ export function WorkLine({ agent, work: all, notes = [], live, answered, docked 
     <ul className="m-0 -ml-1 list-none p-0 pl-1 text-sm text-body"><Row call={only} ms={work.ms} />{error}</ul>
     {only.status === 'blocked' && <Blocked agent={agent} call={only} />}
   </>
-  const folded = unfolded || work.calls.length <= 8 ? 0 : work.calls.length - 5
+  const runs = runsOf(work.calls)
+  const folded = unfolded || runs.length <= 8 ? 0 : runs.length - 5
   return <>
     <Collapsible defaultOpen={work.error !== undefined} className="text-sm text-body">
       <CollapsibleTrigger className="group/work -ml-1 flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent py-[3px] pr-2 pl-1 text-left text-inherit hover:bg-tint">
@@ -53,8 +54,8 @@ export function WorkLine({ agent, work: all, notes = [], live, answered, docked 
       </CollapsibleTrigger>
       <CollapsibleContent><ul className="mt-1 mr-0 mb-0.5 ml-[9px] flex list-none flex-col gap-0.5 border-l-[1.5px] border-hair py-0.5 pr-0 pl-3">
         {notes.map((note, index) => <li key={`note-${index}`} className="py-[3px] text-mute"><Md text={note} compact className="text-sm text-mute" /></li>)}
-        {folded > 0 && <li><Button type="button" variant="bare" className="-ml-1 rounded-md px-1 py-1 text-mute hover:bg-tint" onClick={() => setUnfolded(true)}>{folded} earlier steps</Button></li>}
-        {work.calls.slice(folded).map((call) => <Row key={call.id} call={call} />)}
+        {folded > 0 && <li><Button type="button" variant="bare" className="-ml-1 rounded-md px-1 py-1 text-mute hover:bg-tint" onClick={() => setUnfolded(true)}>{runs.slice(0, folded).flat().length} earlier steps</Button></li>}
+        {runs.slice(folded).map((run) => run.length > 1 ? <Repeats key={run[0].id} run={run} /> : <Row key={run[0].id} call={run[0]} />)}
         {error}
       </ul></CollapsibleContent>
     </Collapsible>
@@ -142,6 +143,21 @@ function Row({ call, ms }: { call: ToolCall; ms?: number }) {
       {input && <Detail title="Input" text={input} />}
       {call.output && <Detail title="Output" text={call.output} />}
     </div></CollapsibleContent>
+  </Collapsible></li>
+}
+
+function Repeats({ run }: { run: ToolCall[] }) {
+  const hints = run.flatMap((call) => (call.input && hintOf(call.input)) || [])
+  return <li className="py-0.5"><Collapsible>
+    <CollapsibleTrigger className="group/row -ml-1 flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-1 py-0.5 text-left text-inherit hover:bg-tint">
+      <Square call={run[0]} />
+      <span className="shrink-0 text-body">{run[0].past} <span className="text-mute-2 tabular-nums">×{run.length}</span></span>
+      {hints.length > 0 && <span className="min-w-0 truncate font-mono text-xs text-mute-2">{hints.join(', ')}</span>}
+      <I icon={ArrowRight01Icon} size={11} className="shrink-0 text-mute-2 opacity-0 group-hover/row:opacity-100 group-data-panel-open/row:rotate-90 group-data-panel-open/row:opacity-100" />
+    </CollapsibleTrigger>
+    <CollapsibleContent><ul className="m-0 ml-[11px] flex list-none flex-col gap-0.5 p-0 pl-0">
+      {run.map((call) => <Row key={call.id} call={call} />)}
+    </ul></CollapsibleContent>
   </Collapsible></li>
 }
 

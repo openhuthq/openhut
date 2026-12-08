@@ -16,4 +16,4 @@ The old line showed up to three deduped marks and a text summary, with the runni
 
 ## Consequences
 - Asked calls never reach the line (`withoutCards`), so there is no "waiting" square; the ask is its own card.
-- The timeline rows do not merge repeats; only the collapsed stack does.
+- The timeline merges repeats too (`runsOf`, shared with the stack): one row with ×N that opens to each call. The count sits after the label, not in the square, so labels stay aligned.

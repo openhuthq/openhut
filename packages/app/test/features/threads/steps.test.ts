@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ToolCall } from '@openhut/common/threads/thread.ts'
-import { attachCalls, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts, agentRowHeight, headingOf, stackOf } from '../../../src/features/threads/steps.ts'
+import { attachCalls, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts, agentRowHeight, headingOf, stackOf, runsOf } from '../../../src/features/threads/steps.ts'
 
 test('pairs Hermes start and finish events, merges repeats and names call_tool by its app tool', () => {
   const steps = stepsOf([
@@ -164,4 +164,5 @@ test('stacks tool calls: finished repeats share a square, older squares fold int
   assert.deepEqual(many.squares.map((square) => square.key), ['3', '4', '5', '6', '7'])
   assert.equal(many.hidden, 2)
   assert.deepEqual(stackOf([call('x', 'terminal', 'failed'), call('y', 'terminal', 'failed')]).squares.length, 2)
+  assert.deepEqual(runsOf([...searches, call('d', 'read_file'), call('f', 'web_search')]).map((run) => run.map((each) => each.id).join('')), ['abc', 'd', 'f'])
 })

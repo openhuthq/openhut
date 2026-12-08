@@ -88,13 +88,17 @@ export function splitLive({ work, live }: { work: Work; live: boolean }): { fini
 
 export type Square = { key: string; call: ToolCall; count: number }
 
-export function stackOf(calls: ToolCall[], max = 5): { hidden: number; squares: Square[] } {
-  const squares = calls.reduce<Square[]>((all, call) => {
-    const last = all.at(-1)
-    if (last && last.call.status === 'done' && call.status === 'done' && last.call.tool === call.tool && last.call.past === call.past) all[all.length - 1] = { ...last, call, count: last.count + 1 }
-    else all.push({ key: call.id, call, count: 1 })
-    return all
+export function runsOf(calls: ToolCall[]): ToolCall[][] {
+  return calls.reduce<ToolCall[][]>((runs, call) => {
+    const last = runs.at(-1)?.at(-1)
+    if (last && last.status === 'done' && call.status === 'done' && last.tool === call.tool && last.past === call.past) runs.at(-1)?.push(call)
+    else runs.push([call])
+    return runs
   }, [])
+}
+
+export function stackOf(calls: ToolCall[], max = 5): { hidden: number; squares: Square[] } {
+  const squares = runsOf(calls).map((run) => ({ key: run[0].id, call: run[run.length - 1], count: run.length }))
   return { hidden: squares.slice(0, -max).reduce((sum, square) => sum + square.count, 0), squares: squares.slice(-max) }
 }
 
