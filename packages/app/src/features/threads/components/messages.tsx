@@ -160,7 +160,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
     <span className="grid size-8 shrink-0 place-items-center"><Orb state={running ? orbOf(running.tool) : 'solving'} size={28} label={agent.name} /></span>
     {shownStep && shownStep !== WAITING ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate">{shownStep}</span><span className="text-mute"><Since from={startedAt ? Date.parse(startedAt) : born.current} /></span></span>
       : shownStep === WAITING ? <span className="truncate">Waiting…</span>
-      : liveThread ? <WorkStatus threadId={liveThread} name={agent.name} from={startedAt ? Date.parse(startedAt) : born.current} />
+      : liveThread ? <WorkStatus threadId={liveThread} agentId={agent.id} from={startedAt ? Date.parse(startedAt) : born.current} />
       : <span className="truncate">Thinking…</span>}
     {stop && <StopButton name={agent.name} onStop={stop} />}
   </div>
@@ -215,7 +215,7 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
   const other = author && me && author !== me ? author : undefined
   if (other && call?.card) return <div className="flex flex-col items-end gap-1.5"><span className="text-[13px] text-mute">{named(other)}</span><CallCardMessage call={call} card={call.card} name={other} text={text} /></div>
   const sentFiles = files.length > 0 && <div className={cn('flex max-w-[78%] flex-wrap gap-1.5', !other && 'justify-end')}>{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</div>
-  const bubble = (className: string) => text && <CopyMenu text={text}><div className={cn('max-w-[min(520px,78%)] rounded-xl px-3 py-1.5 text-base/[22px] [overflow-wrap:anywhere] transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none', className)}><Folded long={isLong(text)}>{body}</Folded></div></CopyMenu>
+  const bubble = (className: string) => text && <CopyMenu text={text}><div className={cn('max-w-[min(520px,78%)] rounded-xl px-3 py-1.5 text-base/[22px] [overflow-wrap:anywhere] transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none', className)}><Folded>{body}</Folded></div></CopyMenu>
   if (other) return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
     <Tooltip label={named(other)} side="bottom"><span className="shrink-0"><PersonFace name={named(other)} email={other} size={28} title="" /></span></Tooltip>
     <div className="flex min-w-0 flex-col items-start gap-1">
@@ -232,15 +232,24 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
   </div>
 }
 
-// ponytail: length-based, not measured; a short text with a huge table still shows whole.
-const isLong = (text: string) => text.length > 1500 || text.split('\n').length > 24
+const FOLD_PX = 264
+const FOLD_OVER_PX = 400
 
-function Folded({ long, children }: { long: boolean; children: ReactNode }) {
+function Folded({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
-  if (!long) return children
+  const [long, setLong] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const watch = new ResizeObserver(() => setLong(el.scrollHeight > FOLD_OVER_PX))
+    watch.observe(el.firstElementChild ?? el)
+    return () => watch.disconnect()
+  }, [])
+  const folded = long && !open
   return <>
-    <div className={cn(!open && 'max-h-[264px] overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]')}>{children}</div>
-    <Button type="button" variant="bare" onClick={() => setOpen(!open)} className="mt-1 mb-0.5 h-auto p-0 text-sm font-medium text-inherit opacity-80 hover:opacity-100">{open ? 'Show less' : 'Show more'}</Button>
+    <div ref={box} style={folded ? { maxHeight: FOLD_PX } : undefined} className={cn(folded && 'overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]')}><div>{children}</div></div>
+    {long && <Button type="button" variant="bare" onClick={() => setOpen(!open)} className="mt-1 mb-0.5 h-auto p-0 text-sm font-medium text-inherit opacity-80 hover:opacity-100">{open ? 'Show less' : 'Show more'}</Button>}
   </>
 }
 
@@ -255,7 +264,7 @@ function SentFile({ name, path, mediaType }: { name: string; path: string; media
   const thumb = useThumb({ agentId, threadId, path, mediaType })
   const [open, setOpen] = useState(false)
   return <>
-    {thumb ? <button type="button" aria-label={`Open ${name}`} onClick={() => setOpen(true)} className="block cursor-zoom-in overflow-hidden rounded-xl border-[0.5px] border-hair bg-transparent p-0"><img src={thumb} alt={name} className="block max-h-[240px] max-w-[min(320px,100%)] object-cover" /></button>
+    {thumb ? <Button type="button" variant="bare" aria-label={`Open ${name}`} onClick={() => setOpen(true)} className="block h-auto cursor-zoom-in overflow-hidden rounded-xl border-[0.5px] border-hair bg-transparent p-0"><img src={thumb} alt={name} className="block max-h-[240px] max-w-[min(320px,100%)] object-cover" /></Button>
       : <FileChip name={name} image={mediaType.startsWith('image/')} onOpen={() => save(path)} />}
     {open && thumb && <ImageViewer src={thumb} name={name} onClose={() => setOpen(false)} />}
   </>

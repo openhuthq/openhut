@@ -137,6 +137,7 @@ COPY --from=downloads /out/usr/local/bin/caddy /usr/local/bin/caddy
 COPY --from=main-deps /opt/openhut/node_modules /opt/openhut/node_modules
 COPY --from=tree /opt/openhut /opt/openhut
 COPY install/updater.sh /usr/local/lib/openhut-updater.sh
+COPY install/cloud-updater.sh /usr/local/lib/openhut-cloud-updater.sh
 # The seat sign-in downloads the musl build of claude once, the first time someone signs in, since this runs on Alpine.
 RUN test -n "$RUNTIME_IMAGE" && printf '%s\n' "$RUNTIME_IMAGE" > /opt/openhut/RUNTIME_IMAGE && ln -sf /opt/openhut/install/openhut /usr/local/bin/openhut && \
     case "$TARGETARCH" in amd64) N=x64 ;; arm64) N=arm64 ;; *) exit 1 ;; esac && eval "M=\$CLAUDE_MUSL_SHA256_$TARGETARCH" && \

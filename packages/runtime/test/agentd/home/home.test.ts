@@ -7,7 +7,7 @@ const skip = process.platform !== 'linux' && 'needs /proc (Linux)'
 const data = realpathSync(mkdtempSync(`${tmpdir()}/home-`))
 process.env.AGENTD_DATA = data
 process.env.OPENHUT_FAKE_SANDBOX = '1'
-const { agentHome, listSkills } = await import('../../../src/agentd/home/home.ts')
+const { agentHome, listSkills, skillsFound } = await import('../../../src/agentd/home/home.ts')
 const { openInside, readInside } = await import('../../../src/agentd/home/safe-fs.ts')
 const id = 'ag_hometest'
 const root = `${data}/agents/${id}`
@@ -98,4 +98,15 @@ test('a skills folder swapped for a symlink shows nothing from where it points',
   assert.deepEqual(listSkills(skillDir).skills, [])
   assert.equal(opens('keys'), false)
   assert.equal(readFileSync(`${skillsSecret}/keys/SKILL.md`, 'utf8'), 'TOP SECRET')
+})
+
+test('skills found in a Boat box: a skill hides the ones nested under it, odd names are dropped', () => {
+  const found = skillsFound({
+    heads: [
+      { file: 'grp/b/SKILL.md', head: 'b' }, { file: 'a/SKILL.md', head: 'a' }, { file: 'a/nested/SKILL.md', head: 'x' },
+      { file: 'bad name/SKILL.md', head: 'y' }, { file: 'SKILL.md', head: 'z' },
+    ],
+    manifest: 'man',
+  })
+  assert.deepEqual(found, { skills: [{ path: 'a', head: 'a' }, { path: 'grp/b', head: 'b' }], bundled: 'man' })
 })

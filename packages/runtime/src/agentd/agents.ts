@@ -129,6 +129,21 @@ export const agents = {
     })
   },
 
+  async skillsInside(id: string): Promise<{ heads: { file: string; head: string }[]; manifest: string }> {
+    const script = 'cd "$1" 2>/dev/null || exit 0; find . -mindepth 2 -maxdepth 4 -type f -name SKILL.md | sort | head -n 900 | while IFS= read -r f; do printf "%s %s\\n" "${f#./}" "$(head -c 4096 "$f" | base64 -w0)"; done; [ -f .bundled_manifest ] && [ ! -L .bundled_manifest ] && printf "M %s\\n" "$(head -c 64000 .bundled_manifest | base64 -w0)"; true'
+    const { code, stdout } = await box.run({ spec: guestSpec(id, 'sh'), command: ['-c', script, 'sh', `${GUEST}/skills`] })
+    if (code !== 0) throw new Error(`couldn't list skills (exit ${code})`)
+    let manifest = ''
+    const heads = stdout.split('\n').flatMap((line) => {
+      const at = line.lastIndexOf(' ')
+      if (at <= 0) return []
+      const body = Buffer.from(line.slice(at + 1), 'base64').toString('utf8')
+      if (line.slice(0, at) === 'M') { manifest = body; return [] }
+      return [{ file: line.slice(0, at), head: body }]
+    })
+    return { heads, manifest }
+  },
+
   async removeInside({ id, guest }: { id: string; guest: string }): Promise<void> {
     const spec = guestSpec(id, 'rm')
     const { code } = await box.run({ spec, command: ['-rf', '--', `${GUEST}/${guest}`] })

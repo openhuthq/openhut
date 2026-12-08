@@ -49,6 +49,7 @@ export const config = {
   gatewayPort: GATEWAY_PORT,
   get behindProxy(): boolean { return !!process.env.OPENHUT_PROXY || !!process.env.OPENHUT_CLOUD }, // install.sh proxy <port> or Cloud: an upstream proxy serves HTTPS, Caddy doesn't run
   get exposed(): boolean { const bind = hosting('OPENHUT_BIND'); return !!bind && bind !== '127.0.0.1' }, // install.sh publishes the port beyond this computer
+  cloudUpdates: env.get('OPENHUT_CLOUD_UPDATES').asString(), // Cloud: the slug of the org whose admins may update the shared server, which openhut-cloud-updater (install/cloud-updater.sh) swaps
   releaseUrl: env.get('OPENHUT_URL').default('https://openhut.dev').asString(), // where releases are downloaded from
   socket: SOCKET ?? join(DATA, 'openhut.sock'),
   installKind: installKindOf(SOCKET ? 'desktop' : 'server'),
