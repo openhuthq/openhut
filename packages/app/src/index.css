@@ -117,9 +117,9 @@
 @layer base {
   :root {
     color-scheme: light;
-    --sidebar: #f5f5f5; --hover: #1c1c1c0f; --picked: #1c1c1c14; --canvas: #ffffff; --card: #ffffff; --raised: #ffffff; --soft: #1c1c1c0f; --mid: #1c1c1c24;
-    --hair: #1c1c1c14; --ink: #1c1c1c; --body: #1c1c1ccc; --mute: #1c1c1cad; --mute-2: #1c1c1c85;
-    --tint: #1c1c1c0a; --wait: #D9824A; --unread: #1680f3; --star: #f59312;
+    --sidebar: #f5f5f5; --hover: #0000000a; --picked: #00000012; --canvas: #fcfcfc; --card: #ffffff; --raised: #ffffff; --soft: #0000000d; --mid: #e4e4e4;
+    --hair: #ebebeb; --ink: #111111; --body: #363636; --mute: #6f6f6f; --mute-2: #a6a6a6;
+    --tint: #00000005; --wait: #D9824A; --unread: #1680f3; --star: #f59312;
     --primary: #1e3a8a; --primary-hover: #172f72; --on-primary: #fff; --breeze: var(--ink);
     --night: #0b0b0c; --night-muted: #9a9aa2;
     --pass: oklch(61.7% .208 142.85); --fail: oklch(55% .185 27);
