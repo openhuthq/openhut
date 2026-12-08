@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { ArrowExpand01Icon, ArrowLeft01Icon, ArrowShrink01Icon, Cancel01Icon, Copy01Icon, Delete02Icon, LinkSquare02Icon, MoreHorizontalIcon, Share03Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
+import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -26,7 +27,7 @@ import { EASE_OUT, motionMs, reducedMotion } from '@/lib/motion'
 import { ACCESS_WORD, ArtifactView, DOCK_FROM, keptSrc, paneWidth, type ArtifactAccess, type ShownSrc } from '@/features/artifacts/artifact'
 import { ACCESS_ICON, artifactKey, fetchArtifact, KindTile, kindIcon, retryUnlessGone } from '@/features/artifacts/artifact-card'
 import { withBase } from '@/lib/base'
-import { askAgent, awakeLive, LiveBar, LivePill } from '@/features/artifacts/live-bar'
+import { askAgent, awakeLive, LiveBar } from '@/features/artifacts/live-bar'
 
 export const NotesMarkdown = createContext<ComponentType<{ text: string }>>(({ text }) => <p className="m-0 whitespace-pre-wrap">{text}</p>)
 
@@ -164,26 +165,34 @@ function ArtifactPane({ agent, artifactId, sheet, still, enlarged, tabs, onEnlar
   const live = data && awakeLive(data)
   const close = <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label={tabs ? 'Close the split' : 'Close'} title={tabs ? 'Close the split' : 'Close'} onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
   const gone = view.error instanceof RequestError && view.error.status === 404
-  const actions = confirming
+  const own = confirming
     ? <ConfirmPills box={box} question="Delete for everyone?" action="Delete" danger busy={remove.isPending} onCancel={() => setConfirming(false)} onConfirm={() => remove.mutate()} />
     : <>
       {data && live && <Button size="sm" type="button" onClick={() => askAgent(`Build "${data.title}" (${data.id}) and publish it as files.`)}>Publish</Button>}
       {data?.canManage && <SharePopover key={`share:${data.id}`} agent={agent} view={data} icon />}
       {data && <MoreMenu key={`more:${data.id}`} view={data} onDelete={() => setConfirming(true)} />}
-      {onEnlarge && data && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label={enlarged ? 'Shrink' : 'Enlarge'} title={enlarged ? 'Shrink' : 'Enlarge'} onClick={() => onEnlarge(!enlarged)}><I icon={enlarged ? ArrowShrink01Icon : ArrowExpand01Icon} size={16} /></Button>}
-      {!sheet && close}
     </>
+  const pane = <>
+    {onEnlarge && data && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label={enlarged ? 'Shrink' : 'Enlarge'} title={enlarged ? 'Shrink' : 'Enlarge'} onClick={() => onEnlarge(!enlarged)}><I icon={enlarged ? ArrowShrink01Icon : ArrowExpand01Icon} size={16} /></Button>}
+    {!sheet && close}
+  </>
+  const below = Boolean(tabs || data?.live)
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card">
     <header className={cn('flex shrink-0 items-center gap-2 border-b border-hair', sheet ? 'h-11 px-2' : cn(TABS_HEAD, !tabs && 'pl-3'))}>
       {sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Back" title="Back" onClick={onClose}><I icon={ArrowLeft01Icon} size={18} /></Button>}
       {tabs ?? <>{data && !sheet && <KindTile kind={data.kind} title={data.title} small />}
       <span className="min-w-0 truncate text-[13px] font-medium">{data?.title}</span></>}
       {data && !tabs && <span className="inline-flex shrink-0 items-center gap-[5px] rounded-full bg-soft py-0.5 pr-2 pl-[7px] text-xs text-mute"><I icon={ACCESS_ICON[data.access]} size={11} />{ACCESS_WORD[data.access]}</span>}
-      {live && <LivePill />}
       <span className="flex-1" />
-      {actions}
+      {!below && own}
+      {pane}
     </header>
-    {data && <LiveBar view={data} agentName={agent.name} onReload={() => setReloads((count) => count + 1)} />}
+    {data?.live && <LiveBar view={data} agentName={agent.name} onReload={() => setReloads((count) => count + 1)}>{own}</LiveBar>}
+    {data && tabs && !data.live && <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-hair bg-canvas px-2.5">
+      <Badge variant="secondary"><I icon={ACCESS_ICON[data.access]} size={11} />{ACCESS_WORD[data.access]}</Badge>
+      <span className="flex-1" />
+      {own}
+    </div>}
     <div className={cn('relative min-h-0 flex-1 overflow-hidden', still && 'pointer-events-none')}>
       {data && live ? <iframe key={reloads} title={data.title} src={withBase(live.url)} sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals" referrerPolicy="no-referrer" className="block size-full border-0 bg-card" /> : data ? <Viewer view={data} /> : <div className="grid size-full place-items-center">{gone ? <p className="m-0 p-6 text-center text-mute">This was deleted, or you can’t open it.</p> : <ErrorNote message={view.error?.message} />}</div>}
     </div>
