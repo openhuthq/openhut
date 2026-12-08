@@ -5,16 +5,24 @@ import { FIREWALL } from '../network/ports.ts'
 import { agentIp, freshNetwork } from '../network/subnet.ts'
 import { cli, EXEC, errorText, isRecord } from '../util.ts'
 import type { Exec, Mount, Pull, Sandboxes, SandboxSpec, SandboxState } from './sandbox.ts'
+import { migrate, migrationsFor } from '../migrations/index.ts'
 
 const exec = promisify(execFile)
 const PULL_LOG = '/var/log/openhut/pull.log'
 
+const { list: MIGRATIONS } = migrationsFor('docker')
+
 let runsc: Promise<boolean> | undefined
+let swept = false
 
 export const docker: Sandboxes = {
   name: 'docker',
 
   async ready() {
+    if (!swept) {
+      swept = true
+      for (const each of (await docker.list()).filter((made) => made.running)) migrateLater(each.id)
+    }
     return exec(FIREWALL, ['--check'], EXEC).then(() => ({ ok: true }), () => ({ ok: false, reason: 'firewall is off' }))
   },
 
@@ -34,7 +42,10 @@ export const docker: Sandboxes = {
   async set(id, state, seconds = 10) {
     const [running, paused] = (await cli('inspect', '--format', '{{.State.Running}} {{.State.Paused}}', `ag-${id}`)).trim().split(' ').map((flag) => flag === 'true')
     if (paused && state !== 'paused') await cli('unpause', `ag-${id}`)
-    if (state === 'running' && !running) await cli('start', `ag-${id}`)
+    if (state === 'running' && !running) {
+      await cli('start', `ag-${id}`)
+      migrateLater(id)
+    }
     if (state === 'paused' && running && !paused) await cli('pause', `ag-${id}`)
     if (state === 'stopped' && running) await cli('stop', '-t', String(seconds), `ag-${id}`)
   },
@@ -173,4 +184,14 @@ async function digestOf(image: string) {
 function ignoreMissing(e: unknown) {
   if (!/No such (container|network)|not found/i.test(errorText(e))) throw e
   return ''
+}
+
+function migrateLater(id: string) {
+  if (!MIGRATIONS.length) return
+  const proc = spawn('docker', ['exec', '-i', `ag-${id}`, 'sh', '-se'], { stdio: ['pipe', 'ignore', 'pipe'] })
+  let err = ''
+  proc.stderr.on('data', (chunk: Buffer) => err = (err + chunk.toString()).slice(-500))
+  proc.on('close', (code) => code === 0 || console.error(`docker migrations ag-${id} (${code}): ${err}`))
+  proc.on('error', (error) => console.error(`docker migrations ag-${id}: ${String(error)}`))
+  proc.stdin.end(migrate({ migrations: MIGRATIONS, root: '/', markers: '/opt/data/.openhut-migrations' }).join('\n'))
 }

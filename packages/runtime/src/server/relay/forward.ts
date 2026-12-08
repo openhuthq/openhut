@@ -25,6 +25,9 @@ const OFFLINE = 'The computer that runs this agent is offline. Start it, or move
 
 const boxes = new Map<string, string>()
 
+const ACP_BEAT_MS = 15_000
+const ACP_SILENT_MS = 60_000
+
 export const forward = {
   link({ computer, link }: { computer: string; link: Link }): void {
     links.get(computer)?.end()
@@ -120,6 +123,11 @@ export const forward = {
       ws.once('unexpected-response', (_req, res) => fail(new Error(`The agent answered ${res.statusCode}.`)))
       signal?.addEventListener('abort', () => fail(signal.reason), { once: true })
     })
+    let heard = Date.now()
+    const hear = () => { heard = Date.now() }
+    ws.on('ping', hear).on('pong', hear).on('message', hear)
+    const beat = setInterval(() => Date.now() - heard > ACP_SILENT_MS ? ws.terminate() : ws.ping(), ACP_BEAT_MS)
+    ws.once('close', () => clearInterval(beat))
     const stream = createWebSocketStream(ws)
     stream.on('error', () => stream.destroy())
     return stream

@@ -37,11 +37,12 @@ function fake({ known = [], prompt }: { known?: string[]; prompt: (x: { sessionI
   return { client, close, seen }
 }
 
-async function run({ io, session = null, signal = new AbortController().signal }: { io: ReturnType<typeof fake>; session?: string | null; signal?: AbortSignal }) {
+async function run({ io, session = null, signal = new AbortController().signal, next = [] }: { io: ReturnType<typeof fake>; session?: string | null; signal?: AbortSignal; next?: ReturnType<typeof fake>[] }) {
+  const pipes = [io, ...next]
   const started: string[] = []
   const events: ChatEvent[] = []
   for await (const event of acpTurn({
-    stream: io.client, close: io.close, cwd: '/opt/data/home', system: 'Be brief.', session, signal,
+    open: async () => { const pipe = pipes.shift(); if (!pipe) throw new Error('gone'); return { stream: pipe.client, close: pipe.close } }, cwd: '/opt/data/home', system: 'Be brief.', session, signal,
     mcpServers: [{ type: 'http', name: 'openhut', url: 'http://gw/api/v1/mcp', headers: [{ name: 'Authorization', value: 'Agent t' }] }],
     prompt: [{ type: 'text', text: 'hi' }],
     started: async (id) => { started.push(id) },
@@ -104,14 +105,28 @@ test('an agent error ends the turn with that error', async () => {
   assert.match((events.at(-1) as { message: string }).message, /401/)
 })
 
-test('a pipe that closes mid-turn (container killed) ends the turn as dropped', async () => {
+test('a pipe that closes mid-turn (box restarted) reconnects, resumes the same session and asks it to continue', async () => {
   const io = fake({ prompt: async ({ notify }) => {
     await notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'partial' } })
     setTimeout(io.close, 10)
     return new Promise<string>(() => {})
   } })
+  const again = fake({ known: ['fresh-1'], prompt: async ({ notify }) => {
+    await notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: ' rest' } })
+    return 'end_turn'
+  } })
+  const { events, started } = await run({ io, next: [again] })
+  assert.deepEqual(events, [{ type: 'text', delta: 'partial' }, { type: 'status', text: 'Reconnecting to the agent' }, { type: 'text', delta: ' rest' }, { type: 'done', finish: 'end_turn', ended: true }])
+  assert.deepEqual(started, ['fresh-1'])
+  assert.equal(again.seen.find((each) => each.method === 'resume') !== undefined, true)
+  assert.match(JSON.stringify(again.seen.find((each) => each.method === 'prompt')?.params), /connection to you dropped/)
+})
+
+test('a pipe that closes before any session exists ends the turn as dropped', async () => {
+  const io = fake({ prompt: async () => 'end_turn' })
+  io.close()
   const { events } = await run({ io })
-  assert.deepEqual(events, [{ type: 'text', delta: 'partial' }, { type: 'dropped' }])
+  assert.deepEqual(events, [{ type: 'dropped' }])
 })
 
 test('stop closes the pipe and throws the abort', async () => {

@@ -8,7 +8,11 @@ import type { ReadableStream } from 'node:stream/web'
 import { config } from '../config.ts'
 import { AGENT_API_PORT } from '../network/ports.ts'
 import type { Exec, Sandboxes, SandboxSpec, SandboxState } from './sandbox.ts'
-import { MIGRATIONS, MIGRATIONS_ID, ROOT, migrate } from './boat-migrations/index.ts'
+import { migrate, migrationsFor } from '../migrations/index.ts'
+
+const ROOT = '/opt/agent'
+const { list: MIGRATIONS, id: MIGRATIONS_ID } = migrationsFor('boat')
+const migrations = (list: typeof MIGRATIONS) => migrate({ migrations: list, root: ROOT, markers: `${ROOT}/opt/openhut-migrations` })
 
 const UP = ['ready', 'idle', 'running']
 const SPECS = `${config.data}/boat`
@@ -29,7 +33,7 @@ const BAKE = [
   `curl -fsSL --retry 4 --retry-all-errors "https://registry.npmjs.org/@agent-browser/cli-linux-$N-gnu/-/cli-linux-$N-gnu-${AGENT_BROWSER.version}.tgz" -o /tmp/agent-browser.tgz`,
   `printf '%s  %s\\n' "$B" /tmp/agent-browser.tgz | sha512sum -c - >/dev/null`,
   `tar -xzf /tmp/agent-browser.tgz -C /tmp package/bin/agent-browser && install -D -m 755 /tmp/package/bin/agent-browser ${ROOT}/usr/local/lib/agent-browser && rm -rf /tmp/agent-browser.tgz /tmp/package`,
-  ...migrate(MIGRATIONS),
+  ...migrations(MIGRATIONS),
   `for dir in '' /.claude /.codex /home /platforms /scripts /skills; do mkdir -p "${ROOT}/opt/data$dir"; done`,
   `chown -R 10000:10000 ${ROOT}/opt/data`,
   `grep -q ' ${ROOT}/proc ' /etc/fstab || printf 'proc ${ROOT}/proc proc defaults 0 0\\n/dev ${ROOT}/dev none rbind 0 0\\n' >> /etc/fstab`,
@@ -46,7 +50,6 @@ type Saved = { spec: SandboxSpec; startedAt?: string; url?: string; migrated?: s
 type Ran = { exitCode: number | null; stdout: string; stderr?: string }
 
 let snapshot: Promise<string> | undefined
-// A stopped box agentd woke to migrate: a turn's launch waits for it rather than racing it.
 const busy = new Map<string, Promise<unknown>>()
 
 export const boat: Sandboxes = {
@@ -146,7 +149,7 @@ export const boat: Sandboxes = {
       const now = id ? saved(id) : undefined
       if (!id || !now) return []
       const up = UP.includes(box.state)
-      return [{ id, running: up && !!now.startedAt, paused: !up, startedAt: now.startedAt, labels: box.labels }]
+      return [{ id, running: up && !!now.startedAt, paused: !up, startedAt: now.startedAt, labels: { ...box.labels, ...now.spec.labels } }]
     })
   },
 
@@ -228,7 +231,7 @@ async function launch(box: string, spec: SandboxSpec) {
     `n=0; while stat -f -c %T ${ROOT} | grep -q fuse && [ $n -lt ${SETTLE_SECONDS} ]; do sleep 1; n=$((n+1)); done`,
     `mountpoint -q ${ROOT}/proc || mount -t proc proc ${ROOT}/proc`,
     `mountpoint -q ${ROOT}/dev || mount --rbind /dev ${ROOT}/dev`,
-    ...migrate(MIGRATIONS.filter((each) => each.needed(spec))),
+    ...migrations(MIGRATIONS.filter((each) => each.needed(spec))),
     `pkill -u ${spec.user.split(':')[0]} || true`,
     ...dirs.map((mount) => `mkdir -p ${quote(ROOT + mount.guest)} && echo ${tarOf(mount.host)} | base64 -d | tar -xz -C ${quote(ROOT + mount.guest)}`),
     ...files.map((mount) => `mkdir -p ${quote(ROOT + dirname(mount.guest))} && echo ${readFileSync(mount.host).toString('base64')} | base64 -d > ${quote(ROOT + mount.guest)}`),
@@ -239,8 +242,6 @@ async function launch(box: string, spec: SandboxSpec) {
   await call('POST', `/sandboxes/${box}/commands`, { command: described(`run the ${harnessOf(spec)} agent`, inside(spec, ['/bin/sh', '-c', 'while :; do "$@"; sleep 1; done', 'agent', spec.entrypoint, ...spec.command])), env: { ...spec.env, __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: '.on.boat.dev' }, user: 'root', detached: true })
 }
 
-// At startup, bring every box up to date. Running boxes migrate in the background at low priority. A stopped box is
-// woken only when its harness needs a migration to start, so a turn doesn't wait for it; others migrate on next launch.
 async function sweep() {
   await baked()
   const stale = (await boxes()).flatMap((box) => {
@@ -270,7 +271,7 @@ async function sweep() {
 }
 
 async function migrateAll(id: string, box: string) {
-  const ran = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: described('apply box migrations', 'nice -n 19 sh -se'), stdin: migrate(MIGRATIONS).join('\n'), user: 'root', detached: true }))
+  const ran = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: described('apply box migrations', 'nice -n 19 sh -se'), stdin: migrations(MIGRATIONS).join('\n'), user: 'root', detached: true }))
   if (ran.exitCode !== 0) throw new Error(`migrations failed (${ran.exitCode}): ${(ran.stderr || ran.stdout).slice(-500)}`)
   const now = saved(id)
   if (now) save(id, { ...now, migrated: MIGRATIONS_ID })
@@ -292,7 +293,6 @@ function harnessOf(spec: SandboxSpec) {
   return spec.labels['openhut.harness'] ?? 'hermes'
 }
 
-// Boat's command history shows only the command line, so each one leads with what it is for.
 function described(what: string, command: string) {
   return `: ${quote(`OpenHut: ${what}`)}; ${command}`
 }

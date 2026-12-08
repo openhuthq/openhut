@@ -13,13 +13,13 @@ const RETRIES = 5
 const tasks: Task[] = []
 let boss: PgBoss | undefined
 
-export function durable<T extends object>(name: string, mode: Mode, run: Run<T>, { backoff = false }: { backoff?: boolean } = {}): { send: (key: string, data: T) => Promise<void> } {
+export function durable<T extends object>(name: string, mode: Mode, run: Run<T>, { backoff = false }: { backoff?: boolean } = {}): { send: (key: string, data: T, options?: { afterMs?: number }) => Promise<void> } {
   tasks.push({ name, mode, run: run as Run<never>, backoff })
   return {
-    async send(key, data) {
-      if (config.durableInline) return run(data, { last: true, attempt: 0 })
+    async send(key, data, { afterMs } = {}) {
+      if (config.durableInline) return afterMs ? undefined : run(data, { last: true, attempt: 0 })
       if (!boss) throw new Error(`Durable tasks aren't started yet, so ${name} can't run.`)
-      await boss.send(name, { ...data, org_id: orgScope.current() }, mode === 'latest' ? { singletonKey: key } : { group: { id: key } })
+      await boss.send(name, { ...data, org_id: orgScope.current() }, { ...mode === 'latest' ? { singletonKey: key } : { group: { id: key } }, ...afterMs && { startAfter: Math.ceil(afterMs / 1000) } })
     },
   }
 }

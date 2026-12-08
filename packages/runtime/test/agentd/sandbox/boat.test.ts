@@ -82,6 +82,9 @@ test('the first agent box waits for the agent snapshot, which is baked once and 
 test('applying again keeps the same box, so the agent keeps its files', async () => {
   await boat.create(spec)
   assert.equal(boxes.size, 1)
+  await boat.create({ ...spec, labels: { 'openhut.spec': '6', 'openhut.harness': 'claude-code' } })
+  assert.deepEqual((await boat.list())[0]!.labels['openhut.spec'], '6', 'a changed spec reads back as changed, or every reconcile recreates the box')
+  await boat.create(spec)
 })
 
 test('running writes the agent files and starts Hermes in /opt/agent; pausing stops the box; waking resumes it', async () => {

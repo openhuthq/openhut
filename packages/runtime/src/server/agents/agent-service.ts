@@ -34,7 +34,6 @@ import { sleep } from '../computers/sleep.ts'
 import { orgScope } from '../platform/org-scope.ts'
 import { roster } from '../team/people.ts'
 
-const RECONCILE_MS = 30_000
 const HEALTH_MS = 5_000
 const PROBE_MS = 3_000
 const PROBE_FRESH_MS = 5_000
@@ -237,7 +236,7 @@ export const agentService = {
     seed.start()
     if (!forward.linked(HERE)) await orgScope.each(() => agentService.sync({ computer: HERE })).catch((err: unknown) => log.info({ event: 'agent.sync_waits', computer: HERE, error: messageOf(err) }))
     await orgScope.each(reconcileSafely)
-    setInterval(() => void orgScope.each(reconcileSafely), RECONCILE_MS)
+    await orgScope.each(() => sleep.boot()).catch((err: unknown) => log.error({ event: 'sleep.boot_failed', error: messageOf(err) }))
     setInterval(() => void orgScope.each(watchHealth).catch((err: unknown) => log.warn({ event: 'health.watch_failed', error: messageOf(err) })), HEALTH_MS)
   },
 }
@@ -325,6 +324,7 @@ function restartWhenQuiet(id: string): void {
   restarting.add(id)
   void activity.quiet({ agentId: id, ms: config.quietMs })
     .then(async () => {
+      if (turns.busy(id)) return void setTimeout(() => restartWhenQuiet(id), config.quietMs)
       const row = await rowOf(id)
       endTurns({ id, change: await applied(row, agent.setup({ ctx: await ctxOf(row), browser: row.web_browser, running: row.awake })) })
     })
@@ -488,12 +488,8 @@ async function watchHealth(): Promise<void> {
 const reconcileSafely = () => reconcile().catch((err: unknown) => log.error({ event: 'reconcile.failed', error: messageOf(err) }))
 
 async function reconcile(): Promise<void> {
-  await sleep.sweep().catch((err: unknown) => log.error({ event: 'sleep.sweep_failed', error: messageOf(err) }))
-  const states = await agent.status()
-  if (!states) return
   for (const row of await db.selectFrom('agent').selectAll().execute()) {
     if (moving.has(row.id) || !forward.online(row.runs_on ?? HERE)) continue
-    if (row.awake && states[row.id] === 'running') await probe({ row, fresh: true })
     await keepRunning({ row }).catch((err: unknown) => log.error({ event: 'reconcile.failed', agent: row.id, error: messageOf(err) }))
   }
 }

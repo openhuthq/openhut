@@ -3,9 +3,13 @@ import type { ChatEvent } from '../core/agent.ts'
 
 const NOT_FOUND = -32002
 
+const RESUMES = 2
+const REOPEN_MS = 90_000
+const CONTINUE = 'The connection to you dropped while you were working. Continue the task from where you stopped, without repeating finished steps.'
+
+export type Pipe = { stream: Stream; close: () => void }
 export type Turn = {
-  stream: Stream
-  close: () => void
+  open: () => Promise<Pipe>
   cwd: string
   mcpServers: McpServer[]
   system: string
@@ -15,7 +19,42 @@ export type Turn = {
   started: (session: string) => Promise<unknown>
 }
 
-export async function* acpTurn({ stream, close, cwd, mcpServers, system, session, prompt, signal, started }: Turn): AsyncGenerator<ChatEvent> {
+export async function* acpTurn(turn: Turn): AsyncGenerator<ChatEvent> {
+  let session = turn.session
+  let prompt = turn.prompt
+  const started = async (id: string) => {
+    session = id
+    await turn.started(id)
+  }
+  for (let resumes = 0; ; resumes++) {
+    const pipe = resumes ? await reopen(turn) : await turn.open()
+    if (!pipe) return yield { type: 'dropped' }
+    let dropped = false
+    for await (const event of once({ ...turn, ...pipe, session, prompt, started })) {
+      if (event.type === 'dropped' && session && resumes < RESUMES) {
+        dropped = true
+        break
+      }
+      yield event
+    }
+    if (!dropped) return
+    yield { type: 'status', text: 'Reconnecting to the agent' }
+    prompt = [{ type: 'text', text: CONTINUE }]
+  }
+}
+
+async function reopen({ open, signal }: Turn): Promise<Pipe | undefined> {
+  const until = Date.now() + REOPEN_MS
+  while (Date.now() < until) {
+    signal.throwIfAborted()
+    const pipe = await open().catch(() => undefined)
+    if (pipe) return pipe
+    await new Promise((done) => setTimeout(done, 3000))
+  }
+  return undefined
+}
+
+async function* once({ stream, close, cwd, mcpServers, system, session, prompt, signal, started }: Omit<Turn, 'open'> & Pipe): AsyncGenerator<ChatEvent> {
   const queue: ChatEvent[] = []
   let wake = () => {}
   let over = false

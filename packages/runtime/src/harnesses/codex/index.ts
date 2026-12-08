@@ -1,5 +1,3 @@
-import { Readable, Writable } from 'node:stream'
-import { ndJsonStream } from '@agentclientprotocol/sdk'
 import { AGENT_HOME } from '@openhut/common/threads/thread.ts'
 import { gatewayOf, type AgentCtx, type Harness } from '../../core/agent.ts'
 import { pluginsFor } from '../../core/plugins.ts'
@@ -8,9 +6,8 @@ import { agentd, forgetStates } from '../../server/platform/agentd.ts'
 import { db } from '../../server/platform/db.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
 import { agentToken } from '../../server/platform/secrets.ts'
-import { forward } from '../../server/relay/forward.ts'
 import { acpTurn } from '../acp.ts'
-import { promptOf } from '../claude-code/index.ts'
+import { pipeOf, promptOf } from '../claude-code/index.ts'
 import { DESCRIBE, MEMORY } from '../claude-code/settings.ts'
 import { REASONING_EFFORT } from '../hermes/render.ts'
 
@@ -29,10 +26,8 @@ export const codex: Harness = {
     const { token_epoch: epoch } = await db.selectFrom('agent').select('token_epoch').where('id', '=', agent.id).executeTakeFirstOrThrow()
     const token = agentToken({ id: agent.id, epoch })
     const { session: known } = await agentd.acpSession({ id: agent.id, key: session })
-    const sock = await forward.acp({ agent, signal })
     yield* acpTurn({
-      stream: ndJsonStream(Writable.toWeb(sock), Readable.toWeb(sock) as ReadableStream<Uint8Array>),
-      close: () => sock.destroy(),
+      open: () => pipeOf({ agent, signal }),
       cwd: AGENT_HOME,
       mcpServers: [{ type: 'http', name: 'openhut', url: `${gatewayOf(agent.net)}/api/v1/mcp`, headers: [{ name: 'Authorization', value: `Agent ${token}` }] }],
       system,
