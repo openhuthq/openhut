@@ -7,6 +7,7 @@ import { config } from './config.ts'
 import { box, conf, writeIfChanged } from './host.ts'
 import type { Exec, Mount } from './sandbox/sandbox.ts'
 import { isRecord, jsonOrUndefined } from './util.ts'
+import { AGENT_BOX } from '@openhut/common/agents/box.ts'
 
 export const POLICY_FILE = 'browser-policy.json'
 export const FREE_POLICY = `${JSON.stringify({ default: 'allow' })}\n`
@@ -18,7 +19,7 @@ const AGENT_BROWSER = join(config.bin, 'agent-browser')
 const DIR = fileURLToPath(new URL('../../../../install/agent-browser', import.meta.url))
 
 export const browser = {
-  memoryMib: 4096,
+  memoryMib: AGENT_BOX.browserMemoryMib,
   tmpMib: 1024,
 
   installed(): boolean {

@@ -1,9 +1,11 @@
 ---
-status: accepted
+status: superseded
 ---
 # An artifact opens in the agent's overview panel, not as a second panel
 
 ## Decision
+Superseded on 2026-12-08 by `right-panel-is-only-for-split.md`.
+
 Owner, 2026-12-08. The agent page has one right panel. Opening an artifact replaces the overview there (the overview closes as the artifact slides in), × closes the panel, and the agent's name pill at the top of the chat shows the overview when an artifact is open and closes the panel when the overview is already showing. There is no separate panel-toggle button. Settings stays a dialog. Switching what the panel shows (overview, artifact, another artifact, shrinking from full width) is instant; only opening or closing the whole panel slides, because two width animations at once read as the layout jumping.
 
 ## Context
