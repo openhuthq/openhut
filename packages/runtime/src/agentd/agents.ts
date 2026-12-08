@@ -108,11 +108,36 @@ export const agents = {
     return (await sandboxOf(id))?.running === true
   },
 
+  // Boat keeps the agent's /opt/data inside its box, so the server's folder never sees what the agent wrote: read through the box.
+  async readInside({ id, path, limit }: { id: string; path: string; limit: number }): Promise<Buffer | null> {
+    const script = 'f=$1; [ -f "$f" ] && [ ! -L "$f" ] || exit 3; [ "$(stat -c %s "$f")" -le "$2" ] || exit 4; base64 -w0 "$f"'
+    const { code, stdout } = await box.run({ spec: guestSpec(id, 'sh'), command: ['-c', script, 'sh', `${GUEST}/${path}`, String(limit)] })
+    if (code === 3) return null
+    if (code === 4) throw new Error(`that file is over ${limit >> 20} MB`)
+    if (code !== 0) throw new Error(`couldn't read ${path} (exit ${code})`)
+    return Buffer.from(stdout, 'base64')
+  },
+
+  async statInside({ id, paths }: { id: string; paths: string[] }): Promise<{ path: string; size: number }[]> {
+    if (!paths.length) return []
+    const script = 'for f; do [ -f "$f" ] && [ ! -L "$f" ] && printf "%s %s\\n" "$(stat -c %s "$f")" "$f"; done; true'
+    const { stdout } = await box.run({ spec: guestSpec(id, 'sh'), command: ['-c', script, 'sh', ...paths.map((path) => `${GUEST}/${path}`)] })
+    return stdout.split('\n').flatMap((line) => {
+      const at = line.indexOf(' ')
+      const size = Number(line.slice(0, at))
+      return at > 0 && Number.isFinite(size) ? [{ path: line.slice(at + 1 + GUEST.length + 1), size }] : []
+    })
+  },
+
   async removeInside({ id, guest }: { id: string; guest: string }): Promise<void> {
-    const spec = { ...scratchSpec({ id, mounts: [{ host: home(id), guest: GUEST, readOnly: false }], tmpfs: [] }), entrypoint: 'rm', command: [] }
+    const spec = guestSpec(id, 'rm')
     const { code } = await box.run({ spec, command: ['-rf', '--', `${GUEST}/${guest}`] })
     if (code !== 0) throw new Error(`couldn't delete ${guest} (rm exited with ${code})`)
   },
+}
+
+function guestSpec(id: string, entrypoint: string): SandboxSpec {
+  return { ...scratchSpec({ id, mounts: [{ host: home(id), guest: GUEST, readOnly: false }], tmpfs: [] }), entrypoint, command: [] }
 }
 
 async function stop(id: string) {

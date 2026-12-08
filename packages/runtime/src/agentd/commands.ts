@@ -78,7 +78,7 @@ export const commands = {
   },
   read: {
     parse: (v: Fields) => ({ id: agentId(v.id), path: pathOf({ value: v.path, kinds: READABLE }) }),
-    run: async ({ id, path }: { id: string; path: string }) => ({ body: agentHome.read({ id, path })?.toString('base64') ?? null }),
+    run: async ({ id, path }: { id: string; path: string }) => ({ body: ((config.boatUrl ? await agents.readInside({ id, path, limit: agentHome.limitOf(path) }) : null) ?? agentHome.read({ id, path }))?.toString('base64') ?? null }),
   },
   write: {
     body: MAX_FILE_BASE64,
@@ -96,7 +96,7 @@ export const commands = {
   },
   stat: {
     parse: (v: Fields) => ({ id: agentId(v.id), paths: pathsOf({ value: v.paths, kinds: ['file', 'upload'] }) }),
-    run: async ({ id, paths }: { id: string; paths: string[] }) => ({ files: agentHome.stat({ id, paths }) }),
+    run: async ({ id, paths }: { id: string; paths: string[] }) => ({ files: config.boatUrl ? await statBoth({ id, paths }) : agentHome.stat({ id, paths }) }),
   },
   usage: {
     parse: (v: Fields) => ({ since: sinceOf(v.since) }),
@@ -193,4 +193,11 @@ export type Command = {
   run: (request: never, stream: Stream) => Promise<object | undefined>
   body?: number
   stream?: true
+}
+
+// Boat: the agent's files live in its box, a person's uploads on this disk, so look in both.
+async function statBoth({ id, paths }: { id: string; paths: string[] }): Promise<{ path: string; size: number }[]> {
+  const inBox = await agents.statInside({ id, paths })
+  const found = new Set(inBox.map((file) => file.path))
+  return [...inBox, ...agentHome.stat({ id, paths: paths.filter((path) => !found.has(path)) })]
 }

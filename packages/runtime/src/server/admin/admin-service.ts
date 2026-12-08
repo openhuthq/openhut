@@ -41,7 +41,7 @@ export const adminService = {
       seat: { set: !!settings.seatToken(), mode: config.modelMode, updatedAt: settings.seatAt(), download: null },
       codex: { set: !!settings.codexTokens(), updatedAt: settings.codexAt() },
       server: {
-        version: health.version, build: health.build, latestBuild, updateAvailable: isNewer({ latest: latestBuild, current: health.build }), update: await currentUpdate({ installing, last }), healthy: health.ok, agentd: health.agentd, firewall: health.firewall,
+        version: health.version, build: health.build, latestBuild, updateAvailable: !config.cloud && isNewer({ latest: latestBuild, current: health.build }), update: await currentUpdate({ installing, last }), healthy: health.ok, agentd: health.agentd, firewall: health.firewall,
         running: agents.filter((agent) => states?.[agent.id] === 'running').length, total: agents.length,
       },
       publicKey: transferPublicKey,
@@ -70,6 +70,8 @@ export const adminService = {
     const { build: to, sha256 } = await latestRelease({ fresh: true })
     if (!to) throw new HttpError(502, 'Couldn\'t check for a new version. Try again in a minute.')
     if (wanted && wanted !== to) throw new HttpError(409, `The latest release is ${to}, not ${wanted}.`)
+    // Cloud has no updater beside the server: releases reach it from the plane, so an update asked for here would never run.
+    if (config.cloud) throw new HttpError(409, 'Cloud updates with each OpenHut release. There\'s nothing to install here.')
     if (!isNewer({ latest: to, current: config.build })) throw new HttpError(409, 'This computer is already up to date.')
     const running = await currentUpdate(await probe())
     if (running?.status === 'running') throw new HttpError(409, 'An update is already running. This page shows when it finishes.')

@@ -1,7 +1,7 @@
 import { closeSync, constants, ftruncateSync, readdirSync, writeSync } from 'node:fs'
 import { config } from '../config.ts'
 import { openInside, readInside } from './safe-fs.ts'
-import { isHomePath, isUploadName, readHomeFile, removeUploads, replaceUpload, saveNew, saveUpload, statHomeFiles } from './uploads.ts'
+import { isHomePath, MAX_FILE_BYTES, isUploadName, readHomeFile, removeUploads, replaceUpload, saveNew, saveUpload, statHomeFiles } from './uploads.ts'
 import { AGENT_OWNER, realHome } from '../host.ts'
 
 const MEMORY_FILES = new Set(['MEMORY.md', 'USER.md'])
@@ -28,6 +28,14 @@ export const agentHome = {
     if (top === 'cache') return isHomePath(inner) ? 'cache' : undefined
     if (top !== 'home' || !isHomePath(inner)) return undefined
     return rest.length === 2 && rest[0] === 'uploads' && isUploadName(rest[1]) ? 'upload' : 'file'
+  },
+
+  limitOf(path: string): number {
+    const kind = agentHome.kindOf(path)
+    if (kind === 'skill') return MAX_SKILL_BYTES
+    if (kind === 'memory') return MAX_MEMORY_BYTES
+    if (kind === 'file' || kind === 'upload' || kind === 'cache') return MAX_FILE_BYTES
+    throw new Error('that path can\'t be read')
   },
 
   skills(id: string) {
