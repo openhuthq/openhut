@@ -17,8 +17,8 @@ colors:
   soft: "#1c1c1c0f"         # ink 6% · dark ink 8% — secondary button, bot bubble
   mid: "#1c1c1c24"          # ink 14% · dark ink 12% — pressed, switch off
   hair: "#1c1c1c14"         # ink 8% · dark ink 7% — every line
-  primary: "#1c1c1c"        # hover "#363636" · dark "#f5f5f5", hover "#dbdbdb"
-  on-primary: "#ffffff"     # dark "#161616"
+  primary: "#4f46e5"        # hover "#4338ca" · dark "#5b54f0", hover "#6a63f5"
+  on-primary: "#ffffff"
   pass: "oklch(61.7% .208 142.85)"
   fail: "oklch(55% .185 27)"
   unread: "#1680f3"
@@ -82,6 +82,7 @@ Tokens live in `packages/app/src/index.css` and are redefined under `:root[data-
 
 - **Surfaces.** `canvas` behind the chat, `sidebar` for the sidebar and right panel, `card` for anything raised.
 - **Text.** `ink` by default; `body` for previews and secondary copy; `mute` for times, counts and hints; `mute-2` for placeholders.
+- **Primary.** `primary` is indigo (`#4f46e5`, `#5b54f0` in dark) with white text: the one main button in a dialog or form, and the send button.
 - **Fills.** `hover` on hover, `picked` for the open row, `soft` for secondary buttons and bot bubbles, `mid` when pressed.
 - **Identity hues.** Settings icons each take one calm `hue-*` stroke (slate, sky, blue, violet, teal, green, amber, red). Nowhere else.
 - **Status.** `pass` green, `fail` red, `wait` amber, `unread` blue. A dot or a mark plus ink text, never coloured text.

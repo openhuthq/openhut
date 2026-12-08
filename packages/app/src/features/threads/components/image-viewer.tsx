@@ -14,8 +14,8 @@ export function ImageViewer({ src, name, onClose }: { src: string; name: string;
       <DialogPrimitive.Popup aria-label={name} className="fixed inset-0 z-50 flex items-center justify-center p-16 outline-none phone:px-3" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
         <img src={src} alt={name} className="max-h-full max-w-full rounded-lg object-contain" />
         <div className="absolute top-3 right-3 flex gap-2">
-          <a href={src} download={name} target="_blank" rel="noreferrer" className={cn(buttonVariants(), ROUND)} aria-label={`Download ${name}`} title="Download"><I icon={Download04Icon} size={16} /></a>
-          <Button type="button" className={ROUND} onClick={onClose} aria-label="Close" title="Close"><I icon={Cancel01Icon} size={16} /></Button>
+          <a href={src} download={name} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'ghost' }), ROUND)} aria-label={`Download ${name}`} title="Download"><I icon={Download04Icon} size={16} /></a>
+          <Button variant="ghost" type="button" className={ROUND} onClick={onClose} aria-label="Close" title="Close"><I icon={Cancel01Icon} size={16} /></Button>
         </div>
       </DialogPrimitive.Popup>
     </DialogPrimitive.Portal>

@@ -37,7 +37,7 @@ export function AddAppDialog({ onClose }: { onClose: () => void }) {
   return <Dialog size="narrow" nested label="Add an app" onClose={onClose} className="flex h-[min(500px,calc(100vh-48px))] w-[min(440px,calc(100vw-32px))] flex-col px-6 pt-5">
     <div className="flex h-8 shrink-0 items-center justify-between">
       <DialogTitle className="text-[17px]/[24px] font-semibold">Add an app</DialogTitle>
-      <Button type="button" size="icon-sm" aria-label="Close" title="Close (Esc)" className="-mr-1.5 size-7" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
+      <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" title="Close (Esc)" className="-mr-1.5 size-7" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
     </div>
     <label className="mt-4 mb-2 flex h-10 shrink-0 items-center gap-2.5 rounded-[10px] bg-soft px-3 text-mute">
       <I icon={Search01Icon} size={16} />

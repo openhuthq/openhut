@@ -80,7 +80,7 @@ function AccessSheet({ connection, agents }: { connection: Connection; agents: O
   useEffect(() => () => { for (const agentId of chosen.current) createGrant.mutate({ agentId, connectionId: connection.id }, { onError: toastError }) }, [])
   const done = close
   return <SetupSheet brand={connectionBrand(connection)} title={`Who can use ${connection.name}`} blurb={item?.short ?? ''} onClose={close}
-    foot={<Button data-cancel variant="primary" onClick={done}>Done</Button>}>
+    foot={<Button data-cancel onClick={done}>Done</Button>}>
     <Success>{successLine(connection)}</Success>
     <div className="flex animate-grow flex-col gap-3">
       <div className="flex flex-col gap-0.5 rounded-lg border border-hair bg-card p-1 phone:gap-0 phone:overflow-hidden phone:rounded-2xl phone:border-0 phone:p-0 phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[54px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair">
@@ -134,13 +134,13 @@ function ManageSheet({ connection, agents }: { connection: Connection; agents: O
   return <SetupSheet brand={connectionBrand(connection)} title={connection.name} blurb={blurb} action={action} error={returned ?? formError(reconnect.error, field ? [field.name] : [])} onClose={close}
     safe={`Added ${shortDate.format(new Date(connection.createdAt))}`}
     foot={<>
-      <ConfirmButton variant="danger" disabled={!connection.canDelete} question={`Delete ${connection.name}?`} detail="Every agent stops being able to use it." action="Delete" onConfirm={() => remove.mutate(undefined, { onSuccess: close, onError: toastError })}>Delete</ConfirmButton>
-      <Button data-cancel variant={keying ? 'secondary' : 'primary'} onClick={close}>Done</Button>
+      <ConfirmButton variant="destructive" disabled={!connection.canDelete} question={`Delete ${connection.name}?`} detail="Every agent stops being able to use it." action="Delete" onConfirm={() => remove.mutate(undefined, { onSuccess: close, onError: toastError })}>Delete</ConfirmButton>
+      <Button data-cancel variant={keying ? 'secondary' : 'default'} onClick={close}>Done</Button>
     </>}>
     {keying && field && <form onSubmit={save} className="flex animate-grow flex-col gap-2 rounded-lg border border-hair bg-tint p-3">
       <Field label={problem ? `${problem.title}. ${field.label}` : field.label} error={fieldError(reconnect.error, field.name)}>
         <span className="flex gap-2"><Input mono name={field.name} type="password" required autoFocus autoComplete="off" placeholder={field.placeholder} className="min-w-0 flex-1" />
-          <Button type="button" variant="ghost" onClick={() => setKeying(false)}>Cancel</Button><Button type="submit" variant="primary" disabled={reconnect.isPending}>{reconnect.isPending ? 'Checking…' : 'Save'}</Button></span>
+          <Button type="button" variant="ghost" onClick={() => setKeying(false)}>Cancel</Button><Button type="submit" disabled={reconnect.isPending}>{reconnect.isPending ? 'Checking…' : 'Save'}</Button></span>
       </Field>
     </form>}
     <Section flush title="Who can use it"><AgentGrants connection={connection} agents={agents} /></Section>

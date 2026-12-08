@@ -78,7 +78,7 @@ export function RenameField({ title, onDone, className }: { title: string; onDon
       }}>
         <div className="flex flex-col gap-3 px-5 pt-5 pb-2"><DialogTitle className="text-[17px] font-semibold">Rename thread</DialogTitle>
           <Input autoFocus name="title" defaultValue={title} aria-label="Thread name" maxLength={80} className="h-11 text-[16px]" onFocus={(event) => event.currentTarget.select()} /></div>
-        <DialogFoot><Button type="button" variant="secondary" onClick={() => onDone(null)}>Cancel</Button><Button type="submit" variant="primary">Save</Button></DialogFoot>
+        <DialogFoot><Button type="button" variant="secondary" onClick={() => onDone(null)}>Cancel</Button><Button type="submit">Save</Button></DialogFoot>
       </form>
     </Dialog></span>
   </>

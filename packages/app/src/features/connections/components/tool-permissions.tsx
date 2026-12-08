@@ -23,7 +23,7 @@ export function ToolPermissionsDialog({ agent, connectionId, onClose }: { agent:
         <DialogTitle className="truncate text-base/[22px] font-medium">{connection?.name ?? '…'}</DialogTitle>
         {connection && <span className="truncate text-[12.5px] text-mute">{kindNote({ ...connection, account: connection.account.split(' · ')[0] })}</span>}
       </span>
-      <Button type="button" size="icon-sm" aria-label="Close" title="Close" tabIndex={-1} className="-mt-1 -mr-2" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
+      <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" title="Close" tabIndex={-1} className="-mt-1 -mr-2" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
     </div>
     <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto px-6 pb-2">
       {!connection ? <Loading /> : <>
@@ -32,9 +32,9 @@ export function ToolPermissionsDialog({ agent, connectionId, onClose }: { agent:
       </>}
     </div>
     <div className="flex items-center gap-2 px-6 pt-4 pb-6">
-      {grant && agent.canEdit && <ConfirmButton variant="danger" question={`Remove ${connection?.name ?? 'this app'} from ${agent.name}?`} detail={`${agent.name} stops being able to use it. Other agents keep it.`} action="Remove"
+      {grant && agent.canEdit && <ConfirmButton variant="destructive" question={`Remove ${connection?.name ?? 'this app'} from ${agent.name}?`} detail={`${agent.name} stops being able to use it. Other agents keep it.`} action="Remove"
         onConfirm={() => remove.mutate(grant, { onSuccess: onClose, onError: toastError })}>Remove from {agent.name}</ConfirmButton>}
-      <Button type="button" variant="primary" className="ml-auto" onClick={onClose}>Done</Button>
+      <Button type="button" className="ml-auto" onClick={onClose}>Done</Button>
     </div>
   </DialogCard>
 }

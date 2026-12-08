@@ -94,7 +94,7 @@ function Row({ call, ms }: { call: ToolCall; ms?: number }) {
 }
 
 export function StopButton({ name, onStop }: { name: string; onStop: () => void }) {
-  return <Button type="button" variant="bare" size="none" aria-label={`Stop ${name}`} title={`Stop ${name}`} className={cn(HIT_44, 'ml-auto grid size-7 shrink-0 place-items-center rounded-full bg-soft not-disabled:hover:bg-mid')} onClick={() => { keepComposerDown(); onStop() }}><span className="block size-2 rounded-[1.5px] bg-ink" /></Button>
+  return <Button type="button" variant="bare" aria-label={`Stop ${name}`} title={`Stop ${name}`} className={cn(HIT_44, 'ml-auto grid size-7 shrink-0 place-items-center rounded-full bg-soft not-disabled:hover:bg-mid')} onClick={() => { keepComposerDown(); onStop() }}><span className="block size-2 rounded-[1.5px] bg-ink" /></Button>
 }
 
 export function RetryButton({ onRetry }: { onRetry: () => unknown }) {

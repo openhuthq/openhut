@@ -72,7 +72,7 @@ export function PayloadButton({ title, text }: { title: string; text: string }) 
       <div className="flex items-center gap-2">
         <DialogTitle className="min-w-0 flex-1 truncate text-base/[22px]">{title}</DialogTitle>
         <CopyButton text={json} label="Copy" />
-        <Button type="button" size="icon-sm" aria-label="Close" title="Close" tabIndex={-1} className="-mr-2" onClick={() => setOpen(false)}><I icon={Cancel01Icon} size={15} /></Button>
+        <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" title="Close" tabIndex={-1} className="-mr-2" onClick={() => setOpen(false)}><I icon={Cancel01Icon} size={15} /></Button>
       </div>
       <pre className="m-0 min-h-0 flex-1 overflow-auto rounded-lg bg-soft p-3 font-mono text-[12px]/[1.5] whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{json}</pre>
     </DialogCard>}

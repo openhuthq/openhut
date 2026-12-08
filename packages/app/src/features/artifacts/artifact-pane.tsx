@@ -149,19 +149,19 @@ function ArtifactPane({ agent, artifactId, sheet, still, enlarged, onEnlarge, on
     onError: toastError,
   })
   const data = view.data
-  const close = <Button type="button" size="icon" className="text-ink" aria-label="Close" title="Close" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
+  const close = <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Close" title="Close" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
   const gone = view.error instanceof RequestError && view.error.status === 404
   const actions = confirming
     ? <ConfirmPills box={box} question="Delete for everyone?" action="Delete" danger busy={remove.isPending} onCancel={() => setConfirming(false)} onConfirm={() => remove.mutate()} />
     : <>
       {data?.canManage && <SharePopover key={data.id} agent={agent} view={data} icon={sheet} />}
       {data && <MoreMenu key={data.id} view={data} onDelete={() => setConfirming(true)} />}
-      {onEnlarge && data && <Button type="button" size="icon" className="text-ink" aria-label={enlarged ? 'Shrink' : 'Enlarge'} title={enlarged ? 'Shrink' : 'Enlarge'} onClick={() => onEnlarge(!enlarged)}><I icon={enlarged ? ArrowShrink01Icon : ArrowExpand01Icon} size={16} /></Button>}
+      {onEnlarge && data && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label={enlarged ? 'Shrink' : 'Enlarge'} title={enlarged ? 'Shrink' : 'Enlarge'} onClick={() => onEnlarge(!enlarged)}><I icon={enlarged ? ArrowShrink01Icon : ArrowExpand01Icon} size={16} /></Button>}
       {!sheet && close}
     </>
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card">
     <header className={cn('flex h-[52px] shrink-0 items-center gap-2 border-b border-hair', sheet ? 'px-2' : 'pr-2.5 pl-4')}>
-      {sheet && <Button type="button" size="icon" className="text-ink" aria-label="Back" title="Back" onClick={onClose}><I icon={ArrowLeft01Icon} size={18} /></Button>}
+      {sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Back" title="Back" onClick={onClose}><I icon={ArrowLeft01Icon} size={18} /></Button>}
       {data && !sheet && <KindTile kind={data.kind} title={data.title} small />}
       <span className="min-w-0 truncate font-medium">{data?.title}</span>
       {data && <span className="inline-flex shrink-0 items-center gap-[5px] rounded-full bg-soft py-0.5 pr-2 pl-[7px] text-[12px] text-mute"><I icon={ACCESS_ICON[data.access]} size={11} />{ACCESS_WORD[data.access]}</span>}
@@ -244,7 +244,7 @@ function SharePopover({ agent, view, icon }: { agent: Agent; view: ArtifactView;
   const nameOf = (email: string) => people.find((person) => person.email === email)?.name ?? personName(email)
   const shown = view.shareUrl && `${location.host}${withBase(view.shareUrl)}`
   return <Popover>
-    <PopoverTrigger className={icon ? HEAD_ICON : cn(buttonVariants(), 'px-2.5 data-popup-open:bg-soft')} aria-label="Share" title={icon ? 'Share' : undefined}><I icon={Share03Icon} size={16} />{!icon && 'Share'}</PopoverTrigger>
+    <PopoverTrigger className={icon ? HEAD_ICON : cn(buttonVariants({ variant: 'ghost' }), 'px-2.5 data-popup-open:bg-soft')} aria-label="Share" title={icon ? 'Share' : undefined}><I icon={Share03Icon} size={16} />{!icon && 'Share'}</PopoverTrigger>
     <PopoverContent className="w-80">
       <span className="text-[12px] text-mute">People with access</span>
       <form onSubmit={add} className="flex flex-col gap-1">
@@ -260,7 +260,7 @@ function SharePopover({ agent, view, icon }: { agent: Agent; view: ArtifactView;
         <PersonFace name={nameOf(email)} email={email} size={28} />
         <span className="flex min-w-0 flex-1 flex-col leading-[1.3]"><span className="truncate">{nameOf(email)}</span><small className="truncate text-[12px] text-mute">{email}</small></span>
         <span className="text-[12px] text-mute">Can view</span>
-        <Button type="button" size="icon-sm" aria-label={`Remove ${email}`} title="Remove" disabled={update.isPending} onClick={() => update.mutate({ remove: [email] })}><I icon={Cancel01Icon} size={14} /></Button>
+        <Button variant="ghost" type="button" size="icon-sm" aria-label={`Remove ${email}`} title="Remove" disabled={update.isPending} onClick={() => update.mutate({ remove: [email] })}><I icon={Cancel01Icon} size={14} /></Button>
       </div>)}
       <div role="separator" className="my-0.5 h-px bg-hair" />
       <span className="text-[12px] text-mute">General access</span>
@@ -273,7 +273,7 @@ function SharePopover({ agent, view, icon }: { agent: Agent; view: ArtifactView;
           <span className="flex h-8 min-w-0 flex-1 items-center truncate rounded-lg bg-sidebar px-2.5 font-mono text-[12px] text-body">{shown}</span>
           <CopyButton text={`${location.origin}${withBase(view.shareUrl)}`} label="Copy" size="default" />
         </div>
-        <Button type="button" variant="text" className="self-start text-[13px]" disabled={reset.isPending} onClick={() => reset.mutate()}>Reset link</Button>
+        <Button type="button" variant="link" className="self-start text-[13px]" disabled={reset.isPending} onClick={() => reset.mutate()}>Reset link</Button>
       </>}
     </PopoverContent>
   </Popover>

@@ -25,7 +25,7 @@ export function AskActions({ agent, ask, words, children }: { agent: Agent; ask:
     <input name="words" aria-label={`Reply to ${agent.name}`} placeholder={placeholder} maxLength={maxLength} autoComplete="off" enterKeyHint="send" autoFocus value={text}
       onChange={(event) => { typed.set(ask.id, event.target.value); setText(event.target.value) }}
       className="min-w-0 flex-1 border-0 bg-transparent text-[14px] text-ink outline-none placeholder:text-mute phone:text-[16px]" />
-    {text.trim() && <Button type="submit" data-tool variant="send" aria-label="Send" className="size-7 rounded-full p-0"><I icon={ArrowUp02Icon} size={15} className="text-primary-foreground" /></Button>}
+    {text.trim() && <Button type="submit" data-tool size="icon" aria-label="Send" className="size-7 rounded-full p-0"><I icon={ArrowUp02Icon} size={15} className="text-primary-foreground" /></Button>}
   </form>
   const reply = words !== false && <Popover open={writing} onOpenChange={setWriting}>
     <PopoverTrigger render={<Button type="button" data-tool variant="bare" className="h-7 px-1.5 text-[13.5px] font-medium text-mute underline decoration-hair underline-offset-[3px] hover:text-ink phone:h-11 phone:text-[16px]" />}>Reply</PopoverTrigger>

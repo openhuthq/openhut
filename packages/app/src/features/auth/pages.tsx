@@ -43,7 +43,7 @@ export function SignInPage() {
   if (forgot) return <ForgotPassword onBack={() => setForgot(false)} />
   return <AuthForm title="Welcome back" line="Sign in to OpenHut." error={createSession.error ?? QUERY_ERRORS[query('error') ?? ''] ?? null}
     fields={['email', 'password']} busy={createSession.isPending} button="Sign in"
-    foot={<span>No account? Ask the owner for an invite.{setup?.passwordReset && <> · <Button type="button" variant="text" className={QUIET} onClick={() => setForgot(true)}>Forgot password</Button></>}</span>}
+    foot={<span>No account? Ask the owner for an invite.{setup?.passwordReset && <> · <Button type="button" variant="link" className={QUIET} onClick={() => setForgot(true)}>Forgot password</Button></>}</span>}
     onSubmit={(event) => {
       const field = formValues(event)
       createSession.mutate({ email: field('email'), password: field('password') })
@@ -61,9 +61,9 @@ function CloudSignIn({ to }: { to: string }) {
 
 function ForgotPassword({ onBack }: { onBack: () => void }) {
   const start = useStartReset()
-  if (start.isSuccess) return <EntryScreen title="Check your email" line="If that email is on the team, a link to pick a new password is on its way. It works for an hour." foot={<Button type="button" variant="text" className={QUIET} onClick={onBack}>Back to sign in</Button>} />
+  if (start.isSuccess) return <EntryScreen title="Check your email" line="If that email is on the team, a link to pick a new password is on its way. It works for an hour." foot={<Button type="button" variant="link" className={QUIET} onClick={onBack}>Back to sign in</Button>} />
   return <AuthForm title="Forgot password" line="We’ll email you a link to pick a new one." error={start.error} fields={['email']} busy={start.isPending} button="Send link"
-    foot={<Button type="button" variant="text" className={QUIET} onClick={onBack}>Back to sign in</Button>}
+    foot={<Button type="button" variant="link" className={QUIET} onClick={onBack}>Back to sign in</Button>}
     onSubmit={(event) => start.mutate({ email: formValues(event)('email') })}>
     <Field strong label="Email" error={fieldError(start.error, 'email')}>{(control) => <Input {...control} name="email" type="email" required autoComplete="email" placeholder="you@company.com" />}</Field>
   </AuthForm>

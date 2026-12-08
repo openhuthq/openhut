@@ -40,7 +40,7 @@ export function DoesDialog({ agent, onClose }: { agent: Agent; onClose: () => vo
         className="min-h-[220px] rounded-lg font-sans text-[14px]/[1.55]" />
       {updateAgent.error && <p role="alert" className="m-0 text-xs text-fail">{updateAgent.error.message}</p>}
       <div className="flex items-center gap-2">
-        <span className="ml-auto flex gap-2"><Button type="button" data-cancel variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={!agent.canEdit || updateAgent.isPending}>Save</Button></span>
+        <span className="ml-auto flex gap-2"><Button type="button" data-cancel variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={!agent.canEdit || updateAgent.isPending}>Save</Button></span>
       </div>
     </form>
   </DialogCard>

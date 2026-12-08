@@ -40,7 +40,7 @@ export function UpdateEverything() {
   const what = [...servers.map((server) => `${server.name} → ${admins.find((each) => each.computer.id === server.id)?.admin?.server.latestBuild ?? 'latest'}`)].filter(Boolean).join(', ')
   if (run.isPending) return <UpdateCard title={doing || 'Updating…'} note="Your agents keep working"><Rider key={doing} /></UpdateCard>
   return <UpdateCard hut={<Hut className="size-11 animate-[tilein_.4s_cubic-bezier(.3,1.4,.5,1)]" />} title="Update available" note="Your agents keep working">
-    <Button type="button" variant="primary" className="w-full justify-center" title={what} aria-label={`Update: ${what}`} onClick={() => run.mutate()}>Update</Button>
+    <Button type="button" className="w-full justify-center" title={what} aria-label={`Update: ${what}`} onClick={() => run.mutate()}>Update</Button>
   </UpdateCard>
 }
 

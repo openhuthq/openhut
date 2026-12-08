@@ -96,7 +96,7 @@ function InviteButton() {
     </ToggleGroup>
     <span className="text-[12px] text-body phone:text-base">{role === 'admin' ? 'Also invites people and changes settings.' : 'Chats with the agents the team shares, and makes their own.'}</span>
   </>
-  const trigger = <Button type="button" variant="primary" className={cn(PILL, 'gap-1', TINT)} onClick={phone ? () => open('invite') : undefined}><I icon={PlusSignIcon} size={14} />Invite</Button>
+  const trigger = <Button type="button" className={cn(PILL, 'gap-1', TINT)} onClick={phone ? () => open('invite') : undefined}><I icon={PlusSignIcon} size={14} />Invite</Button>
   if (phone) return <>
     {trigger}
     {opened && <Dialog size="narrow" label="Invite someone" onClose={close} className="flex flex-col gap-4 px-4 pt-2 pb-[calc(var(--safe-bottom)+16px)]">
@@ -104,22 +104,22 @@ function InviteButton() {
       {link
         ? <>
           <p className="m-0 rounded-xl bg-soft px-3 py-3 text-base break-all text-ink">{link}</p>
-          {typeof navigator.share === 'function' && <Button type="button" variant="primary" className="h-12 w-full justify-center rounded-xl text-[16px]" onClick={() => void share({ url: link })}>Share</Button>}
+          {typeof navigator.share === 'function' && <Button type="button" className="h-12 w-full justify-center rounded-xl text-[16px]" onClick={() => void share({ url: link })}>Share</Button>}
           <Button type="button" variant="secondary" className="h-12 w-full justify-center rounded-xl text-[16px]" onClick={() => void copy(link)}>Copy link</Button>
         </>
         : <>
           {roles}
-          <Button type="button" variant="primary" className="h-12 w-full justify-center gap-1.5 rounded-xl text-[16px]" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={16} />{invite.isPending ? 'Making the link…' : 'Make invite link'}</Button>
+          <Button type="button" className="h-12 w-full justify-center gap-1.5 rounded-xl text-[16px]" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={16} />{invite.isPending ? 'Making the link…' : 'Make invite link'}</Button>
         </>}
       <ErrorNote message={invite.error?.message} />
       <span className="text-[14px] text-mute">Works once, for 7 days. They pick their name and password.</span>
     </Dialog>}
   </>
   return <Popover open={opened} onOpenChange={(on) => open(on ? 'invite' : undefined)}>
-    <PopoverTrigger render={<Button type="button" variant="primary" className={cn(PILL, 'gap-1', TINT)} />}><I icon={PlusSignIcon} size={14} />Invite</PopoverTrigger>
+    <PopoverTrigger render={<Button type="button" className={cn(PILL, 'gap-1', TINT)} />}><I icon={PlusSignIcon} size={14} />Invite</PopoverTrigger>
     <PopoverContent className="w-[280px] gap-2.5 text-sm">
       {roles}
-      <Button type="button" variant="primary" className="h-8 w-full gap-1.5" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={14} />{invite.isPending ? 'Making the link…' : 'Copy invite link'}</Button>
+      <Button type="button" className="h-8 w-full gap-1.5" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={14} />{invite.isPending ? 'Making the link…' : 'Copy invite link'}</Button>
       <ErrorNote message={invite.error?.message} />
       <span className="text-[12px] text-mute">Works once, for 7 days. They pick their name and password.</span>
     </PopoverContent>

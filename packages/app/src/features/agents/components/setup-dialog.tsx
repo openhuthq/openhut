@@ -84,7 +84,7 @@ export function SetupDialog({ agent, tab, onClose, children }: { agent: Agent; t
       </Button>)}
     </nav>
     <section role="tabpanel" aria-label={current.name} className="relative flex min-h-0 min-w-0 flex-1 flex-col pt-[26px] pb-6 pl-[34px] phone:pt-4 phone:pl-4">
-      <Button type="button" size="icon" aria-label="Close" title="Close (Esc)" className="absolute top-2.5 right-2.5 z-10 rounded-full text-mute phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
+      <Button variant="ghost" type="button" size="icon" aria-label="Close" title="Close (Esc)" className="absolute top-2.5 right-2.5 z-10 rounded-full text-mute phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
       <Pane agent={agent} tab={current.slug} />
     </section>
     {children}
@@ -117,7 +117,7 @@ function Head({ title, subtitle, count, action, crumb, bar }: { title: string; s
 }
 
 function Add({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
-  return <Button type="button" variant="primary" className={cn(PILL, 'gap-1', TINT)} disabled={disabled} onClick={onClick}><I icon={PlusSignIcon} size={14} />{label}</Button>
+  return <Button type="button" className={cn(PILL, 'gap-1', TINT)} disabled={disabled} onClick={onClick}><I icon={PlusSignIcon} size={14} />{label}</Button>
 }
 
 function Body({ children }: { children: ReactNode }) {
@@ -242,7 +242,7 @@ function ConnectionsPane({ agent }: { agent: Agent }) {
     <Body>
       <ErrorNote message={(connections.error ?? grants.error)?.message} />
       {!connections.data && !connections.error && <SceneLoading />}
-      {connections.data && !connections.data.length && <EmptyState art="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${agent.name} can use it.`} action={agent.canEdit && <Button type="button" variant="primary" onClick={() => open('add-app')}>Add an app</Button>} />}
+      {connections.data && !connections.data.length && <EmptyState art="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${agent.name} can use it.`} action={agent.canEdit && <Button type="button" onClick={() => open('add-app')}>Add an app</Button>} />}
       {!!connections.data?.length && <div className="flex flex-col gap-7">
         <Section title={`${agent.name} uses`} action={<span className="font-normal text-mute">{used.length}</span>}>
           {used.length ? <Rows>{used.map((connection) => row(connection, <Button type="button" variant="ghost" className={cn(PILL, TINT)} onClick={() => open(`apps:${connection.id}`)}>Manage</Button>))}</Rows>

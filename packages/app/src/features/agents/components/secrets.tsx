@@ -44,7 +44,7 @@ function KeyRow({ agent, secret }: { agent: Agent; secret: AgentSecret }) {
     </div>
     {replacing && <form className="flex gap-2 pl-8" onSubmit={(event) => replace.mutate({ id: secret.id, value: formValues(event)('value') }, { onSuccess: () => setReplacing(false), onError: toastError })}>
       <Input type="password" name="value" aria-label={`New ${secret.name} key`} placeholder="Paste the new key" autoComplete="off" spellCheck={false} required maxLength={4000} autoFocus className="flex-1" />
-      <Button type="submit" variant="primary" size="sm" disabled={replace.isPending}>Save</Button>
+      <Button type="submit" size="sm" disabled={replace.isPending}>Save</Button>
       <Button type="button" variant="ghost" size="sm" onClick={() => setReplacing(false)}>Cancel</Button>
     </form>}
   </div>

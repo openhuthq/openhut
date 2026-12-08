@@ -67,7 +67,7 @@ export function NewThread({ lead }: { lead: OpenHutAgent }) {
             className="relative min-h-[48px] w-full px-1.5 py-0.5 text-base/[1.55] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent field-sizing-content [scrollbar-gutter:stable]" />
         </div>
         <div className="flex items-center justify-end">
-          <Button type="submit" variant="send" className="rounded-full" aria-label="Send" title="Send" disabled={!ready}><I icon={ArrowUp02Icon} className="text-primary-foreground" /></Button>
+          <Button type="submit" size="icon" className="rounded-full" aria-label="Send" title="Send" disabled={!ready}><I icon={ArrowUp02Icon} className="text-primary-foreground" /></Button>
         </div>
       </form>
       <p className="m-0 text-[12.5px]/[18px] font-book text-mute">Tag more agents with @ to bring them in.</p>

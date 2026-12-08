@@ -293,7 +293,7 @@ function ThreadHead({ thread }: { thread: ThreadWithMessages }) {
       : <Button type="button" variant="bare" title="Rename" onClick={() => setRenaming(true)} className={cn('h-8 max-w-full rounded-md px-2 text-[16px] font-semibold text-ink hover:bg-hover', full)}><span className="truncate">{rename.isPending ? rename.variables : shownTitle(thread.title)}</span></Button>}
     <span className={cn('flex max-w-full min-w-0 items-center gap-1.5 text-[12.5px] text-mute phone:flex-wrap phone:justify-center', full)}>
       <span className="truncate phone:line-clamp-2 phone:text-center phone:whitespace-normal phone:text-balance">{[crew, starter && `started by ${starter}`, thread.archived && 'Archived'].filter(Boolean).join(' · ')}</span>
-      {thread.archived && <Button type="button" variant="text" disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })} className="h-auto shrink-0 text-[12.5px]">Unarchive</Button>}
+      {thread.archived && <Button type="button" variant="link" disabled={unarchive.isPending} onClick={() => unarchive.mutate(undefined, { onError: toastError })} className="h-auto shrink-0 text-[12.5px]">Unarchive</Button>}
       <SourceChip thread={thread} />
     </span>
   </span>

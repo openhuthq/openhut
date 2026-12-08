@@ -107,8 +107,8 @@ export function BrowserDialog({ agent, onClose }: { agent: Agent; onClose: () =>
       {mine ? <Badge variant="pill-ink">You’re in control</Badge>
         : <Badge variant="pill"><i className={cn('size-[7px] rounded-full', live.state === 'live' ? 'animate-[blive_1.6s_ease-in-out_infinite] bg-fail' : 'bg-mute-2')} />{live.state === 'live' ? 'Live' : live.state === 'closed' ? 'No page open' : 'Connecting'}</Badge>}
       <span className="flex-1" />
-      <Button type="button" variant="primary" title={mine ? undefined : `Use the page yourself, to log in or get past a check. ${name} waits until you hand back, close this, or 2 minutes pass without input.`} disabled={!mine && live.state !== 'live'} onClick={() => live.hold(!mine)}>{mine ? `Hand back to ${name}` : 'Take over'}</Button>
-      <Button type="button" size="icon-sm" aria-label="Close" title={mine ? 'Close (hands back)' : 'Close (Esc)'} onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
+      <Button type="button" title={mine ? undefined : `Use the page yourself, to log in or get past a check. ${name} waits until you hand back, close this, or 2 minutes pass without input.`} disabled={!mine && live.state !== 'live'} onClick={() => live.hold(!mine)}>{mine ? `Hand back to ${name}` : 'Take over'}</Button>
+      <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" title={mine ? 'Close (hands back)' : 'Close (Esc)'} onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
     </header>
     <div className="flex min-h-0 flex-1 flex-col">
       {live.error && <ErrorNote message={live.error} />}

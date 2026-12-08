@@ -51,7 +51,7 @@ function Entries({ agent, memory, head }: { agent: Agent; memory: Memory; head: 
     <RadioGroup name="kind" variant="segmented" className="mb-3 w-[200px]">{KINDS.map((kind) => <RadioGroupItem key={kind.target} value={kind.target} disabled={!memory[kind.target].saved}
       defaultChecked={kind.target === KINDS.find((each) => memory[each.target].saved)?.target}><I icon={kind.icon} size={13} />{kind.one}</RadioGroupItem>)}</RadioGroup>
     <Textarea name="text" className="min-h-[160px] flex-1 resize-none text-[14px]/[1.6]" aria-label="New memory entry" required autoFocus placeholder={`What should ${agent.name} remember?`} />
-    <Foot><span className="ml-auto flex gap-2"><Button type="button" data-cancel variant="secondary" onClick={back}>Cancel</Button><Button type="submit" variant="primary" disabled={update.isPending}>Save</Button></span></Foot>
+    <Foot><span className="ml-auto flex gap-2"><Button type="button" data-cancel variant="secondary" onClick={back}>Cancel</Button><Button type="submit" disabled={update.isPending}>Save</Button></span></Foot>
   </form>
   if (selected) return <form key={`${selected.key}:${selected.text}`} className="flex min-h-0 flex-1 flex-col pr-8 phone:pr-0"
     onSubmit={(event) => save({ target: selected.kind.target, list: memory[selected.kind.target].entries.map((each, j) => j === selected.index ? formValues(event)('text') : each), done: back })}>
@@ -62,15 +62,15 @@ function Entries({ agent, memory, head }: { agent: Agent; memory: Memory; head: 
         ? <><span className="text-[13px]">{agent.name} forgets it for good.</span>
           <Button type="button" variant="destructive" size="sm" disabled={update.isPending} onClick={() => save({ target: selected.kind.target, list: memory[selected.kind.target].entries.filter((_, j) => j !== selected.index), done: back })}>Remove</Button>
           <Button type="button" variant="secondary" size="sm" onClick={() => setRemoving(false)}>Cancel</Button></>
-        : <Button type="button" variant="danger" onClick={() => setRemoving(true)}><I icon={Delete02Icon} size={14} />Remove</Button>}
-      <span className="ml-auto flex gap-2"><Button type="reset" variant="secondary">Discard</Button><Button type="submit" variant="primary" disabled={update.isPending}>Save</Button></span>
+        : <Button type="button" variant="destructive" onClick={() => setRemoving(true)}><I icon={Delete02Icon} size={14} />Remove</Button>}
+      <span className="ml-auto flex gap-2"><Button type="reset" variant="secondary">Discard</Button><Button type="submit" disabled={update.isPending}>Save</Button></span>
     </Foot>}
   </form>
   return <>
     {head()}
     {!agent.runsHere && <p className="m-0 mb-2 text-[13px] text-mute">On another computer. Run the agent here to change it.</p>}
     <div className="mb-1.5 flex min-h-[26px] items-center pr-8 phone:pr-0 text-[12px]/[16px] text-mute">{all.length > 0 && (all.length === 1 ? '1 note' : `${all.length} notes`)}
-      {agent.canEdit && saved && <Button type="button" variant="primary" className={cn(PILL, 'ml-auto gap-1')} onClick={() => { setAdding(true); setRemoving(false) }}><I icon={PlusSignIcon} size={14} />Add</Button>}
+      {agent.canEdit && saved && <Button type="button" className={cn(PILL, 'ml-auto gap-1')} onClick={() => { setAdding(true); setRemoving(false) }}><I icon={PlusSignIcon} size={14} />Add</Button>}
     </div>
     {!all.length && <EmptyState art="memory" title="Nothing saved yet" line={`${agent.name} saves what it learns about you and your work here.`} />}
     {all.length > 0 && <div className="no-scrollbar -ml-2.5 flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 phone:pr-0">

@@ -41,7 +41,7 @@ export function SlackDialog({ agent, channel, onClose }: { agent: Agent; channel
     setTokens((now) => ({ ...now, [kind.key]: token }))
   }
   const foot = live || channel
-    ? <Button type="button" variant={live ? 'primary' : 'secondary'} onClick={onClose}>{live ? 'Done' : 'Close'}</Button>
+    ? <Button type="button" variant={live ? 'default' : 'secondary'} onClick={onClose}>{live ? 'Done' : 'Close'}</Button>
     : createChannel.isPending ? <Busy label="Checking with Slack…" /> : <Button type="button" data-cancel variant="secondary" onClick={onClose}>Cancel</Button>
   return <SetupSheet brand="slack" title={channel ? `${agent.name} on Slack` : `Connect ${agent.name} to Slack`} blurb={live ? `${channel.account ?? 'Its app'} is live.` : `${agent.name} gets its own Slack app.`} eta={channel ? undefined : '3 minutes'}
     safe="Only people in its channels can talk to it." error={formError(createChannel.error, [])} foot={foot} onClose={onClose}>
@@ -52,7 +52,7 @@ export function SlackDialog({ agent, channel, onClose }: { agent: Agent; channel
           <CopyButton text={JSON.stringify(slackManifest({ ...agent, base }), null, 2)} label="Copy manifest" className={PILL} />
         </div>
         <p className={HINT}>Slack opens with {agent.name}’s name and settings filled in. Pick your workspace, then <b>Create</b>.</p>
-        <Button type="button" variant="text" className="w-fit text-[12px] font-normal text-mute" onClick={() => setOpened(true)}>I already made it</Button>
+        <Button type="button" variant="link" className="w-fit text-[12px] font-normal text-mute" onClick={() => setOpened(true)}>I already made it</Button>
       </>}
     </Step>
     <Step n={2} title="Paste the token and secret" state={channel ? 'done' : opened ? 'now' : 'next'} tag={channel?.account ?? undefined}>

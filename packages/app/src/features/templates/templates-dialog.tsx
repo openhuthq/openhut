@@ -32,7 +32,7 @@ export function TemplatesDialog({ opened, onClose, onScratch }: { opened: string
   const body = useRef<HTMLDivElement>(null)
   const show = (id?: string) => { open(id ? `templates:${id}` : 'templates'); body.current?.scrollTo({ top: 0 }) }
   return <Dialog size="window" label="Templates" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-fit max-h-[calc(100vh-64px)] w-[min(920px,calc(100vw-32px))] flex-col pb-5 phone:bg-sidebar">
-    <Button type="button" size="icon-sm" aria-label="Close" title="Close (Esc)" className="absolute top-3.5 right-4 z-10 rounded-full text-mute" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
+    <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" title="Close (Esc)" className="absolute top-3.5 right-4 z-10 rounded-full text-mute" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
     <SheetClose value={onClose}><Header detail={detail} onBack={() => show()} onClose={onClose} /></SheetClose>
     {detail ? <Detail key={detail.id} template={detail} body={body} onBack={() => show()} /> : <Library templates={[...TEMPLATES, ...team]} category={category} onCategory={setCategory} body={body} onOpen={show} onScratch={onScratch} />}
   </Dialog>
@@ -46,7 +46,7 @@ function Header({ detail, onBack, onClose }: { detail?: Template; onBack: () => 
   </header>
   return <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-hair px-4 pr-14">
     {detail
-      ? <Button type="button" data-back size="icon-sm" aria-label="Back to Templates" title="Back" onClick={onBack}><I icon={ArrowLeft01Icon} size={16} /></Button>
+      ? <Button variant="ghost" type="button" data-back size="icon-sm" aria-label="Back to Templates" title="Back" onClick={onBack}><I icon={ArrowLeft01Icon} size={16} /></Button>
       : <span className="grid size-7 shrink-0 place-items-center text-mute"><I icon={GridViewIcon} size={16} /></span>}
     {detail
       ? <>
@@ -118,7 +118,7 @@ function PhoneActions({ template, link }: { template: Template; link: string }) 
   const make = (shared: boolean, customize = false) => create.mutate({ template, shared, customize }, { onError: toastError })
   const [copied, setCopied] = useState(false)
   return <div className="mt-4 flex flex-col gap-4">
-    <Button type="button" variant="primary" className="h-12 w-full justify-center rounded-xl text-[16px]" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
+    <Button type="button" className="h-12 w-full justify-center rounded-xl text-[16px]" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
     <Rows>
       <Row icon={<I icon={UserGroupIcon} size={20} className="text-hue-blue" />} title="Create for the team" disabled={create.isPending} onClick={() => make(true)} />
       <Row icon={<I icon={PencilEdit02Icon} size={20} className="text-hue-blue" />} title="Customize first" disabled={create.isPending} onClick={() => make(false, true)} />
@@ -131,9 +131,9 @@ function CreateButton({ template }: { template: Template }) {
   const create = useCreateFromTemplate()
   const make = (shared: boolean, customize = false) => create.mutate({ template, shared, customize }, { onError: toastError })
   return <span className="inline-flex">
-    <Button type="button" variant="primary" className="rounded-r-none" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
+    <Button type="button" className="rounded-r-none" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button type="button" variant="primary" size="icon" aria-label={`More ways to create ${template.name}`} disabled={create.isPending}
+      <DropdownMenuTrigger render={<Button type="button" size="icon" aria-label={`More ways to create ${template.name}`} disabled={create.isPending}
         className="rounded-l-none border-l border-primary-foreground/20" />}><I icon={ArrowDown01Icon} size={14} /></DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         <DropdownMenuItem onClick={() => make(false)}><I icon={UserIcon} size={16} />Just for me</DropdownMenuItem>
@@ -180,7 +180,7 @@ function Shared({ team, onRemoved }: { team: NonNullable<Template['team']>; onRe
   const remove = useRemoveTemplate()
   return <p className="m-0 mt-4 flex items-center gap-2 text-[13px]">
     <SharedBy email={team.sharedBy} className="text-[13px]" />
-    {team.canRemove && <Button type="button" variant="text" disabled={remove.isPending} onClick={() => remove.mutate(team.id, { onSuccess: onRemoved, onError: toastError })}>Remove</Button>}
+    {team.canRemove && <Button type="button" variant="link" disabled={remove.isPending} onClick={() => remove.mutate(team.id, { onSuccess: onRemoved, onError: toastError })}>Remove</Button>}
   </p>
 }
 

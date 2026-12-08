@@ -49,7 +49,7 @@ function sheetOf(item: Integration) {
   return { brand: item.name, title: `Connect ${item.title}`, blurb: item.short }
 }
 
-const FOOT = (close: () => void, busy: boolean, label: string) => <><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>{busy ? <Busy label="Connecting…" /> : <Button type="submit" variant="primary">{label}</Button>}</>
+const FOOT = (close: () => void, busy: boolean, label: string) => <><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>{busy ? <Busy label="Connecting…" /> : <Button type="submit">{label}</Button>}</>
 
 function PostgresSheet({ item, close, returned }: FlowProps) {
   const create = useCreateConnection()
@@ -213,7 +213,7 @@ function GitHubSheet(props: FlowProps) {
   return <SetupSheet {...sheetOf(item)} blurb="An admin sets GitHub up once for your team." onClose={close}
     foot={<><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>
       {info.asked ? <span className="inline-flex h-8 items-center gap-1.5 px-1 text-[13px] text-mute"><Dot tone="wait" className="animate-none" />Asked. Waiting for an admin to set up GitHub</span>
-        : <Button type="button" variant="primary" disabled={askAdmin.isPending} onClick={() => askAdmin.mutate(undefined)}>Ask an admin</Button>}</>} />
+        : <Button type="button" disabled={askAdmin.isPending} onClick={() => askAdmin.mutate(undefined)}>Ask an admin</Button>}</>} />
 }
 
 function QuickSheet({ item, close, returned }: FlowProps) {
@@ -221,7 +221,7 @@ function QuickSheet({ item, close, returned }: FlowProps) {
   const again = quick.error || returned ? 'Try again' : 'Connect'
   return <SetupSheet {...sheetOf(item)} onClose={close} error={formError(quick.error, []) ?? returned}
     foot={<><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>
-      <Button type="button" variant="primary" disabled={quick.pending} onClick={() => quick.connect(item)}>{quick.pending ? 'Connecting…' : again}</Button></>} />
+      <Button type="button" disabled={quick.pending} onClick={() => quick.connect(item)}>{quick.pending ? 'Connecting…' : again}</Button></>} />
 }
 
 export function useQuickConnect() {

@@ -63,7 +63,7 @@ function AddressSheet({ settings }: { settings: InstallSettings }) {
       const origin = address.trim().replace(/\/+$/, '')
       update.mutate({ address: origin }, { onSuccess: () => { if (URL.canParse(origin) && new URL(origin).origin !== location.origin) location.assign(`${new URL(origin).origin}/login`); else close() } })
     }}
-    foot={<><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>{update.isPending ? <Busy label="Saving…" /> : <Button type="submit" variant="primary">Save</Button>}</>}>
+    foot={<><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>{update.isPending ? <Busy label="Saving…" /> : <Button type="submit">Save</Button>}</>}>
     <Field label="Address" error={fieldError(update.error, 'address')}><Input mono type="url" required value={address} onInput={(event) => setAddress(event.currentTarget.value)} placeholder="https://agents.example.com" autoComplete="off" /></Field>
   </SetupSheet>
 }
@@ -80,8 +80,8 @@ function GoogleSignInSheet({ settings }: { settings: InstallSettings }) {
       update.mutate({ ...client, googleSignIn: true }, { onSuccess: close })
     }}
     foot={update.isPending ? <Busy label="Saving…" /> : on
-      ? <><Button type="button" variant="secondary" onClick={() => update.mutate({ googleSignIn: false }, { onSuccess: close })}>Turn off</Button><Button type="button" variant="primary" onClick={close}>Done</Button></>
-      : <><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button><Button type="submit" variant="primary">Turn on</Button></>}>
+      ? <><Button type="button" variant="secondary" onClick={() => update.mutate({ googleSignIn: false }, { onSuccess: close })}>Turn off</Button><Button type="button" onClick={close}>Done</Button></>
+      : <><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button><Button type="submit">Turn on</Button></>}>
     {settings.google.set
       ? <p className="m-0 text-[13px]/[18px] text-body">Client {settings.google.clientId}. Redirect URI: <code className="font-mono text-[12px] break-all text-ink">{settings.google.signInRedirectUri}</code></p>
       : <GoogleClientGuide redirectUris={[settings.google.signInRedirectUri, settings.google.connectionsRedirectUri]} error={update.error} />}
@@ -100,7 +100,7 @@ function SmtpSheet({ settings }: { settings: InstallSettings }) {
       const field = formValues(event)
       update.mutate({ smtpHost: field('smtpHost').trim(), smtpPort: Number(field('smtpPort') || 587), smtpUser: field('smtpUser').trim(), smtpPassword: field('smtpPassword'), smtpFrom: field('smtpFrom').trim() }, { onSuccess: close })
     }}
-    foot={<>{smtp.set && <Button type="button" variant="ghost" disabled={test.isPending} onClick={() => test.mutate()}>{test.isPending ? 'Sending…' : 'Send test email'}</Button>}<Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>{update.isPending ? <Busy label="Saving…" /> : <Button type="submit" variant="primary">Save</Button>}</>}>
+    foot={<>{smtp.set && <Button type="button" variant="ghost" disabled={test.isPending} onClick={() => test.mutate()}>{test.isPending ? 'Sending…' : 'Send test email'}</Button>}<Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>{update.isPending ? <Busy label="Saving…" /> : <Button type="submit">Save</Button>}</>}>
     <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-2.5">
       <Field label="Host" error={fieldError(error, 'smtpHost')}><Input mono name="smtpHost" required defaultValue={smtp.host ?? ''} placeholder="e.g. smtp.example.com" autoComplete="off" /></Field>
       <Field label="Port" error={fieldError(error, 'smtpPort')}><Input mono name="smtpPort" defaultValue={String(smtp.port ?? 587)} inputMode="numeric" autoComplete="off" /></Field>

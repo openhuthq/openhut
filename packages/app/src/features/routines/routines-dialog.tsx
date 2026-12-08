@@ -25,7 +25,7 @@ export function RoutinesDialog({ agent, open, onClose }: { agent: Agent; open: s
     <div className="flex items-center gap-3 border-b border-hair px-5 py-3">
       <Face agent={agent} size={40} />
       <DialogTitle className="min-w-0 flex-1 text-base/[22px] font-medium">Routines</DialogTitle>
-      <Button type="button" size="icon-sm" aria-label="Close" title="Close" tabIndex={-1} className="-mr-1" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
+      <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" title="Close" tabIndex={-1} className="-mr-1" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
     </div>
     <ErrorNote className="mx-5 mt-3" message={routines.error?.message} />
     {!routines.data && !routines.error && <Loading />}
@@ -83,12 +83,12 @@ function Detail({ agent, routine, now }: { agent: Agent; routine: Routine; now: 
       {confirming
         ? <><span className="text-[13px]">{routine.stopped ? 'Takes it off the list.' : `${agent.name} won’t run it again.`}</span>
           <span className="ml-auto flex gap-2"><Button type="button" variant="secondary" autoFocus onClick={() => setConfirming(false)}>Cancel</Button>
-            <Button type="button" variant="danger" disabled={stop.isPending || !agent.canEdit} onClick={() => stop.mutate(routine.id, { onSuccess: () => navigate(agentPath({ agentId: agent.id, dialog: 'routines' }), true), onError: toastError })}>{action}</Button></span></>
+            <Button type="button" variant="destructive" disabled={stop.isPending || !agent.canEdit} onClick={() => stop.mutate(routine.id, { onSuccess: () => navigate(agentPath({ agentId: agent.id, dialog: 'routines' }), true), onError: toastError })}>{action}</Button></span></>
         : <>
           <span className="text-[13px] text-body">{routine.stopped ? 'Want it running again?' : 'Want it different?'} <Button type="button" variant="link" onClick={() => navigate(agentPath({ agentId: agent.id }))}>Tell {agent.name}</Button>.</span>
           {agent.canEdit && <span className="ml-auto flex gap-2">
             {!routine.stopped && <Button type="button" variant="secondary" disabled={running} onClick={() => run.mutate(routine.id, { onSuccess: () => toast('Started', `${agent.name} runs it now.`), onError: toastError })}>{running ? 'Running…' : 'Run now'}</Button>}
-            <Button type="button" variant="danger" onClick={() => setConfirming(true)}>{action}</Button>
+            <Button type="button" variant="destructive" onClick={() => setConfirming(true)}>{action}</Button>
           </span>}
         </>}
     </div>

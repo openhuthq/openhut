@@ -19,7 +19,7 @@ export function CloudApp() {
   const me = useMe()
   if (me.isPending) return null
   if (me.isError) return <EntryScreen title="Cloud didn’t answer" mood="worried" line={me.error.message}>
-    <Button type="button" variant="primary" className={BIG} onClick={() => void me.refetch()}>Try again</Button>
+    <Button type="button" className={BIG} onClick={() => void me.refetch()}>Try again</Button>
   </EntryScreen>
   if (!me.data) return <SignIn to={path} />
   if (!me.data.approved) return <Waitlist email={me.data.email} />
@@ -74,7 +74,7 @@ function NameStep({ me }: { me: CloudMe }) {
         ? <p className="m-0 text-[13px] text-fail">{SLUG_REASONS[check.reason ?? 'taken']}</p>
         : <p className="m-0 text-[12.5px] text-mute">{location.host}/<span className="text-ink">{address}</span></p>}
       </div>
-      <Button type="submit" variant="primary" className={BIG} disabled={blocked}>{create.isPending ? 'Continue…' : 'Continue'}</Button>
+      <Button type="submit" className={BIG} disabled={blocked}>{create.isPending ? 'Continue…' : 'Continue'}</Button>
     </form>
   </EntryScreen>
 }

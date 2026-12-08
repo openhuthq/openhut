@@ -100,7 +100,7 @@ function SkillDetail({ agent, skillId, draft, setDraft, onDeleted }: { agent: Ag
       <span className="text-[12px] text-mute">{body.length.toLocaleString('en')} / {SKILL_MAX_LENGTH.toLocaleString('en')} characters</span>
       <span className="ml-auto flex gap-2">
         {changed && <Button type="button" variant="secondary" onClick={() => setDraft(undefined)}>Discard</Button>}
-        <Button type="button" variant="primary" disabled={!changed || updateSkill.isPending} onClick={() => updateSkill.mutate(body, { onSuccess: () => setDraft(undefined), onError: toastError })}>Save</Button>
+        <Button type="button" disabled={!changed || updateSkill.isPending} onClick={() => updateSkill.mutate(body, { onSuccess: () => setDraft(undefined), onError: toastError })}>Save</Button>
       </span>
     </div>}
   </div>

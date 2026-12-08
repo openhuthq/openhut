@@ -174,8 +174,8 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
     tab.current?.close()
     onClose()
   }
-  const primary = (label: string) => <Button type="button" variant="primary" onClick={start}>{label}</Button>
-  const openGithub = (url: string) => <a href={url} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'primary' })} onClick={() => setBlocked(undefined)}>Open GitHub</a>
+  const primary = (label: string) => <Button type="button" onClick={start}>{label}</Button>
+  const openGithub = (url: string) => <a href={url} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'default' })} onClick={() => setBlocked(undefined)}>Open GitHub</a>
   const following = () => {
     if (lost) return primary('Try again')
     if (blocked) return openGithub(blocked)
@@ -195,7 +195,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
         event.preventDefault()
         start()
       },
-      foot: <><Button type="button" data-cancel variant="secondary" onClick={cancel}>Cancel</Button><Button type="submit" variant="primary" disabled={!name.trim() || create.isPending}>Continue on GitHub</Button></>,
+      foot: <><Button type="button" data-cancel variant="secondary" onClick={cancel}>Cancel</Button><Button type="submit" disabled={!name.trim() || create.isPending}>Continue on GitHub</Button></>,
       children: <>
         <OwnerField owner={owner} onChange={setOwner} error={fieldError(create.error, 'owner')} />
         <Field label="Name" error={fieldError(create.error, 'name')}>
@@ -233,7 +233,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
       icon: <Avatar url={app.avatarUrl} name={app.slug} org size={28} />,
       title: `${app.slug.replaceAll('-', '\u2011')}[bot]`,
       blurb: `on ${app.owner}`,
-      safe: live ? (blocked && !lost ? 'Your browser blocked the window.' : undefined) : <ConfirmButton variant="danger" size="sm" question="Remove GitHub?" detail="Agents lose access to GitHub." action="Remove"
+      safe: live ? (blocked && !lost ? 'Your browser blocked the window.' : undefined) : <ConfirmButton variant="destructive" size="sm" question="Remove GitHub?" detail="Agents lose access to GitHub." action="Remove"
         onConfirm={() => remove.mutateAsync(undefined).then(onClose)}>Remove</ConfirmButton>,
       foot: <><a href={app.settingsUrl} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center text-[12.5px] text-mute no-underline hover:text-ink hover:underline">Add an avatar on GitHub</a>{action()}</>,
       children: line(),

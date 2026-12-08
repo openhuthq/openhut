@@ -27,7 +27,7 @@ export function WebhooksDialog({ agent, onClose }: { agent: Agent; onClose: () =
   return <DialogCard onClose={onClose} className="max-h-[min(680px,calc(100vh-48px))] w-[560px] gap-0 overflow-hidden p-0">
     <div className="flex items-center gap-3 px-6 pt-6 pb-4">
       <DialogTitle className="min-w-0 flex-1 text-base/[22px] font-medium">Webhooks</DialogTitle>
-      <Button type="button" size="icon-sm" aria-label="Close" title="Close" tabIndex={-1} className="-mr-2" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
+      <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" title="Close" tabIndex={-1} className="-mr-2" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
     </div>
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-6 pb-4">
       <ErrorNote message={webhooks.error?.message} />
@@ -42,7 +42,7 @@ export function WebhooksDialog({ agent, onClose }: { agent: Agent; onClose: () =
       create.mutate({ name: formValues(event)('name') }, { onSuccess: () => form.reset() })
     }}>
       <Input name="name" aria-label="Webhook name" placeholder="What calls it, like DigitalOcean alerts" maxLength={60} required className="flex-1" />
-      <Button type="submit" variant="primary" disabled={create.isPending}>Add webhook</Button>
+      <Button type="submit" disabled={create.isPending}>Add webhook</Button>
     </form>
     {create.error && <ErrorNote className="mx-6 mb-4" message={create.error.message} />}
   </DialogCard>
@@ -76,7 +76,7 @@ function WebhookItem({ agent, webhook }: { agent: Agent; webhook: Webhook }) {
     {confirming && <div className="flex items-center gap-2 text-[13px]">
       <span>Calls to this address stop reaching {agent.name}.</span>
       <span className="ml-auto flex gap-2"><Button type="button" variant="secondary" size="sm" autoFocus onClick={() => setConfirming(false)}>Cancel</Button>
-        <Button type="button" variant="danger" size="sm" disabled={remove.isPending} onClick={() => remove.mutate(webhook.id, { onError: toastError })}>Delete</Button></span>
+        <Button type="button" variant="destructive" size="sm" disabled={remove.isPending} onClick={() => remove.mutate(webhook.id, { onError: toastError })}>Delete</Button></span>
     </div>}
   </section>
 }

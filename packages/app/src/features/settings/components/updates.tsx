@@ -39,7 +39,7 @@ export function UpdatesSettings() {
         <span className="text-[13px]/[18px] text-mute">{running ? 'OpenHut restarts once. Agents pick up where they left off.' : <>OpenHut {server.build}{ready && to && ` → ${to}`} · <a href={WHATS_NEW} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-hue-blue no-underline hover:underline">What’s new<I icon={ArrowUpRight01Icon} size={12} /></a></>}</span>
       </div>
       {running && <Spinner className="mt-0" />}
-      {!running && (failed || server.updateAvailable) && <Button type="button" variant="primary" onClick={() => run.mutate()}>{failed ? 'Try again' : 'Update now'}</Button>}
+      {!running && (failed || server.updateAvailable) && <Button type="button" onClick={() => run.mutate()}>{failed ? 'Try again' : 'Update now'}</Button>}
     </div>
     {failed && <ErrorNote message={sentence(failed.reason) ?? 'The update stopped before it finished.'} />}
   </>

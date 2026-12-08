@@ -85,7 +85,7 @@ export function AppWindow({ label, back = 'Back', nav, onClose, onEscape, childr
     <InWindow value={back}><SheetClose value={onClose}>
       {nav}
       <section aria-label={label} className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col text-[14px]/[20px] phone:static', FLAT)}>
-        <Button type="button" size="icon" aria-label="Close" title="Close (Esc)" className="float absolute top-2.5 right-2.5 z-10 rounded-full phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
+        <Button variant="ghost" type="button" size="icon" aria-label="Close" title="Close (Esc)" className="float absolute top-2.5 right-2.5 z-10 rounded-full phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
         {children}
       </section>
     </SheetClose></InWindow>
@@ -104,14 +104,14 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
   const body = <>
     {inWindow && <div className="hidden pt-4 phone:block"><PhoneTitle back={back} title={title} onBack={onClose} /></div>}
     <div className={cn('flex items-start gap-3.5 px-5 pt-5 pb-4 phone:px-4', inWindow && 'items-center px-8 pt-[26px] pr-14 phone:px-4 phone:pt-0')}>
-      {inWindow && <Button type="button" data-back size="icon-sm" aria-label="Back" title="All connections" className="-ml-2 phone:hidden" onClick={onClose}><I icon={ArrowLeft01Icon} size={16} /></Button>}
+      {inWindow && <Button variant="ghost" type="button" data-back size="icon-sm" aria-label="Back" title="All connections" className="-ml-2 phone:hidden" onClick={onClose}><I icon={ArrowLeft01Icon} size={16} /></Button>}
       {icon ?? <Glyph name={brand} size={inWindow ? 30 : 28} />}
       <div className="grid min-w-0 flex-1 gap-1">
         <div className="flex items-center gap-2"><DialogTitle className={inWindow ? 'text-[22px]/[30px] font-semibold phone:sr-only' : 'text-base/[22px] font-medium'}>{title}</DialogTitle>{eta && <span className="inline-flex items-center gap-1 text-[11.5px] text-mute-2"><I icon={Clock01Icon} size={12} />{eta}</span>}</div>
         <p className="m-0 text-[14px]/[20px] text-body">{blurb}</p>
       </div>
       {action}
-      {!inWindow && <Button type="button" size="icon-sm" aria-label="Close" tabIndex={-1} className="-mt-1 -mr-1" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>}
+      {!inWindow && <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" tabIndex={-1} className="-mt-1 -mr-1" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>}
     </div>
     {!children && <div className="flex-1" />}
     {children && <div onScroll={(event) => setUnder(event.currentTarget.scrollTop > 0)} className={cn('flex min-h-0 flex-1 flex-col gap-5 overflow-auto border-t-[0.5px] border-transparent transition-[border-color] px-5 pt-1 pb-5', under && 'border-hair', ' phone:px-4 phone:[&_input]:h-11 phone:[&_input]:text-[16px] phone:pb-10 phone:in-data-keyboard:pb-40', inWindow && 'no-scrollbar fade-b px-8 pb-6 phone:px-4')}>{children}</div>}
@@ -137,7 +137,7 @@ export function Step({ n, title, state = 'next', tag, children }: { n: number; t
 }
 
 export function Busy({ label }: { label: string }) {
-  return <Button type="button" variant="primary" disabled><Spinner className="mt-0 border-primary-foreground/30 border-t-primary-foreground" />{label}</Button>
+  return <Button type="button" disabled><Spinner className="mt-0 border-primary-foreground/30 border-t-primary-foreground" />{label}</Button>
 }
 
 export function Dots() {

@@ -45,7 +45,7 @@ export function WebhookSetupCard({ agentId, card, done }: { agentId: string; car
       {card.openUrl && <a href={card.openUrl} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'ghost' }), CARD_BUTTON, CARD_SECONDARY)}>Open {brandWord(card.openUrl)}<I icon={ArrowUpRight01Icon} size={13} className="text-mute" /></a>}
       {finished
         ? <span className="inline-flex h-8 items-center gap-1.5 text-[13px] font-medium text-ink"><I icon={CheckmarkCircle02Icon} size={16} className="animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)] text-tone-green" />Done</span>
-        : <Button type="button" variant="primary" disabled={!values.data || !reply} onClick={() => setSent(!!reply?.(doneText(card)))} className={CARD_BUTTON}>Done</Button>}
+        : <Button type="button" disabled={!values.data || !reply} onClick={() => setSent(!!reply?.(doneText(card)))} className={CARD_BUTTON}>Done</Button>}
     </CardFoot>
   </div>
 }

@@ -23,7 +23,7 @@ export function AuthForm({ title, line, error, fields, busy, button, foot, onSub
     <form className="flex w-full flex-col gap-4 text-left" noValidate onSubmit={(event) => { event.preventDefault(); onSubmit(event) }}>
       <ErrorNote message={formError(error, fields)} />
       {children}
-      <Button type="submit" variant="primary" className={BIG} disabled={busy}>{busy ? `${button}…` : button}</Button>
+      <Button type="submit" className={BIG} disabled={busy}>{busy ? `${button}…` : button}</Button>
     </form>
   </EntryScreen>
 }

@@ -45,7 +45,7 @@ function ComputerRow({ computer, admin, updating, onRemoved }: { computer: Compu
   const cloud = !!useCloudUrl()
   return <Row icon={<ComputerMark computer={computer} cloud={cloud && computer.here} />} title={computer.here && !cloud ? <>{computer.name} <span className="text-mute">· this machine</span></> : computer.name} note={updating ? 'Updating…' : cloud && computer.here ? `${computer.agents || 'No'} agent${computer.agents === 1 ? '' : 's'}` : noteOf(computer)}>
     {updating && <Spinner className="mt-0" />}
-    {admin && !computer.here && <Button type="button" variant="danger" className={PILL} disabled={remove.isPending} onClick={() => setAsking(true)}>Remove</Button>}
+    {admin && !computer.here && <Button type="button" variant="destructive" className={PILL} disabled={remove.isPending} onClick={() => setAsking(true)}>Remove</Button>}
     <ConfirmDialog open={asking} onOpenChange={setAsking} question={`Remove ${computer.name}?`} detail="It disconnects and can’t run agents for this install anymore. You can add it again later." action="Remove"
       onConfirm={() => remove.mutate({ id: computer.id }, { onSuccess: (removed) => onRemoved({ name: computer.name, command: removed.uninstall }), onError: (error) => toast(`Couldn’t remove ${computer.name}`, error.message) })} />
   </Row>
@@ -100,7 +100,7 @@ function useJoined(join: ComputerJoin | undefined): Computer | undefined {
 function Head({ title, onClose }: { title: string; onClose: () => void }) {
   return <div className="flex items-center gap-3">
     <DialogTitle className="flex-1 text-base/[22px] font-medium">{title}</DialogTitle>
-    <Button type="button" size="icon-sm" aria-label="Close" className="-mr-1" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
+    <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" className="-mr-1" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
   </div>
 }
 
