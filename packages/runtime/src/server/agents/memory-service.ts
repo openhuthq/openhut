@@ -47,13 +47,14 @@ export const memoryService = {
   async sync(agentId: string): Promise<void> {
     const rows = await rowsOf(agentId)
     for (const target of TARGETS) {
-      if (rows.find((row) => row.target === target)?.edited) continue
+      const row = rows.find((each) => each.target === target)
+      if (row?.edited) continue
       const read = await agent.content.read(agentId, { kind: 'memory', name: FILE[target] }).then((body) => ({ body: body?.toString('utf8') ?? null }), (err: unknown) => {
         log.info({ event: 'memory.sync_skipped', agent: agentId, error: messageOf(err) })
         return undefined
       })
       if (!read) return
-      await put({ agentId, target, body: read.body, edited: false })
+      if (!row || row.body !== read.body) await put({ agentId, target, body: read.body, edited: false })
     }
     await memoryService.push(agentId)
   },

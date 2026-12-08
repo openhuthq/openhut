@@ -3,7 +3,7 @@ import { agent } from '../../core/agent.ts'
 import type { ContentRef } from '../../core/agent.ts'
 import { db } from '../platform/db.ts'
 import { log } from '../platform/events.ts'
-import { messageOf } from '../platform/http-error.ts'
+import { HttpError, messageOf } from '../platform/http-error.ts'
 
 const MAX_COPIES = 100
 const MAX_NAME_BYTES = 255
@@ -11,11 +11,14 @@ const MAX_NAME_BYTES = 255
 export const chatFiles = {
   async save({ agentId, name, mediaType, body }: { agentId: string; name: string; mediaType: string; body: Buffer }): Promise<string> {
     const taken = new Set((await db.selectFrom('chat_file').select('name').where('agent_id', '=', agentId).execute()).map((row) => row.name))
-    const free = Array.from({ length: MAX_COPIES }, (_, i) => (i === 0 ? name : numbered({ name, copy: i + 1 }))).find((each) => !taken.has(each))
-    if (!free) throw new Error(`there are already ${MAX_COPIES} files called ${name}`)
-    await db.insertInto('chat_file').values({ agent_id: agentId, name: free, media_type: mediaType, body }).execute()
-    await chatFiles.stage(agentId)
-    return free
+    for (const free of Array.from({ length: MAX_COPIES }, (_, i) => (i === 0 ? name : numbered({ name, copy: i + 1 }))).filter((each) => !taken.has(each))) {
+      const made = await db.insertInto('chat_file').values({ agent_id: agentId, name: free, media_type: mediaType, body })
+        .onConflict((conflict) => conflict.columns(['agent_id', 'name']).doNothing()).returning('name').executeTakeFirst()
+      if (!made) continue
+      await chatFiles.stage(agentId)
+      return free
+    }
+    throw new HttpError(409, `There are already ${MAX_COPIES} files called ${name} in this chat. Rename the file and try again.`)
   },
 
   async read({ agentId, ref }: { agentId: string; ref: ContentRef }): Promise<Buffer | null> {
