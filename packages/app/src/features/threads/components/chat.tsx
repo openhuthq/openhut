@@ -25,7 +25,8 @@ import { useAgents } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
 import { joinsOf, taggedAgents } from '@/features/threads/members'
 import { MOVED } from '@openhut/common/threads/thread.ts'
-import { agentPath, threadRoute } from '@/config/paths'
+import { agentPath, artifactPath, threadRoute } from '@/config/paths'
+import { FILE_PREFIX, opensInPane } from '@/features/threads/components/file-pane'
 import { navigate } from '@/lib/router'
 import { saveFile, useCreateThread, useSeeThread, stopThread, useRetryReply, threadPath, useRenameThread, useThread, useUnarchiveThread, useTouchThread, type ThreadWithMessages } from '@/features/threads/api/threads'
 import { PLATFORM_WORD, placeName, sourceOf, type SourcedThread } from '@/lib/places'
@@ -92,7 +93,12 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   const [status, setStatus] = useState('')
   const chat = useChat<AgentMessage>({ id: thread.id, messages: thread.messages.map(uiMessageOf), transport, onData: (part) => { if (part.type === 'data-status') setStatus(part.data.text) }, onFinish: () => { setStatus(''); touch(thread) } })
   const attachments = useAttachments({ agentId: agent.id, threadId: thread.id })
-  const files = useMemo(() => ({ agentId: agent.id, threadId: thread.id, save: (path: string) => void saveFile({ agentId: agent.id, threadId: thread.id, path }).catch(toastError) }), [agent.id, thread.id])
+  const files = useMemo(() => ({
+    agentId: agent.id, threadId: thread.id,
+    show: (path: string) => opensInPane(path)
+      ? navigate(artifactPath({ agentId: agent.id, threadId: thread.id, artifactId: `${FILE_PREFIX}${path}` }))
+      : void saveFile({ agentId: agent.id, threadId: thread.id, path }).catch(toastError),
+  }), [agent.id, thread.id])
   const streaming = chat.status === 'submitted' || chat.status === 'streaming'
   const ready = !streaming
   const retryReply = useRetryReply({ agentId: agent.id, threadId: thread.id })

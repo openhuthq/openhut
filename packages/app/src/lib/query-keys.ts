@@ -137,6 +137,10 @@ export function homeFilesKey({ threadId, paths }: { threadId: string; paths: str
   return [...THREADS_KEY, 'files', threadId, paths]
 }
 
+export function homeFileKey({ agentId, path }: { agentId: string; path: string }) {
+  return ['home-file', agentId, path] as const
+}
+
 export function thumbKey({ agentId, path }: { agentId: string; path: string }) {
   return [...THREADS_KEY, 'thumb', agentId, path]
 }

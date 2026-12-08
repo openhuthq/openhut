@@ -32,7 +32,7 @@ const hermes = createServer((req, res) => {
     const beat = setInterval(() => res.write(': keepalive\n\n'), 10)
     return setTimeout(() => {
       clearInterval(beat)
-      res.end(`${chunk({ content: 'Yes.' })}${frame({ id: RUN, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}data: [DONE]\n\n`)
+      res.end(`${chunk({ reasoning_content: 'They want to know if I started.' })}${chunk({ content: 'Yes.' })}${frame({ id: RUN, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}data: [DONE]\n\n`)
     }, 100)
   }
   seen.push(`${req.method} ${req.url} ${req.headers.authorization === `Bearer ${'k'.repeat(48)}` ? 'auth' : 'no-auth'}${stream?.writableEnded === false ? ' while streaming' : ''}`)
@@ -67,13 +67,14 @@ test('a long tool call streams as it starts, and stopping the turn stops the Her
   assert.deepEqual(seen, ['POST /v1/chat/completions auth', `POST /v1/runs/${RUN}/stop auth while streaming`, 'stream closed'])
 })
 
-test('a turn Hermes holds behind an earlier one says it is waiting, and stops saying so when it starts', async () => {
+test('a turn Hermes holds behind an earlier one says it is waiting, stops saying so when it starts, and streams its reasoning', async () => {
   queuedFor = 2
   const events: ChatEvent[] = []
   for await (const event of chat({ agent, session: agent.id, message: { role: 'user', content: 'are you working?' }, system: '', signal: new AbortController().signal })) events.push(event)
   assert.deepEqual(events, [
     { type: 'status', text: WAITING },
     { type: 'status', text: '' },
+    { type: 'reasoning', delta: 'They want to know if I started.' },
     { type: 'text', delta: 'Yes.' },
     { type: 'done', finish: 'stop', ended: true },
   ])
