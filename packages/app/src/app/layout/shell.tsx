@@ -68,7 +68,7 @@ export function Shell({ route }: { route: ShellRoute }) {
   return <div data-collapsed={hidden || undefined} className="group/shell relative flex h-dvh overflow-hidden bg-sidebar pt-[env(safe-area-inset-top)] phone:bg-sidebar pb-[env(safe-area-inset-bottom)] text-left">
     {!phone && <Tooltip label={hidden ? 'Show sidebar ⌘\\' : 'Hide sidebar ⌘\\'}><Button type="button" variant="bare" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} aria-expanded={!hidden} onClick={() => setCollapsed((on) => !on)} className={cn(ICON_BUTTON, 'absolute top-3 left-3 z-30')}><I icon={SidebarLeftIcon} size={18} /></Button></Tooltip>}
     <ErrorBoundary><Sidebar contacts={agents.data && contacts} activeId={threadId && threadId !== activeId ? undefined : activeId} collapsed={hidden} onNew={newAgent} /></ErrorBoundary>
-    <div className="relative flex min-w-0 flex-1 overflow-hidden phone:contents min-[641px]:my-3 min-[641px]:mr-3 min-[641px]:rounded-xl min-[641px]:border-[0.5px] min-[641px]:border-mid min-[641px]:shadow-[0_0.5px_1px_1px_oklch(0%_0_0/.3)]">
+    <div className="relative flex min-w-0 flex-1 overflow-hidden phone:contents min-[641px]:my-3 min-[641px]:mr-3 min-[641px]:rounded-xl min-[641px]:border min-[641px]:border-hair">
     <ErrorBoundary page key={activeId ?? route.page}>
       {route.page === 'agent' && (phone
         ? <PhonePage key={route.agentId}><AgentView agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} /></PhonePage>

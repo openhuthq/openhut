@@ -4,19 +4,19 @@ name: OpenHut
 description: A calm, monochrome work app for a team of AI agents. One near-black ink on white (or one near-white ink on near-black), every grey an alpha of that ink, Inter at a few sizes, hairlines instead of boxes. Personality comes only from the things that identify something — agent faces, the hut, brand logos and status marks.
 
 colors:
-  ink: "#1c1c1c"            # dark: "#f5f5f5"
-  body: "#1c1c1ccc"         # ink 80% · dark "#f5f5f5d1"
-  mute: "#1c1c1cad"         # ink 68% · dark "#f5f5f5ad"
-  mute-2: "#1c1c1c85"       # ink 52% · dark "#f5f5f580"
-  canvas: "#ffffff"         # dark "#161616" — chat and page surface
+  ink: "#111111"            # dark: "#f5f5f5"
+  body: "#363636"           # ink 84% · dark "#f5f5f5d1"
+  mute: "#6f6f6f"           # ink 60% · dark "#f5f5f5ad"
+  mute-2: "#a6a6a6"         # ink 38% · dark "#f5f5f580"
+  canvas: "#fcfcfc"         # dark "#161616" — chat and page surface
   sidebar: "#f5f5f5"        # dark "#0e0e0e" — sidebar and right panel
   card: "#ffffff"           # dark "#1f1f1f" — anything raised
   raised: "#ffffff"         # dark "#2c2c2c" — picked pill in a segmented control
-  hover: "#1c1c1c0f"        # ink 6%
-  picked: "#1c1c1c14"       # ink 8%
-  soft: "#1c1c1c0f"         # ink 6% · dark ink 8% — secondary button, bot bubble
-  mid: "#1c1c1c24"          # ink 14% · dark ink 12% — pressed, switch off
-  hair: "#1c1c1c14"         # ink 8% · dark ink 7% — every line
+  hover: "#0000000a"        # ink 4%
+  picked: "#00000012"       # ink 7%
+  soft: "#0000000d"         # ink 5% · dark ink 8% — secondary button, bot bubble
+  mid: "#e4e4e4"            # ink 11% · dark ink 12% — pressed, switch off
+  hair: "#ebebeb"           # ink 8% · dark ink 7% — every line
   primary: "#1e3a8a"        # hover "#172f72" · dark "#2a4a9a", hover "#34559f"
   on-primary: "#ffffff"
   pass: "oklch(61.7% .208 142.85)"

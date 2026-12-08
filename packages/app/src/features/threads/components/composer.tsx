@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, t
 import { keepComposerDown, takeComposerFocus } from '@/lib/layout'
 import { ArrowUp02Icon, Attachment01Icon, Cancel01Icon, EraserIcon, Loading03Icon, Mic01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
-import { Alert } from '@/components/ui/alert'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Tooltip } from '@/components/ui/tooltip'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { Button } from '@/components/ui/button'
@@ -190,7 +190,7 @@ function NotReady({ agent }: { agent: Agent }) {
     missing: 'It comes back by itself within 30 seconds.',
     running: '',
   }[state]
-  return <Alert variant="warning" className="max-w-[768px]" role="status" title={agent.healthDetail || undefined}><b>{agent.name} isn’t ready.</b> {reason} {state === 'no_seat' && <a href="/settings/models">Open Settings › Models</a>}</Alert>
+  return <Alert variant="warning" className="mx-auto mb-2 max-w-[720px]" role="status" title={agent.healthDetail || undefined}><AlertDescription><b>{agent.name} isn’t ready.</b> {reason} {state === 'no_seat' && <a href="/settings/models">Open Settings › Models</a>}</AlertDescription></Alert>
 }
 
 export function ClearChat({ agent, threadId, attachments, disabled }: { agent: Agent; threadId: string; attachments: Attachments; disabled: boolean }) {

@@ -2,22 +2,32 @@ import type { ComponentProps } from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
-export const alertVariants = cva('', {
-  variants: {
-    variant: {
-      error: 'm-0 rounded-md bg-[color-mix(in_oklch,var(--fail)_12%,transparent)] px-3 py-2 text-ink',
-      'error-outline': 'mt-1.5 ml-10 flex flex-wrap items-center gap-2.5 rounded-lg border-[1.5px] border-[oklch(80%_.08_27)] bg-[oklch(97%_.02_27)] px-2.5 py-2 text-sm text-fail',
-      'error-text': 'm-0 border-t border-hair px-5 py-2.5 text-sm text-fail',
-      warning: 'mx-auto mt-0 mb-2 max-w-[720px] rounded-lg bg-warning-subtle px-3 py-2 text-sm/[1.45] text-warning-strong [&_a]:font-medium [&_a]:text-inherit [&_a]:underline [&_a]:underline-offset-2',
-      note: 'flex flex-wrap items-start gap-2 border-t border-hair bg-canvas px-5 py-3 text-sm text-body [&>svg]:mt-px [&>svg]:size-[15px] [&>svg]:shrink-0 [&>svg]:text-pass [&>span]:min-w-0 [&>span]:flex-1',
-      'note-warning': 'flex flex-wrap items-start gap-2 border-t border-hair bg-warning-subtle px-5 py-3 text-sm text-warning-foreground [&>svg]:mt-px [&>svg]:size-[15px] [&>svg]:shrink-0 [&>svg]:text-warning-foreground [&>span]:min-w-0 [&>span]:flex-1',
-      success: 'flex animate-[grow_.3s_cubic-bezier(.2,.8,.2,1)] items-center gap-4 rounded-xl bg-success-subtle px-5 py-[18px] shadow-[inset_0_0_0_1px_oklch(70%_.1_155/.35)] tiny:flex-wrap',
-      dashed: 'm-0 flex items-center gap-2.5 rounded-lg border border-dashed border-mid px-3 py-2.5 text-body',
+export const alertVariants = cva(
+  "group/alert relative grid w-full gap-0.5 rounded-lg border px-2.5 py-2 text-left text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4",
+  {
+    variants: {
+      variant: {
+        default: 'border-hair bg-card text-ink',
+        destructive: 'border-[color-mix(in_oklch,var(--fail)_30%,transparent)] bg-[color-mix(in_oklch,var(--fail)_6%,var(--card))] text-fail *:data-[slot=alert-description]:text-fail *:[svg]:text-current',
+        warning: 'border-transparent bg-warning-subtle text-warning-strong *:data-[slot=alert-description]:text-warning-strong [&_a]:font-medium [&_a]:text-inherit',
+      },
     },
+    defaultVariants: { variant: 'default' },
   },
-  defaultVariants: { variant: 'error' },
-})
+)
 
 export function Alert({ className, variant, ...props }: ComponentProps<'div'> & VariantProps<typeof alertVariants>) {
-  return <div data-slot="alert" className={cn(alertVariants({ variant }), className)} {...props} />
+  return <div data-slot="alert" role="alert" className={cn(alertVariants({ variant }), className)} {...props} />
+}
+
+export function AlertTitle({ className, ...props }: ComponentProps<'div'>) {
+  return <div data-slot="alert-title" className={cn('font-medium group-has-[>svg]/alert:col-start-2 [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-ink', className)} {...props} />
+}
+
+export function AlertDescription({ className, ...props }: ComponentProps<'div'>) {
+  return <div data-slot="alert-description" className={cn('text-sm text-balance text-mute md:text-pretty [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-ink [&_p:not(:last-child)]:mb-4', className)} {...props} />
+}
+
+export function AlertAction({ className, ...props }: ComponentProps<'div'>) {
+  return <div data-slot="alert-action" className={cn('absolute top-2 right-2', className)} {...props} />
 }
