@@ -179,7 +179,7 @@ function Tile({ contact, board, active }: { contact: Contact; board: LiveAgentBo
         <WorkingRing working={working}><Face agent={agent} size={56} snug className={cn(isWaking(agent) && WAKING_FACE)} /></WorkingRing>
         {dot && <UnreadDot size={12} className="absolute right-0.5 bottom-0.5" />}
       </span>
-      <span className={cn('block max-w-full truncate text-center text-[13px]/[18px]', agent.online && trouble ? 'text-fail' : 'text-ink')}>{agent.name}</span>
+      <span className="block max-w-full truncate text-center text-[13px]/[18px] text-ink">{agent.name}</span>
     </a>
   </HoverCard></RowMenu>
 }
@@ -191,7 +191,7 @@ function AgentRow({ contact, board, active }: { contact: Contact; board: LiveAge
   return <RowMenu agent={agent}><ConvoRow href={agentPath({ agentId: agent.id })} active={active} unread={news && !active} loud={working} title={trouble}
     mark={waiting ? <StatusMark mark="needs" /> : undefined}
     face={<span className={cn('flex', !agent.online && 'opacity-45')}><WorkingRing working={working}><Face agent={agent} size={40} snug className={cn(isWaking(agent) && WAKING_FACE)} /></WorkingRing></span>}
-    name={<span className={cn('truncate', agent.online && trouble && 'text-fail')}>{agent.name}</span>}
+    name={<span className="truncate">{agent.name}</span>}
     line={line} /></RowMenu>
 }
 

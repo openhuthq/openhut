@@ -59,8 +59,8 @@ export function Section({ title, action, flush, children }: { title: string; act
   return <div className={cn('flex flex-col', inWindow ? 'gap-2' : 'gap-2.5')}><div className={cn('flex items-center text-base/[22px] font-semibold text-ink', inWindow && 'mb-1 border-b border-hair px-2.5 pb-2.5 phone:border-0 phone:px-3.5 phone:pb-0')}>{title}<span className="ml-auto text-[13px] font-normal">{action}</span></div>{children}</div>
 }
 
-export function MenuCard({ label, row = false, children }: { label: string; row?: boolean; children: ReactNode }) {
-  return <DropdownMenuContent aria-label={label} align={row ? 'end' : 'start'} anchored={row} className={row ? ROW_MENU : FIELD_MENU}>{children}</DropdownMenuContent>
+export function MenuCard({ label, row = false, className, children }: { label: string; row?: boolean; className?: string; children: ReactNode }) {
+  return <DropdownMenuContent aria-label={label} align={row ? 'end' : 'start'} anchored={row} className={cn(row ? ROW_MENU : FIELD_MENU, className)}>{children}</DropdownMenuContent>
 }
 
 export function Choice({ icon, name, detail, selected = false, disabled, onClick }: { icon?: ReactNode; name: string; detail?: string; selected?: boolean; disabled?: boolean; onClick?: () => void }) {
