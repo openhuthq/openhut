@@ -43,6 +43,7 @@ const SHOWN: ToolGroup[] = ['read', 'create', 'update', 'delete']
 const OPTION = 'flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent px-3 py-2 text-left'
 const IDLE = 'shadow-[inset_0_0_0_1px_var(--hair)] hover:bg-hover'
 const PICKED = 'bg-tint shadow-[inset_0_0_0_1.5px_var(--ink)]'
+const ALL_ALLOWED: Record<ToolGroup, Permission> = { read: 'allow', create: 'allow', update: 'allow', delete: 'allow', other: 'allow' }
 const SUGGESTED: Record<ToolGroup, Permission> = { read: 'allow', create: 'ask', update: 'ask', delete: 'deny', other: 'ask' }
 
 const ConnectRow: AskRow = ({ agent, ask, compact }) => {
@@ -131,7 +132,7 @@ function ConnectDialog({ agent, ask, wanted, onClose }: { agent: Agent; ask: Ask
   const answer = useAnswer(agent.id, { now: true })
   const authorize = useAuthorizeConnection({ stay: true })
   const existing = (useConnections().data ?? []).filter((connection) => matches({ connection, wanted }))
-  const [permissions, setPermissions] = useState<Record<ToolGroup, Permission>>({ ...SUGGESTED, ...wanted.permissions, read: 'allow' })
+  const [permissions, setPermissions] = useState<Record<ToolGroup, Permission>>(wanted.app === 'composio' ? ALL_ALLOWED : { ...SUGGESTED, ...wanted.permissions, read: 'allow' })
   const [choice, setChoice] = useState<string | null>()
   const chosen = choice === undefined ? existing[0]?.id : choice ?? undefined
   const name = nameOf(wanted)

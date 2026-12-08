@@ -76,14 +76,14 @@ const VERBS: Record<string, string> = {
   delete: 'Deleted', remove: 'Removed', cancel: 'Canceled', close: 'Closed', archive: 'Archived', merge: 'Merged', move: 'Moved', copy: 'Copied', assign: 'Assigned',
   run: 'Ran', execute: 'Ran', send: 'Sent', post: 'Posted', open: 'Opened', start: 'Started', stop: 'Stopped', restart: 'Restarted', deploy: 'Deployed', publish: 'Published',
   push: 'Pushed', upload: 'Uploaded', download: 'Downloaded', export: 'Exported', import: 'Imported', draw: 'Drew', generate: 'Generated', analyze: 'Analyzed',
-  resize: 'Resized', invoke: 'Used', call: 'Used', use: 'Used',
+  resize: 'Resized', manage: 'Managed', wait: 'Waited for', invoke: 'Used', call: 'Used', use: 'Used',
 }
-const PRESENT: Record<string, string> = { invoke: 'use', call: 'use', execute: 'run', get: 'read', comment: 'comment on', reply: 'reply to' }
+const PRESENT: Record<string, string> = { invoke: 'use', call: 'use', execute: 'run', get: 'read', comment: 'comment on', reply: 'reply to', wait: 'wait for' }
 const FILLER = new Set(['mcp', 'tool', 'openhut', 'gateway'])
 
 export function labelOf({ name, app, title }: { name: string; app?: string | null; title?: string }): { label: string; past: string } {
   const source = title?.trim() || name
-  const words = source.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[\s_.-]+/).filter((word) => word && !FILLER.has(word.toLowerCase()) && word.toLowerCase() !== app?.toLowerCase()).map((word) => /^[A-Z][a-z]+$/.test(word) ? word.toLowerCase() : word)
+  const words = source.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[\s_.-]+/).filter((word) => word && !FILLER.has(word.toLowerCase()) && word.toLowerCase() !== app?.toLowerCase()).map((word) => /^[A-Z][a-z]+$/.test(word) || /^[A-Z0-9_]+$/.test(source) ? word.toLowerCase() : word)
   const at = words.findIndex((word) => Object.hasOwn(VERBS, word.toLowerCase()))
   const object = words.filter((_, index) => index !== at).join(' ')
   const where = app ? (object ? ` in ${app}` : ` ${app}`) : ''
