@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { StatusMark, type Mark } from '@/components/status-mark'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { Hut } from '@/components/hut'
+import { Glyph } from '@/components/glyph'
 import { ConvoRow, SIDEBAR_WIDTH, UnreadDot, WorkingRing } from '@/components/sidebar-row'
 import { GLASS, HOVER, I, PICKED } from '@/components/kit'
 import { PersonFace } from '@/components/custom/person-face'
@@ -40,6 +41,7 @@ import { OrganizationsMenu } from '@/app/layout/organizations'
 export type Contact = { agent: OpenHutAgent; threads: SourcedThread[]; main?: SourcedThread; preview: string }
 
 const RAISED = 'border-[0.5px] border-solid border-hair bg-card text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]'
+const POPULAR = ['slack', 'github', 'linear', 'gmail'] as const
 const HEAD_BUTTON = cn(RAISED, 'relative grid size-8 shrink-0 place-items-center rounded-lg p-0')
 
 export function Sidebar({ contacts, activeId, collapsed, onNew }: {
@@ -79,7 +81,10 @@ export function Sidebar({ contacts, activeId, collapsed, onNew }: {
       <UpdateEverything />
       <div className="flex w-full items-center gap-2.5">
         <You />
-        <a href="/connections" className={cn(RAISED, 'flex h-9 min-w-0 flex-1 items-center justify-center rounded-lg px-3 text-[14px]/[20px] font-medium phone:h-11')}>Connect apps</a>
+        <a href="/connections" className={cn(RAISED, 'flex h-9 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-[14px]/[20px] font-medium phone:h-11')}>
+          <span aria-hidden className="flex shrink-0 -space-x-1">{POPULAR.map((name) => <span key={name} className="grid size-[18px] place-items-center rounded-full bg-raised ring-[1.5px] ring-(--raised)"><Glyph name={name} size={12} /></span>)}</span>
+          Connect apps
+        </a>
       </div>
     </footer>
     </div>
