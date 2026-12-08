@@ -295,6 +295,42 @@ h1,h2,h3{text-wrap:balance;font-weight:600;letter-spacing:-.03em}
 .send:disabled{background:var(--a-mid);color:#fff;cursor:default}
 .send .sq{width:10px;height:10px;border-radius:2px;background:#fff}
 
+#app{background:#f5f5f5}
+#app .lights{display:none}
+#app .side,#app .side-in{width:285px;background:#f5f5f5}
+#app.collapsed .side{width:0}
+#app .chat{margin:12px 0;background:#fcfcfc;border:1px solid var(--a-hair);border-radius:12px 0 0 12px}
+#app.dock-closed .chat{margin-right:12px;border-radius:12px}
+#app .log-in{justify-content:flex-start;max-width:768px}
+#app .mu p{background:#1e3a8a;color:white;padding:6px 12px}
+#app .composer form{max-width:768px;background:white;border-color:#e4e4e4;border-radius:10px;box-shadow:0 1px 2px #0001}
+#app .send{width:30px;height:30px;border-radius:8px;background:#1e3a8a}
+#app .send:disabled{background:var(--a-mid)}
+#app .demo-status{display:flex;align-items:center;gap:10px;height:32px;max-width:768px;margin:0 auto 12px}
+#app .demo-orb{width:28px;height:28px;border:3px dotted var(--a-mute);border-radius:50%;animation:spin 2s linear infinite}
+#app .demo-dock{width:300px;flex:none;margin:12px 12px 12px 0;border:1px solid var(--a-hair);border-left:0;border-radius:0 12px 12px 0;background:#fcfcfc;overflow:auto}
+#app .demo-overview{padding:16px 12px;color:var(--a-mute)}
+#app .demo-overview>p{margin:4px 4px 8px}
+#app .demo-list{margin-bottom:20px;overflow:hidden;border:1px solid var(--a-hair);border-radius:8px;background:white;color:var(--a-ink)}
+#app .demo-list button{display:flex;align-items:center;gap:8px;width:100%;padding:10px 12px;text-align:left}
+#app .demo-list button+button{border-top:1px solid var(--a-hair)}
+#app .demo-list button:hover,#app .demo-page:hover{background:var(--a-soft)}
+#app .demo-computer{display:grid;place-items:center;min-height:88px;border:1px solid var(--a-hair);border-radius:8px}
+#app .demo-page{display:flex;align-items:center;gap:12px;width:min(440px,100%);padding:12px 14px;border:1px solid var(--a-hair);border-radius:12px;background:white;text-align:left}
+#app .demo-page span:nth-child(2){flex:1;min-width:0;display:grid;gap:2px}
+#app .demo-page small{font-size:12px;color:var(--a-mute)}
+#app .demo-page-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:9px;color:#245ba6;background:#e8eff8}
+#app .demo-dock.page-open{width:calc((100% - 297px) / 2)}
+#app.collapsed .demo-dock.page-open{width:calc((100% - 12px) / 2)}
+#app .demo-dock.page-wide{width:calc(100% - 297px);border-left:1px solid var(--a-hair);border-radius:12px}
+#app.collapsed .demo-dock.page-wide{width:calc(100% - 12px)}
+#app:has(.page-wide) .chat{display:none}
+#app .demo-page-head{display:flex;align-items:center;gap:8px;height:60px;padding:0 12px;border-bottom:1px solid var(--a-hair);background:#fcfcfc}
+#app .demo-page-head b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#app .demo-page-head .demo-page-icon{width:22px;height:22px;flex:none}
+#app .demo-page-head .demo-enlarge{margin-left:auto}
+#app .demo-page-head small{padding:2px 6px;border-radius:999px;background:var(--a-soft);color:var(--a-mute)}
+#app .demo-dock iframe{display:block;width:100%;height:calc(100% - 60px);border:0;background:white}
 /* floating cards: Threads and Browser (features/agents/panel.tsx, browser.tsx) */
 .fcard{position:absolute;top:56px;right:12px;z-index:20;display:flex;flex-direction:column;gap:10px;width:360px;padding:16px 16px 12px;border:1px solid var(--a-hair);border-radius:16px;background:var(--a-card);box-shadow:0 12px 32px oklch(0% 0 0 / .1),0 1px 2px oklch(0% 0 0 / .06);animation:grow .15s cubic-bezier(.2,.8,.2,1)}
 .fcard.thr{height:min(520px,calc(100% - 196px))}
@@ -864,11 +900,12 @@ h3.ct{font-size:15px;font-weight:600;letter-spacing:-.01em}
                 <button class="ib" data-act="new" data-tip="New agent" aria-label="New agent" data-icon="PlusSign"></button>
               </span>
               <span class="thr-t" id="thrTitle"></span>
-              <button class="who" id="who" data-act="setup"></button>
+              <button class="who" id="who" data-act="overview"></button>
               <span class="chat-acts" id="chatActs"></span>
             </div>
             <div class="log" id="log" aria-live="polite"><div class="log-in" id="logIn"></div></div>
             <div class="composer" id="composer">
+              <div class="demo-status" id="demoStatus" role="status" hidden></div>
               <form id="form">
                 <p class="typing" id="typing" role="status" hidden></p>
                 <textarea id="box" rows="2" aria-label="Message"></textarea>
@@ -880,6 +917,7 @@ h3.ct{font-size:15px;font-weight:600;letter-spacing:-.01em}
               </form>
             </div>
           </section>
+          <aside class="demo-dock" id="demoDock" aria-label="Agent overview"></aside>
         </div>
       </div>
     </div>
@@ -1246,6 +1284,10 @@ const AGENTS = [
     answer: 'Northwind is still the warmest. Acme replied overnight and wants a call on Thursday.' },
 ]
 AGENTS.forEach(a => { a.running = true; a.thread = a.id; a.threads.forEach(t => { t.msgs = t.msgs.map(([role, text, work, author]) => ({ role, text, work: work ? [].concat(work) : [], author })) }) })
+const PAGE_TITLE = 'Weekly signups'
+const PAGE_FILE = '/demo/weekly-signups.html'
+let pageOpen = false, pageWide = false, dockOpen = true
+AGENTS.find(a => a.id === 'growth').threads[0].msgs.push({ role: 'a', text: 'Here’s this week’s signup report.', work: [], page: true })
 let settledOpen = false
 let current = AGENTS.find(a => a.id === 'ops'), busy = null, dialog = null, card = null, setTab = 'general', setupTab = 'general'
 const byId = id => AGENTS.find(a => a.id === id)
@@ -1303,11 +1345,12 @@ const others = a => (a.here || []).filter(e => e !== ME.email)
 const nameOf = e => PEOPLE.find(p => p.email === e)?.name || e
 const msgEl = (a, m, anim, seen) => {
   const el = document.createElement('div')
+  if (m.live && !m.text && !m.work.length) { el.hidden = true; m.el = el; return el }
   if (m.role === 'u') { el.className = 'mu' + (anim ? ' anim' : ''); el.innerHTML = `<p>${esc(m.text)}</p>${seen && others(a).length ? `<span class="seen" title="${others(a).map(nameOf).join(' and ')}">Seen by<span>${others(a).map(e => pface(e, 14)).join('')}</span></span>` : ''}` }
   else if (m.role === 'o') { el.className = 'mo' + (anim ? ' anim' : ''); el.innerHTML = `${pface(m.author, 28)}<span class="tx"><small>${nameOf(m.author)}</small><p>${esc(m.text)}</p></span>` }
   else {
     el.className = 'ma' + (anim ? ' anim' : '')
-    el.innerHTML = `<span class="${m.live ? 'talking' : ''}">${face(a.look, 34)}</span><div class="t">${m.work.length ? workHtml(m.work, m.running) : ''}${m.text ? `<div>${fmt(m.text)}</div>` : m.live && !m.work.length ? `<span class="dots" aria-label="${esc(a.name)} is thinking"><i></i><i></i><i></i></span>` : ''}</div>`
+    el.innerHTML = `<span class="${m.live ? 'talking' : ''}">${face(a.look, 34)}</span><div class="t">${m.work.length ? workHtml(m.work, false) : ''}${m.text ? `<div>${fmt(m.text)}</div>` : ''}${m.page ? `<button class="demo-page" data-act="openpage" aria-label="Open ${PAGE_TITLE}"><span class="demo-page-icon">${ic('Globe02', 18)}</span><span><b>${PAGE_TITLE}</b><small>Page · Private</small></span>${ic('ArrowRight01', 16)}</button>` : ''}</div>`
   }
   m.el = el
   return el
@@ -1319,7 +1362,7 @@ const renderHead = () => {
   const a = current, t = threadOf(a)
   $('#thrTitle').innerHTML = t.id === a.id ? '' : `<span>${esc(t.title)}</span>${t.src === 'discord' ? `<a href="#" data-act="noop">Started in Discord #ops${ic('ArrowUpRight01', 12)}</a>` : ''}`
   $('#who').innerHTML = `${face(a.look, 22)}<b>${esc(a.name)}</b>`
-  $('#who').setAttribute('aria-label', `Set up ${a.name}`)
+  $('#who').setAttribute('aria-label', a.name)
   $('#chatActs').innerHTML = (a.browser ? `<button class="tiny" data-act="browser" data-tip="Browser" aria-label="Browser" aria-pressed="${card === 'browser'}">${ic('Globe02')}${busy?.a === a && busy.web ? '<i class="lv" aria-label="Live"></i>' : ''}</button>` : '')
     + `<button class="tiny" data-act="noop" data-tip="Tasks" aria-label="Tasks">${ic('CheckList')}</button>`
     + `<button class="tiny" data-act="setup" data-tip="Setup" aria-label="Set up ${esc(a.name)}">${ic('Settings02')}</button>`
@@ -1346,11 +1389,15 @@ const renderChat = () => {
 }
 const paintComposer = () => {
   const a = current, t = threadOf(a), mine = busy?.a === a && busy.t === t
+  const status = $('#demoStatus'), thinking = mine && !busy.reply?.text
+  status.hidden = !thinking
+  if (thinking) status.innerHTML = `<span class="demo-orb" aria-hidden="true"></span><span>${busy.label || 'Thinking…'}</span>`
   const b = $('#send')
-  b.disabled = !a.running || (!mine && !$('#box').value.trim())
-  b.innerHTML = mine ? '<span class="sq"></span>' : ic('ArrowUp02')
-  b.setAttribute('aria-label', mine ? 'Stop' : 'Send')
-  b.title = mine ? 'Stop' : 'Send (Enter). Shift+Enter for a new line'
+  const stop = mine && !$('#box').value.trim()
+  b.disabled = !a.running || (!stop && !$('#box').value.trim())
+  b.innerHTML = stop ? '<span class="sq"></span>' : ic('ArrowUp02')
+  b.setAttribute('aria-label', stop ? 'Stop' : 'Send')
+  b.title = stop ? 'Stop' : 'Send (Enter). Shift+Enter for a new line'
   $('#clear').hidden = !t.msgs.length
   $('#clear').disabled = !!mine
   $('#attach').disabled = !a.running
@@ -1366,26 +1413,42 @@ const push = (a, t, m) => {
   if (a === current && threadOf(a) === t && a.running) { if (first) $('#logIn').insertAdjacentHTML('beforeend', '<div class="day">Today</div>'); $('#logIn').append(msgEl(a, m, true)); scrollLog() }
   return m
 }
-const render = () => { renderSide(); renderChat(); paintCard() }
-const select = a => { if (a === current) return; current = a; card = null; closeFloat(); render(); hop($(`#agents [data-agent="${a.id}"] .cr`)); if (!a.played && a.running) play(a) }
-const openThread = t => { current.thread = t.id; render() }
+const paintDock = () => {
+  const dock = $('#demoDock'), a = current
+  dock.hidden = !dockOpen && !pageOpen
+  app.classList.toggle('dock-closed', dock.hidden)
+  dock.classList.toggle('page-open', pageOpen)
+  dock.classList.toggle('page-wide', pageOpen && pageWide)
+  const enlarge = $('.demo-enlarge', dock)
+  if (enlarge) enlarge.setAttribute('aria-label', pageWide ? 'Shrink' : 'Enlarge')
+  if (pageOpen) {
+    if (!dock.querySelector('iframe')) dock.innerHTML = `<header class="demo-page-head"><span class="demo-page-icon">${ic('Globe02', 13)}</span><b>${PAGE_TITLE}</b><small>Private</small><button class="ib demo-enlarge" data-act="enlargepage" aria-label="Enlarge">${ic('ArrowExpand01', 16)}</button><button class="ib" data-act="closepage" aria-label="Close">${ic('Cancel01', 16)}</button></header><iframe title="${PAGE_TITLE}" sandbox src="${PAGE_FILE}"></iframe>`
+    return
+  }
+  dock.innerHTML = `<div class="demo-overview"><p>Threads</p><div class="demo-list"><button data-thread="${a.id}">${ic('Global', 14)} Main chat</button><button data-act="newthread">${ic('PlusSign', 14)} New thread</button></div><p>Computer <span style="float:right">${busy?.a === a ? 'Awake' : 'Asleep'}</span></p><div class="demo-computer">Not browsing right now</div></div>`
+}
+const render = () => { renderSide(); renderChat(); paintCard(); paintDock() }
+const select = a => { if (a === current) return; current = a; card = null; pageOpen = false; closeFloat(); render(); hop($(`#agents [data-agent="${a.id}"] .cr`)); if (!a.played && a.running) play(a) }
+const openThread = t => { current.thread = t.id; pageOpen = false; render() }
 
 /* the scripted demo: the question types itself, the agent works, then streams its answer */
 const reply = async (a, t, steps, text) => {
-  busy = { a, t }; renderSide(); paintComposer()
-  const m = push(a, t, { role: 'a', text: '', work: [], live: true })
-  await sleep(650)
+  const run = busy = { a, t, queued: [] }; renderSide(); paintComposer(); paintDock()
+  const m = run.reply = push(a, t, { role: 'a', text: '', work: [], live: true })
+  await new Promise(resolve => setTimeout(resolve, 900))
   for (const s of steps) {
-    m.work.push(s); m.running = true
+    if (run.stopped) break
+    m.work.push(s); run.label = W[s][3] + '…'; paintComposer()
     if (s === 'web') { busy.web = true; if (a === current && a.browser && !card) card = 'browser'; if (a === current) { renderHead(); paintCard() } }
     paintMsg(a, t, m); await sleep(1100)
   }
   m.running = false
   const words = text.split(' ')
-  for (let i = 1; i <= words.length; i++) { m.text = words.slice(0, i).join(' '); paintMsg(a, t, m); await sleep(38) }
-  if (reduce) m.text = text
+  for (let i = 1; !run.stopped && i <= words.length; i++) { m.text = words.slice(0, i).join(' '); paintMsg(a, t, m); if (i === 1) paintComposer(); await sleep(38) }
+  if (run.stopped && !m.text) m.text = 'Stopped.'
   m.live = false; paintMsg(a, t, m)
-  busy = null; renderSide(); if (a === current) { renderHead(); paintComposer(); paintCard() }
+  busy = null; renderSide(); if (a === current) { renderHead(); paintComposer(); paintCard(); paintDock() }
+  if (run.queued.length) await reply(a, t, [], a.answer || 'I’ve noted your follow-up.')
 }
 const play = async a => {
   if (busy || !a.ask || !a.running) return
@@ -1418,11 +1481,13 @@ $('#box').addEventListener('input', e => { const t = e.target; t.style.height = 
 $('#box').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#form').requestSubmit() } })
 $('#form').addEventListener('submit', e => {
   e.preventDefault()
-  if (busy?.a === current) return
   const text = $('#box').value.trim()
-  if (busy || !text || !current.running) return
+  if (busy?.a === current && busy.t === threadOf(current)) {
+    if (!text) { busy.stopped = true; return }
+    busy.queued.push(text); push(current, busy.t, { role: 'u', text })
+  } else if (busy || !text || !current.running) return
   $('#box').value = ''; $('#box').style.height = ''
-  send(text)
+  if (busy) paintComposer(); else send(text)
 })
 
 /* floating bits: tooltips and menus, in the window's own coordinates */
@@ -1625,6 +1690,10 @@ const ACTS = {
   connections: () => openSettings('apps'),
   you: b => { const m = pop(`<div class="prow">${pface(ME.email, 28)}<span style="display:grid;line-height:1.25"><span>${ME.name}</span><small style="font-size:11.5px;color:var(--a-mute)">${ME.email}</small></span></div><hr><button class="choice">${`<span style="color:var(--a-mute)">${ic('Logout01', 15)}</span>`}<span class="tx">Sign out</span></button>`); m.addEventListener('click', e => { if (e.target.closest('.choice')) closeFloat() }); openFloat(b, m, 'start', true) },
   setup: () => openSetup('general'),
+  overview: () => { pageOpen = false; dockOpen = !dockOpen; paintDock() },
+  openpage: () => { pageWide = false; pageOpen = true; paintDock() },
+  enlargepage: () => { pageWide = !pageWide; paintDock() },
+  closepage: () => { pageOpen = false; paintDock() },
   threads: () => { card = card === 'threads' ? null : 'threads'; hideTip(); renderHead(); paintCard() },
   browser: () => { card = card === 'browser' ? null : 'browser'; hideTip(); renderHead(); paintCard() },
   closecard: () => { card = null; renderHead(); paintCard() },
@@ -1689,6 +1758,7 @@ app.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return
   if (float) return closeFloat()
   if (dialog) return closeDialog()
+  if (pageOpen) { pageOpen = false; paintDock(); return }
   if (card) { card = null; renderHead(); paintCard() }
 })
 

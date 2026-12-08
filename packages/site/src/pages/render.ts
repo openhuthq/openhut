@@ -80,8 +80,8 @@ export function nav() {
       <div class="sn-cols">${columns}</div>
     </div>
   </div>
+      <a class="sn-blog" href="/blog">Blog</a>
     </nav>
-    <a class="sn-blog" href="/blog">Blog</a>
     <div class="sn-end">
       <a class="sn-gh" href="/docs/">Docs</a>
       <a class="sn-gh" data-location="nav" href="https://github.com/openhuthq/openhut" target="_blank" rel="noopener">${GH_MARK}GitHub</a>
