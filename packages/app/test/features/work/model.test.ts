@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { boardColumns, filterBoard, filterSearch, linkTip, readFilter, toggled, withProgress, type Work } from '../../../src/features/work/model.ts'
+import { boardColumns, filterBoard, filterSearch, linkTip, readFilter, shownLinks, toggled, withProgress, type Work } from '../../../src/features/work/model.ts'
 import type { Thread } from '@openhut/common/threads/thread.ts'
 
 const NOW = Date.parse('2026-11-29T12:00:00Z')
@@ -37,4 +37,10 @@ test('a link says its state, and a PR its checks while open', () => {
   assert.equal(linkTip(pr), '#815 · Open · Checks failing')
   assert.equal(linkTip({ ...pr, state: 'merged', checks: null }), '#815 · Merged')
   assert.equal(linkTip({ url: 'https://linear.app/acme/issue/AP-1', kind: 'issue', label: 'AP-1', title: 'Fix it', state: 'Todo', checks: null }), 'AP-1 · Fix it · Todo')
+})
+
+test('a card shows up to three links, else two and a count', () => {
+  const link = (label: string) => ({ url: label, kind: 'pr' as const, label, title: null, state: 'open', checks: null })
+  assert.deepEqual(shownLinks([link('a'), link('b'), link('c')]), { shown: [link('a'), link('b'), link('c')], more: 0 })
+  assert.deepEqual(shownLinks([link('a'), link('b'), link('c'), link('d')]), { shown: [link('a'), link('b')], more: 2 })
 })
