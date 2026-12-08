@@ -694,8 +694,10 @@ export function toLive({ live, chunk }: { live: LiveTurnHandle; chunk: UIMessage
   if (chunk.type === 'text-delta') return live.replying()
   if (chunk.type !== 'data-work') return
   const calls = z.safeParse(Work, chunk.data).data?.calls ?? []
-  const call = calls.findLast((each) => each.status === 'running') ?? calls.at(-1)
-  if (call) live.step(call.status === 'running' ? call.label : call.past)
+  // A finished step shown with "…" reads as stuck while the model thinks about the next one, so between calls it's Thinking.
+  const running = calls.findLast((each) => each.status === 'running')
+  if (running) live.step(running.label)
+  else if (calls.length) live.between()
 }
 
 function authorsOf(asked: Said[]): string[] {
