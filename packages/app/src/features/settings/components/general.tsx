@@ -118,7 +118,7 @@ function DictationRow() {
   const setVoice = useSetVoice()
   const current = voice?.choices.find((choice) => choice.id === voice.provider)
   const none = voice?.choices.length === 0
-  const note = none ? <>Needs an OpenRouter or OpenAI key. <a href="/settings/models" className="text-mute underline">Add one in Models</a></> : current ? 'Talk into the composer with the mic or ⌥Space' : 'Off for everyone'
+  const note = none ? <>Needs ChatGPT, OpenRouter or OpenAI. <a href="/settings/models" className="text-mute underline">Connect one in Models</a></> : current ? 'Talk into the composer with the mic or ⌥Space' : 'Off for everyone'
   return <Row icon={<I icon={Mic01Icon} size={20} className="text-hue-red" />} title="Dictation" note={voice && note}>
     {voice && !none && (admin ? <DropdownMenu>
       <DropdownMenuTrigger aria-label="Dictation provider" className={SOFT_TRIGGER} disabled={setVoice.isPending}>

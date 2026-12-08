@@ -70,6 +70,7 @@ export const config = {
   githubMcp: env.get('OPENHUT_GITHUB_MCP').default('https://api.githubcopilot.com/mcp/').asString(), // a local fake in tests
   facesUrl: env.get('OPENHUT_FACES_URL').default('https://openhut.dev/api/faces').asString(), // where agents' faces for GitHub footers are uploaded
   codexApi: 'https://chatgpt.com/backend-api/codex',
+  chatgptTranscribe: 'https://chatgpt.com/backend-api/transcribe',
   codexAuthApi: 'https://auth.openai.com',
   agentdSocket: AGENTD_SOCK ?? '/run/agentd/agentd.sock',
   agentdInProcess: (FAKE_SANDBOX || BOAT) && !AGENTD_SOCK,

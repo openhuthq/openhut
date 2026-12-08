@@ -6,6 +6,7 @@ import { messageOf } from '../platform/http-error.ts'
 import { settings } from '../platform/settings.ts'
 import { admin, who } from '../team/identity.ts'
 import { providerService } from './provider-service.ts'
+import { codex } from '../integrations/codex/codex.ts'
 
 const MAX_BYTES = 10 * 1024 * 1024
 const TIMEOUT_MS = 60_000
@@ -51,9 +52,15 @@ export function voice(): Voice {
   return { object: 'voice', provider, choices }
 }
 
-function transcribe({ provider, audio }: { provider: VoiceProviderId; audio: Buffer }): Promise<Response> {
-  const authorization = `Bearer ${settings.providerKey(provider)}`
+async function transcribe({ provider, audio }: { provider: VoiceProviderId; audio: Buffer }): Promise<Response> {
   const signal = AbortSignal.timeout(TIMEOUT_MS)
+  if (provider === 'codex') {
+    const token = await codex.accessToken()
+    const form = new FormData()
+    form.set('file', new Blob([new Uint8Array(audio)], { type: 'audio/wav' }), 'audio.wav')
+    return fetch(config.chatgptTranscribe, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'chatgpt-account-id': codex.accountOf(token) ?? '', 'user-agent': 'codex-cli' }, body: form, signal })
+  }
+  const authorization = `Bearer ${settings.providerKey(provider)}`
   if (provider === 'openai') {
     const form = new FormData()
     form.set('model', OPENAI_MODEL)
