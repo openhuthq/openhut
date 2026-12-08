@@ -77,8 +77,8 @@ class Discord extends DiscordAdapter {
     return thread
   }
 
-  async line({ channel, id, text, stop }: { channel: string; id?: string; text: string; stop?: string }): Promise<string> {
-    const body = { content: text, flags: SUPPRESS_EMBEDS, allowed_mentions: { parse: [] }, components: stop ? [{ type: 1, components: [{ type: 2, style: 4, label: 'Stop', custom_id: stop }] }] : [] }
+  async line({ channel, id, text }: { channel: string; id?: string; text: string }): Promise<string> {
+    const body = { content: text, flags: SUPPRESS_EMBEDS, allowed_mentions: { parse: [] }, components: [] }
     const res = await this.discordFetch(id ? `/channels/${channel}/messages/${id}` : `/channels/${channel}/messages`, id ? 'PATCH' : 'POST', body)
     return ((await res.json()) as { id: string }).id
   }
@@ -129,10 +129,9 @@ export const bots = {
       const text = work ? progressLine({ work: done ? work : { ...work, ms: Date.now() - started }, done }) : ''
       if (!text || text === shown) return line
       shown = text
-      const stopId = done ? undefined : `stop:${threadId}:${agentId ?? where.agentId}`
       line = (line ?? Promise.resolve(undefined)).then(async (id) => {
-        if (!id) return bot.adapter.line({ channel, text, stop: stopId })
-        await bot.adapter.line({ channel, id, text, stop: stopId }).catch(() => undefined)
+        if (!id) return bot.adapter.line({ channel, text })
+        await bot.adapter.line({ channel, id, text }).catch(() => undefined)
         return id
       }).catch(() => undefined)
       return line
