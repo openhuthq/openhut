@@ -20,6 +20,7 @@ import type { MessageMention, Work } from '@openhut/common/threads/thread.ts'
 import { durationOf, summaryOf, troubleOf } from '@openhut/common/threads/summary.ts'
 import { orgScope } from '../platform/org-scope.ts'
 import { workFeed } from '../threads/work.ts'
+import { ACTION, act } from '../reply/actions.ts'
 
 const SYNC_MS = 10_000
 const TYPING_MS = 8_000
@@ -30,6 +31,7 @@ const SEEN = '👀'
 const DONE = '✅'
 const FAILED = '⚠️'
 const SUPPRESS_EMBEDS = 1 << 2
+const EPHEMERAL = 1 << 6
 const MAX_FILES = 10
 const RETRIES = 3
 const MAX_WAIT_MS = 30_000
@@ -75,6 +77,16 @@ class Discord extends DiscordAdapter {
     return thread
   }
 
+  async line({ channel, id, text, stop }: { channel: string; id?: string; text: string; stop?: string }): Promise<string> {
+    const body = { content: text, flags: SUPPRESS_EMBEDS, allowed_mentions: { parse: [] }, components: stop ? [{ type: 1, components: [{ type: 2, style: 4, label: 'Stop', custom_id: stop }] }] : [] }
+    const res = await this.discordFetch(id ? `/channels/${channel}/messages/${id}` : `/channels/${channel}/messages`, id ? 'PATCH' : 'POST', body)
+    return ((await res.json()) as { id: string }).id
+  }
+
+  async whisper({ interaction, text }: { interaction: string; text: string }): Promise<void> {
+    await this.discordFetch(`/webhooks/${this.applicationId}/${interaction}`, 'POST', { content: text.slice(0, 2000), flags: EPHEMERAL })
+  }
+
   async threadOn({ channelId, messageId }: { channelId: string; messageId: string }): Promise<string | undefined> {
     for (const wait of THREAD_TRIES_MS) {
       await sleep(wait)
@@ -108,6 +120,7 @@ export const bots = {
     const bot = place?.platform === 'discord' ? running.get(agentId ?? where.agentId) : undefined
     if (!bot || !place) return async () => undefined
     const target = sdkId(place)
+    const channel = place.thread_id ?? place.chat_id
     const started = Date.now()
     let work: Work | undefined
     let shown = ''
@@ -116,9 +129,10 @@ export const bots = {
       const text = work ? progressLine({ work: done ? work : { ...work, ms: Date.now() - started }, done }) : ''
       if (!text || text === shown) return line
       shown = text
+      const stopId = done ? undefined : `stop:${threadId}:${agentId ?? where.agentId}`
       line = (line ?? Promise.resolve(undefined)).then(async (id) => {
-        if (!id) return (await bot.adapter.postMessage(target, { raw: text })).id
-        await bot.adapter.editMessage(target, id, { raw: text }).catch(() => undefined)
+        if (!id) return bot.adapter.line({ channel, text, stop: stopId })
+        await bot.adapter.line({ channel, id, text, stop: stopId }).catch(() => undefined)
         return id
       }).catch(() => undefined)
       return line
@@ -179,6 +193,16 @@ export async function send({ botToken, place, text, card, files }: { botToken: s
   }
 }
 
+export async function postCard({ botToken, place, card }: { botToken: string; place: ThreadPlace; card: CardSpec }): Promise<Sent> {
+  return send({ botToken, place, text: '', card, files: [] })
+}
+
+export async function editCard({ botToken, place, ref, card }: { botToken: string; place: ThreadPlace; ref: string; card: CardSpec }): Promise<void> {
+  const adapter = new Discord({ botToken, applicationId: discord.appIdOf(botToken), webhookVerifier: () => false, apiUrl: config.discordApi, logger: quiet, userName: 'openhut' })
+  const element = chatCard(card)
+  await adapter.editMessage(sdkId(place), ref, element ? { card: element, fallbackText: cardText(card) } : { raw: cardText(card) }).catch((err: unknown) => { throw failureOf(err) })
+}
+
 export function progressLine({ work, done }: { work: Work; done: boolean }): string {
   const summary = summaryOf(work)
   if (!summary) return ''
@@ -233,6 +257,13 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
   sdk.onAction(async (event) => {
     const { guildId, channelId, threadId } = adapter.decodeThreadId(event.threadId)
     if (!adapter.allowed.has(channelId) || event.user.isBot === true) return
+    if (ACTION.test(event.actionId)) {
+      const said = await act({ user: { platform: 'discord', id: event.user.userId }, agentId, actionId: event.actionId })
+      const interaction = (event.raw as { token?: string } | undefined)?.token
+      if (said && interaction) await adapter.whisper({ interaction, text: said })
+        .catch((err: unknown) => log.warn({ event: 'chat.ephemeral_failed', agent: agentId, error: messageOf(err) }))
+      return
+    }
     const place: ThreadPlace = { platform: 'discord', chat_id: channelId, ...threadId && { thread_id: threadId }, chat_name: '', url: `https://discord.com/channels/${guildId}/${threadId ?? channelId}` }
     await inbox.receive({ agentId, where: place, title: 'Discord', said: [{ ref: `${event.messageId}:${event.actionId}:${event.user.userId}:${Date.now()}`, at: new Date(), author: event.user.fullName || event.user.userName, text: event.value ?? event.actionId, meta: { to: [agentId] } }] })
   })

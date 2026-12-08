@@ -16,6 +16,7 @@ import type { ThreadPlace } from '../threads/thread-service.ts'
 import { audienceOf } from './audience.ts'
 import { orgScope } from '../platform/org-scope.ts'
 import { channelService } from './channel-service.ts'
+import { ACTION, act } from '../reply/actions.ts'
 
 const SEEN_DAYS = 7
 const SLACK_MENTION = /<@([UW][A-Z0-9]+)>/g
@@ -33,6 +34,8 @@ const SlackAction = z.object({
   type: z.literal('block_actions'),
   actions: z.array(z.object({ action_id: z.string(), value: z.optional(z.string()), action_ts: z.optional(z.string()) })),
   user: z.optional(z.object({ id: z.string() })),
+  channel: z.optional(z.object({ id: z.string() })),
+  container: z.optional(z.object({ thread_ts: z.optional(z.string()) })),
 })
 let listening = new Map<string, string>()
 
@@ -72,6 +75,7 @@ export const inbound = {
     if (!row) throw new HttpError(404, 'This agent has no Telegram bot. Connect one on its page first.')
     if (!sameSecret({ given: header(headers, 'x-telegram-bot-api-secret-token'), expected: telegramSecret(agentId) })) throw new HttpError(401, 'That request didn\'t come from this agent\'s Telegram bot.')
     const update = parseUpdate(body)
+    if (update?.callback_query) return pressed({ agentId, row, update })
     const message = update?.message
     if (!update || !message?.text || !message.from || message.from.is_bot) return {}
     const { text, from, chat } = message
@@ -127,6 +131,12 @@ async function clicked({ agentId, botToken, payload }: { agentId: string; botTok
   if (!action) return {}
   const agent = await db.selectFrom('agent').select(['id', 'owner_id', 'net', 'harness']).where('id', '=', agentId).executeTakeFirstOrThrow()
   for (const each of action.actions) {
+    if (ACTION.test(each.action_id)) {
+      const userId = action.user?.id ?? ''
+      const said = await act({ user: { platform: 'slack', id: userId, email: (await slack.user({ botToken, userId }))?.email }, agentId, actionId: each.action_id })
+      if (said && action.channel) await slack.ephemeral({ botToken, channel: action.channel.id, user: userId, threadTs: action.container?.thread_ts, text: said }).catch(() => undefined)
+      continue
+    }
     const { inject } = await runSlackAction({ agent: { ...agent, harness: agent.harness ?? undefined }, body: { body: payload, action: each } })
     const origin = inject?.origin as { chat_id?: string; thread_id?: string } | undefined
     if (!inject || !origin?.chat_id) continue
@@ -134,6 +144,29 @@ async function clicked({ agentId, botToken, payload }: { agentId: string; botTok
     const ref = each.action_ts ?? String(Date.now())
     await inbox.receive({ agentId, where: { platform: 'slack', chat_id: origin.chat_id, ...origin.thread_id && { thread_id: origin.thread_id }, chat_name: '' }, said: [{ ref, at: new Date(Number(ref) * 1000 || Date.now()), author, text: inject.text }] })
   }
+  return {}
+}
+
+async function pressed({ agentId, row, update }: { agentId: string; row: Parameters<typeof audienceOf>[0] & { secrets: string }; update: TelegramUpdate }): Promise<unknown> {
+  const query = update.callback_query
+  if (!query?.data) return {}
+  const botToken = TelegramSecrets.parse(JSON.parse(unseal(row.secrets))).botToken
+  const userId = String(query.from.id)
+  const audience = audienceOf(row)
+  let said: string | undefined
+  await once(`telegram:${agentId}:${update.update_id}`, async () => {
+    if (ACTION.test(query.data ?? '')) {
+      said = await act({ user: { platform: 'telegram', id: userId }, agentId, actionId: query.data ?? '', owner: audience.ownerAddress === userId })
+      return
+    }
+    const label = query.message?.reply_markup?.inline_keyboard.flat().find((button) => button.callback_data === query.data)?.text
+    const chat = query.message?.chat
+    if (!label || !chat || !(audience.open || audience.ownerAddress === userId || audience.allowed.includes(userId))) return
+    const name = [query.from.first_name, query.from.last_name].filter(Boolean).join(' ') || 'there'
+    const place: ThreadPlace = { platform: 'telegram', chat_id: String(chat.id), chat_name: chat.type === 'private' ? name : chat.title ?? '' }
+    await inbox.receive({ agentId, where: place, said: [{ ref: `cb:${query.id}`, at: new Date(), author: name, text: label }] })
+  })
+  await telegram.answered({ botToken, callbackId: query.id, text: said })
   return {}
 }
 

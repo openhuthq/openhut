@@ -15,7 +15,7 @@ import type { FileUpload } from 'chat'
 import { fileInHome } from '@openhut/common/threads/thread.ts'
 import { agent as autonomous, type ContentRef } from '../../core/agent.ts'
 import { discordProfile } from '../integrations/discord/profile.ts'
-import { bots, send as discordSend } from '../chat/bots.ts'
+import { bots, send as discordSend, postCard as discordPostCard, editCard as discordEditCard } from '../chat/bots.ts'
 import { agentService, mayEdit, type AgentFacts } from '../agents/agent-service.ts'
 import { removal } from '../agents/removal.ts'
 import { apply } from '../agents/apply.ts'
@@ -28,9 +28,29 @@ import { cardText } from '../cards/card-service.ts'
 const CHANNEL_KINDS = new Set<ChannelKind>(['slack', 'discord'])
 const START = /^\/start(?:@\w+)?\s+([\w-]{16,64})$/
 const SENDERS: Record<string, (input: { botToken: string; place: Place; text: string; card?: CardSpec; files: FileUpload[] }) => Promise<Sent>> = {
-  slack: ({ botToken, place, text, card }) => slack.post({ botToken, channel: place.chat_id, threadTs: place.thread_id, text: card ? [text, cardText(card)].filter(Boolean).join('\n\n') : text, ...card && { blocks: slackBlocks(card) } }),
-  telegram: ({ botToken, place, text, card }) => telegram.send({ botToken, chatId: place.chat_id, text: card ? [text, cardText(card)].filter(Boolean).join('\n\n') : text }),
+  slack: async ({ botToken, place, text, card, files }) => {
+    const sent = text.trim() || card ? await slack.post({ botToken, channel: place.chat_id, threadTs: place.thread_id, text: card ? [text, cardText(card)].filter(Boolean).join('\n\n') : text, ...card && { blocks: slackBlocks(card) } }) : { url: '', messageId: '' }
+    if (files.length) await slack.upload({ botToken, channel: place.chat_id, threadTs: place.thread_id, files })
+    return sent
+  },
+  telegram: async ({ botToken, place, text, card, files }) => {
+    const sent = text.trim() ? await telegram.send({ botToken, chatId: place.chat_id, text }) : undefined
+    if (files.length) await telegram.sendFiles({ botToken, chatId: place.chat_id, files })
+    const carded = card ? await telegram.sendCard({ botToken, chatId: place.chat_id, card }) : undefined
+    return sent ?? carded ?? { url: '', messageId: '' }
+  },
   discord: discordSend,
+}
+const CARDS: Record<string, { post: (input: { botToken: string; place: Place; card: CardSpec }) => Promise<Sent>; edit: (input: { botToken: string; place: Place; ref: string; card: CardSpec }) => Promise<void> }> = {
+  slack: {
+    post: ({ botToken, place, card }) => slack.post({ botToken, channel: place.chat_id, threadTs: place.thread_id, text: cardText(card), blocks: slackBlocks(card) }),
+    edit: ({ botToken, place, ref, card }) => slack.update({ botToken, channel: place.chat_id, ts: ref, text: cardText(card), blocks: slackBlocks(card) }),
+  },
+  telegram: {
+    post: ({ botToken, place, card }) => telegram.sendCard({ botToken, chatId: place.chat_id, card }),
+    edit: ({ botToken, place, ref, card }) => telegram.editCard({ botToken, chatId: place.chat_id, ref, card }),
+  },
+  discord: { post: discordPostCard, edit: discordEditCard },
 }
 const LABEL = { slack: 'Slack', telegram: 'Telegram', discord: 'Discord' } as const
 const MEDIA_LINE = /^[ \t]*MEDIA:[ \t]*(\S+)[ \t]*$/gm
@@ -47,7 +67,6 @@ function mediaRef(path: string): ContentRef | undefined {
   return rest.length < 1024 && segments.length <= 3 && segments.every((each) => each && each !== '.' && each !== '..' && !each.includes('\0')) ? { kind: 'cache', name: rest } : undefined
 }
 
-// ponytail: only Discord uploads an agent's MEDIA: files; Slack and Telegram still get the line as text
 export async function mediaIn({ agentId, text }: { agentId: string; text: string }): Promise<{ text: string; files: FileUpload[] }> {
   const files: FileUpload[] = []
   let out = text
@@ -59,6 +78,18 @@ export async function mediaIn({ agentId, text }: { agentId: string; text: string
     out = out.replace(line, '')
   }
   return { text: files.length ? out.replace(/\n{3,}/g, '\n\n').trim() : text, files }
+}
+
+async function botFor({ agentId, place, via }: { agentId: string; place: Place; via?: string }): Promise<{ botToken: string; own: boolean }> {
+  const key = `${place.platform}:${place.chat_id}`
+  const own = (await ownTargets(agentId)).find((each) => each.target === key)
+  const lead = via && via !== agentId ? (await ownTargets(via)).find((each) => each.target === key) : undefined
+  const target = own ?? lead ?? (await channelService.postTargets({ agentId })).find((each) => each.target === key)
+  if (!target) throw new HttpError(400, `Can't post in ${place.chat_name || 'that channel'}. Connect it to the agent first.`)
+  const row = await db.selectFrom('channel').select('secrets').where('id', '=', target.channel).executeTakeFirstOrThrow()
+  const botToken = ChannelSecrets.parse(JSON.parse(unseal(row.secrets))).botToken
+  if (!botToken) throw new HttpError(409, 'This channel has no bot token. Connect it again on the agent\'s page.')
+  return { botToken, own: !!own }
 }
 
 export const channelService = {
@@ -182,17 +213,27 @@ export const channelService = {
   async send({ agentId, place, text, card, via }: { agentId: string; place: Place; text: string; card?: CardSpec; via?: string }): Promise<Sent> {
     const sender = SENDERS[place.platform]
     if (!sender) throw new HttpError(400, `OpenHut can't post to ${place.platform}. Pick a Slack, Telegram or Discord channel.`)
-    const media = place.platform === 'discord' ? await mediaIn({ agentId, text }) : { text, files: [] }
+    const media = await mediaIn({ agentId, text })
     if (!media.text.trim() && !card && !media.files.length) throw new HttpError(400, 'Send the text to post.')
-    const key = `${place.platform}:${place.chat_id}`
-    const own = (await ownTargets(agentId)).find((each) => each.target === key)
-    const lead = via && via !== agentId ? (await ownTargets(via)).find((each) => each.target === key) : undefined
-    const target = own ?? lead ?? (await channelService.postTargets({ agentId })).find((each) => each.target === key)
-    if (!target) throw new HttpError(400, `Can't post in ${place.chat_name || 'that channel'}. Connect it to the agent first.`)
-    const row = await db.selectFrom('channel').select('secrets').where('id', '=', target.channel).executeTakeFirstOrThrow()
-    const botToken = ChannelSecrets.parse(JSON.parse(unseal(row.secrets))).botToken
-    if (!botToken) throw new HttpError(409, 'This channel has no bot token. Connect it again on the agent\'s page.')
-    return sender({ botToken, place, text: own ? media.text : `${await signature({ agentId, platform: place.platform })} ${media.text}`, card, files: media.files })
+    const { botToken, own } = await botFor({ agentId, place, via })
+    return sender({ botToken, place, text: own || !media.text.trim() ? media.text : `${await signature({ agentId, platform: place.platform })} ${media.text}`, card, files: media.files })
+  },
+
+  async postCard({ agentId, place, card, via }: { agentId: string; place: Place; card: CardSpec; via?: string }): Promise<Sent> {
+    const cards = CARDS[place.platform]
+    if (!cards) throw new HttpError(400, `OpenHut can't post to ${place.platform}.`)
+    return cards.post({ botToken: (await botFor({ agentId, place, via })).botToken, place, card })
+  },
+
+  async editCard({ agentId, place, ref, card }: { agentId: string; place: Place; ref: string; card: CardSpec }): Promise<void> {
+    const cards = CARDS[place.platform]
+    if (!cards) return
+    await cards.edit({ botToken: (await botFor({ agentId, place })).botToken, place, ref, card })
+  },
+
+  async botToken({ agentId, kind }: { agentId: string; kind: string }): Promise<string | undefined> {
+    const row = await db.selectFrom('channel').select('secrets').where('agent_id', '=', agentId).where('kind', '=', kind as ChannelKind).executeTakeFirst()
+    return row ? ChannelSecrets.safeParse(JSON.parse(unseal(row.secrets))).data?.botToken : undefined
   },
 
   async conversations({ id }: { actor: Caller; id: string }): Promise<Conversation[]> {

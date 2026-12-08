@@ -290,3 +290,18 @@ test('two plugins can\'t define one ask kind, and a kind with a tool becomes an 
   assert.deepEqual(Object.keys(plugin.tools ?? {}), ['do_x'])
   assert.deepEqual(Object.keys(plugin.tools?.do_x.input ?? {}), ['description', 'x'])
 })
+
+test('an ask posted in a channel is a card whose buttons answer it, and the answered card keeps only the link', async () => {
+  const id = idIn(await asks.create({ agentId: 'ag_chgagent', kind: 'update_self', input: { name: 'Pager' }, description: 'Clearer name.', origin: app }))
+  const [{ card }] = await asks.cards([id])
+  const ids = Object.values(card.elements).filter((each) => each.type === 'Button').map((each) => each.props.id)
+  assert.deepEqual(ids, [`ask:${id}:approve`, `ask:${id}:decline`])
+  await asks.keepPost({ id, post: { agentId: 'ag_chgagent', place: { platform: 'discord', chat_id: '1', chat_name: '' }, ref: 'm1' } })
+  await asks.choose({ actor: owner, id, choice: 'approve' })
+  const after = await asks.posts(id)
+  assert.equal(after.posts[0].ref, 'm1')
+  assert.deepEqual(Object.values(after.card?.elements ?? {}).filter((each) => each.type === 'Button'), [])
+  assert.equal(after.card?.elements.card.props.status, 'done')
+  await assert.rejects(asks.choose({ actor: owner, id, choice: 'pick9' }), /isn't on this ask/)
+  await settled()
+})

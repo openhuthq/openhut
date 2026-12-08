@@ -17,6 +17,8 @@ import { APP_PLATFORM, AskDescription, defineTool, type AskKind, type Plugin, ty
 import { plugins } from './plugins.ts'
 import { inbox } from '../server/inbox/inbox.ts'
 import { threadService } from '../server/threads/thread-service.ts'
+import type { CardElement, CardSpec } from '@openhut/common/cards/card.ts'
+import { publicAddress } from '../server/platform/address.ts'
 import { roster } from '../server/team/people.ts'
 
 const SWEEP_MS = 60_000
@@ -46,7 +48,7 @@ export const asks = {
     const replies = kindOf(kind).replies
     const sent = replies ? `Sent "${row.title}" (${row.id}).` : `Asked for approval (${row.id}): ${row.title}. Nothing has changed yet.`
     const whose = anyone(row) && (row.member_id || !replies) ? 'their' : 'your owner\'s'
-    return `${sent}${late} Tell the person in one line that it waits for ${whose} ${replies ? 'answer' : 'approval'} in OpenHut, then stop. The answer comes back to you as a message.`
+    return `${sent}${late} Tell the person in one line that it waits for ${whose} ${replies ? 'answer' : 'approval'} on the card below or in OpenHut, then stop. The answer comes back to you as a message.`
   },
 
   async apply({ agentId, kind, input, description, origin }: { agentId: string; kind: string; input: unknown; description: string; origin: unknown }): Promise<string> {
@@ -110,10 +112,91 @@ export const asks = {
 
   async inChat({ agentId, since }: { agentId: string; since: Date }): Promise<string[]> {
     const rows = await db.selectFrom('ask').select(['id', 'origin']).where('agent_id', '=', agentId).where('created_at', '>=', since).orderBy('created_at').execute()
-    return rows.filter(inApp).map((row) => row.id)
+    return rows.map((row) => row.id)
+  },
+
+  async cards(ids: string[]): Promise<{ id: string; card: CardSpec }[]> {
+    if (!ids.length) return []
+    const rows = await db.selectFrom('ask').selectAll().where('id', 'in', ids).execute()
+    return ids.flatMap((id) => rows.filter((row) => row.id === id).map((row) => ({ id, card: askCard(row) })))
+  },
+
+  async choose({ actor, id, choice }: { actor: Caller; id: string; choice: string }): Promise<Ask> {
+    const row = await db.selectFrom('ask').selectAll().where('id', '=', id).executeTakeFirst()
+    if (!row) throw new HttpError(404, MISSING)
+    if (choice === 'undo') return asks.undo({ actor, id })
+    if (choice === 'decline') return asks.decline({ actor, id })
+    const picked = choicesOf(row).find((each) => each.id === choice)
+    if (!picked || picked.answer === undefined) throw new HttpError(409, 'That choice isn\'t on this ask any more. Open it in OpenHut.')
+    return asks.approve({ actor, id, answer: picked.answer ?? undefined })
+  },
+
+  async keepPost({ id, post }: { id: string; post: ChannelPost }): Promise<void> {
+    const row = await db.selectFrom('ask').select('posted').where('id', '=', id).executeTakeFirst()
+    const kept = postsOf(row?.posted ?? null)
+    await db.updateTable('ask').set({ posted: JSON.stringify([...kept, post]) }).where('id', '=', id).execute()
+  },
+
+  async posts(id: string): Promise<{ posts: ChannelPost[]; card?: CardSpec }> {
+    const row = await db.selectFrom('ask').selectAll().where('id', '=', id).executeTakeFirst()
+    return row ? { posts: postsOf(row.posted), card: askCard(row) } : { posts: [] }
   },
 
   sweep,
+}
+
+export type ChannelPost = { agentId: string; place: { platform: string; chat_id: string; thread_id?: string; chat_name: string; url?: string }; ref: string }
+
+type Choice = { id: string; label: string; style?: 'primary' | 'danger'; answer?: unknown }
+
+const ANSWERED: Record<string, string> = { done: 'Approved', declined: 'Declined', expired: 'Expired: nobody answered in time', undone: 'Undone' }
+const SECRET = /"secret":\s*true/
+
+function choicesOf(row: Row): Choice[] {
+  const kind = kinds()[row.kind]
+  if (!kind) return []
+  const input = JSON.parse(row.input) as Record<string, unknown>
+  if (applied(row)) return [{ id: 'undo', label: 'Undo', answer: null }]
+  if (row.status !== 'open') return []
+  const decline = { id: 'decline', label: row.kind === 'call_tool' ? 'Deny' : 'Not now', answer: null }
+  if (kind.replies) {
+    const actions = z.array(z.object({ label: z.string(), reply: z.string(), recommended: z.boolean().optional() })).safeParse(input.actions).data ?? []
+    const draft = typeof input.draft === 'string' ? input.draft : ''
+    return actions.map((action, index) => ({ id: `pick${index}`, label: action.label.slice(0, 75), ...action.recommended && { style: 'primary' as const }, answer: { reply: action.reply.replaceAll('{draft}', draft) } }))
+  }
+  if (row.kind === 'call_tool') return [{ id: 'approve', label: 'Allow', style: 'primary', answer: {} }, ...input.destructive ? [] : [{ id: 'always', label: 'Always allow', answer: { always: true } }], decline]
+  const answer = kind.answer
+  const secret = answer && SECRET.test(JSON.stringify(z.toJSONSchema(answer, { io: 'input' })))
+  const proposed = answer ? answer.safeParse(input) : { success: true as const, data: undefined }
+  return [...!secret && proposed.success ? [{ id: 'approve', label: 'Approve', style: 'primary' as const, answer: proposed.data ?? null }] : [], decline]
+}
+
+function applied(row: Row): boolean {
+  return row.status === 'done' && !!kinds()[row.kind]?.auto && 'before' in (JSON.parse(row.input) as object)
+}
+
+function askCard(row: Row): CardSpec {
+  const input = JSON.parse(row.input) as Record<string, unknown>
+  const choices = choicesOf(row)
+  const answered = row.status === 'open' || applied(row) ? undefined : row.note ? `${ANSWERED[row.status] ?? row.status}: ${row.note}` : ANSWERED[row.status]
+  const elements: Record<string, CardElement> = {}
+  const children: string[] = []
+  const add = (id: string, element: CardElement) => { elements[id] = element; children.push(id) }
+  const draft = row.status === 'open' && typeof input.draft === 'string' ? input.draft : undefined
+  if (typeof input.text === 'string' && input.text) add('text', { type: 'Text', props: { content: input.text.slice(0, 3000) } })
+  if (draft) add('draft', { type: 'Text', props: { content: draft.slice(0, 3000) } })
+  if (answered) add('answered', { type: 'Meta', props: { icon: 'check', text: answered.slice(0, 300) } })
+  const buttons = choices.map((choice) => `b-${choice.id}`)
+  for (const choice of choices) elements[`b-${choice.id}`] = { type: 'Button', props: { id: `ask:${row.id}:${choice.id}`, label: choice.label, ...choice.style && { style: choice.style } } }
+  elements.open = { type: 'LinkButton', props: { label: 'Open in OpenHut', url: `${publicAddress()}/inbox` } }
+  add('actions', { type: 'Actions', props: {}, children: [...buttons, 'open'] })
+  const status = answered ? (row.status === 'done' ? 'done' : 'info') : row.status === 'done' ? 'done' : 'needs_you'
+  elements.card = { type: 'Card', props: { title: row.title.slice(0, 150), subtitle: row.why.slice(0, 300), status }, children }
+  return { root: 'card', elements }
+}
+
+function postsOf(raw: string | null): ChannelPost[] {
+  try { return raw ? JSON.parse(raw) as ChannelPost[] : [] } catch { return [] }
 }
 
 export function asksPlugin(list: Plugin[]): Plugin {
@@ -316,10 +399,6 @@ function askFor(row: Row) {
   return { id: row.id, agentId: row.agent_id, input: JSON.parse(row.input) as Record<string, unknown>, description: row.why, origin: originOf(row) }
 }
 
-function inApp(row: Pick<Row, 'origin'>): boolean {
-  return originOf(row).platform === APP_PLATFORM
-}
-
 function threadOf(row: Pick<Row, 'origin' | 'agent_id'>): string | null {
   const origin = originOf(row)
   if (origin.platform !== APP_PLATFORM) return null
@@ -366,6 +445,7 @@ async function createTables(database: Kysely<Database>): Promise<void> {
     id text primary key, agent_id text not null references agent(id) on delete cascade, kind text not null, input text not null, title text not null, why text not null,
     origin text not null, status text not null default 'open', note text, reply text, told boolean not null default false, member_id text, wake_id text,
     created_at timestamptz not null default now(), answered_at timestamptz, expires_at timestamptz, carry_on_at timestamptz)`.execute(database)
+  await sql`alter table ask add column if not exists posted text`.execute(database)
   await sql`create index if not exists ask_by_agent on ask (agent_id, created_at desc)`.execute(database)
   await allowOnly({ table: 'ask', column: 'status', values: STATUSES })
 }
