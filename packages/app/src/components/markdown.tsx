@@ -46,8 +46,9 @@ export function shortUrl(href: string) {
 export function OutLink({ href, children }: { href?: string; children?: ReactNode }) {
   const bare = href !== undefined && children === href
   const ref = href === undefined ? undefined : linkRef(href)
-  if (ref?.brand) return <a href={href} target="_blank" rel="noreferrer" className="link-chip"><Glyph name={ref.brand} size={14} />{bare ? ref.label : children}</a>
-  return <a href={href} target="_blank" rel="noreferrer">{bare && ref ? ref.label : children}{bare && <I icon={ArrowUpRight01Icon} size={12} className="ml-0.5 inline align-[-1px] text-mute" />}</a>
+  const away = href === undefined || !URL.canParse(href, location.href) || new URL(href, location.href).origin !== location.origin ? { target: '_blank', rel: 'noreferrer' } : {}
+  if (ref?.brand) return <a href={href} {...away} className="link-chip"><Glyph name={ref.brand} size={14} />{bare ? ref.label : children}</a>
+  return <a href={href} {...away}>{bare && ref ? ref.label : children}{bare && <I icon={ArrowUpRight01Icon} size={12} className="ml-0.5 inline align-[-1px] text-mute" />}</a>
 }
 
 const BASE: Components = { a: OutLink, pre: Code, input: TaskBox, table: WideTable }

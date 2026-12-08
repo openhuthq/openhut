@@ -6,12 +6,12 @@ import type { ToolResult } from './plugin.ts'
 import { plugins } from './plugins.ts'
 import { GENERIC } from './skills.ts'
 
-export function mcpOf(agent: GatewayAgent): McpServer {
+export function mcpOf({ agent, session }: { agent: GatewayAgent; session?: object }): McpServer {
   const server = new McpServer({ name: 'openhut', version: config.version })
   for (const plugin of plugins()) {
     for (const [name, tool] of Object.entries(plugin.tools ?? {})) {
       if (!GENERIC.has(name)) continue
-      server.registerTool(name, { description: tool.description, inputSchema: z.object(tool.input).passthrough() }, async ({ origin, ...input }: Record<string, unknown>) => contentOf(await tool.run(input, { agent, origin })))
+      server.registerTool(name, { description: tool.description, inputSchema: z.object(tool.input).passthrough() }, async ({ origin, ...input }: Record<string, unknown>) => contentOf(await tool.run(input, { agent, origin: origin ?? session })))
     }
   }
   return server
