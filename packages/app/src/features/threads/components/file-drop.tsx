@@ -66,12 +66,22 @@ export function useAttachments({ agentId, threadId }: { agentId: string; threadI
 
 export type Attachments = ReturnType<typeof useAttachments>
 
+const KINDS: Record<string, string> = { md: 'Markdown', markdown: 'Markdown', txt: 'Text', pdf: 'PDF', png: 'PNG', jpg: 'JPG', jpeg: 'JPG', gif: 'GIF', webp: 'WebP', svg: 'SVG', csv: 'CSV', json: 'JSON', html: 'HTML', ts: 'TypeScript', tsx: 'TypeScript', js: 'JavaScript', py: 'Python', zip: 'Zip', docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint' }
+
+export function kindOf(name: string): string {
+  const ext = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : ''
+  return KINDS[ext] ?? (ext ? ext.toUpperCase() : 'File')
+}
+
+// Like shadcn's Attachment: an icon tile, the name, and what kind of file it is.
 export function FileChip({ name, image, thumb, busy, onOpen, onRemove }: { name: string; image: boolean; thumb?: string; busy?: boolean; onOpen?: () => void; onRemove?: () => void }) {
-  const icon = thumb ? <img src={thumb} alt="" className="size-[18px] shrink-0 rounded-[3px] object-cover" /> : <I icon={image ? Image01Icon : File01Icon} size={14} className="shrink-0 text-mute" />
-  const body = <>{busy && !thumb ? <Spinner className="size-3" /> : icon}<span className={cn('truncate', busy && thumb && 'text-mute')}>{name}</span>{busy && thumb && <Spinner className="size-3" />}</>
-  const chip = 'inline-flex h-7 max-w-[240px] items-center gap-1.5 rounded-md bg-soft px-2 align-middle font-sans text-[13px] text-ink'
-  if (onOpen) return <Button type="button" variant="bare" className={cn(chip, 'cursor-pointer hover:bg-mid')} title={`Save ${name}`} onClick={onOpen}>{body}</Button>
-  return <span className={chip} title={name}>{body}{onRemove && <Button type="button" variant="bare" className="-mr-1 grid size-5 shrink-0 cursor-pointer place-items-center rounded-sm text-mute hover:text-ink" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove}><I icon={Cancel01Icon} size={12} /></Button>}</span>
+  const tile = <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg bg-soft text-mute">
+    {thumb ? <img src={thumb} alt="" className={cn('size-full object-cover', busy && 'opacity-60')} /> : busy ? <Spinner className="size-3.5" /> : <I icon={image ? Image01Icon : File01Icon} size={15} />}
+  </span>
+  const body = <>{tile}<span className="flex min-w-0 flex-col text-left leading-tight"><span className="truncate text-[13px] font-medium text-ink">{name}</span><span className="truncate text-xs text-mute">{busy ? 'Uploading…' : kindOf(name)}</span></span></>
+  const card = 'inline-flex h-auto w-[220px] max-w-full items-center gap-2.5 rounded-xl border-[0.5px] border-hair bg-card p-1.5 pr-3 align-middle font-sans font-normal'
+  if (onOpen) return <Button type="button" variant="bare" className={cn(card, 'cursor-pointer hover:bg-hover')} title={`Open ${name}`} onClick={onOpen}>{body}</Button>
+  return <span className={card} title={name}>{body}{onRemove && <Button type="button" variant="bare" className="-mr-1.5 ml-auto grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-mute hover:bg-hover hover:text-ink" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove}><I icon={Cancel01Icon} size={12} /></Button>}</span>
 }
 
 export function fileDrop(onFiles?: (files: File[]) => void) {
