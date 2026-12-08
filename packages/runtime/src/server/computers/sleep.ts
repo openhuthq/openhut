@@ -1,3 +1,4 @@
+import { sql } from 'kysely'
 import { db } from '../platform/db.ts'
 import { agentd } from '../platform/agentd.ts'
 import { log } from '../platform/events.ts'
@@ -12,6 +13,7 @@ export const PREWAKE_MS = 2 * 60_000
 const TOUCH_MS = 30_000
 export const HARNESS_PROCESSES = /^(tini|docker-init|sleep|hermes|python3?(\.\d+)?|uv|node|claude|claude-agent-acp|agent-browser|chrome|chromium|chrome_crashpad.*|Xvfb)$/
 
+const LATER = sql<Date>`greatest(last_active_at, now())`
 const touched = new Map<string, number>()
 const prewoken = new Map<string, number>()
 
@@ -19,7 +21,7 @@ export const sleep = {
   async awake(agentId: string): Promise<void> {
     touched.set(agentId, Date.now())
     const row = await db.updateTable('agent').set({ awake: true, last_active_at: new Date() }).where('id', '=', agentId).where('awake', '=', false).returning(['id', 'runs_on']).executeTakeFirst()
-    if (!row) return void await db.updateTable('agent').set({ last_active_at: new Date() }).where('id', '=', agentId).execute()
+    if (!row) return void await db.updateTable('agent').set({ last_active_at: LATER }).where('id', '=', agentId).execute()
     try {
       const { resumed } = await agentd.resume({ id: agentId, on: row.runs_on ?? HERE })
       if (!resumed) await agentService.reapply({ id: agentId })
@@ -32,7 +34,7 @@ export const sleep = {
   async touch(agentId: string): Promise<void> {
     if (Date.now() - (touched.get(agentId) ?? 0) < TOUCH_MS) return
     touched.set(agentId, Date.now())
-    await db.updateTable('agent').set({ last_active_at: new Date() }).where('id', '=', agentId).execute()
+    await db.updateTable('agent').set({ last_active_at: LATER }).where('id', '=', agentId).execute()
   },
 
   async wake(agentId: string): Promise<boolean> {

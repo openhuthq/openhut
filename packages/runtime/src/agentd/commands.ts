@@ -36,6 +36,10 @@ export const commands = {
     parse: (v: Fields) => ({ id: agentId(v.id) }),
     run: async ({ id }: { id: string }) => ({ url: await box.address?.(id) ?? null }),
   },
+  expose: {
+    parse: (v: Fields) => ({ id: agentId(v.id), port: portOf(v.port) }),
+    run: async ({ id, port }: { id: string; port: number }) => ({ url: await box.expose?.(id, port) ?? null }),
+  },
   costs: {
     parse: () => ({}),
     run: async () => ({ costs: await box.costs?.() ?? {} }),
@@ -153,6 +157,11 @@ function keyOf(value: unknown): string {
 
 function sessionOf(value: unknown): string {
   if (typeof value !== 'string' || !SESSION_ID.test(value)) throw new Error('bad session id')
+  return value
+}
+
+function portOf(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1024 || value > 65535) throw new Error('bad port')
   return value
 }
 

@@ -21,8 +21,10 @@ export const ArtifactView: z.ZodMiniType<Contract.ArtifactView> = z.object({
   canManage: z.boolean(),
   people: z.array(z.string()),
   shareUrl: z.optional(z.string()),
+  live: z.optional(z.object({ url: z.string(), asleep: z.boolean(), heldUntil: z.nullable(z.string()) })),
 })
 export type ArtifactView = Contract.ArtifactView
+export type LivePreview = Contract.LivePreview
 
 export const SharedArtifact: z.ZodMiniType<Contract.SharedArtifact> = z.object({ id: z.string(), title: z.string(), kind: ArtifactKind, agentName: z.string(), src: z.string() })
 export type SharedArtifact = Contract.SharedArtifact

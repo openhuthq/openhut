@@ -34,6 +34,22 @@ A link opens the page on its own, with a thin bar that says which agent made it.
 
 If someone loses access to the agent, they lose what it made at the same moment.
 
+## Work on a site live
+
+Published pages are kept as files, which cost nothing to keep open. When you want to build a site with an agent and watch it change as it works, say so:
+
+```txt
+Let's work on the pricing page together, live.
+```
+
+The agent publishes the site first, then runs its dev server (Vite, Next.js, Astro and the like) on its own computer and shows that in the panel instead. A green **Live** dot marks it, and the page reloads by itself each time the agent saves. The address bar above it has **Reload** and a menu for how long the agent's computer stays awake:
+
+- **While this panel is open** (the default): it sleeps as usual about 10 minutes after you close the panel.
+- **For 1 hour** or **For 4 hours**, so you can step away.
+- **Sleep now** puts it to sleep at once.
+
+A live preview only shows to people who can use the agent; anyone else you shared it with keeps seeing the published version. When you're happy, **Publish** asks the agent to build the site and publish the files, which ends the live preview. If the computer goes to sleep first, the panel shows the published version again with **Edit live**, which asks the agent to start the preview again.
+
 ## Delete it
 
 The **⋯** menu has **Open in new tab**, **Copy link** and **Delete**. Delete asks once, right there, then removes it for everyone, links included.
