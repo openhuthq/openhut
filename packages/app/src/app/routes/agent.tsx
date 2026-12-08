@@ -67,12 +67,14 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   const [enlarged, setEnlarged] = useState(false)
   useEffect(() => setEnlarged(false), [artifactId])
   const leave = () => navigate(threadRoute({ agentId, threadId: threadId ?? agentId }), true)
+  const showOverview = () => { setDocked(true); leave() }
   const artifactPane = usePresence(!!artifactId)
   const shownArtifact = useLast(artifactId)
   const [browsing, setBrowsing] = useState(false)
   const [docked, setDocked] = useState(true)
   const viewing = !!artifactId
-  useEffect(() => setDocked(!viewing), [viewing])
+  const [swapped, setSwapped] = useState(false)
+  useEffect(() => { if (!viewing) return; setSwapped(docked); setDocked(false) }, [viewing])
   const parts = useMemo(() => ({ Artifact: ArtifactCardLink }), [])
   if (away) return <Redirect to={away} />
   if (!agent.data) return <div className="flex min-w-0 flex-1">
@@ -81,7 +83,7 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   </div>
   const dialogs = dialog || !linked ? <Dialogs agent={agent.data} dialog={dialog} detail={detail} /> : <Dialogs agent={agent.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
   const hasBrowser = !phone && agent.data.browser && agent.data.canEdit
-  const head = { open: docked, onToggle: () => setDocked(!docked) }
+  const head = { open: docked || viewing, onToggle: () => viewing ? showOverview() : setDocked(!docked) }
   const actions = phone ? <AgentActions agent={agent.data} /> : <Tooltip label="Settings"><a href={agentPath({ agentId, dialog: 'setup', detail: 'general' })} aria-label={`Settings for ${agent.data.name}`} className={cn(ICON_BUTTON, 'grid size-9 place-items-center rounded-full text-mute hover:text-ink', HOVER)}><I icon={Settings02Icon} size={17} /></a></Tooltip>
   return <>
     <SyncFace agent={agent.data} />
@@ -90,23 +92,23 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
       {starting ? <NewChat key={agentId} agent={agent.data} tools={actions} panel={phone ? undefined : head} /> : <ErrorBoundary key={threadId}><Chat agent={agent.data} threadId={threadId ?? agent.data.id} asks={ASKS} actions={actions}
         onTitle={phone ? () => navigate(agentPath({ agentId, dialog: 'setup' })) : undefined} panel={phone ? undefined : head} /></ErrorBoundary>}
     </div>
-    {!phone && !(artifactId && enlarged) && <Dock open={docked} label={`${agent.data.name} overview`}>
+    {!phone && <Dock open={docked && !viewing} instant={artifactPane.mounted} label={`${agent.data.name} overview`}>
       <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pt-[18px] pb-4">
         {<Overview agent={agent.data} threadId={starting ? 'new' : threadId ?? agent.data.id} browsing={browsing}
           preview={hasBrowser ? <BrowserCard agent={agent.data} docked bare open onClose={() => undefined} onBrowsing={setBrowsing} /> : undefined}
           onBrowser={hasBrowser ? () => navigate(agentPath({ agentId, dialog: 'browser' })) : undefined} />}
       </div>
     </Dock>}
-    {artifactPane.mounted && shownArtifact && <ArtifactDock agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} onEnlarge={setEnlarged} onClose={leave} />}
+    {artifactPane.mounted && shownArtifact && !(artifactPane.closing && docked) && <ArtifactDock agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} instant={swapped} onEnlarge={setEnlarged} onClose={leave} />}
     </div></ChatParts></NotesMarkdown>
     {dialogs}
   </>
 }
 
-function Dock({ open, label, children }: { open: boolean; label: string; children: ReactNode }) {
+function Dock({ open, instant = false, label, children }: { open: boolean; instant?: boolean; label: string; children: ReactNode }) {
   const size = useResizable({ key: 'openhut.overviewWidth', label: 'Resize overview', min: 260, max: 540, room: 800, edge: 'left' })
   const width = size.sized ? 'w-(--resized) max-w-[540px]' : 'w-[300px]'
-  return <div inert={!open} style={size.style} className={cn('flex shrink-0 overflow-hidden', !size.dragging && 'transition-[width] duration-300 ease-out', open ? width : 'w-0')}>
+  return <div inert={!open} style={size.style} className={cn('flex shrink-0 overflow-hidden', !size.dragging && !instant && 'transition-[width] duration-300 ease-out', open ? width : 'w-0')}>
     <aside aria-label={label} className={cn('relative flex shrink-0 flex-col border-l border-hair bg-canvas', width)}>{size.handle}{children}</aside>
   </div>
 }

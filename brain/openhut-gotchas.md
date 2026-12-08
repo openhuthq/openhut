@@ -314,7 +314,7 @@ the installer, agentd and the e2e run live here. `openhut-server.md` covers the 
 ## Local demo (2026-12-07)
 
 - After switching branches under a running `npm run demo`, Vite can keep serving the old files, even after a reload. Restart the demo.
-- To see a sheet with real-shaped data the demo lacks (a GitHub connection, its tools, grants), load a script that overrides `window.fetch` for those `/api/...` paths, then `history.pushState` to the route. Do not commit the script.
+- To see a sheet with real-shaped data the demo lacks (a GitHub connection, its tools, grants), load a script that overrides `window.fetch` for those `/api/...` paths, then `history.pushState` to the route. Do not commit the script. The demo's agents can't publish artifacts either; stub `/api/artifacts/<id>` the same way with a `data:text/html` `src`, and use `kind: 'page'` (other kinds fail the schema and the panel stays blank). A reload drops the stub.
 
 ## GitHub connections and CI (2026-12-07)
 

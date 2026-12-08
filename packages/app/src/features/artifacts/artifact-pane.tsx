@@ -38,10 +38,12 @@ const NOTE: Record<ArtifactAccess, string> = {
   link: 'Anyone with the link can view it. No sign-in.',
 }
 
-export function ArtifactDock({ agent, artifactId, row, enlarged, closing = false, onEnlarge, onClose }: { agent: Agent; artifactId: string; row: HTMLElement | null; enlarged: boolean; closing?: boolean; onEnlarge: (enlarged: boolean) => void; onClose: () => void }) {
+export function ArtifactDock({ agent, artifactId, row, enlarged, closing = false, instant = false, onEnlarge, onClose }: { agent: Agent; artifactId: string; row: HTMLElement | null; enlarged: boolean; closing?: boolean; instant?: boolean; onEnlarge: (enlarged: boolean) => void; onClose: () => void }) {
   const split = useSplit(row)
   const sheet = split.total > 0 && split.total < DOCK_FROM
   useEffect(() => { if (sheet) onEnlarge(false) }, [sheet, onEnlarge])
+  const [shrunk, setShrunk] = useState(false)
+  useEffect(() => { if (enlarged) setShrunk(true) }, [enlarged])
   useEffect(() => {
     if (!enlarged) return
     const escape = (event: globalThis.KeyboardEvent) => {
@@ -59,10 +61,10 @@ export function ArtifactDock({ agent, artifactId, row, enlarged, closing = false
   if (sheet) return <Dialog size="window" label="Artifact" onClose={onClose}>
     <ArtifactPane key={artifactId} agent={agent} artifactId={artifactId} sheet onClose={onClose} />
   </Dialog>
-  return <SplitPane split={split} label="Artifact" closing={closing}>{(still) => <ArtifactPane key={artifactId} agent={agent} artifactId={artifactId} still={still} enlarged={false} onEnlarge={onEnlarge} onClose={onClose} />}</SplitPane>
+  return <SplitPane split={split} label="Artifact" closing={closing} instant={instant || shrunk}>{(still) => <ArtifactPane key={artifactId} agent={agent} artifactId={artifactId} still={still} enlarged={false} onEnlarge={onEnlarge} onClose={onClose} />}</SplitPane>
 }
 
-function SplitPane({ split, label, closing, children }: { split: ReturnType<typeof useSplit>; label: string; closing: boolean; children: (still: boolean) => ReactNode }) {
+function SplitPane({ split, label, closing, instant, children }: { split: ReturnType<typeof useSplit>; label: string; closing: boolean; instant: boolean; children: (still: boolean) => ReactNode }) {
   const width = paneWidth({ total: split.total, fraction: split.fraction })
   const pane = useRef<HTMLElement>(null)
   const opened = useRef(false)
@@ -72,7 +74,7 @@ function SplitPane({ split, label, closing, children }: { split: ReturnType<type
     opened.current = true
     const phase = closing ? 'close' : 'open'
     const duration = motionMs({ phase, reduced: reducedMotion() })
-    if (!duration) return
+    if (!duration || (instant && !closing)) return
     const full = `${node.getBoundingClientRect().width}px`
     node.animate(closing ? [{ width: full }, { width: '0px' }] : [{ width: '0px' }, { width: full }], { duration, easing: EASE_OUT, fill: closing ? 'forwards' : 'none' })
   }, [closing])
@@ -160,7 +162,7 @@ function ArtifactPane({ agent, artifactId, sheet, still, enlarged, onEnlarge, on
       {!sheet && close}
     </>
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card">
-    <header className={cn('flex h-[52px] shrink-0 items-center gap-2 border-b border-hair', sheet ? 'px-2' : 'pr-2.5 pl-4')}>
+    <header className={cn('flex shrink-0 items-center gap-2 border-b border-hair', sheet ? 'h-[52px] px-2' : 'h-[60px] bg-canvas pr-2.5 pl-4')}>
       {sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Back" title="Back" onClick={onClose}><I icon={ArrowLeft01Icon} size={18} /></Button>}
       {data && !sheet && <KindTile kind={data.kind} title={data.title} small />}
       <span className="min-w-0 truncate font-medium">{data?.title}</span>
