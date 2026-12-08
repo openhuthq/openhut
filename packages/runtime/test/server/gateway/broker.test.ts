@@ -40,13 +40,14 @@ const send = (path: string, init: RequestInit = {}) => fetch(`${gw}${path}`, { m
 const events = () => db.selectFrom('tool_call').select(['tool', 'reason', 'outcome']).where('agent_id', '=', 'ag_brokertt').orderBy('id').execute()
 
 test('the agent\'s own auth headers never reach the upstream; the seat does, with the rest of the request', async () => {
-  const res = await send('/u/anthropic/v1/messages?beta=true', { headers: { 'x-api-key': 'sk-ant-api-leak', cookie: 'a=b', 'anthropic-beta': 'oauth-2025-04-20' }, body: '{"model":"sonnet"}' })
+  const res = await send('/u/anthropic/v1/messages?beta=true', { headers: { 'x-api-key': 'sk-ant-api-leak', cookie: 'a=b', 'anthropic-beta': 'oauth-2025-04-20', 'cf-connecting-ip': '1.2.3.4', 'cf-ray': '8abc-FRA', 'x-forwarded-for': '1.2.3.4', 'cdn-loop': 'cloudflare' }, body: '{"model":"sonnet"}' })
   const seen = await echoed(res)
   assert.equal(res.status, 200)
   assert.equal(seen.url, '/v1/messages?beta=true')
   assert.equal(seen.headers.authorization, 'Bearer sk-ant-oat01-the-real-seat')
   assert.equal(seen.headers['x-api-key'], undefined)
   assert.equal(seen.headers.cookie, undefined)
+  assert.deepEqual(Object.keys(seen.headers).filter((name) => /^(cf-|x-forwarded-|cdn-loop)/.test(name)), [])
   assert.equal(seen.headers['anthropic-beta'], 'oauth-2025-04-20')
   assert.equal(seen.body, '{"model":"sonnet"}')
   assert.deepEqual(seatLimits.latest(), [{ kind: 'five_hour', percent: 42, resetsAt: null }])
