@@ -24,3 +24,9 @@ export function sameHut({ url, here, base }: { url: string; here: string; base: 
   const at = new URL(url)
   return at.origin === new URL(here).origin && at.pathname.replace(/\/+$/, '') === base
 }
+
+export function hutPage({ url, here, base }: { url: string; here: string; base: string }): boolean {
+  if (!URL.canParse(url, here)) return false
+  const at = new URL(url, here)
+  return at.origin === new URL(here).origin && !!stripBase({ path: at.pathname, base })?.startsWith('/agents/')
+}
