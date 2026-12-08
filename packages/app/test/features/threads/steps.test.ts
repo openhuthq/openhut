@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ToolCall } from '@openhut/common/threads/thread.ts'
-import { attachCalls, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts, agentRowHeight } from '../../../src/features/threads/steps.ts'
+import { attachCalls, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts, agentRowHeight, headingOf } from '../../../src/features/threads/steps.ts'
 
 test('pairs Hermes start and finish events, merges repeats and names call_tool by its app tool', () => {
   const steps = stepsOf([
@@ -146,4 +146,10 @@ test('every unanswered agent row in a multi-agent thread has one fixed height, w
   assert.match(agentRowHeight({ named: true, answered: false }), /^phone:h-\[\d+px\]$/)
   assert.equal(agentRowHeight({ named: true, answered: true }), '')
   assert.equal(agentRowHeight({ named: false, answered: false }), '')
+})
+
+test('the status line shows the latest thinking step, without Markdown marks', () => {
+  assert.equal(headingOf('**Locating older sources**'), 'Locating older sources')
+  assert.equal(headingOf('**Planning**\n\nI should check the demo first.\n'), 'I should check the demo first')
+  assert.equal(headingOf('  \n'), undefined)
 })

@@ -96,7 +96,7 @@ export function AnsweringFaces({ threadId, badge = false }: { threadId: string; 
 
 export const STATUS_ROW = 'flex h-5 min-w-0 items-center gap-2 text-sm text-mute phone:h-auto phone:min-h-5 phone:text-base'
 
-export function WorkStatus({ threadId, from, agentId }: { threadId: string; from: number; agentId: string }) {
+export function WorkStatus({ threadId, from, agentId, thought }: { threadId: string; from: number; agentId: string; thought?: string }) {
   const { agent } = usePresence(threadId)
   const helping = (useAgentsLive().get(agentId)?.subagents ?? []).filter((child) => child.status === 'working')
   const [now, setNow] = useState(Date.now)
@@ -106,7 +106,7 @@ export function WorkStatus({ threadId, from, agentId }: { threadId: string; from
   }, [])
   const seconds = Math.max(0, Math.floor((now - from) / 1000))
   return <span className={STATUS_ROW} role="status">
-    <span className="min-w-0 truncate text-ink">{agent.state === 'working' && helping.length ? helpingLine(helping) : agent.step ?? LIVE_WORD[agent.state]}…</span>
+    <span className="min-w-0 truncate text-ink">{agent.state === 'working' && helping.length ? helpingLine(helping) : agent.state === 'thinking' && thought ? thought : agent.step ?? LIVE_WORD[agent.state]}…</span>
     {seconds >= 5 && <span className="shrink-0 tabular-nums">{elapsed(seconds)}</span>}
   </span>
 }

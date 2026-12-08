@@ -139,3 +139,9 @@ export function errorParts(error: string): { head: string; hint: string } {
 export function agentRowHeight({ named, answered }: { named: boolean; answered: boolean }): string {
   return named && !answered ? 'phone:h-[84px]' : ''
 }
+
+// The model's latest thinking step, as the status line shows it: its last line, without Markdown marks.
+export function headingOf(text: string): string | undefined {
+  const line = text.split('\n').map((each) => each.replace(/[*#_`]/g, '').trim()).filter(Boolean).at(-1)
+  return line?.replace(/[.…:]+$/, '').slice(0, 120) || undefined
+}
