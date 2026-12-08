@@ -341,3 +341,4 @@ the installer, agentd and the e2e run live here. `openhut-server.md` covers the 
 - `CreatePerson` (common/src/team/team.ts) is owner sign-up or invite sign-up. With the owner's `address` optional, a plain
   object would also match an invite body and send it to `claimOwner` (409). Keep the invite branch first and the owner
   branch a `strictObject`.
+- Claude Code agents don't run on Cloud (2026-12-08): Boat's exec refuses stdin (`agentd/sandbox/boat.ts`), and ACP turns and the browser live view need it. The turn hangs with no error, and health shows "The agent returned an error." because the probe is Hermes-only (`/v1/models`). Keep Cloud agents on Hermes until ACP moves to a port in the box. Postmortem: https://claude.ai/artifact/GKDhNeLTJxaKmJUrGEFWWp
