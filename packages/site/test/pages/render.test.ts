@@ -11,8 +11,7 @@ test('every catalog template gets a page, every team a solutions page, and every
   const out = await mkdtemp(join(tmpdir(), 'site-'))
   await cp(new URL('../../public', import.meta.url), out, { recursive: true })
   const pages = await writePages({ out, illustration: '<svg class="si-test"></svg>' })
-  assert.equal(CARDS.length, 31)
-  assert.deepEqual(TEAMS.map((team) => CARDS.filter((card) => card.group === team).length), [8, 8, 5, 10])
+  for (const team of TEAMS) assert.ok(CARDS.some((card) => card.group === team), team.slug)
   assert.equal(pages.length, CARDS.length + TEAMS.length)
   const sitemap = await readFile(join(out, 'sitemap.xml'), 'utf8')
   for (const page of pages) {

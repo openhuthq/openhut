@@ -5,6 +5,8 @@ import { BRAND_ICONS, type BrandIcon } from '../../../app/src/components/brand-i
 import { bgColor, faceArt, parseLook, SWATCHES } from '../../../app/src/lib/face.ts'
 import { CONNECTION_TITLES, type ConnectionKind } from '../../../common/src/connections/connection.ts'
 import { AGENTS } from './agents.ts'
+import { blogPages } from './blog.ts'
+import { docUrls } from './seo.ts'
 import { TEAMS, type Team } from './copy.ts'
 
 const SITE = 'https://openhut.dev'
@@ -15,7 +17,7 @@ const HUT_BODY = '<rect x="27" y="53" width="54" height="45" rx="10" fill="#fbe3
 const HUT_FACE = '<ellipse cx="44" cy="76" rx="5.2" ry="6.2" fill="#0b0b0b"/><ellipse cx="64" cy="76" rx="5.2" ry="6.2" fill="#0b0b0b"/><circle cx="46" cy="73.5" r="2.1" fill="#fff"/><circle cx="66" cy="73.5" r="2.1" fill="#fff"/><path d="M49.5 85q4.5 4 9 0" stroke="#0b0b0b" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M54 20V9.5" stroke="#0b0b0b" stroke-width="3.4" stroke-linecap="round"/><path d="M55.5 9 69 13.5 55.5 18z" fill="#ff5a3c" stroke="#0b0b0b" stroke-width="3" stroke-linejoin="round"/>'
 const CHEEKS = '<ellipse cx="37" cy="83" rx="4.3" ry="2.7" fill="#f5a48c"/><ellipse cx="71" cy="83" rx="4.3" ry="2.7" fill="#f5a48c"/>'
 
-export type Page = { path: string; title: string; description: string; body: string; bodyClass?: string }
+export type Page = { path: string; title: string; description: string; body: string; bodyClass?: string; article?: { image: string; published: string; author: string; authorUrl: string } }
 
 type Card = Template & { group: Team; img: string }
 
@@ -24,7 +26,7 @@ const teamOf = (category: string) => TEAMS.find((team) => team.categories.includ
 const logoUrl = (kind: string) => `/logos/${kind}.svg`
 const appName = (kind: string) => kind === 'slack' ? 'Slack' : CONNECTION_TITLES[kind as ConnectionKind]
 
-export const CARDS: Card[] = [...TEMPLATES.filter((t) => t.id !== 'egghead'), ...TEMPLATES.filter((t) => t.id === 'egghead')].map((template) => {
+export const CARDS: Card[] = TEMPLATES.map((template) => {
   const look = parseLook(JSON.parse(template.face))
   if (!look) throw new Error(`The template ${template.id} has no face.`)
   return { ...template, group: teamOf(template.category), img: `/faces/${template.id}.svg` }
@@ -79,6 +81,7 @@ export function nav() {
     </div>
   </div>
     </nav>
+    <a class="sn-blog" href="/blog">Blog</a>
     <div class="sn-end">
       <a class="sn-gh" href="/docs/">Docs</a>
       <a class="sn-gh" data-location="nav" href="https://github.com/openhuthq/openhut" target="_blank" rel="noopener">${GH_MARK}GitHub</a>
@@ -96,7 +99,7 @@ export function footer() {
     <div class="sf-brand"><a class="sf-logo" href="/">${hut({ size: 30, cheeks: false })}OpenHut</a><p>Company agents that run the everyday work and get better every week. On your own server.</p></div>
     <div class="sf-cols">
       ${col('Solutions', TEAMS.map((team) => [team.name, `/solutions/${team.slug}`]))}
-      ${col('Product', [['Docs', '/docs/'], ['Changelog', '/changelog'], ['Compare', '/#compare']])}
+      ${col('Product', [['Docs', '/docs/'], ['Changelog', '/changelog'], ['Blog', '/blog'], ['Compare', '/#compare']])}
       ${col('Open source', [['GitHub', 'https://github.com/openhuthq/openhut'], ['Hermes Agent', 'https://github.com/NousResearch/hermes-agent'], ['Privacy', '/privacy'], ['Terms', '/terms']])}
     </div>
   </div>
@@ -224,8 +227,9 @@ ${footer()}`,
   }
 }
 
-export function document({ path, title, description, body, bodyClass = 'oh' }: Page) {
+export function document({ path, title, description, body, bodyClass = 'oh', article }: Page) {
   const url = `${SITE}/${path}`
+  const schema = article ? JSON.stringify({ '@context': 'https://schema.org', '@type': 'BlogPosting', headline: title, description, mainEntityOfPage: url, image: `${SITE}${article.image}`, datePublished: article.published, author: { '@type': 'Person', name: article.author, url: article.authorUrl }, publisher: { '@type': 'Organization', name: 'OpenHut', url: SITE } }).replace(/</g, '\\u003c') : undefined
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -237,14 +241,15 @@ export function document({ path, title, description, body, bodyClass = 'oh' }: P
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#ffffff">
 <link rel="canonical" href="${url}">
-<meta property="og:type" content="website">
+<meta property="og:type" content="${article ? 'article' : 'website'}">
 <meta property="og:site_name" content="OpenHut">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${url}">
-<meta property="og:image" content="${SITE}/og.jpg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
+<meta property="og:image" content="${SITE}${article?.image ?? '/og.jpg'}">
+${article ? `<meta property="article:published_time" content="${esc(article.published)}">
+<script type="application/ld+json">${schema}</script>` : `<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">`}
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -269,12 +274,15 @@ export async function writePages({ out, illustration }: { out: string; illustrat
   for (const t of CARDS) await writeFile(join(out, 'faces', `${t.id}.svg`), faceSvg(t))
   const sprite = await readFile(join(import.meta.dirname, '..', '..', '..', 'app', 'src', 'logos.svg'), 'utf8')
   for (const kind of new Set([...CARDS.flatMap((t) => t.apps), ...STRIP])) await writeFile(join(out, 'logos', `${kind}.svg`), logoSvg({ icon: BRAND_ICONS[kind as keyof typeof BRAND_ICONS], sprite }))
-  for (const page of pages) await writeFile(join(out, `${page.path}.html`), document(page))
+  const posts = await blogPages({ nav: nav(), footer: footer() })
+  await mkdir(join(out, 'blog'), { recursive: true })
+  for (const page of [...pages, ...posts]) await writeFile(join(out, `${page.path}.html`), document(page))
   for (const file of ['index.html', 'changelog.html']) {
     const html = await readFile(join(out, file), 'utf8')
     await writeFile(join(out, file), html.replace('<!-- nav -->', nav()).replace(/<!-- waitlist:([a-z]+) -->/g, (_, location) => joinButton({ location })))
   }
-  const urls = ['', 'changelog', 'brand', 'privacy', 'terms', 'docs/', ...pages.map((page) => page.path)]
+  const urls = ['', 'changelog', 'brand', 'privacy', 'terms', ...await docUrls(out), ...[...pages, ...posts].map((page) => page.path)]
   await writeFile(join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((path) => `<url><loc>${SITE}/${path}</loc></url>`).join('\n')}\n</urlset>\n`)
+  await writeFile(join(out, 'robots.txt'), `Sitemap: ${SITE}/sitemap.xml\n`)
   return pages
 }

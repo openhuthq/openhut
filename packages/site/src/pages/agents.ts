@@ -237,11 +237,4 @@ export const AGENTS: Record<string, AgentCopy> = {
     post: { trigger: 'webhook · new application', channel: '#hiring', time: '10:30 AM', text: 'Four of 37 applicants for the support role look strong. Each has at least two years in software support and wrote a clear cover note. Short summaries are in the thread.' },
     fix: 'Never schedule interviews on Fridays.', remembered: 'Remembered: no interviews on Fridays',
   },
-  'egghead': {
-    webhook: ['A request comes in from another tool', 'Passes it to the agent whose job it is'],
-    routine: ['0 9 * * 1-5', 'Every weekday at 9:00', 'Posts what needs you and what’s still open across agents'],
-    mention: ['When someone asks in Slack', 'Tags the agent that owns the work'],
-    post: { trigger: 'routine · morning digest', channel: '#team', time: '9:00 AM', text: 'main is red on migrations/0042 since 9:40, so I asked @CI Fixer to take it. Two pull requests wait for review, and one lead still needs a reply.' },
-    fix: 'Send anything about invoices to Ops.', remembered: 'Remembered: invoices go to Ops',
-  },
 }
