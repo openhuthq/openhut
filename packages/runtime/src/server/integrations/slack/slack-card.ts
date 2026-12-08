@@ -46,7 +46,7 @@ export function tableText(props: Record<string, unknown>): string {
 }
 
 function button(id: string, element: CardElement | undefined): Block[] {
-  if (element?.type === 'Button') return [{ type: 'button', text: plain(String(element.props.label)), action_id: /^(ask|stop):/.test(String(element.props.id)) ? String(element.props.id) : `card:${id}`, value: String(element.props.label), ...(element.props.style ? { style: element.props.style } : {}) }]
+  if (element?.type === 'Button') return [{ type: 'button', text: plain(String(element.props.label)), action_id: /^ask:/.test(String(element.props.id)) ? String(element.props.id) : `card:${id}`, value: String(element.props.label), ...(element.props.style ? { style: element.props.style } : {}) }]
   if (element?.type === 'LinkButton') return [{ type: 'button', text: plain(String(element.props.label)), action_id: `card-link:${id}`, url: element.props.url }]
   return []
 }
