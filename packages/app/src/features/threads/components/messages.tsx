@@ -29,7 +29,7 @@ import { Notified, placeName, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { doneText, WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
 import { homePathsIn, linkHomeFiles } from '@/features/threads/files'
-import { agentRowHeight, orbOf, splitLive, errorParts, errorUnder, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
+import { agentRowHeight, orbOf, splitLive, errorParts, errorUnder, headingOf, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
 import { RetryButton, StopButton, SubagentRows, Thoughts, WorkLine } from '@/features/threads/components/work'
 import { Orb } from '@/components/orb'
 import { MessageCard } from '@/features/threads/components/card'
@@ -135,6 +135,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const blocks = failed || failure ? [] : blocksOf(message)
   const ids = changesOf(message)
   const thoughts = message.parts.flatMap((part) => part.type === 'reasoning' ? [{ text: part.text, state: part.state, ms: z.safeParse(ThoughtMeta, part.providerMetadata).data?.openhut.ms }] : [])
+  const thought = live ? headingOf(thoughts.at(-1)?.text ?? '') : undefined
   const stored = workOf(message)
   const work = stored && withoutCards(stored)
   const error = failure ?? (failed ? textOf(message) : errorUnder({ work, answered: blocks.length > 0 }) ?? (message.parts.some((part) => part.type !== 'step-start') ? undefined : 'Stopped.'))
@@ -162,8 +163,8 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
     <span className="grid size-8 shrink-0 place-items-center"><Orb state={running ? orbOf(running.tool) : 'solving'} size={28} label={agent.name} /></span>
     {shownStep && shownStep !== WAITING ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate">{shownStep}</span><span className="text-mute"><Since from={startedAt ? Date.parse(startedAt) : born.current} /></span></span>
       : shownStep === WAITING ? <span className="truncate">Waiting…</span>
-      : liveThread ? <WorkStatus threadId={liveThread} agentId={agent.id} from={startedAt ? Date.parse(startedAt) : born.current} />
-      : <span className="truncate">Thinking…</span>}
+      : liveThread ? <WorkStatus threadId={liveThread} agentId={agent.id} thought={thought} from={startedAt ? Date.parse(startedAt) : born.current} />
+      : <span className="truncate">{thought ? `${thought}…` : 'Thinking…'}</span>}
     {stop && <StopButton name={agent.name} onStop={stop} />}
   </div>
   const docked = status && dock ? createPortal(status, dock) : status
