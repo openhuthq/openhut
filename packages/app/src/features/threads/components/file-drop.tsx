@@ -76,16 +76,16 @@ export function kindOf(name: string): string {
 // As Grok Bot shows attachments: a wide card with a bordered icon tile, the name and its size.
 export function FileChip({ name, image, detail, busy, onOpen, onRemove, className }: { name: string; image: boolean; detail?: string; busy?: boolean; onOpen?: () => void; onRemove?: () => void; className?: string }) {
   const body = <>
-    <span className="grid size-8 shrink-0 place-items-center rounded-lg border-[0.5px] border-hair text-mute">{busy ? <Spinner className="size-3.5" /> : <I icon={image ? Image01Icon : File01Icon} size={16} />}</span>
-    <span className="flex min-w-0 flex-col gap-1 text-left leading-tight"><span className="truncate text-sm text-ink">{name}</span><span className="truncate text-xs text-mute">{detail ?? kindOf(name)}</span></span>
+    <span className="grid size-7 shrink-0 place-items-center rounded-md border-[0.5px] border-hair text-mute">{busy ? <Spinner className="size-3.5" /> : <I icon={image ? Image01Icon : File01Icon} size={16} />}</span>
+    <span className="flex min-w-0 flex-col gap-0.5 text-left leading-tight"><span className="truncate text-sm text-ink">{name}</span><span className="truncate text-xs text-mute">{detail ?? kindOf(name)}</span></span>
   </>
-  const card = cn('flex h-[72px] w-[340px] max-w-full items-center gap-3.5 rounded-2xl border-[0.5px] border-hair bg-card px-5 font-sans font-normal', className)
+  const card = cn('flex h-12 w-[280px] max-w-full items-center gap-2.5 rounded-xl border-[0.5px] border-hair bg-card px-3 font-sans font-normal', className)
   if (onOpen) return <Button type="button" variant="bare" className={cn(card, 'cursor-pointer justify-start hover:bg-hover')} title={`Open ${name}`} onClick={onOpen}>{body}</Button>
   return <span className={cn(card, 'group relative')} title={name}>{body}{onRemove && <Remove name={name} onRemove={onRemove} />}</span>
 }
 
 export function FileTile({ name, thumb, busy, onRemove }: { name: string; thumb: string; busy?: boolean; onRemove?: () => void }) {
-  return <span className="group relative size-[72px] shrink-0 overflow-hidden rounded-2xl border-[0.5px] border-hair bg-soft" title={name}>
+  return <span className="group relative size-12 shrink-0 overflow-hidden rounded-xl border-[0.5px] border-hair bg-soft" title={name}>
     <img src={thumb} alt={name} className={cn('size-full object-cover', busy && 'opacity-60')} />
     {onRemove && <Remove name={name} onRemove={onRemove} />}
   </span>
