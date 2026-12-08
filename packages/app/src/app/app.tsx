@@ -25,10 +25,8 @@ export function App() {
   if (path === '/add-hut' && isPhone()) return <ScanPage />
   if (path === '/setup' && isPhone()) return <WithEscape><NotSetUp /></WithEscape>
   if (path === '/setup') return <SetupPage />
-  if (path === '/login' && isPhone() && !new URLSearchParams(location.search).has('password')) return <ScanPage expired={new URLSearchParams(location.search).get('error') === 'phone'} />
-  if (path === '/login' && isPhone()) return <WithEscape><SignInPage /></WithEscape>
+  if ((path === '/login' || path === '/reset') && isPhone()) return <ScanPage expired={new URLSearchParams(location.search).get('error') === 'phone'} />
   if (path === '/login') return <SignInPage />
-  if (path === '/reset' && isPhone()) return <WithEscape><ResetPage /></WithEscape>
   if (path === '/reset') return <ResetPage />
   if (path.startsWith('/share/')) return <SharePage token={decodeURIComponent(path.slice('/share/'.length))} />
   if (path.startsWith('/invite/')) return <InvitePage token={decodeURIComponent(path.slice('/invite/'.length))} />

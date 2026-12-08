@@ -22,3 +22,9 @@ export function placeOf(url: string): string {
   const at = new URL(url)
   return at.pathname.replace(/\/+$/, '') ? 'Cloud' : at.host
 }
+
+export function signInUrl(text: string): URL | undefined {
+  const url = URL.canParse(text) ? new URL(text) : undefined
+  if (!url || !['https:', 'http:'].includes(url.protocol) || !/^(\/[\w-]+)?\/api\/phone-codes\/[\w-]+$/.test(url.pathname)) return undefined
+  return url
+}
