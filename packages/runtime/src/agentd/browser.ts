@@ -44,8 +44,8 @@ export const browser = {
   },
 
   async open({ sock, id, fps, rest, running }: { sock: Duplex; id: string; fps: number; rest: string; running: boolean }): Promise<undefined> {
-    if (!running) {
-      sock.end(`${JSON.stringify({ type: 'closed' })}\n`)
+    if (!running || box.name === 'boat') {
+      sock.end(`${JSON.stringify({ type: 'closed', ...box.name === 'boat' && { error: LIVE_OFF } })}\n`)
       return undefined
     }
     const bridge = await box.exec({ id, command: ['node', '/opt/agent-browser/bridge.mjs', 'live', String(fps)], stdin: true })
@@ -58,6 +58,7 @@ export const browser = {
 }
 
 const PING_MS = 10_000
+const LIVE_OFF = 'Live view isn\'t available for agents on Boat yet. The agent can still use its browser.'
 const MAX_UP_LINE = 2048
 const PASSED = new Set(['frame', 'tabs', 'url', 'closed'])
 const INPUT = new Set(['input_mouse', 'input_keyboard'])

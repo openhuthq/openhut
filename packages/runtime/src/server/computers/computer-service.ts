@@ -80,6 +80,7 @@ export const computerService = {
     const inOrg = <T>(fn: () => T): T => orgScope.run(row.org_id, fn)
     if (socket.readyState !== socket.OPEN) return
     let alive = true
+    let greeted = false
     const ping = setInterval(() => {
       if (!alive) return socket.terminate()
       alive = false
@@ -96,7 +97,9 @@ export const computerService = {
         heard: (message) => {
           const hello = z.safeParse(Hello, message)
           if (!hello.success) return
-          void inOrg(() => hear({ row, link, hello: hello.data }).then(() => onHello(row.id))).catch((err: unknown) => log.warn({ event: 'computer.hello_failed', computer: row.id, error: messageOf(err) }))
+          const first = !greeted
+          greeted = true
+          void inOrg(() => hear({ row, link, hello: hello.data }).then(() => first ? onHello(row.id) : undefined)).catch((err: unknown) => log.warn({ event: 'computer.hello_failed', computer: row.id, error: messageOf(err) }))
         },
       }),
     }

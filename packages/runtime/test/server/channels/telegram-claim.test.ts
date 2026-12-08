@@ -5,7 +5,6 @@ import type { AddressInfo } from 'node:net'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { config } from '../../../src/server/platform/config.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
-import { runSet } from '../../../src/server/agents/run-set.ts'
 import { channelService } from '../../../src/server/channels/channel-service.ts'
 import { inbound, telegramSecret } from '../../../src/server/channels/inbound.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
@@ -37,7 +36,6 @@ await db.insertInto('agent').values([
   { id: 'ag_tgclaim3', name: 'Moss', owner_id: 'usr_tgowner1', instructions: '#', model: 'claude:sonnet', net: 76, channel_key: seal('k'.repeat(48)), awake: false },
 ]).execute()
 signIn({ email: 'tg@example.com' })
-runSet.watch()
 await refresh()
 const actor = { id: 'usr_tgowner1', email: 'tg@example.com', role: 'owner' as const }
 const token = '7381920465:AAHk2QxxxxxxxxxxxxxxxxxxxxxxxxxxXx9Lw'

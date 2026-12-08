@@ -46,7 +46,7 @@ const BAKE = [
 ].join('\n')
 
 type Box = { id: string; state: string; name?: string; subdomain?: string; labels: Record<string, string> }
-type Saved = { spec: SandboxSpec; startedAt?: string; url?: string; migrated?: string }
+type Saved = { spec: SandboxSpec; startedAt?: string; url?: string; migrated?: string; applied?: Record<string, string>; box?: string }
 type Ran = { exitCode: number | null; stdout: string; stderr?: string }
 
 let snapshot: Promise<string> | undefined
@@ -62,13 +62,15 @@ export const boat: Sandboxes = {
   },
 
   async health() {
-    return { imageReady: true, pull: null }
+    return { imageReady: true }
   },
 
   async create(spec) {
     const box = await find(spec.id)
     if (box) {
-      save(spec.id, { ...saved(spec.id), spec, url: saved(spec.id)?.url ?? urlOf(box) })
+      const now = saved(spec.id)
+      const changed = JSON.stringify(appliedOf(now) ?? box.labels) !== JSON.stringify(spec.labels)
+      save(spec.id, { ...now, spec, url: now?.url ?? urlOf(box), box: box.id, ...changed && { startedAt: undefined } })
       await rename(box, spec)
       return
     }
@@ -77,7 +79,7 @@ export const boat: Sandboxes = {
       labels: { [ENV]: KIND, 'openhut.agent': spec.id, ...spec.labels },
       hostedPorts: [{ port: AGENT_API_PORT, public: true }],
     })
-    save(spec.id, { spec, url: made.hostedPorts?.[0]?.url ?? urlOf(made.sandbox), migrated: MIGRATIONS_ID })
+    save(spec.id, { spec, url: made.hostedPorts?.[0]?.url ?? urlOf(made.sandbox), migrated: MIGRATIONS_ID, box: made.sandbox.id })
   },
 
   async set(id, state) {
@@ -93,7 +95,7 @@ export const boat: Sandboxes = {
     if (up && now.startedAt && (await boat.processes(id)).length) return
     if (!up) await resume(box.id)
     await launch(box.id, now.spec)
-    save(id, { ...now, startedAt: new Date().toISOString() })
+    save(id, { ...now, startedAt: new Date().toISOString(), applied: now.spec.labels })
     if (now.migrated !== MIGRATIONS_ID) migrateLater(id, box.id)
   },
 
@@ -135,11 +137,10 @@ export const boat: Sandboxes = {
   },
 
   async run({ spec, command }) {
+    await busy.get(spec.id)
     const box = await boxOf(spec.id)
-    const up = UP.includes(box.state)
-    if (!up) await resume(box.id)
-    const ran = await call<Ran>('POST', `/sandboxes/${box.id}/commands`, { command: inside(spec, [spec.entrypoint, ...command]), env: spec.env, user: 'root', timeoutSeconds: 600 })
-    if (!up) await call('POST', `/sandboxes/${box.id}/stop`, {})
+    const exec = () => call<Ran>('POST', `/sandboxes/${box.id}/commands`, { command: inside(spec, [spec.entrypoint, ...command]), env: spec.env, user: 'root', timeoutSeconds: 600 })
+    const ran = UP.includes(box.state) ? await exec() : await woken(spec.id, box.id, exec)
     return { code: ran.exitCode ?? -1, stdout: ran.stdout }
   },
 
@@ -149,7 +150,7 @@ export const boat: Sandboxes = {
       const now = id ? saved(id) : undefined
       if (!id || !now) return []
       const up = UP.includes(box.state)
-      return [{ id, running: up && !!now.startedAt, paused: !up, startedAt: now.startedAt, labels: { ...box.labels, ...now.spec.labels } }]
+      return [{ id, running: up && !!now.startedAt, paused: !up, startedAt: now.startedAt, labels: { ...box.labels, ...appliedOf(now) } }]
     })
   },
 
@@ -256,18 +257,23 @@ async function sweep() {
       continue
     }
     if (!MIGRATIONS.some((each) => each.needed(now.spec))) continue
-    const woken = (async () => {
-      await resume(box.id)
-      try {
-        await migrateAll(id, box.id)
-      } finally {
-        await call('POST', `/sandboxes/${box.id}/stop`, {})
-      }
-    })()
-    busy.set(id, woken.catch(() => undefined))
-    await woken.catch((err: unknown) => console.error(`boat migrations ${box.id}: ${String(err)}`))
-    busy.delete(id)
+    await woken(id, box.id, () => migrateAll(id, box.id)).catch((err: unknown) => console.error(`boat migrations ${box.id}: ${String(err)}`))
   }
+}
+
+async function woken<T>(id: string, box: string, work: () => Promise<T>): Promise<T> {
+  const done = (async () => {
+    await resume(box)
+    try {
+      return await work()
+    } finally {
+      await call('POST', `/sandboxes/${box}/stop`, {})
+    }
+  })()
+  const held = done.then(() => undefined, () => undefined)
+  busy.set(id, held)
+  void held.then(() => { if (busy.get(id) === held) busy.delete(id) })
+  return done
 }
 
 async function migrateAll(id: string, box: string) {
@@ -311,11 +317,27 @@ async function waitUp(box: string) {
 }
 
 async function boxes() {
-  return (await call<{ sandboxes: Box[] }>('GET', `/sandboxes?limit=200&label=${ENV}%3D${KIND}`)).sandboxes
+  const all: Box[] = []
+  let cursor = ''
+  do {
+    const page = await call<{ sandboxes: Box[]; pageInfo?: { nextCursor?: string | null } }>('GET', `/sandboxes?limit=200&label=${ENV}%3D${KIND}${cursor && `&cursor=${encodeURIComponent(cursor)}`}`)
+    all.push(...page.sandboxes)
+    cursor = page.pageInfo?.nextCursor ?? ''
+  } while (cursor)
+  return all
 }
 
 async function find(id: string) {
-  return (await boxes()).find((each) => each.labels['openhut.agent'] === id)
+  const known = saved(id)?.box
+  if (known) {
+    const reply = await fetch(url(`/sandboxes/${known}`), { headers: headers(), signal: AbortSignal.timeout(20_000) })
+    if (reply.ok) return (await reply.json() as { sandbox: Box }).sandbox
+    if (reply.status !== 404) throw new Error(`Boat answered ${reply.status}`)
+  }
+  const box = (await boxes()).find((each) => each.labels['openhut.agent'] === id)
+  const now = saved(id)
+  if (box && now) save(id, { ...now, box: box.id })
+  return box
 }
 
 async function boxOf(id: string) {
@@ -330,6 +352,10 @@ function urlOf(box: Box): string | undefined {
 
 function tarOf(dir: string): string {
   return execFileSync('tar', ['-C', dir, '-cz', '.']).toString('base64')
+}
+
+function appliedOf(now: Saved | undefined): Record<string, string> | undefined {
+  return now && (now.applied ?? now.spec.labels)
 }
 
 function saved(id: string): Saved | undefined {

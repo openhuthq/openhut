@@ -67,6 +67,7 @@ export function useLive({ path, canvas }: { path: string; canvas: RefObject<HTML
             seenAt.current = 0
             setBusy(false)
             setState('closed')
+            if (typeof message.error === 'string') setError(message.error)
           }
           if (message?.type === 'command') seenAt.current = Date.now()
           if (message?.type === 'command' && typeof message.action === 'string') pending.set(String(message.id), { action: message.action, url: typeof message.url === 'string' ? message.url : '' })

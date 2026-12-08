@@ -31,7 +31,6 @@ const { keyedRoute } = await import('../../../src/server/gateway/broker.ts')
 const { asks } = await import('../../../src/core/asks.ts')
 const { secretService } = await import('../../../src/server/agents/secret-service.ts')
 const { render } = await import('../../../src/harnesses/hermes/render.ts')
-const { runSet } = await import('../../../src/server/agents/run-set.ts')
 keyedRoute.origin = () => `http://127.0.0.1:${(fake.address() as AddressInfo).port}`
 
 fakeAgentd()
@@ -39,7 +38,6 @@ await migrate()
 await addPeople({ id: 'usr_secowner', email: 'sec@example.com', role: 'owner', removed_at: null })
 for (const [id, net] of [['ag_secagent', 81], ['ag_secother', 82]] as const) await db.insertInto('agent').values({ id, name: 'Pulse', owner_id: 'usr_secowner', instructions: '#', model: 'claude:sonnet', net, channel_key: seal('k'.repeat(48)), awake: false }).execute()
 signIn({ email: 'sec@example.com' })
-runSet.watch()
 await refresh()
 const owner = { id: 'usr_secowner', email: 'sec@example.com', role: 'owner' as const }
 const { told, settled } = appWakes()

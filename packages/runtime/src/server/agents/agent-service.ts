@@ -10,7 +10,6 @@ import type { Database } from '../platform/db-schema.ts'
 import { config } from '../platform/config.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { agentToken, newId, sameSecret, seal, unseal } from '../platform/secrets.ts'
-import { portsFree } from '../platform/network.ts'
 import { agentd, features, type Change } from '../platform/agentd.ts'
 import { agent, type AgentCtx } from '../../core/agent.ts'
 import { forward } from '../relay/forward.ts'
@@ -23,7 +22,6 @@ import { isAdmin, type Caller } from '../team/identity.ts'
 import { resolveSlots } from '../models/model-slots.ts'
 import { providerService } from '../models/provider-service.ts'
 import { HERE } from '../team/home.ts'
-import { runSet } from './run-set.ts'
 import { discord, DiscordSecrets } from '../integrations/discord/discord.ts'
 import { apply } from './apply.ts'
 import { removal } from './removal.ts'
@@ -221,10 +219,8 @@ export const agentService = {
       await agent.remove(id, { on: computer, keep: true })
       log.info({ event: 'agent.stray_removed', agent: id, computer })
     }
-    for (const row of await db.selectFrom('agent').selectAll().execute()) {
-      if (!await here(row.id)) continue
-      await put({ row, on: computer, ms: 0 })
-        .catch((err: unknown) => log.warn({ event: 'agent.sync_failed', agent: row.id, computer, error: messageOf(err) }))
+    for (const row of await db.selectFrom('agent').select('id').execute()) {
+      if (await here(row.id)) await apply.request(row.id).catch((err: unknown) => log.warn({ event: 'agent.sync_failed', agent: row.id, computer, error: messageOf(err) }))
     }
   },
 
@@ -235,7 +231,6 @@ export const agentService = {
     bootedAt = Date.now()
     seed.start()
     if (!forward.linked(HERE)) await orgScope.each(() => agentService.sync({ computer: HERE })).catch((err: unknown) => log.info({ event: 'agent.sync_waits', computer: HERE, error: messageOf(err) }))
-    await orgScope.each(reconcileSafely)
     await orgScope.each(() => sleep.boot()).catch((err: unknown) => log.error({ event: 'sleep.boot_failed', error: messageOf(err) }))
     setInterval(() => void orgScope.each(watchHealth).catch((err: unknown) => log.warn({ event: 'health.watch_failed', error: messageOf(err) })), HEALTH_MS)
   },
@@ -304,12 +299,9 @@ async function updated({ actor, id, patch }: { actor: Caller; id: string; patch:
   return agentService.get({ actor, id })
 }
 
-async function put({ row, on, ms = STARTING_MS }: { row: AgentRow; on?: string; ms?: number }): Promise<Change> {
-  if (!await imageReady({ on: on ?? row.runs_on ?? HERE, ms })) {
-    if (!ms) return 'none'
-    throw new HttpError(503, 'This computer is still loading what agents need to run. OpenHut keeps trying.')
-  }
-  const change = await applied(row, agent.setup({ ctx: await ctxOf(row), on, browser: row.web_browser, running: row.awake, restart: false }))
+async function put({ row }: { row: AgentRow }): Promise<Change> {
+  if (!await imageReady({ on: row.runs_on ?? HERE, ms: STARTING_MS })) throw new HttpError(503, 'This computer is still loading what agents need to run. OpenHut keeps trying.')
+  const change = await applied(row, agent.setup({ ctx: await ctxOf(row), browser: row.web_browser, running: row.awake, restart: false }))
   if (change === 'pending') restartWhenQuiet(row.id)
   endTurns({ id: row.id, change })
   return change
@@ -362,11 +354,11 @@ async function move({ facts, from, to }: { facts: AgentFacts; from: string; to: 
     try {
       await copyHome({ id: facts.id, from, to })
       await place(to)
-      await runSet.settle(facts.id)
+      await agentService.reapply({ id: facts.id })
     } catch (err) {
       await place(from).catch(() => undefined)
       await agent.remove(facts.id, { on: to }).catch(() => undefined)
-      await runSet.settle(facts.id).catch((again: unknown) => log.error({ event: 'agent.move_undo_failed', agent: facts.id, error: messageOf(again) }))
+      await agentService.reapply({ id: facts.id }).catch((again: unknown) => log.error({ event: 'agent.move_undo_failed', agent: facts.id, error: messageOf(again) }))
       throw new HttpError(502, `Couldn’t move ${facts.value.name}, so it stays where it was. ${messageOf(err)}`, { param: 'runsOn' })
     }
     await agent.remove(facts.id, { on: from, keep: true }).catch((err: unknown) => log.warn({ event: 'agent.move_cleanup_failed', agent: facts.id, error: messageOf(err) }))
@@ -445,7 +437,7 @@ async function setAccess({ id, people, sidebars }: { id: string; people: string[
 
 async function freeNet(): Promise<number> {
   const used = new Set((await orgScope.everywhere(() => db.selectFrom('agent').select('net').execute())).map((row) => row.net))
-  for (let net = 1; net <= MAX_AGENTS; net++) if (!used.has(net) && await portsFree(net)) return net
+  for (let net = 1; net <= MAX_AGENTS; net++) if (!used.has(net)) return net
   throw new HttpError(409, `This computer already runs ${MAX_AGENTS} agents. Run some on another computer first.`)
 }
 
@@ -485,15 +477,6 @@ async function watchHealth(): Promise<void> {
   }
 }
 
-const reconcileSafely = () => reconcile().catch((err: unknown) => log.error({ event: 'reconcile.failed', error: messageOf(err) }))
-
-async function reconcile(): Promise<void> {
-  for (const row of await db.selectFrom('agent').selectAll().execute()) {
-    if (moving.has(row.id) || !forward.online(row.runs_on ?? HERE)) continue
-    await keepRunning({ row }).catch((err: unknown) => log.error({ event: 'reconcile.failed', agent: row.id, error: messageOf(err) }))
-  }
-}
-
 const imagesReady = new Set<string>()
 listen(({ name, target }) => { if (name === 'computer.online' && target) imagesReady.delete(target.id) })
 
@@ -528,11 +511,6 @@ async function ctxOf(row: AgentRow): Promise<Omit<AgentCtx, 'gateway'>> {
     connections: await connectionService.reachable({ agent: row }),
     secrets: (await db.selectFrom('agent_key').select(['name', 'hosts']).where('agent_id', '=', row.id).orderBy('name').execute()).map(({ name, hosts }) => ({ name, hosts: JSON.parse(hosts) as string[] })),
   }
-}
-
-async function keepRunning({ row }: { row: AgentRow }): Promise<void> {
-  const change = await put({ row, ms: 0 })
-  if (change !== 'none') log.info({ event: `reconcile.${change}`, agent: row.id })
 }
 
 function statusOf(state: string | undefined): AgentStatus {
@@ -618,3 +596,7 @@ export function cleanName(name: string): string {
 export type AgentRow = Selectable<Database['agent']>
 export type GatewayAgent = { id: string; owner_id: string; net: number; harness?: Harness; profile?: string | null }
 export type AgentFacts = { id: string; owner: string; personal: boolean; value: AgentRecord; control: ControlRecord; row: AgentRow }
+
+apply.use(async (id) => {
+  if (await db.selectFrom('agent').select('id').where('id', '=', id).executeTakeFirst()) await agentService.reapply({ id })
+})

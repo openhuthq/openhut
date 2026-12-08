@@ -8,6 +8,7 @@ import { agentd } from '../../../src/server/platform/agentd.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { addPeople } from '../../server/people.ts'
+import { acpSessions } from '../../../src/harnesses/acp-sessions.ts'
 
 await migrate()
 const slots = resolveSlots({ model: 'claude:opus', catalog: () => [] })
@@ -57,7 +58,7 @@ test('agent.setup sends a Claude Code agent\'s files to agentd under its harness
 test('agent.chat runs the harness the agent row names', async () => {
   await addPeople({ id: 'usr_ccindex', email: 'cc@example.com', role: 'owner', removed_at: null })
   await db.insertInto('agent').values({ id: 'ag_ccindex1', name: 'Coder', owner_id: 'usr_ccindex', instructions: '#', model: 'claude:opus', net: 31, channel_key: seal('k'.repeat(32)), harness: 'claude-code' }).execute()
-  const asked = mock.method(agentd, 'acpSession', async () => { throw new Error('reached claude code') })
+  const asked = mock.method(acpSessions, 'get', async () => { throw new Error('reached claude code') })
   const events = agent.chat({ agent: { id: 'ag_ccindex1', name: 'Coder', net: 31, channel_key: 'x' }, session: 'ag_ccindex1', message: { role: 'user', content: 'hi' }, system: '', signal: new AbortController().signal })
   await assert.rejects(events.next(), /reached claude code/)
   asked.mock.restore()

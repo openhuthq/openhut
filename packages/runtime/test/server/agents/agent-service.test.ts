@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { agentToken, seal } from '../../../src/server/platform/secrets.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
-import { runSet } from '../../../src/server/agents/run-set.ts'
 import { HttpError } from '../../../src/server/platform/http-error.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { fakeAgentd, refresh, signIn } from './signed-in.ts'
@@ -19,7 +18,6 @@ await addPeople({ id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'ow
 await db.insertInto('agent').values({ id: 'ag_tokentst', name: 'Dev', owner_id: 'usr_tokenown', instructions: '# Dev', model: 'claude:sonnet', net: 7, channel_key: seal('k'.repeat(32)) }).execute()
 await db.insertInto('channel').values({ id: 'ch_tokentst', agent_id: 'ag_tokentst', kind: 'telegram', status: 'connected', account: '@dev_bot', owner_address: '15550001111', open: false, allowed: '', secrets: seal(JSON.stringify({ botToken: '123:abc' })) }).execute()
 const { device } = signIn({ email: 'tokenowner@example.com' })
-runSet.watch()
 await refresh()
 const token = agentToken({ id: 'ag_tokentst', epoch: 0 })
 

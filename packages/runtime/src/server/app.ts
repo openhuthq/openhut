@@ -22,7 +22,6 @@ import { gatewayServer } from './gateway/gateway-server.ts'
 import { addressController, googleSignInController, inviteController, meController, ownerResetController, passwordResetController, peopleController, installSettingsController, sessionController, setupController } from './team/team-controller.ts'
 import { installSettingsService } from './team/install-settings-service.ts'
 import { startDurable } from '../core/durable.ts'
-import { runSet } from './agents/run-set.ts'
 import { phoneController, phoneSignInController } from './team/phone-sign-in-controller.ts'
 import { computerController } from './computers/computer-controller.ts'
 import { computerService } from './computers/computer-service.ts'
@@ -97,7 +96,6 @@ if (!config.cloud) await gatewayServer.start().catch(async (err: unknown) => {
   process.exit(1)
 })
 await startDurable()
-await runSet.start()
 await agentService.boot()
 threadService.startArchiving()
 startPlugins()

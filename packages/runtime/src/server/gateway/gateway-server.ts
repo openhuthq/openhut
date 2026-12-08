@@ -30,7 +30,7 @@ export const gatewayServer = {
   start({ port = config.gatewayPort }: { port?: number } = {}): Promise<void> {
     plugins()
     return new Promise((resolve, reject) => {
-      gatewayServer.create().once('error', reject).listen(port, config.agentGateway ? '127.0.0.1' : '0.0.0.0', () => {
+      gatewayServer.create().once('error', reject).listen(port, '0.0.0.0', () => {
         log.info({ event: 'gateway.listening', port })
         resolve()
       })

@@ -7,6 +7,7 @@ import { db } from '../../server/platform/db.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
 import { agentToken } from '../../server/platform/secrets.ts'
 import { acpTurn } from '../acp.ts'
+import { acpSessions } from '../acp-sessions.ts'
 import { pipeOf, promptOf } from '../claude-code/index.ts'
 import { DESCRIBE, MEMORY } from '../claude-code/settings.ts'
 import { REASONING_EFFORT } from '../hermes/render.ts'
@@ -25,7 +26,7 @@ export const codex: Harness = {
   async *chat({ agent, session, message, system, signal }) {
     const { token_epoch: epoch } = await db.selectFrom('agent').select('token_epoch').where('id', '=', agent.id).executeTakeFirstOrThrow()
     const token = agentToken({ id: agent.id, epoch })
-    const { session: known } = await agentd.acpSession({ id: agent.id, key: session })
+    const known = await acpSessions.get({ agentId: agent.id, harness: 'codex', key: session })
     yield* acpTurn({
       open: () => pipeOf({ agent, signal }),
       cwd: AGENT_HOME,
@@ -34,7 +35,7 @@ export const codex: Harness = {
       session: known,
       prompt: [{ type: 'text', text: system }, ...promptOf(message)],
       signal,
-      started: (id) => agentd.acpSession({ id: agent.id, key: session, set: id }),
+      started: (id) => acpSessions.set({ agentId: agent.id, harness: 'codex', key: session, session: id }),
     })
   },
 }

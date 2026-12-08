@@ -48,6 +48,12 @@ test('removing an agent while a person holds its browser leaves agentd running',
   assert.equal((await call({ cmd: 'ps' })).ok, true)
 })
 
+test('a write body over the limit is refused even when its newline arrives in the same chunk', async () => {
+  const reply = await call({ cmd: 'write', id: 'ag_bigwrite', path: 'memories/MEMORY.md' }, 'A'.repeat(36 << 20))
+  assert.equal(reply.ok, false, JSON.stringify(reply))
+  assert.match(reply.error ?? '', /too large/, JSON.stringify(reply))
+})
+
 test('a delete that came by sync keeps the agent in a 30-day trash; old trash is purged', async () => {
   const id = 'ag_trashme1'
   assert.equal((await call({ cmd: 'apply', id, net: 3, files: FILES, browser: false, running: false })).ok, true)
