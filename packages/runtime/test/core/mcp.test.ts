@@ -8,6 +8,8 @@ import { channelService } from '../../src/server/channels/channel-service.ts'
 import { chat } from '../../src/server/chat/index.ts'
 import { db, migrate } from '../../src/server/platform/db.ts'
 import { agentToken, seal } from '../../src/server/platform/secrets.ts'
+import { openhutMcp } from '../../src/harnesses/claude-code/index.ts'
+import { artifactService } from '../../src/plugins/artifacts/service.ts'
 import { throughCallTool } from '../helpers/through-call-tool.ts'
 import { addPeople } from '../server/people.ts'
 
@@ -26,9 +28,9 @@ const server = gatewayServer.create().listen(0, '127.0.0.1')
 await new Promise((resolve) => server.once('listening', resolve))
 test.after(() => server.close())
 
-async function mcp(id: string) {
+async function mcp(id: string, headers: Record<string, string> = { authorization: `Agent ${agentToken({ id, epoch: 0 })}` }) {
   const client = throughCallTool(new Client({ name: 'agent', version: '1' }))
-  await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/mcp`), { requestInit: { headers: { authorization: `Agent ${agentToken({ id, epoch: 0 })}` } } }))
+  await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/mcp`), { requestInit: { headers } }))
   return client
 }
 const textOf = (result: Awaited<ReturnType<Client['callTool']>>) => (result.content as { text: string }[])[0].text
@@ -48,4 +50,13 @@ test('Claude Code and Hermes agents get the same four generic tools, and post_me
     { agentId: 'ag_mcpclaud', place: { platform: 'slack', chat_id: 'C0X', chat_name: '#ops' }, text: 'hi' },
   ])
   await claude.close()
+})
+
+test('a Claude Code agent that publishes a page gets the card on the reply in the chat its adapter named', async () => {
+  const since = new Date(Date.now() - 1000)
+  const { headers } = openhutMcp({ net: 181, token: agentToken({ id: 'ag_mcpclaud', epoch: 0 }), session: 'th_mcpcard' })
+  const claude = await mcp('ag_mcpclaud', Object.fromEntries(headers.map((header) => [header.name, header.value])))
+  assert.match(textOf(await claude.callTool({ name: 'publish_artifact', arguments: { title: 'Plan', files: [{ path: 'index.html', text: '<h1>Plan</h1>' }] } })), /Published "Plan"/)
+  await claude.close()
+  assert.equal(artifactService.card({ agentId: 'ag_mcpclaud', threadId: 'th_mcpcard', since })?.data.title, 'Plan')
 })

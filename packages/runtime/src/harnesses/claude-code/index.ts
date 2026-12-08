@@ -2,6 +2,7 @@ import { Readable, Writable } from 'node:stream'
 import { ndJsonStream, type ContentBlock } from '@agentclientprotocol/sdk'
 import { AGENT_HOME } from '@openhut/common/threads/thread.ts'
 import { gatewayOf, type Harness } from '../../core/agent.ts'
+import { APP_PLATFORM } from '../../core/plugin.ts'
 import { agentd, forgetStates } from '../../server/platform/agentd.ts'
 import { forward } from '../../server/relay/forward.ts'
 import { db } from '../../server/platform/db.ts'
@@ -30,7 +31,7 @@ export const claudeCode: Harness = {
     yield* acpTurn({
       open: () => pipeOf({ agent, signal }),
       cwd: AGENT_HOME,
-      mcpServers: [{ type: 'http', name: 'openhut', url: `${gatewayOf(agent.net)}/api/v1/mcp`, headers: [{ name: 'Authorization', value: `Agent ${token}` }] }],
+      mcpServers: [openhutMcp({ net: agent.net, token, session })],
       system,
       session: known,
       prompt: promptOf(message),
@@ -38,6 +39,11 @@ export const claudeCode: Harness = {
       started: (id) => acpSessions.set({ agentId: agent.id, harness: 'claude-code', key: session, session: id }),
     })
   },
+}
+
+export function openhutMcp({ net, token, session }: { net: number; token: string; session: string }) {
+  const origin = JSON.stringify({ platform: APP_PLATFORM, chat_id: session })
+  return { type: 'http' as const, name: 'openhut', url: `${gatewayOf(net)}/api/v1/mcp`, headers: [{ name: 'Authorization', value: `Agent ${token}` }, { name: 'X-OpenHut-Origin', value: origin }] }
 }
 
 export async function pipeOf({ agent, signal }: { agent: { id: string; net: number; channel_key: string }; signal: AbortSignal }) {

@@ -8,6 +8,7 @@ import { log } from '../platform/events.ts'
 import { serveMcp } from '../platform/mcp-transport.ts'
 import { agentService } from '../agents/agent-service.ts'
 import { mcpOf } from '../../core/mcp.ts'
+import { Origin } from '../inbox/routines.ts'
 import { runHook } from '../../harnesses/hermes/events.ts'
 import { plugins } from '../../core/plugins.ts'
 import { forward } from '../relay/forward.ts'
@@ -53,6 +54,12 @@ async function inAgentsOrg(req: IncomingMessage, run: () => Promise<void>): Prom
   return row ? orgScope.run(row.org_id, run) : run()
 }
 
+function sessionOf(req: IncomingMessage): Origin | undefined {
+  const said = String(req.headers['x-openhut-origin'] ?? '')
+  if (!said) return undefined
+  try { return z.safeParse(Origin, JSON.parse(said)).data } catch { return undefined }
+}
+
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://gateway')
   if (url.pathname === '/up') return json(res, 200, { ok: true })
@@ -75,7 +82,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const brokered = /^\/u\/([a-z]+)(\/.*)$/.exec(path)
   const upstream = brokered && upstreams.get(brokered[1])
   if (brokered && upstream) return brokerService.forward({ agent, upstream, path: brokered[2] + url.search, req, res })
-  if (path === '/api/v1/mcp') return serveMcp({ server: mcpOf(agent), req, res, body: mcp })
+  if (path === '/api/v1/mcp') return serveMcp({ server: mcpOf({ agent, session: sessionOf(req) }), req, res, body: mcp })
   if (path === '/turn-state' && req.method === 'POST') return json(res, 200, turned({ agentId: agent.id, body: await readBody(req) }))
   const hook = /^\/hooks\/(\w+)$/.exec(path)
   if (hook && req.method === 'POST') return json(res, 200, await runHook({ agent, hook: hook[1], body: await readBody(req) }))
