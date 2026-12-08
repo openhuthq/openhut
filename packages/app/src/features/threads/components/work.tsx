@@ -23,11 +23,12 @@ import { durationOf, hintOf, inputShown, kindOf, orbOf, splitLive, summaryOf, tr
 
 const LIVE = 'text-mute'
 
-export function WorkLine({ agent, work: all, notes = [], live, answered, onRetry }: { agent: Agent; work: Work; notes?: string[]; live: boolean; answered: boolean; onRetry?: () => unknown }) {
+// docked: the reply's status row already shows the running step, so the orb row would repeat it.
+export function WorkLine({ agent, work: all, notes = [], live, answered, docked = false, onRetry }: { agent: Agent; work: Work; notes?: string[]; live: boolean; answered: boolean; docked?: boolean; onRetry?: () => unknown }) {
   const { finished: work, running } = splitLive({ work: all, live })
   const { failed, blocked } = troubleOf(work)
   const marks = [...new Map(work.calls.map((call) => [call.connectionId ?? kindOf(call.tool), call])).values()].slice(0, 3)
-  const now = running && <div className="flex min-w-0 items-center gap-2 py-[3px] text-sm text-body" role="status">
+  const now = !docked && running && <div className="flex min-w-0 items-center gap-2 py-[3px] text-sm text-body" role="status">
     <Orb state={orbOf(running.tool)} className="-mx-[3px]" />
     <span className={cn('truncate', LIVE)}>{running.label}…</span>
   </div>
