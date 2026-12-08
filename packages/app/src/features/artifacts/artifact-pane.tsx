@@ -13,7 +13,7 @@ import { CopyButton } from '@/components/copy-button'
 import { ConfirmPills, useConfirming } from '@/components/confirm-button'
 import { ErrorNote } from '@/components/error-note'
 import { PersonFace } from '@/components/custom/person-face'
-import { I, MenuCard } from '@/components/kit'
+import { I, MenuCard, TABS_HEAD } from '@/components/kit'
 import { Face } from '@/components/agent-face'
 import { usePeople } from '@/lib/queries/people'
 import { request, RequestError } from '@/lib/api-client'
@@ -24,7 +24,7 @@ import { toast, toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { EASE_OUT, motionMs, reducedMotion } from '@/lib/motion'
 import { ACCESS_WORD, ArtifactView, DOCK_FROM, keptSrc, paneWidth, sizeOf, type ArtifactAccess, type ShownSrc } from '@/features/artifacts/artifact'
-import { ACCESS_ICON, artifactKey, fetchArtifact, KindTile, retryUnlessGone } from '@/features/artifacts/artifact-card'
+import { ACCESS_ICON, artifactKey, fetchArtifact, KindTile, kindIcon, retryUnlessGone } from '@/features/artifacts/artifact-card'
 import { withBase } from '@/lib/base'
 import { askAgent, awakeLive, LiveBar, LivePill } from '@/features/artifacts/live-bar'
 
@@ -39,11 +39,15 @@ const NOTE: Record<ArtifactAccess, string> = {
   link: 'Anyone with the link can view it. No sign-in.',
 }
 
-export type PaneProps = { sheet?: boolean; still?: boolean; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }
+export type PaneProps = { sheet?: boolean; still?: boolean; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }
+export type SplitTab = { id: string; icon?: ReactNode; label?: string }
 
 // pane: something other than an artifact shown in the same dock, like a file from the agent's home.
-export function ArtifactDock({ agent, artifactId, row, enlarged, closing = false, instant = false, pane, onEnlarge, onClose }: { agent: Agent; artifactId: string; row: HTMLElement | null; enlarged: boolean; closing?: boolean; instant?: boolean; pane?: (props: PaneProps) => ReactNode; onEnlarge: (enlarged: boolean) => void; onClose: () => void }) {
-  const shown = (props: PaneProps) => pane ? pane(props) : <ArtifactPane key={artifactId} agent={agent} artifactId={artifactId} {...props} />
+export function ArtifactDock({ agent, artifactId, row, enlarged, closing = false, instant = false, tabs, pane, onEnlarge, onClose }: { agent: Agent; artifactId: string; row: HTMLElement | null; enlarged: boolean; closing?: boolean; instant?: boolean; tabs?: ReactNode; pane?: (props: PaneProps) => ReactNode; onEnlarge: (enlarged: boolean) => void; onClose: () => void }) {
+  const shown = (given: PaneProps) => {
+    const props = given.sheet ? given : { ...given, tabs }
+    return pane ? pane(props) : <ArtifactPane key={artifactId} agent={agent} artifactId={artifactId} {...props} />
+  }
   const split = useSplit(row)
   const sheet = split.total > 0 && split.total < DOCK_FROM
   useEffect(() => { if (sheet) onEnlarge(false) }, [sheet, onEnlarge])
@@ -146,7 +150,7 @@ function saveFraction(fraction: number) {
   try { localStorage.setItem(SPLIT_KEY, String(fraction)) } catch { return }
 }
 
-function ArtifactPane({ agent, artifactId, sheet, still, enlarged, onEnlarge, onClose }: { agent: Agent; artifactId: string; sheet?: boolean; still?: boolean; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
+function ArtifactPane({ agent, artifactId, sheet, still, enlarged, tabs, onEnlarge, onClose }: { agent: Agent; artifactId: string } & PaneProps) {
   const view = useQuery({ queryKey: artifactKey(artifactId), queryFn: () => fetchArtifact(artifactId), retry: retryUnlessGone, refetchInterval: (query) => query.state.data?.canManage && query.state.data.kind === 'page' ? 15_000 : false })
   const [reloads, setReloads] = useState(0)
   const client = useQueryClient()
@@ -158,30 +162,30 @@ function ArtifactPane({ agent, artifactId, sheet, still, enlarged, onEnlarge, on
   })
   const data = view.data
   const live = data && awakeLive(data)
-  const close = <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Close" title="Close" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
+  const close = <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label={tabs ? 'Close the split' : 'Close'} title={tabs ? 'Close the split' : 'Close'} onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
   const gone = view.error instanceof RequestError && view.error.status === 404
   const actions = confirming
     ? <ConfirmPills box={box} question="Delete for everyone?" action="Delete" danger busy={remove.isPending} onCancel={() => setConfirming(false)} onConfirm={() => remove.mutate()} />
     : <>
       {data && live && <Button size="sm" type="button" onClick={() => askAgent(`Build "${data.title}" (${data.id}) and publish it as files.`)}>Publish</Button>}
-      {data?.canManage && <SharePopover key={`share:${data.id}`} agent={agent} view={data} icon={sheet} />}
+      {data?.canManage && <SharePopover key={`share:${data.id}`} agent={agent} view={data} icon />}
       {data && <MoreMenu key={`more:${data.id}`} view={data} onDelete={() => setConfirming(true)} />}
       {onEnlarge && data && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label={enlarged ? 'Shrink' : 'Enlarge'} title={enlarged ? 'Shrink' : 'Enlarge'} onClick={() => onEnlarge(!enlarged)}><I icon={enlarged ? ArrowShrink01Icon : ArrowExpand01Icon} size={16} /></Button>}
       {!sheet && close}
     </>
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card">
-    <header className={cn('flex shrink-0 items-center gap-2 border-b border-hair', sheet ? 'h-[52px] px-2' : 'h-[60px] bg-canvas pr-2.5 pl-4')}>
+    <header className={cn('flex shrink-0 items-center gap-2 border-b border-hair', sheet ? 'h-11 px-2' : cn(TABS_HEAD, !tabs && 'pl-3'))}>
       {sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Back" title="Back" onClick={onClose}><I icon={ArrowLeft01Icon} size={18} /></Button>}
-      {data && !sheet && <KindTile kind={data.kind} title={data.title} small />}
-      <span className="min-w-0 truncate font-medium">{data?.title}</span>
-      {data && <span className="inline-flex shrink-0 items-center gap-[5px] rounded-full bg-soft py-0.5 pr-2 pl-[7px] text-xs text-mute"><I icon={ACCESS_ICON[data.access]} size={11} />{ACCESS_WORD[data.access]}</span>}
+      {tabs ?? <>{data && !sheet && <KindTile kind={data.kind} title={data.title} small />}
+      <span className="min-w-0 truncate text-[13px] font-medium">{data?.title}</span></>}
+      {data && !tabs && <span className="inline-flex shrink-0 items-center gap-[5px] rounded-full bg-soft py-0.5 pr-2 pl-[7px] text-xs text-mute"><I icon={ACCESS_ICON[data.access]} size={11} />{ACCESS_WORD[data.access]}</span>}
       {live && <LivePill />}
       <span className="flex-1" />
       {actions}
     </header>
     {data && <LiveBar view={data} agentName={agent.name} onReload={() => setReloads((count) => count + 1)} />}
     <div className={cn('relative min-h-0 flex-1 overflow-hidden', still && 'pointer-events-none')}>
-      {data && live ? <iframe key={reloads} title={data.title} src={withBase(live.url)} sandbox="allow-scripts allow-forms allow-popups allow-modals" referrerPolicy="no-referrer" className="block size-full border-0 bg-card" /> : data ? <Viewer view={data} /> : <div className="grid size-full place-items-center">{gone ? <p className="m-0 p-6 text-center text-mute">This was deleted, or you can’t open it.</p> : <ErrorNote message={view.error?.message} />}</div>}
+      {data && live ? <iframe key={reloads} title={data.title} src={withBase(live.url)} sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals" referrerPolicy="no-referrer" className="block size-full border-0 bg-card" /> : data ? <Viewer view={data} /> : <div className="grid size-full place-items-center">{gone ? <p className="m-0 p-6 text-center text-mute">This was deleted, or you can’t open it.</p> : <ErrorNote message={view.error?.message} />}</div>}
     </div>
   </div>
 }
@@ -191,7 +195,7 @@ export function Viewer({ view }: { view: Pick<ArtifactView, 'id' | 'kind' | 'src
   kept.current = keptSrc({ kept: kept.current, key: `${view.id}:${view.ver ?? ''}`, src: withBase(view.src), now: Date.now() })
   const src = kept.current.src
   switch (view.kind) {
-    case 'page': return <iframe title={view.title} src={src} sandbox="allow-scripts allow-forms allow-popups allow-modals" referrerPolicy="no-referrer" className="block size-full border-0 bg-card" />
+    case 'page': return <iframe title={view.title} src={src} sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals" referrerPolicy="no-referrer" className="block size-full border-0 bg-card" />
     case 'pdf': return <iframe title={view.title} src={src} referrerPolicy="no-referrer" className="block size-full border-0 bg-card" />
     case 'image': return <div className="grid size-full place-items-center overflow-auto p-4"><img src={src} alt={view.title} className="max-h-full max-w-full rounded-lg object-contain" /></div>
     case 'md': return <Notes src={src} />
@@ -289,4 +293,31 @@ function SharePopover({ agent, view, icon }: { agent: Agent; view: ArtifactView;
       </>}
     </PopoverContent>
   </Popover>
+}
+
+// The split's tabs sit in the pane's header, sized like Capy's: a 44px row, 28px tabs, a × that shows on hover.
+
+export function SplitTabs({ tabs, active, onPick, onClose }: { tabs: SplitTab[]; active: string; onPick: (id: string) => void; onClose: (id: string) => void }) {
+  return <div role="tablist" aria-label="Open in the split" className="no-scrollbar flex min-w-0 flex-1 basis-full items-center gap-0.5 overflow-x-auto">
+    {tabs.map((tab) => <span key={tab.id} role="tab" aria-selected={tab.id === active} className="group/tab relative flex shrink-0">
+      <Button type="button" variant="bare" onClick={() => onPick(tab.id)} className={cn('flex h-7 w-40 items-center gap-1.5 rounded-md border-[0.5px] border-transparent pr-7 pl-2 text-xs font-medium', tab.id === active ? 'bg-picked text-ink' : 'text-mute hover:bg-hover hover:text-ink')}>
+        <span className="flex shrink-0">{tab.icon ?? <ArtifactTabIcon id={tab.id} />}</span>
+        <span className="min-w-0 truncate">{tab.label ?? <ArtifactTabLabel id={tab.id} />}</span>
+      </Button>
+      <Button type="button" variant="bare" aria-label="Close tab" title="Close tab" onClick={() => onClose(tab.id)} className="absolute top-1/2 right-1 grid size-5 -translate-y-1/2 place-items-center rounded-[5px] p-0 text-mute opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100 hover:bg-hover hover:text-ink pointer-coarse:opacity-100"><I icon={Cancel01Icon} size={12} /></Button>
+    </span>)}
+  </div>
+}
+
+function useArtifactTab(id: string) {
+  return useQuery({ queryKey: artifactKey(id), queryFn: () => fetchArtifact(id), retry: retryUnlessGone }).data
+}
+
+function ArtifactTabIcon({ id }: { id: string }) {
+  const data = useArtifactTab(id)
+  return data ? <I icon={kindIcon({ kind: data.kind, title: data.title })} size={14} /> : <span className="size-3.5" />
+}
+
+function ArtifactTabLabel({ id }: { id: string }) {
+  return <>{useArtifactTab(id)?.title ?? 'Artifact'}</>
 }

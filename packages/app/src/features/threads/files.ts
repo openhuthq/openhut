@@ -15,6 +15,38 @@ export function linkHomeFiles(found: ReadonlySet<string>) {
   return () => (tree: MdNode) => visit({ node: tree, found })
 }
 
+export function homeFile(text: string): string | undefined {
+  const path = text.trim()
+  return !path.includes('\n') && /\.[A-Za-z0-9]{1,10}$/.test(path) && fileInHome(path) !== undefined ? path : undefined
+}
+
+// Files named mid-sentence show as their name, and their cards move to lines of their own right after the paragraph.
+export function fileLines() {
+  return (tree: MdNode) => lift(tree)
+}
+
+function lift(node: MdNode): void {
+  if (!node.children) return
+  node.children = node.children.flatMap((child) => {
+    if (child.type !== 'paragraph') {
+      lift(child)
+      return [child]
+    }
+    const files = child.children?.filter(fileOf) ?? []
+    const rest = child.children?.filter((each) => !fileOf(each) && !(each.type === 'text' && !each.value?.trim())) ?? []
+    if (!files.length || !rest.length) return [child]
+    const named = child.children!.map((each) => fileOf(each) ? { type: 'inlineCode', value: fileOf(each)!.slice(fileOf(each)!.lastIndexOf('/') + 1) } : each)
+    const seen = [...new Map(files.map((file) => [fileOf(file), file])).values()]
+    return [{ ...child, children: named }, ...seen.map((file) => ({ type: 'paragraph', children: [file] }))]
+  })
+}
+
+function fileOf(node: MdNode): string | undefined {
+  if (node.type === 'inlineCode') return homeFile(node.value ?? '')
+  if (node.type === 'link') return homeFile(node.url ?? '')
+  return undefined
+}
+
 function visit({ node, found }: { node: MdNode; found: ReadonlySet<string> }): void {
   if (!node.children || node.type === 'link' || node.type === 'linkReference') return
   node.children = node.children.flatMap((child) => {

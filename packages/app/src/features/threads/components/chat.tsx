@@ -251,13 +251,13 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
   return <section data-thread-view className="flex min-w-0 flex-1 flex-col bg-canvas" {...fileDrop(onFiles)}>
     <title>{`${agent.name} · OpenHut`}</title>
     <AgentFavicon agent={agent} dot={!!thread?.waiting} />
-    <div data-compact={scrolled || undefined} className={cn('group/head still relative flex shrink-0', panel ? 'h-[60px]' : 'h-[116px]', 'items-start gap-2 px-4 pt-3 phone:grid phone:grid-cols-[1fr_auto_1fr] phone:px-4', head ? 'phone:h-auto phone:grid-cols-[44px_minmax(0,1fr)_44px] phone:items-start phone:pb-2 phone:data-compact:items-center phone:in-data-keyboard:items-center' : 'phone:h-16 phone:items-center phone:pt-0')}>
+    <div data-compact={scrolled || undefined} className={cn('group/head still relative flex shrink-0', panel ? 'h-11 items-center px-2' : 'h-[116px] items-start px-4 pt-3', 'gap-2 phone:grid phone:grid-cols-[1fr_auto_1fr] phone:px-4', head ? 'phone:h-auto phone:grid-cols-[44px_minmax(0,1fr)_44px] phone:items-start phone:pb-2 phone:data-compact:items-center phone:in-data-keyboard:items-center' : 'phone:h-16 phone:items-center phone:pt-0')}>
       <Button type="button" variant="bare" aria-label="All agents" className={cn(ICON_BUTTON, 'float hidden size-11 justify-self-start rounded-full bg-card text-ink phone:grid')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
       {onTitle && !head
         ? <Button type="button" variant="bare" className="float flex h-10 min-w-0 items-center gap-2 rounded-full bg-card pr-4 pl-1.5 text-ink" onClick={onTitle}><Face agent={agent} size={28} /><span className="truncate text-base font-semibold">{agent.name}</span></Button>
         : <>{agent.applyError && !agent.applying && agentState(agent) !== 'running' && <RetryApply agent={agent} />}</>}
       {head && (panel ? <span className="hidden phone:contents"><ThreadHead thread={thread} /></span> : <ThreadHead thread={thread} />)}
-      {panel && head && !panel.title && <a href={agentPath({ agentId: agent.id })} className="float flex h-[33px] shrink-0 items-center gap-1 rounded-full border-[0.5px] border-hair bg-card pr-3.5 pl-2 text-sm font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)] phone:hidden"><I icon={ArrowLeft01Icon} size={17} />Main chat</a>}
+      {panel && head && !panel.title && <a href={agentPath({ agentId: agent.id })} className="float flex h-7 shrink-0 items-center gap-1 rounded-full border-[0.5px] border-hair bg-card pr-3 pl-1.5 text-[13px] font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)] phone:hidden"><I icon={ArrowLeft01Icon} size={15} />Main chat</a>}
       {panel && <PanelButton agent={agent} thread={thread} panel={panel} />}
       {!panel && !onTitle && (!thread || thread.id === agent.id) && <span className="absolute top-3 left-1/2 flex max-w-[50%] -translate-x-1/2 flex-col items-center gap-2 phone:hidden">
         <a href={agentPath(agent.canEdit ? { agentId: agent.id, dialog: 'customize' } : { agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={agent.canEdit ? `Customize ${agent.name}` : `Set up ${agent.name}`} title={agent.canEdit ? 'Customize' : undefined} className="rounded-full"><Face agent={agent} size={56} /></a>
@@ -403,8 +403,8 @@ function authorOf(message: { metadata?: unknown }, lead: string): string {
 }
 
 function PanelButton({ agent, thread, panel }: { agent: Agent; thread?: ThreadWithMessages; panel: PanelToggle }) {
-  return <Button type="button" variant="bare" aria-expanded={panel.open} title={panel.open ? 'Hide threads' : 'Show threads'} onClick={panel.onToggle} className={cn('group/pill absolute top-[11px] left-1/2 flex h-[38px] max-w-[50%] -translate-x-1/2 items-center gap-2 rounded-full border-[0.5px] pr-3.5 pl-1.5 text-sm font-medium text-ink phone:hidden', panel.open ? 'border-transparent bg-picked' : 'border-hair bg-card hover:bg-hover')}>
-    {panel.title && thread ? <ThreadFaces ids={thread.members} size={24} /> : <Face agent={agent} size={24} snug />}<span className="truncate">{panel.title ?? agent.name}</span>
+  return <Button type="button" variant="bare" aria-expanded={panel.open} title={panel.open ? 'Hide threads' : 'Show threads'} onClick={panel.onToggle} className={cn('group/pill absolute top-1.5 left-1/2 flex h-8 max-w-[50%] -translate-x-1/2 items-center gap-1.5 rounded-full border-[0.5px] pr-3 pl-1 text-[13px] font-medium text-ink phone:hidden', panel.open ? 'border-transparent bg-picked' : 'border-hair bg-card hover:bg-hover')}>
+    {panel.title && thread ? <ThreadFaces ids={thread.members} size={24} /> : <Face agent={agent} size={22} snug />}<span className="truncate">{panel.title ?? agent.name}</span>
     <I icon={ArrowRight01Icon} size={14} className={cn('-mr-1 -ml-2 w-0 shrink-0 text-mute opacity-0 transition-all duration-200 group-hover/pill:ml-0 group-hover/pill:w-3.5 group-hover/pill:opacity-100', !panel.open && 'rotate-180')} />
   </Button>
 }

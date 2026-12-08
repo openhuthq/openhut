@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net'
 import { gatewayServer } from '../../../src/server/gateway/gateway-server.ts'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
 import { artifacts } from '../../../src/plugins/artifacts/index.ts'
-import { artifactController, fileController, shareController } from '../../../src/plugins/artifacts/routes.ts'
+import { artifactController, fileController, shareController, withNewTabs } from '../../../src/plugins/artifacts/routes.ts'
 import { artifactService, cleanPath, kindOf, roleOf, sign, verify } from '../../../src/plugins/artifacts/service.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
@@ -129,14 +129,15 @@ test('over HTTP: the owner opens and shares, others get 404 until it is shared, 
   assert.equal((await app.inject({ url: `/api/shared-artifacts/${reset.shareUrl.split('/').at(-1)}` })).statusCode, 404)
 
   const res = await app.inject({ url: view.src })
-  assert.equal(res.body, page)
-  assert.equal(res.headers['content-security-policy'], 'sandbox allow-scripts allow-forms allow-popups allow-modals; frame-ancestors \'self\'')
+  assert.equal(res.body, withNewTabs(page))
+  assert.match(res.body, /target="_blank"/)
+  assert.equal(res.headers['content-security-policy'], 'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals; frame-ancestors \'self\'')
   assert.equal(res.headers['x-content-type-options'], 'nosniff')
   assert.equal(res.headers['cache-control'], 'private, no-cache')
   assert.equal(res.headers['x-frame-options'], undefined)
   const base = view.src.replace(/index\.html$/, '')
   assert.equal((await app.inject({ url: `${base}chart.js` })).body, 'draw()')
-  assert.equal((await app.inject({ url: `${base}orders/lisbon` })).body, page)
+  assert.equal((await app.inject({ url: `${base}orders/lisbon` })).body, withNewTabs(page))
   assert.equal((await app.inject({ url: `${base}missing.css` })).statusCode, 404)
   assert.equal((await app.inject({ url: `/a/${made.id}/${sign({ id: 'art_other' })}/index.html` })).statusCode, 404)
 
@@ -169,9 +170,9 @@ test('a title the agent chose stays when it republishes, and a page without one 
 test('a folder path opens its index.html before the entry, and an odd signature is a 404, not an error', async () => {
   const site = await artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'index.html', text: page }, { path: 'docs/index.html', text: 'docs' }] })
   const base = `/a/${site.id}/${sign({ id: site.id })}/`
-  assert.equal((await app.inject({ url: `${base}docs` })).body, 'docs')
-  assert.equal((await app.inject({ url: `${base}docs/` })).body, 'docs')
-  assert.equal((await app.inject({ url: `${base}elsewhere` })).body, page)
+  assert.equal((await app.inject({ url: `${base}docs` })).body, withNewTabs('docs'))
+  assert.equal((await app.inject({ url: `${base}docs/` })).body, withNewTabs('docs'))
+  assert.equal((await app.inject({ url: `${base}elsewhere` })).body, withNewTabs(page))
   const [exp, mac] = sign({ id: site.id }).split('.')
   assert.ok(!verify({ id: site.id, sig: `${exp}.${'é'.repeat(mac!.length)}` }))
   assert.equal((await app.inject({ url: `/a/${site.id}/${exp}.${encodeURIComponent('é'.repeat(mac!.length))}/index.html` })).statusCode, 404)

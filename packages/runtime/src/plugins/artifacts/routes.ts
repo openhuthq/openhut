@@ -5,7 +5,15 @@ import { IdParams } from '../../server/platform/responses.ts'
 import { who } from '../../server/team/identity.ts'
 import { artifactService } from './service.ts'
 
-export const SANDBOX = 'sandbox allow-scripts allow-forms allow-popups allow-modals; frame-ancestors \'self\''
+export const SANDBOX = 'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals; frame-ancestors \'self\''
+
+// Sites like GitHub refuse to open inside the frame, so a page's links to other sites open in a new tab.
+const NEW_TAB = '<script>addEventListener("click",(e)=>{const a=e.target.closest&&e.target.closest("a[href]");if(a&&!a.target&&a.origin!==location.origin){a.target="_blank";a.rel="noopener"}},true)</script>'
+
+export function withNewTabs(html: string): string {
+  const at = /<head[^>]*>|<!doctype[^>]*>/i.exec(html)
+  return at ? html.slice(0, at.index + at[0].length) + NEW_TAB + html.slice(at.index + at[0].length) : NEW_TAB + html
+}
 
 export const artifactController: FastifyPluginAsyncZod = async (app) => {
   app.get('/', ListRequest, async (req) => artifactService.list({ actor: await who(req), agentId: req.query.agent }))
@@ -32,7 +40,7 @@ export const fileController: FastifyPluginAsyncZod = async (app) => {
       .header('content-security-policy', pdf ? 'frame-ancestors \'self\'' : SANDBOX)
     if (file.kind === 'file') reply.header('content-disposition', `attachment; filename="${file.name.replace(/[^\w.-]/g, '_')}"`)
     else if (pdf) reply.header('content-disposition', 'inline')
-    return reply.send(Buffer.from(file.body))
+    return reply.send(file.type.startsWith('text/html') ? withNewTabs(Buffer.from(file.body).toString()) : Buffer.from(file.body))
   })
 }
 

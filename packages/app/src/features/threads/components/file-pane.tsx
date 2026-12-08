@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowExpand01Icon, ArrowLeft01Icon, ArrowShrink01Icon, Cancel01Icon, Download01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/error-note'
-import { I } from '@/components/kit'
+import { I, TABS_HEAD } from '@/components/kit'
 import { Md } from '@/components/markdown'
 import { requestBlob } from '@/lib/api-client'
 import { homeFileKey } from '@/lib/query-keys'
@@ -23,7 +24,7 @@ export function opensInPane(path: string): boolean {
   return ext in IMAGES || TEXT.has(ext)
 }
 
-export function FilePane({ agentId, threadId, path, sheet, still, enlarged, onEnlarge, onClose }: { agentId: string; threadId: string; path: string; sheet?: boolean; still?: boolean; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
+export function FilePane({ agentId, threadId, path, sheet, still, enlarged, tabs, onEnlarge, onClose }: { agentId: string; threadId: string; path: string; sheet?: boolean; still?: boolean; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
   const ext = extOf(path)
   const image = IMAGES[ext]
   const file = useQuery({
@@ -39,13 +40,13 @@ export function FilePane({ agentId, threadId, path, sheet, still, enlarged, onEn
   const name = path.slice(path.lastIndexOf('/') + 1)
   const data = file.data
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card">
-    <header className={cn('flex shrink-0 items-center gap-2 border-b border-hair', sheet ? 'h-[52px] px-2' : 'h-[60px] bg-canvas pr-2.5 pl-4')}>
+    <header className={cn('flex shrink-0 items-center gap-2 border-b border-hair', sheet ? 'h-11 px-2' : cn(TABS_HEAD, !tabs && 'pl-3'))}>
       {sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Back" title="Back" onClick={onClose}><I icon={ArrowLeft01Icon} size={18} /></Button>}
-      <span className="min-w-0 truncate font-medium">{name}</span>
+      {tabs ?? <span className="min-w-0 truncate font-medium">{name}</span>}
       <span className="flex-1" />
       <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Download" title="Download" onClick={() => void saveFile({ agentId, threadId, path }).catch(toastError)}><I icon={Download01Icon} size={16} /></Button>
       {onEnlarge && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label={enlarged ? 'Shrink' : 'Enlarge'} title={enlarged ? 'Shrink' : 'Enlarge'} onClick={() => onEnlarge(!enlarged)}><I icon={enlarged ? ArrowShrink01Icon : ArrowExpand01Icon} size={16} /></Button>}
-      {!sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Close" title="Close" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>}
+      {!sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label={tabs ? 'Close the split' : 'Close'} title={tabs ? 'Close the split' : 'Close'} onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>}
     </header>
     <div className={cn('relative min-h-0 flex-1 overflow-auto', still && 'pointer-events-none')}>
       {file.error && <div className="grid size-full place-items-center"><ErrorNote message={file.error.message} /></div>}

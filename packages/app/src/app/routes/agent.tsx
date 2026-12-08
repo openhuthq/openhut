@@ -1,16 +1,16 @@
 import { stepOf } from '@/lib/models'
 import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { ComputerIcon, Message01Icon, Settings02Icon } from '@hugeicons/core-free-icons'
+import { ComputerIcon, File01Icon, Message01Icon, Settings02Icon } from '@hugeicons/core-free-icons'
 import { HOVER, I, ICON_BUTTON } from '@/components/kit'
 import { Tooltip } from '@/components/ui/tooltip'
 import type { Agent } from '@openhut/common/agents/agent.ts'
-import { COMPUTER_PANE, ComputerDot, ComputerPane, ComputerWindow, HeadIcon, NeedsBadge, ThreadsCard, useAgentThreads } from '@/app/routes/agent-panel'
+import { COMPUTER_PANE, ComputerDot, ComputerPane, HeadIcon, NeedsBadge, ThreadsCard, useAgentThreads } from '@/app/routes/agent-panel'
 import { ErrorNote } from '@/components/error-note'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { useQueryClient } from '@tanstack/react-query'
 import { AGENT_DIALOGS, agentPath, artifactPath, goneAgentPath, threadRoute, type AgentDialog } from '@/config/paths'
-import { ArtifactDock, NotesMarkdown, type PaneProps } from '@/features/artifacts/artifact-pane'
+import { ArtifactDock, NotesMarkdown, SplitTabs, type PaneProps, type SplitTab } from '@/features/artifacts/artifact-pane'
 import { FILE_PREFIX, FilePane } from '@/features/threads/components/file-pane'
 import { useLast, usePresence } from '@/lib/motion'
 import { ArtifactCardLink } from '@/features/artifacts/artifact-card'
@@ -81,8 +81,10 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
   useEffect(() => { if (viewing) setThreadsInSplit(false) }, [viewing])
   const threadsOpen = viewing ? threadsInSplit : threadsPref
   const toggleThreads = () => viewing ? setThreadsInSplit(!threadsInSplit) : setThreadsPref(!threadsPref)
-  const [computerHidden, setComputerHidden] = useStoredFlag({ key: 'openhut.computerHidden', fallback: false })
-  const [computerPinned, setComputerPinned] = useState(false)
+  const [tabs, setTabs] = useState<string[]>([])
+  useEffect(() => setTabs([]), [agentId])
+  useEffect(() => { if (artifactId) setTabs((list) => list.includes(artifactId) ? list : [...list, artifactId]) }, [artifactId])
+  const openTabs = artifactId && !tabs.includes(artifactId) ? [...tabs, artifactId] : tabs
   const computerTab = artifactId === COMPUTER_PANE
   const threads = useAgentThreads(agentId)
   const parts = useMemo(() => ({ Artifact: ArtifactCardLink }), [])
@@ -93,28 +95,37 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
   const dialogs = dialog || !linked ? <Dialogs agent={agent.data} dialog={dialog} detail={detail} /> : <Dialogs agent={agent.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
   const hasBrowser = !phone && agent.data.browser && agent.data.canEdit
   const hasComputer = !phone && !agent.data.runsNowhere
-  const floating = hasComputer && !computerTab && !computerHidden && (browsing || computerPinned)
-  const toggleComputer = () => {
-    if (computerTab) { setComputerHidden(true); setComputerPinned(false); return leave() }
-    if (floating) { setComputerHidden(true); setComputerPinned(false); return }
-    setComputerHidden(false)
-    setComputerPinned(true)
+  const pick = (id: string) => navigate(artifactPath({ agentId, threadId: threadId ?? agentId, artifactId: id }))
+  const closeSplit = () => { setTabs([]); leave() }
+  const closeTab = (id: string) => {
+    const left = openTabs.filter((each) => each !== id)
+    setTabs(left)
+    if (id !== artifactId) return
+    const next = left[Math.min(openTabs.indexOf(id), left.length - 1)]
+    if (next) pick(next)
+    else leave()
   }
-  const expandComputer = () => navigate(artifactPath({ agentId, threadId: threadId ?? agentId, artifactId: COMPUTER_PANE }))
+  const computerOpen = viewing && openTabs.includes(COMPUTER_PANE)
+  const toggleComputer = () => computerOpen ? closeTab(COMPUTER_PANE) : pick(COMPUTER_PANE)
   const takeOver = () => navigate(agentPath({ agentId, dialog: 'browser' }))
   const data = agent.data
   const preview = hasBrowser ? <BrowserCard agent={data} docked bare open onClose={() => undefined} onBrowsing={setBrowsing} /> : undefined
   const paneOf = (id: string) => {
-    if (id === COMPUTER_PANE) return (props: PaneProps) => <ComputerPane agent={data} browsing={browsing} preview={preview} enlarged={props.enlarged} onEnlarge={props.onEnlarge} onTakeOver={hasBrowser ? takeOver : undefined}
-      onClose={() => { setComputerHidden(false); setComputerPinned(true); props.onClose() }} />
+    if (id === COMPUTER_PANE) return (props: PaneProps) => <ComputerPane agent={data} browsing={browsing} preview={preview} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onTakeOver={hasBrowser ? takeOver : undefined} onClose={props.onClose} />
     if (id.startsWith(FILE_PREFIX)) return (props: PaneProps) => <FilePane key={id} agentId={agentId} threadId={threadId ?? agentId} path={id.slice(FILE_PREFIX.length)} {...props} />
     return undefined
   }
+  const tabOf = (id: string): SplitTab => {
+    if (id === COMPUTER_PANE) return { id, icon: <I icon={ComputerIcon} size={14} />, label: 'Computer' }
+    if (id.startsWith(FILE_PREFIX)) return { id, icon: <I icon={File01Icon} size={14} />, label: id.slice(FILE_PREFIX.length).split('/').at(-1) }
+    return { id }
+  }
+  const tabBar = shownArtifact && <SplitTabs tabs={openTabs.map(tabOf)} active={shownArtifact} onPick={pick} onClose={closeTab} />
   const head = { open: threadsOpen, onToggle: toggleThreads }
   const settings = <Tooltip label="Settings"><a href={agentPath({ agentId, dialog: 'setup', detail: 'general' })} aria-label={`Settings for ${agent.data.name}`} className={cn(ICON_BUTTON, 'grid size-9 place-items-center rounded-full text-mute hover:text-ink', HOVER)}><I icon={Settings02Icon} size={17} /></a></Tooltip>
   const actions = phone ? <AgentActions agent={agent.data} /> : <>
     <HeadIcon icon={Message01Icon} label="Threads" active={threadsOpen} onClick={toggleThreads} badge={<NeedsBadge count={threads.needs} />} />
-    {hasComputer && <HeadIcon icon={ComputerIcon} label="Computer" active={floating || computerTab} onClick={toggleComputer} badge={<ComputerDot agent={agent.data} browsing={browsing} />} />}
+    {hasComputer && <HeadIcon icon={ComputerIcon} label="Computer" active={computerOpen} onClick={toggleComputer} badge={<ComputerDot agent={agent.data} browsing={browsing} />} />}
     {settings}
   </>
   return <>
@@ -125,9 +136,9 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
         onTitle={phone ? () => navigate(agentPath({ agentId, dialog: 'setup' })) : undefined} panel={phone ? undefined : head} /></ErrorBoundary>}
       {!phone && threadsOpen && <ThreadsCard agent={agent.data} threadId={starting ? 'new' : threadId ?? agent.data.id} onClose={toggleThreads} />}
     </div>
-    {artifactPane.mounted && shownArtifact && <ArtifactDock agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} onEnlarge={setEnlarged} onClose={leave}
+    {artifactPane.mounted && shownArtifact && <ArtifactDock agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} tabs={tabBar} onEnlarge={setEnlarged} onClose={closeSplit}
       pane={paneOf(shownArtifact)} />}
-    {hasComputer && !computerTab && <ComputerWindow agent={agent.data} browsing={browsing} shown={floating} preview={preview} onExpand={expandComputer} onHide={toggleComputer} />}
+    {hasBrowser && !computerTab && <span hidden><BrowserCard agent={data} docked bare open={false} onClose={() => undefined} onBrowsing={setBrowsing} /></span>}
     </div></ChatParts></NotesMarkdown>
     {dialogs}
   </>
