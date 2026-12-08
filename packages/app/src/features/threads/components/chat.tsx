@@ -115,12 +115,28 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   useEffect(() => { if (ready) chat.setMessages(thread.messages.map(uiMessageOf)) }, [thread.messages])
   useEffect(() => { if (ready && thread.activeTurn) void chat.resumeStream() }, [thread.activeTurn, fetchedAt, ready])
   useSeen({ agentId: agent.id, threadId: thread.id, count: thread.messages.length })
+  const [queued, setQueued] = useState<{ message: AgentMessage; sent: AbortController }[]>([])
+  useEffect(() => {
+    const refs = new Set(thread.messages.map((message) => (message.metadata as { ref?: unknown } | undefined)?.ref))
+    const landed = queued.filter((each) => refs.has(each.message.id))
+    for (const each of landed) each.sent.abort()
+    if (landed.length) setQueued((list) => list.filter((each) => !landed.includes(each)))
+  }, [thread.messages])
+  const queue = ({ message, people }: { message: AgentMessage; people: string[] }) => {
+    const sent = new AbortController()
+    setQueued((list) => [...list, { message, sent }])
+    const drop = () => setQueued((list) => list.filter((each) => each.sent !== sent))
+    openhut.fetch({ path: `${threadPath(thread.id)}/messages`, init: { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ trigger: 'submit-message', message, ...(people.length ? { people } : {}) }), signal: sent.signal } })
+      .then(async (response) => { if (!response.ok) throw new Error(plainError(await response.text())) })
+      .catch((err: unknown) => { if (sent.signal.aborted) return; drop(); toastError(err instanceof Error ? err : new Error(String(err))) })
+  }
   const send = (text: string, people: string[] = []) => {
     touch(thread)
     const files = attachments.items.flatMap(({ file }) => file ? [{ type: 'file' as const, mediaType: file.mediaType, filename: file.name, url: file.path }] : [])
+    attachments.clear()
+    if (busy) return queue({ message: { id: `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`, role: 'user', parts: [{ type: 'text', text }, ...files] }, people })
     tagged.current = people
     void chat.sendMessage(files.length ? { text, files } : { text })
-    attachments.clear()
   }
   const retry = () => void (thread.activeTurn ? chat.resumeStream() : chat.regenerate())
   const stored = thread.messages.map(uiMessageOf)
@@ -130,7 +146,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   const live = (streaming || !answered) && tail?.role === 'assistant' && !storedIds.has(tail.id) ? tail : undefined
   const optimistic = chat.messages.filter((message) => message.role === 'user').slice(stored.filter((message) => message.role === 'user').length)
   const agents = useAgents().data
-  const rows = threadRows({ stored, live, optimistic, lead: thread.lead, turns: thread.turns, busy })
+  const rows = threadRows({ stored, live, optimistic, queued: queued.map((each) => each.message), lead: thread.lead, turns: thread.turns, busy })
   const shown = rows.flatMap((row) => row.kind === 'message' && (agent.runsHere || row.message.role === 'user' || row.message.parts.some((part) => part.type !== 'step-start') || !row.live) ? [row.message] : [])
   const last = shown.at(-1)
   const streamFailure = chat.error && !busy && last?.role === 'assistant' ? plainError(chat.error.message) : undefined
@@ -148,7 +164,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
     return Promise.all(pending).then(() => stopThread({ agentId: agent.id, threadId: thread.id, only })).catch(toastError)
   } : undefined
   const clear = !phone && agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />
-  return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { if (busy) return false; send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} panel={panel} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={() => void stopThread({ agentId: agent.id, threadId: thread.id }).catch(toastError)} />}>
+  return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} panel={panel} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={() => void stopThread({ agentId: agent.id, threadId: thread.id }).catch(toastError)} />}>
     {rows.length ? <>
       {thread.id === agent.id && <><Welcome agent={agent} /><Day iso={thread.updatedAt} /></>}
       {rows.map((row) => {

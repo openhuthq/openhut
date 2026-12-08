@@ -71,9 +71,6 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const box = event.currentTarget.elements.namedItem('text')
-    const tapped = (event.nativeEvent as SubmitEvent).submitter
-    if (tapped && !pressHolds({ pressed: pressed.current, role: busy ? 'stop' : 'send', changedAt: changed.current, now: Date.now() })) return
-    if (busy) { keepComposerDown(); return onStop() }
     if (!(box instanceof HTMLTextAreaElement) || attachments.uploading) return
     const focused = wasTypingIn(box)
     box.blur()
@@ -120,7 +117,8 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
           {voice.phase === 'recording' && <Tooltip label="Cancel (Esc)"><Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Cancel recording" onClick={voice.cancel}><I icon={Cancel01Icon} size={16} /></Button></Tooltip>}
           {dictation && !listening && <Tooltip label="Dictate ⌥Space"><Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Dictate" disabled={!ready} onClick={() => void voice.start()}><I icon={Mic01Icon} size={16} /></Button></Tooltip>}
           {listening ? <Button type="button" variant="send" className={cn('rounded-full', HIT_44, voice.phase === 'transcribing' && 'bg-hover')} aria-label={voice.phase === 'recording' ? 'Done' : 'Transcribing'} disabled={voice.phase === 'transcribing'} onClick={voice.finish}>{voice.phase === 'recording' ? <I icon={Tick02Icon} className="text-primary-foreground" /> : <I icon={Loading03Icon} className="animate-spin text-ink" />}</Button>
-          : <Button type="submit" variant="send" className={cn('rounded-full', HIT_44)} onMouseDown={(event) => event.preventDefault()} onPointerDown={() => { pressed.current = busy ? 'stop' : 'send' }} aria-label={busy ? 'Stop' : 'Send'} title={busy ? 'Stop' : 'Send (Enter). Shift+Enter for a new line'} disabled={!busy && (!ready || nothing || attachments.uploading)}>{busy ? <span className="size-2.5 rounded-[2px] bg-primary-foreground" /> : <I icon={ArrowUp02Icon} className="text-primary-foreground" />}</Button>}</span>
+          : <>{busy && <Tooltip label="Stop"><Button type="button" variant="bare" className={cn(ICON_BUTTON, HIT_44)} aria-label="Stop" onMouseDown={(event) => event.preventDefault()} onPointerDown={() => { pressed.current = 'stop' }} onClick={() => { if (!pressHolds({ pressed: pressed.current, role: 'stop', changedAt: changed.current, now: Date.now() })) return; keepComposerDown(); onStop() }}><span className="size-2.5 rounded-[2px] bg-ink" /></Button></Tooltip>}
+          <Button type="submit" variant="send" className={cn('rounded-full', HIT_44)} onMouseDown={(event) => event.preventDefault()} aria-label="Send" title={busy ? 'Send now. It’s answered after the current step' : 'Send (Enter). Shift+Enter for a new line'} disabled={!ready || nothing || attachments.uploading}><I icon={ArrowUp02Icon} className="text-primary-foreground" /></Button></>}</span>
       </div>
     </form>
     {voice.problem && <VoiceProblem problem={voice.problem} onRetry={voice.canRetry ? voice.retry : undefined} />}
