@@ -877,7 +877,7 @@ test('a reply retried on its own takes the place of the one it replaces, so rows
 
 test('a reply stays Starting while the agent is still starting, and thinks only once the agent answers (the logged send and retry)', () => {
   const said: string[] = []
-  const live = { thinking: () => said.push('thinking'), replying: () => said.push('replying'), step: (label: string) => said.push(label), end: () => undefined }
+  const live = { thinking: () => said.push('thinking'), between: () => said.push('between'), replying: () => said.push('replying'), step: (label: string) => said.push(label), end: () => undefined }
   const chunks = [{ type: 'start' }, { type: 'data-status', data: { text: 'Starting Chief of Staff…' } }, { type: 'data-status', data: { text: '' } }, { type: 'text-delta', id: 't', delta: 'Hi' }] as const
   for (const chunk of chunks) toLive({ live, chunk: chunk as never })
   assert.deepEqual(said, ['thinking', 'thinking', 'replying'])
@@ -885,6 +885,15 @@ test('a reply stays Starting while the agent is still starting, and thinks only 
   toLive({ live, chunk: { type: 'start' } as never })
   toLive({ live, chunk: { type: 'data-status', data: { text: 'Starting Chief of Staff…' } } as never })
   assert.deepEqual(said, [])
+})
+
+test('a running step shows its label; once it finishes the reply is Thinking, not stuck on the finished step', () => {
+  const said: string[] = []
+  const live = { thinking: () => undefined, between: () => said.push('Thinking'), replying: () => undefined, step: (label: string) => said.push(label), end: () => undefined }
+  const work = (status: string) => ({ type: 'data-work', id: 'work', data: { calls: [{ id: 'c1', tool: 'todo', app: null, kind: 'other', label: 'List todo', past: 'Listed todo', status, ms: 0 }], ms: 0 } })
+  toLive({ live, chunk: work('running') as never })
+  toLive({ live, chunk: work('done') as never })
+  assert.deepEqual(said, ['List todo', 'Thinking'])
 })
 
 test('Retry on one reply works when a sibling reply was stopped rather than failed', () => {

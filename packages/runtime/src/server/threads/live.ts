@@ -2,7 +2,7 @@ import type { Subagent } from '@openhut/common/agents/subagent.ts'
 import { LIVE_TYPING_MS, type AgentLive, type LiveDown, type LivePerson, type LiveThreadBoard } from '@openhut/common/live.ts'
 
 export type Viewer = { person: Omit<LivePerson, 'state'>; send: (message: LiveDown) => void }
-export type LiveTurnHandle = { thinking: () => void; replying: () => void; step: (label: string) => void; end: () => void }
+export type LiveTurnHandle = { thinking: () => void; between: () => void; replying: () => void; step: (label: string) => void; end: () => void }
 
 const IDLE: AgentLive = { state: 'idle' }
 const rooms = new Map<string, Map<object, Viewer>>()
@@ -79,6 +79,7 @@ export const liveThreads = {
       thinking: () => { if (agents.get(thread)?.get(agentId)?.state === 'starting') setAgent({ state: 'thinking', ...base }) },
       replying: () => setAgent({ state: 'replying', ...base }),
       step: (label) => setAgent({ state: 'working', step: label, ...base }),
+      between: () => setAgent({ state: 'thinking', ...base }),
       end: () => {
         if (!mine()) return
         turns.delete(key)

@@ -255,7 +255,8 @@ function SentFile({ name, path, mediaType }: { name: string; path: string; media
   const thumb = useThumb({ agentId, threadId, path, mediaType })
   const [open, setOpen] = useState(false)
   return <>
-    <FileChip name={name} image={mediaType.startsWith('image/')} thumb={thumb} onOpen={() => thumb ? setOpen(true) : save(path)} />
+    {thumb ? <button type="button" aria-label={`Open ${name}`} onClick={() => setOpen(true)} className="block cursor-zoom-in overflow-hidden rounded-xl border-[0.5px] border-hair bg-transparent p-0"><img src={thumb} alt={name} className="block max-h-[240px] max-w-[min(320px,100%)] object-cover" /></button>
+      : <FileChip name={name} image={mediaType.startsWith('image/')} onOpen={() => save(path)} />}
     {open && thumb && <ImageViewer src={thumb} name={name} onClose={() => setOpen(false)} />}
   </>
 }
