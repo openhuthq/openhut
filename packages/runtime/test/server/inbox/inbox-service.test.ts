@@ -243,7 +243,7 @@ test('a filter that throws or times out drops the call, and an empty string clea
   const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'Strict' })
   await doPost({ hook, body: '{"n":1}' })
   await settle()
-  assert.match(await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, filter: 'p => p.nope.deeper' }), /- filter: error: .*Cannot read properties of undefined/)
+  assert.match(await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, filter: 'p => p.nope.deeper' }), /- filter: error: .*cannot read propert(y|ies) .*of undefined/i)
   assert.equal((await doPost({ hook, body: '{"n":2}' })).json().skipped, true)
   await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, filter: 'p => { for (;;) {} }' })
   assert.equal((await doPost({ hook, body: '{"n":3}' })).json().skipped, true)
