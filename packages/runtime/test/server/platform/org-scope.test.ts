@@ -87,3 +87,33 @@ test('in Cloud a request finds its org by slug, and an org API without one is a 
     orgScope.single = true
   }
 })
+
+test('a computer belongs to one org: another org can’t list it, and its token still finds it', async () => {
+  await migrate()
+  const { admit, newComputerToken } = await import('../../../src/server/computers/computer-service.ts')
+  const { sha } = await import('../../../src/server/platform/secrets.ts')
+  const token = newComputerToken()
+  await orgScope.run('org_scopea', () => db.insertInto('computer').values({ id: 'cm_scopea', name: 'Box A', token_hash: sha(token), expires_at: null }).execute())
+  const names = (org: string) => orgScope.run(org, () => db.selectFrom('computer').select('id').where('id', 'like', 'cm_scope%').execute())
+  assert.deepEqual(await names('org_scopea'), [{ id: 'cm_scopea' }])
+  assert.deepEqual(await names('org_scopeb'), [])
+  orgScope.single = false
+  try {
+    assert.equal((await admit(token))?.row.org_id, 'org_scopea')
+  } finally {
+    orgScope.single = true
+  }
+})
+
+test('a computer from before orgs takes the org of the agents running on it', async () => {
+  await migrate()
+  await owner()
+  await orgScope.run('org_scopeb', () => db.insertInto('agent').values({ ...agent('ag_scopeb9', 209), runs_on: 'cm_scopeold' }).execute())
+  await orgScope.everywhere(async () => {
+    await sql`alter table computer drop column org_id`.execute(db)
+    await sql`insert into computer (id, name, token_hash, expires_at) values ('cm_scopeold', 'Old', 'h_old', null), ('cm_scopeidle', 'Idle', 'h_idle', null)`.execute(db)
+  })
+  await migrate()
+  const { rows } = await orgScope.everywhere(() => sql<{ id: string; org_id: string }>`select id, org_id from computer where id in ('cm_scopeold', 'cm_scopeidle') order by id`.execute(db))
+  assert.deepEqual(rows, [{ id: 'cm_scopeidle', org_id: 'org_home' }, { id: 'cm_scopeold', org_id: 'org_scopeb' }])
+})

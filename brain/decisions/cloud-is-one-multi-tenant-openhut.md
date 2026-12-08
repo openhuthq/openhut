@@ -16,6 +16,6 @@ The plane (`packages/cloud`) ran sign-in, orgs and credits, and each org got its
 
 ## Consequences
 - A query with no org fails closed in Cloud, and `onSend` blocks a response that carries another org's row.
-- Install-wide tables are `org` and `computer` only. Boot loops run once per org (`orgScope.each`), and durable jobs carry `org_id`.
+- Install-wide tables are `org`, `account` and `session` only. `computer` was install-wide until 2026-12-08, which let every org list (and place agents on) computers another org joined; it is now per org. A joining computer has no org in its URL, so `admit` finds its row by token across orgs (`orgScope.everywhere`) and the rest of its link runs in that row's org. A computer that existed before takes the org of the agents that run on it when `org_id` is first added; one with no agents stays in `org_home`. Boot loops run once per org (`orgScope.each`), and durable jobs carry `org_id`.
 - `agent.net` is unique across orgs, which caps all orgs together at 250 agents.
 - Credits belong to an org, not to the owner of several orgs.

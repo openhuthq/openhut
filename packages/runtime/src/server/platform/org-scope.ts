@@ -12,7 +12,7 @@ import { HttpError } from './http-error.ts'
 
 export const HOME_ORG = 'org_home'
 export const ALL = '*'
-const GLOBAL = new Set(['org', 'account', 'session', 'computer'])
+const GLOBAL = new Set(['org', 'account', 'session'])
 const KEYED = new Set(['setting', 'thread'])
 const ROOT = /^\/(api\/(cloud|computers\/link|health)|health|auth|sign-out)(\/|\?|$)/
 const SLUG = /^\/([a-z0-9][a-z0-9_-]{1,38}[a-z0-9])(?=\/|$|\?)/

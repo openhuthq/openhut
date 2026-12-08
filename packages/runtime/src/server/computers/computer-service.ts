@@ -13,6 +13,7 @@ import type { Database } from '../platform/db-schema.ts'
 import { emit, log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { newId, sha } from '../platform/secrets.ts'
+import { orgScope } from '../platform/org-scope.ts'
 import { forward, type Link } from '../relay/forward.ts'
 import type { Caller } from '../team/identity.ts'
 import { HERE } from '../team/home.ts'
@@ -76,6 +77,7 @@ export const computerService = {
     const found = await admit(/^Bearer (\S{20,200})$/.exec(req.headers.authorization ?? '')?.[1])
     if (!found) return socket.close(4401, 'This computer’s code is wrong, expired or removed. Add it again from Settings › Computers.')
     const { row, token } = found
+    const inOrg = <T>(fn: () => T): T => orgScope.run(row.org_id, fn)
     if (socket.readyState !== socket.OPEN) return
     let alive = true
     const ping = setInterval(() => {
@@ -94,7 +96,7 @@ export const computerService = {
         heard: (message) => {
           const hello = z.safeParse(Hello, message)
           if (!hello.success) return
-          void hear({ row, link, hello: hello.data }).then(() => onHello(row.id)).catch((err: unknown) => log.warn({ event: 'computer.hello_failed', computer: row.id, error: messageOf(err) }))
+          void inOrg(() => hear({ row, link, hello: hello.data }).then(() => onHello(row.id))).catch((err: unknown) => log.warn({ event: 'computer.hello_failed', computer: row.id, error: messageOf(err) }))
         },
       }),
     }
@@ -112,8 +114,8 @@ export const computerService = {
       clearInterval(ping)
       link.mux.close()
       forward.unlink({ computer: row.id, link })
-      void db.updateTable('computer').set({ seen_at: new Date() }).where('id', '=', row.id).execute().catch(() => undefined)
-      emit({ name: 'computer.offline', target: { type: 'computer', id: row.id } })
+      void inOrg(() => db.updateTable('computer').set({ seen_at: new Date() }).where('id', '=', row.id).execute()).catch(() => undefined)
+      inOrg(() => emit({ name: 'computer.offline', target: { type: 'computer', id: row.id } }))
     })
     forward.link({ computer: row.id, link })
     link.mux.say({ type: 'welcome', runtimeImage: config.runtimeImage, runtimeHash: config.runtimeHash, ...token && { token } })
@@ -124,8 +126,13 @@ export function newComputerToken(): string {
   return `ohj_${randomBytes(32).toString('base64url')}`
 }
 
+// A joining computer has no org in its URL: its token finds its row, and so its org, across all orgs.
 export async function admit(token: string | undefined): Promise<{ row: Row; token?: string } | undefined> {
   if (!token) return undefined
+  return orgScope.everywhere(() => claim(token))
+}
+
+async function claim(token: string): Promise<{ row: Row; token?: string } | undefined> {
   const row = await db.selectFrom('computer').selectAll().where('token_hash', '=', sha(token)).executeTakeFirst()
   if (!row) return undefined
   if (!row.expires_at) return { row }
