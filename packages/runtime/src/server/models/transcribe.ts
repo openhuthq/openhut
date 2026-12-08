@@ -11,7 +11,7 @@ const MAX_BYTES = 10 * 1024 * 1024
 const TIMEOUT_MS = 60_000
 const OPENROUTER_MODEL = 'openai/whisper-large-v3-turbo'
 const OPENAI_MODEL = 'gpt-4o-mini-transcribe'
-const UPSTREAM: Record<number, [status: number, reason: string]> = { 401: [502, 'rejected-key'], 402: [402, 'no-credits'], 429: [429, 'rate-limit'] }
+const UPSTREAM: Record<number, [status: number, reason: string]> = { 401: [502, 'rejected-key'], 402: [402, 'no-credits'], 403: [402, 'no-credits'], 429: [429, 'rate-limit'] }
 
 export const transcribeController: FastifyPluginAsyncZod = async (app) => {
   app.addHook('onRequest', async (req) => { await who(req) })
