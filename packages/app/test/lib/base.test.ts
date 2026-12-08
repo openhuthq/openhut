@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { joinBase, sameHut, stripBase } from '../../src/lib/base.ts'
+import { hutPage, joinBase, sameHut, stripBase } from '../../src/lib/base.ts'
 
 test('at the root every path stays as it is', () => {
   assert.equal(joinBase({ path: '/api/me', base: '' }), '/api/me')
@@ -25,4 +25,13 @@ test('the organization switcher marks the organization whose path the page is un
   assert.equal(sameHut({ url: 'https://cloud.openhut.dev/side', here, base: '/acme' }), false)
   assert.equal(sameHut({ url: 'https://agents.example.com/', here: 'https://agents.example.com/agents', base: '' }), true)
   assert.equal(sameHut({ url: 'not a url', here, base: '/acme' }), false)
+})
+
+test('hutPage is true only for an agent page on this hut, so server pages like live previews still open in a new tab', () => {
+  const here = 'https://cloud.openhut.dev/acme/agents/ag_1'
+  assert.equal(hutPage({ url: 'https://cloud.openhut.dev/acme/agents/ag_1/a/art_1', here, base: '/acme' }), true)
+  assert.equal(hutPage({ url: '/acme/agents/ag_2', here, base: '/acme' }), true)
+  assert.equal(hutPage({ url: 'https://cloud.openhut.dev/acme/live/tok/', here, base: '/acme' }), false)
+  assert.equal(hutPage({ url: 'https://cloud.openhut.dev/other/agents/ag_1', here, base: '/acme' }), false)
+  assert.equal(hutPage({ url: 'https://github.com/agents/x', here, base: '/acme' }), false)
 })
