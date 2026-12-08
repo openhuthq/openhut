@@ -20,11 +20,12 @@ function answering<T extends Said>({ base, live, lead, turns, busy }: { base: T[
   const addressed = addressedBy(base[asked], lead)
   const rank = rankIn(addressed)
   const answered = new Set(replies.map((message) => authorOf(message, lead)))
-  const streamed = live && !answered.has(authorOf(live, lead)) ? live : undefined
+  const working = new Set(turns.map((turn) => turn.agentId))
+  const streamed = live && (!answered.has(authorOf(live, lead)) || working.has(authorOf(live, lead))) ? live : undefined
   const tail: { agentId: string; at: number; row: ThreadRow<T> }[] = replies.map((message, at) => ({ agentId: authorOf(message, lead), at, row: { kind: 'message', message, live: false } }))
   if (streamed) tail.push({ agentId: authorOf(streamed, lead), at: tail.length, row: { kind: 'message', message: streamed, live: true } })
-  for (const agentId of addressed) {
-    if (answered.has(agentId) || (streamed && authorOf(streamed, lead) === agentId)) continue
+  for (const agentId of new Set([...addressed, ...working])) {
+    if ((answered.has(agentId) && !working.has(agentId)) || (streamed && authorOf(streamed, lead) === agentId)) continue
     const mine = turns.filter((turn) => turn.agentId === agentId)
     if (!busy && !mine.length) continue
     const state = mine.length && mine.every((turn) => turn.state === 'queued') ? 'queued' : 'starting'

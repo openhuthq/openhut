@@ -148,6 +148,9 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const mentions = z.safeParse(Addressed, message.metadata).data?.mentions
   const stage = useRef<Stage>(undefined)
   const born = useRef(Date.now())
+  const progress = `${message.parts.length}:${stored?.calls.map((call) => call.status).join(',') ?? ''}`
+  const moved = useRef({ progress, at: startedAt ? Date.parse(startedAt) : born.current })
+  if (moved.current.progress !== progress) moved.current = { progress, at: Date.now() }
   const next = stageOf({ step, spoke: blocks.length > 0 })
   const sure = next !== 'thinking' || Date.now() - born.current > STAGE_GRACE_MS
   const key = `${threadId}:${agent.id}`
@@ -161,9 +164,9 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const running = stored && splitLive({ work: stored, live }).running
   const status = waiting && <div role="status" className="mb-3 flex h-8 min-w-0 items-center gap-2.5 pl-0.5 text-sm text-ink phone:text-base/[20px]">
     <span className="grid size-8 shrink-0 place-items-center"><Orb state={running ? orbOf(running.tool) : 'solving'} size={28} label={agent.name} /></span>
-    {shownStep && shownStep !== WAITING ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate">{shownStep}</span><span className="text-mute"><Since from={startedAt ? Date.parse(startedAt) : born.current} /></span></span>
+    {shownStep && shownStep !== WAITING ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate">{shownStep}</span><span className="text-mute"><Since from={moved.current.at} /></span></span>
       : shownStep === WAITING ? <span className="truncate">Waiting…</span>
-      : liveThread ? <WorkStatus threadId={liveThread} agentId={agent.id} thought={thought} from={startedAt ? Date.parse(startedAt) : born.current} />
+      : liveThread ? <WorkStatus threadId={liveThread} agentId={agent.id} thought={thought} from={moved.current.at} />
       : <span className="truncate">{thought ? `${thought}…` : 'Thinking…'}</span>}
     {stop && <StopButton name={agent.name} onStop={stop} />}
   </div>
