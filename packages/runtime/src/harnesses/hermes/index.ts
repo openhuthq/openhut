@@ -1,6 +1,6 @@
 import type { Harness } from '../../core/agent.ts'
 import { agentd, forgetStates } from '../../server/platform/agentd.ts'
-import { chat } from './chat.ts'
+import { chat, stopRun } from './chat.ts'
 import { written } from './events.ts'
 import { render } from './render.ts'
 
@@ -22,4 +22,6 @@ export const hermes: Harness = {
   forget: (id) => souls.delete(id),
 
   chat,
+
+  stopRun,
 }

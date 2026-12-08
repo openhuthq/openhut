@@ -60,6 +60,7 @@ test('a long tool call streams as it starts, and stopping the turn stops the Her
   })()
   await assert.rejects(reading, { name: 'AbortError' })
   assert.deepEqual(events, [
+    { type: 'run', id: RUN },
     { type: 'status', text: 'Waiting for the model to answer' },
     { type: 'tool', progress: { tool: 'terminal', label: 'vite dev --port 8813', toolCallId: 'call_1', status: 'running' } },
   ])
@@ -72,6 +73,7 @@ test('a turn Hermes holds behind an earlier one says it is waiting, stops saying
   const events: ChatEvent[] = []
   for await (const event of chat({ agent, session: agent.id, message: { role: 'user', content: 'are you working?' }, system: '', signal: new AbortController().signal })) events.push(event)
   assert.deepEqual(events, [
+    { type: 'run', id: RUN },
     { type: 'status', text: WAITING },
     { type: 'status', text: '' },
     { type: 'reasoning', delta: 'They want to know if I started.' },

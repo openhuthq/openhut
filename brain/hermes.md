@@ -58,3 +58,7 @@ Every agent runs on Hermes Agent (Nous Research, MIT). Docs: https://hermes-agen
 Hermes replays a thread's stored system prompt every turn (prefix cache), so a new SOUL.md (Browser on, edited instructions) never reached threads already open; the agent kept saying it had no browser. agentd runs `hermes sessions refresh-prompts` whenever SOUL.md changes; each open thread rebuilds once on its next turn and keeps its history (2026-11-20).
 
 - **To read what an agent is actually told (2026-12-07):** SOUL.md is every plugin's `agent().instructions`, joined in plugin order (`harnesses/hermes/render.ts`). Render it with `render({ agent, connections, ... })` under `--import ./test/server/env.ts`, as `test/harnesses/hermes/render.test.ts` does. Check the result against the owner's own instructions for conflicts before you blame the model.
+
+## A server restart leaves the Hermes run going
+
+Hermes keeps a turn running when our connection drops, and it runs one turn per session at a time. After our server restarts (an update), every new message in that chat waits behind the cut-off run, showing only "Waiting for an earlier task to finish", with no way to see or stop it; Hermes has no route that lists runs. So the server saves each run's id as `messageMetadata.run` in the turn's chunks, and `threadService.recover` posts `/v1/runs/<id>/stop` for a cut-off turn at boot (2026-12-08, SEO Boss on Cloud after the 0.6.1239 swap).

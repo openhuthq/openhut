@@ -496,6 +496,9 @@ export const threadService = {
     const lead = chat.agent.id
     const me = agentId ?? lead
     const waiting = unanswered({ said, agentId: me, lead })
+    const run = z.safeParse(z.object({ run: z.string() }), message.metadata).data?.run
+    const row = run && await db.selectFrom('agent').select(['id', 'name', 'net', 'channel_key']).where('id', '=', me).executeTakeFirst()
+    if (run && row) await autonomous.stopRun({ agent: row, run }).catch((err: unknown) => log.warn({ event: 'turn.stop_run_failed', thread, error: messageOf(err) }))
     if (!message.parts.length) return
     const tools = callsOf(message)
     const last = waiting.at(-1)
@@ -1135,6 +1138,10 @@ async function relay({ agent, session, message, writer, signal, work, retry = fa
     if (event.type === 'error') throw new Error(modelFailure({ name: agent.name, message: event.message }))
     if (event.type === 'done') ({ finish, ended } = event)
     if (event.type === 'status') say(event.text)
+    if (event.type === 'run') {
+      writer.write({ type: 'message-metadata', messageMetadata: { run: event.id } })
+      continue
+    }
     if (event.type === 'tool' || event.type === 'text' || event.type === 'reasoning') say('')
     if (thinking && event.type !== 'reasoning' && event.type !== 'status') {
       writer.write({ type: 'reasoning-end', id: `r${thought}`, providerMetadata: { openhut: { ms: Date.now() - thinking } } })

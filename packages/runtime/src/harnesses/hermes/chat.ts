@@ -73,7 +73,10 @@ export async function* chat({ agent, session, message, system, signal, tries = 0
         continue
       }
       const chunk = z.safeParse(Chunk, parseJson(event.data)).data
-      run ??= chunk?.id
+      if (!run && chunk?.id) {
+        run = chunk.id
+        yield { type: 'run', id: run }
+      }
       if (chunk?.error && !heard && RESTART.test(chunk.error.message) && tries < RESTART_TRIES) {
         yield { type: 'status', text: 'Thinking…' }
         await new Promise((resolve) => setTimeout(resolve, RESTART_PAUSE_MS))
@@ -107,7 +110,7 @@ async function queued({ agent, run }: { agent: { id: string; net: number; channe
   return found?.status === 'queued'
 }
 
-async function stopRun({ agent, run }: { agent: { id: string; net: number; channel_key: string }; run: string }): Promise<void> {
+export async function stopRun({ agent, run }: { agent: { id: string; net: number; channel_key: string }; run: string }): Promise<void> {
   for (let tries = 0; tries < STOP_TRIES; tries++) {
     const res = await forward.fetch({ agent, path: `/v1/runs/${encodeURIComponent(run)}/stop`, init: {
       method: 'POST', headers: { authorization: `Bearer ${unseal(agent.channel_key)}` }, signal: AbortSignal.timeout(STOP_MS),
