@@ -404,7 +404,7 @@ test('a turn that fails after a tool call is saved with the error, and the call 
   assert.equal(saved.role, 'assistant')
   const work = saved.parts.find((part) => part.type === 'data-work')?.data
   assert.equal(work?.error, 'Faller\'s model failed: overloaded')
-  assert.deepEqual(work?.calls.map((call) => [call.label, call.status, call.error]), [['Run a command', 'failed', undefined]])
+  assert.deepEqual(work?.calls.map((call) => [call.label, call.status, call.error]), [['Run ls', 'failed', undefined]])
 })
 
 test('a turn that ends without text, is interrupted or loses its connection still ends with a visible reason, saved with it', async () => {
