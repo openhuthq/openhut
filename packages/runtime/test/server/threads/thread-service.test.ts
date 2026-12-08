@@ -153,7 +153,7 @@ test('a turn streams the agent\'s reply in order, with one work part that stores
   assert.equal(work[0].data.calls.length, 2)
   assert.deepEqual({ ...search, ms: 0 }, { id: 'b', tool: 'web_search', app: null, kind: 'read', label: 'Search the web', past: 'Searched the web', input: 'orders table', ms: 0, status: 'done' })
   assert.deepEqual({ ...query, ms: 0 }, {
-    id: 'c', tool: 'query', app: 'Postgres', connectionId: 'cn_chatpgsql', kind: 'read', label: 'Query Postgres', past: 'Queried Postgres',
+    id: 'c', tool: 'query', app: 'Postgres', connectionId: 'cn_chatpgsql', kind: 'read', label: 'count orders', past: 'count orders',
     input: '{\n  "sql": "select count(*) from orders"\n}', error: 'connect ETIMEDOUT 10.0.0.5:5432', ms: 0, status: 'failed',
   })
   assert.equal(work[0].data.error, undefined)

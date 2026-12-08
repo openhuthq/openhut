@@ -78,7 +78,7 @@ function eventOf(update: SessionUpdate): ChatEvent | undefined {
       const tool = isRecord(meta) && typeof meta.toolName === 'string' ? meta.toolName : update.title ?? undefined
       const input = isRecord(update.rawInput) ? update.rawInput : {}
       const label = typeof input.name === 'string' ? input.name : update.title ?? undefined
-      return { type: 'tool', progress: { tool, toolCallId: update.toolCallId, status: update.status, label } }
+      return { type: 'tool', progress: { tool, toolCallId: update.toolCallId, status: update.status, label, ...typeof input.description === 'string' && { description: input.description } } }
     }
     default:
       return undefined
