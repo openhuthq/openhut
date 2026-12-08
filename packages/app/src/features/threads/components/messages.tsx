@@ -29,8 +29,9 @@ import { Notified, placeName, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { doneText, WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
 import { homePathsIn, linkHomeFiles } from '@/features/threads/files'
-import { agentRowHeight, errorParts, errorUnder, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
+import { agentRowHeight, orbOf, splitLive, errorParts, errorUnder, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
 import { RetryButton, StopButton, WorkLine } from '@/features/threads/components/work'
+import { Orb } from '@/components/orb'
 import { MessageCard } from '@/features/threads/components/card'
 import { bullets, media, settled } from '@/lib/markdown'
 import { copyText } from '@/lib/clipboard'
@@ -154,8 +155,9 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const handed = z.safeParse(Handed, message.metadata).data?.to.filter((id) => id !== agent.id) ?? []
   const dock = useContext(ThinkingDock)
   const waiting = live && !blocks.length
+  const running = stored && splitLive({ work: stored, live }).running
   const status = waiting && <div role="status" className="mb-3 flex h-8 min-w-0 items-center gap-2.5 pl-0.5 text-sm text-ink phone:text-base/[20px]">
-    <span className={cn('grid size-8 shrink-0 origin-bottom place-items-center', 'talking motion-safe:animate-[hop_1.8s_ease-in-out_infinite]')}><Face agent={agent} size={32} snug label={agent.name} /></span>
+    <span className="grid size-8 shrink-0 place-items-center"><Orb state={running ? orbOf(running.tool) : 'solving'} label={agent.name} /></span>
     {shownStep && shownStep !== WAITING ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate">{shownStep}</span><span className="text-mute"><Since from={startedAt ? Date.parse(startedAt) : born.current} /></span></span>
       : shownStep === WAITING ? <span className="truncate">Waiting…</span>
       : liveThread ? <WorkStatus threadId={liveThread} name={agent.name} from={startedAt ? Date.parse(startedAt) : born.current} />
@@ -167,7 +169,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   return <>{waiting && docked}{named && !waiting && <div className={cn(SYSTEM, 'justify-center')}>Message from <span className={cn('inline-flex items-center gap-1 font-medium text-body', live && 'talking')}><Face agent={agent} size={16} />{agent.name}</span></div>}<div data-reply={message.id} data-author={agent.id} className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
     <Tooltip label={agent.name} side="bottom"><span className={cn('-mt-1 shrink-0', live && !blocks.length && 'talking')}><Face agent={agent} size={28} /></span></Tooltip>
     <CopyMenu text={textOf(message)}><div className={cn(agentRowHeight({ named, answered: blocks.length > 0 || !!work }), 'flex min-w-0 flex-col gap-2 rounded-xl transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu')}>
-      {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
+      {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} docked={waiting} onRetry={onRetry} />}
       {blocks.map((block, index) => block.type === 'text'
         ? <div key={index} className={cn('msg-t text-base/[22px]', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
@@ -213,7 +215,7 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
   const other = author && me && author !== me ? author : undefined
   if (other && call?.card) return <div className="flex flex-col items-end gap-1.5"><span className="text-[13px] text-mute">{named(other)}</span><CallCardMessage call={call} card={call.card} name={other} text={text} /></div>
   const sentFiles = files.length > 0 && <div className={cn('flex max-w-[78%] flex-wrap gap-1.5', !other && 'justify-end')}>{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</div>
-  const bubble = (className: string) => text && <CopyMenu text={text}><div className={cn('max-w-[min(520px,78%)] rounded-xl px-3 py-1.5 text-base/[22px] [overflow-wrap:anywhere] transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none', className)}>{body}</div></CopyMenu>
+  const bubble = (className: string) => text && <CopyMenu text={text}><div className={cn('max-w-[min(520px,78%)] rounded-xl px-3 py-1.5 text-base/[22px] [overflow-wrap:anywhere] transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none', className)}><Folded long={isLong(text)}>{body}</Folded></div></CopyMenu>
   if (other) return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
     <Tooltip label={named(other)} side="bottom"><span className="shrink-0"><PersonFace name={named(other)} email={other} size={28} title="" /></span></Tooltip>
     <div className="flex min-w-0 flex-col items-start gap-1">
@@ -228,6 +230,18 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
     {bubble('rounded-br-[4px] bg-primary text-primary-foreground dark:bg-[color-mix(in_oklch,var(--ink)_13%,var(--canvas))] dark:text-ink origin-bottom-right')}
     {seen && <SeenBy threadId={seen} />}
   </div>
+}
+
+// ponytail: length-based, not measured; a short text with a huge table still shows whole.
+const isLong = (text: string) => text.length > 1500 || text.split('\n').length > 24
+
+function Folded({ long, children }: { long: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  if (!long) return children
+  return <>
+    <div className={cn(!open && 'max-h-[264px] overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]')}>{children}</div>
+    <Button type="button" variant="bare" onClick={() => setOpen(!open)} className="mt-1 mb-0.5 h-auto p-0 text-sm font-medium text-inherit opacity-80 hover:opacity-100">{open ? 'Show less' : 'Show more'}</Button>
+  </>
 }
 
 function CopyMenu({ text, children }: { text: string; children: ReactElement }) {
