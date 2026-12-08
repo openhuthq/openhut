@@ -218,7 +218,13 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
   const named = (email: string) => people?.find((person) => person.email === email)?.name || personName(email)
   const other = author && me && author !== me ? author : undefined
   if (other && call?.card) return <div className="flex flex-col items-end gap-1.5"><span className="text-[13px] text-mute">{named(other)}</span><CallCardMessage call={call} card={call.card} name={other} text={text} /></div>
-  const sentFiles = files.length > 0 && <div className={cn('flex max-w-[78%] flex-wrap gap-1.5', !other && 'justify-end')}>{files.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)}</div>
+  const sent = (list: typeof files) => list.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)
+  const images = files.filter((file) => file.mediaType.startsWith('image/'))
+  const docs = files.filter((file) => !file.mediaType.startsWith('image/'))
+  const sentFiles = files.length > 0 && <div className={cn('flex max-w-[78%] flex-col gap-1.5', other ? 'items-start' : 'items-end')}>
+    {images.length > 0 && <div className={cn('flex flex-wrap gap-1.5', !other && 'justify-end')}>{sent(images)}</div>}
+    {sent(docs)}
+  </div>
   const bubble = (className: string) => text && <CopyMenu text={text}><div className={cn('max-w-[min(520px,78%)] rounded-xl px-3 py-1.5 text-base/[22px] [overflow-wrap:anywhere] transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none', className)}><Folded>{body}</Folded></div></CopyMenu>
   if (other) return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
     <Tooltip label={named(other)} side="bottom"><span className="shrink-0"><PersonFace name={named(other)} email={other} size={28} title="" /></span></Tooltip>
@@ -267,11 +273,11 @@ function SentFile({ name, path, mediaType }: { name: string; path: string; media
   const { agentId, threadId, show } = useContext(ChatFiles)
   const thumb = useThumb({ agentId, threadId, path, mediaType })
   if (!thumb) return <FileChip name={name} image={mediaType.startsWith('image/')} onOpen={() => show(path)} />
-  return <Thumb src={thumb} name={name} onOpen={() => show(path)} />
+  return <Thumb src={thumb} name={name} square onOpen={() => show(path)} />
 }
 
-function Thumb({ src, name, onOpen }: { src: string; name: string; onOpen: () => void }) {
-  return <Button type="button" variant="bare" aria-label={`Open ${name}`} onClick={onOpen} className="block h-auto w-fit cursor-pointer overflow-hidden rounded-xl border-[0.5px] border-hair bg-transparent p-0"><img src={src} alt={name} className="block max-h-[240px] max-w-[min(320px,100%)] object-cover" /></Button>
+function Thumb({ src, name, square, onOpen }: { src: string; name: string; square?: boolean; onOpen: () => void }) {
+  return <Button type="button" variant="bare" aria-label={`Open ${name}`} onClick={onOpen} className="block h-auto w-fit cursor-pointer overflow-hidden rounded-xl border-[0.5px] border-hair bg-transparent p-0"><img src={src} alt={name} className={cn('block object-cover', square ? 'size-20' : 'max-h-[240px] max-w-[min(320px,100%)]')} /></Button>
 }
 
 function FileCode({ children, className }: { children?: ReactNode; className?: string }) {
