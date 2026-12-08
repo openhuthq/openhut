@@ -14,8 +14,6 @@ const STATES: Record<ReturnType<typeof agentState>, [Tone, string]> = {
   setup_failed: ['bad', 'Couldn’t start'],
 }
 
-export const WAKING_FACE = 'motion-safe:animate-[wake_1.8s_ease-in-out_infinite]'
-
 export function isWaking(agent: Agent): boolean {
   return agentState(agent) === 'starting'
 }
