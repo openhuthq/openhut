@@ -17,7 +17,15 @@ export async function act({ user, agentId, actionId, owner }: { user: ChannelUse
       return undefined
     }
     const member = owner ? await agentService.ownerOf({ id: agentId }) : await identity.memberOf(user)
-    if (!member) return `Link your ${LABEL[user.platform] ?? user.platform} account to OpenHut once, then press the button again: ${identity.linkUrl(user)}`
+    if (!member) {
+      const place = LABEL[user.platform] ?? user.platform
+      return [
+        `OpenHut doesn't know who you are on ${place} yet, so this button can't count your answer.`,
+        `Answers here can approve real actions, so only people on your OpenHut team who may answer this card can use it.`,
+        `Link your ${place} account once (it opens OpenHut, where you're signed in): ${identity.linkUrl(user)}`,
+        'Then press the button again. The link is just for you and works for 15 minutes.',
+      ].join('\n')
+    }
     await asks.choose({ actor: member, id, choice })
     return undefined
   } catch (err) {
