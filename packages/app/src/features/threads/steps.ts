@@ -86,6 +86,18 @@ export function splitLive({ work, live }: { work: Work; live: boolean }): { fini
   return { finished: running ? { ...work, calls: work.calls.filter((call) => call.status !== 'running') } : work, running }
 }
 
+export type Square = { key: string; call: ToolCall; count: number }
+
+export function stackOf(calls: ToolCall[], max = 5): { hidden: number; squares: Square[] } {
+  const squares = calls.reduce<Square[]>((all, call) => {
+    const last = all.at(-1)
+    if (last && last.call.status === 'done' && call.status === 'done' && last.call.tool === call.tool && last.call.past === call.past) all[all.length - 1] = { ...last, call, count: last.count + 1 }
+    else all.push({ key: call.id, call, count: 1 })
+    return all
+  }, [])
+  return { hidden: squares.slice(0, -max).reduce((sum, square) => sum + square.count, 0), squares: squares.slice(-max) }
+}
+
 export function withoutCards(work: Work): Work | undefined {
   const calls = work.calls.filter((call) => call.status !== 'asked')
   return calls.length || work.error !== undefined ? { ...work, calls } : undefined

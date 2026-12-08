@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ToolCall } from '@openhut/common/threads/thread.ts'
-import { attachCalls, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts, agentRowHeight, headingOf } from '../../../src/features/threads/steps.ts'
+import { attachCalls, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts, agentRowHeight, headingOf, stackOf } from '../../../src/features/threads/steps.ts'
 
 test('pairs Hermes start and finish events, merges repeats and names call_tool by its app tool', () => {
   const steps = stepsOf([
@@ -152,4 +152,16 @@ test('the status line shows the latest thinking step, without Markdown marks', (
   assert.equal(headingOf('**Locating older sources**'), 'Locating older sources')
   assert.equal(headingOf('**Planning**\n\nI should check the demo first.\n'), 'I should check the demo first')
   assert.equal(headingOf('  \n'), undefined)
+})
+
+test('stacks tool calls: finished repeats share a square, older squares fold into a count', () => {
+  const call = (id: string, tool: string, status: ToolCall['status'] = 'done'): ToolCall => ({ id, tool, app: null, kind: 'read', label: tool, past: tool, ms: 0, status })
+  const searches = ['a', 'b', 'c'].map((id) => call(id, 'web_search'))
+  const merged = stackOf([...searches, call('d', 'read_file'), call('e', 'web_search', 'running')])
+  assert.deepEqual(merged.squares.map(({ key, count }) => [key, count]), [['a', 3], ['d', 1], ['e', 1]])
+  assert.equal(merged.hidden, 0)
+  const many = stackOf(['1', '2', '3', '4', '5', '6', '7'].map((id) => call(id, `tool_${id}`)))
+  assert.deepEqual(many.squares.map((square) => square.key), ['3', '4', '5', '6', '7'])
+  assert.equal(many.hidden, 2)
+  assert.deepEqual(stackOf([call('x', 'terminal', 'failed'), call('y', 'terminal', 'failed')]).squares.length, 2)
 })
