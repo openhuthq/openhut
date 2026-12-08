@@ -157,7 +157,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const waiting = live && !blocks.length
   const running = stored && splitLive({ work: stored, live }).running
   const status = waiting && <div role="status" className="mb-3 flex h-8 min-w-0 items-center gap-2.5 pl-0.5 text-sm text-ink phone:text-base/[20px]">
-    <span className="grid size-8 shrink-0 place-items-center"><Orb state={running ? orbOf(running.tool) : 'solving'} label={agent.name} /></span>
+    <span className="grid size-8 shrink-0 place-items-center"><Orb state={running ? orbOf(running.tool) : 'solving'} size={28} label={agent.name} /></span>
     {shownStep && shownStep !== WAITING ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate">{shownStep}</span><span className="text-mute"><Since from={startedAt ? Date.parse(startedAt) : born.current} /></span></span>
       : shownStep === WAITING ? <span className="truncate">Waiting…</span>
       : liveThread ? <WorkStatus threadId={liveThread} name={agent.name} from={startedAt ? Date.parse(startedAt) : born.current} />

@@ -20,6 +20,9 @@ export const workFeed = {
 const MAX_INPUT = 1000
 const MAX_OUTPUT = 2000
 const MAX_SAID = 120
+const MAX_COMMAND = 60
+// A shell call with no description of its own is labelled by its command, not "Ran a command".
+const SHELLS = new Set(['terminal', 'Bash'])
 const HIDDEN = new Set(['get_self', 'list_tools', 'describe_tool', 'read_skill'])
 const ASKS = new Set(['create_agent', 'update_agent', 'add_channel', 'update_channel', 'remove_channel', 'connect_app', 'add_secret', 'add_webhook', 'send_card'])
 type Kind = ToolCall['kind']
@@ -103,7 +106,9 @@ export function kindOf(spec: ToolSpec): Kind {
 export function builtIn({ name, input }: { name: string; input?: string }): Omit<ToolCall, 'id' | 'status' | 'ms'> {
   const known = BUILT_IN[name] ?? (name.startsWith('browser_') ? ['Use the browser', 'Used the browser', 'other'] as const : undefined)
   const [label, past, kind] = known ?? [labelOf({ name }).label, labelOf({ name }).past, 'other' as const]
-  return { tool: name, app: null, kind, label, past, ...input && input !== name && { input: clip(input, MAX_INPUT) } }
+  const command = SHELLS.has(name) ? input?.trim().split('\n')[0] : undefined
+  const named = command ? { label: `Run ${clip(command, MAX_COMMAND)}`, past: `Ran ${clip(command, MAX_COMMAND)}` } : { label, past }
+  return { tool: name, app: null, kind, ...named, ...input && input !== name && { input: clip(input, MAX_INPUT) } }
 }
 
 export function appCall(call: AppCall): Omit<ToolCall, 'id'> {
