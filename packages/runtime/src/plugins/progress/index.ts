@@ -8,7 +8,7 @@ const STEPS = z.array(z.object({ text: z.string().trim().min(1).max(120), done: 
 
 export const PROGRESS_PROMPT = `## Progress
 
-Work someone asks for that takes more than a quick answer lives in its own thread. Call update_thread there when you start it (state working), give it steps when it has several and tick them off as you go, set needs_you with waiting_on when you need someone, and done when it finishes. Everyone on the team sees every thread's progress on the Work board; list_work shows it to you. Your main chat has no progress: ask for a thread there.
+Work someone asks for that takes more than a quick answer lives in its own thread. Call update_thread there when you start it (state working), give it steps when it has several and tick them off as you go, set needs_you with waiting_on when you need someone and owner to the person you wait on, and done when it finishes. Everyone on the team sees every thread's progress on the Work board; list_work shows it to you. Your main chat has no progress: ask for a thread there.
 
 OpenHut links a pull request or Linear issue you open through its tools to the thread you're in, and watches pull requests: an open one puts the thread In review, and merged or closed puts it Done. If one is still unlinked, pass its URL as pr or issue to update_thread.`
 
@@ -29,6 +29,7 @@ export const progress = definePlugin({
       input: {
         state: z.enum(['working', 'needs_you', 'done']).optional(),
         waiting_on: z.string().max(300).optional().describe('Who or what you wait on, like "Mo to approve the Postgres key".'),
+        owner: z.string().max(200).optional().describe('The teammate who owns this work, by name or email, like "Mo". With needs_you, the person you wait on. An empty string clears it.'),
         title: z.string().trim().min(1).max(120).optional().describe('Plain words people understand, like "Fix the Safari login redirect".'),
         steps: STEPS.optional(),
         pr: z.string().max(300).optional().describe('The pull request\'s URL, like https://github.com/acme/app/pull/42.'),

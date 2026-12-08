@@ -55,3 +55,7 @@ export function linkTip(link: Link) {
   const state = (link.state ?? 'open') as PrState
   return state === 'open' && link.checks ? `${link.label} · Open · ${CHECKS_WORD[link.checks]}` : `${link.label} · ${PR_WORD[state] ?? link.state}`
 }
+
+export function shownLinks(links: Link[]) {
+  return links.length > 3 ? { shown: links.slice(0, 2), more: links.length - 2 } : { shown: links, more: 0 }
+}

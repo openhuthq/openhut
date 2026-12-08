@@ -17,5 +17,5 @@ export const Link = z.object({
 })
 export type Link = z.infer<typeof Link>
 
-export const Progress = z.object({ state: ProgressState, waitingOn: z.nullable(z.string()), steps: z.array(Step), links: z.array(Link) })
+export const Progress = z.object({ state: ProgressState, waitingOn: z.nullable(z.string()), owner: z.nullable(z.string()), steps: z.array(Step), links: z.array(Link) })
 export type Progress = z.infer<typeof Progress>
