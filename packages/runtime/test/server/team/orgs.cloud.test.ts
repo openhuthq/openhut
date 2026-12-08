@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { orgScope } from '../../../src/server/platform/org-scope.ts'
-import { normalSlug, orgs, slugCheck, suggestedName } from '../../../src/server/team/orgs.cloud.ts'
+import { normalSlug, oauthHome, orgs, slugCheck, suggestedName } from '../../../src/server/team/orgs.cloud.ts'
 
 await migrate()
 await db.insertInto('account').values([{ id: 'acc_cloudok1', email: 'mo@acme.dev', approved_at: new Date() }, { id: 'acc_cloudwt1', email: 'wait@gmail.com' }]).execute()
@@ -52,4 +52,11 @@ test('an owner renames an org address; a taken or invalid one and a non-owner ar
   await assert.rejects(orgs.rename({ accountId: 'acc_cloudok1', slug: 'acme-new', to: 'acme-labs' }), /taken/)
   await assert.rejects(orgs.rename({ accountId: 'acc_cloudok1', slug: 'acme-new', to: 'a' }), /lowercase/)
   await assert.rejects(orgs.rename({ accountId: 'acc_cloudwt1', slug: 'acme-new', to: 'acme-mine' }), /no such organization/)
+})
+
+test('an app sign-in that comes back to the shared callback goes on to its org', async () => {
+  const org = await db.selectFrom('org').select('id').where('slug', '=', 'acme-labs').executeTakeFirstOrThrow()
+  assert.equal(await oauthHome(`/oauth/callback?code=c1&state=${org.id}.s1`), `/acme-labs/api/connection-authorizations/callback?code=c1&state=${org.id}.s1`)
+  assert.equal(await oauthHome('/oauth/callback?code=c1&state=org_nobody.s1'), '/?error=sign-in')
+  assert.equal(await oauthHome('/oauth/callback'), '/?error=sign-in')
 })
