@@ -12,6 +12,7 @@ import { secretService, type HeldSecret } from '../agents/secret-service.ts'
 import { guardedLookup } from '../platform/network.ts'
 
 const IDLE_MS = 120_000
+const PROXY = /^(cf-|x-forwarded-|x-real-ip$|true-client-ip$|forwarded$|cdn-loop$|via$)/
 const STRIPPED = new Set(['authorization', 'x-api-key', 'cookie', 'proxy-authorization', 'chatgpt-account-id', 'host', 'connection', 'keep-alive', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'proxy-connection'])
 const UNRELAYED = new Set(['connection', 'keep-alive', 'transfer-encoding', 'set-cookie', 'alt-svc', 'strict-transport-security'])
 const GIT_PATH = /^\/([A-Za-z0-9][\w-]*\/[\w.-]+?)(?:\.git)?\/(info\/refs|git-upload-pack|git-receive-pack)$/
@@ -163,7 +164,7 @@ function relay({ url, method, headers, body, res, idleMs, observe, lookup }: { u
 function forwardable(incoming: IncomingHttpHeaders): Headers {
   const headers = new Headers()
   for (const [name, value] of Object.entries(incoming)) {
-    if (value === undefined || STRIPPED.has(name)) continue
+    if (value === undefined || STRIPPED.has(name) || PROXY.test(name)) continue
     headers.set(name, Array.isArray(value) ? value.join(', ') : value)
   }
   return headers
