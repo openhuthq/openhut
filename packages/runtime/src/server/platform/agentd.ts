@@ -33,8 +33,8 @@ export const agentd = {
     const { body } = await ask({ request: { cmd: 'read', id, path }, doing: 'read the file', schema: z.object({ body: z.nullable(z.string()) }) })
     return body === null ? null : Buffer.from(body, 'base64')
   },
-  write: ({ id, path, body, create, replace }: { id: string; path: string; body: Buffer | string; create?: boolean; replace?: boolean }) =>
-    ask({ request: { cmd: 'write', id, path, create, replace }, body: Buffer.from(body).toString('base64'), doing: 'save the file in the agent\'s home', schema: z.object({ path: z.string() }) }),
+  write: ({ id, path, body, create }: { id: string; path: string; body: Buffer | string; create?: boolean }) =>
+    ask({ request: { cmd: 'write', id, path, create }, body: Buffer.from(body).toString('base64'), doing: 'save the file in the agent\'s home', schema: z.object({ path: z.string() }) }),
   delete: ({ id, paths }: { id: string; paths: string[] }) => ask({ request: { cmd: 'delete', id, paths }, doing: 'delete the files', schema: z.object({ removed: z.array(z.string()) }) }),
   stat: ({ id, paths }: { id: string; paths: string[] }) => ask({ request: { cmd: 'stat', id, paths }, doing: 'look for the files', schema: z.object({ files: z.array(z.object({ path: z.string(), size: z.number() })) }) }),
   acpSession: ({ id, key, set }: { id: string; key: string; set?: string }) => ask({ request: { cmd: 'acp-session', id, key, set }, doing: 'find the agent\'s session', schema: z.object({ session: z.nullable(z.string()) }) }),

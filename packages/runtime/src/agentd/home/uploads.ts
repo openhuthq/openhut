@@ -9,7 +9,6 @@ const MAX_NAME_BYTES = 255
 const UPLOADS = 'uploads'
 const NAME = /^[\p{L}\p{N}_(+,=@][\p{L}\p{N}._ ()+,=@-]{0,127}$/u
 const MAX_DEPTH = 32
-const MAX_COPIES = 100
 const PROC = existsSync('/proc/self/fd')
 
 type Owner = { uid: number; gid: number }
@@ -22,13 +21,6 @@ export function isHomePath(value: unknown): value is string {
   if (typeof value !== 'string' || value.length > 1024) return false
   const segments = value.split('/')
   return segments.length <= MAX_DEPTH && segments.every((segment) => segment && segment !== '.' && segment !== '..' && !segment.includes('\0'))
-}
-
-export function saveUpload({ home, name, body, owner }: { home: string; name: string; body: Buffer; owner?: Owner }): string {
-  const names = Array.from({ length: MAX_COPIES }, (_, i) => i === 0 ? name : numbered({ name, copy: i + 1 }))
-  const saved = saveNew({ root: home, dir: UPLOADS, names, body, owner })
-  if (!saved) throw new Error(`there are already ${MAX_COPIES} files called ${name}`)
-  return `${UPLOADS}/${saved}`
 }
 
 export function replaceUpload({ home, name, body, owner, trash }: { home: string; name: string; body: Buffer; owner?: Owner; trash: string }): string {
@@ -48,11 +40,16 @@ export function replaceUpload({ home, name, body, owner, trash }: { home: string
 }
 
 export function saveNew({ root, dir, names, body, owner }: { root: string; dir: string; names: string[]; body: Buffer; owner?: Owner }): string | undefined {
+  const [first, ...rest] = dir.split('/')
   return within({ dir: root, expected: root, work: (here) => {
     try {
-      mkdirSync(`${here}${dir}`, { mode: 0o700 })
+      mkdirSync(`${here}${first}`, { mode: 0o700 })
     } catch (e) {
       if (!isCode(e, 'EEXIST')) throw e
+    }
+    if (rest.length) {
+      if (owner) within({ dir: `${here}${first}`, expected: `${root}/${first}`, work: (inside) => chownDir({ dir: inside, owner }) })
+      return saveNew({ root: `${root}/${first}`, dir: rest.join('/'), names, body, owner })
     }
     return within({ dir: `${here}${dir}`, expected: `${root}/${dir}`, work: (inside) => {
       if (owner) chownDir({ dir: inside, owner })
@@ -166,14 +163,6 @@ function createQuietly(name: string): number | undefined {
     if (isCode(e, 'EEXIST')) return undefined
     throw e
   }
-}
-
-function numbered({ name, copy }: { name: string; copy: number }): string {
-  const dot = name.lastIndexOf('.')
-  const ext = dot > 0 ? name.slice(dot) : ''
-  const stem = Array.from(dot > 0 ? name.slice(0, dot) : name)
-  while (stem.length > 1 && Buffer.byteLength(`${stem.join('')}-${copy}${ext}`) > MAX_NAME_BYTES) stem.pop()
-  return `${stem.join('')}-${copy}${ext}`
 }
 
 function isCode(e: unknown, code: string): boolean {

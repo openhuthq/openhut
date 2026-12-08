@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { isHomePath, isUploadName, MAX_FILE_BYTES, readHomeFile, removeUploads, saveUpload, statHomeFiles } from '../../../src/agentd/home/uploads.ts'
+import { isHomePath, isUploadName, MAX_FILE_BYTES, readHomeFile, removeUploads, replaceUpload, statHomeFiles } from '../../../src/agentd/home/uploads.ts'
 
 const base = realpathSync(mkdtempSync(`${tmpdir()}/files-`))
 const home = `${base}/agent/home`
@@ -11,12 +11,12 @@ const elsewhere = `${base}/other-agent`
 mkdirSync(home, { recursive: true })
 mkdirSync(elsewhere)
 writeFileSync(`${elsewhere}/secret`, 'TOP SECRET')
+const saveUpload = ({ home, name, body }: { home: string; name: string; body: Buffer }) => replaceUpload({ home, name, body, trash: `${base}/trash` })
 
-test('an upload lands in uploads/ under its own name, and a second one with that name gets a number', () => {
+test('an upload lands in uploads/ under its own name, and a second one with that name replaces it', () => {
   assert.equal(saveUpload({ home, name: 'notes.txt', body: Buffer.from('one') }), 'uploads/notes.txt')
-  assert.equal(saveUpload({ home, name: 'notes.txt', body: Buffer.from('two') }), 'uploads/notes-2.txt')
-  assert.equal(readFileSync(`${home}/uploads/notes.txt`, 'utf8'), 'one')
-  assert.equal(readFileSync(`${home}/uploads/notes-2.txt`, 'utf8'), 'two')
+  assert.equal(saveUpload({ home, name: 'notes.txt', body: Buffer.from('two') }), 'uploads/notes.txt')
+  assert.equal(readFileSync(`${home}/uploads/notes.txt`, 'utf8'), 'two')
 })
 
 test('an uploads folder or home the agent swapped for a symlink is never written through', () => {
@@ -151,13 +151,8 @@ test('looking files up reports the plain files that exist with their sizes, and 
   assert.deepEqual(statHomeFiles({ home: statHome, paths: ['report.csv', 'link.txt', 'missing.txt'] }), [{ path: 'report.csv', size: 4 }])
 })
 
-test('a copy of a long multi-byte name stays within 255 bytes and keeps its extension', () => {
-  const name = `${'報'.repeat(83)}.pdf`
-  assert.equal(isUploadName(name), true)
-  saveUpload({ home, name, body: Buffer.from('one') })
-  const copy = saveUpload({ home, name, body: Buffer.from('two') }).slice('uploads/'.length)
-  assert.ok(Buffer.byteLength(copy) <= 255)
-  assert.ok(copy.endsWith('-2.pdf'))
+test('a long multi-byte name is an upload name only within 255 bytes', () => {
+  assert.equal(isUploadName(`${'報'.repeat(83)}.pdf`), true)
   assert.equal(isUploadName(`${'報'.repeat(86)}.pdf`), false)
 })
 

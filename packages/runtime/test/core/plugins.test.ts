@@ -13,7 +13,7 @@ test('two plugins with the same tool name fail at boot', () => {
 test('every openhut tool comes from exactly one plugin', () => {
   const names = plugins().flatMap((plugin) => Object.keys(plugin.tools ?? {}))
   assert.equal(new Set(names).size, names.length)
-  assert.equal(names.length, 33)
+  assert.equal(names.length, 34)
 })
 
 test('migrate makes the core tables, then each plugin\'s, in list order', async () => {

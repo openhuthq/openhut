@@ -14,6 +14,7 @@ import { discord } from '../integrations/discord/discord.ts'
 import type { FileUpload } from 'chat'
 import { fileInHome } from '@openhut/common/threads/thread.ts'
 import { agent as autonomous, type ContentRef } from '../../core/agent.ts'
+import { chatFiles } from '../threads/chat-files.ts'
 import { discordProfile } from '../integrations/discord/profile.ts'
 import { bots, send as discordSend, postCard as discordPostCard, editCard as discordEditCard } from '../chat/bots.ts'
 import { agentService, mayEdit, type AgentFacts } from '../agents/agent-service.ts'
@@ -72,7 +73,7 @@ export async function mediaIn({ agentId, text }: { agentId: string; text: string
   let out = text
   for (const [line, path = ''] of text.matchAll(MEDIA_LINE)) {
     const ref = mediaRef(path)
-    const data = ref ? await autonomous.content.read(agentId, ref).catch(() => null) : null
+    const data = ref ? await chatFiles.read({ agentId, ref }).catch(() => null) : null
     if (!ref || !data || data.length > MAX_UPLOAD) continue
     files.push({ filename: ref.name.slice(ref.name.lastIndexOf('/') + 1), data: Buffer.from(data) })
     out = out.replace(line, '')

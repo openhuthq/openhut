@@ -1,35 +1,42 @@
+import { sql } from 'kysely'
 import { type Skill, type UpdateSkill } from '@openhut/common/agents/skill.ts'
 import { agent } from '../../core/agent.ts'
-import { emit } from '../platform/events.ts'
-import { HttpError } from '../platform/http-error.ts'
+import { db } from '../platform/db.ts'
+import { emit, log } from '../platform/events.ts'
+import { HttpError, messageOf } from '../platform/http-error.ts'
 import type { Caller } from '../team/identity.ts'
 import { agentService, mayEdit, type AgentFacts } from './agent-service.ts'
 
 const SEPARATOR = '~'
 const SKILL_ID = /^(ag_[a-z0-9]{8})~([A-Za-z0-9][\w.-]{0,63}(?:~[A-Za-z0-9][\w.-]{0,63}){0,2})$/
+const SKILL_PATH = /^[A-Za-z0-9][\w.-]{0,63}(?:\/[A-Za-z0-9][\w.-]{0,63}){0,2}$/
+const HEAD_BYTES = 4096
+const SYNC_MS = 5_000
+const MISSING = 'That skill doesn\'t exist. The agent may have removed it.'
+
+type Row = { agent_id: string; path: string; body: string; built_in: boolean; edited: boolean }
 
 export const skillService = {
-  async list({ agentId }: { actor: Caller; agentId: string }): Promise<Skill[]> {
-    await agentService.find({ id: agentId })
-    const { items: skills, bundled } = await agent.content.list(agentId, 'skill')
-    const builtIn = new Set(bundled.split('\n').map((line) => line.split(':')[0]).filter(Boolean))
-    return skills.map(({ name: path, head }) => skillOf({ agentId, path, head, builtIn, body: null }))
+  async list({ actor, agentId }: { actor: Caller; agentId: string }): Promise<Skill[]> {
+    await agentService.requireVisible({ actor, id: agentId })
+    await Promise.race([skillService.sync(agentId), new Promise((resolve) => setTimeout(resolve, SYNC_MS).unref())])
+    return (await rowsOf(agentId)).map((row) => skillOf({ row, body: null }))
       .sort((a, b) => Number(a.builtIn) - Number(b.builtIn) || a.name.localeCompare(b.name))
   },
 
   async get({ actor, id }: { actor: Caller; id: string }): Promise<Skill> {
     const { agentId, path } = partsOf(id)
-    const found = (await skillService.list({ actor, agentId })).find((skill) => skill.id === id)
-    if (!found) throw new HttpError(404, MISSING)
-    const body = (await agent.content.read(agentId, { kind: 'skill', name: path }))?.toString('utf8')
-    if (body === undefined) throw new HttpError(404, MISSING)
-    return { ...found, body }
+    await agentService.requireVisible({ actor, id: agentId })
+    const row = await rowOf({ agentId, path })
+    if (!row) throw new HttpError(404, MISSING)
+    return skillOf({ row, body: row.body })
   },
 
   async update({ actor, id, patch }: { actor: Caller; id: string; patch: UpdateSkill }): Promise<Skill> {
     const { agentId, path } = partsOf(id)
     await editable({ actor, agentId })
-    await writeSkill({ agentId, path, body: patch.body })
+    if (!await rowOf({ agentId, path })) throw new HttpError(404, MISSING)
+    await save({ agentId, path, body: patch.body })
     emit({ name: 'skill.updated', actor, target: { type: 'skill', id, agentId } })
     return skillService.get({ actor, id })
   },
@@ -39,21 +46,84 @@ export const skillService = {
     await editable({ actor, agentId: skill.agentId })
     if (skill.builtIn) throw new HttpError(400, 'Built-in skills come with OpenHut and can\'t be deleted. Only skills the agent learned can.')
     await agent.content.remove(skill.agentId, [{ kind: 'skill', name: skill.path }])
+    await db.deleteFrom('agent_skill').where('agent_id', '=', skill.agentId).where('path', '=', skill.path).execute()
     emit({ name: 'skill.deleted', actor, target: { type: 'skill', id, agentId: skill.agentId } })
     return { id, object: 'skill', deleted: true }
-  }
+  },
+
+  async learn({ agentId, path, body }: { agentId: string; path: string; body: string }): Promise<string> {
+    if (!SKILL_PATH.test(path)) throw new HttpError(400, 'A skill\'s path is one to three folder names of letters, digits, dots, dashes or underscores, like research/arxiv.', { param: 'path' })
+    const row = await rowOf({ agentId, path })
+    if (row?.built_in) throw new HttpError(400, `${path} is a built-in skill. Save yours under another name.`, { param: 'path' })
+    await save({ agentId, path, body })
+    return path
+  },
+
+  async read({ agentId, name }: { agentId: string; name: string }): Promise<string | undefined> {
+    const wanted = name.trim().toLowerCase()
+    const rows = await rowsOf(agentId)
+    const row = rows.find((each) => each.path.toLowerCase() === wanted) ?? rows.find((each) => skillOf({ row: each, body: null }).name.toLowerCase() === wanted)
+    return row?.body
+  },
+
+  async sync(agentId: string): Promise<void> {
+    const found = await agent.content.list(agentId).catch((err: unknown) => {
+      log.info({ event: 'skills.sync_skipped', agent: agentId, error: messageOf(err) })
+      return undefined
+    })
+    if (!found) return
+    const bundled = new Set(found.bundled.split('\n').map((line) => line.split(':')[0]).filter(Boolean))
+    const known = new Map((await rowsOf(agentId)).map((row) => [row.path, row]))
+    for (const { name: path, head } of found.items) {
+      const row = known.get(path)
+      known.delete(path)
+      if (row?.edited) continue
+      const builtIn = bundled.has(fieldOf({ head, field: 'name' }) || (path.split('/').at(-1) ?? path)) || bundled.has(path.split('/').at(-1) ?? path)
+      if (row && row.built_in === builtIn && unchanged({ body: row.body, head })) continue
+      const body = (await agent.content.read(agentId, { kind: 'skill', name: path }).catch(() => null))?.toString('utf8')
+      if (body !== undefined) await put({ agentId, path, body, builtIn, edited: false })
+    }
+    const gone = [...known.values()].filter((row) => !row.edited).map((row) => row.path)
+    if (gone.length) await db.deleteFrom('agent_skill').where('agent_id', '=', agentId).where('path', 'in', gone).execute()
+    await skillService.push(agentId)
+  },
+
+  async push(agentId: string): Promise<void> {
+    for (const row of (await rowsOf(agentId)).filter((each) => each.edited)) {
+      try {
+        await agent.content.write({ id: agentId, ref: { kind: 'skill', name: row.path }, body: row.body, create: true })
+        await db.updateTable('agent_skill').set({ edited: false }).where('agent_id', '=', agentId).where('path', '=', row.path).where('body', '=', row.body).execute()
+      } catch (err) {
+        log.info({ event: 'skills.push_waits', agent: agentId, path: row.path, error: messageOf(err) })
+        return
+      }
+    }
+  },
 }
 
-const MISSING = 'That skill doesn\'t exist. The agent may have removed it.'
+async function save({ agentId, path, body }: { agentId: string; path: string; body: string }): Promise<void> {
+  await put({ agentId, path, body, builtIn: (await rowOf({ agentId, path }))?.built_in ?? false, edited: true })
+  await skillService.push(agentId)
+}
+
+async function put({ agentId, path, body, builtIn, edited }: { agentId: string; path: string; body: string; builtIn: boolean; edited: boolean }): Promise<void> {
+  await db.insertInto('agent_skill').values({ agent_id: agentId, path, body, built_in: builtIn, edited })
+    .onConflict((conflict) => conflict.columns(['agent_id', 'path']).doUpdateSet({ body, built_in: builtIn, edited, updated_at: sql`now()` })).execute()
+}
+
+const rowsOf = (agentId: string): Promise<Row[]> => db.selectFrom('agent_skill').select(['agent_id', 'path', 'body', 'built_in', 'edited']).where('agent_id', '=', agentId).orderBy('path').execute()
+
+const rowOf = ({ agentId, path }: { agentId: string; path: string }): Promise<Row | undefined> =>
+  db.selectFrom('agent_skill').select(['agent_id', 'path', 'body', 'built_in', 'edited']).where('agent_id', '=', agentId).where('path', '=', path).executeTakeFirst()
+
+function unchanged({ body, head }: { body: string; head: string }): boolean {
+  return Buffer.byteLength(body) < HEAD_BYTES ? body === head : body.startsWith(head.slice(0, -4))
+}
 
 async function editable({ actor, agentId }: { actor: Caller; agentId: string }): Promise<AgentFacts> {
   const facts = await agentService.find({ id: agentId })
   if (!mayEdit({ facts, actor })) throw new HttpError(403, `Only ${facts.owner} or an admin can change ${facts.value.name}'s skills.`)
   return facts
-}
-
-async function writeSkill({ agentId, path, body }: { agentId: string; path: string; body: string }): Promise<void> {
-  await agent.content.write({ id: agentId, ref: { kind: 'skill', name: path }, body, create: true })
 }
 
 function partsOf(id: string): { agentId: string; path: string } {
@@ -62,12 +132,11 @@ function partsOf(id: string): { agentId: string; path: string } {
   return { agentId: match[1], path: match[2].replaceAll(SEPARATOR, '/') }
 }
 
-function skillOf({ agentId, path, head, builtIn, body }: { agentId: string; path: string; head: string; builtIn: Set<string>; body: string | null }): Skill {
-  const folder = path.split('/').at(-1) ?? path
-  const name = fieldOf({ head, field: 'name' }) || folder
+function skillOf({ row, body }: { row: Row; body: string | null }): Skill {
+  const folder = row.path.split('/').at(-1) ?? row.path
   return {
-    id: `${agentId}${SEPARATOR}${path.replaceAll('/', SEPARATOR)}`, object: 'skill', agentId, path, name,
-    description: fieldOf({ head, field: 'description' }), builtIn: builtIn.has(name) || builtIn.has(folder), body,
+    id: `${row.agent_id}${SEPARATOR}${row.path.replaceAll('/', SEPARATOR)}`, object: 'skill', agentId: row.agent_id, path: row.path,
+    name: fieldOf({ head: row.body, field: 'name' }) || folder, description: fieldOf({ head: row.body, field: 'description' }), builtIn: row.built_in, body,
   }
 }
 

@@ -73,6 +73,15 @@ export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
   await sql`create table if not exists template (
     id text primary key, agent_id text not null unique, name text not null, face text, summary text not null, instructions text not null,
     apps text[] not null default '{}', shared_by text not null, created_at timestamptz not null default now())`.execute(db)
+  await sql`create table if not exists agent_skill (
+    agent_id text not null references agent(id) on delete cascade, path text not null, body text not null,
+    built_in boolean not null default false, edited boolean not null default false, updated_at timestamptz not null default now(), primary key (agent_id, path))`.execute(db)
+  await sql`create table if not exists agent_memory (
+    agent_id text not null references agent(id) on delete cascade, target text not null, body text, edited boolean not null default false,
+    updated_at timestamptz not null default now(), primary key (agent_id, target))`.execute(db)
+  await sql`create table if not exists chat_file (
+    agent_id text not null references agent(id) on delete cascade, name text not null, media_type text not null, body bytea not null,
+    staged boolean not null default false, created_at timestamptz not null default now(), primary key (agent_id, name))`.execute(db)
   await sql`create table if not exists acp_session (
     agent_id text not null references agent(id) on delete cascade, harness text not null, key text not null, session text not null,
     updated_at timestamptz not null default now(), primary key (agent_id, harness, key))`.execute(db)

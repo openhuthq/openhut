@@ -12,7 +12,8 @@ await addPeople([
   { id: 'usr_skillown', email: 'skillowner@example.com', role: 'admin', removed_at: null },
   { id: 'usr_skillmem', email: 'skillmember@example.com', role: 'member', removed_at: null },
 ])
-await db.insertInto('agent').values({ id: 'ag_skilltst', name: 'Dev', owner_id: 'usr_skillown', instructions: '# Dev', model: 'claude:sonnet', net: 9, channel_key: seal('k'.repeat(32)) }).execute()
+await db.insertInto('agent').values({ id: 'ag_skilltst', name: 'Dev', owner_id: 'usr_skillown', instructions: '# Dev', model: 'claude:sonnet', net: 9, channel_key: seal('k'.repeat(32)), shared: true }).execute()
+await db.insertInto('agent').values({ id: 'ag_skillprv', name: 'Private', owner_id: 'usr_skillown', instructions: '# Private', model: 'claude:sonnet', net: 10, channel_key: seal('k'.repeat(32)) }).execute()
 const owner = { id: 'usr_skillown', email: 'skillowner@example.com', role: 'admin' as const }
 const member = { id: 'usr_skillmem', email: 'skillmember@example.com', role: 'member' as const }
 const files: Record<string, string> = {
@@ -24,7 +25,12 @@ mock.method(agentd, 'apply', async ({ id }: { id: string }) => ({ applied: id, c
 mock.method(agentd, 'skills', async () => ({ skills: Object.entries(files).map(([path, head]) => ({ path, head })), bundled: 'arxiv:abc\n' }))
 const skillOf = (path: string) => path.slice('skills/'.length, -'/SKILL.md'.length)
 mock.method(agentd, 'read', async ({ path }: { path: string }) => (files[skillOf(path)] === undefined ? null : Buffer.from(files[skillOf(path)])))
-const write = mock.method(agentd, 'write', async ({ path, body }: { path: string; body: Buffer | string }) => { files[skillOf(path)] = String(body); return { path } })
+let offline = false
+const write = mock.method(agentd, 'write', async ({ path, body }: { path: string; body: Buffer | string }) => {
+  if (offline) throw new Error('the computer is offline')
+  files[skillOf(path)] = String(body)
+  return { path }
+})
 
 signIn({ email: 'skillowner@example.com' })
 await refresh()
@@ -56,4 +62,42 @@ test('a learned skill can be deleted by someone who can change the agent; a buil
   assert.equal(remove.mock.callCount(), 0)
   assert.deepEqual(await skillService.delete({ actor: owner, id: 'ag_skilltst~late-invoices' }), { id: 'ag_skilltst~late-invoices', object: 'skill', deleted: true })
   assert.deepEqual(remove.mock.calls[0].arguments[0], { id: 'ag_skilltst', paths: ['skills/late-invoices'] })
+})
+
+test('a skill edited while its agent can\'t be reached is saved, read back, kept through a sync and written once the agent is back', async () => {
+  offline = true
+  const edited = await skillService.update({ actor: owner, id: 'ag_skilltst~research~arxiv', patch: { body: '---\nname: arxiv\n---\nOffline steps\n' } })
+  assert.equal(edited.body, '---\nname: arxiv\n---\nOffline steps\n')
+  assert.notEqual(files['research/arxiv'], edited.body)
+  await skillService.sync('ag_skilltst')
+  assert.equal((await skillService.get({ actor: member, id: 'ag_skilltst~research~arxiv' })).body, edited.body)
+  offline = false
+  await skillService.push('ag_skilltst')
+  assert.equal(files['research/arxiv'], edited.body)
+})
+
+test('a sync twice imports each skill once, and drops one the agent removed itself', async () => {
+  files['notes/standup'] = '---\nname: standup\n---\nSay what you did\n'
+  await skillService.sync('ag_skilltst')
+  await skillService.sync('ag_skilltst')
+  const rows = await db.selectFrom('agent_skill').select('path').where('agent_id', '=', 'ag_skilltst').execute()
+  assert.deepEqual(rows.map((row) => row.path).sort(), ['notes/standup', 'research/arxiv'])
+  delete files['notes/standup']
+  await skillService.sync('ag_skilltst')
+  assert.equal(await skillService.read({ agentId: 'ag_skilltst', name: 'standup' }), undefined)
+})
+
+test('someone who can\'t see an agent can\'t list or open its skills', async () => {
+  await assert.rejects(skillService.list({ actor: member, agentId: 'ag_skillprv' }), { status: 404 })
+  await assert.rejects(skillService.get({ actor: member, id: 'ag_skilltst~nope'.replace('skilltst', 'skillprv') }), { status: 404 })
+})
+
+test('an agent saves its own skill and reads it back by name or path; another agent can\'t read it', async () => {
+  assert.equal(await skillService.learn({ agentId: 'ag_skilltst', path: 'ops/deploys', body: '---\nname: deploys\n---\nShip it\n' }), 'ops/deploys')
+  assert.equal(files['ops/deploys'], '---\nname: deploys\n---\nShip it\n')
+  assert.equal(await skillService.read({ agentId: 'ag_skilltst', name: 'deploys' }), '---\nname: deploys\n---\nShip it\n')
+  assert.equal(await skillService.read({ agentId: 'ag_skilltst', name: 'ops/deploys' }), '---\nname: deploys\n---\nShip it\n')
+  assert.equal(await skillService.read({ agentId: 'ag_skillprv', name: 'deploys' }), undefined)
+  await assert.rejects(skillService.learn({ agentId: 'ag_skilltst', path: '../etc', body: 'x' }), { status: 400 })
+  await assert.rejects(skillService.learn({ agentId: 'ag_skilltst', path: 'research/arxiv', body: 'x' }), { status: 400 })
 })

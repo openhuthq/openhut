@@ -77,13 +77,19 @@ export const commands = {
   },
   write: {
     body: MAX_FILE_BASE64,
-    parse: (v: Fields) => ({ id: agentId(v.id), path: pathOf({ value: v.path, kinds: WRITABLE }), create: v.create === true, replace: v.replace === true }),
-    run: async ({ id, path, body, create, replace }: { id: string; path: string; body: string; create: boolean; replace: boolean }) => ({ path: agentHome.write({ id, path, create, replace, body: Buffer.from(body, 'base64') }) }),
+    parse: (v: Fields) => ({ id: agentId(v.id), path: pathOf({ value: v.path, kinds: WRITABLE }), create: v.create === true }),
+    run: async ({ id, path, body, create }: { id: string; path: string; body: string; create: boolean }) => {
+      const bytes = Buffer.from(body, 'base64')
+      if (!config.boatUrl) return { path: agentHome.write({ id, path, create, body: bytes }) }
+      if (!bytes.length || bytes.length > agentHome.limitOf(path)) throw new Error('missing or oversized file')
+      await agents.writeInside({ id, guest: path, body: bytes })
+      return { path }
+    },
   },
   delete: {
     parse: (v: Fields) => ({ id: agentId(v.id), paths: pathsOf({ value: v.paths, kinds: REMOVABLE }) }),
     run: async ({ id, paths }: { id: string; paths: string[] }) => {
-      const uploads = paths.filter((path) => agentHome.kindOf(path) === 'upload')
+      const uploads = config.boatUrl ? [] : paths.filter((path) => agentHome.kindOf(path) === 'upload')
       const removed = uploads.length ? agentHome.removeUploads({ id, paths: uploads }) : []
       for (const guest of paths.filter((path) => !uploads.includes(path))) await agents.removeInside({ id, guest })
       return { removed: [...removed, ...paths.filter((path) => !uploads.includes(path))] }

@@ -118,7 +118,7 @@ test('everyone viewing a thread sees who is there and typing, and the same reply
   release()
   const res = await sent
   assert.equal(res.statusCode, 200)
-  assert.match(res.body, /Hello there\.[\s\S]*Done\./)
+  assert.equal(res.body, '')
   const turnId = String(res.headers['x-openhut-turn'])
   const replay = await app.inject({ method: 'GET', url: `/api/threads/ag_liveteam/turns/${turnId}?offset=-1`, headers: MIA })
   assert.equal(replay.headers['stream-closed'], 'true')

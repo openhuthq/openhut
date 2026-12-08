@@ -37,10 +37,9 @@ test('memory: reads a saved file, rewrites it in place, never creates a missing 
 test('a synced upload replaces the file of that name in place and keeps the old copy in the trash', () => {
   mkdirSync(`${root}/home`, { recursive: true })
   assert.equal(agentHome.write({ id, path: 'home/uploads/report.txt', body: Buffer.from('version one') }), 'home/uploads/report.txt')
-  assert.equal(agentHome.write({ id, path: 'home/uploads/report.txt', body: Buffer.from('version two') }), 'home/uploads/report-2.txt')
-  assert.equal(agentHome.write({ id, path: 'home/uploads/report.txt', body: Buffer.from('version three'), replace: true }), 'home/uploads/report.txt')
-  assert.equal(readFileSync(`${root}/home/uploads/report.txt`, 'utf8'), 'version three')
-  assert.deepEqual(readdirSync(`${root}/home/uploads`).sort(), ['report-2.txt', 'report.txt'])
+  assert.equal(agentHome.write({ id, path: 'home/uploads/report.txt', body: Buffer.from('version two') }), 'home/uploads/report.txt')
+  assert.equal(readFileSync(`${root}/home/uploads/report.txt`, 'utf8'), 'version two')
+  assert.deepEqual(readdirSync(`${root}/home/uploads`).sort(), ['report.txt'])
   const kept = readdirSync(`${data}/trash`).find((each) => each.endsWith(id))
   assert.equal(readFileSync(`${data}/trash/${kept}/home/uploads/report.txt`, 'utf8'), 'version one')
 })
@@ -109,4 +108,12 @@ test('skills found in a Boat box: a skill hides the ones nested under it, odd na
     manifest: 'man',
   })
   assert.deepEqual(found, { skills: [{ path: 'a', head: 'a' }, { path: 'grp/b', head: 'b' }], bundled: 'man' })
+})
+
+test('a new skill is created in its own folders when asked to, and never without create', () => {
+  assert.throws(() => agentHome.write({ id, path: 'skills/ops/deploys/SKILL.md', body: Buffer.from('Ship it\n') }), /gone/)
+  assert.equal(agentHome.write({ id, path: 'skills/ops/deploys/SKILL.md', body: Buffer.from('Ship it\n'), create: true }), 'skills/ops/deploys/SKILL.md')
+  assert.equal(readFileSync(`${root}/skills/ops/deploys/SKILL.md`, 'utf8'), 'Ship it\n')
+  assert.equal(agentHome.write({ id, path: 'skills/ops/deploys/SKILL.md', body: Buffer.from('Ship it twice\n'), create: true }), 'skills/ops/deploys/SKILL.md')
+  assert.equal(readFileSync(`${root}/skills/ops/deploys/SKILL.md`, 'utf8'), 'Ship it twice\n')
 })
