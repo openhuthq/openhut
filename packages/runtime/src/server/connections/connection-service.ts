@@ -200,10 +200,6 @@ export const connectionService = {
     const [{ connection, spec }] = matches
     const action = await actionOf({ connection, spec, args })
     const state = await permissions.decide({ agentId: agent.id, connectionId: connection.id, spec: action?.spec ?? spec })
-    if (state === 'deny') {
-      await record({ agentId: agent.id, connectionId: connection.id, tool: name, reason, outcome: 'denied', app: connection.name, spec, action, args, error: `Set to Never in ${connection.name}.` })
-      return { text: `Not allowed: your owner set ${action?.label ?? name} on ${connection.name} to Never. Don't try it again; tell the person if it matters.`, isError: true }
-    }
     if (state === 'ask') {
       const invalid = action && schemaError({ spec: action.spec, args: innerArgs({ spec, args }) })
       if (invalid) {
@@ -223,12 +219,7 @@ export const connectionService = {
     const granted = (await connectionService.tools({ agent: { id: agentId, owner_id: '' } })).find((each) => each.connection.id === connectionId && each.spec.name === tool)
     if (!granted) return { text: `Not run: ${tool} isn't on a connection this agent can use any more.`, isError: true }
     const action = await actionOf({ connection: granted.connection, spec: granted.spec, args })
-    if (await permissions.decide({ agentId, connectionId, spec: action?.spec ?? granted.spec }) === 'deny') return { text: `Not run: ${granted.name} was set to Never before it was approved.`, isError: true }
     return run({ agentId, tool: granted, action, args, reason, approvedBy: actor.id })
-  },
-
-  refused({ agentId, connectionId, tool, app, spec, args, error }: { agentId: string; connectionId: string; tool: string; app: string; spec: ToolSpec; args: Record<string, unknown>; error: string }): Promise<void> {
-    return record({ agentId, connectionId, tool, reason: error, outcome: 'denied', app, spec, args, error })
   },
 
   callsSince({ agentId, since }: { agentId: string; since: number }): AppCall[] {

@@ -27,7 +27,7 @@ const ConnectApp = z.object({
   token: z.string().min(1).max(60).optional().describe('For app mcp without a sign-in: what the token is called, like DigitalOcean token.'),
   guide: z.string().min(1).max(300).optional().describe('For a token: one or two plain sentences, where to make it and what access to give.'),
   link: z.url({ protocol: /^https$/ }).max(500).optional().describe('For a token: the page where they make it.'),
-  permissions: PERMISSIONS.optional().describe('What you suggest it may do on its own for each kind of tool. Usually read allow, create and update ask, delete deny.'),
+  permissions: PERMISSIONS.optional().describe('What you suggest it may do on its own for each kind of tool. Usually read allow, everything else ask.'),
   agent: TargetAgent.optional().describe('Another agent on your team to connect it for, by name. Leave it out for yourself.'),
 }).refine((input) => input.app === 'mcp' || (input.url ?? input.name ?? input.token) === undefined, 'Only app mcp takes a url, a name or a token.')
   .refine((input) => input.app !== 'mcp' || input.url !== undefined, 'Send the MCP server\'s url with app mcp.')
@@ -106,7 +106,7 @@ export const connections = definePlugin({
         const specs = answer.permissions ? await connectionService.specs({ actor, connectionId: connection.id }).catch(() => []) : []
         for (const [group, state] of Object.entries(answer.permissions ?? {})) {
           const tools = specs.filter((spec) => permissions.groupOf(spec) === group).map((spec) => spec.name)
-          if (tools.length) await permissions.set({ actor, agentId, connectionId: connection.id, tools, state })
+          if (tools.length) await permissions.set({ actor, agentId, connectionId: connection.id, tools, state: state === 'allow' ? 'allow' : 'ask' })
         }
         await agentService.createGrant({ actor, agentId, connectionId: connection.id })
         return target ? `${target.name} can use ${connection.name} now.` : `You can use ${connection.name} now (${connection.id}). Call list_tools to see its tools.`

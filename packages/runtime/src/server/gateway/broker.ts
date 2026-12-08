@@ -7,7 +7,6 @@ import { HttpError, messageOf } from '../platform/http-error.ts'
 import type { GatewayAgent } from '../agents/agent-service.ts'
 import { providers } from '../models/providers/index.ts'
 import { github } from '../../plugins/broker/github.ts'
-import { connectionService } from '../connections/connection-service.ts'
 import { secretService, type HeldSecret } from '../agents/secret-service.ts'
 import { guardedLookup } from '../platform/network.ts'
 
@@ -52,7 +51,7 @@ export const upstreams = new Map<string, Upstream>([
     },
     credential: (agent, _incoming, path) => {
       const repo = GIT_PATH.exec(path.split('?')[0])?.[1]
-      return github.gitToken({ agentId: agent.id, push: GIT_PUSH.test(path), repo, refused: (call) => connectionService.refused({ agentId: agent.id, tool: `github_${call.spec.name}`, ...call, args: repo ? { repo } : {} }) })
+      return github.gitToken({ agentId: agent.id, push: GIT_PUSH.test(path), repo })
     },
     apply: ({ out, secret }) => { out.headers.set('authorization', `Basic ${Buffer.from(`x-access-token:${secret}`).toString('base64')}`) },
     tool: (path) => {

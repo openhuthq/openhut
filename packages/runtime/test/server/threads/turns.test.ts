@@ -105,6 +105,47 @@ test('stopping a turn still queued behind the agent\'s other turn ends it at onc
   await busy
 })
 
+test('a reader resumes from its offset: it gets only what it missed, a long poll wakes on the next chunk, and the end reads as closed', async () => {
+  const half = gate()
+  const go = gate()
+  const done = turns.start({
+    id: 'msg_read', thread: 'th_read', agentId: 'ag_read',
+    run: async ({ write }: TurnRun) => {
+      for (const chunk of text('t1', 'Hello ')) write(chunk)
+      half.open()
+      await go.opened
+      for (const chunk of text('t2', 'there.')) write(chunk)
+    },
+    save: async () => undefined,
+  })
+  await half.opened
+  const first = await turns.read({ thread: 'th_read', id: 'msg_read', offset: 0, wait: false })
+  assert.deepEqual([first.chunks.length, first.next, first.closed], [3, 3, false])
+  const polled = turns.read({ thread: 'th_read', id: 'msg_read', offset: first.next, wait: true })
+  go.open()
+  const rest = await polled
+  assert.deepEqual(rest.chunks.flatMap((chunk) => chunk.type === 'text-delta' ? [chunk.delta] : []), ['there.'])
+  await done
+  const end = await turns.read({ thread: 'th_read', id: 'msg_read', offset: 6, wait: true })
+  assert.deepEqual([end.chunks.length, end.next, end.closed], [0, 6, true])
+  assert.deepEqual(await turns.read({ thread: 'th_read', id: 'msg_gone', offset: 4, wait: true }), { chunks: [], next: 4, closed: true })
+})
+
+test('a catch-up read sends only the newest copy of each data part, so a long turn\'s work list replays once, not once per change', async () => {
+  const done = turns.start({
+    id: 'msg_work', thread: 'th_work', agentId: 'ag_work',
+    run: async ({ write }: TurnRun) => {
+      for (const calls of [1, 2, 3]) write({ type: 'data-work', id: 'work', data: { calls } })
+      for (const chunk of text('t1', 'Done.')) write(chunk)
+    },
+    save: async () => undefined,
+  })
+  await done
+  const read = await turns.read({ thread: 'th_work', id: 'msg_work', offset: 0, wait: false })
+  assert.deepEqual(read.chunks.map((chunk) => chunk.type === 'data-work' ? chunk.data : chunk.type), [{ calls: 3 }, 'text-start', 'text-delta', 'text-end'])
+  assert.equal(read.next, 6)
+})
+
 test('a second turn for the same agent waits for the first, says so in its stream, and already counts as the thread\'s working turn', async () => {
   const first = gate()
   const order: string[] = []

@@ -66,24 +66,24 @@ test('Always allow saves the override, so the next call runs without asking', as
   const asked = await connectionService.call({ agent, name: 'mcp_db-cluster-resize', args: {}, reason: 'Again', origin: app })
   await asks.approve({ actor: owner, id: idIn(asked.text), answer: { always: true } })
   const listed = await permissions.list({ agentId: agent.id, connectionId: connection.id, tools: TOOLS.map((each) => each.spec) })
-  assert.deepEqual(listed.map((each) => [each.name, each.permission, each.isDefault]), [['db-cluster-get', 'allow', true], ['db-cluster-resize', 'allow', false], ['db-cluster-delete', 'deny', true]])
+  assert.deepEqual(listed.map((each) => [each.name, each.permission, each.isDefault]), [['db-cluster-get', 'allow', true], ['db-cluster-resize', 'allow', false], ['db-cluster-delete', 'ask', true]])
   const direct = await connectionService.call({ agent, name: 'mcp_db-cluster-resize', args: {}, reason: 'Third time', origin: app })
   assert.match(direct.text, /"ran":"db-cluster-resize"/)
   await permissions.reset({ actor: owner, agentId: agent.id, connectionId: connection.id })
   assert.equal(await permissions.decide({ agentId: agent.id, connectionId: connection.id, spec: TOOLS[1].spec }), 'ask')
 })
 
-test('Don\'t allow tells the agent and nothing runs; Never refuses outright', async () => {
+test('Don\'t allow tells the agent and nothing runs; a delete asks first by default', async () => {
   const before = ran.length
   const asked = await connectionService.call({ agent, name: 'mcp_db-cluster-resize', args: {}, reason: 'Bigger', origin: app })
   await asks.decline({ actor: owner, id: idIn(asked.text) })
   await settle()
   assert.match(told.at(-1) ?? '', /Not approved: Resize db cluster in DigitalOcean\./)
-  const never = await connectionService.call({ agent, name: 'mcp_db-cluster-delete', args: {}, reason: 'Clean up', origin: app })
-  assert.equal(never.isError, true)
-  assert.match(never.text, /^Not allowed/)
+  const remove = await connectionService.call({ agent, name: 'mcp_db-cluster-delete', args: {}, reason: 'Clean up', origin: app })
+  assert.equal(remove.isError, false)
+  await asks.decline({ actor: owner, id: idIn(remove.text) })
   assert.equal(ran.length, before)
-  assert.deepEqual((await events()).slice(-2).map((each) => [each.outcome, each.approved_by]), [['denied', 'usr_permowner'], ['denied', null]])
+  assert.deepEqual((await events()).slice(-2).map((each) => [each.outcome, each.approved_by]), [['asked', null], ['denied', 'usr_permowner']])
 })
 
 test('two clicks on Allow once run the call once', async () => {

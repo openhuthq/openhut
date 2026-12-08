@@ -54,7 +54,7 @@ after(() => {
 })
 const ask = (agent: string, path: string, method = 'GET') => realFetch(`${gw}/u/github${path}`, { method, headers: { authorization: `Agent ${agentToken({ id: agent, epoch: 0 })}` } })
 const owner = { id: 'usr_gitowner', email: 'git@example.com', role: 'owner' as const }
-const gitPermission = (state: 'allow' | 'ask' | 'deny', tools = ['git_read', 'git_push']) => permissions.set({ actor: owner, agentId: 'ag_gitgrant', connectionId: 'cn_gitgithub', tools, state })
+const gitPermission = (state: 'allow' | 'ask', tools = ['git_read', 'git_push']) => permissions.set({ actor: owner, agentId: 'ag_gitgrant', connectionId: 'cn_gitgithub', tools, state })
 const events = () => db.selectFrom('tool_call').select(['tool', 'outcome']).where('agent_id', '=', 'ag_gitgrant').orderBy('id').execute()
 
 test('git_read hands out config only: no GitHub token in the reply or in ~/.gitconfig, and plain git clones and pushes through the gateway', async () => {
@@ -102,13 +102,6 @@ test('git is two permissions: Read code and Push branches; Never refuses, Ask fi
   await db.updateTable('ask').set({ status: 'done', answered_at: new Date() }).where('id', '=', /ask_[a-z0-9]+/.exec(asked.text)?.[0] ?? '').execute()
   assert.equal((await pushRefs()).status, 200, 'allowed once opens a short window for that repo')
   assert.equal((await ask('ag_gitgrant', '/acme/other.git/info/refs?service=git-receive-pack')).status, 403, 'and only that repo')
-  await gitPermission('deny', ['git_push'])
-  assert.equal((await fetchRefs()).status, 200)
-  assert.equal((await pushRefs()).status, 403)
-  const blocked = connectionService.callsSince({ agentId: 'ag_gitgrant', since: 0 }).at(-1)
-  assert.deepEqual([blocked?.outcome, blocked?.connectionId, blocked?.spec?.name], ['denied', 'cn_gitgithub', 'git_push'])
-  await gitPermission('deny')
-  assert.equal((await fetchRefs()).status, 403)
   await gitPermission('allow')
   assert.equal((await fetchRefs()).status, 200)
   assert.equal((await pushRefs()).status, 200)

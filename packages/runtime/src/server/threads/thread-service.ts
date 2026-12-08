@@ -5,7 +5,7 @@ import { pipeUIMessageStreamToResponse, type UIMessage, type UIMessageChunk } fr
 import { applySpecPatch, pipeJsonRender, SPEC_DATA_PART_TYPE, type JsonPatch } from '@json-render/core'
 import type { CardSpec } from '@openhut/common/cards/card.ts'
 import * as z from 'zod/mini'
-import { AGENT_HOME, ChatMessage, fileInHome, MAX_FILES, THREAD_TITLE_MAX, ToolProgress, UPLOADS, uploadName, Work, type AgentEnd, type ChatCall, type ChatFile, type CreateThread, type HomeFile, type SendChat, type Thread, type ThreadOrigin, type ThreadSource, type ThreadStatus, type ThreadWithMessages, type UploadFile } from '@openhut/common/threads/thread.ts'
+import { AGENT_HOME, ChatMessage, TURN, type ReadTurn, fileInHome, MAX_FILES, THREAD_TITLE_MAX, ToolProgress, UPLOADS, uploadName, Work, type AgentEnd, type ChatCall, type ChatFile, type CreateThread, type HomeFile, type SendChat, type Thread, type ThreadOrigin, type ThreadSource, type ThreadStatus, type ThreadWithMessages, type UploadFile } from '@openhut/common/threads/thread.ts'
 import type { Place } from '@openhut/common/channels/channel.ts'
 import { replyText, STEP } from '@openhut/common/threads/reply.ts'
 import type { Deleted } from '@openhut/common/api.ts'
@@ -116,14 +116,17 @@ export const threadService = {
     return threadOf({ chat, said: await saidOf(chat), view: await viewOf(actor) })
   },
 
-  async stream({ actor, id, reply }: { actor: Caller; id: string; reply: FastifyReply }): Promise<FastifyReply | void> {
+  async readTurn({ actor, id, turnId, query, reply }: { actor: Caller; id: string; turnId: string; query: ReadTurn; reply: FastifyReply }): Promise<FastifyReply> {
     await agentService.requireVisible({ actor, id: await threadService.agentIdOf(id) })
     const closed = new AbortController()
     reply.raw.on('close', () => closed.abort())
-    const stream = turns.subscribe({ thread: id, signal: closed.signal })
-    if (!stream) return reply.code(204).send()
-    reply.hijack()
-    pipeUIMessageStreamToResponse({ response: reply.raw, stream })
+    const offset = Math.max(0, Number(query.offset ?? -1))
+    const read = await turns.read({ thread: id, id: turnId, offset, wait: query.live === 'long-poll', signal: closed.signal })
+    reply.header('cache-control', 'no-store').header('stream-next-offset', String(read.next)).header('stream-up-to-date', 'true')
+    if (query.live) reply.header('stream-cursor', String(read.next))
+    if (read.closed) reply.header('stream-closed', 'true')
+    if (query.live && !read.chunks.length) return reply.code(204).send()
+    return reply.type('application/json').send(JSON.stringify(read.chunks))
   },
 
   tick: (): number => ++stopClock,
@@ -482,7 +485,7 @@ export const threadService = {
     const turnId = await after
     const stream = turnId ? turns.subscribe({ thread: id, id: turnId, signal: closed.signal }) : null
     reply.hijack()
-    if (stream) pipeUIMessageStreamToResponse({ response: reply.raw, stream })
+    if (stream) pipeUIMessageStreamToResponse({ response: reply.raw, stream, headers: { [TURN]: turnId } })
     else reply.raw.end()
   },
 

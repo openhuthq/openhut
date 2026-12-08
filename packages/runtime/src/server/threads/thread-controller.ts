@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { agentService } from '../agents/agent-service.ts'
-import { CreateThread, DeleteThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, MOVED, ReadFile, UpdateThread, RetryReply, SendChat, StopThread, UploadFile } from '@openhut/common/threads/thread.ts'
+import { CreateThread, DeleteThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, MOVED, ReadFile, ReadTurn, TurnParams, UpdateThread, RetryReply, SendChat, StopThread, UploadFile } from '@openhut/common/threads/thread.ts'
 import { IdParams, listOf } from '../platform/responses.ts'
 import { requireSignIn, who } from '../team/identity.ts'
 import { chat } from '../chat/index.ts'
@@ -39,7 +39,7 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
     return rest.title || rest.progress ? threadService.update({ actor, id: req.params.id, ...rest }) : threadService.view({ actor, id: req.params.id })
   })
 
-  app.get('/:id/events', { schema: { params: IdParams } }, async (req, reply) => threadService.stream({ actor: await who(req), id: req.params.id, reply }))
+  app.get('/:id/turns/:turnId', ReadTurnRequest, async (req, reply) => threadService.readTurn({ actor: await who(req), id: req.params.id, turnId: req.params.turnId, query: req.query, reply }))
 
   app.delete('/:id', DeleteRequest, async (req) => threadService.delete({ actor: await who(req), id: req.params.id, uploads: req.body?.uploads ?? [] }))
 
@@ -78,6 +78,7 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
 const SignedIn = { onRequest: requireSignIn }
 const ListRequest = { schema: { querystring: ListThreads } }
 const CreateRequest = { schema: { body: CreateThread } }
+const ReadTurnRequest = { schema: { params: TurnParams, querystring: ReadTurn } }
 const StopRequest = { schema: { params: IdParams, querystring: StopThread } }
 const RetryRequest = { schema: { params: IdParams, body: RetryReply } }
 const UpdateRequest = { schema: { params: IdParams, body: UpdateThread } }

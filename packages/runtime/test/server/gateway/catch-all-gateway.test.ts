@@ -44,10 +44,6 @@ test('each call through a catch-all tool follows the permission of the action it
   const read = await invoke('databases/db-cluster-list')
   assert.deepEqual(read, { text: '{"ran":"databases/db-cluster-list"}', isError: false })
 
-  const deleted = await invoke('databases/db-cluster-delete')
-  assert.match(deleted.text, /^Not allowed: your owner set Delete a database on DigitalOcean to Never/)
-
-  await permissions.set({ actor: owner, agentId: 'ag_doagent', connectionId: 'cn_dofake0001', tools: ['*delete'], state: 'ask' })
   const asked = await invoke('databases/db-cluster-delete')
   assert.match(asked.text, /^Asked for approval \(ask_[a-z0-9]+\): Delete a database in DigitalOcean\./)
 
@@ -69,7 +65,7 @@ test('each call through a catch-all tool follows the permission of the action it
   assert.ok(!listed.some((each) => each.name === 'mcp_invoke_tool'))
   assert.deepEqual(listed.filter((each) => each.name.includes('/')).map((each) => [each.name, each.group, each.permission]), [
     ['databases/db-cluster-list', 'read', 'allow'],
-    ['databases/db-cluster-delete', 'delete', 'deny'],
+    ['databases/db-cluster-delete', 'delete', 'ask'],
     ['apps/app-mystery', 'other', 'ask'],
   ])
 })
@@ -78,13 +74,11 @@ test('the chat names a catch-all call by the action it ran, with that action\'s 
   const calls = connectionService.callsSince({ agentId: 'ag_doagent', since: 0 }).map(appCall)
   assert.deepEqual(calls.map((call) => [call.label, call.past, call.kind, call.status]), [
     ['List databases in DigitalOcean', 'Listed databases in DigitalOcean', 'read', 'done'],
-    ['Delete a database in DigitalOcean', 'Deleted a database in DigitalOcean', 'delete', 'blocked'],
     ['Delete a database in DigitalOcean', 'Deleted a database in DigitalOcean', 'delete', 'asked'],
     ['Use DigitalOcean app mystery', 'Used DigitalOcean app mystery', 'other', 'asked'],
     ['Use DigitalOcean', 'Used DigitalOcean', 'other', 'asked'],
     ['Delete a database in DigitalOcean', 'Deleted a database in DigitalOcean', 'delete', 'done'],
   ])
-  assert.equal(calls[1].error, 'Set to Never in DigitalOcean.')
   assert.equal(calls[0].output, '{"ran":"databases/db-cluster-list"}')
 })
 
