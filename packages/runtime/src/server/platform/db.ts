@@ -86,8 +86,10 @@ export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
 })
 
 async function addOrgIds(): Promise<void> {
-  const { rows } = await sql<{ name: string }>`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('org', 'account', 'session', 'computer') and table_name not like 'chat_state%'`.execute(db)
+  const { rows } = await sql<{ name: string }>`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('org', 'account', 'session') and table_name not like 'chat_state%'`.execute(db)
+  const unowned = (await sql`select 1 from information_schema.columns where table_schema = 'public' and table_name = 'computer' and column_name = 'org_id'`.execute(db)).rows.length === 0
   for (const { name } of rows) await sql`alter table ${sql.table(name)} add column if not exists org_id text not null default ${sql.lit(HOME_ORG)}`.execute(db)
+  if (unowned && rows.some((row) => row.name === 'computer')) await sql`update computer set org_id = owner.org_id from (select distinct on (runs_on) runs_on, org_id from agent where runs_on is not null) owner where owner.runs_on = computer.id`.execute(db)
 }
 
 export async function allowOnly({ table, column, values }: { table: string; column: string; values: readonly string[] }): Promise<void> {
