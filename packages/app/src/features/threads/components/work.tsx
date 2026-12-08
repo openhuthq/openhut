@@ -101,15 +101,15 @@ export function SubagentRows({ agentId }: { agentId: string }) {
 const SQUARE = 'relative flex h-[22px] min-w-[22px] shrink-0 items-center justify-center gap-0.5 rounded-[6px] shadow-[0_0_0_2px_var(--canvas)]'
 
 const TONES: Record<StepKind | 'fail', string> = {
-  web: 'text-[oklch(62%_.15_255)] bg-[color-mix(in_oklab,oklch(62%_.15_255)_16%,var(--canvas))]',
-  find: 'text-[oklch(62%_.15_255)] bg-[color-mix(in_oklab,oklch(62%_.15_255)_16%,var(--canvas))]',
-  file: 'text-[oklch(70%_.14_70)] bg-[color-mix(in_oklab,oklch(70%_.14_70)_18%,var(--canvas))]',
-  code: 'text-[oklch(64%_.15_155)] bg-[color-mix(in_oklab,oklch(64%_.15_155)_16%,var(--canvas))]',
-  memory: 'text-[oklch(65%_.16_350)] bg-[color-mix(in_oklab,oklch(65%_.16_350)_16%,var(--canvas))]',
-  task: 'text-[oklch(63%_.11_200)] bg-[color-mix(in_oklab,oklch(63%_.11_200)_16%,var(--canvas))]',
-  app: 'text-mute bg-[color-mix(in_oklab,var(--ink)_8%,var(--canvas))]',
-  other: 'text-mute bg-[color-mix(in_oklab,var(--ink)_8%,var(--canvas))]',
-  fail: 'text-fail bg-[color-mix(in_oklab,var(--fail)_15%,var(--canvas))]',
+  web: 'text-[oklch(66%_.19_250)] bg-[color-mix(in_oklab,oklch(66%_.19_250)_26%,var(--canvas))]',
+  find: 'text-[oklch(64%_.19_285)] bg-[color-mix(in_oklab,oklch(64%_.19_285)_26%,var(--canvas))]',
+  file: 'text-[oklch(74%_.17_70)] bg-[color-mix(in_oklab,oklch(74%_.17_70)_26%,var(--canvas))]',
+  code: 'text-[oklch(68%_.19_150)] bg-[color-mix(in_oklab,oklch(68%_.19_150)_26%,var(--canvas))]',
+  memory: 'text-[oklch(67%_.2_350)] bg-[color-mix(in_oklab,oklch(67%_.2_350)_26%,var(--canvas))]',
+  task: 'text-[oklch(68%_.14_200)] bg-[color-mix(in_oklab,oklch(68%_.14_200)_26%,var(--canvas))]',
+  app: 'text-[oklch(64%_.2_305)] bg-[color-mix(in_oklab,oklch(64%_.2_305)_26%,var(--canvas))]',
+  other: 'text-[oklch(70%_.18_40)] bg-[color-mix(in_oklab,oklch(70%_.18_40)_26%,var(--canvas))]',
+  fail: 'text-fail bg-[color-mix(in_oklab,var(--fail)_22%,var(--canvas))]',
 }
 
 function Square({ call, count = 1, className }: { call: ToolCall; count?: number; className?: string }) {

@@ -25,6 +25,8 @@ export const PILL = 'h-7 rounded-full px-3 text-[13px] font-normal phone:h-11 ph
 export const TINT = 'phone:-mr-1 phone:bg-transparent phone:px-1 phone:text-[16px] phone:font-normal phone:text-hue-blue phone:shadow-none phone:not-disabled:hover:bg-transparent'
 export const HIT_44 = 'relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
 export const TINY_ICON = 'grid size-7 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-ink hover:bg-hover disabled:opacity-50 relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
+// A split pane's header while it holds tabs: a 44px row with 28px buttons, sized like Capy's.
+export const TABS_HEAD = 'h-11 gap-1 border-b-[0.5px] bg-canvas px-2 [&>button]:size-7 [&>button]:rounded-md'
 export const ICON_BUTTON = 'grid size-8 shrink-0 place-items-center rounded-lg border-0 bg-transparent p-0 text-body no-underline shadow-none hover:bg-hover hover:text-ink relative phone:after:absolute phone:after:top-1/2 phone:after:left-1/2 phone:after:size-11 phone:after:-translate-1/2'
 export const HINT = 'm-0 text-[13px]/[18px] text-mute [&_b]:font-medium [&_b]:text-body [&_code]:font-mono [&_code]:text-[12px] [&_code]:text-ink'
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { homePathsIn, linkHomeFiles, type MdNode } from '../../../src/features/threads/files.ts'
+import { fileLines, homePathsIn, linkHomeFiles, type MdNode } from '../../../src/features/threads/files.ts'
 
 test('finds bare home paths with an extension in plain text, without trailing punctuation', () => {
   const text = [
@@ -36,4 +36,18 @@ test('only paths found in the home become links, and text inside links or code s
   ])
   assert.deepEqual(tree.children?.[1].children, [{ type: 'link', url: 'https://x.test', children: [{ type: 'text', value: '/opt/data/home/a.csv' }] }])
   assert.deepEqual(tree.children?.[2], { type: 'code', value: '/opt/data/home/a.csv' })
+})
+
+test('a file named mid-sentence shows its name, and its card moves to a line of its own', () => {
+  const card = { type: 'inlineCode', value: '/opt/data/home/out.zip' }
+  const tree: MdNode = { type: 'root', children: [
+    { type: 'paragraph', children: [{ type: 'text', value: 'Download ' }, card, { type: 'text', value: ', unzip it.' }] },
+    { type: 'paragraph', children: [{ type: 'inlineCode', value: '/opt/data/home/alone.png' }] },
+  ] }
+  fileLines()(tree)
+  assert.deepEqual(tree.children, [
+    { type: 'paragraph', children: [{ type: 'text', value: 'Download ' }, { type: 'inlineCode', value: 'out.zip' }, { type: 'text', value: ', unzip it.' }] },
+    { type: 'paragraph', children: [card] },
+    { type: 'paragraph', children: [{ type: 'inlineCode', value: '/opt/data/home/alone.png' }] },
+  ])
 })

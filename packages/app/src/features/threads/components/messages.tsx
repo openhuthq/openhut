@@ -10,7 +10,7 @@ import { useJsonRenderMessage } from '@json-render/react'
 import { AlertCircleIcon, Copy01Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { advance, forget, stageOf, type Stage } from '@/lib/stage'
-import { ChatCall, fileInHome, ToolProgress, WAITING, Work, type ChatMessage, type TurnStatus } from '@openhut/common/threads/thread.ts'
+import { ChatCall, ToolProgress, WAITING, Work, type ChatMessage, type TurnStatus } from '@openhut/common/threads/thread.ts'
 import { DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { I } from '@/components/kit'
@@ -28,7 +28,7 @@ import { replyOf, replyText } from '@openhut/common/threads/reply.ts'
 import { Notified, placeName, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { doneText, WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
-import { homePathsIn, linkHomeFiles } from '@/features/threads/files'
+import { fileLines, homeFile, homePathsIn, linkHomeFiles } from '@/features/threads/files'
 import { agentRowHeight, orbOf, splitLive, errorParts, errorUnder, headingOf, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
 import { RetryButton, StopButton, SubagentRows, Thoughts, WorkLine } from '@/features/threads/components/work'
 import { Orb } from '@/components/orb'
@@ -143,7 +143,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const { spec, hasSpec } = useJsonRenderMessage(message.parts)
   const paths = live ? [] : homePathsIn(blocks.flatMap((block) => block.type === 'text' ? [block.text] : []).join('\n'))
   const found = useHomeFiles({ agentId, threadId, paths })
-  const plugins = found?.size ? [remarkGfm, linkHomeFiles(found)] : [remarkGfm]
+  const plugins = found?.size ? [remarkGfm, linkHomeFiles(found), fileLines] : [remarkGfm, fileLines]
   const agents = useAgents().data ?? []
   const mentions = z.safeParse(Addressed, message.metadata).data?.mentions
   const stage = useRef<Stage>(undefined)
@@ -216,7 +216,7 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
   const author = z.safeParse(Authored, message.metadata).data?.author
   const call = callOf(message.metadata)
   const agents = useAgents().data ?? []
-  const body = call ? <CallText label={call.label} text={text} /> : <Md text={withMentions({ text, agents, mentions: z.safeParse(Addressed, message.metadata).data?.mentions })} className="said [&>:last-child]:mb-0!" components={{ a: ChatLink, code: FileCode }} />
+  const body = call ? <CallText label={call.label} text={text} /> : <Md text={withMentions({ text, agents, mentions: z.safeParse(Addressed, message.metadata).data?.mentions })} className="said [&>:last-child]:mb-0!" plugins={[remarkGfm, fileLines]} components={{ a: ChatLink, code: FileCode }} />
   const me = useOwner()
   const people = usePeople().data
   const named = (email: string) => people?.find((person) => person.email === email)?.name || personName(email)
@@ -277,11 +277,11 @@ function SentFile({ name, path, mediaType }: { name: string; path: string; media
   const { agentId, threadId, show } = useContext(ChatFiles)
   const thumb = useThumb({ agentId, threadId, path, mediaType })
   if (!thumb) return <FileChip name={name} image={mediaType.startsWith('image/')} onOpen={() => show(path)} />
-  return <Thumb src={thumb} name={name} square onOpen={() => show(path)} />
+  return <Thumb src={thumb} name={name} onOpen={() => show(path)} />
 }
 
-function Thumb({ src, name, square, onOpen }: { src: string; name: string; square?: boolean; onOpen: () => void }) {
-  return <Button type="button" variant="bare" aria-label={`Open ${name}`} onClick={onOpen} className="block h-auto w-fit max-w-full cursor-pointer overflow-hidden rounded-xl border-[0.5px] border-hair bg-transparent p-0"><img src={src} alt={name} className={cn('!m-0 block !rounded-none object-cover', square ? 'size-20' : 'max-h-[240px] max-w-[320px]')} /></Button>
+function Thumb({ src, name, onOpen }: { src: string; name: string; onOpen: () => void }) {
+  return <Button type="button" variant="bare" aria-label={`Open ${name}`} onClick={onOpen} className="block h-auto w-fit max-w-full cursor-pointer overflow-hidden rounded-xl border-[0.5px] border-hair bg-transparent p-0"><img src={src} alt={name} className="!m-0 block max-h-[320px] max-w-[min(100%,420px)] !rounded-none object-cover" /></Button>
 }
 
 function FileCode({ children, className }: { children?: ReactNode; className?: string }) {
@@ -295,7 +295,7 @@ const MEDIA_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg
 function ChatImage({ src, alt }: { src?: string | Blob; alt?: string }) {
   const path = typeof src === 'string' ? homeFile(src) : undefined
   if (!path) return typeof src === 'string' ? <ZoomImage src={src} name={alt ?? nameOf(src)} className="max-w-[520px]" /> : null
-  return <HomeImage path={path} />
+  return mediaTypeOf(path) ? <HomeImage path={path} /> : <SentFile name={nameOf(path)} path={path} mediaType="" />
 }
 
 function HomeImage({ path }: { path: string }) {
@@ -307,11 +307,6 @@ function HomeImage({ path }: { path: string }) {
 
 function mediaTypeOf(path: string) {
   return MEDIA_TYPES[path.slice(path.lastIndexOf('.') + 1).toLowerCase()] ?? ''
-}
-
-function homeFile(text: string) {
-  const path = text.trim()
-  return !path.includes('\n') && /\.[A-Za-z0-9]{1,10}$/.test(path) && fileInHome(path) !== undefined ? path : undefined
 }
 
 function nameOf(path: string) {
