@@ -42,3 +42,11 @@ test('a thread says its lead leads only once the lead was asked or has answered'
   assert.equal(leadAsked({ said: [tagged, growth, { id: 'm3', role: 'user' }], lead: 'ops' }), true)
   assert.equal(leadAsked({ said: [tagged, { id: 'm4', role: 'assistant', metadata: { agentId: 'ops' } }], lead: 'ops' }), true)
 })
+
+test('messages sent while a reply streams show after it, saved ones first, then those still sending', () => {
+  const first: Said = { id: 'm1', role: 'user' }
+  const saved: Said = { id: 'm3', role: 'user' }
+  const sending: Said = { id: 'qlocal', role: 'user' }
+  const rows = threadRows({ stored: [first, saved], live: chief('m2'), optimistic: [], queued: [sending], lead: 'chief', turns: [{ agentId: 'chief', state: 'running' }], busy: true })
+  assert.deepEqual(rows.map((row) => row.kind === 'message' ? `${row.message.id}${row.live ? ':live' : ''}` : row.agentId), ['m1', 'm2:live', 'm3', 'qlocal'])
+})

@@ -6,8 +6,13 @@ export type ThreadRow<T extends Said> = { kind: 'message'; message: T; live: boo
 const metaOf = (message: Said) => (message.metadata ?? {}) as { to?: unknown; agentId?: unknown }
 export const authorOf = (message: Said, lead: string): string => typeof metaOf(message).agentId === 'string' ? String(metaOf(message).agentId) : lead
 
-export function threadRows<T extends Said>({ stored, live, optimistic, lead, turns, busy }: { stored: T[]; live?: T; optimistic: T[]; lead: string; turns: Turn[]; busy: boolean }): ThreadRow<T>[] {
-  const base = [...stored, ...optimistic]
+export function threadRows<T extends Said>({ stored, live, optimistic, queued = [], lead, turns, busy }: { stored: T[]; live?: T; optimistic: T[]; queued?: T[]; lead: string; turns: Turn[]; busy: boolean }): ThreadRow<T>[] {
+  const later = live ? stored.filter((message) => message.role === 'user' && message.id > live.id) : []
+  const after = [...later, ...queued].map((message) => ({ kind: 'message' as const, message, live: false }))
+  return [...answering({ base: [...stored.filter((message) => !later.includes(message)), ...optimistic], live, lead, turns, busy }), ...after]
+}
+
+function answering<T extends Said>({ base, live, lead, turns, busy }: { base: T[]; live?: T; lead: string; turns: Turn[]; busy: boolean }): ThreadRow<T>[] {
   const asked = base.map((message) => message.role).lastIndexOf('user')
   const head: ThreadRow<T>[] = inOrder({ said: base.slice(0, asked + 1), lead }).map((message) => ({ kind: 'message', message, live: false }))
   const replies = base.slice(asked + 1)
