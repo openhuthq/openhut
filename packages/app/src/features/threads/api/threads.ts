@@ -3,7 +3,7 @@ import { Deleted, List } from '@openhut/common/api.ts'
 import * as z from 'zod/mini'
 import { ChatFile, ChatMessage, HomeFile } from '@openhut/common/threads/thread.ts'
 import { request, requestBlob } from '@/lib/api-client'
-import { homeFilesKey, LISTED_THREADS_KEY, listedThreadsKey, threadKey, THREADS_KEY, thumbKey, webhookSetupKey } from '@/lib/query-keys'
+import { fileSizeKey, homeFilesKey, LISTED_THREADS_KEY, listedThreadsKey, threadKey, THREADS_KEY, thumbKey, webhookSetupKey } from '@/lib/query-keys'
 import { navigate } from '@/lib/router'
 import { threadRoute } from '@/config/paths'
 import { RASTER } from '@/features/threads/files'
@@ -152,6 +152,16 @@ export function useHomeFiles({ agentId, threadId, paths }: { agentId: string; th
     enabled: paths.length > 0,
     staleTime: 60_000,
   }).data
+}
+
+export function useFileSize({ agentId, threadId, path }: { agentId: string; threadId: string; path: string }) {
+  return useQuery({
+    queryKey: fileSizeKey({ agentId, path }),
+    queryFn: async () => (await request({ schema: HOME_FILES, of: agentId, path: `${threadPath(threadId)}/files/lookups`, method: 'POST', body: { paths: [path] } })).data[0]?.size ?? null,
+    enabled: Boolean(agentId && path),
+    staleTime: Infinity,
+    retry: false,
+  }).data ?? undefined
 }
 
 export function useThumb({ agentId, threadId, path, mediaType }: { agentId: string; threadId: string; path: string; mediaType: string }) {

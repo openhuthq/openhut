@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fileLines, homePathsIn, linkHomeFiles, type MdNode } from '../../../src/features/threads/files.ts'
+import { fileLines, fileNames, filesNamedIn, homePathsIn, linkHomeFiles, type MdNode } from '../../../src/features/threads/files.ts'
 
 test('finds bare home paths with an extension in plain text, without trailing punctuation', () => {
   const text = [
@@ -50,4 +50,11 @@ test('a file named mid-sentence shows its name, and its card moves to a line of 
     { type: 'paragraph', children: [card] },
     { type: 'paragraph', children: [{ type: 'inlineCode', value: '/opt/data/home/alone.png' }] },
   ])
+})
+
+test('in your own message a file is only its name, and the files it names are listed once', () => {
+  const tree: MdNode = { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', value: 'See ' }, { type: 'inlineCode', value: '/opt/data/home/a.zip' }] }] }
+  fileNames()(tree)
+  assert.deepEqual(tree.children?.[0].children, [{ type: 'text', value: 'See ' }, { type: 'inlineCode', value: 'a.zip' }])
+  assert.deepEqual(filesNamedIn('Get `/opt/data/home/a.zip` and [b](/opt/data/home/b.png), again `/opt/data/home/a.zip`, not `npm run`'), ['/opt/data/home/a.zip', '/opt/data/home/b.png'])
 })

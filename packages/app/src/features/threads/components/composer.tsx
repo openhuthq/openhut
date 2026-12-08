@@ -12,10 +12,11 @@ import { HINT, HIT_44, I, ICON_BUTTON } from '@/components/kit'
 import { agentState } from '@/components/status-badge'
 import { useClearChat } from '@/features/threads/api/threads'
 import { TOUCH, useMedia } from '@/lib/media'
+import { sizeOf } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useTyping } from '@/lib/thread-live'
 import { PresenceFaces, TypingNow } from '@/features/threads/components/live'
-import { FileTile, type Attachments } from '@/features/threads/components/file-drop'
+import { FileChip, FileTile, type Attachments } from '@/features/threads/components/file-drop'
 import { useMentions } from '@/features/threads/components/mention-picker'
 import { MentionLayer } from '@/features/threads/components/mention-layer'
 import { plainText } from '@/features/threads/members'
@@ -103,7 +104,9 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     <form className={BOX} onSubmit={submit}>
       {mentions.picker}
       <TypingNow threadId={threadId} />
-      {attachments.items.length > 0 && <div className="flex flex-wrap gap-2">{attachments.items.map((each) => <FileTile key={each.key} name={each.name} image={each.image} thumb={each.thumb} busy={!each.file} onRemove={() => attachments.remove(each.key)} />)}</div>}
+      {attachments.items.length > 0 && <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">{attachments.items.map((each) => each.thumb
+        ? <FileTile key={each.key} name={each.name} thumb={each.thumb} busy={!each.file} onRemove={() => attachments.remove(each.key)} />
+        : <FileChip key={each.key} name={each.name} image={each.image} detail={each.file ? sizeOf(each.file.size) : 'Uploading…'} busy={!each.file} className="w-[260px] shrink-0" onRemove={() => attachments.remove(each.key)} />)}</div>}
       <Input ref={picker} type="file" multiple hidden onChange={(event) => { attachments.add(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
       <div key={sent} className={cn('relative flex', voice.phase === 'recording' && 'invisible')}>
       {voice.phase === 'recording' && <Listening levels={voice.levels} started={voice.started} />}

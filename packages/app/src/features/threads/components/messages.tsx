@@ -16,19 +16,19 @@ import { Button } from '@/components/ui/button'
 import { I } from '@/components/kit'
 import { Mention } from '@/features/threads/components/mention-layer'
 import { useOwner, usePeople } from '@/lib/queries/people'
-import { personName } from '@/lib/format'
+import { personName, sizeOf } from '@/lib/format'
 import { Face } from '@/components/agent-face'
 import { Tooltip } from '@/components/ui/tooltip'
 import { PersonFace } from '@/components/custom/person-face'
 import { useAgents } from '@/lib/queries/agents'
 import { agentPath } from '@/config/paths'
 import { Addressed, withMentions } from '@/features/threads/members'
-import { useHomeFiles, useThumb } from '@/features/threads/api/threads'
+import { useFileSize, useHomeFiles, useThumb } from '@/features/threads/api/threads'
 import { replyOf, replyText } from '@openhut/common/threads/reply.ts'
 import { Notified, placeName, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { doneText, WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
-import { fileLines, homeFile, homePathsIn, linkHomeFiles } from '@/features/threads/files'
+import { fileLines, fileNames, filesNamedIn, homeFile, homePathsIn, linkHomeFiles, RASTER } from '@/features/threads/files'
 import { agentRowHeight, orbOf, splitLive, errorParts, errorUnder, headingOf, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
 import { RetryButton, StopButton, SubagentRows, Thoughts, WorkLine } from '@/features/threads/components/work'
 import { Orb } from '@/components/orb'
@@ -212,21 +212,22 @@ export const Authored = z.object({ author: z.string() })
 
 function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }) {
   const text = textOf(message)
-  const files = message.parts.flatMap((part) => part.type === 'file' ? [part] : [])
+  const mentioned = filesNamedIn(text).map((path) => ({ url: path, filename: nameOf(path), mediaType: mediaTypeOf(path) }))
+  const files = [...message.parts.flatMap((part) => part.type === 'file' ? [part] : []), ...mentioned]
   const author = z.safeParse(Authored, message.metadata).data?.author
   const call = callOf(message.metadata)
   const agents = useAgents().data ?? []
-  const body = call ? <CallText label={call.label} text={text} /> : <Md text={withMentions({ text, agents, mentions: z.safeParse(Addressed, message.metadata).data?.mentions })} className="said [&>:last-child]:mb-0!" plugins={[remarkGfm, fileLines]} components={{ a: ChatLink, code: FileCode }} />
+  const body = call ? <CallText label={call.label} text={text} /> : <Md text={withMentions({ text, agents, mentions: z.safeParse(Addressed, message.metadata).data?.mentions })} className="said [&>:last-child]:mb-0!" plugins={[remarkGfm, fileNames]} components={{ a: ChatLink, code: FileCode }} />
   const me = useOwner()
   const people = usePeople().data
   const named = (email: string) => people?.find((person) => person.email === email)?.name || personName(email)
   const other = author && me && author !== me ? author : undefined
   if (other && call?.card) return <div className="flex flex-col items-end gap-1.5"><span className="text-[13px] text-mute">{named(other)}</span><CallCardMessage call={call} card={call.card} name={other} text={text} /></div>
   const sent = (list: typeof files) => list.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)
-  const images = files.filter((file) => file.mediaType.startsWith('image/'))
-  const docs = files.filter((file) => !file.mediaType.startsWith('image/'))
+  const images = files.filter((file) => RASTER.includes(file.mediaType))
+  const docs = files.filter((file) => !RASTER.includes(file.mediaType))
   const sentFiles = files.length > 0 && <div className={cn('flex max-w-[78%] flex-col gap-1.5', other ? 'items-start' : 'items-end')}>
-    {images.length > 0 && <div className={cn('flex flex-wrap gap-1.5', !other && 'justify-end')}>{sent(images)}</div>}
+    {images.length > 0 && <div className={cn('flex flex-wrap gap-1.5', !other && 'justify-end', images.length > 1 && '[&_img]:h-40 [&_img]:w-auto')}>{sent(images)}</div>}
     {sent(docs)}
   </div>
   const bubble = (className: string) => text && <CopyMenu text={text}><div className={cn('max-w-[min(520px,78%)] rounded-xl px-3 py-1.5 text-base/[22px] [overflow-wrap:anywhere] transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none', className)}><Folded>{body}</Folded></div></CopyMenu>
@@ -276,12 +277,13 @@ function CopyMenu({ text, children }: { text: string; children: ReactElement }) 
 function SentFile({ name, path, mediaType }: { name: string; path: string; mediaType: string }) {
   const { agentId, threadId, show } = useContext(ChatFiles)
   const thumb = useThumb({ agentId, threadId, path, mediaType })
-  if (!thumb) return <FileChip name={name} image={mediaType.startsWith('image/')} onOpen={() => show(path)} />
+  const size = useFileSize({ agentId, threadId, path: thumb ? '' : path })
+  if (!thumb) return <FileChip name={name} image={mediaType.startsWith('image/')} detail={size === undefined ? undefined : sizeOf(size)} onOpen={() => show(path)} />
   return <Thumb src={thumb} name={name} onOpen={() => show(path)} />
 }
 
 function Thumb({ src, name, onOpen }: { src: string; name: string; onOpen: () => void }) {
-  return <Button type="button" variant="bare" aria-label={`Open ${name}`} onClick={onOpen} className="block h-auto w-fit max-w-full cursor-pointer overflow-hidden rounded-xl border-[0.5px] border-hair bg-transparent p-0"><img src={src} alt={name} className="!m-0 block max-h-[320px] max-w-[min(100%,420px)] !rounded-none object-cover" /></Button>
+  return <Button type="button" variant="bare" aria-label={`Open ${name}`} onClick={onOpen} className="block h-auto w-fit max-w-full cursor-pointer overflow-hidden rounded-2xl border-[0.5px] border-hair bg-transparent p-0"><img src={src} alt={name} className="!m-0 block max-h-[320px] w-auto max-w-[min(420px,70vw)] !rounded-none object-cover" /></Button>
 }
 
 function FileCode({ children, className }: { children?: ReactNode; className?: string }) {
@@ -290,19 +292,12 @@ function FileCode({ children, className }: { children?: ReactNode; className?: s
   return <code className={className}>{children}</code>
 }
 
-const MEDIA_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
+const MEDIA_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' }
 
 function ChatImage({ src, alt }: { src?: string | Blob; alt?: string }) {
   const path = typeof src === 'string' ? homeFile(src) : undefined
   if (!path) return typeof src === 'string' ? <ZoomImage src={src} name={alt ?? nameOf(src)} className="max-w-[520px]" /> : null
-  return mediaTypeOf(path) ? <HomeImage path={path} /> : <SentFile name={nameOf(path)} path={path} mediaType="" />
-}
-
-function HomeImage({ path }: { path: string }) {
-  const { agentId, threadId, show } = useContext(ChatFiles)
-  const thumb = useThumb({ agentId, threadId, path, mediaType: mediaTypeOf(path) })
-  if (!thumb) return <FileChip name={nameOf(path)} image onOpen={() => show(path)} />
-  return <Thumb src={thumb} name={nameOf(path)} onOpen={() => show(path)} />
+  return <SentFile name={nameOf(path)} path={path} mediaType={mediaTypeOf(path)} />
 }
 
 function mediaTypeOf(path: string) {

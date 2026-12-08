@@ -141,6 +141,10 @@ export function homeFileKey({ agentId, path }: { agentId: string; path: string }
   return ['home-file', agentId, path] as const
 }
 
+export function fileSizeKey({ agentId, path }: { agentId: string; path: string }) {
+  return [...THREADS_KEY, 'size', agentId, path]
+}
+
 export function thumbKey({ agentId, path }: { agentId: string; path: string }) {
   return [...THREADS_KEY, 'thumb', agentId, path]
 }

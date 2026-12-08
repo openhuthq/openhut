@@ -21,3 +21,9 @@ export function initialsOf({ name, count = 2 }: { name: string; count?: number }
   const firsts = name.split(/[\s@._-]+/).flatMap((word) => /[\p{L}\p{N}]/u.exec(word)?.[0] ?? [])
   return firsts.slice(0, count).join('').toUpperCase() || '?'
 }
+
+export function sizeOf(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1).replace(/\.0$/, '')} MB`
+}
