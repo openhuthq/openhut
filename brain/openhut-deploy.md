@@ -60,6 +60,7 @@
 - There is no CI workflow: `ci.yml` and its `gate` job are gone, and Promote builds main's tip without running tests.
   Checks run locally (`npm run check`) before a PR merges.
 - The ruleset `main: gate` (id 27949186) must not require the `gate` check, or no PR can merge (nothing reports it now).
+  On 2026-12-08 it required it again (#1005 sat BLOCKED with no checks; `--auto` waits forever): drop the rule in the ruleset, don't route around it per PR.
   Changing it is the owner's call in GitHub › Settings › Rules.
 - Agent `MEDIA:` lines upload files from the agent's home (`/opt/data/home`) or the Hermes cache (`/opt/data/cache`,
   where screenshots land); any other path is posted as text.
