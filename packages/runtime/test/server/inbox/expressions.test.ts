@@ -16,8 +16,8 @@ test('nothing outside the payload is reachable', async () => {
 
 test('a throw, a syntax error, a timeout or running out of memory is undefined with the reason', async () => {
   assert.equal(await evaluate('p => p.a.b', {}), undefined)
-  assert.match((await attempt({ source: 'p => p.a.b', payload: {} })).error ?? '', /Cannot read properties of undefined/)
-  assert.match((await attempt({ source: 'p => (', payload: {} })).error ?? '', /Unexpected token/)
+  assert.match((await attempt({ source: 'p => p.a.b', payload: {} })).error ?? '', /cannot read propert(y|ies) .*of undefined/i)
+  assert.match((await attempt({ source: 'p => (', payload: {} })).error ?? '', /unexpected token/i)
   const started = Date.now()
   assert.match((await attempt({ source: 'p => { for (;;) {} }', payload: {} })).error ?? '', /timed out/)
   assert.ok(Date.now() - started < 1000)
