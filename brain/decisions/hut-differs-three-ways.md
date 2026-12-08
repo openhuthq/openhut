@@ -21,3 +21,4 @@ SSRF incident, 2026-12-07: Log Watcher relayed through Egghead, which tagged an 
 - Other agents get no team list and no advice to tag or not; tagging still works.
 - A "Can ask" list for other agents is not planned.
 - Gotcha (2026-12-08): Hut's team list was baked into its instructions with shared agents only (`plugins/chat/team.ts`), so an owner whose other agents were all personal got "No other agents yet" and Hut couldn't consolidate them. "Asks as the person" must hold for every Hut tool that picks agents: build the list per turn from the asker's `visibleIds`, not per agent.
+- Owner, 2026-12-08: Hut gets primitives, not composite tools. To consolidate or split agents it uses list_agents (read, with routines), create_agent, update_agent, move_routine and delete_agent, each approved by the person. No merge_agents.
