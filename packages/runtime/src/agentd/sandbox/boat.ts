@@ -81,7 +81,7 @@ export const boat: Sandboxes = {
       save(id, { spec: now.spec, url: now.url })
       return
     }
-    if (up && now.startedAt) return
+    if (up && now.startedAt && (await boat.processes(id)).length) return
     if (!up) await resume(box.id)
     await launch(box.id, now.spec)
     save(id, { ...now, startedAt: new Date().toISOString() })
@@ -223,7 +223,7 @@ async function launch(box: string, spec: SandboxSpec) {
   ].join('\n')
   const setup = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: 'sh -se', stdin: script, user: 'root', detached: true }))
   if (setup.exitCode !== 0) throw new Error(`couldn't write the agent's files: ${setup.stderr?.trim() || `exit ${setup.exitCode}`}`)
-  await call('POST', `/sandboxes/${box}/commands`, { command: inside(spec, [spec.entrypoint, ...spec.command]), env: spec.env, user: 'root', detached: true })
+  await call('POST', `/sandboxes/${box}/commands`, { command: inside(spec, ['/bin/sh', '-c', 'while :; do "$@"; sleep 1; done', 'agent', spec.entrypoint, ...spec.command]), env: spec.env, user: 'root', detached: true })
 }
 
 async function resume(box: string) {
