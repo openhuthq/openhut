@@ -200,17 +200,17 @@ test('a post tags only bots of agents in the same org that are in the server, an
   assert.deepEqual(posted[0]?.allowed_mentions, { parse: [], users: [FIXER] })
 })
 
-test('a card is its own message through the chat adapter, with real buttons, a link for a connect request, and no pings; a text post tags people and roles by exact name; only those ping', async (t) => {
+test('a card is its own message through the chat adapter, with real buttons, a link for a connect request, and no pings; a text post tags roles by exact name and people only through their linked Discord account; only those ping', async (t) => {
   const tokenOf = (id: string) => `${Buffer.from(id).toString('base64')}.GhTq2x.secret`
   const [ME] = ['3000000000000000001']
   await migrate()
   const posted: Record<string, unknown>[] = []
   t.mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
-    const { pathname, searchParams } = new URL(String(url))
+    const { pathname } = new URL(String(url))
     const path = pathname.replace('/api/v10', '')
     if (path === `/channels/${SEEN}`) return Response.json({ id: SEEN, guild_id: 'g1' })
     if (path === '/guilds/g1/roles') return Response.json([{ id: 'r1', name: 'On-call' }])
-    if (path === '/guilds/g1/members/search') return Response.json(searchParams.get('query') === 'mo' ? [{ nick: null, user: { id: '4000000000000000001', username: 'mo', global_name: 'Mo' } }, { user: { id: '4000000000000000002', username: 'mona' } }] : [])
+    if (path === '/guilds/g1/members/search') return Response.json([{ nick: 'Ziyad', user: { id: '4000000000000000009', username: 'ziyad' } }])
     if (path.startsWith('/guilds/g1/members/')) return Response.json({ user: { id: path.split('/').pop() } })
     if (path === `/channels/${SEEN}/messages`) { posted.push(JSON.parse(String(init?.body)) as Record<string, unknown>); return Response.json({ id: `m${posted.length}` }) }
     return Response.json({ message: 'Missing Access' }, { status: 403 })
@@ -232,8 +232,10 @@ test('a card is its own message through the chat adapter, with real buttons, a l
   const shown = JSON.stringify(posted[1])
   for (const each of ['Morning digest', 'Needs you', 'Approve', 'https://ci.example.com/1', 'Connect GitHub', 'https://example.com/connect', 'Mon']) assert.ok(shown.includes(each), each)
   posted.length = 0
-  await send({ botToken: tokenOf(ME), place: at(SEEN), files: [], text: '@Mo please OK the fix. @On-call watch it. @Mona, @Nobody, @everyone and @here stay text. mo@example.com too.' })
-  assert.deepEqual(posted, [{ content: '<@4000000000000000001> please OK the fix. <@&r1> watch it. @Mona, @Nobody, @everyone and @here stay text. mo@example.com too.', allowed_mentions: { parse: [], users: ['4000000000000000001'], roles: ['r1'] }, flags: 1 << 2 }])
+  await addPeople([{ id: 'usr_link1', email: 'mo@example.com', role: 'member', name: 'Mo AbuAboud' }, { id: 'usr_link2', email: 'hazem@example.com', role: 'member', name: 'Hazem Adel' }, { id: 'usr_link3', email: 'hana@example.com', role: 'member', name: 'Hazem Two' }, { id: 'usr_link4', email: 'gone@example.com', role: 'member', name: 'Gone', removed_at: new Date() }])
+  await db.insertInto('chat_identity').values([{ platform: 'discord', user_id: '4000000000000000001', member_id: 'usr_link1' }, { platform: 'discord', user_id: '4000000000000000002', member_id: 'usr_link2' }, { platform: 'discord', user_id: '4000000000000000003', member_id: 'usr_link3' }, { platform: 'discord', user_id: '4000000000000000004', member_id: 'usr_link4' }, { platform: 'slack', user_id: 'U1', member_id: 'usr_link2' }]).execute()
+  await send({ botToken: tokenOf(ME), place: at(SEEN), files: [], text: '@Mo please OK the fix, @Hazem Adel review it. @On-call watch it. @Hazem, @Ziyad, @Gone, @Mona, @everyone and @here stay text. mo@example.com too.' })
+  assert.deepEqual(posted, [{ content: '<@4000000000000000001> please OK the fix, <@4000000000000000002> review it. <@&r1> watch it. @Hazem, @Ziyad, @Gone, @Mona, @everyone and @here stay text. mo@example.com too.', allowed_mentions: { parse: [], users: ['4000000000000000002', '4000000000000000001'], roles: ['r1'] }, flags: 1 << 2 }])
 })
 
 test('a MEDIA: screenshot in the Hermes cache folder uploads too; a path outside home and cache stays as text', async (t) => {
