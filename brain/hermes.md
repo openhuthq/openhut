@@ -62,3 +62,7 @@ Hermes replays a thread's stored system prompt every turn (prefix cache), so a n
 ## A server restart leaves the Hermes run going
 
 Hermes keeps a turn running when our connection drops, and it runs one turn per session at a time. After our server restarts (an update), every new message in that chat waits behind the cut-off run, showing only "Waiting for an earlier task to finish", with no way to see or stop it; Hermes has no route that lists runs. So the server saves each run's id as `messageMetadata.run` in the turn's chunks, and `threadService.recover` posts `/v1/runs/<id>/stop` for a cut-off turn at boot (2026-12-08, SEO Boss on Cloud after the 0.6.1239 swap).
+
+## Only the Runs API can be reattached
+
+Checked in the pinned image on 2026-12-08 (`gateway/platforms/api_server_runs.py`): runs started with `POST /v1/runs` get a `_RunStream` that numbers every event, keeps the last 1,000, and serves them on `GET /v1/runs/{id}/events` from `Last-Event-ID` (or `?last_seq=`), with keepalives, for 5 minutes after the run ends. Runs started on `/v1/chat/completions`, which is what we use, are not in that registry, so after our server restarts there is nothing to reattach to. Hermes also ships an ACP adapter (`hermes acp`, `acp_adapter/` with `load_session`, `resume_session`, `cancel`), untested with our plugins. Design for durable turns that builds on this: reports/durable-turns (claude.ai artifact "Durable chat turns").
