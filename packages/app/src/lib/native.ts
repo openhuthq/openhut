@@ -8,6 +8,7 @@ import { CapacitorBarcodeScanner, CapacitorBarcodeScannerTypeHint } from '@capac
 import { Preferences } from '@capacitor/preferences'
 import { SplashScreen } from '@capacitor/splash-screen'
 import { withHut, withoutHut, type Hut } from './huts.ts'
+export { signInUrl } from './huts.ts'
 import { BASE } from './base.ts'
 
 const INSTANCE = 'instance'
@@ -64,12 +65,6 @@ function keyboard(height: number) {
   }, 320)
 }
 
-export function signInUrl(text: string): URL | undefined {
-  const url = URL.canParse(text) ? new URL(text) : undefined
-  if (!url || !['https:', 'http:'].includes(url.protocol) || !/^\/api\/phone-sign-ins\/[\w-]+$/.test(url.pathname)) return undefined
-  return url
-}
-
 export async function scan(): Promise<string | undefined> {
   const { ScanResult } = await CapacitorBarcodeScanner.scanBarcode({ hint: CapacitorBarcodeScannerTypeHint.QR_CODE })
   return ScanResult || undefined
@@ -81,10 +76,6 @@ export async function signIn(url: URL): Promise<void> {
   if (signingIn === url.href) return
   signingIn = url.href
   location.href = url.href
-}
-
-export function openInstance(origin: string): void {
-  location.href = `${origin}/login?password`
 }
 
 export async function savedInstance(): Promise<string | undefined> {
