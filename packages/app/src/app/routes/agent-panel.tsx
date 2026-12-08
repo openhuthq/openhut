@@ -6,7 +6,7 @@ import { GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestIcon } from '@hug
 import type { IconSvgElement } from '@hugeicons/react'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
-import { Dot, HOVER, I } from '@/components/kit'
+import { Dot, HOVER, I, type Tone } from '@/components/kit'
 import { StatusMark, type Mark } from '@/components/status-mark'
 import { Glyph } from '@/components/glyph'
 import { agentPath, threadRoute } from '@/config/paths'
@@ -70,7 +70,7 @@ export function Overview({ agent, threadId, browsing, preview, onBrowser }: { ag
         <span className={CARD_ROW}>
           <I icon={cloudUrl && (agent.runsOn ?? HERE) === HERE ? CloudIcon : DEVICE_ICONS.server} size={15} className="shrink-0 text-mute" />
           <span className="min-w-0 flex-1 truncate">{nameOf({ computers: computers.data, id: agent.runsOn ?? HERE })}</span>
-          <span className="flex shrink-0 items-center gap-1.5 text-[12.5px] text-mute">{!agent.asleep && <Dot tone="on" />}{agent.asleep ? 'Asleep' : 'Awake'}</span>
+          <MachineState agent={agent} />
         </span>
       </Group>}
       {progress && progress.steps.length > 0 && <Fold title="Progress" note={`${progress.steps.filter((step) => step.done).length} of ${progress.steps.length}`} peek={<Step step={progress.steps.find((step) => !step.done) ?? progress.steps[progress.steps.length - 1]} />}>
@@ -160,4 +160,12 @@ export function OverviewSkeleton({ bare }: { bare?: boolean }) {
     <i className={cn(BAR, 'mx-1 h-3 w-20')} />
   </div>
   return bare ? body : <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pt-[18px] pb-4">{body}</div>
+}
+
+function MachineState({ agent }: { agent: Agent }) {
+  const [tone, label]: [Tone | undefined, string] = agent.asleep ? [undefined, 'Asleep']
+    : agent.health === 'starting' ? ['wait', 'Starting']
+      : agent.health === 'not_answering' || agent.health === 'setup_failed' || agent.health === 'no_seat' ? ['bad', 'Not answering']
+        : ['on', 'Awake']
+  return <span className="flex shrink-0 items-center gap-1.5 text-[12.5px] text-mute" title={agent.healthDetail || undefined}>{tone && <Dot tone={tone} />}{label}</span>
 }

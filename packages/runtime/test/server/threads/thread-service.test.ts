@@ -1,4 +1,5 @@
 import { mock, test } from 'node:test'
+import { emit } from '../../../src/server/platform/events.ts'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -744,6 +745,11 @@ test('an agent that isn\'t answering says it is starting, then ends the turn wit
   const next = await say(thread.id, 'still there?')
   assert.ok(next.body.includes("Runner isn’t answering"))
   assert.ok(Date.now() - started < 5_000, 'a turn right after a failed start fails at once instead of waiting again')
+  config.startWaitMs = 1_500
+  emit({ name: 'agent.applying', target: { type: 'agent', id: 'ag_chatrunn' } })
+  const restarted = Date.now()
+  await say(thread.id, 'back yet?')
+  assert.ok(Date.now() - restarted >= 1_000, 'after a restart starts, a message waits for the agent again instead of failing at once')
   config.startWaitMs = 300
   const made = (await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatrunn'], text: 'are you there?' } })).json()
   let listed: { id: string; status: string | null } | undefined

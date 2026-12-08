@@ -15,13 +15,19 @@ const SPECS = `${config.data}/boat`
 const ENV = 'openhut-env'
 const KIND = config.boatEnv
 const POLL_MS = 500
-const SNAPSHOT = `openhut-agent-${createHash('sha256').update(config.image).digest('hex').slice(0, 12)}`
+const AGENT_BROWSER = { version: '0.43.0', x64: '598f2fcb649a6b7a11b7a5c49b3e1269ed56e6a4bd4e361c6d7e8813e7716fcb3600f7cbf57c908cc1c2ea3059ae1c2a0c122f51e4cc093fcfd9cab75cb3d207', arm64: 'f030b6df82c69570a7f00d985c693ac28cb5b938f27b1bed1ddfd33901cbad5dac7d43190fae3b1d31c427217edb3d49d68477e0b681e63a8727d7744440be0b' }
+const SNAPSHOT = `openhut-agent-${createHash('sha256').update(`${config.image} ${AGENT_BROWSER.version}`).digest('hex').slice(0, 12)}`
+const SMALL_FILE = 1_000_000
 const BAKE = [
   'set -eu',
   'c=$(mktemp -d); echo "{}" > "$c/config.json"',
   `docker --config "$c" pull -q ${config.image} >/dev/null`,
   `rm -rf ${ROOT}; mkdir -p ${ROOT}; id=$(docker create ${config.image}); docker export "$id" | tar -x -C ${ROOT}; docker rm "$id" >/dev/null`,
   `cp -L /etc/resolv.conf ${ROOT}/etc/resolv.conf`,
+  `case $(uname -m) in x86_64) N=x64 B=${AGENT_BROWSER.x64} ;; *) N=arm64 B=${AGENT_BROWSER.arm64} ;; esac`,
+  `curl -fsSL --retry 4 --retry-all-errors "https://registry.npmjs.org/@agent-browser/cli-linux-$N-gnu/-/cli-linux-$N-gnu-${AGENT_BROWSER.version}.tgz" -o /tmp/agent-browser.tgz`,
+  `printf '%s  %s\\n' "$B" /tmp/agent-browser.tgz | sha512sum -c - >/dev/null`,
+  `tar -xzf /tmp/agent-browser.tgz -C /tmp package/bin/agent-browser && install -D -m 755 /tmp/package/bin/agent-browser ${ROOT}/usr/local/lib/agent-browser && rm -rf /tmp/agent-browser.tgz /tmp/package`,
   `for dir in '' /.claude /home /platforms /scripts /skills; do mkdir -p "${ROOT}/opt/data$dir"; done`,
   `chown -R 10000:10000 ${ROOT}/opt/data`,
   `grep -q ' ${ROOT}/proc ' /etc/fstab || printf 'proc ${ROOT}/proc proc defaults 0 0\\n/dev ${ROOT}/dev none rbind 0 0\\n' >> /etc/fstab`,
@@ -200,7 +206,10 @@ async function finished(box: string, { processId }: { processId: string }): Prom
 }
 
 async function launch(box: string, spec: SandboxSpec) {
-  const files = spec.mounts.filter((mount) => mount.readOnly && mount.host.startsWith(`${config.data}/`) && statSync(mount.host, { throwIfNoEntry: false })?.isFile())
+  const files = spec.mounts.filter((mount) => {
+    const found = mount.readOnly ? statSync(mount.host, { throwIfNoEntry: false }) : undefined
+    return found?.isFile() && (mount.host.startsWith(`${config.data}/`) || found.size < SMALL_FILE)
+  })
   const dirs = spec.mounts.filter((mount) => mount.readOnly && statSync(mount.host, { throwIfNoEntry: false })?.isDirectory())
   const script = [
     `mountpoint -q ${ROOT}/proc || mount -t proc proc ${ROOT}/proc`,
@@ -216,6 +225,7 @@ async function launch(box: string, spec: SandboxSpec) {
 }
 
 async function resume(box: string) {
+  while ((await call<{ sandbox: Box }>('GET', `/sandboxes/${box}`)).sandbox.state === 'stopping') await pause()
   await call('POST', `/sandboxes/${box}/resume`, { ttlSeconds: null })
   await waitUp(box)
 }

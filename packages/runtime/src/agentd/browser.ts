@@ -22,7 +22,7 @@ export const browser = {
   tmpMib: 1024,
 
   installed(): boolean {
-    return box.name === 'memory' || existsSync(AGENT_BROWSER)
+    return box.name === 'memory' || box.name === 'boat' || existsSync(AGENT_BROWSER)
   },
 
   async prepare(): Promise<void> {

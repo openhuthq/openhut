@@ -4,10 +4,13 @@ import type { Provider } from '@openhut/common/models/provider.ts'
 import { Choice, I, MenuCard, ROW, ROW_VALUE } from '@/components/kit'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useAgents, useUpdateAgent } from '@/lib/queries/agents'
+import { useIsAdmin } from '@/lib/queries/people'
 import { useComputerProviders } from '@/lib/queries/models'
 import { ModelPicker, ModelValue } from '@/components/model-picker'
 import { toastError } from '@/lib/toast'
-import { navigate } from '@/lib/router'
+import { navigate, open } from '@/lib/router'
+import { useEffect, useState } from 'react'
+import type { ProviderId } from '@openhut/common/models/provider.ts'
 import { Glyph } from '@/components/glyph'
 import { firstModel } from '@/lib/models'
 
@@ -35,8 +38,23 @@ export function useAgentProviders(agent: Agent) {
 export function ModelRows({ agent }: { agent: Agent }) {
   const providers = useAgentProviders(agent)
   const update = useUpdateAgent(agent.id)
+  const admin = useIsAdmin()
+  const [wanted, setWanted] = useState<ProviderId>()
   const model = (update.isPending ? update.variables.model : undefined) ?? agent.model
-  return <ModelPicker providers={providers} only={agent.harness === 'claude-code' ? 'claude' : undefined} value={model} onPick={(key) => key && update.mutate({ model: key }, { onError: toastError })} disabled={!agent.canEdit} className={ROW} label="Model" row>
+  const added = wanted && providers?.find((provider) => provider.id === wanted)?.connected
+  const { mutate } = update
+  useEffect(() => {
+    if (!added || !wanted) return
+    const first = firstModel(providers, wanted)
+    if (first) mutate({ model: first }, { onError: toastError })
+    setWanted(undefined)
+    open()
+  }, [added, wanted, providers, mutate])
+  const setUp = (id: ProviderId) => {
+    setWanted(id)
+    open(id)
+  }
+  return <ModelPicker providers={providers} only={agent.harness === 'claude-code' ? 'claude' : undefined} value={model} onPick={(key) => key && update.mutate({ model: key }, { onError: toastError })} onSetUp={admin && agent.canEdit ? setUp : undefined} disabled={!agent.canEdit} className={ROW} label="Model" row>
     <I icon={AiMagicIcon} size={15} className="text-mute" />Model<span className={ROW_VALUE}><ModelValue providers={providers} value={model} known={model === agent.model ? agent.modelName : null} /></span>
   </ModelPicker>
 }

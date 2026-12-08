@@ -1,5 +1,6 @@
 import { lazyRetry } from '@/components/error-boundary'
-import { Suspense, useRef } from 'react'
+import { Suspense, useEffect, useRef } from 'react'
+import { toast, toastFailed } from '@/lib/toast'
 import { routeOf } from '@/app/routes'
 import { Gate } from '@/app/gate'
 import { Shell, type ShellRoute } from '@/app/layout/shell'
@@ -39,6 +40,7 @@ function SignedIn({ path }: { path: string }) {
   const background = useRef<Background>({ path: '/', route: { page: 'home', adding: false } })
   if (route.page === 'home' || route.page === 'agent' || route.page === 'inbox' || route.page === 'work' || route.page === 'new-thread') background.current = { path, route }
   const me = useMe()
+  useLinkedNote()
   const close = () => navigate(background.current.path)
   // One SettingsView for /settings/* and /connections, so moving to Apps swaps content instead of closing and reopening.
   const settings = route.page === 'settings' ? route.tab : route.page === 'connections' ? 'apps' : undefined
@@ -47,4 +49,21 @@ function SignedIn({ path }: { path: string }) {
     <Shell route={route.page === 'settings' || route.page === 'connections' ? background.current.route : route} />
     {settings !== undefined && <Suspense fallback={null}><SettingsView tab={settings} onClose={close} /></Suspense>}
   </Gate>
+}
+
+const TOASTER_READY_MS = 300
+const PLATFORMS: Record<string, string> = { discord: 'Discord', slack: 'Slack', telegram: 'Telegram' }
+
+function useLinkedNote() {
+  useEffect(() => {
+    const params = new URLSearchParams(location.search)
+    const linked = params.get('linked')
+    if (!linked) return
+    setTimeout(() => {
+      if (linked === 'expired') toastFailed('That link has expired', 'Press the button in the chat again for a new one.')
+      else toast(`${PLATFORMS[linked] ?? linked} linked`, 'Go back and press the button again.')
+    }, TOASTER_READY_MS)
+    params.delete('linked')
+    history.replaceState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}${location.hash}`)
+  }, [])
 }
