@@ -1,12 +1,12 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, type IncomingMessage } from 'node:http'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 
-type Box = { id: string; state: string; subdomain: string; labels: Record<string, string> }
+type Box = { id: string; state: string; name?: string; subdomain: string; labels: Record<string, string> }
 const boxes = new Map<string, Box>()
 const calls: string[] = []
 const commands: { box: string; command: string; detached: boolean; stdin?: string }[] = []
@@ -33,7 +33,7 @@ const fake = createServer((req, res) => void (async () => {
   if (req.method === 'POST' && path === '/sandboxes') {
     const id = `bx_${++made}`
     const labels = body.labels as Record<string, string>
-    boxes.set(id, { id, state: 'ready', subdomain: `box-${made}`, labels })
+    boxes.set(id, { id, state: 'ready', name: body.name as string | undefined, subdomain: `box-${made}`, labels })
     return send(200, { sandbox: boxes.get(id), hostedPorts: labels['openhut.agent'] ? [{ url: `https://box-${made}-8642.on.boat.dev` }] : [] })
   }
   if (req.method === 'GET' && path === '/sandboxes') return send(200, { sandboxes: [...boxes.values()].filter((each) => each.labels['openhut-env'] === 'cloud') })
@@ -45,8 +45,9 @@ const fake = createServer((req, res) => void (async () => {
   if (req.method === 'POST' && path.endsWith('/resume')) return box.state = 'ready', send(200, {})
   if (req.method === 'POST' && path.endsWith('/commands')) {
     commands.push({ box: box.id, command: String(body.command), detached: body.detached === true, stdin: body.stdin as string | undefined })
-    return send(200, { processId: 'p1', exitCode: 0, stdout: String(body.command).startsWith('ps ') ? running : '' })
+    return send(200, { processId: 'p1', exitCode: 0, stdout: String(body.command).includes('ps -o') ? running : '' })
   }
+  if (req.method === 'PATCH') return box.name = body.name as string, send(200, { sandbox: box })
   if (req.method === 'DELETE') return boxes.delete(box.id), send(200, {})
   send(404, {})
 })())
@@ -92,7 +93,7 @@ test('running writes the agent files and starts Hermes in /opt/agent; pausing st
   assert.match(setup!.stdin!.split('\n')[0]!, /^n=0; while stat -f -c %T \/opt\/agent \| grep -q fuse/, 'it waits until \/opt\/agent is the real disk before mounting \/proc and \/dev')
   assert.match(setup!.stdin!, /tar -xz -C '\/opt\/agent\/opt\/data\/plugins'/)
   assert.equal(start!.detached, true)
-  assert.match(start!.command, /^'chroot' '--userspec=10000:10000' '\/opt\/agent' '\/bin\/sh' '-c' 'while :; do "\$@"; sleep 1; done' 'agent' '\/opt\/hermes\/bin\/hermes' 'gateway' 'run'$/)
+  assert.match(start!.command, /^: 'OpenHut: run the hermes agent'; 'chroot' '--userspec=10000:10000' '\/opt\/agent' '\/bin\/sh' '-c' 'while :; do "\$@"; sleep 1; done' 'agent' '\/opt\/hermes\/bin\/hermes' 'gateway' 'run'$/)
   assert.deepEqual((await boat.list()).map(({ id, running }) => [id, running]), [['ag_boattest', true]])
   assert.deepEqual(await boat.processes('ag_boattest'), ['hermes', 'python3'])
   await boat.set('ag_boattest', 'paused')
@@ -110,6 +111,28 @@ test('starting again relaunches an agent whose process died, and leaves a live o
   await boat.set('ag_boattest', 'running')
   running = 'hermes\npython3\n'
   assert.ok(commands.some((each) => each.command.includes('hermes')), 'a dead agent is launched again')
+})
+
+test('at startup, older boxes are named and migrated: a running one in the background, a stopped ACP one woken and stopped again', async () => {
+  const old = (id: string, harness: string, state: string) => {
+    boxes.set(`bx_${id}`, { id: `bx_${id}`, state, name: 'openhut-agent-old', subdomain: `box-${id}`, labels: { 'openhut-env': 'cloud', 'openhut.agent': `ag_${id}`, 'openhut.harness': harness } })
+    writeFileSync(join(data, 'boat', `ag_${id}.json`), JSON.stringify({ spec: { ...spec, id: `ag_${id}`, labels: { 'openhut.harness': harness } } }))
+  }
+  old('run', 'hermes', 'ready')
+  old('cc', 'claude-code', 'archived')
+  old('zz', 'hermes', 'archived')
+  commands.length = 0
+  calls.length = 0
+  await boat.ready()
+  while (!calls.includes('POST /sandboxes/bx_cc/stop')) await new Promise((done) => setTimeout(done, 20))
+  const migrated = commands.filter((each) => each.command.startsWith(": 'OpenHut: apply box migrations'"))
+  assert.deepEqual(migrated.map((each) => each.box).sort(), ['bx_cc', 'bx_run'])
+  assert.match(migrated[0]!.stdin!, /0001-acp-adapters/)
+  assert.ok(calls.includes('POST /sandboxes/bx_cc/resume'), 'a stopped Claude Code box is woken to migrate')
+  assert.ok(!calls.includes('POST /sandboxes/bx_zz/resume'), 'a stopped Hermes box waits for its next launch')
+  assert.equal(boxes.get('bx_cc')!.name, 'OpenHut claude-code agent ag_cc')
+  assert.equal(JSON.parse(readFileSync(join(data, 'boat', 'ag_cc.json'), 'utf8')).migrated?.length, 12)
+  for (const id of ['run', 'cc', 'zz']) boxes.delete(`bx_${id}`)
 })
 
 test('costs are per agent; removing deletes the box', async () => {
