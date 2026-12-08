@@ -105,7 +105,7 @@ export function WorkStatus({ threadId, from, name }: { threadId: string; from: n
   }, [])
   const seconds = Math.max(0, Math.floor((now - from) / 1000))
   return <span className={STATUS_ROW} role="status">
-    <span className="min-w-0 truncate text-body">{agent.step ?? (LIVE_WORD[agent.state] === 'Starting' ? `Starting ${name}` : LIVE_WORD[agent.state])}…</span>
+    <span className="min-w-0 truncate text-ink">{agent.step ?? (LIVE_WORD[agent.state] === 'Starting' ? `Starting ${name}` : LIVE_WORD[agent.state])}…</span>
     {seconds >= 5 && <span className="shrink-0 tabular-nums">{elapsed(seconds)}</span>}
   </span>
 }
