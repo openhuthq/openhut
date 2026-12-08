@@ -13,6 +13,7 @@ import { seal } from '../../../src/server/platform/secrets.ts'
 import { HERE } from '../../../src/server/team/home.ts'
 import { taggedIn, threadService } from '../../../src/server/threads/thread-service.ts'
 import { seed } from '../../../src/server/agents/seed.ts'
+import { agent as autonomous } from '../../../src/core/agent.ts'
 import { fakeAgentd } from '../agents/signed-in.ts'
 import { addPeople } from '../people.ts'
 
@@ -209,8 +210,11 @@ test('kill points: a crash anywhere heals on the next sweep, with nothing lost a
     const id = await webThread()
     await threadService.add({ threadId: id, messages: [{ id: threadService.inboundId({ threadId: id, at: new Date(), ref: 'k2' }), role: 'user', parts: [{ type: 'text', text: 'half way' }], metadata: { author: 'mo@example.com' } }] })
     await db.insertInto('turn').values({ id: 'msg_turnk2xx', thread_id: id, agent_id: 'ag_hndchief' }).execute()
-    await db.insertInto('turn_chunk').values({ turn_id: 'msg_turnk2xx', seq: 0, chunk: JSON.stringify({ type: 'start' }) }).execute()
+    await db.insertInto('turn_chunk').values([{ turn_id: 'msg_turnk2xx', seq: 0, chunk: JSON.stringify({ type: 'start' }) }, { turn_id: 'msg_turnk2xx', seq: 1, chunk: JSON.stringify({ type: 'message-metadata', messageMetadata: { run: 'chatcmpl-cutoff' } }) }]).execute()
+    const stopped = mock.method(autonomous, 'stopRun', async () => {})
     await threadService.recover()
+    assert.deepEqual(stopped.mock.calls.map((call) => [call.arguments[0]?.agent.id, call.arguments[0]?.run]), [['ag_hndchief', 'chatcmpl-cutoff']], 'the run the restart cut off is stopped, so the next turn is not queued behind it')
+    stopped.mock.restore()
     assert.equal((await replyRows(id)).length, 0, 'no note: it runs again')
     calls.length = 0
     await chat.sweep()

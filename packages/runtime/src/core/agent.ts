@@ -30,7 +30,7 @@ export type AgentPart = {
 export type Source = { platform: string; chatId?: string; threadId?: string }
 export type ContentKind = 'instructions' | 'memory' | 'skill' | 'file' | 'upload' | 'cache'
 export type ContentRef = { kind: ContentKind; name: string }
-export type ChatEvent = { type: 'text'; delta: string } | { type: 'reasoning'; delta: string } | { type: 'tool'; progress: unknown } | { type: 'status'; text: string } | { type: 'error'; message: string; lost: boolean } | { type: 'dropped' } | { type: 'done'; finish: string | null | undefined; ended: boolean }
+export type ChatEvent = { type: 'text'; delta: string } | { type: 'reasoning'; delta: string } | { type: 'run'; id: string } | { type: 'tool'; progress: unknown } | { type: 'status'; text: string } | { type: 'error'; message: string; lost: boolean } | { type: 'dropped' } | { type: 'done'; finish: string | null | undefined; ended: boolean }
 export type AgentStatus = 'running' | 'exited' | 'created'
 
 export type AgentEvents = {
@@ -48,6 +48,7 @@ export type Harness = {
   id: HarnessId
   setup(x: Setup): Promise<Change>
   chat(x: Chat): AsyncGenerator<ChatEvent>
+  stopRun?(x: { agent: Chat['agent']; run: string }): Promise<void>
   forget?(id: string): void
 }
 
@@ -57,6 +58,7 @@ export type AutonomousAgent = {
   remove(id: string, opts?: { on?: string; keep?: boolean }): Promise<void>
   status(opts?: { on?: string }): Promise<Record<string, string> | undefined>
   chat(x: Chat): AsyncGenerator<ChatEvent>
+  stopRun(x: { agent: Chat['agent']; run: string }): Promise<void>
   content: {
     list(id: string, kind: 'skill'): Promise<{ items: { name: string; head: string }[]; bundled: string }>
     read(id: string, ref: ContentRef): Promise<Buffer | null>
@@ -81,6 +83,11 @@ export const agent: AutonomousAgent = {
   async *chat(x) {
     const row = await db.selectFrom('agent').select('harness').where('id', '=', x.agent.id).executeTakeFirst()
     yield* agentOf(row ?? {}).chat(x)
+  },
+
+  async stopRun(x) {
+    const row = await db.selectFrom('agent').select('harness').where('id', '=', x.agent.id).executeTakeFirst()
+    await agentOf(row ?? {}).stopRun?.(x)
   },
 
   async stop(id, { on } = {}) {
