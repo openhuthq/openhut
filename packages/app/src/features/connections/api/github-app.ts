@@ -1,11 +1,10 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
-import { List } from '@openhut/common/api.ts'
-import { GithubAppInfo, GithubAppLaunch, GithubInstallation, type CreateGithubApp } from '@openhut/common/connections/github-app.ts'
+import { GithubAppInfo, GithubAppLaunch, type CreateGithubApp } from '@openhut/common/connections/github-app.ts'
 import { avatarUrl, type Owner } from '@/features/connections/github-setup'
 import { request } from '@/lib/api-client'
 import { openhut } from '@/lib/openhut'
-import { GITHUB_APP_KEY, GITHUB_INSTALLATIONS_KEY, githubPublicOrgsKey, githubWaitsKey } from '@/lib/query-keys'
+import { GITHUB_APP_KEY, githubPublicOrgsKey, githubWaitsKey } from '@/lib/query-keys'
 import { toastError } from '@/lib/toast'
 
 const PATH = '/api/github-app'
@@ -22,10 +21,6 @@ export function useGithubAppChange<T>(fn: (body: T) => Promise<GithubAppInfo>) {
 
 export function useAskForGithub() {
   return useGithubAppChange(() => request({ schema: GithubAppInfo, path: `${PATH}/requests`, method: 'POST' }))
-}
-
-export function useGithubInstallations(enabled = true) {
-  return useQuery({ queryKey: GITHUB_INSTALLATIONS_KEY, queryFn: () => request({ schema: List(GithubInstallation), path: '/api/github-app/installations' }), enabled })
 }
 
 const Waits = z.object({ data: z.array(z.object({ askId: z.string(), since: z.string() })) })

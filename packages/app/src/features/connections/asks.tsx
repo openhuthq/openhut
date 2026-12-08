@@ -53,11 +53,11 @@ const ConnectRow: AskRow = ({ agent, ask, compact }) => {
   const opened = useOpen() === `connect:${ask.id}`
   const inbox = useContext(HoldAnswer)
   if (!wanted) return null
-  if (wanted.app === 'github') return <GitHubAskRow agent={agent} ask={ask} compact={compact} />
+  const dialog = opened && ask.status === 'open' && <ConnectDialog agent={agent} ask={ask} wanted={wanted} onClose={() => open()} />
+  if (wanted.app === 'github') return <GitHubAskRow agent={agent} ask={ask} compact={compact} connect={dialog} />
   const done = ask.status === 'done'
   const granted = done ? connections.find((each) => grants.some((grant) => grant.connectionId === each.id) && matches({ connection: each, wanted })) : undefined
   const detail = granted ? granted.account.split(' · ')[0] || granted.name : detailOf(wanted)
-  const dialog = opened && ask.status === 'open' && <ConnectDialog agent={agent} ask={ask} wanted={wanted} onClose={() => open()} />
   if (inbox) return <>
     <RequestCard agent={agent} change={ask} title={ask.title} actions={<Button type="button" size="sm" onClick={() => open(`connect:${ask.id}`)}>{wanted.token ? 'Add key' : `Connect ${nameOf(wanted)}`}</Button>} />
     {dialog}
