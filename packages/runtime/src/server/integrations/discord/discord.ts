@@ -4,6 +4,7 @@ import { config } from '../../platform/config.ts'
 import { db } from '../../platform/db.ts'
 import { HttpError, messageOf } from '../../platform/http-error.ts'
 import { unseal } from '../../platform/secrets.ts'
+import { roster } from '../../team/people.ts'
 
 const Me = z.object({ username: z.string() })
 const App = z.object({ flags: z.optional(z.number()), bot_public: z.optional(z.boolean()) })
@@ -142,7 +143,9 @@ export function mention({ text, bots }: { text: string; bots: { name: string; id
 const tagOf = (name: string): RegExp => new RegExp(`@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'gi')
 
 export async function tagsIn({ botToken, guildId, text, bots }: { botToken: string; guildId?: string; text: string; bots: { name: string; id: string }[] }): Promise<{ text: string; users: string[]; roles: string[] }> {
-  const tagged = mention({ text, bots })
+  const agents = mention({ text, bots })
+  const people = mention({ text: agents.text, bots: text.includes('@') ? await linkedPeople() : [] })
+  const tagged = { text: people.text, users: [...agents.users, ...people.users] }
   const users = new Set([...tagged.users, ...[...text.matchAll(/<@!?(\d+)>/g)].map((match) => match[1] ?? '')])
   const roles = new Set([...text.matchAll(/<@&(\d+)>/g)].map((match) => match[1] ?? ''))
   const nameOf = (raw: string) => raw.replace(/\.+$/, '')
@@ -152,9 +155,7 @@ export async function tagsIn({ botToken, guildId, text, bots }: { botToken: stri
     const guildRoles = z.safeParse(z.array(z.object({ id: z.string(), name: z.string() })), (await call({ path: `/guilds/${guildId}/roles`, botToken }).catch(() => undefined))?.body).data ?? []
     for (const name of names) {
       const role = guildRoles.find((each) => each.name.toLowerCase() === name)
-      const member = role ? undefined : await memberNamed({ botToken, guildId, name })
       if (role) { roles.add(role.id); found.set(name, `<@&${role.id}>`) }
-      if (member) { users.add(member); found.set(name, `<@${member}>`) }
     }
   }
   const out = tagged.text.replace(NAME_TAG, (raw, name: string) => {
@@ -166,11 +167,13 @@ export async function tagsIn({ botToken, guildId, text, bots }: { botToken: stri
 
 const allowedOf = ({ users, roles }: { users: string[]; roles: string[] }) => ({ parse: [], ...users.length && { users }, ...roles.length && { roles } })
 
-async function memberNamed({ botToken, guildId, name }: { botToken: string; guildId: string; name: string }): Promise<string | undefined> {
-  const res = await call({ path: `/guilds/${guildId}/members/search?${new URLSearchParams({ query: name, limit: '10' })}`, botToken }).catch(() => undefined)
-  const members = res?.ok ? z.safeParse(z.array(z.object({ nick: z.optional(z.nullable(z.string())), user: z.object({ id: z.string(), username: z.string(), global_name: z.optional(z.nullable(z.string())) }) })), res.body).data ?? [] : []
-  const exact = members.filter((member) => [member.nick, member.user.global_name, member.user.username].some((each) => each?.toLowerCase() === name))
-  return exact.length === 1 ? exact[0]?.user.id : undefined
+async function linkedPeople(): Promise<{ name: string; id: string }[]> {
+  const rows = await db.selectFrom('chat_identity').innerJoin(roster(), 'person.id', 'chat_identity.member_id')
+    .select(['chat_identity.user_id', 'person.name', 'person.email']).where('chat_identity.platform', '=', 'discord').where('person.removed_at', 'is', null).execute()
+  const named = rows.flatMap((row) => [...new Set([row.name, row.name.split(/\s+/)[0] ?? '', row.email.split('@')[0] ?? ''].map((each) => each.trim().toLowerCase()).filter(Boolean))].map((name) => ({ name, id: row.user_id })))
+  const owners = new Map<string, Set<string>>()
+  for (const each of named) owners.set(each.name, (owners.get(each.name) ?? new Set()).add(each.id))
+  return named.filter((each) => owners.get(each.name)?.size === 1)
 }
 
 export async function botsIn({ botToken, guildId, text }: { botToken: string; guildId?: string; text: string }): Promise<{ name: string; id: string }[]> {
