@@ -46,7 +46,7 @@ export const artifacts = definePlugin({
         if (input.port !== undefined) {
           if (!input.artifact || input.files?.length || input.remove?.length) throw new HttpError(400, 'Send artifact and port with no files: publish the site as files first, then show it live.', { param: 'port' })
           const live = await artifactService.goLive({ agentId: agent.id, threadId, artifact: input.artifact, port: input.port })
-          return `"${live.title}" now shows port ${input.port} live at ${new URL(publicAddress()).origin}${live.path}. Start your dev server listening on 0.0.0.0:${input.port} with the base path ${live.path}, for Vite: npx vite --host 0.0.0.0 --port ${input.port} --base ${live.path} (Next.js: basePath, Astro: base). Leave it running: the preview reloads as you save. When the work is done, build the site and publish the files to end the live preview.`
+          return `"${live.title}" now shows port ${input.port} live at ${new URL(publicAddress()).origin}${live.path}. Start your dev server listening on 0.0.0.0:${input.port} with the base path ${live.path}, for Vite: npx vite --host 0.0.0.0 --port ${input.port} --base ${live.path}, with server.allowedHosts: true in its config (Next.js: basePath, Astro: base). Leave it running: the preview reloads as you save. When the work is done, build the site and publish the files to end the live preview.`
         }
         const published = await artifactService.publish({ agentId: agent.id, threadId, createdBy: agent.owner_id, ...input, files: input.files ?? [] })
         return `Published "${published.title}" (${published.id}, ver ${published.ver}, ${published.access}). It opens at ${pageOf({ agentId: agent.id, id: published.id })}.`

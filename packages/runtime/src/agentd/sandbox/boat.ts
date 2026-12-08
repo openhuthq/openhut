@@ -149,7 +149,7 @@ export const boat: Sandboxes = {
 
   async expose(id, port) {
     const box = await boxOf(id)
-    return (await call<{ url: string }>('POST', `/sandboxes/${box.id}/host`, { port, public: false, localhost: true })).url
+    return (await call<{ url: string }>('POST', `/sandboxes/${box.id}/host`, { port, public: false, localhost: false })).url
   },
 
   async costs() {
