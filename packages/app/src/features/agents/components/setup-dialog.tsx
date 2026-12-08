@@ -178,7 +178,7 @@ function RuntimePane({ agent }: { agent: Agent }) {
         <RunsOnRow agent={agent} />
         <HarnessRow agent={agent} />
         <ArchiveRow agent={agent} disabled={!agent.canEdit} onPick={(autoArchiveDays) => updateAgent.mutate({ autoArchiveDays }, { onError: toastError })} />
-        <Button type="button" variant="bare" className={cn(LINE, 'hover:bg-hover')} onClick={() => phone ? navigate(agentPath({ agentId: agent.id, dialog: 'setup', detail: 'tasks' }), true) : setTools(true)}>
+        <Button type="button" variant="bare" className={cn(LINE, 'px-2.5 hover:bg-hover')} onClick={() => phone ? navigate(agentPath({ agentId: agent.id, dialog: 'setup', detail: 'tasks' }), true) : setTools(true)}>
           <I icon={CheckListIcon} size={15} className="text-mute" />Work<span className={VALUE}>{TASK_TOOLS.length} tools<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>
         </Button>
       </div>

@@ -33,7 +33,7 @@ export function ModelPicker({ providers, only, value, onPick, onSetUp, label, no
     <DropdownMenuTrigger className={className ?? SOFT_TRIGGER} disabled={disabled} aria-label={`${label}: ${find({ providers, key: value }).model?.name ?? value ?? none?.name ?? 'None'}`}>
       {children ?? <ModelValue providers={providers} value={value} none={none} />}
     </DropdownMenuTrigger>
-    <MenuCard label={label} row={row}>
+    <MenuCard label={label} row={row} className={row ? undefined : 'w-[min(var(--available-width),300px)]'}>
       {none && <Choice icon={none.icon} name={none.name} selected={value === null} onClick={() => onPick(null)} />}
       {credits && !only && <ProviderMenu provider={credits} value={value} onPick={onPick} />}
       {groups.map((group, index) => <div key={group.kind}>
