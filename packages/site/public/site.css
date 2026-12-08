@@ -253,3 +253,27 @@ button.sn-get,button.pg-pri{border:0;font-family:inherit;cursor:pointer}
 .ap-end{width:min(1200px,100% - 32px);margin:0 auto;padding:56px 0 80px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:24px 40px}
 .ap-end h2{font-size:24px;font-weight:600;letter-spacing:-.02em}
 @media (max-width:480px){.tp-band-box{padding:48px 8px}}
+
+.sn-blog{padding:8px 10px;border-radius:8px;color:var(--body);font-size:14px}
+.sn-blog:hover{background:#f4f4f6}
+.bl-shell,.bl-index{width:min(1120px,100% - 40px);margin:auto;padding:clamp(28px,5vw,62px) 0 64px}
+.bl-index{min-height:55vh;max-width:900px}
+.bl-layout{display:grid;grid-template-columns:175px minmax(0,830px);column-gap:clamp(20px,4vw,55px)}
+.bl-head,.bl-body{grid-column:2;min-width:0}
+.bl-rail{grid-column:1;grid-row:1 / span 2}
+.bl-rail nav{position:sticky;top:24px;padding-top:8px}
+.bl-rail a{display:block;color:#57534d;text-decoration:none;padding:7px 0;font-size:14px}
+.bl-rail a:hover{text-decoration:underline}
+.bl-kicker{color:#665322;font:500 12px/1.5 "Geist Mono",monospace;text-transform:uppercase;letter-spacing:.07em}
+.bl-head h1,.bl-index h1{font-size:clamp(32px,5vw,56px);line-height:1.04;letter-spacing:-.055em;margin:12px 0 14px;text-wrap:balance}
+.bl-head .bl-dek,.bl-index>p:not(.bl-kicker){color:#57534d;max-width:62ch;font-size:19px;line-height:1.5;margin:0 0 16px}
+.bl-byline{display:flex;align-items:center;gap:10px;font-size:14px;line-height:1.5;margin-bottom:23px}
+.bl-byline img{border-radius:50%;object-fit:cover}.bl-byline a{font-weight:650}.bl-byline time{color:#57534d}
+.bl-cover{margin:0 0 24px}.bl-cover img,.bl-card img{display:block;width:100%;height:auto;border-radius:10px}.bl-cover figcaption,.bl-body .bl-note{color:#57534d;font-size:13px;margin:7px 0 20px}
+.bl-body{line-height:1.65}.bl-body h2{font-size:clamp(22px,3vw,30px);line-height:1.2;letter-spacing:-.035em;margin:1.5em 0 .45em}.bl-body p{margin:0 0 1em}
+.bl-verdict,.bl-brief{padding:16px 19px;border-radius:10px;border:1px solid #e4ded0;background:#fbf9f2}.bl-verdict{background:#fff3cb;border-color:#ecd797}.bl-verdict .bl-kicker{margin:0 0 5px}.bl-verdict p:last-child{margin:0}.bl-brief ul{margin:.5em 0;padding-left:1.3em}.bl-brief li{margin:.3em 0}.bl-brief+p{margin-top:1em}
+.bl-scroll{overflow:auto;border:1px solid #e4ded0;border-radius:8px}.bl-scroll table{width:100%;min-width:650px;border-collapse:collapse;font-size:14px}.bl-scroll :is(th,td){text-align:left;vertical-align:top;padding:11px 12px;border-bottom:1px solid #e4ded0}.bl-scroll thead{background:#fbf9f2}.bl-scroll tbody tr:last-child>*{border-bottom:0}.bl-product{display:flex;align-items:center;gap:8px;white-space:nowrap}.bl-product img{object-fit:contain;flex:none;border-radius:4px}
+.bl-prose{max-width:70ch}.bl-review{border-top:1px solid #e4ded0;padding:11px 0}.bl-review h3{margin:0;font-size:18px}.bl-review p{margin:4px 0}.bl-sources{border-top:1px solid #e4ded0;margin-top:2em;padding-top:12px;font-size:14px}.bl-sources summary{cursor:pointer;font-weight:650}.bl-sources li{margin:.4em 0}
+.bl-card{display:grid;grid-template-columns:1.16fr 1fr;gap:20px;align-items:center;padding:16px;border:1px solid #e4ded0;border-radius:12px;text-decoration:none}.bl-card:hover{background:#fbf9f2}.bl-card h2{font-size:clamp(21px,3vw,28px);line-height:1.18;margin:5px 0}.bl-card p{margin:7px 0}
+@media(max-width:850px){.bl-layout{grid-template-columns:minmax(0,1fr);row-gap:14px}.bl-head,.bl-body,.bl-rail{grid-column:1;grid-row:auto}.bl-rail nav{position:static;display:flex;flex-wrap:wrap;gap:0 12px;border-block:1px solid #e4ded0;padding:2px 0}.bl-rail .bl-kicker{display:none}}
+@media(max-width:600px){.bl-card{grid-template-columns:1fr}.sn .sn-bar{gap:8px}.sn .sn-get{padding-inline:10px;font-size:13px}.sn-blog{padding-inline:5px}.bl-shell,.bl-index{width:calc(100% - 32px)}}
