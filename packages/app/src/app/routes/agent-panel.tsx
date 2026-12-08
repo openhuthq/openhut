@@ -60,7 +60,7 @@ export function Overview({ agent, threadId, browsing, preview, onBrowser }: { ag
       </Button>
     </Group>
     {threadId !== 'new' && <>
-      {onBrowser && <Fold title="Computer" open={browsing} note={<span className="flex items-center gap-1.5">{browsing && <Dot tone="on" />}{browsing ? 'Browsing' : 'Asleep'}</span>}>
+      {onBrowser && <Fold title="Computer" open note={<span className="flex items-center gap-1.5">{browsing && <Dot tone="on" />}{browsing ? 'Browsing' : 'Asleep'}</span>}>
         <div className="relative">
           {preview}
           <Tooltip label="Open larger"><Button type="button" variant="bare" aria-label="Open computer larger" onClick={onBrowser} className="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-md bg-card/80 p-0 text-mute hover:text-ink"><I icon={ArrowExpand01Icon} size={14} /></Button></Tooltip>
@@ -73,8 +73,8 @@ export function Overview({ agent, threadId, browsing, preview, onBrowser }: { ag
           <MachineState agent={agent} />
         </span>
       </Group>}
-      {progress && progress.steps.length > 0 && <Fold title="Progress" note={`${progress.steps.filter((step) => step.done).length} of ${progress.steps.length}`} peek={<Step step={progress.steps.find((step) => !step.done) ?? progress.steps[progress.steps.length - 1]} />}>
-        {progress.steps.map((step, index) => <Step key={index} step={step} />)}
+      {progress && progress.steps.length > 0 && <Fold title="Progress" open note={`${progress.steps.filter((step) => step.done).length} of ${progress.steps.length}`} peek={<Step step={progress.steps.find((step) => !step.done) ?? progress.steps[progress.steps.length - 1]} now={progress.steps.some((step) => !step.done)} />}>
+        {progress.steps.map((step, index) => <Step key={index} step={step} now={index === progress.steps.findIndex((each) => !each.done)} />)}
       </Fold>}
       {progress && progress.links.length > 0 && <Fold title="Links" open note={String(progress.links.length)}>
         {prs.map((pr) => { const state = (pr.state ?? 'open') as PrState; return <a key={pr.url} href={pr.url} target="_blank" rel="noreferrer" className={CARD_ROW}>
@@ -94,9 +94,9 @@ export function Overview({ agent, threadId, browsing, preview, onBrowser }: { ag
 
 const CARD = 'flex flex-col divide-y-[0.5px] divide-hair overflow-hidden rounded-lg border-[0.5px] border-hair bg-card'
 
-function Step({ step }: { step: { text: string; done: boolean } }) {
+function Step({ step, now }: { step: { text: string; done: boolean }; now: boolean }) {
   return <span className={cn(CARD_ROW, 'hover:bg-transparent', step.done && 'text-mute')}>
-    <StatusMark mark={step.done ? 'done' : 'todo'} /><span className={cn('min-w-0 flex-1 truncate', step.done && 'line-through decoration-mute-2')}>{step.text}</span>
+    <StatusMark mark={step.done ? 'done' : now ? 'working' : 'todo'} className={cn(step.done && 'text-[#1f9d5c]')} /><span className={cn('min-w-0 flex-1 truncate', step.done && 'line-through decoration-mute-2')}>{step.text}</span>
   </span>
 }
 
