@@ -20,7 +20,7 @@ import { usePhoneBack } from '@/lib/layout'
 import { PHONE, useMedia } from '@/lib/media'
 import { useLast } from '@/lib/motion'
 import { agentState } from '@/components/status-badge'
-import { isWaking, RetryApply, troubleOf, WAKING_FACE } from '@/components/agent-status'
+import { RetryApply, troubleOf } from '@/components/agent-status'
 import { useAgents } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
 import { joinsOf, taggedAgents } from '@/features/threads/members'
@@ -173,14 +173,13 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
           if (!other) return null
           const watched = livePresence.agentId === row.agentId && livePresence.state !== 'idle'
           const startedAt = thread.turns.find((turn) => turn.agentId === row.agentId)?.startedAt
-          const wakingNow = row.state === 'starting' && !watched && waking(other)
-          return <AgentReply key={`pending-${row.agentId}`} agent={other} named={thread.members.length > 1} threadId={thread.id} startedAt={thread.turns.find((turn) => turn.agentId === row.agentId)?.startedAt} message={{ id: `pending-${row.agentId}`, role: 'assistant', parts: [] }} step={pendingStep({ queued: row.state === 'queued', watched, status, waking: wakingNow, name: other.name })} live onStop={stopOne && (() => stopOne(row.agentId))} />
+          return <AgentReply key={`pending-${row.agentId}`} agent={other} named={thread.members.length > 1} threadId={thread.id} startedAt={thread.turns.find((turn) => turn.agentId === row.agentId)?.startedAt} message={{ id: `pending-${row.agentId}`, role: 'assistant', parts: [] }} step={pendingStep({ queued: row.state === 'queued', watched, status })} live onStop={stopOne && (() => stopOne(row.agentId))} />
         }
         const message = row.message
         const index = shown.indexOf(message)
         if (index < 0) return null
         const author = authorOf(message, thread.lead)
-        return <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={row.live || retries.current.has(message.id)} step={row.live && status ? status : retries.current.has(message.id) ? `Starting ${nameOf(authorOf(message, thread.lead)) ?? agent.name}…` : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={row.live || retries.current.has(message.id) ? undefined : retryFor(message)} onStop={(row.live || retries.current.has(message.id)) && busy ? stopOne : undefined} />{joined(joins[index]?.after ?? [])}</Fragment>
+        return <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={row.live || retries.current.has(message.id)} step={row.live && status ? status : retries.current.has(message.id) ? 'Thinking…' : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={row.live || retries.current.has(message.id) ? undefined : retryFor(message)} onStop={(row.live || retries.current.has(message.id)) && busy ? stopOne : undefined} />{joined(joins[index]?.after ?? [])}</Fragment>
       })}
     </> : thread.id === agent.id && <ChatEmpty agent={agent} />}
     <asks.Pending agent={agent} threadId={thread.id} shown={new Set(chat.messages.flatMap(changesOf))} />
@@ -245,8 +244,8 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
       {panel && head && !panel.title && <a href={agentPath({ agentId: agent.id })} className="float flex h-[33px] shrink-0 items-center gap-1 rounded-full border-[0.5px] border-hair bg-card pr-3.5 pl-2 text-sm font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)] phone:hidden"><I icon={ArrowLeft01Icon} size={17} />Main chat</a>}
       {panel && <PanelButton agent={agent} thread={thread} panel={panel} />}
       {!panel && !onTitle && (!thread || thread.id === agent.id) && <span className="absolute top-3 left-1/2 flex max-w-[50%] -translate-x-1/2 flex-col items-center gap-2 phone:hidden">
-        <a href={agentPath(agent.canEdit ? { agentId: agent.id, dialog: 'customize' } : { agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={agent.canEdit ? `Customize ${agent.name}` : `Set up ${agent.name}`} title={agent.canEdit ? 'Customize' : undefined} className="rounded-full"><Face agent={agent} size={56} className={cn(isWaking(agent) && WAKING_FACE)} /></a>
-        <a href={agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={`Set up ${agent.name}`} className="max-w-full truncate rounded-full border-[0.5px] border-hair bg-card px-3.5 py-1.5 text-sm font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">{agent.name}{isWaking(agent) && <span className="font-normal text-mute"> Waking up</span>}</a>
+        <a href={agentPath(agent.canEdit ? { agentId: agent.id, dialog: 'customize' } : { agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={agent.canEdit ? `Customize ${agent.name}` : `Set up ${agent.name}`} title={agent.canEdit ? 'Customize' : undefined} className="rounded-full"><Face agent={agent} size={56} /></a>
+        <a href={agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={`Set up ${agent.name}`} className="max-w-full truncate rounded-full border-[0.5px] border-hair bg-card px-3.5 py-1.5 text-sm font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">{agent.name}</a>
       </span>}
       <span className="float ml-auto flex items-center gap-0.5 phone:col-start-3 phone:h-11 phone:min-w-11 phone:justify-center phone:justify-self-end phone:rounded-full phone:bg-card phone:px-0 phone:[&>*]:size-11">{tools}</span>
     </div>
@@ -353,7 +352,7 @@ function ChatEmpty({ agent }: { agent: Agent }) {
 }
 
 function Welcome({ agent, children }: { agent: Agent; children?: ReactNode }) {
-  return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5"><span className="-mt-1"><Face agent={agent} size={28} className={cn(isWaking(agent) && WAKING_FACE)} /></span><div className="flex min-w-0 flex-col gap-2">
+  return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5"><span className="-mt-1"><Face agent={agent} size={28} /></span><div className="flex min-w-0 flex-col gap-2">
     <div className="msg-t text-base/[22px]">
       <p>Hey! I’m {agent.name}.</p>
       <p>{agent.summary || 'Ask me anything, or tell me what my job is.'}</p>
@@ -386,7 +385,7 @@ function authorOf(message: { metadata?: unknown }, lead: string): string {
 
 function PanelButton({ agent, thread, panel }: { agent: Agent; thread?: ThreadWithMessages; panel: PanelToggle }) {
   return <Button type="button" variant="bare" aria-expanded={panel.open} title={panel.open ? 'Hide overview' : 'Show overview'} onClick={panel.onToggle} className={cn('group/pill absolute top-[11px] left-1/2 flex h-[38px] max-w-[50%] -translate-x-1/2 items-center gap-2 rounded-full border-[0.5px] pr-3.5 pl-1.5 text-sm font-medium text-ink phone:hidden', panel.open ? 'border-transparent bg-picked' : 'border-hair bg-card hover:bg-hover')}>
-    {panel.title && thread ? <ThreadFaces ids={thread.members} size={24} /> : <Face agent={agent} size={24} snug className={cn(isWaking(agent) && WAKING_FACE)} />}<span className="truncate">{panel.title ?? agent.name}</span>{!panel.title && isWaking(agent) && <span className="shrink-0 font-normal text-mute">Waking up</span>}
+    {panel.title && thread ? <ThreadFaces ids={thread.members} size={24} /> : <Face agent={agent} size={24} snug />}<span className="truncate">{panel.title ?? agent.name}</span>
     <I icon={ArrowRight01Icon} size={14} className={cn('-mr-1 -ml-2 w-0 shrink-0 text-mute opacity-0 transition-all duration-200 group-hover/pill:ml-0 group-hover/pill:w-3.5 group-hover/pill:opacity-100', !panel.open && 'rotate-180')} />
   </Button>
 }

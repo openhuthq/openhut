@@ -23,7 +23,7 @@ function answeringLine({ answering, people }: { answering: string[]; people: Liv
   }))
 }
 
-const AGENT_WORD: Record<AgentLive['state'], string> = { idle: 'Idle', starting: 'Starting', thinking: 'Working', working: 'Working', replying: 'Replying' }
+const AGENT_WORD: Record<AgentLive['state'], string> = { idle: 'Idle', starting: 'Thinking', thinking: 'Working', working: 'Working', replying: 'Replying' }
 const PERSON_WORD: Record<LivePerson['state'], string> = { viewing: 'Viewing', typing: 'Typing' }
 
 export function useWorkingAgent({ threadId, fallback }: { threadId: string; fallback: Agent }): Agent {
@@ -105,7 +105,7 @@ export function WorkStatus({ threadId, from, name }: { threadId: string; from: n
   }, [])
   const seconds = Math.max(0, Math.floor((now - from) / 1000))
   return <span className={STATUS_ROW} role="status">
-    <span className="min-w-0 truncate text-ink">{agent.step ?? (LIVE_WORD[agent.state] === 'Starting' ? `Starting ${name}` : LIVE_WORD[agent.state])}…</span>
+    <span className="min-w-0 truncate text-ink">{agent.step ?? LIVE_WORD[agent.state]}…</span>
     {seconds >= 5 && <span className="shrink-0 tabular-nums">{elapsed(seconds)}</span>}
   </span>
 }

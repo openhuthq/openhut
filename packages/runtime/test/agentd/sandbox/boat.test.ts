@@ -10,6 +10,7 @@ type Box = { id: string; state: string; subdomain: string; labels: Record<string
 const boxes = new Map<string, Box>()
 const calls: string[] = []
 const commands: { box: string; command: string; detached: boolean; stdin?: string }[] = []
+let running = 'hermes\npython3\n'
 let snapshot: 'missing' | 'saving' | 'ready' = 'missing'
 let made = 0
 
@@ -44,7 +45,7 @@ const fake = createServer((req, res) => void (async () => {
   if (req.method === 'POST' && path.endsWith('/resume')) return box.state = 'ready', send(200, {})
   if (req.method === 'POST' && path.endsWith('/commands')) {
     commands.push({ box: box.id, command: String(body.command), detached: body.detached === true, stdin: body.stdin as string | undefined })
-    return send(200, { processId: 'p1', exitCode: 0, stdout: String(body.command).startsWith('ps ') ? 'hermes\npython3\n' : '' })
+    return send(200, { processId: 'p1', exitCode: 0, stdout: String(body.command).startsWith('ps ') ? running : '' })
   }
   if (req.method === 'DELETE') return boxes.delete(box.id), send(200, {})
   send(404, {})
@@ -91,7 +92,7 @@ test('running writes the agent files and starts Hermes in /opt/agent; pausing st
   assert.match(setup!.stdin!.split('\n')[0]!, /^n=0; while stat -f -c %T \/opt\/agent \| grep -q fuse/, 'it waits until \/opt\/agent is the real disk before mounting \/proc and \/dev')
   assert.match(setup!.stdin!, /tar -xz -C '\/opt\/agent\/opt\/data\/plugins'/)
   assert.equal(start!.detached, true)
-  assert.match(start!.command, /^'chroot' '--userspec=10000:10000' '\/opt\/agent' '\/opt\/hermes\/bin\/hermes' 'gateway' 'run'$/)
+  assert.match(start!.command, /^'chroot' '--userspec=10000:10000' '\/opt\/agent' '\/bin\/sh' '-c' 'while :; do "\$@"; sleep 1; done' 'agent' '\/opt\/hermes\/bin\/hermes' 'gateway' 'run'$/)
   assert.deepEqual((await boat.list()).map(({ id, running }) => [id, running]), [['ag_boattest', true]])
   assert.deepEqual(await boat.processes('ag_boattest'), ['hermes', 'python3'])
   await boat.set('ag_boattest', 'paused')
@@ -99,6 +100,16 @@ test('running writes the agent files and starts Hermes in /opt/agent; pausing st
   calls.length = 0
   await boat.set('ag_boattest', 'running')
   assert.ok(calls.includes('POST /sandboxes/bx_2/resume'))
+})
+
+test('starting again relaunches an agent whose process died, and leaves a live one alone', async () => {
+  commands.length = 0
+  await boat.set('ag_boattest', 'running')
+  assert.ok(!commands.some((each) => each.command.includes('chroot')), 'a live agent is not started twice')
+  running = ''
+  await boat.set('ag_boattest', 'running')
+  running = 'hermes\npython3\n'
+  assert.ok(commands.some((each) => each.command.includes('hermes')), 'a dead agent is launched again')
 })
 
 test('costs are per agent; removing deletes the box', async () => {

@@ -19,7 +19,7 @@ import type { SourcedThread } from '@/lib/places'
 import { useDeleteAgent } from '@/features/agents/api/agents'
 import { useUpdateAgent } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
-import { isWaking, troubleOf, WAKING_FACE } from '@/components/agent-status'
+import { troubleOf } from '@/components/agent-status'
 import { useSignOut } from '@/features/auth/api'
 import { addHut, hereUrl, isPhone, openHut, rememberHut, savedHuts, type Hut as SavedHut } from '@/lib/native'
 import { placeOf } from '@/lib/huts'
@@ -158,7 +158,7 @@ function stateOf({ contact, board }: { contact: Contact; board: LiveAgentBoard |
 }
 
 function restingLine({ agent, preview }: Contact): string {
-  return isWaking(agent) ? 'Waking up' : preview
+  return preview
 }
 
 function Tile({ contact, board, active }: { contact: Contact; board: LiveAgentBoard | undefined; active: boolean }) {
@@ -176,7 +176,7 @@ function Tile({ contact, board, active }: { contact: Contact; board: LiveAgentBo
     <a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined} data-unread={dot || undefined} title={trouble}
       className={cn('row relative flex aspect-square w-[calc((100%-0.5rem)/3)] min-w-0 flex-col items-center justify-center gap-1.5 rounded-[10px] px-2 text-inherit no-underline data-popup-open:bg-picked', HOVER, active && PICKED)}>
       <span className={cn('relative grid size-14 place-items-center', !agent.online && 'opacity-45')}>
-        <WorkingRing working={working}><Face agent={agent} size={56} snug className={cn(isWaking(agent) && WAKING_FACE)} /></WorkingRing>
+        <WorkingRing working={working}><Face agent={agent} size={56} snug /></WorkingRing>
         {dot && <UnreadDot size={12} className="absolute right-0.5 bottom-0.5" />}
       </span>
       <span className="block max-w-full truncate text-center text-[13px]/[18px] text-ink">{agent.name}</span>
@@ -189,8 +189,8 @@ function AgentRow({ contact, board, active }: { contact: Contact; board: LiveAge
   const { working, waiting, unread: news, line } = stateOf({ contact, board })
   const trouble = agent.online ? troubleOf(agent) : 'Offline'
   return <RowMenu agent={agent}><ConvoRow href={agentPath({ agentId: agent.id })} active={active} unread={news && !active} loud={working} title={trouble}
-    mark={waiting ? <StatusMark mark="needs" /> : undefined}
-    face={<span className={cn('flex', !agent.online && 'opacity-45')}><WorkingRing working={working}><Face agent={agent} size={40} snug className={cn(isWaking(agent) && WAKING_FACE)} /></WorkingRing></span>}
+    face={<span className={cn('relative flex', !agent.online && 'opacity-45')}><WorkingRing working={working}><Face agent={agent} size={40} snug /></WorkingRing>
+      {waiting && <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-canvas"><StatusMark mark="needs" size={14} still /></span>}</span>}
     name={<span className="truncate">{agent.name}</span>}
     line={line} /></RowMenu>
 }

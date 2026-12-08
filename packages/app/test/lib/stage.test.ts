@@ -19,9 +19,9 @@ test('a reply that remounts or replays its stream mid-turn (a reconnect, a refet
   assert.equal(advance({ key, next: stageOf({ step: 'Starting Ops…', spoke: false }) }), 'starting', 'a new turn starts fresh')
 })
 
-test('the reply shown right after sending or Retry says Starting, so the server\'s Starting and then Thinking only move forward', () => {
+test('the reply shown right after sending or Retry says Thinking, so the server\'s Starting and then Thinking only move forward', () => {
   forget('t:optimistic')
-  assert.equal(LIVE_WORD.idle, 'Starting')
+  assert.equal(LIVE_WORD.idle, 'Thinking')
   assert.equal(advance({ key: 't:optimistic', next: liveStage('idle') }), 'starting')
   assert.equal(advance({ key: 't:optimistic', next: stageOf({ step: 'Starting Chief of Staff…', spoke: false }) }), 'starting')
   assert.equal(advance({ key: 't:optimistic', next: liveStage('thinking') }), 'thinking')

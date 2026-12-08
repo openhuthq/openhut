@@ -34,7 +34,7 @@ export async function* chat({ agent, session, message, system, signal, tries = 0
     const startingSeen = new Promise<boolean>((resolve) => { starting = () => resolve(true) })
     const pending = call({ agent, session, message, system, signal: open.signal, onStarting: () => starting() })
     const slow = await Promise.race([pending.then(() => false, () => false), startingSeen])
-    if (slow) yield { type: 'status', text: `Starting ${agent.name}…` }
+    if (slow) yield { type: 'status', text: 'Thinking…' }
     const body = await pending
     if (slow) yield { type: 'status', text: '' }
     let finish: string | null | undefined
@@ -75,7 +75,7 @@ export async function* chat({ agent, session, message, system, signal, tries = 0
       const chunk = z.safeParse(Chunk, parseJson(event.data)).data
       run ??= chunk?.id
       if (chunk?.error && !heard && RESTART.test(chunk.error.message) && tries < RESTART_TRIES) {
-        yield { type: 'status', text: `Starting ${agent.name}…` }
+        yield { type: 'status', text: 'Thinking…' }
         await new Promise((resolve) => setTimeout(resolve, RESTART_PAUSE_MS))
         yield* chat({ agent, session, message, system, signal, tries: tries + 1 })
         return

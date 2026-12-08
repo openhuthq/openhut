@@ -37,8 +37,6 @@ import { copyText } from '@/lib/clipboard'
 import { toast } from '@/lib/toast'
 import { TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
-import { WAKING_FACE } from '@/components/agent-status'
-import { WAKING_UP } from '@/features/threads/wake'
 import { Code, Md, OutLink, TaskBox, WideTable } from '@/components/markdown'
 import { SeenBy, Since, WorkStatus } from '@/features/threads/components/live'
 import { CallText, webhookOf, WebhookMessage } from '@/features/threads/components/webhook-message'
@@ -157,8 +155,8 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const dock = useContext(ThinkingDock)
   const waiting = live && !blocks.length
   const status = waiting && <div role="status" className="mb-3 flex h-8 min-w-0 items-center gap-2.5 pl-0.5 text-sm text-ink phone:text-base/[20px]">
-    <span className={cn('grid size-8 shrink-0 origin-bottom place-items-center', step === WAKING_UP ? WAKING_FACE : 'talking motion-safe:animate-[hop_1.8s_ease-in-out_infinite]')}><Face agent={agent} size={32} snug label={agent.name} /></span>
-    {shownStep && shownStep !== WAITING ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate"><Patient step={shownStep} /></span><span className="text-mute"><Since from={startedAt ? Date.parse(startedAt) : born.current} /></span></span>
+    <span className={cn('grid size-8 shrink-0 origin-bottom place-items-center', 'talking motion-safe:animate-[hop_1.8s_ease-in-out_infinite]')}><Face agent={agent} size={32} snug label={agent.name} /></span>
+    {shownStep && shownStep !== WAITING ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate">{shownStep}</span><span className="text-mute"><Since from={startedAt ? Date.parse(startedAt) : born.current} /></span></span>
       : shownStep === WAITING ? <span className="truncate">Waiting…</span>
       : liveThread ? <WorkStatus threadId={liveThread} name={agent.name} from={startedAt ? Date.parse(startedAt) : born.current} />
       : <span className="truncate">Thinking…</span>}
@@ -167,7 +165,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const docked = status && dock ? createPortal(status, dock) : status
   if (waiting && !work && !ids.length) return docked
   return <>{waiting && docked}{named && !waiting && <div className={cn(SYSTEM, 'justify-center')}>Message from <span className={cn('inline-flex items-center gap-1 font-medium text-body', live && 'talking')}><Face agent={agent} size={16} />{agent.name}</span></div>}<div data-reply={message.id} data-author={agent.id} className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
-    <Tooltip label={agent.name} side="bottom"><span className={cn('-mt-1 shrink-0', live && !blocks.length && 'talking', live && step === WAKING_UP && WAKING_FACE)}><Face agent={agent} size={28} /></span></Tooltip>
+    <Tooltip label={agent.name} side="bottom"><span className={cn('-mt-1 shrink-0', live && !blocks.length && 'talking')}><Face agent={agent} size={28} /></span></Tooltip>
     <CopyMenu text={textOf(message)}><div className={cn(agentRowHeight({ named, answered: blocks.length > 0 || !!work }), 'flex min-w-0 flex-col gap-2 rounded-xl transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu')}>
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
       {blocks.map((block, index) => block.type === 'text'
@@ -198,20 +196,6 @@ function HandoffLine({ from, to }: { from: Agent; to: Agent[] }) {
     {to.map((agent, index) => <span key={agent.id} className="flex shrink-0 items-center gap-1">{index > 0 && <span>and</span>}<span className="flex items-center gap-1 font-medium text-body"><Face agent={agent} size={16} />{agent.name}</span></span>)}
     <span aria-hidden>›</span>
   </Button>
-}
-
-const PATIENT_MS = 20_000
-
-function Patient({ step }: { step: string }) {
-  const since = useRef(Date.now())
-  const [, tick] = useState(0)
-  const starting = step.startsWith('Starting')
-  useEffect(() => {
-    if (!starting) return
-    const timer = setTimeout(() => tick(1), Math.max(0, PATIENT_MS - (Date.now() - since.current)))
-    return () => clearTimeout(timer)
-  }, [starting])
-  return starting && Date.now() - since.current >= PATIENT_MS ? `${step} (can take a minute)` : step
 }
 
 export const Authored = z.object({ author: z.string() })
