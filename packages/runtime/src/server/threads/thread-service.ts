@@ -417,7 +417,7 @@ export const threadService = {
     id = await threadService.agentIdOf(id)
     await agentService.requireUse({ actor, id })
     if (!Buffer.isBuffer(body) || !body.length) throw new HttpError(400, 'Send the file\'s bytes as the request body, with Content-Type: application/octet-stream. Empty files can\'t be attached.')
-    const path = (await autonomous.content.write({ id, ref: { kind: 'upload', name: safeFileName(file.name) }, body, by: 'person' })).name
+    const path = (await autonomous.content.write({ id, ref: { kind: 'upload', name: safeFileName(file.name) }, body })).name
     return { object: 'file', name: path.slice(path.lastIndexOf('/') + 1), path: `${AGENT_HOME}/${path}`, size: body.length, mediaType: file.type && MEDIA_TYPE.test(file.type) ? file.type : 'application/octet-stream' }
   },
 

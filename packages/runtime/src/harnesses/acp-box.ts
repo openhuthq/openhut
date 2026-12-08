@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AGENT_UID, conf, home, own, writeIfChanged } from '../agentd/host.ts'
 import type { Mount, SandboxSpec } from '../agentd/sandbox/sandbox.ts'
@@ -7,6 +8,8 @@ import { isRecord } from '../agentd/util.ts'
 export const GUEST = '/opt/data'
 const BRIDGE_HOST = fileURLToPath(new URL('../../../../install/acp-bridge.mjs', import.meta.url))
 const BRIDGE_GUEST = '/opt/acp-bridge.mjs'
+const WS_HOST = dirname(fileURLToPath(import.meta.resolve('ws/package.json')))
+const WS_GUEST = '/opt/node_modules/ws'
 const SESSIONS = 'acp-sessions.json'
 const MAX_SESSIONS = 1000
 const MAX_FILE = 200_000
@@ -54,7 +57,7 @@ export function acpBox<F extends string>({ harness, version, files, homeDirs, se
     spec(id: string): Pick<SandboxSpec, 'entrypoint' | 'command' | 'env' | 'mounts' | 'tmpfs' | 'labels'> {
       return {
         entrypoint: 'node', command: [BRIDGE_GUEST, settings, ...command], env,
-        mounts: [{ host: home(id), guest: GUEST, readOnly: false }, ...mounts(id), { host: BRIDGE_HOST, guest: BRIDGE_GUEST, readOnly: true }],
+        mounts: [{ host: home(id), guest: GUEST, readOnly: false }, ...mounts(id), { host: BRIDGE_HOST, guest: BRIDGE_GUEST, readOnly: true }, { host: WS_HOST, guest: WS_GUEST, readOnly: true }],
         tmpfs: [],
         labels: { 'openhut.spec': version, 'openhut.harness': harness },
       }

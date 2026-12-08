@@ -14,7 +14,6 @@ const RUNTIME_HASH = fileOr(new URL('../../../../../RUNTIME_HASH', import.meta.u
 const DATA = env.get('OPENHUT_DATA').default('/data/app').asString() // where the database and files live
 const SOCKET = env.get('OPENHUT_SOCKET').asString() // the desktop app's socket; set only by the desktop app
 const TEST_MODEL = env.get('OPENHUT_MODEL').asString() === 'test' // 'test' answers with the built-in fake model
-const HOST_NET = env.get('OPENHUT_AGENT_HOST_NET').default('false').asBool() // agents share the host's network (desktop)
 const GATEWAY_PORT = env.get('OPENHUT_GATEWAY_PORT').default('8081').asPortNumber() // the agents' gateway
 const FAKE_SANDBOX = env.get('OPENHUT_FAKE_SANDBOX').default('false').asBool() // tests: agentd's in-memory sandbox runs in this process unless AGENTD_SOCK is set
 const FAKE_AGENTS = env.get('OPENHUT_FAKE_AGENTS').default('false').asBool() // dev off Linux: a running agent counts as answering, since nothing listens in the in-memory sandbox
@@ -58,8 +57,6 @@ export const config = {
   modelMode: TEST_MODEL ? 'test' as const : 'claude' as const,
   fakeAgents: FAKE_AGENTS,
   agentApi: env.get('OPENHUT_AGENT_API').asString(), // overrides the agents' API address (tests)
-  agentGateway: HOST_NET ? `http://127.0.0.1:${GATEWAY_PORT}` : undefined,
-  agentHostNet: HOST_NET,
   slackApi: 'https://slack.com/api',
   telegramApi: 'https://api.telegram.org',
   discordApi: 'https://discord.com/api/v10',

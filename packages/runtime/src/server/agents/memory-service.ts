@@ -34,7 +34,7 @@ export const memoryService = {
     }
     for (const target of TARGETS) {
       const text = next[target]
-      if (patch[target] && text !== null) await agent.content.write({ id: agentId, ref: { kind: 'memory', name: FILE[target] }, body: text, by: 'person', create: true })
+      if (patch[target] && text !== null) await agent.content.write({ id: agentId, ref: { kind: 'memory', name: FILE[target] }, body: text, create: true })
     }
     return memoryOf({ agentId, raw: next })
   }

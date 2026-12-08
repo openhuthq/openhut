@@ -1,14 +1,12 @@
 import { execFile, spawn } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import { FIREWALL } from '../network/ports.ts'
 import { agentIp, freshNetwork } from '../network/subnet.ts'
 import { cli, EXEC, errorText, isRecord } from '../util.ts'
-import type { Exec, Mount, Pull, Sandboxes, SandboxSpec, SandboxState } from './sandbox.ts'
+import type { Exec, Mount, Sandboxes, SandboxSpec, SandboxState } from './sandbox.ts'
 import { migrate, migrationsFor } from '../migrations/index.ts'
 
 const exec = promisify(execFile)
-const PULL_LOG = '/var/log/openhut/pull.log'
 
 const { list: MIGRATIONS } = migrationsFor('docker')
 
@@ -28,7 +26,7 @@ export const docker: Sandboxes = {
 
   async health(image) {
     const ready = await imageReady(image)
-    return { imageReady: ready, gvisor: ready ? await gvisorOn(image) : undefined, pull: pullOf(await readFile(PULL_LOG, 'utf8').catch(() => '')) }
+    return { imageReady: ready, gvisor: ready ? await gvisorOn(image) : undefined }
   },
 
   async create(spec) {
@@ -115,13 +113,6 @@ export function createArgs({ spec, gvisor }: { spec: SandboxSpec; gvisor: boolea
     ...spec.tmpfs.flatMap(tmpfsArgs),
     ...[spec.image, ...spec.command],
   ]
-}
-
-export function pullOf(log: string): Pull | null {
-  const last = log.slice(log.lastIndexOf('Pulling from'))
-  const total = last.match(/: Pulling fs layer/g)?.length ?? 0
-  if (!log.includes('Pulling from') || !total || /Status: (Downloaded|Image is up to date)/.test(last)) return null
-  return { done: last.match(/: Pull complete/g)?.length ?? 0, total, unit: 'layers' }
 }
 
 function gvisorOn(image: string): Promise<boolean> {

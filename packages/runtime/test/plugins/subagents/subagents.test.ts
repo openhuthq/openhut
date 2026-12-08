@@ -4,7 +4,6 @@ import type { AddressInfo } from 'node:net'
 import { gatewayServer } from '../../../src/server/gateway/gateway-server.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { agentToken, seal } from '../../../src/server/platform/secrets.ts'
-import { runSet } from '../../../src/server/agents/run-set.ts'
 import { subagentService } from '../../../src/plugins/subagents/subagent-service.ts'
 import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
 import { addPeople } from '../../server/people.ts'
@@ -17,7 +16,6 @@ const other = person('usr_subother', 'member')
 await addPeople([owner, other])
 await db.insertInto('agent').values({ id: 'ag_subagnt1', name: 'Scout', owner_id: owner.id, instructions: '# Scout', model: 'claude:sonnet', net: 92, channel_key: seal('k'.repeat(48)) }).execute()
 signIn({ email: owner.email })
-runSet.watch()
 await refresh()
 const gateway = gatewayServer.create().listen(0, '127.0.0.1')
 await new Promise((resolve) => gateway.once('listening', resolve))

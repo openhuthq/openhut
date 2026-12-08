@@ -16,13 +16,12 @@ export type SandboxSpec = {
   net?: number
 }
 export type SandboxState = { id: string; running: boolean; paused: boolean; startedAt?: string; labels: Record<string, string> }
-export type Pull = { done: number; total: number; unit: 'layers' }
 export type Exec = { stdin: Writable | null; stdout: Readable; exit: Promise<number>; kill: () => void }
 export type Wanted = 'running' | 'paused' | 'stopped'
 export type Sandboxes = {
   name: 'docker' | 'memory' | 'boat'
   ready(): Promise<{ ok: boolean; reason?: string }>
-  health(image: string): Promise<{ imageReady: boolean; gvisor?: boolean; pull: Pull | null }>
+  health(image: string): Promise<{ imageReady: boolean; gvisor?: boolean }>
   create(spec: SandboxSpec): Promise<void>
   set(id: string, state: Wanted, seconds?: number): Promise<void>
   processes(id: string): Promise<string[]>

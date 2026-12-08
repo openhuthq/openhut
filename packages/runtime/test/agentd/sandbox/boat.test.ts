@@ -36,7 +36,11 @@ const fake = createServer((req, res) => void (async () => {
     boxes.set(id, { id, state: 'ready', name: body.name as string | undefined, subdomain: `box-${made}`, labels })
     return send(200, { sandbox: boxes.get(id), hostedPorts: labels['openhut.agent'] ? [{ url: `https://box-${made}-8642.on.boat.dev` }] : [] })
   }
-  if (req.method === 'GET' && path === '/sandboxes') return send(200, { sandboxes: [...boxes.values()].filter((each) => each.labels['openhut-env'] === 'cloud') })
+  if (req.method === 'GET' && path === '/sandboxes') {
+    const all = [...boxes.values()].filter((each) => each.labels['openhut-env'] === 'cloud')
+    const from = Number(new URL(req.url ?? '', 'http://x').searchParams.get('cursor') ?? 0)
+    return send(200, { sandboxes: all.slice(from, from + 2), pageInfo: { nextCursor: from + 2 < all.length ? String(from + 2) : null } })
+  }
   if (!box) return send(404, { error: { message: 'no such box' } })
   if (req.method === 'GET' && path.endsWith('/usage')) return send(200, { dollars: 0.25 })
   if (req.method === 'GET' && path.includes('/commands/')) return send(200, { running: false, exitCode: 0, stdout: '' })
@@ -114,6 +118,18 @@ test('starting again relaunches an agent whose process died, and leaves a live o
   await boat.set('ag_boattest', 'running')
   running = 'hermes\npython3\n'
   assert.ok(commands.some((each) => each.command.includes('hermes')), 'a dead agent is launched again')
+})
+
+test('a changed spec on a running box reads as the old one until it is relaunched with it', async () => {
+  await boat.set('ag_boattest', 'running')
+  await boat.create({ ...spec, labels: { ...spec.labels, 'openhut.browser': 'on' } })
+  assert.equal((await boat.list())[0]!.running, false, 'the new spec is not running yet, so the agent is due a start')
+  commands.length = 0
+  await boat.set('ag_boattest', 'running')
+  assert.ok(commands.some((each) => each.command.includes('chroot')), 'starting relaunches it with the new spec')
+  assert.equal((await boat.list())[0]!.labels['openhut.browser'], 'on')
+  await boat.create(spec)
+  await boat.set('ag_boattest', 'running')
 })
 
 test('at startup, older boxes are named and migrated: a running one in the background, a stopped ACP one woken and stopped again', async () => {

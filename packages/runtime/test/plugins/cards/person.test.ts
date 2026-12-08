@@ -4,7 +4,6 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { asks } from '../../../src/core/asks.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
-import { runSet } from '../../../src/server/agents/run-set.ts'
 import { inbox } from '../../../src/server/inbox/inbox.ts'
 import { config } from '../../../src/server/platform/config.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
@@ -21,7 +20,6 @@ const ana = person('ana', 'member')
 const bob = person('bob', 'member')
 await addPeople([admin, mo, ana, bob].map((each) => ({ ...each, name: each.email, removed_at: null })))
 signIn()
-runSet.watch()
 await refresh()
 
 let during: ((session: string) => Promise<void>) | undefined

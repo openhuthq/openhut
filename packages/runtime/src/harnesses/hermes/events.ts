@@ -1,8 +1,7 @@
 import * as z from 'zod'
-import type { AgentEvents, ContentRef, Handler, Source } from '../../core/agent.ts'
+import type { AgentEvents, Handler, Source } from '../../core/agent.ts'
 import { plugins } from '../../core/plugins.ts'
 import type { GatewayAgent } from '../../server/agents/agent-service.ts'
-import { db } from '../../server/platform/db.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
 
 export const EVENTS = {
@@ -47,7 +46,7 @@ const OUT: Outs = {
 
 export function handlers(): { [E in keyof AgentEvents]: Handler<E>[] } {
   const of = <E extends keyof AgentEvents>(event: E) => plugins().flatMap((plugin) => (plugin.on?.[event] as Handler<E> | undefined) ?? [])
-  return { 'reply.drafted': of('reply.drafted'), 'subagent.started': of('subagent.started'), 'subagent.stopped': of('subagent.stopped'), 'content.written': of('content.written') }
+  return { 'reply.drafted': of('reply.drafted'), 'subagent.started': of('subagent.started'), 'subagent.stopped': of('subagent.stopped') }
 }
 
 export async function emit<E extends keyof AgentEvents>({ agent, event, payload }: { agent: GatewayAgent; event: E; payload: AgentEvents[E]['in'] }): Promise<AgentEvents[E]['out'] | undefined> {
@@ -78,8 +77,3 @@ export async function runHook({ agent, hook, body }: { agent: GatewayAgent; hook
   return { result: out === undefined ? null : OUT[name](out) ?? null }
 }
 
-export async function written({ id, ref, by }: { id: string; ref: ContentRef; by: 'person' | 'agent' }): Promise<void> {
-  if (!handlers()['content.written'].length) return
-  const agent = await db.selectFrom('agent').select(['id', 'owner_id', 'net']).where('id', '=', id).executeTakeFirst()
-  if (agent) await emit({ agent, event: 'content.written', payload: { ref, by } })
-}

@@ -11,7 +11,7 @@ export const memory: Sandboxes = {
   },
 
   async health() {
-    return { imageReady: true, gvisor: false, pull: null }
+    return { imageReady: true, gvisor: false }
   },
 
   async create(spec) {

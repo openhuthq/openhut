@@ -112,7 +112,7 @@ async function hopTo(target: Target): Promise<Hop> {
     exposed.set(key, url ? new URL(url) : null)
   }
   const boat = exposed.get(key)
-  if (!boat) return { ...local, host: config.fakeAgents || config.agentHostNet ? '127.0.0.1' : `${agentSubnet(target.net)}.2`, port: target.port }
+  if (!boat) return { ...local, host: config.fakeAgents ? '127.0.0.1' : `${agentSubnet(target.net)}.2`, port: target.port }
   const token = boat.searchParams.get('_token')
   return { key, https: true, host: boat.hostname, hostHeader: boat.host, ...token && { cookie: `_port_auth=${token}`, query: `_token=${token}` } }
 }

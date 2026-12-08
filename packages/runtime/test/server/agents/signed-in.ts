@@ -1,5 +1,6 @@
 import { createServer } from 'node:net'
-import { runSet } from '../../../src/server/agents/run-set.ts'
+import '../../../src/server/agents/agent-service.ts'
+import { apply } from '../../../src/server/agents/apply.ts'
 import { db } from '../../../src/server/platform/db.ts'
 import { HERE } from '../../../src/server/team/home.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
@@ -9,7 +10,7 @@ export function signIn(_: { email?: string } = {}) {
 }
 
 export async function refresh(): Promise<void> {
-  await runSet.refresh()
+  for (const { id } of await db.selectFrom('agent').select('id').execute()) await apply.request(id).catch(() => undefined)
 }
 
 export async function putMessage({ id, thread, message }: { id: string; thread: string; message: Record<string, unknown> }): Promise<void> {

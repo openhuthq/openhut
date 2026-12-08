@@ -6,7 +6,6 @@ import { mkdtempSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { pullOf } from '../../../src/agentd/sandbox/docker.ts'
 
 const base = mkdtempSync(`${tmpdir()}/agentd-docker-`)
 const DATA = `${base}/data`
@@ -22,8 +21,7 @@ after(() => server.close())
 const PLUGINS = fileURLToPath(new URL('../../../../../vendor/hermes-plugins', import.meta.url))
 const CLAUDE_BIN = fileURLToPath(new URL('../../../../../bin/claude', import.meta.url))
 const DIGEST = 'ghcr.io/openhut/agent@sha256:0123'
-const SKILLS = fileURLToPath(new URL('../../../../../vendor/hermes-skills', import.meta.url))
-const MOUNTS = createHash('sha256').update(`${PLUGINS}\n${SKILLS}\n${CLAUDE_BIN}`).digest('hex').slice(0, 16)
+const MOUNTS = createHash('sha256').update(`${PLUGINS}\n${CLAUDE_BIN}`).digest('hex').slice(0, 16)
 const BARE = new Set(['--init', '--read-only'])
 
 test('docker create gets the same flags, mounts and limits it got before the sandbox interface', async () => {
@@ -84,7 +82,6 @@ function oldCreateArgs({ id, net, memory, cpus, tmp }: { id: string; net: number
     ...['config.yaml', '.env', 'SOUL.md', 'auth.json'].flatMap((name) => readOnly(name, name)),
     ...readOnly('claude-settings.json', '.claude/settings.json'),
     ...['--mount', `type=bind,src=${PLUGINS},dst=/opt/data/plugins,readonly`],
-    ...['--mount', `type=bind,src=${SKILLS},dst=/opt/openhut-skills,readonly`],
     ...['--mount', `type=bind,src=${CLAUDE_BIN},dst=/usr/local/bin/claude,readonly`],
     ...['--tmpfs', '/opt/data/hooks:ro,size=4k', '--tmpfs', '/opt/data/pairing:ro,size=4k', '--tmpfs', '/opt/data/platforms/pairing:ro,size=4k'],
     ...[DIGEST, 'gateway', 'run'],
@@ -110,10 +107,3 @@ function ask(request: Record<string, unknown>): Promise<unknown> {
   })
 }
 
-test('pullOf counts the layers of the last pull and stops once it finished', () => {
-  const pulling = 'abc: Pulling from nousresearch/hermes-agent\na1: Pulling fs layer\na2: Pulling fs layer\na3: Pulling fs layer\na1: Pull complete\n'
-  assert.deepEqual(pullOf(pulling), { done: 1, total: 3, unit: 'layers' })
-  assert.equal(pullOf(`${pulling}a2: Pull complete\na3: Pull complete\nStatus: Downloaded newer image\n`), null)
-  assert.equal(pullOf(''), null)
-  assert.deepEqual(pullOf(`old: Pulling from x\nb: Pulling fs layer\nb: Pull complete\nStatus: Downloaded newer image\n${pulling}`), { done: 1, total: 3, unit: 'layers' })
-})

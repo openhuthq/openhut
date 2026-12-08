@@ -55,14 +55,6 @@ test('the base Hermes settings, the app chat and the openhut MCP server and plug
   assert.deepEqual(env, { OPENHUT_GATEWAY: 'http://10.200.3.1:8081', OPENHUT_AGENT_TOKEN: 'ag_chantest.token', API_SERVER_KEY: 'k'.repeat(32), API_SERVER_HOST: '0.0.0.0', API_SERVER_PORT: '8642' })
 })
 
-test('on the host network the app chat gets the agent\'s own port', (t) => {
-  config.agentHostNet = true
-  t.after(() => { config.agentHostNet = false })
-  const { env } = files()
-  assert.equal(env.API_SERVER_HOST, '127.0.0.1')
-  assert.equal(env.API_SERVER_PORT, '18603')
-})
-
 test('Claude mode: the seat plugin is the model for everything, and the agent holds only its own token as the stand-in', (t) => {
   claudeMode(t)
   const { config: yaml, env, auth } = files()
@@ -156,14 +148,8 @@ test('a new agent with its starter instructions is told to interview the person 
   assert.doesNotMatch(files().soul, /Your first chat/)
 })
 
-test('the gateway is the agent\'s subnet address, or the agent gateway when one is set', (t) => {
+test('the gateway is the agent\'s subnet address', () => {
   assert.equal(files().config.mcp_servers.openhut.url, 'http://10.200.3.1:8081/api/v1/mcp')
-  config.agentGateway = 'http://host.microsandbox.internal:8081'
-  t.after(() => { config.agentGateway = undefined })
-  const { config: yaml } = files()
-  assert.equal(yaml.mcp_servers.openhut.url, 'http://host.microsandbox.internal:8081/api/v1/mcp')
-  assert.equal(yaml.model.base_url, 'http://host.microsandbox.internal:8081/test-llm/v1')
-  assert.doesNotMatch(JSON.stringify(yaml), /10\.200\./)
 })
 
 test('plugins\' config merges deeply, lists add up, and two different values for one setting fail', () => {

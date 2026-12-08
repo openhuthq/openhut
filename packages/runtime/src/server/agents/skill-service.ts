@@ -53,7 +53,7 @@ async function editable({ actor, agentId }: { actor: Caller; agentId: string }):
 }
 
 async function writeSkill({ agentId, path, body }: { agentId: string; path: string; body: string }): Promise<void> {
-  await agent.content.write({ id: agentId, ref: { kind: 'skill', name: path }, body, by: 'person', create: true })
+  await agent.content.write({ id: agentId, ref: { kind: 'skill', name: path }, body, create: true })
 }
 
 function partsOf(id: string): { agentId: string; path: string } {

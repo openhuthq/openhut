@@ -7,12 +7,11 @@ import { acpBox, GUEST } from '../acp-box.ts'
 export const FILES = ['settings.json', 'CLAUDE.md'] as const
 const ACP_HOST = join(config.bin, 'claude-agent-acp')
 const ACP_GUEST = '/opt/claude-agent-acp'
-const SKILLS = `${config.assets}/vendor/hermes-skills`
-const MOUNTS = createHash('sha256').update(`${ACP_HOST}\n${SKILLS}\n${CLAUDE}`).digest('hex').slice(0, 16)
+const MOUNTS = createHash('sha256').update(`${ACP_HOST}\n${CLAUDE}`).digest('hex').slice(0, 16)
 
 export const claudeCodeBox = acpBox({
   harness: 'claude-code',
-  version: `claude-code-2-${MOUNTS}`,
+  version: `claude-code-3-${MOUNTS}`,
   files: FILES,
   homeDirs: ['/.claude', '/home', '/memories', '/skills'],
   settings: `${GUEST}/.claude/settings.json`,
@@ -30,7 +29,6 @@ export const claudeCodeBox = acpBox({
     { host: `${home(id)}/skills`, guest: `${GUEST}/.claude/skills`, readOnly: false },
     { host: `${conf(id)}/settings.json`, guest: `${GUEST}/.claude/settings.json`, readOnly: true },
     { host: `${conf(id)}/CLAUDE.md`, guest: `${GUEST}/.claude/CLAUDE.md`, readOnly: true },
-    { host: SKILLS, guest: `${GUEST}/home/.claude/skills`, readOnly: true },
     { host: CLAUDE, guest: '/usr/local/bin/claude', readOnly: true },
     { host: ACP_HOST, guest: ACP_GUEST, readOnly: true },
   ],

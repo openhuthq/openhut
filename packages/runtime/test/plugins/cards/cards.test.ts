@@ -2,7 +2,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { asks } from '../../../src/core/asks.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
-import { runSet } from '../../../src/server/agents/run-set.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { listen } from '../../../src/server/platform/events.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
@@ -19,7 +18,6 @@ await addPeople([
   { id: 'usr_cdbobbb', email: 'bob@example.com', name: 'Bob', role: 'member', removed_at: null },
 ])
 signIn()
-runSet.watch()
 await refresh()
 const mo = { id: 'usr_cdmoooo', email: 'mo@example.com', role: 'member' as const }
 const bob = { id: 'usr_cdbobbb', email: 'bob@example.com', role: 'member' as const }

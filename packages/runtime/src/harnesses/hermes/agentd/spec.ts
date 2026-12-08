@@ -4,12 +4,10 @@ import { config } from '../../../agentd/config.ts'
 import { AGENT_UID, CLAUDE, conf, home, own } from '../../../agentd/host.ts'
 import type { Mount, SandboxSpec } from '../../../agentd/sandbox/sandbox.ts'
 import { CLAUDE_SETTINGS_FILE, FILES } from './conf.ts'
-import { SKILLS_GUEST } from './skills.ts'
 
 export const GUEST = '/opt/data'
 const PLUGINS = `${config.assets}/vendor/hermes-plugins`
-const SKILLS = `${config.assets}/vendor/hermes-skills`
-const MOUNTS = createHash('sha256').update(`${PLUGINS}\n${SKILLS}\n${CLAUDE}`).digest('hex').slice(0, 16)
+const MOUNTS = createHash('sha256').update(`${PLUGINS}\n${CLAUDE}`).digest('hex').slice(0, 16)
 const SPEC = '5'
 const RUNTIME_FILES = ['gateway.pid', 'gateway.lock', 'gateway_state.json']
 const HOME_DIRS = ['', '/.claude', '/home', '/platforms', '/scripts', '/skills']
@@ -36,7 +34,6 @@ export function hermesSpec(id: string): Pick<SandboxSpec, 'entrypoint' | 'comman
       ...FILES.map((name) => confMount({ id, name, guest: name })),
       confMount({ id, name: CLAUDE_SETTINGS_FILE, guest: '.claude/settings.json' }),
       { host: PLUGINS, guest: `${GUEST}/plugins`, readOnly: true },
-      { host: SKILLS, guest: SKILLS_GUEST, readOnly: true },
       { host: CLAUDE, guest: '/usr/local/bin/claude', readOnly: true },
     ],
     tmpfs: LOCKED_TMPFS.map((guest) => ({ guest, sizeMib: 4 / 1024, readOnly: true })),

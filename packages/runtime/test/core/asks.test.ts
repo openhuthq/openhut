@@ -11,7 +11,6 @@ import * as z from 'zod'
 import { sql } from 'kysely'
 import { db, migrate } from '../../src/server/platform/db.ts'
 import { agentToken, seal } from '../../src/server/platform/secrets.ts'
-import { runSet } from '../../src/server/agents/run-set.ts'
 import { fakeAgentd, refresh, signIn } from '../server/agents/signed-in.ts'
 import { connectionAuthorizationService } from '../../src/server/connections/connection-authorization-service.ts'
 import { connectionService } from '../../src/server/connections/connection-service.ts'
@@ -35,7 +34,6 @@ await db.insertInto('agent').values({ id: 'ag_chgagent', name: 'Dev', owner_id: 
 await db.insertInto('channel').values({ id: 'ch_chgteleg', agent_id: 'ag_chgagent', kind: 'telegram', status: 'connected', account: '@chg_bot', owner_address: '15550002222', open: false, allowed: '', secrets: '' }).execute()
 
 signIn({ email: 'chg@example.com' })
-runSet.watch()
 await refresh()
 const owner = { id: 'usr_chgowner', email: 'chg@example.com', role: 'owner' as const }
 const { told, settled } = appWakes()
