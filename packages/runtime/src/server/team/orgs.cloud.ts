@@ -138,6 +138,8 @@ export const cloudController: FastifyPluginAsyncZod = async (app) => {
     return reply.redirect(signed.to)
   })
 
+  app.get('/oauth/callback', async (req, reply) => reply.redirect(await oauthHome(req.url)))
+
   app.post('/sign-out', async (_req, reply) => {
     clearSessionCookie(reply)
     return reply.redirect('/')
@@ -169,6 +171,13 @@ const stateCookie = ({ value, maxAge }: { value: string; maxAge: number }): stri
 const callback = (): string => `${config.cloud}/auth/google/callback`
 
 const safeReturn = (to: string): string => to.startsWith('/') && !to.startsWith('//') && !to.startsWith('/\\') && to.length < 500 ? to : '/'
+
+export async function oauthHome(url: string): Promise<string> {
+  const query = url.includes('?') ? url.slice(url.indexOf('?')) : ''
+  const orgId = new URLSearchParams(query).get('state')?.split('.')[0]
+  const org = orgId ? await db.selectFrom('org').select('slug').where('id', '=', orgId).executeTakeFirst() : undefined
+  return org ? `/${org.slug}/api/connection-authorizations/callback${query}` : '/?error=sign-in'
+}
 
 const taken = async (slug: string): Promise<boolean> => !!(await db.selectFrom('org').select('id').where('slug', '=', slug).executeTakeFirst())
 
