@@ -59,9 +59,9 @@ export type AutonomousAgent = {
   chat(x: Chat): AsyncGenerator<ChatEvent>
   stopRun(x: { agent: Chat['agent']; run: string }): Promise<void>
   content: {
-    list(id: string, kind: 'skill'): Promise<{ items: { name: string; head: string }[]; bundled: string }>
+    list(id: string): Promise<{ items: { name: string; head: string }[]; bundled: string }>
     read(id: string, ref: ContentRef): Promise<Buffer | null>
-    write(x: { id: string; ref: ContentRef; body: Buffer | string; create?: boolean; replace?: boolean }): Promise<ContentRef>
+    write(x: { id: string; ref: ContentRef; body: Buffer | string; create?: boolean }): Promise<ContentRef>
     remove(id: string, refs: ContentRef[]): Promise<ContentRef[]>
     stat(id: string, refs: ContentRef[]): Promise<{ ref: ContentRef; size: number }[]>
   }
@@ -107,8 +107,8 @@ export const agent: AutonomousAgent = {
       return { items: skills.map(({ path, head }) => ({ name: path, head })), bundled }
     },
     read: (id, ref) => agentd.read({ id, path: pathOf(ref) }),
-    async write({ id, ref, body, create, replace }) {
-      const { path } = await agentd.write({ id, path: pathOf(ref), body, create, replace })
+    async write({ id, ref, body, create }) {
+      const { path } = await agentd.write({ id, path: pathOf(ref), body, create })
       return refOf(path)
     },
     async remove(id, refs) {

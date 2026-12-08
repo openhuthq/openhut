@@ -13,7 +13,8 @@ import { permissionController } from '../../server/permissions/permission-contro
 import { labelOf } from '../../server/threads/work.ts'
 import { github } from '../broker/github.ts'
 import { createTables } from './tables.ts'
-import { callOwn, ownTools, readSkill, schemaOf, skillIndex } from '../../core/skills.ts'
+import { callOwn, ownTools, readSkill, schemaOf, SKILL_PREFIX, skillIndex } from '../../core/skills.ts'
+import { skillService } from '../../server/agents/skill-service.ts'
 import { pluginsFor } from '../../core/plugins.ts'
 import { ASK_PROMPT } from '@openhut/common/asks/ask.ts'
 
@@ -52,9 +53,9 @@ export const connections = definePlugin({
       run: async ({ app }, { agent }) => toolList({ granted: await connectionService.tools({ agent }), app }),
     }),
     read_skill: defineTool({
-      description: 'Read one of your OpenHut skills, like openhut-artifacts: what it is for, how to use it, and its tools with their descriptions. Run those tools with call_tool.',
-      input: { name: z.string().max(60).describe('The skill\'s name from your instructions, like openhut-progress.') },
-      run: async ({ name }, { agent }) => readSkill({ name, list: pluginsFor(agent) }),
+      description: 'Read a skill: one of your OpenHut skills, like openhut-artifacts (what it is for, how to use it, and its tools; run those with call_tool), or one you saved, by its name or path.',
+      input: { name: z.string().max(200).describe('The skill\'s name, like openhut-progress, or the name or path of one you saved.') },
+      run: async ({ name }, { agent }) => (!name.trim().toLowerCase().startsWith(SKILL_PREFIX) && await skillService.read({ agentId: agent.id, name })) || readSkill({ name, list: pluginsFor(agent) }),
     }),
     describe_tool: defineTool({
       description: 'Show the input schema of one or more tools.',

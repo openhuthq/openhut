@@ -9,6 +9,7 @@ import { agentd } from '../../../src/server/platform/agentd.ts'
 import { config } from '../../../src/server/platform/config.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors, HttpError } from '../../../src/server/platform/http-error.ts'
+import { chatFiles } from '../../../src/server/threads/chat-files.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { validatorCompiler } from 'fastify-type-provider-zod'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
@@ -309,6 +310,28 @@ test('a file uploaded to a chat lands in the agent\'s uploads folder under a saf
   assert.equal((await upload({ threadId: thread.id, name: 'a.txt', body: Buffer.from('x'), headers: { authorization: 'Bearer wrong' } })).statusCode, 401)
   assert.equal((await upload({ threadId: thread.id, name: 'a.txt', body: Buffer.alloc(0) })).statusCode, 400)
   assert.equal((await upload({ threadId: thread.id, name: 'big.txt', body: Buffer.alloc((25 << 20) + 1) })).statusCode, 413)
+})
+
+test('a chat file is kept on the server: it downloads while the agent can\'t be reached, reaches the agent on its next apply, and a second one with that name gets a number', async () => {
+  const thread = { id: 'ag_chatrunn' }
+  saveUpload.mock.mockImplementationOnce(async () => { throw new Error('the computer is offline') })
+  const first = (await upload({ threadId: thread.id, name: 'offline.txt', body: Buffer.from('kept') })).json()
+  assert.equal(saved.has('uploads/offline.txt'), false)
+  const res = await app.inject({ method: 'GET', url: `/api/threads/${thread.id}/files?path=${encodeURIComponent(first.path)}`, headers: as() })
+  assert.equal(res.body, 'kept')
+  await chatFiles.stage(thread.id)
+  assert.equal(String(saved.get('uploads/offline.txt')), 'kept')
+  assert.equal((await upload({ threadId: thread.id, name: 'offline.txt', body: Buffer.from('two') })).json().name, 'offline-2.txt')
+  const long = `${'報'.repeat(83)}.pdf`
+  await upload({ threadId: thread.id, name: long, body: Buffer.from('one') })
+  const copy = (await upload({ threadId: thread.id, name: long, body: Buffer.from('two') })).json().name
+  assert.ok(Buffer.byteLength(copy) <= 255 && copy.endsWith('-2.pdf'))
+})
+
+test('an upload from before the server kept chat files still downloads from the agent\'s home', async () => {
+  saved.set('uploads/old.txt', Buffer.from('from before'))
+  const res = await app.inject({ method: 'GET', url: `/api/threads/ag_chatrunn/files?path=${encodeURIComponent('/opt/data/home/uploads/old.txt')}`, headers: as() })
+  assert.equal(res.body, 'from before')
 })
 
 test('file names keep only their last segment, lose hidden dots and odd characters, and stay short', () => {

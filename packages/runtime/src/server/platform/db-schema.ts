@@ -34,6 +34,9 @@ export interface Database {
   thread_member: { org_id: Generated<string>; thread_id: string; email: string; joined_at: Timestamp | null; seen_at: Timestamp | null; archived_at: Timestamp | null; mentioned_at: Timestamp | null }
   turn: { org_id: Generated<string>; id: string; thread_id: string; agent_id: string | null; created_at: Generated<Date> }
   turn_chunk: { org_id: Generated<string>; turn_id: string; seq: number; chunk: ColumnType<unknown, string, string> }
+  agent_skill: { org_id: Generated<string>; agent_id: string; path: string; body: string; built_in: Generated<boolean>; edited: Generated<boolean>; updated_at: Generated<Date> }
+  agent_memory: { org_id: Generated<string>; agent_id: string; target: string; body: string | null; edited: Generated<boolean>; updated_at: Generated<Date> }
+  chat_file: { org_id: Generated<string>; agent_id: string; name: string; media_type: string; body: Buffer; staged: Generated<boolean>; created_at: Generated<Date> }
   acp_session: { org_id: Generated<string>; agent_id: string; harness: string; key: string; session: string; updated_at: Generated<Date> }
   avatar: { org_id: Generated<string>; agent_id: string; platform: 'github' | 'discord'; sha256: string | null; png: string | null; url: string | null; nick: Generated<boolean> }
   github_intro: { org_id: Generated<string>; agent_id: string; thread: string }

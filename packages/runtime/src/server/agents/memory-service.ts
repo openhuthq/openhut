@@ -1,7 +1,9 @@
+import { sql } from 'kysely'
 import { Memory, MemoryRecord, MEMORY_DELIMITER, MEMORY_LIMITS, memoryLength, type MemoryBlock, type MemoryTarget, type UpdateMemory } from '@openhut/common/agents/memory.ts'
 import { agent } from '../../core/agent.ts'
-import { emit } from '../platform/events.ts'
-import { HttpError } from '../platform/http-error.ts'
+import { db } from '../platform/db.ts'
+import { emit, log } from '../platform/events.ts'
+import { HttpError, messageOf } from '../platform/http-error.ts'
 import type { Caller } from '../team/identity.ts'
 import { agentService, mayEdit } from './agent-service.ts'
 
@@ -9,17 +11,22 @@ const TARGETS: MemoryTarget[] = ['notes', 'people']
 const LABEL: Record<MemoryTarget, string> = { notes: 'Notes', people: 'What it knows about people' }
 const FILE: Record<MemoryTarget, string> = { notes: 'MEMORY', people: 'USER' }
 const BARE_DELIMITER = /(^|\n)§(\n|$)/
+const SYNC_MS = 5_000
+
+type Row = { target: MemoryTarget; body: string | null; edited: boolean }
 
 export const memoryService = {
-  async get({ agentId }: { actor: Caller; agentId: string }): Promise<Memory> {
-    await agentService.find({ id: agentId })
-    return memoryOf({ agentId, raw: await disk(agentId) })
+  async get({ actor, agentId }: { actor: Caller; agentId: string }): Promise<Memory> {
+    await agentService.requireVisible({ actor, id: agentId })
+    await Promise.race([memoryService.sync(agentId), new Promise((resolve) => setTimeout(resolve, SYNC_MS).unref())])
+    return memoryOf({ agentId, raw: await saved(agentId) })
   },
 
   async update({ actor, agentId, patch }: { actor: Caller; agentId: string; patch: UpdateMemory }): Promise<Memory> {
     const facts = await agentService.find({ id: agentId })
     if (!mayEdit({ facts, actor })) throw new HttpError(403, `Only ${facts.owner} or an admin can change ${facts.value.name}'s memory.`)
-    const raw = await disk(agentId)
+    await Promise.race([memoryService.sync(agentId), new Promise((resolve) => setTimeout(resolve, SYNC_MS).unref())])
+    const raw = await saved(agentId)
     const current = memoryOf({ agentId, raw })
     const next: MemoryRecord = { ...raw }
     for (const target of TARGETS) {
@@ -32,17 +39,49 @@ export const memoryService = {
       next[target] = entries.join(MEMORY_DELIMITER)
       emit({ name: 'memory.updated', actor, target: { type: 'memory', id: agentId, file: target, entries: entries.length } })
     }
-    for (const target of TARGETS) {
-      const text = next[target]
-      if (patch[target] && text !== null) await agent.content.write({ id: agentId, ref: { kind: 'memory', name: FILE[target] }, body: text, create: true })
-    }
+    for (const target of TARGETS) if (patch[target]) await put({ agentId, target, body: next[target], edited: true })
+    await memoryService.push(agentId)
     return memoryOf({ agentId, raw: next })
-  }
+  },
+
+  async sync(agentId: string): Promise<void> {
+    const rows = await rowsOf(agentId)
+    for (const target of TARGETS) {
+      if (rows.find((row) => row.target === target)?.edited) continue
+      const read = await agent.content.read(agentId, { kind: 'memory', name: FILE[target] }).then((body) => ({ body: body?.toString('utf8') ?? null }), (err: unknown) => {
+        log.info({ event: 'memory.sync_skipped', agent: agentId, error: messageOf(err) })
+        return undefined
+      })
+      if (!read) return
+      await put({ agentId, target, body: read.body, edited: false })
+    }
+    await memoryService.push(agentId)
+  },
+
+  async push(agentId: string): Promise<void> {
+    for (const row of (await rowsOf(agentId)).filter((each) => each.edited && each.body !== null)) {
+      try {
+        await agent.content.write({ id: agentId, ref: { kind: 'memory', name: FILE[row.target] }, body: row.body ?? '', create: true })
+        await db.updateTable('agent_memory').set({ edited: false }).where('agent_id', '=', agentId).where('target', '=', row.target).where('body', '=', row.body).execute()
+      } catch (err) {
+        log.info({ event: 'memory.push_waits', agent: agentId, error: messageOf(err) })
+        return
+      }
+    }
+  },
 }
 
-async function disk(agentId: string): Promise<MemoryRecord> {
-  const [notes, people] = await Promise.all(TARGETS.map((target) => agent.content.read(agentId, { kind: 'memory', name: FILE[target] })))
-  return { notes: notes?.toString('utf8') ?? null, people: people?.toString('utf8') ?? null }
+async function put({ agentId, target, body, edited }: { agentId: string; target: MemoryTarget; body: string | null; edited: boolean }): Promise<void> {
+  await db.insertInto('agent_memory').values({ agent_id: agentId, target, body, edited })
+    .onConflict((conflict) => conflict.columns(['agent_id', 'target']).doUpdateSet({ body, edited, updated_at: sql`now()` })).execute()
+}
+
+const rowsOf = (agentId: string): Promise<Row[]> => db.selectFrom('agent_memory').select(['target', 'body', 'edited']).where('agent_id', '=', agentId).execute() as Promise<Row[]>
+
+async function saved(agentId: string): Promise<MemoryRecord> {
+  const rows = await rowsOf(agentId)
+  const bodyOf = (target: MemoryTarget) => rows.find((row) => row.target === target)?.body ?? null
+  return { notes: bodyOf('notes'), people: bodyOf('people') }
 }
 
 function memoryOf({ agentId, raw }: { agentId: string; raw: MemoryRecord }): Memory {

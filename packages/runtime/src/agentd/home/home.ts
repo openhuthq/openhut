@@ -1,7 +1,7 @@
 import { closeSync, constants, ftruncateSync, readdirSync, writeSync } from 'node:fs'
 import { config } from '../config.ts'
 import { openInside, readInside } from './safe-fs.ts'
-import { isHomePath, MAX_FILE_BYTES, isUploadName, readHomeFile, removeUploads, replaceUpload, saveNew, saveUpload, statHomeFiles } from './uploads.ts'
+import { isHomePath, MAX_FILE_BYTES, isUploadName, readHomeFile, removeUploads, replaceUpload, saveNew, statHomeFiles } from './uploads.ts'
 import { AGENT_OWNER, realHome } from '../host.ts'
 
 const MEMORY_FILES = new Set(['MEMORY.md', 'USER.md'])
@@ -64,11 +64,12 @@ export const agentHome = {
     }
   },
 
-  write({ id, path, body, create = false, replace = false }: { id: string; path: string; body: Buffer; create?: boolean; replace?: boolean }): string {
+  write({ id, path, body, create = false }: { id: string; path: string; body: Buffer; create?: boolean }): string {
     const root = realHome(id)
     switch (agentHome.kindOf(path)) {
       case 'skill':
         if (!body.length || body.length > MAX_SKILL_BYTES) throw new Error('missing or oversized skill body')
+        if (create && saveNew({ root, dir: path.slice(0, -'/SKILL.md'.length), names: [SKILL_FILE], body, owner: AGENT_OWNER })) return path
         overwrite({ root, path, body, gone: 'that skill is gone' })
         return path
       case 'memory':
@@ -77,8 +78,7 @@ export const agentHome = {
         overwrite({ root, path, body, gone: 'the agent has not saved that memory yet' })
         return path
       case 'upload':
-        if (replace) return `home/${replaceUpload({ home: `${root}/home`, name: path.split('/').at(-1) ?? '', body, owner: AGENT_OWNER, trash: `${config.data}/trash/${Date.now()}-${id}/home/uploads` })}`
-        return `home/${saveUpload({ home: `${root}/home`, name: path.split('/').at(-1) ?? '', body, owner: AGENT_OWNER })}`
+        return `home/${replaceUpload({ home: `${root}/home`, name: path.split('/').at(-1) ?? '', body, owner: AGENT_OWNER, trash: `${config.data}/trash/${Date.now()}-${id}/home/uploads` })}`
       default:
         throw new Error('that path can\'t be written')
     }
