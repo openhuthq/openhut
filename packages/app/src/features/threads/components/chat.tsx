@@ -48,6 +48,8 @@ import { pendingStep } from '@/features/threads/wake'
 
 export type PanelToggle = { title?: string; open: boolean; onToggle: () => void }
 
+const STALL_MS = 60_000
+
 export function Chat({ agent, threadId, asks, actions, tools: after, onTitle, panel }: { agent: Agent; threadId: string; asks: AskSlots; actions?: ReactNode; tools?: ReactNode; onTitle?: () => void; panel?: PanelToggle }) {
   const tools = <>{actions}{after}</>
   const thread = useThread({ agentId: agent.id, threadId })
@@ -114,6 +116,19 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   const me = useOwner()
   useEffect(() => { if (ready) chat.setMessages(thread.messages.map(uiMessageOf)) }, [thread.messages])
   useEffect(() => { if (ready && thread.activeTurn) void chat.resumeStream() }, [thread.activeTurn, fetchedAt, ready])
+  // ponytail: the stream has no keepalive, so one cut silently (a server restart behind the proxy) looks like a quiet step.
+  // After a minute of silence during a turn, reconnect; the replay starts from the turn's first chunk and the turn itself keeps running.
+  const heard = useRef(Date.now())
+  useEffect(() => { heard.current = Date.now() }, [chat.messages, status])
+  useEffect(() => {
+    if (!streaming || !thread.activeTurn) return
+    const timer = setInterval(() => {
+      if (Date.now() - heard.current < STALL_MS) return
+      heard.current = Date.now()
+      void chat.stop().then(() => chat.resumeStream())
+    }, 5000)
+    return () => clearInterval(timer)
+  }, [streaming, thread.activeTurn])
   useSeen({ agentId: agent.id, threadId: thread.id, count: thread.messages.length })
   const [queued, setQueued] = useState<{ message: AgentMessage; sent: AbortController }[]>([])
   useEffect(() => {
