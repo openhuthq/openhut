@@ -33,7 +33,25 @@ export async function ask({ from, name, question }: { from: string; name: string
   return `Asked ${helper.name}. Its answer will come to you as a new message here. Until then reply only [SILENT].`
 }
 
+export const listAgents = defineTool({
+  description: 'Every agent the person you\'re talking to can use, besides you, with its job, whether it\'s shared or personal, and its whole instructions. Your team list names shared agents only: read this before you say an agent doesn\'t exist, or to compare agents.',
+  input: {},
+  run: async (_, { agent: me }) => {
+    const rows = await db.selectFrom('agent').select(['id', 'name', 'summary', 'instructions', 'shared']).where('id', '!=', me.id).orderBy('name').execute()
+    const visible = await visibleTo(threadService.turnOf(me.id)?.asker)
+    const team = rows.filter((row) => visible ? visible.has(row.id) : row.shared)
+    if (!team.length) return 'No other agents the person you\'re talking to can use.'
+    return JSON.stringify(team.map(({ name, summary, instructions, shared }) => ({ name, job: summary, place: shared ? 'shared' : 'personal', instructions })), null, 2)
+  },
+})
+
 async function reachable({ asker, helper }: { asker?: string; helper: { id: string; shared: boolean } }): Promise<boolean> {
+  const visible = await visibleTo(asker)
+  return visible ? visible.has(helper.id) : helper.shared
+}
+
+// The agents the asker may use, or undefined when no person is asking (a routine or webhook turn): then only shared ones.
+async function visibleTo(asker?: string): Promise<Set<string> | undefined> {
   const person = asker && await db.selectFrom(roster()).select(['id', 'email', 'role']).where('id', '=', asker).where('removed_at', 'is', null).executeTakeFirst()
-  return person ? (await agentService.visibleIds({ actor: person })).has(helper.id) : helper.shared
+  return person ? agentService.visibleIds({ actor: person }) : undefined
 }

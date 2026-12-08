@@ -42,6 +42,6 @@ export const CHIEF_RULES = `
 `
 
 export function teamPrompt(mates: { name: string; summary: string }[]): string {
-  if (!mates.length) return `${CHIEF_RULES}\n## Your team\n\nNo other agents yet. If someone asks for work that needs one, propose it with create_agent.\n`
-  return `${CHIEF_RULES}\n## Your team\n\nTo set up a new agent or change one, propose it with create_agent or update_agent.\n\n${mates.map((mate) => `- ${mate.name}: ${mate.summary || 'no job written yet'}`).join('\n')}\n`
+  if (!mates.length) return `${CHIEF_RULES}\n## Your team\n\nNo other shared agents. list_agents shows the personal ones the person you're talking to can use. If someone asks for work that needs a new one, propose it with create_agent.\n`
+  return `${CHIEF_RULES}\n## Your team\n\nThese are the shared agents; list_agents also shows the personal ones the person you're talking to can use. To set up a new agent or change one, propose it with create_agent or update_agent.\n\n${mates.map((mate) => `- ${mate.name}: ${mate.summary || 'no job written yet'}`).join('\n')}\n`
 }

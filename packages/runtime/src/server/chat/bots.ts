@@ -21,6 +21,7 @@ import { durationOf, summaryOf, troubleOf } from '@openhut/common/threads/summar
 import { orgScope } from '../platform/org-scope.ts'
 import { workFeed } from '../threads/work.ts'
 import { ACTION, act } from '../reply/actions.ts'
+import { identity } from '../reply/identity.ts'
 
 const SYNC_MS = 10_000
 const TYPING_MS = 8_000
@@ -249,7 +250,8 @@ async function start({ agentId, token }: { agentId: string; token: string }): Pr
     } })
     const carried = await carriedFor({ place, agentId })
     const to = taggedBots(message.text).map((id) => id === agentId && carried ? carried : id)
-    await inbox.receive({ agentId: carried ?? agentId, where: place, title, said: [{ ref: message.id, at: message.metadata.dateSent, author: message.author.fullName || message.author.userName, text, meta: { to, ...mentions.length && { mentions }, ...overheard && { overheard } } }] })
+    const asker = (await identity.memberOf({ platform: 'discord', id: message.author.userId }))?.id
+    await inbox.receive({ agentId: carried ?? agentId, where: place, title, said: [{ ref: message.id, at: message.metadata.dateSent, author: message.author.fullName || message.author.userName, text, meta: { to, ...asker && { asker }, ...mentions.length && { mentions }, ...overheard && { overheard } } }] })
   }
   sdk.onNewMention((thread, message) => hear(thread, message))
   sdk.onNewMessage((thread, message) => hear(thread, message, true))

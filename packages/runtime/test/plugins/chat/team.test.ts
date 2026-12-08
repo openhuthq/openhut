@@ -38,5 +38,29 @@ test('only Hut gets a team list, naming the shared agents only, never a private 
   assert.equal(team.prompt('ag_teamaskr'), '')
   await db.updateTable('agent').set({ shared: false }).where('id', '=', 'ag_teamshrd').execute()
   await team.load()
-  assert.match(team.prompt('ag_teamegg'), /No other agents yet/)
+  assert.match(team.prompt('ag_teamegg'), /No other shared agents/)
+})
+
+test('list_agents shows Hut every agent the person asking can use, personal ones too; with nobody asking, shared ones only', async () => {
+  const { mock } = await import('node:test')
+  const { db, migrate } = await import('../../../src/server/platform/db.ts')
+  const { seal } = await import('../../../src/server/platform/secrets.ts')
+  const { threadService } = await import('../../../src/server/threads/thread-service.ts')
+  const { listAgents } = await import('../../../src/plugins/hut/ask.ts')
+  await migrate()
+  await addPeople([{ id: 'usr_lsta', email: 'lsta@example.com', role: 'member', removed_at: null }, { id: 'usr_lstb', email: 'lstb@example.com', role: 'member', removed_at: null }])
+  const agents = [['ag_lsthut', 'Hut', 'usr_lsta', true], ['ag_lstshr', 'Shared One', 'usr_lstb', true], ['ag_lstmine', 'Mine', 'usr_lsta', false], ['ag_lstbs', 'Bs Diary', 'usr_lstb', false]] as const
+  for (const [index, [id, name, owner_id, shared]] of agents.entries()) {
+    await db.insertInto('agent').values({ id, name, owner_id, shared, summary: `${name} job.`, profile: id === 'ag_lsthut' ? 'egghead' : null, instructions: `You are ${name}.`, model: 'sonnet', net: 170 + index, channel_key: seal('k'.repeat(48)) }).execute()
+  }
+  const run = () => listAgents.run({}, { agent: { id: 'ag_lsthut', owner_id: 'usr_lsta', net: 170 }, origin: {} } as never) as Promise<string>
+  const turnOf = mock.method(threadService, 'turnOf', () => ({ threadId: 'th_x' }))
+  assert.match(await run(), /Shared One/)
+  assert.doesNotMatch(await run(), /Mine|Bs Diary|"Hut"/)
+  turnOf.mock.mockImplementation(() => ({ threadId: 'th_x', asker: 'usr_lsta' }))
+  const forA = await run()
+  assert.match(forA, /"name": "Mine"[\s\S]*"place": "personal"[\s\S]*"instructions": "You are Mine\."/)
+  assert.match(forA, /Shared One/)
+  assert.doesNotMatch(forA, /Bs Diary/)
+  turnOf.mock.restore()
 })

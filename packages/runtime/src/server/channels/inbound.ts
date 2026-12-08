@@ -8,7 +8,6 @@ import { parseUpdate, telegram, TelegramSecrets, type TelegramUpdate } from '../
 import { stableAddress } from '../platform/address.ts'
 import { config } from '../platform/config.ts'
 import { db } from '../platform/db.ts'
-import { roster } from '../team/people.ts'
 import { listen, log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { keyFor, sameSecret, unseal } from '../platform/secrets.ts'
@@ -17,6 +16,7 @@ import { audienceOf } from './audience.ts'
 import { orgScope } from '../platform/org-scope.ts'
 import { channelService } from './channel-service.ts'
 import { ACTION, act } from '../reply/actions.ts'
+import { identity } from '../reply/identity.ts'
 
 const SEEN_DAYS = 7
 const SLACK_MENTION = /<@([UW][A-Z0-9]+)>/g
@@ -65,7 +65,7 @@ export const inbound = {
       const text = await named({ text: event.text ?? '', lookUp: (userId) => slack.userName({ botToken: secrets.botToken, userId }) })
       const place: ThreadPlace = { platform: 'slack', chat_id: channel, thread_id: event.thread_ts ?? ts, chat_name: '' }
       const sender = await slack.user({ botToken: secrets.botToken, userId: user })
-      const asker = sender?.email && (await db.selectFrom(roster()).select('id').where('email', '=', sender.email.toLowerCase()).where('removed_at', 'is', null).executeTakeFirst())?.id
+      const asker = (await identity.memberOf({ platform: 'slack', id: user, email: sender?.email }))?.id
       await inbox.receive({ agentId, where: place, title: titleOf(text), said: [{ ref: ts, at: new Date(Number(ts) * 1000), author: sender?.name ?? user, text, ...asker && { meta: { asker } } }] })
     })
   },
@@ -92,7 +92,8 @@ export const inbound = {
         return
       }
       const place: ThreadPlace = { platform: 'telegram', chat_id: String(chat.id), chat_name: direct ? person.name : chat.title ?? '' }
-      await inbox.receive({ agentId, where: place, title: titleOf(text), said: [{ ref: String(message.message_id), at: new Date(message.date * 1000), author: person.name, text }] })
+      const asker = (await identity.memberOf({ platform: 'telegram', id: person.userId }))?.id
+      await inbox.receive({ agentId, where: place, title: titleOf(text), said: [{ ref: String(message.message_id), at: new Date(message.date * 1000), author: person.name, text, ...asker && { meta: { asker } } }] })
     })
   },
 
