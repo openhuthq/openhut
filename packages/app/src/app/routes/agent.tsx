@@ -71,6 +71,8 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
   const shownArtifact = useLast(artifactId)
   const [browsing, setBrowsing] = useState(false)
   const [docked, setDocked] = useState(true)
+  const viewing = !!artifactId
+  useEffect(() => setDocked(!viewing), [viewing])
   const parts = useMemo(() => ({ Artifact: ArtifactCardLink }), [])
   if (away) return <Redirect to={away} />
   if (!agent.data) return <div className="flex min-w-0 flex-1">
@@ -95,7 +97,7 @@ export function AgentView({ agentId, threadId: routeThread, artifactId, dialog, 
           onBrowser={hasBrowser ? () => navigate(agentPath({ agentId, dialog: 'browser' })) : undefined} />}
       </div>
     </Dock>}
-    {artifactPane.mounted && shownArtifact && <ArtifactDock key={shownArtifact} agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} onEnlarge={setEnlarged} onClose={leave} />}
+    {artifactPane.mounted && shownArtifact && <ArtifactDock agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} onEnlarge={setEnlarged} onClose={leave} />}
     </div></ChatParts></NotesMarkdown>
     {dialogs}
   </>

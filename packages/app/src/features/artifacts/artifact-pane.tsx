@@ -54,12 +54,12 @@ export function ArtifactDock({ agent, artifactId, row, enlarged, closing = false
   }, [enlarged, onEnlarge])
   if (!split.total) return null
   if (enlarged && !sheet) return <section aria-label="Artifact" className="flex min-w-0 flex-1 flex-col bg-card">
-    <ArtifactPane agent={agent} artifactId={artifactId} enlarged onEnlarge={onEnlarge} onClose={onClose} />
+    <ArtifactPane key={artifactId} agent={agent} artifactId={artifactId} enlarged onEnlarge={onEnlarge} onClose={onClose} />
   </section>
   if (sheet) return <Dialog size="window" label="Artifact" onClose={onClose}>
-    <ArtifactPane agent={agent} artifactId={artifactId} sheet onClose={onClose} />
+    <ArtifactPane key={artifactId} agent={agent} artifactId={artifactId} sheet onClose={onClose} />
   </Dialog>
-  return <SplitPane split={split} label="Artifact" closing={closing}>{(still) => <ArtifactPane agent={agent} artifactId={artifactId} still={still} enlarged={false} onEnlarge={onEnlarge} onClose={onClose} />}</SplitPane>
+  return <SplitPane split={split} label="Artifact" closing={closing}>{(still) => <ArtifactPane key={artifactId} agent={agent} artifactId={artifactId} still={still} enlarged={false} onEnlarge={onEnlarge} onClose={onClose} />}</SplitPane>
 }
 
 function SplitPane({ split, label, closing, children }: { split: ReturnType<typeof useSplit>; label: string; closing: boolean; children: (still: boolean) => ReactNode }) {
