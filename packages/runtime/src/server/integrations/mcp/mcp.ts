@@ -11,7 +11,7 @@ import { config } from '../../platform/config.ts'
 import type { Connector, ConnectorContext, ToolResult, ToolSpec } from '../connector.ts'
 
 export const MCP_SERVERS = {
-  posthog: 'https://mcp.posthog.com/mcp', linear: 'https://mcp.linear.app/mcp', github: config.githubMcp, excalidraw: 'https://mcp.excalidraw.com/mcp',
+  posthog: 'https://mcp.posthog.com/mcp', linear: 'https://mcp.linear.app/mcp', composio: 'https://connect.composio.dev/mcp', github: config.githubMcp, excalidraw: 'https://mcp.excalidraw.com/mcp',
 }
 const MAX_PAGES = 10
 const HEADER = /^([A-Za-z0-9][A-Za-z0-9-]{0,63}):\s*(\S.{0,3900})$/
@@ -155,7 +155,7 @@ function signIn(stored: { clientInformation?: unknown; tokens?: unknown }): Sign
 function providerFor({ flow, redirectUrl, state }: { flow: SignIn; redirectUrl: string; state: string }): OAuthClientProvider & { authorizationUrl?: URL } {
   const provider: OAuthClientProvider & { authorizationUrl?: URL } = {
     redirectUrl,
-    clientMetadata: { client_name: 'OpenHut', redirect_uris: [redirectUrl], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' },
+    clientMetadata: { client_name: 'OpenHut', client_uri: 'https://openhut.dev', logo_uri: 'https://openhut.dev/icon-512.png', redirect_uris: [redirectUrl], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' },
     state: () => state,
     clientInformation: () => flow.clientInformation,
     saveClientInformation: (info) => { flow.clientInformation = OAuthClientInformationFullSchema.parse(info) },

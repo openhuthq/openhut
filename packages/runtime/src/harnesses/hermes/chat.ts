@@ -10,6 +10,9 @@ import { listen } from '../../server/platform/events.ts'
 const STARTING_STATUS = [502, 503, 504]
 const POLL_MS = 1000
 const LOST = new Set(['unknown_execution', 'queue_full'])
+const RESTART = /restarting/i
+const RESTART_TRIES = 20
+const RESTART_PAUSE_MS = 3_000
 const STOP_TRIES = 3
 const STOP_MS = 5000
 const Status = z.object({ text: z.string() })
@@ -20,7 +23,7 @@ const Chunk = z.object({
   error: z.optional(z.object({ message: z.string() })),
 })
 
-export async function* chat({ agent, session, message, system, signal }: { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal }): AsyncGenerator<ChatEvent> {
+export async function* chat({ agent, session, message, system, signal, tries = 0 }: { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal; tries?: number }): AsyncGenerator<ChatEvent> {
   const open = new AbortController()
   let run: string | undefined
   const stop = () => void (run ? stopRun({ agent, run }) : Promise.resolve()).finally(() => open.abort(signal.reason))
@@ -71,6 +74,12 @@ export async function* chat({ agent, session, message, system, signal }: { agent
       }
       const chunk = z.safeParse(Chunk, parseJson(event.data)).data
       run ??= chunk?.id
+      if (chunk?.error && !heard && RESTART.test(chunk.error.message) && tries < RESTART_TRIES) {
+        yield { type: 'status', text: `Starting ${agent.name}…` }
+        await new Promise((resolve) => setTimeout(resolve, RESTART_PAUSE_MS))
+        yield* chat({ agent, session, message, system, signal, tries: tries + 1 })
+        return
+      }
       if (chunk?.error) {
         yield { type: 'error', message: chunk.error.message, lost: LOST.has(chunk.error.message) }
         return

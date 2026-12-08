@@ -7,7 +7,7 @@ type Faced = Parameters<typeof slackIcon>[0]
 const SIZE = 64
 
 async function iconOf({ agent, dot }: { agent: Faced; dot: boolean }): Promise<string> {
-  const png = `data:image/png;base64,${photoOf(agent.face) ? await slackIcon(agent, SIZE) : await avatarPng(lookOf(agent), SIZE, true)}`
+  const png = `data:image/png;base64,${photoOf(agent.face) ? await slackIcon(agent, SIZE) : await avatarPng(lookOf(agent), SIZE, true, true)}`
   if (!dot) return png
   const image = new Image()
   image.src = png

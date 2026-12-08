@@ -45,6 +45,11 @@ export const SHELVES: { shelf: string; items: Integration[] }[] = [
       safe: SIGNED_IN('Linear'),
     },
     {
+      name: 'composio', short: 'X, Notion, HubSpot and hundreds more', safeLine: 'Agents act as you, in the apps you connect in Composio.', warn: 'Agents can post, send and change things in every app you connect in Composio, so connect only the ones they need. Composio’s sign-in page calls OpenHut unverified; that’s expected, so click Allow.', eta: 'One approval', title: 'Composio', blurb: 'One sign-in for X (Twitter), Notion, HubSpot, Reddit and hundreds more apps, through Composio Connect.',
+      gets: ['Search Composio’s apps and their actions', 'Run an action, like posting on X or adding a Notion page', 'A sign-in link when an app isn’t connected in Composio yet'],
+      safe: SIGNED_IN('Composio'),
+    },
+    {
       name: 'github', short: 'Code, commits and pull requests', safeLine: 'The bot reaches only the repositories you install it on.', warn: 'Agents can push commits and open pull requests in the repositories you pick, and clone them.', eta: 'One approval', title: 'GitHub', blurb: 'This server’s own GitHub App: agents commit and open pull requests as its bot.',
       gets: ['Read files, commits and branches', 'Create branches, commit files and open pull requests, as the bot', 'Search code, read and file issues, review pull requests', 'Read code and push branches from the agent’s terminal, through OpenHut, which adds the key', "Whatever else GitHub adds to its MCP server"],
       safe: ['The bot is this server’s own GitHub App, set up once by an admin: it reaches only the repositories it is installed on.', 'Agents never see its private key or a token: git goes through OpenHut, which adds it.', 'Commits show as the bot, not as a person.'],

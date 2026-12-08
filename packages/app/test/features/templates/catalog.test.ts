@@ -10,7 +10,7 @@ const wear = (face: string) => {
 }
 
 test('every template has its own id and look, a one-line outcome, instructions, two examples and a category; two are featured beside From scratch', () => {
-  assert.equal(TEMPLATES.length, 30)
+  assert.equal(TEMPLATES.length, 31)
   assert.equal(new Set(TEMPLATES.map((each) => each.id)).size, TEMPLATES.length)
   assert.equal(new Set(TEMPLATES.map((each) => wear(each.face))).size, TEMPLATES.length)
   for (const template of TEMPLATES) {

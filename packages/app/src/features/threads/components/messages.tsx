@@ -93,11 +93,12 @@ const Moved = z.object({ moved: z.string() })
 
 function ErrorLines({ agentId, error, onRetry }: { agentId: string; error: string; onRetry?: () => unknown }) {
   const { head, hint } = errorParts(error)
-  const shown = onRetry ? hint : withoutRetry(hint)
-  return <span role="alert" className="flex min-h-[34px] items-center gap-2 text-[14px]/[20px] text-body phone:-mt-1.5 phone:text-base/[20px]">
+  const rest = withoutRetry(hint).trim()
+  const shown = rest && `, ${rest.charAt(0).toLowerCase()}${rest.slice(1)}`
+  return <span role="alert" className="flex min-h-5 items-center gap-2 text-[14px]/[20px] text-body phone:text-base/[20px]">
     <I icon={AlertCircleIcon} size={15} className="shrink-0 text-fail" />
-    <span className="min-w-0 flex-1 truncate">{head}{shown && <span className="text-mute"> {shown.split(/(Setup)/).map((part, index) => part === 'Setup' ? <a key={index} href={`${agentPath({ agentId, dialog: 'setup', detail: 'general' })}`} className="text-hue-blue no-underline">Setup</a> : part)}</span>}</span>
-    {onRetry && <RetryButton onRetry={onRetry} />}
+    <span className="min-w-0 flex-1 truncate">{shown ? head.replace(/[.!]$/, '') : head}{shown && <span className="text-mute">{shown.split(/(Setup)/).map((part, index) => part === 'Setup' ? <a key={index} href={`${agentPath({ agentId, dialog: 'setup', detail: 'general' })}`} className="text-hue-blue no-underline">Setup</a> : part)}</span>}</span>
+    {onRetry && <span className="-my-1 shrink-0"><RetryButton onRetry={onRetry} /></span>}
   </span>
 }
 

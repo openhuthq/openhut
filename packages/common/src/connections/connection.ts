@@ -3,11 +3,11 @@ import { ListQuery, Timestamp } from '../api.ts'
 
 export const KEYED_KINDS = ['postgres', 'clickhouse', 'betterstack', 'convex', 'excalidraw', 'mcp'] as const
 export const GOOGLE_KINDS = ['gmail', 'drive', 'google', 'google_chat', 'google_contacts', 'google_search'] as const
-export const SIGN_IN_KINDS = ['posthog', 'linear', 'github', ...GOOGLE_KINDS, 'mcp'] as const
-export const ConnectionKind = z.enum(['postgres', 'clickhouse', 'betterstack', 'convex', 'posthog', 'linear', 'github', ...GOOGLE_KINDS, 'excalidraw', 'mcp'])
+export const SIGN_IN_KINDS = ['posthog', 'linear', 'composio', 'github', ...GOOGLE_KINDS, 'mcp'] as const
+export const ConnectionKind = z.enum(['postgres', 'clickhouse', 'betterstack', 'convex', 'posthog', 'linear', 'composio', 'github', ...GOOGLE_KINDS, 'excalidraw', 'mcp'])
 export type ConnectionKind = z.infer<typeof ConnectionKind>
 export const CONNECTION_TITLES: Record<ConnectionKind, string> = {
-  postgres: 'Postgres', clickhouse: 'ClickHouse', betterstack: 'Better Stack', convex: 'Convex', posthog: 'PostHog', linear: 'Linear', github: 'GitHub', gmail: 'Gmail', drive: 'Google Drive',
+  postgres: 'Postgres', clickhouse: 'ClickHouse', betterstack: 'Better Stack', convex: 'Convex', posthog: 'PostHog', linear: 'Linear', composio: 'Composio', github: 'GitHub', gmail: 'Gmail', drive: 'Google Drive',
   google: 'Google Workspace', google_chat: 'Google Chat', google_contacts: 'Google Contacts', google_search: 'Google Search', excalidraw: 'Excalidraw', mcp: 'MCP server',
 }
 

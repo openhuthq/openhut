@@ -18,6 +18,7 @@ export type Template = {
   apps: ConnectionKind[]
   examples: Example[]
   instructions: string
+  kickoff?: string
   team?: TeamTemplate
 }
 
@@ -28,7 +29,23 @@ function faceOf({ id, wear }: { id: string; wear: Wear }): string {
   return JSON.stringify(look)
 }
 
-type Draft = Omit<Template, 'face' | 'instructions' | 'about'> & { wear: Wear; description: string; does: [string, string, string] }
+type Draft = Omit<Template, 'face' | 'instructions' | 'about'> & { wear: Wear; description: string; does: [string, string, string]; guide?: string }
+
+const X_SCHEDULER_GUIDE = `## Setup, the first time you talk
+1. Apps: if you don't have the Composio app, ask for it with a connect card and wait. Once you have it, search its tools for X (Twitter). If X isn't connected in Composio yet, send Composio's sign-in link for X in one line and wait.
+2. Voice: if you have a how-i-write skill, say you'll write like it. If not, ask for 3 to 5 posts they like that they wrote, then save what you learn as a skill named how-i-write.
+3. Times: say the team's time zone and suggest one post a day at 9:00 in it. Ask only what you still need, all in one message.
+4. Schedule one repeating routine, "Check the X queue", every day at 9:00. Its plan: list_routines and count the one-time "Post on X" routines left. With fewer than 2 days of posts left, tell the person in this chat how many days are left and ask for ideas. Stay silent otherwise. Scheduling it gives you its link: send that link and ask the person to turn on No end date there, or it stops after 90 days.
+5. Ask for this week's ideas now (links, notes, rough thoughts), draft the first 7 posts and show them, so setup ends with a full week.
+
+## Writing posts
+- Follow the how-i-write skill. Each post is one post, at most 280 characters, and a link counts as 23. No threads.
+- Show the drafts with their day and time (and time zone) in one message, and schedule only after the person says yes. Change what they ask, word for word.
+
+## Scheduling
+- Each post is a one-time routine named "Post on X: <first words>" at its time, with the plan: "Post this on X with Composio, exactly as written: <the post>. If it posted, stay silent. If X refuses it, tell the person why, with the post."
+- Keep the next 7 days filled, no more. Check list_routines first so no slot gets two posts.
+- To change or move a post, pass replaces with its routine id. To drop one, cancel_routine.`
 
 const DRAFTS: Draft[] = [
   {
@@ -130,6 +147,18 @@ const DRAFTS: Draft[] = [
       { ask: 'Draft emails for the 12 leads from yesterday’s webinar', answer: 'Done, 12 drafts in Gmail. Nine mention the question they asked in the webinar. The other three asked nothing, so theirs mention their company’s recent hiring.' },
       { ask: 'Make this one shorter', answer: 'Cut it to four sentences. It keeps the line about their new warehouse and asks for 20 minutes next week.' },
     ],
+  },
+  {
+    id: 'x-scheduler', name: 'X Scheduler', category: 'GTM', wear: { body: 5, hat: 'beanie', extra: 'flower' }, apps: ['composio'],
+    summary: 'A week of posts on X, written in your voice.',
+    description: 'Keeps the next 7 days of posts on X (Twitter) scheduled, written in your voice, and tells you before they run out. It posts through Composio, so you sign in to Composio and connect X there.',
+    does: ['Turns your ideas, links and notes into posts in your voice', 'Schedules them across the next 7 days and posts each one on time', 'Reminds you when fewer than 2 days of posts are left'],
+    examples: [
+      { ask: 'Here are some thoughts from this week, turn them into posts', answer: 'Seven posts, one a day at 9:00 Berlin time starting tomorrow. The one about the outage goes out Thursday, since that’s when the write-up is public. Approve them and they’re scheduled.' },
+      { ask: 'What’s going out this week?', answer: 'Five posts, Monday to Friday at 9:00 Berlin time. Nothing for the weekend, and the queue runs out Saturday. Send me a few ideas and I’ll fill it.' },
+    ],
+    guide: X_SCHEDULER_GUIDE,
+    kickoff: 'Set me up to post on X.',
   },
   {
     id: 'meeting-prep', name: 'Meeting Prep', category: 'GTM', wear: { body: 6, eyewear: 'glasses', extra: 'bowtie' }, apps: ['google'],
@@ -333,11 +362,11 @@ const DRAFTS: Draft[] = [
   },
 ]
 
-export const TEMPLATES: Template[] = [...DRAFTS.map(({ wear, description, does, ...draft }) => ({
+export const TEMPLATES: Template[] = [...DRAFTS.map(({ wear, description, does, guide, ...draft }) => ({
   ...draft,
   about: description,
   face: faceOf({ id: draft.id, wear }),
-  instructions: `# ${draft.name}\n\n${description}\n\n${does.map((line) => `- ${line}`).join('\n')}`,
+  instructions: [`# ${draft.name}`, description, does.map((line) => `- ${line}`).join('\n'), guide].filter(Boolean).join('\n\n'),
 }))]
 
 export function fromTeam(team: TeamTemplate): Template {
