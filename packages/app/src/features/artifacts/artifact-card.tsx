@@ -80,4 +80,4 @@ function CardLink({ agentId, threadId, card }: { agentId: string; threadId: stri
   return <a href={href} onClick={click} aria-current={open || undefined} aria-label={`Open ${shown.title}`} className={CARD}>{body}</a>
 }
 
-const CARD = cn(CARD_SHELL, 'w-[440px] flex-row items-center gap-3 px-3.5 py-3 text-left no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_2.5%)] aria-current:bg-tint')
+const CARD = cn(CARD_SHELL, 'w-[440px] max-w-full flex-row items-center gap-3 px-3.5 py-3 text-left no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_2.5%)] aria-current:bg-tint')
