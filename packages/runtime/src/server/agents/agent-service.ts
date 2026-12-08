@@ -583,7 +583,7 @@ async function healthOf({ row, state }: { row: AgentRow; state: string | undefin
 async function probe({ row, fresh }: { row: AgentRow; fresh: boolean }): Promise<Probe> {
   const last = probes.get(row.id)
   if (last && !fresh && Date.now() - last.at < PROBE_FRESH_MS) return last
-  const detail = await forward.fetch({ agent: row, path: '/v1/models', init: { headers: { authorization: `Bearer ${unseal(row.channel_key)}` }, signal: AbortSignal.timeout(PROBE_MS) } })
+  const detail = await forward.fetch({ agent: row, path: row.harness === 'hermes' ? '/v1/models' : '/health', init: { headers: { authorization: `Bearer ${unseal(row.channel_key)}` }, signal: AbortSignal.timeout(PROBE_MS) } })
     .then((res) => res.ok ? '' : res.status === 401 || res.status === 403 ? PORT_TAKEN : 'The agent returned an error.')
     .catch((err: unknown) => unreachable(err))
   const next = { at: Date.now(), detail, failingSince: detail && last?.detail ? last.failingSince : Date.now() }

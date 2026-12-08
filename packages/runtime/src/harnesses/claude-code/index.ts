@@ -2,7 +2,8 @@ import { Readable, Writable } from 'node:stream'
 import { ndJsonStream, type ContentBlock } from '@agentclientprotocol/sdk'
 import { AGENT_HOME } from '@openhut/common/threads/thread.ts'
 import { gatewayOf, type Harness } from '../../core/agent.ts'
-import { agentd, forgetStates, openAcp } from '../../server/platform/agentd.ts'
+import { agentd, forgetStates } from '../../server/platform/agentd.ts'
+import { forward } from '../../server/relay/forward.ts'
 import { db } from '../../server/platform/db.ts'
 import { agentToken } from '../../server/platform/secrets.ts'
 import { acpTurn } from '../acp.ts'
@@ -25,7 +26,7 @@ export const claudeCode: Harness = {
     const { token_epoch: epoch } = await db.selectFrom('agent').select('token_epoch').where('id', '=', agent.id).executeTakeFirstOrThrow()
     const token = agentToken({ id: agent.id, epoch })
     const { session: known } = await agentd.acpSession({ id: agent.id, key: session })
-    const sock = await openAcp({ id: agent.id })
+    const sock = await forward.acp({ agent, signal })
     yield* acpTurn({
       stream: ndJsonStream(Writable.toWeb(sock), Readable.toWeb(sock) as ReadableStream<Uint8Array>),
       close: () => sock.destroy(),

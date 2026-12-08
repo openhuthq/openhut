@@ -12,9 +12,10 @@ const SEARCH_FROM = 8
 
 export type PickerNone = { name: string; note: string; icon: ReactNode }
 
-export function ModelPicker({ providers, only, value, onPick, onSetUp, label, none, row, disabled, className, children }: {
+export function ModelPicker({ providers, only, except, value, onPick, onSetUp, label, none, row, disabled, className, children }: {
   providers: Provider[] | undefined
   only?: ProviderId
+  except?: ProviderId
   value: string | null
   onPick: (key: string | null) => void
   onSetUp?: (id: ProviderId) => void
@@ -25,7 +26,7 @@ export function ModelPicker({ providers, only, value, onPick, onSetUp, label, no
   className?: string
   children?: ReactNode
 }) {
-  const offered = PROVIDERS.filter((info) => !only || info.id === only)
+  const offered = PROVIDERS.filter((info) => (!only || info.id === only) && info.id !== except)
   const connectedOf = (id: ProviderId) => providers?.find((each) => each.id === id && each.connected)
   const credits = connectedOf('credits')
   const groups = GROUPS.map((group) => ({ ...group, members: offered.filter((info) => info.kind === group.kind && info.id !== 'credits') })).filter((group) => group.members.length > 0)

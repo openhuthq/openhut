@@ -43,12 +43,6 @@ export const agentd = {
   }),
 }
 
-export async function openAcp({ id }: { id: string }): Promise<Duplex> {
-  const socket = forward.open({ on: await forward.computerOf(id), request: { to: 'agentd' } })
-  socket.write(`${JSON.stringify({ cmd: 'acp', id })}\n`)
-  return socket
-}
-
 export function liveBrowser({ id, fps, onLine, onEnd }: { id: string; fps: number; onLine: (line: string) => void; onEnd: () => void }): Stream {
   return stream({ id, request: { cmd: 'browser-live', id, fps }, onLine, onEnd })
 }
@@ -145,6 +139,6 @@ function send({ on, request, body = '', doing }: { on: string; request: Record<s
 }
 
 export type AgentFiles = Record<string, string>
-export type Harness = 'hermes' | 'claude-code'
+export type Harness = 'hermes' | 'claude-code' | 'codex'
 export type Change = z.output<typeof Change>
 export type Stream = { send: (line: string) => void; close: () => void }
