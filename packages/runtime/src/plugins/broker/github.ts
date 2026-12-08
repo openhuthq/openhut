@@ -62,14 +62,14 @@ export const github = {
 
   manifest({ organization, name, address, state }: { organization?: string; name: string; address: string; state: string }): { url: string; manifest: string } {
     const path = organization ? `organizations/${encodeURIComponent(organization)}/` : ''
-    const manifest = { name, url: 'https://openhut.dev', redirect_url: `${address}/api/github-app/callback`, setup_url: `${address}/api/connection-authorizations/callback`, setup_on_update: true, public: false, default_permissions: PERMISSIONS }
+    const manifest = { name, url: 'https://openhut.dev', redirect_url: `${address}/api/github-app/callback`, setup_url: `${address}/api/connection-authorizations/callback`, setup_on_update: true, public: !!config.cloud, default_permissions: PERMISSIONS, ...config.cloud && { callback_urls: [`${config.cloud}/oauth/callback`], request_oauth_on_install: true } }
     return { url: `https://github.com/${path}settings/apps/new?state=${state}`, manifest: JSON.stringify(manifest) }
   },
 
   async created(code: string): Promise<GithubApp> {
-    const app = await call({ path: `/app-manifests/${encodeURIComponent(code)}/conversions`, method: 'POST', schema: z.object({ id: z.number(), slug: z.string(), name: z.string(), pem: z.string(), owner: Owner }) })
+    const app = await call({ path: `/app-manifests/${encodeURIComponent(code)}/conversions`, method: 'POST', schema: z.object({ id: z.number(), slug: z.string(), name: z.string(), pem: z.string(), owner: Owner, client_id: z.string(), client_secret: z.string() }) })
     const bot = await call({ path: `/users/${encodeURIComponent(`${app.slug}[bot]`)}`, schema: z.object({ id: z.number() }) })
-    return { id: app.id, slug: app.slug, name: app.name, owner: app.owner.login, ownerType: app.owner.type, ownerAvatar: app.owner.avatar_url, pem: app.pem, botId: bot.id }
+    return { id: app.id, slug: app.slug, name: app.name, owner: app.owner.login, ownerType: app.owner.type, ownerAvatar: app.owner.avatar_url, pem: app.pem, botId: bot.id, clientId: app.client_id, clientSecret: app.client_secret }
   },
 
   avatarUrl: (app: GithubApp): string => `https://avatars.githubusercontent.com/in/${app.id}`,
@@ -83,6 +83,18 @@ export const github = {
     const installation = await call({ path: `/app/installations/${installationId}`, bearer: appJwt(app), schema: Installation })
     const scope = repositories ? ` · ${repositories.length === 1 ? repositories[0] : `${repositories.length} repos`}` : ''
     return { config: { installationId, ...repositories && { repositories } }, account: `${installation.account.login}${scope} · ${app.slug}[bot]` }
+  },
+
+  async claim({ installationId, code }: { installationId: number; code?: string }): Promise<void> {
+    if (!config.cloud || settings.githubInstalls().includes(installationId)) return
+    const app = serverApp()
+    if (!code || !app.clientId || !app.clientSecret) throw new HttpError(400, 'GitHub didn\'t say who installed it. Connect GitHub again.')
+    const res = await guardedFetch('https://github.com/login/oauth/access_token', { method: 'POST', body: JSON.stringify({ client_id: app.clientId, client_secret: app.clientSecret, code }), headers: { accept: 'application/json', 'content-type': 'application/json', 'user-agent': 'openhut' } })
+    const signedIn = z.safeParse(z.object({ access_token: z.string() }), await res.json().catch(() => null))
+    if (!signedIn.success) throw new HttpError(400, 'GitHub didn\'t confirm the install. Connect GitHub again.')
+    const mine = await call({ path: '/user/installations?per_page=100', bearer: signedIn.data.access_token, schema: z.object({ installations: z.array(z.object({ id: z.number() })) }) })
+    if (!mine.installations.some((each) => each.id === installationId)) throw new HttpError(403, 'You can\'t reach that GitHub install. Connect GitHub again from your own account.')
+    await settings.addGithubInstall(installationId)
   },
 
   async recheck(stored: unknown, repositories?: string[]): Promise<{ config: GithubConfig; account: string }> {
@@ -105,7 +117,8 @@ export const github = {
   },
 
   async installations(): Promise<GithubInstallation[]> {
-    const installations = await call({ path: '/app/installations', bearer: appJwt(serverApp()), schema: z.array(Installation) })
+    const all = await call({ path: '/app/installations', bearer: appJwt(serverApp()), schema: z.array(Installation) })
+    const installations = config.cloud ? all.filter((each) => settings.githubInstalls().includes(each.id)) : all
     return Promise.all(installations.map(async ({ id, account }) => {
       const token = await fresh({ installationId: id })
       const names: string[] = []

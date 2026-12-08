@@ -84,6 +84,7 @@ async function finishing({ state, code, error, installation_id: installationId, 
   if (error || !grant) return { kind: sign.kind, error: `${TITLES[sign.kind]} didn't approve OpenHut (${error ?? 'no code'}).` }
   let connectionId = sign.connectionId
   try {
+    if (sign.kind === 'github') await github.claim({ installationId: Number(grant), code })
     const { config, account } = await signedIn({ sign, code: grant })
     connectionId = (await connectionService.save({ actor: sign.actor, kind: sign.kind, name: sign.name, config, account, signIn: sign.kind !== 'github', id: sign.connectionId })).id
     await connectionService.listTools({ actor: sign.actor, connectionId })

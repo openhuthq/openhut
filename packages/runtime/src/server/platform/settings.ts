@@ -5,13 +5,14 @@ import { db } from './db.ts'
 import { orgScope } from './org-scope.ts'
 import { emit } from './events.ts'
 import { seal, unseal } from './secrets.ts'
+import { config } from './config.ts'
 
 export const GoogleClient = z.object({ id: z.string(), secret: z.string() })
 const Smtp = z.object({ host: z.string(), port: z.number(), user: z.string(), password: z.string(), from: z.string() })
 const CodexTokens = z.object({ accessToken: z.string(), refreshToken: z.string() })
 export const GithubApp = z.object({
   id: z.number(), slug: z.string(), name: z.string(), owner: z.string(), ownerType: z.enum(['User', 'Organization']), ownerAvatar: z.string(),
-  pem: z.string(), botId: z.number(),
+  pem: z.string(), botId: z.number(), clientId: z.optional(z.string()), clientSecret: z.optional(z.string()),
 })
 const StoredCatalog = z.object({ at: z.string(), models: z.array(ProviderModel) })
 const byOrg = new Map<string, Map<string, string>>()
@@ -86,8 +87,12 @@ export const settings = {
   setGoogleSignIn: (on: boolean) => write('google_sign_in', on ? 'on' : 'off'),
   githubApp: (): GithubApp | undefined => {
     const sealed = rows.get('github_app')
-    return sealed ? z.parse(GithubApp, JSON.parse(unseal(sealed))) : undefined
+    const shared = sealed ?? (config.githubOrg ? byOrg.get(config.githubOrg)?.get('github_app') : undefined)
+    return shared ? z.parse(GithubApp, JSON.parse(unseal(shared))) : undefined
   },
+  githubShared: (): boolean => !rows.get('github_app') && !!settings.githubApp(),
+  githubInstalls: (): number[] => z.safeParse(z.array(z.number()), JSON.parse(rows.get('github_installs') ?? '[]')).data ?? [],
+  addGithubInstall: (id: number) => write('github_installs', JSON.stringify([...new Set([...settings.githubInstalls(), id])])),
   setGithubApp: (app: GithubApp | null) => app ? write('github_app', seal(JSON.stringify(app))) : forget('github_app'),
   githubAsks: (): string[] => z.safeParse(z.array(z.string()), JSON.parse(rows.get('github_asks') ?? '[]')).data ?? [],
   setGithubAsks: (ids: string[]) => write('github_asks', JSON.stringify(ids.slice(-50))),

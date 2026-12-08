@@ -233,9 +233,9 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
       icon: <Avatar url={app.avatarUrl} name={app.slug} org size={28} />,
       title: `${app.slug.replaceAll('-', '\u2011')}[bot]`,
       blurb: `on ${app.owner}`,
-      safe: live ? (blocked && !lost ? 'Your browser blocked the window.' : undefined) : <ConfirmButton variant="destructive" size="sm" question="Remove GitHub?" detail="Agents lose access to GitHub." action="Remove"
+      safe: live ? (blocked && !lost ? 'Your browser blocked the window.' : undefined) : app.managed ? 'Run by OpenHut' : <ConfirmButton variant="destructive" size="sm" question="Remove GitHub?" detail="Agents lose access to GitHub." action="Remove"
         onConfirm={() => remove.mutateAsync(undefined).then(onClose)}>Remove</ConfirmButton>,
-      foot: <><a href={app.settingsUrl} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center text-[13px] text-mute no-underline hover:text-ink hover:underline">Add an avatar on GitHub</a>{action()}</>,
+      foot: <>{!app.managed && <a href={app.settingsUrl} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center text-[13px] text-mute no-underline hover:text-ink hover:underline">Add an avatar on GitHub</a>}{action()}</>,
       children: line(),
     },
   }

@@ -31,7 +31,7 @@ export const serverAppService = {
     })
     return {
       object: 'github_app', asked: false, askedBy: [],
-      app: { name: app.name, slug: app.slug, avatarUrl: github.avatarUrl(app), owner: app.owner, ownerType: app.ownerType, ownerAvatar: app.ownerAvatar, settingsUrl: github.settingsUrl(app), installUrl: github.installUrl({ app }), repositories },
+      app: { managed: settings.githubShared(), name: app.name, slug: app.slug, avatarUrl: github.avatarUrl(app), owner: app.owner, ownerType: app.ownerType, ownerAvatar: app.ownerAvatar, settingsUrl: github.settingsUrl(app), installUrl: github.installUrl({ app }), repositories },
     }
   },
 
@@ -62,6 +62,7 @@ export const serverAppService = {
 
   async remove({ actor }: { actor: Caller }): Promise<GithubAppInfo> {
     requireAdmin(actor)
+    if (settings.githubShared()) throw new HttpError(409, 'OpenHut runs this GitHub App for you, so it can\'t be removed. Delete your GitHub connections instead.')
     await settings.setGithubApp(null)
     github.forgetTokens()
     emit({ name: 'github_app.removed', actor, target: { type: 'github_app', id: 'github_app' } })
