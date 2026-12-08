@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
-import { Cancel01Icon, File01Icon, Image01Icon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, Csv02Icon, Doc02Icon, File01Icon, Image01Icon, MusicNote01Icon, Pdf02Icon, Ppt01Icon, SourceCodeIcon, Video01Icon, Xls02Icon, Zip02Icon } from '@hugeicons/core-free-icons'
+import type { IconSvgElement } from '@hugeicons/react'
 import { MAX_FILE_BYTES, MAX_FILES, type ChatFile } from '@openhut/common/threads/thread.ts'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -73,10 +74,45 @@ export function kindOf(name: string): string {
   return KINDS[ext] ?? (ext ? ext.toUpperCase() : 'File')
 }
 
+type FileType = { icon: IconSvgElement; tone: string }
+
+const TYPES: Record<string, FileType> = {
+  pdf: { icon: Pdf02Icon, tone: 'text-[oklch(62%_.2_25)] bg-[color-mix(in_oklab,oklch(62%_.2_25)_18%,var(--canvas))]' },
+  doc: { icon: Doc02Icon, tone: 'text-[oklch(62%_.17_255)] bg-[color-mix(in_oklab,oklch(62%_.17_255)_18%,var(--canvas))]' },
+  sheet: { icon: Xls02Icon, tone: 'text-[oklch(62%_.16_150)] bg-[color-mix(in_oklab,oklch(62%_.16_150)_18%,var(--canvas))]' },
+  csv: { icon: Csv02Icon, tone: 'text-[oklch(62%_.16_150)] bg-[color-mix(in_oklab,oklch(62%_.16_150)_18%,var(--canvas))]' },
+  slides: { icon: Ppt01Icon, tone: 'text-[oklch(68%_.17_50)] bg-[color-mix(in_oklab,oklch(68%_.17_50)_18%,var(--canvas))]' },
+  archive: { icon: Zip02Icon, tone: 'text-[oklch(72%_.15_80)] bg-[color-mix(in_oklab,oklch(72%_.15_80)_18%,var(--canvas))]' },
+  code: { icon: SourceCodeIcon, tone: 'text-[oklch(62%_.18_295)] bg-[color-mix(in_oklab,oklch(62%_.18_295)_18%,var(--canvas))]' },
+  image: { icon: Image01Icon, tone: 'text-[oklch(65%_.19_350)] bg-[color-mix(in_oklab,oklch(65%_.19_350)_18%,var(--canvas))]' },
+  audio: { icon: MusicNote01Icon, tone: 'text-[oklch(65%_.13_200)] bg-[color-mix(in_oklab,oklch(65%_.13_200)_18%,var(--canvas))]' },
+  video: { icon: Video01Icon, tone: 'text-[oklch(60%_.19_320)] bg-[color-mix(in_oklab,oklch(60%_.19_320)_18%,var(--canvas))]' },
+  other: { icon: File01Icon, tone: 'text-mute bg-soft' },
+}
+
+const TYPE_OF: Record<string, string> = Object.fromEntries(Object.entries({
+  pdf: ['pdf'],
+  doc: ['doc', 'docx', 'txt', 'md', 'markdown', 'rtf', 'odt', 'pages'],
+  sheet: ['xls', 'xlsx', 'ods', 'numbers'],
+  csv: ['csv', 'tsv'],
+  slides: ['ppt', 'pptx', 'key', 'odp'],
+  archive: ['zip', 'tar', 'gz', 'tgz', 'rar', '7z', 'bz2', 'xz'],
+  code: ['ts', 'tsx', 'js', 'jsx', 'mjs', 'py', 'rb', 'go', 'rs', 'java', 'c', 'cpp', 'h', 'sh', 'json', 'yaml', 'yml', 'toml', 'html', 'css', 'sql', 'xml'],
+  image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'heic', 'avif', 'bmp', 'ico'],
+  audio: ['mp3', 'wav', 'm4a', 'ogg', 'flac', 'aac'],
+  video: ['mp4', 'mov', 'webm', 'mkv', 'avi'],
+}).flatMap(([type, exts]) => exts.map((ext) => [ext, type])))
+
+function typeOf(name: string): FileType {
+  const ext = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : ''
+  return TYPES[TYPE_OF[ext] ?? 'other']!
+}
+
 // As Grok Bot shows attachments: a wide card with a bordered icon tile, the name and its size.
 export function FileChip({ name, image, detail, busy, onOpen, onRemove, className }: { name: string; image: boolean; detail?: string; busy?: boolean; onOpen?: () => void; onRemove?: () => void; className?: string }) {
+  const type = image && typeOf(name) === TYPES.other ? TYPES.image! : typeOf(name)
   const body = <>
-    <span className="grid size-7 shrink-0 place-items-center rounded-md border-[0.5px] border-hair text-mute">{busy ? <Spinner className="size-3.5" /> : <I icon={image ? Image01Icon : File01Icon} size={16} />}</span>
+    <span className={cn('grid size-7 shrink-0 place-items-center rounded-md', type.tone)}>{busy ? <Spinner className="size-3.5" /> : <I icon={type.icon} size={16} />}</span>
     <span className="flex min-w-0 flex-col gap-0.5 text-left leading-tight"><span className="truncate text-sm text-ink">{name}</span><span className="truncate text-xs text-mute">{detail ?? kindOf(name)}</span></span>
   </>
   const card = cn('flex h-12 w-[280px] max-w-full items-center gap-2.5 rounded-xl border-[0.5px] border-hair bg-card px-3 font-sans font-normal', className)
