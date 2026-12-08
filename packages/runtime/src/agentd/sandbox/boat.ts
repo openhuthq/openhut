@@ -8,35 +8,15 @@ import type { ReadableStream } from 'node:stream/web'
 import { config } from '../config.ts'
 import { AGENT_API_PORT } from '../network/ports.ts'
 import type { Exec, Sandboxes, SandboxSpec, SandboxState } from './sandbox.ts'
+import { MIGRATIONS, MIGRATIONS_ID, ROOT, migrate } from './boat-migrations/index.ts'
 
-const ROOT = '/opt/agent'
 const UP = ['ready', 'idle', 'running']
 const SPECS = `${config.data}/boat`
 const ENV = 'openhut-env'
 const KIND = config.boatEnv
 const POLL_MS = 500
 const AGENT_BROWSER = { version: '0.43.0', x64: '598f2fcb649a6b7a11b7a5c49b3e1269ed56e6a4bd4e361c6d7e8813e7716fcb3600f7cbf57c908cc1c2ea3059ae1c2a0c122f51e4cc093fcfd9cab75cb3d207', arm64: 'f030b6df82c69570a7f00d985c693ac28cb5b938f27b1bed1ddfd33901cbad5dac7d43190fae3b1d31c427217edb3d49d68477e0b681e63a8727d7744440be0b' }
-const CLAUDE = { version: '2.1.311', x64: '86dc1fcc69498159eaf15f446613e847010f9036bfbbdffd4c49350be8489ada', arm64: '2e2496c9a8065df93acb0fca2d341f59a6b8777649b2e025ab8c9bcd5eef61f3' }
-const CODEX_ACP = { version: '0.16.0', x64: 'c6ce736412e926e72211b64dc7a65234bd2a09af61de2ff35a98f8d2ca7a42d17e2f83b0ffbab31dd0736e81a11dd733d63acb79d7d97911430361258fc4cb30', arm64: 'f0769919654f56cd4deb2a8898b08a96795c61361cf41302121695264d0e37d972a1f84af663810401d09dd282e1272aab924b5074083b26fcfa3c0751ede149' }
-const CLAUDE_ACP = ['package.json', 'package-lock.json'].map((name) => [name, readFileSync(new URL(`../../../../../install/claude-agent-acp/${name}`, import.meta.url)).toString('base64')] as const)
-const ADAPTERS_ID = createHash('sha256').update(`${CLAUDE.version} ${CODEX_ACP.version} ${CLAUDE_ACP.map(([, body]) => body).join(' ')}`).digest('hex').slice(0, 12)
-const SNAPSHOT = `openhut-agent-${createHash('sha256').update(`${config.image} ${AGENT_BROWSER.version} ${ADAPTERS_ID}`).digest('hex').slice(0, 12)}`
-const ADAPTERS = [
-  `if [ "$(cat ${ROOT}/opt/openhut-adapters 2>/dev/null)" != ${ADAPTERS_ID} ]; then`,
-  `case $(uname -m) in x86_64) N=x64 C=${CLAUDE.x64} X=${CODEX_ACP.x64} ;; *) N=arm64 C=${CLAUDE.arm64} X=${CODEX_ACP.arm64} ;; esac`,
-  `curl -fsSL --retry 4 --retry-all-errors "https://downloads.claude.ai/claude-code-releases/${CLAUDE.version}/linux-$N/claude" -o ${ROOT}/usr/local/bin/claude`,
-  `printf '%s  %s\\n' "$C" ${ROOT}/usr/local/bin/claude | sha256sum -c - >/dev/null && chmod 755 ${ROOT}/usr/local/bin/claude`,
-  `curl -fsSL --retry 4 --retry-all-errors "https://registry.npmjs.org/@zed-industries/codex-acp-linux-$N/-/codex-acp-linux-$N-${CODEX_ACP.version}.tgz" -o /tmp/codex-acp.tgz`,
-  `printf '%s  %s\\n' "$X" /tmp/codex-acp.tgz | sha512sum -c - >/dev/null`,
-  `tar -xzf /tmp/codex-acp.tgz -C /tmp package/bin/codex-acp && install -D -m 755 /tmp/package/bin/codex-acp ${ROOT}/opt/codex-acp/codex-acp && rm -rf /tmp/codex-acp.tgz /tmp/package`,
-  `rm -rf ${ROOT}/opt/claude-agent-acp && mkdir -p ${ROOT}/opt/claude-agent-acp`,
-  ...CLAUDE_ACP.map(([name, body]) => `echo ${body} | base64 -d > ${ROOT}/opt/claude-agent-acp/${name}`),
-  `mountpoint -q ${ROOT}/proc || mount -t proc proc ${ROOT}/proc`,
-  `mountpoint -q ${ROOT}/dev || mount --rbind /dev ${ROOT}/dev`,
-  `chroot ${ROOT} sh -c 'cd /opt/claude-agent-acp && HOME=/tmp npm ci --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null && chmod -R a+rX /opt/claude-agent-acp && rm -rf /tmp/.npm'`,
-  `echo ${ADAPTERS_ID} > ${ROOT}/opt/openhut-adapters`,
-  'fi',
-]
+const SNAPSHOT = `openhut-agent-${createHash('sha256').update(`${config.image} ${AGENT_BROWSER.version} ${MIGRATIONS_ID}`).digest('hex').slice(0, 12)}`
 const SMALL_FILE = 1_000_000
 const SETTLE_SECONDS = 900
 const BAKE = [
@@ -49,7 +29,7 @@ const BAKE = [
   `curl -fsSL --retry 4 --retry-all-errors "https://registry.npmjs.org/@agent-browser/cli-linux-$N-gnu/-/cli-linux-$N-gnu-${AGENT_BROWSER.version}.tgz" -o /tmp/agent-browser.tgz`,
   `printf '%s  %s\\n' "$B" /tmp/agent-browser.tgz | sha512sum -c - >/dev/null`,
   `tar -xzf /tmp/agent-browser.tgz -C /tmp package/bin/agent-browser && install -D -m 755 /tmp/package/bin/agent-browser ${ROOT}/usr/local/lib/agent-browser && rm -rf /tmp/agent-browser.tgz /tmp/package`,
-  ...ADAPTERS,
+  ...migrate(MIGRATIONS),
   `for dir in '' /.claude /.codex /home /platforms /scripts /skills; do mkdir -p "${ROOT}/opt/data$dir"; done`,
   `chown -R 10000:10000 ${ROOT}/opt/data`,
   `grep -q ' ${ROOT}/proc ' /etc/fstab || printf 'proc ${ROOT}/proc proc defaults 0 0\\n/dev ${ROOT}/dev none rbind 0 0\\n' >> /etc/fstab`,
@@ -61,17 +41,20 @@ const BAKE = [
   'sync',
 ].join('\n')
 
-type Box = { id: string; state: string; subdomain?: string; labels: Record<string, string> }
-type Saved = { spec: SandboxSpec; startedAt?: string; url?: string }
+type Box = { id: string; state: string; name?: string; subdomain?: string; labels: Record<string, string> }
+type Saved = { spec: SandboxSpec; startedAt?: string; url?: string; migrated?: string }
 type Ran = { exitCode: number | null; stdout: string; stderr?: string }
 
 let snapshot: Promise<string> | undefined
+// A stopped box agentd woke to migrate: a turn's launch waits for it rather than racing it.
+const busy = new Map<string, Promise<unknown>>()
 
 export const boat: Sandboxes = {
   name: 'boat',
 
   async ready() {
     void baked().catch((err: unknown) => console.error(`boat snapshot: ${String(err)}`))
+    void sweep().catch((err: unknown) => console.error(`boat migrations: ${String(err)}`))
     return { ok: true }
   },
 
@@ -82,36 +65,39 @@ export const boat: Sandboxes = {
   async create(spec) {
     const box = await find(spec.id)
     if (box) {
-      save(spec.id, { spec, url: saved(spec.id)?.url ?? urlOf(box) })
+      save(spec.id, { ...saved(spec.id), spec, url: saved(spec.id)?.url ?? urlOf(box) })
+      await rename(box, spec)
       return
     }
     const made = await call<{ sandbox: Box; hostedPorts?: { url: string }[] }>('POST', '/sandboxes', {
-      from: await baked(), type: config.boatSize, ttlSeconds: null,
+      from: await baked(), type: config.boatSize, ttlSeconds: null, name: nameOf(spec),
       labels: { [ENV]: KIND, 'openhut.agent': spec.id, ...spec.labels },
       hostedPorts: [{ port: AGENT_API_PORT, public: true }],
     })
-    save(spec.id, { spec, url: made.hostedPorts?.[0]?.url ?? urlOf(made.sandbox) })
+    save(spec.id, { spec, url: made.hostedPorts?.[0]?.url ?? urlOf(made.sandbox), migrated: MIGRATIONS_ID })
   },
 
   async set(id, state) {
+    await busy.get(id)
     const box = await boxOf(id)
     const up = UP.includes(box.state)
     const now = saved(id) ?? missing(id)
     if (state !== 'running') {
       if (up) await call('POST', `/sandboxes/${box.id}/stop`, {})
-      save(id, { spec: now.spec, url: now.url })
+      save(id, { ...now, startedAt: undefined })
       return
     }
     if (up && now.startedAt && (await boat.processes(id)).length) return
     if (!up) await resume(box.id)
     await launch(box.id, now.spec)
     save(id, { ...now, startedAt: new Date().toISOString() })
+    if (now.migrated !== MIGRATIONS_ID) migrateLater(id, box.id)
   },
 
   async processes(id) {
     const box = await boxOf(id)
     if (!UP.includes(box.state)) return []
-    const ran = await call<Ran>('POST', `/sandboxes/${box.id}/commands`, { command: 'ps -o comm= -u 10000 || true', user: 'root' })
+    const ran = await call<Ran>('POST', `/sandboxes/${box.id}/commands`, { command: described('list the agent\'s processes', 'ps -o comm= -u 10000 || true'), user: 'root' })
     return ran.stdout.split('\n').map((line) => line.trim()).filter(Boolean)
   },
 
@@ -190,10 +176,10 @@ function baked(): Promise<string> {
 
 async function bake(): Promise<string> {
   if (await snapshotReady()) return SNAPSHOT
-  const { sandbox } = await call<{ sandbox: Box }>('POST', '/sandboxes', { type: config.boatSize, ttlSeconds: 3600, labels: { [ENV]: 'bake' } })
+  const { sandbox } = await call<{ sandbox: Box }>('POST', '/sandboxes', { type: config.boatSize, ttlSeconds: 3600, labels: { [ENV]: 'bake' }, name: `OpenHut snapshot bake (${SNAPSHOT})` })
   try {
     await waitUp(sandbox.id)
-    const ran = await finished(sandbox.id, await call<{ processId: string }>('POST', `/sandboxes/${sandbox.id}/commands`, { command: 'sh -se', stdin: BAKE, user: 'root', detached: true }))
+    const ran = await finished(sandbox.id, await call<{ processId: string }>('POST', `/sandboxes/${sandbox.id}/commands`, { command: described(`bake the agent snapshot ${SNAPSHOT}`, 'sh -se'), stdin: BAKE, user: 'root', detached: true }))
     if (ran.exitCode !== 0) throw new Error(`baking the agent snapshot failed (${ran.exitCode}): ${(ran.stderr || ran.stdout).slice(-500)}`)
     await call('POST', `/sandboxes/${sandbox.id}/stop`, {})
     for (;;) {
@@ -242,15 +228,73 @@ async function launch(box: string, spec: SandboxSpec) {
     `n=0; while stat -f -c %T ${ROOT} | grep -q fuse && [ $n -lt ${SETTLE_SECONDS} ]; do sleep 1; n=$((n+1)); done`,
     `mountpoint -q ${ROOT}/proc || mount -t proc proc ${ROOT}/proc`,
     `mountpoint -q ${ROOT}/dev || mount --rbind /dev ${ROOT}/dev`,
-    ...spec.labels['openhut.harness'] === 'hermes' ? [] : ADAPTERS,
+    ...migrate(MIGRATIONS.filter((each) => each.needed(spec))),
     `pkill -u ${spec.user.split(':')[0]} || true`,
     ...dirs.map((mount) => `mkdir -p ${quote(ROOT + mount.guest)} && echo ${tarOf(mount.host)} | base64 -d | tar -xz -C ${quote(ROOT + mount.guest)}`),
     ...files.map((mount) => `mkdir -p ${quote(ROOT + dirname(mount.guest))} && echo ${readFileSync(mount.host).toString('base64')} | base64 -d > ${quote(ROOT + mount.guest)}`),
     ...spec.tmpfs.filter((each) => each.readOnly).map((each) => `mkdir -p ${quote(ROOT + each.guest)} && chmod 555 ${quote(ROOT + each.guest)}`),
   ].join('\n')
-  const setup = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: 'sh -se', stdin: script, user: 'root', detached: true }))
+  const setup = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: described('write the agent\'s files and run the migrations its harness needs', 'sh -se'), stdin: script, user: 'root', detached: true }))
   if (setup.exitCode !== 0) throw new Error(`couldn't write the agent's files: ${setup.stderr?.trim() || `exit ${setup.exitCode}`}`)
-  await call('POST', `/sandboxes/${box}/commands`, { command: inside(spec, ['/bin/sh', '-c', 'while :; do "$@"; sleep 1; done', 'agent', spec.entrypoint, ...spec.command]), env: { ...spec.env, __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: '.on.boat.dev' }, user: 'root', detached: true })
+  await call('POST', `/sandboxes/${box}/commands`, { command: described(`run the ${harnessOf(spec)} agent`, inside(spec, ['/bin/sh', '-c', 'while :; do "$@"; sleep 1; done', 'agent', spec.entrypoint, ...spec.command])), env: { ...spec.env, __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: '.on.boat.dev' }, user: 'root', detached: true })
+}
+
+// At startup, bring every box up to date. Running boxes migrate in the background at low priority. A stopped box is
+// woken only when its harness needs a migration to start, so a turn doesn't wait for it; others migrate on next launch.
+async function sweep() {
+  await baked()
+  const stale = (await boxes()).flatMap((box) => {
+    const id = box.labels['openhut.agent']
+    const now = id ? saved(id) : undefined
+    return id && now ? [{ id, box, now }] : []
+  })
+  for (const { box, now } of stale) await rename(box, now.spec).catch((err: unknown) => console.error(`boat name ${box.id}: ${String(err)}`))
+  for (const { id, box, now } of stale.filter((each) => each.now.migrated !== MIGRATIONS_ID)) {
+    if (UP.includes(box.state)) {
+      migrateLater(id, box.id)
+      continue
+    }
+    if (!MIGRATIONS.some((each) => each.needed(now.spec))) continue
+    const woken = (async () => {
+      await resume(box.id)
+      try {
+        await migrateAll(id, box.id)
+      } finally {
+        await call('POST', `/sandboxes/${box.id}/stop`, {})
+      }
+    })()
+    busy.set(id, woken.catch(() => undefined))
+    await woken.catch((err: unknown) => console.error(`boat migrations ${box.id}: ${String(err)}`))
+    busy.delete(id)
+  }
+}
+
+async function migrateAll(id: string, box: string) {
+  const ran = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: described('apply box migrations', 'nice -n 19 sh -se'), stdin: migrate(MIGRATIONS).join('\n'), user: 'root', detached: true }))
+  if (ran.exitCode !== 0) throw new Error(`migrations failed (${ran.exitCode}): ${(ran.stderr || ran.stdout).slice(-500)}`)
+  const now = saved(id)
+  if (now) save(id, { ...now, migrated: MIGRATIONS_ID })
+}
+
+function migrateLater(id: string, box: string) {
+  migrateAll(id, box).catch((err: unknown) => console.error(`boat migrations ${box}: ${String(err)}`))
+}
+
+async function rename(box: Box, spec: SandboxSpec) {
+  if (box.name !== nameOf(spec)) await call('PATCH', `/sandboxes/${box.id}`, { name: nameOf(spec) })
+}
+
+function nameOf(spec: SandboxSpec) {
+  return `OpenHut ${harnessOf(spec)} agent ${spec.id}`
+}
+
+function harnessOf(spec: SandboxSpec) {
+  return spec.labels['openhut.harness'] ?? 'hermes'
+}
+
+// Boat's command history shows only the command line, so each one leads with what it is for.
+function described(what: string, command: string) {
+  return `: ${quote(`OpenHut: ${what}`)}; ${command}`
 }
 
 async function resume(box: string) {
