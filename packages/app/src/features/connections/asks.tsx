@@ -199,16 +199,16 @@ function LinkCard({ agent, name, brand, app, waiting, error, busy, existing, cho
   const using = existing.find((connection) => connection.id === chosen)
   const idle = use ? use.slice(2) : `${agent.name} wants to use it`
   const line = waiting === undefined ? idle : 'Finish in the tab we opened.'
-  return <DialogCard onClose={onClose} className="w-[400px] items-center gap-0 p-6 text-center phone:w-auto">
+  return <DialogCard onClose={onClose} className="w-[440px] items-center gap-0 px-10 pt-14 pb-9 text-center phone:w-auto phone:px-6 phone:pt-10">
     <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" className="absolute top-3 right-3" onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
     <div className="flex items-center gap-3">
       <span className="grid size-16 place-items-center rounded-xl bg-soft shadow-[inset_0_0_0_0.5px_var(--hair)]"><Face agent={agent} size={44} snug /></span>
       <span aria-hidden className="flex items-center gap-1.5">{['', '[animation-delay:200ms]', '[animation-delay:400ms]'].map((delay) => <i key={delay} className={cn('size-1.5 rounded-full bg-mute-2', waiting !== undefined && 'animate-[blinkdot_1.2s_infinite]', delay)} />)}</span>
       <span className="grid size-16 place-items-center rounded-xl bg-soft shadow-[inset_0_0_0_0.5px_var(--hair)]"><Glyph name={brand} size={34} /></span>
     </div>
-    <DialogTitle className="mt-5 text-[24px] font-semibold">{waiting === undefined ? `Connect ${name}` : `Signing in to ${name}…`}</DialogTitle>
-    <p className="m-0 mt-1 max-w-[300px] text-sm text-mute">{line}</p>
-    {waiting === undefined && existing.length > 0 && <div className="mt-4 flex w-full flex-col gap-1.5 text-left">
+    <DialogTitle className="mt-8 text-[24px] font-semibold">{waiting === undefined ? `Connect ${name}` : `Signing in to ${name}…`}</DialogTitle>
+    <p className="m-0 mt-2 max-w-[300px] text-sm text-mute">{line}</p>
+    {waiting === undefined && existing.length > 0 && <div className="mt-6 flex w-full flex-col gap-1.5 text-left">
       {existing.map((connection) => <Button key={connection.id} type="button" variant="bare" aria-pressed={chosen === connection.id} onClick={() => onChoose(connection.id)} className={cn(OPTION, chosen === connection.id ? PICKED : IDLE)}>
         <span className="flex min-w-0 flex-1 flex-col"><span className="truncate text-[13px] text-ink">Use {connection.name}</span><span className="truncate text-xs text-mute">{connection.account || `Connected by ${connection.ownerName}`}</span></span>
       </Button>)}
@@ -216,11 +216,11 @@ function LinkCard({ agent, name, brand, app, waiting, error, busy, existing, cho
     </div>}
     {error && <p role="alert" className="m-0 mt-4 w-full rounded-lg bg-[color-mix(in_oklch,var(--fail)_8%,transparent)] px-3 py-2 text-left text-[13px] text-ink">{error}</p>}
     {waiting === undefined
-      ? <Button type="button" className="mt-8 w-full justify-center" disabled={busy} onClick={onConnect}>{using ? `Use ${using.name}` : `Connect ${name}`}</Button>
-      : <Button type="button" variant="secondary" className="mt-8 w-full justify-center" disabled><Spinner />Waiting for {name}</Button>}
+      ? <Button type="button" className="mt-14 h-10 w-full justify-center" disabled={busy} onClick={onConnect}>{using ? `Use ${using.name}` : `Connect ${name}`}</Button>
+      : <Button type="button" variant="secondary" className="mt-14 h-10 w-full justify-center" disabled><Spinner />Waiting for {name}</Button>}
     {waiting === undefined
-      ? <Button type="button" variant="bare" className="mt-2 h-8 text-sm text-mute hover:text-ink" disabled={busy} onClick={onDecline}>Not now</Button>
-      : <span className="mt-2 flex h-8 items-center gap-3 text-sm text-mute">{waiting && <a href={waiting} target="_blank" rel="noreferrer" className="text-ink underline underline-offset-2">Open again</a>}<Button type="button" variant="bare" className="h-8 text-sm text-mute hover:text-ink" onClick={onCancel}>Cancel</Button></span>}
+      ? <Button type="button" variant="bare" className="mt-4 h-9 text-sm text-mute hover:text-ink" disabled={busy} onClick={onDecline}>Not now</Button>
+      : <span className="mt-4 flex h-9 items-center gap-3 text-sm text-mute">{waiting && <a href={waiting} target="_blank" rel="noreferrer" className="text-ink underline underline-offset-2">Open again</a>}<Button type="button" variant="bare" className="h-8 text-sm text-mute hover:text-ink" onClick={onCancel}>Cancel</Button></span>}
   </DialogCard>
 }
 
