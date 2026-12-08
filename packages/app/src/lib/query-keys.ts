@@ -60,7 +60,6 @@ export function agentFaceKey(agentId: string) {
 }
 
 export const GITHUB_APP_KEY = ['github-app']
-export const GITHUB_INSTALLATIONS_KEY = ['github-installations']
 
 export function githubWaitsKey(askId: string) {
   return ['github-waits', askId]
