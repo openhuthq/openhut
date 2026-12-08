@@ -37,6 +37,15 @@ export const AGENTS: Record<string, AgentCopy> = {
     post: { trigger: 'webhook · new email', channel: '#leads', time: '10:03 AM', text: 'New lead from the pricing page: head of operations at a 140-person logistics company. They likely want to answer more tickets without hiring. Brief and a draft reply are in Gmail.' },
     fix: 'Skip students and job seekers. They aren’t leads.', remembered: 'Remembered: skip students and job seekers',
   },
+  'x-scheduler': {
+    h1: 'A week of posts on X, in your voice',
+    sub: 'X Scheduler turns your ideas into posts that sound like you, keeps the next 7 days scheduled and posts each one on time through Composio.',
+    webhook: ['You drop ideas or a link in the chat', 'Drafts posts in your voice and schedules them once you say yes'],
+    routine: ['0 9 * * *', 'Every day at 9:00', 'Tells you when fewer than 2 days of posts are left'],
+    mention: ['When you ask what’s going out', 'Lists this week’s posts with their days and times'],
+    post: { trigger: 'routine · daily queue check', channel: '#marketing', time: '9:00 AM', text: 'Two days of posts left on X. The last one goes out Thursday at 9:00. Send me a few ideas and I’ll fill next week.' },
+    fix: 'No hashtags, and never start a post with “I”.', remembered: 'Remembered: no hashtags, never start with “I”',
+  },
   'support': {
     h1: 'Customers answered fast. Hard cases go to your team.',
     sub: 'Support Agent answers from your docs and past tickets. Anything it can’t answer goes to a person, with the context filled in.',

@@ -18,7 +18,13 @@ const chunk = (delta: object) => frame({ id: RUN, object: 'chat.completion.chunk
 const seen: string[] = []
 let stream: ServerResponse | undefined
 let queuedFor = 0
+let restartingFor = 0
 const hermes = createServer((req, res) => {
+  if (req.method === 'POST' && restartingFor > 0) {
+    restartingFor--
+    req.resume()
+    return res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`${frame({ id: RUN, error: { message: 'Hermes is restarting' } })}data: [DONE]\n\n`)
+  }
   if (req.method === 'GET') return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ run_id: RUN, status: queuedFor-- > 0 ? 'queued' : 'running' }))
   if (queuedFor > 0) {
     res.writeHead(200, { 'content-type': 'text/event-stream' })
@@ -71,4 +77,15 @@ test('a turn Hermes holds behind an earlier one says it is waiting, and stops sa
     { type: 'text', delta: 'Yes.' },
     { type: 'done', finish: 'stop', ended: true },
   ])
+})
+
+test('a message that reaches Hermes while it restarts waits for it and is answered, instead of failing', async () => {
+  restartingFor = 1
+  queuedFor = 1
+  const texts: string[] = []
+  for await (const event of chat({ agent, session: agent.id, message: { role: 'user', content: 'ping' }, system: '', signal: new AbortController().signal })) {
+    assert.notEqual(event.type, 'error')
+    if (event.type === 'text') texts.push(event.delta)
+  }
+  assert.deepEqual(texts, ['Yes.'])
 })

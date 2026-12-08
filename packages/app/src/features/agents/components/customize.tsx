@@ -1,4 +1,5 @@
 import { Cancel01Icon } from '@hugeicons/core-free-icons'
+import { releaseKickoff } from '@/lib/kickoff'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button } from '@/components/ui/button'
 import { DialogTitle } from '@/components/ui/dialog'
@@ -18,7 +19,7 @@ export function CustomizeDialog({ agent, draft = false, onClose }: { agent: Agen
   return <DialogCard onClose={cancel} className="max-h-[calc(100vh-32px)] w-[480px] items-center p-6 text-center [&_form>*]:shrink-0">
     <form className="contents" onSubmit={(event) => {
       const field = formValues(event)
-      updateAgent.mutate({ name: field('name').trim(), face: field('face') }, { onSuccess: onClose })
+      updateAgent.mutate({ name: field('name').trim(), face: field('face') }, { onSuccess: () => { releaseKickoff(agent.id); onClose() } })
     }}>
       <Button type="button" size="icon-sm" aria-label="Close" title="Close" className="absolute top-3 right-3 rounded-full" onClick={cancel}><I icon={Cancel01Icon} size={15} /></Button>
       <DialogTitle className="text-base/[22px] font-medium">Customize</DialogTitle>

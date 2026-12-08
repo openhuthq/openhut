@@ -240,7 +240,7 @@ export function useQuickConnect() {
   return { direct, connect, pending: authorize.isPending || create.isPending, error: authorize.error ?? create.error }
 }
 
-const QUICK = new Set(['posthog', 'linear', 'github', 'excalidraw'])
+const QUICK = new Set(['posthog', 'linear', 'composio', 'github', 'excalidraw'])
 
 function useNameField(item: Integration) {
   const taken = (useConnections().data ?? []).map((connection) => connection.name)

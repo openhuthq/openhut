@@ -56,7 +56,7 @@ test('a routine needs a chat of the agent\'s own, and one of at or cron', async 
 test('a routine set up in Discord, Slack or Telegram runs in its own thread in the app, never in that chat', async () => {
   const discord = { platform: 'discord', chat_id: '1234567890123456790', chat_type: 'group', chat_name: 'Acme / #on-call' }
   const reply = await routineService.schedule({ agentId: 'ag_rtnother', input: { name: 'Watch postgres-eu', plan: 'Check slow queries. Post in #on-call.', cron: '0 * * * *', origin: discord } })
-  assert.match(reply, /Each run reaches you in its own thread in the OpenHut app\. If people should see the result somewhere, the plan says where, and you post it with post_message\.$/)
+  assert.match(reply, /Each run reaches you in its own thread in the OpenHut app\. If people should see the result somewhere, the plan says where, and you post it with post_message\. It stops .+ unless the owner turns on No end date at http:\/\/\S+\/agents\/ag_rtnother\/routines\/rt_\w+\.$/)
   const origin = JSON.parse((await rowOf(idOf(reply)))?.origin ?? '{}') as { platform: string; chat_id: string }
   assert.equal(origin.platform, 'api_server')
   const thread = await threadService.get({ id: origin.chat_id })
@@ -174,4 +174,12 @@ test('replacing a routine changes it in place and keeps its thread and the owner
   await routineService.schedule({ agentId: 'ag_rtnfirst', input: { name: 'Now weekly', plan: 'p', cron: '0 9 * * 3', origin: app, replaces: once } })
   assert.ok((await rowOf(once))?.until, 'a one-time routine turned repeating gets the usual end date')
   for (const each of [id, fresh, once]) await routineService.cancel({ agentId: 'ag_rtnfirst', id: each, reason: 'test' })
+})
+
+test('one-time routines have their own cap, so a week of scheduled posts fits beside the repeating ones', async () => {
+  const before = await db.selectFrom('routine').select('id').where('agent_id', '=', 'ag_rtnother').execute()
+  for (let n = 0; n < 25; n++) await routineService.schedule({ agentId: 'ag_rtnother', input: { name: `Post tweet ${n}`, plan: 'Post it.', at: minutes(60 + n).toISOString(), origin: app } })
+  const daily = await routineService.schedule({ agentId: 'ag_rtnother', input: { name: 'Check the post queue', plan: 'Count what is left.', cron: '0 9 * * *', origin: app } })
+  assert.match(daily, /^Scheduled rt_/)
+  await db.deleteFrom('routine').where('agent_id', '=', 'ag_rtnother').where('id', 'not in', before.length ? before.map((row) => row.id) : ['none']).execute()
 })

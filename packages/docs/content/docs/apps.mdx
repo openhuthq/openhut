@@ -35,6 +35,7 @@ Each is an official MCP server, run with your own credentials:
   Agents sign their work: a pull request, an issue and an agent's first comment in a thread end with one line, "Opened by Database, an AI agent" (with its own name), with the agent's face. The line has no links; inline review comments never get it. Agents also end their commits with an `OpenHut-Agent: Database` trailer.
 - **Google:** Gmail (drafts only, no sending), Drive, Docs, Sheets, Slides, Calendar, Chat and Contacts. Needs a Google OAuth client, set once by an admin (below).
 - **Linear** and **PostHog:** sign in.
+- **Composio:** sign in to Composio Connect, and agents can reach X (Twitter), Notion, HubSpot, Reddit and hundreds more apps through it. Connect each app you want them to use in Composio; when one isn't connected yet, the agent sends you Composio's sign-in link. Agents act as you there, so connect only the apps you want them to use.
 - **Convex:** a deploy key.
 - **Excalidraw:** no account. Agents draw a diagram and send a link to it; anyone with the link can open it.
 - **Postgres:** read-only. Paste a connection string, or host, database, user and password. **Copy SQL** gives you the statements for a read-only role. OpenHut runs a test query when you save: if the database can't be reached, add this computer's IP to its trusted sources or firewall. A user that can change data still connects, with a warning to use a read-only one. Connection pools like PgBouncer work in any mode.

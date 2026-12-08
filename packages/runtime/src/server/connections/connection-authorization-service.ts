@@ -129,7 +129,7 @@ function serverUrl({ existing, given }: { existing?: { config: string }; given?:
 }
 
 function knownServer(kind: SignInKind): string | undefined {
-  if (kind === 'posthog' || kind === 'linear') return MCP_SERVERS[kind]
+  if (kind === 'posthog' || kind === 'linear' || kind === 'composio') return MCP_SERVERS[kind]
   return undefined
 }
 

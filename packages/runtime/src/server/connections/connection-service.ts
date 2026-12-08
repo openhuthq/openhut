@@ -54,6 +54,7 @@ const CONNECTORS: Record<ConnectionKind, Connector> = {
   convex: convex.connector,
   posthog: mcp.connector({ url: MCP_SERVERS.posthog, redirectUrl }),
   linear: mcp.connector({ url: MCP_SERVERS.linear, redirectUrl }),
+  composio: mcp.connector({ url: MCP_SERVERS.composio, redirectUrl }),
   github: github.connector,
   // create_view only draws an inline widget the app doesn't render; agents use export_to_excalidraw for a link.
   excalidraw: mcp.connector({ url: MCP_SERVERS.excalidraw, redirectUrl, hide: ['create_view'] }),

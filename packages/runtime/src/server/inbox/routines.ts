@@ -1,4 +1,5 @@
 import type { Selectable } from 'kysely'
+import { publicAddress } from '../platform/address.ts'
 import { Cron } from 'croner'
 import * as z from 'zod/mini'
 import type { Deleted } from '@openhut/common/api.ts'
@@ -23,6 +24,7 @@ const MIN_GAP_MS = 15 * 60_000
 const MAX_DAYS = 90
 const DAY_MS = 86_400_000
 const MAX_ACTIVE = 20
+const MAX_ONCE = 100
 const MAX_RUNS_A_DAY = 100
 const MAX_FAILURES = 3
 const CRON_SAMPLE = 100
@@ -66,8 +68,10 @@ export const routineService = {
     const here = !(await elsewhere(given.data))
     const origin = here ? given.data : await ownThread({ agentId, id, name })
     const place = await placeOf(origin)
-    const active = await db.selectFrom('routine').select((eb) => eb.fn.countAll<number>().as('n')).where('agent_id', '=', agentId).executeTakeFirstOrThrow()
-    if (!old && Number(active.n) >= MAX_ACTIVE) throw new HttpError(409, `You already have ${MAX_ACTIVE} routines. Stop one with cancel_routine first.`)
+    const once = !!input.at
+    const cap = once ? MAX_ONCE : MAX_ACTIVE
+    const active = await db.selectFrom('routine').select((eb) => eb.fn.countAll<number>().as('n')).where('agent_id', '=', agentId).where('cron', once ? 'is' : 'is not', null).executeTakeFirstOrThrow()
+    if (!old && Number(active.n) >= cap) throw new HttpError(409, `You already have ${cap} ${once ? 'one-time' : 'repeating'} routines. Stop one with cancel_routine first.`)
     const now = new Date()
     const at = input.at ? timeOf({ value: input.at, field: 'at' }) : null
     if (at && at.getTime() < now.getTime() - 60_000) throw new HttpError(400, 'That time has passed. Pick a time in the future.')
@@ -79,7 +83,7 @@ export const routineService = {
       ? await db.updateTable('routine').set({ ...fields, failures: 0 }).where('id', '=', old.id).returningAll().executeTakeFirstOrThrow()
       : await db.insertInto('routine').values({ id, agent_id: agentId, ...fields, created_by: await threadService.talkingTo({ agentId, origin: given.data }) ?? null }).returningAll().executeTakeFirstOrThrow()
     changed({ name: old ? 'routine.updated' : 'routine.scheduled', agentId, routineId: row.id, properties: { cron: row.cron, at: at?.toISOString() } })
-    return `${old ? 'Changed' : 'Scheduled'} ${row.id}, next ${nextRunAt ? shortTime(nextRunAt) : 'never'}${row.cron ? ` (its cron runs in ${settings.timeZone()})` : ''}. Each run reaches you ${here ? 'in this chat' : 'in its own thread'} in the OpenHut app. If people should see the result somewhere, the plan says where, and you post it with post_message.${endless ? ' No end date, as the owner set it.' : ''}`
+    return `${old ? 'Changed' : 'Scheduled'} ${row.id}, next ${nextRunAt ? shortTime(nextRunAt) : 'never'}${row.cron ? ` (its cron runs in ${settings.timeZone()})` : ''}. Each run reaches you ${here ? 'in this chat' : 'in its own thread'} in the OpenHut app. If people should see the result somewhere, the plan says where, and you post it with post_message.${endless ? ' No end date, as the owner set it.' : ''}${row.cron && !endless ? ` It stops ${shortTime(new Date(row.until ?? now))} unless the owner turns on No end date at ${publicAddress()}/agents/${encodeURIComponent(agentId)}/routines/${row.id}.` : ''}`
   },
 
   async listForAgent({ agentId }: { agentId: string }): Promise<string> {
