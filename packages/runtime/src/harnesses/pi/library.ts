@@ -12,6 +12,7 @@ import { GENERIC } from '../../core/skills.ts'
 import type { GatewayAgent } from '../../server/agents/agent-service.ts'
 import { providers } from '../../server/models/providers/index.ts'
 import type { Slots } from '../../server/models/model-slots.ts'
+import { sleep } from '../../server/computers/sleep.ts'
 import { agentd } from '../../server/platform/agentd.ts'
 import { config } from '../../server/platform/config.ts'
 import { db } from '../../server/platform/db.ts'
@@ -117,7 +118,7 @@ const terminal = defineTool({
   execute: async (args, api) => {
     const { agent, org } = await originOf(api.conversationId)
     const { command, timeout_seconds: seconds } = args as { command: string; timeout_seconds?: number }
-    const ran = await orgScope.run(org, () => agentd.exec({ id: agent.id, command, timeoutMs: seconds ? seconds * 1000 : undefined }))
+    const ran = await shell({ org, agentId: agent.id, command, timeoutMs: seconds ? seconds * 1000 : undefined })
     const text = `${ran.output}${ran.timedOut ? '\n[stopped: the command ran too long]' : ''}\n[exit code ${ran.code}]`
     if (ran.code !== 0) throw new Error(text)
     return { output: [{ type: 'text' as const, text }] }
@@ -133,8 +134,15 @@ const writeFile = defineTool({
     const { path, content } = args as { path: string; content: string }
     const quoted = `'${path.replaceAll('\'', '\'\\\'\'')}'`
     const command = `mkdir -p "$(dirname ${quoted})" && printf %s '${Buffer.from(content).toString('base64')}' | base64 -d > ${quoted}`
-    const ran = await orgScope.run(org, () => agentd.exec({ id: agent.id, command }))
+    const ran = await shell({ org, agentId: agent.id, command })
     if (ran.code !== 0) throw new Error(ran.output || `Writing ${path} failed.`)
     return { output: [{ type: 'text' as const, text: `Wrote ${path}.` }] }
   },
 })
+
+function shell({ org, agentId, command, timeoutMs }: { org: string; agentId: string; command: string; timeoutMs?: number }) {
+  return orgScope.run(org, async () => {
+    await sleep.awake(agentId)
+    return agentd.exec({ id: agentId, command, timeoutMs })
+  })
+}

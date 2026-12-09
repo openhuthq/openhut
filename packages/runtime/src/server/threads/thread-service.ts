@@ -1137,7 +1137,7 @@ async function relay({ agent, session, message, writer, signal, work, retry = fa
     status = text
   }
   const timeout = AbortSignal.timeout(TURN_MS)
-  const events = autonomous.chat({ agent, session, message: asked, system: CHAT_NOTE, signal: AbortSignal.any([signal, timeout]) })
+  const events = autonomous.chat({ agent, session, message: asked, system: CHAT_NOTE, signal: AbortSignal.any([signal, timeout]), id: message.id })
   for await (const event of timedOut({ events, timeout, name: agent.name })) {
     if (event.type === 'dropped') throw text || !retry ? new Error(dropped(agent.name)) : new LostTurn()
     if (event.type === 'error' && event.lost && !text) throw new LostTurn()

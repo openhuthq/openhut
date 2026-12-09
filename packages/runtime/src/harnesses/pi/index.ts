@@ -1,4 +1,4 @@
-import type { ConversationView, LiveState, Submission } from '@earendil-works/pi-durable'
+import type { Conversation, ConversationView, LiveState, Submission } from '@earendil-works/pi-durable'
 import { gatewayOf, type ChatEvent, type Harness } from '../../core/agent.ts'
 import { pluginsFor } from '../../core/plugins.ts'
 import { agentContext } from '../../server/agents/agent-service.ts'
@@ -9,6 +9,7 @@ import { DESCRIBE } from '../claude-code/settings.ts'
 import { HARNESS, library } from './library.ts'
 
 const ctx = library.ctx
+const SETTLED = new Set(['done', 'unanswered'])
 const MEMORY = 'Your memory, which you keep with save_memory or by editing ~/memories/MEMORY.md:'
 
 type Part = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
@@ -19,7 +20,7 @@ export const pi: Harness = {
 
   setup: (x) => claudeCode.setup(x),
 
-  async *chat({ agent, session, message, system, signal }) {
+  async *chat({ agent, session, message, system, signal, id }) {
     const row = await db.selectFrom('agent').selectAll().where('id', '=', agent.id).executeTakeFirstOrThrow()
     const full = { ...await agentContext(row), gateway: gatewayOf(row.net) }
     const gatewayAgent = { id: row.id, owner_id: row.owner_id, net: row.net, harness: row.harness, profile: row.profile }
@@ -47,7 +48,7 @@ export const pi: Harness = {
     const stop = () => { void conversation.abort(ctx).catch(() => undefined) }
     signal.addEventListener('abort', stop, { once: true })
     try {
-      submission = await conversation.submit({ type: 'input', content: contentOf(message), requestId: requestOf({ message, session }) }, ctx)
+      submission = await submit({ conversation, content: contentOf(message), requestId: id && `${session}:${id}` })
       void submission.wait(ctx).then((settled) => {
         if (settled.status === 'done') return push({ type: 'done', finish: 'end_turn', ended: true })
         if (signal.aborted) return push({ type: 'done', finish: 'cancelled', ended: true })
@@ -139,9 +140,10 @@ function contentOf(message: object): string | Part[] {
   })
 }
 
-function requestOf({ message, session }: { message: object; session: string }): string | undefined {
-  const id = 'id' in message && typeof message.id === 'string' ? message.id : undefined
-  return id ? `${session}:${id}` : undefined
+export async function submit({ conversation, content, requestId }: { conversation: Conversation; content: string | Part[]; requestId: string | undefined }): Promise<Submission> {
+  const first = await conversation.submit({ type: 'input', content, requestId }, ctx)
+  if (!requestId || !SETTLED.has((await first.status(ctx)).status)) return first
+  return conversation.submit({ type: 'input', content, requestId: `${requestId}:${Date.now()}` }, ctx)
 }
 
 function reasonOf(settled: { status: string; reason?: unknown }): string {

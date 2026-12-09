@@ -43,7 +43,7 @@ export type AgentEvents = {
 export type Handler<E extends keyof AgentEvents> = (x: { agent: GatewayAgent; event: AgentEvents[E]['in'] }) => Promise<AgentEvents[E]['out'] | undefined>
 
 type Setup = { ctx: Omit<AgentCtx, 'gateway'>; on?: string; browser: boolean; running: boolean; restart?: boolean }
-type Chat = { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal }
+type Chat = { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal; id?: string }
 
 export type Harness = {
   id: HarnessId

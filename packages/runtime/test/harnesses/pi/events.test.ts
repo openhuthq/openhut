@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { eventsOf } from '../../../src/harnesses/pi/index.ts'
+import { eventsOf, submit } from '../../../src/harnesses/pi/index.ts'
 
 test('a streamed reply becomes deltas, tool calls and finished tools, each once', () => {
   const seen = new Set<number>()
@@ -27,4 +27,18 @@ test('a finished reply that lands with its last fragment is shown once', () => {
   const message = { content: [{ type: 'text', text: 'Hi there' }] }
   assert.deepEqual(eventsOf({ ...state, live: { generation: { attempt: 1, message } } as never, entries: [] }), [{ type: 'text', delta: 'Hi there' }])
   assert.deepEqual(eventsOf({ ...state, live: { generation: { attempt: 1, message } } as never, entries: [{ id: 1, kind: 'pi.assistant', model: [message] }] as never }), [])
+})
+
+test('a message still running is joined, and one already answered is asked again', async () => {
+  const sent: (string | undefined)[] = []
+  const conversation = (status: string) => ({ submit: async ({ requestId }: { requestId?: string }) => {
+    sent.push(requestId)
+    return { id: sent.length, status: async () => ({ status: sent.length === 1 ? status : 'queued' }) }
+  } }) as never
+  await submit({ conversation: conversation('running'), content: 'hi', requestId: 's:m1' })
+  assert.deepEqual(sent, ['s:m1'])
+  sent.length = 0
+  await submit({ conversation: conversation('done'), content: 'hi', requestId: 's:m1' })
+  assert.equal(sent.length, 2)
+  assert.match(sent[1]!, /^s:m1:\d+$/)
 })
