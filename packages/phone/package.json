@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "sync": "cap sync ios",
-    "build:ios": "npm --prefix ../app run build && cap sync ios && xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedData build"
+    "build:ios": "npm --prefix ../app run build && cap sync ios && xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedData build",
+    "build:android": "npm --prefix ../app run build && cap sync android && cd android && ./gradlew bundleRelease"
   },
   "dependencies": {
+    "@capacitor/android": "8.6.3",
     "@capacitor/app": "8.1.2",
     "@capacitor/barcode-scanner": "3.1.5",
     "@capacitor/browser": "8.0.5",
