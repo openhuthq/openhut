@@ -6,7 +6,7 @@ import { settings } from '../../../src/server/platform/settings.ts'
 import { routineService } from '../../../src/plugins/inbox/routines.ts'
 import { inboxService } from '../../../src/plugins/inbox/inbox-service.ts'
 import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
-import { appWakes } from '../../plugins/chat/app-wakes.ts'
+import { appWakes } from '../chat/app-wakes.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { addPeople } from '../../server/people.ts'
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { discord, gone, mention } from '../../../../src/server/integrations/discord/discord.ts'
 import { db, migrate } from '../../../../src/server/platform/db.ts'
 import { seal } from '../../../../src/server/platform/secrets.ts'
-import { send } from '../../../../src/server/chat/bots.ts'
+import { send } from '../../../../src/plugins/chat/bots.ts'
 import type { CardSpec } from '@openhut/common/cards/card.ts'
 import { HOME_ORG } from '../../../../src/server/platform/org-scope.ts'
 import { addPeople } from '../../people.ts'
@@ -239,7 +239,7 @@ test('a card is its own message through the chat adapter, with real buttons, a l
 })
 
 test('a MEDIA: screenshot in the Hermes cache folder uploads too; a path outside home and cache stays as text', async (t) => {
-  const { mediaIn } = await import('../../../../src/server/channels/channel-service.ts')
+  const { mediaIn } = await import('../../../../src/plugins/channels/channel-service.ts')
   const { agent } = await import('../../../../src/core/agent.ts')
   const asked: unknown[] = []
   t.mock.method(agent.content, 'read', async (_id: string, ref: unknown) => { asked.push(ref); return Buffer.from('jpg') })
@@ -250,7 +250,7 @@ test('a MEDIA: screenshot in the Hermes cache folder uploads too; a path outside
 })
 
 test('an agent\'s MEDIA: image goes up as a Discord attachment after the text, not as the raw line', async (t) => {
-  const { mediaIn } = await import('../../../../src/server/channels/channel-service.ts')
+  const { mediaIn } = await import('../../../../src/plugins/channels/channel-service.ts')
   const { agent } = await import('../../../../src/core/agent.ts')
   t.mock.method(agent.content, 'read', async (_id: string, ref: { name: string }) => ref.name === 'changelog.jpg' ? Buffer.from('jpg') : null)
   const media = await mediaIn({ agentId: 'ag_x', text: 'Here is the preview.\n\nMEDIA:/opt/data/home/changelog.jpg\n\nMEDIA:/opt/data/home/gone.png\n\nThoughts?' })

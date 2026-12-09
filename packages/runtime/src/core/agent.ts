@@ -1,6 +1,6 @@
 import { pathOf, refOf, removable } from './content.ts'
 import { loop } from '../loop/index.ts'
-import type { Slots } from '../server/models/model-slots.ts'
+import type { Slots } from '../plugins/models/model-slots.ts'
 import { agentd, containerStates, forgetStates, liveBrowser, type Change, type Stream } from '../server/platform/agentd.ts'
 import { config } from '../server/platform/config.ts'
 import { agentSubnet } from '../server/platform/network.ts'

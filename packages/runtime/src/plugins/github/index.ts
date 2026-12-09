@@ -1,5 +1,5 @@
 import { definePlugin } from '../../core/plugin.ts'
-import { connectionService } from '../../server/connections/connection-service.ts'
+import { connectionService } from '../connections/connection-service.ts'
 import { db } from '../../server/platform/db.ts'
 import { log } from '../../server/platform/events.ts'
 import { settings } from '../../server/platform/settings.ts'

@@ -9,7 +9,7 @@ import { emit, log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { orgScope } from '../platform/org-scope.ts'
 import { newId } from '../platform/secrets.ts'
-import { credits } from '../models/credits.cloud.ts'
+import { credits } from '../../plugins/models/credits.cloud.ts'
 import { agentService } from '../agents/agent-service.ts'
 import { clearSessionCookie, cookieOf, openSession, sessionAccount, setSessionCookie, who } from './identity.ts'
 

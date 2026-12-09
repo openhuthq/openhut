@@ -29,7 +29,7 @@ const { gatewayServer } = await import('../../../src/server/gateway/gateway-serv
 const { upstreams } = await import('../../../src/server/gateway/broker.ts')
 const { github, GIT_SPECS } = await import('../../../src/plugins/broker/github.ts')
 const { permissions } = await import('../../../src/server/permissions/permissions.ts')
-const { connectionService } = await import('../../../src/server/connections/connection-service.ts')
+const { connectionService } = await import('../../../src/plugins/connections/connection-service.ts')
 upstreams.get('github')!.origin = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`
 
 await migrate()

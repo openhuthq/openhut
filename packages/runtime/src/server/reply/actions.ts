@@ -1,6 +1,6 @@
 import { asks } from '../../core/asks.ts'
 import { agentService } from '../agents/agent-service.ts'
-import { channelService } from '../channels/channel-service.ts'
+import { channelService } from '../../plugins/channels/channel-service.ts'
 import { log } from '../platform/events.ts'
 import { messageOf } from '../platform/http-error.ts'
 import { identity, type ChannelUser } from './identity.ts'

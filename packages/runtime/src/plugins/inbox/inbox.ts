@@ -1,6 +1,6 @@
 import type { ChatMessage } from '@openhut/common/threads/thread.ts'
 import { APP_PLATFORM } from '../../core/plugin.ts'
-import { chat } from '../../server/chat/index.ts'
+import { chat } from '../chat/flush.ts'
 import { threadService, type ThreadPlace } from '../../server/threads/thread-service.ts'
 import type { Origin } from './routines.ts'
 

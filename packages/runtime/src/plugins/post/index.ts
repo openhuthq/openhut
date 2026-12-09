@@ -1,9 +1,9 @@
 import { sql } from 'kysely'
 import * as z from 'zod'
 import { definePlugin, defineTool } from '../../core/plugin.ts'
-import { channelService, type PostTarget } from '../../server/channels/channel-service.ts'
-import { cardOf, cardText } from '../../server/cards/card-service.ts'
-import { chat } from '../../server/chat/index.ts'
+import { channelService, type PostTarget } from '../channels/channel-service.ts'
+import { cardOf, cardText } from '../cards/card-service.ts'
+import { chat } from '../chat/flush.ts'
 import { db } from '../../server/platform/db.ts'
 import { log } from '../../server/platform/events.ts'
 

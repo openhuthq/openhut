@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { migrate } from '../../../../src/server/platform/db.ts'
 import { codex } from '../../../../src/server/integrations/codex/codex.ts'
-import { providerService } from '../../../../src/server/models/provider-service.ts'
+import { providerService } from '../../../../src/plugins/models/provider-service.ts'
 import { settings } from '../../../../src/server/platform/settings.ts'
 
 const jwt = (exp: number) => `h.${Buffer.from(JSON.stringify({ exp })).toString('base64url')}.s`

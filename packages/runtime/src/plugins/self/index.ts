@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { defineAsk, definePlugin, defineTool } from '../../core/plugin.ts'
 import { agentService } from '../../server/agents/agent-service.ts'
 import type { GatewayAgent } from '../../server/agents/agent-service.ts'
-import { channelService } from '../../server/channels/channel-service.ts'
+import { channelService } from '../channels/channel-service.ts'
 import { inboxService } from '../inbox/inbox-service.ts'
 import { db } from '../../server/platform/db.ts'
 

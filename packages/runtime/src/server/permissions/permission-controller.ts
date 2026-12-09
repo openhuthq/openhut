@@ -2,7 +2,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { ListAgentTools, UpdateAgentTools, type AgentTool } from '@openhut/common/connections/connection.ts'
 import { listOf } from '../platform/responses.ts'
 import { agentService } from '../agents/agent-service.ts'
-import { connectionService } from '../connections/connection-service.ts'
+import { connectionService } from '../../plugins/connections/connection-service.ts'
 import { who, type Caller } from '../team/identity.ts'
 import { permissions } from './permissions.ts'
 
