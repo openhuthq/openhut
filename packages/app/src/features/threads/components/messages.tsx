@@ -3,7 +3,7 @@ import { Children, createContext, memo, useContext, useEffect, useMemo, useRef, 
 import * as z from 'zod/mini'
 import { threadRoute } from '@/config/paths'
 import type { UIMessage } from 'ai'
-import Markdown from 'react-markdown'
+import Markdown, { type Options as MarkdownOptions } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { SpecDataPart } from '@json-render/core'
 import { useJsonRenderMessage } from '@json-render/react'
@@ -190,7 +190,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
       {earlier.map((text, index) => <ReplyText key={`earlier-${index}`} live={false} found={found} text={withMentions({ text: bullets(media(text)), agents, mentions })} />)}
       {work && <WorkLine agent={agent} work={work} live={live} answered={blocks.length > 0} docked={waiting} onRetry={onRetry} />}
       {blocks.map((block, index) => block.type === 'text'
-        ? <ReplyText key={index} live={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })} />
+        ? <ReplyText key={index} id={`${message.id}:${index}`} live={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })} />
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
       {working && (dock ? createPortal(working, dock) : working)}
@@ -209,18 +209,32 @@ const USER_PARTS = { a: ChatLink, code: FileCode }
 const USER_PLUGINS = [remarkGfm, fileNames]
 
 const LIVE_WORDS = [words]
-const WORD_FADE_MS = 600
+const WORD_FADE_MS = 350
+const STOP_GAP_MS = 2000
 
-const ReplyText = memo(function ReplyText({ text, found, live }: { text: string; found: Set<string> | undefined; live: boolean }) {
+const ReplyText = memo(function ReplyText({ id, text, found, live }: { id?: string; text: string; found: Set<string> | undefined; live: boolean }) {
   const plugins = useMemo(() => found?.size ? [remarkGfm, linkHomeFiles(found), fileLines] : [remarkGfm, fileLines], [found])
-  const [fading, setFading] = useState(live)
-  useEffect(() => {
-    if (live) return setFading(true)
-    const timer = setTimeout(() => setFading(false), WORD_FADE_MS)
-    return () => clearTimeout(timer)
-  }, [live])
-  return <div className="msg-t text-base/[22px]"><Markdown remarkPlugins={plugins} rehypePlugins={live || fading ? LIVE_WORDS : undefined} components={REPLY_PARTS}>{text}</Markdown></div>
+  const [still] = useState(() => live || !id ? undefined : stillAfterStop(id))
+  const rehype = useMemo((): MarkdownOptions['rehypePlugins'] => live && id ? [[words, { seen: (count: number) => noteShown({ id, count }) }]] : live ? LIVE_WORDS : still === undefined ? undefined : [[words, { still }]], [live, id, still])
+  return <div className="msg-t text-base/[22px]"><Markdown remarkPlugins={plugins} rehypePlugins={rehype} components={REPLY_PARTS}>{text}</Markdown></div>
 })
+
+const shownWords = new Map<string, { count: number; at: number }[]>()
+
+function noteShown({ id, count }: { id: string; count: number }) {
+  const seen = shownWords.get(id) ?? []
+  if (seen.at(-1)?.count !== count) seen.push({ count, at: Date.now() })
+  shownWords.set(id, seen.slice(-20))
+  if (shownWords.size > 50) shownWords.delete(shownWords.keys().next().value ?? '')
+}
+
+function stillAfterStop(id: string): number | undefined {
+  const seen = shownWords.get(id)
+  shownWords.delete(id)
+  const now = Date.now()
+  if (!seen?.length || now - (seen.at(-1)?.at ?? 0) > STOP_GAP_MS) return undefined
+  return seen.filter((each) => each.at <= now - WORD_FADE_MS).at(-1)?.count ?? 0
+}
 
 const Handed = z.object({ handoff: z.literal('done'), to: z.array(z.string()) })
 

@@ -49,3 +49,10 @@ test('while streaming, each word is its own span so it can fade in, and code sta
   const html = renderToStaticMarkup(createElement(Markdown, { rehypePlugins: [words] }, 'Hi **there** `a b`'))
   assert.equal(html, '<p><span class="w">Hi</span> <strong><span class="w">there</span></strong> <code>a b</code></p>')
 })
+
+test('words leaves the words already shown still and counts every word', () => {
+  let seen = 0
+  const html = renderToStaticMarkup(createElement(Markdown, { rehypePlugins: [[words, { still: 2, seen: (count: number) => { seen = count } }]] }, 'one two three four'))
+  assert.equal((html.match(/class="w"/g) ?? []).length, 2)
+  assert.equal(seen, 4)
+})
