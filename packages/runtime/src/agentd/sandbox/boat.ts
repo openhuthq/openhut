@@ -49,6 +49,7 @@ type Ran = { exitCode: number | null; stdout: string; stderr?: string }
 let snapshot: Promise<string> | undefined
 const busy = new Map<string, Promise<unknown>>()
 const awake = new Map<string, { users: number; up: Promise<void>; done: () => void }>()
+const pushed = new Map<string, string>()
 
 export const boat: Sandboxes = {
   name: 'boat',
@@ -112,8 +113,11 @@ export const boat: Sandboxes = {
   async exec({ id, command, stdin = false }): Promise<Exec> {
     if (stdin) throw new Error('Boat agents take no input stream yet')
     const spec = (saved(id) ?? missing(id)).spec
+    const box = (await boxOf(id)).id
+    const writes = writesOf(spec)
+    if (pushed.get(id) !== writes.join('\n')) await write(box, writes).then(() => pushed.set(id, writes.join('\n')))
     const abort = new AbortController()
-    const reply = await fetch(url(`/sandboxes/${(await boxOf(id)).id}/commands`), {
+    const reply = await fetch(url(`/sandboxes/${box}/commands`), {
       method: 'POST', headers: headers(), signal: abort.signal,
       body: JSON.stringify({ command: inside(spec, command), env: spec.env, user: 'root', stream: true, timeoutSeconds: 600 }),
     })
@@ -219,11 +223,20 @@ async function finished(box: string, { processId }: { processId: string }): Prom
   }
 }
 
-async function launch(box: string, spec: SandboxSpec) {
-  const files = spec.mounts.filter((mount) => {
+function writesOf(spec: SandboxSpec): string[] {
+  return spec.mounts.filter((mount) => {
     const found = mount.readOnly ? statSync(mount.host, { throwIfNoEntry: false }) : undefined
     return found?.isFile() && (mount.host.startsWith(`${config.data}/`) || found.size < SMALL_FILE)
-  })
+  }).map((mount) => `mkdir -p ${quote(ROOT + dirname(mount.guest))} && echo ${readFileSync(mount.host).toString('base64')} | base64 -d > ${quote(ROOT + mount.guest)}`)
+}
+
+async function write(box: string, writes: string[]) {
+  const ran = await call<Ran>('POST', `/sandboxes/${box}/commands`, { command: described('update the agent\'s files', 'sh -se'), stdin: writes.join('\n'), user: 'root' })
+  if (ran.exitCode !== 0) throw new Error(`couldn't update the agent's files: ${ran.stderr?.trim() || `exit ${ran.exitCode}`}`)
+}
+
+async function launch(box: string, spec: SandboxSpec) {
+  const writes = writesOf(spec)
   const dirs = spec.mounts.filter((mount) => mount.readOnly && statSync(mount.host, { throwIfNoEntry: false })?.isDirectory())
   const script = [
     `n=0; while stat -f -c %T ${ROOT} | grep -q fuse && [ $n -lt ${SETTLE_SECONDS} ]; do sleep 1; n=$((n+1)); done`,
@@ -231,11 +244,12 @@ async function launch(box: string, spec: SandboxSpec) {
     `mountpoint -q ${ROOT}/dev || mount --rbind /dev ${ROOT}/dev`,
     `pkill -u ${spec.user.split(':')[0]} || true`,
     ...dirs.map((mount) => `mkdir -p ${quote(ROOT + mount.guest)} && echo ${tarOf(mount.host)} | base64 -d | tar -xz -C ${quote(ROOT + mount.guest)}`),
-    ...files.map((mount) => `mkdir -p ${quote(ROOT + dirname(mount.guest))} && echo ${readFileSync(mount.host).toString('base64')} | base64 -d > ${quote(ROOT + mount.guest)}`),
+    ...writes,
     ...spec.tmpfs.filter((each) => each.readOnly).map((each) => `mkdir -p ${quote(ROOT + each.guest)} && chmod 555 ${quote(ROOT + each.guest)}`),
   ].join('\n')
   const setup = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: described('write the agent\'s files', 'sh -se'), stdin: script, user: 'root', detached: true }))
   if (setup.exitCode !== 0) throw new Error(`couldn't write the agent's files: ${setup.stderr?.trim() || `exit ${setup.exitCode}`}`)
+  pushed.set(spec.id, writes.join('\n'))
   await call('POST', `/sandboxes/${box}/commands`, { command: described('run the agent', inside(spec, ['/bin/sh', '-c', 'while :; do "$@"; sleep 1; done', 'agent', spec.entrypoint, ...spec.command])), env: { ...spec.env, __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: '.on.boat.dev' }, user: 'root', detached: true })
 }
 
