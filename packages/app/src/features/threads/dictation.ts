@@ -32,14 +32,8 @@ export async function record(onLevel: (level: number) => void) {
 }
 
 export async function toWav(blob: Blob): Promise<Blob> {
-  const decoder = new AudioContext()
-  const source = await decoder.decodeAudioData(await blob.arrayBuffer()).finally(() => decoder.close())
-  const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(source.duration * 16000)), 16000)
-  const node = offline.createBufferSource()
-  node.buffer = source
-  node.connect(offline.destination)
-  node.start()
-  return wav((await offline.startRendering()).getChannelData(0))
+  const decoded = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await blob.arrayBuffer())
+  return wav(decoded.getChannelData(0))
 }
 
 export async function transcribe(audio: Blob): Promise<string> {
