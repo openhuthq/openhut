@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
-import { ConfirmDialog } from '@/components/confirm-button'
-import { Link01Icon, Building03Icon, ComputerIcon, Download04Icon, Globe02Icon, Mic01Icon, Moon02Icon, SmartPhone01Icon, Sun03Icon, MicOff01Icon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
+import { ConfirmButton, ConfirmDialog } from '@/components/confirm-button'
+import { Delete02Icon, Link01Icon, Building03Icon, ComputerIcon, Download04Icon, Globe02Icon, Mic01Icon, Moon02Icon, SmartPhone01Icon, Sun03Icon, MicOff01Icon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -33,7 +33,7 @@ export function GeneralSettings() {
   const admin = useIsAdmin()
   const owner = useIsOwner()
   const cloudUrl = useCloudUrl()
-  return <Rows><TeamNameRow />{owner && cloudUrl && <UrlRow host={new URL(cloudUrl).host} />}<WebsiteRow />{admin && <ExportRow />}</Rows>
+  return <Rows><TeamNameRow />{owner && cloudUrl && <UrlRow host={new URL(cloudUrl).host} />}<WebsiteRow />{admin && <ExportRow />}{owner && cloudUrl && <DeleteOrgRow />}</Rows>
 }
 
 const Renamed = z.object({ slug: z.string() })
@@ -56,6 +56,19 @@ function UrlRow({ host }: { host: string }) {
     <ConfirmDialog open={!!asking} safe onOpenChange={(open) => { if (!open) { setAsking(undefined); if (input.current) input.current.value = slug } }}
       question="Change your URL?" detail={`${host}/${slug} stops working for people. Webhooks and chat apps keep working.`} action="Change URL"
       onConfirm={() => rename(asking ?? slug)} />
+  </Row>
+}
+
+const Deleted = z.object({ deleted: z.boolean() })
+
+function DeleteOrgRow() {
+  const slug = BASE.replace(/^\//, '')
+  const remove = async () => {
+    await cloudCall({ url: `${location.origin}/api/cloud/orgs/${slug}`, schema: Deleted, init: { method: 'DELETE' } })
+    location.assign('/')
+  }
+  return <Row icon={<I icon={Delete02Icon} size={20} className="text-fail" />} title="Delete organization" note="Removes its agents, chats, memory, routines, apps and people for good">
+    <ConfirmButton variant="ghost" className={cn(PILL, 'text-fail')} question={`Delete ${slug}?`} detail="Everything in it is gone for everyone, and this can’t be undone. Export your data first if you want a copy." action="Delete organization" typed={slug} onConfirm={remove}>Delete…</ConfirmButton>
   </Row>
 }
 
