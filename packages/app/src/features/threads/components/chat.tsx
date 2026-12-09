@@ -196,7 +196,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   })
   const [extra, setExtra] = useState(0)
   const from = Math.max(0, rows.length - WINDOW - extra)
-  const clear = !phone && agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />
+  const clear = agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />
   return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} panel={panel} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={stopAll} />}>
     {rows.length ? <>
       {from > 0 ? <Earlier key={from} onShow={() => setExtra((count) => count + WINDOW)} /> : thread.id === agent.id && <><Welcome agent={agent} /><Day iso={thread.updatedAt} /></>}
