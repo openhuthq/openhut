@@ -24,6 +24,7 @@ const API: Record<ModelApi, string> = { anthropic: 'anthropic-messages', openai:
 const jwtPart = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 const CODEX_STAND_IN = `${jwtPart({ alg: 'none' })}.${jwtPart({ 'https://api.openai.com/auth': { chatgpt_account_id: 'openhut' } })}.gateway`
 const LOOP = 'pi'
+const SERVER_HOST = config.host === '0.0.0.0' ? '127.0.0.1' : config.host
 const CONTEXT_WINDOW = 200_000
 const MAX_TOKENS = 16_000
 const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
@@ -51,7 +52,7 @@ export const library = {
   model({ agentId, token, slots }: { agentId: string; token: string; slots: Slots }) {
     const slot = slots.primary
     const id = `openhut-${agentId}`
-    const gateway = `http://127.0.0.1:${config.gatewayPort}`
+    const gateway = config.cloud ? `http://${SERVER_HOST}:${config.port}/gateway` : `http://127.0.0.1:${config.gatewayPort}`
     const { api, baseUrl, model } = routeOf({ gateway, slot })
     const key = api === 'anthropic' ? `${CLAUDE_SEAT}${token}` : api === 'codex' ? CODEX_STAND_IN : token
     const spec: Model<string> = {
