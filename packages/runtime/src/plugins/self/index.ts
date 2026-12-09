@@ -3,7 +3,7 @@ import { defineAsk, definePlugin, defineTool } from '../../core/plugin.ts'
 import { agentService } from '../../server/agents/agent-service.ts'
 import type { GatewayAgent } from '../../server/agents/agent-service.ts'
 import { channelService } from '../../server/channels/channel-service.ts'
-import { inboxService } from '../../server/inbox/inbox-service.ts'
+import { inboxService } from '../inbox/inbox-service.ts'
 import { db } from '../../server/platform/db.ts'
 
 const SelfChange = z.object({ name: z.string().min(1).max(40).optional(), instructions: z.string().max(20_000).optional() })

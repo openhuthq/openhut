@@ -1,9 +1,9 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { ListRoutines, UpdateRoutine } from '@openhut/common/routines/routine.ts'
 import { CreateWebhook, ListWebhooks, UpdateWebhook } from '@openhut/common/webhooks/webhook.ts'
-import { agentService } from '../agents/agent-service.ts'
-import { IdParams, listOf } from '../platform/responses.ts'
-import { who } from '../team/identity.ts'
+import { agentService } from '../../server/agents/agent-service.ts'
+import { IdParams, listOf } from '../../server/platform/responses.ts'
+import { who } from '../../server/team/identity.ts'
 import { BODY_MAX, inboxService } from './inbox-service.ts'
 
 export const routineController: FastifyPluginAsyncZod = async (app) => {

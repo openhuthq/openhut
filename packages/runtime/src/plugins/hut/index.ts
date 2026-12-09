@@ -6,7 +6,7 @@ import { agentService } from '../../server/agents/agent-service.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
 import { askAgent, listAgents } from './ask.ts'
 import { db } from '../../server/platform/db.ts'
-import { routineService } from '../../server/inbox/routines.ts'
+import { routineService } from '../inbox/routines.ts'
 
 const Name = z.string().min(1).max(40)
 const Job = z.string().max(SUMMARY_MAX).describe('Its job in one line, like "Fixes red CI on main".')

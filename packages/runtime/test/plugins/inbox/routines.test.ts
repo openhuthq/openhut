@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
-import { routineService } from '../../../src/server/inbox/routines.ts'
-import { inboxService } from '../../../src/server/inbox/inbox-service.ts'
-import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
+import { routineService } from '../../../src/plugins/inbox/routines.ts'
+import { inboxService } from '../../../src/plugins/inbox/inbox-service.ts'
+import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
-import { addPeople } from '../people.ts'
+import { addPeople } from '../../server/people.ts'
 
 await migrate()
 await settings.setTimeZone('Europe/Berlin')

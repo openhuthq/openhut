@@ -14,7 +14,7 @@ import { taggedIn, threadService, type ThreadPlace } from '../threads/thread-ser
 import { bots } from './bots.ts'
 import { orgScope } from '../platform/org-scope.ts'
 import { roster } from '../team/people.ts'
-import { inbox } from '../inbox/inbox.ts'
+import { inbox } from '../../plugins/inbox/inbox.ts'
 import { asks } from '../../core/asks.ts'
 import { notesOf, replyCards } from '../reply/cards.ts'
 import { repost } from '../reply/actions.ts'

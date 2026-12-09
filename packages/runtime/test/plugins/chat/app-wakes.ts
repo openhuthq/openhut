@@ -1,5 +1,5 @@
 import { agentService } from '../../../src/server/agents/agent-service.ts'
-import { inbox } from '../../../src/server/inbox/inbox.ts'
+import { inbox } from '../../../src/plugins/inbox/inbox.ts'
 import { db } from '../../../src/server/platform/db.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 

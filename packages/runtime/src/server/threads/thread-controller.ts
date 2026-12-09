@@ -4,7 +4,7 @@ import { CreateThread, DeleteThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, M
 import { IdParams, listOf } from '../platform/responses.ts'
 import { requireSignIn, who } from '../team/identity.ts'
 import { chat } from '../chat/index.ts'
-import { inbox } from '../inbox/inbox.ts'
+import { inbox } from '../../plugins/inbox/inbox.ts'
 import { log } from '../platform/events.ts'
 import { messageOf } from '../platform/http-error.ts'
 import { threadService } from './thread-service.ts'

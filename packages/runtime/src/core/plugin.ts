@@ -4,7 +4,7 @@ import type { Kysely } from 'kysely'
 import type { Database } from '../server/platform/db-schema.ts'
 import type { GatewayAgent } from '../server/agents/agent-service.ts'
 import type { AgentCtx, AgentPart } from './agent.ts'
-import type { Origin } from '../server/inbox/routines.ts'
+import type { Origin } from '../plugins/inbox/routines.ts'
 import type { Caller } from '../server/team/identity.ts'
 
 export type ToolResult = string | { text: string; isError: boolean }

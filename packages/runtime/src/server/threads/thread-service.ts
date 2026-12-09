@@ -509,7 +509,7 @@ export const threadService = {
     const stored = z.safeParse(ChatMessage, { id, role: 'assistant', parts, metadata: { ...me !== lead && { agentId: me }, ...last && { answered: last.id }, ...chat.row && chat.row.channel !== 'web' && { delivery: 'pending' } } }).data
     if (stored) await write({ chat, message: stored })
     if (!stored || !resume) return
-    const { inbox } = await import('../inbox/inbox.ts')
+    const { inbox } = await import('../../plugins/inbox/inbox.ts')
     await inbox.receive({ agentId: me, where: thread, said: [{ ref: `${id}:resumed`, at: new Date(), author: 'OpenHut', text: RESUME, meta: { wake: true, silent: true, resumed: true } }] })
   }),
 

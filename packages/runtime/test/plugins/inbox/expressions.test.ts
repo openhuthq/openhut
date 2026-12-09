@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { attempt, evaluate } from '../../../src/server/inbox/expressions.ts'
+import { attempt, evaluate } from '../../../src/plugins/inbox/expressions.ts'
 
 test('a function runs on a copy of the payload and its result comes back as a copy', async () => {
   const payload = { workflow_run: { id: 7, run_attempt: 2 } }

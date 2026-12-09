@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { inbound, once } from '../../../src/server/channels/inbound.ts'
-import { inbox } from '../../../src/server/inbox/inbox.ts'
+import { inbox } from '../../../src/plugins/inbox/inbox.ts'
 import { slack, slackSigned } from '../../../src/server/integrations/slack/slack.ts'
 import { addPeople } from '../people.ts'
 

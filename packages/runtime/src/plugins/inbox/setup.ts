@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { APP_PLATFORM, defineTool } from '../../core/plugin.ts'
-import { inboxService } from '../../server/inbox/inbox-service.ts'
-import { Origin } from '../../server/inbox/routines.ts'
+import { inboxService } from './inbox-service.ts'
+import { Origin } from './routines.ts'
 
 const KEPT_MS = 60 * 60_000
 const shown = new Map<string, { at: number; card: SetupCard }>()
