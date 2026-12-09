@@ -25,6 +25,12 @@ OpenHut is a web app. You see a change in a browser in seconds.
 **3. Ship**
 - Open the PR with the first push, start one background `gh run watch <id> --exit-status`, and end the turn. CI is the merge gate, not the loop: never wait inside a turn to see a change working.
 
+**Testing chat by hand** (`npm run demo`, the test model in `gateway/test-model.ts`)
+- `slow: 20 <text>` streams the echo word by word over 20 s: use it to watch streaming and to press Stop mid-reply.
+- `call: {"tool":"…","args":{…}}` or `calls: [ … ]` runs tools, then replies with the result; a made-up tool name fails. `card: Title` replies with a card. The in-memory sandbox runs commands instantly, so Stop during a long tool only shows on a real box.
+- Real model on a Mac: `OPENHUT_MODEL=claude npm run dev` (any value but `test`; the startup line still says test model), then the owner signs in to Claude in Settings › Models. Tools still run in the in-memory box, so commands print nothing.
+- The composer's Stop ignores a press without a pointer-down and any press within 500 ms of it appearing: a script's `button.click()` does nothing, so use a real click about a second after sending.
+
 **Gotchas**
 - Two worktrees can each run `npm run dev`: ports step to the next free one. Stop your own processes by PID (`lsof -tiTCP:<port>`), never `pkill -f`.
 - Dev has one user, so teammates in a thread can't be seen. To fake them, in the page's console: `(await import('/src/lib/thread-live.ts')).liveThreads.receive({ type: 'presence', thread: '<thread id>', people: [{ id: '2', name: 'Zaid Haddad', email: 'zaid@example.com', state: 'typing' }], agent: { state: 'idle' } })`. Vite serves the same module, so the app shows them until the server's next presence event.

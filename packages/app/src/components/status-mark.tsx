@@ -18,11 +18,12 @@ const ICON: Record<Exclude<Mark, 'unread'>, IconSvgElement> = {
   stopped: StopCircleIcon,
 }
 
-export function StatusMark({ mark, size = 16, still = false, className }: { mark: Mark | null; size?: number; still?: boolean; className?: string }) {
+export function StatusMark({ mark, size = 16, still = false, label, className }: { mark: Mark | null; size?: number; still?: boolean; label?: string; className?: string }) {
   if (!mark) return <span aria-hidden data-blank className="shrink-0" style={{ width: size, height: size }} />
   const box = cn('grid shrink-0 place-items-center', TONE[mark], mark === 'working' && !still && 'animate-spin [animation-duration:3s]', className)
-  if (mark === 'unread') return <span role="img" aria-label={LABEL[mark]} title={LABEL[mark]} className={box} style={{ width: size, height: size }}><i className="block size-[7px] rounded-full bg-current" /></span>
-  return <span role="img" aria-label={LABEL[mark]} title={LABEL[mark]} className={box}>
+  if (mark === 'unread') return <span role="img" aria-label={label ?? LABEL[mark]} title={label ?? LABEL[mark]} className={box} style={{ width: size, height: size }}><i className="block size-[7px] rounded-full bg-current" /></span>
+  if (label === '') return <span aria-hidden className={box}><Icon icon={ICON[mark]} size={size} /></span>
+  return <span role="img" aria-label={label ?? LABEL[mark]} title={label ?? LABEL[mark]} className={box}>
     <Icon icon={ICON[mark]} size={size} />
   </span>
 }

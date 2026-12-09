@@ -111,9 +111,9 @@ function Row({ call, ms }: { call: ToolCall; ms?: number }) {
     <span className={cn('shrink-0', status || call.status === 'running' ? 'text-ink' : 'text-body', call.status === 'running' && 'shimmer')}>{labelOf(call)}</span>
     {hint && <span className="min-w-0 truncate font-mono text-xs text-mute-2">{hint}</span>}
     {ms !== undefined && ms > 10_000 && <span className="shrink-0 text-mute-2">· {durationOf(ms)}</span>}
-    {status && <span className="inline-flex shrink-0 items-center gap-1 text-fail"><StatusMark mark={status[1]} size={12} />{status[0]}</span>}
+    {status && <span className="inline-flex shrink-0 items-center gap-1 text-fail"><StatusMark mark={status[1]} label="" size={12} />{status[0]}</span>}
   </span>
-  const error = call.status === 'failed' && call.error && <p className="m-0 pt-1 pl-[30px] text-body">{call.error}</p>
+  const error = (call.status === 'failed' || (call.status === 'blocked' && !call.connectionId)) && call.error && <p className="m-0 pt-1 pl-[30px] text-body">{call.error}</p>
   if (!input && !call.output) return <li className="py-1">{head}{error}</li>
   return <li className="py-0.5"><Collapsible>
     <CollapsibleTrigger className="group/row -ml-1 flex w-full min-w-0 cursor-pointer items-center rounded-md border-0 bg-transparent px-1 py-0.5 text-left text-inherit hover:bg-tint">{head}<I icon={ArrowRight01Icon} size={11} className="ml-1.5 shrink-0 text-mute-2 opacity-0 group-hover/row:opacity-100 group-data-panel-open/row:rotate-90 group-data-panel-open/row:opacity-100" /></CollapsibleTrigger>
@@ -153,9 +153,10 @@ function Detail({ title, text }: { title: string; text: string }) {
 
 function Blocked({ agent, call }: { agent: Agent; call: ToolCall }) {
   const connectionId = call.connectionId
+  if (!connectionId) return null
   return <div className={cn(CARD_SHELL, 'flex-row flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5')}>
     <Square call={call} />
-    {connectionId ? <AppBlocked agent={agent} call={call} connectionId={connectionId} /> : <span className="min-w-0 flex-1 text-[13px] text-ink">{call.error}</span>}
+    <AppBlocked agent={agent} call={call} connectionId={connectionId} />
   </div>
 }
 

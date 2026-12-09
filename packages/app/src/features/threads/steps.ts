@@ -131,6 +131,7 @@ function capital(text: string) {
 export function hintOf(input: string) {
   if (input.trim() === '{}') return undefined
   const value = /^\s*\{\s*"[^"]+":\s*"((?:[^"\\]|\\.)*)"/.exec(input)?.[1]
+  if (value === undefined && /^\s*[{[]/.test(input)) return undefined
   return (value ?? input).split('\n').find((line) => line.trim())?.trim()
 }
 

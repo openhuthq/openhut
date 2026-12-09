@@ -76,6 +76,7 @@ function through({ callTool, tool, args }: { callTool: string; tool: string; arg
 
 function replyTo({ last, callTool, shell, schedule, names }: { last: { role?: string; content?: unknown }; callTool: string | undefined; shell: string | undefined; schedule: string | undefined; names: string[] }): { content?: string; tool?: { name: string; args: string }; tools?: { name: string; args: string }[] } {
   if (last.role === 'tool') return { content: `TOOL RESULT: ${asText(last.content).slice(0, 20_000)}` }
+  if (asText(last.content).startsWith('Name this conversation')) return { content: 'Test thread' }
   const routine = /Routine rt_\w+: time for "([^"]+)"/.exec(asText(last.content))?.[1]
   if (routine) return { content: `ROUTINE RAN: ${routine}` }
   const wanted = /routine:\s*(\{[\s\S]+\})\s*$/i.exec(lastText(last.content))?.[1]

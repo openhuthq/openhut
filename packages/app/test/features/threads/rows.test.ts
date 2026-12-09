@@ -48,7 +48,7 @@ test('messages sent while a reply streams show after it, saved ones first, then 
   const saved: Said = { id: 'm3', role: 'user' }
   const sending: Said = { id: 'qlocal', role: 'user' }
   const rows = threadRows({ stored: [first, saved], live: chief('m2'), optimistic: [], queued: [sending], lead: 'chief', turns: [{ agentId: 'chief', state: 'running' }], busy: true })
-  assert.deepEqual(rows.map((row) => row.kind === 'message' ? `${row.message.id}${row.live ? ':live' : ''}` : row.agentId), ['m1', 'm2:live', 'm3', 'qlocal'])
+  assert.deepEqual(rows.map((row) => row.kind === 'message' ? `${row.message.id}${row.live ? ':live' : ''}${row.queued ? ':queued' : ''}` : row.agentId), ['m1', 'm2:live', 'm3:queued', 'qlocal:queued'])
 })
 
 test('an agent that already answered and is woken again (an approval, a routine) still shows its running turn', () => {

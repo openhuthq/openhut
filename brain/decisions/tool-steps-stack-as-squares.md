@@ -17,3 +17,5 @@ The old line showed up to three deduped marks and a text summary, with the runni
 ## Consequences
 - Asked calls never reach the line (`withoutCards`), so there is no "waiting" square; the ask is its own card.
 - The timeline merges repeats too (`runsOf`, shared with the stack): one row with ×N that opens to each call. The count sits after the label, not in the square, so labels stay aligned.
+- A blocked step with no app behind it shows its reason as a plain line under the step, never a framed card (owner, 2026-12-09); the card stays only for an app's tool, where it holds the permission control.
+- Text an agent writes before its first tool call stays in the reply, above the step row, and the rest goes below it (owner, 2026-12-09): folding it into the step list made long text vanish the moment a tool started, and putting the row above it pushed text down while it was being read.

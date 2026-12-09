@@ -7,7 +7,7 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { SpecDataPart } from '@json-render/core'
 import { useJsonRenderMessage } from '@json-render/react'
-import { AlertCircleIcon, Copy01Icon } from '@hugeicons/core-free-icons'
+import { AlertCircleIcon, Clock01Icon, Copy01Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { advance, forget, stageOf, type Stage } from '@/lib/stage'
 import { ChatCall, ToolProgress, WAITING, Work, type ChatMessage, type TurnStatus } from '@openhut/common/threads/thread.ts'
@@ -24,7 +24,7 @@ import { useAgents } from '@/lib/queries/agents'
 import { agentPath } from '@/config/paths'
 import { Addressed, withMentions } from '@/features/threads/members'
 import { useFileSize, useHomeFiles, useThumb } from '@/features/threads/api/threads'
-import { replyOf, replyText } from '@openhut/common/threads/reply.ts'
+import { replyText } from '@openhut/common/threads/reply.ts'
 import { Notified, placeName, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { doneText, WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
@@ -76,11 +76,11 @@ export function Day({ iso }: { iso: string }) {
   return <div className="flex items-center gap-3 text-xs text-mute-2"><span className="h-px flex-1 bg-hair" />{label}<span className="h-px flex-1 bg-hair" /></div>
 }
 
-export function Message({ agent, thread, message, said, seen, live, step, failure, onRetry, onStop }: { agent: Agent; thread: SourcedThread; message: AgentMessage; said: (text: string) => boolean; seen: boolean; live: boolean; step?: string; failure?: string; onRetry?: () => unknown; onStop?: (agentId: string) => void }) {
+export function Message({ agent, thread, message, said, seen, queued = false, live, step, failure, onRetry, onStop }: { agent: Agent; thread: SourcedThread; message: AgentMessage; said: (text: string) => boolean; seen: boolean; queued?: boolean; live: boolean; step?: string; failure?: string; onRetry?: () => unknown; onStop?: (agentId: string) => void }) {
   const agents = useAgents().data
   const webhook = webhookOf(message.metadata)
   if (webhook && !callOf(message.metadata) && message.role === 'user') return <WebhookMessage webhook={webhook} at={thread.createdAt} />
-  if (message.role === 'user') return <UserMessage message={message} seen={seen ? thread.id : undefined} />
+  if (message.role === 'user') return <UserMessage message={message} seen={seen ? thread.id : undefined} queued={queued} />
   const moved = z.safeParse(Moved, message.metadata).data?.moved
   if (moved) return <MovedLine agentId={agent.id} threadId={moved} text={message.parts.flatMap((part) => part.type === 'text' ? [part.text] : []).join('')} />
   const author = z.safeParse(Addressed, message.metadata).data?.agentId ?? thread.lead
@@ -133,12 +133,13 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const stop = onStop && !stopping ? () => { setStopping(true); void Promise.resolve(onStop()).finally(() => setTimeout(() => setStopping(false), 2000)) } : undefined
   const failed = (message.metadata as { failed?: boolean } | undefined)?.failed === true
   const blocks = failed || failure ? [] : blocksOf(message)
+  const earlier = failed || failure ? [] : earlierText(message)
   const ids = changesOf(message)
   const thoughts = message.parts.flatMap((part) => part.type === 'reasoning' ? [{ text: part.text, state: part.state, ms: z.safeParse(ThoughtMeta, part.providerMetadata).data?.openhut.ms }] : [])
   const thought = live ? headingOf(thoughts.at(-1)?.text ?? '') : undefined
   const stored = workOf(message)
   const work = stored && withoutCards(stored)
-  const error = failure ?? (failed ? textOf(message) : errorUnder({ work, answered: blocks.length > 0 }) ?? (message.parts.some((part) => part.type !== 'step-start') ? undefined : 'Stopped.'))
+  const error = failure ?? (failed ? textOf(message) : errorUnder({ work, answered: blocks.length > 0 }) ?? (message.parts.some((part) => part.type !== 'step-start') && (message.metadata as { stopped?: unknown } | undefined)?.stopped !== true ? undefined : 'Stopped.'))
   const shownError = error !== undefined && error !== 'Stopped.' && again ? stillFailing(error) : error ?? ''
   const { spec, hasSpec } = useJsonRenderMessage(message.parts)
   const paths = live ? [] : homePathsIn(blocks.flatMap((block) => block.type === 'text' ? [block.text] : []).join('\n'))
@@ -161,6 +162,14 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const dock = useContext(ThinkingDock)
   const waiting = live && !blocks.length
   const running = stored && splitLive({ work: stored, live }).running
+  const typed = blocks.reduce((sum, block) => sum + (block.type === 'text' ? block.text.length : 0), 0)
+  const [paused, setPaused] = useState(false)
+  useEffect(() => {
+    setPaused(false)
+    if (!live) return
+    const timer = setTimeout(() => setPaused(true), 3000)
+    return () => clearTimeout(timer)
+  }, [typed, live])
   const status = waiting && <div role="status" className="mb-3 flex h-8 min-w-0 items-center gap-2.5 pl-0.5 text-sm text-ink phone:text-base/[20px]">
     <span className="grid size-8 shrink-0 place-items-center"><Orb state={running ? orbOf(running.tool) : 'solving'} size={28} label={agent.name} /></span>
     {shownStep && shownStep !== WAITING ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate"><span className="shimmer">{shownStep}</span></span><span className="text-mute"><Since from={moved.current.at} /></span></span>
@@ -170,17 +179,20 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
     {stop && <StopButton name={agent.name} onStop={stop} />}
   </div>
   const docked = status && dock ? createPortal(status, dock) : status
+  const working = live && blocks.length > 0 && !running && paused && <div role="status" className="mb-3 flex h-8 items-center pl-0.5 text-sm phone:text-base/[20px]"><span className="shimmer">{shownStep && shownStep !== WAITING ? shownStep : 'Working'}</span></div>
   if (waiting && !work && !ids.length && !thoughts.length) return docked
+  if (!live && error === 'Stopped.' && !message.parts.some((part) => part.type !== 'step-start')) return <span role="status" className="-mt-3 flex flex-wrap items-center gap-x-2 pl-[38px] text-sm text-mute phone:-mt-2">Stopped before replying{onRetry && <RetryButton onRetry={onRetry} />}</span>
   return <>{waiting && docked}{named && !waiting && <div className={cn(SYSTEM, 'justify-center')}>Message from <span className={cn('inline-flex items-center gap-1 font-medium text-body', live && 'talking')}><Face agent={agent} size={16} />{agent.name}</span></div>}<div data-reply={message.id} data-author={agent.id} className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
     <Tooltip label={agent.name} side="bottom"><span className={cn('-mt-1 shrink-0', live && !blocks.length && 'talking')}><Face agent={agent} size={28} /></span></Tooltip>
     <CopyMenu text={textOf(message)}><div className={cn(agentRowHeight({ named, answered: blocks.length > 0 || !!work }), 'flex min-w-0 flex-col gap-2 rounded-xl transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu')}>
       {thoughts.length > 0 && <Thoughts thoughts={thoughts} live={live} />}
-      {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} docked={waiting} onRetry={onRetry} />}
+      {earlier.map((text, index) => <ReplyText key={`earlier-${index}`} live={false} found={found} text={withMentions({ text: bullets(media(text)), agents, mentions })} />)}
+      {work && <WorkLine agent={agent} work={work} live={live} answered={blocks.length > 0} docked={waiting} onRetry={onRetry} />}
       {blocks.map((block, index) => block.type === 'text'
         ? <ReplyText key={index} live={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })} />
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
-      {live && blocks.length > 0 && !running && <span role="status" className="shimmer w-fit text-sm">{shownStep && shownStep !== WAITING ? shownStep : 'Working'}</span>}
+      {working && (dock ? createPortal(working, dock) : working)}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} agentId={agentId} card={part.data} done={said?.(doneText(part.data)) ?? false} />)}
       {message.parts.map((part, index) => part.type === 'data-artifact' && <parts.Artifact key={index} agentId={agentId} threadId={threadId} data={part.data} />)}
       {message.parts.flatMap((part, index) => part.type === 'data-asked' ? part.data.map((each, at) => <AskedCard key={`${index}-${at}`} asked={each} helper={agents.find((agent) => agent.id === each.agentId)} />) : [])}
@@ -220,7 +232,7 @@ function HandoffLine({ from, to }: { from: Agent; to: Agent[] }) {
 
 export const Authored = z.object({ author: z.string() })
 
-function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }) {
+function UserMessage({ message, seen, queued = false }: { message: AgentMessage; seen?: string; queued?: boolean }) {
   const text = textOf(message)
   const mentioned = filesNamedIn(text).map((path) => ({ url: path, filename: nameOf(path), mediaType: mediaTypeOf(path) }))
   const files = [...message.parts.flatMap((part) => part.type === 'file' ? [part] : []), ...mentioned]
@@ -247,14 +259,18 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
       <span className="text-xs text-mute">{named(other)}</span>
       {sentFiles}
       {bubble('rounded-tl-[4px] bg-[color-mix(in_oklch,var(--ink)_6%,transparent)] text-ink origin-top-left')}
-      {seen && <SeenBy threadId={seen} />}
+      {queued ? <Queued /> : seen && <SeenBy threadId={seen} />}
     </div>
   </div>
   return <div className="flex min-w-0 flex-col items-end gap-1.5">
     {sentFiles}
     {bubble('rounded-br-[4px] bg-primary text-primary-foreground dark:bg-[color-mix(in_oklch,var(--ink)_13%,var(--canvas))] dark:text-ink origin-bottom-right')}
-    {seen && <SeenBy threadId={seen} />}
+    {queued ? <Queued /> : seen && <SeenBy threadId={seen} />}
   </div>
+}
+
+function Queued() {
+  return <span title="Sent. It's answered after the current reply" className="flex items-center gap-1 text-xs text-mute motion-safe:animate-[fadein_.2s_ease-out]"><I icon={Clock01Icon} size={12} />Queued</span>
 }
 
 const FOLD_PX = 264
@@ -320,9 +336,20 @@ function nameOf(path: string) {
 
 type Block = { type: 'text'; text: string } | { type: 'card' }
 
+const STEP_PARTS = new Set(['data-work', 'data-tool', 'data-calls'])
+
+function stepAt(message: AgentMessage): number {
+  const at = message.parts.findIndex((part) => STEP_PARTS.has(part.type))
+  return at < 0 ? 0 : at
+}
+
+function earlierText(message: AgentMessage): string[] {
+  return message.parts.slice(0, stepAt(message)).flatMap((part) => part.type === 'text' && part.text.trim() ? [part.text] : [])
+}
+
 function blocksOf(message: AgentMessage): Block[] {
   const blocks: Block[] = []
-  for (const part of replyOf(message.parts).reply) {
+  for (const part of message.parts.slice(stepAt(message))) {
     if (part.type === 'data-spec' && !blocks.some((block) => block.type === 'card')) blocks.push({ type: 'card' })
     if (part.type === 'text' && part.text) blocks.push({ type: 'text', text: part.text })
   }

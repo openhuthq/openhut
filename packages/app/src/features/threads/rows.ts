@@ -1,14 +1,14 @@
 type Said = { id: string; role: string; metadata?: unknown }
 type Turn = { agentId: string; state: 'queued' | 'running' }
 
-export type ThreadRow<T extends Said> = { kind: 'message'; message: T; live: boolean } | { kind: 'pending'; agentId: string; state: 'queued' | 'starting' }
+export type ThreadRow<T extends Said> = { kind: 'message'; message: T; live: boolean; queued?: boolean } | { kind: 'pending'; agentId: string; state: 'queued' | 'starting' }
 
 const metaOf = (message: Said) => (message.metadata ?? {}) as { to?: unknown; agentId?: unknown }
 export const authorOf = (message: Said, lead: string): string => typeof metaOf(message).agentId === 'string' ? String(metaOf(message).agentId) : lead
 
 export function threadRows<T extends Said>({ stored, live, optimistic, queued = [], lead, turns, busy }: { stored: T[]; live?: T; optimistic: T[]; queued?: T[]; lead: string; turns: Turn[]; busy: boolean }): ThreadRow<T>[] {
   const later = live ? stored.filter((message) => message.role === 'user' && message.id > live.id) : []
-  const after = [...later, ...queued].map((message) => ({ kind: 'message' as const, message, live: false }))
+  const after = [...later, ...queued].map((message) => ({ kind: 'message' as const, message, live: false, queued: true }))
   return [...answering({ base: [...stored.filter((message) => !later.includes(message)), ...optimistic], live, lead, turns, busy }), ...after]
 }
 
