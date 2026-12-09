@@ -15,6 +15,8 @@ import { artifacts } from '../plugins/artifacts/index.ts'
 import { progress } from '../plugins/progress/index.ts'
 import { hut } from '../plugins/hut/index.ts'
 import { skills } from '../plugins/skills/index.ts'
+import { claudeCode } from '../plugins/claude-code/index.ts'
+import { codex } from '../plugins/codex/index.ts'
 import { HttpError } from '../server/platform/http-error.ts'
 import type { Plugin } from './plugin.ts'
 import { asksPlugin } from './asks.ts'
@@ -28,7 +30,7 @@ export const pluginsFor = (agent: { profile?: string | null }): Plugin[] => plug
 export const startPlugins = (): void => { for (const plugin of plugins()) plugin.start?.() }
 
 function ordered(): Plugin[] {
-  const before = [base, models, chat, channels, self, hut, connections, keys, browser, onboarding]
+  const before = [base, models, chat, channels, self, hut, connections, keys, browser, claudeCode, codex, onboarding]
   const after = [inbox, post, cards, github, artifacts, progress, skills]
   return checked([...before, asksPlugin([...before, ...after]), ...after])
 }

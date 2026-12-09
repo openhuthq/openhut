@@ -2,7 +2,7 @@ import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
 import { isStarter, starterInstructions } from '@openhut/common/asks/ask.ts'
 import type { Selectable } from 'kysely'
 import { randomBytes } from 'node:crypto'
-import { SUMMARY_MAX, HIDDEN_CHARACTERS, canUse, inSidebar, type Access, type Agent, type AgentRecord, type ControlRecord, type CreateAgent, type AgentHealth, type AgentStatus, type Grant, type UpdateAgent } from '@openhut/common/agents/agent.ts'
+import { SUMMARY_MAX, HIDDEN_CHARACTERS, canUse, inSidebar, type Access, type Agent, type AgentRecord, type ControlRecord, type CreateAgent, type AgentHealth, type AgentStatus, type Coder, type Grant, type UpdateAgent } from '@openhut/common/agents/agent.ts'
 import type { Deleted } from '@openhut/common/api.ts'
 import { splitModelKey } from '@openhut/common/models/provider.ts'
 import { db, findRow } from '../platform/db.ts'
@@ -267,9 +267,9 @@ async function ungranted({ actor, id }: { actor: Caller; id: string }): Promise<
 
 async function updated({ actor, id, patch }: { actor: Caller; id: string; patch: UpdateAgent }): Promise<Agent> {
   const found = await agentService.find({ id })
-  const { codeExecution, browser, model, shared, people, sidebars, summary, wanted, ...rest } = patch
+  const { codeExecution, browser, coders, model, shared, people, sidebars, summary, wanted, ...rest } = patch
   const fields = { ...rest, ...summary !== undefined && { summary: oneLine(summary) } }
-  const controls = codeExecution !== undefined || browser !== undefined || model !== undefined || shared !== undefined || people !== undefined || sidebars !== undefined
+  const controls = codeExecution !== undefined || browser !== undefined || coders !== undefined || model !== undefined || shared !== undefined || people !== undefined || sidebars !== undefined
   if (controls && !mayEdit({ facts: found, actor })) throw new HttpError(403, `Only ${found.owner} or an admin can change where ${found.value.name} runs, its model, what it can run, or who can use it.`, { param: Object.keys(patch)[0] })
   if (!controls && !mayEdit({ facts: found, actor })) throw new HttpError(403, `Only ${found.owner} or an admin can change ${found.value.name}. You can chat with it.`)
   requireModel(model === found.control?.model ? undefined : model)
@@ -281,7 +281,7 @@ async function updated({ actor, id, patch }: { actor: Caller; id: string; patch:
   const value: AgentRecord = { ...facts.value, ...name && fields.instructions === undefined && isStarter(facts.value) && { instructions: starterInstructions(name) }, ...fields, ...name && { name } }
   await db.updateTable('agent').set({
     name: value.name, instructions: value.instructions, face: value.face, summary: value.summary ?? '', profile: value.profile ?? null, featured: value.featured, auto_archive_days: value.autoArchiveDays,
-    shared: !personal, ...model && { model }, ...codeExecution !== undefined && { code_execution: codeExecution }, ...browser !== undefined && { web_browser: browser },
+    shared: !personal, ...model && { model }, ...codeExecution !== undefined && { code_execution: codeExecution }, ...browser !== undefined && { web_browser: browser }, ...coders && { coders: [...new Set(coders)] },
   }).where('id', '=', id).execute()
   if (access) await setAccess({ id, ...access })
   await tellAgent(id)
@@ -365,7 +365,7 @@ async function factsFor(rows: AgentRow[]): Promise<AgentFacts[]> {
     id: row.id, owner: email.get(row.owner_id) ?? '', personal: !row.shared, row,
     value: { name: row.name, instructions: row.instructions, face: row.face, autoArchiveDays: row.auto_archive_days, ...row.summary && { summary: row.summary }, ...row.profile && { profile: row.profile }, featured: row.featured, createdAt: new Date(row.created_at).toISOString() },
     control: {
-      model: row.model, codeExecution: row.code_execution, browser: row.web_browser,
+      model: row.model, codeExecution: row.code_execution, browser: row.web_browser, coders: row.coders as Coder[],
       grants: grants.filter((each) => each.agent_id === row.id).map((each) => ({ connection: each.connection_id, at: new Date(each.created_at).toISOString() })),
       people: emails({ id: row.id, kind: 'use' }), sidebars: emails({ id: row.id, kind: 'sidebar' }),
     },
@@ -403,7 +403,7 @@ async function agentOf({ facts, actor, states }: { facts: AgentFacts; actor: Cal
   return {
     id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? defaultModel(), modelName: modelNameOf(control?.model ?? defaultModel()), wanted: 'running', asleep: !row?.awake,
     status: statusOf(states?.[facts.id]), health: health.health, healthDetail: health.detail, summary: value.summary ?? '', about: value.summary || jobOf({ instructions: value.instructions, name: value.name }), profile: value.profile ?? null, featured: value.featured, discordUserId, net: row.net,
-    instructions: value.instructions, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, face: value.face, canEdit: mayEdit({ facts, actor }),
+    instructions: value.instructions, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, coders: control?.coders ?? [], face: value.face, canEdit: mayEdit({ facts, actor }),
     changedBy: null, shared: !facts.personal, people: facts.control?.people ?? [], sidebars: facts.control?.sidebars ?? [], inSidebar: inSidebar(accessOf(facts), actor.email), owner: facts.owner,
     canManage: mayEdit({ facts, actor }), ...apply.state(facts.id), autoArchiveDays: value.autoArchiveDays, createdAt: value.createdAt,
   }

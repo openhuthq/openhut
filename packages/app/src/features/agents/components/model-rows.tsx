@@ -1,3 +1,4 @@
+import type React from 'react'
 import { AiMagicIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { I, ROW, ROW_VALUE } from '@/components/kit'
@@ -15,7 +16,7 @@ export function useAgentProviders(_agent: Agent) {
   return useProviders().data
 }
 
-export function ModelRows({ agent }: { agent: Agent }) {
+export function ModelRows({ agent, lead, className = ROW }: { agent: Agent; lead?: React.ReactNode; className?: string }) {
   const providers = useAgentProviders(agent)
   const update = useUpdateAgent(agent.id)
   const admin = useIsAdmin()
@@ -34,7 +35,7 @@ export function ModelRows({ agent }: { agent: Agent }) {
     setWanted(id)
     open(id)
   }
-  return <ModelPicker providers={providers} value={model} onPick={(key) => key && update.mutate({ model: key }, { onError: toastError })} onSetUp={admin && agent.canEdit ? setUp : undefined} disabled={!agent.canEdit} className={ROW} label="Model" row>
-    <I icon={AiMagicIcon} size={15} className="text-mute" />Model<span className={ROW_VALUE}><ModelValue providers={providers} value={model} known={model === agent.model ? agent.modelName : null} /></span>
+  return <ModelPicker providers={providers} value={model} onPick={(key) => key && update.mutate({ model: key }, { onError: toastError })} onSetUp={admin && agent.canEdit ? setUp : undefined} disabled={!agent.canEdit} className={className} label="Model" row>
+    {lead ?? <I icon={AiMagicIcon} size={15} className="text-mute" />}Model<span className={ROW_VALUE}><ModelValue providers={providers} value={model} known={model === agent.model ? agent.modelName : null} /></span>
   </ModelPicker>
 }

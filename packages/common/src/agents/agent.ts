@@ -2,6 +2,11 @@ import * as z from 'zod/mini'
 import { Timestamp, atLeastOneField } from '../api.ts'
 import { ModelKey } from '../models/provider.ts'
 
+// The coding agents an agent may steer, preferred first.
+export const CODERS = ['claude', 'codex'] as const
+export const Coders = z.array(z.enum(CODERS)).check(z.maxLength(CODERS.length))
+export type Coder = (typeof CODERS)[number]
+
 export const HIDDEN_CHARACTERS = /[\p{Cc}\p{Cf}]/gu
 
 export const AgentStatus = z.enum(['running', 'paused', 'stopped', 'missing'])
@@ -36,6 +41,7 @@ export const Agent = z.object({
   instructions: z.string(),
   codeExecution: z.boolean(),
   browser: z.boolean(),
+  coders: z._default(Coders, []),
   face: z._default(z.nullable(z.string()), null),
   canEdit: z.boolean(),
   changedBy: z._default(z.nullable(z.string()), null),
@@ -81,6 +87,7 @@ export const UpdateAgentFields = {
   wanted: z.optional(Wanted),
   codeExecution: z.optional(z.boolean()),
   browser: z.optional(z.boolean()),
+  coders: z.optional(Coders),
   face: z.optional(Face),
   shared: z.optional(z.boolean()),
   people: z.optional(Emails),
@@ -124,6 +131,7 @@ export const ControlRecord = z.object({
   model: ModelKey,
   codeExecution: z.boolean(),
   browser: z.boolean(),
+  coders: z._default(Coders, []),
   grants: z.array(z.object({ connection: z.string(), at: z.string() })),
   people: z._default(z.array(z.string()), []),
   sidebars: z._default(z.array(z.string()), []),

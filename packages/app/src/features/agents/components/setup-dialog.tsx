@@ -1,7 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import { AiBrain01Icon, CheckListIcon, TaskEdit01Icon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, Globe02Icon, SourceCodeIcon, PinIcon, PinOffIcon, Delete02Icon, Cancel01Icon, HistoryIcon, Key01Icon, Notification01Icon, SecurityLockIcon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
-import type { Agent } from '@openhut/common/agents/agent.ts'
+import { AiMagicIcon, AiBrain01Icon, CheckListIcon, TaskEdit01Icon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, Globe02Icon, CloudIcon, StarIcon, UserMultipleIcon, PinIcon, PinOffIcon, Delete02Icon, Cancel01Icon, HistoryIcon, Key01Icon, Notification01Icon, SecurityLockIcon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
+import type { Agent, Coder } from '@openhut/common/agents/agent.ts'
+import type { BrandName } from '@/components/brand-icons'
+import { useProviders } from '@/lib/queries/models'
+import { AGENT_BOX } from '@openhut/common/agents/box.ts'
+import { DEVICE_ICONS } from '@/lib/computers'
+import { useCloudUrl } from '@/lib/queries/setup'
 import type { ChannelKind } from '@openhut/common/channels/channel.ts'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
@@ -9,7 +14,7 @@ import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
-import { Choice, I, InWindow, MenuCard, PHONE_TABS, PILL, ROW, ROW_VALUE, Row, Rows, Section, Status, TINT } from '@/components/kit'
+import { Choice, Dot, I, InWindow, type Tone, MenuCard, PHONE_TABS, PILL, ROW_VALUE, Row, Rows, Section, Status, TINT } from '@/components/kit'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { agentPath } from '@/config/paths'
 import { AccessPicker } from '@/features/agents/components/access'
@@ -55,7 +60,6 @@ const SETUP_TABS = [
 const LINE = 'flex h-[42px] w-full items-center gap-3 text-sm text-ink no-underline'
 const PHONE_GROUP = 'flex flex-col phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/75 phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[58px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair phone:[&>*]:h-auto phone:[&>*]:min-h-12 phone:[&>*]:px-3.5 phone:[&>*]:gap-4 phone:[&>*]:text-[16px]'
 const VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-sm text-body'
-const CARD = 'flex flex-col -mx-2.5 phone:mx-0 phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/75 [&>*]:mx-0 [&>*]:flex [&>*]:h-auto [&>*]:min-h-10 [&>*]:w-full [&>*]:items-center [&>*]:gap-3 [&>*]:rounded-lg [&>*]:px-2.5 [&>*]:text-[13.5px] phone:[&>*]:rounded-none phone:[&>*]:px-3'
 const ICON_ACTION = 'grid size-8 place-items-center rounded-lg p-0 text-mute hover:bg-hover hover:text-ink'
 const KINDS: Record<ChannelKind, string> = { slack: 'Slack', discord: 'Discord', telegram: 'Telegram' }
 
@@ -138,7 +142,7 @@ function GeneralPane({ agent }: { agent: Agent }) {
   return <>
     <h2 className="sr-only">General</h2>
     <Body>
-      <div className="mb-5 flex items-center gap-3.5 pr-10 phone:pr-0">
+      <div className="mb-4 flex items-center gap-3.5 pr-10 phone:pr-0">
         <Button type="button" variant="bare" aria-label="Edit name and face" disabled={!agent.canEdit} onClick={() => open('customize')} className="h-auto shrink-0 rounded-full p-0"><Face agent={agent} size={52} /></Button>
         <span className="flex min-w-0 flex-1 flex-col items-start">
           <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('customize')} className="h-auto max-w-full truncate p-0 text-base font-semibold text-ink">{agent.name}</Button>
@@ -151,22 +155,85 @@ function GeneralPane({ agent }: { agent: Agent }) {
           {agent.canManage && agent.profile !== EGGHEAD.profile && <DeleteAgent agent={agent} />}
         </span>
       </div>
-      <div className={CARD}>
-        <ModelRows agent={agent} />
-        <AccessPicker owner={agent.owner ?? agent.ownerId} value={{ shared: agent.shared, people: agent.people }} title="Who can use it" className={cn(ROW, 'data-disabled:hover:bg-transparent')} disabled={!agent.canManage}
+      <Group title="Basics">
+        <ModelRows agent={agent} className={GROW} lead={<Tile hue="text-hue-violet" icon={AiMagicIcon} />} />
+        <AccessPicker owner={agent.owner ?? agent.ownerId} value={{ shared: agent.shared, people: agent.people }} title="Who can use it" className={cn(GROW, 'data-disabled:hover:bg-transparent')} disabled={!agent.canManage} lead={<Tile hue="text-hue-amber" icon={UserMultipleIcon} />}
           onChange={(access) => updateAgent.mutate(access, { onError: toastError })} />
-        <label className={LINE}><I icon={Globe02Icon} size={15} className="text-mute" />Browser
+      </Group>
+      <Group title="Capabilities" note={`Running code is always on. Turn on what else ${agent.name} may use.`}>
+        <label className={GROW}><Tile hue="text-hue-sky" icon={Globe02Icon} /><Two title="Browser" note="A real Chrome it drives, and you can take over" />
           <Switch className="ml-auto" checked={agent.browser} aria-label="Browser" disabled={!agent.canEdit} onCheckedChange={() => change({ browser: !agent.browser })} /></label>
-        {agent.canManage && <label className={LINE}><I icon={SourceCodeIcon} size={15} className="text-mute" />Run code<Switch className="ml-auto" checked={agent.codeExecution} aria-label="Run code" disabled={!agent.canEdit} onCheckedChange={() => change({ codeExecution: !agent.codeExecution })} /></label>}
-      </div>
-      <h3 className="m-0 mt-6 mb-1.5 text-xs font-normal text-mute phone:px-3.5 phone:text-[13px]">Runtime</h3>
-      <div className={CARD}>
+        <CoderRows agent={agent} onChange={(coders) => change({ coders })} />
+      </Group>
+      <Group title="Computer" note="Where it runs code and keeps its files between chats.">
+        <ComputerRow agent={agent} />
+      </Group>
+      <Group title="Threads">
         <ArchiveRow agent={agent} disabled={!agent.canEdit} onPick={(autoArchiveDays) => change({ autoArchiveDays })} />
-        <Button type="button" variant="bare" className={cn(LINE, 'px-2.5 hover:bg-hover')} onClick={() => phone ? navigate(agentPath({ agentId: agent.id, dialog: 'setup', detail: 'tasks' }), true) : setTools(true)}>
-          <I icon={CheckListIcon} size={15} className="text-mute" />Work<span className={VALUE}>{TASK_TOOLS.length} tools<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>
+        <Button type="button" variant="bare" className={cn(GROW, 'hover:bg-hover')} onClick={() => phone ? navigate(agentPath({ agentId: agent.id, dialog: 'setup', detail: 'tasks' }), true) : setTools(true)}>
+          <Tile hue="text-hue-green" icon={CheckListIcon} />Work<span className={VALUE}>{TASK_TOOLS.length} tools<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>
         </Button>
-      </div>
+      </Group>
     </Body>
+  </>
+}
+
+const GROW = 'flex min-h-[46px] w-full items-center gap-3 rounded-none border-0 bg-transparent px-3 py-1.5 text-left text-sm font-normal whitespace-nowrap text-ink no-underline'
+
+function Group({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return <section className="mt-5 first-of-type:mt-0">
+    <h3 className="m-0 text-[13px] font-semibold text-ink">{title}</h3>
+    {note && <p className="m-0 mt-0.5 text-xs text-mute">{note}</p>}
+    <div className="mt-2 flex flex-col overflow-hidden rounded-xl border border-hair bg-card [&>*+*]:border-t [&>*+*]:border-hair">{children}</div>
+  </section>
+}
+
+function Tile({ hue, icon, children }: { hue: string; icon?: IconSvgElement; children?: ReactNode }) {
+  return <span className={cn('grid size-[18px] shrink-0 place-items-center', hue)}>{icon ? <I icon={icon} size={17} /> : children}</span>
+}
+
+function Two({ title, note }: { title: string; note: string }) {
+  return <span className="grid min-w-0 gap-0.5"><span className="truncate">{title}</span><span className="truncate text-xs text-mute">{note}</span></span>
+}
+
+function ComputerRow({ agent }: { agent: Agent }) {
+  const cloud = !!useCloudUrl()
+  const memory = (agent.browser ? AGENT_BOX.browserMemoryMib : AGENT_BOX.memoryMib) / 1024
+  const chips = [`${AGENT_BOX.cpus} vCPU`, `${memory} GB`, ...agent.browser ? ['Chrome'] : []]
+  const [tone, word]: [Tone, string] = agent.asleep ? ['off', 'Asleep'] : agent.health === 'starting' ? ['wait', 'Starting'] : agent.health === 'answering' ? ['on', 'Awake'] : ['bad', 'Not answering']
+  return <div className={cn(GROW, 'py-2')}><Tile hue="text-hue-teal" icon={cloud ? CloudIcon : DEVICE_ICONS.server} />
+    <span className="grid min-w-0 flex-1 gap-1"><span className="text-sm text-ink">{cloud ? 'Cloud' : 'This server'}</span>
+      <span className="flex flex-wrap gap-1.5">{chips.map((chip) => <span key={chip} className="rounded-md bg-hover px-1.5 py-px text-xs text-body">{chip}</span>)}</span></span>
+    <span className="flex items-center gap-1.5 text-sm text-body"><Dot tone={tone} />{word}</span>
+  </div>
+}
+
+const CODER_ROWS = [
+  { id: 'claude', name: 'Claude Code', line: 'Steers Claude Code on your Claude seat', plan: 'Claude', glyph: 'anthropic', tint: '[&_path]:fill-[#d97757]!' },
+  { id: 'codex', name: 'Codex', line: 'Steers Codex on your ChatGPT plan, and makes images', plan: 'ChatGPT', glyph: 'openai', tint: '' },
+] as const satisfies readonly { id: Coder; name: string; line: string; plan: string; glyph: BrandName; tint: string }[]
+
+// Order is preference: the first coder in agent.coders is the one it reaches for first.
+function CoderRows({ agent, onChange }: { agent: Agent; onChange: (coders: Coder[]) => void }) {
+  const providers = useProviders().data
+  const on = agent.coders
+  const toggle = (id: Coder) => onChange(on.includes(id) ? on.filter((each) => each !== id) : [...on, id])
+  const preferred = CODER_ROWS.find(({ id }) => id === on[0])
+  return <>
+    {CODER_ROWS.map((one) => {
+      const missing = providers?.find(({ id }) => id === one.id)?.connected === false
+      return <label key={one.id} className={GROW}><Tile hue={one.tint}><Glyph name={one.glyph} size={16} /></Tile><Two title={one.name} note={missing ? `Connect ${one.plan} in Settings › Models to use it` : one.line} />
+        <Switch className="ml-auto" checked={on.includes(one.id)} aria-label={one.name} disabled={!agent.canManage} onCheckedChange={() => toggle(one.id)} /></label>
+    })}
+    {on.length > 1 && preferred && <DropdownMenu>
+      <DropdownMenuTrigger className={cn(GROW, 'hover:bg-hover')} disabled={!agent.canManage}>
+        <Tile hue="text-hue-slate" icon={StarIcon} /><span className="shrink-0">Preferred for code</span>
+        <span className={ROW_VALUE}><Glyph name={preferred.glyph} size={13} /><span className="truncate">{preferred.name}</span><I icon={UnfoldMoreIcon} size={12} className="text-mute" /></span>
+      </DropdownMenuTrigger>
+      <MenuCard label="Preferred for code" row>
+        {CODER_ROWS.map((one) => <Choice key={one.id} icon={<Glyph name={one.glyph} size={14} />} name={one.name} selected={on[0] === one.id} onClick={() => onChange([one.id, ...on.filter((each) => each !== one.id)])} />)}
+      </MenuCard>
+    </DropdownMenu>}
   </>
 }
 
@@ -193,8 +260,8 @@ function archiveWord(days: number | null) {
 
 function ArchiveRow({ agent, disabled, onPick }: { agent: Agent; disabled: boolean; onPick: (days: number | null) => void }) {
   return <DropdownMenu>
-    <DropdownMenuTrigger className={ROW} disabled={disabled}>
-      <I icon={ArchiveIcon} size={15} className="shrink-0 text-mute" /><span className="shrink-0">Archive idle threads</span>
+    <DropdownMenuTrigger className={cn(GROW, 'hover:bg-hover')} disabled={disabled}>
+      <Tile hue="text-hue-slate" icon={ArchiveIcon} /><span className="shrink-0">Archive idle threads</span>
       <span className={ROW_VALUE}><span className="truncate">{archiveWord(agent.autoArchiveDays)}</span><I icon={UnfoldMoreIcon} size={12} className="text-mute" /></span>
     </DropdownMenuTrigger>
     <MenuCard label="Archive idle threads" row>

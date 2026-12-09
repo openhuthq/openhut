@@ -54,7 +54,7 @@ export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
     summary text not null default '', face text, profile text, featured boolean not null default false,
     model text not null default 'claude:sonnet', fallback_model text, helper_models text not null default '{}',
     net integer unique not null check (net between 1 and 250), code_execution boolean not null default true,
-    web_browser boolean not null default false, shared boolean not null default false, auto_archive_days integer default 1,
+    web_browser boolean not null default false, coders text[] not null default '{}', shared boolean not null default false, auto_archive_days integer default 1,
     awake boolean not null default false, channel_key text not null, token_epoch integer not null default 0,
     compute_usd real not null default 0, last_active_at timestamptz, created_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists avatar (
@@ -103,6 +103,7 @@ async function dropRetired(): Promise<void> {
     await sql`drop table acp_session`.execute(db)
   }
   await pglite.exec('drop table if exists computer; alter table agent drop column if exists runs_on')
+  await pglite.exec("alter table agent add column if not exists coders text[] not null default '{}'")
 }
 
 export async function allowOnly({ table, column, values }: { table: string; column: string; values: readonly string[] }): Promise<void> {

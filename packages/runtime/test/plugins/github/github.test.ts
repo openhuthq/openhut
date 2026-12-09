@@ -66,7 +66,7 @@ test('only the agent\'s first comment in a thread is signed', async () => {
 })
 
 test('agents with GitHub are told to add the OpenHut-Agent trailer to their commits', () => {
-  const agent = { id: 'ag_ghsignag', name: 'Database', instructions: '', slots: {} as never, net: 71, code_execution: true, web_browser: false }
+  const agent = { id: 'ag_ghsignag', name: 'Database', instructions: '', slots: {} as never, net: 71, code_execution: true, web_browser: false, coders: [] }
   const ctx = { agent, gateway: '', token: '', channelKey: '', secrets: [] }
   assert.match(github.agent({ ...ctx, connections: [{ name: 'GitHub', kind: 'github' }] }).instructions ?? '', /git commit --trailer "OpenHut-Agent: Database"/)
   assert.equal(github.agent({ ...ctx, connections: [{ name: 'Linear', kind: 'linear' }] }).instructions, '')
