@@ -1,0 +1,16 @@
+---
+name: openhut-ios-release
+description: Ship the OpenHut iPhone app (packages/phone) to TestFlight and the App Store. Use when the phone app's native side changes or for a store release.
+---
+Day-to-day app changes reach phones with the server's app pack. Only Capacitor plugin or native config changes need a store release.
+
+**Secrets** are in the Drive folder "OpenHut iOS signing secrets" (README lists the IDs): App Store Connect API key "OpenHut CI" (Admin, key GSZJA4HNL9), Apple Distribution .p12 and its password, App Store profile. Team 59SL6MZZ8F. App Store Connect app id 6836418708, bundle dev.openhut.app.
+
+**Build and upload** (bump the build number every time):
+1. `npm ci && npm --prefix packages/app run build && (cd packages/phone && npx cap sync ios)`
+2. `xcodebuild -project packages/phone/ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath OpenHut.xcarchive -allowProvisioningUpdates DEVELOPMENT_TEAM=59SL6MZZ8F CURRENT_PROJECT_VERSION=<yyyymmddN> archive`
+3. `xcodebuild -exportArchive -archivePath OpenHut.xcarchive -exportOptionsPlist export.plist -exportPath out -allowProvisioningUpdates -authenticationKeyPath AuthKey_GSZJA4HNL9.p8 -authenticationKeyID GSZJA4HNL9 -authenticationKeyIssuerID f4c378c7-87f3-4064-988c-ed252ab6920c` with `method app-store-connect`, `destination upload`, `teamID 59SL6MZZ8F`.
+
+**Listing**: fill it with the App Store Connect API (a JWT signed by the key), not by clicking. App Privacy is web-only: "Data Not Collected" (the app only talks to the user's own server). China mainland is off: it needs an ICP filing.
+
+**App Review sign-in**: phones only sign in by QR, so reviewers get a review code: an owner or admin on the demo hut calls `POST /api/phone-codes {"days": 30}`. That code is reusable until it expires or a new review code replaces it. Attach its QR image to the review notes and say: open it on your Mac, then tap Scan QR code.
