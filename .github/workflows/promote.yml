@@ -94,6 +94,7 @@ jobs:
           echo "openhut.dev/ serves $(grep '^OPENHUT_BUILD=' dist/install.sh)" | tee -a "$GITHUB_STEP_SUMMARY"
 
   github-release:
+    # One GitHub release per major version (0.6, 0.7), for self-hosters; builds in between get none.
     # The `release tags` ruleset lets only deploy keys and admins create v* tags, so the tag goes up with RELEASE_TAG_KEY.
     needs: [green, stable]
     runs-on: ubuntu-latest
@@ -112,7 +113,8 @@ jobs:
           SHA: ${{ needs.green.outputs.sha }}
         run: |
           build=$(sed -n 's/^OPENHUT_BUILD="\(.*\)"$/\1/p' dist/install.sh)
-          gh release view "v$build" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && { echo "v$build already released"; exit 0; }
+          latest=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          [ "$(echo "${latest#v}" | cut -d. -f1,2)" = "$(echo "$build" | cut -d. -f1,2)" ] && { echo "$latest already covers ${build%.*}: one GitHub release per major version"; exit 0; }
           printf '%s\n' "$RELEASE_TAG_KEY" > "$RUNNER_TEMP/tag-key" && chmod 600 "$RUNNER_TEMP/tag-key"
           export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/tag-key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
           git init -q t && cd t
