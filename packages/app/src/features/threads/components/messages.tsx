@@ -133,7 +133,6 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const stop = onStop && !stopping ? () => { setStopping(true); void Promise.resolve(onStop()).finally(() => setTimeout(() => setStopping(false), 2000)) } : undefined
   const failed = (message.metadata as { failed?: boolean } | undefined)?.failed === true
   const blocks = failed || failure ? [] : blocksOf(message)
-  const stoppedReply = (message.metadata as { stopped?: unknown } | undefined)?.stopped === true
   const earlier = failed || failure ? [] : earlierText(message)
   const ids = changesOf(message)
   const thoughts = message.parts.flatMap((part) => part.type === 'reasoning' ? [{ text: part.text, state: part.state, ms: z.safeParse(ThoughtMeta, part.providerMetadata).data?.openhut.ms }] : [])
@@ -191,7 +190,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
       {earlier.map((text, index) => <ReplyText key={`earlier-${index}`} live={false} found={found} text={withMentions({ text: bullets(media(text)), agents, mentions })} />)}
       {work && <WorkLine agent={agent} work={work} live={live} answered={blocks.length > 0} docked={waiting} onRetry={onRetry} />}
       {blocks.map((block, index) => block.type === 'text'
-        ? <ReplyText key={index} live={live && index === blocks.length - 1} words={(live || stoppedReply) && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })} />
+        ? <ReplyText key={index} live={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })} />
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
       {working && (dock ? createPortal(working, dock) : working)}
@@ -211,9 +210,9 @@ const USER_PLUGINS = [remarkGfm, fileNames]
 
 const LIVE_WORDS = [words]
 
-const ReplyText = memo(function ReplyText({ text, found, live, words = live }: { text: string; found: Set<string> | undefined; live: boolean; words?: boolean }) {
+const ReplyText = memo(function ReplyText({ text, found, live }: { text: string; found: Set<string> | undefined; live: boolean }) {
   const plugins = useMemo(() => found?.size ? [remarkGfm, linkHomeFiles(found), fileLines] : [remarkGfm, fileLines], [found])
-  return <div className="msg-t text-base/[22px]"><Markdown remarkPlugins={plugins} rehypePlugins={words ? LIVE_WORDS : undefined} components={REPLY_PARTS}>{text}</Markdown></div>
+  return <div className="msg-t text-base/[22px]"><Markdown remarkPlugins={plugins} rehypePlugins={live ? LIVE_WORDS : undefined} components={REPLY_PARTS}>{text}</Markdown></div>
 })
 
 const Handed = z.object({ handoff: z.literal('done'), to: z.array(z.string()) })
