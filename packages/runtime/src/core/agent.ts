@@ -19,7 +19,7 @@ export type AgentPart = {
   secrets?: Record<string, string>
 }
 
-export type ContentKind = 'instructions' | 'memory' | 'skill' | 'file' | 'upload' | 'cache'
+export type ContentKind = 'instructions' | 'skill' | 'file' | 'upload' | 'cache'
 export type ContentRef = { kind: ContentKind; name: string }
 export type ChatEvent = { type: 'text'; delta: string } | { type: 'reasoning'; delta: string } | { type: 'tool'; progress: unknown } | { type: 'status'; text: string } | { type: 'error'; message: string } | { type: 'done'; finish: string | null | undefined; ended: boolean }
 export type AgentStatus = 'running' | 'exited' | 'created'

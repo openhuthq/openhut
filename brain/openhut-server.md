@@ -92,9 +92,9 @@ The code carries no comments (Skyfleet's coding style), so the reasons live here
 - Deleting a skill runs `rm -rf` inside a throwaway `docker run --rm` of the agent image (runsc, uid 10000, no network, only the agent's home mounted). agentd can't delete the folder itself safely: every agent is uid 10000 on the host, so a `skills` folder the agent swapped for a symlink could point root, or uid 10000, at another agent's files. Inside the container a symlink can only resolve within that agent's own home.
 
 ## Memory
-- Hermes's memory is two files in the agent's home: `memories/MEMORY.md` (shown as Notes) and `memories/USER.md` (shown as About people). Entries are separated by `\n§\n`, and the limits are 2,200 and 1,375 characters (Hermes defaults; we don't override them). `GET`/`PATCH /api/agents/:id/memory` read and rewrite them; the agent page shows them under Skills (owner, 2026-11-15).
-- Hermes re-reads the file under its own lock before every memory change, so dashboard edits stick as long as each entry and the total stay under the limit; the service refuses anything else. It freezes memory into the system prompt when a session starts, so edits apply from the agent's next conversation.
-- agentd rewrites a memory file in place with the same `O_NOFOLLOW` + `/proc/self/fd` checks as skills and never creates one, so a file the agent never saved can't be edited. It doesn't take Hermes's `.lock`, because Node has no `flock`; a dashboard edit racing an agent write could drop one of the two.
+- One list per agent, on the server only (owner, 2026-12-09, `decisions/memory-on-server.md`): the `memory` table, one row per agent, `entries text[]`, 3,600 characters in all. No files in the box.
+- The agent changes it with `save_memory` (`plugins/memory`, through `call_tool`): add, replace or remove by a piece of the line, Hermes's shape. It answers with the whole list. Every chat's prompt lists it, so a save shows in the next turn.
+- `GET`/`PATCH /api/agents/:id/memory` read and replace the list (owner or admin edits). At boot the old `agent_memory` rows (Notes and People, `§`-separated) became one list, people first, and the table was dropped. Old `~/memories/` files in boxes are left unread.
 
 ## Chat (threads)
 - One chat per person per agent: `POST /api/threads {agentId}` returns that person's thread, creating it the first time. `POST /api/threads/:id/chat` takes only the new user message (or a retry, which drops our stored last answer and resends the message).

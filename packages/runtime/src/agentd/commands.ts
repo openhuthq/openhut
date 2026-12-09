@@ -15,8 +15,8 @@ const MAX_LISTED = 200
 const MAX_COMMAND = 100_000
 const MAX_OUTPUT = 60_000
 const MAX_EXEC_MS = 170_000
-const READABLE: Kind[] = ['skill', 'memory', 'file', 'upload', 'cache']
-const WRITABLE: Kind[] = ['skill', 'memory', 'upload']
+const READABLE: Kind[] = ['skill', 'file', 'upload', 'cache']
+const WRITABLE: Kind[] = ['skill', 'upload']
 const REMOVABLE: Kind[] = ['upload', 'skill-folder']
 
 

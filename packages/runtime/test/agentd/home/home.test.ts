@@ -11,27 +11,16 @@ const { agentHome, listSkills, skillsFound } = await import('../../../src/agentd
 const { openInside, readInside } = await import('../../../src/agentd/home/safe-fs.ts')
 const id = 'ag_hometest'
 const root = `${data}/agents/${id}`
-mkdirSync(`${root}/memories`, { recursive: true })
 mkdirSync(`${root}/skills/invoices`, { recursive: true })
-writeFileSync(`${root}/memories/MEMORY.md`, 'Late means 5 days.\n§\nRefunds need David.')
 writeFileSync(`${root}/skills/invoices/SKILL.md`, '---\nname: invoices\n---\n')
 writeFileSync(`${data}/secret`, 'TOP SECRET')
 
 test('a path names one kind of thing in the home, and anything else is refused', () => {
   assert.equal(agentHome.kindOf('skills/research/arxiv/SKILL.md'), 'skill')
   assert.equal(agentHome.kindOf('skills/research/arxiv'), 'skill-folder')
-  assert.equal(agentHome.kindOf('memories/USER.md'), 'memory')
   assert.equal(agentHome.kindOf('home/uploads/notes.txt'), 'upload')
   assert.equal(agentHome.kindOf('home/reports/q3.csv'), 'file')
-  for (const bad of ['config.yaml', '.env', 'memories/other.md', 'skills/.bundled_manifest', 'home/../config.yaml', 'home/', 'platforms/whatsapp/session', 'state.db', 42]) assert.equal(agentHome.kindOf(bad), undefined, String(bad))
-})
-
-test('memory: reads a saved file, rewrites it in place, never creates a missing one', { skip }, () => {
-  assert.equal(agentHome.read({ id, path: 'memories/MEMORY.md' })?.toString(), 'Late means 5 days.\n§\nRefunds need David.')
-  assert.equal(agentHome.read({ id, path: 'memories/USER.md' }), null)
-  agentHome.write({ id, path: 'memories/MEMORY.md', body: Buffer.from('Depot closes at 18:00') })
-  assert.equal(readFileSync(`${root}/memories/MEMORY.md`, 'utf8'), 'Depot closes at 18:00')
-  assert.throws(() => agentHome.write({ id, path: 'memories/USER.md', body: Buffer.from('x') }), /not saved/)
+  for (const bad of ['config.yaml', '.env', 'memories/MEMORY.md', 'skills/.bundled_manifest', 'home/../config.yaml', 'home/', 'platforms/whatsapp/session', 'state.db', 42]) assert.equal(agentHome.kindOf(bad), undefined, String(bad))
 })
 
 test('a synced upload replaces the file of that name in place and keeps the old copy in the trash', () => {
@@ -51,10 +40,11 @@ test('a skill is rewritten in place, and an empty body is refused', { skip }, ()
   assert.throws(() => agentHome.write({ id, path: 'skills/gone/SKILL.md', body: Buffer.from('x') }), /gone/)
 })
 
-test('a symlinked memory file is never read or written', { skip }, () => {
-  symlinkSync(`${data}/secret`, `${root}/memories/USER.md`)
-  assert.equal(agentHome.read({ id, path: 'memories/USER.md' }), null)
-  assert.throws(() => agentHome.write({ id, path: 'memories/USER.md', body: Buffer.from('pwned') }), /not saved/)
+test('a symlinked skill file is never read or written', { skip }, () => {
+  mkdirSync(`${root}/skills/evil`, { recursive: true })
+  symlinkSync(`${data}/secret`, `${root}/skills/evil/SKILL.md`)
+  assert.equal(agentHome.read({ id, path: 'skills/evil/SKILL.md' }), null)
+  assert.throws(() => agentHome.write({ id, path: 'skills/evil/SKILL.md', body: Buffer.from('pwned') }), /gone/)
   assert.equal(readFileSync(`${data}/secret`, 'utf8'), 'TOP SECRET')
 })
 

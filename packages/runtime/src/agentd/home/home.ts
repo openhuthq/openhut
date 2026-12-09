@@ -4,8 +4,6 @@ import { openInside, readInside } from './safe-fs.ts'
 import { isHomePath, MAX_FILE_BYTES, isUploadName, readHomeFile, removeUploads, replaceUpload, saveNew, statHomeFiles } from './uploads.ts'
 import { AGENT_OWNER, realHome } from '../host.ts'
 
-const MEMORY_FILES = new Set(['MEMORY.md', 'USER.md'])
-const MAX_MEMORY_BYTES = 64_000
 const SEGMENT = /^[A-Za-z0-9][\w.-]{0,63}$/
 const SKILL_FILE = 'SKILL.md'
 const MANIFEST = '.bundled_manifest'
@@ -20,7 +18,6 @@ export const agentHome = {
     if (typeof path !== 'string') return undefined
     const [top, ...rest] = path.split('/')
     const inner = rest.join('/')
-    if (top === 'memories') return MEMORY_FILES.has(inner) ? 'memory' : undefined
     if (top === 'skills') {
       if (inner.endsWith('/SKILL.md') && isSkillPath(inner.slice(0, -'/SKILL.md'.length))) return 'skill'
       return isSkillPath(inner) ? 'skill-folder' : undefined
@@ -33,7 +30,6 @@ export const agentHome = {
   limitOf(path: string): number {
     const kind = agentHome.kindOf(path)
     if (kind === 'skill') return MAX_SKILL_BYTES
-    if (kind === 'memory') return MAX_MEMORY_BYTES
     if (kind === 'file' || kind === 'upload' || kind === 'cache') return MAX_FILE_BYTES
     throw new Error('that path can\'t be read')
   },
@@ -48,10 +44,6 @@ export const agentHome = {
       case 'skill': {
         const body = readInside({ root, file: path, limit: MAX_SKILL_BYTES + 1 })
         if (body !== undefined && Buffer.byteLength(body) > MAX_SKILL_BYTES) throw new Error('that skill is too large to open here')
-        return body === undefined ? null : Buffer.from(body)
-      }
-      case 'memory': {
-        const body = readInside({ root, file: path, limit: MAX_MEMORY_BYTES })
         return body === undefined ? null : Buffer.from(body)
       }
       case 'file':
@@ -71,11 +63,6 @@ export const agentHome = {
         if (!body.length || body.length > MAX_SKILL_BYTES) throw new Error('missing or oversized skill body')
         if (create && saveNew({ root, dir: path.slice(0, -'/SKILL.md'.length), names: [SKILL_FILE], body, owner: AGENT_OWNER })) return path
         overwrite({ root, path, body, gone: 'that skill is gone' })
-        return path
-      case 'memory':
-        if (body.length > MAX_MEMORY_BYTES) throw new Error('oversized memory')
-        if (create && saveNew({ root, dir: 'memories', names: [path.slice('memories/'.length)], body, owner: AGENT_OWNER })) return path
-        overwrite({ root, path, body, gone: 'the agent has not saved that memory yet' })
         return path
       case 'upload':
         return `home/${replaceUpload({ home: `${root}/home`, name: path.split('/').at(-1) ?? '', body, owner: AGENT_OWNER, trash: `${config.data}/trash/${Date.now()}-${id}/home/uploads` })}`
@@ -153,4 +140,4 @@ function entriesOf(dir: string) {
   }
 }
 
-export type Kind = 'skill' | 'skill-folder' | 'memory' | 'file' | 'upload' | 'cache'
+export type Kind = 'skill' | 'skill-folder' | 'file' | 'upload' | 'cache'

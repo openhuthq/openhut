@@ -35,7 +35,7 @@ export const agentBox = {
   },
 
   makeHome(id: string): void {
-    for (const sub of ['', '/home', '/memories', '/skills']) {
+    for (const sub of ['', '/home', '/skills']) {
       const dir = `${home(id)}${sub}`
       mkdirSync(dir, { recursive: true })
       own({ path: dir, uid: AGENT_UID, gid: AGENT_UID, mode: 0o700 })
