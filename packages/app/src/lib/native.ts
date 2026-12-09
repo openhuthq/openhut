@@ -17,6 +17,11 @@ const LAST_LINK = 'last-link'
 
 export type { Hut } from './huts.ts'
 export const LAUNCHER = Capacitor.getPlatform() === 'android' ? 'https://localhost' : 'capacitor://localhost'
+const HOSTED_LAUNCHER = 'https://openhut.dev/phone/'
+
+export function inLauncher(): boolean {
+  return location.origin === LAUNCHER || location.href.startsWith(HOSTED_LAUNCHER)
+}
 
 export function hereUrl(): string {
   return `${location.origin}${BASE}`

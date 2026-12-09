@@ -15,6 +15,7 @@ const HEADERS = {
 // `/` is the stable install.sh on dl.openhut.dev (pinned to the stable image by digest, published there by Promote).
 const STABLE_INSTALLER = 'https://dl.openhut.dev/channels/stable/install.sh'
 const PREVIEW_BOT = /bot|facebookexternalhit|slack|whatsapp|telegram|discord|linkedin|skype|embedly|iframely|preview|crawler|spider/i
+const LAUNCHER_CSP = "default-src 'self'; img-src 'self' data: blob: https: http:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self' 'unsafe-inline'; connect-src 'self' https: http:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 const PAGE_CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 
 export default {
@@ -27,7 +28,7 @@ export default {
     const asset = installer ? undefined : await env.ASSETS.fetch(new Request(url, request))
     const response = asset ? new Response(asset.body, asset) : new Response(null, { status: 302, headers: { location: STABLE_INSTALLER } })
     for (const [name, value] of Object.entries(HEADERS)) response.headers.set(name, value)
-    if (response.headers.get('content-type')?.startsWith('text/html')) response.headers.set('content-security-policy', PAGE_CSP)
+    if (response.headers.get('content-type')?.startsWith('text/html')) response.headers.set('content-security-policy', url.pathname.startsWith('/phone/') ? LAUNCHER_CSP : PAGE_CSP)
     return response
   },
 }
