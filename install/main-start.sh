@@ -2,8 +2,9 @@
 set -eu
 J=/opt/openhut
 LOG=/data/log
-mkdir -p /data/app /data/log /data/caddy /data/update
-chown -R openhut:openhut /data/app /data/caddy /data/update; chmod 0700 /data/app /data/caddy; chmod 0755 /data/update
+mkdir -p /data/app /data/log /data/update /data/proxy
+chown -R openhut:openhut /data/app /data/update /data/proxy; chmod 0700 /data/app; chmod 0755 /data/update
+export OPENHUT_CADDYFILE=/data/proxy/Caddyfile
 touch /data/install.lock
 mark() { echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') $*" >> "$LOG/boot.log"; }
 supervise() { log=$1; shift; while :; do "$@" >> "$log" 2>&1 || true; sleep 2; done; }
@@ -31,9 +32,4 @@ supervise "$LOG/agentd.log" node "$J/packages/runtime/src/agentd/agentd.ts" &
 i=0; until [ -S /run/agentd/agentd.sock ]; do i=$((i+1)); [ $i -gt 300 ] && { mark "agentd failed"; exit 1; }; sleep 0.2; done
 mark "agentd started"
 
-caddy() {
-  i=0; until [ -s /data/app/Caddyfile ]; do i=$((i+1)); [ $i -gt 600 ] && return 1; sleep 0.2; done
-  XDG_DATA_HOME=/data/caddy XDG_CONFIG_HOME=/data/caddy supervise /data/log/caddy.log su-exec openhut /usr/local/bin/caddy run --config /data/app/Caddyfile --adapter caddyfile --watch
-}
-[ -n "${OPENHUT_PROXY:-}${OPENHUT_CLOUD:-}" ] || caddy &
 server

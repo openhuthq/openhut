@@ -84,11 +84,22 @@ PORTS="-p 80:80 -p 443:443 -p 127.0.0.1:8787:8787"; [ -z "$PROXY" ] || PORTS="-p
 start() {
   $D network inspect openhut >/dev/null 2>&1 || $D network create openhut >/dev/null
   $D run -d --name openhut --hostname openhut --network openhut --restart unless-stopped --privileged --read-only --tmpfs /run:size=256m --tmpfs /tmp:size=1g \
-    --sysctl net.ipv4.ip_unprivileged_port_start=80 -v openhut-docker:/var/lib/docker -v openhut-data:/data \
-    $PORTS --log-opt max-size=10m --log-opt max-file=3 \
+    -v openhut-docker:/var/lib/docker -v openhut-data:/data -v openhut-proxy:/data/proxy --log-opt max-size=10m --log-opt max-file=3 \
     -e "OPENHUT_NAME=$NAME" -e "OPENHUT_URL=$URL" ${MODEL:+-e "OPENHUT_MODEL=$MODEL"} ${RESOLVER:+-e "RESOLVER=$RESOLVER"} \
-    ${PROXY:+-e "OPENHUT_PROXY=$PROXY"} ${PROXY_NET:+-e "OPENHUT_PROXY_NETWORK=$PROXY_NET"} ${BIND:+-e "OPENHUT_BIND=$BIND"} --env-file "$HOSTING_ENV" "$IMAGE" >/dev/null &&
-    { [ -z "$PROXY_NET" ] || $D network connect "$PROXY_NET" openhut; }
+    ${PROXY:+-e "OPENHUT_PROXY=$PROXY"} ${PROXY_NET:+-e "OPENHUT_PROXY_NETWORK=$PROXY_NET"} ${BIND:+-e "OPENHUT_BIND=$BIND"} --env-file "$HOSTING_ENV" "$IMAGE" >/dev/null
+}
+# The proxy holds the ports and outlives updates: while openhut restarts, it holds each request (lb_try_duration) instead of failing it
+SETUP="1 $PORTS $PROXY_NET" NEWPROXY=
+proxy() {
+  [ "$($D container inspect -f '{{index .Config.Labels "openhut.proxy"}}' openhut-proxy 2>/dev/null || true)" != "$SETUP" ] || return 0
+  $D rm -f openhut-proxy >/dev/null 2>&1 || true
+  $D run --rm -v openhut-data:/data -v openhut-proxy:/proxy --entrypoint sh "$IMAGE" -c \
+    '[ -e /proxy/caddy ] || [ ! -d /data/caddy/caddy ] || cp -a /data/caddy/caddy /proxy/caddy; chown -R openhut:openhut /proxy' >/dev/null &&
+  $D run -d --name openhut-proxy --hostname openhut-proxy --network openhut --restart unless-stopped --read-only --tmpfs /tmp:size=64m \
+    --cap-drop ALL --security-opt no-new-privileges --sysctl net.ipv4.ip_unprivileged_port_start=80 --user openhut --label "openhut.proxy=$SETUP" \
+    -v openhut-proxy:/proxy -e XDG_DATA_HOME=/proxy -e XDG_CONFIG_HOME=/proxy $PORTS --log-opt max-size=10m --log-opt max-file=3 \
+    --entrypoint sh "$IMAGE" -c 'until [ -s /proxy/Caddyfile ]; do sleep 0.2; done; exec caddy run --config /proxy/Caddyfile --adapter caddyfile --watch' >/dev/null &&
+    { [ -z "$PROXY_NET" ] || $D network connect --alias openhut "$PROXY_NET" openhut-proxy; } && NEWPROXY=1
 }
 up() { i=0; until $D exec openhut curl -fsS http://127.0.0.1:8787/health 2>/dev/null | grep -q '"ok":true'; do i=$((i+1)); [ $i -gt 2400 ] && return 1; [ $((i % 12)) -ne 0 ] || printf .; sleep 0.25; done; }
 
@@ -106,9 +117,12 @@ say "Starting"
 undo() {
   $D rm -f openhut >/dev/null 2>&1 || true
   data '[ ! -d /data/app.before-update ] || { rm -rf /data/app && cp -a /data/app.before-update /data/app; }'
-  $D rename openhut-previous openhut && $D start openhut >/dev/null
+  $D rename openhut-previous openhut
+  [ -z "$NEWPROXY" ] || [ "$($D container inspect -f '{{len .HostConfig.PortBindings}}' openhut)" = 0 ] || $D rm -f openhut-proxy >/dev/null
+  $D start openhut >/dev/null
 }
 start || { [ -z "$PREVIOUS" ] || undo; die "couldn't start the OpenHut container"; }
+proxy || { [ -z "$PREVIOUS" ] || undo; die "couldn't start the OpenHut proxy"; }
 printf 'Waiting for OpenHut'
 if ! up; then
   printf '\n'
