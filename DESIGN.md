@@ -162,6 +162,7 @@ Sizes: `xs` 24px, `sm` 28px in rows, cards and chat, `default` 32px, `lg` 36px; 
 - Separate with a hairline or space, not a box.
 - Keep loading shapes in place until data says the screen is empty.
 - Write labels as short words; one line of help at most.
+- Make every action optimistic, instant and smooth (owner, 2026-12-09): show the result or the next state on the tap, before the server answers (`setQueryData`, then roll back on error), and move things with a short fade or slide, never a jump or a frozen pause.
 
 ### Don't
 - Don't hardcode a size or colour the theme already names.
