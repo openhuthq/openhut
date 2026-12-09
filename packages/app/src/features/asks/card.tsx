@@ -87,7 +87,7 @@ function AskCard({ agent, ask, extra: Extra }: { agent: Agent; ask: Ask; extra: 
     {ask.status === 'open' && (agent.canEdit || ask.anyone) && <form id={formId} className="flex flex-col gap-2" onSubmit={approve}>
       {fields.filter(([name]) => !folded || name in ask.input).map(([name, field]) => <div key={name} className={folded && !editing ? 'hidden' : 'contents'}><FormField name={name} field={field} value={ask.input[name]} /></div>)}
     </form>}
-    {ask.status === 'open' && (agent.canEdit || ask.anyone) && <Option type="submit" form={formId} label="Approve" disabled={answer.isPending} />}
+    {ask.status === 'open' && (agent.canEdit || ask.anyone) && <Option type="submit" form={formId} label="Approve" busy={answer.isPending} />}
   </RequestCard>
 }
 

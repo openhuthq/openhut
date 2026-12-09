@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { bullets, media, settled } from '../../src/lib/markdown.ts'
+import { bullets, media, settled, words } from '../../src/lib/markdown.ts'
 
 const html = (text: string) => renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [remarkGfm] }, settled(text)))
 
@@ -43,4 +43,9 @@ test('a MEDIA line for a home file becomes an image, anything else stays text', 
   assert.equal(media('  MEDIA: ~/shots/after.jpg  '), '![](~/shots/after.jpg)')
   assert.equal(media('MEDIA:/etc/passwd.png'), 'MEDIA:/etc/passwd.png')
   assert.equal(media('See MEDIA:/opt/data/home/a.png inline'), 'See MEDIA:/opt/data/home/a.png inline')
+})
+
+test('while streaming, each word is its own span so it can fade in, and code stays whole', () => {
+  const html = renderToStaticMarkup(createElement(Markdown, { rehypePlugins: [words] }, 'Hi **there** `a b`'))
+  assert.equal(html, '<p><span class="w">Hi</span> <strong><span class="w">there</span></strong> <code>a b</code></p>')
 })

@@ -28,3 +28,22 @@ export function bullets(text: string): string {
 export function media(text: string): string {
   return text.replace(/^[ \t]*MEDIA:[ \t]*(\S+)[ \t]*$/gm, (line, path: string) => /\.[A-Za-z0-9]{1,10}$/.test(path) && fileInHome(path) !== undefined ? `![](${path})` : line)
 }
+
+type HNode = { type: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: HNode[] }
+
+export function words() {
+  return (tree: HNode) => wrapWords(tree)
+}
+
+function wrapWords(node: HNode): void {
+  if (!node.children || node.tagName === 'pre' || node.tagName === 'code') return
+  node.children = node.children.flatMap((child) => {
+    if (child.type !== 'text') {
+      wrapWords(child)
+      return [child]
+    }
+    return (child.value ?? '').split(/(\s+)/).filter(Boolean).map((part) => /^\s+$/.test(part)
+      ? { type: 'text', value: part }
+      : { type: 'element', tagName: 'span', properties: { className: ['w'] }, children: [{ type: 'text', value: part }] })
+  })
+}
