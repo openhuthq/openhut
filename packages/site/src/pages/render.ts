@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { APP_CSS, withAppTokens } from './tokens.ts'
 import { TEMPLATES, type Template } from '../../../app/src/features/templates/catalog.ts'
 import { BRAND_ICONS, type BrandIcon } from '../../../app/src/components/brand-icons.ts'
 import { bgColor, faceArt, parseLook, SWATCHES } from '../../../app/src/lib/face.ts'
@@ -277,9 +278,10 @@ export async function writePages({ out, illustration }: { out: string; illustrat
   const posts = await blogPages({ nav: nav(), footer: footer() })
   await mkdir(join(out, 'blog'), { recursive: true })
   for (const page of [...pages, ...posts]) await writeFile(join(out, `${page.path}.html`), document(page))
+  const appCss = await readFile(APP_CSS, 'utf8')
   for (const file of ['index.html', 'changelog.html']) {
     const html = await readFile(join(out, file), 'utf8')
-    await writeFile(join(out, file), html.replace('<!-- nav -->', nav()).replace(/<!-- waitlist:([a-z]+) -->/g, (_, location) => joinButton({ location })))
+    await writeFile(join(out, file), withAppTokens({ html, css: appCss }).replace('<!-- nav -->', nav()).replace(/<!-- waitlist:([a-z]+) -->/g, (_, location) => joinButton({ location })))
   }
   const urls = ['', 'changelog', 'brand', 'privacy', 'terms', ...await docUrls(out), ...[...pages, ...posts].map((page) => page.path)]
   await writeFile(join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((path) => `<url><loc>${SITE}/${path}</loc></url>`).join('\n')}\n</urlset>\n`)

@@ -97,6 +97,7 @@ if (!config.cloud) await gatewayServer.start().catch(async (err: unknown) => {
 })
 await startDurable()
 await agentService.boot()
+if (config.scenario) await (await import('../dev/scenario.ts')).scenario.load(config.scenario)
 threadService.startArchiving()
 startPlugins()
 installSettingsService.startUsageData()

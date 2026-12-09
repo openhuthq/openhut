@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 const DATA = mkdtempSync(join(tmpdir(), 'openhut-demo-'))
-const env = { ...process.env, OPENHUT_DATA: DATA, OPENHUT_FAKE_SANDBOX: 'true', OPENHUT_FAKE_AGENTS: 'true', OPENHUT_MODEL: 'test', OPENHUT_DEV_HOST: '127.0.0.1', OPENHUT_DEMO_FAIL_DELAY_MS: '2500' }
+const env = { ...process.env, OPENHUT_DATA: DATA, OPENHUT_FAKE_SANDBOX: 'true', OPENHUT_FAKE_AGENTS: 'true', OPENHUT_MODEL: 'test', OPENHUT_DEV_HOST: '127.0.0.1', OPENHUT_DEMO_FAIL_DELAY_MS: '2500', OPENHUT_SCENARIO: process.env.OPENHUT_SCENARIO ?? 'acme' }
 const dev = spawn(process.execPath, ['scripts/dev.ts'], { env, stdio: ['ignore', 'pipe', 'inherit'] })
 let said = ''
 const found = new Promise<{ runtime: string; app: string }>((resolve) => {
@@ -25,13 +25,11 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => de
 
 const { runtime, app } = await found
 while (!await fetch(`${runtime}/health`).then(() => true, () => false)) await sleep(250)
-const seed = spawn(process.execPath, ['scripts/seed-ui.ts'], { env: { ...env, PORT: new URL(runtime).port }, stdio: ['ignore', 'ignore', 'inherit'] })
-await new Promise((resolve) => seed.on('exit', resolve))
 console.log([
   '',
   'OpenHut demo',
   `  Open     ${app}`,
-  '  Agents   Ops, Growth and Support, in memory: the test model echoes replies. No Docker, no keys.',
+  '  Team     Acme from packages/scenario: Maya, David, Pablo and Lena with Ops, Growth, Support and Sales. Agents run in memory; the test model echoes new replies. No Docker, no keys.',
   `  Data     ${DATA}, deleted when this stops. Ctrl-C stops it.`,
   '',
 ].join('\n'))

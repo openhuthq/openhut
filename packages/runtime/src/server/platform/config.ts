@@ -17,6 +17,7 @@ const TEST_MODEL = env.get('OPENHUT_MODEL').asString() === 'test' // 'test' answ
 const GATEWAY_PORT = env.get('OPENHUT_GATEWAY_PORT').default('8081').asPortNumber() // the agents' gateway
 const FAKE_SANDBOX = env.get('OPENHUT_FAKE_SANDBOX').default('false').asBool() // tests: agentd's in-memory sandbox runs in this process unless AGENTD_SOCK is set
 const FAKE_AGENTS = env.get('OPENHUT_FAKE_AGENTS').default('false').asBool() // dev off Linux: a running agent counts as answering, since nothing listens in the in-memory sandbox
+const SCENARIO = env.get('OPENHUT_SCENARIO').asString() // dev only: a fake team from packages/scenario to load at boot, like acme
 const AGENTD_SOCK = env.get('AGENTD_SOCK').asString() // the agent host's socket, when it runs as its own process
 const BOAT = !!env.get('AGENTD_BOAT_URL').asString() // Cloud: agents run in Boat boxes, so agentd needs no root and runs in this process
 const INSTALL_DIR = env.get('OPENHUT_INSTALL_DIR').default('/data').asString() // the update request, log and lock the updater shares
@@ -56,6 +57,7 @@ export const config = {
   appDir: fileURLToPath(new URL('../../../../app/dist', import.meta.url)), // the built web app, served on the same origin
   modelMode: TEST_MODEL ? 'test' as const : 'claude' as const,
   fakeAgents: FAKE_AGENTS,
+  scenario: SCENARIO,
   agentApi: env.get('OPENHUT_AGENT_API').asString(), // overrides the agents' API address (tests)
   slackApi: 'https://slack.com/api',
   telegramApi: 'https://api.telegram.org',
