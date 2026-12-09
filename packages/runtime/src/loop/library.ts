@@ -81,7 +81,7 @@ async function open(): Promise<Harness> {
 function routeOf({ gateway, slot }: { gateway: string; slot: Slots['primary'] }): { api: ModelApi; baseUrl: string; model: string } {
   if (config.modelMode === 'test') return { api: 'openai', baseUrl: `${gateway}/test-llm/v1`, model: `openhut-test-${slot.model}` }
   const provider = providers[slot.provider]
-  if (provider.id === 'claude') return { api: 'anthropic', baseUrl: `${gateway}/u/anthropic`, model: slot.model }
+  if (provider.id === 'claude') return { api: 'anthropic', baseUrl: `${gateway}/u/anthropic`, model: provider.route({ gateway, model: slot.model }).model }
   if (provider.id === 'codex') return { api: 'codex', baseUrl: `${gateway}/u/codex`, model: slot.model }
   const route = provider.route({ gateway, model: slot.model })
   if (!route.baseUrl) throw new Error(`${provider.id} models don't run in the OpenHut loop yet. Pick another model.`)
