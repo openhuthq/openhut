@@ -19,6 +19,7 @@ export const HARNESSES: { id: Harness; name: string }[] = [
   { id: 'hermes', name: 'Hermes' },
   { id: 'claude-code', name: 'Claude Code' },
   { id: 'codex', name: 'Codex' },
+  { id: 'pi', name: 'OpenHut (beta)' },
 ]
 
 export function modelsFor(harness: Harness): { only?: ProviderId; except?: ProviderId } {
@@ -101,6 +102,7 @@ export function HarnessMenu({ value, ready, codexReady, row, onPick }: { value: 
 
 export function HarnessIcon({ harness, size = 16 }: { harness: Harness; size?: number }) {
   if (harness === 'codex') return <Glyph name="codex" size={size} />
+  if (harness === 'pi') return <I icon={CpuIcon} size={size} className="shrink-0 text-mute" />
   return harness === 'claude-code' ? <Glyph name="claude" size={size} /> : <img src={hermesLogo} alt="" width={size} height={size} className="shrink-0 rounded-full bg-white" />
 }
 

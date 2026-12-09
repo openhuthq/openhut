@@ -64,7 +64,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const url = new URL(req.url ?? '/', 'http://gateway')
   if (url.pathname === '/up') return json(res, 200, { ok: true })
   if (url.pathname.startsWith('/test-anthropic/') && config.modelMode === 'test') return testAnthropic({ req, body: await readBody(req), res })
-  const token = /^(?:Agent|Bearer) (.+)$/.exec(String(req.headers.authorization ?? ''))?.[1]
+  const token = /^(?:Agent|Bearer) (?:sk-ant-oat01-)?(.+)$/.exec(String(req.headers.authorization ?? ''))?.[1]
   const agent = token ? await agentService.byToken({ token, from: forward.relayedFrom(req.socket.remotePort) }) : undefined
   if (!agent) return json(res, 401, errorBody({ status: 401, message: 'Send this agent\'s own token.' }))
   const path = url.pathname

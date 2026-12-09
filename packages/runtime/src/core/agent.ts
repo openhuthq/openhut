@@ -3,6 +3,7 @@ import { codex } from '../harnesses/codex/index.ts'
 import { pathOf, refOf, removable } from './content.ts'
 import { handlers } from '../harnesses/hermes/events.ts'
 import { hermes } from '../harnesses/hermes/index.ts'
+import { pi } from '../harnesses/pi/index.ts'
 import type { GatewayAgent } from '../server/agents/agent-service.ts'
 import type { Slots } from '../server/models/model-slots.ts'
 import { agentd, containerStates, forgetStates, liveBrowser, type Change, type Harness as HarnessId, type Stream } from '../server/platform/agentd.ts'
@@ -70,7 +71,7 @@ export type AutonomousAgent = {
   attach(x: { id: string; fps?: number; onLine: (line: string) => void; onEnd: () => void }): Stream
 }
 
-const harnesses = (): Record<HarnessId, Harness> => ({ hermes, 'claude-code': claudeCode, codex })
+const harnesses = (): Record<HarnessId, Harness> => ({ hermes, 'claude-code': claudeCode, codex, pi })
 
 export const agentOf = (row: { harness?: HarnessId | null }): Harness => harnesses()[row.harness ?? 'hermes']
 
