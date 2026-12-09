@@ -10,7 +10,7 @@ import { openhut } from '@/lib/openhut'
 import { useEdgeSwipe } from '@/lib/edge'
 import { navigate } from '@/lib/router'
 import { hutAt, returnTo } from '@/lib/huts'
-import { hereUrl, cameraAllowed, forgetHut, cameraDenied, coverLoad, LAUNCHER, onCameraAllowed, onLink, openHut, savedHuts, savedInstance, scan, shown, signIn, signInUrl, type Hut as SavedHut } from '@/lib/native'
+import { hereUrl, cameraAllowed, forgetHut, cameraDenied, coverLoad, inLauncher, LAUNCHER, onCameraAllowed, onLink, openHut, savedHuts, savedInstance, scan, shown, signIn, signInUrl, type Hut as SavedHut } from '@/lib/native'
 
 const DEV_LINKS = import.meta.env.DEV || import.meta.env.VITE_PHONE_DEV_LINKS === '1'
 const CAMERA_OPENS_MS = 1500
@@ -42,7 +42,7 @@ export function useSignInLink({ onStart, onWrong }: { onStart?: () => void; onWr
     }
     shown()
     if (onWrong) onWrong()
-    else if (location.origin !== LAUNCHER) location.replace('/login?error=phone')
+    else if (!inLauncher()) location.replace('/login?error=phone')
   }), [])
 }
 
@@ -61,13 +61,13 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
     if (back) return
     const down = new URLSearchParams(location.search).get('unreachable')
     void Promise.all([savedHuts(), savedInstance()]).then(([huts, instance]) => {
-      const here = location.origin !== LAUNCHER && location.pathname === '/login' && !expired ? huts.find((hut) => hut.origin === hereUrl()) : undefined
+      const here = !inLauncher() && location.pathname === '/login' && !expired ? huts.find((hut) => hut.origin === hereUrl()) : undefined
       setLapsed(here)
       setBack(returnTo({ huts, instance, avoid: here?.origin ?? (down ? huts.find((hut) => new URL(hut.origin).host === down)?.origin : undefined) }))
     })
   }, [])
   const [signing, setSigning] = useState(false)
-  const [ready, setReady] = useState(location.origin !== LAUNCHER || new URLSearchParams(location.search).has('scan'))
+  const [ready, setReady] = useState(!inLauncher() || new URLSearchParams(location.search).has('scan'))
   useEffect(() => {
     if (ready) return
     void savedInstance().then((instance) => { if (instance) location.replace(`${instance}/`); else setReady(true) })

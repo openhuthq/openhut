@@ -50,6 +50,11 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         guardian.inner = webView.navigationDelegate
         guardian.onUnreachable = { [weak self, weak webView] host in
             self?.leavingTo = nil
+            if let guardian = self?.guardian, host == NavigationGuard.place(NavigationGuard.launcher), !guardian.offline {
+                guardian.offline = true
+                if let url = guardian.bundled() { webView?.load(URLRequest(url: url)) }
+                return
+            }
             var welcome = URLComponents(string: "capacitor://localhost/")
             welcome?.queryItems = [URLQueryItem(name: "scan", value: nil), URLQueryItem(name: "unreachable", value: host)]
             if let url = welcome?.url { webView?.load(URLRequest(url: url)) }
@@ -63,6 +68,8 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         webView.navigationDelegate = guardian
         if let instance = UserDefaults.standard.string(forKey: "CapacitorStorage.instance"), let url = URL(string: instance + "/") {
             webView.load(URLRequest(url: url))
+        } else {
+            webView.load(URLRequest(url: NavigationGuard.launcher))
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.showLaunchSpinner() }
     }
@@ -263,8 +270,31 @@ final class NavigationGuard: NSObject, WKNavigationDelegate {
     var onUnreachable: ((String) -> Void)?
     var onLoaded: (() -> Void)?
     var onLeave: ((URL?) -> Void)?
+    // ponytail: offline sticks until the app restarts; retry the hosted launcher on foreground if that bites.
+    var offline = false
+    var launcherQuery: String?
+    static let launcher = URL(string: "https://openhut.dev/phone/")!
+
+    static func hosted(_ url: URL?) -> URL? {
+        guard let url, url.scheme == "capacitor", url.host == "localhost", url.path.isEmpty || url.path == "/" else { return nil }
+        var hosted = URLComponents(url: launcher, resolvingAgainstBaseURL: false)
+        hosted?.query = url.query
+        return hosted?.url
+    }
+
+    func bundled() -> URL? {
+        var page = URLComponents(string: "capacitor://localhost/")
+        page?.query = launcherQuery
+        return page?.url
+    }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if navigationAction.targetFrame?.isMainFrame == true, !offline, let hosted = NavigationGuard.hosted(navigationAction.request.url) {
+            launcherQuery = navigationAction.request.url?.query
+            decisionHandler(.cancel)
+            webView.load(URLRequest(url: hosted))
+            return
+        }
         let page = { (url: URL?) in url?.absoluteString.components(separatedBy: "#").first }
         let leaving = navigationAction.targetFrame?.isMainFrame == true && webView.url != nil && navigationAction.request.url?.scheme != "about" && page(navigationAction.request.url) != page(webView.url)
         let decide: (WKNavigationActionPolicy) -> Void = { [weak self] policy in
@@ -298,7 +328,7 @@ final class NavigationGuard: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        if navigationResponse.isForMainFrame, let response = navigationResponse.response as? HTTPURLResponse, response.statusCode >= 500, let url = response.url, url.scheme != "capacitor", let host = NavigationGuard.place(url) {
+        if navigationResponse.isForMainFrame, let response = navigationResponse.response as? HTTPURLResponse, let url = response.url, response.statusCode >= 500 || (response.statusCode >= 400 && url.host == NavigationGuard.launcher.host), url.scheme != "capacitor", let host = NavigationGuard.place(url) {
             decisionHandler(.cancel)
             onUnreachable?(host)
             return

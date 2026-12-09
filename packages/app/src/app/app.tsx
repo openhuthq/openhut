@@ -9,7 +9,7 @@ import { navigate, Redirect, usePath } from '@/lib/router'
 import { RequestError } from '@/lib/api-client'
 import { NotSetUp, ScanPage, useSignInLink, WithEscape } from '@/features/phone/scan-page'
 import { HutsPage } from '@/features/phone/huts-page'
-import { isPhone, LAUNCHER } from '@/lib/native'
+import { inLauncher, isPhone } from '@/lib/native'
 
 const SettingsView = lazyRetry(() => import('@/app/routes/settings').then((module) => module.SettingsView))
 const SharePage = lazyView(() => import('@/app/routes/share').then((module) => module.SharePage))
@@ -25,7 +25,7 @@ type Background = { path: string; route: ShellRoute }
 export function App() {
   const path = usePath()
   useSignInLink()
-  if (isPhone() && location.origin === LAUNCHER) return new URLSearchParams(location.search).has('huts') ? <HutsPage /> : <ScanPage />
+  if (isPhone() && inLauncher()) return new URLSearchParams(location.search).has('huts') ? <HutsPage /> : <ScanPage />
   if (path === '/huts' && isPhone()) return <HutsPage />
   if (path === '/add-hut' && isPhone()) return <ScanPage />
   if (path === '/setup' && isPhone()) return <WithEscape><NotSetUp /></WithEscape>
