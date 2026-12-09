@@ -56,3 +56,8 @@ test('words leaves the words already shown still and counts every word', () => {
   assert.equal((html.match(/class="w"/g) ?? []).length, 2)
   assert.equal(seen, 4)
 })
+
+test('a word still fading in carries on from its age', () => {
+  const html = renderToStaticMarkup(createElement(Markdown, { rehypePlugins: [[words, { still: 1, ageOf: (index: number) => index === 1 ? 120 : 0 }]] }, 'one two three'))
+  assert.equal(html, '<p><span>one</span> <span class="w" style="animation-delay:-120ms">two</span> <span class="w">three</span></p>')
+})
