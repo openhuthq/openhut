@@ -1,0 +1,32 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { claudeCode } from '../../../src/plugins/claude-code/index.ts'
+import { codex } from '../../../src/plugins/codex/index.ts'
+import { migrate } from '../../../src/server/platform/db.ts'
+import { settings } from '../../../src/server/platform/settings.ts'
+import { ownTools, readSkill, skillIndex } from '../../../src/core/skills.ts'
+
+const ctxWith = (coders: string[]) => ({
+  agent: { id: 'ag_coderstst', name: 'Builder', instructions: '', slots: {} as never, net: 72, code_execution: true, web_browser: false, coders },
+  gateway: 'http://gw', token: 'tok', channelKey: '', secrets: [], connections: [],
+})
+
+test('a coding agent is offered when off, signed in when on, and the first one is preferred', async () => {
+  await migrate()
+  await settings.setSeatToken('seat')
+  assert.match(claudeCode.agent!(ctxWith([])).instructions ?? '', /off for you.*use_claude_code/)
+  assert.equal(codex.agent!(ctxWith([])).instructions, '', 'no ChatGPT plan, so the agent is never told to ask for Codex')
+  const on = claudeCode.agent!(ctxWith(['claude', 'codex']))
+  assert.match(on.instructions ?? '', /preferred/)
+  assert.deepEqual(on.secrets, { ANTHROPIC_BASE_URL: 'http://gw/u/anthropic', ANTHROPIC_AUTH_TOKEN: 'tok', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' })
+  assert.doesNotMatch(codex.agent!(ctxWith(['claude', 'codex'])).instructions ?? '', /preferred/)
+  assert.equal(claudeCode.skill?.description.includes('Claude Code'), true)
+})
+
+test('each coding agent has its own skill, with its ask to turn it on', () => {
+  assert.match(skillIndex(), /openhut-claude-code/)
+  assert.match(skillIndex(), /openhut-codex/)
+  assert.match(readSkill({ name: 'openhut-claude-code' }), /tmux new -d -s cc-<topic>[\s\S]*use_claude_code/)
+  assert.match(readSkill({ name: 'openhut-codex' }), /codex exec[\s\S]*use_codex/)
+  assert.ok(ownTools().has('use_claude_code') && ownTools().has('use_codex'))
+})

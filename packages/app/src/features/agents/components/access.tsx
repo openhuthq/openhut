@@ -1,3 +1,4 @@
+import type React from 'react'
 import { UnfoldMoreIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { I, MenuCard, ROW_VALUE } from '@/components/kit'
@@ -11,7 +12,7 @@ const SHOWN = 3
 
 type Member = { email: string; name: string }
 
-export function AccessPicker({ owner, value, onChange, disabled = false, title, className }: { owner: string; value: Access; onChange: (access: Access) => void; disabled?: boolean; title?: string; className: string }) {
+export function AccessPicker({ owner, value, onChange, disabled = false, title, className, lead }: { owner: string; value: Access; onChange: (access: Access) => void; disabled?: boolean; title?: string; className: string; lead?: React.ReactNode }) {
   const team: Member[] = (usePeople().data ?? []).map((person) => ({ email: person.email, name: person.name || person.email }))
   const named = (email: string): Member => team.find((member) => member.email === email) ?? { email, name: email }
   const members = [named(owner), ...team.filter((member) => member.email !== owner)]
@@ -20,7 +21,7 @@ export function AccessPicker({ owner, value, onChange, disabled = false, title, 
   const toggle = (email: string, on: boolean) => onChange({ shared: false, people: on ? [...value.people, email] : value.people.filter((each) => each !== email) })
   return <DropdownMenu>
     <DropdownMenuTrigger className={className} disabled={disabled} aria-label={`Access: ${label}`}>
-      {title && <><I icon={UserMultipleIcon} size={15} className="shrink-0 text-mute" /><span className="shrink-0">{title}</span></>}
+      {title && <>{lead ?? <I icon={UserMultipleIcon} size={15} className="shrink-0 text-mute" />}<span className="shrink-0">{title}</span></>}
       <span className={title ? ROW_VALUE : 'flex min-w-0 flex-1 items-center gap-2'}>
         {!title && <Stack members={having} />}
         <span className={cn('min-w-0 truncate', !title && 'flex-1 text-left')}>{label}</span>
