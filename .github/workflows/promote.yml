@@ -51,7 +51,7 @@ jobs:
     needs: [green, image]
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
       packages: write
     steps:
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
@@ -92,13 +92,33 @@ jobs:
           for i in 1 2 3 4 5 6; do cmp -s dist/install.sh <(curl -fsSL https://openhut.dev/) && break; sleep 20; done
           cmp dist/install.sh <(curl -fsSL https://openhut.dev/) || { echo "::error::openhut.dev doesn't serve the new install.sh"; exit 1; }
           echo "openhut.dev/ serves $(grep '^OPENHUT_BUILD=' dist/install.sh)" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: A GitHub release for that build, with its install.sh
+
+  github-release:
+    # The `release tags` ruleset lets only deploy keys and admins create v* tags, so the tag goes up with RELEASE_TAG_KEY.
+    needs: [green, stable]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: runtime-image
+          path: dist
+      - name: Tag that commit v<OPENHUT_BUILD> and release it with its install.sh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG_KEY: ${{ secrets.RELEASE_TAG_KEY }}
           SHA: ${{ needs.green.outputs.sha }}
         run: |
           build=$(sed -n 's/^OPENHUT_BUILD="\(.*\)"$/\1/p' dist/install.sh)
           gh release view "v$build" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && { echo "v$build already released"; exit 0; }
-          gh release create "v$build" dist/install.sh -R "$GITHUB_REPOSITORY" --target "$SHA" \
+          printf '%s\n' "$RELEASE_TAG_KEY" > "$RUNNER_TEMP/tag-key" && chmod 600 "$RUNNER_TEMP/tag-key"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/tag-key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          git init -q t && cd t
+          git fetch -q --depth 1 "git@github.com:$GITHUB_REPOSITORY.git" "$SHA"
+          git push "git@github.com:$GITHUB_REPOSITORY.git" "$SHA:refs/tags/v$build"
+          rm "$RUNNER_TEMP/tag-key"; cd ..
+          gh release create "v$build" dist/install.sh -R "$GITHUB_REPOSITORY" --verify-tag \
             --title "OpenHut $build" --generate-notes --latest
           echo "Released v$build on GitHub" | tee -a "$GITHUB_STEP_SUMMARY"
