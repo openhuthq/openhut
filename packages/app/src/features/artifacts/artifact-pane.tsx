@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
-import { ArrowExpand01Icon, ArrowLeft01Icon, ArrowShrink01Icon, Cancel01Icon, Copy01Icon, Delete02Icon, LinkSquare02Icon, MoreHorizontalIcon, Share03Icon } from '@hugeicons/core-free-icons'
+import { ArrowExpand01Icon, ArrowShrink01Icon, Cancel01Icon, Copy01Icon, Delete02Icon, LinkSquare02Icon, MoreHorizontalIcon, Share03Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -178,7 +178,6 @@ function ArtifactPane({ agent, artifactId, sheet, still, enlarged, tabs, onEnlar
   const below = Boolean(tabs || data?.live)
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card">
     <header className={cn('flex shrink-0 items-center gap-2 border-b border-hair', sheet ? 'h-11 px-2' : cn(TABS_HEAD, !tabs && 'pl-3'))}>
-      {sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Back" title="Back" onClick={onClose}><I icon={ArrowLeft01Icon} size={18} /></Button>}
       {tabs ?? <>{data && !sheet && <KindTile kind={data.kind} title={data.title} small />}
       <span className="min-w-0 truncate text-[13px] font-medium">{data?.title}</span></>}
       {data && !tabs && <span className="inline-flex shrink-0 items-center gap-[5px] rounded-full bg-soft py-0.5 pr-2 pl-[7px] text-xs text-mute"><I icon={ACCESS_ICON[data.access]} size={11} />{ACCESS_WORD[data.access]}</span>}

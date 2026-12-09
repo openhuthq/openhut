@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowExpand01Icon, ArrowLeft01Icon, ArrowShrink01Icon, Cancel01Icon, Download01Icon } from '@hugeicons/core-free-icons'
+import { ArrowExpand01Icon, ArrowShrink01Icon, Cancel01Icon, Download01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/error-note'
 import { I, TABS_HEAD } from '@/components/kit'
@@ -45,7 +45,6 @@ export function FilePane({ agentId, threadId, path, sheet, still, enlarged, tabs
   const data = file.data
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card">
     <header className={cn('flex shrink-0 items-center gap-2 border-b border-hair', sheet ? 'h-11 px-2' : cn(TABS_HEAD, !tabs && 'pl-3'))}>
-      {sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Back" title="Back" onClick={onClose}><I icon={ArrowLeft01Icon} size={18} /></Button>}
       {tabs ?? <span className="min-w-0 truncate font-medium">{name}</span>}
       <span className="flex-1" />
       <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Download" title="Download" onClick={() => void saveFile({ agentId, threadId, path }).catch(toastError)}><I icon={Download01Icon} size={16} /></Button>

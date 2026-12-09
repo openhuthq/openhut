@@ -30,7 +30,7 @@ export function LiveBar({ view, agentName, onReload, children }: { view: Artifac
   if (!view.live) return null
   if (view.live.asleep) return <div className="flex shrink-0 items-center gap-2 border-b border-hair bg-canvas py-2 pr-2.5 pl-4 text-[13px] text-body">
     <Dot tone="off" />
-    <span className="min-w-0 flex-1">The live preview went to sleep, so this is the published version. Its last changes may not be published yet.</span>
+    <span className="min-w-0 flex-1">Preview asleep. Showing the published version.</span>
     <Button variant="secondary" size="sm" type="button" onClick={() => askAgent(`Start the live preview of "${view.title}" (${view.id}) again.`)}>Edit live</Button>
     {children}
   </div>
