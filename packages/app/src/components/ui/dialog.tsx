@@ -4,7 +4,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { ICONS } from '@/components/icons'
-import { PHONE, slide, TOUCH } from '@/lib/media'
+import { PHONE, TOUCH } from '@/lib/media'
 import { sharing } from '@/lib/share'
 import { cn } from '@/lib/utils'
 
@@ -52,7 +52,7 @@ export function Dialog({ size = 'default', dismissable = true, nested = false, l
   const backdrop = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => { toast.dismiss(); return () => leaveAfter({ sheet: popup.current, backdrop: backdrop.current }) }, [])
   const [sheet, setSheet] = useState<HTMLDivElement | null>(null)
-  useSwipeDown({ sheet, onClose, on: size !== 'confirm' })
+  useSwipeDown({ sheet, backdrop, onClose, on: size !== 'confirm' })
   return <DialogPrimitive.Root open disablePointerDismissal={!dismissable} onOpenChange={(open, details) => {
     if (open) return
     if (details.reason === 'outside-press' && (sharing() || (details.event.target instanceof Element && details.event.target.closest('[data-toasts]')))) return
@@ -79,7 +79,8 @@ function keepField(event: MouseEvent) {
 function leaveAfter({ sheet, backdrop }: { sheet: HTMLElement | null; backdrop: HTMLElement | null }) {
   if (!sheet?.isConnected || !matchMedia(PHONE).matches) return
   const rest = sheet.getBoundingClientRect()
-  for (const [element, to] of [[backdrop, { opacity: '0' }], [sheet, { translate: `0 ${innerHeight - rest.top}px` }]] as const) {
+  const gone = rest.top >= innerHeight - 1
+  for (const [element, to] of [[backdrop, { opacity: '0' }], [gone ? null : sheet, { translate: `0 ${innerHeight - rest.top}px` }]] as const) {
     const ghost = element?.cloneNode(true)
     if (!(ghost instanceof HTMLElement)) continue
     ghost.removeAttribute('id')
@@ -97,40 +98,62 @@ function Grabber() {
   </div>
 }
 
-function useSwipeDown({ sheet, onClose, on }: { sheet: HTMLDivElement | null; onClose: () => void; on: boolean }) {
+const JITTER_PX = 8
+const FLICK_MS = 80
+const FLICK_SPEED = 0.5
+const SETTLE = 'translate .3s cubic-bezier(.22, 1, .36, 1)'
+const LEAVE_MS = 240
+
+function useSwipeDown({ sheet, backdrop, onClose, on }: { sheet: HTMLDivElement | null; backdrop: { current: HTMLDivElement | null }; onClose: () => void; on: boolean }) {
   const close = useRef(onClose)
   close.current = onClose
   useLayoutEffect(() => {
     if (!on || !sheet) return
-    let start: { y: number; at: number; scroller: HTMLElement | null } | null = null
+    let start: { y: number; scroller: HTMLElement | null } | null = null
     let dragging = false
+    let trail: { y: number; at: number }[] = []
+    const shade = (value: string) => { if (backdrop.current) backdrop.current.style.opacity = value }
     const down = (event: TouchEvent) => {
       const target = event.target instanceof Element ? event.target : null
       if (!matchMedia(PHONE).matches || event.touches.length > 1 || target?.closest('input, textarea, [contenteditable], [data-no-swipe]')) return
-      start = { y: event.touches[0].clientY, at: event.timeStamp, scroller: scrollerOf({ from: target, sheet }) }
+      start = { y: event.touches[0].clientY, scroller: scrollerOf({ from: target, sheet }) }
+      trail = [{ y: start.y, at: event.timeStamp }]
       dragging = false
     }
     const move = (event: TouchEvent) => {
       if (!start) return
-      const moved = event.touches[0].clientY - start.y
+      const y = event.touches[0].clientY
+      const moved = y - start.y
+      trail = [...trail.filter((each) => event.timeStamp - each.at < FLICK_MS), { y, at: event.timeStamp }]
       if (!dragging) {
-        if (moved < 0 || (start.scroller && start.scroller.scrollTop > 0)) { start = null; return }
-        if (moved < 8) return
+        if (moved < -JITTER_PX || (start.scroller && start.scroller.scrollTop > 0)) { start = null; return }
+        if (moved < JITTER_PX) return
         dragging = true
-        start.y += 8
+        start.y += JITTER_PX
       }
       event.preventDefault()
+      const offset = Math.max(0, y - start.y)
       sheet.style.transition = 'none'
-      sheet.style.translate = `0 ${Math.max(0, event.touches[0].clientY - start.y)}px`
+      sheet.style.translate = `0 ${offset}px`
+      shade(String(Math.max(0, 1 - offset / sheet.offsetHeight)))
     }
     const up = (event: TouchEvent) => {
       if (!start || !dragging) { start = null; return }
-      const moved = (event.changedTouches[0]?.clientY ?? start.y) - start.y
-      const fast = moved / Math.max(1, event.timeStamp - start.at) > 0.6
+      const y = event.changedTouches[0]?.clientY ?? start.y
+      const moved = y - start.y
+      const first = trail[0] ?? { y, at: event.timeStamp }
+      const speed = (y - first.y) / Math.max(1, event.timeStamp - first.at)
       start = null
       dragging = false
-      if (moved > sheet.offsetHeight / 4 || (fast && moved > 24)) close.current()
-      else slide({ element: sheet, to: '0 0' })
+      sheet.style.transition = SETTLE
+      if (moved > sheet.offsetHeight / 4 || (speed > FLICK_SPEED && moved > 24)) {
+        sheet.style.translate = `0 ${innerHeight}px`
+        shade('0')
+        setTimeout(() => close.current(), LEAVE_MS)
+        return
+      }
+      sheet.style.translate = '0 0'
+      shade('')
     }
     sheet.addEventListener('touchstart', down, { passive: true })
     sheet.addEventListener('touchmove', move, { passive: false })
@@ -142,7 +165,7 @@ function useSwipeDown({ sheet, onClose, on }: { sheet: HTMLDivElement | null; on
       sheet.removeEventListener('touchend', up)
       sheet.removeEventListener('touchcancel', up)
     }
-  }, [sheet, on])
+  }, [sheet, backdrop, on])
 }
 
 function scrollerOf({ from, sheet }: { from: Element | null; sheet: HTMLElement }): HTMLElement | null {

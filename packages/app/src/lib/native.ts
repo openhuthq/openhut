@@ -258,7 +258,7 @@ function scrollStrayDrags() {
     if (!drag || !touch || event.touches.length > 1 || event.defaultPrevented) { drag = null; return }
     drag = dragMoved({ drag, x: touch.clientX, y: touch.clientY })
     flush()
-  }, { passive: false })
+  }, { passive: true })
   const end = () => flush(true)
   document.addEventListener('touchend', end, true)
   document.addEventListener('touchcancel', end, true)

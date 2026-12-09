@@ -1,4 +1,4 @@
-import { Fragment, Suspense, type ReactNode } from 'react'
+import { Fragment, memo, Suspense, type ReactNode } from 'react'
 import Markdown, { type Components, type ExtraProps, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ArrowUpRight01Icon } from '@hugeicons/core-free-icons'
@@ -55,8 +55,8 @@ export function OutLink({ href, children }: { href?: string; children?: ReactNod
 const BASE: Components = { a: OutLink, pre: Code, input: TaskBox, table: WideTable }
 const INLINE: Components = { ...BASE, p: ({ children }) => <Fragment>{children}</Fragment> }
 
-export function Md({ text, compact, inline, components, plugins, className }: { text: string; compact?: boolean; inline?: boolean; components?: Components; plugins?: Options['remarkPlugins']; className?: string }) {
+export const Md = memo(function Md({ text, compact, inline, components, plugins, className }: { text: string; compact?: boolean; inline?: boolean; components?: Components; plugins?: Options['remarkPlugins']; className?: string }) {
   const body = <Markdown remarkPlugins={plugins ?? [remarkGfm]} components={{ ...inline ? INLINE : BASE, ...components }}>{bullets(text)}</Markdown>
   if (inline) return <span className="msg-t inline">{body}</span>
   return <div className={cn('msg-t', compact && 'compact', className)}>{body}</div>
-}
+})

@@ -8,10 +8,8 @@ import { type Route } from '@/app/routes'
 import { agentPath } from '@/config/paths'
 import { useAgents, useShareLocalFaces } from '@/lib/queries/agents'
 import { AgentView } from '@/app/routes/agent'
-import { NewAgentDialog } from '@/features/agents/components/new-agent'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
-import { NewAgentSteps } from '@/features/models/models-settings'
 import { Sidebar, type Contact } from '@/app/layout/sidebar'
 import { useThreads } from '@/features/threads/api/threads'
 import { pinned } from '@/app/layout/sidebar-order'
@@ -19,16 +17,19 @@ import { memberOf } from '@/lib/places'
 import { byCreation, previewOf } from '@/features/agents/progress'
 import { PHONE, useMedia } from '@/lib/media'
 import { navigate, open, Redirect, useOpen, useSearch } from '@/lib/router'
-import { TemplatesDialog } from '@/features/templates/templates-dialog'
 import { cn } from '@/lib/utils'
-import { ErrorBoundary } from '@/components/error-boundary'
+import { ErrorBoundary, lazyView } from '@/components/error-boundary'
 import { ASK_KINDS } from '@/app/asks'
 import { OneAsk } from '@/features/asks/card'
-import { Inbox } from '@/features/inbox/inbox'
-import { WorkBoard } from '@/features/work/board'
-import { PhoneWork } from '@/features/work/phone'
-import { NewThread } from '@/features/threads/components/new-thread'
-import { ThreadsDialog } from '@/features/threads/components/threads-dialog'
+
+const NewAgentDialog = lazyView(() => import('@/features/agents/components/new-agent').then((module) => module.NewAgentDialog))
+const NewAgentSteps = lazyView(() => import('@/features/models/models-settings').then((module) => module.NewAgentSteps))
+const TemplatesDialog = lazyView(() => import('@/features/templates/templates-dialog').then((module) => module.TemplatesDialog))
+const Inbox = lazyView(() => import('@/features/inbox/inbox').then((module) => module.Inbox))
+const WorkBoard = lazyView(() => import('@/features/work/board').then((module) => module.WorkBoard))
+const PhoneWork = lazyView(() => import('@/features/work/phone').then((module) => module.PhoneWork))
+const NewThread = lazyView(() => import('@/features/threads/components/new-thread').then((module) => module.NewThread))
+const ThreadsDialog = lazyView(() => import('@/features/threads/components/threads-dialog').then((module) => module.ThreadsDialog))
 
 export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'agent' } | { page: 'inbox' } | { page: 'work' } | { page: 'new-thread' } | { page: 'missing' }>
 

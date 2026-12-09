@@ -97,10 +97,11 @@ export function useArchiveWithUndo(thread: SourcedThread) {
   const active = openThreadId(usePath()) === thread.id
   return {
     pending: archive.isPending,
-    run: () => void archive.mutateAsync(undefined).then(() => {
+    run: () => {
+      archive.mutate(undefined, { onError: toastError })
       if (active) navigate(agentPath({ agentId: thread.agentId }))
       toastUndo({ title: `Archived ${shownTitle(thread.title)}`, onUndo: () => void unarchive.mutateAsync(undefined).catch(toastError) })
-    }, toastError),
+    },
   }
 }
 

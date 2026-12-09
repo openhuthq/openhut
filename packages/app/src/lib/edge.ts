@@ -23,8 +23,9 @@ if (typeof document !== 'undefined') {
   document.addEventListener('touchstart', (event) => {
     const touch = event.touches.length === 1 ? event.touches[0] : undefined
     swipe = touch && touch.clientX < EDGE ? { id: touch.identifier, x: touch.clientX, y: touch.clientY, last: { x: touch.clientX, at: event.timeStamp }, speed: 0, dragging: false } : null
+    if (swipe) document.addEventListener('touchmove', move, { passive: false })
   }, { capture: true, passive: true })
-  document.addEventListener('touchmove', (event) => {
+  const move = (event: TouchEvent) => {
     const touch = touchOf(event)
     const current = top()
     const element = current?.page.current
@@ -38,10 +39,12 @@ if (typeof document !== 'undefined') {
     element.style.transition = 'none'
     element.style.translate = `${Math.max(0, dx)}px 0`
     current.onDrag?.(Math.min(1, Math.max(0, dx) / element.offsetWidth))
-  }, { passive: false })
+  }
   const end = (event: TouchEvent) => {
     const touch = touchOf(event)
-    if (!swipe || !touch) return
+    if (!swipe) return document.removeEventListener('touchmove', move)
+    if (!touch) return
+    document.removeEventListener('touchmove', move)
     const { dragging, x, speed } = swipe
     swipe = null
     const current = top()

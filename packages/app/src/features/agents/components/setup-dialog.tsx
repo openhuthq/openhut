@@ -149,7 +149,7 @@ function GeneralPane({ agent }: { agent: Agent }) {
           <Button type="button" variant="bare" disabled={!agent.canEdit} onClick={() => open('does')} className="h-auto max-w-full truncate p-0 text-sm font-normal text-mute hover:text-ink">{agent.summary || 'Add what it does'}</Button>
         </span>
         <span className="flex shrink-0 items-center gap-0.5">
-          {agent.canEdit && agent.profile !== EGGHEAD.profile && <Button type="button" variant="bare" aria-pressed={agent.featured} aria-label={agent.featured ? 'Unpin from the top of the sidebar' : 'Pin to the top of the sidebar'} title={agent.featured ? 'Pinned to the top of the sidebar' : 'Pin to the top of the sidebar'} className={ICON_ACTION} disabled={updateAgent.isPending} onClick={() => change({ featured: !agent.featured })}>
+          {agent.canEdit && agent.profile !== EGGHEAD.profile && <Button type="button" variant="bare" aria-pressed={agent.featured} aria-label={agent.featured ? 'Unpin from the top of the sidebar' : 'Pin to the top of the sidebar'} title={agent.featured ? 'Pinned to the top of the sidebar' : 'Pin to the top of the sidebar'} className={ICON_ACTION} onClick={() => change({ featured: !agent.featured })}>
             <I icon={agent.featured ? PinOffIcon : PinIcon} size={16} />
           </Button>}
           {agent.canManage && agent.profile !== EGGHEAD.profile && <DeleteAgent agent={agent} />}
@@ -161,8 +161,8 @@ function GeneralPane({ agent }: { agent: Agent }) {
           onChange={(access) => updateAgent.mutate(access, { onError: toastError })} />
         <label className={LINE} title={browser ? undefined : 'The computer it runs on can’t give agents a browser.'}><I icon={Globe02Icon} size={15} className="text-mute" />Browser
           {!browser && <span className="ml-auto text-[13px] text-mute">Not available</span>}
-          <Switch className={cn(browser && 'ml-auto')} checked={agent.browser} aria-label="Browser" disabled={!browser || !agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ browser: !agent.browser })} /></label>
-        {agent.canManage && <label className={LINE}><I icon={SourceCodeIcon} size={15} className="text-mute" />Run code<Switch className="ml-auto" checked={agent.codeExecution} aria-label="Run code" disabled={!agent.canEdit || updateAgent.isPending} onCheckedChange={() => change({ codeExecution: !agent.codeExecution })} /></label>}
+          <Switch className={cn(browser && 'ml-auto')} checked={agent.browser} aria-label="Browser" disabled={!browser || !agent.canEdit} onCheckedChange={() => change({ browser: !agent.browser })} /></label>
+        {agent.canManage && <label className={LINE}><I icon={SourceCodeIcon} size={15} className="text-mute" />Run code<Switch className="ml-auto" checked={agent.codeExecution} aria-label="Run code" disabled={!agent.canEdit} onCheckedChange={() => change({ codeExecution: !agent.codeExecution })} /></label>}
       </div>
       <h3 className="m-0 mt-6 mb-1.5 text-xs font-normal text-mute phone:px-3.5 phone:text-[13px]">Runtime</h3>
       <div className={CARD}>
