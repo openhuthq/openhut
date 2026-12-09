@@ -16,7 +16,7 @@ const HUTS = 'huts'
 const LAST_LINK = 'last-link'
 
 export type { Hut } from './huts.ts'
-export const LAUNCHER = 'capacitor://localhost'
+export const LAUNCHER = Capacitor.getPlatform() === 'android' ? 'https://localhost' : 'capacitor://localhost'
 
 export function hereUrl(): string {
   return `${location.origin}${BASE}`

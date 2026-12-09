@@ -15,3 +15,10 @@ Day-to-day app changes reach phones with the server's app pack. Only Capacitor p
 
 **App Review sign-in**: phones only sign in by QR, so reviewers get a review code: an owner or admin on the demo hut calls `POST /api/phone-codes {"days": 30}`. That code is reusable until it expires or a new review code replaces it. Attach its QR image to the review notes and say: open it on your Mac, then tap Scan QR code.
 The demo hut is org `openhut-demo` on cloud.openhut.dev. Admin "App Review" (appreview@openhut.dev) signs in by password; the password, code and QR are in `~/.openhut-ios-secrets/`. Hut there runs on `credits:anthropic/claude-sonnet-5.5` (the org's $5 welcome credits). The 1.0 code lasts 90 days (to 2027-03-09): make a new one before each later submission and replace the attachment. Submit via API: POST `reviewSubmissions`, POST `reviewSubmissionItems` with the appStoreVersion, then PATCH `submitted: true`. The version is set to release automatically after approval.
+
+## Android (Google Play)
+- Project: `packages/phone/android` (Capacitor). Needs `JAVA_HOME=/opt/homebrew/opt/openjdk@21/...` and `ANDROID_HOME=/opt/homebrew/share/android-commandlinetools`.
+- `npm run build:android` in `packages/phone`, bump `versionCode` in `android/app/build.gradle` each upload, then sign the AAB with the upload key: `jarsigner -keystore ~/.openhut-android-secrets/upload.jks -storepass:file ~/.openhut-android-secrets/upload-password.txt app-release.aab upload`. Google re-signs it (Play App Signing).
+- Android serves the app from `https://localhost` (iOS: `capacitor://localhost`), and `MainActivity` injects Capacitor's bridge into every page, like iOS, so the hut's own pages reach the plugins. It reads Capacitor's private `getJSInjector`: recheck after upgrading `@capacitor/android`.
+- `adjustNothing` keeps Android from resizing the WebView for the keyboard; the app's own `--kb` offset does that, as on iOS.
+- Play Console account "OpenHut" (personal): internal testing first; production needs a 14-day closed test with 12 testers.
