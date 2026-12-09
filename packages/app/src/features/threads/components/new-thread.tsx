@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import type { OpenHutAgent } from '@/lib/openhut'
+import type { Agent } from '@openhut/common/agents/agent.ts'
 import { ArrowLeft01Icon, ArrowUp02Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -19,7 +19,7 @@ import { toastError } from '@/lib/toast'
 
 const draft = 'new-thread'
 
-export function NewThread({ lead }: { lead: OpenHutAgent }) {
+export function NewThread({ lead }: { lead: Agent }) {
   const agents = useAgents().data ?? []
   const back = usePhoneBack()
   const create = useCreateThread()

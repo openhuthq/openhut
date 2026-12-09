@@ -3,10 +3,10 @@ import * as z from 'zod/mini'
 import { LIVE_BEAT_MS, LiveEvent } from '@openhut/common/live.ts'
 import { openChannel, type Channel } from '@/lib/live-socket'
 import { liveThreads, ThreadEvent, type LiveAgentBoard } from '@/lib/thread-live'
-import type { OpenHutAgent } from '@/lib/openhut'
+import type { Agent } from '@openhut/common/agents/agent.ts'
 import { creditsRanOut } from '@/lib/cloud'
 import { onWaking, waking } from '@/lib/waking'
-import { agentKey, AGENTS_KEY, ASKS_KEY, CHANNELS_KEY, COMPUTERS_KEY, CONNECTIONS_KEY, GRANTS_KEY, LISTED_THREADS_KEY, MEMORY_KEY, PROVIDERS_KEY, ROUTINES_KEY, SKILL_KEY, SKILLS_KEY, threadKey, THREADS_KEY, WORK_KEY } from '@/lib/query-keys'
+import { agentKey, AGENTS_KEY, ASKS_KEY, CHANNELS_KEY, CONNECTIONS_KEY, GRANTS_KEY, LISTED_THREADS_KEY, MEMORY_KEY, PROVIDERS_KEY, ROUTINES_KEY, SKILL_KEY, SKILLS_KEY, threadKey, THREADS_KEY, UPDATES_KEY, WORK_KEY } from '@/lib/query-keys'
 
 const FILTERS: Record<string, QueryFilters[]> = {
   agent: [{ queryKey: AGENTS_KEY }],
@@ -19,9 +19,9 @@ const FILTERS: Record<string, QueryFilters[]> = {
   routine: [{ queryKey: ROUTINES_KEY }],
   ask: [{ queryKey: ASKS_KEY }],
   provider: [{ queryKey: PROVIDERS_KEY }],
-  admin: [{ queryKey: COMPUTERS_KEY }],
+  admin: [{ queryKey: UPDATES_KEY }],
 }
-const OFFLINE = [{ queryKey: COMPUTERS_KEY }, { queryKey: AGENTS_KEY }]
+const OFFLINE = [{ queryKey: UPDATES_KEY }, { queryKey: AGENTS_KEY }]
 const GIVE_UP = [4401, 4403, 4404]
 const SILENT_MS = LIVE_BEAT_MS * 2.5
 const CHECK_MS = 10_000
@@ -116,12 +116,12 @@ export function followEvents(client: QueryClient): void {
 
 function syncAgents({ client, agents }: { client: QueryClient; agents: LiveAgentBoard[] }): void {
   const changed = agents.filter((live) => {
-    const agent = client.getQueryData<OpenHutAgent[]>(AGENTS_KEY)?.find((each) => each.id === live.id)
+    const agent = client.getQueryData<Agent[]>(AGENTS_KEY)?.find((each) => each.id === live.id)
     return agent && (agent.status !== live.status || agent.health !== live.health)
   })
   if (!changed.length) return
   const byId = new Map(changed.map((live) => [live.id, live]))
-  client.setQueryData<OpenHutAgent[]>(AGENTS_KEY, (list) => list?.map((each) => {
+  client.setQueryData<Agent[]>(AGENTS_KEY, (list) => list?.map((each) => {
     const live = byId.get(each.id)
     return live ? { ...each, status: live.status, health: live.health } : each
   }))

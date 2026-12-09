@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import { Delete02Icon, InboxIcon, KanbanIcon, Tick02Icon, Logout01Icon, Message01Icon, PinIcon, PinOffIcon, PlusSignIcon, Settings02Icon, Share08Icon, ArrowDown02Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
-import type { OpenHutAgent } from '@/lib/openhut'
+import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
 import { HoverCard } from '@/components/ui/hover-card'
@@ -38,7 +38,7 @@ import { repliedAt, unread } from '@/features/threads/sidebar'
 import { pinned } from '@/app/layout/sidebar-order'
 import { OrganizationsMenu } from '@/app/layout/organizations'
 
-export type Contact = { agent: OpenHutAgent; threads: SourcedThread[]; main?: SourcedThread; preview: string }
+export type Contact = { agent: Agent; threads: SourcedThread[]; main?: SourcedThread; preview: string }
 
 const RAISED = 'border-[0.5px] border-solid border-hair bg-card text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]'
 const POPULAR = ['slack', 'github', 'linear', 'gmail'] as const
@@ -101,7 +101,7 @@ function RailAgent({ contact, board, active }: { contact: Contact; board: LiveAg
   const mark = ([[working, 'working'], [waiting, 'needs']] as const).find(([on]) => on)?.[1]
   return <HoverCard offset={8} card={<RailCard face={<Face agent={agent} size={24} snug />} name={agent.name} line={line} mark={mark} />}>
     <a href={agentPath({ agentId: agent.id })} aria-label={agent.name} aria-current={active ? 'page' : undefined}
-      className={cn('relative grid size-11 shrink-0 place-items-center rounded-[10px]', HOVER, active && PICKED, !agent.online && 'opacity-45')}><Face agent={agent} size={36} snug /></a>
+      className={cn('relative grid size-11 shrink-0 place-items-center rounded-[10px]', HOVER, active && PICKED)}><Face agent={agent} size={36} snug /></a>
   </HoverCard>
 }
 
@@ -165,7 +165,7 @@ function Tile({ contact, board, active }: { contact: Contact; board: LiveAgentBo
   const { agent } = contact
   const { working, unread: news, line } = stateOf({ contact, board })
   const dot = news && !active
-  const trouble = agent.online ? troubleOf(agent) : 'Offline'
+  const trouble = troubleOf(agent)
   return <RowMenu agent={agent}><HoverCard card={<>
     <span className="flex min-w-0 items-center gap-2">
       <span className="relative flex shrink-0"><Face agent={agent} size={20} />{dot && <i aria-hidden className="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-unread shadow-[0_0_0_1.5px_var(--card)]" />}</span>
@@ -175,7 +175,7 @@ function Tile({ contact, board, active }: { contact: Contact; board: LiveAgentBo
   </>}>
     <a href={agentPath({ agentId: agent.id })} aria-current={active ? 'page' : undefined} data-unread={dot || undefined} title={trouble}
       className={cn('row relative flex aspect-square w-[calc((100%-0.5rem)/3)] min-w-0 flex-col items-center justify-center gap-1.5 rounded-[10px] px-2 text-inherit no-underline data-popup-open:bg-picked', HOVER, active && PICKED)}>
-      <span className={cn('relative grid size-14 place-items-center', !agent.online && 'opacity-45')}>
+      <span className={cn('relative grid size-14 place-items-center')}>
         <WorkingRing working={working}><Face agent={agent} size={56} snug /></WorkingRing>
         {dot && <UnreadDot size={12} className="absolute right-0.5 bottom-0.5" />}
       </span>
@@ -187,15 +187,15 @@ function Tile({ contact, board, active }: { contact: Contact; board: LiveAgentBo
 function AgentRow({ contact, board, active }: { contact: Contact; board: LiveAgentBoard | undefined; active: boolean }) {
   const { agent } = contact
   const { working, waiting, unread: news, line } = stateOf({ contact, board })
-  const trouble = agent.online ? troubleOf(agent) : 'Offline'
+  const trouble = troubleOf(agent)
   return <RowMenu agent={agent}><ConvoRow href={agentPath({ agentId: agent.id })} active={active} unread={news && !active} loud={working} title={trouble}
-    face={<span className={cn('relative flex', !agent.online && 'opacity-45')}><WorkingRing working={working}><Face agent={agent} size={40} snug /></WorkingRing>
+    face={<span className={cn('relative flex')}><WorkingRing working={working}><Face agent={agent} size={40} snug /></WorkingRing>
       {waiting && <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-canvas"><StatusMark mark="needs" size={14} still /></span>}</span>}
     name={<span className="truncate">{agent.name}</span>}
     line={line} /></RowMenu>
 }
 
-function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElement }) {
+function RowMenu({ agent, children }: { agent: Agent; children: ReactElement }) {
   const update = useUpdateAgent(agent.id)
   const remove = useDeleteAgent(agent.id)
   const share = useShareAsTemplate()
@@ -206,7 +206,7 @@ function RowMenu({ agent, children }: { agent: OpenHutAgent; children: ReactElem
       {agent.canEdit && <DropdownMenuItem onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'setup' }))}><I icon={Settings02Icon} size={16} />Settings</DropdownMenuItem>}
       {agent.canEdit && <DropdownMenuItem onClick={() => share.mutate(agent, { onSuccess: () => toast('Shared as a template', 'Your team finds it in Templates.'), onError: toastError })}><I icon={Share08Icon} size={16} />Share as template</DropdownMenuItem>}
       {agent.canEdit && agent.profile !== EGGHEAD.profile && <DropdownMenuItem onClick={() => update.mutate({ featured: !agent.featured }, { onError: toastError })}><I icon={agent.featured ? PinOffIcon : PinIcon} size={16} />{agent.featured ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
-      {agent.canEdit && agent.canManage && agent.profile !== EGGHEAD.profile && <DropdownMenuItem variant="destructive" disabled={!agent.online} onClick={() => setDeleting(true)}><I icon={Delete02Icon} size={16} />Delete…</DropdownMenuItem>}
+      {agent.canEdit && agent.canManage && agent.profile !== EGGHEAD.profile && <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}><I icon={Delete02Icon} size={16} />Delete…</DropdownMenuItem>}
     </>}>{children}</LongPressMenu>
     <ConfirmDialog open={deleting} onOpenChange={setDeleting} question={`Delete ${agent.name}?`} detail="Its chats, memory and skills go with it." action="Delete" onConfirm={() => remove.mutate(undefined, { onError: toastError })} />
   </>

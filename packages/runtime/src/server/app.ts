@@ -22,15 +22,12 @@ import { addressController, googleSignInController, inviteController, meControll
 import { installSettingsService } from './team/install-settings-service.ts'
 import { startDurable } from '../core/durable.ts'
 import { phoneController, phoneSignInController } from './team/phone-sign-in-controller.ts'
-import { computerController } from './computers/computer-controller.ts'
-import { computerService } from './computers/computer-service.ts'
 import { listenLocally } from './team/identity.ts'
 import { plugins, startPlugins } from '../core/plugins.ts'
 import { livePreviews } from '../plugins/artifacts/live.ts'
 
 await migrate()
 if (!config.cloud) writeCaddyfile()
-if (!config.cloud) await computerService.boot()
 
 const app = Fastify({ serverFactory: (handler) => livePreviews.attach(createServer((req, res) => {
   if (livePreviews.serve(req, res)) return
@@ -64,7 +61,6 @@ await app.register(googleSignInController, { prefix: '/api/google-sign-in' })
 await app.register(phoneSignInController, { prefix: '/api/phone-codes' })
 await app.register(phoneController, { prefix: '/api/sessions' })
 await app.register(installSettingsController, { prefix: '/api/settings' })
-await app.register(computerController, { prefix: '/api/computers' })
 await app.register(agentController, { prefix: '/api/agents' })
 await app.register(skillController, { prefix: '/api/skills' })
 await app.register(memoryController, { prefix: '/api/agents' })

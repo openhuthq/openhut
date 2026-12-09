@@ -2,9 +2,8 @@ import { sql } from 'kysely'
 import { db } from '../platform/db.ts'
 import { agentd } from '../platform/agentd.ts'
 import { log } from '../platform/events.ts'
-import { HERE } from '../team/home.ts'
 import { turns } from '../threads/turns.ts'
-import { agentService } from '../agents/agent-service.ts'
+import { agentService } from './agent-service.ts'
 import { durable } from '../../core/durable.ts'
 
 export const IDLE_MS = 10 * 60_000
@@ -23,13 +22,13 @@ const prewoken = new Map<string, number>()
 export const sleep = {
   async awake(agentId: string): Promise<void> {
     touched.set(agentId, Date.now())
-    const row = await db.updateTable('agent').set({ awake: true, last_active_at: new Date() }).where('id', '=', agentId).where('awake', '=', false).returning(['id', 'runs_on']).executeTakeFirst()
+    const row = await db.updateTable('agent').set({ awake: true, last_active_at: new Date() }).where('id', '=', agentId).where('awake', '=', false).returning(['id']).executeTakeFirst()
     if (!row) {
       await db.updateTable('agent').set({ last_active_at: LATER }).where('id', '=', agentId).execute()
       return ensure(agentId)
     }
     try {
-      await up({ id: agentId, runs_on: row.runs_on })
+      await up({ id: agentId })
     } catch (err) {
       await db.updateTable('agent').set({ awake: false }).where('id', '=', agentId).execute()
       throw err
@@ -51,7 +50,7 @@ export const sleep = {
   },
 
   async rest(agentId: string): Promise<void> {
-    const row = await db.selectFrom('agent').select(['id', 'runs_on']).where('id', '=', agentId).executeTakeFirst()
+    const row = await db.selectFrom('agent').select(['id']).where('id', '=', agentId).executeTakeFirst()
     if (row && !turns.busy(agentId)) await pause(row)
   },
 
@@ -60,7 +59,7 @@ export const sleep = {
   },
 
   async check(agentId: string, { now = Date.now() }: { now?: number } = {}): Promise<boolean> {
-    const row = await db.selectFrom('agent').select(['id', 'runs_on', 'awake', 'last_active_at']).where('id', '=', agentId).executeTakeFirst()
+    const row = await db.selectFrom('agent').select(['id', 'awake', 'last_active_at']).where('id', '=', agentId).executeTakeFirst()
     if (!row?.awake) return false
     const quiet = now - (row.last_active_at ? new Date(row.last_active_at).getTime() : 0)
     const later = (ms: number) => nap.send(agentId, { agentId }, { afterMs: ms }).then(() => false)
@@ -75,26 +74,26 @@ export const sleep = {
 
 async function ensure(agentId: string): Promise<void> {
   if (Date.now() - (ensured.get(agentId) ?? 0) < ENSURE_MS || turns.busy(agentId)) return
-  const row = await db.selectFrom('agent').select(['id', 'runs_on']).where('id', '=', agentId).executeTakeFirst()
+  const row = await db.selectFrom('agent').select(['id']).where('id', '=', agentId).executeTakeFirst()
   if (row) await up(row)
 }
 
-async function up(row: { id: string; runs_on: string | null }): Promise<void> {
+async function up(row: { id: string }): Promise<void> {
   ensured.set(row.id, Date.now())
-  const { resumed } = await agentd.resume({ id: row.id, on: row.runs_on ?? HERE })
+  const { resumed } = await agentd.resume({ id: row.id })
   if (!resumed) await agentService.reapply({ id: row.id })
 }
 
-async function backgrounded(row: { id: string; runs_on: string | null }): Promise<boolean> {
-  const { processes } = await agentd.processes({ id: row.id, on: row.runs_on ?? HERE })
+async function backgrounded(row: { id: string }): Promise<boolean> {
+  const { processes } = await agentd.processes({ id: row.id })
   return processes.some((name) => !BOX_PROCESSES.test(name))
 }
 
-async function pause(row: { id: string; runs_on: string | null }): Promise<void> {
+async function pause(row: { id: string }): Promise<void> {
   const slept = await db.updateTable('agent').set({ awake: false }).where('id', '=', row.id).where('awake', '=', true).returning('id').executeTakeFirst()
   if (!slept) return
-  await agentd.pause({ id: row.id, on: row.runs_on ?? HERE })
+  await agentd.pause({ id: row.id })
   log.info({ event: 'agent.paused', agent: row.id })
   const again = await db.selectFrom('agent').select('awake').where('id', '=', row.id).executeTakeFirst()
-  if (again?.awake) await agentd.resume({ id: row.id, on: row.runs_on ?? HERE })
+  if (again?.awake) await agentd.resume({ id: row.id })
 }

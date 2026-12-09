@@ -16,9 +16,7 @@ import { memberOf } from '@/lib/places'
 import { ago } from '@/lib/format'
 import { navigate, open } from '@/lib/router'
 import { cn } from '@/lib/utils'
-import { HERE } from '@/lib/openhut'
 import { DEVICE_ICONS } from '@/lib/computers'
-import { nameOf, useComputers } from '@/lib/queries/computers'
 import { useCloudUrl } from '@/lib/queries/setup'
 
 export const COMPUTER_PANE = 'computer'
@@ -99,13 +97,9 @@ function markOf({ thread, status }: Row): Mark | null {
 }
 
 function useMachine(agent: Agent) {
-  const computers = useComputers()
-  const cloudUrl = useCloudUrl()
-  const id = agent.runsOn ?? HERE
-  const cloud = !!cloudUrl && id === HERE
-  const computer = computers.data?.find((each) => each.id === id)
+  const cloud = !!useCloudUrl()
   const memoryGb = (agent.browser ? AGENT_BOX.browserMemoryMib : AGENT_BOX.memoryMib) / 1024
-  return { icon: cloud ? CloudIcon : DEVICE_ICONS.server, where: cloud ? 'Cloud' : nameOf({ computers: computers.data, id }), cpus: `${AGENT_BOX.cpus} vCPU`, memory: `${memoryGb} GB`, gvisor: computer?.gvisor ?? null }
+  return { icon: cloud ? CloudIcon : DEVICE_ICONS.server, where: cloud ? 'Cloud' : 'This server', cpus: `${AGENT_BOX.cpus} vCPU`, memory: `${memoryGb} GB` }
 }
 
 function stateOf({ agent, browsing }: { agent: Agent; browsing: boolean }): [Tone | undefined, string] {
@@ -129,7 +123,6 @@ export function ComputerPane({ agent, browsing, preview, enlarged, tabs, onEnlar
     ['Runs on', <span className="flex items-center gap-1.5"><I icon={machine.icon} size={14} className="text-mute" />{machine.where}</span>],
     ['CPU', machine.cpus],
     ['Memory', agent.browser ? `${machine.memory} · browser on` : machine.memory],
-    ['Sandbox', machine.gvisor === null ? 'Docker' : machine.gvisor ? 'gVisor' : 'Docker, no gVisor'],
   ]
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card">
     <header className={cn('flex shrink-0 items-center gap-2 border-b border-hair', cn(TABS_HEAD, !tabs && 'pl-3'))}>

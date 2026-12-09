@@ -84,7 +84,7 @@ test('keeping awake for an hour moves the agent\'s last activity ahead, and a to
   const held = await artifactService.keepAwake({ actor: owner, id: site.id, awake: '1h' })
   const until = new Date(held.live!.heldUntil!).getTime()
   assert.ok(Math.abs(until - (Date.now() + 60 * 60_000)) < 5_000)
-  const { sleep } = await import('../../../src/server/computers/sleep.ts')
+  const { sleep } = await import('../../../src/server/agents/sleep.ts')
   await sleep.touch('ag_liveone')
   const after = await artifactService.view({ actor: owner, id: site.id })
   assert.equal(after.live?.heldUntil, held.live?.heldUntil)

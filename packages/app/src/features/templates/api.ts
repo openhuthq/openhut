@@ -4,7 +4,6 @@ import { Deleted, List } from '@openhut/common/api.ts'
 import { TeamTemplate } from '@openhut/common/templates.ts'
 import { request } from '@/lib/api-client'
 import { AGENTS_KEY, agentKey, TEMPLATES_KEY } from '@/lib/query-keys'
-import type { OpenHutAgent } from '@/lib/openhut'
 import { holdKickoff, kickoff } from '@/lib/kickoff'
 import { agentPath } from '@/config/paths'
 import { highlight } from '@/lib/highlight'
@@ -25,7 +24,7 @@ export function useCreateFromTemplate() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: async ({ template, shared, customize }: Make) => {
-      const taken = client.getQueryData<OpenHutAgent[]>(AGENTS_KEY)?.map((agent) => agent.name) ?? []
+      const taken = client.getQueryData<Agent[]>(AGENTS_KEY)?.map((agent) => agent.name) ?? []
       const made = await request({ schema: Agent, path: '/api/agents', method: 'POST', body: { name: freeName({ name: template.name, taken }), instructions: template.instructions, ...template.face && { face: template.face }, summary: template.summary, profile: template.id, shared } })
       const running = await request({ schema: Agent, path: `/api/agents/${encodeURIComponent(made.id)}`, method: 'PATCH', body: { wanted: 'running' } })
       if (template.kickoff && customize) holdKickoff({ agentId: made.id, text: template.kickoff })
@@ -34,7 +33,7 @@ export function useCreateFromTemplate() {
     },
     onSuccess: (agent, { customize }) => {
       client.setQueryData(agentKey(agent.id), agent)
-      client.setQueryData<OpenHutAgent[]>(AGENTS_KEY, (agents) => agents && [...agents, { ...agent, computer: agent.runsOn ?? 'here', online: true }])
+      client.setQueryData<Agent[]>(AGENTS_KEY, (agents) => agents && [...agents, agent])
       highlight(agent.id)
       navigate(agentPath({ agentId: agent.id, dialog: customize ? 'customize' : undefined, detail: customize ? 'draft' : undefined }))
     },
@@ -44,7 +43,7 @@ export function useCreateFromTemplate() {
 export function useShareAsTemplate() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (agent: OpenHutAgent) => request({ schema: TeamTemplate, path: '/api/templates', method: 'POST', body: { agent: agent.id, face: agent.face ?? JSON.stringify(lookOf(agent)) } }),
+    mutationFn: (agent: Agent) => request({ schema: TeamTemplate, path: '/api/templates', method: 'POST', body: { agent: agent.id, face: agent.face ?? JSON.stringify(lookOf(agent)) } }),
     onSuccess: (shared) => client.setQueryData<TeamTemplate[]>(TEMPLATES_KEY, (list) => list && [shared, ...list.filter((each) => each.id !== shared.id)]),
   })
 }

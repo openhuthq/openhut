@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Connection } from '@openhut/common/connections/connection.ts'
-import type { OpenHutAgent } from '@/lib/openhut'
+import type { Agent } from '@openhut/common/agents/agent.ts'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -33,7 +33,7 @@ const KEY_FIELDS: Partial<Record<Connection['kind'], { name: 'dsn' | 'deployKey'
   mcp: { name: 'token', label: 'New token', placeholder: 'Paste the new token' },
 }
 
-export function AgentGrants({ connection, agents }: { connection: Connection; agents: OpenHutAgent[] }) {
+export function AgentGrants({ connection, agents }: { connection: Connection; agents: Agent[] }) {
   const grants = useGrants({ connectionId: connection.id })
   const createGrant = useCreateGrant()
   const deleteGrant = useDeleteGrant()
@@ -68,7 +68,7 @@ export function ConnectionSheet({ connectionId, connected }: { connectionId: str
   return connected ? <AccessSheet {...props} /> : <ManageSheet {...props} />
 }
 
-function AccessSheet({ connection, agents }: { connection: Connection; agents: OpenHutAgent[] }) {
+function AccessSheet({ connection, agents }: { connection: Connection; agents: Agent[] }) {
   const createGrant = useCreateGrant()
   const editable = agents.filter((agent) => agent.canEdit)
   const [picked, setPicked] = useState(() => firstPicks({ editable: editable.map((agent) => agent.id), forAgent: new URLSearchParams(location.search).get('for') }))
@@ -102,7 +102,7 @@ const PROBLEMS: Record<Exclude<Connection['status'], 'connected'>, { title: stri
   failing: { title: 'Not working lately', note: 'Its last few calls didn’t go through. Reconnect if it keeps happening.' },
 }
 
-function ManageSheet({ connection, agents }: { connection: Connection; agents: OpenHutAgent[] }) {
+function ManageSheet({ connection, agents }: { connection: Connection; agents: Agent[] }) {
   const remove = useDeleteConnection(connection)
   const grants = useGrants({ connectionId: connection.id })
   const authorize = useAuthorizeConnection({ stay: true })

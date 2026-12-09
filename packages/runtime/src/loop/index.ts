@@ -16,10 +16,10 @@ type Part = { type: 'text'; text: string } | { type: 'image'; data: string; mime
 type Block = { type: string; text?: string; thinking?: string; id?: string; name?: string; arguments?: Record<string, unknown> }
 
 export const loop: Loop = {
-  async setup({ ctx: given, on, browser, running, restart = true }) {
+  async setup({ ctx: given, browser, running, restart = true }) {
     const env = envOf({ ...given, gateway: gatewayOf(given.agent.net) })
     const files = { 'box.json': `${JSON.stringify({ env: { ...env, API_SERVER_KEY: given.channelKey } })}\n`, 'env.sh': Object.entries(env).map(([name, value]) => `export ${name}=${quoted(value)}\n`).join('') }
-    const { change } = await agentd.apply({ id: given.agent.id, on, net: given.agent.net, files, browser, running, restart })
+    const { change } = await agentd.apply({ id: given.agent.id, net: given.agent.net, files, browser, running, restart })
     forgetStates()
     return change
   },

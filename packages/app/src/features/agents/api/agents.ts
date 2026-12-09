@@ -2,7 +2,6 @@ import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query
 import { Deleted } from '@openhut/common/api.ts'
 import { Agent, type CreateAgent } from '@openhut/common/agents/agent.ts'
 import { AgentFace } from '@openhut/common/agents/face.ts'
-import type { OpenHutAgent } from '@/lib/openhut'
 import { request } from '@/lib/api-client'
 import { agentFaceKey, AGENTS_KEY, agentKey, CONNECTIONS_KEY, GRANTS_KEY } from '@/lib/query-keys'
 import { navigate } from '@/lib/router'
@@ -15,7 +14,7 @@ export function useCreateAgent() {
     mutationFn: (body: CreateAgent) => request({ schema: Agent, path: '/api/agents', method: 'POST', body }),
     onSuccess: (agent) => {
       client.setQueryData(agentKey(agent.id), agent)
-      client.setQueryData<OpenHutAgent[]>(AGENTS_KEY, (agents) => agents && [...agents, { ...agent, computer: agent.runsOn ?? 'here', online: true }])
+      client.setQueryData<Agent[]>(AGENTS_KEY, (agents) => agents && [...agents, agent])
       navigate(`/agents/${encodeURIComponent(agent.id)}`)
     },
   })
@@ -28,7 +27,7 @@ export function useDeleteAgent(agentId: string) {
     onSuccess: () => {
       navigate('/')
       client.removeQueries({ queryKey: agentKey(agentId) })
-      client.setQueryData<OpenHutAgent[]>(AGENTS_KEY, (agents) => agents?.filter((agent) => agent.id !== agentId))
+      client.setQueryData<Agent[]>(AGENTS_KEY, (agents) => agents?.filter((agent) => agent.id !== agentId))
       void client.invalidateQueries({ queryKey: GRANTS_KEY })
       void client.invalidateQueries({ queryKey: CONNECTIONS_KEY })
     },

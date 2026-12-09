@@ -1,19 +1,21 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Meter } from '@/components/ui/meter'
 import { Hut } from '@/components/hut'
 import { toastError, toastFailed } from '@/lib/toast'
-import { adminOf, startUpdate, useComputerAdmins, useComputers } from '@/lib/queries/computers'
-import { behind, updateServers } from '@/features/settings/update-all'
-import { COMPUTERS_KEY } from '@/lib/query-keys'
+import { adminOf, startUpdate } from '@/lib/queries/admin'
+import { updateServers } from '@/features/settings/update-all'
+import { updatesQuery } from '@/features/settings/api/updates'
+import { UPDATES_KEY } from '@/lib/query-keys'
+
+const INSTALL = { id: 'install', name: 'OpenHut' }
 
 export function UpdateEverything() {
-  const computers = useComputers().data ?? []
-  const admins = useComputerAdmins().data ?? []
+  const server = useQuery(updatesQuery).data?.server
   const client = useQueryClient()
   const [doing, setDoing] = useState('')
-  const servers = behind({ computers, admins })
+  const servers = server?.updateAvailable ? [INSTALL] : []
 
   const run = useMutation({
     mutationFn: async () => {
@@ -21,25 +23,24 @@ export function UpdateEverything() {
         servers,
         steps: { start: startUpdate, read: adminOf, say: setDoing, wait: () => new Promise((resolve) => setTimeout(resolve, 3000)), limit: 900 },
       })
-      void client.invalidateQueries({ queryKey: COMPUTERS_KEY })
+      void client.invalidateQueries({ queryKey: UPDATES_KEY })
       const failed = outcomes.filter((outcome) => !outcome.ok)
       for (const outcome of failed) toastFailed(`${outcome.name} didn’t update`, outcome.reason ?? undefined)
     },
     onError: toastError,
     onSettled: () => setDoing(''),
   })
-  const ongoing = run.isPending ? undefined : admins.find((each) => each.admin?.server.update?.status === 'running')
-  const since = ongoing?.admin?.server.update?.startedAt
+  const since = !run.isPending && server?.update?.status === 'running' ? server.update.startedAt : undefined
   useEffect(() => {
     if (!since) return
-    const timer = setInterval(() => void client.invalidateQueries({ queryKey: COMPUTERS_KEY }), 3000)
+    const timer = setInterval(() => void client.invalidateQueries({ queryKey: UPDATES_KEY }), 3000)
     return () => clearInterval(timer)
   }, [since, client])
-  if (since) return <UpdateCard title={`Updating ${computers.find((each) => each.id === ongoing?.computer.id)?.name ?? ''}…`.replace(' …', '…')} note="Your agents keep working"><Rider since={since} /></UpdateCard>
+  if (since) return <UpdateCard title="Updating OpenHut…" note="Your agents keep working"><Rider since={since} /></UpdateCard>
   if (!servers.length) return null
-  const what = [...servers.map((server) => `${server.name} → ${admins.find((each) => each.computer.id === server.id)?.admin?.server.latestBuild ?? 'latest'}`)].filter(Boolean).join(', ')
+  const what = `OpenHut → ${server?.latestBuild ?? 'latest'}`
   if (run.isPending) return <UpdateCard title={doing || 'Updating…'} note="Your agents keep working"><Rider key={doing} /></UpdateCard>
-  const failed = admins.flatMap((each) => each.admin?.server.update?.status === 'failed' ? [each.admin.server.update.reason ?? 'The last update didn’t finish.'] : [])[0]
+  const failed = server?.update?.status === 'failed' ? server.update.reason ?? 'The last update didn’t finish.' : undefined
   return <UpdateCard hut={<Hut className="size-11 animate-[tilein_.4s_cubic-bezier(.3,1.4,.5,1)]" />} title={failed ? 'Update didn’t finish' : 'Update available'} note={failed ? `${failed} Try again.` : 'Your agents keep working'}>
     <Button type="button" className="w-full justify-center" title={what} aria-label={`Update: ${what}`} onClick={() => run.mutate()}>{failed ? 'Try again' : 'Update'}</Button>
   </UpdateCard>

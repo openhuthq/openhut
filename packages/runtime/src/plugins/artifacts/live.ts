@@ -2,13 +2,12 @@ import { request as httpRequest, type ClientRequest, type IncomingHttpHeaders, t
 import { request as httpsRequest } from 'node:https'
 import type { Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
-import { sleep } from '../../server/computers/sleep.ts'
+import { sleep } from '../../server/agents/sleep.ts'
 import { agentd } from '../../server/platform/agentd.ts'
 import { config } from '../../server/platform/config.ts'
 import { HttpError, messageOf } from '../../server/platform/http-error.ts'
 import { agentSubnet } from '../../server/platform/network.ts'
 import { HOME_ORG, orgScope } from '../../server/platform/org-scope.ts'
-import { forward } from '../../server/relay/forward.ts'
 import { SANDBOX } from './routes.ts'
 import { artifactService } from './service.ts'
 
@@ -19,7 +18,7 @@ const DROPPED = ['cookie', 'authorization', 'origin', 'referer']
 const exposed = new Map<string, URL | null>()
 
 type Target = { agentId: string; net: number; port: number; awake: boolean }
-type Hop = { key: string; https: boolean; host: string; port?: number; hostHeader: string; cookie?: string; query?: string; connect?: () => Duplex }
+type Hop = { key: string; https: boolean; host: string; port?: number; hostHeader: string; cookie?: string; query?: string }
 type At = { org: string; token: string }
 
 export const livePreviews = {
@@ -111,8 +110,6 @@ function reach(at: At): Promise<{ target: Target; hop: Hop }> {
 async function hopTo(target: Target): Promise<Hop> {
   const key = `${target.agentId}:${target.port}`
   const local = { key, https: false, hostHeader: `localhost:${target.port}` }
-  const on = await forward.computerOf(target.agentId)
-  if (forward.linked(on)) return { ...local, host: 'agent', connect: () => forward.open({ on, request: { to: 'agent', net: target.net, port: target.port } }) }
   if (config.cloud && !exposed.has(key)) {
     const { url } = await agentd.expose({ id: target.agentId, port: target.port })
     exposed.set(key, url ? new URL(url) : null)
@@ -124,7 +121,7 @@ async function hopTo(target: Target): Promise<Hop> {
 }
 
 function send({ hop, method, path, headers }: { hop: Hop; method: string; path: string; headers: OutgoingHttpHeaders }): ClientRequest {
-  const options = { host: hop.host, port: hop.port, path, method, headers, ...hop.connect && { createConnection: hop.connect as () => Socket } }
+  const options = { host: hop.host, port: hop.port, path, method, headers }
   return hop.https ? httpsRequest(options) : httpRequest(options)
 }
 

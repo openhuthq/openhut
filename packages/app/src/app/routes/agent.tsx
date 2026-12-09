@@ -96,7 +96,7 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
   </div>
   const dialogs = dialog || !linked ? <Dialogs agent={agent.data} dialog={dialog} detail={detail} /> : <Dialogs agent={agent.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
   const hasBrowser = !phone && agent.data.browser && agent.data.canEdit
-  const hasComputer = !phone && !agent.data.runsNowhere
+  const hasComputer = !phone
   const pick = (id: string) => navigate(artifactPath({ agentId, threadId: threadId ?? agentId, artifactId: id }))
   const closeSplit = () => { setTabs([]); leave() }
   const closeTab = (id: string) => {

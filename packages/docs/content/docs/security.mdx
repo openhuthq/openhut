@@ -1,24 +1,22 @@
 ---
 title: Security and data
-description: Each agent in its own container, keys on your main install, and what OpenHut keeps and sends.
+description: Each agent in its own container, keys on your server, and what OpenHut keeps and sends.
 icon: security
 ---
 
-- **One container per agent.** Each agent runs in its own Docker container, read-only, with no capabilities. When the machine supports it, the container runs under [gVisor](https://gvisor.dev), a sandbox with its own kernel. **Settings › Computers** shows whether gVisor is on.
+- **One container per agent.** Each agent runs in its own Docker container, read-only, with no capabilities. When the machine supports it, the container runs under [gVisor](https://gvisor.dev), a sandbox with its own kernel.
 - **Limited network.** Agents reach the public internet over HTTPS only. Private addresses on your network are blocked.
-- **Keys stay on the main install.** Model keys and app credentials are sealed on your main install. Agents call models and apps through OpenHut and never see a key. Other computers don't hold them either.
+- **Keys stay out of the agents' containers.** Model keys and app credentials are sealed in OpenHut's data. Agents call models and apps through OpenHut and never see a key.
 - **The owner is whoever signs up first.** Open your install right after installing, before anyone else can. See [Install](/install).
-- **The machine is OpenHut's.** OpenHut gets the host's Docker socket, which is root on that machine. Use a dedicated server or VM, not a laptop or a computer you use for other work.
+- **The machine is OpenHut's.** The `openhut` container is privileged: it runs its own Docker for the agents' containers, which is root on that machine. Use a dedicated server or VM, not a laptop or a computer you use for other work.
 - **Browser:** a web page can carry text written to mislead an agent. Turn on Browser only for agents that need it.
 
 ## Data
 
 Everything stays on your servers, in Docker volumes:
 
-- `openhut-data`: the main install's data: accounts, agents, chats, settings, keys.
-- `openhut-runtime-data` and `openhut-runtime`: the runtime and the agents' containers, on the main install and on each computer you [added](/computers).
-
-An agent's memory, skills and routines are saved on the main install when it stops or moves.
+- `openhut-data`: accounts, agents and their files, chats, settings, keys.
+- `openhut-docker`: the agents' containers. OpenHut rebuilds them from `openhut-data`, so it needs no backup.
 
 To back up, back up the `openhut-data` volume.
 

@@ -6,9 +6,9 @@ import { Spinner } from '@/components/ui/spinner'
 import { ErrorNote } from '@/components/error-note'
 import { Hut } from '@/components/hut'
 import { I } from '@/components/kit'
-import { adminOf, startUpdate } from '@/lib/queries/computers'
+import { adminOf, startUpdate } from '@/lib/queries/admin'
 import { updateServers } from '@/features/settings/update-all'
-import { COMPUTERS_KEY } from '@/lib/query-keys'
+import { UPDATES_KEY } from '@/lib/query-keys'
 import { toastError, toastFailed } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { POLL_MS, updatesQuery } from '@/features/settings/api/updates'
@@ -23,7 +23,7 @@ export function UpdatesSettings() {
     mutationFn: () => updateServers({ servers: [INSTALL], steps: { start: startUpdate, read: adminOf, say: () => undefined, wait: () => new Promise((resolve) => setTimeout(resolve, POLL_MS)), limit: 900 } }),
     onSuccess: ([outcome]) => outcome && !outcome.ok && toastFailed('OpenHut didn’t update', sentence(outcome.reason)),
     onError: toastError,
-    onSettled: () => void client.invalidateQueries({ queryKey: COMPUTERS_KEY }),
+    onSettled: () => void client.invalidateQueries({ queryKey: UPDATES_KEY }),
   })
   const server = admin.data?.server
   if (!server) return admin.isPending ? <Spinner /> : <ErrorNote message="Couldn’t reach OpenHut. Try again in a minute." />

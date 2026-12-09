@@ -28,7 +28,7 @@ export function MemoryEditor({ agent, head }: { agent: Agent; head: (crumb?: Cru
     {!memory.data && <>{head()}<div className="mb-1.5 min-h-[26px]" /></>}
     <ErrorNote message={memory.error?.message} />
     {!memory.data && !memory.error && <SceneLoading />}
-    {memory.data && <Entries agent={{ ...agent, canEdit: agent.canEdit && agent.runsHere }} memory={memory.data} head={head} />}
+    {memory.data && <Entries agent={agent} memory={memory.data} head={head} />}
   </>
 }
 
@@ -68,7 +68,6 @@ function Entries({ agent, memory, head }: { agent: Agent; memory: Memory; head: 
   </form>
   return <>
     {head()}
-    {!agent.runsHere && <p className="m-0 mb-2 text-[13px] text-mute">On another computer. Run the agent here to change it.</p>}
     <div className="mb-1.5 flex min-h-[26px] items-center pr-8 phone:pr-0 text-xs text-mute">{all.length > 0 && (all.length === 1 ? '1 note' : `${all.length} notes`)}
       {agent.canEdit && saved && <Button type="button" className={cn(PILL, 'ml-auto gap-1')} onClick={() => { setAdding(true); setRemoving(false) }}><I icon={PlusSignIcon} size={14} />Add</Button>}
     </div>

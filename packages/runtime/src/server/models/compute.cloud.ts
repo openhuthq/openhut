@@ -4,7 +4,7 @@ import { log } from '../platform/events.ts'
 import { messageOf } from '../platform/http-error.ts'
 import { orgScope } from '../platform/org-scope.ts'
 import { settings } from '../platform/settings.ts'
-import { sleep } from '../computers/sleep.ts'
+import { sleep } from '../agents/sleep.ts'
 import { credits } from './credits.cloud.ts'
 
 const TICK_MS = 10 * 60_000

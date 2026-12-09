@@ -1,13 +1,12 @@
 #!/bin/sh
 set -eu
 IMAGE="${OPENHUT_IMAGE:-@OPENHUT_IMAGE@}"
-RUNTIME="${RUNTIME_IMAGE:-@OPENHUT_RUNTIME_IMAGE@}"
 OPENHUT_BUILD="@OPENHUT_BUILD@"
 say() { printf '\033[1m==>\033[0m %s\n' "$*"; }
 die() { printf 'openhut: %s\n' "$*" >&2; exit 1; }
 
 [ "$(uname -s)" = Linux ] || die "OpenHut runs on a Linux server with Docker, not $(uname -s)"
-[ "${RUNTIME#@}" = "$RUNTIME" ] || die "this installer has no OpenHut image pinned. Download it again from openhut.dev."
+[ "${IMAGE#@}" = "$IMAGE" ] || die "this installer has no OpenHut image pinned. Download it again from openhut.dev."
 SUDO=; [ "$(id -u)" = 0 ] || SUDO=sudo
 if [ -n "$SUDO" ] && ! docker info >/dev/null 2>&1 && ! sudo -n true 2>/dev/null && ! ( : </dev/tty ) 2>/dev/null; then
   die "sudo needs a password and there's no terminal to type it in. Run this yourself: curl -fsSL https://openhut.dev | sudo sh"
@@ -30,9 +29,9 @@ pull() {
   rm -rf "$c"
 }
 
-# After a good update: remove every OpenHut image (main, runtime, updater) no container uses, except this release's pins
+# After a good update: remove every OpenHut image no container uses, except this release's pin
 prune() {
-  used=" $($D ps -aq | xargs -r $D inspect -f '{{.Image}}' | tr '\n' ' ') $($D image inspect -f '{{.Id}}' "$IMAGE" "$RUNTIME" 2>/dev/null | tr '\n' ' ') "
+  used=" $($D ps -aq | xargs -r $D inspect -f '{{.Image}}' | tr '\n' ' ') $($D image inspect -f '{{.Id}}' "$IMAGE" 2>/dev/null | tr '\n' ' ') "
   before=$($D system df --format '{{if eq .Type "Images"}}{{.Size}}{{end}}' | tr -d '\n') gone=''
   for id in $($D image ls -q --no-trunc | sort -u); do
     case "$used" in *" $id "*) continue ;; esac
@@ -46,52 +45,6 @@ prune() {
   echo "Docker images now take $($D system df --format '{{if eq .Type "Images"}}{{.Size}}{{end}}' | tr -d '\n') (were $before)"
 }
 
-if [ "${1:-}" = join ]; then
-  rdata() { $D run --rm -v openhut-runtime-data:/data --entrypoint sh "$RUNTIME" -c "$@"; }
-  NAME="${OPENHUT_NAME:-$(uname -n | tr -cd 'A-Za-z0-9._-' | cut -c1-64)}"
-  NET="${OPENHUT_NETWORK:-$($D container inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' openhut-runtime 2>/dev/null || true)}"
-  case "$NET" in bridge|default) NET= ;; esac
-  say "OpenHut runtime ($RUNTIME)"
-  pull "$RUNTIME"
-  if [ $# -ge 3 ]; then
-    printf '%s' "$2" | grep -Eqx 'https?://[A-Za-z0-9.-]+(:[0-9]+)?' || die "give the main install's address and code: sh -s -- join https://agents.example.com ohj_..."
-    printf '%s' "$3" | grep -Eqx 'ohj_[A-Za-z0-9_-]{20,100}' || die "that code doesn't look right. Copy the whole command from Settings › Computers again."
-    rdata 'umask 077; printf "%s %s\n" "$1" "$2" > /data/link' sh "$2" "$3"
-  elif ! rdata '[ -s /data/link ]'; then die "join needs the main install's address and a code from Settings › Computers › Add a computer"
-  elif exists openhut-runtime && [ "$($D container inspect -f '{{.Image}}' openhut-runtime)" = "$($D image inspect -f '{{.Id}}' "$RUNTIME")" ]; then echo "The OpenHut runtime is already running this release."; exit 0; fi
-  if [ $# -ge 3 ] && exists openhut-runtime && [ "$($D container inspect -f '{{.Image}}' openhut-runtime)" = "$($D image inspect -f '{{.Id}}' "$RUNTIME")" ]; then
-    $D restart -t 10 openhut-runtime >/dev/null
-    i=0; until $D exec openhut-runtime test -f /run/openhut-linked 2>/dev/null; do i=$((i+1)); [ $i -gt 1200 ] && die "the runtime didn't connect to the main install in 5 minutes; see docker logs openhut-runtime"; sleep 0.25; done
-    echo "This computer runs agents for $2."
-    exit 0
-  fi
-  linked() { i=0; until $D exec openhut-runtime test -f /run/openhut-linked 2>/dev/null; do i=$((i+1)); [ $i -gt 100 ] && return 1; printf .; sleep 3; done; }
-  PREVIOUS=
-  if exists openhut-runtime; then
-    $D stop -t 10 openhut-runtime >/dev/null
-    $D rm -f openhut-runtime-previous >/dev/null 2>&1 || true
-    $D rename openhut-runtime openhut-runtime-previous
-    PREVIOUS=1
-  fi
-  undo() { $D rm -f openhut-runtime >/dev/null 2>&1 || true; $D rename openhut-runtime-previous openhut-runtime && $D start openhut-runtime >/dev/null; }
-  $D run -d --name openhut-runtime --hostname "$NAME" --restart unless-stopped --privileged --read-only --tmpfs /run:size=256m --tmpfs /tmp:size=1g \
-    -v openhut-runtime:/var/lib/docker -v openhut-runtime-data:/data -v /var/run/docker.sock:/host/docker.sock ${NET:+--network "$NET"} \
-    -e "OPENHUT_RUNTIME_IMAGE=$RUNTIME" -e "OPENHUT_NAME=$NAME" ${RESOLVER:+-e "RESOLVER=$RESOLVER"} --log-opt max-size=10m --log-opt max-file=3 "$RUNTIME" >/dev/null ||
-    { [ -z "$PREVIOUS" ] || undo; die "couldn't start the OpenHut runtime container"; }
-  printf 'Connecting to the main install'
-  if ! linked; then
-    printf '\n'
-    [ -n "$PREVIOUS" ] || die "the runtime didn't connect to the main install in 5 minutes; see docker logs openhut-runtime and check that this machine can reach its address"
-    undo
-    die "the new version didn't connect, so this computer went back to the previous one"
-  fi
-  printf '\n'
-  [ -z "$PREVIOUS" ] || $D rm -f openhut-runtime-previous >/dev/null
-  prune || true
-  echo "This computer runs agents for $(rdata 'cut -d" " -f1 /data/link'). Manage it in Settings › Computers there."
-  exit 0
-fi
-[ "${IMAGE#@}" = "$IMAGE" ] || die "this installer has no OpenHut image pinned. Download it again from openhut.dev."
 envof() { $D container inspect -f '{{range .Config.Env}}{{println .}}{{end}}' openhut 2>/dev/null | sed -n "s/^$1=//p"; }
 updater() {
   [ "$($D container inspect -f '{{.Config.Image}}' openhut-updater 2>/dev/null || true)" != "$IMAGE" ] || return 0
@@ -130,8 +83,8 @@ BIND=${OPENHUT_BIND:-}; [ -n "$BIND" ] || [ -z "$PROXY" ] || BIND=$(data 'sed -n
 PORTS="-p 80:80 -p 443:443 -p 127.0.0.1:8787:8787"; [ -z "$PROXY" ] || PORTS="-p ${BIND:-127.0.0.1}:$PROXY:8787"
 start() {
   $D network inspect openhut >/dev/null 2>&1 || $D network create openhut >/dev/null
-  $D run -d --name openhut --hostname openhut --network openhut --restart unless-stopped --read-only --tmpfs /run:size=64m --tmpfs /tmp:size=1g \
-    --sysctl net.ipv4.ip_unprivileged_port_start=80 -v /var/run/docker.sock:/var/run/docker.sock -v openhut-data:/data \
+  $D run -d --name openhut --hostname openhut --network openhut --restart unless-stopped --privileged --read-only --tmpfs /run:size=256m --tmpfs /tmp:size=1g \
+    --sysctl net.ipv4.ip_unprivileged_port_start=80 -v openhut-docker:/var/lib/docker -v openhut-data:/data \
     $PORTS --log-opt max-size=10m --log-opt max-file=3 \
     -e "OPENHUT_NAME=$NAME" -e "OPENHUT_URL=$URL" ${MODEL:+-e "OPENHUT_MODEL=$MODEL"} ${RESOLVER:+-e "RESOLVER=$RESOLVER"} \
     ${PROXY:+-e "OPENHUT_PROXY=$PROXY"} ${PROXY_NET:+-e "OPENHUT_PROXY_NETWORK=$PROXY_NET"} ${BIND:+-e "OPENHUT_BIND=$BIND"} --env-file "$HOSTING_ENV" "$IMAGE" >/dev/null &&
@@ -149,10 +102,21 @@ if exists openhut; then
   $D rename openhut openhut-previous
   PREVIOUS=1
 fi
+# Older installs ran the agents in a separate openhut-runtime container: once, their homes are copied into openhut-data (the old volume stays as it was)
+$D rm -f openhut-runtime openhut-runtime-previous openhut-runtime-update >/dev/null 2>&1 || true
+MOVED=
+if $D volume inspect openhut-runtime-data >/dev/null 2>&1 && ! data '[ -e /data/agents.moved ]'; then
+  say "Moving the agents into the OpenHut container"
+  MOVED=1
+  $D run --rm -v openhut-runtime-data:/old:ro -v openhut-data:/data --entrypoint sh "$IMAGE" -c \
+    'for d in agents agent-conf; do [ ! -d /old/$d ] || cp -a /old/$d /data/; done; touch /data/agents.moved' ||
+    { [ -z "$PREVIOUS" ] || { $D rename openhut-previous openhut && $D start openhut >/dev/null; }; die "couldn't move the agents' files, so nothing changed"; }
+fi
 say "Starting"
 undo() {
   $D rm -f openhut >/dev/null 2>&1 || true
   data '[ ! -d /data/app.before-update ] || { rm -rf /data/app && cp -a /data/app.before-update /data/app; }'
+  [ -z "$MOVED" ] || data 'rm -rf /data/agents /data/agent-conf /data/agents.moved'
   $D rename openhut-previous openhut && $D start openhut >/dev/null
 }
 start || { [ -z "$PREVIOUS" ] || undo; die "couldn't start the OpenHut container"; }

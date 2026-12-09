@@ -10,6 +10,3 @@ export function useProviders() {
   return useQuery({ queryKey: PROVIDERS_KEY, queryFn: () => request({ schema: PROVIDER_LIST, path: '/api/providers' }).then((page) => page.data) })
 }
 
-export function useComputerProviders(_computer: string): Provider[] | undefined {
-  return useProviders().data
-}

@@ -10,10 +10,9 @@ import type { Database } from '../platform/db-schema.ts'
 import { config } from '../platform/config.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { agentToken, newId, sameSecret, seal, unseal } from '../platform/secrets.ts'
-import { agentd, features, type Change } from '../platform/agentd.ts'
+import { agentd, agentFetch, features, type Change } from '../platform/agentd.ts'
 import { agent, type AgentCtx } from '../../core/agent.ts'
-import { forward } from '../relay/forward.ts'
-import { log, emit, listen } from '../platform/events.ts'
+import { log, emit } from '../platform/events.ts'
 import { setTimeout as wait } from 'node:timers/promises'
 import { liveService } from '../platform/live-service.ts'
 import { deleted } from '../platform/responses.ts'
@@ -21,7 +20,6 @@ import { connectionService } from '../connections/connection-service.ts'
 import { isAdmin, type Caller } from '../team/identity.ts'
 import { resolveSlots } from '../models/model-slots.ts'
 import { providerService } from '../models/provider-service.ts'
-import { HERE } from '../team/home.ts'
 import { discord, DiscordSecrets } from '../integrations/discord/discord.ts'
 import { apply } from './apply.ts'
 import { skillService } from './skill-service.ts'
@@ -31,7 +29,7 @@ import { removal } from './removal.ts'
 import { seed } from './seed.ts'
 import { activity } from '../gateway/activity.ts'
 import { turns } from '../threads/turns.ts'
-import { sleep } from '../computers/sleep.ts'
+import { sleep } from './sleep.ts'
 import { orgScope } from '../platform/org-scope.ts'
 import { roster } from '../team/people.ts'
 
@@ -52,7 +50,6 @@ const JOB_MAX = 120
 const GENERIC = /^(answer|reply|respond|be|keep it|stay)\b[^.!?]{0,40}\b(brief(ly)?|short|concise(ly)?|helpful|friendly|polite|clear(ly)?)[.!?]?$/i
 const MAX_AGENTS = 250
 const restarting = new Set<string>()
-const moving = new Set<string>()
 
 export const agentService = {
   async list({ actor }: { actor: Caller }): Promise<Agent[]> {
@@ -103,16 +100,16 @@ export const agentService = {
     return { id: found[0].id, name: found[0].name }
   },
 
-  async create({ actor, id = newId('ag'), name, instructions, model, face, shared = false, people = [], sidebars = [], runsOn = HERE, summary, profile, featured = false, early = false }: { actor: Caller; id?: string; name: string; instructions?: string; profile?: string; featured?: boolean; early?: boolean } & Pick<CreateAgent, 'model' | 'face' | 'shared' | 'people' | 'sidebars' | 'runsOn' | 'summary'>): Promise<Agent> {
+  async create({ actor, id = newId('ag'), name, instructions, model, face, shared = false, people = [], sidebars = [], summary, profile, featured = false, early = false }: { actor: Caller; id?: string; name: string; instructions?: string; profile?: string; featured?: boolean; early?: boolean } & Pick<CreateAgent, 'model' | 'face' | 'shared' | 'people' | 'sidebars' | 'summary'>): Promise<Agent> {
     const clean = cleanName(name)
     requireModel(model)
-    const browser = await requireComputer(runsOn).then((health) => !!health.features?.browser, (err: unknown) => { if (!early) throw err; return false })
+    const browser = await requireReady().then((health) => !!health.features?.browser, (err: unknown) => { if (!early) throw err; return false })
     const access = await teamOnly({ owner: actor.email, people, sidebars })
     const text = (instructions || starterInstructions(clean)).slice(0, 20_000)
     const picked = model ?? defaultModel()
     await db.insertInto('agent').values({
       id, name: clean, owner_id: actor.id, instructions: text, face: face ?? null, summary: summary?.trim() ? oneLine(summary) : '', profile: profile ?? null, featured,
-      model: picked, runs_on: runsOn, net: await freeNet(), web_browser: browser, shared, channel_key: seal(randomBytes(24).toString('hex')),
+      model: picked, net: await freeNet(), web_browser: browser, shared, channel_key: seal(randomBytes(24).toString('hex')),
     }).execute()
     await setAccess({ id, ...access })
     emit({ name: 'agent.created', actor, target: { type: 'agent', id, name: clean, model: picked } })
@@ -182,10 +179,9 @@ export const agentService = {
     })))
   },
 
-  async byToken({ token, from }: { token: string; from?: string }): Promise<GatewayAgent | undefined> {
-    const row = await db.selectFrom('agent').select(['id', 'owner_id', 'net', 'token_epoch', 'runs_on', 'profile']).where('id', '=', token.split('.')[0]).executeTakeFirst()
+  async byToken({ token }: { token: string }): Promise<GatewayAgent | undefined> {
+    const row = await db.selectFrom('agent').select(['id', 'owner_id', 'net', 'token_epoch', 'profile']).where('id', '=', token.split('.')[0]).executeTakeFirst()
     if (!row || !sameSecret({ given: token, expected: agentToken({ id: row.id, epoch: row.token_epoch }) })) return undefined
-    if (from && (from !== (row.runs_on ?? HERE) || moving.has(row.id))) return undefined
     return { id: row.id, owner_id: row.owner_id, net: row.net, profile: row.profile }
   },
 
@@ -211,19 +207,15 @@ export const agentService = {
     return ungranted({ actor, id })
   },
 
-  async sync({ computer }: { computer: string }): Promise<void> {
-    const states = await agent.status({ on: computer }) ?? {}
-    const here = async (id: string) => {
-      const row = await orgScope.everywhere(() => db.selectFrom('agent').select('runs_on').where('id', '=', id).executeTakeFirst())
-      return !moving.has(id) && !!row && (row.runs_on ?? HERE) === computer
-    }
+  async sync(): Promise<void> {
+    const { states } = await agentd.ps()
     for (const id of Object.keys(states)) {
-      if (moving.has(id) || await here(id)) continue
-      await agent.remove(id, { on: computer, keep: true })
-      log.info({ event: 'agent.stray_removed', agent: id, computer })
+      if (await orgScope.everywhere(() => db.selectFrom('agent').select('id').where('id', '=', id).executeTakeFirst())) continue
+      await agent.remove(id, { keep: true })
+      log.info({ event: 'agent.stray_removed', agent: id })
     }
     for (const row of await db.selectFrom('agent').select('id').execute()) {
-      if (await here(row.id)) await apply.request(row.id).catch((err: unknown) => log.warn({ event: 'agent.sync_failed', agent: row.id, computer, error: messageOf(err) }))
+      await apply.request(row.id).catch((err: unknown) => log.warn({ event: 'agent.sync_failed', agent: row.id, error: messageOf(err) }))
     }
   },
 
@@ -233,7 +225,7 @@ export const agentService = {
   async boot(): Promise<void> {
     bootedAt = Date.now()
     seed.start()
-    if (!forward.linked(HERE)) await orgScope.each(() => agentService.sync({ computer: HERE })).catch((err: unknown) => log.info({ event: 'agent.sync_waits', computer: HERE, error: messageOf(err) }))
+    await orgScope.each(() => agentService.sync()).catch((err: unknown) => log.info({ event: 'agent.sync_waits', error: messageOf(err) }))
     await orgScope.each(() => sleep.boot()).catch((err: unknown) => log.error({ event: 'sleep.boot_failed', error: messageOf(err) }))
     setInterval(() => void orgScope.each(watchHealth).catch((err: unknown) => log.warn({ event: 'health.watch_failed', error: messageOf(err) })), HEALTH_MS)
   },
@@ -275,17 +267,14 @@ async function ungranted({ actor, id }: { actor: Caller; id: string }): Promise<
 
 async function updated({ actor, id, patch }: { actor: Caller; id: string; patch: UpdateAgent }): Promise<Agent> {
   const found = await agentService.find({ id })
-  const { codeExecution, browser, model, runsHere, runsOn, shared, people, sidebars, summary, wanted, ...rest } = patch
+  const { codeExecution, browser, model, shared, people, sidebars, summary, wanted, ...rest } = patch
   const fields = { ...rest, ...summary !== undefined && { summary: oneLine(summary) } }
-  const controls = codeExecution !== undefined || browser !== undefined || model !== undefined || runsHere !== undefined || runsOn !== undefined || shared !== undefined || people !== undefined || sidebars !== undefined
+  const controls = codeExecution !== undefined || browser !== undefined || model !== undefined || shared !== undefined || people !== undefined || sidebars !== undefined
   if (controls && !mayEdit({ facts: found, actor })) throw new HttpError(403, `Only ${found.owner} or an admin can change where ${found.value.name} runs, its model, what it can run, or who can use it.`, { param: Object.keys(patch)[0] })
   if (!controls && !mayEdit({ facts: found, actor })) throw new HttpError(403, `Only ${found.owner} or an admin can change ${found.value.name}. You can chat with it.`)
   requireModel(model === found.control?.model ? undefined : model)
-  const from = found.control?.runsOn ?? HERE
-  const target = runsHere ? HERE : runsOn ?? from
-  if (browser && !(await features({ on: target })).browser) throw new HttpError(409, 'That computer can\'t give agents a browser.', { param: 'browser' })
-  if (target !== from) await move({ facts: found, from, to: target })
-  const facts = target === from ? found : await agentService.find({ id })
+  if (browser && !(await features()).browser) throw new HttpError(409, 'This server can\'t give agents a browser.', { param: 'browser' })
+  const facts = found
   const personal = shared === undefined ? facts.personal : !shared
   const access = people || sidebars ? await teamOnly({ owner: facts.owner, people: people ?? facts.control.people, sidebars: sidebars ?? facts.control.sidebars }) : undefined
   const name = fields.name === undefined ? undefined : cleanName(fields.name)
@@ -303,7 +292,7 @@ async function updated({ actor, id, patch }: { actor: Caller; id: string; patch:
 }
 
 async function put({ row }: { row: AgentRow }): Promise<Change> {
-  if (!await imageReady({ on: row.runs_on ?? HERE, ms: STARTING_MS })) throw new HttpError(503, 'This computer is still loading what agents need to run. OpenHut keeps trying.')
+  if (!await imageReady({ ms: STARTING_MS })) throw new HttpError(503, 'OpenHut is still loading what agents need to run. It keeps trying.')
   const change = await applied(row, agent.setup({ ctx: await ctxOf(row), browser: row.web_browser, running: row.awake, restart: false }))
   if (change === 'pending') restartWhenQuiet(row.id)
   endTurns({ id: row.id, change })
@@ -336,57 +325,10 @@ async function requireOwner({ actor, id }: { actor: Caller; id: string }): Promi
   return facts
 }
 
-async function requireComputer(id: string) {
-  const row = await db.selectFrom('computer').select('name').where('id', '=', id).where('expires_at', 'is', null).executeTakeFirst()
-  if (!row && id !== HERE) throw new HttpError(400, 'That computer isn’t part of this install.', { param: 'runsOn' })
-  if (!forward.online(id)) throw new HttpError(409, 'That computer is offline. Start it, or pick another one.', { param: 'runsOn' })
-  const health = await agentd.health({ on: id })
-  if (health.imageReady === false) throw new HttpError(409, `${row?.name || 'That computer'} is still getting ready (loading what agents need to run). This happens once. Try again in a few minutes.`, { param: 'runsOn' })
+async function requireReady() {
+  const health = await agentd.health()
+  if (health.imageReady === false) throw new HttpError(409, 'OpenHut is still getting ready (loading what agents need to run). This happens once. Try again in a few minutes.')
   return health
-}
-
-async function move({ facts, from, to }: { facts: AgentFacts; from: string; to: string }): Promise<void> {
-  await requireComputer(to)
-  if (!forward.online(from)) throw new HttpError(409, `The computer ${facts.value.name} runs on is offline, so its memory and files can’t be copied. Start it, then move ${facts.value.name}.`, { param: 'runsOn' })
-  const place = async (runsOn: string) => { await db.updateTable('agent').set({ runs_on: runsOn }).where('id', '=', facts.id).execute() }
-  await activity.quiet({ agentId: facts.id, ms: config.quietMs })
-  if (moving.has(facts.id)) throw new HttpError(409, `${facts.value.name} is already moving. Wait for it to finish.`, { param: 'runsOn' })
-  moving.add(facts.id)
-  try {
-    await agent.stop(facts.id, { on: from })
-    try {
-      await copyHome({ id: facts.id, from, to })
-      await place(to)
-      await agentService.reapply({ id: facts.id })
-    } catch (err) {
-      await place(from).catch(() => undefined)
-      await agent.remove(facts.id, { on: to }).catch(() => undefined)
-      await agentService.reapply({ id: facts.id }).catch((again: unknown) => log.error({ event: 'agent.move_undo_failed', agent: facts.id, error: messageOf(again) }))
-      throw new HttpError(502, `Couldn’t move ${facts.value.name}, so it stays where it was. ${messageOf(err)}`, { param: 'runsOn' })
-    }
-    await agent.remove(facts.id, { on: from, keep: true }).catch((err: unknown) => log.warn({ event: 'agent.move_cleanup_failed', agent: facts.id, error: messageOf(err) }))
-    emit({ name: 'agent.moved', target: { type: 'agent', id: facts.id, from, to } })
-  } finally {
-    moving.delete(facts.id)
-  }
-}
-
-export async function copyHome({ id, from, to }: { id: string; from: string; to: string }): Promise<void> {
-  const source = forward.open({ on: from, request: { to: 'pack', id } })
-  const target = forward.open({ on: to, request: { to: 'unpack', id } })
-  const said = new Promise<string>((resolve, reject) => {
-    let text = ''
-    target.setEncoding('utf8')
-    target.on('data', (chunk: string) => { text += chunk })
-    target.on('end', () => resolve(text))
-    target.on('close', () => reject(new Error('The other computer went offline while copying.')))
-    target.on('error', reject)
-  })
-  source.on('close', () => { if (!source.readableEnded) target.destroy() })
-  target.on('close', () => source.destroy())
-  source.pipe(target)
-  const reply = await said.catch((err: unknown) => { throw new Error(`Its memory and files couldn’t be copied: ${messageOf(err)}`) })
-  if (reply !== 'ok') throw new Error(`Its memory and files couldn’t be saved there: ${reply.slice(0, 300) || 'no answer'}.`)
 }
 
 function mayUse({ access, actor }: { access: Access; actor: Caller }): boolean {
@@ -423,7 +365,7 @@ async function factsFor(rows: AgentRow[]): Promise<AgentFacts[]> {
     id: row.id, owner: email.get(row.owner_id) ?? '', personal: !row.shared, row,
     value: { name: row.name, instructions: row.instructions, face: row.face, autoArchiveDays: row.auto_archive_days, ...row.summary && { summary: row.summary }, ...row.profile && { profile: row.profile }, featured: row.featured, createdAt: new Date(row.created_at).toISOString() },
     control: {
-      runsOn: row.runs_on ?? HERE, model: row.model, codeExecution: row.code_execution, browser: row.web_browser,
+      model: row.model, codeExecution: row.code_execution, browser: row.web_browser,
       grants: grants.filter((each) => each.agent_id === row.id).map((each) => ({ connection: each.connection_id, at: new Date(each.created_at).toISOString() })),
       people: emails({ id: row.id, kind: 'use' }), sidebars: emails({ id: row.id, kind: 'sidebar' }),
     },
@@ -441,7 +383,7 @@ async function setAccess({ id, people, sidebars }: { id: string; people: string[
 async function freeNet(): Promise<number> {
   const used = new Set((await orgScope.everywhere(() => db.selectFrom('agent').select('net').execute())).map((row) => row.net))
   for (let net = 1; net <= MAX_AGENTS; net++) if (!used.has(net)) return net
-  throw new HttpError(409, `This computer already runs ${MAX_AGENTS} agents. Run some on another computer first.`)
+  throw new HttpError(409, `This server already runs ${MAX_AGENTS} agents, the most it can.`)
 }
 
 async function discordUserOf(agentId: string): Promise<string | null> {
@@ -456,14 +398,12 @@ async function discordUserOf(agentId: string): Promise<string | null> {
 
 async function agentOf({ facts, actor, states }: { facts: AgentFacts; actor: Caller; states: Record<string, string> | undefined }): Promise<Agent> {
   const { value, control, row } = facts
-  const here = true
-  const health = here ? await healthOf({ row, state: states?.[facts.id] }) : { health: null, detail: '' }
-  const discordUserId = here ? await discordUserOf(facts.id) : null
+  const health = await healthOf({ row, state: states?.[facts.id] })
+  const discordUserId = await discordUserOf(facts.id)
   return {
     id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? defaultModel(), modelName: modelNameOf(control?.model ?? defaultModel()), wanted: 'running', asleep: !row?.awake,
-    status: here ? statusOf(states?.[facts.id]) : 'missing', health: health.health, healthDetail: health.detail, summary: value.summary ?? '', about: value.summary || jobOf({ instructions: value.instructions, name: value.name }), profile: value.profile ?? null, featured: value.featured, discordUserId, net: here ? row.net : 0,
+    status: statusOf(states?.[facts.id]), health: health.health, healthDetail: health.detail, summary: value.summary ?? '', about: value.summary || jobOf({ instructions: value.instructions, name: value.name }), profile: value.profile ?? null, featured: value.featured, discordUserId, net: row.net,
     instructions: value.instructions, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, face: value.face, canEdit: mayEdit({ facts, actor }),
-    runsHere: here, runsNowhere: !here, runsOn: control?.runsOn ?? null, runsOnName: null, runsOnServer: false,
     changedBy: null, shared: !facts.personal, people: facts.control?.people ?? [], sidebars: facts.control?.sidebars ?? [], inSidebar: inSidebar(accessOf(facts), actor.email), owner: facts.owner,
     canManage: mayEdit({ facts, actor }), ...apply.state(facts.id), autoArchiveDays: value.autoArchiveDays, createdAt: value.createdAt,
   }
@@ -480,15 +420,14 @@ async function watchHealth(): Promise<void> {
   }
 }
 
-const imagesReady = new Set<string>()
-listen(({ name, target }) => { if (name === 'computer.online' && target) imagesReady.delete(target.id) })
+let imagesReady = false
 
-export async function imageReady({ on, ms }: { on: string; ms: number }): Promise<boolean> {
+export async function imageReady({ ms }: { ms: number }): Promise<boolean> {
   const until = Date.now() + ms
-  while (!imagesReady.has(on)) {
-    const health = await agentd.health({ on }).catch(() => undefined)
+  while (!imagesReady) {
+    const health = await agentd.health().catch(() => undefined)
     if (health?.imageReady !== false) {
-      if (health) imagesReady.add(on)
+      imagesReady = !!health
       return true
     }
     if (Date.now() >= until) return false
@@ -552,7 +491,6 @@ async function healthOf({ row, state }: { row: AgentRow; state: string | undefin
     probes.delete(row.id)
     return { health: null, detail: '' }
   }
-  if (forward.gatewayFull(row.runs_on ?? HERE)) return { health: 'not_answering', detail: "This agent's computer has too many requests open, so new ones fail. Restart the computer if this lasts." }
   if (config.fakeAgents) return { health: 'answering', detail: '' }
   const last = await probe({ row, fresh: false })
   if (!last.detail) return { health: 'answering', detail: '' }
@@ -562,7 +500,7 @@ async function healthOf({ row, state }: { row: AgentRow; state: string | undefin
 async function probe({ row, fresh }: { row: AgentRow; fresh: boolean }): Promise<Probe> {
   const last = probes.get(row.id)
   if (last && !fresh && Date.now() - last.at < PROBE_FRESH_MS) return last
-  const detail = await forward.fetch({ agent: row, path: '/health', init: { headers: { authorization: `Bearer ${unseal(row.channel_key)}` }, signal: AbortSignal.timeout(PROBE_MS) } })
+  const detail = await agentFetch({ agent: row, path: '/health', init: { headers: { authorization: `Bearer ${unseal(row.channel_key)}` }, signal: AbortSignal.timeout(PROBE_MS) } })
     .then((res) => res.ok ? '' : res.status === 401 || res.status === 403 ? PORT_TAKEN : 'The agent returned an error.')
     .catch((err: unknown) => unreachable(err))
   const next = { at: Date.now(), detail, failingSince: detail && last?.detail ? last.failingSince : Date.now() }

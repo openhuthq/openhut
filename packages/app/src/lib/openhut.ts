@@ -1,22 +1,16 @@
 import { ApiError, List } from '@openhut/common/api.ts'
-import { Computer as ComputerSchema } from '@openhut/common/computers/computer.ts'
 import { Agent, Grant } from '@openhut/common/agents/agent.ts'
 import { Me } from '@openhut/common/team/team.ts'
 import { toast as sonner } from 'sonner'
-import type { Computer, Features } from '@/lib/computers'
 import { isStale, noteBuild, STALE_MESSAGE } from '@/lib/build'
 import { withBase } from '@/lib/base'
 import { cloudInit } from '@/lib/cloud-init'
 import { throughWake } from '@/lib/waking'
 
-export type { Computer, Features }
 export type Where = { computer?: string; of?: string }
-export type OpenHutAgent = Agent & { computer: string; online: boolean }
 
 type Schema<T> = { safeParse: (data: unknown) => { success: true; data: T } | { success: false } }
-export const HERE = 'here'
 const AGENT_LIST = List(Agent)
-const COMPUTER_LIST = List(ComputerSchema)
 
 export class RequestError extends Error {
   readonly status: number
@@ -52,13 +46,10 @@ export const openhut = {
   },
   cloud: ({ url, init }: { url: string; init?: RequestInit }): Promise<Response> => fetch(url, cloudInit(init)),
   agents: {
-    list: async (): Promise<OpenHutAgent[]> => (await request({ schema: AGENT_LIST, path: '/api/agents' })).data.map(here),
+    list: async (): Promise<Agent[]> => (await request({ schema: AGENT_LIST, path: '/api/agents' })).data,
   },
   connections: {
     grant: ({ connection, agent }: { connection: string; agent: string }): Promise<Grant> => request({ schema: Grant, path: '/api/connection-access', method: 'POST', body: { agentId: agent, connectionId: connection } }),
-  },
-  computers: {
-    list: async (): Promise<Computer[]> => (await request({ schema: COMPUTER_LIST, path: '/api/computers' })).data,
   },
   account: {
     me: (): Promise<Me> => request({ schema: Me, path: '/api/me' }),
@@ -69,10 +60,6 @@ export const openhut = {
       return response.ok ? response.json() : []
     },
   },
-}
-
-export function here(agent: Agent): OpenHutAgent {
-  return { ...agent, computer: agent.runsOn ?? HERE, online: true }
 }
 
 function payloadOf(body: unknown): RequestInit {

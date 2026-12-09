@@ -43,7 +43,7 @@ test('box time comes out of the same credits, once per dollar, and an org at zer
   const { mock } = await import('node:test')
   const { db } = await import('../../../src/server/platform/db.ts')
   const { agentd } = await import('../../../src/server/platform/agentd.ts')
-  const { sleep } = await import('../../../src/server/computers/sleep.ts')
+  const { sleep } = await import('../../../src/server/agents/sleep.ts')
   const { compute } = await import('../../../src/server/models/compute.cloud.ts')
   const { addPeople } = await import('../people.ts')
   await addPeople({ id: 'usr_compute', email: 'compute@example.com', role: 'owner' })

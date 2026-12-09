@@ -5,8 +5,8 @@ import { tabsFor } from '../../../src/features/settings/tabs.ts'
 const names = () => tabsFor().map(({ name }) => name)
 
 test('settings are yours first (Profile, Phone), then the organization’s, with Admin last for the owner only', () => {
-  assert.deepEqual(names(), ['Profile', 'Phone', 'General', 'People', 'Computers', 'Models', 'Usage', 'Voice', 'Apps'])
-  assert.deepEqual(tabsFor().map(({ scope }) => scope), ['you', 'you', 'org', 'org', 'org', 'org', 'org', 'org', 'org'])
+  assert.deepEqual(names(), ['Profile', 'Phone', 'General', 'People', 'Models', 'Usage', 'Voice', 'Apps'])
+  assert.deepEqual(tabsFor().map(({ scope }) => scope), ['you', 'you', 'org', 'org', 'org', 'org', 'org', 'org'])
   assert.equal(tabsFor({ owner: true }).at(-1)?.name, 'Admin')
 })
 
@@ -18,7 +18,7 @@ test('on Cloud, Billing is this organization’s own tab and Admin is hidden, si
   assert.ok(!tabs.some(({ slug }) => slug === 'admin'))
 })
 
-test('the phone app leaves out what only makes sense on a computer: Computers, Phone and Admin', () => {
+test('the phone app leaves out what only makes sense on a computer: Phone and Admin', () => {
   assert.deepEqual(tabsFor({ owner: true, phone: true }).map(({ name }) => name), ['Profile', 'General', 'People', 'Models', 'Usage', 'Voice', 'Apps'])
 })
 

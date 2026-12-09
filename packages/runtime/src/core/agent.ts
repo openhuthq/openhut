@@ -24,7 +24,7 @@ export type ContentRef = { kind: ContentKind; name: string }
 export type ChatEvent = { type: 'text'; delta: string } | { type: 'reasoning'; delta: string } | { type: 'tool'; progress: unknown } | { type: 'status'; text: string } | { type: 'error'; message: string } | { type: 'done'; finish: string | null | undefined; ended: boolean }
 export type AgentStatus = 'running' | 'exited' | 'created'
 
-type Setup = { ctx: Omit<AgentCtx, 'gateway'>; on?: string; browser: boolean; running: boolean; restart?: boolean }
+type Setup = { ctx: Omit<AgentCtx, 'gateway'>; browser: boolean; running: boolean; restart?: boolean }
 type Chat = { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal; id?: string }
 
 export type Loop = {
@@ -34,9 +34,9 @@ export type Loop = {
 
 export type AutonomousAgent = {
   setup(x: Setup): Promise<Change>
-  stop(id: string, opts?: { on?: string }): Promise<void>
-  remove(id: string, opts?: { on?: string; keep?: boolean }): Promise<void>
-  status(opts?: { on?: string }): Promise<Record<string, string> | undefined>
+  stop(id: string): Promise<void>
+  remove(id: string, opts?: { keep?: boolean }): Promise<void>
+  status(): Promise<Record<string, string> | undefined>
   chat(x: Chat): AsyncGenerator<ChatEvent>
   content: {
     list(id: string): Promise<{ items: { name: string; head: string }[]; bundled: string }>
@@ -56,17 +56,17 @@ export const agent: AutonomousAgent = {
   chat: (x) => loop.chat(x),
 
 
-  async stop(id, { on } = {}) {
-    await agentd.stop({ id, on })
+  async stop(id) {
+    await agentd.stop({ id })
     forgetStates()
   },
 
-  async remove(id, { on, keep = false } = {}) {
-    await agentd.remove({ id, on, trash: keep })
+  async remove(id, { keep = false } = {}) {
+    await agentd.remove({ id, trash: keep })
     forgetStates()
   },
 
-  status: ({ on } = {}) => on ? agentd.ps({ on }).then((reply) => reply.states) : containerStates(),
+  status: () => containerStates(),
 
   content: {
     async list(id) {

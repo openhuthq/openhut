@@ -42,8 +42,8 @@ An npm-workspaces monorepo run with Turborepo, laid out like Skyfleet.
   shorten it).
   `connectorCall` may rewrite an app call's arguments just before the connector runs it (`connection-service` `run()`): `plugins/github` signs PR, issue and first-comment bodies with the agent's face there. Git through the gateway's `/u/github` follows two GitHub permissions, `git_read` (Read code, Always allow) and `git_push` (Push branches, Ask first); with Ask first a push needs an approved `call_tool github_git_push` ask for that repo in the last 10 minutes, and a refused git call joins the chat's work line as blocked.
   An agent and its control, memory, skills, routines, channels and messages are rows in the local `record` table
-  (`platform/records.ts`, secrets sealed with the install secret); every apply goes through one durable queue (`agents/apply.ts`, job `agent-apply`): record edits, a computer's first hello
-  after it connects (`agentService.sync`, which also removes strays; later hellos only report status) and moves. An agent record also carries its one-line job (`summary`: empty until someone writes one, clamped to 200 characters when written and read; Hut's team list, `plugins/chat/team.ts`, names the other shared agents with that line, falling back to the first sentence of the instructions), `featured` and the `profile` it was made from; `agents/seed.ts` creates Hut, the team's main agent (`common/src/agents/profiles.ts` `EGGHEAD`, id `ag_eggchief` in the home org, on the default model, here, for the whole team) once there is an owner and again whenever its record is missing; the API refuses to delete it (409). Only Hut gets the team list and its core rules (`plugins/chat/team.ts`) and `ask_agent` (`plugins/chat/ask.ts`): it opens a thread led by the helper with the question (`metadata.asked`), checked against the asker's access (the app's signed-in person, or a Slack sender matched by email, `metadata.asker`; anyone else gets shared agents only), and the helper's reply (`returned: pending`) comes back to Hut's thread as a silent wake with `metadata.answer` through the durable `chat-return` job, shown under Hut's answer as a `data-asked` card, and at boot an agent still wearing an earlier Egghead seed face (`OLD_EGGHEAD_FACES_SHA256` in `egghead-face.ts`) gets the current one; a Discord bot shows its agent's face when that face is a picture (`integrations/discord/profile.ts`), else the PNG the app renders. A record write updates the database rows (`project`) before it returns, and requests the agent's apply (`agents/apply.ts`): edits answer
+  (`platform/records.ts`, secrets sealed with the install secret); every apply goes through one durable queue (`agents/apply.ts`, job `agent-apply`): record edits and the boot sync
+  (`agentService.sync`, which also removes strays). An agent record also carries its one-line job (`summary`: empty until someone writes one, clamped to 200 characters when written and read; Hut's team list, `plugins/chat/team.ts`, names the other shared agents with that line, falling back to the first sentence of the instructions), `featured` and the `profile` it was made from; `agents/seed.ts` creates Hut, the team's main agent (`common/src/agents/profiles.ts` `EGGHEAD`, id `ag_eggchief` in the home org, on the default model, here, for the whole team) once there is an owner and again whenever its record is missing; the API refuses to delete it (409). Only Hut gets the team list and its core rules (`plugins/chat/team.ts`) and `ask_agent` (`plugins/chat/ask.ts`): it opens a thread led by the helper with the question (`metadata.asked`), checked against the asker's access (the app's signed-in person, or a Slack sender matched by email, `metadata.asker`; anyone else gets shared agents only), and the helper's reply (`returned: pending`) comes back to Hut's thread as a silent wake with `metadata.answer` through the durable `chat-return` job, shown under Hut's answer as a `data-asked` card, and at boot an agent still wearing an earlier Egghead seed face (`OLD_EGGHEAD_FACES_SHA256` in `egghead-face.ts`) gets the current one; a Discord bot shows its agent's face when that face is a picture (`integrations/discord/profile.ts`), else the PNG the app renders. A record write updates the database rows (`project`) before it returns, and requests the agent's apply (`agents/apply.ts`): edits answer
   at once, and the apply (agentd files, memory, skills, greetings) runs in the background, one at a time per agent, with `applying` and `applyError`
   on the agent and `agent.applying` / `agent.applied` / `agent.apply_failed` events; Retry is `POST /api/agents/:id/apply`, and an app chat waits up to 20 s
   for a pending apply. Work that must survive a crash goes through `core/durable.ts`: `durable(name, mode, run)` returns `{ send(key, data) }`, on
@@ -56,9 +56,9 @@ An npm-workspaces monorepo run with Turborepo, laid out like Skyfleet.
   Admin) sets the cookie's Secure flag, every redirect URL and the Caddyfile: Caddy in the image serves :80, and once the address
   is set gets its Let's Encrypt certificate and serves HTTPS on :443. `npm run dev` and the tests use `OPENHUT_DEV_KEY_SHA256`
   instead, a key that acts as the owner. The server also serves the built App (`platform/web-app.ts`).
-  `src/agentd/` is the root helper on a Unix socket in openhut-runtime, the only process that starts agents: `sandbox/docker.ts` runs each one
+  `src/agentd/` is the root helper on a Unix socket in the `openhut` container, the only process that starts agents: `sandbox/docker.ts` runs each one
   as a container (`--runtime runsc` when a probe at boot finds gVisor works; health says `gvisor`), `sandbox/memory.ts`
-  is the tests' fake (`OPENHUT_FAKE_SANDBOX=1`). Changes to existing sandboxes are numbered files in `agentd/migrations/` (each names the sandboxes it applies to); Boat bakes them into its snapshot and runs pending ones on every box at startup. `agent-box.ts` is the box: its two conf files (`box.json`, `env.sh`), its home and its container spec, the health server run with `node`; the home layout is `home/home.ts`, and the firewall, fence, link, subnets and ports are `network/`. Tests mirror them in `test/server/` and `test/agentd/`.
+  is the tests' fake (`OPENHUT_FAKE_SANDBOX=1`). Changes to existing sandboxes are numbered files in `agentd/migrations/` (each names the sandboxes it applies to); Boat bakes them into its snapshot and runs pending ones on every box at startup. `agent-box.ts` is the box: its two conf files (`box.json`, `env.sh`), its home and its container spec, the health server run with `node`; the home layout is `home/home.ts`, and the firewall, fence, subnets and ports are `network/`. Tests mirror them in `test/server/` and `test/agentd/`.
 - **`packages/app`** — `@openhut/app`, the App: the React dashboard (Vite to `dist`, built into the image and served by the runtime on the same origin, TanStack Query). Tailwind v4 with shared
   components in `src/components/ui` (shadcn on Base UI); screens use those, not their own styles. Laid out like bulletproof-react:
   `app/` (`provider.tsx`, `routes/`, `layout/`) composes the features; a feature (`features/<name>/`, the big ones split into `api/`
@@ -84,25 +84,22 @@ An npm-workspaces monorepo run with Turborepo, laid out like Skyfleet.
   `/install` redirects to `/docs/install/`. **Docs live in `packages/docs`; any PR that changes what a user sees or does updates
   the matching page in the same PR.**
 
-`install/` is the server, two images from one `install/Dockerfile` (`scripts/image.sh` builds both and pins them into
-`install.sh`): `ghcr.io/openhuthq/openhut` (`--target main`: Node, the Docker CLI, the tree and the built App; entrypoint
-`install/main-start.sh`) runs the web app and the server as the container `openhut` (not privileged, read-only root, the host's
-Docker socket, data in `openhut-data`, network `openhut`, 127.0.0.1:8787, ports 80 and 443 for Caddy; `install.sh proxy <port> [network]` publishes only 127.0.0.1:<port>, joins that Docker network, skips Caddy and keeps it as `OPENHUT_PROXY` env for updates), prints the address to open, and goes back to the previous container if the new one fails its health check. On first boot it starts
-its own runtime with `install.sh join http://openhut:8787 <token>`. `ghcr.io/openhuthq/openhut-runtime` (`--target runtime`:
-dockerd, gVisor, agent-browser and the pinned agent image (its OS; the agent runs no program of its own besides the health server), so
-nothing downloads on the server; entrypoint `install/runtime-start.sh`) runs agentd and `agentd/network/link.ts`, privileged, no open
-port, data in `openhut-runtime-data`. Other machines run only that: `curl … | sh -s -- join <address> <token>` from
-Settings › Computers. The link is one outbound WebSocket to `/api/computers/link` carrying the `common/src/tunnel/mux.ts`
-streams (frames.ts): the main opens agentd, agent-API and home-copy streams, the runtime opens gateway streams (at most 512 open per computer;
-at the cap new ones are refused, `computer.gateway_full` is logged and its running agents show not answering), so model keys
-stay on the main. `relay/forward.ts` routes each agent's calls to the computer that runs it (`agent.runs_on`; `here` is the
-main's own runtime). Runtimes follow the main: its welcome names its paired runtime image, and a runtime on another one runs
-`install.sh join` in a one-shot `openhut-runtime-update` container, which goes back on failure and labels the image failed.
+`install/` is the server, one image from `install/Dockerfile` (`scripts/image.sh` builds it and pins it into `install.sh`):
+`ghcr.io/openhuthq/openhut` (`--target main`, on `--target system`: dind, gVisor, agent-browser, Caddy and the pinned agent image
+(its OS; the agent runs no program of its own besides the health server), so nothing downloads on the server; then the tree and the
+built App; entrypoint `install/main-start.sh`) is the container `openhut`: privileged, read-only root, data in `openhut-data`, its own
+Docker in `openhut-docker`, network `openhut`, 127.0.0.1:8787, ports 80 and 443 for Caddy (`install.sh proxy <port> [network]`
+publishes only 127.0.0.1:<port>, joins that Docker network, skips Caddy and keeps it as `OPENHUT_PROXY` env for updates). As root,
+`main-start.sh` applies the agents' firewall (`install/agents-firewall.sh`), starts dockerd and agentd (socket
+`/run/agentd/agentd.sock`, group `openhut`), then runs the server as user `openhut`, which talks to that socket. install.sh prints the
+address to open and goes back to the previous container if the new one fails its health check. An install from before the one image
+had a separate `openhut-runtime` container: install.sh removes it and once copies its `openhut-runtime-data` agents and agent-conf
+into `openhut-data` (`/data/agents.moved`; undone on rollback). There are no other computers: every agent runs here (Cloud: on Boat).
 The main also runs `openhut-updater` (`install/updater.sh`): Settings › Updates has the server write `/data/update/request`
 with the sha256 of the install.sh it checked at `OPENHUT_URL`, and the updater runs that install.sh if it still matches.
-`.github/workflows/runtime-image.yml` builds both (linux/amd64 and linux/arm64, each on its own native runner),
-smoke-tests (`scripts/image-smoke.sh`) and pushes them by commit; run it by hand with `tags` to get images for a branch.
-`promote.yml` is the release: it runs it for main's newest green commit (the smoke when `smoke` is on), tags both images
+`.github/workflows/runtime-image.yml` builds it (linux/amd64 and linux/arm64, each on its own native runner),
+smoke-tests (`scripts/image-smoke.sh`) and pushes it by commit; run it by hand with `tags` to get an image for a branch.
+`promote.yml` is the release: it runs it for main's newest green commit (the smoke when `smoke` is on), tags the image
 `stable` and publishes that install.sh (pinned by digest, with `OPENHUT_BUILD`) where openhut.dev/ redirects.
 
 ## Conventions (Skyfleet's)
@@ -160,6 +157,6 @@ it runs beside other checkouts. Ctrl-C stops everything.
 ## Test
 
 `npm run check` typechecks and tests what changed; `npx turbo run build typecheck test` does everything. The server path
-(install, an agent in gVisor answering a chat, rollback on a failed health check) is the runtime image smoke
-(`scripts/image-smoke.sh`, in `runtime-image.yml`). The browser path (the shell with no sign-in, Settings › Computers) is
+(install, an agent in gVisor answering a chat, rollback on a failed health check) is the image smoke
+(`scripts/image-smoke.sh`, in `runtime-image.yml`). The browser path (the shell with no sign-in, Settings › Updates) is
 `scripts/web-e2e.sh`, in CI.

@@ -3,7 +3,6 @@ import { PhoneSettings } from '@/features/settings/components/phone'
 import { isPhone } from '@/lib/native'
 import { PHONE, useMedia } from '@/lib/media'
 import { PushList, PushPage, SheetTitle } from '@/components/push-list'
-import { ComputersSettings } from '@/features/settings/components/computers'
 import { ModelsSettings, ModelsStep, UsageSettings } from '@/features/models/models-settings'
 import { stepOf } from '@/lib/models'
 import { AdminSettings } from '@/features/settings/components/admin'
@@ -76,7 +75,6 @@ function AdminPage({ children }: { children: ReactNode }) {
 function Tab({ tab, opened }: { tab: string; opened: string | null }) {
   switch (tab) {
     case 'admin': return <AdminPage><AdminSettings githubRow={<GitHubRow />} githubDialog={(extra) => <GitHubDialogs opened={opened} extra={extra} />} /></AdminPage>
-    case 'computers': return <ComputersSettings />
     case 'phone': return <PhoneSettings />
     case 'profile': return <ProfileSettings />
     case 'appearance': return <Redirect to="/settings/profile" />
