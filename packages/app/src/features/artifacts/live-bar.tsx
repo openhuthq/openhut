@@ -35,13 +35,15 @@ export function LiveBar({ view, agentName, onReload, children }: { view: Artifac
     {children}
   </div>
   const until = view.live.heldUntil ? new Date(view.live.heldUntil) : undefined
-  return <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-hair bg-canvas px-2.5">
+  const awake = until ? `Awake until ${until.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Awake while open'
+  return <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-hair bg-canvas px-2.5 phone:h-14">
     <Button variant="ghost" size="icon-sm" type="button" aria-label="Reload" title="Reload" onClick={onReload}><I icon={RefreshIcon} size={15} /></Button>
     <Badge variant="secondary"><Dot tone="on" />Live</Badge>
-    <Input readOnly aria-label="Live address" value={`${location.host}${withBase(view.live.url)}`} className="h-7 flex-1 text-[13px]" onFocus={(event) => event.currentTarget.select()} />
+    <Input readOnly aria-label="Live address" value={`${location.host}${withBase(view.live.url)}`} className="h-7 flex-1 text-[13px] phone:hidden" onFocus={(event) => event.currentTarget.select()} />
+    <span className="flex-1 sm:hidden" />
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="sm" disabled={hold.isPending} />}>
-        <I icon={Clock01Icon} size={14} />{until ? `Awake until ${until.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Awake while open'}
+      <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="sm" disabled={hold.isPending} aria-label={awake} title={awake} />}>
+        <I icon={Clock01Icon} size={14} /><span className="phone:hidden">{awake}</span>
       </DropdownMenuTrigger>
       <MenuCard label="Keep awake" row>
         <DropdownMenuLabel>Keep {agentName}’s computer awake</DropdownMenuLabel>
