@@ -31,19 +31,23 @@ export function media(text: string): string {
 
 type HNode = { type: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: HNode[] }
 
-export function words() {
-  return (tree: HNode) => wrapWords(tree)
+export function words(options: { still?: number; seen?: (count: number) => void } = {}) {
+  return (tree: HNode) => {
+    const count = { n: 0 }
+    wrapWords({ node: tree, still: options.still ?? 0, count })
+    options.seen?.(count.n)
+  }
 }
 
-function wrapWords(node: HNode): void {
+function wrapWords({ node, still, count }: { node: HNode; still: number; count: { n: number } }): void {
   if (!node.children || node.tagName === 'pre' || node.tagName === 'code') return
   node.children = node.children.flatMap((child) => {
     if (child.type !== 'text') {
-      wrapWords(child)
+      wrapWords({ node: child, still, count })
       return [child]
     }
     return (child.value ?? '').split(/(\s+)/).filter(Boolean).map((part) => /^\s+$/.test(part)
       ? { type: 'text', value: part }
-      : { type: 'element', tagName: 'span', properties: { className: ['w'] }, children: [{ type: 'text', value: part }] })
+      : { type: 'element', tagName: 'span', properties: { className: count.n++ < still ? [] : ['w'] }, children: [{ type: 'text', value: part }] })
   })
 }
