@@ -2,7 +2,10 @@ import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import * as z from 'zod/mini'
 import { CompleteSeatSignIn, UpdateAdmin } from '@openhut/common/admin/admin.ts'
-import { admin, requireSignIn } from '../team/identity.ts'
+import { admin, requireLocal, requireSignIn } from '../team/identity.ts'
+import { config } from '../platform/config.ts'
+import { pglite } from '../platform/db.ts'
+import { upgrade } from '../platform/upgrade.ts'
 import { adminService } from './admin-service.ts'
 import { IdParams } from '../platform/responses.ts'
 
@@ -24,6 +27,10 @@ export const adminController: FastifyPluginAsyncZod = async (app) => {
 
 export const updateController: FastifyPluginAsyncZod = async (app) => {
   app.post('/', StartUpdateRequest, async (req) => adminService.startUpdate({ actor: await admin(req), appVersion: req.headers['openhut-app-version'] }))
+}
+
+export const backupController: FastifyPluginAsyncZod = async (app) => {
+  app.post('/', { onRequest: requireLocal }, async () => ({ object: 'backup', file: await upgrade.save({ pglite, build: config.build }) }))
 }
 
 export const healthController: FastifyPluginAsyncZod = async (app) => {
