@@ -132,6 +132,19 @@ test('a changed spec on a running box reads as the old one until it is relaunche
   await boat.set('ag_boattest', 'running')
 })
 
+test('reads on a stopped box share one wake and stop it once, and the agent starts only after they finish', async () => {
+  await boat.set('ag_boattest', 'paused')
+  calls.length = 0
+  const reads = Array.from({ length: 5 }, () => boat.run({ spec, command: ['-c', 'true'] }))
+  while (!calls.some((each) => each.endsWith('/resume'))) await new Promise((done) => setTimeout(done, 5))
+  const started = boat.set('ag_boattest', 'running')
+  await Promise.all(reads)
+  assert.equal(calls.filter((each) => each.endsWith('/resume')).length, 1, 'one wake for the whole burst')
+  assert.equal(calls.filter((each) => each.endsWith('/stop')).length, 1, 'stopped once, after the last read')
+  await started
+  assert.ok(calls.lastIndexOf('POST /sandboxes/bx_2/resume') > calls.indexOf('POST /sandboxes/bx_2/stop'), 'the start waits for the reads, then wakes the box')
+})
+
 test('at startup, older boxes are named and migrated: a running one in the background, a stopped ACP one woken and stopped again', async () => {
   const old = (id: string, harness: string, state: string) => {
     boxes.set(`bx_${id}`, { id: `bx_${id}`, state, name: 'openhut-agent-old', subdomain: `box-${id}`, labels: { 'openhut-env': 'cloud', 'openhut.agent': `ag_${id}`, 'openhut.harness': harness } })
