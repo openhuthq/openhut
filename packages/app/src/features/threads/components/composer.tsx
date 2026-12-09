@@ -70,7 +70,14 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   const nothing = empty && !attachments.items.length
   const typing = useTyping(threadId)
   const dictation = useDictation().on
-  const voice = useDictate({ onText: (text) => { const current = box.current; if (!current) return; current.focus(); insertAt({ box: current, text }) } })
+  const typed = useRef(false)
+  const voice = useDictate({ onText: (text) => {
+    const current = box.current
+    if (!current) return
+    if (touch && !typed.current) return void (insertAt({ box: current, text }), current.form?.requestSubmit())
+    current.focus()
+    insertAt({ box: current, text })
+  } })
   const listening = voice.phase !== 'idle'
   const mentions = useMentions({ members: members.length ? members : [agent.id], onPicked: (box) => { setEmpty(false); grow(box) } })
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -124,7 +131,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
         <span className="ml-auto flex items-center gap-2"><PresenceFaces agent={agent} threadId={threadId} members={members} />
           {voice.phase === 'transcribing' && <span className="text-[13px] text-mute" role="status">Transcribing…</span>}
           {voice.phase === 'recording' && <Tooltip label="Cancel (Esc)"><Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Cancel recording" onClick={voice.cancel}><I icon={Cancel01Icon} size={16} /></Button></Tooltip>}
-          {dictation && !listening && <Tooltip label="Dictate ⌥Space"><Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Dictate" disabled={!ready} onClick={() => void voice.start()}><I icon={Mic01Icon} size={16} /></Button></Tooltip>}
+          {dictation && !listening && <Tooltip label="Dictate ⌥Space"><Button type="button" variant="bare" className={ICON_BUTTON} aria-label="Dictate" disabled={!ready} onPointerDown={() => { typed.current = document.activeElement === box.current }} onClick={() => void voice.start()}><I icon={Mic01Icon} size={16} /></Button></Tooltip>}
           {listening ? <Button type="button" size="icon" className={cn('rounded-full', HIT_44, voice.phase === 'transcribing' && 'bg-hover')} aria-label={voice.phase === 'recording' ? 'Done' : 'Transcribing'} disabled={voice.phase === 'transcribing'} onClick={voice.finish}>{voice.phase === 'recording' ? <I icon={Tick02Icon} className="text-primary-foreground" /> : <I icon={Loading03Icon} className="animate-spin text-ink" />}</Button>
           : busy && nothing ? <Tooltip label="Stop"><Button type="button" size="icon" className={cn('rounded-lg', HIT_44)} aria-label="Stop" onMouseDown={(event) => event.preventDefault()} onPointerDown={() => { pressed.current = 'stop' }} onClick={() => { if (!pressHolds({ pressed: pressed.current, role: 'stop', changedAt: changed.current, now: Date.now() })) return; keepComposerDown(); onStop() }}><span className="size-2.5 rounded-[2px] bg-primary-foreground" /></Button></Tooltip>
           : <Button type="submit" size="icon" className={cn('rounded-lg', HIT_44)} onMouseDown={(event) => event.preventDefault()} aria-label="Send" title={busy ? 'Send now. It’s answered after the current step' : 'Send (Enter). Shift+Enter for a new line'} disabled={!ready || nothing || attachments.uploading}><I icon={CornerDownLeftIcon} className="text-primary-foreground" /></Button>}</span>
