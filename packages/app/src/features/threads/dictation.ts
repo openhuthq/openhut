@@ -126,7 +126,11 @@ export function useDictate({ onText }: { onText: (text: string) => void }) {
     await send(audio)
   }
 
-  const finish = () => take.current?.stop()
+  const finish = () => {
+    if (!take.current) return
+    setPhase('transcribing')
+    take.current.stop()
+  }
   const cancel = () => {
     if (!take.current) return
     take.current.cancelled = true
