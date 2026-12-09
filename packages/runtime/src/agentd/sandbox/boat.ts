@@ -316,7 +316,7 @@ function described(what: string, command: string) {
 async function resume(box: string) {
   const until = Date.now() + WAKE_MS
   while (await stateOf(box, until) === 'stopping') await pause()
-  await call('POST', `/sandboxes/${box}/resume`, { ttlSeconds: null })
+  await call('POST', `/sandboxes/${box}/resume`, { ttlSeconds: null, type: config.boatSize })
   await waitUp(box, until)
 }
 
