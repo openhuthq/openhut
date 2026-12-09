@@ -120,17 +120,26 @@ async function streamOf({ id, fps }: { id: string; fps: number }): Promise<Exec>
   url.searchParams.set('pacing', 'ack')
   url.searchParams.set('maxFps', String(fps))
   const token = url.searchParams.get('_token')
-  const ws = new WebSocket(url, token ? { headers: { cookie: `_port_auth=${token}` } } as never : undefined)
+  const bridge = socketExec(url, token ? { cookie: `_port_auth=${token}` } : undefined)
+  void bridge.exit.then((failed) => { if (failed) streams.delete(id) })
+  return bridge
+}
+
+export function socketExec(url: URL, headers?: Record<string, string>): Exec {
+  const ws = new WebSocket(url, headers ? { headers } as never : undefined)
   const stdin = new PassThrough()
   const stdout = new PassThrough()
   ws.addEventListener('open', () => createInterface({ input: stdin }).on('line', (line) => ws.send(line)))
   ws.addEventListener('message', ({ data }) => stdout.write(`${String(data)}\n`))
-  ws.addEventListener('error', () => ws.close())
   stdin.on('finish', () => ws.close())
-  const exit = new Promise<number>((resolve) => ws.addEventListener('close', () => {
-    if (!stdout.writableEnded) stdout.end('{"type":"closed"}\n')
-    resolve(0)
-  }))
+  const exit = new Promise<number>((resolve) => {
+    const done = (code: number) => () => {
+      if (!stdout.writableEnded) stdout.end('{"type":"closed"}\n')
+      resolve(code)
+    }
+    ws.addEventListener('error', done(1))
+    ws.addEventListener('close', done(0))
+  })
   return { stdin, stdout, exit, kill: () => ws.close() }
 }
 

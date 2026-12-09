@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createServer, connect, type Socket } from 'node:net'
 import { once } from 'node:events'
 import { PassThrough } from 'node:stream'
-import { downLine, FREE_POLICY, HELD_POLICY, HOLD_IDLE_MS, live, policyOf } from '../../src/agentd/browser.ts'
+import { downLine, FREE_POLICY, HELD_POLICY, HOLD_IDLE_MS, live, policyOf, socketExec } from '../../src/agentd/browser.ts'
 import type { Exec } from '../../src/agentd/sandbox/sandbox.ts'
 
 test('while a person holds the browser the agent may look but not act', () => {
@@ -109,3 +109,17 @@ async function nextLine(stream: Socket | PassThrough): Promise<Record<string, un
     await once(stream, 'readable')
   }
 }
+
+test('a stream whose handshake fails ends once, without crashing the server', async () => {
+  const server = createServer((sock) => sock.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'))
+  await once(server.listen(0, '127.0.0.1'), 'listening')
+  const port = (server.address() as { port: number }).port
+  const bridge = socketExec(new URL(`ws://127.0.0.1:${port}/`))
+  let out = ''
+  bridge.stdout.on('data', (chunk: Buffer) => { out += String(chunk) })
+  assert.equal(await bridge.exit, 1)
+  bridge.kill()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(out, '{"type":"closed"}\n')
+  server.close()
+})
