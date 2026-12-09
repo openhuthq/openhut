@@ -18,6 +18,7 @@ const popupVariants = cva('group/dialog fixed inset-0 z-50 overflow-auto border-
       default: [SHEET, FITS, 'm-auto h-fit w-[min(880px,calc(100vw-32px))] rounded-xl shadow-dialog animate-grow'],
       narrow: [SHEET, FITS, 'm-auto h-fit w-[min(560px,calc(100vw-32px))] rounded-xl shadow-dialog animate-grow'],
       window: [SHEET, TALL, 'phone:pb-0 m-auto flex h-[min(780px,calc(100vh-96px))] max-h-[calc(100vh-32px)] w-[min(1040px,calc(100vw-32px))] overflow-hidden rounded-xl shadow-dialog outline-none animate-grow'],
+      full: 'm-auto flex h-[min(780px,calc(100vh-96px))] max-h-[calc(100vh-32px)] w-[min(1040px,calc(100vw-32px))] overflow-hidden rounded-xl shadow-dialog outline-none animate-grow data-ending-style:pointer-events-none phone:m-0 phone:h-dvh phone:max-h-dvh phone:w-screen phone:rounded-none phone:pt-[env(safe-area-inset-top)] phone:pb-(--safe-bottom) phone:shadow-none phone:transition-[translate] phone:duration-300 phone:data-ending-style:translate-y-full phone:animate-[sheetup_.42s_var(--ease-spring)]',
       confirm: 'rides-keyboard m-auto h-fit w-[min(440px,calc(100vw-32px))] rounded-xl shadow-dialog animate-grow phone:transition-[translate] phone:duration-300 phone:data-ending-style:translate-y-[120%] data-ending-style:pointer-events-none phone:mb-[calc(8px+var(--safe-bottom)+var(--kb))] phone:w-[calc(100vw-16px)] phone:rounded-[22px] phone:animate-[sheetup_.42s_var(--ease-spring)]',
       sheet: [SHEET, TALL, 'my-0 mr-0 ml-auto h-dvh max-h-dvh w-[min(560px,100vw)] rounded-none border-l border-hair shadow-sheet animate-sheetin'],
     },
@@ -52,7 +53,7 @@ export function Dialog({ size = 'default', dismissable = true, nested = false, l
   const backdrop = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => { toast.dismiss(); return () => leaveAfter({ sheet: popup.current, backdrop: backdrop.current }) }, [])
   const [sheet, setSheet] = useState<HTMLDivElement | null>(null)
-  useSwipeDown({ sheet, backdrop, onClose, on: size !== 'confirm' })
+  useSwipeDown({ sheet, backdrop, onClose, on: size !== 'confirm' && size !== 'full' })
   return <DialogPrimitive.Root open disablePointerDismissal={!dismissable} onOpenChange={(open, details) => {
     if (open) return
     if (details.reason === 'outside-press' && (sharing() || (details.event.target instanceof Element && details.event.target.closest('[data-toasts]')))) return
@@ -64,8 +65,8 @@ export function Dialog({ size = 'default', dismissable = true, nested = false, l
   }}>
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop ref={backdrop} forceRender className={backdropClass(size, nested)} />
-      <DialogPrimitive.Popup ref={(element: HTMLDivElement | null) => { popup.current = element; setSheet(element) }} initialFocus={() => size === 'window' || matchMedia(TOUCH).matches ? popup.current ?? true : firstFocusable(popup.current)} data-size={size} aria-label={label} className={popupClass(size, className)} onMouseDown={keepField}>
-        {size !== 'confirm' && <Grabber />}
+      <DialogPrimitive.Popup ref={(element: HTMLDivElement | null) => { popup.current = element; setSheet(element) }} initialFocus={() => size === 'window' || size === 'full' || matchMedia(TOUCH).matches ? popup.current ?? true : firstFocusable(popup.current)} data-size={size} aria-label={label} className={popupClass(size, className)} onMouseDown={keepField}>
+        {size !== 'confirm' && size !== 'full' && <Grabber />}
         {children}
       </DialogPrimitive.Popup>
     </DialogPrimitive.Portal>

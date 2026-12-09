@@ -44,7 +44,8 @@ export function FilePane({ agentId, threadId, path, sheet, still, enlarged, tabs
   const name = path.slice(path.lastIndexOf('/') + 1)
   const data = file.data
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card">
-    <header className={cn('flex shrink-0 items-center gap-2 border-b border-hair', sheet ? 'h-11 px-2' : cn(TABS_HEAD, !tabs && 'pl-3'))}>
+    <header className={cn('flex shrink-0 items-center gap-2 border-b border-hair', sheet ? 'h-12 px-2' : cn(TABS_HEAD, !tabs && 'pl-3'))}>
+      {sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Close" title="Close" onClick={onClose}><I icon={Cancel01Icon} size={20} /></Button>}
       {tabs ?? <span className="min-w-0 truncate font-medium">{name}</span>}
       <span className="flex-1" />
       <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Download" title="Download" onClick={() => void saveFile({ agentId, threadId, path }).catch(toastError)}><I icon={Download01Icon} size={16} /></Button>
