@@ -19,6 +19,7 @@ const SPECS = `${config.data}/boat`
 const ENV = 'openhut-env'
 const KIND = config.boatEnv
 const POLL_MS = 500
+const WAKE_MS = 120_000
 const AGENT_BROWSER = { version: '0.43.0', x64: '598f2fcb649a6b7a11b7a5c49b3e1269ed56e6a4bd4e361c6d7e8813e7716fcb3600f7cbf57c908cc1c2ea3059ae1c2a0c122f51e4cc093fcfd9cab75cb3d207', arm64: 'f030b6df82c69570a7f00d985c693ac28cb5b938f27b1bed1ddfd33901cbad5dac7d43190fae3b1d31c427217edb3d49d68477e0b681e63a8727d7744440be0b' }
 const SNAPSHOT = `openhut-agent-${createHash('sha256').update(`${config.image} ${AGENT_BROWSER.version} ${MIGRATIONS_ID}`).digest('hex').slice(0, 12)}`
 const SMALL_FILE = 1_000_000
@@ -51,6 +52,7 @@ type Ran = { exitCode: number | null; stdout: string; stderr?: string }
 
 let snapshot: Promise<string> | undefined
 const busy = new Map<string, Promise<unknown>>()
+const awake = new Map<string, { users: number; up: Promise<void>; done: () => void }>()
 
 export const boat: Sandboxes = {
   name: 'boat',
@@ -137,10 +139,10 @@ export const boat: Sandboxes = {
   },
 
   async run({ spec, command }) {
-    await busy.get(spec.id)
+    if (!awake.has(spec.id)) await busy.get(spec.id)
     const box = await boxOf(spec.id)
     const exec = () => call<Ran>('POST', `/sandboxes/${box.id}/commands`, { command: inside(spec, [spec.entrypoint, ...command]), env: spec.env, user: 'root', timeoutSeconds: 600 })
-    const ran = UP.includes(box.state) ? await exec() : await woken(spec.id, box.id, exec)
+    const ran = UP.includes(box.state) && !awake.has(spec.id) ? await exec() : await woken(spec.id, box.id, exec)
     return { code: ran.exitCode ?? -1, stdout: ran.stdout }
   },
 
@@ -182,7 +184,7 @@ async function bake(): Promise<string> {
   if (await snapshotReady()) return SNAPSHOT
   const { sandbox } = await call<{ sandbox: Box }>('POST', '/sandboxes', { type: config.boatSize, ttlSeconds: 3600, labels: { [ENV]: 'bake' }, name: `OpenHut snapshot bake (${SNAPSHOT})` })
   try {
-    await waitUp(sandbox.id)
+    await waitUp(sandbox.id, Infinity)
     const ran = await finished(sandbox.id, await call<{ processId: string }>('POST', `/sandboxes/${sandbox.id}/commands`, { command: described(`bake the agent snapshot ${SNAPSHOT}`, 'sh -se'), stdin: BAKE, user: 'root', detached: true }))
     if (ran.exitCode !== 0) throw new Error(`baking the agent snapshot failed (${ran.exitCode}): ${(ran.stderr || ran.stdout).slice(-500)}`)
     await call('POST', `/sandboxes/${sandbox.id}/stop`, {})
@@ -262,18 +264,26 @@ async function sweep() {
 }
 
 async function woken<T>(id: string, box: string, work: () => Promise<T>): Promise<T> {
-  const done = (async () => {
-    await resume(box)
-    try {
-      return await work()
-    } finally {
-      await call('POST', `/sandboxes/${box}/stop`, {})
+  let wake = awake.get(id)
+  if (!wake) {
+    let done = () => {}
+    const held = new Promise<void>((resolve) => { done = resolve })
+    wake = { users: 0, up: resume(box), done }
+    awake.set(id, wake)
+    busy.set(id, held)
+    void held.then(() => { if (busy.get(id) === held) busy.delete(id) })
+  }
+  wake.users++
+  try {
+    await wake.up
+    return await work()
+  } finally {
+    if (--wake.users === 0) {
+      awake.delete(id)
+      await call('POST', `/sandboxes/${box}/stop`, {}).catch((err: unknown) => console.error(`boat stop ${box}: ${String(err)}`))
+      wake.done()
     }
-  })()
-  const held = done.then(() => undefined, () => undefined)
-  busy.set(id, held)
-  void held.then(() => { if (busy.get(id) === held) busy.delete(id) })
-  return done
+  }
 }
 
 async function migrateAll(id: string, box: string) {
@@ -304,16 +314,20 @@ function described(what: string, command: string) {
 }
 
 async function resume(box: string) {
-  while ((await call<{ sandbox: Box }>('GET', `/sandboxes/${box}`)).sandbox.state === 'stopping') await pause()
+  const until = Date.now() + WAKE_MS
+  while (await stateOf(box, until) === 'stopping') await pause()
   await call('POST', `/sandboxes/${box}/resume`, { ttlSeconds: null })
-  await waitUp(box)
+  await waitUp(box, until)
 }
 
-async function waitUp(box: string) {
-  for (;;) {
-    if (UP.includes((await call<{ sandbox: Box }>('GET', `/sandboxes/${box}`)).sandbox.state)) return
-    await pause()
-  }
+async function waitUp(box: string, until = Date.now() + WAKE_MS) {
+  while (!UP.includes(await stateOf(box, until))) await pause()
+}
+
+async function stateOf(box: string, until: number) {
+  const { state } = (await call<{ sandbox: Box }>('GET', `/sandboxes/${box}`)).sandbox
+  if (!UP.includes(state) && Date.now() > until) throw new Error(`the agent's box didn't wake up (still ${state})`)
+  return state
 }
 
 async function boxes() {
