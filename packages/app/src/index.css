@@ -325,7 +325,7 @@
   .pushable { transition: translate .42s var(--ease-spring), filter .42s var(--ease-spring) }
   html[data-pushed] .pushable { translate: calc(-30% * (1 - var(--drag, 0))) 0; filter: brightness(calc(.94 + .06 * var(--drag, 0))) }
   html[data-dragging] .pushable { transition: none }
-  [data-size]:not([data-size=confirm]) button[aria-label=Close] { display: none }
+  [data-size]:not([data-size=confirm], [data-size=full]) button[aria-label=Close] { display: none }
   [data-sonner-toast] { left: 0 !important; right: 0 !important; margin-inline: auto; width: fit-content !important; max-width: calc(100vw - 32px); min-width: 0 !important; min-height: 0 !important; padding: 8px 16px !important; border-radius: 999px !important; flex-wrap: nowrap !important }
   [data-sonner-toast] [data-description] { display: none }
   [data-sonner-toast] [data-icon] { width: 18px !important; height: 18px !important }

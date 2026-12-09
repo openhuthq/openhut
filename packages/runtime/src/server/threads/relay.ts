@@ -91,6 +91,7 @@ export async function relay({ agent, session, message, writer, signal, work }: {
   }
   const timeout = AbortSignal.timeout(TURN_MS)
   const events = autonomous.chat({ agent, session, message: asked, system: CHAT_NOTE, signal: AbortSignal.any([signal, timeout]), id: message.id })
+  let since = Date.now()
   for await (const event of timedOut({ events, timeout, name: agent.name })) {
     if (event.type === 'error') throw new Error(modelFailure({ name: agent.name, message: event.message }))
     if (event.type === 'done') ({ finish, ended } = event)
@@ -104,10 +105,11 @@ export async function relay({ agent, session, message, writer, signal, work }: {
       if (open) writer.write({ type: 'text-end', id: `t${text}` })
       open = false
       if (!thinking) writer.write({ type: 'reasoning-start', id: `r${++thought}` })
-      thinking ||= Date.now()
+      thinking ||= since
       writer.write({ type: 'reasoning-delta', id: `r${thought}`, delta: event.delta })
       continue
     }
+    since = Date.now()
     if (event.type === 'tool') {
       if (open) writer.write({ type: 'text-end', id: `t${text}` })
       if (open) writer.write({ type: STEP, data: {} })

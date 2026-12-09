@@ -133,6 +133,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const stop = onStop && !stopping ? () => { setStopping(true); void Promise.resolve(onStop()).finally(() => setTimeout(() => setStopping(false), 2000)) } : undefined
   const failed = (message.metadata as { failed?: boolean } | undefined)?.failed === true
   const blocks = failed || failure ? [] : blocksOf(message)
+  const stoppedReply = (message.metadata as { stopped?: unknown } | undefined)?.stopped === true
   const earlier = failed || failure ? [] : earlierText(message)
   const ids = changesOf(message)
   const thoughts = message.parts.flatMap((part) => part.type === 'reasoning' ? [{ text: part.text, state: part.state, ms: z.safeParse(ThoughtMeta, part.providerMetadata).data?.openhut.ms }] : [])
@@ -180,7 +181,8 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   </div>
   const docked = status && dock ? createPortal(status, dock) : status
   const working = live && blocks.length > 0 && !running && paused && <div role="status" className="mb-3 flex h-8 items-center pl-0.5 text-sm phone:text-base/[20px]"><span className="shimmer">{shownStep && shownStep !== WAITING ? shownStep : 'Working'}</span></div>
-  if (waiting && !work && !ids.length && !thoughts.length) return docked
+  const shows = thoughts.some((each) => each.text.trim()) || !!work?.calls.length || ids.length > 0 || earlier.length > 0
+  if (waiting && !shows) return docked
   if (!live && error === 'Stopped.' && !message.parts.some((part) => part.type !== 'step-start')) return <span role="status" className="-mt-3 flex flex-wrap items-center gap-x-2 pl-[38px] text-sm text-mute phone:-mt-2">Stopped before replying{onRetry && <RetryButton onRetry={onRetry} />}</span>
   return <>{waiting && docked}{named && !waiting && <div className={cn(SYSTEM, 'justify-center')}>Message from <span className={cn('inline-flex items-center gap-1 font-medium text-body', live && 'talking')}><Face agent={agent} size={16} />{agent.name}</span></div>}<div data-reply={message.id} data-author={agent.id} className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
     <Tooltip label={agent.name} side="bottom"><span className={cn('-mt-1 shrink-0', live && !blocks.length && 'talking')}><Face agent={agent} size={28} /></span></Tooltip>
@@ -189,7 +191,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
       {earlier.map((text, index) => <ReplyText key={`earlier-${index}`} live={false} found={found} text={withMentions({ text: bullets(media(text)), agents, mentions })} />)}
       {work && <WorkLine agent={agent} work={work} live={live} answered={blocks.length > 0} docked={waiting} onRetry={onRetry} />}
       {blocks.map((block, index) => block.type === 'text'
-        ? <ReplyText key={index} live={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })} />
+        ? <ReplyText key={index} live={live && index === blocks.length - 1} words={(live || stoppedReply) && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })} />
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
       {working && (dock ? createPortal(working, dock) : working)}
@@ -209,9 +211,9 @@ const USER_PLUGINS = [remarkGfm, fileNames]
 
 const LIVE_WORDS = [words]
 
-const ReplyText = memo(function ReplyText({ text, found, live }: { text: string; found: Set<string> | undefined; live: boolean }) {
+const ReplyText = memo(function ReplyText({ text, found, live, words = live }: { text: string; found: Set<string> | undefined; live: boolean; words?: boolean }) {
   const plugins = useMemo(() => found?.size ? [remarkGfm, linkHomeFiles(found), fileLines] : [remarkGfm, fileLines], [found])
-  return <div className="msg-t text-base/[22px]"><Markdown remarkPlugins={plugins} rehypePlugins={live ? LIVE_WORDS : undefined} components={REPLY_PARTS}>{text}</Markdown></div>
+  return <div className="msg-t text-base/[22px]"><Markdown remarkPlugins={plugins} rehypePlugins={words ? LIVE_WORDS : undefined} components={REPLY_PARTS}>{text}</Markdown></div>
 })
 
 const Handed = z.object({ handoff: z.literal('done'), to: z.array(z.string()) })
