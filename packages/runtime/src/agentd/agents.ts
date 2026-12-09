@@ -139,8 +139,8 @@ export const agents = {
   },
 
   async writeInside({ id, guest, body }: { id: string; guest: string; body: Buffer }): Promise<void> {
-    const script = 'set -e; mkdir -p "$(dirname "$1")"; printf %s "$2" | base64 -d > "$1.part"; mv -f "$1.part" "$1"'
-    const { code } = await box.run({ spec: guestSpec(id, 'sh'), command: ['-c', script, 'sh', `${GUEST}/${guest}`, body.toString('base64')] })
+    const script = 'set -e; mkdir -p "$(dirname "$1")"; base64 -d > "$1.part"; mv -f "$1.part" "$1"'
+    const { code } = await box.run({ spec: guestSpec(id, 'sh'), command: ['-c', script, 'sh', `${GUEST}/${guest}`], input: body.toString('base64') })
     if (code !== 0) throw new Error(`couldn't save ${guest} (exit ${code})`)
   },
 

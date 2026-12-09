@@ -138,10 +138,10 @@ export const boat: Sandboxes = {
     return { stdin: null, stdout, exit, kill: () => abort.abort() }
   },
 
-  async run({ spec, command }) {
+  async run({ spec, command, input }) {
     if (!awake.has(spec.id)) await busy.get(spec.id)
     const box = await boxOf(spec.id)
-    const exec = () => call<Ran>('POST', `/sandboxes/${box.id}/commands`, { command: inside(spec, [spec.entrypoint, ...command]), env: spec.env, user: 'root', timeoutSeconds: 600 })
+    const exec = () => call<Ran>('POST', `/sandboxes/${box.id}/commands`, { command: inside(spec, [spec.entrypoint, ...command]), env: spec.env, user: 'root', timeoutSeconds: 600, ...input !== undefined && { stdin: input } })
     const ran = UP.includes(box.state) && !awake.has(spec.id) ? await exec() : await woken(spec.id, box.id, exec)
     return { code: ran.exitCode ?? -1, stdout: ran.stdout }
   },

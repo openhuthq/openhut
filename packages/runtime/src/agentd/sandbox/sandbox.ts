@@ -27,7 +27,7 @@ export type Sandboxes = {
   processes(id: string): Promise<string[]>
   remove(id: string): Promise<void>
   exec(req: { id: string; command: string[]; stdin?: boolean }): Promise<Exec>
-  run(req: { spec: SandboxSpec; command: string[] }): Promise<{ code: number; stdout: string }>
+  run(req: { spec: SandboxSpec; command: string[]; input?: string }): Promise<{ code: number; stdout: string }>
   list(): Promise<SandboxState[]>
   address?(id: string): Promise<string | undefined>
   expose?(id: string, port: number, inside?: boolean): Promise<string>
