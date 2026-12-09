@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { config } from '../../src/server/platform/config.ts'
 import { durable, startDurable, stopDurable } from '../../src/core/durable.ts'
 
@@ -53,4 +58,27 @@ test('a task that throws is run again, and knows when it is on its last try', as
   await flaky.send('agent-f', { fail: 1 })
   await until(() => tries.length === 2)
   assert.deepEqual(tries, [false, false])
+})
+
+test('a job cut off by a crash runs again right after the next start, not after its heartbeat runs out', async () => {
+  const data = mkdtempSync(join(tmpdir(), 'openhut-crash-'))
+  const script = (crash: boolean) => `
+    const { config } = await import(${JSON.stringify(new URL('../../src/server/platform/config.ts', import.meta.url).pathname)})
+    config.durableInline = false
+    const { durable, startDurable } = await import(${JSON.stringify(new URL('../../src/core/durable.ts', import.meta.url).pathname)})
+    const started = Date.now()
+    const hang = durable('test-crash', 'latest', async () => { console.log('ran ' + (Date.now() - started)); if (${crash}) await new Promise(() => {}); process.exit(0) })
+    await startDurable()
+    if (${crash}) await hang.send('k', { n: 1 })`
+  const run = (crash: boolean) => spawn(process.execPath, ['--no-node-snapshot', '--input-type=module', '-e', script(crash)], { env: { ...process.env, OPENHUT_DATA: data }, stdio: ['ignore', 'pipe', 'inherit'] })
+  const first = run(true)
+  await new Promise<void>((resolve) => first.stdout.on('data', (chunk: Buffer) => { if (String(chunk).includes('ran')) resolve() }))
+  first.kill('SIGKILL')
+  await once(first, 'exit')
+  const second = run(false)
+  let out = ''
+  second.stdout.on('data', (chunk: Buffer) => { out += String(chunk) })
+  await once(second, 'exit')
+  const ms = Number(/ran (\d+)/.exec(out)?.[1])
+  assert.ok(ms < 8000, `ran again ${ms} ms after the start`)
 })
