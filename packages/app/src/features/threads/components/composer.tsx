@@ -42,6 +42,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
   const box = useRef<HTMLTextAreaElement>(null)
   const [sent, setSent] = useState(0)
   const refocus = useRef(false)
+  const keeper = useRef<HTMLInputElement>(null)
   const pressed = useRef<Role | undefined>(undefined)
   const changed = useRef(0)
   useEffect(() => { changed.current = Date.now() }, [busy, empty]) // Stop and Send share one spot, so a press right after it turns is ignored.
@@ -77,7 +78,8 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     const box = event.currentTarget.elements.namedItem('text')
     if (!(box instanceof HTMLTextAreaElement) || attachments.uploading) return
     const focused = wasTypingIn(box)
-    box.blur()
+    if (focused) keeper.current?.focus({ preventScroll: true })
+    else box.blur()
     if (!box.value.trim() && !attachments.items.length) return void (focused && box.focus())
     onSend(plainText(box.value), mentions.tagged(box.value))
     typing.stop()
@@ -108,6 +110,7 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
         ? <FileTile key={each.key} name={each.name} thumb={each.thumb} busy={!each.file} onRemove={() => attachments.remove(each.key)} />
         : <FileChip key={each.key} name={each.name} image={each.image} detail={each.file ? sizeOf(each.file.size) : 'Uploading…'} busy={!each.file} className="w-[220px] shrink-0" onRemove={() => attachments.remove(each.key)} />)}</div>}
       <Input ref={picker} type="file" multiple hidden onChange={(event) => { attachments.add(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
+      <input ref={keeper} aria-hidden tabIndex={-1} autoComplete="off" className="pointer-events-none absolute size-px opacity-0" />
       <div key={sent} className={cn('relative flex', voice.phase === 'recording' && 'invisible')}>
       {voice.phase === 'recording' && <Listening levels={voice.levels} started={voice.started} />}
       <MentionLayer box={box} className="px-1.5 py-0.5 text-base/[1.55] phone:text-[16px]/[1.55]" />
