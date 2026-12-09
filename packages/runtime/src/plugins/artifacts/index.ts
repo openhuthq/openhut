@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { ArtifactAccess } from '@openhut/common/artifacts.ts'
 import { APP_PLATFORM, definePlugin, defineTool } from '../../core/plugin.ts'
-import { Origin } from '../../server/inbox/routines.ts'
+import { Origin } from '../inbox/routines.ts'
 import { publicAddress, stableAddress } from '../../server/platform/address.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
 import { createTables } from './tables.ts'

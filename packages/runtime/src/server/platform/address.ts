@@ -1,11 +1,10 @@
 import { renameSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { config } from './config.ts'
 import { HttpError } from './http-error.ts'
 import { settings } from './settings.ts'
 import { orgScope } from './org-scope.ts'
 
-const UPSTREAM = `reverse_proxy 127.0.0.1:${config.port}`
+const UPSTREAM = `reverse_proxy openhut:${config.port} {\n\t\tlb_try_duration 180s\n\t\tlb_try_interval 250ms\n\t}`
 
 export const publicAddress = (): string => config.cloud ? `${config.cloud}/${orgScope.slugOf(orgScope.current())}` : settings.address() || `http://127.0.0.1:${config.port}`
 
@@ -41,12 +40,13 @@ export async function saveAddress(origin: string): Promise<void> {
 }
 
 export function writeCaddyfile(): void {
-  const path = join(config.dataDir, 'Caddyfile')
-  writeFileSync(`${path}.next`, caddyfile(settings.address()))
-  renameSync(`${path}.next`, path)
+  writeFileSync(`${config.caddyfile}.next`, caddyfile(settings.address()))
+  renameSync(`${config.caddyfile}.next`, config.caddyfile)
 }
 
 export function caddyfile(address: string | undefined): string {
-  if (!address) return `{\n\tauto_https off\n}\n\n:80 {\n\t${UPSTREAM}\n}\n`
-  return `${new URL(address).host} {\n\t${UPSTREAM}\n}\n`
+  const local = `:${config.port} {\n\t${UPSTREAM}\n}\n`
+  if (config.behindProxy) return `{\n\tauto_https off\n}\n\n${local}`
+  if (!address) return `{\n\tauto_https off\n}\n\n:80 {\n\t${UPSTREAM}\n}\n\n${local}`
+  return `${new URL(address).host} {\n\t${UPSTREAM}\n}\n\n${local}`
 }

@@ -5,7 +5,7 @@ import { HttpError, messageOf } from '../../platform/http-error.ts'
 import { split } from '../discord/discord.ts'
 import type { FileUpload } from 'chat'
 import type { CardSpec } from '@openhut/common/cards/card.ts'
-import { cardText } from '../../cards/card-service.ts'
+import { cardText } from '../../../plugins/cards/card-service.ts'
 
 const Me = z.object({ ok: z.literal(true), result: z.object({ username: z.string() }) })
 const Failure = z.object({ ok: z.literal(false), description: z.string() })

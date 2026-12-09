@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { shortReason } from '../../../src/server/threads/thread-service.ts'
+import { shortReason } from '../../../src/server/threads/relay.ts'
 
 test('a model error shows one short sentence, without the HTTP code or instructions meant for the agent', () => {
   assert.equal(shortReason('HTTP 500: Upstream broke. Tell the person to wait, then stop.'), 'Upstream broke.')

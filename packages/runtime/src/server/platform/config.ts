@@ -37,6 +37,7 @@ const unslashed = (url: string | undefined): string | undefined => url?.replace(
 
 export const config = {
   dataDir: DATA,
+  caddyfile: env.get('OPENHUT_CADDYFILE').default(join(DATA, 'Caddyfile')).asString(), // read by the openhut-proxy container, which outlives updates
   cloud: unslashed(env.get('OPENHUT_CLOUD').asString()), // Cloud: the base address (https://cloud.openhut.dev); every org lives under /<slug> and the database holds many orgs
   googleClientId: env.get('GOOGLE_CLIENT_ID').asString(), // Cloud: the OAuth client people sign in to Cloud with
   googleClientSecret: env.get('GOOGLE_CLIENT_SECRET').asString(),

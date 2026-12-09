@@ -1,6 +1,6 @@
 import { asks } from '../../core/asks.ts'
-import { github } from '../broker/github.ts'
-import { connectionService } from '../../server/connections/connection-service.ts'
+import { github } from './broker.ts'
+import { connectionService } from '../connections/connection-service.ts'
 import { db } from '../../server/platform/db.ts'
 import { listen, log } from '../../server/platform/events.ts'
 import { messageOf } from '../../server/platform/http-error.ts'

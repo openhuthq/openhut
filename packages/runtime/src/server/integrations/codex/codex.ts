@@ -3,7 +3,7 @@ import { HttpError, messageOf } from '../../platform/http-error.ts'
 import { config } from '../../platform/config.ts'
 import { log } from '../../platform/events.ts'
 import { settings } from '../../platform/settings.ts'
-import { connectionRecords } from '../../connections/connection-records.ts'
+import { connectionRecords } from '../../../plugins/connections/connection-records.ts'
 
 const ISSUER = config.codexAuthApi
 const CLIENT_ID = 'app_EMoamEEZ73f0CkXaXp7hrann'

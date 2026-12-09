@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { AppCall } from '../../../src/server/connections/connection-service.ts'
+import type { AppCall } from '../../../src/plugins/connections/connection-service.ts'
 import { appCall, builtIn, joinCalls, kindOf, labelOf } from '../../../src/server/threads/work.ts'
 
 test('labels come from the MCP title when there is one, else from the tool name, with the app and no raw ids', () => {

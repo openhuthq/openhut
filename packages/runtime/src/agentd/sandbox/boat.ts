@@ -8,11 +8,8 @@ import type { ReadableStream } from 'node:stream/web'
 import { config } from '../config.ts'
 import { AGENT_API_PORT } from '../network/ports.ts'
 import type { Exec, Sandboxes, SandboxSpec, SandboxState } from './sandbox.ts'
-import { migrate, migrationsFor } from '../migrations/index.ts'
 
 const ROOT = '/opt/agent'
-const { list: MIGRATIONS, id: MIGRATIONS_ID } = migrationsFor('boat')
-const migrations = (list: typeof MIGRATIONS) => migrate({ migrations: list, root: ROOT, markers: `${ROOT}/opt/openhut-migrations` })
 
 const UP = ['ready', 'idle', 'running']
 const SPECS = `${config.data}/boat`
@@ -21,7 +18,7 @@ const KIND = config.boatEnv
 const POLL_MS = 500
 const WAKE_MS = 120_000
 const AGENT_BROWSER = { version: '0.43.0', x64: '598f2fcb649a6b7a11b7a5c49b3e1269ed56e6a4bd4e361c6d7e8813e7716fcb3600f7cbf57c908cc1c2ea3059ae1c2a0c122f51e4cc093fcfd9cab75cb3d207', arm64: 'f030b6df82c69570a7f00d985c693ac28cb5b938f27b1bed1ddfd33901cbad5dac7d43190fae3b1d31c427217edb3d49d68477e0b681e63a8727d7744440be0b' }
-const SNAPSHOT = `openhut-agent-${createHash('sha256').update(`${config.image} ${AGENT_BROWSER.version} ${MIGRATIONS_ID}`).digest('hex').slice(0, 12)}`
+const SNAPSHOT = `openhut-agent-${createHash('sha256').update(`${config.image} ${AGENT_BROWSER.version}`).digest('hex').slice(0, 12)}`
 const SMALL_FILE = 1_000_000
 const SETTLE_SECONDS = 900
 const BAKE = [
@@ -34,7 +31,6 @@ const BAKE = [
   `curl -fsSL --retry 4 --retry-all-errors "https://registry.npmjs.org/@agent-browser/cli-linux-$N-gnu/-/cli-linux-$N-gnu-${AGENT_BROWSER.version}.tgz" -o /tmp/agent-browser.tgz`,
   `printf '%s  %s\\n' "$B" /tmp/agent-browser.tgz | sha512sum -c - >/dev/null`,
   `tar -xzf /tmp/agent-browser.tgz -C /tmp package/bin/agent-browser && install -D -m 755 /tmp/package/bin/agent-browser ${ROOT}/usr/local/lib/agent-browser && rm -rf /tmp/agent-browser.tgz /tmp/package`,
-  ...migrations(MIGRATIONS),
   `for dir in '' /.claude /.codex /home /platforms /scripts /skills; do mkdir -p "${ROOT}/opt/data$dir"; done`,
   `chown -R 10000:10000 ${ROOT}/opt/data`,
   `grep -q ' ${ROOT}/proc ' /etc/fstab || printf 'proc ${ROOT}/proc proc defaults 0 0\\n/dev ${ROOT}/dev none rbind 0 0\\n' >> /etc/fstab`,
@@ -47,7 +43,7 @@ const BAKE = [
 ].join('\n')
 
 type Box = { id: string; state: string; name?: string; subdomain?: string; labels: Record<string, string> }
-type Saved = { spec: SandboxSpec; startedAt?: string; url?: string; migrated?: string; applied?: Record<string, string>; box?: string }
+type Saved = { spec: SandboxSpec; startedAt?: string; url?: string; applied?: Record<string, string>; box?: string }
 type Ran = { exitCode: number | null; stdout: string; stderr?: string }
 
 let snapshot: Promise<string> | undefined
@@ -59,7 +55,7 @@ export const boat: Sandboxes = {
 
   async ready() {
     void baked().catch((err: unknown) => console.error(`boat snapshot: ${String(err)}`))
-    void sweep().catch((err: unknown) => console.error(`boat migrations: ${String(err)}`))
+    void sweep().catch((err: unknown) => console.error(`boat names: ${String(err)}`))
     return { ok: true }
   },
 
@@ -81,7 +77,7 @@ export const boat: Sandboxes = {
       labels: { [ENV]: KIND, 'openhut.agent': spec.id, ...spec.labels },
       hostedPorts: [{ port: AGENT_API_PORT, public: true }],
     })
-    save(spec.id, { spec, url: made.hostedPorts?.[0]?.url ?? urlOf(made.sandbox), migrated: MIGRATIONS_ID, box: made.sandbox.id })
+    save(spec.id, { spec, url: made.hostedPorts?.[0]?.url ?? urlOf(made.sandbox), box: made.sandbox.id })
   },
 
   async set(id, state) {
@@ -98,7 +94,6 @@ export const boat: Sandboxes = {
     if (!up) await resume(box.id)
     await launch(box.id, now.spec)
     save(id, { ...now, startedAt: new Date().toISOString(), applied: now.spec.labels })
-    if (now.migrated !== MIGRATIONS_ID) migrateLater(id, box.id)
   },
 
   async processes(id) {
@@ -234,13 +229,12 @@ async function launch(box: string, spec: SandboxSpec) {
     `n=0; while stat -f -c %T ${ROOT} | grep -q fuse && [ $n -lt ${SETTLE_SECONDS} ]; do sleep 1; n=$((n+1)); done`,
     `mountpoint -q ${ROOT}/proc || mount -t proc proc ${ROOT}/proc`,
     `mountpoint -q ${ROOT}/dev || mount --rbind /dev ${ROOT}/dev`,
-    ...migrations(MIGRATIONS.filter((each) => each.needed(spec))),
     `pkill -u ${spec.user.split(':')[0]} || true`,
     ...dirs.map((mount) => `mkdir -p ${quote(ROOT + mount.guest)} && echo ${tarOf(mount.host)} | base64 -d | tar -xz -C ${quote(ROOT + mount.guest)}`),
     ...files.map((mount) => `mkdir -p ${quote(ROOT + dirname(mount.guest))} && echo ${readFileSync(mount.host).toString('base64')} | base64 -d > ${quote(ROOT + mount.guest)}`),
     ...spec.tmpfs.filter((each) => each.readOnly).map((each) => `mkdir -p ${quote(ROOT + each.guest)} && chmod 555 ${quote(ROOT + each.guest)}`),
   ].join('\n')
-  const setup = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: described('write the agent\'s files and run the migrations its box needs', 'sh -se'), stdin: script, user: 'root', detached: true }))
+  const setup = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: described('write the agent\'s files', 'sh -se'), stdin: script, user: 'root', detached: true }))
   if (setup.exitCode !== 0) throw new Error(`couldn't write the agent's files: ${setup.stderr?.trim() || `exit ${setup.exitCode}`}`)
   await call('POST', `/sandboxes/${box}/commands`, { command: described('run the agent', inside(spec, ['/bin/sh', '-c', 'while :; do "$@"; sleep 1; done', 'agent', spec.entrypoint, ...spec.command])), env: { ...spec.env, __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: '.on.boat.dev' }, user: 'root', detached: true })
 }
@@ -253,14 +247,6 @@ async function sweep() {
     return id && now ? [{ id, box, now }] : []
   })
   for (const { box, now } of stale) await rename(box, now.spec).catch((err: unknown) => console.error(`boat name ${box.id}: ${String(err)}`))
-  for (const { id, box, now } of stale.filter((each) => each.now.migrated !== MIGRATIONS_ID)) {
-    if (UP.includes(box.state)) {
-      migrateLater(id, box.id)
-      continue
-    }
-    if (!MIGRATIONS.some((each) => each.needed(now.spec))) continue
-    await woken(id, box.id, () => migrateAll(id, box.id)).catch((err: unknown) => console.error(`boat migrations ${box.id}: ${String(err)}`))
-  }
 }
 
 async function woken<T>(id: string, box: string, work: () => Promise<T>): Promise<T> {
@@ -284,17 +270,6 @@ async function woken<T>(id: string, box: string, work: () => Promise<T>): Promis
       wake.done()
     }
   }
-}
-
-async function migrateAll(id: string, box: string) {
-  const ran = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: described('apply box migrations', 'nice -n 19 sh -se'), stdin: migrations(MIGRATIONS).join('\n'), user: 'root', detached: true }))
-  if (ran.exitCode !== 0) throw new Error(`migrations failed (${ran.exitCode}): ${(ran.stderr || ran.stdout).slice(-500)}`)
-  const now = saved(id)
-  if (now) save(id, { ...now, migrated: MIGRATIONS_ID })
-}
-
-function migrateLater(id: string, box: string) {
-  migrateAll(id, box).catch((err: unknown) => console.error(`boat migrations ${box}: ${String(err)}`))
 }
 
 async function rename(box: Box, spec: SandboxSpec) {

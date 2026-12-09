@@ -1,6 +1,6 @@
 import { definePlugin } from '../../core/plugin.ts'
 import { AGENT_API_PORT } from '../../agentd/network/ports.ts'
-import { chat as hub } from '../../server/chat/index.ts'
+import { chat as hub } from './flush.ts'
 import { threadController } from '../../server/threads/thread-controller.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
 import { createTables } from './tables.ts'

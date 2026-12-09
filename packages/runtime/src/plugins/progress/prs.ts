@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import type { Checks } from '@openhut/common/threads/progress.ts'
-import { github } from '../broker/github.ts'
+import { github } from '../github/broker.ts'
 import { config } from '../../server/platform/config.ts'
 import { log } from '../../server/platform/events.ts'
 import { messageOf } from '../../server/platform/http-error.ts'

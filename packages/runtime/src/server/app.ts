@@ -46,7 +46,7 @@ app.addHook('onSend', async (_req, reply) => {
 
 await app.register(websocket, { options: { maxPayload: 1 << 20 } })
 if (config.cloud) await app.register((await import('./team/orgs.cloud.ts')).cloudController)
-if (config.cloud) (await import('./models/compute.cloud.ts')).compute.start()
+if (config.cloud) (await import('../plugins/models/compute.cloud.ts')).compute.start()
 await app.register(healthController, { prefix: '/health' })
 await app.register(healthController, { prefix: '/api/health' })
 await app.register(meController, { prefix: '/api/me' })

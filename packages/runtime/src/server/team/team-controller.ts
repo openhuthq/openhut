@@ -5,7 +5,7 @@ import { clearLimits, clientOf, rateLimit, requireUnder } from '../platform/rate
 import { checkAddress, clearAddress, publicAddress, saveAddress, sitePath } from '../platform/address.ts'
 import { deleted, IdParams, listOf } from '../platform/responses.ts'
 import { clearSessionCookie, cookieOf, googleStateCookie, googleState, requireLocal, requireSignIn, sessionAccount, sessionToken, setSessionCookie, who } from './identity.ts'
-import { routineService } from '../inbox/routines.ts'
+import { routineService } from '../../plugins/inbox/routines.ts'
 import { installSettingsService } from './install-settings-service.ts'
 import { teamService } from './team-service.ts'
 

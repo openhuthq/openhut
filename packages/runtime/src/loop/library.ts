@@ -11,8 +11,8 @@ import { APP_PLATFORM } from '../core/plugin.ts'
 import { plugins } from '../core/plugins.ts'
 import { GENERIC } from '../core/skills.ts'
 import type { GatewayAgent } from '../server/agents/agent-service.ts'
-import { providers } from '../server/models/providers/index.ts'
-import type { Slots } from '../server/models/model-slots.ts'
+import { providers } from '../plugins/models/providers/index.ts'
+import type { Slots } from '../plugins/models/model-slots.ts'
 import { sleep } from '../server/agents/sleep.ts'
 import { agentd } from '../server/platform/agentd.ts'
 import { config } from '../server/platform/config.ts'
@@ -23,7 +23,6 @@ type ModelApi = 'anthropic' | 'openai' | 'codex'
 const API: Record<ModelApi, string> = { anthropic: 'anthropic-messages', openai: 'openai-completions', codex: 'openai-codex-responses' }
 const jwtPart = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 const CODEX_STAND_IN = `${jwtPart({ alg: 'none' })}.${jwtPart({ 'https://api.openai.com/auth': { chatgpt_account_id: 'openhut' } })}.gateway`
-const LOOP = 'pi'
 const SERVER_HOST = config.host === '0.0.0.0' ? '127.0.0.1' : config.host
 const CONTEXT_WINDOW = 200_000
 const MAX_TOKENS = 16_000
@@ -108,9 +107,9 @@ function streamsOf({ api, token }: { api: ModelApi; token: string }): ProviderSt
 async function originOf(id: ConversationId): Promise<Origin> {
   const known = origins.get(id)
   if (known) return known
-  const row = await orgScope.everywhere(() => db.selectFrom('acp_session').innerJoin('agent', 'agent.id', 'acp_session.agent_id')
-    .select(['agent.id', 'agent.owner_id', 'agent.net', 'agent.profile', 'acp_session.key', 'acp_session.org_id'])
-    .where('acp_session.harness', '=', LOOP).where('acp_session.session', '=', String(id)).executeTakeFirst())
+  const row = await orgScope.everywhere(() => db.selectFrom('loop_session').innerJoin('agent', 'agent.id', 'loop_session.agent_id')
+    .select(['agent.id', 'agent.owner_id', 'agent.net', 'agent.profile', 'loop_session.key', 'loop_session.org_id'])
+    .where('loop_session.session', '=', String(id)).executeTakeFirst())
   if (!row) throw new Error('This conversation has no agent any more.')
   const origin = { agent: { id: row.id, owner_id: row.owner_id, net: row.net, profile: row.profile }, session: row.key, org: row.org_id }
   origins.set(id, origin)

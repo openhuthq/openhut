@@ -30,6 +30,8 @@ export async function startDurable(): Promise<void> {
   await boss.start()
   for (const task of tasks) {
     await boss.createQueue(task.name, { policy: task.mode === 'latest' ? 'stately' : 'standard', retryLimit: RETRIES, retryDelay: 2, retryBackoff: task.backoff, heartbeatSeconds: 15 })
+    const dead = (await boss.findJobs(task.name)).filter((job) => job.state === 'active').map((job) => job.id)
+    if (dead.length) await boss.fail(task.name, dead, { reason: 'The server restarted while this ran.' })
     await boss.work(task.name, { localConcurrency: 4, includeMetadata: true, pollingIntervalSeconds: 0.5, groupConcurrency: task.mode === 'each' ? 1 : undefined }, async ([job]) => {
       const { org_id: org, ...data } = job.data as { org_id?: string }
       await orgScope.run(org ?? HOME_ORG, () => task.run(data as never, { last: job.retryCount >= job.retryLimit, attempt: job.retryCount }))

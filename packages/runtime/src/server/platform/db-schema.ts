@@ -10,10 +10,9 @@ export interface Database {
   session: { id: string; token_hash: string; account_id: string; device: string | null; expires_at: Timestamp; created_at: Generated<Date> }
   code: { org_id: Generated<string>; id: string; kind: 'invite' | 'password_reset' | 'phone' | 'telegram' | 'oauth' | 'github_install'; token_hash: string | null; member_id: string | null; data: Generated<string>; expires_at: Timestamp; created_at: Generated<Date> }
   setting: { org_id: Generated<string>; name: string; value: string }
-  computer: { org_id: Generated<string>; id: string; name: string; token_hash: string; expires_at: Timestamp | null; version: string | null; gvisor: boolean | null; update_error: string | null; seen_at: Timestamp | null; created_at: Generated<Date> }
   agent: { org_id: Generated<string>;
     id: string; name: string; owner_id: string; instructions: string; summary: Generated<string>; face: Generated<string | null>; profile: Generated<string | null>; featured: Generated<boolean>
-    model: string; fallback_model: string | null; helper_models: Generated<string>; runs_on: Generated<string | null>; net: number
+    model: string; fallback_model: string | null; helper_models: Generated<string>; net: number
     code_execution: Generated<boolean>; web_browser: Generated<boolean>; shared: Generated<boolean>; auto_archive_days: Generated<number | null>
     awake: Generated<boolean>; channel_key: string; token_epoch: Generated<number>; compute_usd: Generated<number>; last_active_at: Timestamp | null; created_at: Generated<Date>
   }
@@ -37,7 +36,7 @@ export interface Database {
   agent_skill: { org_id: Generated<string>; agent_id: string; path: string; body: string; built_in: Generated<boolean>; edited: Generated<boolean>; updated_at: Generated<Date> }
   agent_memory: { org_id: Generated<string>; agent_id: string; target: string; body: string | null; edited: Generated<boolean>; updated_at: Generated<Date> }
   chat_file: { org_id: Generated<string>; agent_id: string; name: string; media_type: string; body: Buffer; staged: Generated<boolean>; created_at: Generated<Date> }
-  acp_session: { org_id: Generated<string>; agent_id: string; harness: string; key: string; session: string; updated_at: Generated<Date> }
+  loop_session: { org_id: Generated<string>; agent_id: string; key: string; session: string; updated_at: Generated<Date> }
   avatar: { org_id: Generated<string>; agent_id: string; platform: 'github' | 'discord'; sha256: string | null; png: string | null; url: string | null; nick: Generated<boolean> }
   github_intro: { org_id: Generated<string>; agent_id: string; thread: string }
   incident: { org_id: Generated<string>; agent_id: string; chat_id: string; key: string; message_id: string; created_at: Generated<Date> }
