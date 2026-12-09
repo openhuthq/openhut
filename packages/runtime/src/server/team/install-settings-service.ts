@@ -9,6 +9,7 @@ import { HttpError, messageOf } from '../platform/http-error.ts'
 import { settings } from '../platform/settings.ts'
 import { smtp } from '../integrations/smtp/smtp.ts'
 import { connectionService } from '../../plugins/connections/connection-service.ts'
+import { sharedGoogleClient } from '../../plugins/connections/google.ts'
 import { requireAdmin, type Caller } from './identity.ts'
 import { googleRedirectUri } from './team-service.ts'
 import { orgScope } from '../platform/org-scope.ts'
@@ -23,7 +24,7 @@ export const installSettingsService = {
     return {
       object: 'install_settings',
       address: { url: settings.address() ?? null, certificateUntil: config.behindProxy ? null : await certificateUntil(), proxy: config.behindProxy },
-      google: { set: !!google, signIn: settings.googleSignIn(), clientId: google?.id ?? null, signInRedirectUri: googleRedirectUri(), connectionsRedirectUri: connectionService.redirectUrl() },
+      google: { set: !!google || !!sharedGoogleClient(), signIn: settings.googleSignIn(), clientId: google?.id ?? null, signInRedirectUri: googleRedirectUri(), connectionsRedirectUri: connectionService.redirectUrl() },
       smtp: { set: !!mail, host: mail?.host ?? null, port: mail?.port ?? null, user: mail?.user || null, from: mail?.from ?? null },
       usageData: settings.usageData(),
       githubFooter: settings.githubFooter(),

@@ -19,3 +19,9 @@ test('on Cloud an org without its own Google client connects with Cloud\'s, and 
     assert.equal(await clientOf(), 'own.apps.googleusercontent.com')
   })
 })
+
+test('on Cloud the Admin settings count Cloud\'s Google client as set, so Connect Gmail skips the OAuth setup form', async () => {
+  const { installSettingsService } = await import('../../../src/server/team/install-settings-service.ts')
+  const got = await orgScope.run('org_googlec2', () => installSettingsService.get({ actor: { id: 'mem_owner1', email: 'mo@acme.dev', role: 'owner' } }))
+  assert.equal(got.google.set, true)
+})
