@@ -51,7 +51,7 @@ jobs:
     needs: [green, image]
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       packages: write
     steps:
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
@@ -92,3 +92,13 @@ jobs:
           for i in 1 2 3 4 5 6; do cmp -s dist/install.sh <(curl -fsSL https://openhut.dev/) && break; sleep 20; done
           cmp dist/install.sh <(curl -fsSL https://openhut.dev/) || { echo "::error::openhut.dev doesn't serve the new install.sh"; exit 1; }
           echo "openhut.dev/ serves $(grep '^OPENHUT_BUILD=' dist/install.sh)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: A GitHub release for that build, with its install.sh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ needs.green.outputs.sha }}
+        run: |
+          build=$(sed -n 's/^OPENHUT_BUILD="\(.*\)"$/\1/p' dist/install.sh)
+          gh release view "v$build" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && { echo "v$build already released"; exit 0; }
+          gh release create "v$build" dist/install.sh -R "$GITHUB_REPOSITORY" --target "$SHA" \
+            --title "OpenHut $build" --generate-notes --latest
+          echo "Released v$build on GitHub" | tee -a "$GITHUB_STEP_SUMMARY"
