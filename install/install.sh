@@ -102,21 +102,10 @@ if exists openhut; then
   $D rename openhut openhut-previous
   PREVIOUS=1
 fi
-# Older installs ran the agents in a separate openhut-runtime container: once, their homes are copied into openhut-data (the old volume stays as it was)
-$D rm -f openhut-runtime openhut-runtime-previous openhut-runtime-update >/dev/null 2>&1 || true
-MOVED=
-if $D volume inspect openhut-runtime-data >/dev/null 2>&1 && ! data '[ -e /data/agents.moved ]'; then
-  say "Moving the agents into the OpenHut container"
-  MOVED=1
-  $D run --rm -v openhut-runtime-data:/old:ro -v openhut-data:/data --entrypoint sh "$IMAGE" -c \
-    'for d in agents agent-conf; do [ ! -d /old/$d ] || cp -a /old/$d /data/; done; touch /data/agents.moved' ||
-    { [ -z "$PREVIOUS" ] || { $D rename openhut-previous openhut && $D start openhut >/dev/null; }; die "couldn't move the agents' files, so nothing changed"; }
-fi
 say "Starting"
 undo() {
   $D rm -f openhut >/dev/null 2>&1 || true
   data '[ ! -d /data/app.before-update ] || { rm -rf /data/app && cp -a /data/app.before-update /data/app; }'
-  [ -z "$MOVED" ] || data 'rm -rf /data/agents /data/agent-conf /data/agents.moved'
   $D rename openhut-previous openhut && $D start openhut >/dev/null
 }
 start || { [ -z "$PREVIOUS" ] || undo; die "couldn't start the OpenHut container"; }

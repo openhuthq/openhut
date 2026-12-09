@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createVerify, generateKeyPairSync } from 'node:crypto'
-import { github } from '../../../src/plugins/broker/github.ts'
+import { github } from '../../../src/plugins/github/broker.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { addPeople } from '../../server/people.ts'
 

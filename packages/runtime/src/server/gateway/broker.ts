@@ -5,7 +5,7 @@ import { db } from '../platform/db.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import type { GatewayAgent } from '../agents/agent-service.ts'
 import { providers } from '../../plugins/models/providers/index.ts'
-import { github } from '../../plugins/broker/github.ts'
+import { github } from '../../plugins/github/broker.ts'
 import { secretService, type HeldSecret } from '../agents/secret-service.ts'
 import { guardedLookup } from '../platform/network.ts'
 

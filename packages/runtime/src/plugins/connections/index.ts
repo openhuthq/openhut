@@ -11,7 +11,7 @@ import { connectionAuthorizationController, connectionController, connectionEven
 import { grantController } from '../../server/agents/agent-controller.ts'
 import { permissionController } from '../../server/permissions/permission-controller.ts'
 import { labelOf } from '../../server/threads/work.ts'
-import { github } from '../broker/github.ts'
+import { github } from '../github/broker.ts'
 import { createTables } from './tables.ts'
 import { callOwn, ownTools, readSkill, schemaOf, SKILL_PREFIX, skillIndex } from '../../core/skills.ts'
 import { skillService } from '../../server/agents/skill-service.ts'

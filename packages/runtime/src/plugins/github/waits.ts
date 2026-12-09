@@ -1,5 +1,5 @@
 import { asks } from '../../core/asks.ts'
-import { github } from '../broker/github.ts'
+import { github } from './broker.ts'
 import { connectionService } from '../connections/connection-service.ts'
 import { db } from '../../server/platform/db.ts'
 import { listen, log } from '../../server/platform/events.ts'

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 const { migrate } = await import('../../../src/server/platform/db.ts')
 await migrate()
 const { settings } = await import('../../../src/server/platform/settings.ts')
-const { google } = await import('../../../src/plugins/broker/google.ts')
+const { google } = await import('../../../src/plugins/connections/google.ts')
 
 test('Google sign-in needs the team\'s own OAuth client, and then asks Google directly with PKCE and offline access', async () => {
   await assert.rejects(google.beginSignIn({ kind: 'gmail', redirectUri: 'http://127.0.0.1:8787/cb', state: 's' }), { status: 409 })
