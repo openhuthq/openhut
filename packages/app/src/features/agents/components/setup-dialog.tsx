@@ -159,14 +159,12 @@ function GeneralPane({ agent }: { agent: Agent }) {
         <ModelRows agent={agent} className={GROW} lead={<Tile hue="text-hue-violet" icon={AiMagicIcon} />} />
         <AccessPicker owner={agent.owner ?? agent.ownerId} value={{ shared: agent.shared, people: agent.people }} title="Who can use it" className={cn(GROW, 'data-disabled:hover:bg-transparent')} disabled={!agent.canManage} lead={<Tile hue="text-hue-amber" icon={UserMultipleIcon} />}
           onChange={(access) => updateAgent.mutate(access, { onError: toastError })} />
+        <ComputerRow agent={agent} />
       </Group>
       <Group title="Capabilities" note={`Running code is always on. Turn on what else ${agent.name} may use.`}>
         <label className={GROW}><Tile hue="text-hue-sky" icon={Globe02Icon} /><Two title="Browser" note="A real Chrome it drives, and you can take over" />
           <Switch className="ml-auto" checked={agent.browser} aria-label="Browser" disabled={!agent.canEdit} onCheckedChange={() => change({ browser: !agent.browser })} /></label>
         <CoderRows agent={agent} onChange={(coders) => change({ coders })} />
-      </Group>
-      <Group title="Computer" note="Where it runs code and keeps its files between chats.">
-        <ComputerRow agent={agent} />
       </Group>
       <Group title="Threads">
         <ArchiveRow agent={agent} disabled={!agent.canEdit} onPick={(autoArchiveDays) => change({ autoArchiveDays })} />

@@ -43,6 +43,7 @@ import { AgentFavicon } from '@/components/agent-favicon'
 import { stillPinned } from '@/lib/more-below'
 import { namesLine, useJoinThread, usePresence } from '@/lib/thread-live'
 import { webhookOf } from '@/features/threads/components/webhook-message'
+import { RetryButton } from '@/features/threads/components/work'
 import { ThinkingDock, ChatAsks, ChatFiles, Day, JoinedLine, Message, AgentReply, Authored, changesOf, workOf, uiMessageOf, type AgentMessage, type AskSlots } from '@/features/threads/components/messages'
 import { Composer, ComposerSkeleton, ClearChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop } from '@/features/threads/components/file-drop'
@@ -97,6 +98,8 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   }), [thread.id, agent.id])
   const [status, setStatus] = useState('')
   const stored = useMemo(() => thread.messages.map(uiMessageOf), [thread.messages])
+  const lastReply = [...stored].reverse().find((message) => message.role === 'assistant')
+  const stopped = stored.at(-1)?.role === 'user' && (lastReply?.metadata as { stopped?: unknown } | undefined)?.stopped === true ? lastReply : undefined
   const chat = useChat<AgentMessage>({ id: thread.id, messages: stored, transport, throttle: STREAM_THROTTLE_MS, onData: (part) => { if (part.type === 'data-status') setStatus(part.data.text) }, onFinish: () => { setStatus(''); touch(thread) } })
   const attachments = useAttachments({ agentId: agent.id, threadId: thread.id })
   const files = useMemo(() => ({
@@ -207,9 +210,10 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
         const message = row.message
         const index = shown.indexOf(message)
         if (index < 0) return null
-        return <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={row.live || retries.current.has(message.id)} step={row.live && status ? status : retries.current.has(message.id) ? 'Thinking…' : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={row.live || retries.current.has(message.id) ? undefined : retryFor(message)} onStop={(row.live || retries.current.has(message.id)) && busy ? stopOne : undefined} />{joined(joins[index]?.after ?? [])}</Fragment>
+        return <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<Message agent={agent} thread={thread} message={retries.current.has(message.id) ? { ...message, parts: [] } : message} said={(text) => said(index, text)} seen={message === mine} queued={row.queued} live={row.live || retries.current.has(message.id)} step={row.live && status ? status : retries.current.has(message.id) ? 'Thinking' : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={row.live || retries.current.has(message.id) ? undefined : retryFor(message)} onStop={(row.live || retries.current.has(message.id)) && busy ? stopOne : undefined} />{joined(joins[index]?.after ?? [])}</Fragment>
       })}
     </> : thread.id === agent.id && <ChatEmpty agent={agent} />}
+    {!busy && stopped && <span role="status" className="-mt-3 flex flex-wrap items-center gap-x-2 pl-[38px] text-sm text-mute phone:-mt-2">Stopped before replying{!thread.readOnly && <RetryButton onRetry={() => retryReply.mutateAsync(stopped.id).catch(toastError)} />}</span>}
     <asks.Pending agent={agent} threadId={thread.id} shown={new Set(chat.messages.flatMap(changesOf))} />
     {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="destructive" className="ml-10 w-auto"><AlertDescription className="pr-24">{plainError(chat.error.message)}</AlertDescription><AlertAction><Button type="button" variant="secondary" size="sm" onClick={retry}>Try again</Button></AlertAction></Alert>}
   </ChatFrame></CardReply></ChatFiles></ChatAsks>
@@ -302,7 +306,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
       <span className="float ml-auto flex items-center gap-0.5 phone:col-start-3 phone:h-11 phone:min-w-11 phone:justify-center phone:justify-self-end phone:rounded-full phone:bg-card phone:px-0 phone:[&>*]:size-11">{tools}</span>
     </div>
     <div className="flex min-h-0 flex-1 flex-col transition-[padding] duration-300 ease-out min-[1180px]:in-data-threads:pr-[352px]">
-    <div ref={log} className={cn(away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-8 py-5 transition-[padding] [scrollbar-gutter:stable_both-edges] phone:px-4')} aria-live="polite" onTouchMove={closeKeyboard} onClick={(event) => { if (!(event.target as Element).closest('a, button, input, textarea, [role=button], [role=menuitem]')) closeKeyboard() }} onScroll={(event) => {
+    <div ref={log} className={cn(away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-8 pt-5 pb-3 transition-[padding] [scrollbar-gutter:stable_both-edges] phone:px-4')} aria-live="polite" onTouchMove={closeKeyboard} onClick={(event) => { if (!(event.target as Element).closest('a, button, input, textarea, [role=button], [role=menuitem]')) closeKeyboard() }} onScroll={(event) => {
       const element = event.currentTarget
       pinned.current = stillPinned({ pinned: pinned.current, scrollHeight: element.scrollHeight, scrollTop: element.scrollTop, clientHeight: element.clientHeight, lastTop: lastTop.current })
       lastTop.current = element.scrollTop
@@ -315,7 +319,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
       <Button type="button" variant="bare" aria-label="Scroll to the latest message" title="Scroll to bottom" className="absolute -top-12 left-1/2 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-hair bg-card text-ink shadow-pop hover:bg-hover"
         onClick={() => log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' })}><I icon={ArrowDown02Icon} size={18} /></Button>
     </div></div>}
-    <div className="shrink-0 px-8 phone:px-4"><div ref={setDock} className="mx-auto flex max-w-[768px] flex-col empty:hidden" /></div>
+    <div className="relative h-11 shrink-0"><div ref={setDock} className="absolute inset-x-8 bottom-0 mx-auto flex max-w-[768px] flex-col empty:hidden phone:inset-x-4" /></div>
     {thread && <ProgressBar threadId={thread.id} />}
     {composer}
     </div>
