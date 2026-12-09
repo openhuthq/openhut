@@ -11,19 +11,7 @@ Follow your owner's preferences for how you write.
 
 export const base = definePlugin({
   name: 'base',
-  agent: ({ agent }) => ({
+  agent: () => ({
     instructions: TALK_PROMPT,
-    native: {
-      hermes: {
-        config: {
-          terminal: { backend: 'local' },
-          agent: { api_max_retries: 30, disabled_toolsets: ['browser', 'cronjob', 'connections', ...(agent.code_execution ? [] : ['code_execution'])] },
-          approvals: { mode: 'off' },
-          tools: { tool_search: { enabled: 'off' } },
-          skills: { disabled: ['humanizer'] },
-        },
-      },
-    },
-    restart: null,
   }),
 })

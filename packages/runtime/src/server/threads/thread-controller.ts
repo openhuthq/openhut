@@ -75,7 +75,6 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
   app.get('/:id/files', DownloadRequest, async (req, reply) => threadService.download({ actor: await who(req), id: req.params.id, path: req.query.path, reply }))
 }
 
-const SignedIn = { onRequest: requireSignIn }
 const ListRequest = { schema: { querystring: ListThreads } }
 const CreateRequest = { schema: { body: CreateThread } }
 const ReadTurnRequest = { schema: { params: TurnParams, querystring: ReadTurn } }

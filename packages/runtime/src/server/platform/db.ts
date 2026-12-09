@@ -57,7 +57,7 @@ export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
   await sql`create table if not exists agent (
     id text primary key, name text not null, owner_id text not null references member(id), instructions text not null,
     summary text not null default '', face text, profile text, featured boolean not null default false,
-    model text not null default 'claude:sonnet', fallback_model text, helper_models text not null default '{}', harness text not null default 'hermes',
+    model text not null default 'claude:sonnet', fallback_model text, helper_models text not null default '{}',
     runs_on text, net integer unique not null check (net between 1 and 250), code_execution boolean not null default true,
     web_browser boolean not null default false, shared boolean not null default false, auto_archive_days integer default 1,
     awake boolean not null default false, channel_key text not null, token_epoch integer not null default 0,

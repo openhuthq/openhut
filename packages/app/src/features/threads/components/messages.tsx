@@ -30,7 +30,7 @@ import { PlaceIcon } from '@/components/place-icon'
 import { doneText, WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
 import { fileLines, fileNames, filesNamedIn, homeFile, homePathsIn, linkHomeFiles, RASTER } from '@/features/threads/files'
 import { agentRowHeight, orbOf, splitLive, errorParts, errorUnder, headingOf, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
-import { RetryButton, StopButton, SubagentRows, Thoughts, WorkLine } from '@/features/threads/components/work'
+import { RetryButton, StopButton, Thoughts, WorkLine } from '@/features/threads/components/work'
 import { Orb } from '@/components/orb'
 import { MessageCard } from '@/features/threads/components/card'
 import { bullets, media, settled } from '@/lib/markdown'
@@ -175,7 +175,6 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
     <Tooltip label={agent.name} side="bottom"><span className={cn('-mt-1 shrink-0', live && !blocks.length && 'talking')}><Face agent={agent} size={28} /></span></Tooltip>
     <CopyMenu text={textOf(message)}><div className={cn(agentRowHeight({ named, answered: blocks.length > 0 || !!work }), 'flex min-w-0 flex-col gap-2 rounded-xl transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu')}>
       {thoughts.length > 0 && <Thoughts thoughts={thoughts} live={live} />}
-      {live && <SubagentRows agentId={agent.id} />}
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} docked={waiting} onRetry={onRetry} />}
       {blocks.map((block, index) => block.type === 'text'
         ? <ReplyText key={index} caret={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })} />

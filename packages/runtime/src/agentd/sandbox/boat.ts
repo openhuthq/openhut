@@ -240,9 +240,9 @@ async function launch(box: string, spec: SandboxSpec) {
     ...files.map((mount) => `mkdir -p ${quote(ROOT + dirname(mount.guest))} && echo ${readFileSync(mount.host).toString('base64')} | base64 -d > ${quote(ROOT + mount.guest)}`),
     ...spec.tmpfs.filter((each) => each.readOnly).map((each) => `mkdir -p ${quote(ROOT + each.guest)} && chmod 555 ${quote(ROOT + each.guest)}`),
   ].join('\n')
-  const setup = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: described('write the agent\'s files and run the migrations its harness needs', 'sh -se'), stdin: script, user: 'root', detached: true }))
+  const setup = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: described('write the agent\'s files and run the migrations its box needs', 'sh -se'), stdin: script, user: 'root', detached: true }))
   if (setup.exitCode !== 0) throw new Error(`couldn't write the agent's files: ${setup.stderr?.trim() || `exit ${setup.exitCode}`}`)
-  await call('POST', `/sandboxes/${box}/commands`, { command: described(`run the ${harnessOf(spec)} agent`, inside(spec, ['/bin/sh', '-c', 'while :; do "$@"; sleep 1; done', 'agent', spec.entrypoint, ...spec.command])), env: { ...spec.env, __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: '.on.boat.dev' }, user: 'root', detached: true })
+  await call('POST', `/sandboxes/${box}/commands`, { command: described('run the agent', inside(spec, ['/bin/sh', '-c', 'while :; do "$@"; sleep 1; done', 'agent', spec.entrypoint, ...spec.command])), env: { ...spec.env, __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: '.on.boat.dev' }, user: 'root', detached: true })
 }
 
 async function sweep() {
@@ -302,11 +302,7 @@ async function rename(box: Box, spec: SandboxSpec) {
 }
 
 function nameOf(spec: SandboxSpec) {
-  return `OpenHut ${harnessOf(spec)} agent ${spec.id}`
-}
-
-function harnessOf(spec: SandboxSpec) {
-  return spec.labels['openhut.harness'] ?? 'hermes'
+  return `OpenHut agent ${spec.id}`
 }
 
 function described(what: string, command: string) {

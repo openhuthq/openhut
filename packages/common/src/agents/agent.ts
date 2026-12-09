@@ -13,8 +13,6 @@ export type AgentHealth = z.infer<typeof AgentHealth>
 export const Wanted = z.enum(['running', 'stopped'])
 export type Wanted = z.infer<typeof Wanted>
 
-export const Harness = z.enum(['hermes', 'claude-code', 'codex', 'pi'])
-export type Harness = z.infer<typeof Harness>
 
 export const Agent = z.object({
   id: z.string(),
@@ -33,7 +31,6 @@ export const Agent = z.object({
   about: z._default(z.string(), ''),
   profile: z._default(z.nullable(z.string()), null),
   featured: z._default(z.boolean(), false),
-  harness: z._default(Harness, 'hermes'),
   discordUserId: z._default(z.nullable(z.string()), null),
   net: z.number(),
   instructions: z.string(),
@@ -78,7 +75,6 @@ export const CreateAgent = z.object({
   sidebars: z.optional(Emails),
   runsOn: z.optional(z.string().check(z.minLength(1), z.maxLength(64))),
   summary: z.optional(Summary),
-  harness: z.optional(Harness),
   profile: z.optional(z.string().check(z.maxLength(40))),
 })
 export type CreateAgent = z.infer<typeof CreateAgent>
@@ -100,7 +96,6 @@ export const UpdateAgentFields = {
   autoArchiveDays: z.optional(AutoArchiveDays),
   summary: z.optional(Summary),
   featured: z.optional(z.boolean()),
-  harness: z.optional(Harness),
 }
 export const UpdateAgent = z.object(UpdateAgentFields).check(atLeastOneField)
 export type UpdateAgent = z.infer<typeof UpdateAgent>
@@ -141,7 +136,6 @@ export const ControlRecord = z.object({
   grants: z.array(z.object({ connection: z.string(), at: z.string() })),
   people: z._default(z.array(z.string()), []),
   sidebars: z._default(z.array(z.string()), []),
-  harness: z.optional(Harness),
 })
 export type ControlRecord = z.infer<typeof ControlRecord>
 

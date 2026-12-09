@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft01Icon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { SeatUsage } from '@openhut/common/admin/admin.ts'
-import { KEY_MESSAGE, KEY_PROVIDERS, PROVIDERS, ProviderId, providerInfo, type Provider, type ProviderInfo, type ProviderModel } from '@openhut/common/models/provider.ts'
+import { KEY_MESSAGE, KEY_PROVIDERS, PROVIDERS, ProviderId, providerInfo, type Provider, type ProviderModel } from '@openhut/common/models/provider.ts'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Field, FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -12,7 +12,6 @@ import { CopyButton } from '@/components/copy-button'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { useAgents } from '@/lib/queries/agents'
-import { Face } from '@/components/agent-face'
 import { EmptyState } from '@/components/empty-state'
 import { PhoneTitle } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
@@ -71,9 +70,9 @@ export function UsageSettings() {
   const admin = useAdmin()
   const testModel = admin.data?.seat.mode === 'test'
   const usage = useSeatUsage(!!admin.data && !testModel && admin.data.seat.set)
-  if (usage.data?.agents.some((agent) => agent.costUsd > 0)) return <Spend usage={usage.data} />
+  if (usage.data?.windows.length) return <Limits usage={usage.data} />
   if (usage.isLoading) return null
-  return <EmptyState art="usage" title="No usage yet" line="Each agent’s spend shows here once it uses your Claude plan." />
+  return <EmptyState art="usage" title="No usage yet" line="How much of your Claude plan’s limits is used shows here once an agent uses it." />
 }
 
 function notesOf({ provider, testModel }: { provider: Provider; testModel: boolean }) {
@@ -232,19 +231,13 @@ const ModelRow = memo(function ModelRow({ provider, model, onSwitch }: { provide
   </Row>
 }, (a, b) => a.model === b.model && a.provider.id === b.provider.id && a.onSwitch === b.onSwitch)
 
-function Spend({ usage }: { usage: SeatUsage }) {
-  const used = [...usage.agents].filter((agent) => agent.costUsd > 0).sort((a, b) => b.costUsd - a.costUsd)
-  const total = used.reduce((sum, agent) => sum + agent.costUsd, 0)
-  const week = usage.windows.find((each) => each.kind === 'seven_day')
-  const agents = useAgents().data ?? []
-  return <Section title="Claude this week" action={<span className="text-mute">{week ? `${week.percent}% of your weekly limit used` : usageLine(usage)}</span>}>
-    <Rows>{used.map((agent) => {
-      const known = agents.find((each) => each.id === agent.agentId)
-      return <Row key={agent.agentId} icon={known ? <Face agent={known} size={20} /> : <i className="size-5 rounded-[24%] bg-hover" />} title={agent.agentName}>
-        <span className="text-mute tabular-nums">{Math.max(1, Math.round((agent.costUsd / total) * 100))}%</span>
-        <span className="w-16 text-right font-mono text-xs tabular-nums">${agent.costUsd.toFixed(2)}</span>
-      </Row>
-    })}</Rows>
+const LIMITS = { five_hour: '5-hour limit', seven_day: 'Weekly limit' }
+
+function Limits({ usage }: { usage: SeatUsage }) {
+  return <Section title="Claude plan">
+    <Rows>{usage.windows.map((window) => <Row key={window.kind} icon={<Glyph name="claude" size={20} />} title={LIMITS[window.kind]} note={window.resetsAt ? `Resets ${resetTime.format(new Date(window.resetsAt))}` : undefined}>
+      <span className="text-mute tabular-nums">{Math.round(window.percent)}% used</span>
+    </Row>)}</Rows>
   </Section>
 }
 

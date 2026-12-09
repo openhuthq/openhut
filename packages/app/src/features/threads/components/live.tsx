@@ -6,21 +6,13 @@ import { PersonFace } from '@/components/custom/person-face'
 import { Face, FaceStack } from '@/components/agent-face'
 import { useOwner } from '@/lib/queries/people'
 import { useAgents } from '@/lib/queries/agents'
-import { namesLine, typingLine, useAgentsLive, usePresence, type AgentLive, type LivePerson } from '@/lib/thread-live'
+import { namesLine, typingLine, usePresence, type AgentLive, type LivePerson } from '@/lib/thread-live'
 import { personName } from '@/lib/format'
 import { LIVE_WORD } from '@/lib/stage'
 import { cn } from '@/lib/utils'
 
 function nameOf(person: Pick<LivePerson, 'name' | 'email'>): string {
   return person.name && !person.name.includes('@') ? person.name : personName(person.email)
-}
-
-function answeringLine({ answering, people }: { answering: string[]; people: LivePerson[] }): string {
-  return namesLine(answering.map((who) => {
-    const person = people.find((each) => each.email === who)
-    if (person) return nameOf(person)
-    return who.includes('@') ? personName(who) : who
-  }))
 }
 
 const AGENT_WORD: Record<AgentLive['state'], string> = { idle: 'Idle', starting: 'Thinking', thinking: 'Working', working: 'Working', replying: 'Replying' }
@@ -82,23 +74,10 @@ export function SeenBy({ threadId }: { threadId: string }) {
   </span>
 }
 
-export function AnsweringFaces({ threadId, badge = false }: { threadId: string; badge?: boolean }) {
-  const { people, agent } = usePresence(threadId)
-  const answering = agent.answering ?? []
-  if (!answering.length) return null
-  const label = `Answering ${answeringLine({ answering, people })}`
-  return <FaceStack overlap ring size={badge ? 14 : 16} label={label} faces={answering.slice(0, badge ? 1 : 3).map((who) => {
-    const person = people.find((each) => each.email === who)
-    const name = person ? nameOf(person) : personName(who)
-    return { key: who, name, face: <PersonFace name={name} email={who} size={badge ? 14 : 16} /> }
-  })} />
-}
-
 export const STATUS_ROW = 'flex h-5 min-w-0 items-center gap-2 text-sm text-mute phone:h-auto phone:min-h-5 phone:text-base'
 
 export function WorkStatus({ threadId, from, agentId, thought }: { threadId: string; from: number; agentId: string; thought?: string }) {
   const { agent } = usePresence(threadId)
-  const helping = (useAgentsLive().get(agentId)?.subagents ?? []).filter((child) => child.status === 'working')
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
@@ -106,14 +85,9 @@ export function WorkStatus({ threadId, from, agentId, thought }: { threadId: str
   }, [])
   const seconds = Math.max(0, Math.floor((now - from) / 1000))
   return <span className={STATUS_ROW} role="status">
-    <span className="min-w-0 truncate text-ink">{agent.state === 'working' && helping.length ? helpingLine(helping) : agent.state === 'thinking' && thought ? thought : agent.step ?? LIVE_WORD[agent.state]}…</span>
+    <span className="min-w-0 truncate text-ink">{agent.state === 'thinking' && thought ? thought : agent.step ?? LIVE_WORD[agent.state]}…</span>
     {seconds >= 5 && <span className="shrink-0 tabular-nums">{elapsed(seconds)}</span>}
   </span>
-}
-
-function helpingLine(helping: { title: string }[]): string {
-  const [first] = helping
-  return helping.length === 1 ? `Sub-agent: ${first!.title}` : `${helping.length} sub-agents working`
 }
 
 export function Since({ from }: { from: number }) {

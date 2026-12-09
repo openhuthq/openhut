@@ -1,7 +1,5 @@
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
-import { claudeCodeBox, type ClaudeCodeFiles } from '../harnesses/claude-code/agentd.ts'
-import { codexBox, type CodexFiles } from '../harnesses/codex/agentd.ts'
-import { hermesBox, type AgentFiles } from '../harnesses/hermes/agentd/index.ts'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { agentBox, type BoxFiles } from './agent-box.ts'
 import { browser, POLICY_FILE, policyOf } from './browser.ts'
 import { config } from './config.ts'
 import { AGENT_USER, box, conf, home, scratchSpec, TMP_MIB, writeIfChanged } from './host.ts'
@@ -14,22 +12,18 @@ const TRASH = `${config.data}/trash`
 const TRASH_MS = 30 * 24 * 60 * 60_000
 const GUEST = '/opt/data'
 
-export const harnesses = { hermes: hermesBox, 'claude-code': claudeCodeBox, codex: codexBox }
-
 export const agents = {
-  async apply({ id, harness, net, files, browser: on, running, force, restart }: Desired): Promise<{ applied: string; change: Change }> {
-    const runtime = harnesses[harness]
-    const { promptsChanged } = runtime.writeConf(id, files as AgentFiles & ClaudeCodeFiles & CodexFiles)
+  async apply({ id, net, files, browser: on, running, force, restart }: Desired): Promise<{ applied: string; change: Change }> {
+    agentBox.writeConf(id, files)
     writeIfChanged(`${conf(id)}/${POLICY_FILE}`, policyOf(id))
-    const want = specOf({ id, net, browser: on, harness })
-    if (promptsChanged) await runtime.refreshPrompts(want)
+    const want = specOf({ id, net, browser: on })
     const made = await sandboxOf(id)
     const recreate = !made || outdated({ made, want })
-    if (!restart && !force && running && made?.running && (recreate || stale(made))) return { applied: id, change: 'pending' }
+    if (!restart && !force && running && made?.running && recreate) return { applied: id, change: 'pending' }
     if (recreate) {
       await firewall.require()
       if (on) await browser.prepare()
-      runtime.makeHome(id)
+      agentBox.makeHome(id)
       await box.create(want)
       if (running) await start(id)
       return { applied: id, change: 'created' }
@@ -48,7 +42,7 @@ export const agents = {
       await start(id)
       return { applied: id, change: 'started' }
     }
-    if (!force && !stale(made)) return { applied: id, change: 'none' }
+    if (!force) return { applied: id, change: 'none' }
     await agents.restart(id)
     return { applied: id, change: 'restarted' }
   },
@@ -168,12 +162,7 @@ async function stop(id: string) {
 async function start(id: string) {
   const made = await sandboxOf(id)
   if (made?.running) return
-  if (made) boxOf(made).beforeStart(id)
   await box.set(id, 'running')
-}
-
-function boxOf(made: SandboxState) {
-  return harnesses[made.labels['openhut.harness'] as Harness] ?? hermesBox
 }
 
 async function list() {
@@ -194,13 +183,8 @@ function outdated({ made, want }: { made: SandboxState; want: SandboxSpec }) {
   return Object.entries(want.labels).some(([name, value]) => made.labels[name] !== value)
 }
 
-function stale(made: SandboxState) {
-  const started = made.startedAt ? Date.parse(made.startedAt.replace(/(\.\d{3})\d+/, '$1')) : 0
-  return Math.max(0, ...boxOf(made).restartFiles.map((name) => Math.floor(statSync(`${conf(made.id)}/${name}`, { throwIfNoEntry: false })?.mtimeMs ?? 0))) > started
-}
-
-function specOf({ id, net, browser: on, harness }: { id: string; net: number; browser: boolean; harness: Harness }): SandboxSpec {
-  const agent = harnesses[harness].spec(id)
+function specOf({ id, net, browser: on }: { id: string; net: number; browser: boolean }): SandboxSpec {
+  const agent = agentBox.spec(id)
   return {
     ...agent, id, image: config.image, cpus: AGENT_BOX.cpus, memoryMib: on ? browser.memoryMib : AGENT_BOX.memoryMib, user: AGENT_USER,
     mounts: [{ host: RESOLV, guest: '/etc/resolv.conf', readOnly: true }, ...agent.mounts, ...(on ? browser.mounts(id) : [])],
@@ -211,5 +195,4 @@ function specOf({ id, net, browser: on, harness }: { id: string; net: number; br
 }
 
 export type Change = 'created' | 'started' | 'restarted' | 'stopped' | 'paused' | 'pending' | 'none'
-type Desired = { id: string; harness: Harness; net: number; files: AgentFiles | ClaudeCodeFiles | CodexFiles; browser: boolean; running: boolean; force: boolean; restart: boolean }
-export type Harness = keyof typeof harnesses
+type Desired = { id: string; net: number; files: BoxFiles; browser: boolean; running: boolean; force: boolean; restart: boolean }

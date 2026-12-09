@@ -1,32 +1,36 @@
 import type { Conversation, ConversationView, LiveState, Submission } from '@earendil-works/pi-durable'
-import { gatewayOf, type ChatEvent, type Harness } from '../../core/agent.ts'
-import { pluginsFor } from '../../core/plugins.ts'
-import { agentContext } from '../../server/agents/agent-service.ts'
-import { db } from '../../server/platform/db.ts'
-import { acpSessions } from '../acp-sessions.ts'
-import { claudeCode } from '../claude-code/index.ts'
-import { DESCRIBE } from '../claude-code/settings.ts'
-import { HARNESS, library } from './library.ts'
+import { gatewayOf, type AgentCtx, type ChatEvent, type Loop } from '../core/agent.ts'
+import { pluginsFor } from '../core/plugins.ts'
+import { agentContext } from '../server/agents/agent-service.ts'
+import { agentd, forgetStates } from '../server/platform/agentd.ts'
+import { db } from '../server/platform/db.ts'
+import { library } from './library.ts'
+import { sessions } from './sessions.ts'
 
 const ctx = library.ctx
 const SETTLED = new Set(['done', 'unanswered'])
+const DESCRIBE = 'Give every terminal call a description: one short sentence for your owner, starting with a verb, like "Run the runtime tests". It is the line they see for that step.'
 const MEMORY = 'Your memory, which you keep with save_memory or by editing ~/memories/MEMORY.md:'
 
 type Part = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
 type Block = { type: string; text?: string; thinking?: string; id?: string; name?: string; arguments?: Record<string, unknown> }
 
-export const pi: Harness = {
-  id: HARNESS,
-
-  setup: (x) => claudeCode.setup(x),
+export const loop: Loop = {
+  async setup({ ctx: given, on, browser, running, restart = true }) {
+    const env = envOf({ ...given, gateway: gatewayOf(given.agent.net) })
+    const files = { 'box.json': `${JSON.stringify({ env: { ...env, API_SERVER_KEY: given.channelKey } })}\n`, 'env.sh': Object.entries(env).map(([name, value]) => `export ${name}=${quoted(value)}\n`).join('') }
+    const { change } = await agentd.apply({ id: given.agent.id, on, net: given.agent.net, files, browser, running, restart })
+    forgetStates()
+    return change
+  },
 
   async *chat({ agent, session, message, system, signal, id }) {
     const row = await db.selectFrom('agent').selectAll().where('id', '=', agent.id).executeTakeFirstOrThrow()
     const full = { ...await agentContext(row), gateway: gatewayOf(row.net) }
-    const gatewayAgent = { id: row.id, owner_id: row.owner_id, net: row.net, harness: row.harness, profile: row.profile }
-    const known = await acpSessions.get({ agentId: agent.id, harness: HARNESS, key: session })
+    const gatewayAgent = { id: row.id, owner_id: row.owner_id, net: row.net, profile: row.profile }
+    const known = await sessions.get({ agentId: agent.id, key: session })
     const conversation = await library.conversation({ known, agent: gatewayAgent, session })
-    if (String(conversation.id) !== known) await acpSessions.set({ agentId: agent.id, harness: HARNESS, key: session, session: String(conversation.id) })
+    if (String(conversation.id) !== known) await sessions.set({ agentId: agent.id, key: session, session: String(conversation.id) })
     const model = library.model({ agentId: agent.id, token: full.token, slots: full.agent.slots })
     await conversation.configure({ model, instructions: await promptOf({ ctx: full, system }) }, ctx)
 
@@ -52,8 +56,8 @@ export const pi: Harness = {
       void submission.wait(ctx).then((settled) => {
         if (settled.status === 'done') return push({ type: 'done', finish: 'end_turn', ended: true })
         if (signal.aborted) return push({ type: 'done', finish: 'cancelled', ended: true })
-        push({ type: 'error', message: reasonOf(settled), lost: false })
-      }, (err: unknown) => push({ type: 'error', message: err instanceof Error ? err.message : String(err), lost: false }))
+        push({ type: 'error', message: reasonOf(settled) })
+      }, (err: unknown) => push({ type: 'error', message: err instanceof Error ? err.message : String(err) }))
       for (;;) {
         const next = queue.shift()
         if (!next) {
@@ -68,19 +72,22 @@ export const pi: Harness = {
       await watch.stop()
     }
   },
+}
 
-  async stopRun({ agent }) {
-    const rows = await db.selectFrom('acp_session').select('session').where('agent_id', '=', agent.id).where('harness', '=', HARNESS).execute()
-    const harness = await library.harness()
-    for (const { session } of rows) await (await harness.conversation(Number(session) as never, ctx))?.abort(ctx)
-  },
+function envOf(full: AgentCtx): Record<string, string> {
+  const parts = pluginsFor(full.agent).map((plugin) => plugin.agent?.(full) ?? {})
+  return Object.assign({ OPENHUT_GATEWAY: full.gateway, OPENHUT_AGENT_TOKEN: full.token }, ...parts.map((part) => part.secrets))
+}
+
+function quoted(value: string): string {
+  return `'${value.replaceAll('\'', '\'\\\'\'')}'`
 }
 
 async function promptOf({ ctx: full, system }: { ctx: Parameters<NonNullable<ReturnType<typeof pluginsFor>[number]['agent']>>[0]; system: string }): Promise<string> {
   const prompts = pluginsFor(full.agent).flatMap((plugin) => plugin.agent?.(full).instructions?.trim() || [])
   const memory = await db.selectFrom('agent_memory').select(['target', 'body']).where('agent_id', '=', full.agent.id).where('body', 'is not', null).execute()
   const remembered = memory.map((row) => row.body?.trim()).filter(Boolean)
-  return [...prompts, DESCRIBE.replace('Bash and Task', 'terminal'), ...remembered.length ? [`${MEMORY}\n${remembered.join('\n\n')}`] : [], system.trim()].filter(Boolean).join('\n\n')
+  return [...prompts, DESCRIBE, ...remembered.length ? [`${MEMORY}\n${remembered.join('\n\n')}`] : [], system.trim()].filter(Boolean).join('\n\n')
 }
 
 export function eventsOf({ live, entries, seen, shown, tools }: { live: LiveState | undefined; entries: ConversationView['entries']; seen: Set<number>; shown: { text: number; thinking: number }; tools: Map<string, string> }): ChatEvent[] {

@@ -1,5 +1,4 @@
 import { chmodSync, chownSync, existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { config } from './config.ts'
 import { ID } from './network/ports.ts'
 import { boat } from './sandbox/boat.ts'
@@ -8,7 +7,6 @@ import { memory } from './sandbox/memory.ts'
 import type { Mount, Sandboxes, SandboxSpec } from './sandbox/sandbox.ts'
 
 export const APP_GID = gidOf('openhut')
-export const CLAUDE = join(config.bin, 'claude')
 export const AGENT_UID = 10000
 export const AGENT_USER = `${AGENT_UID}:${AGENT_UID}`
 export const AS_ROOT = process.getuid?.() === 0

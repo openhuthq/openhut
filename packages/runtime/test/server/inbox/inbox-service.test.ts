@@ -1,12 +1,9 @@
+import { agentTools } from '../../helpers/agent-tools.ts'
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
-import type { AddressInfo } from 'node:net'
 import Fastify from 'fastify'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { gatewayServer } from '../../../src/server/gateway/gateway-server.ts'
 import { asks } from '../../../src/core/asks.ts'
 import { inboxReceiver } from '../../../src/server/inbox/inbox-controller.ts'
 import { deliveryIdOf, iconOf, inboxService, withSeen } from '../../../src/server/inbox/inbox-service.ts'
@@ -16,11 +13,10 @@ import { chat } from '../../../src/server/chat/index.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
-import { agentToken, seal } from '../../../src/server/platform/secrets.ts'
+import { seal } from '../../../src/server/platform/secrets.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
-import { throughCallTool } from '../../helpers/through-call-tool.ts'
 import { addPeople } from '../people.ts'
 
 fakeAgentd()
@@ -110,12 +106,7 @@ test('a rotated secret stops the old one, and a deleted hook is gone', async () 
 })
 
 test('add_webhook waits for approval; approving creates the webhook and tells the agent its address, and its calls run on the server', async () => {
-  const server = gatewayServer.create().listen(0, '127.0.0.1')
-  await new Promise((resolve) => server.once('listening', resolve))
-  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  const token = agentToken({ id: 'ag_hookpuls', epoch: 0 })
-  const client = throughCallTool(new Client({ name: 'hermes', version: '1' }))
-  await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/api/v1/mcp`), { requestInit: { headers: { authorization: `Agent ${token}` } } }))
+  const client = await agentTools('ag_hookpuls')
   const described = JSON.parse(((await client.callTool({ name: 'describe_tool', arguments: { names: ['set_webhook_threads', 'add_webhook'] } })).content as { text: string }[])[0]!.text) as { name: string; schema: { properties: Record<string, { enum?: string[] }> } }[]
   const listed = new Map(described.map((each) => [each.name, each.schema]))
   assert.deepEqual(Object.keys(listed.get('set_webhook_threads')?.properties ?? {}).sort(), ['card', 'filter', 'fingerprint', 'id', 'thread', 'threads'])
@@ -141,8 +132,6 @@ test('add_webhook waits for approval; approving creates the webhook and tells th
   assert.equal((await post({ id: hookId, body, headers: { 'x-digitalocean-signature': doSigned({ secret: hook?.secret ?? '', body }) } })).statusCode, 200)
   const self = JSON.parse(((await client.callTool({ name: 'get_self', arguments: {} })).content as { text: string }[])[0].text)
   assert.ok(self.webhooks.some((each: { url: string }) => each.url.endsWith(hookId)))
-  await client.close()
-  server.close()
 })
 
 test('a routine set up in Slack runs in its own thread in the app, and can run with no end date', async () => {

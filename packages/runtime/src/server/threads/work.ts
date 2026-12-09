@@ -3,7 +3,6 @@ import { connectionService, type AgentTool, type AppCall } from '../connections/
 import type { ToolSpec } from '../integrations/connector.ts'
 import { permissions } from '../permissions/permissions.ts'
 import { redactValues } from '../connections/redact.ts'
-import { db } from '../platform/db.ts'
 import { ownTools } from '../../core/skills.ts'
 
 const MAX_CALLS = 50

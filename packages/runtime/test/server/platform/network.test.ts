@@ -1,7 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { config } from '../../../src/server/platform/config.ts'
 import { guardedFetch } from '../../../src/server/platform/network.ts'
 
 test('guarded fetches refuse loopback, link-local and agent addresses, by name, by literal and after a redirect', async () => {

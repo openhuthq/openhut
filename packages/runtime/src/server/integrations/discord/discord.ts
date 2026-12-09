@@ -1,5 +1,5 @@
 import * as z from 'zod/mini'
-import type { Conversation, Sent } from '@openhut/common/channels/channel.ts'
+import type { Conversation } from '@openhut/common/channels/channel.ts'
 import { config } from '../../platform/config.ts'
 import { db } from '../../platform/db.ts'
 import { HttpError, messageOf } from '../../platform/http-error.ts'
@@ -164,8 +164,6 @@ export async function tagsIn({ botToken, guildId, text, bots }: { botToken: stri
   })
   return { text: out, users: [...users], roles: [...roles] }
 }
-
-const allowedOf = ({ users, roles }: { users: string[]; roles: string[] }) => ({ parse: [], ...users.length && { users }, ...roles.length && { roles } })
 
 async function linkedPeople(): Promise<{ name: string; id: string }[]> {
   const rows = await db.selectFrom('chat_identity').innerJoin(roster(), 'person.id', 'chat_identity.member_id')

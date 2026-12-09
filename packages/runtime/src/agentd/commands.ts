@@ -1,8 +1,7 @@
 import type { Duplex } from 'node:stream'
 import { AGENT_HOME } from '@openhut/common/threads/thread.ts'
-import { claudeCodeBox } from '../harnesses/claude-code/agentd.ts'
-import { hermesBox } from '../harnesses/hermes/agentd/index.ts'
-import { agents, harnesses, type Harness } from './agents.ts'
+import { agentBox, ENV_GUEST } from './agent-box.ts'
+import { agents } from './agents.ts'
 import { browser, MAX_FPS } from './browser.ts'
 import { config } from './config.ts'
 import { agentHome, skillsFound, type Kind } from './home/home.ts'
@@ -13,11 +12,9 @@ import { firewall } from './network/firewall.ts'
 import { ID, RESOLV } from './network/ports.ts'
 
 const MAX_LISTED = 200
-const MAX_KEY = 200
 const MAX_COMMAND = 100_000
 const MAX_OUTPUT = 60_000
 const MAX_EXEC_MS = 170_000
-const SESSION_ID = /^[\w-]{1,100}$/
 const READABLE: Kind[] = ['skill', 'memory', 'file', 'upload', 'cache']
 const WRITABLE: Kind[] = ['skill', 'memory', 'upload']
 const REMOVABLE: Kind[] = ['upload', 'skill-folder']
@@ -48,7 +45,7 @@ export const commands = {
     run: async () => ({ costs: await box.costs?.() ?? {} }),
   },
   apply: {
-    parse: (v: Fields) => ({ id: agentId(v.id), harness: harnessOf(v.harness), net: netOf(v.net), files: harnesses[harnessOf(v.harness)].validateFiles(v.files), browser: v.browser === true, running: v.running === true, force: v.force === true, restart: v.restart !== false }),
+    parse: (v: Fields) => ({ id: agentId(v.id), net: netOf(v.net), files: agentBox.validateFiles(v.files), browser: v.browser === true, running: v.running === true, force: v.force === true, restart: v.restart !== false }),
     run: agents.apply,
   },
   stop: {
@@ -103,14 +100,6 @@ export const commands = {
     parse: (v: Fields) => ({ id: agentId(v.id), paths: pathsOf({ value: v.paths, kinds: ['file', 'upload'] }) }),
     run: async ({ id, paths }: { id: string; paths: string[] }) => ({ files: config.boatUrl ? await statBoth({ id, paths }) : agentHome.stat({ id, paths }) }),
   },
-  usage: {
-    parse: (v: Fields) => ({ since: sinceOf(v.since) }),
-    run: async ({ since }: { since: number }) => ({ usage: hermesBox.usage(since) }),
-  },
-  'acp-session': {
-    parse: (v: Fields) => ({ id: agentId(v.id), key: keyOf(v.key), set: v.set === undefined ? undefined : sessionOf(v.set) }),
-    run: async ({ id, key, set }: { id: string; key: string; set?: string }) => ({ session: claudeCodeBox.session({ id, key, set }) }),
-  },
   exec: {
     parse: (v: Fields) => ({ id: agentId(v.id), command: commandOf(v.command), timeoutMs: timeoutOf(v.timeoutMs) }),
     run: async ({ id, command, timeoutMs }: { id: string; command: string; timeoutMs: number }) => {
@@ -126,7 +115,7 @@ export const commands = {
 } satisfies Record<string, Command>
 
 async function shell({ id, command, timeoutMs }: { id: string; command: string; timeoutMs: number }) {
-  const run = await box.exec({ id, command: ['sh', '-c', `cd ${AGENT_HOME} 2>/dev/null; (${command}) 2>&1`] })
+  const run = await box.exec({ id, command: ['sh', '-c', `. ${ENV_GUEST} 2>/dev/null; cd ${AGENT_HOME} 2>/dev/null; (${command}) 2>&1`] })
   let output = ''
   run.stdout.setEncoding('utf8')
   run.stdout.on('data', (chunk: string) => { output = (output + chunk).slice(-MAX_OUTPUT) })
@@ -153,22 +142,6 @@ function agentId(value: unknown): string {
   return value
 }
 
-function harnessOf(value: unknown): Harness {
-  if (value === undefined) return 'hermes'
-  if (typeof value !== 'string' || !Object.hasOwn(harnesses, value)) throw new Error('bad harness')
-  return value as Harness
-}
-
-function keyOf(value: unknown): string {
-  if (typeof value !== 'string' || !value || value.length > MAX_KEY) throw new Error('bad session key')
-  return value
-}
-
-function sessionOf(value: unknown): string {
-  if (typeof value !== 'string' || !SESSION_ID.test(value)) throw new Error('bad session id')
-  return value
-}
-
 function portOf(value: unknown): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1024 || value > 65535) throw new Error('bad port')
   return value
@@ -176,11 +149,6 @@ function portOf(value: unknown): number {
 
 function netOf(value: unknown): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 250) throw new Error('bad net')
-  return value
-}
-
-function sinceOf(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('bad since')
   return value
 }
 

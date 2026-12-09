@@ -17,7 +17,6 @@ export const keys = definePlugin({
   agent: ({ secrets }) => ({
     instructions: keysNote(secrets),
     secrets: Object.fromEntries(secrets.map(({ name }) => [`OPENHUT_SECRET_${name}`, secretPlaceholder(name)])),
-    restart: null,
   }),
   asks: {
     add_secret: defineAsk({

@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { serveMcp } from '../../../../src/server/platform/mcp-transport.ts'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 
 export const ACTIONS = [
   { name: 'databases/db-cluster-list', description: 'List the database clusters.', annotations: { title: 'List databases', readOnlyHint: true } },
@@ -41,7 +41,11 @@ export async function fakeDigitalOcean(): Promise<FakeDigitalOcean | undefined> 
   const http: Server = createServer(async (req, res) => {
     const chunks: Buffer[] = []
     for await (const chunk of req) chunks.push(chunk as Buffer)
-    await serveMcp({ server: mcp(), req, res, body: chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : undefined })
+    const server = mcp()
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
+    res.on('close', () => { void transport.close(); void server.close() })
+    await server.connect(transport)
+    await transport.handleRequest(req, res, chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : undefined)
   }).listen(0, '0.0.0.0')
   await new Promise((resolve) => http.once('listening', resolve))
   return { url: `http://${host}:${(http.address() as AddressInfo).port}/mcp`, invoked, lookups, close: () => http.close() }

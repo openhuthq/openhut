@@ -1,7 +1,6 @@
 export const AGENT_DIALOGS = ['new', 'does', 'customize', 'memory', 'skills', 'routines', 'slack', 'telegram', 'discord', 'browser', 'apps', 'activity', 'keys', 'webhooks', 'setup'] as const
 
 export const INBOX_PATH = '/inbox'
-export const NEW_THREAD_PATH = '/threads/new'
 export type AgentDialog = typeof AGENT_DIALOGS[number]
 
 export function agentPath({ agentId, dialog, detail }: { agentId: string; dialog?: AgentDialog; detail?: string }) {

@@ -13,7 +13,7 @@ export interface Database {
   computer: { org_id: Generated<string>; id: string; name: string; token_hash: string; expires_at: Timestamp | null; version: string | null; gvisor: boolean | null; update_error: string | null; seen_at: Timestamp | null; created_at: Generated<Date> }
   agent: { org_id: Generated<string>;
     id: string; name: string; owner_id: string; instructions: string; summary: Generated<string>; face: Generated<string | null>; profile: Generated<string | null>; featured: Generated<boolean>
-    model: string; fallback_model: string | null; helper_models: Generated<string>; harness: Generated<'hermes' | 'claude-code' | 'codex' | 'pi'>; runs_on: Generated<string | null>; net: number
+    model: string; fallback_model: string | null; helper_models: Generated<string>; runs_on: Generated<string | null>; net: number
     code_execution: Generated<boolean>; web_browser: Generated<boolean>; shared: Generated<boolean>; auto_archive_days: Generated<number | null>
     awake: Generated<boolean>; channel_key: string; token_epoch: Generated<number>; compute_usd: Generated<number>; last_active_at: Timestamp | null; created_at: Generated<Date>
   }

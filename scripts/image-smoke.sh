@@ -34,12 +34,8 @@ case "$runtime" in "runsc true [ALL] 10000:10000") ;; *) fail "ag-$id isn't isol
 rr docker exec "ag-$id" dmesg 2>/dev/null | grep -qi gvisor || fail "ag-$id's kernel isn't gVisor"
 rr docker exec "ag-$id" sh -c '[ ! -e /var/run/docker.sock ] && [ ! -e /run/agentd ]' || fail "ag-$id can see a Docker or agentd socket"
 ip=$(rr docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "ag-$id")
-token=$(rr sed -n 's/^API_SERVER_KEY=//p' "/data/agent-conf/$id/.env")
-wait_for 100 "rr curl -fsS -H 'authorization: Bearer $token' http://$ip:8642/v1/models" || fail "ag-$id's API never answered"
-reply=$(rr curl -fsS -m 180 -H "authorization: Bearer $token" -H 'content-type: application/json' "http://$ip:8642/v1/chat/completions" \
-  -d '{"model":"hermes-agent","messages":[{"role":"user","content":"smoke test ping"}]}') || fail "chat"
-printf '%s' "$reply" | grep -q 'smoke test ping' || fail "the reply doesn't echo: $reply"
-echo "smoke: the agent answered: $(printf '%s' "$reply" | head -c 300)"
+token=$(rr sed -n 's/.*"API_SERVER_KEY":"\([^"]*\)".*/\1/p' "/data/agent-conf/$id/box.json")
+wait_for 100 "rr curl -fsS -H 'authorization: Bearer $token' http://$ip:8642/health" || fail "ag-$id's health server never answered"
 wait_for 40 "api http://127.0.0.1:8787/api/agents/$id | grep -q '\"health\":\"answering\"'" || fail "the main install can't reach the agent through the relay"
 echo "smoke: the main install reaches the agent through the relay"
 [ -n "${KEEP:-}" ] || rt curl -fsS -o /dev/null -H "cookie: $COOKIE" -X DELETE "http://127.0.0.1:8787/api/agents/$id" || fail "delete the agent"

@@ -10,8 +10,7 @@ const TIMEOUT_MS = 20_000
 const KEYED_PATHS = new Set(['POST /v1/chat/completions', 'POST /v1/responses', 'GET /v1/models'])
 
 export type ListedModel = { id: string; name: string; note: string | null; contextLength: number | null; inputPrice: number | null; outputPrice: number | null; created: number | null }
-export type Route = { provider: string; model: string; baseUrl?: string; apiKey?: string; contextLength?: number | null }
-export type Setup = { env: Record<string, string>; config?: Record<string, unknown>; auth?: object }
+export type Route = { model: string; baseUrl?: string }
 export type Provider = {
   id: ProviderId
   seed: ListedModel[]
@@ -19,8 +18,7 @@ export type Provider = {
   connected: () => boolean
   listModels: (key?: string) => Promise<ListedModel[]>
   upstream: Upstream
-  route: (ctx: { gateway: string; token: string; model: string; contextLength: number | null }) => Route
-  setup: (ctx: { gateway: string; token: string }) => Setup
+  route: (ctx: { gateway: string; model: string }) => Route
 }
 
 export const listed = (id: string, extra: Partial<ListedModel> = {}): ListedModel => ({ id, name: id, note: null, contextLength: null, inputPrice: null, outputPrice: null, created: null, ...extra })
@@ -42,8 +40,7 @@ export function keyed({ id, origin, listModels, starters }: { id: ProviderId; or
       apply: ({ out, secret }) => out.headers.set('authorization', `Bearer ${secret}`),
       settled: (status) => { if (id === 'credits' && status === 402) emit({ name: 'credits.out', target: { type: 'credits', id } }) },
     },
-    route: ({ gateway, token, model, contextLength }) => ({ provider: 'custom', model, baseUrl: `${gateway}/u/${id}/v1`, apiKey: token, contextLength }),
-    setup: () => ({ env: {} }),
+    route: ({ gateway, model }) => ({ model, baseUrl: `${gateway}/u/${id}/v1` }),
   }
 }
 

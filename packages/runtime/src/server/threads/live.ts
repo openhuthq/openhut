@@ -1,4 +1,3 @@
-import type { Subagent } from '@openhut/common/agents/subagent.ts'
 import { LIVE_TYPING_MS, type AgentLive, type LiveDown, type LivePerson, type LiveThreadBoard } from '@openhut/common/live.ts'
 
 export type Viewer = { person: Omit<LivePerson, 'state'>; send: (message: LiveDown) => void }
@@ -10,7 +9,6 @@ const typists = new Map<string, Map<string, NodeJS.Timeout>>()
 const agents = new Map<string, Map<string, AgentLive>>()
 const turns = new Map<string, string>()
 const owners = new Map<string, string>()
-const subagents = new Map<string, Subagent[]>()
 const watchers: (() => void)[] = []
 
 export const liveThreads = {
@@ -92,10 +90,10 @@ export const liveThreads = {
     }
   },
 
-  board(): Map<string, { threads: LiveThreadBoard[]; subagents: Subagent[] }> {
-    const board = new Map<string, { threads: LiveThreadBoard[]; subagents: Subagent[] }>()
+  board(): Map<string, { threads: LiveThreadBoard[] }> {
+    const board = new Map<string, { threads: LiveThreadBoard[] }>()
     const of = (agentId: string) => {
-      const found = board.get(agentId) ?? { threads: [], subagents: [] }
+      const found = board.get(agentId) ?? { threads: [] }
       board.set(agentId, found)
       return found
     }
@@ -104,15 +102,9 @@ export const liveThreads = {
       const typing = typingPeople(thread)
       if (typing.length && !agents.get(thread)?.has(agentId)) of(agentId).threads.push({ id: thread, agent: IDLE, typing })
     }
-    for (const [agentId, list] of subagents) of(agentId).subagents = list
     return board
   },
 
-  subagents({ agentId, list }: { agentId: string; list: Subagent[] }): void {
-    if (list.length) subagents.set(agentId, list)
-    else subagents.delete(agentId)
-    changed()
-  },
 
   watch(listener: () => void): void {
     watchers.push(listener)

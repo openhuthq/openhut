@@ -21,8 +21,6 @@ import { ModelPicker } from '@/components/model-picker'
 import { FacePicker } from '@/features/agents/components/face-picker'
 import { AccessPicker, type Access } from '@/features/agents/components/access'
 import { ComputerMenu } from '@/features/agents/components/move'
-import { HarnessIcon, HarnessMenu, claudeCodeReady, modelFor, modelsFor, nameOf } from '@/features/agents/components/model-rows'
-import type { Harness } from '@openhut/common/agents/agent.ts'
 import { formValues } from '@/lib/form'
 import { TOUCH, useMedia } from '@/lib/media'
 import { open, useOpen } from '@/lib/router'
@@ -48,7 +46,6 @@ function AgentForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onC
   const providers = useComputerProviders('local')
   const [picked, setPicked] = useState<string | null>(null)
   const [runsOn, setRunsOn] = useState(HERE)
-  const [harness, setHarness] = useState<Harness>('hermes')
   const [access, setAccess] = useState<Access>({ shared: false, people: [] })
   const me = useMe().data?.user
   const computers = runsOnChoices(useComputers().data)
@@ -59,7 +56,7 @@ function AgentForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onC
   const taken = new Set(useAgents().data?.map((agent) => agent.name))
   const name = NAMES.find((each) => !taken.has(each)) ?? NAMES[0]
   const admin = useIsAdmin()
-  const model = picked ?? modelFor({ harness, model: firstModel(providers, modelsFor(harness).only), providers })
+  const model = picked ?? firstModel(providers)
   const none = Boolean(providers && !providers.some((provider) => provider.connected))
   const added = wanted && providers?.find((provider) => provider.id === wanted)?.connected
   useEffect(() => {
@@ -76,7 +73,7 @@ function AgentForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onC
   return <form className="flex w-full flex-col items-center gap-4" onSubmit={(event) => {
     if (event.target !== event.currentTarget) return
     const field = formValues(event)
-    if (model) createAgent.mutate({ name: field('name').trim() || name, face: field('face'), model, runsOn, harness, ...access })
+    if (model) createAgent.mutate({ name: field('name').trim() || name, face: field('face'), model, runsOn, ...access })
   }}>
     <div className="-mx-1 mt-2 hidden h-11 w-[calc(100%+8px)] items-center phone:flex">
       <Button type="button" variant="bare" className="h-11 flex-1 px-1 text-base text-hue-blue" onClick={onClose}>Cancel</Button>
@@ -88,15 +85,7 @@ function AgentForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onC
     <Input name="name" required maxLength={40} defaultValue={name} placeholder={name} aria-label="Name" onInput={(event) => checkName(event.currentTarget)} autoFocus={!touch} autoComplete="off" spellCheck={false} enterKeyHint="go"
       className="h-auto w-full rounded-none border-0 bg-transparent p-0 text-center text-[22px]/[1.3] font-semibold shadow-none focus-visible:ring-0 text-ink outline-none placeholder:text-mute-2" />
     <div className="flex w-full flex-col divide-y divide-hair border-y border-hair text-left phone:overflow-hidden phone:rounded-2xl phone:border-0 phone:bg-card phone:px-0 dark:phone:bg-raised/75">
-      <Row title="Model"><ModelPicker providers={providers} {...modelsFor(harness)} value={model} onPick={setPicked} onSetUp={admin ? setUp : undefined} label="Model" className={PICKER} /></Row>
-      <Row title="Harness"><DropdownMenu>
-        <DropdownMenuTrigger className={PICKER} aria-label={`Harness: ${nameOf(harness)}`}>
-          <span className="shrink-0 text-mute"><HarnessIcon harness={harness} size={14} /></span>
-          <span className="min-w-0 flex-1 truncate text-left">{nameOf(harness)}</span>
-          <I icon={UnfoldMoreIcon} size={12} className="text-mute" />
-        </DropdownMenuTrigger>
-        <HarnessMenu value={harness} ready={claudeCodeReady(providers)} codexReady={!!modelFor({ harness: 'codex', model: null, providers })} onPick={(next) => { setHarness(next); setPicked(modelFor({ harness: next, model, providers })) }} />
-      </DropdownMenu></Row>
+      <Row title="Model"><ModelPicker providers={providers} value={model} onPick={setPicked} onSetUp={admin ? setUp : undefined} label="Model" className={PICKER} /></Row>
       <Row title="Runs on"><ComputerPicker computers={computers} value={runsOn} onPick={setRunsOn} admin={admin} /></Row>
       <Row title="Access"><AccessPicker owner={me?.email ?? ''} value={access} onChange={setAccess} className={PICKER} /></Row>
       <Row title="Owner"><span className={cn(PICKER, 'pointer-events-none')}>{me && <PersonFace name={me.name} email={me.email} size={16} />}<span className="min-w-0 flex-1 truncate text-left">{me?.name ?? ''}</span></span></Row>

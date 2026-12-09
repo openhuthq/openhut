@@ -1,7 +1,6 @@
 import * as z from 'zod'
 import { CARD_PROMPT } from '@openhut/common/cards/card.ts'
-import { APP_PLATFORM, defineAsk, definePlugin } from '../../core/plugin.ts'
-import { cardService } from '../../server/cards/card-service.ts'
+import { defineAsk, definePlugin } from '../../core/plugin.ts'
 
 const Clicked = z.object({
   channel: z.object({ id: z.string() }).optional(),
@@ -39,13 +38,6 @@ export const cards = definePlugin({
       title: ({ input }) => input.title,
       run: async ({ answer }) => answer.reply,
     }),
-  },
-  on: {
-    'reply.drafted': async ({ event: { text, source } }) => {
-      if (!source || source.platform === APP_PLATFORM) return undefined
-      const rendered = cardService.render({ text }).text
-      return rendered === text ? undefined : { text: rendered }
-    },
   },
   slackAction: {
     prefix: 'card:',

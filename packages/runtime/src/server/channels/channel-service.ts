@@ -13,7 +13,7 @@ import { telegram, TelegramSecrets } from '../integrations/telegram/telegram.ts'
 import { discord } from '../integrations/discord/discord.ts'
 import type { FileUpload } from 'chat'
 import { fileInHome } from '@openhut/common/threads/thread.ts'
-import { agent as autonomous, type ContentRef } from '../../core/agent.ts'
+import { type ContentRef } from '../../core/agent.ts'
 import { chatFiles } from '../threads/chat-files.ts'
 import { discordProfile } from '../integrations/discord/profile.ts'
 import { bots, send as discordSend, postCard as discordPostCard, editCard as discordEditCard } from '../chat/bots.ts'
@@ -59,7 +59,7 @@ const MAX_UPLOAD = 10 << 20
 
 const CACHE = '/opt/data/cache/'
 
-// A MEDIA: path in the agent's home, or in the cache folder where Hermes saves screenshots.
+// A MEDIA: path in the agent's home or its cache folder.
 function mediaRef(path: string): ContentRef | undefined {
   const name = fileInHome(path)
   if (name) return { kind: 'file', name }

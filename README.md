@@ -37,7 +37,7 @@ On your own Linux server, each agent in its own container (under gVisor where th
 | Slack, Telegram, Discord | ✓ | ✓ | ✗ | ✓ |
 | MIT open source | ✓ | ✓ | ✗ | ✓ |
 
-<sub>OpenHut, OpenClaw, DuskBot and Hermes Agent on its own, as each ships by default. OpenHut runs Hermes Agent inside each sandbox.</sub>
+<sub>OpenHut, OpenClaw, DuskBot and Hermes Agent on its own, as each ships by default. OpenHut runs each agent's loop on its server and the agent's tools in a sandbox.</sub>
 
 ## Free, open source
 

@@ -31,23 +31,6 @@ export type InstallKind = typeof INSTALL_KINDS[number]
 // From an install: instance and version. openhut.dev (site: true, with the Cloud's stats token) may also send none, and adds the sender's country.
 export type TelemetryBatch = { instance?: string; version?: string; kind?: InstallKind; country?: string; events: TelemetryEvent[] }
 
-// What telemetryService.stats() returns on the Cloud; the owner-only admin page (cloud.openhut.dev/api/v1/admin) shows it.
-export type Stats = {
-  installs: number
-  activeToday: number
-  countries: number
-  messages: number
-  downloads: number
-  kinds: { kind: string; n: number }[]
-  channels: { channel: string; n: number }[]
-  places: { country: string; n: number }[]
-  active: { day: string; n: number }[]
-  newInstalls: { day: string; n: number }[]
-  messagesByDay: { day: string; n: number }[]
-  downloadPresses: { key: string; n: number }[]
-  events: { day: string; name: string; n: number }[]
-}
-
 const VALUE = /^[A-Za-z0-9][\w.+-]{0,31}$/
 const MAX_COUNT = 10_000_000
 const MAX_AGE_MS = 30 * 86_400_000

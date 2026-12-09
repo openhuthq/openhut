@@ -10,7 +10,7 @@ import type { Database } from '../platform/db-schema.ts'
 import { emit, log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { deleted } from '../platform/responses.ts'
-import { newId, sha } from '../platform/secrets.ts'
+import { newId } from '../platform/secrets.ts'
 import { settings } from '../platform/settings.ts'
 import { agentService, mayEdit, type AgentFacts } from '../agents/agent-service.ts'
 import { threadService } from '../threads/thread-service.ts'
@@ -18,7 +18,6 @@ import { inbox } from './inbox.ts'
 import { APP_PLATFORM } from '../../core/plugin.ts'
 import type { Caller } from '../team/identity.ts'
 
-const TICK_MS = 60_000
 const RUN_MS = 30 * 60_000
 const MIN_GAP_MS = 15 * 60_000
 const MAX_DAYS = 90
@@ -61,7 +60,7 @@ export const routineService = {
     if (!!input.at === !!input.cron) throw new HttpError(400, 'Send either at (one time) or cron (repeating), not both.')
     const old = input.replaces ? await db.selectFrom('routine').selectAll().where('id', '=', input.replaces).where('agent_id', '=', agentId).executeTakeFirst() : undefined
     if (input.replaces && !old) throw new HttpError(404, `No routine ${input.replaces}. Call list_routines to see yours.`)
-    const given = old ? { success: true as const, data: hermesOrigin(originOf(old)) } : z.safeParse(Origin, input.origin)
+    const given = old ? { success: true as const, data: withoutPlace(originOf(old)) } : z.safeParse(Origin, input.origin)
     if (!given.success) throw new HttpError(400, 'You can only set up routines from a chat you\'re in.')
     if (!old && await openRun(agentId)) throw new HttpError(409, 'A routine can\'t set up another routine. Tell the person instead.')
     const id = old?.id ?? newId('rt')
@@ -139,7 +138,7 @@ export const routineService = {
   async moveToApp({ row, line }: { row: RoutineRow; line: string }): Promise<void> {
     const origin = await ownThread({ agentId: row.agent_id, id: row.id, name: row.name })
     const plan = row.plan.includes(line) ? row.plan : `${row.plan.trimEnd()}\n${line}`
-    const next = await db.updateTable('routine').set({ plan, origin: JSON.stringify({ ...origin, place: await placeOf(origin) }) }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
+    await db.updateTable('routine').set({ plan, origin: JSON.stringify({ ...origin, place: await placeOf(origin) }) }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
   },
 
   async runNow({ actor, agentId, id }: { actor?: Caller; agentId?: string; id: string }): Promise<void> {
@@ -184,7 +183,7 @@ async function tickOnce(now: Date): Promise<void> {
 async function fire({ row, now, early = false }: { row: RoutineRow; now: Date; early?: boolean }): Promise<boolean> {
   if (!await db.selectFrom('agent').select('id').where('id', '=', row.agent_id).executeTakeFirst()) return false
   if (!underCap({ agentId: row.agent_id, now })) return false
-  const origin = hermesOrigin(originOf(row))
+  const origin = withoutPlace(originOf(row))
   const refused = await placeOf(origin).then(() => null, (err: unknown) => messageOf(err))
   if (refused) {
     const failed = await db.updateTable('routine').set((eb) => ({ run_status: 'failed', run_text: refused, run_at: now, failures: eb('failures', '+', 1), next_run_at: nextRunOf({ row, now, early }) }))
@@ -214,7 +213,7 @@ function nextRunOf({ row, now, early }: { row: RoutineRow; now: Date; early: boo
 
 async function lastRun(row: RoutineRow): Promise<Routine['last']> {
   if (row.run_status === 'failed' && row.run_at) return { status: 'failed', at: new Date(row.run_at).toISOString(), text: row.run_text }
-  const where = await inbox.whereOf({ agentId: row.agent_id, origin: hermesOrigin(originOf(row)) }).catch(() => undefined)
+  const where = await inbox.whereOf({ agentId: row.agent_id, origin: withoutPlace(originOf(row)) }).catch(() => undefined)
   const threadId = typeof where === 'string' ? where : where && await threadService.placed(where)
   if (!threadId) return null
   const said = await threadService.messages(threadId).catch(() => [])
@@ -299,7 +298,7 @@ function originOf(row: RoutineRow): Stored {
   return { ...parsed, place: parsed.place ?? '' }
 }
 
-function hermesOrigin(origin: Stored): Origin {
+function withoutPlace(origin: Stored): Origin {
   const { place: _place, ...rest } = origin
   return rest
 }

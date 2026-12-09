@@ -1,5 +1,4 @@
 import { definePlugin } from '../../core/plugin.ts'
-import { config } from '../../server/platform/config.ts'
 import { AGENT_API_PORT } from '../../agentd/network/ports.ts'
 import { chat as hub } from '../../server/chat/index.ts'
 import { threadController } from '../../server/threads/thread-controller.ts'
@@ -26,7 +25,6 @@ export const chat = definePlugin({
       API_SERVER_KEY: channelKey,
       API_SERVER_HOST: '0.0.0.0', API_SERVER_PORT: String(AGENT_API_PORT),
     },
-    native: { hermes: { config: { platform_toolsets: { api_server: ['hermes-api-server', 'openhut', 'openhut-local'] } } } },
   }),
   start: () => {
     team.start()

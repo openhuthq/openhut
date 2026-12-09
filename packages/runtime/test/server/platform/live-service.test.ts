@@ -8,15 +8,12 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { emit, listen } from '../../../src/server/platform/events.ts'
 import { eventsController } from '../../../src/server/platform/events-controller.ts'
 import { validatorCompiler } from 'fastify-type-provider-zod'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import type { LiveDown } from '@openhut/common/live.ts'
-import { config } from '../../../src/server/platform/config.ts'
 import { seal, sha } from '../../../src/server/platform/secrets.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
-import { HERE } from '../../../src/server/team/home.ts'
 import { addPeople } from '../people.ts'
+import { done, fakeLoop, say, tool } from '../../helpers/fake-loop.ts'
 
 const KEY = { authorization: 'Bearer test-key' }
 
@@ -36,20 +33,14 @@ const MIA = { cookie: 'openhut_session=ohs_livemia' }
 const ZED = { cookie: 'openhut_session=ohs_livezed' }
 
 let release = () => {}
-const hermes = createServer((req, res) => {
-  req.resume()
-  req.on('end', async () => {
-    const chunk = (content: string) => `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content } }] })}\n\n`
-    res.writeHead(200, { 'content-type': 'text/event-stream' })
-    res.write(chunk('Hello '))
-    res.write(chunk('there.'))
-    await new Promise<void>((resolve) => { release = resolve })
-    res.write(`event: hermes.tool.progress\ndata: ${JSON.stringify({ tool: 'web_search', label: 'news', toolCallId: 'w', status: 'running' })}\n\n`)
-    res.end(`${chunk('Done.')}data: [DONE]\n\n`)
-  })
+fakeLoop(async function* () {
+  yield say('Hello ')
+  yield say('there.')
+  await new Promise<void>((resolve) => { release = resolve })
+  yield tool({ tool: 'web_search', label: 'news', toolCallId: 'w', status: 'running' })
+  yield say('Done.')
+  yield done
 })
-await new Promise<void>((resolve) => hermes.listen(0, '127.0.0.1', resolve))
-config.agentApi = `http://127.0.0.1:${(hermes.address() as AddressInfo).port}`
 
 const app = Fastify()
 answerErrors(app)
@@ -58,7 +49,7 @@ await app.register(websocket)
 await app.register(eventsController, { prefix: '/api/events' })
 await app.register(threadController, { prefix: '/api/threads' })
 await app.ready()
-test.after(() => { hermes.close(); return app.close() })
+test.after(() => app.close())
 
 test('the event stream is refused without the key and from another site', async () => {
   assert.equal((await closed(await app.injectWS('/api/events'))).code, 4401)

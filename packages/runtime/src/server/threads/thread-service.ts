@@ -17,7 +17,6 @@ import { HttpError, messageOf } from '../platform/http-error.ts'
 import { deleted } from '../platform/responses.ts'
 import { agentService } from '../agents/agent-service.ts'
 import { removal } from '../agents/removal.ts'
-import { apply } from '../agents/apply.ts'
 import { HERE } from '../team/home.ts'
 import { newId } from '../platform/secrets.ts'
 import type { Caller } from '../team/identity.ts'
@@ -496,9 +495,6 @@ export const threadService = {
     const lead = chat.agent.id
     const me = agentId ?? lead
     const waiting = unanswered({ said, agentId: me, lead })
-    const run = z.safeParse(z.object({ run: z.string() }), message.metadata).data?.run
-    const row = run && await db.selectFrom('agent').select(['id', 'name', 'net', 'channel_key']).where('id', '=', me).executeTakeFirst()
-    if (run && row) await autonomous.stopRun({ agent: row, run }).catch((err: unknown) => log.warn({ event: 'turn.stop_run_failed', thread, error: messageOf(err) }))
     if (!message.parts.length) return
     const tools = callsOf(message)
     const last = waiting.at(-1)
@@ -554,7 +550,6 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
   const lead = chat.agent.id
   const web = !chat.row || chat.row.channel === 'web'
   let waiting: Said[] = []
-  let session: string | undefined
   let text = ''
   let saved = false
   let noAnswer = false
@@ -577,7 +572,6 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       send({ type: 'start', messageId: id, messageMetadata: { agentId: agent.id } })
       return
     }
-    session = sessionOf({ said, base: chat.id, agentId: agent.id, lead })
     const started = Date.now()
     const work = turnWork({ agent, started })
     const live = liveThreads.turn({ thread: chat.id, agentId: agent.id, turnId: id, answering: authorsOf(waiting) })
@@ -592,22 +586,15 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       if (chunk.type === 'data-work') workFeed.show({ threadId: chat.id, agentId: agent.id, work: chunk.data as Work })
       send(chunk)
     } }
-    const attempt = async (retry: boolean) => {
-      const current = session ?? chat.id
-      const message = await seeded({ said, session: current, message: asked, agentId: agent.id, lead, names, waiting })
-      for await (const chunk of answerStream({ agent, session: current, message, signal, work, retry, live })) writer.write(chunk)
+    const attempt = async () => {
+      const message = await seeded({ said, session: chat.id, message: asked, agentId: agent.id, lead, names, waiting })
+      for await (const chunk of answerStream({ agent, session: chat.id, message, signal, work, live })) writer.write(chunk)
     }
     talking.set(agent.id, turn)
     try {
       writer.write({ type: 'start', messageId: id, messageMetadata: { agentId: agent.id } })
-      const woke = await sleep.awake(agent.id).then(() => undefined, (err: unknown) => (log.warn({ event: 'agent.wake_failed', agent: agent.id, error: messageOf(err) }), new HttpError(503, `${agent.name} couldn't wake up. Try again in a minute.`)))
-      const failed = woke ?? await attempt(true).catch(async (err: unknown) => {
-        if (!(err instanceof LostTurn)) throw err
-        log.warn({ event: 'agent.session_lost', agent: agent.id, session })
-        session = `${chat.id}.${nextId()}`
-        await attempt(false)
-      }).then(() => undefined, (err: unknown) => err)
-      unavailable = woke !== undefined || (failed instanceof HttpError && failed.status === 402)
+      const failed = await attempt().then(() => undefined, (err: unknown) => err)
+      unavailable = failed instanceof HttpError && failed.status === 402
       const error = failed === undefined ? undefined : messageOf(failed)
       noAnswer = failed instanceof HttpError && failed.status === 502 && !spoke
       aborted = signal.aborted
@@ -655,7 +642,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     const stored = z.safeParse(ChatMessage, { ...answer, ...silent && { parts: [] }, id, metadata }).data
     if (!stored) return
     answeredHere.set(`${chat.id}:${agent.id}`, answered)
-    await write({ chat, message: stored, session })
+    await write({ chat, message: stored, session: chat.id })
     saved = true
   }
   return { id, done: turns.start({ id, thread: chat.id, agentId: agent.id, run, save }), text: () => text, saved: () => saved, retryIn: () => retryIn }
@@ -1019,8 +1006,6 @@ const idAt = ({ ms, tail }: { ms: number; tail: string }): string => `msg_${ms.t
 
 const timeOf = (id: string): number => parseInt(id.slice(4, 13), 36) || 0
 
-const sessionOf = ({ said, base, agentId, lead }: { said: Said[]; base: string; agentId: string; lead: string }): string => said.findLast((each) => replier({ message: each.message, lead }) === agentId && (each.session === base || each.session?.startsWith(`${base}.`)))?.session ?? base
-
 const keyOf = (place: ThreadPlace): string => `${place.platform}:${place.chat_id}:${place.thread_id ?? ''}`
 
 const LABELS: Record<string, string> = { web: 'OpenHut', discord: 'Discord', slack: 'Slack', telegram: 'Telegram' }
@@ -1053,7 +1038,7 @@ function together({ asked, shared, inThread = false, names, lead, others }: { as
   })] }
 }
 
-function answerStream({ live, ...input }: { agent: AgentRow; session: string; message: ChatMessage; signal: AbortSignal; work: TurnWork; retry?: boolean; live: LiveTurnHandle }): ReadableStream<UIMessageChunk> {
+function answerStream({ live, ...input }: { agent: AgentRow; session: string; message: ChatMessage; signal: AbortSignal; work: TurnWork; live: LiveTurnHandle }): ReadableStream<UIMessageChunk> {
   const tapped = pipeJsonRender(relayed(input)).pipeThrough(new TransformStream<UIMessageChunk, UIMessageChunk>({
     transform: (chunk, controller) => {
       toLive({ live, chunk })
@@ -1068,7 +1053,7 @@ async function afterTurn({ agentId, threadId, since }: { agentId: string; thread
   return parts.flatMap((part) => part ? [part as UIMessageChunk] : [])
 }
 
-function relayed(input: { agent: AgentRow; session: string; message: ChatMessage; signal: AbortSignal; work: TurnWork; retry?: boolean }): ReadableStream<UIMessageChunk> {
+function relayed(input: { agent: AgentRow; session: string; message: ChatMessage; signal: AbortSignal; work: TurnWork }): ReadableStream<UIMessageChunk> {
   return new ReadableStream({
     start: (controller) => {
       const writer = { write: (chunk: UIMessageChunk) => controller.enqueue(chunk) }
@@ -1122,8 +1107,7 @@ function foldCard(message: UIMessage): UIMessage {
   }) }
 }
 
-async function relay({ agent, session, message, writer, signal, work, retry = false }: { agent: AgentRow; session: string; message: ChatMessage; writer: { write: (chunk: UIMessageChunk) => void }; signal: AbortSignal; work?: TurnWork; retry?: boolean }): Promise<string | undefined> {
-  await apply.settled(agent.id)
+async function relay({ agent, session, message, writer, signal, work }: { agent: AgentRow; session: string; message: ChatMessage; writer: { write: (chunk: UIMessageChunk) => void }; signal: AbortSignal; work?: TurnWork }): Promise<string | undefined> {
   const asked = await openAiOf({ agentId: agent.id, message })
   let text = 0
   let open = false
@@ -1139,15 +1123,9 @@ async function relay({ agent, session, message, writer, signal, work, retry = fa
   const timeout = AbortSignal.timeout(TURN_MS)
   const events = autonomous.chat({ agent, session, message: asked, system: CHAT_NOTE, signal: AbortSignal.any([signal, timeout]), id: message.id })
   for await (const event of timedOut({ events, timeout, name: agent.name })) {
-    if (event.type === 'dropped') throw text || !retry ? new Error(dropped(agent.name)) : new LostTurn()
-    if (event.type === 'error' && event.lost && !text) throw new LostTurn()
     if (event.type === 'error') throw new Error(modelFailure({ name: agent.name, message: event.message }))
     if (event.type === 'done') ({ finish, ended } = event)
     if (event.type === 'status') say(event.text)
-    if (event.type === 'run') {
-      writer.write({ type: 'message-metadata', messageMetadata: { run: event.id } })
-      continue
-    }
     if (event.type === 'tool' || event.type === 'text' || event.type === 'reasoning') say('')
     if (thinking && event.type !== 'reasoning' && event.type !== 'status') {
       writer.write({ type: 'reasoning-end', id: `r${thought}`, providerMetadata: { openhut: { ms: Date.now() - thinking } } })
@@ -1175,14 +1153,11 @@ async function relay({ agent, session, message, writer, signal, work, retry = fa
   }
   if (thinking) writer.write({ type: 'reasoning-end', id: `r${thought}`, providerMetadata: { openhut: { ms: Date.now() - thinking } } })
   if (open) writer.write({ type: 'text-end', id: `t${text}` })
-  if (text) return undefined
+  if (text || signal.aborted) return undefined
   if (finish === 'cancelled') return `Stopped: ${agent.name} was interrupted before it answered. Ask again.`
-  if (!ended && !finish && retry && !signal.aborted) throw new LostTurn()
   if (!ended && !finish) return dropped(agent.name)
   return `Stopped: ${agent.name} ended its turn without an answer. Ask again.`
 }
-
-export class LostTurn extends Error {}
 
 export async function* timedOut<T>({ events, timeout, name }: { events: AsyncIterable<T>; timeout: AbortSignal; name: string }): AsyncGenerator<T> {
   try {

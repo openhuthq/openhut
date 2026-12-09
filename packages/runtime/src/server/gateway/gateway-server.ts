@@ -1,15 +1,10 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import * as z from 'zod/mini'
 import { config } from '../platform/config.ts'
 import { db } from '../platform/db.ts'
 import { orgScope } from '../platform/org-scope.ts'
 import { errorBody, HttpError, messageOf } from '../platform/http-error.ts'
 import { log } from '../platform/events.ts'
-import { serveMcp } from '../platform/mcp-transport.ts'
 import { agentService } from '../agents/agent-service.ts'
-import { mcpOf } from '../../core/mcp.ts'
-import { Origin } from '../inbox/routines.ts'
-import { runHook } from '../../harnesses/hermes/events.ts'
 import { plugins } from '../../core/plugins.ts'
 import { forward } from '../relay/forward.ts'
 import { testAnthropic, testModel } from './test-model.ts'
@@ -21,8 +16,6 @@ export { toolList } from '../../plugins/connections/index.ts'
 
 const PER_AGENT = 8
 const MAX_BODY = 1 << 20
-const MCP_MAX_BODY = 16 << 20
-const Turn = z.object({ turn: z.string().check(z.minLength(1), z.maxLength(200)), state: z.enum(['start', 'end']) })
 const REFUSED_LOG_MS = 60_000
 const lastRefused = new Map<string, number>()
 const LIMITS = { requestTimeout: 600_000, headersTimeout: 10_000, connectionsCheckingInterval: 2_000 }
@@ -54,12 +47,6 @@ async function inAgentsOrg(req: IncomingMessage, run: () => Promise<void>): Prom
   return row ? orgScope.run(row.org_id, run) : run()
 }
 
-function sessionOf(req: IncomingMessage): Origin | undefined {
-  const said = String(req.headers['x-openhut-origin'] ?? '')
-  if (!said) return undefined
-  try { return z.safeParse(Origin, JSON.parse(said)).data } catch { return undefined }
-}
-
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://gateway')
   if (url.pathname === '/up') return json(res, 200, { ok: true })
@@ -68,33 +55,17 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const agent = token ? await agentService.byToken({ token, from: forward.relayedFrom(req.socket.remotePort) }) : undefined
   if (!agent) return json(res, 401, errorBody({ status: 401, message: 'Send this agent\'s own token.' }))
   const path = url.pathname
-  const mcp = path === '/api/v1/mcp' && req.method === 'POST' ? await readBody(req, MCP_MAX_BODY) : undefined
-  // Hermes's MCP keepalives and tool listings aren't work either; only a tool call is.
-  const listening = (path === '/api/v1/mcp' && ![mcp].flat().some((message) => (message as { method?: string } | undefined)?.method === 'tools/call'))
-  if (!listening && activity.count(agent.id) >= PER_AGENT) return refused({ agentId: agent.id, path, res })
-  if (!listening) {
-    void sleep.touch(agent.id).catch((err: unknown) => log.warn({ event: 'gateway.touch_failed', agent: agent.id, error: messageOf(err) }))
-    activity.started(agent.id)
-    res.on('close', () => activity.ended(agent.id))
-  }
+  if (activity.count(agent.id) >= PER_AGENT) return refused({ agentId: agent.id, path, res })
+  void sleep.touch(agent.id).catch((err: unknown) => log.warn({ event: 'gateway.touch_failed', agent: agent.id, error: messageOf(err) }))
+  activity.started(agent.id)
+  res.on('close', () => activity.ended(agent.id))
   const keyed = /^\/x\/([^/]+)(\/.*)?$/.exec(path)
   if (keyed) return brokerService.withSecrets({ agent, host: keyed[1].toLowerCase(), path: (keyed[2] ?? '/') + url.search, req, res })
   const brokered = /^\/u\/([a-z]+)(\/.*)$/.exec(path)
   const upstream = brokered && upstreams.get(brokered[1])
   if (brokered && upstream) return brokerService.forward({ agent, upstream, path: brokered[2] + url.search, req, res })
-  if (path === '/api/v1/mcp') return serveMcp({ server: mcpOf({ agent, session: sessionOf(req) }), req, res, body: mcp })
-  if (path === '/turn-state' && req.method === 'POST') return json(res, 200, turned({ agentId: agent.id, body: await readBody(req) }))
-  const hook = /^\/hooks\/(\w+)$/.exec(path)
-  if (hook && req.method === 'POST') return json(res, 200, await runHook({ agent, hook: hook[1], body: await readBody(req) }))
   if (path.startsWith('/test-llm/') && config.modelMode === 'test') return testModel({ path, body: await readBody(req), res })
   json(res, 404, errorBody({ status: 404, message: `No route ${path}.` }))
-}
-
-function turned({ agentId, body }: { agentId: string; body: unknown }): { ok: true } {
-  const found = Turn.safeParse(body)
-  if (!found.success) throw new HttpError(400, 'Send a turn id and whether it started or ended.')
-  activity.turn({ agentId, turn: found.data.turn, state: found.data.state })
-  return { ok: true }
 }
 
 function refused({ agentId, path, res }: { agentId: string; path: string; res: ServerResponse }): void {

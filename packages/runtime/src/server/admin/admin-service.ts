@@ -56,11 +56,7 @@ export const adminService = {
     const windows = seatLimits.latest()
     const resetsAt = windows.find((window) => window.kind === 'seven_day')?.resetsAt
     const since = (resetsAt ? Date.parse(resetsAt) : Date.now()) - WEEK_MS
-    const [{ cost: usage }, agents] = await Promise.all([agent.activity(since / 1000), db.selectFrom('agent').select(['id', 'name']).orderBy('created_at').execute()])
-    return {
-      object: 'seat_usage', windows, since: new Date(since).toISOString(),
-      agents: agents.map((agent) => ({ agentId: agent.id, agentName: agent.name, costUsd: usage[agent.id] ?? 0 })),
-    }
+    return { object: 'seat_usage', windows, since: new Date(since).toISOString() }
   },
 
   async latestBuild(): Promise<string | null> {

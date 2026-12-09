@@ -3,22 +3,27 @@ import { BACKGROUND_CONTEXT as ctx } from '@earendil-works/chord/context'
 import { createModels, createProvider, type Model, type ProviderStreams } from '@earendil-works/pi-ai'
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
+import { openAICodexResponsesApi } from '@earendil-works/pi-ai/api/openai-codex-responses.lazy'
 import { Harness, createRegistry, defineExtension, defineTool, type Conversation, type ConversationId } from '@earendil-works/pi-durable'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import * as z from 'zod'
-import { APP_PLATFORM } from '../../core/plugin.ts'
-import { plugins } from '../../core/plugins.ts'
-import { GENERIC } from '../../core/skills.ts'
-import type { GatewayAgent } from '../../server/agents/agent-service.ts'
-import { providers } from '../../server/models/providers/index.ts'
-import type { Slots } from '../../server/models/model-slots.ts'
-import { sleep } from '../../server/computers/sleep.ts'
-import { agentd } from '../../server/platform/agentd.ts'
-import { config } from '../../server/platform/config.ts'
-import { db } from '../../server/platform/db.ts'
-import { orgScope } from '../../server/platform/org-scope.ts'
+import { APP_PLATFORM } from '../core/plugin.ts'
+import { plugins } from '../core/plugins.ts'
+import { GENERIC } from '../core/skills.ts'
+import type { GatewayAgent } from '../server/agents/agent-service.ts'
+import { providers } from '../server/models/providers/index.ts'
+import type { Slots } from '../server/models/model-slots.ts'
+import { sleep } from '../server/computers/sleep.ts'
+import { agentd } from '../server/platform/agentd.ts'
+import { config } from '../server/platform/config.ts'
+import { db } from '../server/platform/db.ts'
+import { orgScope } from '../server/platform/org-scope.ts'
 
-export const HARNESS = 'pi'
+type ModelApi = 'anthropic' | 'openai' | 'codex'
+const API: Record<ModelApi, string> = { anthropic: 'anthropic-messages', openai: 'openai-completions', codex: 'openai-codex-responses' }
+const jwtPart = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
+const CODEX_STAND_IN = `${jwtPart({ alg: 'none' })}.${jwtPart({ 'https://api.openai.com/auth': { chatgpt_account_id: 'openhut' } })}.gateway`
+const LOOP = 'pi'
 const CONTEXT_WINDOW = 200_000
 const MAX_TOKENS = 16_000
 const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
@@ -48,12 +53,12 @@ export const library = {
     const id = `openhut-${agentId}`
     const gateway = `http://127.0.0.1:${config.gatewayPort}`
     const { api, baseUrl, model } = routeOf({ gateway, slot })
-    const key = api === 'anthropic' ? `${CLAUDE_SEAT}${token}` : token
+    const key = api === 'anthropic' ? `${CLAUDE_SEAT}${token}` : api === 'codex' ? CODEX_STAND_IN : token
     const spec: Model<string> = {
-      id: model, name: model, api: api === 'anthropic' ? 'anthropic-messages' : 'openai-completions', provider: id, baseUrl,
+      id: model, name: model, api: API[api], provider: id, baseUrl,
       input: ['text', 'image'], cost: COST, reasoning: false, contextWindow: slot.contextLength ?? CONTEXT_WINDOW, maxTokens: MAX_TOKENS,
     }
-    const streams: ProviderStreams = api === 'anthropic' ? anthropicMessagesApi() : openAICompletionsApi()
+    const streams = streamsOf({ api, token })
     models.setProvider(createProvider({
       id, baseUrl, models: [spec], api: streams,
       auth: { apiKey: { name: 'OpenHut agent token', resolve: async () => ({ auth: { apiKey: key }, source: 'openhut' }) } },
@@ -72,23 +77,41 @@ async function open(): Promise<Harness> {
   return harness
 }
 
-function routeOf({ gateway, slot }: { gateway: string; slot: Slots['primary'] }): { api: 'anthropic' | 'openai'; baseUrl: string; model: string } {
+function routeOf({ gateway, slot }: { gateway: string; slot: Slots['primary'] }): { api: ModelApi; baseUrl: string; model: string } {
   if (config.modelMode === 'test') return { api: 'openai', baseUrl: `${gateway}/test-llm/v1`, model: `openhut-test-${slot.model}` }
   const provider = providers[slot.provider]
   if (provider.id === 'claude') return { api: 'anthropic', baseUrl: `${gateway}/u/anthropic`, model: slot.model }
-  const route = provider.route({ gateway, token: '', model: slot.model, contextLength: slot.contextLength })
-  if (!route.baseUrl) throw new Error(`${provider.id} models don't run in the OpenHut loop yet. Pick another model or harness.`)
+  if (provider.id === 'codex') return { api: 'codex', baseUrl: `${gateway}/u/codex`, model: slot.model }
+  const route = provider.route({ gateway, model: slot.model })
+  if (!route.baseUrl) throw new Error(`${provider.id} models don't run in the OpenHut loop yet. Pick another model.`)
   return { api: 'openai', baseUrl: route.baseUrl, model: route.model }
+}
+
+function streamsOf({ api, token }: { api: ModelApi; token: string }): ProviderStreams {
+  if (api === 'anthropic') return anthropicMessagesApi()
+  if (api === 'openai') return openAICompletionsApi()
+  const codex = openAICodexResponsesApi()
+  const fetchAs = (url: string | URL | Request, init?: RequestInit) => {
+    const headers = new Headers(init?.headers)
+    headers.set('authorization', `Agent ${token}`)
+    headers.delete('chatgpt-account-id')
+    return fetch(url, { ...init, headers })
+  }
+  return {
+    ...codex,
+    stream: (model, context, options) => codex.stream(model, context, { ...options, transport: 'sse', fetch: fetchAs }),
+    streamSimple: (model, context, options) => codex.streamSimple(model, context, { ...options, transport: 'sse', fetch: fetchAs }),
+  }
 }
 
 async function originOf(id: ConversationId): Promise<Origin> {
   const known = origins.get(id)
   if (known) return known
   const row = await orgScope.everywhere(() => db.selectFrom('acp_session').innerJoin('agent', 'agent.id', 'acp_session.agent_id')
-    .select(['agent.id', 'agent.owner_id', 'agent.net', 'agent.harness', 'agent.profile', 'acp_session.key', 'acp_session.org_id'])
-    .where('acp_session.harness', '=', HARNESS).where('acp_session.session', '=', String(id)).executeTakeFirst())
+    .select(['agent.id', 'agent.owner_id', 'agent.net', 'agent.profile', 'acp_session.key', 'acp_session.org_id'])
+    .where('acp_session.harness', '=', LOOP).where('acp_session.session', '=', String(id)).executeTakeFirst())
   if (!row) throw new Error('This conversation has no agent any more.')
-  const origin = { agent: { id: row.id, owner_id: row.owner_id, net: row.net, harness: row.harness, profile: row.profile }, session: row.key, org: row.org_id }
+  const origin = { agent: { id: row.id, owner_id: row.owner_id, net: row.net, profile: row.profile }, session: row.key, org: row.org_id }
   origins.set(id, origin)
   return origin
 }

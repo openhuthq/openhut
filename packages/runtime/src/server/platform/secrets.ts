@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, randomBytes, scrypt, timingSafeEqual, type KeyObject } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { config } from './config.ts'
 import { db } from './db.ts'
 import { orgScope } from './org-scope.ts'
@@ -10,7 +10,6 @@ if (!config.secret && !stored) await orgScope.everywhere(() => db.insertInto('se
 const secret = Buffer.from(secretHex, 'hex')
 const sealKey = createHash('sha256').update(secret).update('seal').digest()
 const X25519_PKCS8 = Buffer.from('302e020100300506032b656e04220420', 'hex')
-const SPKI_BYTES = 44
 const transferKey = createPrivateKey({ key: Buffer.concat([X25519_PKCS8, createHash('sha256').update(secret).update('transfer').digest()]), format: 'der', type: 'pkcs8' })
 export const transferPublicKey = createPublicKey(transferKey).export({ format: 'der', type: 'spki' }).toString('base64')
 
@@ -53,23 +52,3 @@ const derive = ({ password, salt }: { password: string; salt: Buffer }): Promise
   new Promise((resolve, reject) => scrypt(password, salt, 32, { N: 1 << 15, maxmem: 64 << 20 }, (err, key) => (err ? reject(err) : resolve(key))))
 
 export const agentToken = ({ id, epoch }: { id: string; epoch: number }): string => `${id}.${createHmac('sha256', secret).update(epoch ? `${id}:${epoch}` : id).digest('hex')}`
-
-export function sealFor({ publicKey, text }: { publicKey: string; text: string }): string {
-  const ephemeral = generateKeyPairSync('x25519')
-  const iv = randomBytes(12)
-  const cipher = createCipheriv('aes-256-gcm', sharedKey({ privateKey: ephemeral.privateKey, publicKey: spki(Buffer.from(publicKey, 'base64')) }), iv)
-  const body = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()])
-  return Buffer.concat([ephemeral.publicKey.export({ format: 'der', type: 'spki' }), iv, cipher.getAuthTag(), body]).toString('base64')
-}
-
-export function openSealed(sealed: string): string {
-  const bytes = Buffer.from(sealed, 'base64')
-  const decipher = createDecipheriv('aes-256-gcm', sharedKey({ privateKey: transferKey, publicKey: spki(bytes.subarray(0, SPKI_BYTES)) }), bytes.subarray(SPKI_BYTES, SPKI_BYTES + 12))
-  decipher.setAuthTag(bytes.subarray(SPKI_BYTES + 12, SPKI_BYTES + 28))
-  return Buffer.concat([decipher.update(bytes.subarray(SPKI_BYTES + 28)), decipher.final()]).toString('utf8')
-}
-
-const spki = (key: Buffer): KeyObject => createPublicKey({ key, format: 'der', type: 'spki' })
-
-const sharedKey = ({ privateKey, publicKey }: { privateKey: KeyObject; publicKey: KeyObject }): Buffer =>
-  Buffer.from(hkdfSync('sha256', diffieHellman({ privateKey, publicKey }), '', 'openhut transfer', 32))

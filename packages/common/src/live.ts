@@ -1,6 +1,5 @@
 import * as z from 'zod/mini'
 import type { AgentHealth, AgentStatus } from './agents/agent.ts'
-import type { Subagent } from './agents/subagent.ts'
 
 export const LIVE_BEAT_MS = 60_000
 export const LiveEvent = z.object({ object: z.literal('event'), type: z.string(), data: z.object({ object: z.string(), id: z.string() }) })
@@ -20,6 +19,6 @@ export type AgentLive = { state: 'idle' | 'starting' | 'thinking' | 'working' | 
 export type LivePresence = { type: 'presence'; thread: string; people: LivePerson[]; agent: AgentLive }
 export type LiveError = { type: 'error'; thread?: string; message: string }
 export type LiveThreadBoard = { id: string; agent: AgentLive; typing: Omit<LivePerson, 'state'>[] }
-export type LiveAgentBoard = { id: string; activity: 'idle' | 'working' | 'waiting'; status: AgentStatus; asleep?: boolean; health: AgentHealth | null; threads: LiveThreadBoard[]; subagents: Subagent[] }
+export type LiveAgentBoard = { id: string; activity: 'idle' | 'working' | 'waiting'; status: AgentStatus; asleep?: boolean; health: AgentHealth | null; threads: LiveThreadBoard[] }
 export type LiveAgents = { type: 'agents'; agents: LiveAgentBoard[] }
 export type LiveDown = LivePresence | LiveError | LiveAgents

@@ -10,7 +10,6 @@ import { formValues } from '@/lib/form'
 import { Redirect, usePath } from '@/lib/router'
 import { useCreateOrg, useMe, useSlug } from '@/cloud/api'
 
-const QUIET_LINK = 'text-mute no-underline hover:text-ink'
 const TERMS_LINK = 'text-body underline underline-offset-2 hover:text-ink'
 const SLUG_REASONS = { taken: 'That name is taken. Try another.', reserved: 'That name isn’t available. Try another.', invalid: 'Use letters or numbers.' }
 

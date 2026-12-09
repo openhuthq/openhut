@@ -1,15 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { asks } from '../../../src/core/asks.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
 import { inbox } from '../../../src/server/inbox/inbox.ts'
-import { config } from '../../../src/server/platform/config.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
 import { addPeople } from '../../server/people.ts'
+import { fakeLoop } from '../../helpers/fake-loop.ts'
 
 fakeAgentd()
 await migrate()
@@ -23,19 +21,13 @@ signIn()
 await refresh()
 
 let during: ((session: string) => Promise<void>) | undefined
-const hermes = createServer((req, res) => {
-  req.resume().on('end', async () => {
-    const session = String(req.headers['x-hermes-session-id'])
-    if (!req.url?.includes('/chat/completions') || session.endsWith('.title')) return res.writeHead(404).end()
-    const work = during
-    during = undefined
-    await work?.(session)
-    res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: 'Asked.' } }] })}\n\ndata: [DONE]\n\n`)
-  })
+fakeLoop(async ({ session }) => {
+  if (session.endsWith('.title')) return undefined
+  const work = during
+  during = undefined
+  await work?.(session)
+  return 'Asked.'
 })
-await new Promise<void>((resolve) => hermes.listen(0, '127.0.0.1', resolve))
-config.agentApi = `http://127.0.0.1:${(hermes.address() as AddressInfo).port}`
-test.after(() => hermes.close())
 
 const ops = await agentService.create({ actor: mo, name: 'Ops', shared: true })
 const diary = await agentService.create({ actor: mo, name: 'Diary' })

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { eventsOf, submit } from '../../../src/harnesses/pi/index.ts'
+import { eventsOf, submit } from '../../src/loop/index.ts'
 
 test('a streamed reply becomes deltas, tool calls and finished tools, each once', () => {
   const seen = new Set<number>()
