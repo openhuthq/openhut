@@ -360,3 +360,5 @@ the installer, agentd and the e2e run live here. `openhut-server.md` covers the 
 
 - **Chat status line must not take layout space.** Thinking/Writing/Working render into the dock, a fixed 44px strip between the chat log and the composer that is always there. A dock that only takes space while a status shows shrinks the log, so every message jumps up and back down as a status comes and goes.
 - **Vite in a worktree can serve stale modules on a Mac.** If an edit doesn't show after a reload (`fetch(file, {cache:'no-store'})` returns old code), run Vite with `server.watch.usePolling: true`; `CHOKIDAR_USEPOLLING` is ignored by Vite 8.
+
+- **Phone panes open full screen (owner, 2026-12-09).** Artifacts and files on a phone use `Dialog size="full"`: the whole screen, an X at the left of the header, no grabber and no swipe-down. `index.css` hides every `button[aria-label=Close]` inside a dialog except `confirm` and `full`, so a Close button you add to another dialog size won't show on the phone.
