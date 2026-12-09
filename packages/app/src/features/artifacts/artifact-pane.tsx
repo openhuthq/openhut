@@ -27,7 +27,7 @@ import { EASE_OUT, motionMs, reducedMotion } from '@/lib/motion'
 import { ACCESS_WORD, ArtifactView, DOCK_FROM, keptSrc, paneWidth, type ArtifactAccess, type ShownSrc } from '@/features/artifacts/artifact'
 import { ACCESS_ICON, artifactKey, fetchArtifact, KindTile, kindIcon, retryUnlessGone } from '@/features/artifacts/artifact-card'
 import { withBase } from '@/lib/base'
-import { askAgent, awakeLive, LiveBar } from '@/features/artifacts/live-bar'
+import { awakeLive, LiveBar } from '@/features/artifacts/live-bar'
 
 export const NotesMarkdown = createContext<ComponentType<{ text: string }>>(({ text }) => <p className="m-0 whitespace-pre-wrap">{text}</p>)
 
@@ -168,7 +168,6 @@ function ArtifactPane({ agent, artifactId, sheet, still, enlarged, tabs, onEnlar
   const own = confirming
     ? <ConfirmPills box={box} question="Delete for everyone?" action="Delete" danger busy={remove.isPending} onCancel={() => setConfirming(false)} onConfirm={() => remove.mutate()} />
     : <>
-      {data && live && <Button size="sm" type="button" onClick={() => askAgent(`Build "${data.title}" (${data.id}) and publish it as files.`)}>Publish</Button>}
       {data?.canManage && <SharePopover key={`share:${data.id}`} agent={agent} view={data} icon />}
       {data && <MoreMenu key={`more:${data.id}`} view={data} onDelete={() => setConfirming(true)} />}
     </>

@@ -41,7 +41,7 @@ export function WorkLine({ agent, work: all, notes = [], live, answered, docked 
         <Stack calls={work.calls} max={5} className="phone:hidden" />
         <Stack calls={work.calls} max={3} className="hidden phone:flex" />
         {now
-          ? <span key={now.id} role="status" className="truncate text-ink motion-safe:animate-[roll_.35s_cubic-bezier(.2,.8,.2,1)]">{now.label}<Dots /></span>
+          ? <span key={now.id} role="status" className="min-w-0 truncate motion-safe:animate-[roll_.35s_cubic-bezier(.2,.8,.2,1)]"><span className="shimmer">{now.label}</span></span>
           : <span className="truncate">{summaryOf(finished)}</span>}
         {now && work.calls.length > 1 && <span className="shrink-0 text-mute-2 tabular-nums">· {work.calls.length} steps</span>}
         {work.ms > 10_000 && <span className="shrink-0 text-mute-2">· {durationOf(work.ms)}</span>}
@@ -60,8 +60,6 @@ export function WorkLine({ agent, work: all, notes = [], live, answered, docked 
   </>
 }
 
-const DELAYS = ['[animation-delay:0s]', '[animation-delay:.2s]', '[animation-delay:.4s]']
-
 function Stack({ calls, max, className }: { calls: ToolCall[]; max: number; className: string }) {
   const { hidden, squares } = stackOf(calls, max)
   return <span className={cn('flex shrink-0 items-center pl-1.5', className)}>
@@ -70,15 +68,11 @@ function Stack({ calls, max, className }: { calls: ToolCall[]; max: number; clas
   </span>
 }
 
-function Dots() {
-  return <span aria-hidden="true">{DELAYS.map((delay) => <span key={delay} className={cn('motion-safe:animate-[dot_1.2s_infinite]', delay)}>.</span>)}</span>
-}
-
 export type Thought = { text: string; state?: 'streaming' | 'done'; ms?: number }
 
 export function Thoughts({ thoughts, live }: { thoughts: Thought[]; live: boolean }) {
   if (!thoughts.some((each) => each.text.trim())) return null
-  if (live && thoughts.at(-1)?.state === 'streaming') return <span className="text-sm text-body" role="status">Thinking</span>
+  if (live && thoughts.at(-1)?.state === 'streaming') return <span className="shimmer w-fit text-sm" role="status">Thinking</span>
   const ms = thoughts.reduce((sum, each) => sum + (each.ms ?? 0), 0)
   return <span className="text-sm text-mute">{ms >= 1000 ? `Thought for ${durationOf(ms)}` : 'Thought'}</span>
 }
@@ -86,15 +80,15 @@ export function Thoughts({ thoughts, live }: { thoughts: Thought[]; live: boolea
 const SQUARE = 'relative flex h-[22px] min-w-[22px] shrink-0 items-center justify-center gap-0.5 rounded-[6px] shadow-[0_0_0_2px_var(--canvas)]'
 
 const TONES: Record<StepKind | 'fail', string> = {
-  web: 'text-[oklch(66%_.19_250)] bg-[color-mix(in_oklab,oklch(66%_.19_250)_26%,var(--canvas))]',
-  find: 'text-[oklch(64%_.19_285)] bg-[color-mix(in_oklab,oklch(64%_.19_285)_26%,var(--canvas))]',
-  file: 'text-[oklch(74%_.17_70)] bg-[color-mix(in_oklab,oklch(74%_.17_70)_26%,var(--canvas))]',
-  code: 'text-[oklch(68%_.19_150)] bg-[color-mix(in_oklab,oklch(68%_.19_150)_26%,var(--canvas))]',
-  memory: 'text-[oklch(67%_.2_350)] bg-[color-mix(in_oklab,oklch(67%_.2_350)_26%,var(--canvas))]',
-  task: 'text-[oklch(68%_.14_200)] bg-[color-mix(in_oklab,oklch(68%_.14_200)_26%,var(--canvas))]',
-  app: 'text-[oklch(64%_.2_305)] bg-[color-mix(in_oklab,oklch(64%_.2_305)_26%,var(--canvas))]',
-  other: 'text-[oklch(70%_.18_40)] bg-[color-mix(in_oklab,oklch(70%_.18_40)_26%,var(--canvas))]',
-  fail: 'text-fail bg-[color-mix(in_oklab,var(--fail)_22%,var(--canvas))]',
+  web: 'text-[oklch(66%_.19_250)] bg-canvas',
+  find: 'text-[oklch(64%_.19_285)] bg-canvas',
+  file: 'text-[oklch(74%_.17_70)] bg-canvas',
+  code: 'text-[oklch(68%_.19_150)] bg-canvas',
+  memory: 'text-[oklch(67%_.2_350)] bg-canvas',
+  task: 'text-[oklch(68%_.14_200)] bg-canvas',
+  app: 'text-[oklch(64%_.2_305)] bg-canvas',
+  other: 'text-[oklch(70%_.18_40)] bg-canvas',
+  fail: 'text-fail bg-canvas',
 }
 
 function Square({ call, count = 1, className }: { call: ToolCall; count?: number; className?: string }) {
@@ -114,7 +108,7 @@ function Row({ call, ms }: { call: ToolCall; ms?: number }) {
   const input = call.input && inputShown(call.input)
   const head = <span className="flex min-w-0 items-center gap-2">
     <Square call={call} />
-    <span className={cn('shrink-0', status || call.status === 'running' ? 'text-ink' : 'text-body')}>{labelOf(call)}{call.status === 'running' && <Dots />}</span>
+    <span className={cn('shrink-0', status || call.status === 'running' ? 'text-ink' : 'text-body', call.status === 'running' && 'shimmer')}>{labelOf(call)}</span>
     {hint && <span className="min-w-0 truncate font-mono text-xs text-mute-2">{hint}</span>}
     {ms !== undefined && ms > 10_000 && <span className="shrink-0 text-mute-2">· {durationOf(ms)}</span>}
     {status && <span className="inline-flex shrink-0 items-center gap-1 text-fail"><StatusMark mark={status[1]} size={12} />{status[0]}</span>}

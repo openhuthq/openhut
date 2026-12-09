@@ -33,7 +33,7 @@ import { agentRowHeight, orbOf, splitLive, errorParts, errorUnder, headingOf, le
 import { RetryButton, StopButton, Thoughts, WorkLine } from '@/features/threads/components/work'
 import { Orb } from '@/components/orb'
 import { MessageCard } from '@/features/threads/components/card'
-import { bullets, media, settled } from '@/lib/markdown'
+import { bullets, media, settled, words } from '@/lib/markdown'
 import { copyText } from '@/lib/clipboard'
 import { toast } from '@/lib/toast'
 import { TOUCH, useMedia } from '@/lib/media'
@@ -163,10 +163,10 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const running = stored && splitLive({ work: stored, live }).running
   const status = waiting && <div role="status" className="mb-3 flex h-8 min-w-0 items-center gap-2.5 pl-0.5 text-sm text-ink phone:text-base/[20px]">
     <span className="grid size-8 shrink-0 place-items-center"><Orb state={running ? orbOf(running.tool) : 'solving'} size={28} label={agent.name} /></span>
-    {shownStep && shownStep !== WAITING ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate">{shownStep}</span><span className="text-mute"><Since from={moved.current.at} /></span></span>
-      : shownStep === WAITING ? <span className="truncate">Waiting…</span>
+    {shownStep && shownStep !== WAITING ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate"><span className="shimmer">{shownStep}</span></span><span className="text-mute"><Since from={moved.current.at} /></span></span>
+      : shownStep === WAITING ? <span className="shimmer truncate">Waiting</span>
       : liveThread ? <WorkStatus threadId={liveThread} agentId={agent.id} thought={thought} from={moved.current.at} />
-      : <span className="truncate">{thought ? `${thought}…` : 'Thinking…'}</span>}
+      : <span className="min-w-0 truncate"><span className="shimmer">{thought ?? 'Thinking'}</span></span>}
     {stop && <StopButton name={agent.name} onStop={stop} />}
   </div>
   const docked = status && dock ? createPortal(status, dock) : status
@@ -177,15 +177,16 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
       {thoughts.length > 0 && <Thoughts thoughts={thoughts} live={live} />}
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} docked={waiting} onRetry={onRetry} />}
       {blocks.map((block, index) => block.type === 'text'
-        ? <ReplyText key={index} caret={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })} />
+        ? <ReplyText key={index} live={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })} />
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
+      {live && blocks.length > 0 && !running && <span role="status" className="shimmer w-fit text-sm">{shownStep && shownStep !== WAITING ? shownStep : 'Working'}</span>}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} agentId={agentId} card={part.data} done={said?.(doneText(part.data)) ?? false} />)}
       {message.parts.map((part, index) => part.type === 'data-artifact' && <parts.Artifact key={index} agentId={agentId} threadId={threadId} data={part.data} />)}
       {message.parts.flatMap((part, index) => part.type === 'data-asked' ? part.data.map((each, at) => <AskedCard key={`${index}-${at}`} asked={each} helper={agents.find((agent) => agent.id === each.agentId)} />) : [])}
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
       {!live && error === 'Stopped.' && <span role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-body phone:-mt-1.5 phone:text-base/[20px] phone:min-h-[34px] phone:[&>button]:-my-[5px]"><span className="min-w-0 flex-1">{error}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
-      {!live && error !== undefined && error !== 'Stopped.' && <ErrorLines agentId={agent.id} error={shownError} onRetry={onRetry} />}
+      {!live && !!error && error !== 'Stopped.' && <ErrorLines agentId={agent.id} error={shownError} onRetry={onRetry} />}
     </div></CopyMenu>
   </div>{handed.length > 0 && !live && <HandoffLine from={agent} to={handed.flatMap((id) => agents.find((each) => each.id === id) ?? [])} />}</>
 }
@@ -194,9 +195,11 @@ const REPLY_PARTS = { a: ChatLink, code: FileCode, pre: Code, input: TaskBox, ta
 const USER_PARTS = { a: ChatLink, code: FileCode }
 const USER_PLUGINS = [remarkGfm, fileNames]
 
-const ReplyText = memo(function ReplyText({ text, found, caret }: { text: string; found: Set<string> | undefined; caret: boolean }) {
+const LIVE_WORDS = [words]
+
+const ReplyText = memo(function ReplyText({ text, found, live }: { text: string; found: Set<string> | undefined; live: boolean }) {
   const plugins = useMemo(() => found?.size ? [remarkGfm, linkHomeFiles(found), fileLines] : [remarkGfm, fileLines], [found])
-  return <div className={cn('msg-t text-base/[22px]', caret && 'caret')}><Markdown remarkPlugins={plugins} components={REPLY_PARTS}>{text}</Markdown></div>
+  return <div className="msg-t text-base/[22px]"><Markdown remarkPlugins={plugins} rehypePlugins={live ? LIVE_WORDS : undefined} components={REPLY_PARTS}>{text}</Markdown></div>
 })
 
 const Handed = z.object({ handoff: z.literal('done'), to: z.array(z.string()) })

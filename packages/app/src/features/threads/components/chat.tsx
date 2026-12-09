@@ -2,6 +2,8 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type R
 import { flushSync } from 'react-dom'
 import * as z from 'zod/mini'
 import { useChat } from '@ai-sdk/react'
+import { useQueryClient } from '@tanstack/react-query'
+import { threadKey } from '@/lib/query-keys'
 import { ArrowDown02Icon, ArrowLeft01Icon, ArrowRight01Icon, Clock01Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import { openhut } from '@/lib/openhut'
 import type { Agent } from '@openhut/common/agents/agent.ts'
@@ -108,7 +110,16 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   const retryReply = useRetryReply({ agentId: agent.id, threadId: thread.id })
   const [retrying, setRetrying] = useState(0)
   const retries = useRef(new Map<string, { agentId: string; sent: Promise<unknown> }>())
-  const busy = streaming || !!thread.activeTurn || thread.turns.length > 0 || retrying > 0 || retryReply.isPending
+  const client = useQueryClient()
+  const [stopping, setStopping] = useState(false)
+  const idle = !thread.activeTurn && thread.turns.length === 0
+  useEffect(() => { if (idle) setStopping(false) }, [idle, fetchedAt])
+  const busy = !stopping && (streaming || !idle || retrying > 0 || retryReply.isPending)
+  const stopAll = () => {
+    setStopping(true)
+    void chat.stop()
+    void stopThread({ agentId: agent.id, threadId: thread.id }).then(() => client.invalidateQueries({ queryKey: threadKey(thread.id) })).catch((err: unknown) => { setStopping(false); toastError(err instanceof Error ? err : new Error(String(err))) })
+  }
   const retryFor = (message: AgentMessage) => {
     const empty = message.role === 'assistant' && !message.parts.some((part) => part.type !== 'step-start')
     const at = thread.messages.findIndex((each) => each.id === message.id)
@@ -125,7 +136,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   useJoinThread(thread.id)
   const me = useOwner()
   useEffect(() => { if (ready) chat.setMessages(stored) }, [stored])
-  useEffect(() => { if (ready && thread.activeTurn) void chat.resumeStream() }, [thread.activeTurn, fetchedAt, ready])
+  useEffect(() => { if (ready && thread.activeTurn && !stopping) void chat.resumeStream() }, [thread.activeTurn, fetchedAt, ready, stopping])
   useSeen({ agentId: agent.id, threadId: thread.id, count: thread.messages.length })
   const [queued, setQueued] = useState<{ message: AgentMessage; sent: AbortController }[]>([])
   useEffect(() => {
@@ -154,10 +165,11 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   const storedIds = new Set(stored.map((message) => message.id))
   const tail = chat.messages.at(-1)
   const answered = stored.at(-1)?.role === 'assistant'
-  const live = (streaming || !answered) && tail?.role === 'assistant' && !storedIds.has(tail.id) ? tail : undefined
+  useEffect(() => { if (streaming && idle && tail?.role === 'assistant' && storedIds.has(tail.id)) void chat.stop() }, [fetchedAt, idle])
+  const live = !stopping && (streaming || !answered) && tail?.role === 'assistant' && !storedIds.has(tail.id) ? tail : undefined
   const optimistic = chat.messages.filter((message) => message.role === 'user').slice(stored.filter((message) => message.role === 'user').length)
   const agents = useAgents().data
-  const rows = threadRows({ stored, live, optimistic, queued: queued.map((each) => each.message), lead: thread.lead, turns: thread.turns, busy })
+  const rows = threadRows({ stored, live, optimistic, queued: queued.map((each) => each.message), lead: thread.lead, turns: stopping ? [] : thread.turns, busy })
   const shown = rows.flatMap((row) => row.kind === 'message' ? [row.message] : [])
   const last = shown.at(-1)
   const streamFailure = chat.error && !busy && last?.role === 'assistant' ? plainError(chat.error.message) : undefined
@@ -182,7 +194,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   const [extra, setExtra] = useState(0)
   const from = Math.max(0, rows.length - WINDOW - extra)
   const clear = !phone && agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />
-  return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} panel={panel} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={() => void stopThread({ agentId: agent.id, threadId: thread.id }).catch(toastError)} />}>
+  return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} panel={panel} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={stopAll} />}>
     {rows.length ? <>
       {from > 0 ? <Earlier key={from} onShow={() => setExtra((count) => count + WINDOW)} /> : thread.id === agent.id && <><Welcome agent={agent} /><Day iso={thread.updatedAt} /></>}
       {rows.slice(from).map((row) => {

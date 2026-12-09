@@ -1,6 +1,6 @@
 import { useContext, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import { CheckmarkCircle02Icon } from '@hugeicons/core-free-icons'
+import { CancelCircleIcon, CheckmarkCircle02Icon, Clock01Icon, Undo02Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
 import { AskActions, type Words } from '@/components/ask-actions'
@@ -10,6 +10,7 @@ import { askLine } from '@/lib/asks'
 import { Face } from '@/components/agent-face'
 import { HoldAnswer } from '@/lib/queries/asks'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Md } from '@/components/markdown'
 import { cn } from '@/lib/utils'
@@ -21,7 +22,7 @@ const DEFAULT_DECIDED: Record<Ask['status'], Decided | undefined> & { expired: D
   open: undefined,
   done: { label: 'Approved', tone: 'success' },
   declined: { label: 'Not approved', tone: 'secondary' },
-  expired: { label: 'Expired. No one answered in time.', tone: 'secondary' },
+  expired: { label: 'Expired', tone: 'secondary' },
   undone: { label: 'Undone', tone: 'secondary' },
 }
 
@@ -36,7 +37,16 @@ export function RequestCard({ agent, change, action, title, description = change
     <ErrorNote message={error} />
     <div className="-mt-1.5 first:mt-4"><AskActions agent={agent} ask={change} words={words}>{actions}</AskActions></div>
   </div>
-  return <div data-ask className="flex max-w-[560px] min-w-0 flex-col gap-2.5 overflow-hidden rounded-lg border border-hair bg-card px-4 pt-3.5 pb-4 text-sm phone:text-[16px]">
+  if (!pending && decided && !after) return <div data-ask className="flex max-w-[560px] min-w-0 flex-col gap-1 text-sm phone:text-[16px] motion-safe:animate-[fold_.35s_cubic-bezier(.2,.8,.2,1)]">
+    <span className="flex min-w-0 items-center gap-2">
+      <Mark status={change.status} />
+      <span className={cn('min-w-0 truncate [&_b]:font-semibold', change.status === 'done' ? 'font-medium text-ink' : 'text-body')}>{typeof title === 'string' ? <Md text={title} inline /> : title}</span>
+      <span className="min-w-0 truncate text-mute">· {change.status === 'done' && change.note ? change.note : decided.label}</span>
+    </span>
+    {change.note && change.status !== 'done' && <span className="pl-6 text-[13px] whitespace-pre-wrap text-mute [overflow-wrap:anywhere]">{askLine(change)}</span>}
+    <ErrorNote message={error} />
+  </div>
+  return <div data-ask className="flex max-w-[560px] motion-safe:animate-[grow_.3s_cubic-bezier(.2,.8,.2,1)] min-w-0 flex-col gap-2.5 overflow-hidden rounded-lg border border-hair bg-card px-4 pt-3.5 pb-4 text-sm phone:text-[16px]">
     <div className="flex flex-col gap-1">
     <div className="flex min-w-0 items-start gap-3">
       <span className="relative mt-px shrink-0"><Face agent={agent} size={24} />
@@ -55,10 +65,10 @@ export function RequestCard({ agent, change, action, title, description = change
   </div>
 }
 
-export function Option({ label, hint, recommended, danger, disabled, onClick, type = 'button', form }: { label: ReactNode; hint?: ReactNode; recommended?: boolean; danger?: boolean; disabled?: boolean; onClick?: () => void; type?: 'button' | 'submit'; form?: string }) {
-  return <Button data-option type={type} form={form} variant="bare" disabled={disabled} onClick={onClick}
+export function Option({ label, hint, recommended, danger, disabled, busy, onClick, type = 'button', form }: { label: ReactNode; hint?: ReactNode; recommended?: boolean; danger?: boolean; disabled?: boolean; busy?: boolean; onClick?: () => void; type?: 'button' | 'submit'; form?: string }) {
+  return <Button data-option type={type} form={form} variant="bare" disabled={disabled || busy} aria-busy={busy} onClick={onClick}
     className="flex min-h-10 w-full flex-col items-start gap-0.5 rounded-lg bg-[color-mix(in_oklch,var(--ink)_5%,transparent)] px-3 py-2 text-left text-ink transition-colors not-disabled:hover:bg-[color-mix(in_oklch,var(--ink)_9%,transparent)] focus-visible:bg-[color-mix(in_oklch,var(--ink)_9%,transparent)] disabled:opacity-50">
-    <OptionText label={label} hint={hint} recommended={recommended} danger={danger} />
+    <OptionText label={busy ? <Spinner /> : label} hint={hint} recommended={recommended} danger={danger} />
   </Button>
 }
 
@@ -72,6 +82,12 @@ function OptionText({ label, hint, recommended, danger }: { label: ReactNode; hi
 function Outcome({ decided }: { decided: Decided }) {
   if (decided.tone === 'secondary') return <span className="text-sm text-mute">{decided.label}</span>
   return <span className="inline-flex items-center gap-1.5 text-base font-medium text-ink"><I icon={CheckmarkCircle02Icon} size={16} className="animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)] text-hue-green" />{decided.label}</span>
+}
+
+const MARKS = { done: CheckmarkCircle02Icon, declined: CancelCircleIcon, expired: Clock01Icon, undone: Undo02Icon, open: CheckmarkCircle02Icon }
+
+function Mark({ status }: { status: Ask['status'] }) {
+  return <I icon={MARKS[status]} size={16} className={cn('shrink-0', status === 'done' ? 'text-hue-green motion-safe:animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)]' : 'text-mute')} />
 }
 
 export function Details({ label = 'Details', open, children }: { label?: string; open?: boolean; children: ReactNode }) {
