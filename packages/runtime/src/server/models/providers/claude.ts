@@ -9,6 +9,8 @@ const MODELS = [
   listed('haiku', { name: 'Haiku 5.5', note: 'Fastest' }),
 ]
 
+const IDS: Record<string, string> = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' }
+
 export const claude: Provider = {
   id: 'claude',
   seed: MODELS,
@@ -22,5 +24,5 @@ export const claude: Provider = {
     apply: ({ out, secret }) => out.headers.set('authorization', `Bearer ${secret}`),
     observe: (headers) => seatLimits.observe(headers),
   },
-  route: ({ model }) => ({ model }),
+  route: ({ model }) => ({ model: IDS[model] ?? model }),
 }
