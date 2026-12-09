@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
+import type { IconSvgElement } from '@hugeicons/react'
+import { Icon } from '@/components/ui/icon'
 import { AlertCircleIcon, CheckmarkBadge01Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Badge } from '@/components/ui/badge'
@@ -18,7 +19,7 @@ export function StatusBadge({ status, tip = STATUS[status].tip, word = STATUS[st
 }
 
 function badge(svg: IconSvgElement, className?: string) {
-  return <HugeiconsIcon icon={svg} strokeWidth={2} className={className} aria-hidden="true" />
+  return <Icon icon={svg} className={className} />
 }
 
 export function agentState(agent: Agent) {

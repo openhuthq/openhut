@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { APP_CSS, withAppTokens } from './tokens.ts'
 import { TEMPLATES, type Template } from '../../../app/src/features/templates/catalog.ts'
 import { BRAND_ICONS, type BrandIcon } from '../../../app/src/components/brand-icons.ts'
+import { iconSvg } from '../../../app/src/components/ui/icon-svg.ts'
+import { ArrowDown01Icon, ArrowRight02Icon, AtIcon, Cancel01Icon, Clock01Icon, FlashIcon, Globe02Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { bgColor, faceArt, parseLook, SWATCHES } from '../../../app/src/lib/face.ts'
 import { CONNECTION_TITLES, type ConnectionKind } from '../../../common/src/connections/connection.ts'
 import { AGENTS } from './agents.ts'
@@ -11,8 +13,8 @@ import { docUrls } from './seo.ts'
 import { TEAMS, type Team } from './copy.ts'
 
 const SITE = 'https://openhut.dev'
-const ARROW = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
-const GLOBE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>'
+const ARROW = iconSvg(ArrowRight02Icon, 13)
+const GLOBE = iconSvg(Globe02Icon, 14)
 const GH_MARK = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>'
 const HUT_BODY = '<rect x="27" y="53" width="54" height="45" rx="10" fill="#fbe3c8" stroke="#0b0b0b" stroke-width="5.5"/><path d="M54 20 92 56q3 6-4 6H20q-7 0-4-6z" fill="#f7c948" stroke="#0b0b0b" stroke-width="5.5" stroke-linejoin="round"/><path d="M37 41q4.5 4 9 0t9 0 9 0 9 0M25 52q4.8 4 9.7 0t9.7 0 9.7 0 9.7 0 9.7 0 9.7 0" stroke="#c9952a" stroke-width="2.8" fill="none" stroke-linecap="round"/>'
 const HUT_FACE = '<ellipse cx="44" cy="76" rx="5.2" ry="6.2" fill="#0b0b0b"/><ellipse cx="64" cy="76" rx="5.2" ry="6.2" fill="#0b0b0b"/><circle cx="46" cy="73.5" r="2.1" fill="#fff"/><circle cx="66" cy="73.5" r="2.1" fill="#fff"/><path d="M49.5 85q4.5 4 9 0" stroke="#0b0b0b" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M54 20V9.5" stroke="#0b0b0b" stroke-width="3.4" stroke-linecap="round"/><path d="M55.5 9 69 13.5 55.5 18z" fill="#ff5a3c" stroke="#0b0b0b" stroke-width="3" stroke-linejoin="round"/>'
@@ -75,7 +77,7 @@ export function nav() {
   <div class="sn-bar">
     <a class="sn-logo" href="/">${hut({ size: 34, cheeks: true })}OpenHut</a>
     <nav class="sn-links" aria-label="Site">
-      <button class="sn-sol" type="button" aria-expanded="false" aria-controls="solutions-menu">Solutions<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <button class="sn-sol" type="button" aria-expanded="false" aria-controls="solutions-menu">Solutions${iconSvg(ArrowDown01Icon, 14)}</button>
   <div class="sn-menu" id="solutions-menu" hidden>
     <div class="sn-panel">
       <div class="sn-cols">${columns}</div>
@@ -110,7 +112,7 @@ export function footer() {
 
 const joinButton = ({ location, label = 'Join the waitlist', style = 'wl-btn' }: { location: string; label?: string; style?: string }) => `<button class="${style}" type="button" aria-haspopup="dialog" data-waitlist="${location}">${esc(label)}</button>`
 const WAITLIST = `<dialog class="wl" id="waitlist" closedby="any" aria-labelledby="waitlist-title">
-  <form method="dialog"><button class="wl-x" aria-label="Close"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></form>
+  <form method="dialog"><button class="wl-x" aria-label="Close">${iconSvg(Cancel01Icon, 16)}</button></form>
   ${hut({ size: 56, cheeks: true })}
   <h2 id="waitlist-title">Join the waitlist</h2>
   <p>Leave your email and we’ll write when it’s your turn.</p>
@@ -164,13 +166,13 @@ ${footer()}`,
 const STRIP = ['github', 'slack', 'gmail', 'google', 'drive', 'postgres', 'clickhouse', 'posthog', 'linear', 'betterstack', 'telegram', 'discord', 'mcp']
 const STRIP_NAMES: Record<string, string> = { slack: 'Slack', telegram: 'Telegram', discord: 'Discord', mcp: 'MCP' }
 const TRIGGER_ICONS = {
-  webhook: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
-  routine: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  mention: '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
+  webhook: FlashIcon,
+  routine: Clock01Icon,
+  mention: AtIcon,
 }
 
 function trigger({ kind, label, tech, when, does }: { kind: keyof typeof TRIGGER_ICONS; label: string; tech: string; when: string; does: string }) {
-  return `<li class="ap-trig"><span class="ap-ico ap-${kind}" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${TRIGGER_ICONS[kind]}</svg></span><div><p class="ap-kind"><span>${label}</span><code>${esc(tech)}</code></p><p class="ap-when">${esc(when)}</p><p class="ap-does">${ARROW}<span>${esc(does)}</span></p></div></li>`
+  return `<li class="ap-trig"><span class="ap-ico ap-${kind}" aria-hidden="true">${iconSvg(TRIGGER_ICONS[kind], 18)}</span><div><p class="ap-kind"><span>${label}</span><code>${esc(tech)}</code></p><p class="ap-when">${esc(when)}</p><p class="ap-does">${ARROW}<span>${esc(does)}</span></p></div></li>`
 }
 
 function templatePage({ t, illustration }: { t: Card; illustration: string }): Page {
@@ -218,7 +220,7 @@ function templatePage({ t, illustration }: { t: Card; illustration: string }): P
       <div class="ap-learn-text">
         <h2 id="improving">It’s self-improving</h2>
         <p>No setup screens. Correct it once in the chat and it remembers for next time.</p>
-        <div class="ap-fix"><span class="ap-bubble">${esc(copy.fix)}</span><span class="ap-chip"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>${esc(copy.remembered)}</span></div>
+        <div class="ap-fix"><span class="ap-bubble">${esc(copy.fix)}</span><span class="ap-chip">${iconSvg(Tick02Icon, 14)}${esc(copy.remembered)}</span></div>
       </div>
     </div>
   </section>
