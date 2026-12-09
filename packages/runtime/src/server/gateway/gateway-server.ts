@@ -42,7 +42,7 @@ export const gatewayServer = {
 
 async function inAgentsOrg(req: IncomingMessage, run: () => Promise<void>): Promise<void> {
   if (orgScope.single) return run()
-  const id = /^(?:Agent|Bearer) ([a-z]+_[a-z0-9]+)\./.exec(String(req.headers.authorization ?? ''))?.[1]
+  const id = /^(?:Agent|Bearer) (?:sk-ant-oat01-)?([a-z]+_[a-z0-9]+)\./.exec(String(req.headers.authorization ?? ''))?.[1]
   const row = id ? await orgScope.everywhere(() => db.selectFrom('agent').select('org_id').where('id', '=', id).executeTakeFirst()) : undefined
   return row ? orgScope.run(row.org_id, run) : run()
 }
