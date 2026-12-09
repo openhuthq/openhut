@@ -1,4 +1,4 @@
-import { Component, lazy, useState, type ComponentType, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { BackButton } from '@/components/push-list'
 import { InWindow } from '@/components/kit'
@@ -43,5 +43,17 @@ export function lazyRetry<P extends object>(load: () => Promise<ComponentType<P>
     const [, setTries] = useState(0)
     const onBack = (props as { onClose?: () => void }).onClose
     return <ErrorBoundary onBack={onBack} onRetry={() => { Lazy = lazy(attempt); setTries((tries) => tries + 1) }}><Lazy {...props} /></ErrorBoundary>
+  }
+}
+
+const PRELOAD_MS = 1500
+const preloads: (() => Promise<unknown>)[] = []
+if (typeof window !== 'undefined') setTimeout(() => { for (const load of preloads) void load().catch(() => undefined) }, PRELOAD_MS)
+
+export function lazyView<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
+  preloads.push(load)
+  const Loaded = lazyRetry(load)
+  return function View(props: P) {
+    return <Suspense fallback={null}><Loaded {...props} /></Suspense>
   }
 }

@@ -1,4 +1,4 @@
-import { lazyRetry } from '@/components/error-boundary'
+import { lazyRetry, lazyView } from '@/components/error-boundary'
 import { Suspense, useEffect, useRef } from 'react'
 import { toast, toastFailed } from '@/lib/toast'
 import { routeOf } from '@/app/routes'
@@ -9,10 +9,13 @@ import { navigate, Redirect, usePath } from '@/lib/router'
 import { RequestError } from '@/lib/api-client'
 import { NotSetUp, ScanPage, useSignInLink, WithEscape } from '@/features/phone/scan-page'
 import { isPhone, LAUNCHER } from '@/lib/native'
-import { SharePage } from '@/app/routes/share'
-import { InvitePage, ResetPage, SetupPage, SignInPage } from '@/features/auth/pages'
 
 const SettingsView = lazyRetry(() => import('@/app/routes/settings').then((module) => module.SettingsView))
+const SharePage = lazyView(() => import('@/app/routes/share').then((module) => module.SharePage))
+const SetupPage = lazyView(() => import('@/features/auth/pages').then((module) => module.SetupPage))
+const SignInPage = lazyView(() => import('@/features/auth/pages').then((module) => module.SignInPage))
+const ResetPage = lazyView(() => import('@/features/auth/pages').then((module) => module.ResetPage))
+const InvitePage = lazyView(() => import('@/features/auth/pages').then((module) => module.InvitePage))
 const PRELOAD_MS = 1500
 if (typeof window !== 'undefined') setTimeout(() => void import('@/app/routes/settings').catch(() => undefined), PRELOAD_MS)
 

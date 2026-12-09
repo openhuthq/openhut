@@ -28,8 +28,18 @@ export function useAnswer(agentId: string, { now = false }: { now?: boolean } = 
   return { ...answer, mutate }
 }
 
+const SETTLED = { approvals: 'done', declines: 'declined' } as const
+
 export async function sendAnswer({ client, agentId, answer: { id, verb, body } }: { client: QueryClient; agentId: string; answer: Answer }): Promise<Ask> {
-  const answered = await request({ schema: Ask, of: agentId, path: `/api/asks/${encodeURIComponent(id)}/${verb}`, method: 'POST', body, keepalive: true })
+  if (verb !== 'undos') {
+    await Promise.all([client.cancelQueries({ queryKey: asksKey(agentId) }), client.cancelQueries({ queryKey: INBOX_KEY })])
+    client.setQueryData<Ask[]>(asksKey(agentId), (all) => all?.map((each) => each.id === id ? { ...each, status: SETTLED[verb] } : each))
+    client.setQueryData<Ask[]>(INBOX_KEY, (all) => all?.filter((each) => each.id !== id))
+  }
+  const answered = await request({ schema: Ask, of: agentId, path: `/api/asks/${encodeURIComponent(id)}/${verb}`, method: 'POST', body, keepalive: true }).catch((err: unknown) => {
+    void Promise.all([asksKey(agentId), INBOX_KEY].map((queryKey) => client.invalidateQueries({ queryKey })))
+    throw err
+  })
   await client.cancelQueries({ queryKey: INBOX_KEY })
   client.setQueryData<Ask[]>(asksKey(agentId), (all) => all?.map((each) => each.id === id ? answered : each))
   client.setQueryData<Ask[]>(INBOX_KEY, (all) => all?.filter((each) => each.id !== id))

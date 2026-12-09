@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { Children, createContext, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode, type ComponentType, type MouseEvent } from 'react'
+import { Children, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type ComponentType, type MouseEvent } from 'react'
 import * as z from 'zod/mini'
 import { threadRoute } from '@/config/paths'
 import type { UIMessage } from 'ai'
@@ -143,7 +143,6 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const { spec, hasSpec } = useJsonRenderMessage(message.parts)
   const paths = live ? [] : homePathsIn(blocks.flatMap((block) => block.type === 'text' ? [block.text] : []).join('\n'))
   const found = useHomeFiles({ agentId, threadId, paths })
-  const plugins = found?.size ? [remarkGfm, linkHomeFiles(found), fileLines] : [remarkGfm, fileLines]
   const agents = useAgents().data ?? []
   const mentions = z.safeParse(Addressed, message.metadata).data?.mentions
   const stage = useRef<Stage>(undefined)
@@ -179,7 +178,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
       {live && <SubagentRows agentId={agent.id} />}
       {work && <WorkLine agent={agent} work={work} notes={replyOf(message.parts).notes} live={live} answered={blocks.length > 0} docked={waiting} onRetry={onRetry} />}
       {blocks.map((block, index) => block.type === 'text'
-        ? <div key={index} className={cn('msg-t text-base/[22px]', live && index === blocks.length - 1 && 'caret')}><Markdown remarkPlugins={plugins} components={{ a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }}>{withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })}</Markdown></div>
+        ? <ReplyText key={index} caret={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })} />
         : hasSpec && <MessageCard key={index} spec={spec} loading={live} />)}
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} agentId={agentId} card={part.data} done={said?.(doneText(part.data)) ?? false} />)}
@@ -191,6 +190,15 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
     </div></CopyMenu>
   </div>{handed.length > 0 && !live && <HandoffLine from={agent} to={handed.flatMap((id) => agents.find((each) => each.id === id) ?? [])} />}</>
 }
+
+const REPLY_PARTS = { a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }
+const USER_PARTS = { a: ChatLink, code: FileCode }
+const USER_PLUGINS = [remarkGfm, fileNames]
+
+const ReplyText = memo(function ReplyText({ text, found, caret }: { text: string; found: Set<string> | undefined; caret: boolean }) {
+  const plugins = useMemo(() => found?.size ? [remarkGfm, linkHomeFiles(found), fileLines] : [remarkGfm, fileLines], [found])
+  return <div className={cn('msg-t text-base/[22px]', caret && 'caret')}><Markdown remarkPlugins={plugins} components={REPLY_PARTS}>{text}</Markdown></div>
+})
 
 const Handed = z.object({ handoff: z.literal('done'), to: z.array(z.string()) })
 
@@ -217,7 +225,7 @@ function UserMessage({ message, seen }: { message: AgentMessage; seen?: string }
   const author = z.safeParse(Authored, message.metadata).data?.author
   const call = callOf(message.metadata)
   const agents = useAgents().data ?? []
-  const body = call ? <CallText label={call.label} text={text} /> : <Md text={withMentions({ text, agents, mentions: z.safeParse(Addressed, message.metadata).data?.mentions })} className="said [&>:last-child]:mb-0!" plugins={[remarkGfm, fileNames]} components={{ a: ChatLink, code: FileCode }} />
+  const body = call ? <CallText label={call.label} text={text} /> : <Md text={withMentions({ text, agents, mentions: z.safeParse(Addressed, message.metadata).data?.mentions })} className="said [&>:last-child]:mb-0!" plugins={USER_PLUGINS} components={USER_PARTS} />
   const me = useOwner()
   const people = usePeople().data
   const named = (email: string) => people?.find((person) => person.email === email)?.name || personName(email)

@@ -94,7 +94,8 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
     },
   }), [thread.id, agent.id])
   const [status, setStatus] = useState('')
-  const chat = useChat<AgentMessage>({ id: thread.id, messages: thread.messages.map(uiMessageOf), transport, onData: (part) => { if (part.type === 'data-status') setStatus(part.data.text) }, onFinish: () => { setStatus(''); touch(thread) } })
+  const stored = useMemo(() => thread.messages.map(uiMessageOf), [thread.messages])
+  const chat = useChat<AgentMessage>({ id: thread.id, messages: stored, transport, throttle: STREAM_THROTTLE_MS, onData: (part) => { if (part.type === 'data-status') setStatus(part.data.text) }, onFinish: () => { setStatus(''); touch(thread) } })
   const attachments = useAttachments({ agentId: agent.id, threadId: thread.id })
   const files = useMemo(() => ({
     agentId: agent.id, threadId: thread.id,
@@ -123,7 +124,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   }
   useJoinThread(thread.id)
   const me = useOwner()
-  useEffect(() => { if (ready) chat.setMessages(thread.messages.map(uiMessageOf)) }, [thread.messages])
+  useEffect(() => { if (ready) chat.setMessages(stored) }, [stored])
   useEffect(() => { if (ready && thread.activeTurn) void chat.resumeStream() }, [thread.activeTurn, fetchedAt, ready])
   useSeen({ agentId: agent.id, threadId: thread.id, count: thread.messages.length })
   const [queued, setQueued] = useState<{ message: AgentMessage; sent: AbortController }[]>([])
@@ -150,7 +151,6 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
     void chat.sendMessage(files.length ? { text, files } : { text })
   }
   const retry = () => void (thread.activeTurn ? chat.resumeStream() : chat.regenerate())
-  const stored = thread.messages.map(uiMessageOf)
   const storedIds = new Set(stored.map((message) => message.id))
   const tail = chat.messages.at(-1)
   const answered = stored.at(-1)?.role === 'assistant'
@@ -179,11 +179,13 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
     chatSay.set(send)
     return () => chatSay.set(undefined)
   })
+  const [extra, setExtra] = useState(0)
+  const from = Math.max(0, rows.length - WINDOW - extra)
   const clear = !phone && agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />
   return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} panel={panel} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={() => void stopThread({ agentId: agent.id, threadId: thread.id }).catch(toastError)} />}>
     {rows.length ? <>
-      {thread.id === agent.id && <><Welcome agent={agent} /><Day iso={thread.updatedAt} /></>}
-      {rows.map((row) => {
+      {from > 0 ? <Earlier key={from} onShow={() => setExtra((count) => count + WINDOW)} /> : thread.id === agent.id && <><Welcome agent={agent} /><Day iso={thread.updatedAt} /></>}
+      {rows.slice(from).map((row) => {
         if (row.kind === 'pending') {
           const other = agents?.find((each) => each.id === row.agentId) ?? (row.agentId === agent.id ? agent : undefined)
           if (!other) return null
@@ -204,6 +206,30 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   </ChatFrame></CardReply></ChatFiles></ChatAsks>
 }
 
+const STREAM_THROTTLE_MS = 50
+const WINDOW = 60
+
+function Earlier({ onShow }: { onShow: () => void }) {
+  const mark = useRef<HTMLDivElement>(null)
+  const show = useRef(onShow)
+  show.current = onShow
+  useEffect(() => {
+    const element = mark.current
+    const log = element?.closest('[aria-live]')
+    if (!element || !log) return
+    let below = 0
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return
+      below = log.scrollHeight - log.scrollTop
+      flushSync(() => show.current())
+      log.scrollTop = log.scrollHeight - below
+    }, { root: log, rootMargin: '600px 0px 0px 0px' })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  return <div ref={mark} aria-hidden className="h-px shrink-0" />
+}
+
 export function NewChat({ agent, tools, panel }: { agent: Agent; tools?: ReactNode; panel?: PanelToggle }) {
   const agents = useAgents().data ?? []
   const create = useCreateThread()
@@ -215,7 +241,8 @@ export function NewChat({ agent, tools, panel }: { agent: Agent; tools?: ReactNo
   return <ChatFrame agent={agent} tools={tools} panel={panel} onFiles={attachments.add}
     composer={<Composer agent={agent} threadId={agent.id} busy={create.isPending} quiet attachments={attachments} placeholder={`Start a new thread with ${agent.name}`} onSend={send} onStop={() => undefined} />}>
     <title>{`New thread · ${agent.name} · OpenHut`}</title>
-    <p className="m-auto text-base text-mute transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none">New thread with {agent.name}</p>
+    {create.isPending ? <div className="mt-auto flex flex-col items-end"><p className="m-0 max-w-[min(520px,78%)] rounded-xl rounded-br-[4px] bg-primary px-3 py-1.5 text-base/[22px] whitespace-pre-wrap text-primary-foreground [overflow-wrap:anywhere] dark:bg-[color-mix(in_oklch,var(--ink)_13%,var(--canvas))] dark:text-ink">{create.variables.text}</p></div>
+      : <p className="m-auto text-base text-mute transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none">New thread with {agent.name}</p>}
   </ChatFrame>
 }
 

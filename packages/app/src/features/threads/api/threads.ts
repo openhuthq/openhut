@@ -107,7 +107,18 @@ function useSetArchived({ thread, action }: { thread: SourcedThread; action: 'ar
   const client = useQueryClient()
   return useMutation({
     mutationFn: () => request({ schema: SourcedThread, of: thread.agentId, path: threadPath(thread.id), method: 'PATCH', body: { archived: action === 'archive' } }),
-    onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: THREADS_KEY, exact: true }), client.invalidateQueries({ queryKey: LISTED_THREADS_KEY }), client.invalidateQueries({ queryKey: threadKey(thread.id) })]),
+    onMutate: async () => {
+      const archived = action === 'archive'
+      const leaving = archived ? 'open' : 'archived'
+      await client.cancelQueries({ queryKey: THREADS_KEY })
+      const before = client.getQueriesData<SourcedThread[]>({ queryKey: THREADS_KEY, predicate: (query) => Array.isArray(query.state.data) })
+      client.setQueryData<SourcedThread[]>(THREADS_KEY, (threads) => threads?.map((each) => each.id === thread.id ? { ...each, archived } : each))
+      for (const [key] of before) if (key.at(-1) === leaving) client.setQueryData<SourcedThread[]>(key, (threads) => threads?.filter((each) => each.id !== thread.id))
+      client.setQueryData<ThreadWithMessages>(threadKey(thread.id), (shown) => shown && { ...shown, archived })
+      return { before }
+    },
+    onError: (_error, _input, saved) => { for (const [key, data] of saved?.before ?? []) client.setQueryData(key, data) },
+    onSettled: () => Promise.all([client.invalidateQueries({ queryKey: THREADS_KEY, exact: true }), client.invalidateQueries({ queryKey: LISTED_THREADS_KEY }), client.invalidateQueries({ queryKey: threadKey(thread.id) })]),
   })
 }
 

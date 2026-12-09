@@ -7,7 +7,8 @@ import { Tooltip } from '@/components/ui/tooltip'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { COMPUTER_PANE, ComputerDot, ComputerPane, HeadIcon, NeedsBadge, ThreadsCard, useAgentThreads } from '@/app/routes/agent-panel'
 import { ErrorNote } from '@/components/error-note'
-import { ErrorBoundary } from '@/components/error-boundary'
+import { ErrorBoundary, lazyView } from '@/components/error-boundary'
+import { BrowserCard } from '@/features/agents/components/browser'
 import { useQueryClient } from '@tanstack/react-query'
 import { AGENT_DIALOGS, agentPath, artifactPath, goneAgentPath, threadRoute, type AgentDialog } from '@/config/paths'
 import { ArtifactDock, NotesMarkdown, SplitTabs, type PaneProps, type SplitTab } from '@/features/artifacts/artifact-pane'
@@ -15,15 +16,8 @@ import { FILE_PREFIX, FilePane } from '@/features/threads/components/file-pane'
 import { useLast, usePresence } from '@/lib/motion'
 import { ArtifactCardLink } from '@/features/artifacts/artifact-card'
 import { useAgent, useAgents } from '@/lib/queries/agents'
-import { BrowserCard, BrowserDialog } from '@/features/agents/components/browser'
 import { ChannelDialog } from '@/features/agents/channels/channels'
-import { CustomizeDialog } from '@/features/agents/components/customize'
-import { NewAgentDialog } from '@/features/agents/components/new-agent'
-import { NewAgentSteps } from '@/features/models/models-settings'
 import { AgentActions, DoesDialog, SyncFace } from '@/features/agents/components/panel'
-import { RoutinesDialog } from '@/features/routines/routines-dialog'
-import { ToolPermissionsDialog } from '@/features/connections/components/tool-permissions'
-import { WebhooksDialog } from '@/features/webhooks/webhooks-dialog'
 import { Chat, NewChat } from '@/features/threads/components/chat'
 import { ChatMarkdown, ChatParts, type AskSlots } from '@/features/threads/components/messages'
 import { AskCards, PendingAsks } from '@/features/asks/card'
@@ -33,9 +27,17 @@ import { AGENTS_KEY } from '@/lib/query-keys'
 import { PHONE, useMedia } from '@/lib/media'
 import { navigate, open, Redirect, useOpen, useSearch } from '@/lib/router'
 import { fromOtherPage } from '@/app/layout/phone-page'
-import { SetupDialog } from '@/features/agents/components/setup-dialog'
-import { AddAppDialog } from '@/features/connections/components/add-app'
 import { ForAgent } from '@/features/connections/for-agent'
+
+const BrowserDialog = lazyView(() => import('@/features/agents/components/browser').then((module) => module.BrowserDialog))
+const CustomizeDialog = lazyView(() => import('@/features/agents/components/customize').then((module) => module.CustomizeDialog))
+const NewAgentDialog = lazyView(() => import('@/features/agents/components/new-agent').then((module) => module.NewAgentDialog))
+const NewAgentSteps = lazyView(() => import('@/features/models/models-settings').then((module) => module.NewAgentSteps))
+const RoutinesDialog = lazyView(() => import('@/features/routines/routines-dialog').then((module) => module.RoutinesDialog))
+const ToolPermissionsDialog = lazyView(() => import('@/features/connections/components/tool-permissions').then((module) => module.ToolPermissionsDialog))
+const WebhooksDialog = lazyView(() => import('@/features/webhooks/webhooks-dialog').then((module) => module.WebhooksDialog))
+const SetupDialog = lazyView(() => import('@/features/agents/components/setup-dialog').then((module) => module.SetupDialog))
+const AddAppDialog = lazyView(() => import('@/features/connections/components/add-app').then((module) => module.AddAppDialog))
 
 const ASKS: AskSlots = {
   Cards: (props) => <AskCards kinds={ASK_KINDS} {...props} />,
