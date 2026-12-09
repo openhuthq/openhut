@@ -3,7 +3,7 @@ import { ContextMenu } from '@base-ui/react/context-menu'
 import { toast } from 'sonner'
 import { Menu } from '@base-ui/react/menu'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { HugeiconsIcon } from '@hugeicons/react'
+import { Icon } from '@/components/ui/icon'
 import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { TOUCH, useMedia } from '@/lib/media'
@@ -48,7 +48,7 @@ export function DropdownMenuItem({ className, variant, size, ...props }: Compone
   return <Menu.Item className={cn(menuItemVariants({ variant, size }), className)} {...props} />
 }
 
-export const MENU_TICK = <HugeiconsIcon icon={Tick02Icon} size={16} strokeWidth={1.6} className="text-ink" aria-hidden="true" />
+export const MENU_TICK = <Icon icon={Tick02Icon} size={16} className="text-ink" />
 
 export function MenuCheck({ on }: { on: boolean }) {
   return <span data-check className="ml-auto grid size-4 shrink-0 place-items-center pointer-coarse:order-first pointer-coarse:ml-0">{on && MENU_TICK}</span>

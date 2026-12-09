@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowRight01Icon, Cancel01Icon, CircleIcon, GitPullRequestIcon, KanbanIcon, Search01Icon, UserIcon } from '@hugeicons/core-free-icons'
+import { ArrowRight01Icon, Cancel01Icon, CircleIcon, FilterHorizontalIcon, GitPullRequestIcon, KanbanIcon, Search01Icon, UserIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Face } from '@/components/agent-face'
 import { Creature } from '@/components/creature'
@@ -34,7 +34,7 @@ export function WorkBoard() {
         {filter.status.length > 0 && <Chip icon={<StatusMark mark="todo" size={13} />} field="Status" values={filter.status.map((state) => ({ id: state, name: STATE_LABEL[state], mark: <StatusMark mark={STATE_MARK[state]} size={13} still /> }))} many="statuses" onRemove={() => setFilter({ ...filter, status: [] })} />}
         {filter.agent.length > 0 && <Chip icon={<I icon={UserIcon} size={13} />} field="Agent" values={filter.agent.flatMap((id) => { const agent = byId.get(id); return agent ? [{ id, name: agent.name, mark: <Face agent={agent} size={14} /> }] : [] })} many="agents" onRemove={() => setFilter({ ...filter, agent: [] })} />}
         <DropdownMenu>
-          <DropdownMenuTrigger aria-label="Filter" title="Filter" className={cn(ICON_BUTTON, 'size-7 rounded-md data-popup-open:bg-picked', on && PICKED)}><svg aria-hidden viewBox="0 0 16 16" width={15} height={15} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M2.5 4.5h11M4.75 8h6.5M7 11.5h2" /></svg></DropdownMenuTrigger>
+          <DropdownMenuTrigger aria-label="Filter" title="Filter" className={cn(ICON_BUTTON, 'size-7 rounded-md data-popup-open:bg-picked', on && PICKED)}><I icon={FilterHorizontalIcon} size={15} /></DropdownMenuTrigger>
           <MenuCard label="Filter" row>
             <FilterSub label="Status" icon={<StatusMark mark="todo" size={16} />} count={filter.status.length}>
               {STATES.map((state) => <Check key={state} label={STATE_LABEL[state]} checked={filter.status.includes(state)} onChange={() => setFilter({ ...filter, status: toggled({ list: filter.status, value: state }) })}><StatusMark mark={STATE_MARK[state]} size={16} still /></Check>)}

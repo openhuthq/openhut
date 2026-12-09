@@ -1,7 +1,8 @@
 import { Face } from '@/components/agent-face'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorNote } from '@/components/error-note'
-import { MenuCard, Row, Rows } from '@/components/kit'
+import { FilterHorizontalIcon } from '@hugeicons/core-free-icons'
+import { I, MenuCard, Row, Rows } from '@/components/kit'
 import { BackButton, SheetTitle } from '@/components/push-list'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -35,7 +36,7 @@ export function PhoneWork() {
       <BackButton label="Home" onBack={() => back?.()} />
       {people.length > 1 && <DropdownMenu>
         <DropdownMenuTrigger aria-label="Filter by agent" className={cn(FILTER, 'ml-auto', filter.agent.length > 0 && 'bg-[color-mix(in_oklch,var(--hue-blue)_14%,transparent)]')}>
-          <svg aria-hidden viewBox="0 0 16 16" width={20} height={20} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M2.5 4.5h11M4.75 8h6.5M7 11.5h2" /></svg>
+          <I icon={FilterHorizontalIcon} size={20} />
         </DropdownMenuTrigger>
         <MenuCard label="Agents">{people.map((agent) => <DropdownMenuCheckboxItem key={agent.id} closeOnClick={false} checked={filter.agent.includes(agent.id)} onCheckedChange={() => pick({ agent: toggled({ list: filter.agent, value: agent.id }) })}>
           <Face agent={agent} size={20} /><span className="min-w-0 truncate">{agent.name}</span>

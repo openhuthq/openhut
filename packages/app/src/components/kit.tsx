@@ -2,7 +2,8 @@ import { PhoneTitle, SheetClose, useEdgeBack } from '@/components/push-list'
 import { createContext, useContext, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react'
 import { Checkbox as CheckboxPrimitive } from '@base-ui/react/checkbox'
 
-import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
+import type { IconSvgElement } from '@hugeicons/react'
+import { Icon } from '@/components/ui/icon'
 import { ArrowLeft01Icon, ArrowRight01Icon, Cancel01Icon, Clock01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
@@ -33,7 +34,7 @@ export const HINT = 'm-0 text-[13px]/[18px] text-mute [&_b]:font-medium [&_b]:te
 export const SOFT_TRIGGER = cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'w-[200px] min-w-0 max-w-full justify-between gap-2 not-disabled:active:scale-100')
 
 export function I({ icon, size = 16, className }: { icon: IconSvgElement; size?: number; className?: string }) {
-  return <HugeiconsIcon icon={icon} size={size} strokeWidth={1.6} className={cn('shrink-0', className)} aria-hidden="true" />
+  return <Icon icon={icon} size={size} className={cn('shrink-0', className)} />
 }
 
 const TONE = {

@@ -1,18 +1,19 @@
-import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
+import type { IconSvgElement } from '@hugeicons/react'
+import { Icon } from '@/components/ui/icon'
 import {
   AiBrain01Icon, ArrowDown01Icon, ArrowRight01Icon, BookOpen01Icon, Cancel01Icon, CheckListIcon, CodeIcon, CommandIcon, Copy01Icon, File01Icon, FlashIcon,
   GitBranchIcon, Globe02Icon, HashtagIcon, Link01Icon, Mail01Icon, Megaphone01Icon, Notebook01Icon, PaintBoardIcon, Search01Icon, SourceCodeIcon,
   SquareLock02Icon, Tick02Icon, UserMultipleIcon, Video01Icon, Wrench01Icon,
 } from '@hugeicons/core-free-icons'
 
-function icon(svg: IconSvgElement, size = 16, className?: string, strokeWidth = 1.5) {
-  return <HugeiconsIcon icon={svg} size={size} strokeWidth={strokeWidth} className={className} aria-hidden="true" />
+function icon(svg: IconSvgElement, size = 16, className?: string) {
+  return <Icon icon={svg} size={size} className={className} />
 }
 
 export const ICONS = {
   copy: icon(Copy01Icon, 12),
   chev: icon(ArrowRight01Icon, 14),
-  check: icon(Tick02Icon, 10, undefined, 2.5),
+  check: icon(Tick02Icon, 10),
   x: icon(Cancel01Icon, 16),
   chevd: icon(ArrowDown01Icon, 14),
   globe: icon(Globe02Icon, 14),
@@ -37,7 +38,7 @@ export const STEP_ICONS = {
   find: icon(Search01Icon, 13),
   task: icon(CheckListIcon, 13),
   other: icon(Wrench01Icon, 13),
-  blocked: icon(Cancel01Icon, 13, undefined, 2),
+  blocked: icon(Cancel01Icon, 13),
 }
 
 const SKILL_ICONS = new Map(Object.entries({
