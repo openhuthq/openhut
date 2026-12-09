@@ -23,7 +23,6 @@ import { providerService } from '../../plugins/models/provider-service.ts'
 import { discord, DiscordSecrets } from '../integrations/discord/discord.ts'
 import { apply } from './apply.ts'
 import { skillService } from './skill-service.ts'
-import { memoryService } from './memory-service.ts'
 import { chatFiles } from '../threads/chat-files.ts'
 import { removal } from './removal.ts'
 import { seed } from './seed.ts'
@@ -544,6 +543,5 @@ apply.use(async (id) => {
   if (!await db.selectFrom('agent').select('id').where('id', '=', id).executeTakeFirst()) return
   await agentService.reapply({ id })
   await skillService.push(id)
-  await memoryService.push(id)
   await chatFiles.stage(id)
 })

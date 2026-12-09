@@ -3,7 +3,6 @@ import { HttpError } from '../server/platform/http-error.ts'
 
 export function pathOf(ref: ContentRef): string {
   switch (ref.kind) {
-    case 'memory': return `memories/${ref.name}.md`
     case 'skill': return `skills/${ref.name}/SKILL.md`
     case 'file': return `home/${ref.name}`
     case 'upload': return `home/uploads/${ref.name}`
@@ -18,6 +17,5 @@ export function removable(ref: ContentRef): string {
 
 export function refOf(path: string): ContentRef {
   if (path.startsWith('home/')) return { kind: 'file', name: path.slice('home/'.length) }
-  if (path.startsWith('memories/')) return { kind: 'memory', name: path.slice('memories/'.length, -'.md'.length) }
   return { kind: 'skill', name: path.slice('skills/'.length).replace(/\/SKILL\.md$/, '') }
 }

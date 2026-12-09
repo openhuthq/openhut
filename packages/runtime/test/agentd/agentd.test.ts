@@ -49,7 +49,7 @@ test('removing an agent while a person holds its browser leaves agentd running',
 })
 
 test('a write body over the limit is refused even when its newline arrives in the same chunk', async () => {
-  const reply = await call({ cmd: 'write', id: 'ag_bigwrite', path: 'memories/MEMORY.md' }, 'A'.repeat(36 << 20))
+  const reply = await call({ cmd: 'write', id: 'ag_bigwrite', path: 'home/uploads/big.txt' }, 'A'.repeat(36 << 20))
   assert.equal(reply.ok, false, JSON.stringify(reply))
   assert.match(reply.error ?? '', /too large/, JSON.stringify(reply))
 })
@@ -64,19 +64,6 @@ test('a delete that came by sync keeps the agent in a 30-day trash; old trash is
   assert.match(kept[0], /-ag_trashme1$/)
   assert.equal(existsSync(join(data, 'trash', kept[0], 'conf', 'box.json')), true)
   assert.equal((await call({ cmd: 'ps' })).states?.[id], undefined)
-})
-
-test('sync may create the two memory files on a fresh home; any other write still needs the file to exist', async () => {
-  const id = 'ag_freshmem'
-  assert.equal((await call({ cmd: 'apply', id, net: 4, files: FILES, browser: false, running: false })).ok, true)
-  const notes = Buffer.from('Lena prefers email.').toString('base64')
-  assert.equal((await call({ cmd: 'write', id, path: 'memories/MEMORY.md' }, notes)).ok, false)
-  assert.equal((await call({ cmd: 'write', id, path: 'memories/MEMORY.md', create: true }, notes)).ok, true)
-  assert.equal((await call({ cmd: 'read', id, path: 'memories/MEMORY.md' })).body, notes)
-  assert.equal((await call({ cmd: 'write', id, path: 'memories/OTHER.md', create: true }, notes)).ok, false)
-  const again = Buffer.from('Lena prefers phone.').toString('base64')
-  assert.equal((await call({ cmd: 'write', id, path: 'memories/MEMORY.md', create: true }, again)).ok, true)
-  assert.equal((await call({ cmd: 'read', id, path: 'memories/MEMORY.md' })).body, again)
 })
 
 test('apply brings the sandbox to what was asked: created, started, left alone, restarted, paused and woken', async () => {

@@ -99,9 +99,8 @@ const createAll = (): Promise<void> => orgScope.everywhere(async () => {
   await sql`create table if not exists agent_skill (
     agent_id text not null references agent(id) on delete cascade, path text not null, body text not null,
     built_in boolean not null default false, edited boolean not null default false, updated_at timestamptz not null default now(), primary key (agent_id, path))`.execute(db)
-  await sql`create table if not exists agent_memory (
-    agent_id text not null references agent(id) on delete cascade, target text not null, body text, edited boolean not null default false,
-    updated_at timestamptz not null default now(), primary key (agent_id, target))`.execute(db)
+  await sql`create table if not exists memory (
+    agent_id text primary key references agent(id) on delete cascade, entries text[] not null default '{}', updated_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists chat_file (
     agent_id text not null references agent(id) on delete cascade, name text not null, media_type text not null, body bytea not null,
     staged boolean not null default false, created_at timestamptz not null default now(), primary key (agent_id, name))`.execute(db)
@@ -131,7 +130,21 @@ async function dropRetired(): Promise<void> {
     await sql`drop table acp_session`.execute(db)
   }
   await pglite.exec('drop table if exists computer; alter table agent drop column if exists runs_on')
+  await oneMemoryList()
   await pglite.exec("alter table agent add column if not exists coders text[] not null default '{}'")
+}
+
+async function oneMemoryList(): Promise<void> {
+  if (!(await sql`select 1 from information_schema.tables where table_schema = current_schema() and table_name = 'agent_memory'`.execute(db)).rows.length) return
+  const { rows } = await sql<{ org_id: string; agent_id: string; target: string; body: string | null }>`select org_id, agent_id, target, body from agent_memory order by agent_id, target desc`.execute(db)
+  const lists = new Map<string, { org: string; entries: string[] }>()
+  for (const row of rows) {
+    const list = lists.get(row.agent_id) ?? { org: row.org_id, entries: [] }
+    list.entries.push(...(row.body ?? '').split(/\n§\n/).map((entry) => entry.trim()).filter(Boolean))
+    lists.set(row.agent_id, list)
+  }
+  for (const [agentId, { org, entries }] of lists) await sql`insert into memory (org_id, agent_id, entries) values (${org}, ${agentId}, ${entries}) on conflict do nothing`.execute(db)
+  await sql`drop table agent_memory`.execute(db)
 }
 
 export async function allowOnly({ table, column, values }: { table: string; column: string; values: readonly string[] }): Promise<void> {

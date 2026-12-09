@@ -4,13 +4,14 @@ import { pluginsFor } from '../core/plugins.ts'
 import { agentContext } from '../server/agents/agent-service.ts'
 import { agentd, forgetStates } from '../server/platform/agentd.ts'
 import { db } from '../server/platform/db.ts'
+import { memoryService } from '../server/agents/memory-service.ts'
 import { library } from './library.ts'
 import { sessions } from './sessions.ts'
 
 const ctx = library.ctx
 const SETTLED = new Set(['done', 'unanswered'])
 const DESCRIBE = 'Give every terminal call a description: one short sentence for your owner, starting with a verb, like "Run the runtime tests". It is the line they see for that step.'
-const MEMORY = 'Your memory, which you keep with save_memory or by editing ~/memories/MEMORY.md:'
+const MEMORY = 'Your memory, which you keep with save_memory (openhut-memory skill):'
 
 type Part = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
 type Block = { type: string; text?: string; thinking?: string; id?: string; name?: string; arguments?: Record<string, unknown> }
@@ -85,9 +86,8 @@ function quoted(value: string): string {
 
 async function promptOf({ ctx: full, system }: { ctx: Parameters<NonNullable<ReturnType<typeof pluginsFor>[number]['agent']>>[0]; system: string }): Promise<string> {
   const prompts = pluginsFor(full.agent).flatMap((plugin) => plugin.agent?.(full).instructions?.trim() || [])
-  const memory = await db.selectFrom('agent_memory').select(['target', 'body']).where('agent_id', '=', full.agent.id).where('body', 'is not', null).execute()
-  const remembered = memory.map((row) => row.body?.trim()).filter(Boolean)
-  return [...prompts, DESCRIBE, ...remembered.length ? [`${MEMORY}\n${remembered.join('\n\n')}`] : [], system.trim()].filter(Boolean).join('\n\n')
+  const remembered = await memoryService.entries(full.agent.id)
+  return [...prompts, DESCRIBE, ...remembered.length ? [`${MEMORY}\n${remembered.map((entry) => `- ${entry}`).join('\n')}`] : [], system.trim()].filter(Boolean).join('\n\n')
 }
 
 export function eventsOf({ live, entries, seen, shown, tools }: { live: LiveState | undefined; entries: ConversationView['entries']; seen: Set<number>; shown: { text: number; thinking: number }; tools: Map<string, string> }): ChatEvent[] {

@@ -1,7 +1,7 @@
-import { test, mock } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { sql } from 'kysely'
 import { db, migrate } from '../../../src/server/platform/db.ts'
-import { agentd } from '../../../src/server/platform/agentd.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { refresh, signIn } from './signed-in.ts'
 import { memoryService } from '../../../src/server/agents/memory-service.ts'
@@ -16,54 +16,48 @@ await db.insertInto('agent').values({ id: 'ag_memorytt', name: 'Ops', owner_id: 
 await db.insertInto('agent').values({ id: 'ag_memprivt', name: 'Private', owner_id: 'usr_memowner', instructions: '# Private', model: 'claude:sonnet', net: 12, channel_key: seal('k'.repeat(32)) }).execute()
 const owner = { id: 'usr_memowner', email: 'memowner@example.com', role: 'admin' as const }
 const member = { id: 'usr_memmembr', email: 'memmember@example.com', role: 'member' as const }
-const files: { notes: string | null; people: string | null } = { notes: ' Late means 5 days.\n§\n\nRefunds need David. \n§\n', people: null }
-mock.method(agentd, 'ps', async () => ({ states: {} }))
-mock.method(agentd, 'apply', async ({ id }: { id: string }) => ({ applied: id, change: 'none' as const }))
-const targetOf = (path: string) => (path === 'memories/MEMORY.md' ? 'notes' : 'people')
-mock.method(agentd, 'read', async ({ path }: { path: string }) => { const body = files[targetOf(path)]; return body === null ? null : Buffer.from(body) })
-let offline = false
-const write = mock.method(agentd, 'write', async ({ path, body }: { path: string; body: Buffer | string }) => {
-  if (offline) throw new Error('the computer is offline')
-  files[targetOf(path)] = String(body)
-  return { path }
-})
+const change = (action: 'add' | 'replace' | 'remove', text?: string, oldText?: string) => memoryService.change({ agentId: 'ag_memorytt', change: { action, text, oldText } })
 
 signIn({ email: 'memowner@example.com' })
 await refresh()
 
-test('memory splits Hermes\'s files into trimmed entries and reports how much of each limit is used', async () => {
-  const memory = await memoryService.get({ actor: member, agentId: 'ag_memorytt' })
-  assert.deepEqual(memory.notes, { entries: ['Late means 5 days.', 'Refunds need David.'], used: 40, limit: 2200, saved: true })
-  assert.deepEqual(memory.people, { entries: [], used: 0, limit: 1375, saved: false })
+test('an agent with no memory has an empty list', async () => {
+  assert.deepEqual(await memoryService.get({ actor: member, agentId: 'ag_memorytt' }), { id: 'ag_memorytt', object: 'memory', agentId: 'ag_memorytt', entries: [], used: 0, limit: 3600 })
 })
 
-test('only someone who can change the agent can edit its memory, and it is written back in Hermes\'s format', async () => {
-  await assert.rejects(memoryService.update({ actor: member, agentId: 'ag_memorytt', patch: { notes: ['x'] } }), { status: 403 })
-  assert.equal(write.mock.callCount(), 0)
-  const memory = await memoryService.update({ actor: owner, agentId: 'ag_memorytt', patch: { notes: [' Late means 5 days. ', 'Depot closes at 18:00'] } })
-  assert.equal(files.notes, 'Late means 5 days.\n§\nDepot closes at 18:00')
-  assert.deepEqual(memory.notes.entries, ['Late means 5 days.', 'Depot closes at 18:00'])
+test('the agent adds, replaces and removes lines, and is told its whole memory after each change', async () => {
+  assert.match(await change('add', ' Late means 5 days. '), /Saved.*\n- Late means 5 days\.$/)
+  await change('add', 'Refunds need David.')
+  assert.match(await change('replace', 'Refunds over $200 need David.', 'Refunds need'), /- Refunds over \$200 need David\./)
+  assert.deepEqual(await memoryService.entries('ag_memorytt'), ['Late means 5 days.', 'Refunds over $200 need David.'])
+  assert.match(await change('remove', undefined, 'nothing like this'), /No line in your memory contains/)
+  await change('remove', undefined, 'Late means')
+  assert.deepEqual(await memoryService.entries('ag_memorytt'), ['Refunds over $200 need David.'])
 })
 
-test('memory over the limit, a bare § line, or a file the agent never saved is refused', async () => {
-  await assert.rejects(memoryService.update({ actor: owner, agentId: 'ag_memorytt', patch: { notes: ['a'.repeat(1200), 'b'.repeat(1200)] } }), { status: 400, message: /over the 2,200 limit/ })
-  await assert.rejects(memoryService.update({ actor: owner, agentId: 'ag_memorytt', patch: { notes: ['one\n§\ntwo'] } }), { status: 400 })
-  await assert.rejects(memoryService.update({ actor: owner, agentId: 'ag_memorytt', patch: { people: ['Pablo likes short answers'] } }), { status: 409 })
+test('a change that would go over the limit is refused and changes nothing', async () => {
+  assert.match(await change('add', 'a'.repeat(3600)), /over your 3600 character memory/)
+  assert.deepEqual(await memoryService.entries('ag_memorytt'), ['Refunds over $200 need David.'])
 })
 
-test('the server keeps a copy: memory edited while the agent can\'t be reached is shown, survives a sync and is written once it is back', async () => {
-  offline = true
-  const memory = await memoryService.update({ actor: owner, agentId: 'ag_memorytt', patch: { notes: ['Offline note'] } })
-  assert.deepEqual(memory.notes.entries, ['Offline note'])
-  assert.notEqual(files.notes, 'Offline note')
-  assert.deepEqual((await memoryService.get({ actor: member, agentId: 'ag_memorytt' })).notes.entries, ['Offline note'])
-  offline = false
-  await memoryService.push('ag_memorytt')
-  assert.equal(files.notes, 'Offline note')
-  files.notes = 'The agent wrote this'
-  assert.deepEqual((await memoryService.get({ actor: member, agentId: 'ag_memorytt' })).notes.entries, ['The agent wrote this'])
+test('only someone who can change the agent can edit its memory, and blank lines are refused', async () => {
+  await assert.rejects(memoryService.update({ actor: member, agentId: 'ag_memorytt', patch: { entries: ['x'] } }), { status: 403 })
+  await assert.rejects(memoryService.update({ actor: owner, agentId: 'ag_memorytt', patch: { entries: ['ok', '  '] } }), { status: 400 })
+  await assert.rejects(memoryService.update({ actor: owner, agentId: 'ag_memorytt', patch: { entries: ['a'.repeat(2000), 'b'.repeat(2000)] } }), { status: 400, message: /over the 3,600 limit/ })
+  const memory = await memoryService.update({ actor: owner, agentId: 'ag_memorytt', patch: { entries: [' Depot closes at 18:00 '] } })
+  assert.deepEqual(memory.entries, ['Depot closes at 18:00'])
+  assert.equal(memory.used, 21)
 })
 
 test('someone who can\'t see an agent can\'t read its memory', async () => {
   await assert.rejects(memoryService.get({ actor: member, agentId: 'ag_memprivt' }), { status: 404 })
+})
+
+test('at boot, the old Notes and People rows become one list, people first, and the old table goes', async () => {
+  await db.insertInto('agent').values({ id: 'ag_oldmemry', name: 'Old', owner_id: 'usr_memowner', instructions: '# Old', model: 'claude:sonnet', net: 13, channel_key: seal('k'.repeat(32)), shared: true }).execute()
+  await sql`create table agent_memory (agent_id text not null, target text not null, body text, edited boolean not null default false, primary key (agent_id, target))`.execute(db)
+  await sql`insert into agent_memory (agent_id, target, body) values ('ag_oldmemry', 'notes', ${' Late means 5 days.\n§\n\nRefunds need David. \n§\n'}), ('ag_oldmemry', 'people', 'Lena prefers email.')`.execute(db)
+  await migrate()
+  assert.deepEqual(await memoryService.entries('ag_oldmemry'), ['Lena prefers email.', 'Late means 5 days.', 'Refunds need David.'])
+  assert.equal((await sql`select 1 from information_schema.tables where table_name = 'agent_memory'`.execute(db)).rows.length, 0)
 })
