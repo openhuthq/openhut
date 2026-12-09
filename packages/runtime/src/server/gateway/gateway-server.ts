@@ -6,11 +6,10 @@ import { errorBody, HttpError, messageOf } from '../platform/http-error.ts'
 import { log } from '../platform/events.ts'
 import { agentService } from '../agents/agent-service.ts'
 import { plugins } from '../../core/plugins.ts'
-import { forward } from '../relay/forward.ts'
 import { testAnthropic, testModel } from './test-model.ts'
 import { brokerService, upstreams } from './broker.ts'
 import { activity } from './activity.ts'
-import { sleep } from '../computers/sleep.ts'
+import { sleep } from '../agents/sleep.ts'
 
 export { toolList } from '../../plugins/connections/index.ts'
 
@@ -52,7 +51,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (url.pathname === '/up') return json(res, 200, { ok: true })
   if (url.pathname.startsWith('/test-anthropic/') && config.modelMode === 'test') return testAnthropic({ req, body: await readBody(req), res })
   const token = /^(?:Agent|Bearer) (?:sk-ant-oat01-)?(.+)$/.exec(String(req.headers.authorization ?? ''))?.[1]
-  const agent = token ? await agentService.byToken({ token, from: forward.relayedFrom(req.socket.remotePort) }) : undefined
+  const agent = token ? await agentService.byToken({ token }) : undefined
   if (!agent) return json(res, 401, errorBody({ status: 401, message: 'Send this agent\'s own token.' }))
   const path = url.pathname
   if (activity.count(agent.id) >= PER_AGENT) return refused({ agentId: agent.id, path, res })

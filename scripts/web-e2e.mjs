@@ -23,9 +23,9 @@ try {
   const me = await page.evaluate(() => fetch('/api/me').then((r) => r.status))
   if (me !== 200) throw new Error(`/api/me through Vite's proxy answered ${me}`)
   log('2 /api/me answers 200 through the dev proxy')
-  await page.goto(new URL('settings/computers', WEB).href)
-  log(`3 Settings > Computers: ${lines(await until(/This server/), 4)}`)
-  await shot('2-computers')
+  await page.goto(new URL('settings/updates', WEB).href)
+  log(`3 Settings > Updates: ${lines(await until(/OpenHut/), 4)}`)
+  await shot('2-updates')
   log('PASS')
 } catch (error) {
   log(`FAIL ${error.message}`)

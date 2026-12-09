@@ -10,11 +10,6 @@ type Steps = {
   limit: number
 }
 
-export function behind({ computers, admins }: { computers: { id: string; name: string; online: boolean }[]; admins: { computer: { id: string }; admin: Admin | undefined }[] }): Behind[] {
-  return computers.filter((computer) => computer.online && admins.find((each) => each.computer.id === computer.id)?.admin?.server.updateAvailable)
-    .map(({ id, name }) => ({ id, name }))
-}
-
 export async function updateServers({ servers, steps }: { servers: Behind[]; steps: Steps }): Promise<Outcome[]> {
   const outcomes: Outcome[] = []
   for (const server of servers) {
@@ -34,5 +29,5 @@ async function updateOne({ server, steps }: { server: Behind; steps: Steps }): P
     if (admin.server.update?.status === 'failed') return { ...server, ok: false, reason: admin.server.update.reason ?? 'The update stopped before it finished.' }
     if (!admin.server.update && admin.server.build === started.to) return { ...server, ok: true, reason: null }
   }
-  return { ...server, ok: false, reason: 'It didn\'t finish in time. Settings › Computers shows when it does.' }
+  return { ...server, ok: false, reason: 'It didn\'t finish in time. Settings › Updates shows when it does.' }
 }

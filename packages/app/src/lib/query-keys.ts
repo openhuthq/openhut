@@ -8,7 +8,6 @@ export const PEOPLE_KEY = ['people']
 export function grantsKey(filter: { agentId: string } | { connectionId: string }) {
   return [...GRANTS_KEY, filter]
 }
-export const COMPUTERS_KEY = ['computers']
 export const PROVIDERS_KEY = ['providers']
 
 export function agentKey(agentId: string) {
@@ -69,7 +68,7 @@ export function githubPublicOrgsKey(login: string) {
   return ['github-public-orgs', login.toLowerCase()]
 }
 
-export const UPDATES_KEY = [...COMPUTERS_KEY, 'updates']
+export const UPDATES_KEY = ['updates']
 
 export function webhookSetupKey({ agentId, webhookId }: { agentId: string; webhookId: string }) {
   return [...webhooksKey(agentId), webhookId, 'setup']
@@ -147,10 +146,6 @@ export function fileSizeKey({ agentId, path }: { agentId: string; path: string }
 
 export function thumbKey({ agentId, path }: { agentId: string; path: string }) {
   return [...THREADS_KEY, 'thumb', agentId, path]
-}
-
-export function computerAdminsKey(computerId: string | undefined) {
-  return [...COMPUTERS_KEY, 'admins', computerId]
 }
 
 export const WORK_KEY = ['work']

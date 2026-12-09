@@ -1,9 +1,9 @@
 import { AiMagicIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { I, ROW, ROW_VALUE } from '@/components/kit'
-import { useAgents, useUpdateAgent } from '@/lib/queries/agents'
+import { useUpdateAgent } from '@/lib/queries/agents'
 import { useIsAdmin } from '@/lib/queries/people'
-import { useComputerProviders } from '@/lib/queries/models'
+import { useProviders } from '@/lib/queries/models'
 import { ModelPicker, ModelValue } from '@/components/model-picker'
 import { toastError } from '@/lib/toast'
 import { open } from '@/lib/router'
@@ -11,11 +11,8 @@ import { useEffect, useState } from 'react'
 import type { ProviderId } from '@openhut/common/models/provider.ts'
 import { firstModel } from '@/lib/models'
 
-export function useAgentProviders(agent: Agent) {
-  const computer = useAgents().data?.find((each) => each.id === agent.id)?.computer ?? 'local'
-  const theirs = useComputerProviders(computer)
-  const mine = useComputerProviders('local')
-  return theirs ?? mine
+export function useAgentProviders(_agent: Agent) {
+  return useProviders().data
 }
 
 export function ModelRows({ agent }: { agent: Agent }) {

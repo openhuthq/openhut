@@ -83,12 +83,11 @@ test('a computer without agent-browser refuses the browser switch before changin
 const owner = { id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner' as const }
 const mate = { id: 'usr_teammate', email: 'teammate@example.com', role: 'member' as const }
 
-test('a new agent is two records, runs here, and only its owner changes it, even shared: a teammate chats', async () => {
+test('a new agent is two records, and only its owner changes it, even shared: a teammate chats', async () => {
   const made = await agentService.create({ actor: owner, name: 'Juniper' })
-  assert.deepEqual([made.runsHere, made.owner, made.shared], [true, 'tokenowner@example.com', false])
+  assert.deepEqual([made.owner, made.shared], ['tokenowner@example.com', false])
   assert.ok(await db.selectFrom('agent').select('id').where('id', '=', made.id).executeTakeFirst())
   await assert.rejects(agentService.update({ actor: mate, id: made.id, patch: { model: 'claude:opus' } }), { status: 403 })
-  await assert.rejects(agentService.update({ actor: owner, id: made.id, patch: { runsOn: 'dev_mate' } }), { status: 400, param: 'runsOn' })
   await agentService.update({ actor: owner, id: made.id, patch: { shared: true } })
   await assert.rejects(agentService.update({ actor: mate, id: made.id, patch: { name: 'June' } }), { status: 403 })
   assert.equal((await agentService.update({ actor: owner, id: made.id, patch: { name: 'June' } })).name, 'June')

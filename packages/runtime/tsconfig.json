@@ -17,8 +17,6 @@
   },
   "include": [
     "src/**/*.ts",
-    "test/**/*.ts",
-    "../common/src/tunnel/noise-handshake.d.ts",
-    "../common/src/sodium-javascript.d.ts"
+    "test/**/*.ts"
   ]
 }

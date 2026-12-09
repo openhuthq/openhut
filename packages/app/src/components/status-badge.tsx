@@ -22,7 +22,7 @@ function badge(svg: IconSvgElement, className?: string) {
 }
 
 export function agentState(agent: Agent) {
-  if (agent.status === 'paused' || ((agent.status === 'stopped' || agent.status === 'missing') && agent.runsHere)) return 'asleep'
+  if (agent.status === 'paused' || agent.status === 'stopped' || agent.status === 'missing') return 'asleep'
   if (!agent.health || agent.health === 'answering') return 'running'
   return agent.health
 }

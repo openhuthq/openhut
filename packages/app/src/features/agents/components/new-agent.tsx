@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
-import { Cancel01Icon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import type { ProviderId } from '@openhut/common/models/provider.ts'
 import { Button } from '@/components/ui/button'
 import { useIsAdmin, useMe } from '@/lib/queries/people'
@@ -10,17 +10,12 @@ import { ErrorNote } from '@/components/error-note'
 import { DialogCard, I, SOFT_TRIGGER } from '@/components/kit'
 import { useCreateAgent } from '@/features/agents/api/agents'
 import { useAgents } from '@/lib/queries/agents'
-import { checkName, runsOnChoices } from '@/features/agents/form'
+import { checkName } from '@/features/agents/form'
 import { firstModel, stepOf } from '@/lib/models'
-import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { DEVICE_ICONS } from '@/components/custom/device'
-import { useComputers } from '@/lib/queries/computers'
-import { HERE, type Computer } from '@/lib/openhut'
-import { useComputerProviders } from '@/lib/queries/models'
+import { useProviders } from '@/lib/queries/models'
 import { ModelPicker } from '@/components/model-picker'
 import { FacePicker } from '@/features/agents/components/face-picker'
 import { AccessPicker, type Access } from '@/features/agents/components/access'
-import { ComputerMenu } from '@/features/agents/components/move'
 import { formValues } from '@/lib/form'
 import { TOUCH, useMedia } from '@/lib/media'
 import { open, useOpen } from '@/lib/router'
@@ -43,12 +38,10 @@ export function NewAgentDialog({ onClose, modelSteps }: { onClose: () => void; m
 function AgentForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onClose: () => void }) {
   const createAgent = useCreateAgent()
   const touch = useMedia(TOUCH)
-  const providers = useComputerProviders('local')
+  const providers = useProviders().data
   const [picked, setPicked] = useState<string | null>(null)
-  const [runsOn, setRunsOn] = useState(HERE)
   const [access, setAccess] = useState<Access>({ shared: false, people: [] })
   const me = useMe().data?.user
-  const computers = runsOnChoices(useComputers().data)
   const [wanted, setWanted] = useState<ProviderId>()
   const [signing, setSigning] = useState(false)
   const opened = useOpen()
@@ -73,7 +66,7 @@ function AgentForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onC
   return <form className="flex w-full flex-col items-center gap-4" onSubmit={(event) => {
     if (event.target !== event.currentTarget) return
     const field = formValues(event)
-    if (model) createAgent.mutate({ name: field('name').trim() || name, face: field('face'), model, runsOn, ...access })
+    if (model) createAgent.mutate({ name: field('name').trim() || name, face: field('face'), model, ...access })
   }}>
     <div className="-mx-1 mt-2 hidden h-11 w-[calc(100%+8px)] items-center phone:flex">
       <Button type="button" variant="bare" className="h-11 flex-1 px-1 text-base text-hue-blue" onClick={onClose}>Cancel</Button>
@@ -86,25 +79,12 @@ function AgentForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onC
       className="h-auto w-full rounded-none border-0 bg-transparent p-0 text-center text-[22px]/[1.3] font-semibold shadow-none focus-visible:ring-0 text-ink outline-none placeholder:text-mute-2" />
     <div className="flex w-full flex-col divide-y divide-hair border-y border-hair text-left phone:overflow-hidden phone:rounded-2xl phone:border-0 phone:bg-card phone:px-0 dark:phone:bg-raised/75">
       <Row title="Model"><ModelPicker providers={providers} value={model} onPick={setPicked} onSetUp={admin ? setUp : undefined} label="Model" className={PICKER} /></Row>
-      <Row title="Runs on"><ComputerPicker computers={computers} value={runsOn} onPick={setRunsOn} admin={admin} /></Row>
       <Row title="Access"><AccessPicker owner={me?.email ?? ''} value={access} onChange={setAccess} className={PICKER} /></Row>
       <Row title="Owner"><span className={cn(PICKER, 'pointer-events-none')}>{me && <PersonFace name={me.name} email={me.email} size={16} />}<span className="min-w-0 flex-1 truncate text-left">{me?.name ?? ''}</span></span></Row>
     </div>
     <Button type="submit" size="lg" className="w-full phone:hidden" disabled={createAgent.isPending || !model}>{createAgent.isPending ? 'Creating…' : 'Create agent'}</Button>
     <ErrorNote message={createAgent.error?.message} />
   </form>
-}
-
-function ComputerPicker({ computers, value, onPick, admin }: { computers: Computer[]; value: string; onPick: (id: string) => void; admin: boolean }) {
-  const name = computers.find((computer) => computer.id === value)?.name ?? 'This server'
-  return <DropdownMenu>
-    <DropdownMenuTrigger className={PICKER} aria-label={`Runs on: ${name}`}>
-      <I icon={DEVICE_ICONS.server} size={14} className="shrink-0 text-mute" />
-      <span className="min-w-0 flex-1 truncate text-left">{name}</span>
-      <I icon={UnfoldMoreIcon} size={12} className="text-mute" />
-    </DropdownMenuTrigger>
-    <ComputerMenu computers={computers} value={value} admin={admin} onPick={onPick} />
-  </DropdownMenu>
 }
 
 function Row({ title, children }: { title: string; children: ReactNode }) {

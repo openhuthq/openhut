@@ -88,23 +88,6 @@ test('in Cloud a request finds its org by slug, and an org API without one is a 
   }
 })
 
-test('a computer belongs to one org: another org can’t list it, and its token still finds it', async () => {
-  await migrate()
-  const { admit, newComputerToken } = await import('../../../src/server/computers/computer-service.ts')
-  const { sha } = await import('../../../src/server/platform/secrets.ts')
-  const token = newComputerToken()
-  await orgScope.run('org_scopea', () => db.insertInto('computer').values({ id: 'cm_scopea', name: 'Box A', token_hash: sha(token), expires_at: null }).execute())
-  const names = (org: string) => orgScope.run(org, () => db.selectFrom('computer').select('id').where('id', 'like', 'cm_scope%').execute())
-  assert.deepEqual(await names('org_scopea'), [{ id: 'cm_scopea' }])
-  assert.deepEqual(await names('org_scopeb'), [])
-  orgScope.single = false
-  try {
-    assert.equal((await admit(token))?.row.org_id, 'org_scopea')
-  } finally {
-    orgScope.single = true
-  }
-})
-
 test('a computer from before orgs takes the org of the agents running on it', async () => {
   await migrate()
   await owner()

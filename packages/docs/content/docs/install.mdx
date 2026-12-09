@@ -12,7 +12,7 @@ A Linux server or VM with Docker, or with `sudo` so the installer can add Docker
 
 - **A domain, when you first open it.** After you create the owner account, set the HTTPS address your team will use, like `https://openhut.example.com`, in **Settings › Admin › Address**. Point its DNS (an `A` record) at the server and open ports **80** and **443**; OpenHut gets the certificate itself. You don't need it to install.
 - **A small machine is fine.** 1 vCPU and 3 to 4 GB of memory run one or two agents. See [Hardware](#hardware) to size up.
-- **A dedicated machine.** OpenHut gets the host's Docker socket, which is root on that machine, so don't install it on a laptop or a computer you use for other work.
+- **A dedicated machine.** OpenHut runs in a privileged container with its own Docker for the agents, which is root on that machine, so don't install it on a laptop or a computer you use for other work.
 
 <Steps>
 <Step>
@@ -67,7 +67,7 @@ A guide, not a minimum. Each agent's memory is capped, and every running agent c
 - **CPU:** one core runs OpenHut and an agent or two. Each agent uses at most one core, so add one for each agent you expect to work at the same moment.
 - **Disk:** 10 GB for the images and Docker, plus about 1 GB per agent.
 
-Out of room? [Add another computer](/computers) and move agents to it.
+Out of room? Move OpenHut to a bigger server: back up the `openhut-data` volume and restore it there.
 
 ## Behind an existing proxy
 

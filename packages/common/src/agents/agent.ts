@@ -38,11 +38,6 @@ export const Agent = z.object({
   browser: z.boolean(),
   face: z._default(z.nullable(z.string()), null),
   canEdit: z.boolean(),
-  runsHere: z._default(z.boolean(), true),
-  runsNowhere: z._default(z.boolean(), false),
-  runsOnName: z._default(z.nullable(z.string()), null),
-  runsOnServer: z._default(z.boolean(), false),
-  runsOn: z._default(z.nullable(z.string()), null),
   changedBy: z._default(z.nullable(z.string()), null),
   shared: z._default(z.boolean(), false),
   people: z._default(z.array(z.string()), []),
@@ -73,7 +68,6 @@ export const CreateAgent = z.object({
   shared: z.optional(z.boolean()),
   people: z.optional(Emails),
   sidebars: z.optional(Emails),
-  runsOn: z.optional(z.string().check(z.minLength(1), z.maxLength(64))),
   summary: z.optional(Summary),
   profile: z.optional(z.string().check(z.maxLength(40))),
 })
@@ -88,8 +82,6 @@ export const UpdateAgentFields = {
   codeExecution: z.optional(z.boolean()),
   browser: z.optional(z.boolean()),
   face: z.optional(Face),
-  runsHere: z.optional(z.literal(true)),
-  runsOn: z.optional(z.string().check(z.minLength(1), z.maxLength(200))),
   shared: z.optional(z.boolean()),
   people: z.optional(Emails),
   sidebars: z.optional(Emails),
@@ -129,7 +121,6 @@ export const AgentRecord = z.object({
 export type AgentRecord = z.infer<typeof AgentRecord>
 
 export const ControlRecord = z.object({
-  runsOn: z.string(),
   model: ModelKey,
   codeExecution: z.boolean(),
   browser: z.boolean(),

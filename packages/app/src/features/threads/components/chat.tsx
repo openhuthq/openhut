@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import * as z from 'zod/mini'
 import { useChat } from '@ai-sdk/react'
 import { ArrowDown02Icon, ArrowLeft01Icon, ArrowRight01Icon, Clock01Icon, WebhookIcon } from '@hugeicons/core-free-icons'
-import { openhut, type OpenHutAgent } from '@/lib/openhut'
+import { openhut } from '@/lib/openhut'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -19,7 +19,7 @@ import { usePhoneBack } from '@/lib/layout'
 import { PHONE, useMedia } from '@/lib/media'
 import { useLast } from '@/lib/motion'
 import { agentState } from '@/components/status-badge'
-import { RetryApply, troubleOf } from '@/components/agent-status'
+import { RetryApply } from '@/components/agent-status'
 import { useAgents } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
 import { joinsOf, taggedAgents } from '@/features/threads/members'
@@ -158,7 +158,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   const optimistic = chat.messages.filter((message) => message.role === 'user').slice(stored.filter((message) => message.role === 'user').length)
   const agents = useAgents().data
   const rows = threadRows({ stored, live, optimistic, queued: queued.map((each) => each.message), lead: thread.lead, turns: thread.turns, busy })
-  const shown = rows.flatMap((row) => row.kind === 'message' && (agent.runsHere || row.message.role === 'user' || row.message.parts.some((part) => part.type !== 'step-start') || !row.live) ? [row.message] : [])
+  const shown = rows.flatMap((row) => row.kind === 'message' ? [row.message] : [])
   const last = shown.at(-1)
   const streamFailure = chat.error && !busy && last?.role === 'assistant' ? plainError(chat.error.message) : undefined
   const mine = [...shown].reverse().find((message) => message.role === 'user' && !webhookOf(message.metadata) && (z.safeParse(Authored, message.metadata).data?.author ?? me) === me)
@@ -199,7 +199,6 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
       })}
     </> : thread.id === agent.id && <ChatEmpty agent={agent} />}
     <asks.Pending agent={agent} threadId={thread.id} shown={new Set(chat.messages.flatMap(changesOf))} />
-    {!agent.runsHere && !busy && last?.role === 'user' && !troubleOf(agent) && <p className="m-0 text-right text-[13px] text-mute">{agent.runsNowhere ? `No computer runs ${agent.name} now. ${agent.canManage ? 'Run it here to get an answer.' : `Ask an admin to run ${agent.name} on their computer.`}` : `Sent to ${agent.runsOnName ?? 'your other computer'}. ${agent.name} answers when it’s on.`}</p>}
     {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="destructive" className="ml-10 w-auto"><AlertDescription className="pr-24">{plainError(chat.error.message)}</AlertDescription><AlertAction><Button type="button" variant="secondary" size="sm" onClick={retry}>Try again</Button></AlertAction></Alert>}
   </ChatFrame></CardReply></ChatFiles></ChatAsks>
 }
@@ -375,15 +374,9 @@ function ContinueBar({ thread }: { thread: SourcedThread }) {
   </div>
 }
 
-function useOffline(agent: Agent) {
-  const home: OpenHutAgent | undefined = useAgents().data?.find((each) => each.id === agent.id)
-  return home && !home.online
-}
-
 function ChatEmpty({ agent }: { agent: Agent }) {
   const state = agentState(agent)
-  const offline = useOffline(agent)
-  const note = offline ? `${agent.name}’s computer is offline. It answers when it’s back.` : {
+  const note = {
     running: '',
     starting: `${agent.name} is waking up. Usually under 30 seconds. You can type now.`,
     no_seat: `${agent.name} needs a model to answer.`,

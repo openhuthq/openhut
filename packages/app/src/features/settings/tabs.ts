@@ -13,7 +13,6 @@ const YOU: Tab[] = [
 const ORG: Tab[] = [
   { slug: 'general', name: 'General', icon: Settings02Icon, hue: 'text-hue-slate', subtitle: 'Your team’s name, website and logo', scope: 'org' },
   { slug: 'people', name: 'People', icon: UserGroupIcon, hue: 'text-hue-amber', subtitle: 'Who’s on your team, and invite links', scope: 'org' },
-  { slug: 'computers', name: 'Computers', icon: DEVICE_ICONS.mac, hue: DEVICE_HUE, subtitle: 'Where your agents run', scope: 'org' },
   { slug: 'models', name: 'Models', icon: AiMagicIcon, hue: 'text-hue-violet', subtitle: 'The plans and keys your agents think with', scope: 'org' },
   { slug: 'billing', name: 'Billing', icon: Coins01Icon, hue: 'text-hue-amber', subtitle: 'Credits your agents spend on models and computers', scope: 'org' },
   { slug: 'usage', name: 'Usage', icon: Analytics01Icon, hue: 'text-hue-sky', subtitle: 'What your agents used this week', scope: 'org' },
@@ -22,7 +21,7 @@ const ORG: Tab[] = [
 ]
 const ADMIN: Tab = { slug: 'admin', name: 'Admin', icon: ShieldUserIcon, hue: 'text-hue-green', subtitle: 'Updates and setup for the whole install', scope: 'org' }
 
-const NOT_ON_PHONE = new Set(['computers', 'phone', 'admin'])
+const NOT_ON_PHONE = new Set(['phone', 'admin'])
 
 export function tabsFor({ owner = false, phone = false, cloudUrl = null }: { owner?: boolean; phone?: boolean; cloudUrl?: string | null } = {}): Tab[] {
   const org = cloudUrl ? ORG : ORG.filter(({ slug }) => slug !== 'billing')

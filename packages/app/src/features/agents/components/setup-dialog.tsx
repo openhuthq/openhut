@@ -28,8 +28,6 @@ import { useCreateGrant, useGrants } from '@/lib/queries/grants'
 import { useUpdateAgent } from '@/lib/queries/agents'
 import { ORDER } from '@/features/agents/channels/channel-kinds'
 import { ModelRows } from '@/features/agents/components/model-rows'
-import { RunsOnRow } from '@/features/agents/components/move'
-import { useFeatures } from '@/lib/queries/computers'
 import { useConnections } from '@/lib/queries/connections'
 import { byName, connectionBrand, integration, kindNote } from '@/config/catalog'
 import { useRoutines } from '@/lib/queries/routines'
@@ -133,9 +131,7 @@ function Go({ icon, label, value, to, chevron = 'go' }: { icon: IconSvgElement; 
 
 function GeneralPane({ agent }: { agent: Agent }) {
   const updateAgent = useUpdateAgent(agent.id)
-  const features = useFeatures(agent.runsOn ?? undefined)
   const change = (patch: Parameters<typeof updateAgent.mutate>[0]) => updateAgent.mutate(patch, { onError: toastError })
-  const browser = features.browser || agent.browser
   const [tools, setTools] = useState(false)
   const phone = useMedia(PHONE)
   if (tools) return <><Head title="General" crumb={{ label: 'Work', onBack: () => setTools(false) }} /><Body><TaskTools /></Body></>
@@ -159,14 +155,12 @@ function GeneralPane({ agent }: { agent: Agent }) {
         <ModelRows agent={agent} />
         <AccessPicker owner={agent.owner ?? agent.ownerId} value={{ shared: agent.shared, people: agent.people }} title="Who can use it" className={cn(ROW, 'data-disabled:hover:bg-transparent')} disabled={!agent.canManage}
           onChange={(access) => updateAgent.mutate(access, { onError: toastError })} />
-        <label className={LINE} title={browser ? undefined : 'The computer it runs on can’t give agents a browser.'}><I icon={Globe02Icon} size={15} className="text-mute" />Browser
-          {!browser && <span className="ml-auto text-[13px] text-mute">Not available</span>}
-          <Switch className={cn(browser && 'ml-auto')} checked={agent.browser} aria-label="Browser" disabled={!browser || !agent.canEdit} onCheckedChange={() => change({ browser: !agent.browser })} /></label>
+        <label className={LINE}><I icon={Globe02Icon} size={15} className="text-mute" />Browser
+          <Switch className="ml-auto" checked={agent.browser} aria-label="Browser" disabled={!agent.canEdit} onCheckedChange={() => change({ browser: !agent.browser })} /></label>
         {agent.canManage && <label className={LINE}><I icon={SourceCodeIcon} size={15} className="text-mute" />Run code<Switch className="ml-auto" checked={agent.codeExecution} aria-label="Run code" disabled={!agent.canEdit} onCheckedChange={() => change({ codeExecution: !agent.codeExecution })} /></label>}
       </div>
       <h3 className="m-0 mt-6 mb-1.5 text-xs font-normal text-mute phone:px-3.5 phone:text-[13px]">Runtime</h3>
       <div className={CARD}>
-        <RunsOnRow agent={agent} />
         <ArchiveRow agent={agent} disabled={!agent.canEdit} onPick={(autoArchiveDays) => change({ autoArchiveDays })} />
         <Button type="button" variant="bare" className={cn(LINE, 'px-2.5 hover:bg-hover')} onClick={() => phone ? navigate(agentPath({ agentId: agent.id, dialog: 'setup', detail: 'tasks' }), true) : setTools(true)}>
           <I icon={CheckListIcon} size={15} className="text-mute" />Work<span className={VALUE}>{TASK_TOOLS.length} tools<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>

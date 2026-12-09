@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-import { hostname } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import env from 'env-var'
@@ -19,14 +18,5 @@ export const config = {
   boatToken: env.get('AGENTD_BOAT_TOKEN').default('').asString(), // Cloud: the Boat API key
   boatEnv: env.get('AGENTD_BOAT_ENV').default('cloud').asString(), // Cloud: the openhut-env label on this server's agent boxes, so a local copy never touches Cloud's
   boatSize: env.get('AGENTD_BOAT_SIZE').default('default').asString(), // Cloud: each agent box's Boat size
-  gatewayPort: env.get('OPENHUT_GATEWAY_PORT').default('8081').asPortNumber(), // the agents' gateway, for the fence check; on a runtime the link serves it
-  build: fileOr(join(ASSETS, 'BUILD'), 'dev'), // this runtime's build, reported to the main install
-  runtimeImage: env.get('OPENHUT_RUNTIME_IMAGE').default('').asString(), // the image this runtime runs as, set by install.sh join
-  runtimeHash: fileOr(join(ASSETS, 'RUNTIME_HASH'), ''), // what this runtime runs, hashed at build; a main whose runtime has the same hash needs no swap
-  name: env.get('OPENHUT_NAME').default(hostname()).asString(), // the name the main install shows for this computer
-  hostDocker: env.get('OPENHUT_HOST_DOCKER').default('unix:///host/docker.sock').asString(), // the host's Docker, for updating this runtime
-}
-
-function fileOr(path: string, fallback: string): string {
-  try { return readFileSync(path, 'utf8').trim() || fallback } catch { return fallback }
+  gatewayPort: env.get('OPENHUT_GATEWAY_PORT').default('8081').asPortNumber(), // the agents' gateway, for the fence check
 }

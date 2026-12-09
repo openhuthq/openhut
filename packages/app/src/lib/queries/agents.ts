@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Agent, type UpdateAgent } from '@openhut/common/agents/agent.ts'
-import { here, openhut, type OpenHutAgent } from '@/lib/openhut'
+import { openhut } from '@/lib/openhut'
 import { request } from '@/lib/api-client'
 import { AGENTS_KEY, agentKey } from '@/lib/query-keys'
 import { localFace } from '@/components/agent-face'
@@ -18,7 +18,7 @@ export function useAgents() {
       keepAgents({ agents: list, base: BASE })
       return list
     },
-    placeholderData: cloud ? () => wakingAgents({ cloud, base: BASE }).map(here) : undefined,
+    placeholderData: cloud ? () => wakingAgents({ cloud, base: BASE }) : undefined,
   })
   const pending = useMutationState({ filters: { mutationKey: [UPDATE], status: 'pending' }, select: (mutation) => ({ id: String(mutation.options.mutationKey?.[1]), body: mutation.state.variables as UpdateAgent }) })
   return { ...agents, data: withPending({ agents: agents.data, pending }) }
@@ -28,14 +28,14 @@ const UPDATE = 'agent-update'
 
 const sharedFaces = new Set<string>()
 
-export function useShareLocalFaces(agents: OpenHutAgent[] | undefined) {
+export function useShareLocalFaces(agents: Agent[] | undefined) {
   const client = useQueryClient()
   useEffect(() => {
     for (const agent of agents ?? []) {
-      const face = !agent.face && agent.canEdit && agent.online && !sharedFaces.has(agent.id) ? localFace(agent.id) : null
+      const face = !agent.face && agent.canEdit && !sharedFaces.has(agent.id) ? localFace(agent.id) : null
       if (face) sharedFaces.add(agent.id)
       if (face) void request({ schema: Agent, of: agent.id, path: agentPath(agent.id), method: 'PATCH', body: { face } })
-        .then((saved) => client.setQueryData<OpenHutAgent[]>(AGENTS_KEY, (list) => list?.map((each) => each.id === saved.id ? { ...each, face: saved.face } : each)), () => undefined)
+        .then((saved) => client.setQueryData<Agent[]>(AGENTS_KEY, (list) => list?.map((each) => each.id === saved.id ? { ...each, face: saved.face } : each)), () => undefined)
     }
   }, [agents, client])
 }
@@ -47,10 +47,10 @@ export function useAgent(agentId: string) {
     queryKey: agentKey(agentId),
     queryFn: async () => {
       const agent = await request({ schema: Agent, of: agentId, path: agentPath(agentId) })
-      client.setQueryData<OpenHutAgent[]>(AGENTS_KEY, (list) => list?.map((each) => each.id === agent.id ? { ...each, status: agent.status, health: agent.health, healthDetail: agent.healthDetail } : each))
+      client.setQueryData<Agent[]>(AGENTS_KEY, (list) => list?.map((each) => each.id === agent.id ? { ...each, status: agent.status, health: agent.health, healthDetail: agent.healthDetail } : each))
       return agent
     },
-    placeholderData: () => client.getQueryData<OpenHutAgent[]>(AGENTS_KEY)?.find((each) => each.id === agentId) ?? (cloud ? wakingAgents({ cloud, base: BASE }).find((each) => each.id === agentId) : undefined),
+    placeholderData: () => client.getQueryData<Agent[]>(AGENTS_KEY)?.find((each) => each.id === agentId) ?? (cloud ? wakingAgents({ cloud, base: BASE }).find((each) => each.id === agentId) : undefined),
   })
 }
 
@@ -62,12 +62,12 @@ export function useUpdateAgent(agentId: string) {
     onMutate: async (body) => {
       await Promise.all([client.cancelQueries({ queryKey: AGENTS_KEY, exact: true }), client.cancelQueries({ queryKey: agentKey(agentId) })])
       client.setQueryData<Agent>(agentKey(agentId), (agent) => agent && { ...agent, ...body })
-      client.setQueryData<OpenHutAgent[]>(AGENTS_KEY, (agents) => agents?.map((each) => each.id === agentId ? { ...each, ...body } : each))
+      client.setQueryData<Agent[]>(AGENTS_KEY, (agents) => agents?.map((each) => each.id === agentId ? { ...each, ...body } : each))
     },
     onError: () => client.invalidateQueries({ queryKey: AGENTS_KEY }),
     onSuccess: (agent) => {
       client.setQueryData(agentKey(agent.id), agent)
-      client.setQueryData<OpenHutAgent[]>(AGENTS_KEY, (agents) => agents?.map((each) => each.id === agent.id ? { ...each, ...agent } : each))
+      client.setQueryData<Agent[]>(AGENTS_KEY, (agents) => agents?.map((each) => each.id === agent.id ? { ...each, ...agent } : each))
     },
   })
 }
@@ -78,7 +78,7 @@ export function useRetryApply(agentId: string) {
     mutationFn: () => request({ schema: Agent, of: agentId, path: `${agentPath(agentId)}/applies`, method: 'POST' }),
     onSuccess: (agent) => {
       client.setQueryData(agentKey(agent.id), agent)
-      client.setQueryData<OpenHutAgent[]>(AGENTS_KEY, (agents) => agents?.map((each) => each.id === agent.id ? { ...each, ...agent } : each))
+      client.setQueryData<Agent[]>(AGENTS_KEY, (agents) => agents?.map((each) => each.id === agent.id ? { ...each, ...agent } : each))
     },
   })
 }

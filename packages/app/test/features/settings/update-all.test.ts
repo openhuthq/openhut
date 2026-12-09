@@ -1,17 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Admin, Update } from '@openhut/common/admin/admin.ts'
-import { behind, updateServers, type Behind } from '../../../src/features/settings/update-all.ts'
+import { updateServers, type Behind } from '../../../src/features/settings/update-all.ts'
 
 const admin = (server: Partial<Admin['server']>) => ({ server: { build: '0.2.0', updateAvailable: false, update: null, ...server } }) as unknown as Admin
 const started = (to: string): Update => ({ object: 'update', status: 'running', from: '0.2.0', to, startedAt: '2026-11-18T00:00:00.000Z' })
-
-test('this computer is behind when it is online and has an update', () => {
-  const admins = [{ computer: { id: 'local' }, admin: admin({ updateAvailable: true }) }]
-  assert.deepEqual(behind({ computers: [{ id: 'local', name: 'This computer', online: true }], admins }), [{ id: 'local', name: 'This computer' }])
-  assert.deepEqual(behind({ computers: [{ id: 'local', name: 'This computer', online: false }], admins }), [])
-  assert.deepEqual(behind({ computers: [{ id: 'local', name: 'This computer', online: true }], admins: [{ computer: { id: 'local' }, admin: admin({}) }] }), [])
-})
 
 test('servers update one at a time; one that fails says why and the next still updates', async () => {
   const servers: Behind[] = [{ id: 'a', name: 'beelink' }, { id: 'b', name: 'nuc' }]
@@ -52,6 +45,6 @@ test('a server that refuses to start an update, or never finishes, is reported a
   })
   assert.deepEqual(outcomes.map((each) => [each.id, each.ok, each.reason]), [
     ['a', false, 'An update is already running.'],
-    ['b', false, 'It didn\'t finish in time. Settings › Computers shows when it does.'],
+    ['b', false, 'It didn\'t finish in time. Settings › Updates shows when it does.'],
   ])
 })

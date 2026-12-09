@@ -2,14 +2,14 @@ import { useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Face } from '@/components/agent-face'
 import { PersonFace } from '@/components/custom/person-face'
-import type { OpenHutAgent } from '@/lib/openhut'
+import type { Agent } from '@openhut/common/agents/agent.ts'
 import { useAgents } from '@/lib/queries/agents'
 import { useOwner, usePeople } from '@/lib/queries/people'
 import { matching, mentionAfter, mentionAt, mentionBefore, ROOM_AFTER, ROOM_BEFORE, taggedPeople } from '@/features/threads/members'
 import { cn } from '@/lib/utils'
 
 export type Choice =
-  | { kind: 'agent'; id: string; name: string; agent: OpenHutAgent }
+  | { kind: 'agent'; id: string; name: string; agent: Agent }
   | { kind: 'person'; id: string; name: string; email: string }
 
 export type PickGroup = { label: string; picks: Choice[] }
@@ -30,7 +30,7 @@ export function useMentionGroups({ query, members, people = true, skip = [] }: {
   const team = usePeople().data ?? []
   const me = useOwner()
   if (query === null) return []
-  const asPick = (agent: OpenHutAgent): Choice => ({ kind: 'agent', id: agent.id, name: agent.name, agent })
+  const asPick = (agent: Agent): Choice => ({ kind: 'agent', id: agent.id, name: agent.name, agent })
   const found = matching({ agents: agents.filter((agent) => !skip.includes(agent.id)), query })
   const persons = people ? matching({ agents: team.filter((person) => person.email !== me && !skip.includes(person.email)), query }) : []
   return limitGroups([
