@@ -507,6 +507,8 @@ async function tellAgent(id: string): Promise<void> {
   await apply.request(id).catch((err: unknown) => log.warn({ event: 'agent.reapply_failed', agent: id, error: messageOf(err) }))
 }
 
+export const agentContext = (row: AgentRow) => ctxOf(row)
+
 async function ctxOf(row: AgentRow): Promise<Omit<AgentCtx, 'gateway'>> {
   const slots = resolveSlots({ model: row.model, catalog: providerService.catalog })
   return {

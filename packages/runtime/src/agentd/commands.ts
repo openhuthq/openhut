@@ -1,4 +1,5 @@
 import type { Duplex } from 'node:stream'
+import { AGENT_HOME } from '@openhut/common/threads/thread.ts'
 import { claudeCodeBox } from '../harnesses/claude-code/agentd.ts'
 import { hermesBox } from '../harnesses/hermes/agentd/index.ts'
 import { agents, harnesses, type Harness } from './agents.ts'
@@ -13,6 +14,9 @@ import { ID, RESOLV } from './network/ports.ts'
 
 const MAX_LISTED = 200
 const MAX_KEY = 200
+const MAX_COMMAND = 100_000
+const MAX_OUTPUT = 60_000
+const MAX_EXEC_MS = 170_000
 const SESSION_ID = /^[\w-]{1,100}$/
 const READABLE: Kind[] = ['skill', 'memory', 'file', 'upload', 'cache']
 const WRITABLE: Kind[] = ['skill', 'memory', 'upload']
@@ -107,12 +111,42 @@ export const commands = {
     parse: (v: Fields) => ({ id: agentId(v.id), key: keyOf(v.key), set: v.set === undefined ? undefined : sessionOf(v.set) }),
     run: async ({ id, key, set }: { id: string; key: string; set?: string }) => ({ session: claudeCodeBox.session({ id, key, set }) }),
   },
+  exec: {
+    parse: (v: Fields) => ({ id: agentId(v.id), command: commandOf(v.command), timeoutMs: timeoutOf(v.timeoutMs) }),
+    run: async ({ id, command, timeoutMs }: { id: string; command: string; timeoutMs: number }) => {
+      if (!await agents.isRunning(id)) throw new Error('the agent is not running')
+      return shell({ id, command, timeoutMs })
+    },
+  },
   'browser-live': {
     stream: true,
     parse: (v: Fields) => ({ id: agentId(v.id), fps: Number.isInteger(v.fps) && Number(v.fps) >= 1 ? Math.min(Number(v.fps), MAX_FPS) : MAX_FPS }),
     run: async ({ id, fps }: { id: string; fps: number }, { sock, rest }: Stream) => browser.open({ sock, id, fps, rest, running: await agents.isRunning(id) }),
   },
 } satisfies Record<string, Command>
+
+async function shell({ id, command, timeoutMs }: { id: string; command: string; timeoutMs: number }) {
+  const run = await box.exec({ id, command: ['sh', '-c', `cd ${AGENT_HOME} 2>/dev/null; (${command}) 2>&1`] })
+  let output = ''
+  run.stdout.setEncoding('utf8')
+  run.stdout.on('data', (chunk: string) => { output = (output + chunk).slice(-MAX_OUTPUT) })
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    run.kill()
+  }, timeoutMs)
+  const code = await run.exit.catch(() => -1).finally(() => clearTimeout(timer))
+  return { output, code, timedOut }
+}
+
+function commandOf(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim() || value.length > MAX_COMMAND) throw new Error('bad command')
+  return value
+}
+
+function timeoutOf(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? Math.min(value, MAX_EXEC_MS) : MAX_EXEC_MS
+}
 
 function agentId(value: unknown): string {
   if (typeof value !== 'string' || !ID.test(value)) throw new Error('bad agent id')
