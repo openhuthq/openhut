@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
-import { Delete02Icon, InboxIcon, KanbanIcon, Tick02Icon, Logout01Icon, Message01Icon, PinIcon, PinOffIcon, PlusSignIcon, Settings02Icon, Share08Icon, ArrowDown02Icon } from '@hugeicons/core-free-icons'
+import { ArrowDataTransferHorizontalIcon, ArrowRight01Icon, Delete02Icon, InboxIcon, KanbanIcon, Logout01Icon, Message01Icon, PinIcon, PinOffIcon, PlusSignIcon, Settings02Icon, Share08Icon, ArrowDown02Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
 import type { Agent } from '@openhut/common/agents/agent.ts'
@@ -9,7 +9,7 @@ import { HoverCard } from '@/components/ui/hover-card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { StatusMark, type Mark } from '@/components/status-mark'
 import { ConfirmDialog } from '@/components/confirm-button'
-import { Hut } from '@/components/hut'
+import { Hut, HutMark } from '@/components/hut'
 import { Glyph } from '@/components/glyph'
 import { ConvoRow, SIDEBAR_WIDTH, UnreadDot, WorkingRing } from '@/components/sidebar-row'
 import { GLASS, HOVER, I, PICKED } from '@/components/kit'
@@ -21,7 +21,7 @@ import { useUpdateAgent } from '@/lib/queries/agents'
 import { Face } from '@/components/agent-face'
 import { troubleOf } from '@/components/agent-status'
 import { useSignOut } from '@/features/auth/api'
-import { addHut, hereUrl, isPhone, openHut, rememberHut, savedHuts, type Hut as SavedHut } from '@/lib/native'
+import { hereUrl, isPhone, rememberHut, savedHuts, type Hut as SavedHut } from '@/lib/native'
 import { placeOf } from '@/lib/huts'
 import { useMe, useOwner } from '@/lib/queries/people'
 import { UpdateEverything } from '@/features/settings/components/update-pill'
@@ -219,11 +219,6 @@ export function companyName(website: string | null | undefined): string {
   return label ? label[0].toUpperCase() + label.slice(1) : 'OpenHut'
 }
 
-function HutMark({ website, className }: { website: string | null | undefined; className: string }) {
-  const [failed, setFailed] = useState<string | null>(null)
-  if (!website || failed === website) return <Hut className={className} />
-  return <img src={`https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=128&url=${encodeURIComponent(website)}`} alt="" onError={() => setFailed(website)} onLoad={(event) => { if (event.currentTarget.naturalWidth < 32) setFailed(website) }} className={cn('block shrink-0 rounded-[6px] object-contain', className)} />
-}
 
 const YOU_MENU = 'w-[calc(100vw-16px)] min-w-0 max-w-none rounded-[22px] border border-hair p-2 shadow-[0_6px_18px_oklch(0%_0_0/.06),0_1px_1px_oklch(0%_0_0/.05)] phone:rounded-[22px] pointer-coarse:p-2'
 const YOU_ROW = 'h-11 gap-2 rounded-xl px-3 text-base [&_svg]:size-[18px] phone:rounded-xl'
@@ -255,15 +250,15 @@ function You() {
       <div className="flex h-11 items-center gap-2 px-3"><span className="grid w-[18px] shrink-0 place-items-center"><PersonFace name={name} email={email} size={18} /></span><span className="grid min-w-0 leading-tight"><span className="truncate text-base font-medium">{name}</span><span className="truncate text-[13px]/[17px] text-mute">{email}</span></span></div>
       <div className="-mx-1 my-1 h-px bg-hair" />
       <div className="flex flex-col">
-        {huts.map((hut) => <DropdownMenuItem key={hut.origin} className={cn(YOU_ROW, hut.origin === at && 'bg-hover')} onClick={() => { if (hut.origin !== at) void openHut(hut.origin, hut.name) }}>
-          <HutMark website={hut.website} className="size-[18px]" />
-          <span className="min-w-0 truncate">{hut.name}</span>
-          <span className="ml-auto flex min-w-0 shrink items-center gap-2 pl-2">
-            {(hut.origin !== at || huts.some((each) => each.origin !== hut.origin && each.name === hut.name)) && <span className="min-w-0 truncate text-[13px] text-mute">{placeOf(hut.origin)}</span>}
-            {hut.origin === at && <I icon={Tick02Icon} size={16} className="shrink-0 text-ink" />}
-          </span>
-        </DropdownMenuItem>)}
-        <DropdownMenuItem className={YOU_ROW} onClick={addHut}><I icon={PlusSignIcon} size={18} />Add a hut</DropdownMenuItem>
+        <div className={cn(YOU_ROW, 'flex items-center')}>
+          <HutMark website={website} className="size-[18px]" />
+          <span className="min-w-0 truncate">{companyName(website)}</span>
+          <span className="ml-auto min-w-0 shrink truncate pl-2 text-[13px] text-mute">{placeOf(at)}</span>
+        </div>
+        <DropdownMenuItem className={YOU_ROW} onClick={() => navigate('/huts')}>
+          <I icon={ArrowDataTransferHorizontalIcon} size={18} />Switch hut
+          <span className="ml-auto flex items-center gap-1 pl-2 text-[13px] text-mute">{huts.length > 1 && `${huts.length} huts`}<I icon={ArrowRight01Icon} size={16} /></span>
+        </DropdownMenuItem>
       </div>
       <div className="-mx-1 my-1 h-px bg-hair" />
       <div className="flex flex-col">

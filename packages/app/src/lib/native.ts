@@ -123,6 +123,14 @@ export async function leaveHut(origin: string): Promise<void> {
   return forgetInstance()
 }
 
+export async function forgetHut(origin: string): Promise<void> {
+  const left = withoutHut({ huts: await savedHuts(), origin })
+  await Preferences.set({ key: HUTS, value: JSON.stringify(left) })
+  if (await savedInstance() !== origin) return
+  if (left[0]) await Preferences.set({ key: INSTANCE, value: left[0].origin })
+  else await Preferences.remove({ key: INSTANCE })
+}
+
 export function onLink(handler: (url: string) => void): () => void {
   if (!isPhone()) return () => {}
   void App.getLaunchUrl().then(async (launch) => {

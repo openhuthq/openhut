@@ -17,6 +17,15 @@ export function returnTo({ huts, instance, avoid }: { huts: Hut[]; instance: str
   return usable.find((hut) => hut.origin === instance)?.origin ?? usable[0]?.origin
 }
 
+export function ordered({ huts, here }: { huts: Hut[]; here: string | undefined }): Hut[] {
+  return [...huts.filter((hut) => hut.origin === here), ...huts.filter((hut) => hut.origin !== here)]
+}
+
+// ponytail: the shell reports only host:port, so two cloud huts on one host match the first; send the full origin if that bites.
+export function hutAt({ huts, host }: { huts: Hut[]; host: string }): Hut | undefined {
+  return huts.find((hut) => new URL(hut.origin).host === host)
+}
+
 // ponytail: a hut with a base path lives on a shared host, which today only the cloud does.
 export function placeOf(url: string): string {
   const at = new URL(url)
