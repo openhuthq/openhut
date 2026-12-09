@@ -38,8 +38,8 @@ export function WorkLine({ agent, work: all, notes = [], live, answered, docked 
   return <>
     <Collapsible defaultOpen={work.error !== undefined} className="text-sm text-body">
       <CollapsibleTrigger className="group/work -ml-1 flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent py-[3px] pr-2 pl-1 text-left text-inherit hover:bg-tint">
-        <Stack calls={work.calls} max={5} className="phone:hidden" />
-        <Stack calls={work.calls} max={3} className="hidden phone:flex" />
+        <Stack live={live} calls={work.calls} max={5} className="phone:hidden" />
+        <Stack live={live} calls={work.calls} max={3} className="hidden phone:flex" />
         {now
           ? <span key={now.id} role="status" className="min-w-0 truncate motion-safe:animate-[roll_.35s_cubic-bezier(.2,.8,.2,1)]"><span className="shimmer">{now.label}</span></span>
           : <span className="truncate">{summaryOf(finished)}</span>}
@@ -60,11 +60,11 @@ export function WorkLine({ agent, work: all, notes = [], live, answered, docked 
   </>
 }
 
-function Stack({ calls, max, className }: { calls: ToolCall[]; max: number; className: string }) {
+function Stack({ live, calls, max, className }: { live: boolean; calls: ToolCall[]; max: number; className: string }) {
   const { hidden, squares } = stackOf(calls, max)
   return <span className={cn('flex shrink-0 items-center pl-1.5', className)}>
     {hidden > 0 && <span className={cn(SQUARE, '-ml-1.5 w-7 pr-1.5 text-[10px] font-semibold text-mute bg-[color-mix(in_oklab,var(--ink)_8%,var(--canvas))]')}>+{hidden}</span>}
-    {squares.map((square) => <Square key={square.key} call={square.call} count={square.count} className={cn('-ml-1.5 motion-safe:animate-[pop_.4s_cubic-bezier(.34,1.56,.64,1)]', square.count > 1 && 'mr-1.5')} />)}
+    {squares.map((square) => <Square key={square.key} call={square.call} count={square.count} className={cn('-ml-1.5', live && 'motion-safe:animate-[pop_.4s_cubic-bezier(.34,1.56,.64,1)]', square.count > 1 && 'mr-1.5')} />)}
   </span>
 }
 
