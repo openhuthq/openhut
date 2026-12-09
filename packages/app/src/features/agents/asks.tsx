@@ -13,6 +13,7 @@ import { agentChangeOf, changedLines, type AskExtra, type AskIcon, type DiffLine
 import { ago } from '@/lib/format'
 import { useAnswer } from '@/lib/queries/asks'
 import { useAgents } from '@/lib/queries/agents'
+import { soulOf } from '@openhut/common/agents/soul.ts'
 
 const DECIDED: Partial<Record<Ask['status'], Decided>> = {
   done: { label: 'Applied', tone: 'success' },
@@ -31,14 +32,14 @@ function Diff({ lines, unchanged }: { lines: DiffLine[]; unchanged: number }) {
   </div>
 }
 
-function beforeOf(ask: Ask): { name?: string; instructions?: string } {
+function beforeOf(ask: Ask): { name?: string; instructions?: string; soul?: string } {
   const before = ask.input.before
-  return before && typeof before === 'object' ? before as { name?: string; instructions?: string } : {}
+  return before && typeof before === 'object' ? before as { name?: string; instructions?: string; soul?: string } : {}
 }
 
-function verbOf({ status, renamed, instructions }: { status: Ask['status']; renamed: boolean; instructions: boolean }): string {
-  const words = status === 'done' ? ['renamed itself', 'updated its instructions'] : ['rename itself', 'update its instructions']
-  const change = words.filter((_, index) => index === 0 ? renamed : instructions).join(' and ')
+function verbOf({ status, renamed, instructions, soul }: { status: Ask['status']; renamed: boolean; instructions: boolean; soul: boolean }): string {
+  const words = status === 'done' ? ['renamed itself', 'updated its instructions', 'changed its soul'] : ['rename itself', 'update its instructions', 'change its soul']
+  const change = words.filter((_, index) => [renamed, instructions, soul][index]).join(' and ')
   if (status === 'done') return change
   return `${status === 'open' ? 'wants' : 'wanted'} to ${change}`
 }
@@ -50,18 +51,19 @@ const SelfChange: AskExtra = ({ agent, ask }) => {
   const [shown, setShown] = useState(open)
   const name = typeof ask.input.name === 'string' ? ask.input.name : undefined
   const instructions = typeof ask.input.instructions === 'string' ? ask.input.instructions : undefined
+  const soul = typeof ask.input.soul === 'string' ? ask.input.soul : undefined
   const oldName = open ? agent.name : before.name
   const pick = (verb: 'approvals' | 'declines' | 'undos') => answer.mutate({ id: ask.id, verb, body: {} })
   if (ask.status === 'undone') return <div className={cn(CARD_SHELL, 'flex-row items-center gap-3 px-3.5 py-3')}>
     <span className="shrink-0 opacity-70"><Face agent={agent} size={24} /></span>
-    <span className="text-[13px] text-mute">You undid {agent.name}’s {instructions === undefined ? 'name' : 'instruction'} change. It’s back to how it was.</span>
+    <span className="text-[13px] text-mute">You undid {agent.name}’s {soul !== undefined ? 'soul' : instructions === undefined ? 'name' : 'instruction'} change. It’s back to how it was.</span>
   </div>
-  const diff = instructions === undefined ? undefined : changedLines({ before: open ? agent.instructions : before.instructions ?? '', after: instructions })
+  const diff = soul !== undefined ? changedLines({ before: soulOf(open ? agent.soul : before.soul), after: soulOf(soul) }) : instructions === undefined ? undefined : changedLines({ before: open ? agent.instructions : before.instructions ?? '', after: instructions })
   const count = diff ? diff.removed + diff.added : 0
   const toggle = diff && count > 0 && <Button type="button" variant="ghost" size="sm" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide changes' : `Show ${count === 1 ? '1 change' : `${count} changes`}`}</Button>
   const tally = diff && count > 0 && <span className="font-mono text-xs text-mute"><span className="text-tone-red">−{diff.removed}</span> <span className="text-tone-green">+{diff.added}</span></span>
   return <RequestCard agent={agent} change={ask} action={PENCIL} aside={ago(ask.createdAt)}
-    title={<><b>{agent.name}</b> {verbOf({ status: ask.status, renamed: name !== undefined, instructions: instructions !== undefined })}</>}
+    title={<><b>{agent.name}</b> {verbOf({ status: ask.status, renamed: name !== undefined, instructions: instructions !== undefined, soul: soul !== undefined })}</>}
     description={`“${ask.description}”`} error={answer.error?.message} decided={DECIDED[ask.status]}
     after={<>{toggle}<span className="ml-auto flex items-center gap-3">{tally}{ask.status === 'done' && agent.canEdit && <Button type="button" variant="secondary" size="sm" disabled={answer.isPending} onClick={() => pick('undos')}>Undo</Button>}</span></>}
     actions={<>

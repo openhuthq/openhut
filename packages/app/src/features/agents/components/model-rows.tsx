@@ -35,7 +35,7 @@ export function ModelRows({ agent, lead, className = ROW }: { agent: Agent; lead
     setWanted(id)
     open(id)
   }
-  return <ModelPicker providers={providers} value={model} onPick={(key) => key && update.mutate({ model: key }, { onError: toastError })} onSetUp={admin && agent.canEdit ? setUp : undefined} disabled={!agent.canEdit} className={className} label="Model" row>
-    {lead ?? <I icon={AiMagicIcon} size={15} className="text-mute" />}Model<span className={ROW_VALUE}><ModelValue providers={providers} value={model} known={model === agent.model ? agent.modelName : null} /></span>
+  return <ModelPicker providers={providers} value={model} effort={(update.isPending ? update.variables.effort : undefined) ?? agent.effort} onEffort={(effort) => effort !== agent.effort && update.mutate({ effort }, { onError: toastError })} onPick={(key) => key && update.mutate({ model: key }, { onError: toastError })} onSetUp={admin && agent.canEdit ? setUp : undefined} disabled={!agent.canEdit} className={className} label="Model" row>
+    {lead ?? <I icon={AiMagicIcon} size={15} className="text-mute" />}Model<span className={ROW_VALUE}><ModelValue providers={providers} value={model} known={model === agent.model ? agent.modelName : null} effort={agent.effort} /></span>
   </ModelPicker>
 }

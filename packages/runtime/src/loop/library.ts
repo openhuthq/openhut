@@ -54,10 +54,10 @@ export const library = {
     const gateway = config.cloud ? `http://${SERVER_HOST}:${config.port}/gateway` : `http://127.0.0.1:${config.gatewayPort}`
     const { api, baseUrl, model } = routeOf({ gateway, slot })
     const key = api === 'anthropic' ? `${CLAUDE_SEAT}${token}` : api === 'codex' ? CODEX_STAND_IN : token
-    const spec: Model<string> = {
+    const spec = {
       id: model, name: model, api: API[api], provider: id, baseUrl,
-      input: ['text', 'image'], cost: COST, reasoning: false, contextWindow: slot.contextLength ?? CONTEXT_WINDOW, maxTokens: MAX_TOKENS,
-    }
+      input: ['text', 'image'], cost: COST, reasoning: api !== 'openai', ...api === 'anthropic' && { compat: { forceAdaptiveThinking: true } }, thinkingLevelMap: { xhigh: 'xhigh' }, contextWindow: slot.contextLength ?? CONTEXT_WINDOW, maxTokens: MAX_TOKENS,
+    } as Model<string>
     const streams = streamsOf({ api, token })
     models.setProvider(createProvider({
       id, baseUrl, models: [spec], api: streams,
@@ -99,9 +99,15 @@ function streamsOf({ api, token }: { api: ModelApi; token: string }): ProviderSt
   }
   return {
     ...codex,
-    stream: (model, context, options) => codex.stream(model, context, { ...options, transport: 'sse', fetch: fetchAs }),
-    streamSimple: (model, context, options) => codex.streamSimple(model, context, { ...options, transport: 'sse', fetch: fetchAs }),
+    stream: (model, context, options) => codex.stream(model, context, { ...options, transport: 'sse', fetch: fetchAs, onPayload: verbose(options?.onPayload) }),
+    streamSimple: (model, context, options) => codex.streamSimple(model, context, { ...options, transport: 'sse', fetch: fetchAs, onPayload: verbose(options?.onPayload) }),
   }
+}
+
+type OnPayload = (payload: unknown, model: Model<string>) => unknown
+export const verbose = (inner: OnPayload | undefined): OnPayload => async (payload, model) => {
+  const body = (await inner?.(payload, model)) ?? payload
+  return body && typeof body === 'object' ? { ...body, text: { ...(body as { text?: object }).text, verbosity: 'medium' } } : body
 }
 
 async function originOf(id: ConversationId): Promise<Origin> {

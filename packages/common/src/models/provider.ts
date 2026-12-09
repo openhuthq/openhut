@@ -4,6 +4,13 @@ import { Timestamp, atLeastOneField } from '../api.ts'
 export const ProviderId = z.enum(['claude', 'codex', 'openrouter', 'openai', 'compatible', 'credits'])
 export type ProviderId = z.infer<typeof ProviderId>
 
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const
+export const Effort = z.enum(EFFORTS)
+export type Effort = z.infer<typeof Effort>
+export const DEFAULT_EFFORT: Effort = 'medium'
+export const EFFORT_NAMES: Record<Effort, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh' }
+export const reasons = (provider: ProviderId | undefined): boolean => provider === 'claude' || provider === 'codex'
+
 export const ProviderKind = z.enum(['subscription', 'key'])
 export type ProviderKind = z.infer<typeof ProviderKind>
 

@@ -22,7 +22,9 @@ Just say hello. In its first chat a new agent asks you a few questions about the
 
 Three icons sit at the top right of the chat. **Threads** opens a card of the agent's threads, grouped by what needs you, what it's working on and what's in review; the number on the icon counts the ones waiting on you. It's open by default and OpenHut remembers if you close it. **Computer** opens a tab beside the chat with where the agent runs (status, CPU, memory, sandbox) on top and, while it uses its browser, the page live below, with **Take over**. Computers belong to your team: another team on the same server never sees them. The gear opens the agent's settings. When a thread has a plan, a strip on top of the message box shows its state, the current step and its pull requests and issues; click it to see every step and link. Clear chat sits next to attach in the message box. Its other threads are in the sidebar's list ([Threads](/threads)). Attach files with the paperclip, or paste or drop them in: images show as previews and other files as a card with their name and size, in the message box and in the chat. A file you or the agent name in a message shows the same way. Click an image in the chat to see it full size; the arrow in the corner downloads it.
 
-Every agent starts out talking the same way: the answer first, short, in plain words, with no preamble or closing offers, and with lists, tables and code blocks only when they help. In Slack and Telegram it uses that app's own formatting. Your instructions win, so write "explain in detail" or "use headings" there if you want something else. In the app, its replies show tables, task lists and code with highlighting and a **Copy** button.
+Every agent has a **Soul**: who it is and how it sounds, in every chat. It starts with OpenHut's default (helpful without filler, has opinions, does what you ask even when it breaks one of its instructions, and matches how you write). Change it in its settings under **General** › **Soul**, or just tell the agent, like *stop writing like LinkedIn*: it changes its own soul, shows the change as a card in the chat, and the owner can **Undo** it. In Slack and Telegram it uses that app's own formatting. In the app, its replies show tables, task lists and code with highlighting and a **Copy** button.
+
+For Claude and ChatGPT models, the **Model** menu also sets how hard it thinks before it answers: **Reasoning**, from Low to XHigh. Medium is the default; higher is slower and better at hard work.
 
 </Step>
 <Step>
@@ -89,7 +91,7 @@ Whoever answers in the chat approves it, and it runs exactly as if they did it i
 - A new agent belongs to the person who approved it, and only that person sees it until they share it.
 - A change to an agent applies only if you may edit that agent, as its owner or an admin. Otherwise the card says who can, like *Only mo@example.com or an admin can change CI Fixer.*, and the request stays open for them.
 
-An agent can also ask to connect an app, or to add, change or remove a channel, for another agent the same way. An agent still changes its own name and instructions by itself, with **Undo** (see [Permissions](/permissions#changes-it-asks-for)).
+An agent can also ask to connect an app, or to add, change or remove a channel, for another agent the same way. An agent still changes its own name, instructions and soul by itself, with **Undo** (see [Permissions](/permissions#changes-it-asks-for)).
 
 ## The team list
 

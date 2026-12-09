@@ -194,7 +194,7 @@ test('asks list newest first, and ones made at the same moment keep one order', 
 })
 
 test('an agent changes its own instructions at once, with no approval, no restart and no held wake; the owner can undo it and a member can\'t', async () => {
-  const start = await db.selectFrom('agent').select(['name', 'instructions']).where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow()
+  const start = await db.selectFrom('agent').select(['name', 'instructions', 'soul']).where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow()
   activity.started('ag_chgagent')
   const applies = agentd.applies.length
   const before = told.length
@@ -210,18 +210,28 @@ test('an agent changes its own instructions at once, with no approval, no restar
   await settled()
   assert.equal(told.length, before, 'nothing to tell the agent: it made the change')
   const logged = await db.selectFrom('tool_call').select(['tool', 'reason', 'approved_by']).where('agent_id', '=', 'ag_chgagent').where('tool', '=', 'update_self').orderBy('id', 'desc').executeTakeFirstOrThrow()
-  assert.deepEqual(logged, { tool: 'update_self', reason: 'Changed its own name or instructions', approved_by: null })
+  assert.deepEqual(logged, { tool: 'update_self', reason: 'Changed its own name, instructions or soul', approved_by: null })
 
   await assert.rejects(asks.undo({ actor: { id: 'usr_chgmembr', email: 'member@example.com', role: 'member' }, id: change.id }), { status: 403 })
   const undone = await asks.undo({ actor: owner, id: change.id })
   assert.equal(undone.status, 'undone')
-  assert.deepEqual(await db.selectFrom('agent').select(['name', 'instructions']).where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow(), start)
+  assert.deepEqual(await db.selectFrom('agent').select(['name', 'instructions', 'soul']).where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow(), start)
   assert.equal((await asks.undo({ actor: owner, id: change.id })).status, 'undone', 'undoing twice is a no-op')
   await settled()
   assert.match(told.at(-1)?.text ?? '', /Your owner undid this: Changed its instructions\. It's back to how it was before\./)
   const undid = await db.selectFrom('tool_call').select(['reason', 'approved_by']).where('agent_id', '=', 'ag_chgagent').where('tool', '=', 'update_self').orderBy('id', 'desc').executeTakeFirstOrThrow()
-  assert.deepEqual(undid, { reason: 'Undid its own change of name or instructions', approved_by: 'usr_chgowner' })
+  assert.deepEqual(undid, { reason: 'Undid its own change of name, instructions or soul', approved_by: 'usr_chgowner' })
   await assert.rejects(asks.undo({ actor: owner, id: idIn(await asks.create({ agentId: 'ag_chgagent', kind: 'add_webhook', input: { name: 'No undo' }, description: 'Needed for the job', origin: app })) }), /can't be undone here/)
+})
+
+test('an agent changes its own soul at once, and the owner can undo it', async () => {
+  const start = (await db.selectFrom('agent').select('soul').where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow()).soul
+  const said = textOf(await client.callTool({ name: 'update_self', arguments: { description: 'You asked me to sound less formal', soul: '## How you sound\nlowercase, plain.', origin: app } }))
+  assert.match(said, /^Done: Changed its soul\..*Your new soul is already in effect\./)
+  assert.equal((await db.selectFrom('agent').select('soul').where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow()).soul, '## How you sound\nlowercase, plain.')
+  const [change] = (await asks.list({ actor: owner, agentId: 'ag_chgagent' })).filter((each) => each.kind === 'update_self' && each.title === 'Changed its soul')
+  await asks.undo({ actor: owner, id: change.id })
+  assert.equal((await db.selectFrom('agent').select('soul').where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow()).soul, start)
 })
 
 test('a grant made in the app reaches the agent at once without a restart, even while it is busy', async () => {

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ArrowRight01Icon, Search01Icon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
-import { PROVIDERS, modelKey, providerInfo, type Provider, type ProviderId, type ProviderModel } from '@openhut/common/models/provider.ts'
+import { EFFORTS, EFFORT_NAMES, PROVIDERS, modelKey, providerInfo, reasons, type Effort, type Provider, type ProviderId, type ProviderModel } from '@openhut/common/models/provider.ts'
+import { Slider } from '@/components/ui/slider'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuEmpty, DropdownMenuFilter, DropdownMenuInput, DropdownMenuItem, DropdownMenuLabel, DropdownMenuList, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger, MenuCheck } from '@/components/ui/dropdown-menu'
 import { Glyph } from '@/components/glyph'
 import { Choice, I, MenuCard, SOFT_TRIGGER } from '@/components/kit'
@@ -12,13 +13,15 @@ const SEARCH_FROM = 8
 
 export type PickerNone = { name: string; note: string; icon: ReactNode }
 
-export function ModelPicker({ providers, only, except, value, onPick, onSetUp, label, none, row, disabled, className, children }: {
+export function ModelPicker({ providers, only, except, value, onPick, onSetUp, effort, onEffort, label, none, row, disabled, className, children }: {
   providers: Provider[] | undefined
   only?: ProviderId
   except?: ProviderId
   value: string | null
   onPick: (key: string | null) => void
   onSetUp?: (id: ProviderId) => void
+  effort?: Effort
+  onEffort?: (effort: Effort) => void
   label: string
   none?: PickerNone
   row?: boolean
@@ -46,8 +49,17 @@ export function ModelPicker({ providers, only, except, value, onPick, onSetUp, l
           return <Choice key={info.id} icon={<Glyph name={info.id} size={16} />} name={info.id === 'compatible' ? 'Other' : info.short} detail={onSetUp ? 'Connect' : 'Not set up'} disabled={!onSetUp} onClick={() => onSetUp?.(info.id)} />
         })}
       </div>)}
+      {effort && onEffort && reasons(find({ providers, key: value }).split?.provider) && <Reasoning effort={effort} onEffort={onEffort} />}
     </MenuCard>
   </DropdownMenu>
+}
+
+function Reasoning({ effort, onEffort }: { effort: Effort; onEffort: (effort: Effort) => void }) {
+  return <div className="mt-1 border-t border-hair px-2 pt-2.5 pb-1.5" onKeyDown={(event) => event.stopPropagation()}>
+    <div className="flex items-center justify-between text-[13px]"><span className="text-mute">Reasoning</span><span className="text-ink">{EFFORT_NAMES[effort]}</span></div>
+    <Slider label="Reasoning" className="mt-1.5" min={0} max={EFFORTS.length - 1} step={1} value={EFFORTS.indexOf(effort)} onValueChange={(index) => onEffort(EFFORTS[index as number])} />
+    <div className="mt-0.5 flex justify-between text-[11px] text-mute">{EFFORTS.map((each) => <span key={each}>{EFFORT_NAMES[each]}</span>)}</div>
+  </div>
 }
 
 const GROUPS = [{ kind: 'subscription', label: 'Subscriptions' }, { kind: 'key', label: 'API keys' }] as const
@@ -92,7 +104,7 @@ function ModelRow({ provider, model, selected, onClick }: { provider: Provider; 
   </DropdownMenuItem>
 }
 
-export function ModelValue({ providers, value, none, known }: { providers: Provider[] | undefined; value: string | null; none?: PickerNone; known?: string | null }) {
+export function ModelValue({ providers, value, none, known, effort }: { providers: Provider[] | undefined; value: string | null; none?: PickerNone; known?: string | null; effort?: Effort }) {
   const { split, model } = find({ providers, key: value })
   if (!split) return <>
     <span className="grid w-3.5 shrink-0 place-items-center">{none?.icon}</span>
@@ -101,7 +113,7 @@ export function ModelValue({ providers, value, none, known }: { providers: Provi
   </>
   return <>
     <span className="grid w-3.5 shrink-0 place-items-center"><Glyph name={glyphOf(split)} size={14} /></span>
-    <span className="min-w-0 flex-1 truncate text-left">{model?.name ?? known ?? split.model} <span className="text-mute">· {providerInfo(split.provider).short}</span></span>
+    <span className="min-w-0 flex-1 truncate text-left">{model?.name ?? known ?? split.model} <span className="text-mute">· {providerInfo(split.provider).short}{effort && reasons(split.provider) && ` · ${EFFORT_NAMES[effort]}`}</span></span>
     <I icon={UnfoldMoreIcon} size={12} className="text-mute" />
   </>
 }

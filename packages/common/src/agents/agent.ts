@@ -1,6 +1,6 @@
 import * as z from 'zod/mini'
 import { Timestamp, atLeastOneField } from '../api.ts'
-import { ModelKey } from '../models/provider.ts'
+import { DEFAULT_EFFORT, Effort, ModelKey } from '../models/provider.ts'
 
 // The coding agents an agent may steer, preferred first.
 export const CODERS = ['claude', 'codex'] as const
@@ -27,6 +27,7 @@ export const Agent = z.object({
   ownerName: z.string(),
   model: ModelKey,
   modelName: z._default(z.nullable(z.string()), null),
+  effort: z._default(Effort, DEFAULT_EFFORT),
   wanted: Wanted,
   asleep: z._default(z.boolean(), false),
   status: AgentStatus,
@@ -39,6 +40,7 @@ export const Agent = z.object({
   discordUserId: z._default(z.nullable(z.string()), null),
   net: z.number(),
   instructions: z.string(),
+  soul: z._default(z.string(), ''),
   codeExecution: z.boolean(),
   browser: z.boolean(),
   coders: z._default(Coders, []),
@@ -83,7 +85,9 @@ export const UpdateAgentFields = {
   awake: z.optional(z.literal(true)),
   name: z.optional(AgentName),
   instructions: z.optional(z.string().check(z.maxLength(20_000))),
+  soul: z.optional(z.string().check(z.maxLength(20_000))),
   model: z.optional(ModelKey),
+  effort: z.optional(Effort),
   wanted: z.optional(Wanted),
   codeExecution: z.optional(z.boolean()),
   browser: z.optional(z.boolean()),
@@ -118,6 +122,7 @@ export type ListGrants = z.infer<typeof ListGrants>
 export const AgentRecord = z.object({
   name: AgentName,
   instructions: z.string().check(z.maxLength(20_000)),
+  soul: z._default(z.string().check(z.maxLength(20_000)), ''),
   face: z._default(z.nullable(Face), null),
   autoArchiveDays: z._default(AutoArchiveDays, 1),
   summary: z.optional(StoredSummary),

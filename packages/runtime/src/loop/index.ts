@@ -1,4 +1,7 @@
 import type { Conversation, ConversationView, LiveState, Submission } from '@earendil-works/pi-durable'
+import { DEFAULT_EFFORT, Effort, reasons } from '@openhut/common/models/provider.ts'
+import type { Slots } from '../plugins/models/model-slots.ts'
+import { config } from '../server/platform/config.ts'
 import { gatewayOf, type AgentCtx, type ChatEvent, type Loop } from '../core/agent.ts'
 import { pluginsFor } from '../core/plugins.ts'
 import { agentContext } from '../server/agents/agent-service.ts'
@@ -33,7 +36,7 @@ export const loop: Loop = {
     const conversation = await library.conversation({ known, agent: gatewayAgent, session })
     if (String(conversation.id) !== known) await sessions.set({ agentId: agent.id, key: session, session: String(conversation.id) })
     const model = library.model({ agentId: agent.id, token: full.token, slots: full.agent.slots })
-    await conversation.configure({ model, instructions: await promptOf({ ctx: full, system }) }, ctx)
+    await conversation.configure({ model, thinkingLevel: thinkingOf(full.agent), instructions: await promptOf({ ctx: full, system }) }, ctx)
 
     const queue: ChatEvent[] = []
     let wake = () => {}
@@ -158,3 +161,5 @@ function reasonOf(settled: { status: string; reason?: unknown }): string {
   if (typeof reason === 'string') return `The agent couldn't answer: ${reason}.`
   return `The agent couldn't answer: ${[reason?.reason, reason?.detail].filter(Boolean).join(', ') || 'unknown error'}.`
 }
+
+export const thinkingOf = ({ slots, effort }: { slots: Slots; effort?: string }): Effort | 'off' => reasons(slots.primary.provider) ? Effort.safeParse(effort).data ?? DEFAULT_EFFORT : 'off'
