@@ -362,3 +362,4 @@ the installer, agentd and the e2e run live here. `openhut-server.md` covers the 
 - **Vite in a worktree can serve stale modules on a Mac.** If an edit doesn't show after a reload (`fetch(file, {cache:'no-store'})` returns old code), run Vite with `server.watch.usePolling: true`; `CHOKIDAR_USEPOLLING` is ignored by Vite 8.
 
 - **Phone panes open full screen (owner, 2026-12-09).** Artifacts and files on a phone use `Dialog size="full"`: the whole screen, an X at the left of the header, no grabber and no swipe-down. `index.css` hides every `button[aria-label=Close]` inside a dialog except `confirm` and `full`, so a Close button you add to another dialog size won't show on the phone.
+- **Word fade only on a live reply (2026-12-09).** `LIVE_WORDS` wraps each word in a span that fades in. Turning it on for a reply that just stopped re-renders every span, so the whole reply blinks on Stop. Keep it to `live` blocks.
