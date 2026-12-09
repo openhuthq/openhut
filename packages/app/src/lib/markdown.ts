@@ -31,23 +31,29 @@ export function media(text: string): string {
 
 type HNode = { type: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: HNode[] }
 
-export function words(options: { still?: number; seen?: (count: number) => void } = {}) {
+export function words(options: { still?: number; ageOf?: (index: number) => number; seen?: (count: number) => void } = {}) {
   return (tree: HNode) => {
     const count = { n: 0 }
-    wrapWords({ node: tree, still: options.still ?? 0, count })
+    wrapWords({ node: tree, still: options.still ?? 0, ageOf: options.ageOf, count })
     options.seen?.(count.n)
   }
 }
 
-function wrapWords({ node, still, count }: { node: HNode; still: number; count: { n: number } }): void {
+function wrapWords({ node, still, ageOf, count }: { node: HNode; still: number; ageOf?: (index: number) => number; count: { n: number } }): void {
   if (!node.children || node.tagName === 'pre' || node.tagName === 'code') return
   node.children = node.children.flatMap((child) => {
     if (child.type !== 'text') {
-      wrapWords({ node: child, still, count })
+      wrapWords({ node: child, still, ageOf, count })
       return [child]
     }
     return (child.value ?? '').split(/(\s+)/).filter(Boolean).map((part) => /^\s+$/.test(part)
       ? { type: 'text', value: part }
-      : { type: 'element', tagName: 'span', properties: { className: count.n++ < still ? [] : ['w'] }, children: [{ type: 'text', value: part }] })
+      : wordSpan({ part, index: count.n++, still, ageOf }))
   })
+}
+
+function wordSpan({ part, index, still, ageOf }: { part: string; index: number; still: number; ageOf?: (index: number) => number }): HNode {
+  const age = ageOf?.(index) ?? 0
+  const properties = index < still ? {} : age > 0 ? { className: ['w'], style: `animation-delay:-${Math.round(age)}ms` } : { className: ['w'] }
+  return { type: 'element', tagName: 'span', properties, children: [{ type: 'text', value: part }] }
 }

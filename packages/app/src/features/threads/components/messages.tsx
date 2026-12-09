@@ -215,7 +215,7 @@ const STOP_GAP_MS = 2000
 const ReplyText = memo(function ReplyText({ id, text, found, live }: { id?: string; text: string; found: Set<string> | undefined; live: boolean }) {
   const plugins = useMemo(() => found?.size ? [remarkGfm, linkHomeFiles(found), fileLines] : [remarkGfm, fileLines], [found])
   const [still] = useState(() => live || !id ? undefined : stillAfterStop(id))
-  const rehype = useMemo((): MarkdownOptions['rehypePlugins'] => live && id ? [[words, { seen: (count: number) => noteShown({ id, count }) }]] : live ? LIVE_WORDS : still === undefined ? undefined : [[words, { still }]], [live, id, still])
+  const rehype = useMemo((): MarkdownOptions['rehypePlugins'] => live && id ? [[words, { seen: (count: number) => noteShown({ id, count }) }]] : live ? LIVE_WORDS : still === undefined ? undefined : [[words, still]], [live, id, still])
   return <div className="msg-t text-base/[22px]"><Markdown remarkPlugins={plugins} rehypePlugins={rehype} components={REPLY_PARTS}>{text}</Markdown></div>
 })
 
@@ -228,12 +228,13 @@ function noteShown({ id, count }: { id: string; count: number }) {
   if (shownWords.size > 50) shownWords.delete(shownWords.keys().next().value ?? '')
 }
 
-function stillAfterStop(id: string): number | undefined {
+function stillAfterStop(id: string): { still: number; ageOf: (index: number) => number } | undefined {
   const seen = shownWords.get(id)
   shownWords.delete(id)
   const now = Date.now()
   if (!seen?.length || now - (seen.at(-1)?.at ?? 0) > STOP_GAP_MS) return undefined
-  return seen.filter((each) => each.at <= now - WORD_FADE_MS).at(-1)?.count ?? 0
+  const still = seen.filter((each) => each.at <= now - WORD_FADE_MS).at(-1)?.count ?? 0
+  return { still, ageOf: (index) => now - (seen.find((each) => each.count > index)?.at ?? now) }
 }
 
 const Handed = z.object({ handoff: z.literal('done'), to: z.array(z.string()) })
