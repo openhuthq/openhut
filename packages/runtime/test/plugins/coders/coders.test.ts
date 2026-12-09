@@ -20,6 +20,9 @@ test('a coding agent is offered when off, signed in when on, and the first one i
   assert.match(on.instructions ?? '', /preferred/)
   assert.deepEqual(on.secrets, { ANTHROPIC_BASE_URL: 'http://gw/u/anthropic', ANTHROPIC_AUTH_TOKEN: 'tok', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' })
   assert.doesNotMatch(codex.agent!(ctxWith(['claude', 'codex'])).instructions ?? '', /preferred/)
+  const flags = codex.agent!(ctxWith(['codex'])).secrets?.CODEX_FLAGS ?? ''
+  assert.match(flags, /-c model_provider=openhut .*-c model_providers\.openhut\.base_url=http:\/\/gw\/u\/codex .*env_key=CODEX_API_KEY/, 'Codex ignores OPENAI_BASE_URL, so its provider comes from flags')
+  assert.doesNotMatch(flags, /\s{2}|"/, 'the flags split on spaces in bash')
   assert.equal(claudeCode.skill?.description.includes('Claude Code'), true)
 })
 
@@ -27,6 +30,6 @@ test('each coding agent has its own skill, with its ask to turn it on', () => {
   assert.match(skillIndex(), /openhut-claude-code/)
   assert.match(skillIndex(), /openhut-codex/)
   assert.match(readSkill({ name: 'openhut-claude-code' }), /tmux new -d -s cc-<topic>[\s\S]*use_claude_code/)
-  assert.match(readSkill({ name: 'openhut-codex' }), /codex exec[\s\S]*use_codex/)
+  assert.match(readSkill({ name: 'openhut-codex' }), /codex \$CODEX_FLAGS exec[\s\S]*use_codex/)
   assert.ok(ownTools().has('use_claude_code') && ownTools().has('use_codex'))
 })

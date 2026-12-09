@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { DEFAULT_SOUL } from '@openhut/common/agents/soul.ts'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { Kysely, PGliteDialect, sql, type Selectable } from 'kysely'
@@ -78,7 +79,7 @@ const createAll = (): Promise<void> => orgScope.everywhere(async () => {
     token_hash text unique, member_id text references member(id), data text not null default '{}', expires_at timestamptz not null,
     created_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists agent (
-    id text primary key, name text not null, owner_id text not null references member(id), instructions text not null,
+    id text primary key, name text not null, owner_id text not null references member(id), instructions text not null, soul text not null default '', effort text not null default 'medium',
     summary text not null default '', face text, profile text, featured boolean not null default false,
     model text not null default 'claude:sonnet', fallback_model text, helper_models text not null default '{}',
     net integer unique not null check (net between 1 and 250), code_execution boolean not null default true,
@@ -132,6 +133,7 @@ async function dropRetired(): Promise<void> {
   await pglite.exec('drop table if exists computer; alter table agent drop column if exists runs_on')
   await oneMemoryList()
   await pglite.exec("alter table agent add column if not exists coders text[] not null default '{}'")
+  await sql`update agent set soul = ${DEFAULT_SOUL} where soul = ''`.execute(db)
 }
 
 async function oneMemoryList(): Promise<void> {

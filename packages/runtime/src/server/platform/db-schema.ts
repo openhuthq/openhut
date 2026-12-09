@@ -11,7 +11,7 @@ export interface Database {
   code: { org_id: Generated<string>; id: string; kind: 'invite' | 'password_reset' | 'phone' | 'telegram' | 'oauth' | 'github_install'; token_hash: string | null; member_id: string | null; data: Generated<string>; expires_at: Timestamp; created_at: Generated<Date> }
   setting: { org_id: Generated<string>; name: string; value: string }
   agent: { org_id: Generated<string>;
-    id: string; name: string; owner_id: string; instructions: string; summary: Generated<string>; face: Generated<string | null>; profile: Generated<string | null>; featured: Generated<boolean>
+    id: string; name: string; owner_id: string; instructions: string; soul: Generated<string>; effort: Generated<'low' | 'medium' | 'high' | 'xhigh'>; summary: Generated<string>; face: Generated<string | null>; profile: Generated<string | null>; featured: Generated<boolean>
     model: string; fallback_model: string | null; helper_models: Generated<string>; net: number
     code_execution: Generated<boolean>; web_browser: Generated<boolean>; coders: Generated<string[]>; shared: Generated<boolean>; auto_archive_days: Generated<number | null>
     awake: Generated<boolean>; channel_key: string; token_epoch: Generated<number>; compute_usd: Generated<number>; last_active_at: Timestamp | null; created_at: Generated<Date>

@@ -1,17 +1,14 @@
+import { soulOf } from '@openhut/common/agents/soul.ts'
 import { definePlugin } from '../../core/plugin.ts'
 
-export const TALK_PROMPT = `## How you talk
+export const HOUSE_RULES = `## House rules
 
-Follow your owner's preferences for how you write.
-
-- Start with the answer or the question you need answered. Use plain words and give as much detail as the person asks for.
-- Use Markdown when it helps. Skip filler, repeated links, decorative headings and emoji.
 - For status updates, say what happened and who needs to act. Add up to four short bullets if useful.
 - When a routine or webhook run has nothing new for anyone, reply [SILENT].`
 
 export const base = definePlugin({
   name: 'base',
-  agent: () => ({
-    instructions: TALK_PROMPT,
+  agent: ({ agent }) => ({
+    instructions: `${soulOf(agent.soul)}\n\n${HOUSE_RULES}`,
   }),
 })

@@ -6,7 +6,7 @@ import { config } from '../server/platform/config.ts'
 import { agentSubnet } from '../server/platform/network.ts'
 
 export type AgentCtx = {
-  agent: { id: string; name: string; instructions: string; slots: Slots; net: number; code_execution: boolean; web_browser: boolean; coders: string[]; profile?: string | null }
+  agent: { id: string; name: string; instructions: string; soul?: string; effort?: string; slots: Slots; net: number; code_execution: boolean; web_browser: boolean; coders: string[]; profile?: string | null }
   gateway: string
   token: string
   channelKey: string

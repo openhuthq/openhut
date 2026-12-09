@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import { AiMagicIcon, AiBrain01Icon, CheckListIcon, TaskEdit01Icon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, Globe02Icon, CloudIcon, StarIcon, UserMultipleIcon, PinIcon, PinOffIcon, Delete02Icon, Cancel01Icon, HistoryIcon, Key01Icon, Notification01Icon, SecurityLockIcon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { SparklesIcon, AiMagicIcon, AiBrain01Icon, CheckListIcon, TaskEdit01Icon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, Globe02Icon, CloudIcon, StarIcon, UserMultipleIcon, PinIcon, PinOffIcon, Delete02Icon, Cancel01Icon, HistoryIcon, Key01Icon, Notification01Icon, SecurityLockIcon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Agent, Coder } from '@openhut/common/agents/agent.ts'
 import type { BrandName } from '@/components/brand-icons'
 import { useProviders } from '@/lib/queries/models'
@@ -26,6 +26,7 @@ import { EmptyState } from '@/components/empty-state'
 import { KeysList } from '@/features/agents/components/secrets'
 import { ActivityList } from '@/features/agents/components/activity-dialog'
 import { SkillsBrowser, type Crumb } from '@/features/agents/components/skills-dialog'
+import { DEFAULT_SOUL, soulOf } from '@openhut/common/agents/soul.ts'
 import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
 import { useDeleteAgent } from '@/features/agents/api/agents'
 import { useChannels, useDeleteChannel } from '@/features/agents/api/channels'
@@ -160,6 +161,9 @@ function GeneralPane({ agent }: { agent: Agent }) {
         <AccessPicker owner={agent.owner ?? agent.ownerId} value={{ shared: agent.shared, people: agent.people }} title="Who can use it" className={cn(GROW, 'data-disabled:hover:bg-transparent')} disabled={!agent.canManage} lead={<Tile hue="text-hue-amber" icon={UserMultipleIcon} />}
           onChange={(access) => updateAgent.mutate(access, { onError: toastError })} />
         <ComputerRow agent={agent} />
+        <Button type="button" variant="bare" disabled={!agent.canEdit} className={cn(GROW, 'hover:bg-hover')} onClick={() => open('does:soul')}>
+          <Tile hue="text-hue-red" icon={SparklesIcon} /><Two title="Soul" note="Who it is and how it sounds, in every chat" /><span className={VALUE}>{soulOf(agent.soul).trim() === DEFAULT_SOUL ? 'Default' : 'Custom'}<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>
+        </Button>
       </Group>
       <Group title="Capabilities" note={`Running code is always on. Turn on what else ${agent.name} may use.`}>
         <label className={GROW}><Tile hue="text-hue-sky" icon={Globe02Icon} /><Two title="Browser" note="A real Chrome it drives, and you can take over" />

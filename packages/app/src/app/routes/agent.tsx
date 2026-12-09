@@ -153,7 +153,7 @@ function Dialogs({ agent, dialog, detail, onClose }: { agent: Agent; dialog: Age
   switch (dialog) {
     case 'setup': return <SetupDialog agent={agent} tab={detail} onClose={close}><SetupChild agent={agent} /></SetupDialog>
     case 'new': return <NewAgentDialog onClose={close} modelSteps={NewAgentSteps} />
-    case 'does': return <DoesDialog agent={agent} onClose={close} />
+    case 'does': return <DoesDialog agent={agent} tab={detail === 'soul' ? 'soul' : 'instructions'} onClose={close} />
     case 'customize': return agent.canEdit ? <CustomizeDialog agent={agent} draft={detail === 'draft'} onClose={close} /> : null
     case 'memory':
     case 'routines': return <RoutinesDialog agent={agent} open={detail} onClose={close} />

@@ -1,4 +1,5 @@
 import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
+import { DEFAULT_SOUL } from '@openhut/common/agents/soul.ts'
 import { isStarter, starterInstructions } from '@openhut/common/asks/ask.ts'
 import type { Selectable } from 'kysely'
 import { randomBytes } from 'node:crypto'
@@ -107,7 +108,7 @@ export const agentService = {
     const text = (instructions || starterInstructions(clean)).slice(0, 20_000)
     const picked = model ?? defaultModel()
     await db.insertInto('agent').values({
-      id, name: clean, owner_id: actor.id, instructions: text, face: face ?? null, summary: summary?.trim() ? oneLine(summary) : '', profile: profile ?? null, featured,
+      id, name: clean, owner_id: actor.id, instructions: text, soul: DEFAULT_SOUL, face: face ?? null, summary: summary?.trim() ? oneLine(summary) : '', profile: profile ?? null, featured,
       model: picked, net: await freeNet(), web_browser: browser, shared, channel_key: seal(randomBytes(24).toString('hex')),
     }).execute()
     await setAccess({ id, ...access })
@@ -266,9 +267,9 @@ async function ungranted({ actor, id }: { actor: Caller; id: string }): Promise<
 
 async function updated({ actor, id, patch }: { actor: Caller; id: string; patch: UpdateAgent }): Promise<Agent> {
   const found = await agentService.find({ id })
-  const { codeExecution, browser, coders, model, shared, people, sidebars, summary, wanted, ...rest } = patch
+  const { codeExecution, browser, coders, model, effort, shared, people, sidebars, summary, wanted, ...rest } = patch
   const fields = { ...rest, ...summary !== undefined && { summary: oneLine(summary) } }
-  const controls = codeExecution !== undefined || browser !== undefined || coders !== undefined || model !== undefined || shared !== undefined || people !== undefined || sidebars !== undefined
+  const controls = codeExecution !== undefined || browser !== undefined || coders !== undefined || model !== undefined || effort !== undefined || shared !== undefined || people !== undefined || sidebars !== undefined
   if (controls && !mayEdit({ facts: found, actor })) throw new HttpError(403, `Only ${found.owner} or an admin can change where ${found.value.name} runs, its model, what it can run, or who can use it.`, { param: Object.keys(patch)[0] })
   if (!controls && !mayEdit({ facts: found, actor })) throw new HttpError(403, `Only ${found.owner} or an admin can change ${found.value.name}. You can chat with it.`)
   requireModel(model === found.control?.model ? undefined : model)
@@ -279,8 +280,8 @@ async function updated({ actor, id, patch }: { actor: Caller; id: string; patch:
   const name = fields.name === undefined ? undefined : cleanName(fields.name)
   const value: AgentRecord = { ...facts.value, ...name && fields.instructions === undefined && isStarter(facts.value) && { instructions: starterInstructions(name) }, ...fields, ...name && { name } }
   await db.updateTable('agent').set({
-    name: value.name, instructions: value.instructions, face: value.face, summary: value.summary ?? '', profile: value.profile ?? null, featured: value.featured, auto_archive_days: value.autoArchiveDays,
-    shared: !personal, ...model && { model }, ...codeExecution !== undefined && { code_execution: codeExecution }, ...browser !== undefined && { web_browser: browser }, ...coders && { coders: [...new Set(coders)] },
+    name: value.name, instructions: value.instructions, soul: value.soul, face: value.face, summary: value.summary ?? '', profile: value.profile ?? null, featured: value.featured, auto_archive_days: value.autoArchiveDays,
+    shared: !personal, ...model && { model }, ...effort && { effort }, ...codeExecution !== undefined && { code_execution: codeExecution }, ...browser !== undefined && { web_browser: browser }, ...coders && { coders: [...new Set(coders)] },
   }).where('id', '=', id).execute()
   if (access) await setAccess({ id, ...access })
   await tellAgent(id)
@@ -362,7 +363,7 @@ async function factsFor(rows: AgentRow[]): Promise<AgentFacts[]> {
   const emails = ({ id, kind }: { id: string; kind: 'use' | 'sidebar' }) => access.filter((each) => each.agent_id === id && each.kind === kind).flatMap((each) => email.get(each.member_id) ?? [])
   return rows.map((row) => ({
     id: row.id, owner: email.get(row.owner_id) ?? '', personal: !row.shared, row,
-    value: { name: row.name, instructions: row.instructions, face: row.face, autoArchiveDays: row.auto_archive_days, ...row.summary && { summary: row.summary }, ...row.profile && { profile: row.profile }, featured: row.featured, createdAt: new Date(row.created_at).toISOString() },
+    value: { name: row.name, instructions: row.instructions, soul: row.soul, face: row.face, autoArchiveDays: row.auto_archive_days, ...row.summary && { summary: row.summary }, ...row.profile && { profile: row.profile }, featured: row.featured, createdAt: new Date(row.created_at).toISOString() },
     control: {
       model: row.model, codeExecution: row.code_execution, browser: row.web_browser, coders: row.coders as Coder[],
       grants: grants.filter((each) => each.agent_id === row.id).map((each) => ({ connection: each.connection_id, at: new Date(each.created_at).toISOString() })),
@@ -400,9 +401,9 @@ async function agentOf({ facts, actor, states }: { facts: AgentFacts; actor: Cal
   const health = await healthOf({ row, state: states?.[facts.id] })
   const discordUserId = await discordUserOf(facts.id)
   return {
-    id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? defaultModel(), modelName: modelNameOf(control?.model ?? defaultModel()), wanted: 'running', asleep: !row?.awake,
+    id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? defaultModel(), effort: row.effort, modelName: modelNameOf(control?.model ?? defaultModel()), wanted: 'running', asleep: !row?.awake,
     status: statusOf(states?.[facts.id]), health: health.health, healthDetail: health.detail, summary: value.summary ?? '', about: value.summary || jobOf({ instructions: value.instructions, name: value.name }), profile: value.profile ?? null, featured: value.featured, discordUserId, net: row.net,
-    instructions: value.instructions, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, coders: control?.coders ?? [], face: value.face, canEdit: mayEdit({ facts, actor }),
+    instructions: value.instructions, soul: value.soul, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, coders: control?.coders ?? [], face: value.face, canEdit: mayEdit({ facts, actor }),
     changedBy: null, shared: !facts.personal, people: facts.control?.people ?? [], sidebars: facts.control?.sidebars ?? [], inSidebar: inSidebar(accessOf(facts), actor.email), owner: facts.owner,
     canManage: mayEdit({ facts, actor }), ...apply.state(facts.id), autoArchiveDays: value.autoArchiveDays, createdAt: value.createdAt,
   }

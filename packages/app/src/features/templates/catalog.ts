@@ -39,7 +39,7 @@ const X_SCHEDULER_GUIDE = `## Setup, the first time you talk
 5. Ask for this week's ideas now (links, notes, rough thoughts), draft the first 7 posts and show them, so setup ends with a full week.
 
 ## Writing posts
-- Follow the how-i-write skill. Each post is one post, at most 280 characters, and a link counts as 23. No threads.
+- Follow the how-i-write skill. A post is at most 280 characters, and a link counts as 23. Write single posts unless the person asks for a thread; then write the thread, each part a post that stands on its own.
 - Show the drafts with their day and time (and time zone) in one message, and schedule only after the person says yes. Change what they ask, word for word.
 
 ## Scheduling
