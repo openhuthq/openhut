@@ -18,6 +18,7 @@ config.fakeAgents = true
 let seen: IncomingHttpHeaders = {}
 const dev = createServer((req, res) => {
   seen = req.headers
+  if (req.url?.endsWith('/down')) return void res.writeHead(502, { 'content-type': 'text/plain' }).end('502 Bad Gateway')
   res.writeHead(200, { 'content-type': 'text/html', 'set-cookie': 'openhut_session=stolen; Path=/', 'x-frame-options': 'DENY' }).end(`dev ${req.url}`)
 })
 dev.on('upgrade', (req, socket) => {
@@ -62,6 +63,11 @@ test('a live artifact proxies its dev server without the person\'s cookies, sand
   })
   assert.match(echoed, /^HTTP\/1.1 101/)
   assert.match(echoed, new RegExp(`echo ${path.replace(/[/]/g, '\\/')}\\?token=t ping$`))
+
+  const down = await fetch(`${base}${path}down`, { headers: { accept: 'text/html' } })
+  assert.equal(down.status, 200)
+  assert.match(await down.text(), /Waiting for the dev server on port \d+\. This page retries by itself/)
+  assert.equal((await fetch(`${base}${path}down`)).status, 502)
 
   await db.updateTable('agent').set({ awake: false }).where('id', '=', 'ag_liveone').execute()
   assert.equal((await fetch(`${base}${path}`)).status, 409)
