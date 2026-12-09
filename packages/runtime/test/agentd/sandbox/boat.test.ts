@@ -160,6 +160,18 @@ test('at startup, older boxes are renamed, and a stopped one stays stopped', asy
   for (const id of ['run', 'zz']) boxes.delete(`bx_${id}`)
 })
 
+test('a conf file changed after launch reaches the running box before its next command', async () => {
+  await boat.set('ag_boattest', 'running')
+  writeFileSync(join(data, 'agent-conf/ag_boattest/box.json'), '{"env":{"API_SERVER_KEY":"k","ANTHROPIC_BASE_URL":"x"}}\n')
+  commands.length = 0
+  await (await boat.exec({ id: 'ag_boattest', command: ['true'] })).exit
+  assert.match(commands[0]!.stdin ?? '', /base64 -d > '\/opt\/agent\/opt\/openhut\/box\.json'/, 'the new file is written first')
+  assert.match(commands[1]!.command, /true/)
+  commands.length = 0
+  await (await boat.exec({ id: 'ag_boattest', command: ['true'] })).exit
+  assert.equal(commands.length, 1, 'an unchanged file is not written again')
+})
+
 test('a file body goes to the box on stdin, never on the command line', async () => {
   commands.length = 0
   const body = 'A'.repeat(300_000)
