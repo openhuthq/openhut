@@ -87,14 +87,13 @@ An npm-workspaces monorepo run with Turborepo, laid out like Skyfleet.
 `ghcr.io/openhuthq/openhut` (`--target main`, on `--target system`: dind, gVisor, agent-browser, Caddy and the pinned agent image
 (its OS; the agent runs no program of its own besides the health server), so nothing downloads on the server; then the tree and the
 built App; entrypoint `install/main-start.sh`) is the container `openhut`: privileged, read-only root, data in `openhut-data`, its own
-Docker in `openhut-docker`, network `openhut`, no published ports. The ports belong to `openhut-proxy`, a Caddy container from the same image that outlives updates (recreated only
-when its `openhut.proxy` label, the ports and network, changes): it reads the Caddyfile the server writes to the shared `openhut-proxy`
+Docker in `openhut-docker`, network `openhut`, no published ports. The containers are one Docker Compose project (`install/compose.yml`, copied with its settings to `/data/compose` by `install/up.sh`, which install.sh runs from the new image). The ports belong to `openhut-proxy`, a Caddy container from the same image that outlives updates (recreated only when its ports or network change): it reads the Caddyfile the server writes to the shared `openhut-proxy`
 volume (`OPENHUT_CADDYFILE`) and sends everything to `openhut:8787` with `lb_try_duration 180s`, so requests made while `openhut`
 restarts wait instead of failing. It publishes 80, 443 and 127.0.0.1:8787, or with `install.sh proxy <port> [network]` only
 <port> (joining that Docker network as `openhut`, with no HTTPS of its own; kept as `OPENHUT_PROXY` env for updates). As root,
 `main-start.sh` applies the agents' firewall (`install/agents-firewall.sh`), starts dockerd and agentd (socket
 `/run/agentd/agentd.sock`, group `openhut`), then runs the server as user `openhut`, which talks to that socket. install.sh prints the
-address to open and goes back to the previous container if the new one fails its health check. There are no other computers: every agent runs here (Cloud: on Boat).
+address. An update has the running app save its database (`openhut backup`, PGlite and `loop.sqlite` to `/data/app/backups`), then runs `docker compose up --wait`; if the new app fails its health check, up.sh restores that copy and the previous image. Every boot adds any column a table lacks (`migrate()` builds the tables in a scratch `wanted` schema first), so a release needs no schema check. There are no other computers: every agent runs here (Cloud: on Boat).
 The main also runs `openhut-updater` (`install/updater.sh`): Settings › Updates has the server write `/data/update/request`
 with the sha256 of the install.sh it checked at `OPENHUT_URL`, and the updater runs that install.sh if it still matches.
 `.github/workflows/runtime-image.yml` builds it (linux/amd64 and linux/arm64, each on its own native runner),

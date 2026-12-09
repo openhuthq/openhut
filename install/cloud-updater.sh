@@ -1,6 +1,6 @@
 #!/bin/sh
 # Cloud's updater: runs as openhut-cloud-updater beside openhut-cloud-server, with the Docker socket and the server's volume at /data.
-# Settings › Updates writes /data/update/request; this swaps the server to the image that install.sh pins, keeps a copy of the data, and goes back if the new one isn't healthy.
+# Settings › Updates writes /data/update/request; this swaps the server to the image that install.sh pins, has the old server save its database first, and goes back if the new one isn't healthy.
 set -u
 cd /tmp || exit 1
 C=${OPENHUT_CLOUD_CONTAINER:-openhut-cloud-server}
@@ -23,22 +23,21 @@ swap() { # <sha256 the server checked>
   mem=$(docker inspect "$C" -f '{{.HostConfig.Memory}}')
   net=$(docker inspect "$C" -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' | cut -d' ' -f1)
   vol=$(docker inspect "$C" -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}')
+  backup=$(docker exec "$C" openhut backup) || { rm -f "$env"; say "couldn't save the database before updating (is the disk full?), so nothing changed"; return 1; }
   docker rm -f "$C-old" >/dev/null 2>&1
   docker rename "$C" "$C-old" && docker stop -t 10 "$C-old" >/dev/null
-  rm -rf "/data/app.before-$build"
-  if ! cp -a /data/app "/data/app.before-$build"; then
-    docker rename "$C-old" "$C"; docker start "$C" >/dev/null; rm -f "$env"
-    say "couldn't keep a copy of the data (is the disk full?), so nothing changed"; return 1
-  fi
   docker run -d --name "$C" --env-file "$env" --memory "$mem" --restart unless-stopped -v "$vol:/data" --network "$net" "$img" >/dev/null
   rm -f "$env"
   if healthy "$C"; then
     docker rm "$C-old" >/dev/null
-    ls -dt /data/app.before-[0-9]* 2>/dev/null | tail -n +3 | xargs -r rm -rf
+    rm -rf /data/app.before-[0-9]*
     return 0
   fi
   docker rm -f "$C" >/dev/null 2>&1
-  rm -rf /data/app && cp -a "/data/app.before-$build" /data/app
+  owner=$(stat -c %u:%g /data/app) old=$(basename "$backup" .tar.gz | sed 's/^pglite-//')
+  rm -rf /data/app/pglite && mkdir /data/app/pglite && tar -xzf "$backup" -C /data/app/pglite && echo "$old" > /data/app/pglite.version
+  [ ! -f "/data/app/backups/loop-$old.sqlite" ] || { rm -f /data/app/loop.sqlite-wal /data/app/loop.sqlite-shm; cp "/data/app/backups/loop-$old.sqlite" /data/app/loop.sqlite; }
+  chown -R "$owner" /data/app/pglite /data/app/pglite.version /data/app/loop.sqlite 2>/dev/null
   docker rename "$C-old" "$C" && docker start "$C" >/dev/null
   say "the new release didn't come up, so the previous one is running again"; return 1
 }

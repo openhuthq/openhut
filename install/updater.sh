@@ -14,16 +14,7 @@ clear_request() {
   docker run --rm -v openhut-data:/data --entrypoint rm "$(docker container inspect -f '{{.Image}}' "$(hostname)")" -f "$REQUEST" >/dev/null 2>&1 && [ ! -s "$REQUEST" ]
 }
 
-old=$(docker container inspect -f '{{.Image}}' openhut-updater-old 2>/dev/null) && { docker rm -f openhut-updater-old >/dev/null; docker image rm "$old" >/dev/null 2>&1; }
 exec 9>/data/install.lock
-if flock -n 9 && docker container inspect openhut-previous >/dev/null 2>&1; then
-  echo "openhut: an update didn't finish, so the previous version is back"
-  docker rm -f openhut >/dev/null 2>&1
-  docker run --rm -v openhut-data:/data --entrypoint sh "$(docker container inspect -f '{{.Image}}' openhut-previous)" \
-    -c '[ ! -d /data/app.before-update ] || { rm -rf /data/app && cp -a /data/app.before-update /data/app; }'
-  docker rename openhut-previous openhut && docker start openhut >/dev/null
-fi
-flock -u 9
 while :; do
   if [ -s "$REQUEST" ] && flock -n 9; then
     sha='' version=''

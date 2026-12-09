@@ -9,7 +9,7 @@ import { answerErrors, messageOf } from './platform/http-error.ts'
 import { webApp } from './platform/web-app.ts'
 import { writeCaddyfile } from './platform/address.ts'
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod'
-import { adminController, healthController, updateController } from './admin/admin-controller.ts'
+import { adminController, backupController, healthController, updateController } from './admin/admin-controller.ts'
 import { agentController } from './agents/agent-controller.ts'
 import { memoryController } from './agents/memory-controller.ts'
 import { templateController } from './templates/template-controller.ts'
@@ -53,6 +53,7 @@ await app.register(meController, { prefix: '/api/me' })
 await app.register(setupController, { prefix: '/api/install' })
 await app.register(ownerResetController, { prefix: '/api/owner-resets' })
 await app.register(addressController, { prefix: '/api/address' })
+await app.register(backupController, { prefix: '/api/backups' })
 await app.register(peopleController, { prefix: '/api/members' })
 await app.register(sessionController, { prefix: '/api/sessions' })
 await app.register(inviteController, { prefix: '/api/invites' })

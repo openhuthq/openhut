@@ -6,9 +6,11 @@ icon: updates
 
 **Settings › Admin**, under **Updates**. When **An update is ready**, press **Update now**. **What's new** links to the [changelog](https://openhut.dev/changelog).
 
-OpenHut restarts once, and your address keeps answering: a page or message sent during the restart waits a few seconds instead of failing. The first update to this way of updating moves the ports to a small `openhut-proxy` container, so that one restart still drops requests for a minute or two. Agents keep running unless the update changes the part that runs them; then they restart once and pick up where they left off. A browser tab that was open during the update shows **OpenHut updated** with **Reload**; reload it to get the new version.
+OpenHut restarts once, and your address keeps answering: a page or message sent during the restart waits a few seconds instead of failing. Before the restart, the running version saves a copy of your database, so nothing is copied while OpenHut is down. Agents keep running unless the update changes the part that runs them; then they restart once and pick up where they left off. A browser tab that was open during the update shows **OpenHut updated** with **Reload**; reload it to get the new version.
 
-If the new version doesn't start, OpenHut goes back to the previous one with your data as it was, and shows **Try again**.
+If the new version doesn't start, OpenHut goes back to the previous one with the database it saved, and shows **Try again**. The last two saved copies stay in `/data/app/backups`; `docker exec openhut openhut backup` saves one any time.
+
+The server runs as a Docker Compose project named `openhut`, with its settings in `/data/compose` on the `openhut-data` volume.
 
 Once the new version is up, OpenHut removes the old versions it downloaded before, so they don't fill the disk. It never touches your data or anything else on the server.
 

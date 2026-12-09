@@ -6,6 +6,7 @@ import { config } from './config.ts'
 import type { Database } from './db-schema.ts'
 import { HttpError } from './http-error.ts'
 import { HOME_ORG, orgScope } from './org-scope.ts'
+import { log } from './events.ts'
 import { upgrade } from './upgrade.ts'
 
 const ID = /^[a-z]+_[a-z0-9]{8}$/
@@ -30,7 +31,34 @@ export async function findRow<T extends 'agent' | 'channel' | 'connection_access
 
 export const isUniqueViolation = (err: unknown): boolean => typeof err === 'object' && err !== null && 'code' in err && err.code === '23505'
 
-export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
+export async function migrate(): Promise<void> {
+  await import('../../core/plugins.ts')
+  await pglite.exec('drop schema if exists wanted cascade; create schema wanted; set search_path to wanted')
+  try { await createAll() } finally { await pglite.exec('set search_path to public') }
+  await addMissingColumns()
+  await pglite.exec('drop schema wanted cascade')
+  await createAll()
+}
+
+async function addMissingColumns(): Promise<void> {
+  const { rows } = await pglite.query<{ table_name: string; column_name: string; type: string; column_default: string | null; is_nullable: string }>(`
+    select c.table_name, c.column_name, format_type(a.atttypid, a.atttypmod) as type, c.column_default, c.is_nullable
+    from information_schema.columns c
+    join pg_attribute a on a.attrelid = format('wanted.%I', c.table_name)::regclass and a.attname = c.column_name
+    where c.table_schema = 'wanted'
+      and exists (select 1 from information_schema.tables t where t.table_schema = 'public' and t.table_name = c.table_name)
+      and not exists (select 1 from information_schema.columns p where p.table_schema = 'public' and p.table_name = c.table_name and p.column_name = c.column_name)
+    order by c.table_name, c.ordinal_position`)
+  for (const column of rows) {
+    if (column.column_default?.startsWith('nextval(')) throw new Error(`${column.table_name}.${column.column_name} is a new serial column on an existing table; add it with its own migration`)
+    await pglite.exec(`alter table public.${quote(column.table_name)} add column ${quote(column.column_name)} ${column.type}${column.column_default ? ` default ${column.column_default}` : ''}${column.is_nullable === 'NO' ? ' not null' : ''}`)
+    log.info({ event: 'db.column_added', table: column.table_name, column: column.column_name })
+  }
+}
+
+const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`
+
+const createAll = (): Promise<void> => orgScope.everywhere(async () => {
   await addOrgIds()
   await sql`create table if not exists org (id text primary key, slug text unique not null, name text not null default '', created_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists account (
@@ -93,12 +121,12 @@ export const migrate = (): Promise<void> => orgScope.everywhere(async () => {
 })
 
 async function addOrgIds(): Promise<void> {
-  const { rows } = await sql<{ name: string }>`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('org', 'account', 'session') and table_name not like 'chat_state%'`.execute(db)
+  const { rows } = await sql<{ name: string }>`select table_name as name from information_schema.tables where table_schema = current_schema() and table_type = 'BASE TABLE' and table_name not in ('org', 'account', 'session') and table_name not like 'chat_state%'`.execute(db)
   for (const { name } of rows) await sql`alter table ${sql.table(name)} add column if not exists org_id text not null default ${sql.lit(HOME_ORG)}`.execute(db)
 }
 
 async function dropRetired(): Promise<void> {
-  if ((await sql`select 1 from information_schema.tables where table_schema = 'public' and table_name = 'acp_session'`.execute(db)).rows.length) {
+  if ((await sql`select 1 from information_schema.tables where table_schema = current_schema() and table_name = 'acp_session'`.execute(db)).rows.length) {
     await sql`insert into loop_session (org_id, agent_id, key, session, updated_at) select org_id, agent_id, key, session, updated_at from acp_session where harness = 'pi' on conflict do nothing`.execute(db)
     await sql`drop table acp_session`.execute(db)
   }
