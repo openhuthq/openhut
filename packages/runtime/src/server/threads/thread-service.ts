@@ -506,11 +506,15 @@ export const threadService = {
       await threadService.updateMetadata({ threadId: thread, messageId: last.id, change: (metadata) => ({ ...metadata, rerun: true }) })
       return
     }
+    const resume = !last || !metaOf(last.message).resumed
     const name = me === lead ? chat.agent.name : (await db.selectFrom('agent').select('name').where('id', '=', me).executeTakeFirst())?.name ?? 'The agent'
     const note = `Stopped: OpenHut restarted before ${name} finished. Ask again.${tools.length ? ` It had already run: ${tools.join(', ')}.` : ''}`
-    const parts = [...message.parts, { type: 'text', text: note }]
+    const parts = resume ? message.parts : [...message.parts, { type: 'text', text: note }]
     const stored = z.safeParse(ChatMessage, { id, role: 'assistant', parts, metadata: { ...me !== lead && { agentId: me }, ...last && { answered: last.id }, ...chat.row && chat.row.channel !== 'web' && { delivery: 'pending' } } }).data
     if (stored) await write({ chat, message: stored })
+    if (!stored || !resume) return
+    const { inbox } = await import('../inbox/inbox.ts')
+    await inbox.receive({ agentId: me, where: thread, said: [{ ref: `${id}:resumed`, at: new Date(), author: 'OpenHut', text: RESUME, meta: { wake: true, silent: true, resumed: true } }] })
   }),
 
   newMessageId: (): string => nextId(),
@@ -527,6 +531,8 @@ export const threadService = {
   },
 
 }
+
+const RESUME = 'OpenHut restarted while you were working, and your reply so far is saved above. Continue the task from where you stopped, without repeating finished steps.'
 
 export const UNAVAILABLE_RETRIES_MS = [60_000, 5 * 60_000, 15 * 60_000]
 const unavailableTries = new Map<string, number>()
