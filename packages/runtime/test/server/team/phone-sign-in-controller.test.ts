@@ -65,6 +65,18 @@ test('signed-in phones are listed with their device, and signing one out ends it
   assert.equal((await app.inject({ method: 'DELETE', url: `/api/sessions/${phones[0]?.id}`, headers: OWNER })).statusCode, 404)
 })
 
+test('an admin review code lasts the days asked for and signs in again and again, and a normal code leaves it alone', async () => {
+  const made = await app.inject({ method: 'POST', url: '/api/phone-codes', headers: OWNER, payload: { days: 30 } })
+  const review = made.json<{ url: string; expiresIn: number }>()
+  assert.equal(review.expiresIn, 30 * 86_400)
+  await code()
+  for (let i = 0; i < 2; i++) assert.deepEqual([(await redeem(tokenOf(review))).headers.location], ['/'])
+  const next = (await app.inject({ method: 'POST', url: '/api/phone-codes', headers: OWNER, payload: { days: 30 } })).json<{ url: string }>()
+  assert.equal((await redeem(tokenOf(review))).headers.location, '/login?error=phone')
+  assert.equal((await redeem(tokenOf(next))).headers.location, '/')
+  assert.equal((await app.inject({ method: 'POST', url: '/api/phone-codes', headers: OWNER, payload: { days: 91 } })).statusCode, 400)
+})
+
 test('too many tries end on the sign-in page, never on an error body', async () => {
   for (let i = 0; i < 31; i++) await redeem('ohp_made_up')
   const limited = await redeem('ohp_made_up')

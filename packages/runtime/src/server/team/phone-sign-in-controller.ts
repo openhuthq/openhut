@@ -7,7 +7,7 @@ import { setSessionCookie, who } from './identity.ts'
 import { phoneSignInService } from './phone-sign-in-service.ts'
 
 export const phoneSignInController: FastifyPluginAsyncZod = async (app) => {
-  app.post('/', async (req) => phoneSignInService.create({ actor: await who(req) }))
+  app.post('/', { schema: { body: z.optional(z.nullable(CodeBody)) } }, async (req) => phoneSignInService.create({ actor: await who(req), days: req.body?.days }))
 
   app.get('/:token', { schema: { params: TokenParams } }, async (req, reply) => {
     const session = await Promise.resolve().then(() => {
@@ -25,4 +25,5 @@ export const phoneController: FastifyPluginAsyncZod = async (app) => {
   app.delete('/:id', { schema: { params: IdParams } }, async (req) => phoneSignInService.remove({ actor: await who(req), id: req.params.id }))
 }
 
+const CodeBody = z.object({ days: z.optional(z.int().check(z.gte(1), z.lte(90))) })
 const TokenParams = z.object({ token: z.string().check(z.maxLength(100)) })
