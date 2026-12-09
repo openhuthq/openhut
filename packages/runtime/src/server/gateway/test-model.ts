@@ -31,6 +31,8 @@ export function testModel({ path, body, res }: { path: string; body: unknown; re
   const finish = toolCalls ? 'tool_calls' : 'stop'
   if (request.stream) {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+    const slow = Number(/\bslow:\s*(\d+)/i.exec(lastText(last.content))?.[1] ?? 0)
+    if (slow && reply.content && last.role === 'user') return void streamSlowly({ res, base, text: reply.content, seconds: Math.min(slow, 120) })
     const delta = { role: 'assistant', ...(reply.content && { content: reply.content }), ...(toolCalls && { tool_calls: toolCalls.map((call, index) => ({ index, ...call })) }) }
     res.write(`data: ${JSON.stringify({ ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason: null }] })}\n\n`)
     res.write(`data: ${JSON.stringify({ ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta: {}, finish_reason: finish }], usage: USAGE })}\n\n`)
@@ -52,6 +54,19 @@ export function testAnthropic({ req, body, res }: { req: IncomingMessage; body: 
   const reset = Math.floor(Date.now() / 1000) + 3600
   res.writeHead(200, { 'content-type': 'application/json', 'anthropic-ratelimit-unified-5h-utilization': '0.12', 'anthropic-ratelimit-unified-5h-reset': String(reset), 'anthropic-ratelimit-unified-7d-utilization': '0.34', 'anthropic-ratelimit-unified-7d-reset': String(reset) })
     .end(JSON.stringify({ id: `msg_${Date.now()}`, type: 'message', role: 'assistant', model: request.model ?? 'openhut-test', content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 } }))
+}
+
+async function streamSlowly({ res, base, text, seconds }: { res: ServerResponse; base: object; text: string; seconds: number }): Promise<void> {
+  const words = text.split(/(?<= )/)
+  const chunk = (delta: object, finish: string | null) => res.write(`data: ${JSON.stringify({ ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`)
+  chunk({ role: 'assistant' }, null)
+  for (const word of words) {
+    if (res.destroyed) return
+    chunk({ content: word }, null)
+    await new Promise((resolve) => setTimeout(resolve, (seconds * 1000) / words.length))
+  }
+  chunk({}, 'stop')
+  res.end('data: [DONE]\n\n')
 }
 
 function through({ callTool, tool, args }: { callTool: string; tool: string; args: unknown }): { name: string; args: string } {

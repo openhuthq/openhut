@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import type { Duplex } from 'node:stream'
+import { PassThrough, type Duplex } from 'node:stream'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
@@ -44,11 +44,11 @@ export const browser = {
   },
 
   async open({ sock, id, fps, rest, running }: { sock: Duplex; id: string; fps: number; rest: string; running: boolean }): Promise<undefined> {
-    if (!running || box.name === 'boat') {
-      sock.end(`${JSON.stringify({ type: 'closed', ...box.name === 'boat' && { error: LIVE_OFF } })}\n`)
+    if (!running) {
+      sock.end(`${JSON.stringify({ type: 'closed' })}\n`)
       return undefined
     }
-    const bridge = await box.exec({ id, command: ['node', '/opt/agent-browser/bridge.mjs', 'live', String(fps)], stdin: true })
+    const bridge = box.name === 'boat' ? await streamOf({ id, fps }) : await box.exec({ id, command: ['node', '/opt/agent-browser/bridge.mjs', 'live', String(fps)], stdin: true })
     const setHeld = (held: boolean) => {
       if (existsSync(conf(id))) writeIfChanged(`${conf(id)}/${POLICY_FILE}`, held ? HELD_POLICY : FREE_POLICY)
     }
@@ -58,7 +58,8 @@ export const browser = {
 }
 
 const PING_MS = 10_000
-const LIVE_OFF = 'Live view isn\'t available for agents on Boat yet. The agent can still use its browser.'
+const STREAM_PORT = 9223
+const streams = new Map<string, string>()
 const MAX_UP_LINE = 2048
 const PASSED = new Set(['frame', 'tabs', 'url', 'closed'])
 const INPUT = new Set(['input_mouse', 'input_keyboard'])
@@ -109,6 +110,28 @@ export function live({ id, sock, bridge, rest, setHeld }: { id: string; sock: Du
   sock.on('error', () => sock.destroy())
   sock.resume()
   up(rest)
+}
+
+async function streamOf({ id, fps }: { id: string; fps: number }): Promise<Exec> {
+  const known = streams.get(id) ?? await box.expose!(id, STREAM_PORT, true)
+  streams.set(id, known)
+  const url = new URL(known)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  url.searchParams.set('pacing', 'ack')
+  url.searchParams.set('maxFps', String(fps))
+  const token = url.searchParams.get('_token')
+  const ws = new WebSocket(url, token ? { headers: { cookie: `_port_auth=${token}` } } as never : undefined)
+  const stdin = new PassThrough()
+  const stdout = new PassThrough()
+  ws.addEventListener('open', () => createInterface({ input: stdin }).on('line', (line) => ws.send(line)))
+  ws.addEventListener('message', ({ data }) => stdout.write(`${String(data)}\n`))
+  ws.addEventListener('error', () => ws.close())
+  stdin.on('finish', () => ws.close())
+  const exit = new Promise<number>((resolve) => ws.addEventListener('close', () => {
+    if (!stdout.writableEnded) stdout.end('{"type":"closed"}\n')
+    resolve(0)
+  }))
+  return { stdin, stdout, exit, kill: () => ws.close() }
 }
 
 export function policyOf(id: string): string {
