@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { placeOf, returnTo, signInUrl, withHut, withoutHut, type Hut } from '../../src/lib/huts.ts'
+import { hutAt, ordered, placeOf, returnTo, signInUrl, withHut, withoutHut, type Hut } from '../../src/lib/huts.ts'
 
 const a: Hut = { origin: 'http://127.0.0.1:8799', name: 'OpenHut', website: null }
 const b: Hut = { origin: 'http://localhost:8800', name: 'OpenHut', website: null }
@@ -38,4 +38,12 @@ test('a scanned code signs in on a root install and on a cloud org, and nothing 
   assert.ok(signInUrl('https://cloud.openhut.dev/acme/api/phone-codes/ohp_abc'))
   assert.equal(signInUrl('https://cloud.openhut.dev/acme/api/sessions'), undefined)
   assert.equal(signInUrl('javascript:alert(1)'), undefined)
+})
+
+test('the huts list puts the hut you are in first, and a host from the shell finds its hut', () => {
+  assert.deepEqual(ordered({ huts: [a, b, acme], here: b.origin }), [b, a, acme])
+  assert.deepEqual(ordered({ huts: [a, b], here: undefined }), [a, b])
+  assert.equal(hutAt({ huts: [a, b], host: 'localhost:8800' }), b)
+  assert.equal(hutAt({ huts: [acme, side], host: 'cloud.openhut.dev' }), acme)
+  assert.equal(hutAt({ huts: [a], host: 'gone.example' }), undefined)
 })

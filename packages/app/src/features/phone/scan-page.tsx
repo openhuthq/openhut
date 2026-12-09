@@ -9,8 +9,8 @@ import { toast } from '@/lib/toast'
 import { openhut } from '@/lib/openhut'
 import { useEdgeSwipe } from '@/lib/edge'
 import { navigate } from '@/lib/router'
-import { returnTo } from '@/lib/huts'
-import { hereUrl, cameraAllowed, cameraDenied, coverLoad, LAUNCHER, onCameraAllowed, onLink, openHut, savedHuts, savedInstance, scan, shown, signIn, signInUrl, type Hut as SavedHut } from '@/lib/native'
+import { hutAt, returnTo } from '@/lib/huts'
+import { hereUrl, cameraAllowed, forgetHut, cameraDenied, coverLoad, LAUNCHER, onCameraAllowed, onLink, openHut, savedHuts, savedInstance, scan, shown, signIn, signInUrl, type Hut as SavedHut } from '@/lib/native'
 
 const DEV_LINKS = import.meta.env.DEV || import.meta.env.VITE_PHONE_DEV_LINKS === '1'
 const CAMERA_OPENS_MS = 1500
@@ -99,7 +99,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   </div>
   const wrong = problem === 'wrong'
   const unreachable = new URLSearchParams(location.search).get('unreachable')
-  if (unreachable && !problem) return <Unreachable host={unreachable} onScan={() => { location.replace(`${LAUNCHER}/?scan`) }} />
+  if (unreachable && !problem) return <Unreachable host={unreachable} />
   const another = !!adding || (!!unreachable && !!back)
   const again = lapsed && !wrong
   const title = expired ? 'This code expired' : wrong ? 'That’s not a sign-in code' : again ? `Sign in again to ${lapsed.name}` : another ? 'Add a hut' : 'Welcome to OpenHut'
@@ -132,21 +132,22 @@ function EdgeBack({ page, onBack }: { page: RefObject<HTMLElement | null>; onBac
   return null
 }
 
-function Unreachable({ host, onScan }: { host: string; onScan: () => void }) {
+function Unreachable({ host }: { host: string }) {
   const [trying, setTrying] = useState(false)
-  const [other, setOther] = useState<SavedHut>()
-  useEffect(() => { void savedHuts().then((huts) => setOther(huts.find((hut) => new URL(hut.origin).host !== host))) }, [host])
+  const [hut, setHut] = useState<SavedHut>()
+  useEffect(() => { void savedHuts().then((huts) => setHut(hutAt({ huts, host }))) }, [host])
+  const huts = () => location.replace(`${LAUNCHER}/?huts`)
   return <div className="flex h-dvh flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-center text-ink">
-    <title>{`Couldn’t reach ${host} · OpenHut`}</title>
-    <div className="flex min-h-0 flex-1 flex-col items-center px-8 pt-[calc(50dvh-48px-env(safe-area-inset-top))] in-data-keyboard:justify-center in-data-keyboard:pt-0">
+    <title>{`Can’t reach ${hut?.name ?? host} · OpenHut`}</title>
+    <div className="flex min-h-0 flex-1 flex-col items-center px-8 pt-[calc(50dvh-48px-env(safe-area-inset-top))]">
       <Hut mood="asleep" className="still mb-7 size-24" />
-      <h1 className="m-0 text-[24px]/[32px] font-semibold tracking-[-.03em] text-balance">Couldn’t reach {host}</h1>
-      <p className="m-0 mt-2 max-w-[300px] text-base text-balance text-body">Check your connection, then try again.</p>
+      <h1 className="m-0 text-[24px]/[32px] font-semibold tracking-[-.03em] text-balance">Can’t reach {hut?.name ?? host}</h1>
+      <p className="m-0 mt-2 max-w-[300px] text-base text-balance text-body">{host} isn’t answering.</p>
     </div>
-    <div className="flex shrink-0 flex-col items-center gap-4 px-6 pt-4 pb-6">
-      <Button type="button" className={BIG} disabled={trying} onClick={() => { setTrying(true); void savedInstance().then((instance) => { if (instance) location.replace(`${instance}/`); else onScan() }) }}>{trying ? <><Spinner />Trying…</> : 'Try again'}</Button>
-      {other && <Button type="button" variant="link" className="h-11 text-base text-body" onClick={() => void openHut(other.origin)}>Open {other.name}</Button>}
-      <Button type="button" variant="link" className="h-11 text-base text-body" onClick={onScan}>Scan a new code</Button>
+    <div className="flex shrink-0 flex-col items-center gap-3 px-6 pt-4 pb-6">
+      <Button type="button" className={BIG} disabled={trying} onClick={() => { setTrying(true); void savedInstance().then((instance) => location.replace(instance ? `${instance}/` : `${LAUNCHER}/?scan`)) }}>{trying ? <><Spinner />Trying…</> : 'Try again'}</Button>
+      <Button type="button" variant="secondary" className={BIG} onClick={huts}>Your huts</Button>
+      {hut && <Button type="button" variant="link" className="h-11 text-base text-destructive" onClick={() => void forgetHut(hut.origin).then(huts)}>Remove from this phone</Button>}
     </div>
   </div>
 }
