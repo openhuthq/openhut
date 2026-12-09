@@ -188,7 +188,7 @@ function ArtifactPane({ agent, artifactId, sheet, still, enlarged, tabs, onEnlar
       {pane}
     </header>
     {data?.live && <LiveBar view={data} agentName={agent.name} onReload={() => setReloads((count) => count + 1)}>{own}</LiveBar>}
-    {data && tabs && !data.live && <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-hair bg-canvas px-2.5">
+    {data && tabs && !data.live && <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-hair bg-canvas px-2.5 phone:h-14">
       <Badge variant="secondary"><I icon={ACCESS_ICON[data.access]} size={11} />{ACCESS_WORD[data.access]}</Badge>
       <span className="flex-1" />
       {own}
