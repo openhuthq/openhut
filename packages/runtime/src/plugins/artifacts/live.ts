@@ -14,6 +14,7 @@ import { artifactService } from './service.ts'
 
 const PATH = /^\/live\/([\w-]{20,64})(\/|\?|$)/
 const TOUCH_MS = 60_000
+const GATEWAY = new Set([502, 503, 504])
 const DROPPED = ['cookie', 'authorization', 'origin', 'referer']
 const exposed = new Map<string, URL | null>()
 
@@ -33,18 +34,23 @@ export const livePreviews = {
     const at = atOf(req.url)
     if (!at) return false
     reach(at).then(({ target, hop }) => {
+      const waiting = () => page({ res, status: 200, retry: true, text: `Waiting for the dev server on port ${target.port}. This page retries by itself. If the agent’s computer slept, ask the agent to start the dev server again.` })
       const up = send({ hop, method: req.method ?? 'GET', path: req.url ?? '/', headers: headersOf({ req, hop }) })
       up.on('response', (back) => {
+        if (GATEWAY.has(back.statusCode ?? 502) && req.headers.accept?.includes('text/html')) {
+          back.resume()
+          return waiting()
+        }
         res.writeHead(back.statusCode ?? 502, shown(back.headers))
         back.pipe(res)
       })
       up.on('error', () => {
         exposed.delete(hop.key)
         if (res.headersSent) return void res.destroy()
-        page({ res, status: 502, retry: true, text: `Waiting for the dev server on port ${target.port}. This page retries by itself. If the agent’s computer slept, ask the agent to start the dev server again.` })
+        waiting()
       })
       req.pipe(up)
-    }, (err: unknown) => page({ res, status: err instanceof HttpError ? err.status : 502, text: messageOf(err) }))
+    }, (err: unknown) => page({ res, status: err instanceof HttpError ? err.status : 503, text: messageOf(err) }))
     return true
   },
 
