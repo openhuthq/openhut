@@ -214,7 +214,7 @@ export const agentService = {
   async sync({ computer }: { computer: string }): Promise<void> {
     const states = await agent.status({ on: computer }) ?? {}
     const here = async (id: string) => {
-      const row = await db.selectFrom('agent').select('runs_on').where('id', '=', id).executeTakeFirst()
+      const row = await orgScope.everywhere(() => db.selectFrom('agent').select('runs_on').where('id', '=', id).executeTakeFirst())
       return !moving.has(id) && !!row && (row.runs_on ?? HERE) === computer
     }
     for (const id of Object.keys(states)) {

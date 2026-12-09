@@ -68,15 +68,17 @@ export const docker: Sandboxes = {
     return { stdin: stdin ? proc.stdin : null, stdout: proc.stdout, exit, kill: () => proc.kill() }
   },
 
-  async run({ spec, command }) {
+  async run({ spec, command, input }) {
     const args = [
-      'run', '--rm',
+      'run', '--rm', ...input === undefined ? [] : ['-i'],
       ...runtimeArgs(await gvisorOn(spec.image)), ...['--user', spec.user, '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges'],
       ...envArgs(spec.env), ...spec.mounts.flatMap(mountArgs), ...spec.tmpfs.flatMap(tmpfsArgs),
       ...['--entrypoint', spec.entrypoint],
       ...[await digestOf(spec.image), ...command],
     ]
-    return exec('docker', args, EXEC).then(
+    const running = exec('docker', args, EXEC)
+    if (input !== undefined) running.child.stdin?.end(input)
+    return running.then(
       ({ stdout }) => ({ code: 0, stdout }),
       (e: unknown) => {
         if (!isRecord(e) || typeof e.code !== 'number') throw e

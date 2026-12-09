@@ -160,6 +160,14 @@ test('at startup, older boxes are renamed, and a stopped one stays stopped', asy
   for (const id of ['run', 'zz']) boxes.delete(`bx_${id}`)
 })
 
+test('a file body goes to the box on stdin, never on the command line', async () => {
+  commands.length = 0
+  const body = 'A'.repeat(300_000)
+  await boat.run({ spec, command: ['-c', 'cat > /x'], input: body })
+  assert.equal(commands.at(-1)!.stdin, body)
+  assert.ok(commands.at(-1)!.command.length < 1000)
+})
+
 test('costs are per agent; removing deletes the box', async () => {
   assert.deepEqual(await boat.costs?.(), { ag_boattest: 0.25 })
   await boat.remove('ag_boattest')
