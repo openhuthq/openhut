@@ -50,7 +50,7 @@ class AppViewController: CAPBridgeViewController, WKScriptMessageHandler {
         guardian.inner = webView.navigationDelegate
         guardian.onUnreachable = { [weak self, weak webView] host in
             self?.leavingTo = nil
-            if let guardian = self?.guardian, host == NavigationGuard.launcher.host, !guardian.offline {
+            if let guardian = self?.guardian, host == NavigationGuard.place(NavigationGuard.launcher), !guardian.offline {
                 guardian.offline = true
                 if let url = guardian.bundled() { webView?.load(URLRequest(url: url)) }
                 return
@@ -328,7 +328,7 @@ final class NavigationGuard: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        if navigationResponse.isForMainFrame, let response = navigationResponse.response as? HTTPURLResponse, response.statusCode >= 500, let url = response.url, url.scheme != "capacitor", let host = NavigationGuard.place(url) {
+        if navigationResponse.isForMainFrame, let response = navigationResponse.response as? HTTPURLResponse, let url = response.url, response.statusCode >= 500 || (response.statusCode >= 400 && url.host == NavigationGuard.launcher.host), url.scheme != "capacitor", let host = NavigationGuard.place(url) {
             decisionHandler(.cancel)
             onUnreachable?(host)
             return

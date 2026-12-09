@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject, type TouchEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { ArrowLeft01Icon, PlusSignIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-button'
@@ -6,7 +7,7 @@ import { Hut, HutMark } from '@/components/hut'
 import { I } from '@/components/kit'
 import { useEdgeSwipe } from '@/lib/edge'
 import { ordered, placeOf, returnTo, type Hut as SavedHut } from '@/lib/huts'
-import { addHut, forgetHut, hereUrl, LAUNCHER, openHut, savedHuts, savedInstance, shown } from '@/lib/native'
+import { addHut, forgetHut, hereUrl, inLauncher, LAUNCHER, openHut, savedHuts, savedInstance, shown } from '@/lib/native'
 import { reachable } from '@/lib/reach'
 import { navigate } from '@/lib/router'
 import { cn } from '@/lib/utils'
@@ -14,7 +15,7 @@ import { cn } from '@/lib/utils'
 const SWIPE = 88
 
 export function HutsPage() {
-  const here = location.origin === LAUNCHER ? undefined : hereUrl()
+  const here = inLauncher() ? undefined : hereUrl()
   const [huts, setHuts] = useState<SavedHut[]>()
   const [down, setDown] = useState<string[]>([])
   const [back, setBack] = useState<string>()
@@ -47,7 +48,7 @@ export function HutsPage() {
     await forgetHut(hut.origin)
     const left = (huts ?? []).filter((each) => each.origin !== hut.origin)
     if (!left.length) return location.replace(`${LAUNCHER}/?scan`)
-    setHuts(left)
+    slide(() => setHuts(left))
     if (back === hut.origin) setBack(left[0]?.origin)
   }
   return <div ref={page} className="flex h-dvh flex-col overflow-y-auto bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-ink">
@@ -71,6 +72,11 @@ export function HutsPage() {
 }
 
 type Drag = { x: number; y: number; from: number; moved: boolean }
+
+function slide(change: () => void) {
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return change()
+  document.startViewTransition(() => flushSync(change))
+}
 
 function Row({ hut, current, down, onOpen, onRemove }: { hut: SavedHut; current: boolean; down: boolean; onOpen: () => void; onRemove: () => void }) {
   const [shift, setShift] = useState(0)
@@ -99,7 +105,7 @@ function Row({ hut, current, down, onOpen, onRemove }: { hut: SavedHut; current:
     if (shift) return setShift(0)
     onOpen()
   }
-  return <div className="relative overflow-hidden border-hair not-first:border-t">
+  return <div className="relative overflow-hidden border-hair not-first:border-t" style={{ viewTransitionName: `hut-${hut.origin.replace(/[^a-z0-9]/gi, '-')}` }}>
     {!current && <Button type="button" variant="bare" tabIndex={shift ? 0 : -1} className="absolute inset-y-0 right-0 flex w-[88px] items-center justify-center rounded-none bg-destructive p-0 text-[15px] font-semibold text-white" onClick={onRemove}>Remove</Button>}
     <div className={cn('relative flex h-16 items-center gap-3 bg-card pr-4', !dragging && 'transition-[translate] duration-200')} style={{ translate: `${shift}px 0` }} onTouchStart={start} onTouchMove={move} onTouchEnd={end}>
       <Button type="button" variant="bare" className="flex h-auto min-w-0 flex-1 items-center justify-start gap-3 self-stretch rounded-none p-0 pl-4 text-left font-normal" onClick={tap}>
@@ -108,7 +114,7 @@ function Row({ hut, current, down, onOpen, onRemove }: { hut: SavedHut; current:
         </span>
         <span className="grid min-w-0 leading-tight">
           <span className="truncate text-[17px] font-medium">{hut.name}</span>
-          <span className="truncate text-[13.5px] text-mute">{down ? 'Can’t reach' : placeOf(hut.origin)}</span>
+          <span className="truncate text-[13.5px] text-mute">{down ? `Can’t reach · ${placeOf(hut.origin)}` : placeOf(hut.origin)}</span>
         </span>
       </Button>
       {current && <I icon={Tick02Icon} size={20} className="shrink-0 text-ink" />}
