@@ -14,6 +14,7 @@ import { agentService } from '../agents/agent-service.ts'
 import { clearSessionCookie, cookieOf, openSession, sessionAccount, setSessionCookie, who } from './identity.ts'
 
 const MAX_OWNED = 3
+const LAST = ['agent', 'member']
 const SIGN_IN_MS = 10 * 60_000
 const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/
 const RESERVED = new Set(['api', 'auth', 'oauth', 'login', 'logout', 'sign-in', 'sign-out', 'signin', 'signout', 'signup', 'billing', 'settings', 'organizations', 'orgs',
@@ -87,7 +88,8 @@ export const orgs = {
     const org = (await orgs.list(accountId)).find((each) => each.slug === slug && each.role === 'owner')
     if (!org) throw new HttpError(404, 'There’s no such organization you own.')
     await orgScope.run(org.id, () => agentService.wipe())
-    const tables = (await sql<{ name: string }>`select table_name as name from information_schema.columns where table_schema = 'public' and column_name = 'org_id'`.execute(db)).rows
+    const found = (await sql<{ name: string }>`select table_name as name from information_schema.columns where table_schema = 'public' and column_name = 'org_id'`.execute(db)).rows
+    const tables = found.toSorted((a, b) => LAST.indexOf(a.name) - LAST.indexOf(b.name))
     await orgScope.everywhere(async () => {
       for (const { name } of tables) await sql`delete from ${sql.table(name)} where org_id = ${org.id}`.execute(db)
       await db.deleteFrom('org').where('id', '=', org.id).execute()
