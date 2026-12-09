@@ -209,10 +209,17 @@ const USER_PARTS = { a: ChatLink, code: FileCode }
 const USER_PLUGINS = [remarkGfm, fileNames]
 
 const LIVE_WORDS = [words]
+const WORD_FADE_MS = 600
 
 const ReplyText = memo(function ReplyText({ text, found, live }: { text: string; found: Set<string> | undefined; live: boolean }) {
   const plugins = useMemo(() => found?.size ? [remarkGfm, linkHomeFiles(found), fileLines] : [remarkGfm, fileLines], [found])
-  return <div className="msg-t text-base/[22px]"><Markdown remarkPlugins={plugins} rehypePlugins={live ? LIVE_WORDS : undefined} components={REPLY_PARTS}>{text}</Markdown></div>
+  const [fading, setFading] = useState(live)
+  useEffect(() => {
+    if (live) return setFading(true)
+    const timer = setTimeout(() => setFading(false), WORD_FADE_MS)
+    return () => clearTimeout(timer)
+  }, [live])
+  return <div className="msg-t text-base/[22px]"><Markdown remarkPlugins={plugins} rehypePlugins={live || fading ? LIVE_WORDS : undefined} components={REPLY_PARTS}>{text}</Markdown></div>
 })
 
 const Handed = z.object({ handoff: z.literal('done'), to: z.array(z.string()) })
