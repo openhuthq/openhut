@@ -52,7 +52,7 @@ A step that failed says why, in red, and the line counts it (*1 failed*). A step
 
 An agent sleeps when it isn't working, so it uses no memory or CPU. It wakes on its own when you open its chat, send it a message, or a routine or webhook needs it, and goes back to sleep after 10 minutes with nothing to do. Its files, memory and skills stay as they were. Something it started in the background keeps it awake for up to 2 hours.
 
-The **Computer** row in the agent's column says **Asleep**, **Starting**, **Awake** or **Not answering**. Its computer can be up while the agent's model still isn't answering; then it reads **Not answering**, not Awake. After you change an agent's model, it restarts, and a message sent meanwhile waits up to 5 minutes for it instead of failing.
+The **Status** in the agent's **Computer** tab says **Asleep**, **Starting**, **Awake** or **Not answering**. Its computer can be up while the agent's model still isn't answering; then it reads **Not answering**, not Awake. After you change an agent's model, it restarts, and a message sent meanwhile waits up to 5 minutes for it instead of failing.
 
 At most 3 agents work at once on an install. A message that comes in while all 3 are busy says *Waiting for an earlier task to finish* until one is free.
 
