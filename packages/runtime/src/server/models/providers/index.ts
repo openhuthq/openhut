@@ -6,7 +6,7 @@ import { openai } from './openai.ts'
 import { credits, openrouter } from './openrouter.ts'
 import type { Provider } from './shared.ts'
 
-export type { ListedModel, Provider, Route, Setup } from './shared.ts'
+export type { ListedModel, Provider, Route } from './shared.ts'
 
 const FAST_NAME = /\b(mini|nano|flash|haiku|lite|small|fast)\b/i
 

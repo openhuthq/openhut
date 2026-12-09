@@ -4,8 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import Fastify from 'fastify'
-import type { AddressInfo } from 'node:net'
-import { gatewayServer } from '../../../src/server/gateway/gateway-server.ts'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
 import { artifacts } from '../../../src/plugins/artifacts/index.ts'
 import { artifactController, fileController, shareController, withNewTabs } from '../../../src/plugins/artifacts/routes.ts'
@@ -14,8 +12,9 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { config } from '../../../src/server/platform/config.ts'
 import { webApp } from '../../../src/server/platform/web-app.ts'
-import { agentToken, seal, sha } from '../../../src/server/platform/secrets.ts'
+import { seal, sha } from '../../../src/server/platform/secrets.ts'
 import { addPeople } from '../../server/people.ts'
+import { agentTools } from '../../helpers/agent-tools.ts'
 
 await migrate()
 await addPeople([
@@ -26,9 +25,6 @@ await addPeople([
 await db.insertInto('agent').values({ id: 'ag_artone', name: 'Ops', owner_id: 'usr_artown', shared: false, instructions: '#', model: 'sonnet', net: 120, channel_key: seal('k'.repeat(48)) }).execute()
 await db.insertInto('agent').values({ id: 'ag_arttwo', name: 'Growth', owner_id: 'usr_artown', shared: false, instructions: '#', model: 'sonnet', net: 121, channel_key: seal('k'.repeat(48)) }).execute()
 for (const who of ['own', 'pal', 'out']) await db.insertInto('session').values({ id: `ses_${`tok-${who}`}`, token_hash: sha(`tok-${who}`), account_id: `acc_${`usr_art${who}`}`, expires_at: new Date(Date.now() + 60_000) }).execute()
-const owner = { id: 'usr_artown', email: 'own@example.com', role: 'member' as const }
-const pal = { id: 'usr_artpal', email: 'pal@example.com', role: 'member' as const }
-const outsider = { id: 'usr_artout', email: 'out@example.com', role: 'member' as const }
 const as = (who: string) => ({ cookie: `openhut_session=tok-${who}` })
 
 const app = Fastify()
@@ -178,25 +174,14 @@ test('a folder path opens its index.html before the entry, and an odd signature 
   assert.equal((await app.inject({ url: `/a/${site.id}/${exp}.${encodeURIComponent('é'.repeat(mac!.length))}/index.html` })).statusCode, 404)
 })
 
-test('over the gateway an agent publishes a PDF of several MB, and the card waits in the app thread it came from', async () => {
-  const server = gatewayServer.create().listen(0, '127.0.0.1')
-  await new Promise((resolve) => server.once('listening', resolve))
-  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  const headers = { authorization: `Agent ${agentToken({ id: 'ag_artone', epoch: 0 })}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }
-  try {
-    const since = new Date()
-    const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(3 * 1024 * 1024, 32)]).toString('base64')
-    const call = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'call_tool', arguments: { description: 'Publish the contract', name: 'publish_artifact', arguments: { files: [{ path: 'contract.pdf', base64: pdf }] }, origin: { platform: 'api_server', chat_id: 'th_gw.2' } } } }
-    const res = await fetch(`${base}/api/v1/mcp`, { method: 'POST', headers, body: JSON.stringify(call) })
-    const text = ((await res.json()) as { result: { content: { text: string }[] } }).result.content[0]!.text
-    assert.match(text, /^Published "contract.pdf"/)
-    assert.equal(artifactService.card({ agentId: 'ag_artone', threadId: 'th_other', since }), undefined)
-    assert.equal(artifactService.card({ agentId: 'ag_artone', threadId: 'th_gw', since })?.data.kind, 'pdf')
-    const slack = { ...call, params: { ...call.params, arguments: { description: 'Publish a note', name: 'publish_artifact', arguments: { files: [{ path: 'n.md', text: '# n' }] }, origin: { platform: 'slack', chat_id: 'C1' } } } }
-    await fetch(`${base}/api/v1/mcp`, { method: 'POST', headers, body: JSON.stringify(slack) })
-    assert.equal(artifactService.card({ agentId: 'ag_artone', threadId: 'C1', since }), undefined)
-    assert.equal((await fetch(`${base}/turn-state`, { method: 'POST', headers, body: 'x'.repeat(2 << 20) })).status, 413)
-  } finally {
-    server.close()
-  }
+test('an agent publishes a PDF of several MB, and the card waits in the app thread it came from', async () => {
+  const client = await agentTools('ag_artone')
+  const since = new Date()
+  const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(3 * 1024 * 1024, 32)]).toString('base64')
+  const text = (await client.callTool({ name: 'publish_artifact', arguments: { description: 'Publish the contract', files: [{ path: 'contract.pdf', base64: pdf }], origin: { platform: 'api_server', chat_id: 'th_gw.2' } } })).content[0]!.text
+  assert.match(text, /^Published "contract.pdf"/)
+  assert.equal(artifactService.card({ agentId: 'ag_artone', threadId: 'th_other', since }), undefined)
+  assert.equal(artifactService.card({ agentId: 'ag_artone', threadId: 'th_gw', since })?.data.kind, 'pdf')
+  await client.callTool({ name: 'publish_artifact', arguments: { description: 'Publish a note', files: [{ path: 'n.md', text: '# n' }], origin: { platform: 'slack', chat_id: 'C1' } } })
+  assert.equal(artifactService.card({ agentId: 'ag_artone', threadId: 'C1', since }), undefined)
 })

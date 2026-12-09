@@ -3,13 +3,8 @@ import assert from 'node:assert/strict'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { agentToken, seal } from '../../../src/server/platform/secrets.ts'
 import { agentService } from '../../../src/server/agents/agent-service.ts'
-import { HttpError } from '../../../src/server/platform/http-error.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { fakeAgentd, refresh, signIn } from './signed-in.ts'
-import { setTimeout as wait } from 'node:timers/promises'
-import { emit } from '../../../src/server/platform/events.ts'
-import { sleep } from '../../../src/server/computers/sleep.ts'
-import { HERE } from '../../../src/server/team/home.ts'
 import { addPeople } from '../people.ts'
 
 const agentd = fakeAgentd()
@@ -17,7 +12,7 @@ await migrate()
 await addPeople({ id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_tokentst', name: 'Dev', owner_id: 'usr_tokenown', instructions: '# Dev', model: 'claude:sonnet', net: 7, channel_key: seal('k'.repeat(32)) }).execute()
 await db.insertInto('channel').values({ id: 'ch_tokentst', agent_id: 'ag_tokentst', kind: 'telegram', status: 'connected', account: '@dev_bot', owner_address: '15550001111', open: false, allowed: '', secrets: seal(JSON.stringify({ botToken: '123:abc' })) }).execute()
-const { device } = signIn({ email: 'tokenowner@example.com' })
+signIn({ email: 'tokenowner@example.com' })
 await refresh()
 const token = agentToken({ id: 'ag_tokentst', epoch: 0 })
 
@@ -139,14 +134,13 @@ test('on boot, a sandbox left by an earlier install for an agent this computer d
   assert.equal(agentd.applied.has('ag_tokentst'), true)
 })
 
-test('an agent\'s one-line job is its own field, featured and harness are stored and projected', async () => {
+test('an agent\'s one-line job is its own field, and featured is stored and projected', async () => {
   const owner = { id: 'usr_tokenown', email: 'tokenowner@example.com', role: 'owner' as const }
-  const made = await agentService.create({ actor: owner, name: 'Fixer', instructions: '# Fixer\nFixes red CI on main.', harness: 'claude-code' })
-  assert.deepEqual([made.summary, made.featured, made.profile, made.harness], ['', false, null, 'claude-code'], 'no job until someone writes one')
+  const made = await agentService.create({ actor: owner, name: 'Fixer', instructions: '# Fixer\nFixes red CI on main.' })
+  assert.deepEqual([made.summary, made.featured, made.profile], ['', false, null], 'no job until someone writes one')
   const changed = await agentService.update({ actor: owner, id: made.id, patch: { summary: '  Keeps   main green. ', featured: true, instructions: '# Fixer\nSomething else.' } })
   assert.deepEqual([changed.summary, changed.featured], ['Keeps main green.', true], 'editing the instructions no longer changes the job')
-  assert.deepEqual(await db.selectFrom('agent').select(['summary', 'featured', 'harness']).where('id', '=', made.id).executeTakeFirstOrThrow(), { summary: 'Keeps main green.', featured: true, harness: 'claude-code' })
-  assert.equal((await agentService.update({ actor: owner, id: made.id, patch: { harness: 'hermes' } })).harness, 'hermes')
+  assert.deepEqual(await db.selectFrom('agent').select(['summary', 'featured']).where('id', '=', made.id).executeTakeFirstOrThrow(), { summary: 'Keeps main green.', featured: true })
 })
 
 test('an agent carries its Discord bot\'s user id once Discord is connected, else null', async () => {

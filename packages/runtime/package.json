@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node --no-node-snapshot src/server/app.ts",
     "typecheck": "tsc -p .",
-    "test": "node --no-node-snapshot --test --test-force-exit ${TEST_SHARD:+--test-shard=$TEST_SHARD} --test-concurrency=1 --import ./test/server/env.ts \"test/server/**/*.test.ts\" \"test/core/**/*.test.ts\" \"test/plugins/**/*.test.ts\" \"test/dev/**/*.test.ts\" \"test/harnesses/*.test.ts\" \"test/harnesses/*/*.test.ts\" && node --no-node-snapshot --test --test-force-exit ${TEST_SHARD:+--test-shard=$TEST_SHARD} --import ./test/tmp.ts \"test/agentd/**/*.test.ts\" \"test/harnesses/*/agentd/*.test.ts\""
+    "test": "node --no-node-snapshot --test --test-force-exit ${TEST_SHARD:+--test-shard=$TEST_SHARD} --test-concurrency=1 --import ./test/server/env.ts \"test/server/**/*.test.ts\" \"test/core/**/*.test.ts\" \"test/plugins/**/*.test.ts\" \"test/dev/**/*.test.ts\" \"test/loop/*.test.ts\" && node --no-node-snapshot --test --test-force-exit ${TEST_SHARD:+--test-shard=$TEST_SHARD} --import ./test/tmp.ts \"test/agentd/**/*.test.ts\""
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.12.0",

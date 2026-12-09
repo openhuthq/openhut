@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto'
 import type { Sandboxes, SandboxSpec } from '../sandbox/sandbox.ts'
-import { acpAdapters } from './0001-acp-adapters.ts'
 
 export type Migration = { id: string; description: string; sandboxes: Sandboxes['name'][]; needed: (spec: SandboxSpec) => boolean; script: string[] }
 
-const MIGRATIONS: Migration[] = [acpAdapters]
+const MIGRATIONS: Migration[] = []
 
 export function migrationsFor(sandbox: Sandboxes['name']) {
   const list = MIGRATIONS.filter((each) => each.sandboxes.includes(sandbox))

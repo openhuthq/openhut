@@ -14,10 +14,6 @@ const STATES: Record<ReturnType<typeof agentState>, [Tone, string]> = {
   setup_failed: ['bad', 'Couldn’t start'],
 }
 
-export function isWaking(agent: Agent): boolean {
-  return agentState(agent) === 'starting'
-}
-
 export function toneOf(agent: Agent): Tone {
   return STATES[agentState(agent)][0]
 }

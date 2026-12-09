@@ -4,7 +4,7 @@ import { sql, type Selectable } from 'kysely'
 import type { Deleted } from '@openhut/common/api.ts'
 import type { Routine } from '@openhut/common/routines/routine.ts'
 import type { WebhookCall } from '@openhut/common/webhooks/summary.ts'
-import type { Webhook, WebhookCallMeta, WebhookCallRow, WebhookCard, WebhookThreads } from '@openhut/common/webhooks/webhook.ts'
+import type { Webhook, WebhookCallMeta, WebhookCard, WebhookThreads } from '@openhut/common/webhooks/webhook.ts'
 import { agentService } from '../agents/agent-service.ts'
 import { stableAddress } from '../platform/address.ts'
 import { db, isUniqueViolation } from '../platform/db.ts'
@@ -14,9 +14,8 @@ import { HttpError, messageOf } from '../platform/http-error.ts'
 import { deleted } from '../platform/responses.ts'
 import { newId, newToken, sameSecret, seal, sha, unseal } from '../platform/secrets.ts'
 import type { Caller } from '../team/identity.ts'
-import { APP_PLATFORM } from '../../core/plugin.ts'
 import { inbox } from './inbox.ts'
-import { routineService, type Origin } from './routines.ts'
+import { routineService } from './routines.ts'
 import { threadService } from '../threads/thread-service.ts'
 import { attempt, evaluate } from './expressions.ts'
 import { orgScope } from '../platform/org-scope.ts'
@@ -26,12 +25,9 @@ const FINGERPRINT_MS = 24 * 60 * 60_000
 const DELIVERY_HEADERS = ['x-github-delivery', 'idempotency-key', 'webhook-id']
 const KEY_MAX = 200
 const SIGNATURE_AGE_S = 300
-const SHOWN_CALLS = 10
 const SHOWN_BYTES = 8 * 1024
-const LINE_MAX = 160
 const TICK_MS = 60_000
 const PREVIEW_MAX = 4000
-export const WEBHOOK_ORIGIN: Origin = { platform: APP_PLATFORM, chat_id: 'openhut-inbox' }
 
 type SourceRow = Selectable<Database['webhook']>
 type ItemRow = Selectable<Database['delivery']>

@@ -3,7 +3,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { Kysely } from 'kysely'
 import type { Database } from '../server/platform/db-schema.ts'
 import type { GatewayAgent } from '../server/agents/agent-service.ts'
-import type { AgentCtx, AgentEvents, AgentPart, Handler } from './agent.ts'
+import type { AgentCtx, AgentPart } from './agent.ts'
 import type { Origin } from '../server/inbox/routines.ts'
 import type { Caller } from '../server/team/identity.ts'
 
@@ -47,7 +47,6 @@ export type Plugin = {
   agent?: (ctx: AgentCtx) => AgentPart
   tools?: Record<string, Tool>
   skill?: { description: string; guide?: string }
-  on?: { [E in keyof AgentEvents]?: Handler<E> }
   start?: () => void
   migrate?: (db: Kysely<Database>) => Promise<void>
   routes?: () => Record<string, FastifyPluginAsyncZod>

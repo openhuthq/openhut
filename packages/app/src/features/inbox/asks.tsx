@@ -9,7 +9,7 @@ import { Option, RequestCard, type Decided } from '@/components/request-card'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cardOf, hinted, replyOf, shortReply, type Card } from '@/features/inbox/model'
-import type { AskExtra, AskIcon } from '@/lib/asks'
+import type { AskExtra } from '@/lib/asks'
 import { useAnswer } from '@/lib/queries/asks'
 
 const ICONS: Record<string, IconSvgElement | undefined> = { clock: Clock01Icon, bell: Notification03Icon, chat: Message01Icon, spark: SparklesIcon, check: CheckmarkCircle02Icon }
@@ -19,8 +19,6 @@ const drafts = new Map<string, string>()
 function Mark({ name, size }: { name: string; size: number }) {
   return isBrand(name) ? <Glyph name={name} size={size} /> : <I icon={ICONS[name] ?? Message01Icon} size={size} />
 }
-
-const CardIcon: AskIcon = ({ ask }) => <Mark name={cardOf(ask)?.icon ?? ''} size={20} />
 
 const SendCard: AskExtra = ({ agent, ask }) => {
   const answer = useAnswer(agent.id)

@@ -10,7 +10,6 @@ import { onboarding } from '../plugins/onboarding/index.ts'
 import { inbox } from '../plugins/inbox/index.ts'
 import { post } from '../plugins/post/index.ts'
 import { cards } from '../plugins/cards/index.ts'
-import { subagents } from '../plugins/subagents/index.ts'
 import { github } from '../plugins/github/index.ts'
 import { artifacts } from '../plugins/artifacts/index.ts'
 import { progress } from '../plugins/progress/index.ts'
@@ -30,7 +29,7 @@ export const startPlugins = (): void => { for (const plugin of plugins()) plugin
 
 function ordered(): Plugin[] {
   const before = [base, models, chat, channels, self, hut, connections, keys, browser, onboarding]
-  const after = [inbox, post, cards, subagents, github, artifacts, progress, skills]
+  const after = [inbox, post, cards, github, artifacts, progress, skills]
   return checked([...before, asksPlugin([...before, ...after]), ...after])
 }
 

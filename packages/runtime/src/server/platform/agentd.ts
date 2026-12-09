@@ -21,8 +21,8 @@ export const agentd = {
   costs: () => ask({ request: { cmd: 'costs' }, doing: 'read the agents\' compute cost', schema: z.object({ costs: z.record(z.string(), z.number()) }) }),
   address: ({ id }: { id: string }) => ask({ request: { cmd: 'address', id }, doing: 'find the agent', schema: z.object({ url: z.nullable(z.string()) }) }),
   expose: ({ id, port }: { id: string; port: number }) => ask({ request: { cmd: 'expose', id, port }, doing: 'open the live preview', schema: z.object({ url: z.nullable(z.string()) }) }),
-  apply: ({ id, harness, net, files, browser, running, force = false, restart = true, on }: { id: string; harness?: Harness; net: number; files: AgentFiles; browser: boolean; running: boolean; force?: boolean; restart?: boolean } & On) =>
-    ask({ on, request: { cmd: 'apply', id, harness, net, files, browser, running, force, restart }, doing: 'set up the agent', schema: z.object({ applied: z.string(), change: Change }) }),
+  apply: ({ id, net, files, browser, running, force = false, restart = true, on }: { id: string; net: number; files: AgentFiles; browser: boolean; running: boolean; force?: boolean; restart?: boolean } & On) =>
+    ask({ on, request: { cmd: 'apply', id, net, files, browser, running, force, restart }, doing: 'set up the agent', schema: z.object({ applied: z.string(), change: Change }) }),
   stop: ({ id, on }: { id: string } & On) => ask({ on, request: { cmd: 'stop', id }, doing: 'stop the agent', schema: z.object({ stopped: z.string() }) }),
   pause: ({ id, on }: { id: string } & On) => ask({ on, request: { cmd: 'pause', id }, doing: 'put the agent to sleep', schema: z.object({ paused: z.boolean() }) }),
   resume: ({ id, on }: { id: string } & On) => ask({ on, request: { cmd: 'resume', id }, doing: 'wake the agent', schema: z.object({ resumed: z.boolean() }) }),
@@ -38,10 +38,6 @@ export const agentd = {
   delete: ({ id, paths }: { id: string; paths: string[] }) => ask({ request: { cmd: 'delete', id, paths }, doing: 'delete the files', schema: z.object({ removed: z.array(z.string()) }) }),
   stat: ({ id, paths }: { id: string; paths: string[] }) => ask({ request: { cmd: 'stat', id, paths }, doing: 'look for the files', schema: z.object({ files: z.array(z.object({ path: z.string(), size: z.number() })) }) }),
   exec: ({ id, command, timeoutMs }: { id: string; command: string; timeoutMs?: number }) => ask({ request: { cmd: 'exec', id, command, timeoutMs }, doing: 'run the command', schema: z.object({ output: z.string(), code: z.number(), timedOut: z.boolean() }) }),
-  acpSession: ({ id, key, set }: { id: string; key: string; set?: string }) => ask({ request: { cmd: 'acp-session', id, key, set }, doing: 'find the agent\'s session', schema: z.object({ session: z.nullable(z.string()) }) }),
-  usage: async ({ since }: { since: number }) => ({
-    usage: (await everywhere((on) => ask({ on, wait: false, request: { cmd: 'usage', since }, doing: 'read the agents\' usage', schema: z.object({ usage: z.record(z.string(), z.number()) }) }).then((reply) => reply.usage))) ?? {},
-  }),
 }
 
 export function liveBrowser({ id, fps, onLine, onEnd }: { id: string; fps: number; onLine: (line: string) => void; onEnd: () => void }): Stream {
@@ -140,6 +136,5 @@ function send({ on, request, body = '', doing }: { on: string; request: Record<s
 }
 
 export type AgentFiles = Record<string, string>
-export type Harness = 'hermes' | 'claude-code' | 'codex' | 'pi'
 export type Change = z.output<typeof Change>
 export type Stream = { send: (line: string) => void; close: () => void }

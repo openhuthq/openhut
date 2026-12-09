@@ -34,14 +34,6 @@ export function useSetToolPermission() {
   })
 }
 
-export function useResetToolPermissions(filter: { agentId: string; connectionId: string }) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: () => request({ schema: AGENT_TOOL_LIST, of: filter.agentId, path: `/api/tool-rules?${new URLSearchParams(filter)}`, method: 'DELETE' }).then((page) => page.data),
-    onSuccess: (tools) => client.setQueryData(agentConnectionToolsKey(filter), tools),
-  })
-}
-
 export function useAgentEvents(agentId: string) {
   return useQuery({
     queryKey: agentEventsKey(agentId),

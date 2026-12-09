@@ -121,12 +121,3 @@ async function devCaller(req: FastifyRequest): Promise<Caller | undefined> {
 export type Caller = { id: string; email: string; role: TeamRole }
 
 export const accountOf = async (memberId: string): Promise<string> => (await db.selectFrom('member').select('account_id').where('id', '=', memberId).executeTakeFirstOrThrow()).account_id
-
-export function peopleOf(json: string): string[] {
-  try {
-    const people: unknown = JSON.parse(json)
-    return Array.isArray(people) ? people.filter((each): each is string => typeof each === 'string') : []
-  } catch {
-    return []
-  }
-}

@@ -1,35 +1,25 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import Fastify from 'fastify'
 import { validatorCompiler } from 'fastify-type-provider-zod'
-import { config } from '../../../src/server/platform/config.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
-import { HERE } from '../../../src/server/team/home.ts'
 import { addPeople } from '../people.ts'
+import { done, fakeLoop, say } from '../../helpers/fake-loop.ts'
 
 await migrate()
-const WS = 'ws_turnctl'
 await addPeople([{ id: 'usr_chatownr', email: 'owner@example.com', name: 'Olive', role: 'owner', removed_at: null }])
 
-const hermes = createServer((req, res) => {
-  let raw = ''
-  req.on('data', (chunk) => { raw += chunk })
-  req.on('end', async () => {
-    if (!req.url?.includes('/chat/completions') || String(req.headers['x-hermes-session-id']).endsWith('.title')) return res.writeHead(404).end()
-    const chunk = (content: string) => `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content } }] })}\n\n`
-    res.writeHead(200, { 'content-type': 'text/event-stream' })
-    if (JSON.parse(raw || '{}').messages?.length) await new Promise((resolve) => { res.on('close', resolve); setTimeout(resolve, 4000) })
-    if (!res.writableEnded && !res.destroyed) res.end(`${chunk('Held.')}data: [DONE]\n\n`)
-  })
+fakeLoop(async function* ({ session, signal }) {
+  if (session.endsWith('.title')) return
+  await new Promise((resolve) => { signal.addEventListener('abort', resolve, { once: true }); setTimeout(resolve, 4000) })
+  if (signal.aborted) return yield { type: 'done', finish: 'cancelled', ended: true }
+  yield say('Held.')
+  yield done
 })
-await new Promise<void>((resolve) => hermes.listen(0, '127.0.0.1', resolve))
-config.agentApi = `http://127.0.0.1:${(hermes.address() as AddressInfo).port}`
 
 const app = Fastify()
 answerErrors(app)
@@ -170,4 +160,4 @@ test('stop all ends a turn queued behind the same agent in another thread at onc
   await elsewhere
 })
 
-test.after(() => { hermes.close(); return app.close() })
+test.after(() => app.close())

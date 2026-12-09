@@ -44,7 +44,7 @@ test('typing and answering lines read naturally', () => {
 })
 
 test('a thread nobody opened reads its typing and agent state from the agents board, and an open one from its own presence', () => {
-  const board = (typing: { id: string; name: string; email: string }[], state: 'idle' | 'replying') => liveThreads.receive({ type: 'agents', agents: [{ id: 'ag_1', activity: state === 'replying' ? 'working' : 'idle', status: 'running', health: 'answering', subagents: [], threads: state === 'idle' && !typing.length ? [] : [{ id: 'th_2', agent: { state }, typing }] }] })
+  const board = (typing: { id: string; name: string; email: string }[], state: 'idle' | 'replying') => liveThreads.receive({ type: 'agents', agents: [{ id: 'ag_1', activity: state === 'replying' ? 'working' : 'idle', status: 'running', health: 'answering', threads: state === 'idle' && !typing.length ? [] : [{ id: 'th_2', agent: { state }, typing }] }] })
   board([{ id: 'u2', name: 'Sara', email: 'sara@example.com' }], 'replying')
   const seen = presenceOf(liveThreads.board('th_2'))
   assert.deepEqual(seen.typing.map((person) => person.name), ['Sara'])
@@ -60,15 +60,14 @@ test('a thread nobody opened reads its typing and agent state from the agents bo
   assert.deepEqual(liveThreads.get('th_2').people, [])
 })
 
-test('a thread is working when its own presence or the agents board says so, and the agent works while one of its threads or sub-agents does', () => {
+test('a thread is working when its own presence or the agents board says so, and the agent works while one of its threads does', () => {
   const idle = { state: 'idle' as const }
   const working = { state: 'working' as const }
   assert.equal(busyOf({ live: { people: [], agent: idle }, board: { id: 'th_1', agent: working, typing: [] } }), true)
   assert.equal(busyOf({ live: { people: [], agent: working }, board: undefined }), true)
   assert.equal(busyOf({ live: undefined, board: { id: 'th_1', agent: idle, typing: [] } }), false)
-  const agent = (state: 'idle' | 'working') => ({ id: 'ag_1', activity: 'idle' as const, status: 'running' as const, health: null, subagents: [], threads: [{ id: 'th_1', agent: { state }, typing: [] }] })
+  const agent = (state: 'idle' | 'working') => ({ id: 'ag_1', activity: 'idle' as const, status: 'running' as const, health: null, threads: [{ id: 'th_1', agent: { state }, typing: [] }] })
   assert.equal(agentWorking(agent('working')), true)
   assert.equal(agentWorking(agent('idle')), false)
-  assert.equal(agentWorking({ ...agent('idle'), subagents: [{ id: 'sa_1', object: 'subagent' as const, title: 'Check payouts', status: 'working' as const, startedAt: '2026-11-27T10:00:00Z' }] }), true, 'a running sub-agent counts')
   assert.equal(agentWorking(undefined), false)
 })

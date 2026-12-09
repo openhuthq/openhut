@@ -2,7 +2,6 @@ import { sql } from 'kysely'
 import { db } from '../platform/db.ts'
 import { agentd } from '../platform/agentd.ts'
 import { log } from '../platform/events.ts'
-import { messageOf } from '../platform/http-error.ts'
 import { HERE } from '../team/home.ts'
 import { turns } from '../threads/turns.ts'
 import { agentService } from '../agents/agent-service.ts'
@@ -12,7 +11,7 @@ export const IDLE_MS = 10 * 60_000
 export const CAP_MS = 2 * 60 * 60_000
 export const PREWAKE_MS = 2 * 60_000
 const TOUCH_MS = 30_000
-export const HARNESS_PROCESSES = /^(tini|docker-init|sleep|hermes|python3?(\.\d+)?|uv|node|claude|claude-agent-acp|agent-browser|chrome|chromium|chrome_crashpad.*|Xvfb)$/
+export const BOX_PROCESSES = /^(tini|docker-init|sleep|node|agent-browser|chrome|chromium|chrome_crashpad.*|Xvfb)$/
 
 const LATER = sql<Date>`greatest(last_active_at, now())`
 const ENSURE_MS = 60_000
@@ -88,7 +87,7 @@ async function up(row: { id: string; runs_on: string | null }): Promise<void> {
 
 async function backgrounded(row: { id: string; runs_on: string | null }): Promise<boolean> {
   const { processes } = await agentd.processes({ id: row.id, on: row.runs_on ?? HERE })
-  return processes.some((name) => !HARNESS_PROCESSES.test(name))
+  return processes.some((name) => !BOX_PROCESSES.test(name))
 }
 
 async function pause(row: { id: string; runs_on: string | null }): Promise<void> {

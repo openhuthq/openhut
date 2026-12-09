@@ -9,13 +9,11 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Glyph } from '@/components/glyph'
 import { STEP_ICONS } from '@/components/icons'
 import { HIT_44, I, PILL } from '@/components/kit'
-import { Orb } from '@/components/orb'
 import { agentPath } from '@/config/paths'
 import { navigate } from '@/lib/router'
 import { toast, toastError } from '@/lib/toast'
 import { StatusMark } from '@/components/status-mark'
 import { cn } from '@/lib/utils'
-import { useAgentsLive } from '@/lib/thread-live'
 import { CARD_SHELL } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
 import { useAgentTools, useConnections, useSetToolPermission } from '@/lib/queries/connections'
@@ -83,18 +81,6 @@ export function Thoughts({ thoughts, live }: { thoughts: Thought[]; live: boolea
   if (live && thoughts.at(-1)?.state === 'streaming') return <span className="text-sm text-body" role="status">Thinking</span>
   const ms = thoughts.reduce((sum, each) => sum + (each.ms ?? 0), 0)
   return <span className="text-sm text-mute">{ms >= 1000 ? `Thought for ${durationOf(ms)}` : 'Thought'}</span>
-}
-
-// More than one sub-agent at once: one row each, so a long hand-off shows what is still running.
-export function SubagentRows({ agentId }: { agentId: string }) {
-  const children = useAgentsLive().get(agentId)?.subagents ?? []
-  if (children.length < 2) return null
-  return <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-sm">
-    {children.map((child) => <li key={child.id} className="flex min-w-0 items-center gap-2 py-[3px]">
-      {child.status === 'working' ? <Orb state="working" size={16} /> : <StatusMark mark={child.status === 'done' ? 'done' : 'failed'} size={12} />}
-      <span className={cn('min-w-0 truncate', child.status === 'working' ? 'text-body' : 'text-mute')}>Sub-agent: {child.title}</span>
-    </li>)}
-  </ul>
 }
 
 const SQUARE = 'relative flex h-[22px] min-w-[22px] shrink-0 items-center justify-center gap-0.5 rounded-[6px] shadow-[0_0_0_2px_var(--canvas)]'

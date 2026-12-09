@@ -27,7 +27,7 @@ import { useChannels, useDeleteChannel } from '@/features/agents/api/channels'
 import { useCreateGrant, useGrants } from '@/lib/queries/grants'
 import { useUpdateAgent } from '@/lib/queries/agents'
 import { ORDER } from '@/features/agents/channels/channel-kinds'
-import { HarnessRow, ModelRows } from '@/features/agents/components/model-rows'
+import { ModelRows } from '@/features/agents/components/model-rows'
 import { RunsOnRow } from '@/features/agents/components/move'
 import { useFeatures } from '@/lib/queries/computers'
 import { useConnections } from '@/lib/queries/connections'
@@ -167,7 +167,6 @@ function GeneralPane({ agent }: { agent: Agent }) {
       <h3 className="m-0 mt-6 mb-1.5 text-xs font-normal text-mute phone:px-3.5 phone:text-[13px]">Runtime</h3>
       <div className={CARD}>
         <RunsOnRow agent={agent} />
-        <HarnessRow agent={agent} />
         <ArchiveRow agent={agent} disabled={!agent.canEdit} onPick={(autoArchiveDays) => change({ autoArchiveDays })} />
         <Button type="button" variant="bare" className={cn(LINE, 'px-2.5 hover:bg-hover')} onClick={() => phone ? navigate(agentPath({ agentId: agent.id, dialog: 'setup', detail: 'tasks' }), true) : setTools(true)}>
           <I icon={CheckListIcon} size={15} className="text-mute" />Work<span className={VALUE}>{TASK_TOOLS.length} tools<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>

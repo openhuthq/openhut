@@ -1,19 +1,15 @@
+import { agentTools } from '../../helpers/agent-tools.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { AddressInfo } from 'node:net'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { asks } from '../../../src/core/asks.ts'
 import { connectionService } from '../../../src/server/connections/connection-service.ts'
-import { gatewayServer } from '../../../src/server/gateway/gateway-server.ts'
 import { permissions } from '../../../src/server/permissions/permissions.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
-import { agentToken, seal } from '../../../src/server/platform/secrets.ts'
+import { seal } from '../../../src/server/platform/secrets.ts'
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { fakeDigitalOcean } from './fixtures/fake-digitalocean.ts'
 import { appCall } from '../../../src/server/threads/work.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
-import { throughCallTool } from '../../helpers/through-call-tool.ts'
 import { addPeople } from '../people.ts'
 
 fakeAgentd()
@@ -28,16 +24,13 @@ signIn({ email: owner.email })
 await refresh()
 appWakes()
 
-const server = gatewayServer.create().listen(0, '127.0.0.1')
-await new Promise((resolve) => server.once('listening', resolve))
-const client = throughCallTool(new Client({ name: 'hermes', version: '1' }))
-await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/mcp`), { requestInit: { headers: { authorization: `Agent ${agentToken({ id: 'ag_doagent', epoch: 0 })}` } } }))
+const client = await agentTools('ag_doagent')
 const invoke = async (name: string, args: Record<string, unknown> = {}) => {
   const result = await client.callTool({ name: 'call_tool', arguments: { description: 'Check the cluster', name: 'mcp_mcp_invoke_tool', arguments: { name, arguments: args }, origin: { platform: 'api_server', chat_id: 'openhut-dosession' } } }) as { content: { text: string }[]; isError?: boolean }
   return { text: result.content[0].text, isError: result.isError === true }
 }
 const skip = digitalocean ? false : 'no non-loopback address to serve the fake MCP server on'
-test.after(() => { void client.close(); server.close(); digitalocean?.close() })
+test.after(() => { digitalocean?.close() })
 
 test('each call through a catch-all tool follows the permission of the action it runs', { skip }, async () => {
   const fake = digitalocean!

@@ -1,46 +1,30 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
 import { chat, STOPPED_HOPS, unreachedNote } from '../../../src/server/chat/index.ts'
 import { channelService } from '../../../src/server/channels/channel-service.ts'
 import { inbox } from '../../../src/server/inbox/inbox.ts'
-import { config } from '../../../src/server/platform/config.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
-import { HttpError } from '../../../src/server/platform/http-error.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
-import { HERE } from '../../../src/server/team/home.ts'
 import { taggedIn, threadService } from '../../../src/server/threads/thread-service.ts'
 import { seed } from '../../../src/server/agents/seed.ts'
-import { agent as autonomous } from '../../../src/core/agent.ts'
 import { fakeAgentd } from '../agents/signed-in.ts'
 import { addPeople } from '../people.ts'
+import { fakeLoop } from '../../helpers/fake-loop.ts'
 
 fakeAgentd()
 await migrate()
 await addPeople([{ id: 'usr_hndownr', email: 'mo@example.com', role: 'owner', removed_at: null }, { id: 'usr_hndmembr', email: 'bo@example.com', role: 'member', removed_at: null }])
 const agents = [['ag_hndchief', 'Egghead', 'a'], ['ag_hndcifix', 'CI Fixer', 'b'], ['ag_hnddbkpr', 'DB Keeper', 'c']] as const
 for (const [id, name, key] of agents) await db.insertInto('agent').values({ id, name, owner_id: 'usr_hndownr', instructions: '#', model: 'sonnet', net: 60 + key.charCodeAt(0), channel_key: seal(key.repeat(48)), awake: true, shared: true }).execute()
-const byKey = new Map(agents.map(([id, , key]) => [`Bearer ${key.repeat(48)}`, id]))
 
 const replies = new Map<string, (asked: string) => string>()
 const calls: { agentId: string; session: string; asked: string }[] = []
-const hermes = createServer((req, res) => {
-  let raw = ''
-  req.on('data', (chunk) => { raw += chunk })
-  req.on('end', () => {
-    const agentId = byKey.get(String(req.headers.authorization)) ?? '?'
-    if (String(req.headers['x-hermes-session-id']).endsWith('.title')) return res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: 'Named thread' } }] })}\n\ndata: [DONE]\n\n`)
-    const asked = String((JSON.parse(raw || '{"messages":[]}') as { messages: { content: unknown }[] }).messages.at(-1)?.content)
-    calls.push({ agentId, session: String(req.headers['x-hermes-session-id']), asked })
-    const text = replies.get(agentId)?.(asked) ?? `${agentId} done.`
-    res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: text } }] })}\n\ndata: [DONE]\n\n`)
-  })
+fakeLoop(({ agentId, session, text: asked }) => {
+  if (session.endsWith('.title')) return 'Named thread'
+  calls.push({ agentId, session, asked })
+  return replies.get(agentId)?.(asked) ?? `${agentId} done.`
 })
-await new Promise<void>((resolve) => hermes.listen(0, '127.0.0.1', resolve))
-config.agentApi = `http://127.0.0.1:${(hermes.address() as AddressInfo).port}`
-test.after(() => hermes.close())
 
 const said = (ref: string, text: string, meta: Record<string, unknown> = {}) => ({ ref, at: new Date(), author: 'mo@example.com', text, meta })
 const replyRows = async (threadId: string) => (await threadService.messages(threadId)).filter((each) => each.message.role === 'assistant').map((each) => [(each.message.metadata as { agentId?: string }).agentId ?? 'lead', (each.message.parts.find((part) => part.type === 'text') as { text?: string } | undefined)?.text ?? ''])
@@ -211,10 +195,7 @@ test('kill points: a crash anywhere heals on the next sweep, with nothing lost a
     await threadService.add({ threadId: id, messages: [{ id: threadService.inboundId({ threadId: id, at: new Date(), ref: 'k2' }), role: 'user', parts: [{ type: 'text', text: 'half way' }], metadata: { author: 'mo@example.com' } }] })
     await db.insertInto('turn').values({ id: 'msg_turnk2xx', thread_id: id, agent_id: 'ag_hndchief' }).execute()
     await db.insertInto('turn_chunk').values([{ turn_id: 'msg_turnk2xx', seq: 0, chunk: JSON.stringify({ type: 'start' }) }, { turn_id: 'msg_turnk2xx', seq: 1, chunk: JSON.stringify({ type: 'message-metadata', messageMetadata: { run: 'chatcmpl-cutoff' } }) }]).execute()
-    const stopped = mock.method(autonomous, 'stopRun', async () => {})
     await threadService.recover()
-    assert.deepEqual(stopped.mock.calls.map((call) => [call.arguments[0]?.agent.id, call.arguments[0]?.run]), [['ag_hndchief', 'chatcmpl-cutoff']], 'the run the restart cut off is stopped, so the next turn is not queued behind it')
-    stopped.mock.restore()
     assert.equal((await replyRows(id)).length, 0, 'no note: it runs again')
     calls.length = 0
     await chat.sweep()

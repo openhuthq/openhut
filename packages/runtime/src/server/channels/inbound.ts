@@ -6,7 +6,6 @@ import { inbox } from '../inbox/inbox.ts'
 import { slack, slackSigned, SlackSecrets } from '../integrations/slack/slack.ts'
 import { parseUpdate, telegram, TelegramSecrets, type TelegramUpdate } from '../integrations/telegram/telegram.ts'
 import { stableAddress } from '../platform/address.ts'
-import { config } from '../platform/config.ts'
 import { db } from '../platform/db.ts'
 import { listen, log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
@@ -130,7 +129,7 @@ export async function once(key: string, run: () => Promise<void>): Promise<{ dup
 async function clicked({ agentId, botToken, payload }: { agentId: string; botToken: string; payload: unknown }): Promise<unknown> {
   const action = z.safeParse(SlackAction, payload).data
   if (!action) return {}
-  const agent = await db.selectFrom('agent').select(['id', 'owner_id', 'net', 'harness']).where('id', '=', agentId).executeTakeFirstOrThrow()
+  const agent = await db.selectFrom('agent').select(['id', 'owner_id', 'net']).where('id', '=', agentId).executeTakeFirstOrThrow()
   for (const each of action.actions) {
     if (ACTION.test(each.action_id)) {
       const userId = action.user?.id ?? ''
@@ -138,7 +137,7 @@ async function clicked({ agentId, botToken, payload }: { agentId: string; botTok
       if (said && action.channel) await slack.ephemeral({ botToken, channel: action.channel.id, user: userId, threadTs: action.container?.thread_ts, text: said }).catch(() => undefined)
       continue
     }
-    const { inject } = await runSlackAction({ agent: { ...agent, harness: agent.harness ?? undefined }, body: { body: payload, action: each } })
+    const { inject } = await runSlackAction({ agent, body: { body: payload, action: each } })
     const origin = inject?.origin as { chat_id?: string; thread_id?: string } | undefined
     if (!inject || !origin?.chat_id) continue
     const author = action.user ? await slack.userName({ botToken, userId: action.user.id }) ?? action.user.id : 'Slack'

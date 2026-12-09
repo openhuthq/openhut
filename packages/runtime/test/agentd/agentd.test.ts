@@ -1,7 +1,7 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,7 +23,7 @@ let started = ''
 agentd.stdout.on('data', (chunk) => { started += chunk })
 await until(() => started.includes('agentd on'))
 
-const FILES = { 'config.yaml': 'a', '.env': 'b', 'SOUL.md': 'c', 'auth.json': 'd' }
+const FILES = { 'box.json': '{"env":{}}\n', 'env.sh': 'export A=1\n' }
 
 test('a person\'s hold outlasts the runtime re-applying the agent\'s files, and ends as soon as the viewer leaves', { timeout: 10_000 }, async (t) => {
   const id = 'ag_holdap01'
@@ -62,7 +62,7 @@ test('a delete that came by sync keeps the agent in a 30-day trash; old trash is
   const kept = readdirSync(join(data, 'trash'))
   assert.equal(kept.length, 1)
   assert.match(kept[0], /-ag_trashme1$/)
-  assert.equal(existsSync(join(data, 'trash', kept[0], 'conf', 'SOUL.md')), true)
+  assert.equal(existsSync(join(data, 'trash', kept[0], 'conf', 'box.json')), true)
   assert.equal((await call({ cmd: 'ps' })).states?.[id], undefined)
 })
 
@@ -110,20 +110,14 @@ test('pause and resume: resume unpauses, starts a stopped one, and says when the
   assert.equal((await call({ cmd: 'ps' })).states?.[id], 'running')
 })
 
-test('a running agent takes new files live; only a new restart key or a key gone from .env restarts it, and only when asked to', async () => {
+test('a running agent takes new files live, and a new box spec waits for a restart unless asked for one', async () => {
   const id = 'ag_livekey1'
-  const apply = (files: object, more: object = {}) => call({ cmd: 'apply', id, net: 5, browser: false, running: true, restart: false, files: { ...FILES, 'restart.key': 'k1', ...files }, ...more })
+  const apply = (files: object, more: object = {}) => call({ cmd: 'apply', id, net: 5, browser: false, running: true, restart: false, files: { ...FILES, ...files }, ...more })
   assert.equal((await apply({})).change, 'created')
-  await new Promise((resolve) => setTimeout(resolve, 20))
-  assert.equal((await apply({ 'SOUL.md': 'new soul', 'config.yaml': 'new model', '.env': 'b\nOPENHUT_SECRET_X=x' })).change, 'none')
-  assert.equal(readFileSync(join(data, 'agent-conf', id, 'SOUL.md'), 'utf8'), 'new soul')
-  assert.equal((await apply({ 'restart.key': 'k2' })).change, 'pending')
-  assert.equal((await apply({ 'restart.key': 'k2' })).change, 'pending', 'still due until it restarts')
-  assert.equal((await apply({ 'restart.key': 'k2' }, { restart: true })).change, 'restarted')
-  await new Promise((resolve) => setTimeout(resolve, 20))
-  assert.equal((await apply({ 'restart.key': 'k2', '.env': 'b\nOPENHUT_SECRET_X=x' })).change, 'none')
-  assert.equal((await apply({ 'restart.key': 'k2', '.env': 'b' })).change, 'pending', 'Hermes never drops a removed .env key')
-  assert.equal((await apply({ 'restart.key': 'k2' }, { browser: true })).change, 'pending', 'the browser toggle waits too')
+  assert.equal((await apply({ 'env.sh': 'export A=2\n' })).change, 'none')
+  assert.equal(readFileSync(join(data, 'agent-conf', id, 'env.sh'), 'utf8'), 'export A=2\n')
+  assert.equal((await apply({}, { browser: true })).change, 'pending', 'the browser toggle waits')
+  assert.equal((await apply({}, { browser: true, restart: true })).change, 'created')
 })
 
 async function holding(id: string): Promise<Socket> {

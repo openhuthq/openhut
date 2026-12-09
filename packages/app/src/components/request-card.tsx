@@ -69,11 +69,6 @@ function OptionText({ label, hint, recommended, danger }: { label: ReactNode; hi
   </>
 }
 
-export function NotNow({ disabled, onClick, label = 'Not now', className }: { disabled: boolean; onClick: () => void; label?: string; className?: string }) {
-  if (useContext(HoldAnswer)) return null
-  return <Button type="button" variant={label === 'Not now' ? 'ghost' : 'secondary'} size="sm" disabled={disabled} onClick={onClick} className={className}>{label}</Button>
-}
-
 function Outcome({ decided }: { decided: Decided }) {
   if (decided.tone === 'secondary') return <span className="text-sm text-mute">{decided.label}</span>
   return <span className="inline-flex items-center gap-1.5 text-base font-medium text-ink"><I icon={CheckmarkCircle02Icon} size={16} className="animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)] text-hue-green" />{decided.label}</span>

@@ -190,13 +190,11 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
           const other = agents?.find((each) => each.id === row.agentId) ?? (row.agentId === agent.id ? agent : undefined)
           if (!other) return null
           const watched = livePresence.agentId === row.agentId && livePresence.state !== 'idle'
-          const startedAt = thread.turns.find((turn) => turn.agentId === row.agentId)?.startedAt
           return <AgentReply key={`pending-${row.agentId}`} agent={other} named={thread.members.length > 1} threadId={thread.id} startedAt={thread.turns.find((turn) => turn.agentId === row.agentId)?.startedAt} message={{ id: `pending-${row.agentId}`, role: 'assistant', parts: [] }} step={pendingStep({ queued: row.state === 'queued', watched, status })} live onStop={stopOne && (() => stopOne(row.agentId))} />
         }
         const message = row.message
         const index = shown.indexOf(message)
         if (index < 0) return null
-        const author = authorOf(message, thread.lead)
         return <Fragment key={message.id}>{joined(joins[index]?.before ?? [])}<Message agent={agent} thread={thread} message={message} said={(text) => said(index, text)} seen={message === mine} live={row.live || retries.current.has(message.id)} step={row.live && status ? status : retries.current.has(message.id) ? 'Thinking…' : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={row.live || retries.current.has(message.id) ? undefined : retryFor(message)} onStop={(row.live || retries.current.has(message.id)) && busy ? stopOne : undefined} />{joined(joins[index]?.after ?? [])}</Fragment>
       })}
     </> : thread.id === agent.id && <ChatEmpty agent={agent} />}
@@ -407,11 +405,6 @@ function Welcome({ agent, children }: { agent: Agent; children?: ReactNode }) {
   </div></div>
 }
 
-function waking(agent: Agent): boolean {
-  const state = agentState(agent)
-  return state === 'asleep' || state === 'starting'
-}
-
 function Details({ text }: { text: string }) {
   return <Collapsible className="flex flex-col items-center gap-1.5 text-[13px]">
     <CollapsibleTrigger className="group/details inline-flex cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-mute hover:text-ink">Details<span className="[transition:transform_.15s] group-data-panel-open/details:rotate-90">›</span></CollapsibleTrigger>
@@ -423,11 +416,6 @@ function closeKeyboard() {
   if (document.documentElement.hasAttribute('data-keyboard') && document.activeElement instanceof HTMLElement) document.activeElement.blur()
 }
 
-
-function authorOf(message: { metadata?: unknown }, lead: string): string {
-  const id = (message.metadata as { agentId?: unknown } | undefined)?.agentId
-  return typeof id === 'string' ? id : lead
-}
 
 function PanelButton({ agent, thread, panel }: { agent: Agent; thread?: ThreadWithMessages; panel: PanelToggle }) {
   return <Button type="button" variant="bare" aria-expanded={panel.open} title={panel.open ? 'Hide threads' : 'Show threads'} onClick={panel.onToggle} className={cn('group/pill absolute top-1.5 left-1/2 flex h-8 max-w-[50%] -translate-x-1/2 items-center gap-1.5 rounded-full border-[0.5px] pr-3 pl-1 text-[13px] font-medium text-ink phone:hidden', panel.open ? 'border-transparent bg-picked' : 'border-hair bg-card hover:bg-hover')}>

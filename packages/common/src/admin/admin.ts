@@ -12,7 +12,6 @@ export const Update = z.object({
 export type Update = z.infer<typeof Update>
 
 export const MIN_APP_VERSION = '0.1.0'
-export const MIN_RUNTIME_VERSION = '0.1.0'
 
 export const Admin = z.object({
   object: z.literal('admin'),
@@ -85,7 +84,6 @@ export const SeatUsage = z.object({
   object: z.literal('seat_usage'),
   windows: z.array(SeatWindow),
   since: Timestamp,
-  agents: z.array(z.object({ agentId: z.string(), agentName: z.string(), costUsd: z.number() })),
 })
 export type SeatUsage = z.infer<typeof SeatUsage>
 

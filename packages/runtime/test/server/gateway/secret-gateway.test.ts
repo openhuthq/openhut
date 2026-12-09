@@ -1,13 +1,11 @@
+import { agentTools, type ToolCall } from '../../helpers/agent-tools.ts'
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, type IncomingHttpHeaders } from 'node:http'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
-import { throughCallTool } from '../../helpers/through-call-tool.ts'
 import { addPeople } from '../people.ts'
 
 const VALUE = 'sk_test_OBVIOUS_FAKE_VALUE_123'
@@ -30,7 +28,7 @@ const { gatewayServer } = await import('../../../src/server/gateway/gateway-serv
 const { keyedRoute } = await import('../../../src/server/gateway/broker.ts')
 const { asks } = await import('../../../src/core/asks.ts')
 const { secretService } = await import('../../../src/server/agents/secret-service.ts')
-const { render } = await import('../../../src/harnesses/hermes/render.ts')
+const { keys } = await import('../../../src/plugins/keys/index.ts')
 keyedRoute.origin = () => `http://127.0.0.1:${(fake.address() as AddressInfo).port}`
 
 fakeAgentd()
@@ -46,12 +44,10 @@ const gateway = gatewayServer.create().listen(0, '127.0.0.1')
 await once(gateway, 'listening')
 const gw = `http://127.0.0.1:${(gateway.address() as AddressInfo).port}`
 const token = agentToken({ id: 'ag_secagent', epoch: 0 })
-const client = throughCallTool(new Client({ name: 'hermes', version: '1' }))
-await client.connect(new StreamableHTTPClientTransport(new URL(`${gw}/api/v1/mcp`), { requestInit: { headers: { authorization: `Agent ${token}` } } }))
+const client = await agentTools('ag_secagent')
 const call = (path: string, headers: Record<string, string> = {}, agent = token) => fetch(`${gw}${path}`, { headers: { authorization: `Agent ${agent}`, ...headers } })
-const textOf = (result: Awaited<ReturnType<Client['callTool']>>) => (result.content as { text: string }[])[0].text
+const textOf = (result: ToolCall) => (result.content as { text: string }[])[0].text
 after(() => {
-  void client.close()
   gateway.close()
   fake.close()
 })
@@ -77,13 +73,10 @@ test('add_secret waits for the owner, who pastes the value; it is stored sealed 
 })
 
 test('the agent gets a stand-in in its env and instructions, never the value', () => {
-  const files = render({
-    agent: { id: 'ag_secagent', name: 'Pulse', instructions: '#', slots: { primary: { provider: 'claude', model: 'sonnet' } } as never, net: 81, code_execution: true, web_browser: false },
-    token, channelKey: 'k', connections: [], secrets: [{ name: 'STRIPE_KEY', hosts: ['api.stripe.com'] }],
-  })
-  assert.match(files['.env'], /^OPENHUT_SECRET_STRIPE_KEY=openhut-secret-STRIPE_KEY$/m)
-  assert.match(files['SOUL.md'], /\$OPENHUT_GATEWAY\/x\/api\.stripe\.com\//)
-  assert.ok(!Object.values(files).join('\n').includes(VALUE))
+  const part = keys.agent!({ secrets: [{ name: 'STRIPE_KEY', hosts: ['api.stripe.com'] }] } as never)
+  assert.deepEqual(part.secrets, { OPENHUT_SECRET_STRIPE_KEY: 'openhut-secret-STRIPE_KEY' })
+  assert.match(part.instructions ?? '', /\$OPENHUT_GATEWAY\/x\/api\.stripe\.com\//)
+  assert.ok(!JSON.stringify(part).includes(VALUE))
 })
 
 test('the gateway adds the key only in its configured header, and refuses a stand-in in the URL or another header', async () => {

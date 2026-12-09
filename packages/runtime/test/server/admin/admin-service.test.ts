@@ -5,15 +5,13 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { adminService, isNewer, updateStatus } from '../../../src/server/admin/admin-service.ts'
 import { config } from '../../../src/server/platform/config.ts'
-import { db, migrate } from '../../../src/server/platform/db.ts'
+import { migrate } from '../../../src/server/platform/db.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { addPeople } from '../people.ts'
 
 const actor = { id: 'usr_aaaaaaaa', email: 'owner@example.com', role: 'owner' as const }
 await migrate()
 await addPeople({ id: actor.id, email: actor.email, role: 'owner' })
-const startedAt = '2026-11-13T12:00:00.000Z'
-const at = (seconds: number) => Date.parse(startedAt) + seconds * 1000
 
 test('a server install reads the latest release from the site; a desktop install never does', async (t) => {
   const site = createServer((_req, res) => res.end('#!/bin/sh\nOPENHUT_BUILD="9.9.9"\n')).listen(0, '127.0.0.1')

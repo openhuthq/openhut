@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import * as z from 'zod/mini'
 import type { AgentLive, LiveAgentBoard, LivePerson, LiveThreadBoard } from '@openhut/common/live.ts'
 import { AgentHealth, AgentStatus } from '@openhut/common/agents/agent.ts'
-import { Subagent } from '@openhut/common/agents/subagent.ts'
 
 export type { AgentLive, LiveAgentBoard, LivePerson }
 
@@ -16,7 +15,6 @@ export const ThreadEvent = z.discriminatedUnion('type', [
     status: AgentStatus,
     health: z.nullable(AgentHealth),
     threads: z.array(z.object({ id: z.string(), agent: AgentState, typing: z.array(z.object({ id: z.string(), name: z.string(), email: z.string() })) })),
-    subagents: z.array(Subagent),
   })) }),
 ])
 export type ThreadEvent = z.infer<typeof ThreadEvent>
@@ -157,7 +155,7 @@ export function useLiveVersion(): number {
 }
 
 export function agentWorking(board: LiveAgentBoard | undefined): boolean {
-  return !!board && (board.threads.some((thread) => thread.agent.state !== 'idle') || board.subagents.some((child) => child.status === 'working'))
+  return !!board && (board.threads.some((thread) => thread.agent.state !== 'idle'))
 }
 
 export function useAgentsLive(): Map<string, LiveAgentBoard> {

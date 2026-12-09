@@ -81,13 +81,11 @@ export const config = {
   runtimeImage: env.get('OPENHUT_RUNTIME_IMAGE').default(RUNTIME_IMAGE).asString(), // the openhut-runtime image this build pairs with; every computer follows it
   hereTokenSha256: env.get('OPENHUT_HERE_TOKEN_SHA256').asString(), // sha256 of the token this install's own runtime links with (main-start.sh)
   installDir: INSTALL_DIR,
-  claudeBin: fileURLToPath(new URL('../../../../../bin/claude', import.meta.url)),
   claudeHostBin: env.get('OPENHUT_CLAUDE').default('claude').asString(), // the Claude CLI the server runs itself for the seat sign-in
   claudeHostDownload: CLAUDE_URL && CLAUDE_SHA256 ? { url: CLAUDE_URL, sha256: CLAUDE_SHA256 } : undefined, // the image: the Claude CLI isn't in it, so the seat sign-in downloads this build once, checked by its sha256
   path: env.get('PATH').default('/usr/bin:/bin').asString(), // the PATH Claude sign-in runs with
   started: Math.floor(Date.now() / 1000),
   demoFailDelayMs: env.get('OPENHUT_DEMO_FAIL_DELAY_MS').default('0').asInt(), // the demo only: how long a known-down agent's turn waits before it fails, so the app's pending state shows
-  startWaitMs: 300_000, // how long a chat message waits for its agent to start or restart before it fails; tests shorten it
   durableInline: env.get('OPENHUT_DURABLE_INLINE').default('false').asBool(), // tests only: a durable task runs inside send(), once
   quietMs: 10_000, // how long an agent's gateway stays quiet before a restart for new access; tests shorten it
   adminToken: env.get('OPENHUT_ADMIN_TOKEN').asString(), // the first admin token, until one is rotated in; machine-to-machine calls like /api/idle use it

@@ -94,11 +94,11 @@ const COPY = `
 
   insert into public.computer select id, name, token_hash, expires_at, version, gvisor, update_error, seen_at, created_at from legacy.computer;
 
-  insert into public.agent (org_id, id, name, owner_id, instructions, summary, face, profile, featured, model, fallback_model, helper_models, harness,
+  insert into public.agent (org_id, id, name, owner_id, instructions, summary, face, profile, featured, model, fallback_model, helper_models,
     runs_on, net, code_execution, web_browser, shared, auto_archive_days, awake, channel_key, token_epoch, last_active_at, created_at)
     select '${HOME_ORG}', a.id, a.name,
       coalesce((select id from legacy.person where id = a.owner_id), (select id from legacy.person where role = 'owner' limit 1)),
-      a.instructions, a.summary, a.face, a.profile, a.featured, a.model, a.fallback_model, a.helper_models, a.harness,
+      a.instructions, a.summary, a.face, a.profile, a.featured, a.model, a.fallback_model, a.helper_models,
       a.runs_on, a.net, a.code_execution, a.web_browser, coalesce(not r.personal, a.shared),
       case when r.value::jsonb ? 'autoArchiveDays' then (r.value::jsonb ->> 'autoArchiveDays')::integer else 1 end,
       a.awake, a.channel_key, a.token_epoch, a.last_active_at, a.created_at

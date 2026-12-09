@@ -48,25 +48,21 @@ test('a turn shows starting, thinking, working and replying to viewers, and idle
   liveThreads.drop(ana.key)
 })
 
-test('the board lists each agent\'s busy or typed-in threads and its sub-agents, and tells watchers when it changes', () => {
+test('the board lists each agent\'s busy or typed-in threads, and tells watchers when it changes', () => {
   let changes = 0
   liveThreads.watch(() => { changes++ })
   const ana = viewer('ana')
   liveThreads.join({ thread: 'th_board', agentId: 'ag_board', ...ana })
   assert.equal(liveThreads.board().get('ag_board'), undefined)
   liveThreads.typing({ thread: 'th_board', key: ana.key, on: true })
-  assert.deepEqual(liveThreads.board().get('ag_board'), { threads: [{ id: 'th_board', agent: { state: 'idle' }, typing: [ana.viewer.person] }], subagents: [] })
+  assert.deepEqual(liveThreads.board().get('ag_board'), { threads: [{ id: 'th_board', agent: { state: 'idle' }, typing: [ana.viewer.person] }] })
   liveThreads.typing({ thread: 'th_board', key: ana.key, on: false })
   const turn = liveThreads.turn({ thread: 'th_away', agentId: 'ag_board', turnId: 'msg_2', answering: [] })
   turn.step('Run a command')
   assert.deepEqual(liveThreads.board().get('ag_board')?.threads, [{ id: 'th_away', agent: { state: 'working', step: 'Run a command', turnId: 'msg_2', agentId: 'ag_board' }, typing: [] }])
-  const sub = { id: 's1', object: 'subagent' as const, title: 'Look', status: 'working' as const, startedAt: new Date(0).toISOString() }
-  liveThreads.subagents({ agentId: 'ag_board', list: [sub] })
-  assert.deepEqual(liveThreads.board().get('ag_board')?.subagents, [sub])
   turn.end()
-  liveThreads.subagents({ agentId: 'ag_board', list: [] })
   assert.equal(liveThreads.board().get('ag_board'), undefined)
-  assert.equal(changes, 7)
+  assert.equal(changes, 5)
   liveThreads.drop(ana.key)
 })
 

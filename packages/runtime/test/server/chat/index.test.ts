@@ -1,21 +1,18 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import Fastify from 'fastify'
 import { validatorCompiler } from 'fastify-type-provider-zod'
 import { chat, retryable } from '../../../src/server/chat/index.ts'
 import { inbox } from '../../../src/server/inbox/inbox.ts'
 import { channelService } from '../../../src/server/channels/channel-service.ts'
-import { config } from '../../../src/server/platform/config.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors, HttpError } from '../../../src/server/platform/http-error.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
-import { HERE } from '../../../src/server/team/home.ts'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { post } from '../../../src/plugins/post/index.ts'
 import { addPeople } from '../people.ts'
+import { fakeLoop } from '../../helpers/fake-loop.ts'
 
 await migrate()
 await addPeople({ id: 'usr_hubownr', email: 'hub@example.com', role: 'owner', removed_at: null })
@@ -36,26 +33,17 @@ const CARD = { root: 'card', elements: {
 const asked: { session: string; content: string; saved: string[] }[] = []
 const opened = () => { let resolve = () => {}; return { promise: new Promise<void>((done) => { resolve = done }), resolve: () => resolve() } }
 let gate = opened()
-const hermes = createServer((req, res) => {
-  let raw = ''
-  req.on('data', (chunk) => { raw += chunk })
-  req.on('end', async () => {
-    const session = String(req.headers['x-hermes-session-id'])
-    const content = String((JSON.parse(raw) as { messages: { content: unknown }[] }).messages.at(-1)?.content)
-    const thread = await db.selectFrom('thread').select('id').where('id', '=', session.split('.')[0] ?? '').executeTakeFirst()
-    asked.push({ session, content, saved: thread ? (await threadService.get({ id: thread.id })).messages.map((message) => message.role) : [] })
-    if (content.includes('slow')) await gate.promise
-    const reply = content.includes('nothing new') ? '[SILENT] No change since the last alert.' : content.includes('as a card') ? `Here it is.\n\n\`\`\`spec\n${CARD_JSONL}\n\`\`\`` : `ECHO: ${content.split('\n').at(-1)}`
-    res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: reply } }] })}\n\ndata: [DONE]\n\n`)
-  })
+fakeLoop(async ({ session, text: content }) => {
+  const thread = await db.selectFrom('thread').select('id').where('id', '=', session.split('.')[0] ?? '').executeTakeFirst()
+  asked.push({ session, content, saved: thread ? (await threadService.get({ id: thread.id })).messages.map((message) => message.role) : [] })
+  if (content.includes('slow')) await gate.promise
+  return content.includes('nothing new') ? '[SILENT] No change since the last alert.' : content.includes('as a card') ? `Here it is.\n\n\`\`\`spec\n${CARD_JSONL}\n\`\`\`` : `ECHO: ${content.split('\n').at(-1)}`
 })
-await new Promise<void>((resolve) => hermes.listen(0, '127.0.0.1', resolve))
-config.agentApi = `http://127.0.0.1:${(hermes.address() as AddressInfo).port}`
 const app = Fastify()
 answerErrors(app)
 app.setValidatorCompiler(validatorCompiler)
 await app.register(threadController, { prefix: '/api/threads' })
-test.after(() => { hermes.close(); return app.close() })
+test.after(() => app.close())
 
 const general = { platform: 'discord', chat_id: '100', chat_name: '' }
 const said = (ref: string, text: string, at = new Date()) => ({ ref, at, author: 'Ana', text })

@@ -97,9 +97,9 @@ async function pushBoards(sockets: WebSocket[]): Promise<void> {
       const seen = visible.get(follower.caller.id) ?? agentService.visibleIds({ actor: follower.caller })
       visible.set(follower.caller.id, seen)
       const agents: LiveAgentBoard[] = [...await seen].filter((id) => statuses[id]).sort().map((id) => {
-        const { threads = [], subagents = [] } = board.get(id) ?? {}
+        const { threads = [] } = board.get(id) ?? {}
         const working = threads.some((thread) => thread.agent.state !== 'idle')
-        return { id, activity: activityOf({ working, waiting: waiting.has(id) }), status: statuses[id].status, asleep: statuses[id].asleep, health: statuses[id].health, threads, subagents }
+        return { id, activity: activityOf({ working, waiting: waiting.has(id) }), status: statuses[id].status, asleep: statuses[id].asleep, health: statuses[id].health, threads }
       })
       const line = JSON.stringify({ type: 'agents', agents } satisfies LiveAgents)
       if (line === follower.board) continue

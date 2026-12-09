@@ -3,10 +3,6 @@ import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip'
 import { TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 
-export function TooltipProvider({ delay = 300, ...props }: TooltipPrimitive.Provider.Props) {
-  return <TooltipPrimitive.Provider data-slot="tooltip-provider" delay={delay} {...props} />
-}
-
 export function TooltipRoot(props: TooltipPrimitive.Root.Props) {
   return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
 }

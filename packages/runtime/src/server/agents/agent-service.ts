@@ -2,7 +2,7 @@ import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
 import { isStarter, starterInstructions } from '@openhut/common/asks/ask.ts'
 import type { Selectable } from 'kysely'
 import { randomBytes } from 'node:crypto'
-import { SUMMARY_MAX, HIDDEN_CHARACTERS, canUse, inSidebar, type Access, type Agent, type AgentRecord, type ControlRecord, type CreateAgent, type AgentHealth, type AgentStatus, type Grant, type Harness, type UpdateAgent } from '@openhut/common/agents/agent.ts'
+import { SUMMARY_MAX, HIDDEN_CHARACTERS, canUse, inSidebar, type Access, type Agent, type AgentRecord, type ControlRecord, type CreateAgent, type AgentHealth, type AgentStatus, type Grant, type UpdateAgent } from '@openhut/common/agents/agent.ts'
 import type { Deleted } from '@openhut/common/api.ts'
 import { splitModelKey } from '@openhut/common/models/provider.ts'
 import { db, findRow } from '../platform/db.ts'
@@ -103,7 +103,7 @@ export const agentService = {
     return { id: found[0].id, name: found[0].name }
   },
 
-  async create({ actor, id = newId('ag'), name, instructions, model, face, shared = false, people = [], sidebars = [], runsOn = HERE, summary, harness, profile, featured = false, early = false }: { actor: Caller; id?: string; name: string; instructions?: string; profile?: string; featured?: boolean; early?: boolean } & Pick<CreateAgent, 'model' | 'face' | 'shared' | 'people' | 'sidebars' | 'runsOn' | 'summary' | 'harness'>): Promise<Agent> {
+  async create({ actor, id = newId('ag'), name, instructions, model, face, shared = false, people = [], sidebars = [], runsOn = HERE, summary, profile, featured = false, early = false }: { actor: Caller; id?: string; name: string; instructions?: string; profile?: string; featured?: boolean; early?: boolean } & Pick<CreateAgent, 'model' | 'face' | 'shared' | 'people' | 'sidebars' | 'runsOn' | 'summary'>): Promise<Agent> {
     const clean = cleanName(name)
     requireModel(model)
     const browser = await requireComputer(runsOn).then((health) => !!health.features?.browser, (err: unknown) => { if (!early) throw err; return false })
@@ -112,7 +112,7 @@ export const agentService = {
     const picked = model ?? defaultModel()
     await db.insertInto('agent').values({
       id, name: clean, owner_id: actor.id, instructions: text, face: face ?? null, summary: summary?.trim() ? oneLine(summary) : '', profile: profile ?? null, featured,
-      model: picked, harness: harness ?? 'hermes', runs_on: runsOn, net: await freeNet(), web_browser: browser, shared, channel_key: seal(randomBytes(24).toString('hex')),
+      model: picked, runs_on: runsOn, net: await freeNet(), web_browser: browser, shared, channel_key: seal(randomBytes(24).toString('hex')),
     }).execute()
     await setAccess({ id, ...access })
     emit({ name: 'agent.created', actor, target: { type: 'agent', id, name: clean, model: picked } })
@@ -183,10 +183,10 @@ export const agentService = {
   },
 
   async byToken({ token, from }: { token: string; from?: string }): Promise<GatewayAgent | undefined> {
-    const row = await db.selectFrom('agent').select(['id', 'owner_id', 'net', 'token_epoch', 'runs_on', 'harness', 'profile']).where('id', '=', token.split('.')[0]).executeTakeFirst()
+    const row = await db.selectFrom('agent').select(['id', 'owner_id', 'net', 'token_epoch', 'runs_on', 'profile']).where('id', '=', token.split('.')[0]).executeTakeFirst()
     if (!row || !sameSecret({ given: token, expected: agentToken({ id: row.id, epoch: row.token_epoch }) })) return undefined
     if (from && (from !== (row.runs_on ?? HERE) || moving.has(row.id))) return undefined
-    return { id: row.id, owner_id: row.owner_id, net: row.net, harness: row.harness, profile: row.profile }
+    return { id: row.id, owner_id: row.owner_id, net: row.net, profile: row.profile }
   },
 
   async revokeToken({ actor, id }: { actor: Caller; id: string }): Promise<Agent> {
@@ -253,7 +253,7 @@ export function placeOf(row: Pick<AgentRow, 'shared'>): { personal: boolean } {
 }
 
 async function granted({ actor, agentId, connectionId }: { actor: Caller; agentId: string; connectionId: string }): Promise<Grant> {
-  const facts = await requireOwner({ actor, id: agentId })
+  await requireOwner({ actor, id: agentId })
   await connectionService.get({ actor, id: connectionId })
   await db.insertInto('connection_access').values({ id: newId('gr'), agent_id: agentId, connection_id: connectionId }).onConflict((oc) => oc.columns(['connection_id', 'agent_id']).doNothing()).execute()
   await tellAgent(agentId)
@@ -275,9 +275,9 @@ async function ungranted({ actor, id }: { actor: Caller; id: string }): Promise<
 
 async function updated({ actor, id, patch }: { actor: Caller; id: string; patch: UpdateAgent }): Promise<Agent> {
   const found = await agentService.find({ id })
-  const { codeExecution, browser, model, runsHere, runsOn, shared, people, sidebars, harness, summary, wanted, ...rest } = patch
+  const { codeExecution, browser, model, runsHere, runsOn, shared, people, sidebars, summary, wanted, ...rest } = patch
   const fields = { ...rest, ...summary !== undefined && { summary: oneLine(summary) } }
-  const controls = codeExecution !== undefined || browser !== undefined || model !== undefined || runsHere !== undefined || runsOn !== undefined || shared !== undefined || people !== undefined || sidebars !== undefined || harness !== undefined
+  const controls = codeExecution !== undefined || browser !== undefined || model !== undefined || runsHere !== undefined || runsOn !== undefined || shared !== undefined || people !== undefined || sidebars !== undefined
   if (controls && !mayEdit({ facts: found, actor })) throw new HttpError(403, `Only ${found.owner} or an admin can change where ${found.value.name} runs, its model, what it can run, or who can use it.`, { param: Object.keys(patch)[0] })
   if (!controls && !mayEdit({ facts: found, actor })) throw new HttpError(403, `Only ${found.owner} or an admin can change ${found.value.name}. You can chat with it.`)
   requireModel(model === found.control?.model ? undefined : model)
@@ -292,7 +292,7 @@ async function updated({ actor, id, patch }: { actor: Caller; id: string; patch:
   const value: AgentRecord = { ...facts.value, ...name && fields.instructions === undefined && isStarter(facts.value) && { instructions: starterInstructions(name) }, ...fields, ...name && { name } }
   await db.updateTable('agent').set({
     name: value.name, instructions: value.instructions, face: value.face, summary: value.summary ?? '', profile: value.profile ?? null, featured: value.featured, auto_archive_days: value.autoArchiveDays,
-    shared: !personal, ...model && { model }, ...codeExecution !== undefined && { code_execution: codeExecution }, ...browser !== undefined && { web_browser: browser }, ...harness && { harness },
+    shared: !personal, ...model && { model }, ...codeExecution !== undefined && { code_execution: codeExecution }, ...browser !== undefined && { web_browser: browser },
   }).where('id', '=', id).execute()
   if (access) await setAccess({ id, ...access })
   await tellAgent(id)
@@ -423,7 +423,7 @@ async function factsFor(rows: AgentRow[]): Promise<AgentFacts[]> {
     id: row.id, owner: email.get(row.owner_id) ?? '', personal: !row.shared, row,
     value: { name: row.name, instructions: row.instructions, face: row.face, autoArchiveDays: row.auto_archive_days, ...row.summary && { summary: row.summary }, ...row.profile && { profile: row.profile }, featured: row.featured, createdAt: new Date(row.created_at).toISOString() },
     control: {
-      runsOn: row.runs_on ?? HERE, model: row.model, codeExecution: row.code_execution, browser: row.web_browser, harness: row.harness,
+      runsOn: row.runs_on ?? HERE, model: row.model, codeExecution: row.code_execution, browser: row.web_browser,
       grants: grants.filter((each) => each.agent_id === row.id).map((each) => ({ connection: each.connection_id, at: new Date(each.created_at).toISOString() })),
       people: emails({ id: row.id, kind: 'use' }), sidebars: emails({ id: row.id, kind: 'sidebar' }),
     },
@@ -461,7 +461,7 @@ async function agentOf({ facts, actor, states }: { facts: AgentFacts; actor: Cal
   const discordUserId = here ? await discordUserOf(facts.id) : null
   return {
     id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? defaultModel(), modelName: modelNameOf(control?.model ?? defaultModel()), wanted: 'running', asleep: !row?.awake,
-    status: here ? statusOf(states?.[facts.id]) : 'missing', health: health.health, healthDetail: health.detail, summary: value.summary ?? '', about: value.summary || jobOf({ instructions: value.instructions, name: value.name }), profile: value.profile ?? null, featured: value.featured, harness: control?.harness ?? 'hermes', discordUserId, net: here ? row.net : 0,
+    status: here ? statusOf(states?.[facts.id]) : 'missing', health: health.health, healthDetail: health.detail, summary: value.summary ?? '', about: value.summary || jobOf({ instructions: value.instructions, name: value.name }), profile: value.profile ?? null, featured: value.featured, discordUserId, net: here ? row.net : 0,
     instructions: value.instructions, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, face: value.face, canEdit: mayEdit({ facts, actor }),
     runsHere: here, runsNowhere: !here, runsOn: control?.runsOn ?? null, runsOnName: null, runsOnServer: false,
     changedBy: null, shared: !facts.personal, people: facts.control?.people ?? [], sidebars: facts.control?.sidebars ?? [], inSidebar: inSidebar(accessOf(facts), actor.email), owner: facts.owner,
@@ -562,7 +562,7 @@ async function healthOf({ row, state }: { row: AgentRow; state: string | undefin
 async function probe({ row, fresh }: { row: AgentRow; fresh: boolean }): Promise<Probe> {
   const last = probes.get(row.id)
   if (last && !fresh && Date.now() - last.at < PROBE_FRESH_MS) return last
-  const detail = await forward.fetch({ agent: row, path: row.harness === 'hermes' ? '/v1/models' : '/health', init: { headers: { authorization: `Bearer ${unseal(row.channel_key)}` }, signal: AbortSignal.timeout(PROBE_MS) } })
+  const detail = await forward.fetch({ agent: row, path: '/health', init: { headers: { authorization: `Bearer ${unseal(row.channel_key)}` }, signal: AbortSignal.timeout(PROBE_MS) } })
     .then((res) => res.ok ? '' : res.status === 401 || res.status === 403 ? PORT_TAKEN : 'The agent returned an error.')
     .catch((err: unknown) => unreachable(err))
   const next = { at: Date.now(), detail, failingSince: detail && last?.detail ? last.failingSince : Date.now() }
@@ -599,7 +599,7 @@ export function cleanName(name: string): string {
 }
 
 export type AgentRow = Selectable<Database['agent']>
-export type GatewayAgent = { id: string; owner_id: string; net: number; harness?: Harness; profile?: string | null }
+export type GatewayAgent = { id: string; owner_id: string; net: number; profile?: string | null }
 export type AgentFacts = { id: string; owner: string; personal: boolean; value: AgentRecord; control: ControlRecord; row: AgentRow }
 
 apply.use(async (id) => {

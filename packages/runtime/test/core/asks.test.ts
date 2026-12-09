@@ -1,16 +1,12 @@
+import { agentTools, type ToolCall } from '../helpers/agent-tools.ts'
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { AddressInfo } from 'node:net'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { appWakes } from '../plugins/chat/app-wakes.ts'
-import { gatewayServer } from '../../src/server/gateway/gateway-server.ts'
 import { asks, asksPlugin } from '../../src/core/asks.ts'
 import { defineAsk } from '../../src/core/plugin.ts'
 import * as z from 'zod'
-import { sql } from 'kysely'
 import { db, migrate } from '../../src/server/platform/db.ts'
-import { agentToken, seal } from '../../src/server/platform/secrets.ts'
+import { seal } from '../../src/server/platform/secrets.ts'
 import { fakeAgentd, refresh, signIn } from '../server/agents/signed-in.ts'
 import { connectionAuthorizationService } from '../../src/server/connections/connection-authorization-service.ts'
 import { connectionService } from '../../src/server/connections/connection-service.ts'
@@ -18,11 +14,8 @@ import { mcp } from '../../src/server/integrations/mcp/mcp.ts'
 import { permissions } from '../../src/server/permissions/permissions.ts'
 import { activity } from '../../src/server/gateway/activity.ts'
 import { agentService } from '../../src/server/agents/agent-service.ts'
-import { HERE } from '../../src/server/team/home.ts'
 import { config } from '../../src/server/platform/config.ts'
-import { plugins } from '../../src/core/plugins.ts'
-import { throughCallTool } from '../helpers/through-call-tool.ts'
-import { GENERIC, ownTools } from '../../src/core/skills.ts'
+import { ownTools } from '../../src/core/skills.ts'
 import { addPeople } from '../server/people.ts'
 
 config.quietMs = 1000
@@ -38,14 +31,9 @@ await refresh()
 const owner = { id: 'usr_chgowner', email: 'chg@example.com', role: 'owner' as const }
 const { told, settled } = appWakes()
 
-const server = gatewayServer.create().listen(0, '127.0.0.1')
-await new Promise((resolve) => server.once('listening', resolve))
-const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-const token = agentToken({ id: 'ag_chgagent', epoch: 0 })
-const client = throughCallTool(new Client({ name: 'hermes', version: '1' }))
-await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/api/v1/mcp`), { requestInit: { headers: { authorization: `Agent ${token}` } } }))
+const client = await agentTools('ag_chgagent')
 const app = { platform: 'api_server', chat_id: 'openhut-chgsession' }
-const textOf = (result: Awaited<ReturnType<Client['callTool']>>) => (result.content as { text: string }[])[0].text
+const textOf = (result: ToolCall) => (result.content as { text: string }[])[0].text
 const idIn = (text: string) => /ask_[a-z0-9]+/.exec(text)?.[0] ?? ''
 
 test.afterEach(async () => {
@@ -234,24 +222,6 @@ test('an agent changes its own instructions at once, with no approval, no restar
   const undid = await db.selectFrom('tool_call').select(['reason', 'approved_by']).where('agent_id', '=', 'ag_chgagent').where('tool', '=', 'update_self').orderBy('id', 'desc').executeTakeFirstOrThrow()
   assert.deepEqual(undid, { reason: 'Undid its own change of name or instructions', approved_by: 'usr_chgowner' })
   await assert.rejects(asks.undo({ actor: owner, id: idIn(await asks.create({ agentId: 'ag_chgagent', kind: 'add_webhook', input: { name: 'No undo' }, description: 'Needed for the job', origin: app })) }), /can't be undone here/)
-})
-
-test('a change that needs a restart is written at once and restarts only once the agent is quiet', async () => {
-  activity.started('ag_chgagent')
-  const applies = agentd.applies.length
-  const tool = plugins().flatMap((plugin) => Object.entries(plugin.tools ?? {})).find(([name]) => GENERIC.has(name))![1]
-  tool.description = `${tool.description} Changed.`
-  await agentService.reapply({ id: 'ag_chgagent' })
-  assert.ok(agentd.applies.slice(applies).some((each) => each.change === 'pending'))
-  await new Promise((resolve) => setTimeout(resolve, 1500))
-  assert.equal(agentService.restartPending('ag_chgagent'), true)
-  await agentService.sync({ computer: HERE })
-  assert.ok(!agentd.applies.slice(applies).some((each) => each.change === 'restarted'), 'no restart while a call is open')
-  const ended = Date.now()
-  activity.ended('ag_chgagent')
-  await settled()
-  const restart = agentd.applies.slice(applies).find((each) => each.change === 'restarted')
-  assert.ok(restart && restart.at >= ended + config.quietMs, 'restarted once quiet')
 })
 
 test('a grant made in the app reaches the agent at once without a restart, even while it is busy', async () => {

@@ -3,7 +3,6 @@ import { settings } from '../../platform/settings.ts'
 import { seatLimits } from '../../admin/seat-limits.ts'
 import { listed, refuse, type Provider } from './shared.ts'
 
-const PLUGIN = 'claude-subscription-directsdk-experimental'
 const MODELS = [
   listed('opus', { name: 'Opus 5.5', note: 'Most capable' }),
   listed('sonnet', { name: 'Sonnet 5.5', note: 'Fast and capable' }),
@@ -23,9 +22,5 @@ export const claude: Provider = {
     apply: ({ out, secret }) => out.headers.set('authorization', `Bearer ${secret}`),
     observe: (headers) => seatLimits.observe(headers),
   },
-  route: ({ model }) => ({ provider: PLUGIN, model }),
-  setup: ({ gateway, token }) => ({
-    env: { CLAUDE_CODE_OAUTH_TOKEN: token },
-    config: { plugins: { entries: { [PLUGIN]: { settings: { relay_upstream: `${gateway}/u/anthropic` } } } } },
-  }),
+  route: ({ model }) => ({ model }),
 }
