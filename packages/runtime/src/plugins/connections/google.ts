@@ -106,8 +106,9 @@ async function renew(latest: Record<string, unknown>): Promise<GoogleConfig> {
 }
 
 function client(): { id: string; secret: string } {
-  if (config.cloud && config.googleClientId && config.googleClientSecret && !orgScope.maybe()) return { id: config.googleClientId, secret: config.googleClientSecret }
-  const saved = settings.googleClient()
+  const shared = config.cloud && config.googleClientId && config.googleClientSecret ? { id: config.googleClientId, secret: config.googleClientSecret } : undefined
+  if (shared && !orgScope.maybe()) return shared
+  const saved = settings.googleClient() ?? shared
   if (!saved) throw new HttpError(409, 'Google needs your own OAuth client first. An admin adds it under Settings › Admin.')
   return saved
 }
