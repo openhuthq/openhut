@@ -31,6 +31,7 @@ swap() { # <sha256 the server checked>
   if healthy "$C"; then
     docker rm "$C-old" >/dev/null
     rm -rf /data/app.before-[0-9]*
+    docker image ls -q ghcr.io/openhuthq/openhut | sort -u | xargs -r docker image rm >/dev/null 2>&1
     return 0
   fi
   docker rm -f "$C" >/dev/null 2>&1
