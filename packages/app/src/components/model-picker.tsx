@@ -35,9 +35,9 @@ export function ModelPicker({ providers, only, except, value, onPick, onSetUp, e
   const groups = GROUPS.map((group) => ({ ...group, members: offered.filter((info) => info.kind === group.kind && info.id !== 'credits') })).filter((group) => group.members.length > 0)
   return <DropdownMenu>
     <DropdownMenuTrigger className={className ?? SOFT_TRIGGER} disabled={disabled} aria-label={`${label}: ${find({ providers, key: value }).model?.name ?? value ?? none?.name ?? 'None'}`}>
-      {children ?? <ModelValue providers={providers} value={value} none={none} />}
+      {children ?? <ModelValue providers={providers} value={value} none={none} effort={onEffort && effort} />}
     </DropdownMenuTrigger>
-    <MenuCard label={label} row={row} className={row ? undefined : 'w-[min(var(--available-width),300px)]'}>
+    <MenuCard label={label} row={row} className="w-[min(var(--available-width),320px)] max-w-none">
       {none && <Choice icon={none.icon} name={none.name} selected={value === null} onClick={() => onPick(null)} />}
       {credits && !only && <ProviderMenu provider={credits} value={value} onPick={onPick} />}
       {groups.map((group, index) => <div key={group.kind}>
@@ -55,7 +55,7 @@ export function ModelPicker({ providers, only, except, value, onPick, onSetUp, e
 }
 
 function Reasoning({ effort, onEffort }: { effort: Effort; onEffort: (effort: Effort) => void }) {
-  return <div className="mt-1 border-t border-hair px-2 pt-2.5 pb-1.5" onKeyDown={(event) => event.stopPropagation()}>
+  return <div className="mt-1 border-t border-hair px-2 pt-2.5 pb-1.5" onKeyDown={(event) => { if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation() }}>
     <div className="flex items-center justify-between text-[13px]"><span className="text-mute">Reasoning</span><span className="text-ink">{EFFORT_NAMES[effort]}</span></div>
     <Slider label="Reasoning" className="mt-1.5" min={0} max={EFFORTS.length - 1} step={1} value={EFFORTS.indexOf(effort)} onValueChange={(index) => onEffort(EFFORTS[index as number])} />
     <div className="mt-0.5 flex justify-between text-[11px] text-mute">{EFFORTS.map((each) => <span key={each}>{EFFORT_NAMES[each]}</span>)}</div>
@@ -77,7 +77,7 @@ function ProviderMenu({ provider, value, onPick }: { provider: Provider; value: 
         {picked && <span className="min-w-0 truncate text-xs text-mute">{picked.name}</span>}
         <I icon={ArrowRight01Icon} />
       </DropdownMenuSubTrigger>
-      <DropdownMenuContent side="right" align="start" sideOffset={6} className="flex max-h-(--available-height) w-[280px] flex-col overflow-hidden">
+      <DropdownMenuContent side="right" align="start" sideOffset={6} className="flex max-h-(--available-height) w-[min(var(--available-width),320px)] flex-col overflow-hidden">
         {models.length > SEARCH_FROM && <div className="relative mx-0.5 mt-0.5 mb-1 shrink-0">
           <I icon={Search01Icon} className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-mute" />
           <DropdownMenuInput type="search" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={`Search ${provider.name} models`} aria-label="Search models" className="h-8 w-full rounded-md border-0 bg-soft pr-2 pl-8 text-sm outline-none" />

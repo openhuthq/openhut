@@ -72,6 +72,7 @@ export const CreateAgent = z.object({
   name: AgentName,
   instructions: z.optional(z.string().check(z.maxLength(20_000))),
   model: z.optional(ModelKey),
+  effort: z.optional(Effort),
   face: z.optional(Face),
   shared: z.optional(z.boolean()),
   people: z.optional(Emails),

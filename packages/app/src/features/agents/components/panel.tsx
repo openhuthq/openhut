@@ -41,10 +41,9 @@ export function DoesDialog({ agent, tab: first = 'instructions', onClose }: { ag
         </ToggleGroup>
         {tab === 'soul' && agent.canEdit && <Button type="button" variant="ghost" size="sm" className="ml-auto text-mute" onClick={() => { if (soulRef.current) soulRef.current.value = DEFAULT_SOUL }}>Reset to default</Button>}
       </div>
-      <Textarea name="instructions" aria-label="Instructions" hidden={tab !== 'instructions'} maxLength={20000} readOnly={!agent.canEdit} defaultValue={agent.instructions} rows={9} placeholder={`What does ${agent.name} do? Who does it answer, and what must it never do?`}
-        className="min-h-[220px] rounded-lg font-sans text-sm" />
-      <Textarea ref={soulRef} name="soul" aria-label="Soul" hidden={tab !== 'soul'} maxLength={SOUL_MAX} readOnly={!agent.canEdit} defaultValue={soulOf(agent.soul)} rows={12}
-        className="min-h-[280px] rounded-lg font-sans text-sm" />
+      <Textarea name="instructions" aria-label="Instructions" hidden={tab !== 'instructions'} maxLength={20000} readOnly={!agent.canEdit} defaultValue={agent.instructions} placeholder={`What does ${agent.name} do? Who does it answer, and what must it never do?`}
+        className={BOX} />
+      <Textarea ref={soulRef} name="soul" aria-label="Soul" hidden={tab !== 'soul'} maxLength={SOUL_MAX} readOnly={!agent.canEdit} defaultValue={soulOf(agent.soul)} className={BOX} />
       {tab === 'soul' && <p className="m-0 -mt-1 text-xs text-mute">Who {agent.name} is and how it sounds, in every chat. It can change this itself when you ask; you'll see each change and can undo it.</p>}
       {updateAgent.error && <p role="alert" className="m-0 text-xs text-fail">{updateAgent.error.message}</p>}
       <div className="flex items-center gap-2">
@@ -53,3 +52,5 @@ export function DoesDialog({ agent, tab: first = 'instructions', onClose }: { ag
     </form>
   </DialogCard>
 }
+
+const BOX = 'h-[min(320px,42dvh)] field-sizing-fixed resize-none overflow-y-auto rounded-lg font-sans text-sm'

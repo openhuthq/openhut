@@ -102,7 +102,7 @@ export const agentService = {
     return { id: found[0].id, name: found[0].name }
   },
 
-  async create({ actor, id = newId('ag'), name, instructions, model, face, shared = false, people = [], sidebars = [], summary, profile, featured = false, early = false }: { actor: Caller; id?: string; name: string; instructions?: string; profile?: string; featured?: boolean; early?: boolean } & Pick<CreateAgent, 'model' | 'face' | 'shared' | 'people' | 'sidebars' | 'summary'>): Promise<Agent> {
+  async create({ actor, id = newId('ag'), name, instructions, model, effort, face, shared = false, people = [], sidebars = [], summary, profile, featured = false, early = false }: { actor: Caller; id?: string; name: string; instructions?: string; profile?: string; featured?: boolean; early?: boolean } & Pick<CreateAgent, 'model' | 'effort' | 'face' | 'shared' | 'people' | 'sidebars' | 'summary'>): Promise<Agent> {
     const clean = cleanName(name)
     requireModel(model)
     const browser = await requireReady().then((health) => !!health.features?.browser, (err: unknown) => { if (!early) throw err; return false })
@@ -111,7 +111,7 @@ export const agentService = {
     const picked = model ?? defaultModel()
     await db.insertInto('agent').values({
       id, name: clean, owner_id: actor.id, instructions: text, soul: DEFAULT_SOUL, face: face ?? null, summary: summary?.trim() ? oneLine(summary) : '', profile: profile ?? null, featured,
-      model: picked, net: await freeNet(), web_browser: browser, shared, channel_key: seal(randomBytes(24).toString('hex')),
+      model: picked, ...effort && { effort }, net: await freeNet(), web_browser: browser, shared, channel_key: seal(randomBytes(24).toString('hex')),
     }).execute()
     await setAccess({ id, ...access })
     emit({ name: 'agent.created', actor, target: { type: 'agent', id, name: clean, model: picked } })
