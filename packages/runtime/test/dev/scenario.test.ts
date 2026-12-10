@@ -24,6 +24,7 @@ test('acme loads its team, agents, threads, an Inbox card and Work progress once
     'Northwind follow-up': 'done',
     'Payment failed for Northwind': 'working',
     'Pricing page with $29 and $39 plans': 'in_review',
+    'Real screenshots for the changelog': 'working',
     'Refund over $200 for order #4471': 'needs_you',
   })
   for (const agent of agents) assert.deepEqual((await threadService.outstanding(agent.id)).agents, [], `${agent.name} has nothing left to answer`)

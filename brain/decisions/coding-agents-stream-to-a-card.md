@@ -14,3 +14,5 @@ Both CLIs already emit structured events, so no ACP bridge is needed, and Boat's
 
 ## Consequences
 No one can type into a running coder; the agent relays. ACP comes back only for a coder that speaks nothing else. Codex reports which files changed but not line counts.
+
+Owner, 2026-12-10: the card is the headline of the reply, not a tool row: full width, a progress bar from the coder's plan, the plan open while it works, and a panel with the current step and its last three. Codex chips show file names only (no line counts). The demo team (`packages/scenario/src/acme.ts`) has a working Claude Code run and a finished Codex run for screenshots.
