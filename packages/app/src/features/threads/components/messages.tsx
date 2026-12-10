@@ -7,7 +7,7 @@ import Markdown, { type Options as MarkdownOptions } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { SpecDataPart } from '@json-render/core'
 import { useJsonRenderMessage } from '@json-render/react'
-import { AlertCircleIcon, Clock01Icon, Copy01Icon } from '@hugeicons/core-free-icons'
+import { AlertCircleIcon, Clock01Icon, Copy01Icon, SparklesIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { advance, forget, stageOf, type Stage } from '@/lib/stage'
 import { ChatCall, ToolProgress, WAITING, Work, type ChatMessage, type TurnStatus } from '@openhut/common/threads/thread.ts'
@@ -200,8 +200,20 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
       {!live && error === 'Stopped.' && <span role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-body phone:-mt-1.5 phone:text-base/[20px] phone:min-h-[34px] phone:[&>button]:-my-[5px]"><span className="min-w-0 flex-1">{error}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
       {!live && !!error && error !== 'Stopped.' && <ErrorLines agentId={agent.id} error={shownError} onRetry={onRetry} />}
+      {!live && <LearnedLines agentId={agent.id} learned={z.safeParse(Learned, message.metadata).data?.learned} />}
     </div></CopyMenu>
   </div>{handed.length > 0 && !live && <HandoffLine from={agent} to={handed.flatMap((id) => agents.find((each) => each.id === id) ?? [])} />}</>
+}
+
+const Learned = z.object({ learned: z.object({ skills: z.array(z.string()), remembered: z.array(z.string()) }) })
+const skillName = (path: string) => (path.split('/').at(-2) ?? path).replace(/\.md$/, '').replace(/[-_]+/g, ' ')
+
+function LearnedLines({ agentId, learned }: { agentId: string; learned?: z.infer<typeof Learned>['learned'] }) {
+  if (!learned) return null
+  return <div className="flex flex-col gap-1 text-[13px] text-mute">
+    {learned.skills.map((path) => <a key={path} href={agentPath({ agentId, dialog: 'skills' })} className="flex min-w-0 items-center gap-1.5 text-mute no-underline hover:text-ink"><I icon={SparklesIcon} size={13} className="shrink-0" /><span className="truncate">Learned a skill: <span className="font-medium text-ink">{skillName(path)}</span></span></a>)}
+    {learned.remembered.map((entry) => <a key={entry} href={agentPath({ agentId, dialog: 'memory' })} className="flex min-w-0 items-center gap-1.5 text-mute no-underline hover:text-ink"><I icon={SparklesIcon} size={13} className="shrink-0" /><span className="truncate">Remembered: {entry}</span></a>)}
+  </div>
 }
 
 const REPLY_PARTS = { a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: WideTable, img: ChatImage }

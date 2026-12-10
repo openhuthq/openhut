@@ -130,8 +130,13 @@ export function useRetryReply({ agentId, threadId }: { agentId: string; threadId
   })
 }
 
-export function stopThread({ agentId, threadId, only }: { agentId: string; threadId: string; only?: string }) {
-  return request({ schema: SourcedThread, of: agentId, path: `${threadPath(threadId)}/stops${only ? `?agentId=${encodeURIComponent(only)}` : ''}`, method: 'POST' })
+export function stopThread({ agentId, threadId, only, keep }: { agentId: string; threadId: string; only?: string; keep?: boolean }) {
+  const query = new URLSearchParams({ ...only && { agentId: only }, ...keep && { keep: 'true' } }).toString()
+  return request({ schema: SourcedThread, of: agentId, path: `${threadPath(threadId)}/stops${query ? `?${query}` : ''}`, method: 'POST' })
+}
+
+export function unsendMessage({ agentId, threadId, messageId }: { agentId: string; threadId: string; messageId: string }) {
+  return request({ schema: Deleted('message'), of: agentId, path: `${threadPath(threadId)}/messages/${encodeURIComponent(messageId)}`, method: 'DELETE' })
 }
 
 export function threadPath(threadId: string) {

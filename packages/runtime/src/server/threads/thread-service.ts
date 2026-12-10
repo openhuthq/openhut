@@ -10,6 +10,7 @@ import type { Place } from '@openhut/common/channels/channel.ts'
 import { replyText } from '@openhut/common/threads/reply.ts'
 import type { Deleted } from '@openhut/common/api.ts'
 import { agent as autonomous } from '../../core/agent.ts'
+import { memoryService } from '../agents/memory-service.ts'
 import { db, findRow } from '../platform/db.ts'
 import type { Database } from '../platform/db-schema.ts'
 import { emit, listen, log } from '../platform/events.ts'
@@ -224,8 +225,17 @@ export const threadService = {
     reviewedUpTo.set(chat.id, said.at(-1)?.id ?? '')
     const lines = fresh.map((each) => each.message.role === 'user' ? `Person: ${textOf(each.message)}` : `You: ${textOf(each.message)}${callsOf(each.message).length ? `\n(steps: ${callsOf(each.message).join('; ')})` : ''}`)
     const prompt = `${REVIEW}\n\nThe conversation:\n${lines.join('\n\n').slice(-REVIEW_CHARS)}`
+    const skillsOf = async () => new Map((await db.selectFrom('agent_skill').select(['path', 'body']).where('agent_id', '=', chat.agent.id).where('built_in', '=', false).execute()).map((row) => [row.path, row.body]))
+    const [skillsBefore, memoryBefore] = await Promise.all([skillsOf(), memoryService.entries(chat.agent.id)])
     for await (const event of autonomous.chat({ agent: chat.agent, session: `${chat.id}.learn.${Date.now().toString(36)}`, message: { role: 'user', content: prompt }, system: REVIEW, signal: AbortSignal.timeout(REVIEW_MS) })) {
       if (event.type === 'error') throw new Error(event.message)
+    }
+    const [skillsAfter, memoryAfter] = await Promise.all([skillsOf(), memoryService.entries(chat.agent.id)])
+    const skills = [...skillsAfter].filter(([path, body]) => skillsBefore.get(path) !== body).map(([path]) => path)
+    const remembered = memoryAfter.filter((entry) => !memoryBefore.includes(entry))
+    const reply = said.findLast((each) => each.message.role === 'assistant')
+    if (reply && (skills.length || remembered.length)) {
+      await threadService.updateMetadata({ threadId: chat.id, messageId: reply.id, change: (metadata) => ({ ...metadata, learned: { skills, remembered } }) })
     }
     return true
   },
