@@ -1,0 +1,38 @@
+---
+title: Install with an AI agent
+description: Paste one prompt into Claude Code, Codex or another coding agent that can reach your server, and it installs OpenHut with a working HTTPS address.
+icon: sales
+---
+
+## The prompt
+
+Copy this into your coding agent, and fill in the first line:
+
+```text
+Install OpenHut on my server: <ssh user@host, or "this machine">.
+Follow https://openhut.dev/docs/install.txt step by step. It says which HTTPS option to use,
+so only ask me what it tells you to ask. When OpenHut is up, give me the HTTPS address to open
+so I create the owner account myself, and check that it answers from outside the server.
+```
+
+The agent reads [install.txt](https://openhut.dev/docs/install.txt), a short plain-text version of this page written for agents.
+
+## Pick how people reach it
+
+OpenHut needs an HTTPS address that Slack and Telegram can reach, so their messages get to your agents. Run the installer in a terminal and it asks which one you want, or name it yourself:
+
+| Option | You need | Command | Address |
+| --- | --- | --- | --- |
+| **Tailscale Funnel** (easiest) | A free Tailscale account | `sh -s -- funnel` | `https://<machine>.<tailnet>.ts.net` |
+| **Cloudflare Tunnel** | A domain on Cloudflare | `sh -s -- cloudflare openhut.example.com` | `https://openhut.example.com` |
+| **Your own domain** | A domain and open ports 80 and 443 | `sh -s -- domain openhut.example.com` | `https://openhut.example.com` |
+
+```sh
+curl -fsSL https://openhut.dev | sh -s -- funnel
+```
+
+The installer sets up Tailscale or cloudflared for you and sets OpenHut's address. You only sign in: it prints a Tailscale login link, or a Cloudflare one where you pick your domain. Then open the address and create the owner account. Already installed? Run it again with your choice; your data stays.
+
+Skip Tailscale Serve: only your tailnet can open it, so Slack and Telegram can't reach it. Skip `cloudflared tunnel --url` quick tunnels too: their address changes every time they restart.
+
+Port 443 on Tailscale already used for something else? Install with `sh -s -- proxy 8787`, run `sudo tailscale funnel --bg --https=8443 8787`, and set the address to `https://<machine>.<tailnet>.ts.net:8443` in **Settings › Admin › Address**. Telegram accepts 8443; don't use Funnel's other port, 10000.

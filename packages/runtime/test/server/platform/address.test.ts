@@ -11,5 +11,10 @@ test('the proxy serves plain HTTP on :80 before an address is set, then the addr
 
 test('the address must be an HTTPS domain, kept as its origin', () => {
   assert.equal(checkAddress('https://Agents.Example.com/setup?x=1'), 'https://agents.example.com')
-  for (const bad of ['http://agents.example.com', 'https://agents.example.com:8443', 'https://10.0.0.4', 'https://localhost', 'agents.example.com', 'https://a.example.com {\n}']) assert.throws(() => checkAddress(bad), { status: 400 }, bad)
+  assert.equal(checkAddress('https://box.tail1.ts.net:8443/'), 'https://box.tail1.ts.net:8443')
+  for (const bad of ['http://agents.example.com', 'https://10.0.0.4', 'https://localhost', 'agents.example.com', 'https://a.example.com {\n}']) assert.throws(() => checkAddress(bad), { status: 400 }, bad)
+})
+
+test('an address with a port is served by the person\'s own HTTPS proxy, so Caddy gets no certificate for it', () => {
+  assert.equal(caddyfile('https://box.tail1.ts.net:8443'), caddyfile(undefined))
 })

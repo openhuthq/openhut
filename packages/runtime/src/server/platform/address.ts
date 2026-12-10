@@ -21,10 +21,12 @@ export const addressOf = (url: string): string => {
   return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`
 }
 
+export const servedByProxy = (address = settings.address()): boolean => config.behindProxy || Boolean(address && new URL(address).port)
+
 export function checkAddress(url: string): string {
   const parsed = URL.canParse(url) ? new URL(url) : undefined
-  if (parsed?.protocol !== 'https:' || parsed.port || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(parsed.hostname) || /^[\d.]+$/.test(parsed.hostname)) {
-    throw new HttpError(400, 'Enter the HTTPS address people will open, like https://agents.example.com. Its DNS must point at this server.', { param: 'address' })
+  if (parsed?.protocol !== 'https:' || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(parsed.hostname) || /^[\d.]+$/.test(parsed.hostname)) {
+    throw new HttpError(400, 'Enter the HTTPS address people will open, like https://agents.example.com. Its DNS must point at this server, or add the port your own HTTPS proxy serves it on, like https://box.tailnet.ts.net:8443.', { param: 'address' })
   }
   return parsed.origin
 }
@@ -47,6 +49,6 @@ export function writeCaddyfile(): void {
 export function caddyfile(address: string | undefined): string {
   const local = `:${config.port} {\n\t${UPSTREAM}\n}\n`
   if (config.behindProxy) return `{\n\tauto_https off\n}\n\n${local}`
-  if (!address) return `{\n\tauto_https off\n}\n\n:80 {\n\t${UPSTREAM}\n}\n\n${local}`
+  if (!address || servedByProxy(address)) return `{\n\tauto_https off\n}\n\n:80 {\n\t${UPSTREAM}\n}\n\n${local}`
   return `${new URL(address).host} {\n\t${UPSTREAM}\n}\n\n${local}`
 }

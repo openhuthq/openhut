@@ -1,5 +1,5 @@
 import { connect } from 'node:tls'
-import { checkAddress, saveAddress } from '../platform/address.ts'
+import { checkAddress, saveAddress, servedByProxy } from '../platform/address.ts'
 import type { InstallSettings, UpdateInstallSettings } from '@openhut/common/team/team.ts'
 import { config } from '../platform/config.ts'
 import { publicAddress } from '../platform/address.ts'
@@ -23,7 +23,7 @@ export const installSettingsService = {
     const mail = settings.smtp()
     return {
       object: 'install_settings',
-      address: { url: settings.address() ?? null, certificateUntil: config.behindProxy ? null : await certificateUntil(), proxy: config.behindProxy },
+      address: { url: settings.address() ?? null, certificateUntil: servedByProxy() ? null : await certificateUntil(), proxy: servedByProxy() },
       google: { set: !!google || !!sharedGoogleClient(), signIn: settings.googleSignIn(), clientId: google?.id ?? null, signInRedirectUri: googleRedirectUri(), connectionsRedirectUri: connectionService.redirectUrl() },
       smtp: { set: !!mail, host: mail?.host ?? null, port: mail?.port ?? null, user: mail?.user || null, from: mail?.from ?? null },
       usageData: settings.usageData(),
