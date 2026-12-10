@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { hutPage, joinBase, sameHut, stripBase } from '../../src/lib/base.ts'
+import { hutPage, joinBase, sameHut, inSheet, stripBase } from '../../src/lib/base.ts'
 
 test('at the root every path stays as it is', () => {
   assert.equal(joinBase({ path: '/api/me', base: '' }), '/api/me')
@@ -34,4 +34,11 @@ test('hutPage is true only for an agent page on this hut, so server pages like l
   assert.equal(hutPage({ url: 'https://cloud.openhut.dev/acme/live/tok/', here, base: '/acme' }), false)
   assert.equal(hutPage({ url: 'https://cloud.openhut.dev/other/agents/ag_1', here, base: '/acme' }), false)
   assert.equal(hutPage({ url: 'https://github.com/agents/x', here, base: '/acme' }), false)
+})
+
+test('inSheet keeps phone links in the app: other sites and new-window links (like live previews) open in the sheet', () => {
+  const here = 'https://cloud.openhut.dev/acme/agents/ag_1'
+  assert.equal(inSheet({ url: 'https://github.com/x', target: '', here }), true)
+  assert.equal(inSheet({ url: 'https://cloud.openhut.dev/openhut/live/tok/', target: '_blank', here }), true)
+  assert.equal(inSheet({ url: 'https://cloud.openhut.dev/acme/agents/ag_2', target: '', here }), false)
 })

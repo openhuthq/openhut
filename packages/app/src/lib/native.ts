@@ -9,7 +9,7 @@ import { Preferences } from '@capacitor/preferences'
 import { SplashScreen } from '@capacitor/splash-screen'
 import { withHut, withoutHut, type Hut } from './huts.ts'
 export { signInUrl } from './huts.ts'
-import { BASE } from './base.ts'
+import { BASE, inSheet } from './base.ts'
 
 const INSTANCE = 'instance'
 const HUTS = 'huts'
@@ -51,10 +51,12 @@ if (isPhone()) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) keyboard(0) })
   document.addEventListener('click', (event) => {
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="http"]') : null
-    if (!link || link.origin === location.origin) return
+    if (!link || !inSheet({ url: link.href, target: link.target, here: location.href })) return
     event.preventDefault()
     void Browser.open({ url: link.href, presentationStyle: 'popover' })
   })
+  // WKWebView hands any new window (target=_blank, window.open) to Safari, outside the app and its sign-in.
+  window.open = (url) => { if (url) void Browser.open({ url: new URL(url, location.href).href, presentationStyle: 'popover' }); return null }
 }
 
 function keyboard(height: number) {
