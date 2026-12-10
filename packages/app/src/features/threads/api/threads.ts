@@ -143,9 +143,9 @@ export function threadPath(threadId: string) {
   return `/api/threads/${encodeURIComponent(threadId)}`
 }
 
-export function uploadFile({ agentId, threadId, file }: { agentId: string; threadId: string; file: File }) {
+export function uploadFile({ agentId, threadId, file, signal }: { agentId: string; threadId: string; file: File; signal?: AbortSignal }) {
   const query = new URLSearchParams({ name: file.name, type: file.type })
-  return request({ schema: ChatFile, of: agentId, path: `${threadPath(threadId)}/files?${query}`, method: 'POST', body: file })
+  return request({ schema: ChatFile, of: agentId, path: `${threadPath(threadId)}/files?${query}`, method: 'POST', body: file, signal })
 }
 
 export async function saveFile({ agentId, threadId, path }: { agentId: string; threadId: string; path: string }) {
