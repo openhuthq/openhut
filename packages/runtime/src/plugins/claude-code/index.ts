@@ -12,13 +12,16 @@ type Spec = {
   connected: () => boolean; env: (ctx: AgentCtx) => Record<string, string>; guide: string
 }
 
-const STEER = (command: string, short: string) => `- You lead. Brief it: the repo, the goal, how to check it's done. One task per session.
-- Start it in tmux so people can watch and type into it from your computer:
-  tmux new -d -s ${short}-<topic> -c <repo> ${command}
-  tmux send-keys -t ${short}-<topic> "<brief>" Enter
-- Check on it with tmux capture-pane -p -t ${short}-<topic>. Answer its questions yourself when you can; ask the person only for decisions that are theirs.
+const STEER = (command: string, short: string) => `- When the person names it, use it, even for a small edit. Otherwise hand it code work and do small text edits yourself.
+- You lead. Write the brief to a file in the repo (the repo, the goal, how to check it's done, whether to build) and keep it until the work ships: show the person what it says when they ask. One task per session.
+- Start it in tmux so people can watch and type into it from your computer. The Stop hook touches a file each time it finishes a turn, so you know when to look:
+  tmux new -d -s ${short}-<topic> -c <repo> "${command} --settings '{\\"hooks\\":{\\"Stop\\":[{\\"hooks\\":[{\\"type\\":\\"command\\",\\"command\\":\\"touch /tmp/${short}-<topic>.done\\"}]}]}}'"
+  rm -f /tmp/${short}-<topic>.done; tmux send-keys -t ${short}-<topic> "Read <brief file> and do what it says." Enter
+- Wait for it: for i in $(seq 1 50); do [ -f /tmp/${short}-<topic>.done ] && break; sleep 5; done. Then read its screen with tmux capture-pane -p -t ${short}-<topic>. If it isn't done when the loop ends, rm the file before each new message, check again, or schedule a routine to wake you for long work. You only see it when you check: never say you're watching it.
+- Answer its questions yourself when you can; ask the person only for decisions that are theirs.
+- Post each step with update_thread while it works, so the person sees progress without asking. Say exactly what you saw on its screen; don't guess what it did.
 - No tmux on your computer? Use the one-shot form below and report what it did.
-- Report its steps with update_thread while it works. Read the diff before you call it done, then push or open the PR the usual way.`
+- Read the diff before you call it done, then push or open the PR the usual way.`
 
 // One plugin per coding agent: its skill, its line in the prompt, its sign-in env, and an ask to turn it on.
 export function coderPlugin(spec: Spec): Plugin {
