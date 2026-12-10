@@ -244,6 +244,22 @@ figcaption{margin-top:10px;font-size:13px;color:var(--mute)}
 @media (max-width:520px){.m-term{font-size:10.5px}.m-term pre{padding:10px 12px 12px}}
 @keyframes m-blink{50%{opacity:.4}}
 @keyframes m-wave{to{transform:scaleY(.45)}}
+.m-learn{padding:18px 20px 20px;display:flex;flex-direction:column;gap:12px}
+.m-learn .m-reply{font-size:15px;line-height:1.55;color:var(--ink)}
+.m-learned{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+.m-learned span{display:flex;align-items:center;gap:6px;min-width:0}
+.m-learned em{font-style:normal;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-learned b{font-weight:500;color:var(--ink)}
+.m-queue{padding:0 16px;margin-bottom:-1px}
+.m-q{border:1px solid var(--mid);border-bottom:0;border-radius:13px 13px 0 0;background:var(--bg);overflow:hidden}
+.m-q-h{display:flex;align-items:center;height:36px;padding:0 12px;font-size:13px;color:var(--mute);white-space:nowrap}
+.m-q-h b{font-weight:500;color:var(--ink)}
+.m-q-go{margin-left:auto;height:28px;display:grid;place-items:center;padding:0 10px;border-radius:8px;background:var(--navy);color:#fff;font-size:13px;font-weight:500}
+.m-q-row{display:flex;align-items:center;gap:4px;height:36px;padding:0 6px 0 12px;border-top:1px solid var(--hair);font-size:13.5px}
+.m-q-row>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m-q-row i{display:grid;place-items:center;width:32px;height:32px;color:var(--mute)}
+.m-stop{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;background:var(--navy);margin-left:auto}
+.m-stop::after{content:"";width:10px;height:10px;border-radius:2px;background:#fff}
 .more{padding-top:40px;border-top:1px solid var(--hair);font-size:14px;color:var(--mute)}
 .more a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 @media (max-width:720px){
@@ -267,6 +283,18 @@ figcaption{margin-top:10px;font-size:13px;color:var(--mute)}
   </section>
 
   <div class="log">
+    <article class="item" id="learning" data-icon="icon:sparkle">
+      <div class="when"><time datetime="2026-12-10">Dec 10, 2026</time></div>
+      <div>
+        <h2>Agents learn on their own</h2>
+        <p>After a longer chat, the agent saves what it learned as memories and skills, and tells you under its reply. <a href="/docs/memory/">See what an agent remembers →</a></p>
+        <figure class="shot"><div class="mock m-card m-learn" role="img" aria-label="A reply from Ops with two lines under it: Learned a skill: Weekly report, and Remembered: Priya wants the numbers before the charts">
+          <div class="m-who"><svg class="m-face" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="6" fill="#7fd1c7" stroke="#0b0b0c" stroke-width="1.5"/><circle cx="9.5" cy="12.5" r="1.4" fill="#0b0b0c"/><circle cx="14.5" cy="12.5" r="1.4" fill="#0b0b0c"/></svg>Ops</div>
+          <div class="m-reply">Done. The weekly report is in #leads, numbers first and charts after, the way Priya likes it.</div>
+          <div class="m-learned"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 2L15.5387 4.39157C15.9957 6.42015 17.5798 8.00431 19.6084 8.46127L22 9L19.6084 9.53873C17.5798 9.99569 15.9957 11.5798 15.5387 13.6084L15 16L14.4613 13.6084C14.0043 11.5798 12.4202 9.99569 10.3916 9.53873L8 9L10.3916 8.46127C12.4201 8.00431 14.0043 6.42015 14.4613 4.39158L15 2Z" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"/><path d="M7 12L7.38481 13.7083C7.71121 15.1572 8.84275 16.2888 10.2917 16.6152L12 17L10.2917 17.3848C8.84275 17.7112 7.71121 18.8427 7.38481 20.2917L7 22L6.61519 20.2917C6.28879 18.8427 5.15725 17.7112 3.70827 17.3848L2 17L3.70827 16.6152C5.15725 16.2888 6.28879 15.1573 6.61519 13.7083L7 12Z" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"/></svg><em>Learned a skill: <b>Weekly report</b></em></span><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 2L15.5387 4.39157C15.9957 6.42015 17.5798 8.00431 19.6084 8.46127L22 9L19.6084 9.53873C17.5798 9.99569 15.9957 11.5798 15.5387 13.6084L15 16L14.4613 13.6084C14.0043 11.5798 12.4202 9.99569 10.3916 9.53873L8 9L10.3916 8.46127C12.4201 8.00431 14.0043 6.42015 14.4613 4.39158L15 2Z" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"/><path d="M7 12L7.38481 13.7083C7.71121 15.1572 8.84275 16.2888 10.2917 16.6152L12 17L10.2917 17.3848C8.84275 17.7112 7.71121 18.8427 7.38481 20.2917L7 22L6.61519 20.2917C6.28879 18.8427 5.15725 17.7112 3.70827 17.3848L2 17L3.70827 16.6152C5.15725 16.2888 6.28879 15.1573 6.61519 13.7083L7 12Z" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"/></svg><em>Remembered: Priya wants the numbers before the charts</em></span></div>
+        </div></figure>
+      </div>
+    </article>
     <article class="item" id="iphone" data-icon="icon:phone">
       <div class="when"><time datetime="2026-12-10">Dec 10, 2026</time></div>
       <div>
@@ -362,8 +390,18 @@ figcaption{margin-top:10px;font-size:13px;color:var(--mute)}
       <div class="when"><time datetime="2026-12-08">Dec 8, 2026</time></div>
       <div>
         <h2>Follow-ups while it works</h2>
-        <p>Send a message mid-task. The agent reads it after its current step.</p>
-        <figure class="shot"><img src="/changelog/keep-chatting.jpg" alt="A follow-up ready to send while the agent is thinking" width="701" height="196" loading="lazy"></figure>
+        <p>Messages you send while it works wait above the message box, and the agent answers them together when its reply ends.</p>
+        <figure class="shot"><div class="mock" role="img" aria-label="2 queued, sent when this reply ends, with Send now, above the message box. Each queued message has Edit and Remove">
+          <div class="m-queue"><div class="m-q">
+            <div class="m-q-h"><b>2 queued</b><span>&nbsp;· sent when this reply ends</span><span class="m-q-go">Send now</span></div>
+            <div class="m-q-row"><span>Also check last week's refunds</span><i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16.4249 4.60509L17.4149 3.6151C18.2351 2.79497 19.5648 2.79497 20.3849 3.6151C21.205 4.43524 21.205 5.76493 20.3849 6.58507L19.3949 7.57506M16.4249 4.60509L9.76558 11.2644C9.25807 11.772 8.89804 12.4078 8.72397 13.1041L8 16L10.8959 15.276C11.5922 15.102 12.228 14.7419 12.7356 14.2344L19.3949 7.57506M16.4249 4.60509L19.3949 7.57506" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"/><path d="M18.9999 13.5C18.9999 16.7875 18.9999 18.4312 18.092 19.5376C17.9258 19.7401 17.7401 19.9258 17.5375 20.092C16.4312 21 14.7874 21 11.4999 21H11C7.22876 21 5.34316 21 4.17159 19.8284C3.00003 18.6569 3 16.7712 3 13V12.5C3 9.21252 3 7.56879 3.90794 6.46244C4.07417 6.2599 4.2599 6.07417 4.46244 5.90794C5.56879 5 7.21252 5 10.5 5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></svg></i><i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18.9991 19L5 5.00098" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/><path d="M19 5L5.00092 18.999" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></svg></i></div>
+            <div class="m-q-row"><span>And post the total in #finance</span><i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16.4249 4.60509L17.4149 3.6151C18.2351 2.79497 19.5648 2.79497 20.3849 3.6151C21.205 4.43524 21.205 5.76493 20.3849 6.58507L19.3949 7.57506M16.4249 4.60509L9.76558 11.2644C9.25807 11.772 8.89804 12.4078 8.72397 13.1041L8 16L10.8959 15.276C11.5922 15.102 12.228 14.7419 12.7356 14.2344L19.3949 7.57506M16.4249 4.60509L19.3949 7.57506" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"/><path d="M18.9999 13.5C18.9999 16.7875 18.9999 18.4312 18.092 19.5376C17.9258 19.7401 17.7401 19.9258 17.5375 20.092C16.4312 21 14.7874 21 11.4999 21H11C7.22876 21 5.34316 21 4.17159 19.8284C3.00003 18.6569 3 16.7712 3 13V12.5C3 9.21252 3 7.56879 3.90794 6.46244C4.07417 6.2599 4.2599 6.07417 4.46244 5.90794C5.56879 5 7.21252 5 10.5 5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></svg></i><i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18.9991 19L5 5.00098" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/><path d="M19 5L5.00092 18.999" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></svg></i></div>
+          </div></div>
+          <div class="m-box">
+            <div class="m-text ph">Message Ops</div>
+            <div class="m-bar"><span class="m-ib"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5 12.3 19.2a5 5 0 0 1-7.1-7.1l7.8-7.8a3.3 3.3 0 0 1 4.7 4.7l-7.8 7.8a1.7 1.7 0 0 1-2.4-2.4l7.1-7.1"/></svg></span><span class="m-stop"></span></div>
+          </div>
+        </div></figure>
         <p><b>Also new</b></p>
         <ul>
           <li><b>Work in threads.</b> Status, checklist and pull requests.</li>
