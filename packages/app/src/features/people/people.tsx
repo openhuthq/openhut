@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link01Icon, MoreHorizontalIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
+import { useState, type FormEvent } from 'react'
+import { Link01Icon, Mail01Icon, MoreHorizontalIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import type { Invite, MemberRole, Person } from '@openhut/common/team/team.ts'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-button'
@@ -9,6 +9,9 @@ import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { PHONE, useMedia } from '@/lib/media'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { useSetup } from '@/lib/queries/setup'
+import { formValues } from '@/lib/form'
 import { ErrorNote } from '@/components/error-note'
 import { I, MenuCard, Loading, PILL, Section, Row, Rows, TINT } from '@/components/kit'
 import { PersonFace } from '@/components/custom/person-face'
@@ -44,8 +47,8 @@ export function PeopleSettings() {
 function InviteRow({ invite }: { invite: Invite }) {
   const revoke = useRevokeInvite()
   const [asking, setAsking] = useState(false)
-  return <Row icon={<I icon={Link01Icon} size={16} className="text-mute" />} title={`${ROLE[invite.role]} invite link`}
-    note={`Made ${shortDate.format(new Date(invite.createdAt))} · expires ${shortDate.format(new Date(invite.expiresAt))}`}>
+  return <Row icon={<I icon={invite.email ? Mail01Icon : Link01Icon} size={16} className="text-mute" />} title={invite.email ?? `${ROLE[invite.role]} invite link`}
+    note={`${invite.email ? `${ROLE[invite.role]} · sent` : 'Made'} ${shortDate.format(new Date(invite.createdAt))} · expires ${shortDate.format(new Date(invite.expiresAt))}`}>
     <Button type="button" variant="destructive" size="sm" disabled={revoke.isPending} onClick={() => setAsking(true)}>Revoke</Button>
     <ConfirmDialog open={asking} onOpenChange={setAsking} question="Revoke this invite link?" detail="Anyone who has it can’t join with it anymore." action="Revoke"
       onConfirm={() => revoke.mutate({ id: invite.id }, { onSuccess: () => toast('Invite link revoked', 'It no longer works.'), onError: toastError })} />
@@ -77,6 +80,7 @@ function InviteButton() {
   const invite = useCreateInvite()
   const [role, setRole] = useState<MemberRole>('member')
   const [link, setLink] = useState('')
+  const email = !!useSetup().data?.passwordReset
   const close = () => { setLink(''); invite.reset(); open() }
   const copy = async (made: string) => {
     if (!await copyText(made)) return toastFailed('Couldn’t copy the link', made)
@@ -89,6 +93,15 @@ function InviteButton() {
       await copy(made)
     },
   })
+  const send = (event: FormEvent<HTMLFormElement>) => {
+    const to = formValues(event)('email')
+    invite.mutate({ role, email: to }, { onSuccess: () => { open(); toast('Invite sent', `${to} gets an email with a link to join. It works once, for 7 days.`) } })
+  }
+  const byEmail = email && <form className="flex flex-col gap-2" onSubmit={send}>
+    <Input name="email" type="email" required autoComplete="off" placeholder="sam@company.com" aria-label="Their email" className={phone ? 'h-11 text-base' : undefined} />
+    <Button type="submit" size={phone ? 'lg' : 'default'} className="w-full" disabled={invite.isPending}><I icon={Mail01Icon} size={phone ? 16 : 14} />{invite.isPending ? 'Sending…' : 'Send invite'}</Button>
+  </form>
+  const or = email && <div className="flex items-center gap-2 text-xs text-mute"><span className="h-px flex-1 bg-hair" />or<span className="h-px flex-1 bg-hair" /></div>
   const roles = <>
     <ToggleGroup variant="segmented" aria-label="Role" value={role} onPick={(picked) => setRole(picked === 'admin' ? 'admin' : 'member')} className="grid grid-cols-2">
       <ToggleGroupItem value="member" className="justify-center">Member</ToggleGroupItem>
@@ -109,7 +122,9 @@ function InviteButton() {
         </>
         : <>
           {roles}
-          <Button type="button" size="lg" className="w-full" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={16} />{invite.isPending ? 'Making the link…' : 'Make invite link'}</Button>
+          {byEmail}
+          {or}
+          <Button type="button" size="lg" variant={email ? 'secondary' : 'default'} className="w-full" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={16} />{invite.isPending ? 'Making the link…' : 'Make invite link'}</Button>
         </>}
       <ErrorNote message={invite.error?.message} />
       <span className="text-sm text-mute">Works once, for 7 days. They pick their name and password.</span>
@@ -119,9 +134,11 @@ function InviteButton() {
     <PopoverTrigger render={<Button type="button" className={cn(PILL, 'gap-1', TINT)} />}><I icon={PlusSignIcon} size={14} />Invite</PopoverTrigger>
     <PopoverContent className="w-[280px] gap-2.5 text-sm">
       {roles}
-      <Button type="button" className="w-full" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={14} />{invite.isPending ? 'Making the link…' : 'Copy invite link'}</Button>
+      {byEmail}
+      {or}
+      <Button type="button" variant={email ? 'secondary' : 'default'} className="w-full" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={14} />{invite.isPending ? 'Making the link…' : 'Copy invite link'}</Button>
       <ErrorNote message={invite.error?.message} />
-      <span className="text-xs text-mute">Works once, for 7 days. They pick their name and password.</span>
+      <span className="text-xs text-mute">{email ? 'Either way, it works once, for 7 days.' : 'Works once, for 7 days. They pick their name and password.'}</span>
     </PopoverContent>
   </Popover>
 }

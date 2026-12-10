@@ -10,6 +10,7 @@ import { CredentialFields } from '@/features/auth/credential-fields'
 import { fieldError } from '@/lib/api-client'
 import { formValues } from '@/lib/form'
 import { Redirect } from '@/lib/router'
+import { authCall } from '@/lib/auth-call'
 
 const query = (name: string) => new URLSearchParams(location.search).get(name) ?? ''
 const QUIET = 'h-auto text-[13px] font-normal text-mute'
@@ -38,9 +39,11 @@ export function SignInPage() {
   const setup = useSetup().data
   const createSession = useCreateSession()
   const [forgot, setForgot] = useState(false)
+  const [linking, setLinking] = useState(false)
   if (setup?.open) return <Redirect to={`/setup${location.search}`} />
   if (setup?.cloudUrl) return <CloudSignIn to={setup.cloudUrl} />
   if (forgot) return <ForgotPassword onBack={() => setForgot(false)} />
+  if (linking) return <EmailLink onBack={() => setLinking(false)} />
   return <AuthForm title="Welcome back" line="Sign in to OpenHut." error={createSession.error ?? QUERY_ERRORS[query('error') ?? ''] ?? null}
     fields={['email', 'password']} busy={createSession.isPending} button="Sign in"
     foot={<span>No account? Ask the owner for an invite.{setup?.passwordReset && <> · <Button type="button" variant="link" className={QUIET} onClick={() => setForgot(true)}>Forgot password</Button></>}</span>}
@@ -49,6 +52,8 @@ export function SignInPage() {
       createSession.mutate({ email: field('email'), password: field('password') })
     }}>
     {setup?.googleSignIn && <a href="/api/google-sign-in" className={`${BIG} inline-flex items-center rounded-lg border border-hair text-ink no-underline hover:bg-hover`}><Glyph name="google_sign_in" size={16} />Continue with Google</a>}
+    {setup?.passwordReset && <Button type="button" variant="outline" className={`${BIG} text-ink`} onClick={() => setLinking(true)}>Email me a sign-in link</Button>}
+    {(setup?.passwordReset || setup?.googleSignIn) && <div className="flex items-center gap-3 text-xs text-mute before:h-px before:flex-1 before:bg-hair after:h-px after:flex-1 after:bg-hair">or</div>}
     <Field strong label="Email" error={fieldError(createSession.error, 'email')}>{(control) => <Input {...control} name="email" type="email" required autoComplete="email" placeholder="you@company.com" />}</Field>
     <Field strong label="Password" error={fieldError(createSession.error, 'password')}>{(control) => <Input {...control} name="password" type="password" required autoComplete="current-password" />}</Field>
   </AuthForm>
@@ -57,6 +62,22 @@ export function SignInPage() {
 function CloudSignIn({ to }: { to: string }) {
   useEffect(() => { location.replace(to) }, [to])
   return null
+}
+
+function EmailLink({ onBack }: { onBack: () => void }) {
+  const [sent, setSent] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<Error | null>(null)
+  const back = <Button type="button" variant="link" className={QUIET} onClick={onBack}>Back to sign in</Button>
+  if (sent) return <EntryScreen title="Check your email" mood="asleep" line={<>If <span className="text-ink">{sent}</span> is on the team, a sign-in link is on its way. It works once, for 10 minutes.</>} foot={back} />
+  return <AuthForm title="Email me a link" line="No password needed. We’ll email you a link that signs you in." error={error} fields={['email']} busy={busy} button="Send link" foot={back}
+    onSubmit={(event) => {
+      const email = formValues(event)('email')
+      setBusy(true)
+      authCall('/sign-in/magic-link', { email, callbackURL: '/' }).then(() => setSent(email), setError).finally(() => setBusy(false))
+    }}>
+    <Field strong label="Email">{(control) => <Input {...control} name="email" type="email" required autoComplete="email" placeholder="you@company.com" />}</Field>
+  </AuthForm>
 }
 
 function ForgotPassword({ onBack }: { onBack: () => void }) {

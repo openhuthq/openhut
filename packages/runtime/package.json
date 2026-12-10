@@ -24,6 +24,7 @@
     "@openhut/common": "*",
     "@openhut/scenario": "*",
     "ai": "7.0.172",
+    "better-auth": "1.7.30",
     "chat": "4.45.0",
     "convex": "1.51.0",
     "croner": "11.0.0",

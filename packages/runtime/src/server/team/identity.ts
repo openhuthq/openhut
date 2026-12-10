@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { once } from 'node:events'
 import { chmodSync, rmSync } from 'node:fs'
 import type { Server } from 'node:http'
@@ -7,13 +7,14 @@ import type { Duplex } from 'node:stream'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { TeamRole } from '@openhut/common/team/team.ts'
 import { config } from '../platform/config.ts'
-import { basePath, cookieName, publicAddress } from '../platform/address.ts'
+import { cookieName } from '../platform/address.ts'
 import { db } from '../platform/db.ts'
 import { HttpError } from '../platform/http-error.ts'
-import { newId, newToken, sha } from '../platform/secrets.ts'
+import { newId, sha } from '../platform/secrets.ts'
+import { auth } from './auth.ts'
 
 const LOCAL = Symbol('local')
-const COOKIE = 'openhut_session'
+const LEGACY = 'openhut_session'
 const DEV_OWNER = 'owner@example.com'
 export const SESSION_DAYS = 30
 
@@ -47,23 +48,30 @@ export async function requireLocal(req: FastifyRequest): Promise<void> {
   if (!isLocal(req)) throw new HttpError(403, 'Run this on the server: docker exec openhut openhut <command>.')
 }
 
-export const googleState = (): string => cookieName('openhut_google_state')
-
 export const cookieOf = ({ req, name }: { req: FastifyRequest; name: string }): string | undefined =>
   (req.headers.cookie ?? '').split(/;\s*/).find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1)
 
-export const sessionToken = (req: FastifyRequest): string | undefined => cookieOf({ req, name: config.cloud ? COOKIE : cookieName(COOKIE) })
-
-export function googleStateCookie({ value, maxAge }: { value: string; maxAge: number }): string {
-  return `${googleState()}=${value}; HttpOnly; SameSite=Lax; Path=${basePath()}/api/google-sign-in; Max-Age=${maxAge}${secure()}`
+export function headersOf(req: FastifyRequest): Headers {
+  const headers = new Headers()
+  for (const [name, value] of Object.entries(req.headers)) for (const each of [value ?? []].flat()) headers.append(name, String(each))
+  return headers
 }
 
-export function setSessionCookie({ reply, token }: { reply: FastifyReply; token: string }): void {
-  reply.header('set-cookie', cookie(token, SESSION_DAYS * 86400))
+export async function setSessionCookie({ reply, token }: { reply: FastifyReply; token: string }): Promise<void> {
+  const ctx = await auth().$context
+  const { name, attributes } = ctx.authCookies.sessionToken
+  const signed = encodeURIComponent(`${token}.${createHmac('sha256', ctx.secret).update(token).digest('base64')}`)
+  reply.header('set-cookie', `${name}=${signed}; Path=${attributes.path ?? '/'}; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${attributes.secure ? '; Secure' : ''}`)
 }
 
-export function clearSessionCookie(reply: FastifyReply): void {
-  reply.header('set-cookie', cookie('', 0))
+export async function endSession({ req, reply }: { req: FastifyRequest; reply: FastifyReply }): Promise<void> {
+  const ctx = await auth().$context
+  const found = await auth().api.getSession({ headers: headersOf(req) }).catch(() => null)
+  if (found) await ctx.internalAdapter.deleteSession(found.session.token)
+  const legacy = legacyToken(req)
+  if (legacy) await db.deleteFrom('session').where('token_hash', '=', sha(legacy)).execute()
+  const { name, attributes } = ctx.authCookies.sessionToken
+  reply.header('set-cookie', `${name}=; Path=${attributes.path ?? '/'}; HttpOnly; SameSite=Lax; Max-Age=0${attributes.secure ? '; Secure' : ''}`)
 }
 
 export async function listenLocally({ server, path }: { server: Server; path: string }): Promise<NetServer> {
@@ -80,24 +88,19 @@ export async function listenLocally({ server, path }: { server: Server; path: st
   return local
 }
 
-function cookie(value: string, maxAge: number): string {
-  return `${config.cloud ? COOKIE : cookieName(COOKIE)}=${value}; HttpOnly; SameSite=Strict; Path=${config.cloud ? '' : basePath()}/; Max-Age=${maxAge}${secure()}`
-}
-
 export async function openSession({ accountId, device }: { accountId: string; device?: string }): Promise<string> {
-  const token = newToken('ohs')
-  await db.insertInto('session').values({ id: newId('ses'), token_hash: sha(token), account_id: accountId, device: device ?? null, expires_at: new Date(Date.now() + SESSION_DAYS * 86_400_000) }).execute()
-  await db.deleteFrom('session').where('expires_at', '<', new Date()).execute()
-  return token
+  const ctx = await auth().$context
+  return (await ctx.internalAdapter.createSession(accountId, false, device ? { device } : undefined)).token
 }
 
 export async function sessionAccount(req: FastifyRequest): Promise<string | undefined> {
-  const token = sessionToken(req)
-  if (!token) return undefined
-  return (await db.selectFrom('session').select('account_id').where('token_hash', '=', sha(token)).where('expires_at', '>', new Date()).executeTakeFirst())?.account_id
+  const found = await auth().api.getSession({ headers: headersOf(req) }).catch(() => null)
+  if (found) return found.user.id
+  const legacy = legacyToken(req)
+  return legacy ? (await db.selectFrom('session').select('account_id').where('token_hash', '=', sha(legacy)).where('expires_at', '>', new Date()).executeTakeFirst())?.account_id : undefined
 }
 
-const secure = (): string => (config.cloud ?? publicAddress()).startsWith('https:') ? '; Secure' : ''
+const legacyToken = (req: FastifyRequest): string | undefined => cookieOf({ req, name: config.cloud ? LEGACY : cookieName(LEGACY) })
 
 async function sessionCaller(req: FastifyRequest): Promise<Caller | undefined> {
   const accountId = await sessionAccount(req)

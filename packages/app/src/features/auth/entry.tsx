@@ -8,8 +8,9 @@ import type { Mood } from '@/lib/hut'
 
 export const BIG = 'h-10 w-full justify-center gap-2 rounded-lg text-sm'
 
-export function AuthForm({ title, line, error, fields, busy, button, foot, onSubmit, children }: {
+export function AuthForm({ title, line, mood, error, fields, busy, button, foot, onSubmit, children }: {
   title: string
+  mood?: Mood
   line: string
   error: Error | null
   fields: readonly string[]
@@ -19,7 +20,7 @@ export function AuthForm({ title, line, error, fields, busy, button, foot, onSub
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   children: ReactNode
 }) {
-  return <EntryScreen title={title} line={line} foot={foot}>
+  return <EntryScreen title={title} line={line} mood={mood} foot={foot}>
     <form className="flex w-full flex-col gap-4 text-left" noValidate onSubmit={(event) => { event.preventDefault(); onSubmit(event) }}>
       <ErrorNote message={formError(error, fields)} />
       {children}

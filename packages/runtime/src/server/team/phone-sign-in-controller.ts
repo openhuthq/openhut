@@ -15,7 +15,7 @@ export const phoneSignInController: FastifyPluginAsyncZod = async (app) => {
       return phoneSignInService.redeem({ token: req.params.token, userAgent: req.headers['user-agent'] })
     }).catch(() => undefined)
     if (!session) return reply.redirect(sitePath('/login?error=phone'))
-    setSessionCookie({ reply, token: session })
+    await setSessionCookie({ reply, token: session })
     return reply.redirect(sitePath('/'))
   })
 }

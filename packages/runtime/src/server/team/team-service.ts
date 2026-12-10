@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto'
 import type { Deleted } from '@openhut/common/api.ts'
 import type { CreatePerson, Invite, Me, MemberRole, Person, Session, Setup } from '@openhut/common/team/team.ts'
 import { config } from '../platform/config.ts'
@@ -10,23 +9,22 @@ import { deleted } from '../platform/responses.ts'
 import { checkPassword, hashPassword, newId, newToken, sha } from '../platform/secrets.ts'
 import { settings } from '../platform/settings.ts'
 import { orgScope } from '../platform/org-scope.ts'
-import { google } from '../../plugins/connections/google.ts'
 import { smtp } from '../integrations/smtp/smtp.ts'
 import { accountOf, openSession, requireAdmin, SESSION_DAYS, type Caller } from './identity.ts'
+import { mailServer } from './auth.ts'
+
+export { googleRedirectUri } from './auth.ts'
 
 const DAY_MS = 86_400_000
 const INVITE_DAYS = 7
 const RESET_MS = 60 * 60_000
-const SIGN_IN_MS = 10 * 60_000
-const MAX_PENDING = 1000
 const HAS_OWNER = 'This install already has an owner. Sign in, or ask them for an invite link.'
 const USED_INVITE = 'This invite link was already used or has expired. Ask for a new one.'
-const googleSignIns = new Map<string, { verifier: string; expires: number }>()
 
 export const teamService = {
   async setup(): Promise<Setup> {
     return {
-      object: 'setup', open: !(await claimedOwner()), googleSignIn: settings.googleSignIn(), passwordReset: !!settings.smtp(),
+      object: 'setup', open: !(await claimedOwner()), googleSignIn: settings.googleSignIn(), passwordReset: !!mailServer(),
       cloudUrl: config.cloud ?? null, updatesManaged: !!config.cloud, stableBase: config.cloud ? `/${orgScope.current()}` : '',
     }
   },
@@ -34,8 +32,9 @@ export const teamService = {
   async resetOwner({ password }: { password: string }): Promise<{ object: 'owner_reset'; url: string }> {
     const owner = await db.selectFrom('member').select('account_id').where('role', '=', 'owner').executeTakeFirst()
     if (!owner) throw new HttpError(404, 'This install has no owner yet. Open it and create the owner account.')
-    await db.updateTable('account').set({ pass: await hashPassword(password) }).where('id', '=', owner.account_id).execute()
+    await setPassword({ accountId: owner.account_id, password })
     await db.deleteFrom('session').where('account_id', '=', owner.account_id).execute()
+    await turnOffTwoFactor(owner.account_id)
     await db.deleteFrom('code').where('kind', '=', 'password_reset').execute()
     emit({ name: 'owner.reset' })
     return { object: 'owner_reset', url: publicAddress() }
@@ -45,18 +44,6 @@ export const teamService = {
     const person = 'inviteToken' in input ? await acceptInvite({ ...input, accountId }) : await claimOwner(input)
     emit({ name: 'person.joined', actor: person, target: { type: 'person', id: person.id, role: person.role } })
     return { person, ...!accountId && { token: await openSession({ accountId: await accountOf(person.id) }) } }
-  },
-
-  async createSession({ email, password }: { email: string; password: string }): Promise<{ session: Session; token: string }> {
-    const account = await db.selectFrom('account').select(['id', 'pass']).where('email', '=', email).executeTakeFirst()
-    const member = account && await peopleQuery().where('m.account_id', '=', account.id).executeTakeFirst()
-    if (!(await checkPassword({ password, stored: account?.pass })) || !account || (!member && !config.cloud)) throw new HttpError(401, 'That email and password don\'t match. Try again.')
-    const token = await openSession({ accountId: account.id })
-    return sessionOf({ person: member ? personOf(member) : await accountPerson(account.id), token })
-  },
-
-  async endSession({ token }: { token: string | undefined }): Promise<void> {
-    if (token) await db.deleteFrom('session').where('token_hash', '=', sha(token)).execute()
   },
 
   async me({ caller }: { caller: Caller }): Promise<Me> {
@@ -91,15 +78,29 @@ export const teamService = {
     return deleted({ id, object: 'person' })
   },
 
-  async createInvite({ actor, role }: { actor: Caller; role: MemberRole }): Promise<Invite> {
+  async createInvite({ actor, role, email }: { actor: Caller; role: MemberRole; email?: string }): Promise<Invite> {
     requireAdmin(actor)
+    const server = email ? mailServer() : undefined
+    if (email && !server) throw new HttpError(409, 'This install can\'t send email. Copy the invite link instead.', { param: 'email' })
     const token = newToken('ohi')
     const id = newId('inv')
     const expiresAt = new Date(Date.now() + INVITE_DAYS * DAY_MS)
-    await db.insertInto('code').values({ id, kind: 'invite', token_hash: sha(token), member_id: actor.id, data: JSON.stringify({ role }), expires_at: expiresAt }).execute()
+    const link = `${publicAddress()}/invite/${token}`
+    const data = JSON.stringify({ role, ...email && { email } })
+    if (server && email) await smtp.send({ server, to: email, subject: `${actor.email} invited you to OpenHut`, text: `${actor.email} invited you to join their team on OpenHut.\n\nOpen this link to join. It works once, for 7 days.\n\n${link}` })
+    await db.insertInto('code').values({ id, kind: 'invite', token_hash: sha(token), member_id: actor.id, data, expires_at: expiresAt }).execute()
     await db.deleteFrom('code').where('expires_at', '<', new Date()).execute()
     emit({ name: 'invite.created', actor, target: { type: 'invite', id, role } })
-    return { ...inviteOf({ id, data: JSON.stringify({ role }), expires_at: expiresAt }), link: `${publicAddress()}/invite/${token}` }
+    return { ...inviteOf({ id, data, expires_at: expiresAt }), link }
+  },
+
+  async resetTwoFactor({ actor, id }: { actor: Caller; id: string }): Promise<Person> {
+    requireAdmin(actor)
+    const member = await peopleQuery().where('m.id', '=', id).where('m.removed_at', 'is', null).executeTakeFirst()
+    if (!member) throw new HttpError(404, 'That person isn\'t on the team.')
+    await turnOffTwoFactor(member.account_id)
+    emit({ name: 'person.two_factor_reset', actor, target: { type: 'person', id } })
+    return personOf({ ...member, two_factor_enabled: false })
   },
 
   async getInvite({ token }: { token: string }): Promise<Invite> {
@@ -122,7 +123,7 @@ export const teamService = {
   },
 
   async createPasswordReset({ email }: { email: string }): Promise<{ object: 'password_reset' }> {
-    const server = settings.smtp()
+    const server = mailServer()
     if (!server) throw new HttpError(409, 'This install can\'t send email. Ask the owner to reset your password.')
     const member = await peopleQuery().where('a.email', '=', email).where('m.removed_at', 'is', null).executeTakeFirst()
     if (member) {
@@ -134,34 +135,14 @@ export const teamService = {
   },
 
   async finishPasswordReset({ token, password }: { token: string; password: string }): Promise<{ session: Session; token: string }> {
-    const pass = await hashPassword(password)
     const reset = await db.deleteFrom('code').where('kind', '=', 'password_reset').where('token_hash', '=', sha(token)).where('expires_at', '>', new Date()).returning('member_id').executeTakeFirst()
     const member = reset?.member_id && await peopleQuery().where('m.id', '=', reset.member_id).where('m.removed_at', 'is', null).executeTakeFirst()
     if (!member) throw new HttpError(410, 'This reset link was already used or has expired. Ask for a new one.')
-    await db.updateTable('account').set({ pass }).where('id', '=', member.account_id).execute()
+    await setPassword({ accountId: member.account_id, password })
     await db.deleteFrom('session').where('account_id', '=', member.account_id).execute()
     return sessionOf({ person: personOf(member), token: await openSession({ accountId: member.account_id }) })
   },
 
-  beginGoogleSignIn(): { url: string; state: string } {
-    if (!settings.googleSignIn()) throw new HttpError(409, 'Sign in with Google is off on this install.')
-    const state = randomBytes(18).toString('base64url')
-    const verifier = randomBytes(32).toString('base64url')
-    for (const [key, each] of googleSignIns) if (each.expires < Date.now() || googleSignIns.size > MAX_PENDING) googleSignIns.delete(key)
-    googleSignIns.set(state, { verifier, expires: Date.now() + SIGN_IN_MS })
-    return { url: google.signInUrl({ redirectUri: googleRedirectUri(), state, verifier }), state }
-  },
-
-  async finishGoogleSignIn({ state, code, browserState }: { state: string; code: string; browserState: string | undefined }): Promise<string> {
-    const pending = googleSignIns.get(state)
-    googleSignIns.delete(state)
-    if (!pending || pending.expires < Date.now() || state !== browserState || !settings.googleSignIn()) throw new HttpError(400, 'That Google sign-in expired. Try again.')
-    const { email, picture } = await google.verifiedEmail({ code, verifier: pending.verifier, redirectUri: googleRedirectUri() })
-    const member = email && await peopleQuery().where('a.email', '=', email).where('m.removed_at', 'is', null).executeTakeFirst()
-    if (!member) throw new HttpError(403, `${email ?? 'That Google account'} isn't on this team. Ask for an invite with that email.`)
-    await keepPicture({ accountId: member.account_id, picture })
-    return openSession({ accountId: member.account_id })
-  },
 }
 
 export function returnPath(to: string): string {
@@ -171,12 +152,10 @@ export function returnPath(to: string): string {
   return path
 }
 
-export const googleRedirectUri = (): string => `${publicAddress()}/api/google-sign-in/callback`
-
 const peopleQuery = () => db.selectFrom('member as m').innerJoin('account as a', 'a.id', 'm.account_id')
-  .select(['m.id', 'm.account_id', 'm.role', 'm.created_at', 'm.removed_at', 'a.email', 'a.name', 'a.picture', 'a.pass'])
+  .select(['m.id', 'm.account_id', 'm.role', 'm.created_at', 'm.removed_at', 'a.email', 'a.name', 'a.picture', 'a.two_factor_enabled'])
 
-type PersonRow = { id: string; account_id: string; role: Person['role']; created_at: Date; email: string; name: string; picture: string | null }
+type PersonRow = { id: string; account_id: string; role: Person['role']; created_at: Date; email: string; name: string; picture: string | null; two_factor_enabled?: boolean }
 
 async function accountPerson(accountId: string): Promise<Person> {
   const account = await db.selectFrom('account').selectAll().where('id', '=', accountId).executeTakeFirstOrThrow()
@@ -193,7 +172,8 @@ async function claimOwner({ address, email, password }: { address?: string; emai
   const pass = await hashPassword(password)
   const id = await db.transaction().execute(async (trx) => {
     if (await trx.selectFrom('member').select('id').where('role', '=', 'owner').executeTakeFirst()) throw new HttpError(409, HAS_OWNER)
-    const account = await trx.insertInto('account').values({ id: newId('acc'), email, pass }).returning('id').executeTakeFirstOrThrow()
+    const account = await trx.insertInto('account').values({ id: newId('acc'), email, email_verified: true }).returning('id').executeTakeFirstOrThrow()
+    await trx.insertInto('auth_account').values(credential({ accountId: account.id, pass })).execute()
     return (await trx.insertInto('member').values({ id: newId('usr'), account_id: account.id, role: 'owner' }).returning('id').executeTakeFirstOrThrow()).id
   }).catch(async (err: unknown) => {
     if (!isUniqueViolation(err)) throw err
@@ -209,12 +189,28 @@ async function acceptInvite({ inviteToken, name, email, password, accountId }: {
   const id = await db.transaction().execute(async (trx) => {
     const invite = await trx.deleteFrom('code').where('kind', '=', 'invite').where('token_hash', '=', sha(inviteToken)).where('expires_at', '>', new Date()).returning('data').executeTakeFirst()
     if (!invite) throw new HttpError(410, USED_INVITE)
-    const existing = accountId ? undefined : await trx.selectFrom('account').select(['id', 'pass']).where('email', '=', email).executeTakeFirst()
-    if (existing && !(await checkPassword({ password, stored: existing.pass }))) throw new HttpError(409, 'That email already has an account. Sign in first, then open the invite link again.', { param: 'email' })
-    const account = accountId ?? existing?.id ?? (await trx.insertInto('account').values({ id: newId('acc'), email, name, pass: await hashPassword(password) }).returning('id').executeTakeFirstOrThrow()).id
+    const existing = accountId ? undefined : await trx.selectFrom('account').leftJoin('auth_account as c', (join) => join.onRef('c.user_id', '=', 'account.id').on('c.provider_id', '=', 'credential'))
+      .select(['account.id', 'c.password']).where('email', '=', email).executeTakeFirst()
+    if (existing && !(await checkPassword({ password, stored: existing.password }))) throw new HttpError(409, 'That email already has an account. Sign in first, then open the invite link again.', { param: 'email' })
+    const invited = (JSON.parse(invite.data) as { email?: string }).email
+    const created = accountId ?? existing?.id ? undefined : (await trx.insertInto('account').values({ id: newId('acc'), email, name, email_verified: invited === email }).returning('id').executeTakeFirstOrThrow()).id
+    if (created) await trx.insertInto('auth_account').values(credential({ accountId: created, pass: await hashPassword(password) })).execute()
+    const account = accountId ?? existing?.id ?? created!
     return (await trx.insertInto('member').values({ id: newId('usr'), account_id: account, role: roleOf(invite.data) }).returning('id').executeTakeFirstOrThrow()).id
   }).catch((err: unknown) => { throw isUniqueViolation(err) ? new HttpError(409, 'That email already has an account. Sign in first, then open the invite link again.', { param: 'email' }) : err })
   return personOf(await peopleQuery().where('m.id', '=', id).executeTakeFirstOrThrow())
+}
+
+const credential = ({ accountId, pass }: { accountId: string; pass: string }) => ({ id: newId('aac'), account_id: accountId, provider_id: 'credential', user_id: accountId, password: pass })
+
+async function setPassword({ accountId, password }: { accountId: string; password: string }): Promise<void> {
+  await db.insertInto('auth_account').values(credential({ accountId, pass: await hashPassword(password) }))
+    .onConflict((oc) => oc.columns(['provider_id', 'account_id']).doUpdateSet((eb) => ({ password: eb.ref('excluded.password'), updated_at: new Date() }))).execute()
+}
+
+async function turnOffTwoFactor(accountId: string): Promise<void> {
+  await db.deleteFrom('two_factor').where('user_id', '=', accountId).execute()
+  await db.updateTable('account').set({ two_factor_enabled: false }).where('id', '=', accountId).execute()
 }
 
 function roleOf(data: string): MemberRole {
@@ -227,18 +223,15 @@ function sessionOf({ person, token }: { person: Person; token: string }): { sess
 
 function inviteOf(row: { id: string; data: string; expires_at: Date | string }): Invite {
   const expires = new Date(row.expires_at)
-  return { id: row.id, object: 'invite', role: roleOf(row.data), createdAt: new Date(expires.getTime() - INVITE_DAYS * DAY_MS).toISOString(), expiresAt: expires.toISOString() }
+  const { email } = JSON.parse(row.data) as { email?: string }
+  return { id: row.id, object: 'invite', role: roleOf(row.data), ...email && { email }, createdAt: new Date(expires.getTime() - INVITE_DAYS * DAY_MS).toISOString(), expiresAt: expires.toISOString() }
 }
 
 export function pictureOf(value: unknown): string | undefined {
   return typeof value === 'string' && value.length <= 2000 && /^https:\/\/[^\s"'<>]+$/.test(value) ? value : undefined
 }
 
-async function keepPicture({ accountId, picture }: { accountId: string; picture: unknown }): Promise<void> {
-  const url = pictureOf(picture)
-  if (url) await db.updateTable('account').set({ picture: url }).where('id', '=', accountId).execute()
-}
 
 function personOf(row: PersonRow): Person {
-  return { id: row.id, object: 'person', email: row.email, name: row.name || row.email.split('@')[0] || row.email, ...row.picture ? { picture: row.picture } : {}, role: row.role, joinedAt: new Date(row.created_at).toISOString() }
+  return { id: row.id, object: 'person', email: row.email, name: row.name || row.email.split('@')[0] || row.email, ...row.picture ? { picture: row.picture } : {}, ...row.two_factor_enabled && { twoFactor: true }, role: row.role, joinedAt: new Date(row.created_at).toISOString() }
 }

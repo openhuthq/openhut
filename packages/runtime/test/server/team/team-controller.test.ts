@@ -5,6 +5,7 @@ import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { clearLimits } from '../../../src/server/platform/rate-limit.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
+import { authController } from '../../../src/server/team/auth-controller.ts'
 import { inviteController, meController, peopleController, installSettingsController, sessionController } from '../../../src/server/team/team-controller.ts'
 
 await migrate()
@@ -15,6 +16,7 @@ app.setSerializerCompiler(serializerCompiler)
 await app.register(meController, { prefix: '/api/me' })
 await app.register(peopleController, { prefix: '/api/members' })
 await app.register(sessionController, { prefix: '/api/sessions' })
+await app.register(authController)
 await app.register(inviteController, { prefix: '/api/invites' })
 await app.register(installSettingsController, { prefix: '/api/settings' })
 await app.ready()
@@ -34,7 +36,7 @@ test('while there is no owner, the first visitor becomes it; two racing visitors
   assert.deepEqual(race.map((each) => each.status).sort(), [200, 409])
   const winner = race.find((each) => each.status === 200)
   assert.equal(winner?.body.role, 'owner')
-  assert.match(winner?.cookie ?? '', /^openhut_session=ohs_/)
+  assert.match(winner?.cookie ?? '', /^openhut\.session_token=/)
   owner = winner?.cookie ?? ''
   assert.equal((await db.selectFrom('member').select('id').where('role', '=', 'owner').execute()).length, 1)
   assert.equal((await call({ method: 'POST', url: '/api/members', body: body('c@example.com') })).status, 409)
@@ -45,12 +47,12 @@ test('while there is no owner, the first visitor becomes it; two racing visitors
 test('sign-in is rate limited per address and per email, until an owner reset clears it', async () => {
   const email = (await call({ url: '/api/me', cookie: owner })).body.user.email
   const tries = []
-  for (let i = 0; i < 11; i++) tries.push((await call({ method: 'POST', url: '/api/sessions', body: { email, password: 'wrong password!' }, from: '10.9.9.9' })).status)
+  for (let i = 0; i < 11; i++) tries.push((await call({ method: 'POST', url: '/api/auth/sign-in/email', body: { email, password: 'wrong password!' }, from: '10.9.9.9' })).status)
   assert.deepEqual([tries[0], tries[10]], [401, 429])
-  assert.equal((await call({ method: 'POST', url: '/api/sessions', body: { email, password: PASSWORD } })).status, 429)
-  assert.equal((await call({ method: 'POST', url: '/api/sessions', body: { email: 'nobody@example.com', password: PASSWORD }, from: '10.9.9.9' })).status, 429)
+  assert.equal((await call({ method: 'POST', url: '/api/auth/sign-in/email', body: { email, password: PASSWORD } })).status, 429)
+  assert.equal((await call({ method: 'POST', url: '/api/auth/sign-in/email', body: { email: 'nobody@example.com', password: PASSWORD }, from: '10.9.9.9' })).status, 429)
   clearLimits('login:')
-  assert.equal((await call({ method: 'POST', url: '/api/sessions', body: { email, password: PASSWORD }, from: '10.9.9.9' })).status, 200)
+  assert.equal((await call({ method: 'POST', url: '/api/auth/sign-in/email', body: { email, password: PASSWORD }, from: '10.9.9.9' })).status, 200)
 })
 
 test('an invite link works once, and not after it expires', async () => {
@@ -68,7 +70,7 @@ test('an invite link works once, and not after it expires', async () => {
 })
 
 test('roles are enforced on the server: a member can\'t invite, change roles or see security; an admin can', async () => {
-  const member = (await call({ method: 'POST', url: '/api/sessions', body: { email: 'mia@example.com', password: PASSWORD } })).cookie
+  const member = (await call({ method: 'POST', url: '/api/auth/sign-in/email', body: { email: 'mia@example.com', password: PASSWORD } })).cookie
   const mia = (await call({ url: '/api/me', cookie: member })).body.user.id
   assert.equal((await call({ method: 'POST', url: '/api/invites', body: { role: 'admin' }, cookie: member })).status, 403)
   assert.equal((await call({ method: 'PATCH', url: `/api/members/${mia}`, body: { role: 'admin' }, cookie: member })).status, 403)

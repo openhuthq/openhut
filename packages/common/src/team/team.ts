@@ -18,6 +18,7 @@ export const Person = z.object({
   email: z.string(),
   name: z.string(),
   picture: z.optional(z.string()),
+  twoFactor: z.optional(z.boolean()),
   role: TeamRole,
   joinedAt: Timestamp,
 })
@@ -46,7 +47,7 @@ export type Setup = z.infer<typeof Setup>
 export const Session = z.object({ id: z.string(), object: z.literal('session'), person: Person, expiresAt: Timestamp })
 export type Session = z.infer<typeof Session>
 
-export const Invite = z.object({ id: z.string(), object: z.literal('invite'), role: MemberRole, createdAt: Timestamp, expiresAt: Timestamp, link: z.optional(z.string()) })
+export const Invite = z.object({ id: z.string(), object: z.literal('invite'), role: MemberRole, createdAt: Timestamp, expiresAt: Timestamp, email: z.optional(z.string()), link: z.optional(z.string()) })
 export type Invite = z.infer<typeof Invite>
 
 export const CreatePerson = z.union([
@@ -64,7 +65,7 @@ export type UpdatePerson = z.infer<typeof UpdatePerson>
 export const CreateSession = z.object({ email: z.string().check(z.maxLength(254), z.toLowerCase()), password: z.string().check(z.maxLength(200)) })
 export type CreateSession = z.infer<typeof CreateSession>
 
-export const CreateInvite = z.object({ role: MemberRole })
+export const CreateInvite = z.object({ role: MemberRole, email: z.optional(Email) })
 export type CreateInvite = z.infer<typeof CreateInvite>
 
 export const CreatePasswordReset = z.object({ email: z.string().check(z.maxLength(254), z.toLowerCase()) })

@@ -1,10 +1,10 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import * as z from 'zod/mini'
-import { PASSWORD_MIN, CreateInvite, CreatePasswordReset, CreatePerson, CreateSession, FinishPasswordReset, UpdateMe, UpdatePerson, UpdateInstallSettings } from '@openhut/common/team/team.ts'
-import { clearLimits, clientOf, rateLimit, requireUnder } from '../platform/rate-limit.ts'
-import { checkAddress, clearAddress, publicAddress, saveAddress, sitePath } from '../platform/address.ts'
+import { PASSWORD_MIN, CreateInvite, CreatePasswordReset, CreatePerson, FinishPasswordReset, UpdateMe, UpdatePerson, UpdateInstallSettings } from '@openhut/common/team/team.ts'
+import { clearLimits, clientOf, rateLimit } from '../platform/rate-limit.ts'
+import { checkAddress, clearAddress, publicAddress, saveAddress } from '../platform/address.ts'
 import { deleted, IdParams, listOf } from '../platform/responses.ts'
-import { clearSessionCookie, cookieOf, googleStateCookie, googleState, requireLocal, requireSignIn, sessionAccount, sessionToken, setSessionCookie, who } from './identity.ts'
+import { admin, endSession, requireLocal, requireSignIn, sessionAccount, setSessionCookie, who } from './identity.ts'
 import { routineService } from '../../plugins/inbox/routines.ts'
 import { installSettingsService } from './install-settings-service.ts'
 import { teamService } from './team-service.ts'
@@ -47,33 +47,26 @@ export const peopleController: FastifyPluginAsyncZod = async (app) => {
   app.post('/', CreatePersonRequest, async (req, reply) => {
     rateLimit({ keys: [`join:${clientOf(req)}`, `join:${req.body.email}`], max: 20 })
     const { person, token } = await teamService.createPerson({ input: req.body, accountId: await sessionAccount(req) })
-    if (token) setSessionCookie({ reply, token })
+    if (token) await setSessionCookie({ reply, token })
     return person
   })
 
   app.patch('/:id', UpdatePersonRequest, async (req) => teamService.updatePerson({ actor: await who(req), id: req.params.id, role: req.body.role }))
 
   app.delete('/:id', { schema: { params: IdParams } }, async (req) => teamService.deletePerson({ actor: await who(req), id: req.params.id }))
+
+  app.delete('/:id/two-factor', { schema: { params: IdParams } }, async (req) => teamService.resetTwoFactor({ actor: await admin(req), id: req.params.id }))
 }
 
 export const sessionController: FastifyPluginAsyncZod = async (app) => {
-  app.post('/', CreateSessionRequest, async (req, reply) => {
-    const keys = [`login:${clientOf(req)}`, `login:${req.body.email}`]
-    requireUnder({ keys, max: 10 })
-    const { session, token } = await teamService.createSession(req.body).catch((err: unknown) => { rateLimit({ keys, max: Infinity }); throw err })
-    setSessionCookie({ reply, token })
-    return session
-  })
-
   app.delete('/current', async (req, reply) => {
-    await teamService.endSession({ token: sessionToken(req) })
-    clearSessionCookie(reply)
+    await endSession({ req, reply })
     return deleted({ id: 'current', object: 'session' })
   })
 }
 
 export const inviteController: FastifyPluginAsyncZod = async (app) => {
-  app.post('/', CreateInviteRequest, async (req) => teamService.createInvite({ actor: await who(req), role: req.body.role }))
+  app.post('/', CreateInviteRequest, async (req) => teamService.createInvite({ actor: await who(req), role: req.body.role, email: req.body.email }))
 
   app.get('/', async (req) => listOf({ req, data: await teamService.listInvites({ actor: await who(req) }) }))
 
@@ -94,29 +87,8 @@ export const passwordResetController: FastifyPluginAsyncZod = async (app) => {
   app.patch('/', FinishResetRequest, async (req, reply) => {
     rateLimit({ keys: [`reset:${clientOf(req)}`], max: 20 })
     const { session, token } = await teamService.finishPasswordReset(req.body)
-    setSessionCookie({ reply, token })
+    await setSessionCookie({ reply, token })
     return session
-  })
-}
-
-export const googleSignInController: FastifyPluginAsyncZod = async (app) => {
-  app.get('/', async (req, reply) => {
-    rateLimit({ keys: [`google:${clientOf(req)}`], max: 30 })
-    const { url, state } = teamService.beginGoogleSignIn()
-    reply.header('set-cookie', googleStateCookie({ value: state, maxAge: 600 }))
-    return reply.redirect(url)
-  })
-
-  app.get('/callback', { schema: { querystring: GoogleCallback } }, async (req, reply) => {
-    rateLimit({ keys: [`google:${clientOf(req)}`], max: 30 })
-    reply.header('set-cookie', googleStateCookie({ value: '', maxAge: 0 }))
-    if (!req.query.code || !req.query.state) return reply.redirect(sitePath('/login?error=google'))
-    const browserState = cookieOf({ req, name: googleState() })
-    const token = await teamService.finishGoogleSignIn({ state: req.query.state, code: req.query.code, browserState })
-      .catch((err: unknown) => { req.log.warn(err); return undefined })
-    if (!token) return reply.redirect(sitePath('/login?error=google'))
-    setSessionCookie({ reply, token })
-    return reply.redirect(sitePath('/'))
   })
 }
 
@@ -133,11 +105,9 @@ const OwnerReset = z.object({ password: z.string().check(z.minLength(PASSWORD_MI
 const SetAddress = z.object({ address: z.string().check(z.maxLength(300)) })
 const SignedIn = { onRequest: requireSignIn }
 const TokenParams = z.object({ token: z.string().check(z.maxLength(200)) })
-const GoogleCallback = z.object({ code: z.optional(z.string()), state: z.optional(z.string()) })
 const CreatePersonRequest = { schema: { body: CreatePerson } }
 const UpdateMeRequest = { schema: { body: UpdateMe } }
 const UpdatePersonRequest = { schema: { params: IdParams, body: UpdatePerson } }
-const CreateSessionRequest = { schema: { body: CreateSession } }
 const CreateInviteRequest = { schema: { body: CreateInvite } }
 const CreateResetRequest = { schema: { body: CreatePasswordReset } }
 const FinishResetRequest = { schema: { body: FinishPasswordReset } }

@@ -33,6 +33,12 @@ export function readHosting(): boolean {
 readHosting()
 
 const hosting = (name: typeof HOSTING[number]): string | undefined => hosted[name] || process.env[name] || undefined
+function smtpOf(value: string | undefined): { host: string; port: number; user: string; password: string; from: string } | undefined {
+  if (!value) return undefined
+  const url = new URL(value)
+  return { host: url.hostname, port: Number(url.port) || 465, user: decodeURIComponent(url.username), password: decodeURIComponent(url.password), from: url.searchParams.get('from') ?? '' }
+}
+
 const unslashed = (url: string | undefined): string | undefined => url?.replace(/\/$/, '')
 
 export const config = {
@@ -41,6 +47,7 @@ export const config = {
   cloud: unslashed(env.get('OPENHUT_CLOUD').asString()), // Cloud: the base address (https://cloud.openhut.dev); every org lives under /<slug> and the database holds many orgs
   googleClientId: env.get('GOOGLE_CLIENT_ID').asString(), // Cloud: the OAuth client people sign in to Cloud with
   googleClientSecret: env.get('GOOGLE_CLIENT_SECRET').asString(),
+  smtp: smtpOf(env.get('OPENHUT_SMTP').asString()), // Cloud: smtps://user:password@host:465?from=sign-in@example.com, for sign-in links and invites
   approved: (env.get('OPENHUT_APPROVED').default('').asString()).toLowerCase().split(',').map((each) => each.trim()).filter(Boolean), // Cloud: emails or @domains let in at sign-in; everyone else waits
   openrouterProvisioningKey: env.get('OPENROUTER_PROVISIONING_KEY').asString(), // Cloud: the OpenRouter management key that mints each org's credits key
   port: env.get('PORT').default('8787').asPortNumber(), // the server's HTTP port

@@ -63,16 +63,29 @@ const createAll = (): Promise<void> => orgScope.everywhere(async () => {
   await addOrgIds()
   await sql`create table if not exists org (id text primary key, slug text unique not null, name text not null default '', created_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists account (
-    id text primary key, email text unique not null, name text not null default '', picture text, pass text, google_sub text unique,
-    approved_at timestamptz, created_at timestamptz not null default now())`.execute(db)
+    id text primary key, email text unique not null, name text not null default '', picture text, email_verified boolean not null default false,
+    two_factor_enabled boolean not null default false, approved_at timestamptz, created_at timestamptz not null default now(), updated_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists member (
     org_id text not null default ${sql.lit(HOME_ORG)}, id text primary key, account_id text not null references account(id),
     role text not null check (role in ('owner', 'admin', 'member')), created_at timestamptz not null default now(), removed_at timestamptz)`.execute(db)
   await sql`create unique index if not exists member_account on member (org_id, account_id) where removed_at is null`.execute(db)
   await sql`create unique index if not exists member_owner on member (org_id) where role = 'owner'`.execute(db)
   await sql`create table if not exists session (
-    id text primary key, token_hash text unique not null, account_id text not null references account(id), device text,
-    expires_at timestamptz not null, created_at timestamptz not null default now())`.execute(db)
+    id text primary key, token text, token_hash text unique, account_id text not null references account(id) on delete cascade, device text,
+    ip_address text, user_agent text, expires_at timestamptz not null, created_at timestamptz not null default now(), updated_at timestamptz not null default now())`.execute(db)
+  await sql`create unique index if not exists session_token on session (token)`.execute(db)
+  await sql`create table if not exists auth_account (
+    id text primary key, account_id text not null, provider_id text not null, user_id text not null references account(id) on delete cascade,
+    access_token text, refresh_token text, id_token text, access_token_expires_at timestamptz, refresh_token_expires_at timestamptz, scope text, password text,
+    created_at timestamptz not null default now(), updated_at timestamptz not null default now(), unique (provider_id, account_id))`.execute(db)
+  await sql`create table if not exists auth_verification (
+    id text primary key, identifier text not null, value text not null, expires_at timestamptz not null,
+    created_at timestamptz not null default now(), updated_at timestamptz not null default now())`.execute(db)
+  await sql`create index if not exists auth_verification_identifier on auth_verification (identifier)`.execute(db)
+  await sql`create table if not exists two_factor (
+    id text primary key, secret text not null, backup_codes text not null, user_id text not null references account(id) on delete cascade,
+    verified boolean not null default true, failed_verification_count integer not null default 0, locked_until timestamptz)`.execute(db)
+  await moveSignIns()
   await sql`create table if not exists code (
     org_id text not null default ${sql.lit(HOME_ORG)}, id text primary key,
     kind text not null check (kind in ('invite', 'password_reset', 'phone', 'telegram', 'oauth', 'github_install')),
@@ -121,8 +134,15 @@ const createAll = (): Promise<void> => orgScope.everywhere(async () => {
 })
 
 async function addOrgIds(): Promise<void> {
-  const { rows } = await sql<{ name: string }>`select table_name as name from information_schema.tables where table_schema = current_schema() and table_type = 'BASE TABLE' and table_name not in ('org', 'account', 'session') and table_name not like 'chat_state%'`.execute(db)
+  const { rows } = await sql<{ name: string }>`select table_name as name from information_schema.tables where table_schema = current_schema() and table_type = 'BASE TABLE' and table_name not in ('org', 'account', 'session', 'auth_account', 'auth_verification', 'two_factor') and table_name not like 'chat_state%'`.execute(db)
   for (const { name } of rows) await sql`alter table ${sql.table(name)} add column if not exists org_id text not null default ${sql.lit(HOME_ORG)}`.execute(db)
+}
+
+async function moveSignIns(): Promise<void> {
+  const columns = (await sql<{ name: string }>`select column_name as name from information_schema.columns where table_schema = current_schema() and table_name = 'account' and column_name in ('pass', 'google_sub')`.execute(db)).rows.map(({ name }) => name)
+  if (columns.includes('pass')) await sql`insert into auth_account (id, account_id, provider_id, user_id, password) select 'aac_' || substr(md5(id || 'pw'), 1, 8), id, 'credential', id, pass from account where pass is not null on conflict do nothing`.execute(db)
+  if (columns.includes('google_sub')) await sql`insert into auth_account (id, account_id, provider_id, user_id) select 'aac_' || substr(md5(id || 'g'), 1, 8), google_sub, 'google', id from account where google_sub is not null on conflict do nothing`.execute(db)
+  if (columns.length) await pglite.exec('update account set email_verified = true; alter table account drop column if exists pass, drop column if exists google_sub; alter table session alter column token_hash drop not null')
 }
 
 async function dropRetired(): Promise<void> {

@@ -1,5 +1,6 @@
 import { Fragment, type MouseEvent, type ReactNode } from 'react'
 import { PhoneSettings } from '@/features/settings/components/phone'
+import { SecuritySettings } from '@/features/settings/components/security'
 import { isPhone } from '@/lib/native'
 import { PHONE, useMedia } from '@/lib/media'
 import { PushList, PushPage, SheetTitle } from '@/components/push-list'
@@ -76,6 +77,7 @@ function Tab({ tab, opened }: { tab: string; opened: string | null }) {
   switch (tab) {
     case 'admin': return <AdminPage><AdminSettings githubRow={<GitHubRow />} githubDialog={(extra) => <GitHubDialogs opened={opened} extra={extra} />} /></AdminPage>
     case 'phone': return <PhoneSettings />
+    case 'security': return <SecuritySettings />
     case 'profile': return <ProfileSettings />
     case 'appearance': return <Redirect to="/settings/profile" />
     case 'voice': return <VoiceSettings />

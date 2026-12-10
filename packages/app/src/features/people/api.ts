@@ -32,7 +32,7 @@ export function useInvites({ enabled }: { enabled: boolean }) {
 export function useCreateInvite() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ role }: { role: MemberRole }) => request({ schema: Invite, path: '/api/invites', method: 'POST', body: { role } }),
+    mutationFn: (body: { role: MemberRole; email?: string }) => request({ schema: Invite, path: '/api/invites', method: 'POST', body }),
     onSuccess: () => client.invalidateQueries({ queryKey: INVITES_KEY }),
   })
 }

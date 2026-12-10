@@ -36,7 +36,7 @@ test('a code signs a phone in once and lands on the app; the code is the public 
   const first = await redeem(token)
   assert.deepEqual([first.statusCode, first.headers.location], [302, '/'])
   const cookie = String(first.headers['set-cookie']).split(';')[0]
-  assert.match(cookie, /^openhut_session=ohs_/)
+  assert.match(cookie, /^openhut\.session_token=/)
   assert.equal((await app.inject({ url: '/api/me', headers: { cookie } })).statusCode, 200)
   const again = await redeem(token)
   assert.deepEqual([again.statusCode, again.headers.location, again.headers['set-cookie']], [302, '/login?error=phone', undefined])

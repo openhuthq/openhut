@@ -18,7 +18,8 @@ import { skillController } from './agents/skill-controller.ts'
 import { agentService } from './agents/agent-service.ts'
 import { threadService } from './threads/thread-service.ts'
 import { gatewayServer } from './gateway/gateway-server.ts'
-import { addressController, googleSignInController, inviteController, meController, ownerResetController, passwordResetController, peopleController, installSettingsController, sessionController, setupController } from './team/team-controller.ts'
+import { authController } from './team/auth-controller.ts'
+import { addressController, inviteController, meController, ownerResetController, passwordResetController, peopleController, installSettingsController, sessionController, setupController } from './team/team-controller.ts'
 import { installSettingsService } from './team/install-settings-service.ts'
 import { startDurable } from '../core/durable.ts'
 import { phoneController, phoneSignInController } from './team/phone-sign-in-controller.ts'
@@ -58,7 +59,7 @@ await app.register(peopleController, { prefix: '/api/members' })
 await app.register(sessionController, { prefix: '/api/sessions' })
 await app.register(inviteController, { prefix: '/api/invites' })
 await app.register(passwordResetController, { prefix: '/api/password-resets' })
-await app.register(googleSignInController, { prefix: '/api/google-sign-in' })
+await app.register(authController)
 await app.register(phoneSignInController, { prefix: '/api/phone-codes' })
 await app.register(phoneController, { prefix: '/api/sessions' })
 await app.register(installSettingsController, { prefix: '/api/settings' })
