@@ -3,7 +3,7 @@ import Markdown, { type Components, type ExtraProps, type Options } from 'react-
 import remarkGfm from 'remark-gfm'
 import { ArrowUpRight01Icon } from '@hugeicons/core-free-icons'
 import { lazyRetry } from '@/components/error-boundary'
-import { isBrand, type BrandName } from '@/components/brand-icons'
+import { linkRef } from '@/components/link-ref'
 import { Glyph } from '@/components/glyph'
 import { I } from '@/components/kit'
 import { ICONS } from '@/components/icons'
@@ -23,25 +23,6 @@ export function WideTable({ children }: { children?: ReactNode }) {
 
 export function TaskBox({ checked }: { checked?: boolean }) {
   return <span className={cn('task-box', checked && 'done')} role="img" aria-label={checked ? 'Done' : 'Not done'}>{checked && ICONS.check}</span>
-}
-
-export type LinkRef = { brand: BrandName | undefined; label: string }
-
-export function linkRef(href: string): LinkRef | undefined {
-  if (!URL.canParse(href) || !/^https?:/.test(href)) return undefined
-  const url = new URL(href)
-  const host = url.hostname.replace(/^www\./, '')
-  const brand = host.split('.').find(isBrand)
-  const parts = url.pathname.split('/').filter(Boolean)
-  if (brand === 'github' && parts.length >= 4 && /^(pull|issues)$/.test(parts[2] ?? '')) return { brand, label: `${parts[1]}#${parts[3]}` }
-  const issue = parts.find((part) => /^[A-Z][A-Z0-9]+-\d+$/.test(part))
-  if (issue) return { brand, label: issue }
-  return { brand, label: shortUrl(href) }
-}
-
-export function shortUrl(href: string) {
-  const short = href.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')
-  return short.length > 40 ? `${short.slice(0, 38)}…` : short
 }
 
 export function OutLink({ href, children }: { href?: string; children?: ReactNode }) {
