@@ -104,10 +104,10 @@ export function footer() {
     <div class="sf-cols">
       ${col('Solutions', TEAMS.map((team) => [team.name, `/solutions/${team.slug}`]))}
       ${col('Product', [['Docs', '/docs/'], ['Changelog', '/changelog'], ['Blog', '/blog'], ['Compare', '/#compare']])}
-      ${col('Open source', [['GitHub', 'https://github.com/openhuthq/openhut'], ['Hermes Agent', 'https://github.com/NousResearch/hermes-agent'], ['Privacy', '/privacy'], ['Terms', '/terms']])}
+      ${col('Open source', [['GitHub', 'https://github.com/openhuthq/openhut'], ['Privacy', '/privacy'], ['Terms', '/terms']])}
     </div>
   </div>
-  <div class="sf-base"><span>© ${new Date().getFullYear()} OpenHut · MIT license</span><span>Powered by Hermes Agent</span></div>
+  <div class="sf-base"><span>© ${new Date().getFullYear()} OpenHut · MIT license</span></div>
 </footer>`
 }
 
