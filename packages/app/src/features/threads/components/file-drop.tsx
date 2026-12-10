@@ -10,6 +10,8 @@ import { RASTER } from '@/features/threads/files'
 import { toastError, toastFailed } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
+const UPLOAD_MS = 120_000
+
 type Attachment = { key: string; name: string; image: boolean; thumb?: string; file?: ChatFile }
 
 export function useAttachments({ agentId, threadId }: { agentId: string; threadId: string }) {
@@ -36,14 +38,15 @@ export function useAttachments({ agentId, threadId }: { agentId: string; threadI
       const raster = RASTER.includes(file.type)
       taken.current.add(key)
       setItems((list) => [...list, { key, name: file.name, image: file.type.startsWith('image/'), thumb: raster ? URL.createObjectURL(file) : undefined }])
-      uploadFile({ agentId, threadId, file }).then(
+      uploadFile({ agentId, threadId, file, signal: AbortSignal.timeout(UPLOAD_MS) }).then(
         (saved) => {
           if (!taken.current.has(key)) return forget(saved.path)
           setItems((list) => list.map((each) => each.key === key ? { ...each, file: saved } : each))
         },
         (error: Error) => {
           drop(key)
-          toastError(error)
+          if (error.name === 'TimeoutError') toastFailed(`Couldn’t upload ${file.name}`, 'It took too long. Attach it again.')
+          else toastError(error)
         },
       )
     }
@@ -122,7 +125,8 @@ export function FileChip({ name, image, detail, busy, onOpen, onRemove, classNam
 
 export function FileTile({ name, thumb, busy, onRemove }: { name: string; thumb: string; busy?: boolean; onRemove?: () => void }) {
   return <span className="group relative size-12 shrink-0 overflow-hidden rounded-xl border-[0.5px] border-hair bg-soft" title={name}>
-    <img src={thumb} alt={name} className={cn('size-full object-cover', busy && 'opacity-60')} />
+    <img src={thumb} alt={name} className="size-full object-cover" />
+    {busy && <span className="absolute inset-0 grid place-items-center bg-black/25 text-white"><Spinner className="size-[18px]" /></span>}
     {onRemove && <Remove name={name} onRemove={onRemove} />}
   </span>
 }
