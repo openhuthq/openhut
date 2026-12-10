@@ -378,3 +378,7 @@ the installer, agentd and the e2e run live here. `openhut-server.md` covers the 
 ## A turn cut by a restart can sit as "Thinking" forever (2026-12-10)
 
 On cloud, an update restarted the server mid-turn. The resume turn wrote only its `start` chunk, and the loop wrote nothing to `loop.sqlite` after boot: the person's message stayed a `queued` submission. The app showed "Thinking 19m". To check: count `turn_chunk` rows for the turn and look at `submissions.status` in `loop.sqlite`. Stop and send again to unstick it.
+
+## A self-hoster with no domain lost 45 minutes to the address check (2026-12-10)
+
+`checkAddress` refused any address with a port, so an install served by `tailscale serve --https=8443` could not set its own address. And Tailscale Serve is tailnet-only, so Slack and Telegram webhooks never arrive. An address may now carry a port: `caddyfile` treats it as served by the person's own proxy and asks Let's Encrypt for nothing. The recommended free paths are Tailscale Funnel (no domain) or Cloudflare Tunnel (domain on Cloudflare), both with `install.sh proxy 8787`; agents follow `packages/docs/public/install.txt`. Don't recommend cloudflared quick tunnels (the address changes on restart) or Funnel's port 10000 (Telegram accepts only 443, 80, 88 and 8443). The app's "Something went wrong. Try again in a moment." toast meant a non-JSON error, which only a proxy in front of OpenHut sends; it now names the status.
