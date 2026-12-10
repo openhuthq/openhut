@@ -15,7 +15,7 @@ import { formValues } from '@/lib/form'
 import { ErrorNote } from '@/components/error-note'
 import { I, MenuCard, Loading, PILL, Section, Row, Rows, TINT } from '@/components/kit'
 import { PersonFace } from '@/components/custom/person-face'
-import { useCreateInvite, useInvites, useRemovePerson, useRevokeInvite, useSetRole } from '@/features/people/api'
+import { useCreateInvite, useInvites, useRemovePerson, useResetTwoFactor, useRevokeInvite, useSetRole } from '@/features/people/api'
 import { useIsAdmin, useMe, usePeople } from '@/lib/queries/people'
 import { shortDate } from '@/lib/format'
 import { copyText } from '@/lib/clipboard'
@@ -58,14 +58,17 @@ function InviteRow({ invite }: { invite: Invite }) {
 function PersonRow({ person, you, admin }: { person: Person; you: boolean; admin: boolean }) {
   const setRole = useSetRole()
   const remove = useRemovePerson()
+  const resetTwoFactor = useResetTwoFactor()
   const [asking, setAsking] = useState(false)
   const next = person.role === 'admin' ? 'member' : 'admin'
   return <Row icon={<PersonFace name={person.name} email={person.email} size={24} />} title={<span className="flex items-center gap-2">{person.name}{you && <span className="text-xs text-mute">You</span>}</span>} note={person.email}>
+    {person.twoFactor && <Badge variant="secondary">2FA</Badge>}
     <Badge variant="secondary">{ROLE[person.role]}</Badge>
     {admin && person.role !== 'owner' && !you ? <DropdownMenu>
       <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label={`More options for ${person.name}`} title="More" disabled={setRole.isPending || remove.isPending} />}><I icon={MoreHorizontalIcon} size={16} /></DropdownMenuTrigger>
       <MenuCard label="More" row>
         <DropdownMenuItem onClick={() => setRole.mutate({ id: person.id, role: next }, { onSuccess: () => toast(`${person.name} is ${next === 'admin' ? 'an admin' : 'a member'} now`), onError: toastError })}>{next === 'admin' ? 'Make admin' : 'Make member'}</DropdownMenuItem>
+        {person.twoFactor && <DropdownMenuItem onClick={() => resetTwoFactor.mutate({ id: person.id }, { onSuccess: () => toast(`Two-factor is off for ${person.name}`, 'They sign in with just their email again, and can turn it back on in Settings › Security.'), onError: toastError })}>Turn off two-factor</DropdownMenuItem>}
         <DropdownMenuItem variant="destructive" onClick={() => setAsking(true)}>Remove from team</DropdownMenuItem>
       </MenuCard>
     </DropdownMenu> : <span className="w-7 phone:hidden" />}

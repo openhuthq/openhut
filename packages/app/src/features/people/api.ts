@@ -44,3 +44,11 @@ export function useRevokeInvite() {
     onSuccess: () => client.invalidateQueries({ queryKey: INVITES_KEY }),
   })
 }
+
+export function useResetTwoFactor() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id }: { id: string }) => request({ schema: Person, path: `/api/members/${encodeURIComponent(id)}/two-factor`, method: 'DELETE' }),
+    onSuccess: () => client.invalidateQueries({ queryKey: PEOPLE_KEY }),
+  })
+}

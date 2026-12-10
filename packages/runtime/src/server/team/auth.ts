@@ -72,7 +72,8 @@ function build(google: { id: string; secret: string } | undefined) {
       ...server ? [magicLink({
         expiresIn: 600, disableSignUp: !config.cloud, storeToken: 'hashed',
         sendMagicLink: async ({ email, url }) => {
-          await smtp.send({ server, to: email, subject: 'Sign in to OpenHut', text: `Open this link to sign in to OpenHut. It works once, for 10 minutes.\n\n${url}\n\nIf you didn't ask for this, ignore this email.` })
+          await smtp.send({ server: mailServer() ?? server, to: email, subject: 'Sign in to OpenHut', text: `Open this link to sign in to OpenHut. It works once, for 10 minutes.\n\n${url}\n\nIf you didn't ask for this, ignore this email.` })
+            .catch(() => { throw new APIError('BAD_GATEWAY', { message: 'We couldn’t send the email just now. Try again in a minute, or sign in another way.' }) })
         },
       })] : [],
       {

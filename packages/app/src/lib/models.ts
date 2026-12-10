@@ -89,6 +89,8 @@ export const DEFAULT_MODEL = 'claude:opus'
 
 export function firstModel(providers: Provider[] | undefined, only?: ProviderId): string | null {
   const ready = providers?.filter((provider) => provider.connected && (!only || provider.id === only)) ?? []
+  const picked = ready.flatMap((provider) => provider.models.filter((model) => model.default && model.on).map((model) => `${provider.id}:${model.id}`))[0]
+  if (picked) return picked
   if (ready.some((provider) => provider.id === 'claude' && provider.models.some((model) => model.id === 'opus' && model.on))) return DEFAULT_MODEL
   const found = ready.flatMap((provider) => provider.models.filter((model) => model.on).map((model) => `${provider.id}:${model.id}`))
   return found[0] ?? null

@@ -13,44 +13,60 @@ import { formValues } from '@/lib/form'
 import { AUTH_SESSION_KEY } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
-type AuthSession = { user: { twoFactorEnabled: boolean; hasPassword: boolean; backupCodesLeft?: number } }
+type AuthSession = { user: { twoFactorEnabled: boolean } } | null
 type Enabled = { totpURI: string; backupCodes: string[] }
+type Action = 'enable' | 'disable' | 'codes'
+
+const ACTION_LABEL: Record<Action, string> = { enable: 'Continue', disable: 'Turn off', codes: 'Make new codes' }
 
 export function SecuritySettings() {
-  const session = useQuery({ queryKey: AUTH_SESSION_KEY, queryFn: () => fetch('/api/auth/get-session', { credentials: 'include' }).then((res) => res.json() as Promise<AuthSession>) })
+  const session = useQuery({ queryKey: AUTH_SESSION_KEY, queryFn: async () => ({ session: await authCall<AuthSession>('/get-session'), accounts: await authCall<{ providerId: string }[]>('/list-accounts').catch(() => []) }) })
   const client = useQueryClient()
-  const [setup, setSetup] = useState<Enabled | 'password'>()
+  const [setup, setSetup] = useState<Enabled>()
+  const [asking, setAsking] = useState<Action>()
   const [codes, setCodes] = useState<string[]>()
   const [error, setError] = useState<string>()
-  const user = session.data?.user
+  const user = session.data?.session?.user
+  if (session.data && !user) return <Section title="Two-factor authentication"><p className="m-0 px-2.5 text-sm text-mute">Sign in with your email to set up two-factor authentication.</p></Section>
   if (!user) return null
+  const hasPassword = !!session.data?.accounts.some((account) => account.providerId === 'credential')
   const refresh = () => client.invalidateQueries({ queryKey: AUTH_SESSION_KEY })
-  const start = (password?: string) => authCall<Enabled>('/two-factor/enable', { password }).then(setSetup, (err: Error) => setError(err.message))
+  const failed = (err: Error) => setError(err.message)
+  const run = (action: Action, password?: string) => {
+    setError(undefined)
+    setAsking(undefined)
+    if (action === 'enable') return authCall<Enabled>('/two-factor/enable', { password }).then(setSetup, failed)
+    if (action === 'codes') return authCall<{ backupCodes: string[] }>('/two-factor/generate-backup-codes', { password }).then(({ backupCodes }) => setCodes(backupCodes), failed)
+    return authCall('/two-factor/disable', { password }).then(refresh, failed)
+  }
+  const start = (action: Action) => hasPassword ? setAsking(action) : void run(action)
   return <Section title="Two-factor authentication">
     <ErrorNote message={error} />
     {codes && <BackupCodes codes={codes} onDone={() => { setCodes(undefined); void refresh() }} />}
-    {!codes && setup === 'password' && <PasswordStep onCancel={() => setSetup(undefined)} onPassword={start} />}
-    {!codes && setup && setup !== 'password' && <ScanStep enabled={setup} onCancel={() => setSetup(undefined)} onVerified={() => { setCodes(setup.backupCodes); setSetup(undefined) }} />}
-    {!codes && !setup && <Rows>
+    {!codes && asking && <PasswordStep action={ACTION_LABEL[asking]} onCancel={() => setAsking(undefined)} onPassword={(password) => void run(asking, password)} />}
+    {!codes && !asking && setup && <ScanStep enabled={setup} onCancel={() => setSetup(undefined)} onVerified={() => { setCodes(setup.backupCodes); setSetup(undefined) }} />}
+    {!codes && !asking && !setup && <Rows>
       <Row icon={<I icon={user.twoFactorEnabled ? SecurityCheckIcon : SquareLock02Icon} size={20} className={user.twoFactorEnabled ? 'text-hue-green' : 'text-hue-slate'} />}
         title={user.twoFactorEnabled ? 'Authenticator app · On' : 'Authenticator app'}
-        note={user.twoFactorEnabled ? `Signing in asks for a code from your phone. ${user.backupCodesLeft ?? 10} of 10 backup codes left.` : 'Ask for a code from your phone each time you sign in on a new browser.'}>
+        note={user.twoFactorEnabled ? 'Signing in asks for a code from your phone, or a backup code.' : 'Ask for a code from your phone each time you sign in on a new browser.'}>
         {user.twoFactorEnabled
           ? <>
-            <Button type="button" variant="ghost" className={PILL} onClick={() => authCall<{ backupCodes: string[] }>('/two-factor/generate-backup-codes').then(({ backupCodes }) => setCodes(backupCodes), (err: Error) => setError(err.message))}>New backup codes</Button>
-            <ConfirmButton variant="ghost" className={cn(PILL, 'text-fail')} question="Turn off two-factor?" detail="Signing in will only need your email again. Your backup codes stop working." action="Turn off"
-              onConfirm={() => authCall('/two-factor/disable').then(refresh)}>Turn off</ConfirmButton>
+            <Button type="button" variant="ghost" className={PILL} onClick={() => start('codes')}>New backup codes</Button>
+            {hasPassword
+              ? <Button type="button" variant="ghost" className={cn(PILL, 'text-fail')} onClick={() => start('disable')}>Turn off</Button>
+              : <ConfirmButton variant="ghost" className={cn(PILL, 'text-fail')} question="Turn off two-factor?" detail="Signing in will only need your email again. Your backup codes stop working." action="Turn off"
+                onConfirm={() => run('disable')}>Turn off</ConfirmButton>}
           </>
-          : <Button type="button" variant="secondary" className={PILL} onClick={() => user.hasPassword ? setSetup('password') : void start()}>Turn on</Button>}
+          : <Button type="button" variant="secondary" className={PILL} onClick={() => start('enable')}>Turn on</Button>}
       </Row>
     </Rows>}
   </Section>
 }
 
-function PasswordStep({ onPassword, onCancel }: { onPassword: (password: string) => void; onCancel: () => void }) {
+function PasswordStep({ action, onPassword, onCancel }: { action: string; onPassword: (password: string) => void; onCancel: () => void }) {
   return <form className="flex max-w-[360px] flex-col gap-3 px-2.5" onSubmit={(event) => { event.preventDefault(); onPassword(formValues(event)('password')) }}>
     <label className="flex flex-col gap-1.5 text-[13px] font-medium">Your password<Input name="password" type="password" required autoFocus autoComplete="current-password" /></label>
-    <div className="flex gap-2"><Button type="submit" size="sm">Continue</Button><Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button></div>
+    <div className="flex gap-2"><Button type="submit" size="sm">{action}</Button><Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button></div>
   </form>
 }
 

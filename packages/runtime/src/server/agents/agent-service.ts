@@ -43,6 +43,8 @@ const PORT_TAKEN = 'Another program answers on this agent’s port, likely anoth
 const DEFAULT_MODEL = 'claude:sonnet'
 const CREDITS_MODEL = 'deepseek/deepseek-v4.1-flash'
 export const defaultModel = (): string => {
+  const picked = providerService.defaultModel()
+  if (picked) return picked
   const managed = (['credits', 'openrouter'] as const).find((id) => providerService.credits(id))
   return managed ? `${managed}:${CREDITS_MODEL}` : DEFAULT_MODEL
 }

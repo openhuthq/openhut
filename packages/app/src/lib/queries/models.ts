@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import * as z from 'zod/mini'
 import { List } from '@openhut/common/api.ts'
 import { Provider } from '@openhut/common/models/provider.ts'
 import { request } from '@/lib/api-client'
@@ -10,3 +11,11 @@ export function useProviders() {
   return useQuery({ queryKey: PROVIDERS_KEY, queryFn: () => request({ schema: PROVIDER_LIST, path: '/api/providers' }).then((page) => page.data) })
 }
 
+
+export function useSetDefaultModel() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (model: string | null) => request({ schema: z.object({ model: z.nullable(z.string()) }), path: '/api/providers/default-model', method: 'PUT', body: { model } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: PROVIDERS_KEY }),
+  })
+}

@@ -3,6 +3,7 @@ import { Invite, Person, Session } from '@openhut/common/team/team.ts'
 import * as z from 'zod/mini'
 import { inviteKey } from '@/lib/query-keys'
 import { request } from '@/lib/api-client'
+import { authCall } from '@/lib/auth-call'
 import { hold } from '@/lib/hold'
 import { navigate } from '@/lib/router'
 import { hereUrl, isPhone, leaveHut } from '@/lib/native'
@@ -20,7 +21,14 @@ function useSignedIn<T>(mutationFn: (body: T) => Promise<unknown>) {
 
 export const useCreatePerson = () => useSignedIn((body: { email: string; password: string } | { inviteToken: string; name: string; email: string; password: string }) => request({ schema: Person, path: '/api/members', method: 'POST', body }))
 
-export const useCreateSession = () => useSignedIn((body: { email: string; password: string }) => request({ schema: Session, path: '/api/sessions', method: 'POST', body }))
+export function useCreateSession() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { email: string; password: string }) => authCall<{ twoFactorRedirect?: boolean }>('/sign-in/email', body)
+      .catch((err: Error) => { throw new Error(/invalid email or password/i.test(err.message) ? 'That email and password don’t match. Try again.' : err.message) }),
+    onSuccess: ({ twoFactorRedirect }) => { client.clear(); navigate(twoFactorRedirect ? '/two-factor' : '/', true) },
+  })
+}
 
 export const useFinishReset = () => useSignedIn((body: { token: string; password: string }) => request({ schema: Session, path: '/api/password-resets', method: 'PATCH', body }))
 

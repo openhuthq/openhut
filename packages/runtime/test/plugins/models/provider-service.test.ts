@@ -1,5 +1,6 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { defaultModel } from '../../../src/server/agents/agent-service.ts'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
@@ -92,6 +93,18 @@ test('an agent may be given only a model that is connected, listed and switched 
   assert.throws(() => providerService.requireUsable({ key: 'openai:nope', param: 'model' }), /doesn't list nope/)
   assert.throws(() => providerService.requireUsable({ key: 'compatible:grok-5', param: 'model' }), /isn't connected on this computer/)
   assert.throws(() => providerService.requireUsable({ key: 'nonsense', param: 'model' }), /provider:model/)
+})
+
+test('an admin picks the default model for new agents; it must be usable, and a switched-off one falls back', async () => {
+  await assert.rejects(providerService.setDefault({ actor, model: 'openai:gpt-3' }), /switched off/)
+  await providerService.setDefault({ actor, model: 'openai:gpt-0' })
+  assert.equal(defaultModel(), 'openai:gpt-0')
+  assert.equal(providerService.get({ id: 'openai' }).models.find((model) => model.id === 'gpt-0')?.default, true)
+  await providerService.update({ actor, id: 'openai', patch: { models: [{ id: 'gpt-0', on: false }] } })
+  assert.notEqual(defaultModel(), 'openai:gpt-0')
+  await providerService.update({ actor, id: 'openai', patch: { models: [{ id: 'gpt-0', on: true }] } })
+  await providerService.setDefault({ actor, model: null })
+  assert.notEqual(defaultModel(), 'openai:gpt-0')
 })
 
 test('Claude and Codex are not keys; Codex is connected by signing in, and disconnecting forgets its tokens and its list', async () => {

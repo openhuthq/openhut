@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input'
 import { AuthForm } from '@/features/auth/entry'
 import { authCall } from '@/lib/auth-call'
 import { formValues } from '@/lib/form'
+import { withBase } from '@/lib/base'
 
 const QUIET = 'h-auto p-0 text-[13px] font-normal text-mute'
 
@@ -19,11 +20,11 @@ export function TwoFactorPage({ home = '/' }: { home?: string }) {
       const field = formValues(event)
       setBusy(true)
       authCall(backup ? '/two-factor/verify-backup-code' : '/two-factor/verify-totp', { code: field('code').replace(/\s/g, ''), trustDevice: field('trust') === 'on' })
-        .then(() => location.assign(home), (err: Error) => { setError(err); setBusy(false) })
+        .then(() => location.assign(withBase(home)), (err: Error) => { setError(err); setBusy(false) })
     }}>
     {backup
       ? <Input name="code" aria-label="Backup code" required autoFocus autoComplete="off" spellCheck={false} placeholder="xxxxx-xxxxx" className="h-11 text-center font-mono text-base tracking-wider" />
       : <Input name="code" aria-label="Code" required autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} placeholder="000 000" className="h-12 text-center font-mono text-[22px] tracking-[.3em]" />}
-    <label className="flex items-center gap-2 text-[13px] text-body"><input type="checkbox" name="trust" className="size-4 accent-ink" />Trust this browser for 30 days</label>
+    <label className="flex items-center gap-2 text-[13px] text-body"><Input type="checkbox" name="trust" className="size-4 shrink-0 p-0 accent-ink" />Trust this browser for 30 days</label>
   </AuthForm>
 }

@@ -116,7 +116,7 @@ async function devCaller(req: FastifyRequest): Promise<Caller | undefined> {
   if (!timingSafeEqual(createHash('sha256').update(key).digest(), Buffer.from(config.devKeySha256, 'hex'))) return undefined
   const owner = await db.selectFrom('member').select('account_id').where('role', '=', 'owner').executeTakeFirst()
   if (owner) return memberOf(owner.account_id)
-  const account = await db.insertInto('account').values({ id: newId('acc'), email: DEV_OWNER }).onConflict((oc) => oc.column('email').doUpdateSet({ email: DEV_OWNER })).returning('id').executeTakeFirstOrThrow()
+  const account = await db.insertInto('account').values({ id: newId('acc'), email: DEV_OWNER, email_verified: true }).onConflict((oc) => oc.column('email').doUpdateSet({ email: DEV_OWNER })).returning('id').executeTakeFirstOrThrow()
   await db.insertInto('member').values({ id: newId('usr'), account_id: account.id, role: 'owner' }).execute()
   return memberOf(account.id)
 }

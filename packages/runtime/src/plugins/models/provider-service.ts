@@ -20,6 +20,19 @@ export const providerService = {
 
   connected: (id: ProviderId): boolean => providers[id].connected(),
 
+  defaultModel(): string | undefined {
+    const key = settings.defaultModel()
+    const split = key ? splitModelKey(key) : undefined
+    return split && providers[split.provider].connected() && catalogOf(split.provider).models.some((model) => model.id === split.model && model.on) ? key : undefined
+  },
+
+  async setDefault({ actor, model }: { actor: Caller; model: string | null }): Promise<{ object: 'default_model'; model: string | null }> {
+    if (model) providerService.requireUsable({ key: model, param: 'model' })
+    await settings.setDefaultModel(model)
+    emit({ name: 'provider.default_model_set', actor, target: { type: 'provider', id: model ?? 'none' } })
+    return { object: 'default_model', model }
+  },
+
   catalog: (id: ProviderId): ProviderModel[] => catalogOf(id).models,
 
   requireUsable({ key, param }: { key: string; param: string }): void {
@@ -82,7 +95,7 @@ function providerOf(id: ProviderId): Provider {
     keyHint: key ? `${key.slice(0, 5)}…${key.slice(-4)}` : null,
     baseUrl: id === 'compatible' ? settings.providerBaseUrl(id) || null : null,
     updatedAt: connected ? stored?.at ?? signedInAt : null,
-    models: connected ? catalogOf(id).models : [],
+    models: connected ? catalogOf(id).models.map((model) => `${id}:${model.id}` === settings.defaultModel() ? { ...model, default: true } : model) : [],
   }
 }
 

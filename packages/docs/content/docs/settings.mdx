@@ -4,7 +4,7 @@ description: "Your own settings first, then your team's: name, website, people, 
 icon: finance
 ---
 
-Settings has two groups. **You** follows you: **Profile**, **Phone**, and on OpenHut Cloud **Billing**. The group under your team's name changes the whole team: **General**, **People**, **Computers**, **Models**, **Usage**, **Voice**, **Apps** and, for the owner, **Admin**.
+Settings has two groups. **You** follows you: **Profile**, **Security**, **Phone**, and on OpenHut Cloud **Billing**. The group under your team's name changes the whole team: **General**, **People**, **Computers**, **Models**, **Usage**, **Voice**, **Apps** and, for the owner, **Admin**.
 
 On OpenHut Cloud you sign in with Google. The first time, you name your organization (we suggest one from your email) and it starts on its own computer. Opening an organization signs you in with that same account, with no password. Your menu, at the bottom of the sidebar, lists your organizations: pick one to switch, or **New organization** to make another.
 
@@ -14,9 +14,13 @@ Change the name your team sees in **Settings › Profile**: type it under **Name
 
 Pick how OpenHut looks in **Settings › Profile**, under **Theme**: **System** (the default) follows your computer, or choose **Light** or **Dark**. The choice is saved in this browser only.
 
+## Security
+
+**Settings › Security › Turn on** sets up two-factor authentication: scan the QR code with an authenticator app (1Password, Google Authenticator, Authy or your iPhone's Passwords app), type the 6-digit code it shows, and save the 10 backup codes. After that, signing in on a new browser asks for a code, whether you use your password, an email link or Google. Tick **Trust this browser for 30 days** to skip it there. Lost your phone? **Use a backup code**: each works once. **New backup codes** replaces them, and **Turn off** removes two-factor. If you have a password, OpenHut asks for it first.
+
 ## Models
 
-**Settings › Models** has your [Claude](/claude) and [ChatGPT](/codex) plans under **Your plans**, and the [API keys](/api-keys) the whole team shares under **Team keys**.
+**Settings › Models** has your [Claude](/claude) and [ChatGPT](/codex) plans under **Your plans**, and the [API keys](/api-keys) the whole team shares under **Team keys**. Under **New agents**, an admin picks the **Default model** every new agent starts on; each agent can still switch in its own settings. If that model is switched off or its plan disconnected, new agents fall back to the first one available.
 
 ## Usage
 
