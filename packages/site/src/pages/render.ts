@@ -17,9 +17,6 @@ const SITE = 'https://openhut.dev'
 const ARROW = iconSvg(ArrowRight02Icon, 13)
 const GLOBE = iconSvg(Globe02Icon, 14)
 const GH_MARK = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>'
-const HUT_BODY = '<rect x="27" y="53" width="54" height="45" rx="10" fill="#fbe3c8" stroke="#0b0b0b" stroke-width="5.5"/><path d="M54 20 92 56q3 6-4 6H20q-7 0-4-6z" fill="#f7c948" stroke="#0b0b0b" stroke-width="5.5" stroke-linejoin="round"/><path d="M37 41q4.5 4 9 0t9 0 9 0 9 0M25 52q4.8 4 9.7 0t9.7 0 9.7 0 9.7 0 9.7 0 9.7 0" stroke="#c9952a" stroke-width="2.8" fill="none" stroke-linecap="round"/>'
-const HUT_FACE = '<ellipse cx="44" cy="76" rx="5.2" ry="6.2" fill="#0b0b0b"/><ellipse cx="64" cy="76" rx="5.2" ry="6.2" fill="#0b0b0b"/><circle cx="46" cy="73.5" r="2.1" fill="#fff"/><circle cx="66" cy="73.5" r="2.1" fill="#fff"/><path d="M49.5 85q4.5 4 9 0" stroke="#0b0b0b" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M54 20V9.5" stroke="#0b0b0b" stroke-width="3.4" stroke-linecap="round"/><path d="M55.5 9 69 13.5 55.5 18z" fill="#ff5a3c" stroke="#0b0b0b" stroke-width="3" stroke-linejoin="round"/>'
-const CHEEKS = '<ellipse cx="37" cy="83" rx="4.3" ry="2.7" fill="#f5a48c"/><ellipse cx="71" cy="83" rx="4.3" ry="2.7" fill="#f5a48c"/>'
 
 export type Page = { path: string; title: string; description: string; body: string; bodyClass?: string; article?: { image: string; published: string; author: string; authorUrl: string } }
 
@@ -62,8 +59,10 @@ function logoSvg({ icon, sprite }: { icon: BrandIcon; sprite: string }) {
 const app = (kind: string) => `<span class="pg-app"><img src="${logoUrl(kind)}" alt="" width="14" height="14">${esc(appName(kind))}</span>`
 const appsLine = (template: Template) => template.apps.length ? template.apps.map(app).join('') : `<span class="pg-app">${GLOBE}Browses the web</span>`
 
-function hut({ size, cheeks }: { size: number; cheeks: boolean }) {
-  return `<svg viewBox="4 8 100 100" width="${size}" height="${size}" aria-hidden="true">${HUT_BODY}${cheeks ? CHEEKS : ''}${HUT_FACE}</svg>`
+const MARK = '<svg class="mk" aria-hidden="true" width="SIZE" height="SIZE" viewBox="0 0 64 64" shape-rendering="crispEdges"><path fill="currentColor" d="M28 8h8v8h-8zM20 16h8v8h-8zM28 16h8v8h-8zM36 16h8v8h-8zM12 24h8v8h-8zM20 24h8v8h-8zM28 24h8v8h-8zM36 24h8v8h-8zM44 24h8v8h-8zM4 32h8v8h-8zM12 32h8v8h-8zM20 32h8v8h-8zM28 32h8v8h-8zM36 32h8v8h-8zM44 32h8v8h-8zM52 32h8v8h-8zM12 40h8v8h-8zM20 40h8v8h-8zM36 40h8v8h-8zM44 40h8v8h-8zM12 48h8v8h-8zM20 48h8v8h-8zM36 48h8v8h-8zM44 48h8v8h-8z"/></svg>'
+
+function hut({ size }: { size: number }) {
+  return MARK.replaceAll('SIZE', String(size))
 }
 
 export function nav() {
@@ -76,7 +75,7 @@ export function nav() {
   }).join('')
   return `<header class="sn">
   <div class="sn-bar">
-    <a class="sn-logo" href="/">${hut({ size: 34, cheeks: true })}OpenHut</a>
+    <a class="sn-logo" href="/">${hut({ size: 30 })}openhut</a>
     <nav class="sn-links" aria-label="Site">
       <button class="sn-sol" type="button" aria-expanded="false" aria-controls="solutions-menu">Solutions${iconSvg(ArrowDown01Icon, 14)}</button>
   <div class="sn-menu" id="solutions-menu" hidden>
@@ -100,7 +99,7 @@ export function footer() {
   const col = (title: string, links: [string, string][]) => `<div class="sf-col"><h2>${title}</h2>${links.map(([label, href]) => `<a href="${href}"${href.startsWith('https://github.com/openhuthq') ? ' data-location="footer"' : ''}>${esc(label)}</a>`).join('')}</div>`
   return `<footer class="sf">
   <div class="sf-top">
-    <div class="sf-brand"><a class="sf-logo" href="/">${hut({ size: 30, cheeks: false })}OpenHut</a><p>Company agents that run the everyday work and get better every week. On your own server.</p></div>
+    <div class="sf-brand"><a class="sf-logo" href="/">${hut({ size: 26 })}openhut</a><p>Company agents that run the everyday work and get better every week. On your own server.</p></div>
     <div class="sf-cols">
       ${col('Solutions', TEAMS.map((team) => [team.name, `/solutions/${team.slug}`]))}
       ${col('Product', [['Docs', '/docs/'], ['Changelog', '/changelog'], ['Blog', '/blog'], ['Compare', '/#compare']])}
@@ -114,7 +113,7 @@ export function footer() {
 const joinButton = ({ location, label = 'Join the waitlist', style = 'wl-btn' }: { location: string; label?: string; style?: string }) => `<button class="${style}" type="button" aria-haspopup="dialog" data-waitlist="${location}">${esc(label)}</button>`
 const WAITLIST = `<dialog class="wl" id="waitlist" closedby="any" aria-labelledby="waitlist-title">
   <form method="dialog"><button class="wl-x" aria-label="Close">${iconSvg(Cancel01Icon, 16)}</button></form>
-  ${hut({ size: 56, cheeks: true })}
+  ${hut({ size: 48 })}
   <h2 id="waitlist-title">Join the waitlist</h2>
   <p>Leave your email and we’ll write when it’s your turn.</p>
   <form class="wl-form" action="/api/waitlist" method="post">
@@ -241,7 +240,7 @@ export function document({ path, title, description, body, bodyClass = 'oh', art
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
-<link rel="icon" href="/hut.svg">
+<link rel="icon" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#ffffff">
 <link rel="canonical" href="${url}">
@@ -257,7 +256,7 @@ ${article ? `<meta property="article:published_time" content="${esc(article.publ
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&family=Inter:wght@400..700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Geist+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/site.css">
 <script src="/site.js" defer></script>
 <script src="/track.js" defer></script>

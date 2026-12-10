@@ -20,7 +20,7 @@ export const Route = createRootRoute({
       { property: 'og:image:height', content: '630' },
       { name: 'twitter:card', content: 'summary_large_image' },
     ],
-    links: [{ rel: 'icon', href: '/docs/hut.svg' }, { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' }, { rel: 'manifest', href: '/site.webmanifest' }],
+    links: [{ rel: 'icon', href: '/docs/favicon.svg' }, { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' }, { rel: 'manifest', href: '/site.webmanifest' }],
   }),
   component: Root,
 })
