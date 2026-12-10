@@ -20,9 +20,9 @@ test('migrate makes the core tables, then each plugin\'s, in list order', async 
   await migrate()
   await migrate()
   const tables = (await sql<{ name: string }>`select table_name as name from information_schema.tables where table_schema = 'public'`.execute(db)).rows.map((row) => row.name)
-  for (const table of ['org', 'account', 'member', 'session', 'code', 'agent', 'agent_access', 'message', 'channel', 'connection', 'connection_access', 'tool_call', 'tool_rule', 'agent_key', 'ask', 'routine', 'webhook', 'delivery', 'webhook_thread', 'avatar', 'github_intro', 'artifact', 'artifact_file', 'thread_link']) assert.ok(tables.includes(table), table)
+  for (const table of ['org', 'account', 'member', 'session', 'code', 'agent', 'agent_access', 'message', 'channel', 'connection', 'connection_access', 'tool_call', 'tool_rule', 'agent_key', 'ask', 'routine', 'webhook', 'delivery', 'webhook_thread', 'avatar', 'github_intro', 'artifact', 'artifact_file', 'thread_link', 'coder_run']) assert.ok(tables.includes(table), table)
   const owners = plugins().filter((plugin) => plugin.migrate).map((plugin) => plugin.name)
-  assert.deepEqual(owners, ['chat', 'channels', 'connections', 'keys', 'asks', 'inbox', 'post', 'github', 'artifacts'])
+  assert.deepEqual(owners, ['chat', 'channels', 'connections', 'keys', 'claude-code', 'asks', 'inbox', 'post', 'github', 'artifacts'])
 })
 
 test('the plugins serve their own API routes', () => {

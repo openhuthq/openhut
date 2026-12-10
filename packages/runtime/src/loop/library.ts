@@ -137,6 +137,8 @@ function openhutTools() {
   })))
 }
 
+export const BY_HAND = /(^|[\s;&|("'/])(claude|codex)\s+([^\s;&|]+\s+)*?(-p|--print|exec)(\s|$)/
+
 const terminal = defineTool({
   name: 'terminal',
   description: 'Run a shell command in your computer, in your home folder. Give a description: one short sentence for your owner, starting with a verb.',
@@ -147,6 +149,7 @@ const terminal = defineTool({
   execute: async (args, api, context) => {
     const { agent, org } = await originOf(api.conversationId)
     const { command, timeout_seconds: seconds } = args as { command: string; timeout_seconds?: number }
+    if (BY_HAND.test(command)) throw new Error('Start Claude Code with claude_code_run and Codex with codex_run (through call_tool), not the terminal: only they put the run\'s card in the chat and follow it with no time limit.')
     const ran = await awaitWithContext(shell({ org, agentId: agent.id, command, timeoutMs: seconds ? seconds * 1000 : undefined }), context)
     const text = `${ran.output}${ran.timedOut ? '\n[stopped: the command ran too long]' : ''}\n[exit code ${ran.code}]`
     if (ran.code !== 0) throw new Error(text)

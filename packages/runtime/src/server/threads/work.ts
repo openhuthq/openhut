@@ -16,17 +16,6 @@ export const workFeed = {
   },
   show: ({ threadId, agentId, work }: { threadId: string; agentId: string; work: Work }): void => watching.get(`${threadId}:${agentId}`)?.(work),
 }
-type Part = { type: `data-${string}`; id: string; data: unknown }
-const parted = new Map<string, (part: Part) => void>()
-
-export const partFeed = {
-  watch({ threadId, agentId, on }: { threadId: string; agentId: string; on: (part: Part) => void }): () => void {
-    const key = `${threadId}:${agentId}`
-    parted.set(key, on)
-    return () => { if (parted.get(key) === on) parted.delete(key) }
-  },
-  show: ({ threadId, agentId, part }: { threadId: string; agentId: string; part: Part }): void => parted.get(`${threadId}:${agentId}`)?.(part),
-}
 const MAX_INPUT = 1000
 const MAX_OUTPUT = 2000
 const MAX_SAID = 120

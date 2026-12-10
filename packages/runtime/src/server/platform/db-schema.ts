@@ -42,6 +42,10 @@ export interface Database {
   avatar: { org_id: Generated<string>; agent_id: string; platform: 'github' | 'discord'; sha256: string | null; png: string | null; url: string | null; nick: Generated<boolean> }
   github_intro: { org_id: Generated<string>; agent_id: string; thread: string }
   incident: { org_id: Generated<string>; agent_id: string; chat_id: string; key: string; message_id: string; created_at: Generated<Date> }
+  coder_run: { org_id: Generated<string>;
+    id: string; agent_id: string; thread_id: string; message_id: string; coder: string; title: string; repo: string; status: Generated<'working' | 'done' | 'failed'>; state: string
+    read_to: Generated<number>; restarts: Generated<number>; started_at: Generated<Date>; answered_at: Generated<Date>; finished_at: Timestamp | null
+  }
   post: { org_id: Generated<string>; seq: Generated<number>; agent_id: string; platform: string; chat_id: string; place: string; text: string; incident: string | null; created_at: Generated<Date> }
   agent_key: { org_id: Generated<string>; id: string; agent_id: string; name: string; hosts: string; header: string; value: string; created_at: Generated<Date>; used_at: Timestamp | null }
   received: { org_id: Generated<string>; key: string; at: Timestamp }
