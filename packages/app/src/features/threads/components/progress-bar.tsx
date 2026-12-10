@@ -27,12 +27,12 @@ export function ProgressBar({ threadId, queue }: { threadId: string; queue?: Rea
   const found = useThreads().data?.find((thread) => thread.id === threadId)?.progress
   const [open, setOpen] = useState(false)
   const progress = found && (found.steps.length || found.links.length) ? found : undefined
-  if (!progress) return queue ? <div className="shrink-0 px-8 phone:px-4"><div className="mx-auto max-w-[768px] px-4 phone:px-2"><section className="-mb-px overflow-hidden rounded-t-[13px] border border-b-0 border-mid">{queue}</section></div></div> : null
+  if (!progress) return queue ? <div className="shrink-0 px-8 phone:px-4"><div className="mx-auto max-w-[768px] px-4 phone:px-2"><section className="-mb-px overflow-hidden rounded-t-[10px] border border-b-0 border-mid">{queue}</section></div></div> : null
   const now = progress.steps.findIndex((step) => !step.done)
   const done = progress.steps.filter((step) => step.done).length
   const current = progress.steps[now] ?? progress.steps.at(-1)
   return <div className="shrink-0 px-8 phone:px-4"><div className="mx-auto max-w-[768px] px-4 phone:px-2">
-    <section aria-label="Progress" className="-mb-px overflow-hidden rounded-t-[13px] border border-b-0 border-mid bg-sidebar">
+    <section aria-label="Progress" className="-mb-px overflow-hidden rounded-t-[10px] border border-b-0 border-mid bg-sidebar">
       {queue && <div className="border-b border-hair">{queue}</div>}
       <Button type="button" variant="bare" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-10 w-full cursor-pointer items-center justify-start gap-2.5 rounded-none px-3 text-left text-[13.5px] font-normal text-ink">
         <StatusMark mark={MARK[progress.state]} />

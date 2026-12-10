@@ -10,6 +10,7 @@ import { SplashScreen } from '@capacitor/splash-screen'
 import { withHut, withoutHut, type Hut } from './huts.ts'
 export { signInUrl } from './huts.ts'
 import { BASE, inSheet } from './base.ts'
+import { keyboardTracker } from './keyboard.ts'
 
 const INSTANCE = 'instance'
 const HUTS = 'huts'
@@ -59,12 +60,12 @@ if (isPhone()) {
   window.open = (url) => { if (url) void Browser.open({ url: new URL(url, location.href).href, presentationStyle: 'popover' }); return null }
 }
 
+const moveKeyboard = keyboardTracker({ root: document.documentElement, later: setTimeout })
+
 function keyboard(height: number) {
-  const root = document.documentElement
-  root.style.setProperty('--kb', `${height}px`)
-  root.toggleAttribute('data-keyboard', height > 0)
+  if (moveKeyboard(height) !== 'opened') return
   const field = document.activeElement
-  if (!height || !(field instanceof HTMLElement) || !field.matches('input, textarea')) return
+  if (!(field instanceof HTMLElement) || !field.matches('input, textarea')) return
   setTimeout(() => {
     const sheet = field.closest<HTMLElement>('[role=dialog]')
     if (sheet) sheet.scrollTop = sheet.scrollHeight

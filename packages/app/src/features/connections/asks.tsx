@@ -9,13 +9,12 @@ import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Glyph } from '@/components/glyph'
 import { isBrand, type BrandName } from '@/components/brand-icons'
-import { DialogCard, I, PILL, SetupSheet } from '@/components/kit'
+import { CARD_BUTTON, DialogCard, I, PILL, SetupSheet } from '@/components/kit'
 import { DialogTitle } from '@/components/ui/dialog'
 import { Face } from '@/components/agent-face'
 import { HoldAnswer, useAnswer } from '@/lib/queries/asks'
 import { askLine, toolAnswer, toolChoices, toolDetails, toolOutcome, undoable, type AskExtra, type AskIcon, type AskRow, type ToolChoice } from '@/lib/asks'
 import { Details, RequestCard } from '@/components/request-card'
-import { CARD_SHELL } from '@/components/chat-card'
 import { useGrants } from '@/lib/queries/grants'
 import { openSignInTab, useAuthorizeConnection } from '@/features/connections/api/connections'
 import { useConnections } from '@/lib/queries/connections'
@@ -59,12 +58,12 @@ const ConnectRow: AskRow = ({ agent, ask, compact }) => {
   const granted = done ? connections.find((each) => grants.some((grant) => grant.connectionId === each.id) && matches({ connection: each, wanted })) : undefined
   const detail = granted ? granted.account.split(' · ')[0] || granted.name : detailOf(wanted)
   if (inbox) return <>
-    <RequestCard agent={agent} change={ask} title={ask.title} actions={<Button type="button" size="sm" onClick={() => open(`connect:${ask.id}`)}>{wanted.token ? 'Add key' : `Connect ${nameOf(wanted)}`}</Button>} />
+    <RequestCard agent={agent} change={ask} title={ask.title} actions={<Button type="button" size="sm" className={CARD_BUTTON} onClick={() => open(`connect:${ask.id}`)}>{wanted.token ? 'Add key' : `Connect ${nameOf(wanted)}`}</Button>} />
     {dialog}
   </>
   return <>
-    <div className={cn('flex min-w-0 items-center gap-3', compact ? 'h-7' : 'min-h-11 rounded-lg px-2')} data-ask={ask.id}>
-      <span className="grid size-6 shrink-0 place-items-center"><Glyph name={brandOf(wanted)} size={compact ? 16 : 20} /></span>
+    <div className={cn('flex min-w-0 items-center', compact ? 'h-7 gap-2' : 'min-h-11 gap-3 rounded-lg px-2')} data-ask={ask.id}>
+      <span className={cn('grid shrink-0 place-items-center', compact ? 'size-4' : 'size-6')}><Glyph name={brandOf(wanted)} size={compact ? 16 : 20} /></span>
       <span className={cn('flex min-w-0 flex-1 flex-col', compact ? 'text-[13px]' : 'text-sm')}>
         <span className="flex min-w-0 items-center gap-1 whitespace-nowrap"><span className="shrink-0 text-ink">{nameOf(wanted)}{typeof ask.input.agent === 'string' && <span className="text-mute"> for {ask.input.agent}</span>}</span>{(compact ? ask.description : detail) && <><span className="text-mute">·</span><span className="truncate text-mute">{compact ? askLine(ask) : detail}</span></>}</span>
         {!compact && <span className="truncate text-[13px] text-mute">{askLine(ask)}</span>}
@@ -91,7 +90,7 @@ const ToolAsk: AskExtra = ({ agent, ask }) => {
   const connection = useConnections().data?.find((each) => each.id === ask.input.connectionId)
   const brand = connection && connectionBrand(connection)
   const outcome = toolOutcome(ask)
-  if (outcome) return <div className={cn(CARD_SHELL, 'flex-row items-center gap-2.5 px-3.5 py-2.5 text-[13px]')} data-ask-answered>
+  if (outcome) return <div className="flex max-w-[560px] min-w-0 items-center gap-2 py-1 text-[13px]" data-ask-answered>
     <AppIcon brand={brand} size={18} />
     <span className={cn('min-w-0 flex-1', ask.note ? '[overflow-wrap:anywhere]' : 'truncate')}><span className="text-ink">{ask.title}</span><span className="text-mute"> · {askLine(ask)}</span></span>
     <span className={cn('inline-flex shrink-0 items-center gap-1.5', ask.status === 'done' ? 'text-ink' : 'text-mute')}>{ask.status === 'done' && <I icon={CheckmarkCircle02Icon} size={14} className="animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)] text-hue-green" />}{outcome}</span>
@@ -100,7 +99,7 @@ const ToolAsk: AskExtra = ({ agent, ask }) => {
   const choices = toolChoices(ask)
   const buttons = CHOICE_ORDER.filter((choice) => choices.includes(choice)).reverse().map((choice) => {
     const label = choice === 'decline' ? 'Deny' : choice === 'once' && !choices.includes('always') ? 'Allow' : LABEL[choice]
-    return <Button key={choice} type="button" size="sm" variant={BUTTON[choice]} className={choice === 'decline' ? 'ml-auto text-body' : undefined} disabled={answer.isPending}
+    return <Button key={choice} type="button" size="sm" variant={BUTTON[choice]} className={cn(CARD_BUTTON, choice === 'decline' && 'ml-auto text-body')} disabled={answer.isPending}
       onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice), ...choice !== 'decline' && { said: label } })}>{label}</Button>
   })
   return <RequestCard agent={agent} change={ask} error={answer.error?.message} title={ask.title} actions={buttons} words={false}>

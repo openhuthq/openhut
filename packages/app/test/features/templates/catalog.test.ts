@@ -9,7 +9,7 @@ const wear = (face: string) => {
   return `${look.body}/${look.hat}/${look.eyewear}/${look.extra}`
 }
 
-test('every template has its own id and look, a one-line outcome, instructions, two examples and a category; two are featured beside From scratch', () => {
+test('every template has its own id and look, a one-line outcome, instructions, two examples and a category; two are featured beside Blank agent', () => {
   assert.equal(TEMPLATES.length, 31)
   assert.equal(new Set(TEMPLATES.map((each) => each.id)).size, TEMPLATES.length)
   assert.equal(new Set(TEMPLATES.map((each) => wear(each.face))).size, TEMPLATES.length)

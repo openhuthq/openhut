@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowUp02Icon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
-import { I } from '@/components/kit'
+import { CARD_LINK, I } from '@/components/kit'
 import { Button } from '@/components/ui/button'
 import { useAnswer } from '@/lib/queries/asks'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -32,9 +32,9 @@ export function AskActions({ agent, ask, words, children }: { agent: Agent; ask:
     {text.trim() && <Button type="submit" data-tool size="icon-sm" aria-label="Send" className="rounded-full"><I icon={ArrowUp02Icon} size={15} className="text-primary-foreground" /></Button>}
   </form>
   const reply = words !== false && <Popover open={writing} onOpenChange={setWriting}>
-    <PopoverTrigger render={<Button type="button" data-tool variant="bare" className="h-7 px-1.5 text-sm font-medium text-mute underline decoration-hair underline-offset-[3px] hover:text-ink phone:h-11 phone:text-[16px]" />}>Reply</PopoverTrigger>
+    <PopoverTrigger render={<Button type="button" data-tool variant="bare" className={CARD_LINK} />}>Reply</PopoverTrigger>
     <PopoverContent align="start" className="w-[min(360px,calc(100vw-24px))] p-2">{field}</PopoverContent>
   </Popover>
-  const dismiss = ask.status === 'open' && <Button type="button" data-tool variant="bare" className="h-7 px-1.5 text-sm font-medium text-mute hover:text-ink phone:h-11 phone:text-[16px]" onClick={() => answer.mutate({ id: ask.id, verb: 'declines', body: {}, said: 'Dismissed' })}>Dismiss</Button>
-  return <div data-answers className="flex min-w-0 flex-wrap items-center gap-1.5">{children}{reply}{dismiss}</div>
+  const dismiss = ask.status === 'open' && <Button type="button" data-tool variant="bare" className={CARD_LINK} onClick={() => answer.mutate({ id: ask.id, verb: 'declines', body: {}, said: 'Dismissed' })}>Dismiss</Button>
+  return <div data-answers className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">{children}{reply}{dismiss}</div>
 }

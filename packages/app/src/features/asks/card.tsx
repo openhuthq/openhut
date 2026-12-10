@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { Option, RequestCard } from '@/components/request-card'
+import { Approve, RequestCard } from '@/components/request-card'
+import { CARD_LINK } from '@/components/kit'
 import { CARD_SHELL } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
 import { plainKey } from '@/lib/tool-label'
@@ -42,7 +43,7 @@ function AskList({ agent, asks, kinds }: { agent: Agent; asks: Ask[]; kinds: Ask
   const done = rows.filter((each) => each.status !== 'open').length
   const all = done === rows.length
   return <>
-    {rows.length > 0 && <div className={cn(CARD_SHELL, all ? 'gap-0.5 px-3.5 py-2.5' : 'gap-1 p-2')} data-checklist>
+    {rows.length > 0 && <div className={cn(all ? 'flex max-w-[560px] min-w-0 flex-col gap-0.5' : cn(CARD_SHELL, 'gap-1 p-2'))} data-checklist>
       {rows.map((ask) => {
         const Row = kinds.rows[ask.kind]
         return Row && <Row key={ask.id} agent={agent} ask={ask} compact={all} />
@@ -78,7 +79,7 @@ function AskCard({ agent, ask, extra: Extra }: { agent: Agent; ask: Ask; extra: 
   const formId = `ask-${ask.id}`
   const folded = fields.some(([, field]) => isLong(field))
   return <RequestCard agent={agent} change={ask} error={answer.error?.message} title={ask.title}
-    actions={folded && !editing && <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>Edit</Button>}>
+    actions={<><Approve type="submit" form={formId} disabled={answer.isPending} />{folded && !editing && <Button type="button" variant="bare" className={CARD_LINK} onClick={() => setEditing(true)}>Edit</Button>}</>}>
     {details.length > 0 && <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">{details.flatMap(([key, value]) => flat(key, value)).map(([key, value]) => <div key={key} className="contents">
       <dt className="text-mute">{plainKey(key)}</dt>
       <dd className="m-0 max-h-48 overflow-y-auto text-ink [overflow-wrap:anywhere]"><Md text={value} compact /></dd>
@@ -87,7 +88,6 @@ function AskCard({ agent, ask, extra: Extra }: { agent: Agent; ask: Ask; extra: 
     {ask.status === 'open' && (agent.canEdit || ask.anyone) && <form id={formId} className="flex flex-col gap-2" onSubmit={approve}>
       {fields.filter(([name]) => !folded || name in ask.input).map(([name, field]) => <div key={name} className={folded && !editing ? 'hidden' : 'contents'}><FormField name={name} field={field} value={ask.input[name]} /></div>)}
     </form>}
-    {ask.status === 'open' && (agent.canEdit || ask.anyone) && <Option type="submit" form={formId} label="Approve" busy={answer.isPending} />}
   </RequestCard>
 }
 

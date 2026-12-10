@@ -8,14 +8,14 @@ const STEPS = z.array(z.object({ text: z.string().trim().min(1).max(120), done: 
 
 export const PROGRESS_PROMPT = `## Progress
 
-Work someone asks for that takes more than a quick answer lives in its own thread. Call update_thread there when you start it (state working), give it steps when it has several and tick them off as you go, set needs_you with waiting_on when you need someone and owner to the person you wait on, and done when it finishes. Everyone on the team sees every thread's progress on the Work board; list_work shows it to you. Your main chat has no progress: ask for a thread there.
+Work someone asks for that takes more than a quick answer gets progress in the chat it's asked in, a thread or your main chat. Call update_thread there when you start it (state working), give it steps when it has several and tick them off as you go, set needs_you with waiting_on when you need someone and owner to the person you wait on, and done when it finishes. In your main chat it works the same: the checklist shows above the composer there, and the next work you start replaces it. Everyone on the team sees every thread's progress on the Work board; list_work shows it to you.
 
 OpenHut links a pull request or Linear issue you open through its tools to the thread you're in, and watches pull requests: an open one puts the thread In review, and merged or closed puts it Done. If one is still unlinked, pass its URL as pr or issue to update_thread.`
 
 export const progress = definePlugin({
   name: 'progress',
   start: () => prWatch.start(),
-  skill: { description: 'Use when you start, finish or get stuck on work someone asked for in a thread: set the thread\'s state and steps, link pull requests and issues, and see the team\'s work.', guide: PROGRESS_PROMPT },
+  skill: { description: 'Use when you start, finish or get stuck on work someone asked for, in a thread or your main chat: set the thread\'s state and steps, link pull requests and issues, and see the team\'s work.', guide: PROGRESS_PROMPT },
   connectorResult: async ({ agentId, kind, tool, args, text }) => {
     if (kind === 'github' && /create_pull_request/.test(tool)) return progressService.opened({ agentId, text })
     if (kind === 'github' && /merge_pull_request/.test(tool)) return progressService.merged({ agentId, args })
@@ -25,7 +25,7 @@ export const progress = definePlugin({
   },
   tools: {
     update_thread: defineTool({
-      description: 'Set this thread\'s progress: its state, title, steps, a pull request you opened for it or a Linear issue that belongs to it. needs_you needs waiting_on. Only a pull request puts a thread In review.',
+      description: 'Set the progress of the chat you\'re in, a thread or your main chat: its state, title, steps, a pull request you opened for it or a Linear issue that belongs to it. needs_you needs waiting_on. Only a pull request puts a thread In review.',
       input: {
         state: z.enum(['working', 'needs_you', 'done']).optional(),
         waiting_on: z.string().max(300).optional().describe('Who or what you wait on, like "Mo to approve the Postgres key".'),

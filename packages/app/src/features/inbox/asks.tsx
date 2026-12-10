@@ -4,7 +4,7 @@ import type { IconSvgElement } from '@hugeicons/react'
 import type { Ask } from '@openhut/common/asks/ask.ts'
 import { isBrand } from '@/components/brand-icons'
 import { Glyph } from '@/components/glyph'
-import { I } from '@/components/kit'
+import { CARD_BUTTON, I } from '@/components/kit'
 import { Option, RequestCard, type Decided } from '@/components/request-card'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -32,7 +32,7 @@ const SendCard: AskExtra = ({ agent, ask }) => {
   const rows = hinted(card) || card.draft === undefined
   return <RequestCard agent={agent} change={ask} words={words} title={ask.title} description={card.text ?? null} error={answer.error?.message}
     decided={DECIDED[ask.status]}
-    actions={!rows && card.actions.map((action, index) => <Button key={index} type="button" variant={index ? 'secondary' : 'default'} disabled={answer.isPending} onClick={() => pick(action)}>
+    actions={!rows && card.actions.map((action, index) => <Button key={index} type="button" size="sm" className={CARD_BUTTON} variant={index ? 'secondary' : 'default'} disabled={answer.isPending} onClick={() => pick(action)}>
       {action.icon && <Mark name={action.icon} size={17} />}{action.label}
     </Button>)}>
     {card.draft !== undefined && ask.status === 'open' && <Textarea variant="plain" aria-label="Draft" value={draft} maxLength={8000} onChange={(event) => edit(event.target.value)} />}
