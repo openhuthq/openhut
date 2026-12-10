@@ -2,6 +2,7 @@
 
 > Moved (2026-11-25): the site now lives in the public repo openhuthq/openhut; this page describes it as it was in `private/site`.
 
+- Waitlist (owner, 2026-12-04): the site's pages show a "Join the waitlist" form instead of the install command, which lives in `/docs/install/`; `curl -fsSL https://openhut.dev | sh` still works. `POST /api/waitlist` (`src/waitlist.ts`, 5 tries a minute per IP) posts each signup to a private channel through the Worker secret `WAITLIST_WEBHOOK` (to move it: `wrangler secret put WAITLIST_WEBHOOK --name openhut-site`). That channel is the only copy of the list.
 - openhut.dev: `/` is `install.sh` unless `Accept` has `text/html` or the user agent is a link-preview bot (Slack, X, WhatsApp, Discord… send `*/*`; `PREVIEW_BOT` in `src/worker.ts`), then the home page. Every page carries og/twitter tags pointing at `/og.jpg` (the hero scene with the logo and headline, rendered with headless Chrome); `/brand`; `/changelog`; `/openhut.tgz` is the tarball; `/docs/<page>`.
 - It's the Worker `openhut-site` (static assets, `run_worker_first`) in the owner's Cloudflare account,
   on the custom domains openhut.dev and www. `src/worker.ts` only picks `install.sh` for curl and sets headers;
