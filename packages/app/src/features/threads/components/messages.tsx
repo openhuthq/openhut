@@ -182,7 +182,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   </div>
   const docked = status && dock ? createPortal(status, dock) : status
   const working = live && blocks.length > 0 && !running && paused && <div role="status" className="mb-3 flex h-8 items-center pl-0.5 text-sm phone:text-base/[20px]"><span className="shimmer">{shownStep && shownStep !== WAITING ? shownStep : 'Working'}</span></div>
-  const shows = message.parts.some((part) => part.type === 'data-coder') || thoughts.some((each) => each.text.trim()) || !!work?.calls.length || ids.length > 0 || earlier.length > 0
+  const shows = message.parts.some((part) => part.type === 'data-coder') || thoughts.some((each) => each.text.trim()) || !!(work && waiting ? splitLive({ work, live }).finished : work)?.calls.length || ids.length > 0 || earlier.length > 0
   if (waiting && !shows) return docked
   if (!live && error === 'Stopped.' && !message.parts.some((part) => part.type !== 'step-start')) return <span role="status" className="-mt-3 flex flex-wrap items-center gap-x-2 pl-[38px] text-sm text-mute phone:-mt-2">Stopped before replying{onRetry && <RetryButton onRetry={onRetry} />}</span>
   return <>{waiting && docked}{named && !waiting && <div className={cn(SYSTEM, 'justify-center')}>Message from <span className={cn('inline-flex items-center gap-1 font-medium text-body', live && 'talking')}><Face agent={agent} size={16} />{agent.name}</span></div>}<div data-reply={message.id} data-author={agent.id} className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
