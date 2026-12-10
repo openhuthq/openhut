@@ -20,6 +20,10 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="OpenHut: the company that runs itself">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="OpenHut: the company that runs itself">
+<meta name="twitter:description" content="Company agents keep the everyday operations running, so your team can think about what matters. On your own server.">
+<meta name="twitter:image" content="https://openhut.dev/og.jpg">
+<meta name="twitter:image:alt" content="OpenHut: the company that runs itself">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Geist+Mono:wght@400;500&display=swap">
@@ -29,7 +33,7 @@
   --hair:oklch(0% 0 0 / .08); --soft:oklch(0% 0 0 / .06); --mid:oklch(0% 0 0 / .16); --hover:oklch(0% 0 0 / .035); --picked:oklch(0% 0 0 / .08);
   --pri:#0b0b0c; --pri-hover:#26262a; --pri-ink:#ffffff;
   --pass:oklch(61.7% .208 142.85); --fail:oklch(55% .185 27); --amber:#d98314;
-  --sun:#ffe08a; --sea:#3cc5c0;
+  --logo:#1e3a8a; --roof:#1e3a8a; --hi-bg:#e3e8f6; --hi-ink:#1e3a8a; --sea:#3cc5c0;
   /* app tokens: copied from packages/app/src/index.css (light) by src/pages/tokens.ts */
   --a-side:#f5f5f5; --a-canvas:#fcfcfc; --a-card:#ffffff; --a-ink:#111111; --a-body:#363636; --a-mute:#6f6f6f; --a-mute-2:#a6a6a6; --a-hair:#ebebeb; --a-soft:#0000000d; --a-mid:#e4e4e4; --a-hover:#0000000a; --a-picked:#00000012; --a-tint:#00000005; --a-wait:#D9824A; --a-primary:#1e3a8a;
   /* end app tokens */
@@ -37,7 +41,7 @@
   --sans:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace;
   --spring:linear(0,.01588 2%,.05618 4%,.11201 6%,.1768 8%,.2458 10%,.31562 12%,.38392 14%,.44914 16%,.51029 18%,.56683 20%,.61852 22%,.66534 24%,.70743 26%,.74501 28%,.77838 30%,.80788 32%,.83383 34%,.85658 36%,.87645 38%,.89376 40%,.92183 44%,.94282 48%,.95838 52%,.96984 56%,.97823 60%,.98435 64%,.98878 68%,.99198 72%,.99594 80%,.99829 90%,1 100%);
-  --squiggle:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 10'%3E%3Cpath d='M0 6q5-5 10 0t10 0 10 0 10 0' stroke='%233cc5c0' stroke-width='3.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  --squiggle:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 10'%3E%3Cpath d='M0 6q5-5 10 0t10 0 10 0 10 0' stroke='%231e3a8a' stroke-width='3.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
   color-scheme:light;
 }
 *{box-sizing:border-box}
@@ -105,7 +109,7 @@ h1,h2,h3{text-wrap:balance;font-weight:600;letter-spacing:-.03em}
 .sub{margin:14px auto 0;max-width:44em;font-size:17px;line-height:1.5;color:var(--body);text-wrap:balance}
 .crew{display:flex;justify-content:center;align-items:center;gap:4px;margin-bottom:12px}
 .crew img{object-fit:contain}
-.rot{display:inline-block;text-align:center;background:var(--sun);border-radius:8px;padding:0 .18em .06em;transition:opacity .35s,transform .35s}
+.rot{display:inline-block;text-align:center;background:var(--hi-bg);color:var(--hi-ink);border-radius:8px;padding:0 .18em .06em;transition:opacity .35s,transform .35s}
 .rot.out{opacity:0;transform:translateY(-.25em)}
 .rot.in{opacity:0;transform:translateY(.25em);transition:none}
 .hero .sub{max-width:none;text-wrap:nowrap}
@@ -196,7 +200,7 @@ h1,h2,h3{text-wrap:balance;font-weight:600;letter-spacing:-.03em}
 .side-h .ib:hover{background:color-mix(in oklch,var(--a-card),black 4%)}
 .side-h [data-act=collapse]{border:0;background:none;box-shadow:none;color:var(--a-body)}
 .side-h .inbox{position:relative}
-.side-h .inbox::after{content:'';position:absolute;top:-2px;right:-2px;width:8px;height:8px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 1.5px var(--a-side)}
+.side-h .inbox::after{content:'';position:absolute;top:-2px;right:-2px;width:8px;height:8px;border-radius:50%;background:#1680f3;box-shadow:0 0 0 1.5px var(--a-side)}
 .agents{gap:4px;padding:0 12px 12px}
 .pins{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:13px 0 16px;flex:none}
 .tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:auto;min-width:88px;height:92px;border-radius:10px;padding:0 12px}
@@ -809,7 +813,7 @@ h3.ct{font-size:15px;font-weight:600;letter-spacing:-.01em}
 .vs-logo b{font-size:14px;color:var(--ink)}
 .vs-o{position:absolute;translate:-50% -50%;display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:var(--card);box-shadow:0 0 0 1px var(--hair),0 6px 16px -8px oklch(0% 0 0 / .2)}
 .vs-chip{position:absolute;padding:6px 12px;border-radius:999px;background:var(--card);box-shadow:0 0 0 1px var(--hair),0 6px 16px -10px oklch(0% 0 0 / .25);font-size:13px;color:var(--body);white-space:nowrap}
-.vs-chief{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:14px;background:color-mix(in oklch,#ffe08a 30%,var(--card));box-shadow:0 0 0 1px var(--hair)}
+.vs-chief{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:14px;background:color-mix(in oklch,var(--hi-bg) 70%,var(--card));box-shadow:0 0 0 1px var(--hair)}
 .vs-chief img{object-fit:contain}
 .vs-chief div{display:flex;flex-direction:column}
 .vs-chief b{font-size:14px;color:var(--ink)}
@@ -1174,7 +1178,7 @@ h3.ct{font-size:15px;font-weight:600;letter-spacing:-.01em}
       <div class="cx-scroll">
         <table class="cx-tab">
           <colgroup><col class="cx-lab"><col span="6"></colgroup>
-          <thead><tr><th class="cx-rh" scope="col"><span class="cx-sr">Feature</span></th><th class="cx-us" scope="col"><span class="cx-hut"><svg class="mk" aria-hidden="true" viewBox="0 0 64 64" shape-rendering="crispEdges"><path fill="currentColor" d="M28 8h8v8h-8zM20 16h8v8h-8zM28 16h8v8h-8zM36 16h8v8h-8zM12 24h8v8h-8zM20 24h8v8h-8zM28 24h8v8h-8zM36 24h8v8h-8zM44 24h8v8h-8zM4 32h8v8h-8zM12 32h8v8h-8zM20 32h8v8h-8zM28 32h8v8h-8zM36 32h8v8h-8zM44 32h8v8h-8zM52 32h8v8h-8zM12 40h8v8h-8zM20 40h8v8h-8zM36 40h8v8h-8zM44 40h8v8h-8zM12 48h8v8h-8zM20 48h8v8h-8zM36 48h8v8h-8zM44 48h8v8h-8z"/></svg>OpenHut</span></th><th scope="col"><img class="cx-lg" src="/compare-logos/lindy.png" alt="" width="28" height="28" loading="lazy">Lindy</th><th scope="col"><img class="cx-lg" src="/compare-logos/gumloop.png" alt="" width="28" height="28" loading="lazy">Gumloop</th><th scope="col"><img class="cx-lg" src="/compare-logos/dust.png" alt="" width="28" height="28" loading="lazy">Dust</th><th scope="col"><img class="cx-lg" src="/compare-logos/n8n.png" alt="" width="28" height="28" loading="lazy">n8n</th><th scope="col"><img class="cx-lg" src="/compare-logos/sim.png" alt="" width="28" height="28" loading="lazy">Sim</th></tr></thead>
+          <thead><tr><th class="cx-rh" scope="col"><span class="cx-sr">Feature</span></th><th class="cx-us" scope="col"><span class="cx-hut"><svg class="mk" aria-hidden="true" viewBox="0 0 64 64" shape-rendering="crispEdges"><path fill="var(--roof)" d="M28 8h8v8h-8z"/><path fill="var(--logo)" d="M20 16h8v8h-8zM28 16h8v8h-8zM36 16h8v8h-8zM12 24h8v8h-8zM20 24h8v8h-8zM28 24h8v8h-8zM36 24h8v8h-8zM44 24h8v8h-8zM4 32h8v8h-8zM12 32h8v8h-8zM20 32h8v8h-8zM28 32h8v8h-8zM36 32h8v8h-8zM44 32h8v8h-8zM52 32h8v8h-8zM12 40h8v8h-8zM20 40h8v8h-8zM36 40h8v8h-8zM44 40h8v8h-8zM12 48h8v8h-8zM20 48h8v8h-8zM36 48h8v8h-8zM44 48h8v8h-8z"/></svg>OpenHut</span></th><th scope="col"><img class="cx-lg" src="/compare-logos/lindy.png" alt="" width="28" height="28" loading="lazy">Lindy</th><th scope="col"><img class="cx-lg" src="/compare-logos/gumloop.png" alt="" width="28" height="28" loading="lazy">Gumloop</th><th scope="col"><img class="cx-lg" src="/compare-logos/dust.png" alt="" width="28" height="28" loading="lazy">Dust</th><th scope="col"><img class="cx-lg" src="/compare-logos/n8n.png" alt="" width="28" height="28" loading="lazy">n8n</th><th scope="col"><img class="cx-lg" src="/compare-logos/sim.png" alt="" width="28" height="28" loading="lazy">Sim</th></tr></thead>
           <tbody>
           <tr><th class="cx-rh" scope="row">Use the Claude or ChatGPT plan you already pay for</th><td class="cx-us"><span class="cx-m cx-y" role="img" aria-label="Yes"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></td><td><span class="cx-m cx-n" role="img" aria-label="No"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="cx-note">Lindy credits</span></td><td><span class="cx-m cx-p" role="img" aria-label="Partly"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span><span class="cx-note">Your own API keys</span></td><td><span class="cx-m cx-n" role="img" aria-label="No"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="cx-note">Dust credits</span></td><td><span class="cx-m cx-p" role="img" aria-label="Partly"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span><span class="cx-note">Your own API keys</span></td><td><span class="cx-m cx-p" role="img" aria-label="Partly"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span><span class="cx-note">Your own API keys</span></td></tr>
           <tr><th class="cx-rh" scope="row">Runs on your own computer</th><td class="cx-us"><span class="cx-m cx-y" role="img" aria-label="Yes"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="cx-note">Or OpenHut Cloud</span></td><td><span class="cx-m cx-n" role="img" aria-label="No"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="cx-note">Their cloud</span></td><td><span class="cx-m cx-p" role="img" aria-label="Partly"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span><span class="cx-note">Private cloud on Enterprise</span></td><td><span class="cx-m cx-p" role="img" aria-label="Partly"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span><span class="cx-note">Single-tenant on Enterprise</span></td><td><span class="cx-m cx-y" role="img" aria-label="Yes"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></td><td><span class="cx-m cx-y" role="img" aria-label="Yes"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></td></tr>
@@ -1227,7 +1231,7 @@ h3.ct{font-size:15px;font-weight:600;letter-spacing:-.01em}
 <footer class="foot">
   <div class="wrap">
     <div class="foot-grid">
-      <div class="foot-brand"><a class="logo" href="/"><svg class="mk" aria-hidden="true" viewBox="0 0 64 64" shape-rendering="crispEdges"><path fill="currentColor" d="M28 8h8v8h-8zM20 16h8v8h-8zM28 16h8v8h-8zM36 16h8v8h-8zM12 24h8v8h-8zM20 24h8v8h-8zM28 24h8v8h-8zM36 24h8v8h-8zM44 24h8v8h-8zM4 32h8v8h-8zM12 32h8v8h-8zM20 32h8v8h-8zM28 32h8v8h-8zM36 32h8v8h-8zM44 32h8v8h-8zM52 32h8v8h-8zM12 40h8v8h-8zM20 40h8v8h-8zM36 40h8v8h-8zM44 40h8v8h-8zM12 48h8v8h-8zM20 48h8v8h-8zM36 48h8v8h-8zM44 48h8v8h-8z"/></svg>openhut</a><p>Company agents that run the everyday work and get better every week. On your own server.</p><small>© 2026 OpenHut</small></div>
+      <div class="foot-brand"><a class="logo" href="/"><svg class="mk" aria-hidden="true" viewBox="0 0 64 64" shape-rendering="crispEdges"><path fill="var(--roof)" d="M28 8h8v8h-8z"/><path fill="var(--logo)" d="M20 16h8v8h-8zM28 16h8v8h-8zM36 16h8v8h-8zM12 24h8v8h-8zM20 24h8v8h-8zM28 24h8v8h-8zM36 24h8v8h-8zM44 24h8v8h-8zM4 32h8v8h-8zM12 32h8v8h-8zM20 32h8v8h-8zM28 32h8v8h-8zM36 32h8v8h-8zM44 32h8v8h-8zM52 32h8v8h-8zM12 40h8v8h-8zM20 40h8v8h-8zM36 40h8v8h-8zM44 40h8v8h-8zM12 48h8v8h-8zM20 48h8v8h-8zM36 48h8v8h-8zM44 48h8v8h-8z"/></svg>openhut</a><p>Company agents that run the everyday work and get better every week. On your own server.</p><small>© 2026 OpenHut</small></div>
       <nav class="foot-col" aria-label="Product"><h4>Product</h4><a href="/docs/">Docs</a><a href="/#compare">Compare</a><a href="/changelog">Changelog</a></nav>
       <nav class="foot-col" aria-label="Resources"><h4>Resources</h4><a href="/brand">Brand</a></nav>
       <nav class="foot-col" aria-label="Community"><h4>Community</h4><a data-location="footer" href="https://github.com/openhuthq/openhut" target="_blank" rel="noopener">GitHub</a><a data-location="footer" href="https://github.com/openhuthq/openhut/releases" target="_blank" rel="noopener">Releases</a></nav>

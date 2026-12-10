@@ -18,7 +18,7 @@ const ARROW = iconSvg(ArrowRight02Icon, 13)
 const GLOBE = iconSvg(Globe02Icon, 14)
 const GH_MARK = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>'
 
-export type Page = { path: string; title: string; description: string; body: string; bodyClass?: string; article?: { image: string; published: string; author: string; authorUrl: string } }
+export type Page = { path: string; title: string; description: string; body: string; bodyClass?: string; article?: { image: string; imageWidth: number; imageHeight: number; imageAlt: string; published: string; author: string; authorUrl: string } }
 
 type Card = Template & { group: Team; img: string }
 
@@ -59,7 +59,7 @@ function logoSvg({ icon, sprite }: { icon: BrandIcon; sprite: string }) {
 const app = (kind: string) => `<span class="pg-app"><img src="${logoUrl(kind)}" alt="" width="14" height="14">${esc(appName(kind))}</span>`
 const appsLine = (template: Template) => template.apps.length ? template.apps.map(app).join('') : `<span class="pg-app">${GLOBE}Browses the web</span>`
 
-const MARK = '<svg class="mk" aria-hidden="true" width="SIZE" height="SIZE" viewBox="0 0 64 64" shape-rendering="crispEdges"><path fill="currentColor" d="M28 8h8v8h-8zM20 16h8v8h-8zM28 16h8v8h-8zM36 16h8v8h-8zM12 24h8v8h-8zM20 24h8v8h-8zM28 24h8v8h-8zM36 24h8v8h-8zM44 24h8v8h-8zM4 32h8v8h-8zM12 32h8v8h-8zM20 32h8v8h-8zM28 32h8v8h-8zM36 32h8v8h-8zM44 32h8v8h-8zM52 32h8v8h-8zM12 40h8v8h-8zM20 40h8v8h-8zM36 40h8v8h-8zM44 40h8v8h-8zM12 48h8v8h-8zM20 48h8v8h-8zM36 48h8v8h-8zM44 48h8v8h-8z"/></svg>'
+const MARK = '<svg class="mk" aria-hidden="true" width="SIZE" height="SIZE" viewBox="0 0 64 64" shape-rendering="crispEdges"><path fill="var(--roof,#1e3a8a)" d="M28 8h8v8h-8z"/><path fill="var(--logo,#1e3a8a)" d="M20 16h8v8h-8zM28 16h8v8h-8zM36 16h8v8h-8zM12 24h8v8h-8zM20 24h8v8h-8zM28 24h8v8h-8zM36 24h8v8h-8zM44 24h8v8h-8zM4 32h8v8h-8zM12 32h8v8h-8zM20 32h8v8h-8zM28 32h8v8h-8zM36 32h8v8h-8zM44 32h8v8h-8zM52 32h8v8h-8zM12 40h8v8h-8zM20 40h8v8h-8zM36 40h8v8h-8zM44 40h8v8h-8zM12 48h8v8h-8zM20 48h8v8h-8zM36 48h8v8h-8zM44 48h8v8h-8z"/></svg>'
 
 function hut({ size }: { size: number }) {
   return MARK.replaceAll('SIZE', String(size))
@@ -232,6 +232,8 @@ ${footer()}`,
 
 export function document({ path, title, description, body, bodyClass = 'oh', article }: Page) {
   const url = `${SITE}/${path}`
+  const image = `${SITE}${article?.image ?? '/og.jpg'}`
+  const imageAlt = article?.imageAlt ?? 'OpenHut: the company that runs itself'
   const schema = article ? JSON.stringify({ '@context': 'https://schema.org', '@type': 'BlogPosting', headline: title, description, mainEntityOfPage: url, image: `${SITE}${article.image}`, datePublished: article.published, author: { '@type': 'Person', name: article.author, url: article.authorUrl }, publisher: { '@type': 'Organization', name: 'OpenHut', url: SITE } }).replace(/</g, '\\u003c') : undefined
   return `<!doctype html>
 <html lang="en">
@@ -242,6 +244,7 @@ export function document({ path, title, description, body, bodyClass = 'oh', art
 <meta name="description" content="${esc(description)}">
 <link rel="icon" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
 <meta name="theme-color" content="#ffffff">
 <link rel="canonical" href="${url}">
 <meta property="og:type" content="${article ? 'article' : 'website'}">
@@ -249,11 +252,17 @@ export function document({ path, title, description, body, bodyClass = 'oh', art
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${url}">
-<meta property="og:image" content="${SITE}${article?.image ?? '/og.jpg'}">
+<meta property="og:image" content="${image}">
+<meta property="og:image:width" content="${article?.imageWidth ?? 1200}">
+<meta property="og:image:height" content="${article?.imageHeight ?? 630}">
+<meta property="og:image:alt" content="${esc(imageAlt)}">
 ${article ? `<meta property="article:published_time" content="${esc(article.published)}">
-<script type="application/ld+json">${schema}</script>` : `<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">`}
-<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">${schema}</script>
+` : ''}<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:description" content="${esc(description)}">
+<meta name="twitter:image" content="${image}">
+<meta name="twitter:image:alt" content="${esc(imageAlt)}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Geist+Mono:wght@400;500&display=swap">
