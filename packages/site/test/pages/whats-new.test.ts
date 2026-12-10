@@ -34,7 +34,7 @@ test('the home page shows the six newest changelog entries in order, each linkin
 
 test('every changelog entry has a picture', async () => {
   const html = await readFile(new URL('changelog.html', PUBLIC), 'utf8')
-  const bare = [...html.matchAll(/<article class="item[^"]*" id="([^"]+)">([\s\S]*?)<\/article>/g)].filter(([, , body]) => !body.includes('<figure')).map(([, id]) => id)
+  const bare = [...html.matchAll(/<article class="item[^"]*" id="([^"]+)"[^>]*>([\s\S]*?)<\/article>/g)].filter(([, , body]) => !body.includes('<figure')).map(([, id]) => id)
   assert.deepEqual(bare, [])
 })
 
