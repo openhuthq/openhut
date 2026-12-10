@@ -8,7 +8,7 @@ wait_for() { i=0; until eval "$2" >/dev/null 2>&1; do i=$((i+1)); [ "$i" -gt "$1
 
 wait_for 100 'rt curl -fsS http://127.0.0.1:8787/health' || fail "no /health"
 wait_for 20 "curl -fsS -o /dev/null http://127.0.0.1/setup" || fail "Caddy doesn't serve the app on :80 before an address is set"
-COOKIE=$(api -i -X POST http://127.0.0.1:8787/api/members -d "{\"address\":\"https://smoke.example.com\",\"email\":\"smoke@example.com\",\"password\":\"smoke-test-password\"}" | sed -n 's/^set-cookie: \(openhut_session=[^;]*\).*/\1/ip') || fail "create the owner"
+COOKIE=$(api -i -X POST http://127.0.0.1:8787/api/members -d "{\"address\":\"https://smoke.example.com\",\"email\":\"smoke@example.com\",\"password\":\"smoke-test-password\"}" | sed -En 's/^set-cookie: ((__Secure-)?openhut\.session_token=[^;]*).*/\1/ip') || fail "create the owner"
 [ -n "$COOKIE" ] || fail "no session cookie after creating the owner"
 rt cat /data/proxy/Caddyfile | grep -q '^smoke.example.com {' || fail "the Caddyfile doesn't serve the address"
 rt curl -fsS http://127.0.0.1:8787/setup | grep -q '<div id="root">' || fail "the web app isn't served"
