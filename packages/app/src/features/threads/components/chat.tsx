@@ -291,7 +291,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
   return <section data-thread-view className="flex min-w-0 flex-1 flex-col bg-canvas" {...fileDrop(onFiles)}>
     <title>{`${agent.name} · OpenHut`}</title>
     <AgentFavicon agent={agent} dot={!!thread?.waiting} />
-    <div data-compact={scrolled || undefined} className={cn('group/head still relative flex shrink-0', panel ? 'h-11 items-center px-2' : 'h-[116px] items-start px-4 pt-3', 'gap-2 phone:grid phone:grid-cols-[1fr_auto_1fr] phone:px-4', head ? 'phone:h-auto phone:grid-cols-[44px_minmax(0,1fr)_44px] phone:items-start phone:pb-2 phone:data-compact:items-center phone:in-data-keyboard:items-center' : 'phone:h-16 phone:items-center phone:pt-0')}>
+    <div data-compact={scrolled || undefined} className={cn('group/head still relative flex shrink-0', panel ? 'h-11 items-center px-2' : 'h-[116px] items-start px-4 pt-3', 'gap-2 phone:grid phone:grid-cols-[1fr_auto_1fr] phone:px-4', head ? 'phone:h-auto phone:grid-cols-[88px_minmax(0,1fr)_88px] phone:items-start phone:pb-2 phone:data-compact:items-center phone:in-data-keyboard:items-center' : 'phone:h-16 phone:items-center phone:pt-0')}>
       <Button type="button" variant="bare" aria-label="All agents" className={cn(ICON_BUTTON, 'float hidden size-11 justify-self-start rounded-full bg-card text-ink phone:grid')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
       {onTitle && !head
         ? <Button type="button" variant="bare" className="float flex h-10 min-w-0 items-center gap-2 rounded-full bg-card pr-4 pl-1.5 text-ink" onClick={onTitle}><Face agent={agent} size={28} /><span className="truncate text-base font-semibold">{agent.name}</span></Button>

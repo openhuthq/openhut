@@ -39,7 +39,7 @@ export function useAgentThreads(agentId: string) {
 }
 
 export function HeadIcon({ icon, label, active, badge, onClick }: { icon: IconSvgElement; label: string; active: boolean; badge?: ReactNode; onClick: () => void }) {
-  return <Tooltip label={label}><Button type="button" variant="bare" aria-label={label} aria-pressed={active} onClick={onClick} className={cn(ICON_BUTTON, 'relative size-7 rounded-md', active ? 'bg-picked text-ink' : 'text-mute hover:text-ink')}>
+  return <Tooltip label={label}><Button type="button" variant="bare" aria-label={label} aria-pressed={active} onClick={onClick} className={cn(ICON_BUTTON, 'relative size-7 rounded-md phone:text-ink phone:[&_svg]:size-5', active ? 'bg-picked text-ink' : 'text-mute hover:text-ink')}>
     <I icon={icon} size={15} />{badge}
   </Button></Tooltip>
 }
@@ -115,7 +115,7 @@ export function ComputerDot({ agent, browsing }: { agent: Agent; browsing: boole
 }
 
 // The computer as a tab in the split: its specs, then the live view.
-export function ComputerPane({ agent, browsing, preview, enlarged, tabs, onEnlarge, onTakeOver, onClose }: { agent: Agent; browsing: boolean; preview?: ReactNode; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onTakeOver?: () => void; onClose: () => void }) {
+export function ComputerPane({ agent, browsing, preview, sheet, enlarged, tabs, onEnlarge, onTakeOver, onClose }: { agent: Agent; browsing: boolean; preview?: ReactNode; sheet?: boolean; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onTakeOver?: () => void; onClose: () => void }) {
   const machine = useMachine(agent)
   const [tone, word] = stateOf({ agent, browsing })
   const specs: [string, ReactNode][] = [
@@ -125,11 +125,12 @@ export function ComputerPane({ agent, browsing, preview, enlarged, tabs, onEnlar
     ['Memory', agent.browser ? `${machine.memory} · browser on` : machine.memory],
   ]
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card">
-    <header className={cn('flex shrink-0 items-center gap-2 border-b border-hair', cn(TABS_HEAD, !tabs && 'pl-3'))}>
-      {tabs ?? <span className="min-w-0 truncate font-medium">Computer</span>}
+    <header className={cn('flex shrink-0 items-center gap-2 border-b border-hair', sheet ? 'h-12 px-2' : cn(TABS_HEAD, !tabs && 'pl-3'))}>
+      {sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Close" title="Close" onClick={onClose}><I icon={Cancel01Icon} size={20} /></Button>}
+      {tabs ?? <span className={cn('min-w-0 truncate font-medium', sheet && 'text-[17px] font-semibold')}>Computer</span>}
       <span className="flex-1" />
       {onEnlarge && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label={enlarged ? 'Shrink' : 'Enlarge'} title={enlarged ? 'Shrink' : 'Enlarge'} onClick={() => onEnlarge(!enlarged)}><I icon={enlarged ? ArrowShrink01Icon : ArrowExpand01Icon} size={16} /></Button>}
-      <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Close the split" title="Close the split" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
+      {!sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Close the split" title="Close the split" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>}
     </header>
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3.5">
       <div className="flex items-center gap-4 rounded-xl border border-hair bg-sidebar px-4 py-3.5">

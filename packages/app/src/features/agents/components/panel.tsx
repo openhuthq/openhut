@@ -20,13 +20,6 @@ export function SyncFace({ agent }: { agent: Agent }) {
   return null
 }
 
-export function AgentActions({ agent, threads }: { agent: Agent; threads?: ReactNode }) {
-  return <>
-    {threads}
-    <Tooltip label="Setup"><a href={agentPath({ agentId: agent.id, dialog: 'setup' })} aria-label={`Set up ${agent.name}`} className={TINY_ICON}><I icon={Settings02Icon} size={16} /></a></Tooltip>
-  </>
-}
-
 export function DoesDialog({ agent, tab: first = 'instructions', onClose }: { agent: Agent; tab?: 'instructions' | 'soul'; onClose: () => void }) {
   const updateAgent = useUpdateAgent(agent.id)
   const [tab, setTab] = useState(first)

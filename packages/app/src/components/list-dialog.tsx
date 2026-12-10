@@ -25,13 +25,13 @@ export function ListDialog({ label, title, count, query, onQuery, tools, onClose
     event.preventDefault()
     next.focus()
   }
-  return <Dialog label={label} onClose={onClose} className="mt-[96px] mb-auto flex h-fit max-h-[min(600px,calc(100vh-128px))] w-[min(600px,calc(100vw-32px))] flex-col rounded-xl border border-hair p-0 phone:bg-sidebar">
-    <div className="flex h-14 shrink-0 items-center gap-3 pr-3 pl-5 phone:px-4">
-      <h2 className="m-0 flex min-w-0 items-baseline gap-2 text-base font-semibold phone:text-[22px]/[28px]"><span className="truncate">{title}</span>{count && <span className="text-[13px] font-normal text-mute tabular-nums">{count}</span>}</h2>
+  const close = <Button type="button" variant="bare" aria-label="Close" title="Close" onClick={onClose} className={cn('grid size-8 place-items-center rounded-lg text-mute hover:text-ink phone:size-10 phone:text-ink', HOVER)}><I icon={Cancel01Icon} size={phone ? 20 : 16} /></Button>
+  return <Dialog label={label} size={phone ? 'full' : undefined} onClose={onClose} className="mt-[96px] mb-auto flex h-fit max-h-[min(600px,calc(100vh-128px))] w-[min(600px,calc(100vw-32px))] flex-col rounded-xl border border-hair p-0 phone:bg-sidebar">
+    <div className="flex h-14 shrink-0 items-center gap-3 pr-3 pl-5 phone:gap-1.5 phone:pr-4 phone:pl-2">
+      {phone && close}
+      <h2 className="m-0 flex min-w-0 items-baseline gap-2 text-base font-semibold phone:text-[17px]"><span className="truncate">{title}</span>{count && <span className="text-[13px] font-normal text-mute tabular-nums">{count}</span>}</h2>
       <span className="ml-auto flex items-center gap-2">{tools}</span>
-      {phone
-        ? <Button type="button" variant="bare" className="h-11 px-0 text-base font-semibold text-hue-blue" onClick={onClose}>Done</Button>
-        : <Button type="button" variant="bare" aria-label="Close" title="Close" onClick={onClose} className={cn('grid size-8 place-items-center rounded-lg text-mute hover:text-ink', HOVER)}><I icon={Cancel01Icon} size={16} /></Button>}
+      {!phone && close}
     </div>
     <div className="flex min-h-0 flex-1 flex-col" onKeyDown={step}>
       <label className="relative mx-4 mb-2 shrink-0 phone:mx-4">
