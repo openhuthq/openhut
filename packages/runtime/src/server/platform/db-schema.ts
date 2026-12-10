@@ -5,9 +5,11 @@ type Timestamp = ColumnType<Date, Date | string | undefined, Date | string>
 
 export interface Database {
   org: { id: string; slug: string; name: string; created_at: Generated<Date> }
-  account: { id: string; email: string; name: Generated<string>; picture: string | null; pass: string | null; google_sub: string | null; approved_at: Timestamp | null; created_at: Generated<Date> }
+  account: { id: string; email: string; name: Generated<string>; picture: string | null; email_verified: Generated<boolean>; two_factor_enabled: Generated<boolean>; approved_at: Timestamp | null; created_at: Generated<Date>; updated_at: Generated<Date> }
   member: { org_id: Generated<string>; id: string; account_id: string; role: 'owner' | 'admin' | 'member'; created_at: Generated<Date>; removed_at: Timestamp | null }
-  session: { id: string; token_hash: string; account_id: string; device: string | null; expires_at: Timestamp; created_at: Generated<Date> }
+  session: { id: string; token: string | null; token_hash: string | null; account_id: string; device: string | null; ip_address: string | null; user_agent: string | null; expires_at: Timestamp; created_at: Generated<Date>; updated_at: Generated<Date> }
+  auth_account: { id: string; account_id: string; provider_id: string; user_id: string; password: string | null; created_at: Generated<Date>; updated_at: Generated<Date> }
+  two_factor: { id: string; secret: string; backup_codes: string; user_id: string; verified: Generated<boolean> }
   code: { org_id: Generated<string>; id: string; kind: 'invite' | 'password_reset' | 'phone' | 'telegram' | 'oauth' | 'github_install'; token_hash: string | null; member_id: string | null; data: Generated<string>; expires_at: Timestamp; created_at: Generated<Date> }
   setting: { org_id: Generated<string>; name: string; value: string }
   agent: { org_id: Generated<string>;

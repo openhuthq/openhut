@@ -46,6 +46,7 @@ export const ProviderModel = z.object({
   id: z.string(),
   name: z.string(),
   on: z.boolean(),
+  default: z.optional(z.boolean()),
   tier: z.enum(['big', 'fast']),
   note: z.nullable(z.string()),
   contextLength: z.nullable(z.number()),
@@ -66,6 +67,8 @@ export const Provider = z.object({
   models: z.array(ProviderModel),
 })
 export type Provider = z.infer<typeof Provider>
+
+export const DefaultModel = z.object({ model: z.nullable(z.string().check(z.maxLength(300))) })
 
 export const UpdateProvider = z.object({
   baseUrl: z.optional(z.url({ protocol: /^https?$/, error: 'Enter the API base URL, like https://api.x.ai/v1.' }).check(z.maxLength(300))),

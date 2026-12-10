@@ -160,3 +160,4 @@ export function cloudSlugKey(slug: string) {
 }
 
 export const VOICE_KEY = ['voice']
+export const AUTH_SESSION_KEY = ['auth-session']

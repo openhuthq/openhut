@@ -14,6 +14,7 @@ import { inLauncher, isPhone } from '@/lib/native'
 const SettingsView = lazyRetry(() => import('@/app/routes/settings').then((module) => module.SettingsView))
 const SharePage = lazyView(() => import('@/app/routes/share').then((module) => module.SharePage))
 const SetupPage = lazyView(() => import('@/features/auth/pages').then((module) => module.SetupPage))
+const TwoFactorPage = lazyView(() => import('@/features/auth/two-factor').then((module) => module.TwoFactorPage))
 const SignInPage = lazyView(() => import('@/features/auth/pages').then((module) => module.SignInPage))
 const ResetPage = lazyView(() => import('@/features/auth/pages').then((module) => module.ResetPage))
 const InvitePage = lazyView(() => import('@/features/auth/pages').then((module) => module.InvitePage))
@@ -32,6 +33,7 @@ export function App() {
   if (path === '/setup') return <SetupPage />
   if ((path === '/login' || path === '/reset') && isPhone()) return <ScanPage expired={new URLSearchParams(location.search).get('error') === 'phone'} />
   if (path === '/login') return <SignInPage />
+  if (path === '/two-factor') return <TwoFactorPage />
   if (path === '/reset') return <ResetPage />
   if (path.startsWith('/share/')) return <SharePage token={decodeURIComponent(path.slice('/share/'.length))} />
   if (path.startsWith('/invite/')) return <InvitePage token={decodeURIComponent(path.slice('/invite/'.length))} />

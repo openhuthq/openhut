@@ -12,9 +12,9 @@ import { HttpError } from './http-error.ts'
 
 export const HOME_ORG = 'org_home'
 export const ALL = '*'
-const GLOBAL = new Set(['org', 'account', 'session'])
+const GLOBAL = new Set(['org', 'account', 'session', 'auth_account', 'auth_verification', 'two_factor'])
 const KEYED = new Set(['setting', 'thread'])
-const ROOT = /^\/(api\/(cloud|health)|health|auth|sign-out)(\/|\?|$)/
+const ROOT = /^\/(api\/(cloud|health|auth)|health|auth|sign-out|two-factor)(\/|\?|$)/
 const SLUG = /^\/([a-z0-9][a-z0-9_-]{1,38}[a-z0-9])(?=\/|$|\?)/
 
 type Scope = { org: string; seen?: Set<string> }

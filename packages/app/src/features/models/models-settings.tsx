@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft01Icon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { AiMagicIcon, ArrowLeft01Icon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { SeatUsage } from '@openhut/common/admin/admin.ts'
 import { KEY_MESSAGE, KEY_PROVIDERS, PROVIDERS, ProviderId, providerInfo, type Provider, type ProviderModel } from '@openhut/common/models/provider.ts'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -15,11 +15,13 @@ import { useAgents } from '@/lib/queries/agents'
 import { EmptyState } from '@/components/empty-state'
 import { PhoneTitle } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
-import { Busy, DialogCard, HINT, I, PILL, SetupSheet, Section, Status, CardTitle, ListNote, Row, Rows, TINT } from '@/components/kit'
+import { Busy, DialogCard, HINT, I, PILL, ROW, ROW_VALUE, SetupSheet, Section, Status, CardTitle, ListNote, Row, Rows, TINT } from '@/components/kit'
+import { ModelPicker, ModelValue } from '@/components/model-picker'
+import { useIsAdmin } from '@/lib/queries/people'
 import { useConfirming } from '@/components/confirm-button'
 import { useCodexSignIn, useConnectProvider, useDisconnectProvider, useFoundNotice, useRefreshProvider, useSetModel, useAdmin, useCompleteSeatSignIn, useSeatUsage, useStartSeatSignIn } from '@/features/models/api'
-import { useProviders } from '@/lib/queries/models'
-import { consequence, count, describe, glyphOf, matches, plural, updatedAgo, inUse } from '@/lib/models'
+import { useProviders, useSetDefaultModel } from '@/lib/queries/models'
+import { consequence, count, describe, firstModel, glyphOf, matches, plural, updatedAgo, inUse } from '@/lib/models'
 import { open, Redirect, useOpen } from '@/lib/router'
 import { formValues } from '@/lib/form'
 import { fieldError } from '@/lib/api-client'
@@ -61,9 +63,24 @@ export function ModelsSettings() {
         <ListNote>Everyone shares these keys, and agents never see them.</ListNote>
         <Rows>{KEYS.map((info) => row(info.id))}</Rows>
       </Section>
+      {!none && <DefaultModel providers={providers} />}
     </>}
     {dialog === 'seat' && <SeatSignIn />}
   </>
+}
+
+function DefaultModel({ providers }: { providers: Provider[] }) {
+  const admin = useIsAdmin()
+  const set = useSetDefaultModel()
+  const value = (set.isPending ? set.variables : undefined) ?? firstModel(providers)
+  return <Section title="New agents">
+    <ListNote>New agents start on this model. Each agent can switch in its own settings.</ListNote>
+    <Rows>
+      <ModelPicker providers={providers} value={value} onPick={(key) => key && set.mutate(key, { onError: toastError })} disabled={!admin} className={ROW} label="Default model" row>
+        <I icon={AiMagicIcon} size={15} className="text-mute" />Default model<span className={ROW_VALUE}><ModelValue providers={providers} value={value} /></span>
+      </ModelPicker>
+    </Rows>
+  </Section>
 }
 
 export function UsageSettings() {

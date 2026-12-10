@@ -1,12 +1,13 @@
 import type { IconSvgElement } from '@hugeicons/react'
 import { DEVICE_HUE, DEVICE_ICONS } from '../../lib/computers.ts'
-import { AiMagicIcon, Analytics01Icon, Coins01Icon, Mic01Icon, PlugSocketIcon, Settings02Icon, ShieldUserIcon, UserCircleIcon, UserGroupIcon } from '@hugeicons/core-free-icons'
+import { AiMagicIcon, Analytics01Icon, SecurityCheckIcon, Coins01Icon, Mic01Icon, PlugSocketIcon, Settings02Icon, ShieldUserIcon, UserCircleIcon, UserGroupIcon } from '@hugeicons/core-free-icons'
 
 export type Scope = 'you' | 'org'
 export type Tab = { slug: string; name: string; icon: IconSvgElement; hue: string; subtitle: string; scope: Scope; href?: string; external?: boolean }
 
 const YOU: Tab[] = [
   { slug: 'profile', name: 'Profile', icon: UserCircleIcon, hue: 'text-hue-slate', subtitle: 'Your name and how OpenHut looks', scope: 'you' },
+  { slug: 'security', name: 'Security', icon: SecurityCheckIcon, hue: 'text-hue-green', subtitle: 'Two-factor authentication for your account', scope: 'you' },
   { slug: 'phone', name: 'Phone', icon: DEVICE_ICONS.iphone, hue: DEVICE_HUE, subtitle: 'Chat with your agents on your iPhone', scope: 'you' },
 ]
 

@@ -32,7 +32,7 @@ export function useInvites({ enabled }: { enabled: boolean }) {
 export function useCreateInvite() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ role }: { role: MemberRole }) => request({ schema: Invite, path: '/api/invites', method: 'POST', body: { role } }),
+    mutationFn: (body: { role: MemberRole; email?: string }) => request({ schema: Invite, path: '/api/invites', method: 'POST', body }),
     onSuccess: () => client.invalidateQueries({ queryKey: INVITES_KEY }),
   })
 }
@@ -42,5 +42,13 @@ export function useRevokeInvite() {
   return useMutation({
     mutationFn: ({ id }: { id: string }) => request({ schema: Deleted, path: `/api/invites/${id}`, method: 'DELETE' }),
     onSuccess: () => client.invalidateQueries({ queryKey: INVITES_KEY }),
+  })
+}
+
+export function useResetTwoFactor() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id }: { id: string }) => request({ schema: Person, path: `/api/members/${encodeURIComponent(id)}/two-factor`, method: 'DELETE' }),
+    onSuccess: () => client.invalidateQueries({ queryKey: PEOPLE_KEY }),
   })
 }

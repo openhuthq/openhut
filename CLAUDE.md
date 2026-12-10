@@ -49,7 +49,7 @@ An npm-workspaces monorepo run with Turborepo, laid out like Skyfleet.
   pg-boss in the same PGlite (its own `pgboss` schema), started by `startDurable()` after the migrations. Mode `latest` keeps one running and one
   queued job per key, so a burst collapses; mode `each` runs every job, in order per key. A job that throws runs again (5 retries, 15 s heartbeat,
   so a crashed run resumes within seconds), and `run` learns when it is on its last try. Two rules: a `run` must be safe to run twice, and `send`
-  comes after the change it acts on is saved. Tests set `OPENHUT_DURABLE_INLINE`, which runs a task inside `send()`. People sign in with a session cookie (`team/identity.ts`, `team/team-service.ts`): while there is no owner, the first
+  comes after the change it acts on is saved. Tests set `OPENHUT_DURABLE_INLINE`, which runs a task inside `send()`. People sign in through Better Auth (`team/auth.ts`, `/api/auth/*`; password, Google, email links and two-factor, `brain/decisions/sign-in-is-better-auth.md`) with a session cookie (`team/identity.ts`, `team/team-service.ts`): while there is no owner, the first
   visitor creates the owner account (and sets the HTTPS address); everyone else joins by invite link; roles owner, admin, member.
   `docker exec -it openhut openhut reset-owner` (new owner password) and `openhut address [url|clear]` use the local socket. The address (`platform/address.ts`, Settings ›
   Admin) sets the cookie's Secure flag, every redirect URL and the Caddyfile: Caddy (in the `openhut-proxy` container) serves :80, and once the address
@@ -70,7 +70,7 @@ An npm-workspaces monorepo run with Turborepo, laid out like Skyfleet.
   `POST /api/phone-codes`' URL (the public address plus a one-time token, 5 minutes, only its hash kept in `phone_sign_in`); `GET
   /api/phone-codes/<token>` sets the cookie and redirects to `/` (any failure goes to `/login?error=phone`), and `/api/sessions` lists and signs out
   your phones. `packages/phone/build-sim.sh` builds it for the iOS Simulator with the dev-only `openhut://sign-in?url=` link (`VITE_PHONE_DEV_LINKS=1`); a signed-in phone runs the hut's own App, so build the App that hut serves with the same flag, or the link is ignored there.
-- **Cloud** (cloud.openhut.dev) is this same server with `OPENHUT_CLOUD` set: every org lives under `/<slug>` in one database (`platform/org-scope.ts`), and `team/orgs.cloud.ts` (loaded only then) serves the root: Google sign-in, the waitlist (`OPENHUT_APPROVED`), `/api/cloud/*` for orgs, slugs and billing, and the Cloud screens from `app/dist/cloud`. Each org's credits are its own OpenRouter key (`models/credits.cloud.ts`).
+- **Cloud** (cloud.openhut.dev) is this same server with `OPENHUT_CLOUD` set: every org lives under `/<slug>` in one database (`platform/org-scope.ts`), and `team/orgs.cloud.ts` (loaded only then) serves the root: Google and email-link sign-in (Better Auth), the waitlist (`OPENHUT_APPROVED`), `/api/cloud/*` for orgs, slugs and billing, and the Cloud screens from `app/dist/cloud`. Each org's credits are its own OpenRouter key (`models/credits.cloud.ts`).
 - **`packages/common`** — `@openhut/common`, the API contract: Zod Mini request schemas and response types.
 - **`packages/site`** — openhut.dev: the home page, the brand page and `/` for curl, served by a Cloudflare Worker with static assets
   (`wrangler.jsonc`, `src/worker.ts`) that `.github/workflows/deploy.yml` deploys after CI passes on `main`. `src/build.ts` also
