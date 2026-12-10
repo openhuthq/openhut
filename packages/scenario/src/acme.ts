@@ -68,10 +68,32 @@ export const acme = defineWorld({
       work: { state: 'working', owner: 'David', steps: [['Pick the split', true], ['Build both plans', true], ['Open the pull request', true], ['Track signups for two weeks', false]], pr: 'https://github.com/acme/web/pull/318' },
     },
     {
+      key: 'screenshots', agent: 'growth', title: 'Real screenshots for the changelog',
+      said: [
+        { at: '-6m', from: 'maya@acme.example', text: '@Growth swap the mock pictures on the changelog for real screenshots of the app' },
+        { at: '-5m', from: 'growth', text: 'Claude Code is on it. I\'ll open the pull request when it\'s done.', parts: [{ type: 'data-coder', id: 'cr_shots', data: {
+          id: 'cr_shots', coder: 'claude', title: 'Real screenshots for the changelog', status: 'working', ms: 252_000, session: 'demo',
+          plan: [{ text: 'Start the app in demo mode', state: 'done' }, { text: 'Find which pictures are mocks', state: 'done' }, { text: 'Screenshot Inbox, Dictation and Pricing', state: 'doing' }, { text: 'Swap them into the changelog', state: 'todo' }, { text: 'Run the site tests', state: 'todo' }],
+          steps: [{ text: 'Started the app in demo mode', done: true }, { text: 'Read site/changelog.html', done: true }, { text: 'Saved inbox.png', done: true }, { text: 'Edited site/changelog.html', done: true }, { text: 'Taking a screenshot of Dictation', done: false }],
+          text: '',
+          files: [{ path: 'site/changelog.html', added: 12, removed: 9 }, { path: 'site/img/inbox.png', added: 0, removed: 0 }],
+        } }] },
+      ],
+      work: { state: 'working', owner: 'Maya', steps: [['Take real screenshots', false], ['Open the pull request', false]] },
+    },
+    {
       key: 'safari', agent: 'support', title: 'Checkout fails on Safari 18',
       said: [
         { at: '-5h', from: 'lena@acme.example', text: 'Two customers say checkout hangs on Safari. Can you look?' },
         { at: '-5h', from: 'support', text: 'I can make it hang on Safari 18 with a saved card. I filed it in Linear with the steps.' },
+        { at: '-4h', from: 'lena@acme.example', text: '@Support can you fix it too?' },
+        { at: '-3h', from: 'support', text: 'Fixed. Safari 18 was waiting on a payment sheet that never opened, so checkout now falls back to the card form. The pull request is ready.', parts: [{ type: 'data-coder', id: 'cr_safari', data: {
+          id: 'cr_safari', coder: 'codex', title: 'Fix checkout hanging on Safari 18', status: 'done', ms: 360_000, session: 'demo',
+          plan: [{ text: 'Reproduce the hang', state: 'done' }, { text: 'Fall back to the card form', state: 'done' }, { text: 'Run the checkout tests', state: 'done' }],
+          steps: [{ text: 'Ran npm test -- checkout', done: true }, { text: 'Edited checkout/pay.ts', done: true }, { text: 'Edited checkout/sheet.ts', done: true }, { text: 'Ran npm test -- checkout', done: true }],
+          text: 'Checkout falls back to the card form when the payment sheet doesn\'t open within 3 seconds. 18 checkout tests pass.',
+          files: [{ path: 'checkout/pay.ts', added: 0, removed: 0 }, { path: 'checkout/sheet.ts', added: 0, removed: 0 }],
+        } }] },
       ],
       work: { state: 'working', owner: 'Lena', steps: [['Reproduce it', true], ['File the bug', false], ['Tell both customers', false]], issue: 'https://linear.app/acme/issue/SUP-112' },
     },

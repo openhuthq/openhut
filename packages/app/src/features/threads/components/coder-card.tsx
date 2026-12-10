@@ -6,24 +6,40 @@ import { cn } from '@/lib/utils'
 
 const GLYPH = { claude: 'anthropic', codex: 'openai' } as const
 const STATE = { working: 'Working', done: 'Finished', failed: 'Stopped' } as const
+const DOT = { working: 'bg-[#d97757] animate-pulse', done: 'bg-pass', failed: 'bg-fail' } as const
 
 export function CoderCard({ run }: { run: CoderRun }) {
   const [open, setOpen] = useState(false)
   const working = run.status === 'working'
   const added = run.files.reduce((sum, file) => sum + file.added, 0)
   const removed = run.files.reduce((sum, file) => sum + file.removed, 0)
-  const now = [...run.steps].reverse().find((step) => !step.done)
-  return <Collapsible open={open} onOpenChange={setOpen} className="flex flex-col gap-2.5 rounded-lg border-[0.5px] border-hair bg-card px-3.5 py-3 text-sm">
-    <CollapsibleTrigger className="flex min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left font-[inherit] text-sm">
-      <span className={cn('grid size-5 shrink-0 place-items-center', run.coder === 'claude' && '[&_path]:fill-[#d97757]!')}><Glyph name={GLYPH[run.coder]} size={16} /></span>
-      <span className="shrink-0 font-medium text-ink">{coderName(run.coder)}</span>
-      <span className="min-w-0 truncate text-mute">· {working ? `Working · ${minutes(run.ms)}` : `${STATE[run.status]} in ${minutes(run.ms)}`} · {run.title}</span>
-      {run.files.length > 0 && <span className="ml-auto shrink-0 text-[13px] text-mute">{run.files.length} {run.files.length === 1 ? 'file' : 'files'} <Lines added={added} removed={removed} /></span>}
+  const at = run.steps.map((step) => step.done).lastIndexOf(false)
+  const now = run.steps[at]
+  const recent = run.steps.slice(0, at === -1 ? undefined : at).slice(-3)
+  const done = run.plan.filter((item) => item.state === 'done').length
+  return <Collapsible open={open} onOpenChange={setOpen} className="flex w-full flex-col gap-3 rounded-lg border-[0.5px] border-hair bg-card px-4 py-3.5 text-sm">
+    <CollapsibleTrigger className="flex min-w-0 cursor-pointer items-center gap-3 border-0 bg-transparent p-0 text-left font-[inherit] text-sm">
+      <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg border-[0.5px] border-hair', run.coder === 'claude' && '[&_path]:fill-[#d97757]!')}><Glyph name={GLYPH[run.coder]} size={18} /></span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="font-medium text-ink">{coderName(run.coder)}</span>
+        <span className="truncate text-[13px] text-mute">{run.title}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-mute"><span className={cn('size-1.5 rounded-full', DOT[run.status])} />{working ? `${STATE.working} · ${minutes(run.ms)}` : `${STATE[run.status]} in ${minutes(run.ms)}`}</span>
     </CollapsibleTrigger>
-    {run.plan.length > 0 && <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-      {run.plan.map((item, index) => <li key={index} className={cn('flex items-center gap-2', item.state === 'doing' ? 'text-ink' : 'text-mute')}><Mark state={item.state} />{item.text}</li>)}
+    {run.plan.length > 0 && <div className="flex flex-col gap-1.5">
+      <div className="flex gap-1">{run.plan.map((item, index) => <span key={index} className={cn('h-1 flex-1 rounded-full', item.state === 'done' ? 'bg-pass' : item.state === 'doing' && working ? 'animate-pulse bg-[#d97757]' : 'bg-soft')} />)}</div>
+      <div className="flex justify-between text-[12px] text-mute">
+        <span>{working ? `Step ${Math.min(done + 1, run.plan.length)} of ${run.plan.length}` : `${done} of ${run.plan.length} done`}</span>
+        {run.files.length > 0 && <span>{run.files.length} {run.files.length === 1 ? 'file' : 'files'}{added + removed > 0 && <> <Lines added={added} removed={removed} /></>}</span>}
+      </div>
+    </div>}
+    {run.plan.length > 0 && (working || open) && <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+      {run.plan.map((item, index) => <li key={index} className={cn('flex items-center gap-2', item.state === 'doing' ? 'font-medium text-ink' : 'text-mute')}><Mark state={item.state} />{item.text}</li>)}
     </ul>}
-    {working && now && !open && <span className="truncate pl-[22px] text-[13px] text-mute"><span className="shimmer">{now.text}</span></span>}
+    {working && now && !open && <div className="flex flex-col gap-1 rounded-lg bg-soft px-3 py-2.5">
+      <span className="truncate text-ink"><span className="shimmer">{now.text}</span></span>
+      {recent.map((step, index) => <span key={index} className="truncate font-mono text-[12px] text-mute">› {step.text}</span>)}
+    </div>}
     {(open || !working) && run.text && <p className="m-0 whitespace-pre-line text-body">{run.text}</p>}
     {open && run.steps.length > 0 && <ul className="m-0 flex list-none flex-col gap-1 p-0 text-body">
       {run.steps.map((step, index) => <li key={index} className="flex items-center gap-2"><Mark state={step.done ? 'done' : 'doing'} /><span className="truncate">{step.text}</span></li>)}
