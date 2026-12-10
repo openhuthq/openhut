@@ -38,10 +38,30 @@ trap 'rm -f "$HOSTING_ENV"' EXIT
 for v in OPENHUT_ADMIN_TOKEN OPENHUT_MAX_TURNS; do
   val=$(printenv "$v" || true); [ -n "$val" ] || val=$(envof "$v"); [ -z "$val" ] || printf '%s=%s\n' "$v" "$val" >> "$HOSTING_ENV"
 done
+host_ok() { printf '%s' "$1" | grep -Eqx '([A-Za-z0-9-]+\.)+[A-Za-z]{2,}'; }
+ask() { printf '%s' "$1" >/dev/tty; read -r answer </dev/tty || answer=; printf '%s' "$answer"; }
+REACH='' HOST=''
+if [ $# = 0 ] && [ -z "${OPENHUT_UPDATER:-}" ] && ! exists openhut && ( : </dev/tty ) 2>/dev/null; then
+  printf '\nHow will people open OpenHut?\n  1) Tailscale Funnel: a free HTTPS address, no domain needed\n  2) Cloudflare Tunnel: my domain is on Cloudflare\n  3) My own domain: its DNS points at this server, and ports 80 and 443 are open\n  4) Decide later\n' >/dev/tty
+  case "$(ask 'Choose 1-4 [1]: ')" in
+    2) set -- cloudflare "$(ask 'Address people will open, like openhut.example.com: ')" ;;
+    3) set -- domain "$(ask 'Your domain, like openhut.example.com: ')" ;;
+    4) ;;
+    *) set -- funnel ;;
+  esac
+fi
+case "${1:-}" in
+  funnel) REACH=funnel; set -- proxy 8787 ;;
+  cloudflare|domain)
+    REACH=$1 HOST=$(printf '%s' "${2:-}" | sed 's#^https\{0,1\}://##; s#/.*##' | tr '[:upper:]' '[:lower:]')
+    host_ok "$HOST" || die "give the address people will open, like: sh -s -- $1 openhut.example.com"
+    if [ "$REACH" = cloudflare ]; then set -- proxy 8787; else set -- domain; fi ;;
+esac
 if [ "${1:-}" = proxy ]; then
   printf '%s' "${2:-}" | grep -Eqx '[1-9][0-9]{1,4}' || die "give the local port your proxy reaches OpenHut on, and optionally its Docker network: sh -s -- proxy 8787 [network]"
   PROXY=$2 PROXY_NET=${3:-}
   [ -z "$PROXY_NET" ] || $D network inspect "$PROXY_NET" >/dev/null 2>&1 || die "there's no Docker network named $PROXY_NET"
+elif [ "$REACH" = domain ]; then PROXY='' PROXY_NET=''
 else PROXY=$(envof OPENHUT_PROXY) PROXY_NET=$(envof OPENHUT_PROXY_NETWORK); fi
 
 say "OpenHut $OPENHUT_BUILD ($IMAGE)"
@@ -62,10 +82,46 @@ $D run -d --name openhut-up --security-opt label=disable -v /var/run/docker.sock
 $D logs -f openhut-up 2>&1
 code=$($D wait openhut-up); $D rm openhut-up >/dev/null 2>&1 || true
 [ "$code" = 0 ] || exit "$code"
+funnel() {
+  command -v tailscale >/dev/null 2>&1 || { say "Tailscale"; curl -fsSL https://tailscale.com/install.sh | $SUDO sh >/dev/null 2>&1 || die "couldn't install Tailscale. Install it from tailscale.com/download, then run this again."; }
+  if ! $SUDO tailscale status >/dev/null 2>&1; then say "Sign in to Tailscale: open the link below"; $SUDO tailscale up || die "Tailscale didn't sign in. Run this again."; fi
+  say "Tailscale Funnel (if it asks, open its link to turn Funnel on)"
+  $SUDO tailscale funnel --bg 8787 || die "Tailscale Funnel didn't start. Turn it on at login.tailscale.com, then run this again."
+  name=$($SUDO tailscale status --json --peers=false | sed -n 's/^ *"DNSName": *"\([^"]*\)\.".*/\1/p' | head -1)
+  [ -n "$name" ] || die "Tailscale gave this server no name. Turn on MagicDNS and HTTPS at login.tailscale.com, then run this again."
+  ADDRESS=https://$name
+}
+cloudflare() {
+  if ! command -v cloudflared >/dev/null 2>&1; then
+    say "cloudflared"
+    case "$(uname -m)" in x86_64) a=amd64 ;; aarch64|arm64) a=arm64 ;; *) die "install cloudflared from pkg.cloudflare.com, then run this again" ;; esac
+    t=$(mktemp); curl -fsSL -o "$t" "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$a" || die "couldn't download cloudflared"
+    $SUDO install -m 755 "$t" /usr/local/bin/cloudflared; rm -f "$t"
+  fi
+  CF="$SUDO cloudflared"
+  if ! $SUDO test -f /root/.cloudflared/cert.pem; then say "Sign in to Cloudflare: open the link below and pick your domain"; $CF tunnel login >/dev/null || die "Cloudflare didn't sign in. Run this again."; fi
+  $CF tunnel info openhut >/dev/null 2>&1 || $CF tunnel create openhut >/dev/null || die "couldn't create the Cloudflare tunnel"
+  id=$($CF tunnel list --name openhut --output json | tr -d ' \n' | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+  [ -n "$id" ] || die "couldn't find the Cloudflare tunnel named openhut"
+  $CF tunnel route dns --overwrite-dns openhut "$HOST" >/dev/null || die "couldn't point $HOST at the tunnel. Is $HOST in your Cloudflare account?"
+  $SUDO mkdir -p /etc/cloudflared
+  printf 'tunnel: %s\ncredentials-file: /root/.cloudflared/%s.json\ningress:\n  - hostname: %s\n    service: http://localhost:8787\n  - service: http_status:404\n' "$id" "$id" "$HOST" | $SUDO tee /etc/cloudflared/config.yml >/dev/null
+  $CF service install >/dev/null 2>&1 || $SUDO systemctl restart cloudflared 2>/dev/null || true
+  ADDRESS=https://$HOST
+}
+myip() { ip=$(hostname -I 2>/dev/null | awk '{print $1}'); [ -n "$ip" ] || ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p'); printf '%s' "${ip:-this server}"; }
+case "$REACH" in
+  funnel) funnel ;;
+  cloudflare) cloudflare ;;
+  domain) ADDRESS=https://$HOST ;;
+esac
+if [ -n "$REACH" ]; then $D exec openhut openhut address "$ADDRESS" >/dev/null || die "couldn't set OpenHut's address to $ADDRESS"; fi
 ADDRESS=$($D exec openhut openhut address 2>/dev/null || true)
 case "$ADDRESS" in
-  https://*) printf '\n  Open %s\n\n' "$ADDRESS" ;;
+  https://*) printf '\n  Open %s now and create your account. The first person to open it becomes the owner.\n' "$ADDRESS"
+     [ "$REACH" != domain ] || printf '  Point an A record for %s at %s first. OpenHut gets the certificate on ports 80 and 443.\n' "$HOST" "$(myip)"
+     echo ;;
   *) if [ -n "$PROXY" ]; then printf '\n  Point your proxy at %s, then open its HTTPS address and create your account.\n\n' "${PROXY_NET:+openhut:8787 on the $PROXY_NET network, or }127.0.0.1:$PROXY"; exit 0; fi
-     printf '\n  Open http://%s and create your account. The first person to open it becomes the owner.\n' "$(hostname -I 2>/dev/null | awk '{print $1}')"
+     printf '\n  Open http://%s and create your account. The first person to open it becomes the owner.\n' "$(myip)"
      printf '  You set the HTTPS address there; point its DNS at this server first. OpenHut gets the certificate itself (ports 80 and 443).\n\n' ;;
 esac

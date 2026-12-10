@@ -4,7 +4,7 @@ description: One command on your own Linux server with Docker. Then open it and 
 icon: sales
 ---
 
-Installing for someone as an AI agent? Follow [install.txt](https://openhut.dev/docs/install.txt). People: [paste one prompt](/install-with-an-agent) into your coding agent and it does this for you. No domain? [Tailscale Funnel](/install-with-an-agent#tailscale-funnel) gives you a free HTTPS address.
+Installing for someone as an AI agent? Follow [install.txt](https://openhut.dev/docs/install.txt). People: [paste one prompt](/install-with-an-agent) into your coding agent and it does this for you. The installer asks how people will reach OpenHut: [Tailscale Funnel, Cloudflare Tunnel or your own domain](/install-with-an-agent#pick-how-people-reach-it). No domain? Tailscale Funnel is free.
 
 ## What you need
 
@@ -25,7 +25,7 @@ On the server:
 curl -fsSL https://openhut.dev | sh
 ```
 
-It downloads OpenHut, starts it and prints the address to open, like `http://203.0.113.7`.
+It asks how people will reach OpenHut (Tailscale Funnel, Cloudflare Tunnel, your own domain, or decide later), downloads it, starts it and prints the address to open.
 
 </Step>
 <Step>
