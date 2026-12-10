@@ -149,7 +149,7 @@ const terminal = defineTool({
   execute: async (args, api, context) => {
     const { agent, org } = await originOf(api.conversationId)
     const { command, timeout_seconds: seconds } = args as { command: string; timeout_seconds?: number }
-    if (BY_HAND.test(command)) throw new Error('Start Claude Code with claude_code_run and Codex with codex_run (through call_tool), not the terminal: only they put the run\'s card in the chat and follow it with no time limit.')
+    if (BY_HAND.test(command)) throw new Error('Start Claude Code and Codex with delegate (through call_tool), not the terminal: only delegate puts the run\'s card in the chat and follows it with no time limit.')
     const ran = await awaitWithContext(shell({ org, agentId: agent.id, command, timeoutMs: seconds ? seconds * 1000 : undefined }), context)
     const text = `${ran.output}${ran.timedOut ? '\n[stopped: the command ran too long]' : ''}\n[exit code ${ran.code}]`
     if (ran.code !== 0) throw new Error(text)

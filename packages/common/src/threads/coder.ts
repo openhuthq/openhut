@@ -4,17 +4,18 @@ export const CoderRun = z.object({
   id: z.string(),
   coder: z.enum(['claude', 'codex']),
   title: z.string(),
-  status: z.enum(['working', 'done', 'failed']),
+  status: z.enum(['working', 'paused', 'done', 'failed']),
   plan: z.array(z.object({ text: z.string(), state: z.enum(['done', 'doing', 'todo']) })),
   steps: z.array(z.object({ text: z.string(), done: z.boolean() })),
   text: z.string(),
   files: z.array(z.object({ path: z.string(), added: z.number(), removed: z.number() })),
   ms: z.number(),
   session: z.optional(z.string()),
+  made: z.optional(z.array(z.object({ id: z.string(), title: z.string(), kind: z.string(), access: z.string(), size: z.number() }))),
 })
 export type CoderRun = z.infer<typeof CoderRun>
 
-type Run = Omit<CoderRun, 'id' | 'title' | 'ms'>
+type Run = Omit<CoderRun, 'id' | 'title' | 'ms' | 'made'>
 type Json = Record<string, unknown>
 
 const CODERS = { claude: 'Claude Code', codex: 'Codex' } as const

@@ -197,7 +197,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
       {working && (dock ? createPortal(working, dock) : working)}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} agentId={agentId} card={part.data} done={said?.(doneText(part.data)) ?? false} />)}
-      {message.parts.map((part, index) => part.type === 'data-coder' && <CoderCard key={index} run={part.data} />)}
+      {message.parts.map((part, index) => part.type === 'data-coder' && <CoderCard key={index} run={part.data} agentId={agentId} threadId={threadId} Page={parts.Artifact} />)}
       {message.parts.map((part, index) => part.type === 'data-artifact' && <parts.Artifact key={index} agentId={agentId} threadId={threadId} data={part.data} />)}
       {message.parts.flatMap((part, index) => part.type === 'data-asked' ? part.data.map((each, at) => <AskedCard key={`${index}-${at}`} asked={each} helper={agents.find((agent) => agent.id === each.agentId)} />) : [])}
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
