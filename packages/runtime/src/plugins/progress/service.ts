@@ -8,7 +8,7 @@ import type { Database } from '../../server/platform/db-schema.ts'
 import { emit, log } from '../../server/platform/events.ts'
 import { HttpError, messageOf } from '../../server/platform/http-error.ts'
 import { teamService } from '../../server/team/team-service.ts'
-import { threadService } from '../../server/threads/thread-service.ts'
+import { MAIN_KEY, threadService } from '../../server/threads/thread-service.ts'
 
 const MAX_LISTED = 50
 const MAX_LINKS = 20
@@ -16,7 +16,7 @@ const DAY_MS = 86_400_000
 const ISSUE_URL = /^https:\/\/linear\.app\/([\w-]+)\/issue\/([a-z][a-z0-9]*-\d+)(?:[/?#].*)?$/i
 const ISSUE_IN = /https:\/\/linear\.app\/[\w-]+\/issue\/[a-z][a-z0-9]*-\d+/i
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)\/?(?:[?#].*)?$/i
-const NO_THREAD = 'This chat has no progress of its own: work someone asks for gets its own thread. Ask them to start one, or answer in the thread the work came from.'
+const NO_THREAD = 'This chat can\'t hold progress. Call update_thread from the OpenHut chat the work is in.'
 
 export const STATE_NAMES: Record<ProgressState, string> = { working: 'Working', needs_you: 'Needs you', in_review: 'In review', done: 'Done' }
 export const PR_FAILS = 30
@@ -83,17 +83,22 @@ async function move({ row, state, waitingOn = null }: { row: ThreadRow; state: P
   return db.updateTable('thread').set({ progress_state: state, waiting_on: waiting, progress_at: new Date() }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
 }
 
+async function rowOf({ agentId, id }: { agentId: string; id: string }): Promise<ThreadRow | undefined> {
+  if (id === agentId) return threadService.mainProgress(agentId)
+  return db.selectFrom('thread').selectAll().where('id', '=', id).executeTakeFirst()
+}
+
 async function threadOf({ agentId, origin }: { agentId: string; origin: unknown }): Promise<ThreadRow> {
   const parsed = Origin.safeParse(origin).data
   const id = parsed ? await threadService.threadOfOrigin({ agentId, origin: parsed }) : undefined
-  const row = id ? await db.selectFrom('thread').selectAll().where('id', '=', id).executeTakeFirst() : undefined
+  const row = id ? await rowOf({ agentId, id }) : undefined
   if (!row) throw new HttpError(409, NO_THREAD)
   return row
 }
 
 async function turnThread(agentId: string): Promise<ThreadRow | undefined> {
   const turn = threadService.turnOf(agentId)
-  return turn ? db.selectFrom('thread').selectAll().where('id', '=', turn.threadId).executeTakeFirst() : undefined
+  return turn ? rowOf({ agentId, id: turn.threadId }) : undefined
 }
 
 const prsOf = (threadId: string): Promise<LinkRow[]> => db.selectFrom('thread_link').selectAll().where('thread_id', '=', threadId).where('kind', '=', 'pr').execute()
@@ -116,6 +121,12 @@ async function linkIssue({ row, url, title, state }: { row: ThreadRow; url: stri
   return issue.key
 }
 
+async function fresh(row: ThreadRow): Promise<ThreadRow> {
+  await db.deleteFrom('thread_link').where('thread_id', '=', row.id).execute()
+  const agent = await db.selectFrom('agent').select('name').where('id', '=', row.agent_id).executeTakeFirstOrThrow()
+  return db.updateTable('thread').set({ title: agent.name, steps: JSON.stringify([]), owner: null, waiting_on: null, progress_state: null }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
+}
+
 async function room(threadId: string): Promise<void> {
   const count = await db.selectFrom('thread_link').select((eb) => eb.fn.countAll<number>().as('n')).where('thread_id', '=', threadId).executeTakeFirstOrThrow()
   if (Number(count.n) >= MAX_LINKS) throw new HttpError(400, `A thread holds at most ${MAX_LINKS} links. Start a new thread for this work.`)
@@ -133,6 +144,7 @@ export const progressService = {
     if (issue) parseIssue(issue)
     const owned = owner === undefined ? undefined : ownerOf({ people: await teamService.listPeople(), said: owner })
     let row = await threadOf({ agentId, origin })
+    if (row.key === MAIN_KEY && row.progress_state === 'done' && state !== 'done') row = await fresh(row)
     if (title?.trim() || steps || owned !== undefined) {
       row = await db.updateTable('thread').set({ ...title?.trim() && { title: title.trim(), title_by: 'person' as const }, ...steps && { steps: JSON.stringify(steps) }, ...owned !== undefined && { owner: owned }, progress_at: new Date() })
         .where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()

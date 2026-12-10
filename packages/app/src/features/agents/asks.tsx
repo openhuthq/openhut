@@ -1,13 +1,12 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowRight02Icon, PencilEdit02Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
+import { ArrowRight02Icon, PencilEdit02Icon, PlusSignIcon, Undo02Icon } from '@hugeicons/core-free-icons'
 import type { Ask } from '@openhut/common/asks/ask.ts'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Face } from '@/components/agent-face'
-import { I } from '@/components/kit'
-import { Option, RequestCard, type Decided } from '@/components/request-card'
-import { CARD_SHELL } from '@/components/chat-card'
+import { CARD_LINK, I } from '@/components/kit'
+import { Approve, RequestCard, type Decided } from '@/components/request-card'
 import { cn } from '@/lib/utils'
 import { agentChangeOf, changedLines, type AskExtra, type AskIcon, type DiffLine } from '@/lib/asks'
 import { ago } from '@/lib/format'
@@ -54,29 +53,41 @@ const SelfChange: AskExtra = ({ agent, ask }) => {
   const soul = typeof ask.input.soul === 'string' ? ask.input.soul : undefined
   const oldName = open ? agent.name : before.name
   const pick = (verb: 'approvals' | 'declines' | 'undos') => answer.mutate({ id: ask.id, verb, body: {} })
-  if (ask.status === 'undone') return <div className={cn(CARD_SHELL, 'flex-row items-center gap-3 px-3.5 py-3')}>
-    <span className="shrink-0 opacity-70"><Face agent={agent} size={24} /></span>
-    <span className="text-[13px] text-mute">You undid {agent.name}’s {soul !== undefined ? 'soul' : instructions === undefined ? 'name' : 'instruction'} change. It’s back to how it was.</span>
+  if (ask.status === 'undone') return <div data-ask className="flex max-w-[560px] min-w-0 items-center gap-2 text-[13px]">
+    <I icon={Undo02Icon} size={14} className="shrink-0 text-mute" />
+    <span className="min-w-0 text-mute">You undid {agent.name}’s {soul !== undefined ? 'soul' : instructions === undefined ? 'name' : 'instruction'} change. It’s back to how it was.</span>
   </div>
   const diff = soul !== undefined ? changedLines({ before: soulOf(open ? agent.soul : before.soul), after: soulOf(soul) }) : instructions === undefined ? undefined : changedLines({ before: open ? agent.instructions : before.instructions ?? '', after: instructions })
   const count = diff ? diff.removed + diff.added : 0
-  const toggle = diff && count > 0 && <Button type="button" variant="ghost" size="sm" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide changes' : `Show ${count === 1 ? '1 change' : `${count} changes`}`}</Button>
-  const tally = diff && count > 0 && <span className="font-mono text-xs text-mute"><span className="text-tone-red">−{diff.removed}</span> <span className="text-tone-green">+{diff.added}</span></span>
+  const toggle = diff && count > 0 && <ChangesToggle count={count} shown={shown} onToggle={() => setShown(!shown)} />
+  const tally = diff && count > 0 && <Tally removed={diff.removed} added={diff.added} />
   return <RequestCard agent={agent} change={ask} action={PENCIL} aside={ago(ask.createdAt)}
     title={<><b>{agent.name}</b> {verbOf({ status: ask.status, renamed: name !== undefined, instructions: instructions !== undefined, soul: soul !== undefined })}</>}
-    description={`“${ask.description}”`} error={answer.error?.message} decided={DECIDED[ask.status]}
-    after={<>{toggle}<span className="ml-auto flex items-center gap-3">{tally}{ask.status === 'done' && agent.canEdit && <Button type="button" variant="secondary" size="sm" disabled={answer.isPending} onClick={() => pick('undos')}>Undo</Button>}</span></>}
+    description={<>“{ask.description}”</>} error={answer.error?.message} decided={DECIDED[ask.status]}
+    after={<>{tally}{toggle}{ask.status === 'done' && agent.canEdit && <Button type="button" variant="bare" className={cn(CARD_LINK, '-mr-1.5 ml-auto')} disabled={answer.isPending} onClick={() => pick('undos')}>Undo</Button>}</>}
     actions={<>
-      <Option label="Approve" disabled={answer.isPending} onClick={() => pick('approvals')} />
+      <Approve disabled={answer.isPending} onClick={() => pick('approvals')} />
+      {tally && <span className="px-1">{tally}</span>}
       {toggle}
-      <span className="ml-auto">{tally}</span>
     </>}>
-    {name !== undefined && <div className="flex min-w-0 flex-wrap items-center gap-2.5 text-[13px]">
-      {oldName && <><span className="rounded-lg bg-soft px-2.5 py-1 text-mute">{oldName}</span><I icon={ArrowRight02Icon} size={16} className="text-mute" /></>}
-      <span className="rounded-lg bg-tone-green-subtle px-2.5 py-1 text-ink">{name}</span>
-    </div>}
+    {name !== undefined && <NameChange from={oldName} to={name} />}
     {diff && count > 0 && shown && <Diff lines={diff.lines} unchanged={diff.unchanged} />}
   </RequestCard>
+}
+
+function NameChange({ from, to }: { from?: string; to: string }) {
+  return <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-[13px]">
+    {from && <><span className="text-mute">{from}</span><I icon={ArrowRight02Icon} size={14} className="shrink-0 text-mute-2" /></>}
+    <span className="font-medium text-ink">{to}</span>
+  </span>
+}
+
+function Tally({ removed, added }: { removed: number; added: number }) {
+  return <span className="font-mono text-xs whitespace-nowrap"><span className="text-tone-red">−{removed}</span> <span className="text-tone-green">+{added}</span></span>
+}
+
+function ChangesToggle({ count, shown, onToggle }: { count: number; shown: boolean; onToggle: () => void }) {
+  return <Button type="button" variant="bare" className={CARD_LINK} aria-expanded={shown} onClick={onToggle}>{shown ? 'Hide changes' : `Show ${count === 1 ? '1 change' : `${count} changes`}`}</Button>
 }
 
 const PLUS = { icon: PlusSignIcon, hue: 'text-hue-green' }
@@ -108,24 +119,21 @@ const AgentChange: AskExtra = ({ agent, ask }) => {
   const verb = creating ? (ask.status === 'done' ? 'created' : 'wants to create') : (ask.status === 'done' ? 'changed' : 'wants to change')
   return <RequestCard agent={agent} change={ask} action={creating ? PLUS : PENCIL} aside={ago(ask.createdAt)}
     title={<><b>{agent.name}</b> {verb} {creating ? 'an agent' : <b>{name}</b>}</>}
-    description={`“${ask.description}”`} error={answer.error?.message}
+    description={<>“{ask.description}”</>} error={answer.error?.message}
     actions={<>
-      <Option type="submit" form={formId} label="Approve" disabled={answer.isPending} />
-      {!editing && <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>Edit</Button>}
-      {diff && count > 0 && !editing && <Button type="button" variant="ghost" size="sm" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide changes' : `Show ${count === 1 ? '1 change' : `${count} changes`}`}</Button>}
+      <Approve type="submit" form={formId} disabled={answer.isPending} />
+      {!editing && <Button type="button" variant="bare" className={CARD_LINK} onClick={() => setEditing(true)}>Edit</Button>}
+      {diff && count > 0 && !editing && <ChangesToggle count={count} shown={shown} onToggle={() => setShown(!shown)} />}
     </>}>
-    <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] items-start gap-x-4 gap-y-2.5 text-[13px]">
+    <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] items-start gap-x-4 gap-y-1 text-[13px]">
       <Row label="For"><span className="flex h-7 min-w-0 items-center gap-2 text-ink">{target ? <Face agent={target} size={20} /> : <Face agent={face} size={20} />}<span className="truncate">{name}</span>{creating && <span className="rounded-full border border-hair px-1.5 text-xs text-mute">New</span>}</span></Row>
-      {!editing && !creating && change.name !== undefined && <Row label="Name"><span className="flex min-w-0 flex-wrap items-center gap-2">
-        {target && <><span className="rounded-lg bg-soft px-2.5 py-1 text-mute">{target.name}</span><I icon={ArrowRight02Icon} size={16} className="text-mute" /></>}
-        <span className="rounded-lg bg-tone-green-subtle px-2.5 py-1 text-ink">{change.name}</span>
-      </span></Row>}
+      {!editing && !creating && change.name !== undefined && <Row label="Name"><span className="flex min-h-7 items-center"><NameChange from={target?.name} to={change.name} /></span></Row>}
       {!editing && change.summary !== undefined && <Row label="Job"><span className="block py-1 leading-5 text-ink [overflow-wrap:anywhere]">{change.summary || '—'}</span></Row>}
       {!editing && change.instructions !== undefined && <Row label="Instructions">{creating || !diff
         ? <pre className="m-0 max-h-48 overflow-y-auto rounded-[10px] bg-canvas px-3 py-1 font-mono text-xs whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{change.instructions}</pre>
         : count === 0 ? <span className="block leading-7 text-mute">No changes</span>
         : <div className="flex flex-col gap-1.5">
-          <span className="font-mono text-xs leading-7 text-mute"><span className="text-tone-red">−{diff.removed}</span> <span className="text-tone-green">+{diff.added}</span> lines</span>
+          <span className="leading-7"><Tally removed={diff.removed} added={diff.added} /> <span className="text-xs text-mute">lines</span></span>
           {shown && <Diff lines={diff.lines} unchanged={diff.unchanged} />}
         </div>}</Row>}
     </dl>

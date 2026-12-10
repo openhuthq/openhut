@@ -15,13 +15,15 @@ import { isBrand } from '@/components/brand-icons'
 import { CONNECTION_TITLES } from '@openhut/common/connections/connection.ts'
 import { personName } from '@/lib/format'
 import { I, Row, Rows } from '@/components/kit'
-import { PhoneTitle, SheetClose, SheetTitle, useEdgeBack } from '@/components/push-list'
+import { BackButton, SheetTitle, useEdgeBack } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
 import { open } from '@/lib/router'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { CATEGORIES, fromTeam, inCategory, TEMPLATES, type Category, type Template } from '@/features/templates/catalog'
 import { useCreateFromTemplate, useRemoveTemplate, useTeamTemplates } from '@/features/templates/api'
+
+const BLANK = { title: 'Blank agent', note: 'Name it and tell it its job.' }
 
 const shown = (template: Template) => ({ id: template.id, instructions: '', face: template.face })
 
@@ -31,17 +33,21 @@ export function TemplatesDialog({ opened, onClose, onScratch }: { opened: string
   const [category, setCategory] = useState<Category>('All')
   const body = useRef<HTMLDivElement>(null)
   const show = (id?: string) => { open(id ? `templates:${id}` : 'templates'); body.current?.scrollTo({ top: 0 }) }
-  return <Dialog size="window" label="Templates" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-fit max-h-[calc(100vh-64px)] w-[min(920px,calc(100vw-32px))] flex-col pb-5 phone:bg-sidebar">
-    <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" title="Close (Esc)" className="absolute top-3.5 right-4 z-10 rounded-full text-mute" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
-    <SheetClose value={onClose}><Header detail={detail} onBack={() => show()} onClose={onClose} /></SheetClose>
+  return <Dialog size="full" label="Templates" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-fit max-h-[calc(100vh-64px)] w-[min(920px,calc(100vw-32px))] flex-col pb-5 phone:bg-sidebar phone:pb-0">
+    <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" title="Close (Esc)" className="absolute top-3.5 right-4 z-10 rounded-full text-mute phone:hidden" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
+    <Header detail={detail} onBack={() => show()} onClose={onClose} />
     {detail ? <Detail key={detail.id} template={detail} body={body} onBack={() => show()} /> : <Library templates={[...TEMPLATES, ...team]} category={category} onCategory={setCategory} body={body} onOpen={show} onScratch={onScratch} />}
   </Dialog>
 }
 
 function Header({ detail, onBack, onClose }: { detail?: Template; onBack: () => void; onClose: () => void }) {
   const phone = useMedia(PHONE)
-  if (phone) return <header className="relative shrink-0">
-    {detail ? <div className="pt-4"><PhoneTitle back="Templates" title={detail.name} onBack={onBack} /></div> : <div className="pt-4"><SheetTitle title="Templates" /></div>}
+  if (phone) return <header className="shrink-0">
+    <div className="flex h-12 items-center px-2">
+      {detail ? <BackButton label="Templates" onBack={onBack} className="ml-0" /> : <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Close" title="Close" onClick={onClose}><I icon={Cancel01Icon} size={20} /></Button>}
+      {detail && <Button variant="ghost" type="button" size="icon" className="ml-auto text-ink" aria-label="Close" title="Close" onClick={onClose}><I icon={Cancel01Icon} size={20} /></Button>}
+    </div>
+    <SheetTitle title={detail?.name ?? 'Templates'} done={false} />
     <DialogTitle className="sr-only">{detail?.name ?? 'Templates'}</DialogTitle>
   </header>
   return <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-hair px-4 pr-14">
@@ -72,7 +78,10 @@ function Library({ templates, category, onCategory, body, onOpen, onScratch }: {
       </ToggleGroup>
     </div>
     <div ref={body} className="h-[572px] max-h-[calc(100vh-220px)] min-h-0 overflow-y-auto px-8 pt-5 pb-3 phone:h-auto phone:max-h-none phone:flex-1 phone:px-4">
-      {phone && <Rows>{picked.map((template) => <Row key={template.id} icon={<span className="-m-1.5 grid"><Face agent={shown(template)} size={40} /></span>} title={template.name} note={template.summary} onClick={() => onOpen(template.id)} />)}</Rows>}
+      {phone && <Rows>
+        {category === 'All' && <Row icon={<span className="-m-1.5 grid size-10 place-items-center rounded-full border border-dashed border-mid text-body"><I icon={PlusSignIcon} size={20} /></span>} title={BLANK.title} note={BLANK.note} onClick={onScratch} />}
+        {picked.map((template) => <Row key={template.id} icon={<span className="-m-1.5 grid"><Face agent={shown(template)} size={40} /></span>} title={template.name} note={template.summary} onClick={() => onOpen(template.id)} />)}
+      </Rows>}
       {!phone && big.length > 0 && <div className="mb-4"><Grid><Scratch onClick={onScratch} />{big.map((template) => <Card key={template.id} template={template} onOpen={onOpen} big />)}</Grid></div>}
       {!phone && <Grid>{rest.map((template) => <Card key={template.id} template={template} onOpen={onOpen} by={template.team?.sharedBy} />)}</Grid>}
     </div>
@@ -102,8 +111,8 @@ function Scratch({ onClick }: { onClick: () => void }) {
     className="group flex min-w-0 flex-col items-stretch overflow-hidden rounded-xl border border-dashed border-mid bg-card text-left transition-colors duration-150 hover:border-mute-2 focus-visible:border-mute-2">
     <span className="grid h-[132px] place-items-center bg-tint"><span className="grid size-14 place-items-center rounded-full border border-mid text-body transition-transform duration-200 ease-(--ease-spring) group-hover:scale-105"><I icon={PlusSignIcon} size={22} /></span></span>
     <span className="flex flex-col gap-1 px-4 pt-3.5 pb-4">
-      <span className="text-sm font-medium text-ink">From scratch</span>
-      <span className="line-clamp-2 min-h-[36px] text-[13px]/[18px] font-book text-mute">Name it and tell it its job.</span>
+      <span className="text-sm font-medium text-ink">{BLANK.title}</span>
+      <span className="line-clamp-2 min-h-[36px] text-[13px]/[18px] font-book text-mute">{BLANK.note}</span>
     </span>
   </Button>
 }
@@ -118,7 +127,7 @@ function PhoneActions({ template, link }: { template: Template; link: string }) 
   const make = (shared: boolean, customize = false) => create.mutate({ template, shared, customize }, { onError: toastError })
   const [copied, setCopied] = useState(false)
   return <div className="mt-4 flex flex-col gap-4">
-    <Button type="button" size="lg" className="w-full" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
+    <Button type="button" size="lg" className="w-full" disabled={create.isPending} onClick={() => make(false)}>Create</Button>
     <Rows>
       <Row icon={<I icon={UserGroupIcon} size={20} className="text-hue-blue" />} title="Create for the team" disabled={create.isPending} onClick={() => make(true)} />
       <Row icon={<I icon={PencilEdit02Icon} size={20} className="text-hue-blue" />} title="Customize first" disabled={create.isPending} onClick={() => make(false, true)} />
@@ -131,7 +140,7 @@ function CreateButton({ template }: { template: Template }) {
   const create = useCreateFromTemplate()
   const make = (shared: boolean, customize = false) => create.mutate({ template, shared, customize }, { onError: toastError })
   return <span className="inline-flex">
-    <Button type="button" className="rounded-r-none" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
+    <Button type="button" className="rounded-r-none" disabled={create.isPending} onClick={() => make(false)}>Create</Button>
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button type="button" size="icon" aria-label={`More ways to create ${template.name}`} disabled={create.isPending}
         className="rounded-l-none border-l border-primary-foreground/20" />}><I icon={ArrowDown01Icon} size={14} /></DropdownMenuTrigger>

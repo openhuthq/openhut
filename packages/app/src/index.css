@@ -335,6 +335,8 @@
   .float { box-shadow: 0 4px 14px -2px oklch(0% 0 0 / .1), 0 1px 3px oklch(0% 0 0 / .06) }
   :root[data-theme='dark'] .float { background-color: oklch(100% 0 0 / .09); box-shadow: inset 0 0 0 .5px oklch(100% 0 0 / .12) }
   html[data-keyboard] .composer-dock { padding-bottom: 4px }
+  html[data-keyboard-steady] .rides-keyboard { transition: scale .4s var(--ease-spring), translate .4s var(--ease-spring), filter .4s var(--ease-spring) }
+  html[data-keyboard-steady] :is(.composer-dock, [data-thread-view] [aria-live]) { transition: none }
 }
 :root[data-theme='dark'] svg[data-art] { stroke: oklch(88% 0 0) }
 html[data-native] { -webkit-touch-callout: none }
@@ -349,7 +351,7 @@ html[data-native] :is(.msg-t, .msg-t *, [data-selectable], [data-selectable] *, 
 
 [data-answers] [data-slot=button]:not([data-tool]) { height: auto; min-height: 30px; max-width: 100%; justify-content: center; border-radius: 15px; padding: 4px 14px; white-space: normal }
 @media (max-width: 640px) {
-  [data-answers] [data-slot=button]:not([data-tool]) { min-height: 40px; border-radius: 20px }
+  [data-answers] [data-slot=button]:not([data-tool]) { min-height: 32px; border-radius: 16px }
 }
 
 @keyframes undo-in { from { translate: 0 120px } }

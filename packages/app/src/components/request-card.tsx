@@ -5,7 +5,7 @@ import type { Agent } from '@openhut/common/agents/agent.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
 import { AskActions, type Words } from '@/components/ask-actions'
 import { ErrorNote } from '@/components/error-note'
-import { I } from '@/components/kit'
+import { CARD_BUTTON, I } from '@/components/kit'
 import { askLine } from '@/lib/asks'
 import { Face } from '@/components/agent-face'
 import { HoldAnswer } from '@/lib/queries/asks'
@@ -37,32 +37,36 @@ export function RequestCard({ agent, change, action, title, description = change
     <ErrorNote message={error} />
     <div className="-mt-1.5 first:mt-4"><AskActions agent={agent} ask={change} words={words}>{actions}</AskActions></div>
   </div>
-  if (!pending && decided && !after) return <div data-ask className="flex max-w-[560px] min-w-0 flex-col gap-1 text-sm phone:text-[16px] motion-safe:animate-[fold_.35s_cubic-bezier(.2,.8,.2,1)]">
-    <span className="flex min-w-0 items-center gap-2">
+  if (!pending && decided && !after) return <div data-ask className="flex max-w-[560px] min-w-0 flex-col gap-0.5 text-[13px] motion-safe:animate-[fold_.35s_cubic-bezier(.2,.8,.2,1)]">
+    <span className="flex min-h-7 min-w-0 items-center gap-2">
       <Mark status={change.status} />
       <span className={cn('min-w-0 truncate [&_b]:font-semibold', change.status === 'done' ? 'font-medium text-ink' : 'text-body')}>{typeof title === 'string' ? <Md text={title} inline /> : title}</span>
       <span className="min-w-0 truncate text-mute">· {change.status === 'done' && change.note ? change.note : decided.label}</span>
     </span>
-    {change.note && change.status !== 'done' && <span className="pl-6 text-[13px] whitespace-pre-wrap text-mute [overflow-wrap:anywhere]">{askLine(change)}</span>}
+    {change.note && change.status !== 'done' && <span className="pl-[22px] text-[13px] whitespace-pre-wrap text-mute [overflow-wrap:anywhere]">{askLine(change)}</span>}
     <ErrorNote message={error} />
   </div>
-  return <div data-ask className="flex max-w-[560px] motion-safe:animate-[grow_.3s_cubic-bezier(.2,.8,.2,1)] min-w-0 flex-col gap-2.5 overflow-hidden rounded-lg border border-hair bg-card px-4 pt-3.5 pb-4 text-sm phone:text-[16px]">
-    <div className="flex flex-col gap-1">
-    <div className="flex min-w-0 items-start gap-3">
-      <span className="relative mt-px shrink-0"><Face agent={agent} size={24} />
-        {action && <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-card"><I icon={action.icon} size={13} className={action.hue} /></span>}
+  return <div data-ask className="flex max-w-[560px] motion-safe:animate-[grow_.3s_cubic-bezier(.2,.8,.2,1)] min-w-0 flex-col gap-2 overflow-hidden rounded-lg border border-hair bg-card px-3.5 py-3 text-sm">
+    <div className="flex flex-col gap-0.5">
+    <div className="flex min-w-0 items-start gap-2.5">
+      <span className="relative shrink-0"><Face agent={agent} size={20} />
+        {action && <span className="absolute -right-1 -bottom-1 grid size-[15px] place-items-center rounded-full bg-card"><I icon={action.icon} size={11} className={action.hue} /></span>}
       </span>
-      <span className="min-w-0 flex-1 text-base/[24px] font-semibold text-ink [overflow-wrap:anywhere] [&_b]:font-semibold">{typeof title === 'string' ? <Md text={title} inline /> : title}</span>
-      {aside && <span className="shrink-0 text-xs whitespace-nowrap text-mute">{aside}</span>}
+      <span className="min-w-0 flex-1 text-sm/[20px] font-medium text-ink [overflow-wrap:anywhere] [&_b]:font-medium">{typeof title === 'string' ? <Md text={title} inline /> : title}</span>
+      {aside && <span className="shrink-0 text-xs/[20px] whitespace-nowrap text-mute">{aside}</span>}
     </div>
-    {why && <span className="pl-9 text-mute [overflow-wrap:anywhere]">{why}</span>}
+    {why && <span className="pl-[30px] text-[13px]/[18px] text-mute [overflow-wrap:anywhere]">{why}</span>}
     </div>
     {children}
     {change.note && !pending && change.status !== 'done' && <span className="text-[13px] whitespace-pre-wrap text-mute [overflow-wrap:anywhere]">{askLine(change)}</span>}
-    {!pending && decided && <div className="flex flex-wrap items-center gap-3"><Outcome decided={change.status === 'done' && change.note ? { label: change.note, tone: 'success' } : decided} />{after}</div>}
+    {!pending && decided && <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px]"><Outcome decided={change.status === 'done' && change.note ? { label: change.note, tone: 'success' } : decided} />{after}</div>}
     {pending && (agent.canEdit || change.anyone ? <div><AskActions agent={agent} ask={change} words={words}>{actions}</AskActions></div> : <span className="text-[13px] text-mute">Waiting for {agent.name}’s owner.</span>)}
     <ErrorNote message={error} />
   </div>
+}
+
+export function Approve({ label = 'Approve', disabled, onClick, type = 'button', form }: { label?: ReactNode; disabled?: boolean; onClick?: () => void; type?: 'button' | 'submit'; form?: string }) {
+  return <Button data-option type={type} form={form} size="sm" className={CARD_BUTTON} disabled={disabled} onClick={onClick}>{label}</Button>
 }
 
 export function Option({ label, hint, recommended, danger, disabled, busy, onClick, type = 'button', form }: { label: ReactNode; hint?: ReactNode; recommended?: boolean; danger?: boolean; disabled?: boolean; busy?: boolean; onClick?: () => void; type?: 'button' | 'submit'; form?: string }) {
@@ -80,14 +84,14 @@ function OptionText({ label, hint, recommended, danger }: { label: ReactNode; hi
 }
 
 function Outcome({ decided }: { decided: Decided }) {
-  if (decided.tone === 'secondary') return <span className="text-sm text-mute">{decided.label}</span>
-  return <span className="inline-flex items-center gap-1.5 text-base font-medium text-ink"><I icon={CheckmarkCircle02Icon} size={16} className="animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)] text-hue-green" />{decided.label}</span>
+  if (decided.tone === 'secondary') return <span className="text-[13px] text-mute">{decided.label}</span>
+  return <span className="inline-flex min-h-7 items-center gap-1.5 text-[13px] font-medium text-ink"><I icon={CheckmarkCircle02Icon} size={14} className="animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)] text-hue-green" />{decided.label}</span>
 }
 
 const MARKS = { done: CheckmarkCircle02Icon, declined: CancelCircleIcon, expired: Clock01Icon, undone: Undo02Icon, open: CheckmarkCircle02Icon }
 
 function Mark({ status }: { status: Ask['status'] }) {
-  return <I icon={MARKS[status]} size={16} className={cn('shrink-0', status === 'done' ? 'text-hue-green motion-safe:animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)]' : 'text-mute')} />
+  return <I icon={MARKS[status]} size={14} className={cn('shrink-0', status === 'done' ? 'text-hue-green motion-safe:animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)]' : 'text-mute')} />
 }
 
 export function Details({ label = 'Details', open, children }: { label?: string; open?: boolean; children: ReactNode }) {

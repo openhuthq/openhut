@@ -62,6 +62,8 @@ const Answered = z.object({ metadata: z.object({ answered: z.string() }) })
 const LABEL = /^(?=.*wrote:)/gimu
 const IN_THREAD = '(You were asked in this thread. Your answer is posted here, so don\'t also post it in the channel the thread is in.)'
 export const APP_ORIGIN: ThreadOrigin = { platform: 'app', label: 'OpenHut' }
+export const MAIN_KEY = 'main'
+const isMainRow = (row: { key: string | null }): boolean => row.key === MAIN_KEY
 const NEW_THREAD = 'New thread'
 const STOPPED = 'Stopped.'
 export const TEXT_MS = 50
@@ -106,12 +108,14 @@ export const threadService = {
     const rows = await db.selectFrom('thread').selectAll().$if(progress, (query) => query.where('progress_state', 'is not', null)).$if(!archived && !progress, (query) => query.where('archived_at', 'is', null)).execute()
     const chats: Chat[] = [...archived || mine || progress ? [] : agents.map((agent) => ({ id: agent.id, agent })), ...rows.flatMap((row) => {
       const agent = byId.get(row.agent_id)
-      return agent ? [{ id: row.id, agent, row }] : []
+      if (!agent || (isMainRow(row) && !progress)) return []
+      return [isMainRow(row) ? { id: agent.id, agent } : { id: row.id, agent, row }]
     })]
     const threads = await Promise.all(chats.map(async (chat) => {
       const said = await saidOf(chat).catch(() => [])
       if (!said.length && !progress) return []
-      const thread = threadOf({ chat, said, view })
+      const main = progress && !chat.row ? view.mains.get(chat.id) : undefined
+      const thread = { ...threadOf({ chat, said, view }), ...main && { title: main.title } }
       if (!progress && thread.archived !== archived) return []
       return !mine || mineFor({ thread, view }) ? [thread] : []
     }))
@@ -184,10 +188,17 @@ export const threadService = {
   async update({ actor, id, title, progress }: { actor: Caller; id: string; title?: string; progress?: 'working' | 'done' }): Promise<Thread> {
     const chat = await chatOf(id)
     await runner({ actor, id: chat.agent.id })
-    if (!chat.row) throw new HttpError(400, 'An agent\'s main chat is named after the agent and has no progress. Rename the agent instead.')
+    if (!chat.row && title) throw new HttpError(400, 'An agent\'s main chat is named after the agent. Rename the agent instead.', { param: 'title' })
+    if (!chat.row && !await db.selectFrom('thread').select('id').where('id', '=', id).executeTakeFirst()) throw new HttpError(400, 'This chat has no progress yet. Its agent sets it while it works.', { param: 'progress' })
     await db.updateTable('thread').set({ ...title && { title: title.slice(0, THREAD_TITLE_MAX), title_by: 'person' as const }, ...progress && { progress_state: progress, waiting_on: null, progress_at: new Date() } }).where('id', '=', id).execute()
     emit({ name: 'thread.updated', actor, target: { type: 'thread', id, agentId: chat.agent.id } })
     return threadService.view({ actor, id })
+  },
+
+  async mainProgress(agentId: string): Promise<Selectable<Database['thread']>> {
+    const agent = await findRow({ table: 'agent', id: agentId, missing: MISSING })
+    await db.insertInto('thread').values({ id: agent.id, agent_id: agent.id, key: MAIN_KEY, title: agent.name, origin: JSON.stringify(APP_ORIGIN) }).onConflict((conflict) => conflict.doNothing()).execute()
+    return db.selectFrom('thread').selectAll().where('id', '=', agent.id).executeTakeFirstOrThrow()
   },
 
   async autoName({ threadId }: { threadId: string }): Promise<string | undefined> {
@@ -302,7 +313,7 @@ export const threadService = {
   },
 
   async all(): Promise<string[]> {
-    const [agents, rows] = await Promise.all([db.selectFrom('agent').select('id').execute(), db.selectFrom('thread').select('id').where('archived_at', 'is', null).execute()])
+    const [agents, rows] = await Promise.all([db.selectFrom('agent').select('id').execute(), db.selectFrom('thread').select('id').where('archived_at', 'is', null).where('key', 'is distinct from', MAIN_KEY).execute()])
     return [...agents, ...rows].map((row) => row.id)
   },
 
@@ -388,7 +399,7 @@ export const threadService = {
   },
 
   async archiveIdle({ now = Date.now() }: { now?: number } = {}): Promise<string[]> {
-    const rows = await db.selectFrom('thread').select('id').where('archived_at', 'is', null).execute()
+    const rows = await db.selectFrom('thread').select('id').where('archived_at', 'is', null).where('key', 'is distinct from', MAIN_KEY).execute()
     const limits = new Map<string, Promise<number | null>>()
     const archived: string[] = []
     const { asks } = await waitingOn()
@@ -427,7 +438,7 @@ export const threadService = {
     const agent = await runner({ actor, id: chat.agent.id })
     const said = await saidOf(chat)
     await db.deleteFrom('message').where('thread_id', '=', id).execute()
-    if (chat.row) await db.deleteFrom('thread').where('id', '=', id).execute()
+    await db.deleteFrom('thread').where('id', '=', id).execute()
     if (chat.row) await db.deleteFrom('thread_member').where('thread_id', '=', id).execute()
     cache.delete(id)
     emit({ name: 'thread.deleted', actor, target: { type: 'thread', id, agentId: agent.id } })
@@ -966,17 +977,18 @@ async function waitingOn(): Promise<Waiting> {
 }
 
 async function viewOf(actor?: Caller): Promise<View> {
-  const [waiting, members, usable, agents, people, links] = await Promise.all([
+  const [waiting, members, usable, agents, people, links, mains] = await Promise.all([
     waitingOn(),
     actor ? threadMembers.of(actor.email) : new Map<string, MemberRow>(),
     actor ? agentService.visibleIds({ actor }) : new Set<string>(),
     db.selectFrom('agent').select(['id', 'owner_id']).execute(),
     db.selectFrom(roster()).select('email').execute(),
     db.selectFrom('thread_link').select(['thread_id', 'url', 'kind', 'label', 'title', 'state', 'checks']).orderBy('created_at').execute(),
+    db.selectFrom('thread').selectAll().where('key', '=', MAIN_KEY).execute(),
   ])
   const linked = new Map<string, Link[]>()
   for (const { thread_id, ...link } of links) linked.set(thread_id, [...linked.get(thread_id) ?? [], { ...link, checks: link.checks as Link['checks'] }])
-  return { waiting, links: linked, personId: actor?.id, members, usable, owned: new Set(agents.filter((agent) => actor && agent.owner_id === actor.id).map((agent) => agent.id)), people: new Set(people.map((row) => row.email)) }
+  return { waiting, links: linked, mains: new Map(mains.map((row) => [row.id, row])), personId: actor?.id, members, usable, owned: new Set(agents.filter((agent) => actor && agent.owner_id === actor.id).map((agent) => agent.id)), people: new Set(people.map((row) => row.email)) }
 }
 
 function waitsOn({ id, view }: { id: string; view: View }): boolean {
@@ -1115,7 +1127,7 @@ function threadOf({ chat: { id, agent, row }, said, view }: { chat: Chat; said: 
   return {
     id, object: 'thread', agentId: agent.id, lead: agent.id, members: membersOf({ said, lead: agent.id }), title: row?.title ?? agent.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, said, waiting: view.waiting }), activeTurn: turns.current(id), turns: turns.states(id), ends: endsOf({ said, lead: agent.id }), preview: previewOf(said), archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
     archived: !!row && !!(row.archived_at || member?.archived_at), startedBy: typeof author === 'string' && view.people.has(author) ? author : null, status: statusOf({ id, said, view, member }),
-    seenAt: member?.seen_at ? new Date(member.seen_at).toISOString() : null, source: origin.platform as ThreadSource, titleBy: row?.title_by ?? 'auto', progress: progressOf({ row, links: view.links.get(id) ?? [] }),
+    seenAt: member?.seen_at ? new Date(member.seen_at).toISOString() : null, source: origin.platform as ThreadSource, titleBy: row?.title_by ?? 'auto', progress: progressOf({ row: row ?? view.mains.get(id), links: view.links.get(id) ?? [] }),
     createdAt: at(said[0]?.id), updatedAt: activeAt({ chat: { id, agent, row }, said }).toISOString(),
   }
 }
@@ -1164,7 +1176,7 @@ const isWake = (message: ChatMessage): boolean => z.safeParse(Woken, message).su
 type Said = { id: string; by: string; message: ChatMessage; session?: string }
 type Inbound = { ref: string; at: Date; author: string; text: string; parts: ChatMessage['parts']; meta: Record<string, unknown> }
 type Waiting = { asks: Map<string, { agentId: string; anyone: boolean; personId: string | null }[]>; calledAt: Map<string, number> }
-type View = { waiting: Waiting; links: Map<string, Link[]>; personId?: string; members: Map<string, MemberRow>; usable: Set<string>; owned: Set<string>; people: Set<string> }
+type View = { waiting: Waiting; links: Map<string, Link[]>; mains: Map<string, Selectable<Database['thread']>>; personId?: string; members: Map<string, MemberRow>; usable: Set<string>; owned: Set<string>; people: Set<string> }
 export type ThreadPlace = Place & { url?: string }
 export type FilePart = z.infer<typeof FilePart>
 export type ImagePart = { type: 'image_url'; image_url: { url: string } }

@@ -9,6 +9,8 @@ import { agentPath } from '@/config/paths'
 import { highlight } from '@/lib/highlight'
 import { lookOf } from '@/components/agent-face'
 import { navigate } from '@/lib/router'
+import { toastError } from '@/lib/toast'
+import { launch } from '@/features/templates/launch'
 import { freeName, type Template } from '@/features/templates/catalog'
 
 const TEMPLATE_LIST = List(TeamTemplate)
@@ -22,20 +24,29 @@ export function useTeamTemplates() {
 
 export function useCreateFromTemplate() {
   const client = useQueryClient()
+  const keep = (agent: Agent) => {
+    client.setQueryData(agentKey(agent.id), agent)
+    client.setQueryData<Agent[]>(AGENTS_KEY, (agents) => agents && [...agents.filter((each) => each.id !== agent.id), agent])
+  }
   return useMutation({
-    mutationFn: async ({ template, shared, customize }: Make) => {
+    mutationFn: ({ template, shared, customize }: Make) => {
+      const text = template.kickoff
       const taken = client.getQueryData<Agent[]>(AGENTS_KEY)?.map((agent) => agent.name) ?? []
-      const made = await request({ schema: Agent, path: '/api/agents', method: 'POST', body: { name: freeName({ name: template.name, taken }), instructions: template.instructions, ...template.face && { face: template.face }, summary: template.summary, profile: template.id, shared } })
-      const running = await request({ schema: Agent, path: `/api/agents/${encodeURIComponent(made.id)}`, method: 'PATCH', body: { wanted: 'running' } })
-      if (template.kickoff && customize) holdKickoff({ agentId: made.id, text: template.kickoff })
-      else if (template.kickoff) void kickoff({ agentId: made.id, text: template.kickoff })
-      return running
-    },
-    onSuccess: (agent, { customize }) => {
-      client.setQueryData(agentKey(agent.id), agent)
-      client.setQueryData<Agent[]>(AGENTS_KEY, (agents) => agents && [...agents, agent])
-      highlight(agent.id)
-      navigate(agentPath({ agentId: agent.id, dialog: customize ? 'customize' : undefined, detail: customize ? 'draft' : undefined }))
+      return launch({
+        create: () => request({ schema: Agent, path: '/api/agents', method: 'POST', body: { name: freeName({ name: template.name, taken }), instructions: template.instructions, ...template.face && { face: template.face }, summary: template.summary, profile: template.id, shared } }),
+        show: (agent) => {
+          keep(agent)
+          highlight(agent.id)
+          navigate(agentPath({ agentId: agent.id, dialog: customize ? 'customize' : undefined, detail: customize ? 'draft' : undefined }))
+        },
+        start: (agent) => request({ schema: Agent, path: `/api/agents/${encodeURIComponent(agent.id)}`, method: 'PATCH', body: { wanted: 'running' } }).then(keep),
+        kickoff: (agent) => {
+          if (!text) return
+          if (customize) holdKickoff({ agentId: agent.id, text })
+          else void kickoff({ agentId: agent.id, text })
+        },
+        failed: (error) => toastError(error instanceof Error ? error : new Error(String(error))),
+      })
     },
   })
 }

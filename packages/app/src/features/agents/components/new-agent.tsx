@@ -71,7 +71,7 @@ function AgentForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onC
     <div className="-mx-1 mt-2 hidden h-11 w-[calc(100%+8px)] items-center phone:flex">
       <Button type="button" variant="bare" className="h-11 flex-1 px-1 text-base text-hue-blue" onClick={onClose}>Cancel</Button>
       <h2 className="m-0 text-base font-semibold">New agent</h2>
-      <span className="flex flex-1 justify-end"><Button type="submit" variant="bare" className="h-11 px-1 text-base font-semibold text-hue-blue disabled:text-mute" disabled={createAgent.isPending || !model}>{createAgent.isPending ? 'Creating…' : 'Create'}</Button></span>
+      <span className="flex flex-1 justify-end"><Button type="submit" variant="bare" className="h-11 px-1 text-base font-semibold text-hue-blue disabled:text-mute" disabled={createAgent.isPending || !model}>Create</Button></span>
     </div>
     <Steps step={setup} signing={signing} prepare={none && admin} onSigned={() => setSigning(false)} />
     <FacePicker initial={null} compact />
@@ -82,7 +82,7 @@ function AgentForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onC
       <Row title="Access"><AccessPicker owner={me?.email ?? ''} value={access} onChange={setAccess} className={PICKER} /></Row>
       <Row title="Owner"><span className={cn(PICKER, 'pointer-events-none')}>{me && <PersonFace name={me.name} email={me.email} size={16} />}<span className="min-w-0 flex-1 truncate text-left">{me?.name ?? ''}</span></span></Row>
     </div>
-    <Button type="submit" size="lg" className="w-full phone:hidden" disabled={createAgent.isPending || !model}>{createAgent.isPending ? 'Creating…' : 'Create agent'}</Button>
+    <Button type="submit" size="lg" className="w-full phone:hidden" disabled={createAgent.isPending || !model}>Create agent</Button>
     <ErrorNote message={createAgent.error?.message} />
   </form>
 }
