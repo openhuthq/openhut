@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { CoderRun } from '@openhut/common/threads/coder.ts'
-import { coderRuns, startRun, statusOf } from '../../../src/plugins/claude-code/run.ts'
+import { addCli, addMade, coderRuns, continueRun, runRow, startRun, statusOf, stopRun } from '../../../src/plugins/delegate/run.ts'
 import { inbox } from '../../../src/plugins/inbox/inbox.ts'
 import { agentd } from '../../../src/server/platform/agentd.ts'
 import { sleep } from '../../../src/server/agents/sleep.ts'
@@ -33,7 +33,7 @@ const run = promisify(execFile)
 agentd.exec = async ({ command }) => run('sh', ['-c', command], { env: { ...process.env, HOME: home }, maxBuffer: 1 << 20 })
   .then(({ stdout }) => ({ output: stdout.slice(-60_000), code: 0, timedOut: false }), (err: { stdout?: string; code?: number }) => ({ output: err.stdout ?? '', code: err.code ?? 1, timedOut: false }))
 sleep.awake = async () => {}
-const launch = ({ session }: { session?: string }) => `node ${fake} ${session ?? ''}`
+addCli({ id: 'claude', install: 'true', line: ({ session, resume }) => `node ${fake} "${resume ? session : ''}"` })
 const woken: string[] = []
 mock.method(inbox, 'receive', async ({ said }: { said: { text: string }[] }) => { woken.push(said[0]!.text) })
 
@@ -43,9 +43,9 @@ await db.insertInto('agent').values({ id: 'ag_coderrun', name: 'Builder', owner_
 
 const start = (mode: string) => {
   writeFileSync(join(home, 'mode'), mode)
-  return startRun({ agentId: 'ag_coderrun', threadId: 'ag_coderrun', coder: 'claude', launch, brief: 'Fix it', repo: home, title: 'Fix the button' })
+  return startRun({ agentId: 'ag_coderrun', threadId: 'ag_coderrun', coder: 'claude', args: ['claude', '-p', 'Fix the button'], cwd: home })
 }
-const idOf = (said: string) => said.match(/run (cr_\w+)/)![1]!
+const idOf = (said: string) => said.match(/run ([\w-]+)/)![1]!
 const card = async (id: string): Promise<CoderRun> => {
   const row = await db.selectFrom('coder_run').innerJoin('message', 'message.id', 'coder_run.message_id').select('message.body').where('coder_run.id', '=', id).executeTakeFirstOrThrow()
   return (JSON.parse(row.body) as { parts: { data: CoderRun }[] }).parts[0]!.data
@@ -62,7 +62,7 @@ async function settle(id: string): Promise<void> {
 test('the tool returns at once, the card follows the run to the end, and the agent is woken with the result', async () => {
   woken.length = 0
   const said = await start('ok')
-  assert.match(said, /is working on "Fix the button" as run cr_\w+, in the background with no time limit/)
+  assert.match(said, /Claude Code is working as run [\w-]{36}\. Its card is in the chat/)
   const id = idOf(said)
   assert.equal((await card(id)).status, 'working', 'the card is in the chat before Claude Code does anything')
   await settle(id)
@@ -72,10 +72,10 @@ test('the tool returns at once, the card follows the run to the end, and the age
   assert.deepEqual(done.plan.map((item) => item.state), ['done', 'doing'])
   assert.deepEqual(done.files, [{ path: '/app/button.tsx', added: 2, removed: 1 }])
   assert.equal(woken.length, 1)
-  assert.match(woken[0]!, /run cr_\w+ \("Fix the button"\): done\.\nIt said: Fixed the button\.[\s\S]*Read the diff/)
+  assert.match(woken[0]!, /run [\w-]+ \("Fix the button"\): done\.\nIt said: Fixed the button\.[\s\S]*Read the diff/)
   await coderRuns.round()
   assert.equal(woken.length, 1, 'a finished run is never followed or announced again')
-  assert.match(await statusOf({ agentId: 'ag_coderrun', id }), /: done\./)
+  assert.match(await statusOf({ row: (await runRow({ id }))! }), /: done\./)
 })
 
 test('a run cut off before it finished is picked up again in the same session', async () => {
@@ -106,4 +106,43 @@ test('a run that never starts says so on its card and to the agent, without a wa
   const row = await db.selectFrom('coder_run').select('id').orderBy('started_at', 'desc').executeTakeFirstOrThrow()
   assert.equal((await card(row.id)).status, 'failed')
   assert.equal(woken.length, 0)
+})
+
+test('the card is titled from the prompt in args', async () => {
+  assert.equal((await card(idOf(await start('ok')))).title, 'Fix the button')
+})
+
+test('a run cut off twice pauses its card and tells the agent how to carry on', async () => {
+  woken.length = 0
+  writeFileSync(join(home, 'mode'), 'crash')
+  const said = await startRun({ agentId: 'ag_coderrun', threadId: 'ag_coderrun', coder: 'claude', args: ['claude', '-p', 'Fix it'], cwd: home })
+  const id = idOf(said)
+  await db.updateTable('coder_run').set({ restarts: 1 }).where('id', '=', id).execute()
+  await settle(id)
+  assert.equal((await card(id)).status, 'paused')
+  assert.match(woken[0]!, /It was cut off\. To carry on, call delegate with id/)
+})
+
+test('stop pauses a run, and carrying on reuses the same card and session', async () => {
+  woken.length = 0
+  writeFileSync(join(home, 'mode'), 'ok')
+  const id = idOf(await start('ok'))
+  const before = (await runRow({ id }))!
+  assert.match(await stopRun({ row: before }), /Stopped run/)
+  assert.equal((await card(id)).status, 'paused')
+  assert.equal(woken.length, 0, 'stopping is the agent\'s own doing, so no wake')
+  assert.match(await continueRun({ row: (await runRow({ id }))!, args: ['claude', 'Go on'] }), /carries on in run/)
+  await settle(id)
+  const after = (await runRow({ id }))!
+  assert.notEqual(after.message_id, before.message_id, 'the card moves to the bottom of the chat')
+  assert.equal(await db.selectFrom('message').select('id').where('id', '=', before.message_id).executeTakeFirst(), undefined, 'and is not left behind')
+  assert.equal((await card(id)).text, 'Picked up and fixed it.', 'resumed in its session')
+})
+
+test('a page published for a run shows on its card', async () => {
+  const id = idOf(await start('ok'))
+  await settle(id)
+  assert.ok(await addMade({ agentId: 'ag_coderrun', id, card: { id: 'art_1', title: 'Report', kind: 'page', access: 'private', size: 10 } }))
+  assert.deepEqual((await card(id)).made?.map((each) => each.title), ['Report'])
+  assert.equal(await addMade({ agentId: 'ag_other', id, card: { id: 'art_1', title: 'Report', kind: 'page', access: 'private', size: 10 } }), false)
 })

@@ -344,6 +344,12 @@ export const threadService = {
     return id
   },
 
+  async dropCard({ threadId, id }: { threadId: string; id: string }): Promise<void> {
+    await db.deleteFrom('message').where('id', '=', id).where('thread_id', '=', threadId).execute()
+    cache.delete(threadId)
+    emit({ name: 'thread.updated', target: { type: 'thread', id: threadId, agentId: (await chatOf(threadId)).agent.id } })
+  },
+
   placeThread: ({ agentId, place, title }: { agentId: string; place: ThreadPlace; title?: string }): Promise<string> => threadService.open({
     agentId, key: keyOf(place), title: title || place.chat_name || LABELS[place.platform] || place.platform, origin: { platform: place.platform as ThreadOrigin['platform'], label: place.chat_name || LABELS[place.platform] || place.platform }, place,
   }),

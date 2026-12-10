@@ -7,6 +7,7 @@ import { HttpError } from '../../server/platform/http-error.ts'
 import { createTables } from './tables.ts'
 import { artifactController, fileController, shareController } from './routes.ts'
 import { artifactService, MAX_FILES } from './service.ts'
+import { addMade } from '../delegate/run.ts'
 
 const ID = z.string().max(60).describe('The artifact\'s id, like art_k3m9x2.')
 const EMAILS = z.array(z.email().max(200)).max(50)
@@ -39,8 +40,9 @@ export const artifacts = definePlugin({
         port: z.number().int().min(1024).max(65535).optional().describe('Show the dev server you run on this port live instead of files, in the artifact you send. Publishing files again ends it.'),
         remove: z.array(z.string().max(200)).max(MAX_FILES).optional().describe('Paths to delete from an existing artifact.'),
         ver: z.number().int().optional().describe('The ver you last read. If it changed since, nothing is saved.'),
+        run: z.string().optional().describe('The delegate run that made this page: it shows on that run\'s card instead of under your reply.'),
       },
-      run: async (input, { agent, origin }) => {
+      run: async ({ run, ...input }, { agent, origin }) => {
         const place = Origin.safeParse(origin).data
         const threadId = place?.platform === APP_PLATFORM ? place.chat_id.split('.')[0] : undefined
         if (input.port !== undefined) {
@@ -48,7 +50,8 @@ export const artifacts = definePlugin({
           const live = await artifactService.goLive({ agentId: agent.id, threadId, artifact: input.artifact, port: input.port })
           return `"${live.title}" now shows port ${input.port} live at ${new URL(publicAddress()).origin}${live.path}. Start your dev server listening on 0.0.0.0:${input.port} with the base path ${live.path}, for Vite: npx vite --host 0.0.0.0 --port ${input.port} --base ${live.path}, with server.allowedHosts: true in its config (Next.js: basePath, Astro: base). Leave it running: the preview reloads as you save. When the work is done, build the site and publish the files to end the live preview.`
         }
-        const published = await artifactService.publish({ agentId: agent.id, threadId, createdBy: agent.owner_id, ...input, files: input.files ?? [] })
+        const published = await artifactService.publish({ agentId: agent.id, threadId: run ? undefined : threadId, createdBy: agent.owner_id, ...input, files: input.files ?? [] })
+        if (run) await addMade({ agentId: agent.id, id: run, card: { id: published.id, title: published.title, kind: published.kind, access: published.access, size: published.size } })
         return `Published "${published.title}" (${published.id}, ver ${published.ver}, ${published.access}). It opens at ${pageOf({ agentId: agent.id, id: published.id })}.`
       },
     }),

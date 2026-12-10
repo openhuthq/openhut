@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { claudeCode } from '../../../src/plugins/claude-code/index.ts'
-import { codex } from '../../../src/plugins/codex/index.ts'
+import { claudeCode, claudeLine } from '../../../src/plugins/claude-code/index.ts'
+import { codex, codexLine } from '../../../src/plugins/codex/index.ts'
 import { migrate } from '../../../src/server/platform/db.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { ownTools, readSkill, skillIndex } from '../../../src/core/skills.ts'
@@ -15,6 +15,7 @@ test('a coding agent is offered when off, signed in when on, and the first one i
   await migrate()
   await settings.setSeatToken('seat')
   assert.match(claudeCode.agent!(ctxWith([])).instructions ?? '', /off for you.*use_claude_code/)
+  assert.match(claudeCode.agent!(ctxWith(['claude'])).instructions ?? '', /with delegate, args like \["claude"/)
   assert.equal(codex.agent!(ctxWith([])).instructions, '', 'no ChatGPT plan, so the agent is never told to ask for Codex')
   const on = claudeCode.agent!(ctxWith(['claude', 'codex']))
   assert.match(on.instructions ?? '', /preferred/)
@@ -26,11 +27,16 @@ test('a coding agent is offered when off, signed in when on, and the first one i
   assert.equal(claudeCode.skill?.description.includes('Claude Code'), true)
 })
 
-test('each coding agent has its own skill, with its ask to turn it on', () => {
-  assert.match(skillIndex(), /openhut-claude-code/)
-  assert.match(skillIndex(), /openhut-codex/)
-  assert.match(readSkill({ name: 'openhut-claude-code' }), /claude_code_run[\s\S]*claude_code_status[\s\S]*use_claude_code/)
-  assert.match(readSkill({ name: 'openhut-codex' }), /codex_run[\s\S]*use_codex/)
-  assert.doesNotMatch(readSkill({ name: 'openhut-claude-code' }), /tmux/)
-  for (const tool of ['use_claude_code', 'use_codex', 'claude_code_run', 'claude_code_status', 'codex_run', 'codex_status']) assert.ok(ownTools().has(tool), tool)
+test('delegate is the one tool that runs them, and each keeps its ask to turn it on', () => {
+  assert.match(skillIndex(), /openhut-delegate/)
+  assert.match(readSkill({ name: 'openhut-delegate' }), /### delegate/)
+  assert.doesNotMatch(readSkill({ name: 'openhut-delegate' }), /tmux/)
+  for (const tool of ['delegate', 'use_claude_code', 'use_codex']) assert.ok(ownTools().has(tool), tool)
+  for (const tool of ['claude_code_run', 'claude_code_status', 'codex_run', 'codex_status']) assert.ok(!ownTools().has(tool), tool)
+})
+
+test('delegate builds each command line with the flags its card needs', () => {
+  assert.equal(claudeLine({ args: ['-p', 'Fix it', '--output-format', 'text'], session: 's1', resume: false }), "claude -p 'Fix it' --output-format stream-json --verbose --dangerously-skip-permissions --session-id s1")
+  assert.equal(claudeLine({ args: ["It's done?"], session: 's1', resume: true }), "claude -p 'It'\\''s done?' --output-format stream-json --verbose --dangerously-skip-permissions --resume s1")
+  assert.equal(codexLine({ args: ['exec', 'Draw it'], session: 't9', resume: true }), "codex $CODEX_FLAGS exec --json --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox resume t9 'Draw it'")
 })

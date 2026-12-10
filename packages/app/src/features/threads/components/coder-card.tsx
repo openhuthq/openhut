@@ -1,16 +1,26 @@
-import { useState } from 'react'
+import { useState, type ComponentType } from 'react'
+import { useMutation } from '@tanstack/react-query'
+import * as z from 'zod/mini'
 import { coderName, type CoderRun } from '@openhut/common/threads/coder.ts'
 import { Glyph } from '@/components/glyph'
+import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { request } from '@/lib/api-client'
+import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
 const GLYPH = { claude: 'anthropic', codex: 'openai' } as const
-const STATE = { working: 'Working', done: 'Finished', failed: 'Stopped' } as const
-const DOT = { working: 'bg-[#d97757] animate-pulse', done: 'bg-pass', failed: 'bg-fail' } as const
+const STATE = { working: 'Working', paused: 'Paused', done: 'Finished', failed: 'Stopped' } as const
+const DOT = { working: 'bg-[#d97757] animate-pulse', paused: 'bg-mute-2', done: 'bg-pass', failed: 'bg-fail' } as const
+const SAID = z.object({ said: z.string() })
 
-export function CoderCard({ run }: { run: CoderRun }) {
+type Page = ComponentType<{ agentId: string; threadId: string; data: unknown }>
+
+export function CoderCard({ run, agentId, threadId, Page }: { run: CoderRun; agentId: string; threadId: string; Page: Page }) {
   const [open, setOpen] = useState(false)
   const working = run.status === 'working'
+  const paused = run.status === 'paused'
+  const act = useMutation({ mutationFn: (verb: 'stop' | 'resume') => request({ schema: SAID, of: agentId, method: 'POST', path: `/api/delegate/${run.id}/${verb}` }), onError: toastError })
   const added = run.files.reduce((sum, file) => sum + file.added, 0)
   const removed = run.files.reduce((sum, file) => sum + file.removed, 0)
   const at = run.steps.map((step) => step.done).lastIndexOf(false)
@@ -24,12 +34,12 @@ export function CoderCard({ run }: { run: CoderRun }) {
         <span className="font-medium text-ink">{coderName(run.coder)}</span>
         <span className="truncate text-[13px] text-mute">{run.title}</span>
       </span>
-      <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-mute"><span className={cn('size-1.5 rounded-full', DOT[run.status])} />{working ? `${STATE.working} · ${minutes(run.ms)}` : `${STATE[run.status]} in ${minutes(run.ms)}`}</span>
+      <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-mute"><span className={cn('size-1.5 rounded-full', DOT[run.status])} />{working || paused ? `${STATE[run.status]} · ${minutes(run.ms)}` : `${STATE[run.status]} in ${minutes(run.ms)}`}</span>
     </CollapsibleTrigger>
     {run.plan.length > 0 && <div className="flex flex-col gap-1.5">
-      <div className="flex gap-1">{run.plan.map((item, index) => <span key={index} className={cn('h-1 flex-1 rounded-full', item.state === 'done' ? 'bg-pass' : item.state === 'doing' && working ? 'animate-pulse bg-[#d97757]' : 'bg-soft')} />)}</div>
+      <div className="flex gap-1">{run.plan.map((item, index) => <span key={index} className={cn('h-1 flex-1 rounded-full', item.state === 'done' ? 'bg-pass' : item.state === 'doing' && working ? 'animate-pulse bg-[#d97757]' : item.state === 'doing' && paused ? 'bg-mute-2' : 'bg-soft')} />)}</div>
       <div className="flex justify-between text-[12px] text-mute">
-        <span>{working ? `Step ${Math.min(done + 1, run.plan.length)} of ${run.plan.length}` : `${done} of ${run.plan.length} done`}</span>
+        <span>{working ? `Step ${Math.min(done + 1, run.plan.length)} of ${run.plan.length}` : paused ? `Stopped at step ${Math.min(done + 1, run.plan.length)} of ${run.plan.length}` : `${done} of ${run.plan.length} done`}</span>
         {run.files.length > 0 && <span>{run.files.length} {run.files.length === 1 ? 'file' : 'files'}{added + removed > 0 && <> <Lines added={added} removed={removed} /></>}</span>}
       </div>
     </div>}
@@ -47,6 +57,9 @@ export function CoderCard({ run }: { run: CoderRun }) {
     {!working && run.files.length > 0 && <div className="flex flex-wrap gap-1.5">
       {run.files.map((file) => <span key={file.path} className="rounded-md bg-soft px-2 py-0.5 text-[13px]">{file.path.split('/').at(-1)}{file.added + file.removed > 0 && <> <Lines added={file.added} removed={file.removed} /></>}</span>)}
     </div>}
+    {run.made?.map((page) => <Page key={page.id} agentId={agentId} threadId={threadId} data={page} />)}
+    {working && <Button variant="outline" size="sm" className="self-start" disabled={act.isPending} onClick={() => act.mutate('stop')}>Stop</Button>}
+    {paused && <Button size="sm" className="self-start" disabled={act.isPending} onClick={() => act.mutate('resume')}>Resume</Button>}
   </Collapsible>
 }
 
