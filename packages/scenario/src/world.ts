@@ -6,7 +6,7 @@ export type WorldAgent = { key: string; name: string; summary: string; instructi
 
 export type Ago = `-${number}${'m' | 'h' | 'd'}`
 
-export type Said = { at: Ago; from: string; text: string }
+export type Said = { at: Ago; from: string; text: string; parts?: { type: `data-${string}`; id: string; data: unknown }[] }
 
 export type Card = { title: string; text?: string; draft?: string; actions: { label: string; reply: string; hint?: string; recommended?: boolean }[] }
 

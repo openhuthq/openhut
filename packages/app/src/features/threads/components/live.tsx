@@ -100,6 +100,18 @@ export function Since({ from }: { from: number }) {
   return seconds >= 5 ? <span className="shrink-0 tabular-nums">{elapsed(seconds)}</span> : null
 }
 
+export function Quiet({ from, children }: { from: number; children: ReactNode }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const seconds = Math.floor((now - from) / 1000)
+  return seconds < QUIET_S ? children : <span className="min-w-0 truncate text-ink">No response for {elapsed(seconds)}</span>
+}
+
+const QUIET_S = 60
+
 function elapsed(seconds: number): string {
   if (seconds < 60) return `${seconds}s`
   const minutes = Math.floor(seconds / 60)

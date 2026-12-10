@@ -1,36 +1,41 @@
 import * as z from 'zod'
 import type { Coder } from '@openhut/common/agents/agent.ts'
 import type { AgentCtx } from '../../core/agent.ts'
-import { defineAsk, definePlugin, type Plugin } from '../../core/plugin.ts'
+import { defineAsk, definePlugin, defineTool, type Plugin } from '../../core/plugin.ts'
 import { agentService } from '../../server/agents/agent-service.ts'
 import { db } from '../../server/platform/db.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
 import { settings } from '../../server/platform/settings.ts'
+import { startRun, waitRun } from './run.ts'
+
+const chatOf = (origin: unknown): string | undefined => typeof origin === 'object' && origin !== null && 'chat_id' in origin && typeof origin.chat_id === 'string' ? origin.chat_id : undefined
 
 type Spec = {
-  id: Coder; name: string; plan: string; does: string; command: string; npm: string
+  id: Coder; name: string; plan: string; does: string; command: string; npm: string; run: (x: { brief: string; session?: string }) => string
   connected: () => boolean; env: (ctx: AgentCtx) => Record<string, string>; guide: string
 }
 
-const STEER = (command: string, short: string) => `- When the person names it, use it, even for a small edit. Otherwise hand it code work and do small text edits yourself.
-- You lead. Write the brief to a file in the repo (the repo, the goal, how to check it's done, whether to build) and keep it until the work ships: show the person what it says when they ask. One task per session.
-- Start it in tmux so people can watch and type into it from your computer. The Stop hook touches a file each time it finishes a turn, so you know when to look:
-  tmux new -d -s ${short}-<topic> -c <repo> "${command} --settings '{\\"hooks\\":{\\"Stop\\":[{\\"hooks\\":[{\\"type\\":\\"command\\",\\"command\\":\\"touch /tmp/${short}-<topic>.done\\"}]}]}}'"
-  rm -f /tmp/${short}-<topic>.done; tmux send-keys -t ${short}-<topic> "Read <brief file> and do what it says." Enter
-- Wait for it: for i in $(seq 1 50); do [ -f /tmp/${short}-<topic>.done ] && break; sleep 5; done. Then read its screen with tmux capture-pane -p -t ${short}-<topic>. If it isn't done when the loop ends, rm the file before each new message, check again, or schedule a routine to wake you for long work. You only see it when you check: never say you're watching it.
+export function STEER(tool: string): string {
+  return `- When the person names it, use it, even for a small edit. Otherwise hand it code work and do small text edits yourself.
+- You lead. Hand it work with ${tool}_run: the repo folder, a short title people will see, and a brief (the goal, how to check it's done, whether to build). The chat shows its plan, steps and files as it works, so don't narrate them.
+- ${tool}_run waits up to 20 minutes and returns what it did. If it's still working, call ${tool}_wait with the run id. For a follow-up in the same session, call ${tool}_run again with resume set to the earlier run id.
 - Answer its questions yourself when you can; ask the person only for decisions that are theirs.
-- Post each step with update_thread while it works, so the person sees progress without asking. Say exactly what you saw on its screen; don't guess what it did.
-- No tmux on your computer? Use the one-shot form below and report what it did.
 - Read the diff before you call it done, then push or open the PR the usual way.`
+}
 
 // One plugin per coding agent: its skill, its line in the prompt, its sign-in env, and an ask to turn it on.
 export function coderPlugin(spec: Spec): Plugin {
   const ask = `use_${spec.name.toLowerCase().replace(/\W+/g, '_')}`
   const install = `command -v ${spec.command} >/dev/null || npm i -g --prefix ~/.local ${spec.npm}`
+  const tool = spec.name.toLowerCase().replace(/\W+/g, '_')
+  const off = async (agentId: string): Promise<string | undefined> => {
+    const { coders } = await db.selectFrom('agent').select('coders').where('id', '=', agentId).executeTakeFirstOrThrow()
+    return coders.includes(spec.id) ? undefined : `${spec.name} is off for you. Ask to turn it on with ${ask}.`
+  }
   return definePlugin({
     name: spec.name.toLowerCase().replace(/\W+/g, '-'),
     skill: {
-      description: `Hand ${spec.does} to ${spec.name} on your computer and steer it in tmux while people watch.`,
+      description: `Hand ${spec.does} to ${spec.name} on your computer; the chat shows its plan, steps and files as it works.`,
       guide: `${spec.name} (${spec.command}) runs on your computer on your team's ${spec.plan}, signed in through OpenHut: no keys, no login.
 If it isn't installed yet: ${install}. It lands in ~/.local/bin; use that path if ${spec.command} isn't found.
 ${spec.guide}`,
@@ -48,6 +53,23 @@ ${spec.guide}`,
         },
       }),
     },
+    tools: {
+      [`${tool}_run`]: defineTool({
+        description: `Hand a task to ${spec.name} on your computer and wait for it (up to 20 minutes). Returns what it did and a run id.`,
+        input: {
+          repo: z.string().min(1).describe('The repo folder on your computer, like ~/openhut.'),
+          title: z.string().min(1).max(80).describe('What it is doing, in plain words people see, like "Wire the checklist into the composer".'),
+          brief: z.string().min(1).max(20_000).describe('The goal, how to check it is done, and whether to build.'),
+          resume: z.string().optional().describe('An earlier run id, to continue that session with this brief.'),
+        },
+        run: async (input, { agent, origin }) => (await off(agent.id)) ?? await startRun({ agentId: agent.id, threadId: chatOf(origin), coder: spec.id, command: (x) => `export PATH="$HOME/.local/bin:$PATH"; ${install}; ${spec.run(x)}`, ...input }),
+      }),
+      [`${tool}_wait`]: defineTool({
+        description: `Keep following a ${spec.name} run that is still working, for up to 20 more minutes.`,
+        input: { id: z.string().min(1) },
+        run: async ({ id }, { agent, origin }) => (await off(agent.id)) ?? await waitRun({ agentId: agent.id, threadId: chatOf(origin), coder: spec.id, id }),
+      }),
+    },
     agent: (ctx) => {
       const at = ctx.agent.coders.indexOf(spec.id)
       if (at < 0) return { instructions: spec.connected() ? `${spec.name} is off for you. When a task needs ${spec.does}, ask to turn it on with ${ask}.` : '' }
@@ -61,6 +83,6 @@ export const claudeCode = coderPlugin({
   id: 'claude', name: 'Claude Code', plan: 'Claude seat', does: 'code work', command: 'claude', npm: '@anthropic-ai/claude-code',
   connected: () => !!settings.seatToken(),
   env: ({ gateway, token }) => ({ ANTHROPIC_BASE_URL: `${gateway}/u/anthropic`, ANTHROPIC_AUTH_TOKEN: token, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }),
-  guide: `${STEER('claude --dangerously-skip-permissions', 'cc')}
-- Quick one-shot: claude -p "<brief>".`,
+  run: ({ brief, session }) => `claude -p ${brief} --output-format stream-json --verbose --dangerously-skip-permissions${session ? ` --resume ${session}` : ''}`,
+  guide: STEER('claude_code'),
 })

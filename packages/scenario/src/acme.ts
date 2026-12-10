@@ -57,7 +57,13 @@ export const acme = defineWorld({
       key: 'pricing', agent: 'growth', title: 'Pricing page with $29 and $39 plans',
       said: [
         { at: '-70m', from: 'david@acme.example', text: '@Growth try $29 vs $39 on the pricing page for two weeks' },
-        { at: '-40m', from: 'growth', text: 'The pricing page now shows both plans, split 50/50. The pull request is ready for review.' },
+        { at: '-40m', from: 'growth', text: 'The pricing page now shows both plans, split 50/50. The pull request is ready for review.', parts: [{ type: 'data-coder', id: 'cr_demo', data: {
+          id: 'cr_demo', coder: 'claude', title: 'Split the pricing page $29 vs $39', status: 'done', ms: 540_000, session: 'demo',
+          plan: [{ text: 'Find where the price is set', state: 'done' }, { text: 'Show each visitor one plan, 50/50', state: 'done' }, { text: 'Run the pricing tests', state: 'done' }],
+          steps: [{ text: 'Read pages/pricing.tsx', done: true }, { text: 'Searched for PRICE_MONTHLY', done: true }, { text: 'Edited pages/pricing.tsx', done: true }, { text: 'Edited lib/experiments.ts', done: true }, { text: 'Run the pricing tests', done: true }],
+          text: 'Each visitor now gets $29 or $39, kept in a cookie so the price never changes on them. 12 pricing tests pass.',
+          files: [{ path: 'pages/pricing.tsx', added: 24, removed: 6 }, { path: 'lib/experiments.ts', added: 31, removed: 0 }],
+        } }] },
       ],
       work: { state: 'working', owner: 'David', steps: [['Pick the split', true], ['Build both plans', true], ['Open the pull request', true], ['Track signups for two weeks', false]], pr: 'https://github.com/acme/web/pull/318' },
     },

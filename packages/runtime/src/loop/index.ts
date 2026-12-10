@@ -51,12 +51,14 @@ export const loop: Loop = {
     let submission: Submission | undefined
     watch.start(async (call) => {
       if (call.kind !== 'value') return
+      void unstick({ conversation, submission, live: call.value.docs['pi.live'] as LiveState | undefined })
       for (const event of eventsOf({ live: call.value.docs['pi.live'] as LiveState | undefined, entries: call.value.entries, seen, shown, tools })) push(event)
     })
     const stop = () => { void conversation.abort(ctx).catch(() => undefined) }
     signal.addEventListener('abort', stop, { once: true })
     try {
       submission = await submit({ conversation, content: contentOf(message), requestId: id && `${session}:${id}` })
+      void unstick({ conversation, submission, live: watch.value.docs['pi.live'] as LiveState | undefined })
       void submission.wait(ctx).then((settled) => {
         if (settled.status === 'done') return push({ type: 'done', finish: 'end_turn', ended: true })
         if (signal.aborted) return push({ type: 'done', finish: 'cancelled', ended: true })
@@ -154,6 +156,12 @@ export async function submit({ conversation, content, requestId }: { conversatio
   const first = await conversation.submit({ type: 'input', content, requestId }, ctx)
   if (!requestId || !SETTLED.has((await first.status(ctx)).status)) return first
   return conversation.submit({ type: 'input', content, requestId: `${requestId}:${Date.now()}` }, ctx)
+}
+
+export async function unstick({ conversation, submission, live }: { conversation: Conversation; submission: Submission | undefined; live: LiveState | undefined }): Promise<boolean> {
+  if (!submission || live?.run) return false
+  if ((await submission.status(ctx)).status !== 'queued') return false
+  return conversation.submit({ type: 'continue' }, ctx).then(() => true, () => false)
 }
 
 function reasonOf(settled: { status: string; reason?: unknown }): string {

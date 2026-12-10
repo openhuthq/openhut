@@ -38,8 +38,10 @@ import { copyText } from '@/lib/clipboard'
 import { toast } from '@/lib/toast'
 import { TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
+import { CoderRun } from '@openhut/common/threads/coder.ts'
+import { CoderCard } from '@/features/threads/components/coder-card'
 import { Code, Md, OutLink, TaskBox, WideTable } from '@/components/markdown'
-import { SeenBy, Since, WorkStatus } from '@/features/threads/components/live'
+import { Quiet, SeenBy, Since, WorkStatus } from '@/features/threads/components/live'
 import { CallText, webhookOf, WebhookMessage } from '@/features/threads/components/webhook-message'
 import { callOf } from '@/lib/webhook-call'
 import { CallCardMessage } from '@/components/call-card'
@@ -51,7 +53,7 @@ const SYSTEM = 'flex min-w-0 items-center gap-1.5 text-[13px]/[18px] text-mute'
 const Asked = z.object({ agentId: z.string(), threadId: z.string(), question: z.string() })
 type Asked = z.infer<typeof Asked>
 
-export type AgentMessage = UIMessage<unknown, { tool: ToolProgress; calls: ChatCall[]; work: Work; spec: SpecDataPart; asks: string[]; notified: Notified; 'webhook-setup': WebhookSetup; artifact: unknown; tasks: unknown; asked: Asked[]; step: Record<string, never>; status: TurnStatus }>
+export type AgentMessage = UIMessage<unknown, { tool: ToolProgress; calls: ChatCall[]; work: Work; spec: SpecDataPart; asks: string[]; notified: Notified; 'webhook-setup': WebhookSetup; artifact: unknown; coder: CoderRun; tasks: unknown; asked: Asked[]; step: Record<string, never>; status: TurnStatus }>
 type AgentPart = AgentMessage['parts'][number]
 const ThoughtMeta = z.object({ openhut: z.object({ ms: z.number() }) })
 
@@ -148,7 +150,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const mentions = z.safeParse(Addressed, message.metadata).data?.mentions
   const stage = useRef<Stage>(undefined)
   const born = useRef(Date.now())
-  const progress = `${message.parts.length}:${stored?.calls.map((call) => call.status).join(',') ?? ''}`
+  const progress = `${message.parts.length}:${thoughts.at(-1)?.text.length ?? 0}:${stored?.calls.map((call) => call.status).join(',') ?? ''}`
   const moved = useRef({ progress, at: startedAt ? Date.parse(startedAt) : born.current })
   if (moved.current.progress !== progress) moved.current = { progress, at: Date.now() }
   const next = stageOf({ step, spoke: blocks.length > 0 })
@@ -174,13 +176,13 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
     <span className="grid size-8 shrink-0 place-items-center"><Orb state={running ? orbOf(running.tool) : 'solving'} size={28} label={agent.name} /></span>
     {shownStep && shownStep !== WAITING ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate"><span className="shimmer">{shownStep}</span></span><span className="text-mute"><Since from={moved.current.at} /></span></span>
       : shownStep === WAITING ? <span className="shimmer truncate">Waiting</span>
-      : liveThread ? <WorkStatus threadId={liveThread} agentId={agent.id} thought={thought} from={moved.current.at} />
-      : <span className="min-w-0 truncate"><span className="shimmer">{thought ?? 'Thinking'}</span></span>}
+      : <Quiet key={moved.current.at} from={moved.current.at}>{liveThread ? <WorkStatus threadId={liveThread} agentId={agent.id} thought={thought} from={moved.current.at} />
+        : <span className="min-w-0 truncate"><span className="shimmer">{thought ?? 'Thinking'}</span></span>}</Quiet>}
     {stop && <StopButton name={agent.name} onStop={stop} />}
   </div>
   const docked = status && dock ? createPortal(status, dock) : status
   const working = live && blocks.length > 0 && !running && paused && <div role="status" className="mb-3 flex h-8 items-center pl-0.5 text-sm phone:text-base/[20px]"><span className="shimmer">{shownStep && shownStep !== WAITING ? shownStep : 'Working'}</span></div>
-  const shows = thoughts.some((each) => each.text.trim()) || !!work?.calls.length || ids.length > 0 || earlier.length > 0
+  const shows = message.parts.some((part) => part.type === 'data-coder') || thoughts.some((each) => each.text.trim()) || !!work?.calls.length || ids.length > 0 || earlier.length > 0
   if (waiting && !shows) return docked
   if (!live && error === 'Stopped.' && !message.parts.some((part) => part.type !== 'step-start')) return <span role="status" className="-mt-3 flex flex-wrap items-center gap-x-2 pl-[38px] text-sm text-mute phone:-mt-2">Stopped before replying{onRetry && <RetryButton onRetry={onRetry} />}</span>
   return <>{waiting && docked}{named && !waiting && <div className={cn(SYSTEM, 'justify-center')}>Message from <span className={cn('inline-flex items-center gap-1 font-medium text-body', live && 'talking')}><Face agent={agent} size={16} />{agent.name}</span></div>}<div data-reply={message.id} data-author={agent.id} className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
@@ -195,6 +197,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
       {ids.length > 0 && <asks.Cards agent={agent} ids={ids} />}
       {working && (dock ? createPortal(working, dock) : working)}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} agentId={agentId} card={part.data} done={said?.(doneText(part.data)) ?? false} />)}
+      {message.parts.map((part, index) => part.type === 'data-coder' && <CoderCard key={index} run={part.data} />)}
       {message.parts.map((part, index) => part.type === 'data-artifact' && <parts.Artifact key={index} agentId={agentId} threadId={threadId} data={part.data} />)}
       {message.parts.flatMap((part, index) => part.type === 'data-asked' ? part.data.map((each, at) => <AskedCard key={`${index}-${at}`} asked={each} helper={agents.find((agent) => agent.id === each.agentId)} />) : [])}
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
@@ -422,6 +425,7 @@ export function uiMessageOf(message: ChatMessage): AgentMessage {
     if (part.type === 'data-asks' || part.type === 'data-changes') return [{ type: 'data-asks', data: z.safeParse(z.array(z.string()), part.data).data ?? [] }]
     if (part.type === 'data-webhook-setup') return z.safeParse(WebhookSetup, part.data).data ? [{ type: 'data-webhook-setup', data: z.parse(WebhookSetup, part.data) }] : []
     if (part.type === 'data-artifact') return [{ type: 'data-artifact', data: part.data }]
+    if (part.type === 'data-coder') return z.safeParse(CoderRun, part.data).data ? [{ type: 'data-coder', id: String(part.id ?? ''), data: z.parse(CoderRun, part.data) }] : []
     if (part.type === 'data-asked') return [{ type: 'data-asked', data: z.safeParse(z.array(Asked), part.data).data ?? [] }]
     if (part.type === 'data-notified') return z.safeParse(Notified, part.data).data ? [{ type: 'data-notified', data: z.parse(Notified, part.data) }] : []
     if (part.type === 'data-spec') return [{ type: 'data-spec', data: part.data as SpecDataPart }]
