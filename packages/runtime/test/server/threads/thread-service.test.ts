@@ -39,8 +39,14 @@ await db.insertInto('agent').values([
 const named: string[] = []
 let naming = '"SMB churn jump."'
 const seen: { session?: string; message?: object; system?: string } = {}
+const reviews: string[] = []
 const ending = (finish: string): ChatEvent[] => [tool({ tool: 'skill_view', label: 'tone', toolCallId: 's', status: 'running' }), tool({ tool: 'skill_view', toolCallId: 's', status: 'completed' }), { type: 'done', finish, ended: true }]
 fakeLoop(async function* ({ session, text, message, system, signal }) {
+  if (session.includes('.learn.')) {
+    reviews.push(text)
+    yield speak('Done.')
+    return yield done
+  }
   if (session.endsWith('.title')) {
     named.push(text)
     yield speak(naming)
@@ -593,6 +599,36 @@ test('a turn that starts after Stop, like a Retry tapped just before it, ends as
   assert.equal(retried.statusCode, 200)
   while ((await app.inject({ method: 'GET', url: '/api/threads/ag_chatlate', headers: as() })).json().activeTurn) await new Promise((resolve) => setTimeout(resolve, 20))
   assert.deepEqual((await messagesOf('ag_chatlate')).at(-1)?.parts.filter((part) => part.type === 'text').map((part) => part.text), ['Late.'])
+})
+
+test('Retry on a reply stopped while a message waited behind it answers both, instead of saying it can\u2019t be retried', async () => {
+  await db.insertInto('agent').values({ id: 'ag_chatstay', name: 'Queue', owner_id: 'usr_chatownr', instructions: '# Queue', model: 'sonnet', net: 35, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  const running = say('ag_chatstay', 'slow')
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.equal((await app.inject({ method: 'POST', url: '/api/threads/ag_chatstay/stops', headers: as() })).statusCode, 200)
+  await running
+  await threadService.add({ threadId: 'ag_chatstay', messages: [{ id: threadService.inboundId({ threadId: 'ag_chatstay', at: new Date(), ref: 'stay1' }), role: 'user', parts: [{ type: 'text', text: 'quiet start' }], metadata: { author: 'mo@example.com', to: ['ag_chatstay'] } }] })
+  while ((await app.inject({ method: 'GET', url: '/api/threads/ag_chatstay', headers: as() })).json().activeTurn) await new Promise((resolve) => setTimeout(resolve, 20))
+  const said = await messagesOf('ag_chatstay')
+  const stopped = said.findLast((each) => each.role === 'assistant')
+  assert.equal((stopped?.metadata as { stopped?: boolean } | undefined)?.stopped, true)
+  assert.equal(said.at(-1)?.role, 'user')
+  const retried = await app.inject({ method: 'POST', url: '/api/threads/ag_chatstay/messages', headers: { ...as(), 'content-type': 'application/json' }, payload: { trigger: 'regenerate-message', messageId: stopped?.id } })
+  assert.equal(retried.statusCode, 200)
+  while ((await app.inject({ method: 'GET', url: '/api/threads/ag_chatstay', headers: as() })).json().activeTurn) await new Promise((resolve) => setTimeout(resolve, 20))
+  const after = await messagesOf('ag_chatstay')
+  assert.equal(after.at(-1)?.role, 'assistant')
+  assert.ok(!after.some((each) => each.id === stopped?.id))
+})
+
+test('an agent reviews what it learned only after 5 messages from people (or 10 steps), once per stretch', async () => {
+  await db.insertInto('agent').values({ id: 'ag_chatlern', name: 'Learner', owner_id: 'usr_chatownr', instructions: '# Learner', model: 'sonnet', net: 36, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  await say('ag_chatlern', 'hello')
+  assert.equal(await threadService.review({ threadId: 'ag_chatlern' }), false)
+  for (const text of ['too long', 'write it simpler', 'add a picture', 'I read on my phone']) await say('ag_chatlern', text)
+  assert.equal(await threadService.review({ threadId: 'ag_chatlern' }), true)
+  assert.match(reviews.at(-1) ?? '', /save_skill[\s\S]*Person: write it simpler/)
+  assert.equal(await threadService.review({ threadId: 'ag_chatlern' }), false)
 })
 
 test('a queued answer for an agent with nothing left to answer starts no turn, so the thread never looks busy', async () => {

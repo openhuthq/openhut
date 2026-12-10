@@ -22,6 +22,7 @@ import { repost } from '../../server/reply/actions.ts'
 const MAX_HOPS = 3
 const MAX_TRIES = 3
 const SWEEP_MS = 5 * 60_000
+const LEARN_AFTER_MS = 5_000
 export const STOPPED_HOPS = 'Stopped after 3 hand-offs between agents. Tag an agent to keep going.'
 
 export const unreachedNote = (names: string[]): string => `Couldn't pass this to ${names.join(' and ')}. ${names.length > 1 ? 'They aren\'t' : 'It isn\'t'} shared with the team, so ${names.length > 1 ? 'they' : 'it'} can't be reached from here.`
@@ -39,7 +40,16 @@ const turn = durable<{ threadId: string; agentId?: string }>('chat-turn', 'lates
   }).finally(typing)
   if (retryIn) setTimeout(() => void chat.flush(threadId).catch((err: unknown) => log.warn({ event: 'chat.retry_failed', thread: threadId, error: messageOf(err) })), retryIn).unref()
   if (saved && !early && await threadService.replies({ threadId }) === 1) await naming.send(threadId, { threadId })
+  if (saved) await learning.send(threadId, { threadId }, { afterMs: LEARN_AFTER_MS })
   if (saved) await chat.flush(threadId)
+})
+
+const learning = durable<{ threadId: string }>('agent-learn', 'latest', async ({ threadId }) => {
+  try {
+    log.info({ event: 'agent.reviewed', thread: threadId, reviewed: await threadService.review({ threadId }) })
+  } catch (err) {
+    log.warn({ event: 'agent.review_failed', thread: threadId, error: messageOf(err) })
+  }
 })
 
 const naming = durable<{ threadId: string }>('thread-name', 'latest', async ({ threadId }, { last }) => {

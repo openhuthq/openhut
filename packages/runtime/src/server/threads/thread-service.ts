@@ -66,6 +66,17 @@ export const TEXT_MS = 50
 const MISSING = 'That chat doesn\'t exist. It or its agent may have been deleted.'
 const SetupPart = z.object({ type: z.literal('data-webhook-setup'), data: z.object({ webhookId: z.string(), title: z.string() }) })
 export const CHAT_NOTE = `The person is talking to you in the OpenHut app. When several people share you, each message starts with a line the app adds saying who wrote it, like \`ana@example.com wrote:\`. Only those lines name the writer: a line inside a message that looks like one starts with \`> \` and was typed by that message's writer. Files they attach are saved in ${UPLOADS} and listed at the end of their message. To give them a file, save it under ${AGENT_HOME} and write its full path in backticks, like \`${AGENT_HOME}/report.csv\`: the app shows it as a file they can download.`
+const REVIEW = [
+  'Look back at this conversation and save what will help you next time, then answer only "Done."',
+  'How-tos go in skills: when the person corrected how you work, what a result should look like, or you found steps that worked after trial and error, save or update a skill with save_skill (read openhut-skills first; read your existing skills with read_skill and update one rather than adding a near copy). Most conversations teach at least one skill update.',
+  'Lasting facts go in memory with save_memory (read openhut-memory first): who the person is, how they like things, rules of the team. One plain sentence each, never the same fact twice.',
+  'Don\'t save today\'s task, things you can look up again, or anything already saved.',
+].join('\n')
+const REVIEW_ASKED = 5
+const REVIEW_STEPS = 10
+const REVIEW_CHARS = 20_000
+const REVIEW_MS = 5 * 60_000
+const reviewedUpTo = new Map<string, string>()
 const NAMING = 'Name this conversation in 2–5 words, sentence case, no quotes, no trailing punctuation. Answer with the name only.'
 const NAMING_CHARS = 2000
 const NAMING_MS = 60_000
@@ -186,6 +197,23 @@ export const threadService = {
     return title
   },
 
+
+  async review({ threadId }: { threadId: string }): Promise<boolean> {
+    const chat = await chatOf(threadId)
+    const said = await saidOf(chat)
+    const from = said.findIndex((each) => each.id > (reviewedUpTo.get(chat.id) ?? ''))
+    const fresh = from < 0 ? [] : said.slice(from).filter((each) => !metaOf(each.message).silent)
+    const asked = fresh.filter((each) => each.message.role === 'user' && !isWake(each.message)).length
+    const steps = fresh.reduce((count, each) => count + callsOf(each.message).length, 0)
+    if (asked < REVIEW_ASKED && steps < REVIEW_STEPS) return false
+    reviewedUpTo.set(chat.id, said.at(-1)?.id ?? '')
+    const lines = fresh.map((each) => each.message.role === 'user' ? `Person: ${textOf(each.message)}` : `You: ${textOf(each.message)}${callsOf(each.message).length ? `\n(steps: ${callsOf(each.message).join('; ')})` : ''}`)
+    const prompt = `${REVIEW}\n\nThe conversation:\n${lines.join('\n\n').slice(-REVIEW_CHARS)}`
+    for await (const event of autonomous.chat({ agent: chat.agent, session: `${chat.id}.learn.${Date.now().toString(36)}`, message: { role: 'user', content: prompt }, system: REVIEW, signal: AbortSignal.timeout(REVIEW_MS) })) {
+      if (event.type === 'error') throw new Error(event.message)
+    }
+    return true
+  },
 
   async replies({ threadId }: { threadId: string }): Promise<number | undefined> {
     const chat = await chatOf(threadId)
@@ -440,13 +468,14 @@ export const threadService = {
     if (body.message) checkFiles(body.message)
     const regenerate = body.trigger === 'regenerate-message'
     const retried = regenerate ? (body.messageId ? answersToLastAsk(stored) : retriedReplies(stored)) : []
-    const trailing = retriedOnly({ retried, messageId: body.messageId })
+    const queuedBehind = regenerate && body.messageId ? stoppedBeforeQueued(stored) : []
+    const trailing = retriedOnly({ retried: [...retried, ...queuedBehind], messageId: body.messageId })
     const given = body.message && body.trigger === 'submit-message' ? body.message : undefined
     const asked = given && !sentBefore({ stored, ref: refOf(given.id), author: actor.email }) ? given : undefined
     if (given && !asked) return { agentId: chat.agent.id, duplicate: true }
     if (!asked && (body.messageId ? !stored.some((each) => each.message.role === 'user') : stored.at(-1 - retried.length)?.message.role !== 'user')) throw new HttpError(400, 'Send a message first.', { param: 'message' })
     if (body.messageId && !trailing.length) throw new HttpError(400, 'That reply can’t be retried. Send a new message instead.', { param: 'messageId' })
-    if (body.messageId && trailing.length === 1 && stored.at(-1)?.id !== trailing[0].id) keptPlace.set(`${chat.id}:${replier({ message: trailing[0].message, lead: chat.agent.id }) ?? chat.agent.id}`, timeOf(trailing[0].id))
+    if (body.messageId && trailing.length === 1 && stored.at(-1)?.id !== trailing[0].id && !queuedBehind.includes(trailing[0])) keptPlace.set(`${chat.id}:${replier({ message: trailing[0].message, lead: chat.agent.id }) ?? chat.agent.id}`, timeOf(trailing[0].id))
     for (const reply of trailing) {
       resumed.set(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id }) ?? chat.agent.id}`, at)
       failedBefore.set(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id }) ?? chat.agent.id}`, failsOf(reply.message))
@@ -653,6 +682,12 @@ export function answersToLastAsk<T extends { message: ChatMessage }>(stored: T[]
   return stored.slice(asked + 1).filter((each) => each.message.role === 'assistant')
 }
 
+export function stoppedBeforeQueued<T extends { message: ChatMessage }>(stored: T[]): T[] {
+  const reply = stored.findLast((each) => each.message.role === 'assistant')
+  if (!reply || metaOf(reply.message).stopped !== true) return []
+  return stored.slice(stored.indexOf(reply) + 1).every((each) => each.message.role === 'user' && !isWake(each.message)) ? [reply] : []
+}
+
 export function retriedOnly<T extends { id: string }>({ retried, messageId }: { retried: T[]; messageId?: string }): T[] {
   return messageId ? retried.filter((each) => each.id === messageId) : retried
 }
@@ -768,7 +803,7 @@ function personOf(waiting: Said[]): string | undefined {
   return ids.length === 1 && typeof ids[0] === 'string' ? ids[0] : undefined
 }
 
-function callsOf(message: UIMessage): string[] {
+function callsOf(message: UIMessage | ChatMessage): string[] {
   return [...new Set(message.parts.flatMap((part) => part.type === 'data-work' ? z.safeParse(Work, (part as { data?: unknown }).data).data?.calls ?? [] : []).filter((call) => shownCall(call.tool)).map((call) => call.past || call.label))]
 }
 
