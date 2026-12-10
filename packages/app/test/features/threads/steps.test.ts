@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ToolCall } from '@openhut/common/threads/thread.ts'
-import { attachCalls, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts, agentRowHeight, headingOf, stackOf, runsOf } from '../../../src/features/threads/steps.ts'
+import { attachCalls, CUT_OFF, endedWork, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts, agentRowHeight, headingOf, stackOf, runsOf } from '../../../src/features/threads/steps.ts'
 
 test('pairs Hermes start and finish events, merges repeats and names call_tool by its app tool', () => {
   const steps = stepsOf([
@@ -166,4 +166,15 @@ test('stacks tool calls: finished repeats share a square, older squares fold int
   assert.equal(many.hidden, 2)
   assert.deepEqual(stackOf([call('x', 'terminal', 'failed'), call('y', 'terminal', 'failed')]).squares.length, 2)
   assert.deepEqual(runsOf([...searches, call('d', 'read_file'), call('f', 'web_search')]).map((run) => run.map((each) => each.id).join('')), ['abc', 'd', 'f'])
+})
+
+test('a finished reply whose step was still running shows that step as failed and says it stopped before it finished', () => {
+  const done: ToolCall = { id: 'a', tool: 'write_file', app: null, kind: 'other', label: 'Write a file', past: 'Wrote a file', ms: 1, status: 'done' }
+  const cut: ToolCall = { ...done, id: 'b', tool: 'terminal', label: 'Run a command', past: 'Ran a command', status: 'running' }
+  const ended = endedWork({ ms: 9, calls: [done, cut] })
+  assert.deepEqual(ended.calls.map((call) => call.status), ['done', 'failed'])
+  assert.equal(errorUnder({ work: ended, answered: false }), CUT_OFF)
+  assert.equal(endedWork({ ms: 9, calls: [done, cut], error: 'Stopped.' }).error, 'Stopped.')
+  const whole = { ms: 1, calls: [done] }
+  assert.equal(endedWork(whole), whole)
 })

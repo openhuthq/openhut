@@ -29,7 +29,7 @@ import { Notified, placeName, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { doneText, WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
 import { fileLines, fileNames, filesNamedIn, homeFile, homePathsIn, linkHomeFiles, RASTER } from '@/features/threads/files'
-import { agentRowHeight, orbOf, splitLive, errorParts, errorUnder, headingOf, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
+import { agentRowHeight, orbOf, splitLive, CUT_OFF, endedWork, errorParts, errorUnder, headingOf, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
 import { RetryButton, StopButton, Thoughts, WorkLine } from '@/features/threads/components/work'
 import { Orb } from '@/components/orb'
 import { MessageCard } from '@/features/threads/components/card'
@@ -140,8 +140,8 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
   const thoughts = message.parts.flatMap((part) => part.type === 'reasoning' ? [{ text: part.text, state: part.state, ms: z.safeParse(ThoughtMeta, part.providerMetadata).data?.openhut.ms }] : [])
   const thought = live ? headingOf(thoughts.at(-1)?.text ?? '') : undefined
   const stored = workOf(message)
-  const work = stored && withoutCards(stored)
-  const error = failure ?? (failed ? textOf(message) : errorUnder({ work, answered: blocks.length > 0 }) ?? (message.parts.some((part) => part.type !== 'step-start') && (message.metadata as { stopped?: unknown } | undefined)?.stopped !== true ? undefined : 'Stopped.'))
+  const work = stored && withoutCards(live ? stored : endedWork(stored))
+  const error = failure ?? (failed ? textOf(message) || CUT_OFF : errorUnder({ work, answered: blocks.length > 0 }) ?? (message.parts.some((part) => part.type !== 'step-start') && (message.metadata as { stopped?: unknown } | undefined)?.stopped !== true ? undefined : 'Stopped.'))
   const shownError = error !== undefined && error !== 'Stopped.' && again ? stillFailing(error) : error ?? ''
   const { spec, hasSpec } = useJsonRenderMessage(message.parts)
   const paths = live ? [] : homePathsIn(blocks.flatMap((block) => block.type === 'text' ? [block.text] : []).join('\n'))

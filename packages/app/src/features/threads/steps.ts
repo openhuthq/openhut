@@ -107,6 +107,13 @@ export function withoutCards(work: Work): Work | undefined {
   return calls.length || work.error !== undefined ? { ...work, calls } : undefined
 }
 
+export const CUT_OFF = 'This reply stopped before it finished. Ask again.'
+
+export function endedWork(work: Work): Work {
+  if (!work.calls.some((call) => call.status === 'running')) return work
+  return { ...work, error: work.error ?? CUT_OFF, calls: work.calls.map((call) => call.status === 'running' ? { ...call, status: 'failed' as const } : call) }
+}
+
 export function errorUnder({ work, answered }: { work: Work | undefined; answered: boolean }): string | undefined {
   return answered && work?.calls.length ? undefined : work?.error
 }
