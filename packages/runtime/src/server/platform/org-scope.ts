@@ -164,16 +164,22 @@ const nameOf = (table: TableNode): string => table.table.identifier.name
 
 class Tables extends OperationNodeTransformer {
   readonly names = new Set<string>()
+  readonly aliases = new Set<string>()
   protected override transformTable(node: TableNode): TableNode {
     this.names.add(nameOf(node))
     return super.transformTable(node)
+  }
+  protected override transformAlias(node: AliasNode): AliasNode {
+    if (IdentifierNode.is(node.alias)) this.aliases.add(node.alias.name)
+    return super.transformAlias(node)
   }
 }
 
 function onlyGlobal(node: RootOperationNode): boolean {
   const tables = new Tables()
   tables.transformNode(node)
-  return tables.names.size > 0 && [...tables.names].every((name) => GLOBAL.has(name))
+  const real = [...tables.names].filter((name) => !tables.aliases.has(name))
+  return real.length > 0 && real.every((name) => GLOBAL.has(name))
 }
 
 orgScope.plugin = {

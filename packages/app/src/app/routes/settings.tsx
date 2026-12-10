@@ -6,7 +6,8 @@ import { PHONE, useMedia } from '@/lib/media'
 import { PushList, PushPage, SheetTitle } from '@/components/push-list'
 import { ModelsSettings, ModelsStep, UsageSettings } from '@/features/models/models-settings'
 import { stepOf } from '@/lib/models'
-import { AdminSettings } from '@/features/settings/components/admin'
+import { AdminSettings, Waitlist } from '@/features/settings/components/admin'
+import { useWaitlistOpen } from '@/features/settings/api/admin'
 import { GitHubDialogs, GitHubRow } from '@/features/connections/components/github-app'
 import { PeopleSettings } from '@/features/people/people'
 import { AppsSettings, AppsSheet } from '@/features/connections/components/connections-view'
@@ -23,7 +24,9 @@ import { cn } from '@/lib/utils'
 export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: () => void }) {
   const phone = useMedia(PHONE)
   const setup = useSetup().data
-  const tabs = tabsFor({ owner: useIsOwner(), phone: isPhone(), cloudUrl: setup?.cloudUrl })
+  const owner = useIsOwner()
+  const waitlist = useWaitlistOpen(!!setup?.cloudUrl && owner)
+  const tabs = tabsFor({ owner, phone: isPhone(), cloudUrl: setup?.cloudUrl, waitlist })
   const tab = asked || (phone ? '' : 'people')
   const current = tabs.find(({ slug }) => slug === tab) ?? tabs[0]
   const nav = <nav aria-label="Settings" className={cn('no-scrollbar flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto px-3 py-4', PHONE_TABS)}>
@@ -74,8 +77,9 @@ function AdminPage({ children }: { children: ReactNode }) {
 }
 
 function Tab({ tab, opened }: { tab: string; opened: string | null }) {
+  const cloud = !!useSetup().data?.cloudUrl
   switch (tab) {
-    case 'admin': return <AdminPage><AdminSettings githubRow={<GitHubRow />} githubDialog={(extra) => <GitHubDialogs opened={opened} extra={extra} />} /></AdminPage>
+    case 'admin': return cloud ? <Waitlist /> : <AdminPage><AdminSettings githubRow={<GitHubRow />} githubDialog={(extra) => <GitHubDialogs opened={opened} extra={extra} />} /></AdminPage>
     case 'phone': return <PhoneSettings />
     case 'security': return <SecuritySettings />
     case 'profile': return <ProfileSettings />

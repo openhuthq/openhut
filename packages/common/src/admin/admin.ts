@@ -33,8 +33,20 @@ export const Admin = z.object({
   relay: z.optional(z.object({ key: z.string(), computerId: z.string(), url: z.nullable(z.string()) })),
   features: z.optional(z.object({ browser: z.boolean() })),
   minAppVersion: z.optional(z.string()),
+  waitlist: z.optional(z.boolean()),
 })
 export type Admin = z.infer<typeof Admin>
+
+export const WaitingAccount = z.object({
+  id: z.string(),
+  object: z.literal('waiting_account'),
+  email: z.string(),
+  name: z.string(),
+  createdAt: Timestamp,
+  approvedAt: z.nullable(Timestamp),
+  emailed: z.optional(z.boolean()),
+})
+export type WaitingAccount = z.infer<typeof WaitingAccount>
 
 export const Health = z.object({
   ok: z.boolean(),

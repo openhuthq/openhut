@@ -122,6 +122,7 @@ export function inviteKey(token: string) {
 export const INVITES_KEY = ['invites']
 export const ADMIN_KEY = ['admin']
 export const SEAT_USAGE_KEY = ['seat-usage']
+export const WAITLIST_KEY = ['waitlist']
 
 export function codexSignInKey(id: string | undefined) {
   return ['codex-sign-in', id]

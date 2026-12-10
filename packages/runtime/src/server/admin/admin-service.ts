@@ -1,6 +1,6 @@
 import * as z from 'zod/mini'
 import { sql } from 'kysely'
-import { MIN_APP_VERSION, type Admin, type CodexSignIn, type Health, type SeatSignIn, type SeatUsage, type Update, type UpdateAdmin } from '@openhut/common/admin/admin.ts'
+import { MIN_APP_VERSION, type Admin, type WaitingAccount, type CodexSignIn, type Health, type SeatSignIn, type SeatUsage, type Update, type UpdateAdmin } from '@openhut/common/admin/admin.ts'
 import { db } from '../platform/db.ts'
 import { config } from '../platform/config.ts'
 import { orgScope } from '../platform/org-scope.ts'
@@ -17,6 +17,10 @@ import { providerService } from '../../plugins/models/provider-service.ts'
 import type { Caller } from '../team/identity.ts'
 import { seatSignIn } from './seat-sign-in.ts'
 import { seatLimits } from './seat-limits.ts'
+import { mailFromFounder } from '../team/emails.ts'
+import { log } from '../platform/events.ts'
+import { messageOf } from '../platform/http-error.ts'
+import type { List } from '@openhut/common/api.ts'
 
 const LATEST_TTL_MS = 60_000
 const LATEST_TIMEOUT_MS = 10_000
@@ -25,6 +29,7 @@ const SEMVER = /^\d+\.\d+\.\d+$/
 const UPDATE_GRACE_MS = 20_000
 const UPDATE_LIMIT_MS = 45 * 60_000
 const WEEK_MS = 7 * 24 * 60 * 60_000
+const WAITLIST_LIMIT = 200
 const StoredUpdate = z.object({ from: z.string(), to: z.string(), startedAt: z.string() })
 const CODEX_SIGN_IN_MS = 15 * 60_000
 const codexSignIns = new Map<string, { deviceAuthId: string; userCode: string; until: number }>()
@@ -48,7 +53,27 @@ export const adminService = {
       publicKey: transferPublicKey,
       features: available,
       minAppVersion: MIN_APP_VERSION,
+      waitlist: waitlistOpen(),
     }
+  },
+
+  async waitlist(): Promise<List<WaitingAccount>> {
+    if (!waitlistOpen()) throw new HttpError(404, 'There’s no waitlist here.')
+    const rows = await db.selectFrom('account').select(['id', 'email', 'name', 'created_at', 'approved_at']).where('approved_at', 'is', null).orderBy('created_at', 'desc').limit(WAITLIST_LIMIT).execute()
+    return { object: 'list', url: '/api/admin/waitlist', hasMore: rows.length === WAITLIST_LIMIT, data: rows.map(waiting) }
+  },
+
+  async approve({ id }: { id: string }): Promise<WaitingAccount> {
+    if (!waitlistOpen()) throw new HttpError(404, 'There’s no waitlist here.')
+    const row = await db.updateTable('account').set({ approved_at: new Date() }).where('id', '=', id).where('approved_at', 'is', null)
+      .returning(['id', 'email', 'name', 'created_at', 'approved_at']).executeTakeFirst()
+    if (!row) throw new HttpError(404, 'That person isn’t on the waitlist anymore.')
+    log.info({ event: 'waitlist.approved', account: row.id })
+    const emailed = await mailFromFounder({ kind: 'approved', to: row.email }).then(() => true, (err: unknown) => {
+      log.warn({ event: 'waitlist.email_failed', account: row.id, error: messageOf(err) })
+      return false
+    })
+    return { ...waiting(row), emailed }
   },
 
   async seatUsage(): Promise<SeatUsage> {
@@ -144,6 +169,14 @@ async function latestRelease({ fresh }: { fresh: boolean }): Promise<{ build: st
   const found = { build: BUILD_LINE.exec(script)?.[1] ?? null, sha256: createHash('sha256').update(script).digest('hex'), at: Date.now() }
   if (found.build || !latest.build) latest = found
   return found
+}
+
+function waitlistOpen(): boolean {
+  return !!config.cloud && updatable()
+}
+
+function waiting(row: { id: string; email: string; name: string; created_at: Date; approved_at: Date | null }): WaitingAccount {
+  return { id: row.id, object: 'waiting_account', email: row.email, name: row.name, createdAt: row.created_at.toISOString(), approvedAt: row.approved_at?.toISOString() ?? null }
 }
 
 function updatable(): boolean {
