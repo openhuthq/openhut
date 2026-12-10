@@ -120,7 +120,8 @@ export const MAX_FILE_BYTES = 25 << 20
 export const MAX_FILES = 10
 export const MAX_HOME_DEPTH = 32
 
-export const StopThread = z.object({ agentId: z.optional(z.string()) })
+export const StopThread = z.object({ agentId: z.optional(z.string()), keep: z.optional(z.enum(['true', 'false'])) })
+export const MessageParams = z.object({ id: z.string(), messageId: z.string().check(z.maxLength(100)) })
 export type StopThread = z.infer<typeof StopThread>
 
 export const UploadFile = z.object({

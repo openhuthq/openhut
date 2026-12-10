@@ -35,7 +35,7 @@ export function ComposerSkeleton() {
   return <div className={DOCK}><div className={cn(BOX, 'h-[114.5px] phone:h-[82px]')} /></div>
 }
 
-export function Composer({ agent, threadId, busy, quiet, attachments, clear, placeholder, members = [], onSend, onStop }: { agent: Agent; threadId: string; busy: boolean; quiet: boolean; attachments: Attachments; clear?: ReactNode; placeholder?: string; members?: string[]; onSend: (text: string, people: string[]) => void; onStop: () => void }) {
+export function Composer({ agent, threadId, busy, quiet, attachments, clear, placeholder, members = [], onSend, onStop, refill }: { agent: Agent; threadId: string; busy: boolean; quiet: boolean; attachments: Attachments; clear?: ReactNode; placeholder?: string; members?: string[]; onSend: (text: string, people: string[]) => void; onStop: () => void; refill?: { text: string; at: number } }) {
   const touch = useMedia(TOUCH)
   const [empty, setEmpty] = useState(true)
   const picker = useRef<HTMLInputElement>(null)
@@ -62,6 +62,13 @@ export function Composer({ agent, threadId, busy, quiet, attachments, clear, pla
     addEventListener('pagehide', save)
     return () => { removeEventListener('pagehide', save); save() }
   }, [threadId])
+  useEffect(() => {
+    const current = box.current
+    if (!current || !refill) return
+    current.value = current.value.trim() ? `${current.value}\n${refill.text}` : refill.text
+    current.dispatchEvent(new Event('input', { bubbles: true }))
+    current.focus()
+  }, [refill?.at])
   const state = agentState(agent)
   const ready = !BLOCKED.includes(state)
   const credits = useCreditsCard({ agent, threadId })

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowDown01Icon, ArrowUp01Icon, GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import type { Checks, Link, PrState, Progress, ProgressState } from '@openhut/common/threads/progress.ts'
@@ -23,15 +23,17 @@ const CHECKS: Record<Exclude<Checks, null>, { word: string; tone: string }> = { 
 const HEAD = 'mt-2.5 mb-1 px-3.5 text-xs text-mute-2'
 
 // The thread's progress as a strip on top of the composer: the state and current step, opening to the plan and links.
-export function ProgressBar({ threadId }: { threadId: string }) {
-  const progress = useThreads().data?.find((thread) => thread.id === threadId)?.progress
+export function ProgressBar({ threadId, queue }: { threadId: string; queue?: ReactNode }) {
+  const found = useThreads().data?.find((thread) => thread.id === threadId)?.progress
   const [open, setOpen] = useState(false)
-  if (!progress || (!progress.steps.length && !progress.links.length)) return null
+  const progress = found && (found.steps.length || found.links.length) ? found : undefined
+  if (!progress) return queue ? <div className="shrink-0 px-8 phone:px-4"><div className="mx-auto max-w-[768px] px-4 phone:px-2"><section className="-mb-px overflow-hidden rounded-t-[13px] border border-b-0 border-mid">{queue}</section></div></div> : null
   const now = progress.steps.findIndex((step) => !step.done)
   const done = progress.steps.filter((step) => step.done).length
   const current = progress.steps[now] ?? progress.steps.at(-1)
   return <div className="shrink-0 px-8 phone:px-4"><div className="mx-auto max-w-[768px] px-4 phone:px-2">
     <section aria-label="Progress" className="-mb-px overflow-hidden rounded-t-[13px] border border-b-0 border-mid bg-sidebar">
+      {queue && <div className="border-b border-hair">{queue}</div>}
       <Button type="button" variant="bare" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-10 w-full cursor-pointer items-center justify-start gap-2.5 rounded-none px-3 text-left text-[13.5px] font-normal text-ink">
         <StatusMark mark={MARK[progress.state]} />
         <span className={cn('shrink-0 font-semibold', TONE[progress.state])}>{WORD[progress.state]}</span>

@@ -30,7 +30,7 @@ import { agentPath, artifactPath, threadRoute } from '@/config/paths'
 import { FILE_PREFIX, opensInPane } from '@/features/threads/components/file-pane'
 import { navigate } from '@/lib/router'
 import { TurnTransport } from '@/features/threads/api/turn-stream'
-import { saveFile, useCreateThread, useSeeThread, stopThread, useRetryReply, threadPath, useRenameThread, useThread, useUnarchiveThread, useTouchThread, type ThreadWithMessages } from '@/features/threads/api/threads'
+import { saveFile, useCreateThread, useSeeThread, stopThread, unsendMessage, useRetryReply, threadPath, useRenameThread, useThread, useUnarchiveThread, useTouchThread, type ThreadWithMessages } from '@/features/threads/api/threads'
 import { PLATFORM_WORD, placeName, sourceOf, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { saidAfter } from '@/lib/said-after'
@@ -51,6 +51,8 @@ import { retryableReply } from '@/features/threads/retry'
 import { leadAsked, threadRows } from '@/features/threads/rows'
 import { pendingStep } from '@/features/threads/wake'
 import { ProgressBar } from '@/features/threads/components/progress-bar'
+import { QueueTray, type QueuedItem } from '@/features/threads/components/queue'
+import { replyText } from '@openhut/common/threads/reply.ts'
 
 export type PanelToggle = { title?: string; open: boolean; onToggle: () => void }
 
@@ -173,7 +175,31 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   const optimistic = chat.messages.filter((message) => message.role === 'user').slice(stored.filter((message) => message.role === 'user').length)
   const agents = useAgents().data
   const rows = threadRows({ stored, live, optimistic, queued: queued.map((each) => each.message), lead: thread.lead, turns: stopping ? [] : thread.turns, busy })
-  const shown = rows.flatMap((row) => row.kind === 'message' ? [row.message] : [])
+  const [unsent, setUnsent] = useState<Set<string>>(new Set())
+  const [refill, setRefill] = useState<{ text: string; at: number }>()
+  const waiting = rows.flatMap((row) => row.kind === 'message' && row.queued && !unsent.has(row.message.id) ? [{ id: row.message.id, text: replyText(row.message.parts) }] : [])
+  const unsend = async (item: QueuedItem) => {
+    setUnsent((ids) => new Set(ids).add(item.id))
+    const local = queued.find((each) => each.message.id === item.id)
+    for (let tries = 0; ; tries++) {
+      try {
+        await unsendMessage({ agentId: agent.id, threadId: thread.id, messageId: item.id })
+        break
+      } catch (err) {
+        if (tries < 5 && local && err instanceof Error && /gone/.test(err.message)) { await new Promise((resolve) => setTimeout(resolve, 400)); continue }
+        setUnsent((ids) => { const next = new Set(ids); next.delete(item.id); return next })
+        throw err
+      }
+    }
+    local?.sent.abort()
+    setQueued((list) => list.filter((each) => each.message.id !== item.id))
+    await client.invalidateQueries({ queryKey: threadKey(thread.id) })
+  }
+  const queueTray = !thread.readOnly && waiting.length > 0 && <QueueTray items={waiting}
+    onEdit={(item) => { setRefill({ text: item.text, at: Date.now() }); void unsend(item).catch((err: unknown) => { setRefill(undefined); toastError(err instanceof Error ? err : new Error(String(err))) }) }}
+    onRemove={(item) => void unsend(item).catch(toastError)}
+    onSendNow={() => void stopThread({ agentId: agent.id, threadId: thread.id, keep: true }).then(() => client.invalidateQueries({ queryKey: threadKey(thread.id) })).catch(toastError)} />
+  const shown = rows.flatMap((row) => row.kind === 'message' && !row.queued ? [row.message] : [])
   const last = shown.at(-1)
   const streamFailure = chat.error && !busy && last?.role === 'assistant' ? plainError(chat.error.message) : undefined
   const mine = [...shown].reverse().find((message) => message.role === 'user' && !webhookOf(message.metadata) && (z.safeParse(Authored, message.metadata).data?.author ?? me) === me)
@@ -197,7 +223,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   const [extra, setExtra] = useState(0)
   const from = Math.max(0, rows.length - WINDOW - extra)
   const clear = agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />
-  return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { send(text); return true }}><ChatFrame agent={agent} thread={thread} tools={<>{actions}{tools}</>} onTitle={onTitle} panel={panel} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={stopAll} />}>
+  return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { send(text); return true }}><ChatFrame agent={agent} thread={thread} queue={queueTray || undefined} tools={<>{actions}{tools}</>} onTitle={onTitle} panel={panel} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={stopAll} refill={refill} />}>
     {rows.length ? <>
       {from > 0 ? <Earlier key={from} onShow={() => setExtra((count) => count + WINDOW)} /> : thread.id === agent.id && <><Welcome agent={agent} /><Day iso={thread.updatedAt} /></>}
       {rows.slice(from).map((row) => {
@@ -207,6 +233,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
           const watched = livePresence.agentId === row.agentId && livePresence.state !== 'idle'
           return <AgentReply key={`pending-${row.agentId}`} agent={other} named={thread.members.length > 1} threadId={thread.id} startedAt={thread.turns.find((turn) => turn.agentId === row.agentId)?.startedAt} message={{ id: `pending-${row.agentId}`, role: 'assistant', parts: [] }} step={pendingStep({ queued: row.state === 'queued', watched, status })} live onStop={stopOne && (() => stopOne(row.agentId))} />
         }
+        if (row.queued) return null
         const message = row.message
         const index = shown.indexOf(message)
         if (index < 0) return null
@@ -259,7 +286,7 @@ export function NewChat({ agent, tools, panel }: { agent: Agent; tools?: ReactNo
   </ChatFrame>
 }
 
-function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, children }: { agent: Agent; thread?: ThreadWithMessages; composer?: ReactNode; tools?: ReactNode; onTitle?: () => void; panel?: PanelToggle; onFiles?: (files: File[]) => void; children: ReactNode }) {
+function ChatFrame({ agent, thread, queue, composer, tools, onTitle, panel, onFiles, children }: { agent: Agent; thread?: ThreadWithMessages; queue?: ReactNode; composer?: ReactNode; tools?: ReactNode; onTitle?: () => void; panel?: PanelToggle; onFiles?: (files: File[]) => void; children: ReactNode }) {
   const back = usePhoneBack()
   const log = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -320,7 +347,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, ch
         onClick={() => log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' })}><I icon={ArrowDown02Icon} size={18} /></Button>
     </div></div>}
     <div className="relative h-11 shrink-0"><div ref={setDock} className="absolute inset-x-8 bottom-0 mx-auto flex max-w-[768px] flex-col empty:hidden phone:inset-x-4" /></div>
-    {thread && <ProgressBar threadId={thread.id} />}
+    {thread && <ProgressBar threadId={thread.id} queue={queue} />}
     {composer}
     </div>
   </section>

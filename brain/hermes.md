@@ -66,3 +66,7 @@ Hermes keeps a turn running when our connection drops, and it runs one turn per 
 ## Only the Runs API can be reattached
 
 Checked in the pinned image on 2026-12-08 (`gateway/platforms/api_server_runs.py`): runs started with `POST /v1/runs` get a `_RunStream` that numbers every event, keeps the last 1,000, and serves them on `GET /v1/runs/{id}/events` from `Last-Event-ID` (or `?last_seq=`), with keepalives, for 5 minutes after the run ends. Runs started on `/v1/chat/completions`, which is what we use, are not in that registry, so after our server restarts there is nothing to reattach to. Hermes also ships an ACP adapter (`hermes acp`, `acp_adapter/` with `load_session`, `resume_session`, `cancel`), untested with our plugins. Design for durable turns that builds on this: reports/durable-turns (claude.ai artifact "Durable chat turns").
+
+## Learning loop (lost with Hermes, rebuilt Dec 10)
+
+Hermes learned because it nudged itself: every 10 user turns or 10 tool calls it forked a background review with a pushy prompt ("most sessions produce at least one skill update", user corrections are skill signals). Tools alone (`save_memory`, `save_skill`) were never called. OpenHut now runs `threadService.review` after each reply (durable `agent-learn`, 5 messages or 10 steps since the last review, its own `<thread>.learn.*` session) and marks the reply `metadata.learned`, shown as *Learned a skill* / *Remembered* under it.
