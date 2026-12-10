@@ -20,8 +20,10 @@ type Json = Record<string, unknown>
 const CODERS = { claude: 'Claude Code', codex: 'Codex' } as const
 export const coderName = (coder: CoderRun['coder']): string => CODERS[coder]
 
-export function runOf({ coder, log }: { coder: CoderRun['coder']; log: string }): Run {
-  const run: Run = { coder, status: 'working', plan: [], steps: [], text: '', files: [] }
+export type CoderState = Run
+
+export function runOf({ coder, log, from }: { coder: CoderRun['coder']; log: string; from?: Run }): Run {
+  const run: Run = from ? structuredClone(from) : { coder, status: 'working', plan: [], steps: [], text: '', files: [] }
   for (const line of log.split('\n')) {
     const event = parse(line)
     if (event) (coder === 'claude' ? claudeEvent : codexEvent)(run, event)

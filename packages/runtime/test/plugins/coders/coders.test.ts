@@ -29,8 +29,8 @@ test('a coding agent is offered when off, signed in when on, and the first one i
 test('each coding agent has its own skill, with its ask to turn it on', () => {
   assert.match(skillIndex(), /openhut-claude-code/)
   assert.match(skillIndex(), /openhut-codex/)
-  assert.match(readSkill({ name: 'openhut-claude-code' }), /claude_code_run[\s\S]*claude_code_wait[\s\S]*use_claude_code/)
+  assert.match(readSkill({ name: 'openhut-claude-code' }), /claude_code_run[\s\S]*claude_code_status[\s\S]*use_claude_code/)
   assert.match(readSkill({ name: 'openhut-codex' }), /codex_run[\s\S]*use_codex/)
   assert.doesNotMatch(readSkill({ name: 'openhut-claude-code' }), /tmux/)
-  for (const tool of ['use_claude_code', 'use_codex', 'claude_code_run', 'claude_code_wait', 'codex_run', 'codex_wait']) assert.ok(ownTools().has(tool), tool)
+  for (const tool of ['use_claude_code', 'use_codex', 'claude_code_run', 'claude_code_status', 'codex_run', 'codex_status']) assert.ok(ownTools().has(tool), tool)
 })
