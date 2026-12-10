@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs'
-import { BACKGROUND_CONTEXT as ctx } from '@earendil-works/chord/context'
+import { BACKGROUND_CONTEXT as ctx, awaitWithContext } from '@earendil-works/chord/context'
 import { createModels, createProvider, type Model, type ProviderStreams } from '@earendil-works/pi-ai'
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
@@ -144,10 +144,10 @@ const terminal = defineTool({
     type: 'object', additionalProperties: false, required: ['command'],
     properties: { command: { type: 'string' }, description: { type: 'string' }, timeout_seconds: { type: 'number' } },
   },
-  execute: async (args, api) => {
+  execute: async (args, api, context) => {
     const { agent, org } = await originOf(api.conversationId)
     const { command, timeout_seconds: seconds } = args as { command: string; timeout_seconds?: number }
-    const ran = await shell({ org, agentId: agent.id, command, timeoutMs: seconds ? seconds * 1000 : undefined })
+    const ran = await awaitWithContext(shell({ org, agentId: agent.id, command, timeoutMs: seconds ? seconds * 1000 : undefined }), context)
     const text = `${ran.output}${ran.timedOut ? '\n[stopped: the command ran too long]' : ''}\n[exit code ${ran.code}]`
     if (ran.code !== 0) throw new Error(text)
     return { output: [{ type: 'text' as const, text }] }
