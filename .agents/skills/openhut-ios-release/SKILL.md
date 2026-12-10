@@ -18,6 +18,8 @@ The demo hut is org `openhut-demo` on cloud.openhut.dev. Admin "App Review" (app
 
 **Test before submitting** (the Simulator has no camera): build Release for `iphonesimulator`, then sign in like a reviewer by saving the review code as the hut: `xcrun simctl spawn <udid> defaults write dev.openhut.app CapacitorStorage.instance "<review code url>?scan="` and relaunch. Send Hut a message on the demo hut and wait for a real reply: in 1.0.1 the demo org had lost its credits link and Hut answered "model failed".
 
+**A new version copies the review notes but not the QR attachment**, and its build needs `usesNonExemptEncryption: false` (PATCH the build) or submitting answers 409. Upload the QR with `appStoreReviewAttachments` (create, PUT each upload operation, PATCH `uploaded: true` with the md5).
+
 ## Android (Google Play)
 - Project: `packages/phone/android` (Capacitor). Needs `JAVA_HOME=/opt/homebrew/opt/openjdk@21/...` and `ANDROID_HOME=/opt/homebrew/share/android-commandlinetools`.
 - `npm run build:android` in `packages/phone`, bump `versionCode` in `android/app/build.gradle` each upload, then sign the AAB with the upload key: `jarsigner -keystore ~/.openhut-android-secrets/upload.jks -storepass:file ~/.openhut-android-secrets/upload-password.txt app-release.aab upload`. Google re-signs it (Play App Signing).
