@@ -11,11 +11,11 @@ import { Field } from '@/components/sheet'
 import { GoogleClientGuide } from '@/components/google-client-guide'
 import { fieldError, formError } from '@/lib/api-client'
 import { formValues } from '@/lib/form'
-import { longDate } from '@/lib/format'
+import { ago, longDate } from '@/lib/format'
 import { open, useOpen } from '@/lib/router'
 import { toastError } from '@/lib/toast'
 import { useInstallSettings, useUpdateInstallSettings } from '@/lib/queries/install-settings'
-import { useTestEmail } from '@/features/settings/api/admin'
+import { useApprove, useTestEmail, useWaitlist } from '@/features/settings/api/admin'
 
 export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNode; githubDialog: (extra: ReactNode) => ReactNode }) {
   const settings = useInstallSettings()
@@ -50,6 +50,21 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
   </Rows>
   </Section>
   </>
+}
+
+export function Waitlist() {
+  const list = useWaitlist()
+  const approve = useApprove()
+  if (!list.data) return <ErrorNote message={list.error?.message} />
+  const waiting = list.data.data
+  return <Section title="Waitlist" action={<span className="text-xs text-mute">{waiting.length ? `${waiting.length}${list.data.hasMore ? '+' : ''} waiting` : 'No one waiting'}</span>}>
+    <Rows>
+      {waiting.map((person) => <Row key={person.id} icon={<span className="grid size-6 place-items-center rounded-full bg-hover text-xs font-medium text-body uppercase">{person.email[0]}</span>}
+        title={person.email} note={`Signed up ${ago(person.createdAt)} ago`}>
+        <Button type="button" className={PILL} disabled={approve.isPending && approve.variables === person.id} onClick={() => approve.mutate(person.id)}>Approve</Button>
+      </Row>)}
+    </Rows>
+  </Section>
 }
 
 function AddressSheet({ settings }: { settings: InstallSettings }) {

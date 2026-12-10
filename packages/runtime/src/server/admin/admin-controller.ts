@@ -23,6 +23,10 @@ export const adminController: FastifyPluginAsyncZod = async (app) => {
   app.get('/codex-sign-ins/:id', { schema: { params: IdParams } }, async (req) => adminService.checkCodexSignIn({ actor: await admin(req), id: req.params.id }))
 
   app.patch('/', UpdateRequest, async (req) => adminService.update({ actor: await admin(req), patch: req.body }))
+
+  app.get('/waitlist', AdminOnly, async () => adminService.waitlist())
+
+  app.post('/waitlist/:id/approval', { ...AdminOnly, schema: { params: IdParams } }, async (req) => adminService.approve({ id: req.params.id }))
 }
 
 export const updateController: FastifyPluginAsyncZod = async (app) => {

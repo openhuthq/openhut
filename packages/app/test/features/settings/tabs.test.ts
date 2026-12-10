@@ -16,6 +16,7 @@ test('on Cloud, Billing is this organization’s own tab and Admin is hidden, si
   assert.equal(billing?.scope, 'org')
   assert.equal(billing?.href, undefined)
   assert.ok(!tabs.some(({ slug }) => slug === 'admin'))
+  assert.equal(tabsFor({ cloudUrl: 'https://cloud.openhut.dev', waitlist: true }).at(-1)?.subtitle, 'Who gets into OpenHut Cloud')
 })
 
 test('the phone app leaves out what only makes sense on a computer: Phone and Admin', () => {

@@ -4,11 +4,14 @@ import { magicLink } from 'better-auth/plugins/magic-link'
 import { twoFactor } from 'better-auth/plugins/two-factor'
 import { CamelCasePlugin } from 'kysely'
 import { config } from '../platform/config.ts'
+import { messageOf } from '../platform/http-error.ts'
+import { log } from '../platform/events.ts'
 import { basePath, publicAddress } from '../platform/address.ts'
 import { db } from '../platform/db.ts'
 import { checkPassword, hashPassword, keyFor, newId } from '../platform/secrets.ts'
 import { settings, type Smtp } from '../platform/settings.ts'
 import { smtp } from '../integrations/smtp/smtp.ts'
+import { mailFromFounder } from './emails.ts'
 import { sharedGoogleClient } from '../../plugins/connections/google.ts'
 
 const DAY_S = 86_400
@@ -64,7 +67,12 @@ function build(google: { id: string; secret: string } | undefined) {
       google: { clientId: google.id, clientSecret: google.secret, prompt: 'select_account', redirectURI: googleRedirectUri(), disableImplicitSignUp: !config.cloud },
     } : {},
     databaseHooks: {
-      user: { create: { before: async (user) => ({ data: { ...user, approvedAt: approvedEmail(user.email) ? new Date() : null } }) } },
+      user: {
+        create: {
+          before: async (user) => ({ data: { ...user, approvedAt: approvedEmail(user.email) ? new Date() : null } }),
+          after: async (user) => { if (config.cloud && !approvedEmail(user.email)) void welcome(user) },
+        },
+      },
       session: { create: { before: async (session) => { await mayStart(session.userId) } } },
     },
     plugins: [
@@ -107,3 +115,7 @@ function googleClient(): { id: string; secret: string } | undefined {
 }
 
 export const googleRedirectUri = (): string => config.cloud ? `${config.cloud}/auth/google/callback` : `${publicAddress()}/api/google-sign-in/callback`
+
+function welcome({ id, email }: { id: string; email: string }): void {
+  mailFromFounder({ kind: 'waitlist', to: email }).catch((err: unknown) => log.warn({ event: 'waitlist.email_failed', account: id, error: messageOf(err) }))
+}

@@ -24,8 +24,11 @@ const ADMIN: Tab = { slug: 'admin', name: 'Admin', icon: ShieldUserIcon, hue: 't
 
 const NOT_ON_PHONE = new Set(['phone', 'admin'])
 
-export function tabsFor({ owner = false, phone = false, cloudUrl = null }: { owner?: boolean; phone?: boolean; cloudUrl?: string | null } = {}): Tab[] {
+const WAITLIST: Tab = { ...ADMIN, subtitle: 'Who gets into OpenHut Cloud' }
+
+export function tabsFor({ owner = false, phone = false, cloudUrl = null, waitlist = false }: { owner?: boolean; phone?: boolean; cloudUrl?: string | null; waitlist?: boolean } = {}): Tab[] {
   const org = cloudUrl ? ORG : ORG.filter(({ slug }) => slug !== 'billing')
-  const tabs = [...YOU, ...org, ...owner && !cloudUrl ? [ADMIN] : []]
+  const admin = cloudUrl ? waitlist && WAITLIST : owner && ADMIN
+  const tabs = [...YOU, ...org, ...admin ? [admin] : []]
   return phone ? tabs.filter(({ slug }) => !NOT_ON_PHONE.has(slug)) : tabs
 }

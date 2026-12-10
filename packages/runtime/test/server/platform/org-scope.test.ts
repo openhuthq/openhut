@@ -50,6 +50,8 @@ test('a query with no org fails once there are several orgs, unless it reads onl
     await assert.rejects(db.selectFrom('agent').select('id').execute(), /no org set/)
     await assert.rejects(db.selectFrom('session').innerJoin('member', 'member.account_id', 'session.account_id').select('session.id').execute(), /no org set/)
     assert.deepEqual(await db.selectFrom('session').select('id').where('id', '=', 'ses_none').execute(), [])
+    assert.deepEqual(await db.selectFrom((sub) => sub.selectFrom('session').selectAll().where('id', '=', 'ses_none').as('primary')).selectAll('primary').execute(), [])
+    await assert.rejects(db.selectFrom((sub) => sub.selectFrom('agent').selectAll().as('primary')).selectAll('primary').execute(), /no org set/)
   } finally {
     orgScope.single = true
   }
