@@ -160,6 +160,12 @@ export const cloudController: FastifyPluginAsyncZod = async (app) => {
   app.delete('/api/cloud/orgs/:slug', { schema: { params: z.object({ slug: z.string().check(z.maxLength(100)) }) } }, async (req) => orgs.remove({ accountId: await signedIn(req), slug: req.params.slug }))
 
   app.get('/api/credits', async (req) => { await who(req); return credits.balance() })
+
+  app.post('/api/credits', async (req) => {
+    if ((await who(req)).role !== 'owner') throw new HttpError(403, 'Only the owner can turn on credits.')
+    await credits.open({ slug: orgScope.slugOf(orgScope.current()) ?? orgScope.current() })
+    return credits.balance()
+  })
 }
 
 async function signedIn(req: Parameters<typeof sessionAccount>[0]): Promise<string> {
