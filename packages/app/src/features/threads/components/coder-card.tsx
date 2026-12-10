@@ -1,5 +1,7 @@
 import { useState, type ComponentType } from 'react'
 import { useMutation } from '@tanstack/react-query'
+import Markdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import * as z from 'zod/mini'
 import { coderName, type CoderRun } from '@openhut/common/threads/coder.ts'
 import { Glyph } from '@/components/glyph'
@@ -50,7 +52,7 @@ export function CoderCard({ run, agentId, threadId, Page }: { run: CoderRun; age
       <span className="truncate text-ink"><span className="shimmer">{now.text}</span></span>
       {recent.map((step, index) => <span key={index} className="truncate font-mono text-[12px] text-mute">› {step.text}</span>)}
     </div>}
-    {(open || !working) && run.text && <p className="m-0 whitespace-pre-line text-body">{run.text}</p>}
+    {(open || !working) && run.text && <div className="msg-t compact"><Markdown remarkPlugins={[remarkGfm]}>{run.text}</Markdown></div>}
     {open && run.steps.length > 0 && <ul className="m-0 flex list-none flex-col gap-1 p-0 text-body">
       {run.steps.map((step, index) => <li key={index} className="flex items-center gap-2"><Mark state={step.done ? 'done' : 'doing'} /><span className="truncate">{step.text}</span></li>)}
     </ul>}
