@@ -65,7 +65,7 @@ async function addThread({ thread, ids, now }: { thread: WorldThread; ids: Recor
       asked = id
       return { id, role: 'user', parts: [{ type: 'text', text: said.text }], metadata: { author: said.from, to: [agentId] } }
     }
-    return { id, role: 'assistant', parts: [{ type: 'text', text: said.text }], metadata: { ...by !== agentId && { agentId: by }, ...asked && { answered: asked } } }
+    return { id, role: 'assistant', parts: [...said.parts ?? [], { type: 'text', text: said.text }], metadata: { ...by !== agentId && { agentId: by }, ...asked && { answered: asked } } }
   })
   await threadService.add({ threadId, messages })
   const origin = { platform: 'api_server', chat_id: threadId }

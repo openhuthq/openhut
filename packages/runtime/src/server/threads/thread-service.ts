@@ -23,7 +23,7 @@ import { newId } from '../platform/secrets.ts'
 import type { Caller } from '../team/identity.ts'
 import { plugins } from '../../core/plugins.ts'
 import { sleep } from '../agents/sleep.ts'
-import { turnWork, workFeed } from './work.ts'
+import { partFeed, turnWork, workFeed } from './work.ts'
 import { liveThreads, type LiveTurnHandle } from './live.ts'
 import { turns, type TurnEnd, type TurnRun } from './turns.ts'
 import { threadMembers, type MemberRow } from './thread-members.ts'
@@ -646,6 +646,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       for await (const chunk of answerStream({ agent, session: chat.id, message, signal, work, live })) writer.write(chunk)
     }
     talking.set(agent.id, turn)
+    const unpart = partFeed.watch({ threadId: chat.id, agentId: agent.id, on: (part) => writer.write(part as UIMessageChunk) })
     try {
       writer.write({ type: 'start', messageId: id, messageMetadata: { agentId: agent.id } })
       const failed = await attempt().then(() => undefined, (err: unknown) => err)
@@ -660,6 +661,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       for (const part of await afterTurn({ agentId: agent.id, threadId: chat.id, since: started })) writer.write(part)
       writer.write({ type: 'finish' })
     } finally {
+      unpart()
       if (talking.get(agent.id) === turn) talking.delete(agent.id)
       await sleep.touch(agent.id).catch(() => undefined)
       live.end()

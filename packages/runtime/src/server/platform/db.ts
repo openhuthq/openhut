@@ -150,7 +150,7 @@ async function dropRetired(): Promise<void> {
     await sql`insert into loop_session (org_id, agent_id, key, session, updated_at) select org_id, agent_id, key, session, updated_at from acp_session where harness = 'pi' on conflict do nothing`.execute(db)
     await sql`drop table acp_session`.execute(db)
   }
-  await pglite.exec('drop table if exists computer; alter table agent drop column if exists runs_on')
+  await pglite.exec('drop table if exists computer; alter table agent drop column if exists runs_on, drop column if exists harness')
   await oneMemoryList()
   await pglite.exec("alter table agent add column if not exists coders text[] not null default '{}'")
   await sql`update agent set soul = ${DEFAULT_SOUL} where soul = ''`.execute(db)

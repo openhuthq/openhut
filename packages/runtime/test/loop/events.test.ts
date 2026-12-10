@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { eventsOf, submit } from '../../src/loop/index.ts'
+import { eventsOf, submit, unstick } from '../../src/loop/index.ts'
 
 test('a streamed reply becomes deltas, tool calls and finished tools, each once', () => {
   const seen = new Set<number>()
@@ -41,4 +41,15 @@ test('a message still running is joined, and one already answered is asked again
   await submit({ conversation: conversation('done'), content: 'hi', requestId: 's:m1' })
   assert.equal(sent.length, 2)
   assert.match(sent[1]!, /^s:m1:\d+$/)
+})
+
+test('an input left queued behind an aborted run starts a run once the conversation is idle', async () => {
+  const sent: string[] = []
+  const conversation = { submit: async ({ type }: { type: string }) => { sent.push(type); return {} } } as never
+  const queued = { status: async () => ({ status: 'queued' }) } as never
+  const placed = { status: async () => ({ status: 'placed' }) } as never
+  assert.equal(await unstick({ conversation, submission: queued, live: { run: { taskId: 1 } } as never }), false)
+  assert.equal(await unstick({ conversation, submission: placed, live: {} as never }), false)
+  assert.equal(await unstick({ conversation, submission: queued, live: {} as never }), true)
+  assert.deepEqual(sent, ['continue'])
 })
