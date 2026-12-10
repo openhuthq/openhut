@@ -50,7 +50,7 @@ export const connections = definePlugin({
     list_tools: defineTool({
       description: 'List the tools you may call, one line each.',
       input: { app: z.string().max(40).optional() },
-      run: async ({ app }, { agent }) => toolList({ granted: await connectionService.tools({ agent }), app }),
+      run: async ({ app }, { agent }) => [toolList({ granted: await connectionService.tools({ agent }), app }), ...await connectionService.unreachable({ agent })].join('\n'),
     }),
     read_skill: defineTool({
       description: 'Read a skill: one of your OpenHut skills, like openhut-artifacts (what it is for, how to use it, and its tools; run those with call_tool), or one you saved, by its name or path.',

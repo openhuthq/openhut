@@ -16,6 +16,7 @@ the installer, agentd and the e2e run live here. `openhut-server.md` covers the 
 - **The Claude plugin's relay refuses a plain-HTTP upstream unless it's loopback.** The gateway is `http://10.200.<net>.1:8081`, so our patch lets the configured `relay_upstream` be HTTP; `ANTHROPIC_BASE_URL` keeps upstream's rule.
 - **Broker paths are checked after URL normalisation**, and that same normalised path is what's forwarded: `/v1/../complete` is checked as `/complete`, and a percent-encoded `/v1/%6Dessages` matches nothing and is refused.
 - **The MCP SDK's refused-code error has an empty message** (`invalid_grant` with no description); the sign-in wraps it.
+- **An expired MCP sign-in hides itself (2026-12-10).** `connectionService.tools({ agent })` swallows a tool-list failure and returns `[]`, and `statusOf()` reads only `tool_call` rows, so a dead sign-in leaves the agent with zero tools while the page still says "connected" (PostHog and OpenRouter on agents.activepieces.dev). Check with `GET /api/tools?connectionId=…`: its 502 names the real error. Fix: Reconnect.
 
 ## Local dev
 - rerere is enabled in the shared .git/config; in parallel-lane merges it silently re-applied a stale resolution and dropped a change. Merge with `git -c rerere.enabled=false` and diff conflicted files against both parents.
