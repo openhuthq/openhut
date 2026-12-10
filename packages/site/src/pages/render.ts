@@ -11,6 +11,7 @@ import { AGENTS } from './agents.ts'
 import { blogPages } from './blog.ts'
 import { docUrls } from './seo.ts'
 import { TEAMS, type Team } from './copy.ts'
+import { MARKER, whatsNew } from './whats-new.ts'
 
 const SITE = 'https://openhut.dev'
 const ARROW = iconSvg(ArrowRight02Icon, 13)
@@ -281,8 +282,9 @@ export async function writePages({ out, illustration }: { out: string; illustrat
   await mkdir(join(out, 'blog'), { recursive: true })
   for (const page of [...pages, ...posts]) await writeFile(join(out, `${page.path}.html`), document(page))
   const appCss = await readFile(APP_CSS, 'utf8')
+  const latest = whatsNew({ changelog: await readFile(join(out, 'changelog.html'), 'utf8'), home: await readFile(join(out, 'index.html'), 'utf8'), faces: CARDS.map((t) => t.id) })
   for (const file of ['index.html', 'changelog.html']) {
-    const html = await readFile(join(out, file), 'utf8')
+    const html = (await readFile(join(out, file), 'utf8')).replace(MARKER, () => latest)
     await writeFile(join(out, file), withAppTokens({ html, css: appCss }).replace('<!-- nav -->', nav()).replace(/<!-- waitlist:([a-z]+) -->/g, (_, location) => joinButton({ location })))
   }
   const urls = ['', 'changelog', 'brand', 'privacy', 'terms', ...await docUrls(out), ...[...pages, ...posts].map((page) => page.path)]
