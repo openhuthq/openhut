@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Hut } from '@/components/hut'
+import { Mark } from '@/components/hut'
 import { ErrorNote } from '@/components/error-note'
 import { KindTile, retryUnlessGone } from '@/features/artifacts/artifact-card'
 import { SharedArtifact } from '@/features/artifacts/artifact'
@@ -17,7 +17,7 @@ export function SharePage({ token }: { token: string }) {
       {data && <KindTile kind={data.kind} title={data.title} small />}
       {data && <b className="min-w-0 truncate font-medium">{data.title}</b>}
       {data && <span className="shrink-0 text-[13px] text-mute phone:hidden">by {data.agentName}</span>}
-      <a href="https://openhut.dev" target="_blank" rel="noreferrer" className="ml-auto flex shrink-0 items-center gap-1.5 text-[13px] text-mute no-underline hover:text-ink"><Hut className="size-5" />Made with OpenHut</a>
+      <a href="https://openhut.dev" target="_blank" rel="noreferrer" className="ml-auto flex shrink-0 items-center gap-1.5 text-[13px] text-mute no-underline hover:text-ink"><Mark className="size-5" />Made with OpenHut</a>
     </header>
     <div className="relative min-h-0 flex-1 overflow-hidden">
       {data

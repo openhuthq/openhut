@@ -74,7 +74,7 @@
   2026-11-15). (The dashboard's night-scene sign-in pages went with sign-in, 2026-11-17.)
 - The name is always "OpenHut", never all caps. The wordmark is Fredoka 600 in the site, docs and dashboard, because
   Bebas Neue has only capitals. Keep the name out of Bebas headings and uppercase eyebrows.
-- The hut's roof has two scalloped thatch rows (every `hut.svg` copy and the site's creature generator).
+- (Superseded 2026-12-10 by `decisions/block-hut-logo.md`.) The hut's roof had two scalloped thatch rows.
   Below 24 px the brand page uses a small cut: no thatch lines, dot eyes, a bigger flag.
 
 - OpenHut is open source under MIT (owner, 2026-11-15). The home page links to github.com/openhuthq/openhut in the nav,

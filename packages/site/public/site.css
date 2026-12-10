@@ -11,7 +11,7 @@
 .sn{position:relative;z-index:50;background:#fff;color:var(--ink)}
 .sn-bar{width:min(1200px,100% - 32px);margin:0 auto;display:flex;align-items:center;gap:20px;height:68px}
 .sn a{text-decoration:none}
-.sn-logo{display:inline-flex;align-items:center;gap:8px;font:600 22px/1 Fredoka,Inter,sans-serif;letter-spacing:-.01em;color:var(--ink)}
+.sn-logo{display:inline-flex;align-items:center;gap:8px;font:600 22px/1 Inter,sans-serif;letter-spacing:-.02em;color:var(--ink)}
 .sn-links{display:flex;align-items:center;gap:4px;font-size:14px;color:var(--body)}
 .sn-links>a,.sn-gh{display:inline-flex;align-items:center;height:32px;padding:0 10px;border-radius:8px;color:var(--body);font-size:14px;line-height:1.2}
 .sn-links>a:hover,.sn-gh:hover{background:rgba(0,0,0,.05);color:var(--ink)}
@@ -42,7 +42,7 @@
 .sf a{text-decoration:none}
 .sf-top{width:min(1200px,100% - 32px);margin:0 auto;padding:56px 0 40px;display:flex;flex-wrap:wrap;gap:40px 64px}
 .sf-brand{flex:1 1 380px;display:flex;flex-direction:column;align-items:flex-start;gap:14px}
-.sf-logo{display:inline-flex;align-items:center;gap:8px;font:600 20px/1 Fredoka,Inter,sans-serif;color:var(--ink)}
+.sf-logo{display:inline-flex;align-items:center;gap:8px;font:600 20px/1 Inter,sans-serif;letter-spacing:-.02em;color:var(--ink)}
 .sf-brand p{margin:0;max-width:360px;font-size:14px;line-height:1.55;text-wrap:balance}
 .sf-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:32px;flex:2 1 480px}
 .sf-col{display:flex;flex-direction:column;align-items:flex-start;gap:10px;font-size:14px}
