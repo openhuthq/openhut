@@ -17,7 +17,7 @@ import { useLast, usePresence } from '@/lib/motion'
 import { ArtifactCardLink } from '@/features/artifacts/artifact-card'
 import { useAgent, useAgents } from '@/lib/queries/agents'
 import { ChannelDialog } from '@/features/agents/channels/channels'
-import { AgentActions, DoesDialog, SyncFace } from '@/features/agents/components/panel'
+import { DoesDialog, SyncFace } from '@/features/agents/components/panel'
 import { Chat, NewChat } from '@/features/threads/components/chat'
 import { ChatMarkdown, ChatParts, type AskSlots } from '@/features/threads/components/messages'
 import { AskCards, PendingAsks } from '@/features/asks/card'
@@ -96,7 +96,6 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
   </div>
   const dialogs = dialog || !linked ? <Dialogs agent={agent.data} dialog={dialog} detail={detail} /> : <Dialogs agent={agent.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
   const hasBrowser = !phone && agent.data.browser && agent.data.canEdit
-  const hasComputer = !phone
   const pick = (id: string) => navigate(artifactPath({ agentId, threadId: threadId ?? agentId, artifactId: id }))
   const closeSplit = () => { setTabs([]); leave() }
   const closeTab = (id: string) => {
@@ -111,9 +110,9 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
   const toggleComputer = () => computerOpen ? closeTab(COMPUTER_PANE) : pick(COMPUTER_PANE)
   const takeOver = () => navigate(agentPath({ agentId, dialog: 'browser' }))
   const data = agent.data
-  const preview = hasBrowser ? <BrowserCard agent={data} docked bare open onClose={() => undefined} onBrowsing={setBrowsing} /> : undefined
+  const preview = data.browser && data.canEdit ? <BrowserCard agent={data} docked bare open onClose={() => undefined} onBrowsing={setBrowsing} /> : undefined
   const paneOf = (id: string) => {
-    if (id === COMPUTER_PANE) return (props: PaneProps) => <ComputerPane agent={data} browsing={browsing} preview={preview} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onTakeOver={hasBrowser ? takeOver : undefined} onClose={props.onClose} />
+    if (id === COMPUTER_PANE) return (props: PaneProps) => <ComputerPane agent={data} browsing={browsing} preview={preview} sheet={props.sheet} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onTakeOver={hasBrowser ? takeOver : undefined} onClose={props.onClose} />
     if (id.startsWith(FILE_PREFIX)) return (props: PaneProps) => <FilePane key={id} agentId={agentId} threadId={threadId ?? agentId} path={id.slice(FILE_PREFIX.length)} {...props} />
     return undefined
   }
@@ -125,10 +124,10 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
   const tabBar = shownArtifact && <SplitTabs tabs={openTabs.map(tabOf)} active={shownArtifact} onPick={pick} onClose={closeTab} />
   const head = { open: threadsOpen, onToggle: toggleThreads }
   const settings = <Tooltip label="Settings"><a href={agentPath({ agentId, dialog: 'setup', detail: 'general' })} aria-label={`Settings for ${agent.data.name}`} className={cn(ICON_BUTTON, 'grid size-9 place-items-center rounded-full text-mute hover:text-ink', HOVER)}><I icon={Settings02Icon} size={17} /></a></Tooltip>
-  const actions = phone ? <AgentActions agent={agent.data} /> : <>
-    <HeadIcon icon={Message01Icon} label="Threads" active={threadsOpen} onClick={toggleThreads} badge={<NeedsBadge count={threads.needs} />} />
-    {hasComputer && <HeadIcon icon={ComputerIcon} label="Computer" active={computerOpen} onClick={toggleComputer} badge={<ComputerDot agent={agent.data} browsing={browsing} />} />}
-    {settings}
+  const actions = <>
+    <HeadIcon icon={Message01Icon} label="Threads" active={!phone && threadsOpen} onClick={phone ? () => open(`threads:${agentId}`) : toggleThreads} badge={<NeedsBadge count={threads.needs} />} />
+    <HeadIcon icon={ComputerIcon} label="Computer" active={!phone && computerOpen} onClick={toggleComputer} badge={<ComputerDot agent={agent.data} browsing={browsing} />} />
+    {!phone && settings}
   </>
   return <>
     <SyncFace agent={agent.data} />
