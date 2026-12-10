@@ -621,6 +621,37 @@ test('Retry on a reply stopped while a message waited behind it answers both, in
   assert.ok(!after.some((each) => each.id === stopped?.id))
 })
 
+const queueIn = (threadId: string, ref: string, text: string) => threadService.add({ threadId, messages: [{ id: threadService.inboundId({ threadId, at: new Date(), ref }), role: 'user', parts: [{ type: 'text', text }], metadata: { author: 'mo@example.com', to: [threadId], ref, personId: 'usr_chatownr' } }] })
+const settled = async (threadId: string) => { while ((await app.inject({ method: 'GET', url: `/api/threads/${threadId}`, headers: as() })).json().activeTurn) await new Promise((resolve) => setTimeout(resolve, 20)) }
+
+test('Send now stops the reply but keeps what was queued behind it, so one new reply answers it', async () => {
+  await db.insertInto('agent').values({ id: 'ag_chatnowz', name: 'Now', owner_id: 'usr_chatownr', instructions: '# Now', model: 'sonnet', net: 37, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  const running = say('ag_chatnowz', 'slow')
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  await queueIn('ag_chatnowz', 'now1', 'and merge it')
+  assert.equal((await app.inject({ method: 'POST', url: '/api/threads/ag_chatnowz/stops?keep=true', headers: as() })).statusCode, 200)
+  await running
+  await chat.flush('ag_chatnowz')
+  await settled('ag_chatnowz')
+  const said = await messagesOf('ag_chatnowz')
+  assert.deepEqual(said.map((each) => each.role), ['user', 'assistant', 'user', 'assistant'])
+  assert.equal((said[1].metadata as { stopped?: boolean }).stopped, true)
+  assert.notEqual((said[3].metadata as { stopped?: boolean }).stopped, true)
+})
+
+test('a queued message can be unsent until the agent starts on it, and only by its author', async () => {
+  await db.insertInto('agent').values({ id: 'ag_chatunsd', name: 'Unsend', owner_id: 'usr_chatownr', instructions: '# Unsend', model: 'sonnet', net: 38, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  const running = say('ag_chatunsd', 'slow')
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  await queueIn('ag_chatunsd', 'gone1', 'never mind')
+  const first = (await messagesOf('ag_chatunsd'))[0]
+  assert.equal((await app.inject({ method: 'DELETE', url: `/api/threads/ag_chatunsd/messages/${first.id}`, headers: as() })).statusCode, 409)
+  assert.equal((await app.inject({ method: 'DELETE', url: '/api/threads/ag_chatunsd/messages/gone1', headers: as() })).statusCode, 200)
+  await running
+  await settled('ag_chatunsd')
+  assert.deepEqual((await messagesOf('ag_chatunsd')).map((each) => each.role), ['user', 'assistant'])
+})
+
 test('an agent reviews what it learned only after 5 messages from people (or 10 steps), once per stretch', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatlern', name: 'Learner', owner_id: 'usr_chatownr', instructions: '# Learner', model: 'sonnet', net: 36, channel_key: seal('k'.repeat(48)), awake: true }).execute()
   await say('ag_chatlern', 'hello')

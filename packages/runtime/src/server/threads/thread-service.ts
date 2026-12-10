@@ -51,6 +51,7 @@ const MEDIA_TYPE = /^[\w.+-]+\/[\w.+-]+$/
 const cache = new Map<string, Promise<Said[]>>()
 const answeredHere = new Map<string, string>()
 const stops = new Map<string, { cut: string; at: number }>()
+const covering = new Map<string, string>()
 const resumed = new Map<string, number>()
 let stopClock = 0
 export const SILENT = /^\s*(\[(SILENT|NO[_ ]REPLY)\]|(SILENT|NO[_ ]REPLY)\s*$)/i
@@ -142,13 +143,27 @@ export const threadService = {
 
   tick: (): number => ++stopClock,
 
-  async stop({ actor, id, agentId, at = ++stopClock }: { actor: Caller; id: string; agentId?: string; at?: number }): Promise<Thread> {
+  async stop({ actor, id, agentId, keep = false, at = ++stopClock }: { actor: Caller; id: string; agentId?: string; keep?: boolean; at?: number }): Promise<Thread> {
     const chat = await chatOf(id)
     await runner({ actor, id: chat.agent.id })
-    const asked = (await saidOf(chat)).findLast((each) => each.message.role === 'user')
-    if (asked) stops.set(agentId ? `${chat.id}:${agentId}` : chat.id, { cut: asked.id, at })
+    const asked = keep ? covering.get(`${chat.id}:${agentId ?? chat.agent.id}`) : (await saidOf(chat)).findLast((each) => each.message.role === 'user')?.id
+    if (asked) stops.set(agentId ? `${chat.id}:${agentId}` : chat.id, { cut: asked, at })
     turns.stop(chat.id, agentId)
     return threadService.view({ actor, id })
+  },
+
+  async unsend({ actor, id, messageId }: { actor: Caller; id: string; messageId: string }): Promise<{ id: string; object: 'message'; deleted: true }> {
+    const chat = await chatOf(id)
+    await runner({ actor, id: chat.agent.id })
+    const said = await saidOf(chat)
+    const found = said.find((each) => each.id === messageId || metaOf(each.message).ref === messageId)
+    if (!found || found.message.role !== 'user' || metaOf(found.message).personId !== actor.id) throw new HttpError(404, 'That message isn\u2019t yours to unsend, or it\u2019s gone.')
+    const answered = [...covering.entries()].some(([key, cut]) => key.startsWith(`${chat.id}:`) && found.id <= cut) || said.slice(said.indexOf(found) + 1).some((each) => each.message.role === 'assistant')
+    if (answered) throw new HttpError(409, 'The agent already started on that message, so it can\u2019t be unsent.')
+    await db.deleteFrom('message').where('id', '=', found.id).execute()
+    cache.delete(chat.id)
+    emit({ name: 'thread.updated', actor, target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
+    return { id: messageId, object: 'message', deleted: true }
   },
 
   async create({ actor, body }: { actor: Caller; body: CreateThread }): Promise<{ id: string; agentId: string; said: Inbound }> {
@@ -601,6 +616,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
       send({ type: 'start', messageId: id, messageMetadata: { agentId: agent.id } })
       return
     }
+    covering.set(`${chat.id}:${agent.id}`, waiting.at(-1)?.id ?? '')
     const started = Date.now()
     const work = turnWork({ agent, started })
     const live = liveThreads.turn({ thread: chat.id, agentId: agent.id, turnId: id, answering: authorsOf(waiting) })

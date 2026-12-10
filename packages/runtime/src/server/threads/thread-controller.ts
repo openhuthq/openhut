@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { agentService } from '../agents/agent-service.ts'
-import { CreateThread, DeleteThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, MOVED, ReadFile, ReadTurn, TurnParams, UpdateThread, RetryReply, SendChat, StopThread, UploadFile } from '@openhut/common/threads/thread.ts'
+import { CreateThread, DeleteThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, MOVED, ReadFile, ReadTurn, TurnParams, UpdateThread, RetryReply, SendChat, StopThread, UploadFile, MessageParams } from '@openhut/common/threads/thread.ts'
 import { IdParams, listOf } from '../platform/responses.ts'
 import { requireSignIn, who } from '../team/identity.ts'
 import { chat } from '../../plugins/chat/flush.ts'
@@ -64,7 +64,9 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
     return threadService.get({ id: req.params.id, actor })
   })
 
-  app.post('/:id/stops', StopRequest, async (req) => threadService.stop({ actor: await who(req), id: req.params.id, agentId: req.query.agentId, at: arrived.get(req) }))
+  app.post('/:id/stops', StopRequest, async (req) => threadService.stop({ actor: await who(req), id: req.params.id, agentId: req.query.agentId, keep: req.query.keep === 'true', at: arrived.get(req) }))
+
+  app.delete('/:id/messages/:messageId', UnsendRequest, async (req) => threadService.unsend({ actor: await who(req), id: req.params.id, messageId: req.params.messageId }))
 
   app.post('/:id/files', UploadRequest, async (req) => threadService.upload({ actor: await who(req), id: req.params.id, file: req.query, body: req.body }))
 
@@ -79,6 +81,7 @@ const ListRequest = { schema: { querystring: ListThreads } }
 const CreateRequest = { schema: { body: CreateThread } }
 const ReadTurnRequest = { schema: { params: TurnParams, querystring: ReadTurn } }
 const StopRequest = { schema: { params: IdParams, querystring: StopThread } }
+const UnsendRequest = { schema: { params: MessageParams } }
 const RetryRequest = { schema: { params: IdParams, body: RetryReply } }
 const UpdateRequest = { schema: { params: IdParams, body: UpdateThread } }
 const ChatRequest = { schema: { params: IdParams, body: SendChat } }
