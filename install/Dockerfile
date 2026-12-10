@@ -91,7 +91,8 @@ COPY --from=tree /opt/openhut/packages/runtime/package.json /opt/openhut/package
 COPY --from=tree /opt/openhut/packages/common/package.json /opt/openhut/packages/common/
 COPY --from=tree /opt/openhut/packages/app/package.json /opt/openhut/packages/app/
 RUN cd /opt/openhut && npm ci --omit=dev --no-audit --no-fund --loglevel=error >/dev/null && \
-    chown -R root:root node_modules && chmod -R go-w node_modules
+    mkdir -p packages/runtime/node_modules && \
+    chown -R root:root node_modules packages/runtime/node_modules && chmod -R go-w node_modules packages/runtime/node_modules
 
 FROM ${BASE} AS main
 ARG TARGETARCH
@@ -99,6 +100,7 @@ ARG CLAUDE
 ARG CLAUDE_MUSL_SHA256_amd64
 ARG CLAUDE_MUSL_SHA256_arm64
 COPY --from=deps /opt/openhut/node_modules /opt/openhut/node_modules
+COPY --from=deps /opt/openhut/packages/runtime/node_modules /opt/openhut/packages/runtime/node_modules
 COPY --from=tree /opt/openhut /opt/openhut
 COPY install/updater.sh /usr/local/lib/openhut-updater.sh
 COPY install/cloud-updater.sh /usr/local/lib/openhut-cloud-updater.sh
