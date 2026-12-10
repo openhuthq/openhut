@@ -70,6 +70,6 @@ function payloadOf(body: unknown): RequestInit {
 
 function failure({ status, payload }: { status: number; payload: unknown }): RequestError {
   const parsed = ApiError.safeParse(payload)
-  if (!parsed.success) return new RequestError({ message: 'Something went wrong. Try again in a moment.', status })
+  if (!parsed.success) return new RequestError({ message: status === 413 ? 'That file is too big for the proxy in front of OpenHut. Raise its upload limit, or attach a smaller file.' : `OpenHut didn’t answer (${status}). Try again in a moment.`, status })
   return new RequestError({ message: parsed.data.error.message, status, param: parsed.data.error.param })
 }

@@ -1,0 +1,58 @@
+# Installing OpenHut, for AI agents
+
+You are installing OpenHut, self-hosted agents for a team, on someone's server. Follow these steps in order.
+Full docs: https://openhut.dev/docs/llms.txt
+
+## 1. Check the server
+
+- Linux (x86_64 or arm64), with Docker, or with sudo so the installer can add Docker.
+- Memory: 3 GB runs one or two agents. Less is no reason to stop: install, then tell the person to upgrade.
+- A dedicated machine. OpenHut is root on it through its own Docker, so never a laptop or a personal computer.
+
+## 2. Pick the HTTPS address
+
+OpenHut needs an HTTPS address that Slack and Telegram can reach. Check in this order and take the first that fits.
+Ask the person only when you can't tell, and then only which of these they want.
+
+1. Their domain is already on Cloudflare: Cloudflare Tunnel (step 3b).
+2. They have a domain, and ports 80 and 443 on the server are free and reachable: OpenHut's own HTTPS (step 3c).
+3. Anything else, including no domain: Tailscale Funnel (step 3a). Free, no domain, no open ports.
+
+Never use Tailscale Serve (tailnet only) or a cloudflared quick tunnel (`--url`, its address changes on every
+restart) unless the person asks: Slack and Telegram can't reach the first, and the second breaks on restart.
+
+## 3a. Tailscale Funnel
+
+    curl -fsSL https://openhut.dev | sh -s -- proxy 8787
+    sudo tailscale funnel --bg 8787
+
+- Install and sign in to Tailscale first if it isn't (https://tailscale.com/download/linux). Signing in needs the person:
+  give them the login link it prints.
+- If Funnel isn't allowed yet, `tailscale funnel` prints a link to turn it on in the admin console. Give it to the person.
+- If port 443 on the machine is already served by Tailscale for something else, use
+  `sudo tailscale funnel --bg --https=8443 8787`. The address then ends in `:8443`. Never use port 10000: Telegram refuses it.
+- The address is `https://<machine>.<tailnet>.ts.net` (`tailscale status --json` has the DNS name).
+
+## 3b. Cloudflare Tunnel
+
+    curl -fsSL https://openhut.dev | sh -s -- proxy 8787
+
+The person creates the tunnel in the Cloudflare dashboard (Zero Trust > Networks > Tunnels): a public hostname like
+`openhut.example.com` with the service `http://localhost:8787`. Ask them for the token in its install command, then:
+
+    sudo cloudflared service install <token>
+
+If cloudflared is missing, install it from https://pkg.cloudflare.com. The address is `https://<their hostname>`.
+
+## 3c. OpenHut's own HTTPS
+
+    curl -fsSL https://openhut.dev | sh
+
+The person points an `A` record for their domain at the server's public IP. The address is `https://<their domain>`.
+
+## 4. Check it, then hand over
+
+- `curl -fsS https://<address>/health` must answer from outside the server. If it doesn't, fix it before handing over.
+- Do not create the owner account. The first person to open the address becomes the owner, so tell the person to
+  open it now, create their account, and enter the same address when it asks for one.
+- Tell them in one short message: the address, which option you used, and anything they should upgrade (memory, disk).
