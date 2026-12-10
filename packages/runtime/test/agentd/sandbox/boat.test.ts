@@ -13,6 +13,7 @@ const commands: { box: string; command: string; detached: boolean; stdin?: strin
 let running = 'node\n'
 let snapshot: 'missing' | 'saving' | 'ready' = 'missing'
 let made = 0
+let frozen = ''
 
 const read = async (req: IncomingMessage) => {
   let text = ''
@@ -45,8 +46,9 @@ const fake = createServer((req, res) => void (async () => {
   if (req.method === 'GET' && path.endsWith('/usage')) return send(200, { dollars: 0.25 })
   if (req.method === 'GET' && path.includes('/commands/')) return send(200, { running: false, exitCode: 0, stdout: '' })
   if (req.method === 'GET') return send(200, { sandbox: box })
-  if (req.method === 'POST' && path.endsWith('/stop')) return box.state = 'archived', send(200, {})
+  if (req.method === 'POST' && path.endsWith('/stop')) return frozen = frozen === box.id ? '' : frozen, box.state = 'archived', send(200, {})
   if (req.method === 'POST' && path.endsWith('/resume')) return box.state = 'ready', send(200, {})
+  if (req.method === 'POST' && path.endsWith('/commands') && box.id === frozen && body.stream === true) return
   if (req.method === 'POST' && path.endsWith('/commands')) {
     commands.push({ box: box.id, command: String(body.command), detached: body.detached === true, stdin: body.stdin as string | undefined })
     return send(200, { processId: 'p1', exitCode: 0, stdout: String(body.command).includes('ps -o') ? running : '' })
@@ -62,7 +64,8 @@ const data = mkdtempSync(join(tmpdir(), 'boat-'))
 process.env.AGENTD_DATA = data
 process.env.AGENTD_BOAT_URL = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`
 process.env.AGENTD_BOAT_TOKEN = 'test'
-const { boat } = await import('../../../src/agentd/sandbox/boat.ts')
+process.env.AGENTD_BOAT_FROZEN_MS = '200'
+const { boat, FROZE } = await import('../../../src/agentd/sandbox/boat.ts')
 
 mkdirSync(join(data, 'agent-conf/ag_boattest'), { recursive: true })
 writeFileSync(join(data, 'agent-conf/ag_boattest/box.json'), '{"env":{"API_SERVER_KEY":"k"}}\n')
@@ -170,6 +173,20 @@ test('a conf file changed after launch reaches the running box before its next c
   commands.length = 0
   await (await boat.exec({ id: 'ag_boattest', command: ['true'] })).exit
   assert.equal(commands.length, 1, 'an unchanged file is not written again')
+})
+
+test('a box that stops answering a command is stopped and started again, and the command says so', async () => {
+  await boat.set('ag_boattest', 'running')
+  const box = [...boxes.values()].find((each) => each.labels['openhut.agent'] === 'ag_boattest')!
+  frozen = box.id
+  calls.length = 0
+  const run = await boat.exec({ id: 'ag_boattest', command: ['true'] })
+  let output = ''
+  run.stdout.on('data', (chunk: Buffer) => { output += chunk })
+  assert.equal(await run.exit, -1)
+  assert.match(output, new RegExp(FROZE.slice(0, 30)))
+  assert.ok(calls.includes(`POST /sandboxes/${box.id}/stop`) && calls.includes(`POST /sandboxes/${box.id}/resume`), calls.join(', '))
+  assert.equal(box.state, 'ready')
 })
 
 test('a file body goes to the box on stdin, never on the command line', async () => {

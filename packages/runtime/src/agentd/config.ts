@@ -18,5 +18,6 @@ export const config = {
   boatToken: env.get('AGENTD_BOAT_TOKEN').default('').asString(), // Cloud: the Boat API key
   boatEnv: env.get('AGENTD_BOAT_ENV').default('cloud').asString(), // Cloud: the openhut-env label on this server's agent boxes, so a local copy never touches Cloud's
   boatSize: env.get('AGENTD_BOAT_SIZE').default('default').asString(), // Cloud: each agent box's Boat size
+  boatFrozenMs: env.get('AGENTD_BOAT_FROZEN_MS').default('25000').asIntPositive(), // Cloud: a command with no answer from Boat this long means the box froze, so it is restarted (tests shorten it)
   gatewayPort: env.get('OPENHUT_GATEWAY_PORT').default('8081').asPortNumber(), // the agents' gateway, for the fence check
 }

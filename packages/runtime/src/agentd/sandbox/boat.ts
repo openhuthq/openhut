@@ -21,6 +21,7 @@ const AGENT_BROWSER = { version: '0.43.0', x64: '598f2fcb649a6b7a11b7a5c49b3e126
 const SNAPSHOT = `openhut-agent-${createHash('sha256').update(`${config.image} ${AGENT_BROWSER.version}`).digest('hex').slice(0, 12)}`
 const SMALL_FILE = 1_000_000
 const SETTLE_SECONDS = 900
+export const FROZE = 'Your computer stopped answering, so OpenHut restarted it. Anything that was running on it stopped; start it again.'
 const BAKE = [
   'set -eu',
   'c=$(mktemp -d); echo "{}" > "$c/config.json"',
@@ -50,6 +51,7 @@ let snapshot: Promise<string> | undefined
 const busy = new Map<string, Promise<unknown>>()
 const awake = new Map<string, { users: number; up: Promise<void>; done: () => void }>()
 const pushed = new Map<string, string>()
+const restarting = new Map<string, Promise<void>>()
 
 export const boat: Sandboxes = {
   name: 'boat',
@@ -113,17 +115,19 @@ export const boat: Sandboxes = {
   async exec({ id, command, stdin = false }): Promise<Exec> {
     if (stdin) throw new Error('Boat agents take no input stream yet')
     const spec = (saved(id) ?? missing(id)).spec
-    const box = (await boxOf(id)).id
-    const writes = writesOf(spec)
-    if (pushed.get(id) !== writes.join('\n')) await write(box, writes).then(() => pushed.set(id, writes.join('\n')))
     const abort = new AbortController()
-    const reply = await fetch(url(`/sandboxes/${box}/commands`), {
-      method: 'POST', headers: headers(), signal: abort.signal,
-      body: JSON.stringify({ command: inside(spec, command), env: spec.env, user: 'root', stream: true, timeoutSeconds: 600 }),
-    })
-    if (!reply.ok || !reply.body) throw new Error(`Boat answered ${reply.status}`)
     const stdout = new PassThrough()
+    let frozen = false
     const exit = (async () => {
+      const box = (await boxOf(id)).id
+      const writes = writesOf(spec)
+      if (pushed.get(id) !== writes.join('\n')) await write(box, writes).then(() => pushed.set(id, writes.join('\n')))
+      const silent = setTimeout(() => { frozen = true; abort.abort() }, config.boatFrozenMs)
+      const reply = await fetch(url(`/sandboxes/${box}/commands`), {
+        method: 'POST', headers: headers(), signal: abort.signal,
+        body: JSON.stringify({ command: inside(spec, command), env: spec.env, user: 'root', stream: true, timeoutSeconds: 600 }),
+      }).finally(() => clearTimeout(silent))
+      if (!reply.ok || !reply.body) throw new Error(`Boat answered ${reply.status}`)
       let code = -1
       for await (const line of createInterface({ input: Readable.fromWeb(reply.body as ReadableStream) })) {
         const frame = JSON.parse(line) as { type: string; data?: string; exitCode?: number | null; message?: string }
@@ -132,7 +136,12 @@ export const boat: Sandboxes = {
         if (frame.type === 'error') throw new Error(frame.message ?? 'the command failed')
       }
       return code
-    })().finally(() => stdout.end())
+    })().catch(async (err: unknown) => {
+      if (!frozen) throw err
+      await restart(id)
+      stdout.write(`\n${FROZE}\n`)
+      return -1
+    }).finally(() => stdout.end())
     exit.catch(() => undefined)
     return { stdin: null, stdout, exit, kill: () => abort.abort() }
   },
@@ -284,6 +293,19 @@ async function woken<T>(id: string, box: string, work: () => Promise<T>): Promis
       wake.done()
     }
   }
+}
+
+function restart(id: string): Promise<void> {
+  const now = restarting.get(id) ?? (async () => {
+    console.error(`boat: ${id}'s box stopped answering; restarting it`)
+    const box = await boxOf(id)
+    await call('POST', `/sandboxes/${box.id}/stop`, {}).catch((err: unknown) => console.error(`boat stop ${box.id}: ${String(err)}`))
+    save(id, { ...saved(id) ?? missing(id), startedAt: undefined })
+    pushed.delete(id)
+    await boat.set(id, 'running')
+  })().finally(() => restarting.delete(id))
+  restarting.set(id, now)
+  return now
 }
 
 async function rename(box: Box, spec: SandboxSpec) {
