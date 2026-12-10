@@ -21,6 +21,8 @@ export const addressOf = (url: string): string => {
   return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`
 }
 
+export const servedByProxy = (address = settings.address()): boolean => config.behindProxy || Boolean(address && new URL(address).port)
+
 export function checkAddress(url: string): string {
   const parsed = URL.canParse(url) ? new URL(url) : undefined
   if (parsed?.protocol !== 'https:' || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(parsed.hostname) || /^[\d.]+$/.test(parsed.hostname)) {
@@ -47,6 +49,6 @@ export function writeCaddyfile(): void {
 export function caddyfile(address: string | undefined): string {
   const local = `:${config.port} {\n\t${UPSTREAM}\n}\n`
   if (config.behindProxy) return `{\n\tauto_https off\n}\n\n${local}`
-  if (!address || new URL(address).port) return `{\n\tauto_https off\n}\n\n:80 {\n\t${UPSTREAM}\n}\n\n${local}`
+  if (!address || servedByProxy(address)) return `{\n\tauto_https off\n}\n\n:80 {\n\t${UPSTREAM}\n}\n\n${local}`
   return `${new URL(address).host} {\n\t${UPSTREAM}\n}\n\n${local}`
 }

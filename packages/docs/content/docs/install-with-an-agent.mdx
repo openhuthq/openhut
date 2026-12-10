@@ -17,6 +17,10 @@ so I create the owner account myself, and check that it answers from outside the
 
 The agent reads [install.txt](https://openhut.dev/docs/install.txt), a short plain-text version of this page written for agents.
 
+## Already installed?
+
+OpenHut already runs on the server and you're adding Tailscale Funnel or Cloudflare Tunnel? Run the installer again with `sh -s -- proxy 8787` first. Your data stays, and OpenHut stops holding ports 80 and 443 for the tunnel.
+
 ## Pick how people reach it
 
 OpenHut needs an HTTPS address that Slack and Telegram can reach, so their messages get to your agents. All four options below are free.
@@ -45,14 +49,32 @@ Something else already uses port 443 on that machine? Use `sudo tailscale funnel
 
 ### Cloudflare Tunnel
 
-In the Cloudflare dashboard, **Zero Trust › Networks › Tunnels**, create a tunnel, add a public hostname like `openhut.example.com` with the service `http://localhost:8787`, and copy its install command. Then on the server:
+Install OpenHut behind the tunnel and sign cloudflared in to your Cloudflare account:
 
 ```sh
 curl -fsSL https://openhut.dev | sh -s -- proxy 8787
-sudo cloudflared service install <token from the dashboard>
+cloudflared tunnel login
 ```
 
-Open `https://openhut.example.com` and create the owner account. Skip `cloudflared tunnel --url` quick tunnels: their address changes every time they restart.
+Open the link it prints and pick your domain. Then create the tunnel and its hostname:
+
+```sh
+cloudflared tunnel create openhut
+cloudflared tunnel route dns openhut openhut.example.com
+```
+
+Point it at OpenHut in `/etc/cloudflared/config.yml`, with the credentials file `tunnel create` printed:
+
+```yaml
+tunnel: openhut
+credentials-file: /root/.cloudflared/<tunnel id>.json
+ingress:
+  - hostname: openhut.example.com
+    service: http://localhost:8787
+  - service: http_status:404
+```
+
+Run `sudo cloudflared service install`, then open `https://openhut.example.com` and create the owner account. Skip `cloudflared tunnel --url` quick tunnels: their address changes every time they restart.
 
 ### Your own domain
 

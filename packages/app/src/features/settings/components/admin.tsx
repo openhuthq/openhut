@@ -56,7 +56,7 @@ function AddressSheet({ settings }: { settings: InstallSettings }) {
   const update = useUpdateInstallSettings()
   const [address, setAddress] = useState(settings.address.url ?? '')
   const close = () => open()
-  return <SetupSheet modal brand="openhut" title="Address" blurb={settings.address.proxy ? 'Your proxy serves this address over HTTPS.' : 'Point its DNS at this server first. OpenHut gets the certificate itself.'} safe="Everyone signs in again at the new address." onClose={close}
+  return <SetupSheet modal brand="openhut" title="Address" blurb={settings.address.proxy ? 'Your proxy serves this address over HTTPS.' : 'Point its DNS at this server, and OpenHut gets the certificate itself. Behind a tunnel like Tailscale Funnel? Enter its address, with the port if it has one.'} safe="Everyone signs in again at the new address." onClose={close}
     error={formError(update.error, ['address'])}
     onSubmit={(event) => {
       event.preventDefault()
