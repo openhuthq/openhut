@@ -20,6 +20,7 @@ const ICONS = {
   phone: SmartPhone01Icon,
   server: ServerStack01Icon,
   settings: Settings02Icon,
+  sparkle: SparklesIcon,
 }
 const FALLBACK = `<span class="nw-mark">${iconSvg(SparklesIcon, 16)}</span>`
 
