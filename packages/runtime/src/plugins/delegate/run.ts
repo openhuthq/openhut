@@ -15,6 +15,7 @@ import { inbox } from '../inbox/inbox.ts'
 const DIR = '$HOME/.openhut/coder'
 const TICK_MS = 3000
 const RESTARTS = 1
+const SETTLE_MS = 10 * 60_000
 const LOST_MS = 30 * 60_000
 const READ_BYTES = 4 << 20
 const ROOM = 50_000
@@ -44,8 +45,9 @@ if(at===0&&buf.length===${READ_BYTES})at=buf.length;console.log(JSON.stringify({
 const stateOf = (row: Pick<Row, 'state'>): State => JSON.parse(row.state) as State
 
 const runOfRow = (row: Row): CoderRun => {
-  const ms = (row.finished_at ? new Date(row.finished_at).getTime() : Date.now()) - new Date(row.started_at).getTime()
-  return { id: row.id, title: row.title, ms, ...stateOf(row) }
+  const working = row.status === 'working'
+  const ms = (!working && row.finished_at ? new Date(row.finished_at).getTime() : Date.now()) - new Date(row.started_at).getTime()
+  return { id: row.id, title: row.title, ms, ...stateOf(row), ...working && { status: 'working' } }
 }
 
 export const folder = (cwd: string): string => cwd === '~' || cwd.startsWith('~/') ? `"$HOME"${quoted(cwd.slice(1))}` : quoted(cwd)
@@ -91,11 +93,11 @@ export async function continueRun({ row, args, threadId, env }: { row: Row; args
   if (row.coder === 'codex' && !state.session) return `Run ${row.id} has no session to continue. Start a new one.`
   const where = threadId ?? row.thread_id
   const fresh: State = { ...runOf({ coder: row.coder as Coder, log: '', from: { ...state, status: 'working', text: '' } }), made: state.made }
+  const ran = await sleep.awake(row.agent_id).then(() => launch({ row, args, resume: true, env })).catch((err: unknown) => ({ code: -1, output: messageOf(err) }))
   const messageId = await threadService.card({ threadId: where, agentId: row.agent_id, part: { type: 'data-coder', id: row.id, data: { id: row.id, title: row.title, ms: 0, ...fresh } } })
   if (messageId !== row.message_id) await threadService.dropCard({ threadId: row.thread_id, id: row.message_id }).catch(() => undefined)
   await db.updateTable('coder_run').set({ status: 'working', state: JSON.stringify(fresh), thread_id: where, message_id: messageId, restarts: 0, read_to: 0, finished_at: null, answered_at: new Date() }).where('id', '=', row.id).execute()
   const next = await db.selectFrom('coder_run').selectAll().where('id', '=', row.id).executeTakeFirstOrThrow()
-  const ran = await sleep.awake(row.agent_id).then(() => launch({ row: next, args, resume: true, env })).catch((err: unknown) => ({ code: -1, output: messageOf(err) }))
   return await started({ row: next, ran }) ?? `${coderName(row.coder as Coder)} carries on in run ${row.id}, on the same card. You'll get a message here when it finishes.`
 }
 
@@ -107,7 +109,7 @@ export async function stopRun({ row }: { row: Row }): Promise<string> {
   return `Stopped run ${row.id}. Its session is kept: pass id ${row.id} with new args to carry on.`
 }
 
-const kill = (row: Row) => agentd.exec({ id: row.agent_id, timeoutMs: 30_000, command: `p=$(cat ${DIR}/${row.id}.pid 2>/dev/null) && { kill -TERM -- -$p 2>/dev/null || kill -TERM $p; }; true` }).catch(() => undefined)
+const kill = (row: Row) => agentd.exec({ id: row.agent_id, timeoutMs: 30_000, command: `p=$(cat ${DIR}/${row.id}.pid 2>/dev/null) && { kill -TERM -- -$p 2>/dev/null || kill -TERM $p 2>/dev/null; for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 $p 2>/dev/null || break; sleep 0.3; done; kill -KILL -- -$p 2>/dev/null || kill -KILL $p 2>/dev/null; }; true` }).catch(() => undefined)
 
 export const runRow = ({ agentId, id }: { agentId?: string; id: string }) => {
   const query = db.selectFrom('coder_run').selectAll().where('id', '=', id)
@@ -148,11 +150,13 @@ async function follow(row: Row): Promise<void> {
     if (again?.code === 0) restarts++
     else state = { ...state, status: 'paused', text: state.text || 'Its computer restarted while it worked. Resume carries on in the same session.' }
   }
+  const quiet = read.next > row.read_to || !row.finished_at ? new Date() : new Date(row.finished_at)
+  const settling = state.status !== 'working' && read.alive && Date.now() - quiet.getTime() < SETTLE_MS
   const changed = JSON.stringify(state) !== row.state
-  const saved = await db.updateTable('coder_run').set({ read_to: read.next, state: JSON.stringify(state), restarts, answered_at: new Date() }).where('id', '=', row.id).where('status', '=', 'working').executeTakeFirst()
+  const saved = await db.updateTable('coder_run').set({ read_to: read.next, state: JSON.stringify(state), restarts, answered_at: new Date(), finished_at: settling ? quiet : null }).where('id', '=', row.id).where('status', '=', 'working').executeTakeFirst()
   if (!Number(saved.numUpdatedRows)) return
-  const next = { ...row, state: JSON.stringify(state), restarts, read_to: read.next }
-  if (state.status !== 'working') return end({ row: next, state })
+  const next = { ...row, state: JSON.stringify(state), restarts, read_to: read.next, finished_at: settling ? quiet : null }
+  if (state.status !== 'working' && !settling) return end({ row: next, state })
   if (changed || minuteOf({ row, at: new Date(row.answered_at) }) !== minuteOf({ row, at: new Date() })) await show(next).catch(() => undefined)
 }
 
@@ -164,7 +168,7 @@ function show(row: Row): Promise<string> {
 
 async function end({ row, state, wake = true }: { row: Row; state: State; wake?: boolean }): Promise<void> {
   const finished = new Date()
-  const next = { ...row, state: JSON.stringify(state), finished_at: finished }
+  const next = { ...row, status: state.status, state: JSON.stringify(state), finished_at: finished }
   if (wake) {
     const run = runOfRow(next)
     const text = state.status === 'paused'

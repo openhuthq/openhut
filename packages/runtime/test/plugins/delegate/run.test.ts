@@ -26,6 +26,7 @@ say({ type: 'system', subtype: 'init', session_id: 'ses_1' })
 if (mode === 'big') for (let i = 0; i < 3000; i++) { say({ type: 'user', message: { content: [{ type: 'tool_result', content: 'x'.repeat(2000) }] } }); tool('Read', { file_path: '/app/src/f' + i + '.ts' }) }
 if (!session) tool('TodoWrite', { todos: [{ content: 'Find the button', status: 'completed' }, { content: 'Fix it', status: 'in_progress' }] })
 if (mode === 'crash' && !session) process.exit(1)
+if (mode === 'later') { say({ type: 'result', subtype: 'success', is_error: false, result: 'Waiting on the background job.' }); await new Promise((r) => setTimeout(r, 400)); tool('Write', { file_path: '/app/step-2.md', content: 'two' }) }
 tool('Edit', { file_path: '/app/button.tsx', old_string: 'a', new_string: 'b\\nc' })
 say({ type: 'result', subtype: 'success', is_error: false, result: session ? 'Picked up and fixed it.' : 'Fixed the button.' })
 `)
@@ -153,4 +154,23 @@ test('a cwd under ~ is the home folder, and any other is taken as written', asyn
   writeFileSync(join(home, 'mode'), 'ok')
   assert.equal(await cd('~'), (await cd(home)))
   assert.equal(folder("/tmp/it's"), "'/tmp/it'\\''s'")
+})
+
+test('a result is not the end while Claude Code is still running, as when a background job wakes it again', async () => {
+  woken.length = 0
+  const id = idOf(await start('later'))
+  await settle(id)
+  const done = await card(id)
+  assert.equal(done.text, 'Fixed the button.', 'the last result counts, not the first')
+  assert.deepEqual(done.files.map((file) => file.path), ['/app/step-2.md', '/app/button.tsx'])
+  assert.equal(woken.length, 1, 'one wake, at the real end')
+})
+
+test('carrying on never reads the earlier log as the new run finishing', async () => {
+  const id = idOf(await start('ok'))
+  await settle(id)
+  const row = (await runRow({ id }))!
+  await Promise.all([continueRun({ row, args: ['claude', 'Go on'] }), coderRuns.round(), coderRuns.round()])
+  await settle(id)
+  assert.equal((await card(id)).text, 'Picked up and fixed it.')
 })
