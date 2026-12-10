@@ -111,8 +111,11 @@ function unreachable(url: string, err: unknown): HttpError | undefined {
 
 async function renewed({ url, redirectUrl, stored }: { url: string; redirectUrl: string; stored: z.infer<typeof Stored> }): Promise<SignIn> {
   const flow: SignIn = stored.oauth ? signIn(stored.oauth) : {}
-  const result = await auth(providerFor({ flow, redirectUrl, state: '' }), { serverUrl: url, fetchFn: guardedFetch }).catch(() => 'FAILED')
-  if (result !== 'AUTHORIZED' || !flow.tokens) throw new Expired(url)
+  const result = await auth(providerFor({ flow, redirectUrl, state: '' }), { serverUrl: url, fetchFn: guardedFetch }).catch((err: unknown) => `FAILED: ${messageOf(err) || (err as Error)?.constructor?.name}`)
+  if (result !== 'AUTHORIZED' || !flow.tokens) {
+    log.warn({ event: 'mcp.refresh_refused', host: new URL(url).host, hadRefreshToken: !!stored.oauth?.tokens && 'refresh_token' in (stored.oauth.tokens as object), result: String(result).slice(0, 300) })
+    throw new Expired(url)
+  }
   return { clientInformation: flow.clientInformation, tokens: flow.tokens }
 }
 

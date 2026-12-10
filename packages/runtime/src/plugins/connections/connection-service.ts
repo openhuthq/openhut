@@ -45,6 +45,8 @@ const actionCache = new Map<string, Map<string, ToolSpec>>()
 const JOURNAL = 100
 const JOURNAL_TEXT = 4000
 const journal = new Map<string, AppCall[]>()
+const down = new Map<string, string>()
+const flagged = new Set<string>()
 const redirectUrl = (): string => broker.redirectUrl()
 const CONNECTORS: Record<ConnectionKind, Connector> = {
   postgres: postgres.connector,
@@ -70,6 +72,8 @@ listen((event) => {
   if (event.target?.type !== 'connection') return
   toolCache.delete(event.target.id)
   actionCache.delete(event.target.id)
+  down.delete(event.target.id)
+  flagged.delete(event.target.id)
 })
 
 export const connectionService = {
@@ -169,13 +173,28 @@ export const connectionService = {
   async tools({ agent }: { agent: { id: string; owner_id: string } }): Promise<AgentTool[]> {
     const connections = await connectionService.reachable({ agent })
     const lists = await Promise.all(connections.map(async (connection) => {
-      const tools = await toolsOf(connection).catch((err: unknown) => {
-        log.warn({ event: 'connection.tools_failed', connection: connection.id, error: messageOf(err) })
+      const tools = await toolsOf(connection).catch(async (err: unknown) => {
+        const error = messageOf(err)
+        log.warn({ event: 'connection.tools_failed', connection: connection.id, error })
+        down.set(connection.id, error)
+        if (problemOf(error) === 'auth' && !flagged.has(connection.id)) {
+          flagged.add(connection.id)
+          await record({ agentId: agent.id, connectionId: connection.id, tool: 'list_tools', reason: `List ${connection.name}'s tools`, outcome: 'failed', args: {}, error })
+        }
         return []
       })
+      if (tools.length) down.delete(connection.id)
       return tools.map((spec) => ({ name: `${connection.kind}_${spec.name}`, connection, spec }))
     }))
     return lists.flat()
+  },
+
+  async unreachable({ agent }: { agent: { id: string; owner_id: string } }): Promise<string[]> {
+    return (await connectionService.reachable({ agent })).flatMap((connection) => {
+      const error = down.get(connection.id)
+      if (!error) return []
+      return [problemOf(error) === 'auth' ? `${connection.name} [${connection.id}]: signed out, so its tools are hidden. Ask your owner to press Reconnect on ${connection.name} in OpenHut.` : `${connection.name} [${connection.id}]: didn't list its tools (${error.slice(0, 200)}).`]
+    })
   },
 
   async specs({ actor, connectionId }: { actor: Caller; connectionId: string }): Promise<ToolSpec[]> {
