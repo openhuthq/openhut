@@ -48,7 +48,7 @@ const fake = createServer((req, res) => void (async () => {
   if (req.method === 'GET') return send(200, { sandbox: box })
   if (req.method === 'POST' && path.endsWith('/stop')) return frozen = frozen === box.id ? '' : frozen, box.state = 'archived', send(200, {})
   if (req.method === 'POST' && path.endsWith('/resume')) return box.state = 'ready', send(200, {})
-  if (req.method === 'POST' && path.endsWith('/commands') && box.id === frozen && body.stream === true) return
+  if (req.method === 'POST' && path.endsWith('/commands') && box.id === frozen) return
   if (req.method === 'POST' && path.endsWith('/commands')) {
     commands.push({ box: box.id, command: String(body.command), detached: body.detached === true, stdin: body.stdin as string | undefined })
     return send(200, { processId: 'p1', exitCode: 0, stdout: String(body.command).includes('ps -o') ? running : '' })
@@ -177,6 +177,7 @@ test('a conf file changed after launch reaches the running box before its next c
 
 test('a box that stops answering a command is stopped and started again, and the command says so', async () => {
   await boat.set('ag_boattest', 'running')
+  writeFileSync(join(data, 'agent-conf/ag_boattest/box.json'), '{"env":{"API_SERVER_KEY":"k2"}}\n')
   const box = [...boxes.values()].find((each) => each.labels['openhut.agent'] === 'ag_boattest')!
   frozen = box.id
   calls.length = 0

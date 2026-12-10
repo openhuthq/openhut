@@ -21,6 +21,8 @@ const AGENT_BROWSER = { version: '0.43.0', x64: '598f2fcb649a6b7a11b7a5c49b3e126
 const SNAPSHOT = `openhut-agent-${createHash('sha256').update(`${config.image} ${AGENT_BROWSER.version}`).digest('hex').slice(0, 12)}`
 const SMALL_FILE = 1_000_000
 const SETTLE_SECONDS = 900
+const RUN_SECONDS = 60
+const LAUNCH_MS = (SETTLE_SECONDS + 300) * 1000
 export const FROZE = 'Your computer stopped answering, so OpenHut restarted it. Anything that was running on it stopped; start it again.'
 const BAKE = [
   'set -eu',
@@ -108,7 +110,7 @@ export const boat: Sandboxes = {
 
   async remove(id) {
     const box = await find(id)
-    if (box) await call('DELETE', `/sandboxes/${box.id}`, undefined, { 'x-ascii-confirm-delete': box.id })
+    if (box) await call('DELETE', `/sandboxes/${box.id}`, undefined, { extra: { 'x-ascii-confirm-delete': box.id } })
     rmSync(`${SPECS}/${id}.json`, { force: true })
   },
 
@@ -121,8 +123,8 @@ export const boat: Sandboxes = {
     const exit = (async () => {
       const box = (await boxOf(id)).id
       const writes = writesOf(spec)
-      if (pushed.get(id) !== writes.join('\n')) await write(box, writes).then(() => pushed.set(id, writes.join('\n')))
       const silent = setTimeout(() => { frozen = true; abort.abort() }, config.boatFrozenMs)
+      if (pushed.get(id) !== writes.join('\n')) await write(box, writes, abort.signal).then(() => pushed.set(id, writes.join('\n'))).catch((err: unknown) => { clearTimeout(silent); throw err })
       const reply = await fetch(url(`/sandboxes/${box}/commands`), {
         method: 'POST', headers: headers(), signal: abort.signal,
         body: JSON.stringify({ command: inside(spec, command), env: spec.env, user: 'root', stream: true, timeoutSeconds: 600 }),
@@ -149,8 +151,13 @@ export const boat: Sandboxes = {
   async run({ spec, command, input }) {
     if (!awake.has(spec.id)) await busy.get(spec.id)
     const box = await boxOf(spec.id)
-    const exec = () => call<Ran>('POST', `/sandboxes/${box.id}/commands`, { command: inside(spec, [spec.entrypoint, ...command]), env: spec.env, user: 'root', timeoutSeconds: 600, ...input !== undefined && { stdin: input } })
-    const ran = UP.includes(box.state) && !awake.has(spec.id) ? await exec() : await woken(spec.id, box.id, exec)
+    const exec = () => call<Ran>('POST', `/sandboxes/${box.id}/commands`, { command: inside(spec, [spec.entrypoint, ...command]), env: spec.env, user: 'root', timeoutSeconds: RUN_SECONDS, ...input !== undefined && { stdin: input } }, { timeoutMs: RUN_SECONDS * 1000 })
+    const direct = () => exec().catch(async (err: unknown) => {
+      if (!(err instanceof Error && err.name === 'TimeoutError') || !saved(spec.id)?.startedAt) throw err
+      await restart(spec.id)
+      throw new Error(FROZE)
+    })
+    const ran = UP.includes(box.state) && !awake.has(spec.id) ? await direct() : await woken(spec.id, box.id, exec)
     return { code: ran.exitCode ?? -1, stdout: ran.stdout }
   },
 
@@ -208,7 +215,7 @@ async function bake(): Promise<string> {
       await pause()
     }
   } finally {
-    await call('DELETE', `/sandboxes/${sandbox.id}`, undefined, { 'x-ascii-confirm-delete': sandbox.id }).catch(() => undefined)
+    await call('DELETE', `/sandboxes/${sandbox.id}`, undefined, { extra: { 'x-ascii-confirm-delete': sandbox.id } }).catch(() => undefined)
   }
   return SNAPSHOT
 }
@@ -224,10 +231,11 @@ async function snapshotStatus(): Promise<string | undefined> {
   return json.snapshot?.status
 }
 
-async function finished(box: string, { processId }: { processId: string }): Promise<Ran> {
+async function finished(box: string, { processId }: { processId: string }, until = Infinity): Promise<Ran> {
   for (;;) {
     const status = await call<Ran & { running: boolean }>('GET', `/sandboxes/${box}/commands/${processId}?tailBytes=4000`)
     if (!status.running) return status
+    if (Date.now() > until) throw new Error('the agent\'s box didn\'t finish starting')
     await pause(2000)
   }
 }
@@ -239,8 +247,8 @@ function writesOf(spec: SandboxSpec): string[] {
   }).map((mount) => `mkdir -p ${quote(ROOT + dirname(mount.guest))} && echo ${readFileSync(mount.host).toString('base64')} | base64 -d > ${quote(ROOT + mount.guest)}`)
 }
 
-async function write(box: string, writes: string[]) {
-  const ran = await call<Ran>('POST', `/sandboxes/${box}/commands`, { command: described('update the agent\'s files', 'sh -se'), stdin: writes.join('\n'), user: 'root' })
+async function write(box: string, writes: string[], signal?: AbortSignal) {
+  const ran = await call<Ran>('POST', `/sandboxes/${box}/commands`, { command: described('update the agent\'s files', 'sh -se'), stdin: writes.join('\n'), user: 'root' }, { signal })
   if (ran.exitCode !== 0) throw new Error(`couldn't update the agent's files: ${ran.stderr?.trim() || `exit ${ran.exitCode}`}`)
 }
 
@@ -256,7 +264,7 @@ async function launch(box: string, spec: SandboxSpec) {
     ...writes,
     ...spec.tmpfs.filter((each) => each.readOnly).map((each) => `mkdir -p ${quote(ROOT + each.guest)} && chmod 555 ${quote(ROOT + each.guest)}`),
   ].join('\n')
-  const setup = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: described('write the agent\'s files', 'sh -se'), stdin: script, user: 'root', detached: true }))
+  const setup = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: described('write the agent\'s files', 'sh -se'), stdin: script, user: 'root', detached: true }), Date.now() + LAUNCH_MS)
   if (setup.exitCode !== 0) throw new Error(`couldn't write the agent's files: ${setup.stderr?.trim() || `exit ${setup.exitCode}`}`)
   pushed.set(spec.id, writes.join('\n'))
   await call('POST', `/sandboxes/${box}/commands`, { command: described('run the agent', inside(spec, ['/bin/sh', '-c', 'while :; do "$@"; sleep 1; done', 'agent', spec.entrypoint, ...spec.command])), env: { ...spec.env, __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: '.on.boat.dev' }, user: 'root', detached: true })
@@ -397,8 +405,9 @@ function pause(ms = POLL_MS) {
   return new Promise((done) => setTimeout(done, ms))
 }
 
-async function call<T>(method: string, path: string, body?: unknown, extra: Record<string, string> = {}): Promise<T> {
-  const reply = await fetch(url(path), { method, headers: { ...headers(), ...extra }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(90_000) })
+async function call<T>(method: string, path: string, body?: unknown, { extra = {}, signal, timeoutMs = 90_000 }: { extra?: Record<string, string>; signal?: AbortSignal; timeoutMs?: number } = {}): Promise<T> {
+  const limit = AbortSignal.timeout(timeoutMs)
+  const reply = await fetch(url(path), { method, headers: { ...headers(), ...extra }, body: body === undefined ? undefined : JSON.stringify(body), signal: signal ? AbortSignal.any([signal, limit]) : limit })
   const json = await reply.json().catch(() => null) as { error?: { message?: string } } | null
   if (!reply.ok) throw new Error(json?.error?.message ?? `Boat answered ${reply.status}`)
   return json as T
