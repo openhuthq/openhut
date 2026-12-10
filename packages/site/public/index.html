@@ -114,9 +114,6 @@ h1,h2,h3{text-wrap:balance;font-weight:600;letter-spacing:-.03em}
 .works div{display:flex;gap:14px}
 .works .lg{width:18px;height:18px}
 .get{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:20px}
-.hermes{display:inline-flex;align-items:center;gap:8px;margin-top:20px;padding:4px 12px 4px 5px;border-radius:999px;font-size:14px;color:var(--mute)}
-.hermes b{font-weight:600;color:var(--ink)}
-.hermes:hover{background:var(--hover)}
 .dl-menu{position:absolute;left:0;top:calc(100% + 8px);min-width:100%;margin:0;padding:6px;list-style:none;border-radius:12px;background:#fff;color:#0b0b0c;text-align:left;box-shadow:0 0 0 1px oklch(0% 0 0 / .06),0 18px 40px -16px oklch(0% 0 0 / .3);animation:grow .16s cubic-bezier(.2,.8,.2,1)}
 .dl-menu a{display:grid;grid-template-columns:16px auto 1fr;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;white-space:nowrap;font-size:14.5px;color:#0b0b0c}
 .dl-menu a:hover,.dl-menu a:focus-visible{background:#f2f2f2;outline:0}
@@ -1171,7 +1168,7 @@ h3.ct{font-size:15px;font-weight:600;letter-spacing:-.01em}
   <div class="wrap">
     <div class="head">
       <h2>Built to run a company, not a chat</h2>
-      <p>Built on Hermes Agent, plus what a team needs: keys agents never see, a sandbox per agent, one app for all.</p>
+      <p>What a team needs: keys agents never see, a sandbox per agent, one app for all.</p>
     </div>
     <div class="cx">
       <div class="cx-scroll">
@@ -1190,7 +1187,7 @@ h3.ct{font-size:15px;font-weight:600;letter-spacing:-.01em}
       </div>
       <div class="cx-key">
         <span><span class="cx-m cx-y" role="img" aria-label="Yes"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span> Yes</span><span><span class="cx-m cx-p" role="img" aria-label="Partly"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span> Partly</span><span><span class="cx-m cx-n" role="img" aria-label="No"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span> No</span><span><span class="cx-m cx-q" role="img" aria-label="Not published"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 6.2a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6.9v.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="11.9" r="1.05" fill="currentColor"/></svg></span> Not published</span>
-        <span class="cx-when">OpenHut runs on Hermes Agent. From each company's own site, Dec 2026. Something out of date? <a data-location="compare" href="https://github.com/openhuthq/openhut/issues" target="_blank" rel="noopener">Tell us</a>.</span>
+        <span class="cx-when">From each company's own site, Dec 2026. Something out of date? <a data-location="compare" href="https://github.com/openhuthq/openhut/issues" target="_blank" rel="noopener">Tell us</a>.</span>
       </div>
     </div>
   </div>
@@ -1778,7 +1775,6 @@ const PANES = {
     </section>
     <section class="ssec"><h3>Runtime</h3>
       <button class="line" data-act="runs">${ic('ServerStack01', 15)}<span>Runs on</span><span class="val"><span>${esc(COMPUTERS.find(c => c.id === a.on).name)}</span>${ic('UnfoldMore', 12)}</span></button>
-      <button class="line" data-act="noop">${ic('Cpu', 15)}<span>Harness</span><span class="val"><span>Hermes</span>${ic('UnfoldMore', 12)}</span></button>
       <button class="line" data-act="noop">${ic('Archive', 15)}<span>Archive idle threads</span><span class="val"><span>After 1 day</span>${ic('UnfoldMore', 12)}</span></button>
       ${go(ic('CheckList', 15), 'Work', '<span>2 tools</span>', 'noop')}
     </section></div>` },
