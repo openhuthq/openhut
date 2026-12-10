@@ -15,7 +15,23 @@ export const Route = createFileRoute('/$')({
     await docs.getPage(page.path)?.preload()
     return { path: page.path, url: page.url, title: page.data.title, description: page.data.description ?? '', icon: typeof page.data.icon === 'string' ? page.data.icon : null }
   },
-  head: ({ loaderData }) => loaderData ? { meta: [{ title: `${loaderData.title} · OpenHut docs` }, { name: 'description', content: loaderData.description }, { property: 'og:title', content: `${loaderData.title} · OpenHut docs` }, { property: 'og:description', content: loaderData.description }] } : {},
+  head: ({ loaderData }) => {
+    if (!loaderData) return {}
+    const title = `${loaderData.title} · OpenHut docs`
+    const url = `https://openhut.dev/docs${loaderData.url === '/' ? '' : loaderData.url}/`
+    return {
+      meta: [
+        { title },
+        { name: 'description', content: loaderData.description },
+        { property: 'og:title', content: title },
+        { property: 'og:description', content: loaderData.description },
+        { property: 'og:url', content: url },
+        { name: 'twitter:title', content: title },
+        { name: 'twitter:description', content: loaderData.description },
+      ],
+      links: [{ rel: 'canonical', href: url }],
+    }
+  },
 })
 
 function Page() {

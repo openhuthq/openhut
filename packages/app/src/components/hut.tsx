@@ -9,7 +9,7 @@ export function Hut({ mood, className, style }: { mood?: Mood; className?: strin
 }
 
 export function Mark({ className }: { className?: string }) {
-  return <span data-slot="mark" className={cn('block shrink-0 [&>svg]:block [&>svg]:size-full', className)} aria-hidden="true" dangerouslySetInnerHTML={{ __html: mark }} />
+  return <span data-slot="mark" className={cn('block shrink-0 text-[#1e3a8a] dark:text-[#3a5bc7] [&>svg]:block [&>svg]:size-full', className)} aria-hidden="true" dangerouslySetInnerHTML={{ __html: mark }} />
 }
 
 export function HutMark({ website, className }: { website: string | null | undefined; className: string }) {
