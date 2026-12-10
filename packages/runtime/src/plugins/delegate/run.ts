@@ -48,6 +48,8 @@ const runOfRow = (row: Row): CoderRun => {
   return { id: row.id, title: row.title, ms, ...stateOf(row) }
 }
 
+export const folder = (cwd: string): string => cwd === '~' || cwd.startsWith('~/') ? `"$HOME"${quoted(cwd.slice(1))}` : quoted(cwd)
+
 const titleOf = (args: string[]): string => {
   const prompt = args.filter((arg) => !arg.startsWith('-') && arg !== 'exec').at(-1) ?? ''
   const line = prompt.trim().split('\n')[0] ?? ''
@@ -61,7 +63,7 @@ function launch({ row, args, resume, append = false, env = '' }: { row: Pick<Row
   const rest = args[0] === row.coder ? args.slice(1) : args
   const line = `export PATH="$HOME/.local/bin:$PATH"; ${cli.install}; ${env}${cli.line({ args: rest, session, resume })}`
   const start = `command -v setsid >/dev/null && S=setsid; nohup $S sh -c ${quoted(line)} ${append ? '>>' : '>'} ${DIR}/${row.id}.jsonl 2>&1 < /dev/null & echo $! > ${DIR}/${row.id}.pid`
-  return agentd.exec({ id: row.agent_id, timeoutMs: 30_000, command: `mkdir -p ${DIR} && cd ${quoted(row.repo)} && (${start})` })
+  return agentd.exec({ id: row.agent_id, timeoutMs: 30_000, command: `mkdir -p ${DIR} && cd ${folder(row.repo)} && (${start})` })
 }
 
 async function started({ row, ran }: { row: Row; ran: { code: number; output: string } }): Promise<string | undefined> {

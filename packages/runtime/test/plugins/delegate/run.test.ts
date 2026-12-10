@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { CoderRun } from '@openhut/common/threads/coder.ts'
-import { addCli, addMade, coderRuns, continueRun, runRow, startRun, statusOf, stopRun } from '../../../src/plugins/delegate/run.ts'
+import { addCli, addMade, folder, coderRuns, continueRun, runRow, startRun, statusOf, stopRun } from '../../../src/plugins/delegate/run.ts'
 import { inbox } from '../../../src/plugins/inbox/inbox.ts'
 import { agentd } from '../../../src/server/platform/agentd.ts'
 import { sleep } from '../../../src/server/agents/sleep.ts'
@@ -145,4 +145,12 @@ test('a page published for a run shows on its card', async () => {
   assert.ok(await addMade({ agentId: 'ag_coderrun', id, card: { id: 'art_1', title: 'Report', kind: 'page', access: 'private', size: 10 } }))
   assert.deepEqual((await card(id)).made?.map((each) => each.title), ['Report'])
   assert.equal(await addMade({ agentId: 'ag_other', id, card: { id: 'art_1', title: 'Report', kind: 'page', access: 'private', size: 10 } }), false)
+})
+
+test('a cwd under ~ is the home folder, and any other is taken as written', async () => {
+  const run = promisify(execFile)
+  const cd = async (cwd: string) => (await run('sh', ['-c', `cd ${folder(cwd)} && pwd`], { env: { ...process.env, HOME: home } })).stdout.trim()
+  writeFileSync(join(home, 'mode'), 'ok')
+  assert.equal(await cd('~'), (await cd(home)))
+  assert.equal(folder("/tmp/it's"), "'/tmp/it'\\''s'")
 })
