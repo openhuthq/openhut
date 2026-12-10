@@ -176,7 +176,7 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
     <span className="grid size-8 shrink-0 place-items-center"><Orb state={running ? orbOf(running.tool) : 'solving'} size={28} label={agent.name} /></span>
     {shownStep && shownStep !== WAITING ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate"><span className="shimmer">{shownStep}</span></span><span className="text-mute"><Since from={moved.current.at} /></span></span>
       : shownStep === WAITING ? <span className="shimmer truncate">Waiting</span>
-      : <Quiet key={moved.current.at} from={moved.current.at}>{liveThread ? <WorkStatus threadId={liveThread} agentId={agent.id} thought={thought} from={moved.current.at} />
+      : <Quiet key={moved.current.at} from={moved.current.at} busy={!!running}>{liveThread ? <WorkStatus threadId={liveThread} agentId={agent.id} thought={thought} from={moved.current.at} />
         : <span className="min-w-0 truncate"><span className="shimmer">{thought ?? 'Thinking'}</span></span>}</Quiet>}
     {stop && <StopButton name={agent.name} onStop={stop} />}
   </div>
