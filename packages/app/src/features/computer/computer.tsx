@@ -11,7 +11,8 @@ import { TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 
 const HOLD_IDLE_S = 120
-const FAIL_MS = 90_000
+const FAIL_MS = 180_000
+const SLOW_MS = 10_000
 const ACTION_WORDS: Record<string, string> = { navigate: 'Opened', click: 'Clicked', fill: 'Filled in', type: 'Typed', press: 'Pressed a key', scroll: 'Scrolled', snapshot: 'Read the page', gettext: 'Read the text', url: 'Checked the address', title: 'Checked the title', screenshot: 'Took a screenshot', back: 'Went back', forward: 'Went forward', reload: 'Reloaded' }
 
 // The computer tab: the screen, and its controls for the tab bar. Take over holds the computer in place; closing the tab hands it back.
@@ -53,8 +54,8 @@ export function ComputerView({ agent, control, onState, onBrowsing, children }: 
       : control && up && <Button type="button" size="sm" variant="secondary" title={`${name} waits while you use the computer, to sign in or get past a check, and carries on when you hand back.`} onClick={() => live.hold(true)}>Take over</Button>
   const view = <section aria-label={`${name}’s computer`} className="flex flex-col gap-2">
     {live.error && <ErrorNote message={live.error} />}
-    <div className={cn('mx-auto w-full max-w-[calc((100dvh-7.5rem)*1.6)] overflow-hidden rounded-xl border bg-[#0b0d10]', mine ? 'border-ink' : 'border-hair')}>
-      <div className="relative aspect-[16/10]">
+    <div className={cn('mx-auto w-full max-w-[calc((100dvh-5.5rem)*1.6)] overflow-hidden rounded-xl border bg-[#0b0d10]', mine ? 'border-ink' : 'border-hair')}>
+      <div className={cn('relative aspect-[16/10]', !up && 'min-h-60')}>
         <Screen agentId={agent.id} control={mine} label={`${name}’s screen`} keys={keys} onInput={input} onUp={setUp} className={cn(!up && 'invisible')} />
         {!up && <ScreenWaiting agent={agent} screen={screen} />}
       </div>
@@ -72,24 +73,26 @@ export function ComputerWatch({ agentId, onBrowsing }: { agentId: string; onBrow
 }
 
 export type ScreenState = 'wake' | 'load' | 'live' | 'fail'
-type ScreenStatus = { state: ScreenState; retry: () => void }
+type ScreenStatus = { state: ScreenState; asleep: boolean; retry: () => void }
 
 function useScreenState({ agent, up }: { agent: Agent; up: boolean }): ScreenStatus {
   const [wasAsleep] = useState(agent.asleep)
   const [since, setSince] = useState(Date.now)
   const [failed, setFailed] = useState(false)
+  const [slow, setSlow] = useState(false)
   useEffect(() => {
     if (up) return setFailed(false)
     const timer = setTimeout(() => setFailed(true), Math.max(0, since + FAIL_MS - Date.now()))
-    return () => clearTimeout(timer)
+    const waking = setTimeout(() => setSlow(true), SLOW_MS)
+    return () => { clearTimeout(timer); clearTimeout(waking) }
   }, [up, since])
   const retry = () => {
     setFailed(false)
     setSince(Date.now())
   }
-  if (up) return { state: 'live', retry }
-  if (failed) return { state: 'fail', retry }
-  return { state: wasAsleep ? 'wake' : 'load', retry }
+  if (up) return { state: 'live', asleep: wasAsleep, retry }
+  if (failed) return { state: 'fail', asleep: wasAsleep, retry }
+  return { state: wasAsleep || slow ? 'wake' : 'load', asleep: wasAsleep, retry }
 }
 
 const PILL: Record<ScreenState, [string, string]> = {
@@ -106,7 +109,7 @@ export function ScreenDot({ state, className }: { state: ScreenState; className?
 
 function ScreenWaiting({ agent, screen }: { agent: Agent; screen: ScreenStatus }) {
   if (screen.state === 'fail') return <LoadingState screen failed icon={ComputerRemoveIcon} line="Couldn’t load the screen" sub="The computer didn’t answer. Try again in a moment." onRetry={screen.retry} />
-  if (screen.state === 'wake') return <LoadingState screen asleep icon={ComputerIcon} line="Waking up the computer…" sub={`${agent.name}’s computer was asleep. This can take up to a minute.`} />
+  if (screen.state === 'wake') return <LoadingState screen asleep icon={ComputerIcon} line="Waking up the computer…" sub={screen.asleep ? `${agent.name}’s computer was asleep. This can take up to a minute.` : 'This can take up to a minute.'} />
   return <LoadingState screen icon={ComputerIcon} line="Loading the screen…" />
 }
 
