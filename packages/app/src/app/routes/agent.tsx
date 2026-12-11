@@ -4,12 +4,11 @@ import { cn } from '@/lib/utils'
 import { ComputerIcon, File01Icon, Message01Icon, Settings02Icon } from '@hugeicons/core-free-icons'
 import { HOVER, I, ICON_BUTTON } from '@/components/kit'
 import { Tooltip } from '@/components/ui/tooltip'
-import { Button } from '@/components/ui/button'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { COMPUTER_PANE, ComputerDot, ComputerPane, HeadIcon, NeedsBadge, ThreadsCard, useAgentThreads } from '@/app/routes/agent-panel'
 import { ErrorNote } from '@/components/error-note'
 import { ErrorBoundary, lazyView } from '@/components/error-boundary'
-import { ComputerCard, ScreenDot, type ScreenState } from '@/features/computer/computer'
+import { ComputerView, ComputerWatch, ScreenDot, type ScreenState } from '@/features/computer/computer'
 import { useQueryClient } from '@tanstack/react-query'
 import { AGENT_DIALOGS, agentPath, artifactPath, goneAgentPath, threadRoute, type AgentDialog } from '@/config/paths'
 import { ArtifactDock, NotesMarkdown, SplitTabs, type PaneProps, type SplitTab } from '@/features/artifacts/artifact-pane'
@@ -30,7 +29,6 @@ import { navigate, open, Redirect, useOpen, useSearch } from '@/lib/router'
 import { fromOtherPage } from '@/app/layout/phone-page'
 import { ForAgent } from '@/features/connections/for-agent'
 
-const ComputerDialog = lazyView(() => import('@/features/computer/computer').then((module) => module.ComputerDialog))
 const CustomizeDialog = lazyView(() => import('@/features/agents/components/customize').then((module) => module.CustomizeDialog))
 const NewAgentDialog = lazyView(() => import('@/features/agents/components/new-agent').then((module) => module.NewAgentDialog))
 const NewAgentSteps = lazyView(() => import('@/features/models/models-settings').then((module) => module.NewAgentSteps))
@@ -110,16 +108,17 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
   }
   const computerOpen = viewing && openTabs.includes(COMPUTER_PANE)
   const toggleComputer = () => computerOpen ? closeTab(COMPUTER_PANE) : pick(COMPUTER_PANE)
-  const takeOver = () => navigate(agentPath({ agentId, dialog: 'computer' }))
   const data = agent.data
-  const preview = data.browser && data.canEdit ? <ComputerCard agent={data} open onState={setScreenState} onBrowsing={setBrowsing} /> : undefined
+  const watched = data.browser && data.canEdit
   const paneOf = (id: string) => {
-    if (id === COMPUTER_PANE) return (props: PaneProps) => <ComputerPane preview={preview} actions={hasBrowser && screenState === 'live' && <Button type="button" size="sm" variant="secondary" onClick={takeOver}>Take over</Button>} sheet={props.sheet} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onClose={props.onClose} />
+    if (id === COMPUTER_PANE) return (props: PaneProps) => watched
+      ? <ComputerView agent={data} control={!!hasBrowser} onState={setScreenState} onBrowsing={setBrowsing}>{({ screen, actions }) => <ComputerPane preview={screen} actions={actions} sheet={props.sheet} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onClose={props.onClose} />}</ComputerView>
+      : <ComputerPane sheet={props.sheet} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onClose={props.onClose} />
     if (id.startsWith(FILE_PREFIX)) return (props: PaneProps) => <FilePane key={id} agentId={agentId} threadId={threadId ?? agentId} path={id.slice(FILE_PREFIX.length)} {...props} />
     return undefined
   }
   const tabOf = (id: string): SplitTab => {
-    if (id === COMPUTER_PANE) return { id, icon: <I icon={ComputerIcon} size={14} />, label: `${data.name}’s computer`, badge: preview && <ScreenDot state={screenState} /> }
+    if (id === COMPUTER_PANE) return { id, icon: <I icon={ComputerIcon} size={14} />, label: `${data.name}’s computer`, badge: watched && <ScreenDot state={screenState} /> }
     if (id.startsWith(FILE_PREFIX)) return { id, icon: <I icon={File01Icon} size={14} />, label: id.slice(FILE_PREFIX.length).split('/').at(-1) }
     return { id }
   }
@@ -141,7 +140,7 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
     </div>
     {artifactPane.mounted && shownArtifact && <ArtifactDock agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} tabs={tabBar} onEnlarge={setEnlarged} onClose={closeSplit}
       pane={paneOf(shownArtifact)} />}
-    {hasBrowser && !computerTab && <span hidden><ComputerCard agent={data} open={false} onBrowsing={setBrowsing} /></span>}
+    {hasBrowser && !computerTab && <ComputerWatch agentId={data.id} onBrowsing={setBrowsing} />}
     </div></ChatParts></NotesMarkdown>
     {dialogs}
   </>
@@ -166,7 +165,7 @@ function Dialogs({ agent, dialog, detail, onClose }: { agent: Agent; dialog: Age
     case 'activity':
     case 'keys': return <SetupDialog agent={agent} tab={dialog} onClose={close}><SetupChild agent={agent} /></SetupDialog>
     case 'webhooks': return <WebhooksDialog agent={agent} onClose={close} />
-    case 'computer': return agent.browser && agent.canEdit ? <ComputerDialog agent={agent} onClose={close} /> : null
+    case 'computer': return <Redirect to={artifactPath({ agentId: agent.id, threadId, artifactId: COMPUTER_PANE })} />
     default: return null
   }
 }
