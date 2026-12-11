@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { I, TABS_HEAD } from '@/components/kit'
 import { LoadingState } from '@/components/loading-state'
 import { Md } from '@/components/markdown'
-import { requestBlob } from '@/lib/api-client'
+import { requestBlob, RequestError } from '@/lib/api-client'
 import { homeFileKey, thumbKey } from '@/lib/query-keys'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -15,6 +15,8 @@ import { saveFile, threadPath } from '@/features/threads/api/threads'
 const IMAGES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' }
 const TEXT = new Set(['md', 'markdown', 'txt', 'json', 'csv', 'log', 'yaml', 'yml', 'toml', 'xml', 'html', 'css', 'js', 'ts', 'tsx', 'py', 'sh', 'sql'])
 const MAX_TEXT = 200_000
+const WAKE_TRIES = 8
+const WAKE_RETRY_MS = 3000
 
 export const FILE_PREFIX = 'file:'
 
@@ -39,7 +41,8 @@ export function FilePane({ agentId, threadId, path, sheet, still, enlarged, tabs
       return { kind: 'text' as const, text: blob.size > MAX_TEXT ? `${await blob.slice(0, MAX_TEXT).text()}\n…` : await blob.text() }
     },
     staleTime: 30_000,
-    retry: false,
+    retry: (count, error) => count < WAKE_TRIES && error instanceof RequestError && error.status >= 500,
+    retryDelay: WAKE_RETRY_MS,
   })
   const name = path.slice(path.lastIndexOf('/') + 1)
   const agent = useAgent(agentId).data

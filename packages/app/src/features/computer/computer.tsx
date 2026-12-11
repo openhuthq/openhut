@@ -145,7 +145,7 @@ function ComputerHead({ agent, children }: { agent: Agent; children: ReactNode }
 
 function ScreenWaiting({ agent, screen }: { agent: Agent; screen: ScreenStatus }) {
   if (screen.state === 'fail') return <LoadingState screen failed icon={ComputerRemoveIcon} line="Couldn’t load the screen" sub="The computer didn’t answer. Try again in a moment." onRetry={screen.retry} />
-  if (screen.state === 'wake') return <LoadingState screen asleep icon={ComputerIcon} line="Waking up the computer…" sub={`${agent.name}’s computer was asleep. This takes about 20 seconds.`} />
+  if (screen.state === 'wake') return <LoadingState screen asleep icon={ComputerIcon} line="Waking up the computer…" sub={`${agent.name}’s computer was asleep. This can take up to a minute.`} />
   return <LoadingState screen icon={ComputerIcon} line="Loading the screen…" />
 }
 
