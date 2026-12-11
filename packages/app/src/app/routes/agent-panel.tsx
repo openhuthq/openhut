@@ -106,16 +106,16 @@ export function ComputerDot({ agent, browsing }: { agent: Agent; browsing: boole
 }
 
 // The computer as a tab in the split: its name and status are the tab, Take over sits beside enlarge.
-export function ComputerPane({ preview, actions, sheet, enlarged, tabs, onEnlarge, onClose }: { preview?: ReactNode; actions?: ReactNode; sheet?: boolean; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
+export function ComputerPane({ preview, actions, sheet, bare, enlarged, tabs, onEnlarge, onClose }: { preview?: ReactNode; actions?: ReactNode; sheet?: boolean; bare?: boolean; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card">
-    <header className={cn('flex shrink-0 items-center gap-2 border-b border-hair', sheet ? 'h-12 px-2' : cn(TABS_HEAD, !tabs && 'pl-3'))}>
+    {!bare && <header className={cn('flex shrink-0 items-center gap-2 border-b border-hair', sheet ? 'h-12 px-2' : cn(TABS_HEAD, !tabs && 'pl-3'))}>
       {sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Close" title="Close" onClick={onClose}><I icon={Cancel01Icon} size={20} /></Button>}
       {tabs ?? <span className={cn('min-w-0 truncate font-medium', sheet && 'text-[17px] font-semibold')}>Computer</span>}
       <span className="flex-1" />
       {actions && <span className="mr-1 flex">{actions}</span>}
       {onEnlarge && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label={enlarged ? 'Shrink' : 'Enlarge'} title={enlarged ? 'Shrink' : 'Enlarge'} onClick={() => onEnlarge(!enlarged)}><I icon={enlarged ? ArrowShrink01Icon : ArrowExpand01Icon} size={16} /></Button>}
       {!sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Close the split" title="Close the split" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>}
-    </header>
-    <div className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto', sheet ? 'justify-center bg-[#0b0d10] p-2' : 'p-3.5')}>{preview}</div>
+    </header>}
+    <div className={cn('flex min-h-0 flex-1 flex-col', bare ? 'bg-black' : 'overflow-y-auto', !bare && (sheet ? 'justify-center bg-[#0b0d10] p-2' : 'p-3.5'))}>{preview}</div>
   </div>
 }
