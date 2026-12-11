@@ -246,10 +246,12 @@ async function finished(box: string, { processId }: { processId: string }, until
 }
 
 function writesOf(spec: SandboxSpec): string[] {
-  return spec.mounts.filter((mount) => {
+  return spec.mounts.flatMap((mount) => {
     const found = mount.readOnly ? statSync(mount.host, { throwIfNoEntry: false }) : undefined
-    return found?.isFile() && (mount.host.startsWith(`${config.data}/`) || found.size < SMALL_FILE)
-  }).map((mount) => `mkdir -p ${quote(ROOT + dirname(mount.guest))} && echo ${readFileSync(mount.host).toString('base64')} | base64 -d > ${quote(ROOT + mount.guest)}`)
+    if (!found?.isFile() || (!mount.host.startsWith(`${config.data}/`) && found.size >= SMALL_FILE)) return []
+    const guest = quote(ROOT + mount.guest)
+    return [`mkdir -p ${quote(ROOT + dirname(mount.guest))} && echo ${readFileSync(mount.host).toString('base64')} | base64 -d > ${guest} && chmod ${(found.mode & 0o777).toString(8)} ${guest}`]
+  })
 }
 
 async function push({ id, box, spec, signal }: { id: string; box: string; spec: SandboxSpec; signal?: AbortSignal }) {
