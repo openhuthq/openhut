@@ -43,7 +43,7 @@ export function App() {
 function SignedIn({ path }: { path: string }) {
   const route = routeOf(path)
   const background = useRef<Background>({ path: '/', route: { page: 'home', adding: false } })
-  if (route.page === 'home' || route.page === 'agent' || route.page === 'inbox' || route.page === 'work' || route.page === 'new-thread') background.current = { path, route }
+  if (route.page === 'home' || route.page === 'agent' || route.page === 'agent-threads' || route.page === 'inbox' || route.page === 'work' || route.page === 'new-thread') background.current = { path, route }
   const me = useMe()
   useLinkedNote()
   const close = () => navigate(background.current.path)

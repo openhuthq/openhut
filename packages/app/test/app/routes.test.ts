@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { routeOf } from '../../src/app/routes.ts'
-import { agentPath, artifactPath, goneAgentPath, threadRoute } from '../../src/config/paths.ts'
+import { agentPath, agentThreadsPath, artifactPath, goneAgentPath, threadRoute } from '../../src/config/paths.ts'
 
 test('every screen has one path and the dialog lives in it', () => {
   assert.deepEqual(routeOf('/'), { page: 'home', adding: false })
@@ -38,7 +38,7 @@ test('a deleted or missing agent sends you home, where the first agent opens', (
 test('a thread from another channel has its own path, and the agent\'s own chat stays on the agent\'s', () => {
   assert.equal(threadRoute({ agentId: 'ag_1', threadId: 'ag_1' }), '/agents/ag_1')
   assert.deepEqual(routeOf(threadRoute({ agentId: 'ag_1', threadId: 'th 2' })), { page: 'agent', agentId: 'ag_1', dialog: undefined, detail: undefined, threadId: 'th 2' })
-  assert.deepEqual(routeOf('/agents/ag_1/threads'), { page: 'missing' })
+  assert.deepEqual(routeOf(agentThreadsPath({ agentId: 'ag_1' })), { page: 'agent-threads', agentId: 'ag_1' })
   assert.deepEqual(routeOf('/threads/new'), { page: 'new-thread' })
 })
 

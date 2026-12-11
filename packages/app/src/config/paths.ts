@@ -11,6 +11,10 @@ export function threadRoute({ agentId, threadId }: { agentId: string; threadId: 
   return threadId === agentId ? agentPath({ agentId }) : `${agentPath({ agentId })}/threads/${encodeURIComponent(threadId)}`
 }
 
+export function agentThreadsPath({ agentId }: { agentId: string }) {
+  return `${agentPath({ agentId })}/threads`
+}
+
 export function goneAgentPath({ agentId, listed }: { agentId: string; listed: string[] }) {
   return listed.includes(agentId) ? undefined : '/'
 }
