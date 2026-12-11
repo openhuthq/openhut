@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-export const PHONE = '(max-width: 640px)'
+export const PHONE = '(max-width: 640px), (pointer: coarse) and (max-height: 500px)'
 export const TOUCH = '(pointer: coarse)'
 
 export function useMedia(query: string) {

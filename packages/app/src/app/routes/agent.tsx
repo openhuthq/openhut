@@ -112,7 +112,7 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
   const watched = data.browser && data.canEdit
   const paneOf = (id: string) => {
     if (id === COMPUTER_PANE) return (props: PaneProps) => watched
-      ? <ComputerView agent={data} control={!!hasBrowser} onState={setScreenState} onBrowsing={setBrowsing}>{({ screen, actions }) => <ComputerPane preview={screen} actions={actions} sheet={props.sheet} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onClose={props.onClose} />}</ComputerView>
+      ? <ComputerView agent={data} control={!!hasBrowser} sheet={props.sheet} onState={setScreenState} onBrowsing={setBrowsing}>{({ screen, actions, full }) => <ComputerPane preview={screen} actions={actions} sheet={props.sheet} bare={full} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onClose={props.onClose} />}</ComputerView>
       : <ComputerPane sheet={props.sheet} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onClose={props.onClose} />
     if (id.startsWith(FILE_PREFIX)) return (props: PaneProps) => <FilePane key={id} agentId={agentId} threadId={threadId ?? agentId} path={id.slice(FILE_PREFIX.length)} {...props} />
     return undefined

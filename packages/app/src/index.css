@@ -9,7 +9,7 @@
 
 @custom-variant mobile (@media (max-width: 900px));
 @custom-variant narrow (@media (max-width: 720px));
-@custom-variant phone (@media (max-width: 640px));
+@custom-variant phone { @media (max-width: 640px), (pointer: coarse) and (max-height: 500px) { @slot; } }
 @custom-variant tiny (@media (max-width: 560px));
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 

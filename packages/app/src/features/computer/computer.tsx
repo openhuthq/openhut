@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ComputerIcon, ComputerRemoveIcon, Cursor01Icon, KeyboardIcon } from '@hugeicons/core-free-icons'
+import { ComputerIcon, ComputerRemoveIcon, Cursor01Icon, FullScreenIcon, KeyboardIcon, MinimizeScreenIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/error-note'
@@ -16,7 +16,7 @@ const SLOW_MS = 10_000
 const ACTION_WORDS: Record<string, string> = { navigate: 'Opened', click: 'Clicked', fill: 'Filled in', type: 'Typed', press: 'Pressed a key', scroll: 'Scrolled', snapshot: 'Read the page', gettext: 'Read the text', url: 'Checked the address', title: 'Checked the title', screenshot: 'Took a screenshot', back: 'Went back', forward: 'Went forward', reload: 'Reloaded' }
 
 // The computer tab: the screen, and its controls for the tab bar. Take over holds the computer in place; closing the tab hands it back.
-export function ComputerView({ agent, control, onState, onBrowsing, children }: { agent: Agent; control: boolean; onState: (state: ScreenState) => void; onBrowsing: (browsing: boolean) => void; children: (parts: { screen: ReactNode; actions: ReactNode }) => ReactNode }) {
+export function ComputerView({ agent, control, sheet, onState, onBrowsing, children }: { agent: Agent; control: boolean; sheet?: boolean; onState: (state: ScreenState) => void; onBrowsing: (browsing: boolean) => void; children: (parts: { screen: ReactNode; actions: ReactNode; full: boolean }) => ReactNode }) {
   const live = useLive(agent.id)
   const [up, setUp] = useState(false)
   const screen = useScreenState({ agent, up })
@@ -25,6 +25,7 @@ export function ComputerView({ agent, control, onState, onBrowsing, children }: 
   const [lastInput, setLastInput] = useState(0)
   const [now, setNow] = useState(Date.now())
   const mine = live.mine
+  const [full, setFull] = useFull(sheet)
   const name = agent.name
   useEffect(() => onBrowsing(live.busy), [live.busy, onBrowsing])
   useEffect(() => () => onBrowsing(false), [onBrowsing])
@@ -44,25 +45,48 @@ export function ComputerView({ agent, control, onState, onBrowsing, children }: 
   const host = addressOf(live.page.url).host.replace(/^www\./, '')
   const last = live.actions[0]
   const doing = last ? `${ACTION_WORDS[last.action] ?? last.action}${live.page.title ? ` · ${live.page.title}` : ''}` : live.page.title || host
-  const actions = mine
-    ? <span className="flex items-center gap-1.5">
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-2 py-0.5 text-[11.5px] font-medium whitespace-nowrap text-card" title={`${name} waits while you use the computer, and carries on after 2 minutes without input.`}>You’re in control <span className="tabular-nums opacity-70">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span></span>
-      {touch && <Button type="button" variant="ghost" size="icon-sm" aria-label="Keyboard" title="Type on the screen" onClick={() => keys.current?.focus()}><I icon={KeyboardIcon} size={16} /></Button>}
+  const holding = mine
+    ? <span className={cn('flex items-center gap-1.5', full && 'landscape:flex-col')}>
+      <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-medium whitespace-nowrap', full ? 'bg-white text-black' : 'bg-ink text-card')} title={`${name} waits while you use the computer, and carries on after 2 minutes without input.`}>You’re in control <span className="tabular-nums opacity-70">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span></span>
+      {touch && <Button type="button" variant="ghost" size="icon-sm" className={cn(full && 'text-white hover:bg-white/10')} aria-label="Keyboard" title="Type on the screen" onClick={() => keys.current?.focus()}><I icon={KeyboardIcon} size={16} /></Button>}
       <Button type="button" size="sm" variant="secondary" onClick={() => live.hold(false)}>Hand back</Button>
     </span>
     : live.held ? <span className="text-[11.5px] whitespace-nowrap text-mute">In use in another window</span>
       : control && up && <Button type="button" size="sm" variant="secondary" title={`${name} waits while you use the computer, to sign in or get past a check, and carries on when you hand back.`} onClick={() => live.hold(true)}>Take over</Button>
-  const view = <section aria-label={`${name}’s computer`} className="flex flex-col gap-2">
+  const enter = sheet && up && <Button type="button" variant="ghost" size="icon-sm" aria-label="Full screen" title="Full screen" onClick={() => setFull(true)}><I icon={FullScreenIcon} size={16} /></Button>
+  const actions = <span className="flex items-center gap-1">{holding}{enter}</span>
+  const view = <section aria-label={`${name}’s computer`} className={cn('flex gap-2', full ? 'size-full flex-col items-center justify-center bg-black px-[max(.5rem,env(safe-area-inset-right))] py-2 landscape:flex-row' : 'flex-col')}>
     {live.error && <ErrorNote message={live.error} />}
-    <div className={cn('mx-auto w-full max-w-[calc((100dvh-5.5rem)*1.6)] overflow-hidden rounded-xl border bg-[#0b0d10]', mine ? 'border-ink' : 'border-hair')}>
+    <div className={cn('mx-auto w-full overflow-hidden bg-[#0b0d10]', full ? 'max-w-[calc((100dvh-1rem)*1.6)] landscape:min-w-0 landscape:flex-1' : cn('max-w-[calc((100dvh-5.5rem)*1.6)] rounded-xl border', mine ? 'border-ink' : 'border-hair'))}>
       <div className={cn('relative aspect-[16/10]', !up && 'min-h-60')}>
         <Screen agentId={agent.id} control={mine} label={`${name}’s screen`} keys={keys} onInput={input} onUp={setUp} className={cn(!up && 'invisible')} />
         {!up && <ScreenWaiting agent={agent} screen={screen} />}
       </div>
     </div>
-    {live.busy && !mine && <div className="flex min-w-0 items-center gap-2 px-1 text-xs text-body"><I icon={Cursor01Icon} size={13} className="text-mute" /><span className="truncate">{doing}</span></div>}
+    {live.busy && !mine && !full && <div className="flex min-w-0 items-center gap-2 px-1 text-xs text-body"><I icon={Cursor01Icon} size={13} className="text-mute" /><span className="truncate">{doing}</span></div>}
+    {full && <div className="flex shrink-0 items-center gap-2 landscape:flex-col">
+      {holding}
+      <Button type="button" variant="ghost" size="icon-sm" className="text-white hover:bg-white/10" aria-label="Exit full screen" title="Exit full screen" onClick={() => setFull(false)}><I icon={MinimizeScreenIcon} size={16} /></Button>
+    </div>}
   </section>
-  return children({ screen: view, actions })
+  return children({ screen: view, actions, full })
+}
+
+function useFull(sheet?: boolean) {
+  const [full, setFull] = useState(false)
+  const on = full && !!sheet
+  useEffect(() => {
+    if (!on) return
+    const page = document.documentElement
+    page.requestFullscreen?.().then(() => (screen.orientation as ScreenOrientation & { lock?: (to: string) => Promise<void> }).lock?.('landscape')).catch(() => undefined)
+    const left = () => { if (!document.fullscreenElement) setFull(false) }
+    document.addEventListener('fullscreenchange', left)
+    return () => {
+      document.removeEventListener('fullscreenchange', left)
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+    }
+  }, [on])
+  return [on, setFull] as const
 }
 
 export function ComputerWatch({ agentId, onBrowsing }: { agentId: string; onBrowsing: (browsing: boolean) => void }) {

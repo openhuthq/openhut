@@ -17,6 +17,7 @@ import { PersonFace } from '@/components/custom/person-face'
 import { I, MenuCard, TABS_HEAD } from '@/components/kit'
 import { Face } from '@/components/agent-face'
 import { usePeople } from '@/lib/queries/people'
+import { PHONE, useMedia } from '@/lib/media'
 import { request, RequestError } from '@/lib/api-client'
 import { openhut } from '@/lib/openhut'
 import { copyText } from '@/lib/clipboard'
@@ -50,7 +51,8 @@ export function ArtifactDock({ agent, artifactId, row, enlarged, closing = false
     return pane ? pane(props) : <ArtifactPane key={artifactId} agent={agent} artifactId={artifactId} {...props} />
   }
   const split = useSplit(row)
-  const sheet = split.total > 0 && split.total < DOCK_FROM
+  const phone = useMedia(PHONE)
+  const sheet = split.total > 0 && (phone || split.total < DOCK_FROM)
   useEffect(() => { if (sheet) onEnlarge(false) }, [sheet, onEnlarge])
   const [shrunk, setShrunk] = useState(false)
   useEffect(() => { if (enlarged) setShrunk(true) }, [enlarged])
