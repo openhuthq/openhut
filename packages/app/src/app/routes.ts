@@ -2,7 +2,6 @@ import { AGENT_DIALOGS, type AgentDialog } from '../config/paths.ts'
 
 export type Route =
   | { page: 'home'; adding: boolean }
-  | { page: 'agent-threads'; agentId: string }
   | { page: 'agent'; agentId: string; dialog: AgentDialog | undefined; detail: string | undefined; threadId?: string; artifactId?: string }
   | { page: 'connections' }
   | { page: 'inbox' }
@@ -27,7 +26,6 @@ export function routeOf(path: string): Route {
   if (section === '' || (section === 'agents' && !id)) return { page: 'home', adding: false }
   if (section === 'new' && !id) return { page: 'home', adding: true }
   if (section !== 'agents') return MISSING
-  if (dialog === 'threads' && !detail) return { page: 'agent-threads', agentId: id }
   if (dialog === 'threads' && detail) return { page: 'agent', agentId: id, dialog: undefined, detail: undefined, threadId: detail }
   if (dialog === 'a' && detail) return { page: 'agent', agentId: id, dialog: undefined, detail: undefined, artifactId: detail }
   if (!dialog) return { page: 'agent', agentId: id, dialog: undefined, detail: undefined }
