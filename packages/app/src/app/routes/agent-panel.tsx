@@ -112,7 +112,7 @@ export function ComputerPane({ preview, actions, sheet, enlarged, tabs, onEnlarg
       {sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Close" title="Close" onClick={onClose}><I icon={Cancel01Icon} size={20} /></Button>}
       {tabs ?? <span className={cn('min-w-0 truncate font-medium', sheet && 'text-[17px] font-semibold')}>Computer</span>}
       <span className="flex-1" />
-      {actions}
+      {actions && <span className="mr-1 flex">{actions}</span>}
       {onEnlarge && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label={enlarged ? 'Shrink' : 'Enlarge'} title={enlarged ? 'Shrink' : 'Enlarge'} onClick={() => onEnlarge(!enlarged)}><I icon={enlarged ? ArrowShrink01Icon : ArrowExpand01Icon} size={16} /></Button>}
       {!sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Close the split" title="Close the split" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>}
     </header>
