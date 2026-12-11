@@ -32,4 +32,5 @@ export type Sandboxes = {
   address?(id: string): Promise<string | undefined>
   expose?(id: string, port: number, inside?: boolean): Promise<string>
   costs?(): Promise<Record<string, number>>
+  sync?(id: string): Promise<void>
 }

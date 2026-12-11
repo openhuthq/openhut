@@ -10,7 +10,7 @@ export const IDLE_MS = 10 * 60_000
 export const CAP_MS = 2 * 60 * 60_000
 export const PREWAKE_MS = 2 * 60_000
 const TOUCH_MS = 30_000
-export const BOX_PROCESSES = /^(tini|docker-init|sleep|node|agent-browser|chrome|chromium|chrome_crashpad.*|Xvfb)$/
+export const BOX_PROCESSES = /^(tini|docker-init|sleep|node|agent-browser|chrome|chromium|chrome_crashpad.*|Xvnc|websockify)$/
 
 const LATER = sql<Date>`greatest(last_active_at, now())`
 const ENSURE_MS = 60_000

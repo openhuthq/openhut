@@ -5,7 +5,7 @@ import { channels } from '../plugins/channels/index.ts'
 import { self } from '../plugins/self/index.ts'
 import { connections } from '../plugins/connections/index.ts'
 import { keys } from '../plugins/keys/index.ts'
-import { browser } from '../plugins/browser/index.ts'
+import { computer } from '../plugins/computer/index.ts'
 import { onboarding } from '../plugins/onboarding/index.ts'
 import { inbox } from '../plugins/inbox/index.ts'
 import { post } from '../plugins/post/index.ts'
@@ -32,7 +32,7 @@ export const pluginsFor = (agent: { profile?: string | null }): Plugin[] => plug
 export const startPlugins = (): void => { for (const plugin of plugins()) plugin.start?.() }
 
 function ordered(): Plugin[] {
-  const before = [base, models, chat, channels, self, hut, connections, keys, browser, claudeCode, codex, delegate, onboarding]
+  const before = [base, models, chat, channels, self, hut, connections, keys, computer, claudeCode, codex, delegate, onboarding]
   const after = [inbox, post, cards, github, artifacts, progress, skills, memory]
   return checked([...before, asksPlugin([...before, ...after]), ...after])
 }

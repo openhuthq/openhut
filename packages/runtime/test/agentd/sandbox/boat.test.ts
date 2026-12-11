@@ -125,14 +125,25 @@ test('starting again relaunches an agent whose process died, and leaves a live o
 
 test('a changed spec on a running box reads as the old one until it is relaunched with it', async () => {
   await boat.set('ag_boattest', 'running')
-  await boat.create({ ...spec, labels: { ...spec.labels, 'openhut.browser': 'on' } })
+  await boat.create({ ...spec, labels: { ...spec.labels, 'openhut.computer': 'on' } })
   assert.equal((await boat.list())[0]!.running, false, 'the new spec is not running yet, so the agent is due a start')
   commands.length = 0
   await boat.set('ag_boattest', 'running')
   assert.ok(commands.some((each) => each.command.includes('chroot')), 'starting relaunches it with the new spec')
-  assert.equal((await boat.list())[0]!.labels['openhut.browser'], 'on')
+  assert.ok(commands.some((each) => `${each.command}${each.stdin}`.includes('tigervnc-standalone-server websockify openbox tint2')), 'a box made before the screen gets it on its first start with the computer on')
+  assert.equal((await boat.list())[0]!.labels['openhut.computer'], 'on')
   await boat.create(spec)
   await boat.set('ag_boattest', 'running')
+})
+
+test('a sync pushes a changed file into the running box at once, and an unchanged one never', async () => {
+  await boat.set('ag_boattest', 'running')
+  commands.length = 0
+  await boat.sync?.('ag_boattest')
+  assert.equal(commands.length, 0)
+  writeFileSync(join(data, 'agent-conf/ag_boattest/box.json'), '{"env":{"API_SERVER_KEY":"k2"}}\n')
+  await boat.sync?.('ag_boattest')
+  assert.ok(commands.some((each) => each.stdin?.includes(Buffer.from('{"env":{"API_SERVER_KEY":"k2"}}\n').toString('base64'))))
 })
 
 test('reads on a stopped box share one wake and stop it once, and the agent starts only after they finish', async () => {

@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync } from 'node:fs'
 import type { Duplex } from 'node:stream'
-import { browser } from './browser.ts'
+import { computer } from './computer.ts'
 import { checkFence, commands, type Command } from './commands.ts'
 import { config } from './config.ts'
 import { firewall } from './network/firewall.ts'
@@ -12,7 +12,7 @@ const queues = new Map<string, Promise<unknown>>()
 
 export async function boot(): Promise<void> {
   for (const dir of [`${config.data}/agents`, `${config.data}/agent-conf`]) mkdirSync(dir, { recursive: true, mode: 0o700 })
-  browser.freeAll(readdirSync(`${config.data}/agent-conf`).filter((name) => ID.test(name)))
+  computer.freeAll(readdirSync(`${config.data}/agent-conf`).filter((name) => ID.test(name)))
   firewall.watch()
   void checkFence()
 }
@@ -47,7 +47,7 @@ async function dispatch({ sock, line, rest }: { sock: Duplex; line: string; rest
   const command: Command = commands[value.cmd as keyof typeof commands]
   const request: Record<string, unknown> = command.parse(value)
   const id = typeof request.id === 'string' ? request.id : undefined
-  const queue = (work: () => Promise<unknown>) => (id ? enqueue(id, work) : work())
+  const queue = (work: () => Promise<unknown>) => (id && !command.now ? enqueue(id, work) : work())
   const run = command.run as (request: object, stream: { sock: Duplex; rest: string }) => Promise<object | undefined>
   if (command.stream) return run(request, { sock, rest })
   const body = command.body === undefined ? undefined : await restOf({ sock, rest, limit: command.body })

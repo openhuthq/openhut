@@ -3,10 +3,8 @@ import { request as httpsRequest } from 'node:https'
 import type { Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { sleep } from '../../server/agents/sleep.ts'
-import { agentd } from '../../server/platform/agentd.ts'
-import { config } from '../../server/platform/config.ts'
+import { forgetPort, portOf, type Hop } from '../../server/platform/agentd.ts'
 import { HttpError, messageOf } from '../../server/platform/http-error.ts'
-import { agentSubnet } from '../../server/platform/network.ts'
 import { HOME_ORG, orgScope } from '../../server/platform/org-scope.ts'
 import { SANDBOX } from './routes.ts'
 import { artifactService } from './service.ts'
@@ -15,10 +13,8 @@ const PATH = /^\/live\/([\w-]{20,64})(\/|\?|$)/
 const TOUCH_MS = 60_000
 const GATEWAY = new Set([502, 503, 504])
 const DROPPED = ['cookie', 'authorization', 'origin', 'referer']
-const exposed = new Map<string, URL | null>()
 
 type Target = { agentId: string; net: number; port: number; awake: boolean }
-type Hop = { key: string; https: boolean; host: string; port?: number; hostHeader: string; cookie?: string; query?: string }
 type At = { org: string; token: string }
 
 export const livePreviews = {
@@ -44,7 +40,7 @@ export const livePreviews = {
         back.pipe(res)
       })
       up.on('error', () => {
-        exposed.delete(hop.key)
+        forgetPort(hop)
         if (res.headersSent) return void res.destroy()
         waiting()
       })
@@ -81,7 +77,7 @@ export const livePreviews = {
         socket.end(`HTTP/1.1 ${back.statusCode ?? 502} ${back.statusMessage ?? ''}\r\n\r\n`)
       })
       up.on('error', () => {
-        exposed.delete(hop.key)
+        forgetPort(hop)
         socket.destroy()
       })
       up.end()
@@ -103,21 +99,8 @@ function reach(at: At): Promise<{ target: Target; hop: Hop }> {
     if (!target) throw new HttpError(404, 'This live preview has ended. Open the published version instead.')
     if (!target.awake) throw new HttpError(409, 'This live preview is asleep. Ask the agent to start it again.')
     void sleep.touch(target.agentId).catch(() => undefined)
-    return { target, hop: await hopTo(target) }
+    return { target, hop: await portOf({ agentId: target.agentId, net: target.net, port: target.port }) }
   })
-}
-
-async function hopTo(target: Target): Promise<Hop> {
-  const key = `${target.agentId}:${target.port}`
-  const local = { key, https: false, hostHeader: `localhost:${target.port}` }
-  if (config.cloud && !exposed.has(key)) {
-    const { url } = await agentd.expose({ id: target.agentId, port: target.port })
-    exposed.set(key, url ? new URL(url) : null)
-  }
-  const boat = exposed.get(key)
-  if (!boat) return { ...local, host: config.fakeAgents ? '127.0.0.1' : `${agentSubnet(target.net)}.2`, port: target.port }
-  const token = boat.searchParams.get('_token')
-  return { key, https: true, host: boat.hostname, hostHeader: boat.host, ...token && { cookie: `_port_auth=${token}`, query: `_token=${token}` } }
 }
 
 function send({ hop, method, path, headers }: { hop: Hop; method: string; path: string; headers: OutgoingHttpHeaders }): ClientRequest {

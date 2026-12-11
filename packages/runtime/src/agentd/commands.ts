@@ -2,7 +2,7 @@ import type { Duplex } from 'node:stream'
 import { AGENT_HOME } from '@openhut/common/threads/thread.ts'
 import { agentBox, ENV_GUEST } from './agent-box.ts'
 import { agents } from './agents.ts'
-import { browser, MAX_FPS } from './browser.ts'
+import { computer } from './computer.ts'
 import { config } from './config.ts'
 import { agentHome, skillsFound, type Kind } from './home/home.ts'
 import { MAX_FILE_BASE64 } from './home/uploads.ts'
@@ -25,7 +25,7 @@ export const commands = {
     parse: () => ({}),
     run: async () => ({
       firewall: await firewall.recent(), image: config.image, ...await box.health(config.image),
-      features: { browser: browser.installed() },
+      features: { browser: computer.installed() },
     }),
   },
   ps: {
@@ -107,10 +107,15 @@ export const commands = {
       return shell({ id, command, timeoutMs })
     },
   },
-  'browser-live': {
+  'computer-pause': {
+    now: true,
+    parse: (v: Fields) => ({ id: agentId(v.id), on: v.on === true }),
+    run: ({ id, on }: { id: string; on: boolean }) => computer.pause({ id, on }),
+  },
+  'computer-events': {
     stream: true,
-    parse: (v: Fields) => ({ id: agentId(v.id), fps: Number.isInteger(v.fps) && Number(v.fps) >= 1 ? Math.min(Number(v.fps), MAX_FPS) : MAX_FPS }),
-    run: async ({ id, fps }: { id: string; fps: number }, { sock, rest }: Stream) => browser.open({ sock, id, fps, rest, running: await agents.isRunning(id) }),
+    parse: (v: Fields) => ({ id: agentId(v.id) }),
+    run: async ({ id }: { id: string }, { sock }: Stream) => computer.events({ sock, id, running: await agents.isRunning(id) }),
   },
 } satisfies Record<string, Command>
 
@@ -178,6 +183,7 @@ export type Command = {
   run: (request: never, stream: Stream) => Promise<object | undefined>
   body?: number
   stream?: true
+  now?: true
 }
 
 // Boat: the agent's files live in its box, a person's uploads on this disk, so look in both.

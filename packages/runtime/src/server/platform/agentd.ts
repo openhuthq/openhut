@@ -4,11 +4,11 @@ import * as z from 'zod/mini'
 import { log } from './events.ts'
 import { HttpError } from './http-error.ts'
 import { config } from './config.ts'
-import { agentApiUrl } from './network.ts'
+import { agentApiUrl, agentSubnet } from './network.ts'
 
 const TIMEOUT_MS = 180_000
 const STATES_MS = 3_000
-const MAX_LIVE_LINE = 8 << 20
+const MAX_LIVE_LINE = 64 << 10
 const Features = z.object({ browser: z.boolean() })
 const Failure = z.object({ ok: z.literal(false), error: z.string() })
 const Change = z.enum(['created', 'started', 'restarted', 'stopped', 'paused', 'pending', 'none'])
@@ -38,6 +38,7 @@ export const agentd = {
     ask({ request: { cmd: 'write', id, path, create }, body: Buffer.from(body).toString('base64'), doing: 'save the file in the agent\'s home', schema: z.object({ path: z.string() }) }),
   delete: ({ id, paths }: { id: string; paths: string[] }) => ask({ request: { cmd: 'delete', id, paths }, doing: 'delete the files', schema: z.object({ removed: z.array(z.string()) }) }),
   stat: ({ id, paths }: { id: string; paths: string[] }) => ask({ request: { cmd: 'stat', id, paths }, doing: 'look for the files', schema: z.object({ files: z.array(z.object({ path: z.string(), size: z.number() })) }) }),
+  computerPause: ({ id, on }: { id: string; on: boolean }) => ask({ request: { cmd: 'computer-pause', id, on }, doing: 'pause the agent\'s browser', schema: z.object({ paused: z.boolean() }) }),
   exec: ({ id, command, timeoutMs }: { id: string; command: string; timeoutMs?: number }) => ask({ request: { cmd: 'exec', id, command, timeoutMs }, doing: 'run the command', schema: z.object({ output: z.string(), code: z.number(), timedOut: z.boolean() }) }),
 }
 
@@ -60,8 +61,27 @@ async function baseOf(agent: { id: string; net: number }): Promise<string> {
   return url
 }
 
-export function liveBrowser({ id, fps, onLine, onEnd }: { id: string; fps: number; onLine: (line: string) => void; onEnd: () => void }): Stream {
-  return stream({ id, request: { cmd: 'browser-live', id, fps }, onLine, onEnd })
+export function computerEvents({ id, onLine, onEnd }: { id: string; onLine: (line: string) => void; onEnd: () => void }): Stream {
+  return stream({ id, request: { cmd: 'computer-events', id }, onLine, onEnd })
+}
+
+export type Hop = { key: string; https: boolean; host: string; port?: number; hostHeader: string; cookie?: string; query?: string }
+const exposed = new Map<string, URL | null>()
+
+export async function portOf({ agentId, net, port }: { agentId: string; net: number; port: number }): Promise<Hop> {
+  const key = `${agentId}:${port}`
+  if (config.cloud && !exposed.has(key)) {
+    const { url } = await agentd.expose({ id: agentId, port })
+    exposed.set(key, url ? new URL(url) : null)
+  }
+  const boat = exposed.get(key)
+  if (!boat) return { key, https: false, host: config.fakeAgents ? '127.0.0.1' : `${agentSubnet(net)}.2`, port, hostHeader: `localhost:${port}` }
+  const token = boat.searchParams.get('_token')
+  return { key, https: true, host: boat.hostname, hostHeader: boat.host, ...token && { cookie: `_port_auth=${token}`, query: `_token=${token}` } }
+}
+
+export function forgetPort(hop: Hop): void {
+  exposed.delete(hop.key)
 }
 
 function stream({ id, request, onLine, onEnd }: { id: string; request: Record<string, unknown>; onLine: (line: string) => void; onEnd: () => void }): Stream {

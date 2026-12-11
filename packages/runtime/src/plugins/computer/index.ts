@@ -1,5 +1,5 @@
 import { definePlugin } from '../../core/plugin.ts'
-import { browserController } from '../../server/agents/browser-controller.ts'
+import { computerRoutes } from './routes.ts'
 
 const BROWSER_NOTE = `## Web browser
 
@@ -14,8 +14,8 @@ Logins stay in your browser between conversations. If a site needs a login, a co
 If a command says a person is using your browser (or is "denied by policy"), leave the browser alone: wait a minute and try again.
 Never reach the browser another way while a person is using it: no second agent-browser, no CDP, no scripts.`
 
-export const browser = definePlugin({
-  name: 'browser',
-  routes: () => ({ '/api/agents': browserController }),
+export const computer = definePlugin({
+  name: 'computer',
+  routes: () => ({ '/api/agents': computerRoutes }),
   agent: ({ agent }) => ({ instructions: agent.web_browser ? BROWSER_NOTE : '' }),
 })

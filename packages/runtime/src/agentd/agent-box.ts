@@ -10,7 +10,7 @@ export const ENV_GUEST = '/opt/openhut/env.sh'
 const BOX_GUEST = '/opt/openhut/box.json'
 const HEALTH_HOST = fileURLToPath(new URL('../../../../install/box-health.mjs', import.meta.url))
 const HEALTH_GUEST = '/opt/openhut/box-health.mjs'
-const VERSION = 'agent-1'
+const VERSION = 'agent-2'
 const MAX_FILE = 200_000
 
 export type BoxFiles = Record<(typeof FILES)[number], string>

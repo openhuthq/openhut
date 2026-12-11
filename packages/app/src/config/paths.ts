@@ -1,4 +1,4 @@
-export const AGENT_DIALOGS = ['new', 'does', 'customize', 'memory', 'skills', 'routines', 'slack', 'telegram', 'discord', 'browser', 'apps', 'activity', 'keys', 'webhooks', 'setup'] as const
+export const AGENT_DIALOGS = ['new', 'does', 'customize', 'memory', 'skills', 'routines', 'slack', 'telegram', 'discord', 'computer', 'apps', 'activity', 'keys', 'webhooks', 'setup'] as const
 
 export const INBOX_PATH = '/inbox'
 export type AgentDialog = typeof AGENT_DIALOGS[number]
