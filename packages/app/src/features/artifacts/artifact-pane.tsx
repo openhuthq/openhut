@@ -308,7 +308,7 @@ function SharePopover({ agent, view, icon }: { agent: Agent; view: ArtifactView;
 export function SplitTabs({ tabs, active, onPick, onClose }: { tabs: SplitTab[]; active: string; onPick: (id: string) => void; onClose: (id: string) => void }) {
   return <div role="tablist" aria-label="Open in the split" className="no-scrollbar flex min-w-0 flex-1 basis-full items-center gap-0.5 overflow-x-auto">
     {tabs.map((tab) => <span key={tab.id} role="tab" aria-selected={tab.id === active} className="group/tab relative flex shrink-0">
-      <Button type="button" variant="bare" onClick={() => onPick(tab.id)} className={cn('flex h-7 w-40 items-center gap-1.5 rounded-md border-[0.5px] border-transparent pr-7 pl-2 text-xs font-medium', tab.id === active ? 'bg-picked text-ink' : 'text-mute hover:bg-hover hover:text-ink')}>
+      <Button type="button" variant="bare" onClick={() => onPick(tab.id)} className={cn('flex h-7 w-max max-w-60 min-w-40 items-center gap-1.5 rounded-md border-[0.5px] border-transparent pr-7 pl-2 text-xs font-medium', tab.id === active ? 'bg-picked text-ink' : 'text-mute hover:bg-hover hover:text-ink')}>
         <span className="flex shrink-0">{tab.icon ?? <ArtifactTabIcon id={tab.id} />}</span>
         <span className="min-w-0 truncate">{tab.label ?? <ArtifactTabLabel id={tab.id} />}</span>
         {tab.badge}
