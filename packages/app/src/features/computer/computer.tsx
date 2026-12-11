@@ -16,22 +16,18 @@ const HOLD_IDLE_S = 120
 const FAIL_MS = 90_000
 const ACTION_WORDS: Record<string, string> = { navigate: 'Opened', click: 'Clicked', fill: 'Filled in', type: 'Typed', press: 'Pressed a key', scroll: 'Scrolled', snapshot: 'Read the page', gettext: 'Read the text', url: 'Checked the address', title: 'Checked the title', screenshot: 'Took a screenshot', back: 'Went back', forward: 'Went forward', reload: 'Reloaded' }
 
-export function ComputerCard({ agent, open, onTakeOver, onBrowsing }: { agent: Agent; open: boolean; onTakeOver?: () => void; onBrowsing: (browsing: boolean) => void }) {
+export function ComputerCard({ agent, open, onState, onBrowsing }: { agent: Agent; open: boolean; onState?: (state: ScreenState) => void; onBrowsing: (browsing: boolean) => void }) {
   const live = useLive(agent.id)
   const [up, setUp] = useState(false)
   const screen = useScreenState({ agent, up })
   useEffect(() => onBrowsing(live.busy), [live.busy, onBrowsing])
   useEffect(() => () => onBrowsing(false), [onBrowsing])
+  useEffect(() => onState?.(screen.state), [screen.state, onState])
   const host = addressOf(live.page.url).host.replace(/^www\./, '')
   const last = live.actions[0]
   const doing = last ? `${ACTION_WORDS[last.action] ?? last.action}${live.page.title ? ` · ${live.page.title}` : ''}` : live.page.title || host
   return <section aria-label={`${agent.name}’s computer`} hidden={!open} className="flex flex-col gap-2">
     <div className="overflow-hidden rounded-xl border border-hair bg-[#0b0d10]">
-      <ComputerHead agent={agent}>
-        <ScreenPill state={screen.state} />
-        <span className="flex-1" />
-        {up && onTakeOver && <Button type="button" size="sm" variant="secondary" onClick={onTakeOver}>Take over</Button>}
-      </ComputerHead>
       <div className="relative aspect-[16/10]">
         {open && <Screen agentId={agent.id} control={false} label={`${agent.name}’s screen`} onUp={setUp} className={cn(!up && 'invisible')} />}
         {!up && <ScreenWaiting agent={agent} screen={screen} />}
@@ -100,7 +96,7 @@ export function ComputerDialog({ agent, onClose }: { agent: Agent; onClose: () =
   </Dialog>
 }
 
-type ScreenState = 'wake' | 'load' | 'live' | 'fail'
+export type ScreenState = 'wake' | 'load' | 'live' | 'fail'
 type ScreenStatus = { state: ScreenState; retry: () => void }
 
 function useScreenState({ agent, up }: { agent: Agent; up: boolean }): ScreenStatus {
@@ -133,12 +129,9 @@ function ScreenPill({ state }: { state: ScreenState }) {
   return <span className={cn('inline-flex shrink-0 items-center gap-1.5 text-[11.5px]', state === 'live' ? 'text-ink' : 'text-mute')}><i className={cn('size-[6px] rounded-full', dot)} />{word}</span>
 }
 
-function ComputerHead({ agent, children }: { agent: Agent; children: ReactNode }) {
-  return <div className="flex h-11 items-center gap-2 bg-card pr-1.5 pl-3">
-    <I icon={ComputerIcon} size={16} className="shrink-0 text-body" />
-    <span className="min-w-0 truncate text-[13px] font-medium text-ink">{agent.name}’s computer</span>
-    {children}
-  </div>
+export function ScreenDot({ state, className }: { state: ScreenState; className?: string }) {
+  const [word, dot] = PILL[state]
+  return <i role="img" aria-label={word} title={word} className={cn('size-[6px] shrink-0 rounded-full', dot, className)} />
 }
 
 function ScreenWaiting({ agent, screen }: { agent: Agent; screen: ScreenStatus }) {

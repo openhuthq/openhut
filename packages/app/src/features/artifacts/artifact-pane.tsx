@@ -41,7 +41,7 @@ const NOTE: Record<ArtifactAccess, string> = {
 }
 
 export type PaneProps = { sheet?: boolean; still?: boolean; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }
-export type SplitTab = { id: string; icon?: ReactNode; label?: string }
+export type SplitTab = { id: string; icon?: ReactNode; label?: string; badge?: ReactNode }
 
 // pane: something other than an artifact shown in the same dock, like a file from the agent's home.
 export function ArtifactDock({ agent, artifactId, row, enlarged, closing = false, instant = false, tabs, pane, onEnlarge, onClose }: { agent: Agent; artifactId: string; row: HTMLElement | null; enlarged: boolean; closing?: boolean; instant?: boolean; tabs?: ReactNode; pane?: (props: PaneProps) => ReactNode; onEnlarge: (enlarged: boolean) => void; onClose: () => void }) {
@@ -311,6 +311,7 @@ export function SplitTabs({ tabs, active, onPick, onClose }: { tabs: SplitTab[];
       <Button type="button" variant="bare" onClick={() => onPick(tab.id)} className={cn('flex h-7 w-40 items-center gap-1.5 rounded-md border-[0.5px] border-transparent pr-7 pl-2 text-xs font-medium', tab.id === active ? 'bg-picked text-ink' : 'text-mute hover:bg-hover hover:text-ink')}>
         <span className="flex shrink-0">{tab.icon ?? <ArtifactTabIcon id={tab.id} />}</span>
         <span className="min-w-0 truncate">{tab.label ?? <ArtifactTabLabel id={tab.id} />}</span>
+        {tab.badge}
       </Button>
       <Button type="button" variant="bare" aria-label="Close tab" title="Close tab" onClick={() => onClose(tab.id)} className="absolute top-1/2 right-1 grid size-5 -translate-y-1/2 place-items-center rounded-[5px] p-0 text-mute opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100 hover:bg-hover hover:text-ink pointer-coarse:opacity-100"><I icon={Cancel01Icon} size={12} /></Button>
     </span>)}
