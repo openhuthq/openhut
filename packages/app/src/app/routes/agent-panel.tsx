@@ -116,6 +116,6 @@ export function ComputerPane({ preview, actions, sheet, enlarged, tabs, onEnlarg
       {onEnlarge && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label={enlarged ? 'Shrink' : 'Enlarge'} title={enlarged ? 'Shrink' : 'Enlarge'} onClick={() => onEnlarge(!enlarged)}><I icon={enlarged ? ArrowShrink01Icon : ArrowExpand01Icon} size={16} /></Button>}
       {!sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Close the split" title="Close the split" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>}
     </header>
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3.5">{preview}</div>
+    <div className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto', sheet ? 'justify-center bg-[#0b0d10] p-2' : 'p-3.5')}>{preview}</div>
   </div>
 }

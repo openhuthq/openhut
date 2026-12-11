@@ -95,7 +95,7 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
     <section className="grid flex-1 place-items-center bg-canvas">{!gone && <ErrorNote message={agent.error?.message} />}</section>
   </div>
   const dialogs = dialog || !linked ? <Dialogs agent={agent.data} dialog={dialog} detail={detail} /> : <Dialogs agent={agent.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
-  const hasBrowser = !phone && agent.data.browser && agent.data.canEdit
+  const hasBrowser = agent.data.browser && agent.data.canEdit
   const pick = (id: string) => navigate(artifactPath({ agentId, threadId: threadId ?? agentId, artifactId: id }))
   const closeSplit = () => { setTabs([]); leave() }
   const closeTab = (id: string) => {

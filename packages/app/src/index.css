@@ -159,7 +159,7 @@
   button:disabled { cursor: not-allowed; opacity: .5 }
   :focus-visible { outline: none }
   ::placeholder { color: var(--mute) }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } .keep-motion { animation: spin 1.5s linear infinite !important } }
 }
 
 @layer components {
