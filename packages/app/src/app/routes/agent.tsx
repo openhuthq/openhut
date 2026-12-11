@@ -110,9 +110,9 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
   const toggleComputer = () => computerOpen ? closeTab(COMPUTER_PANE) : pick(COMPUTER_PANE)
   const takeOver = () => navigate(agentPath({ agentId, dialog: 'computer' }))
   const data = agent.data
-  const preview = data.browser && data.canEdit ? <ComputerCard agent={data} docked bare open onClose={() => undefined} onBrowsing={setBrowsing} /> : undefined
+  const preview = data.browser && data.canEdit ? <ComputerCard agent={data} open onTakeOver={hasBrowser ? takeOver : undefined} onBrowsing={setBrowsing} /> : undefined
   const paneOf = (id: string) => {
-    if (id === COMPUTER_PANE) return (props: PaneProps) => <ComputerPane agent={data} browsing={browsing} preview={preview} sheet={props.sheet} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onTakeOver={hasBrowser ? takeOver : undefined} onClose={props.onClose} />
+    if (id === COMPUTER_PANE) return (props: PaneProps) => <ComputerPane preview={preview} sheet={props.sheet} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onClose={props.onClose} />
     if (id.startsWith(FILE_PREFIX)) return (props: PaneProps) => <FilePane key={id} agentId={agentId} threadId={threadId ?? agentId} path={id.slice(FILE_PREFIX.length)} {...props} />
     return undefined
   }
@@ -139,7 +139,7 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
     </div>
     {artifactPane.mounted && shownArtifact && <ArtifactDock agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} tabs={tabBar} onEnlarge={setEnlarged} onClose={closeSplit}
       pane={paneOf(shownArtifact)} />}
-    {hasBrowser && !computerTab && <span hidden><ComputerCard agent={data} docked bare open={false} onClose={() => undefined} onBrowsing={setBrowsing} /></span>}
+    {hasBrowser && !computerTab && <span hidden><ComputerCard agent={data} open={false} onBrowsing={setBrowsing} /></span>}
     </div></ChatParts></NotesMarkdown>
     {dialogs}
   </>

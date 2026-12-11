@@ -33,6 +33,7 @@ front() {
   id=$("$AB" tab list 2>/dev/null | sed -n 's/^→ \[\(t[0-9]*\)\].*/\1/p')
   [ -n "$id" ] && "$AB" tab "$id" >/dev/null 2>&1
 }
+if [ "$1" = --screen ]; then command -v Xvnc >/dev/null && screen; exit $?; fi
 up chrome || rm -rf "$AGENT_BROWSER_PROFILE"/Singleton* "$AGENT_BROWSER_PROFILE/Default/Sessions"
 if command -v Xvnc >/dev/null && screen; then
   export DISPLAY=:1 AGENT_BROWSER_HEADED=1 AGENT_BROWSER_ARGS="$AGENT_BROWSER_ARGS,--start-maximized"

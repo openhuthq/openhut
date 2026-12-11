@@ -1,4 +1,5 @@
 import { sql } from 'kysely'
+import { sleep } from '../agents/sleep.ts'
 import { agent } from '../../core/agent.ts'
 import type { ContentRef } from '../../core/agent.ts'
 import { db } from '../platform/db.ts'
@@ -21,10 +22,12 @@ export const chatFiles = {
     throw new HttpError(409, `There are already ${MAX_COPIES} files called ${name} in this chat. Rename the file and try again.`)
   },
 
-  async read({ agentId, ref }: { agentId: string; ref: ContentRef }): Promise<Buffer | null> {
+  async read({ agentId, ref, wake = false }: { agentId: string; ref: ContentRef; wake?: boolean }): Promise<Buffer | null> {
     const name = uploadOf(ref)
     const row = name ? await db.selectFrom('chat_file').select('body').where('agent_id', '=', agentId).where('name', '=', name).executeTakeFirst() : undefined
-    return row ? Buffer.from(row.body) : agent.content.read(agentId, ref)
+    if (row) return Buffer.from(row.body)
+    if (wake) await sleep.awake(agentId).catch(() => undefined)
+    return agent.content.read(agentId, ref)
   },
 
   async sizes({ agentId, names }: { agentId: string; names: string[] }): Promise<Map<string, number>> {

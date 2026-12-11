@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowExpand01Icon, Cancel01Icon, Cursor01Icon, KeyboardIcon } from '@hugeicons/core-free-icons'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowExpand01Icon, Cancel01Icon, ComputerIcon, ComputerRemoveIcon, Cursor01Icon, KeyboardIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { ErrorNote } from '@/components/error-note'
-import { Dot, I, TINY_ICON } from '@/components/kit'
+import { I } from '@/components/kit'
+import { LoadingState } from '@/components/loading-state'
 import { agentPath } from '@/config/paths'
 import { useLive } from '@/features/computer/live'
 import { Screen } from '@/features/computer/screen'
@@ -13,39 +14,39 @@ import { TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 
 const HOLD_IDLE_S = 120
+const FAIL_MS = 90_000
 const ACTION_WORDS: Record<string, string> = { navigate: 'Opened', click: 'Clicked', fill: 'Filled in', type: 'Typed', press: 'Pressed a key', scroll: 'Scrolled', snapshot: 'Read the page', gettext: 'Read the text', url: 'Checked the address', title: 'Checked the title', screenshot: 'Took a screenshot', back: 'Went back', forward: 'Went forward', reload: 'Reloaded' }
 
-export function ComputerCard({ agent, open, docked, bare, onClose, onBrowsing }: { agent: Agent; open: boolean; docked?: boolean; bare?: boolean; onClose: () => void; onBrowsing: (browsing: boolean) => void }) {
+export function ComputerCard({ agent, open, onTakeOver, onBrowsing }: { agent: Agent; open: boolean; onTakeOver?: () => void; onBrowsing: (browsing: boolean) => void }) {
   const live = useLive(agent.id)
   const [up, setUp] = useState(false)
+  const screen = useScreenState({ agent, up })
   useEffect(() => onBrowsing(live.busy), [live.busy, onBrowsing])
   useEffect(() => () => onBrowsing(false), [onBrowsing])
-  const address = addressOf(live.page.url)
-  const host = address.host.replace(/^www\./, '')
+  const host = addressOf(live.page.url).host.replace(/^www\./, '')
   const last = live.actions[0]
   const doing = last ? `${ACTION_WORDS[last.action] ?? last.action}${live.page.title ? ` · ${live.page.title}` : ''}` : live.page.title || host
-  return <section aria-label="Browser" hidden={!open} className={cn('flex flex-col gap-2.5 border-hair bg-card', bare && 'gap-2', !bare && docked && 'rounded-xl border-[0.5px] p-2.5', !docked && 'absolute top-[56px] right-3 z-20 w-[360px] rounded-2xl border p-4 pb-3 shadow-pop')}>
-    {!bare && <div className="flex items-center gap-2 text-xs text-mute">
-      <span className="min-w-0 truncate">{docked ? 'Computer' : 'Browser'}{live.busy && host && <span> · {host}</span>}</span>
-      {live.busy && <Dot tone="on" aria-label="Live" />}
-      <span className="ml-auto flex items-center gap-0.5">
-        <a href={agentPath({ agentId: agent.id, dialog: 'computer' })} aria-label="Open full size" title="Open full size" className={cn(TINY_ICON, 'size-6 text-mute hover:text-ink')}><I icon={ArrowExpand01Icon} size={14} /></a>
-        <Button type="button" variant="bare" aria-label="Close" title="Close" className={cn(TINY_ICON, 'size-6 text-mute hover:text-ink')} onClick={onClose}><I icon={Cancel01Icon} size={14} /></Button>
-      </span>
-    </div>}
-    <div className={cn('relative overflow-hidden bg-tint', !bare && 'rounded-lg')}>
-      {open ? <>
-        <Screen agentId={agent.id} control={false} label={`${agent.name}’s screen`} onUp={setUp} className={cn('aspect-[16/10] h-auto', !up && 'invisible')} />
-        {!up && <p className="absolute inset-0 m-0 grid place-items-center text-[13px] text-mute">Connecting</p>}
-      </> : <p className="m-0 grid aspect-[16/5] place-items-center text-[13px] text-mute">Not browsing right now</p>}
+  return <section aria-label={`${agent.name}’s computer`} hidden={!open} className="flex flex-col gap-2">
+    <div className="overflow-hidden rounded-xl border border-hair bg-[#0b0d10]">
+      <ComputerHead agent={agent}>
+        <ScreenPill state={screen.state} />
+        <span className="flex-1" />
+        {up && onTakeOver && <Button type="button" size="sm" variant="secondary" onClick={onTakeOver}>Take over</Button>}
+        <a href={agentPath({ agentId: agent.id, dialog: 'computer' })} aria-label="Open full size" title="Open full size" className="grid size-8 place-items-center rounded-lg text-mute hover:bg-hover hover:text-ink"><I icon={ArrowExpand01Icon} size={15} /></a>
+      </ComputerHead>
+      <div className="relative aspect-[16/10]">
+        {open && <Screen agentId={agent.id} control={false} label={`${agent.name}’s screen`} onUp={setUp} className={cn(!up && 'invisible')} />}
+        {!up && <ScreenWaiting agent={agent} screen={screen} />}
+      </div>
     </div>
-    {live.busy && <div className="flex min-w-0 items-center gap-2 text-xs text-body"><I icon={Cursor01Icon} size={13} className="text-mute" /><span className="truncate">{doing}</span></div>}
+    {live.busy && <div className="flex min-w-0 items-center gap-2 px-1 text-xs text-body"><I icon={Cursor01Icon} size={13} className="text-mute" /><span className="truncate">{doing}</span></div>}
   </section>
 }
 
 export function ComputerDialog({ agent, onClose }: { agent: Agent; onClose: () => void }) {
   const live = useLive(agent.id)
   const [up, setUp] = useState(false)
+  const screen = useScreenState({ agent, up })
   const [asking, setAsking] = useState(false)
   const keys = useRef<HTMLTextAreaElement>(null)
   const touch = useMedia(TOUCH)
@@ -68,10 +69,10 @@ export function ComputerDialog({ agent, onClose }: { agent: Agent; onClose: () =
   const left = Math.max(0, HOLD_IDLE_S - Math.round((now - lastInput) / 1000))
   return <Dialog size="full" label="Computer" onClose={onClose} onEscape={mine || asking ? () => setAsking(false) : undefined} className="h-fit max-h-none w-[min(calc(100vw-32px),calc((100dvh-96px)*1.6))] max-w-none flex-col phone:h-dvh phone:max-h-dvh phone:w-screen phone:bg-[#0b0d10]">
     <header className="flex h-11 shrink-0 items-center gap-2 bg-card pr-1.5 pl-3">
-      <Face agent={agent} size={22} />
+      <I icon={ComputerIcon} size={16} className="shrink-0 text-body" />
       <DialogTitle className={cn('truncate text-[13px] font-medium text-ink', mine && 'phone:sr-only')}>{name}’s computer</DialogTitle>
       {mine ? <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-2 py-0.5 text-[11.5px] font-medium text-card" title={`${name} waits while you use the computer, and carries on after 2 minutes without input.`}>You’re in control<span className="phone:hidden"> · {name} waits</span> <span className="tabular-nums opacity-70">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span></span>
-        : <span className="inline-flex items-center gap-1.5 text-[11.5px] text-mute"><i className={cn('size-[6px] rounded-full', up ? 'animate-[blive_1.6s_ease-in-out_infinite] bg-fail' : 'bg-mute-2')} />{live.held ? 'In use in another window' : up ? 'Live' : 'Connecting'}</span>}
+        : live.held ? <span className="text-[11.5px] text-mute">In use in another window</span> : <ScreenPill state={screen.state} />}
       <span className="flex-1" />
       {mine && touch && <Button type="button" variant="ghost" size="icon-sm" aria-label="Keyboard" title="Type on the screen" onClick={() => keys.current?.focus()}><I icon={KeyboardIcon} size={16} /></Button>}
       {mine && <Button type="button" size="sm" variant="secondary" onClick={() => live.hold(false)}>Hand back</Button>}
@@ -96,12 +97,56 @@ export function ComputerDialog({ agent, onClose }: { agent: Agent; onClose: () =
           </div>
         </div>
       </div>}
-      {!up && <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center leading-[1.5] text-[oklch(80%_0_0)]">
-        <Face agent={agent} size={48} />
-        <p className="m-0 max-w-[36ch]">{live.state === 'closed' ? `${name}’s computer is asleep. It wakes when ${name} next opens a page.` : `Connecting to ${name}’s screen… It starts when ${name} first opens a page.`}</p>
-      </div>}
+      {!up && <ScreenWaiting agent={agent} screen={screen} />}
     </section>
   </Dialog>
+}
+
+type ScreenState = 'wake' | 'load' | 'live' | 'fail'
+type ScreenStatus = { state: ScreenState; retry: () => void }
+
+function useScreenState({ agent, up }: { agent: Agent; up: boolean }): ScreenStatus {
+  const [wasAsleep] = useState(agent.asleep)
+  const [since, setSince] = useState(Date.now)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (up) return setFailed(false)
+    const timer = setTimeout(() => setFailed(true), Math.max(0, since + FAIL_MS - Date.now()))
+    return () => clearTimeout(timer)
+  }, [up, since])
+  const retry = () => {
+    setFailed(false)
+    setSince(Date.now())
+  }
+  if (up) return { state: 'live', retry }
+  if (failed) return { state: 'fail', retry }
+  return { state: wasAsleep ? 'wake' : 'load', retry }
+}
+
+const PILL: Record<ScreenState, [string, string]> = {
+  wake: ['Waking', 'animate-[blive_1.6s_ease-in-out_infinite] bg-[#9AB7FF]'],
+  load: ['Loading', 'animate-[blive_1.2s_ease-in-out_infinite] bg-hue-amber'],
+  live: ['Live', 'animate-[blive_1.6s_ease-in-out_infinite] bg-fail'],
+  fail: ['Offline', 'bg-mute-2'],
+}
+
+function ScreenPill({ state }: { state: ScreenState }) {
+  const [word, dot] = PILL[state]
+  return <span className={cn('inline-flex shrink-0 items-center gap-1.5 text-[11.5px]', state === 'live' ? 'text-ink' : 'text-mute')}><i className={cn('size-[6px] rounded-full', dot)} />{word}</span>
+}
+
+function ComputerHead({ agent, children }: { agent: Agent; children: ReactNode }) {
+  return <div className="flex h-11 items-center gap-2 bg-card pr-1.5 pl-3">
+    <I icon={ComputerIcon} size={16} className="shrink-0 text-body" />
+    <span className="min-w-0 truncate text-[13px] font-medium text-ink">{agent.name}’s computer</span>
+    {children}
+  </div>
+}
+
+function ScreenWaiting({ agent, screen }: { agent: Agent; screen: ScreenStatus }) {
+  if (screen.state === 'fail') return <LoadingState screen failed icon={ComputerRemoveIcon} line="Couldn’t load the screen" sub="The computer didn’t answer. Try again in a moment." onRetry={screen.retry} />
+  if (screen.state === 'wake') return <LoadingState screen asleep icon={ComputerIcon} line="Waking up the computer…" sub={`${agent.name}’s computer was asleep. This takes about 20 seconds.`} />
+  return <LoadingState screen icon={ComputerIcon} line="Loading the screen…" />
 }
 
 function addressOf(url: string) {

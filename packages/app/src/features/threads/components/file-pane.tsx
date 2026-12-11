@@ -1,20 +1,20 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowExpand01Icon, ArrowShrink01Icon, Cancel01Icon, Download01Icon } from '@hugeicons/core-free-icons'
+import { ArrowExpand01Icon, ArrowShrink01Icon, Cancel01Icon, Download01Icon, File01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
-import { ErrorNote } from '@/components/error-note'
 import { I, TABS_HEAD } from '@/components/kit'
+import { LoadingState } from '@/components/loading-state'
 import { Md } from '@/components/markdown'
 import { requestBlob } from '@/lib/api-client'
 import { homeFileKey, thumbKey } from '@/lib/query-keys'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { useAgent } from '@/lib/queries/agents'
 import { saveFile, threadPath } from '@/features/threads/api/threads'
 
 const IMAGES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' }
 const TEXT = new Set(['md', 'markdown', 'txt', 'json', 'csv', 'log', 'yaml', 'yml', 'toml', 'xml', 'html', 'css', 'js', 'ts', 'tsx', 'py', 'sh', 'sql'])
 const MAX_TEXT = 200_000
-const SLOW_MS = 4000
 
 export const FILE_PREFIX = 'file:'
 
@@ -42,6 +42,8 @@ export function FilePane({ agentId, threadId, path, sheet, still, enlarged, tabs
     retry: false,
   })
   const name = path.slice(path.lastIndexOf('/') + 1)
+  const agent = useAgent(agentId).data
+  const [wasAsleep] = useState(!!agent?.asleep)
   const data = file.data
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card">
     <header className={cn('flex shrink-0 items-center gap-2 border-b border-hair', sheet ? 'h-12 px-2' : cn(TABS_HEAD, !tabs && 'pl-3'))}>
@@ -53,8 +55,8 @@ export function FilePane({ agentId, threadId, path, sheet, still, enlarged, tabs
       {!sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label={tabs ? 'Close the split' : 'Close'} title={tabs ? 'Close the split' : 'Close'} onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>}
     </header>
     <div className={cn('relative min-h-0 flex-1 overflow-auto', still && 'pointer-events-none')}>
-      {file.isPending && <Opening name={name} />}
-      {file.error && <div className="grid size-full place-items-center"><ErrorNote message={file.error.message} /></div>}
+      {file.isPending && (wasAsleep && agent ? <LoadingState asleep icon={File01Icon} line="Waking up the computer…" sub={`${agent.name}’s computer was asleep. The file opens once it’s up.`} /> : <LoadingState icon={File01Icon} line={`Loading ${name}…`} />)}
+      {file.error && <LoadingState failed icon={File01Icon} line={`Couldn’t load ${name}`} sub={file.error.message} onRetry={() => void file.refetch()} />}
       {data?.kind === 'image' && <div className="grid min-h-full place-items-center p-6"><img src={data.url} alt={name} className="block max-h-full max-w-full rounded-lg object-contain" /></div>}
       {data?.kind === 'text' && (ext === 'md' || ext === 'markdown'
         ? <div className="mx-auto max-w-[760px] px-8 py-7"><Md text={data.text} className="doc" /></div>
@@ -63,16 +65,3 @@ export function FilePane({ agentId, threadId, path, sheet, still, enlarged, tabs
   </div>
 }
 
-function Opening({ name }: { name: string }) {
-  const [slow, setSlow] = useState(false)
-  useEffect(() => {
-    const timer = setTimeout(() => setSlow(true), SLOW_MS)
-    return () => clearTimeout(timer)
-  }, [])
-  return <div role="status" className="grid size-full place-items-center p-6 text-center">
-    <div className="flex max-w-[280px] flex-col items-center gap-3">
-      <span aria-hidden className="block h-40 w-56 max-w-full animate-pulse rounded-lg bg-soft" />
-      <span className="text-sm text-mute">{slow ? 'Still opening. The agent\u2019s computer may be waking up.' : `Opening ${name}\u2026`}</span>
-    </div>
-  </div>
-}
