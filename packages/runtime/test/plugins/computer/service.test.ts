@@ -22,6 +22,8 @@ const agentd = createServer((sock) => {
       heard.push(request)
       if (request.cmd === 'computer-events') sock.write('{"type":"url","url":"https://a.test/"}\n')
       if (request.cmd === 'computer-pause') sock.end(JSON.stringify({ paused: request.on }))
+      if (request.cmd === 'resume') sock.end(JSON.stringify({ resumed: true }))
+      if (request.cmd === 'exec') sock.end(JSON.stringify({ output: '', code: 0, timedOut: false }))
     }
   })
 }).listen(process.env.AGENTD_SOCK)
@@ -73,6 +75,7 @@ test('the screen relays the VNC bytes both ways, untouched', async () => {
   const [echo] = await once(ws, 'message') as [Buffer]
   assert.deepEqual([...echo], [...Buffer.from('echo:'), 0, 1, 2, 255])
   ws.close()
+  assert.ok(heard.some((line) => line.cmd === 'exec' && line.command === 'agent-browser --screen'), 'opening the screen starts the desktop')
 })
 
 async function closed(ws: WebSocket) {

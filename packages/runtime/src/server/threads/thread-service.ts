@@ -501,7 +501,7 @@ export const threadService = {
     await agentService.requireUse({ actor, id })
     const inside = fileInHome(path)
     if (!inside) throw new HttpError(400, 'Only files in the agent\'s own folder can be saved.', { param: 'path' })
-    const body = await chatFiles.read({ agentId: id, ref: { kind: 'file', name: inside } })
+    const body = await chatFiles.read({ agentId: id, ref: { kind: 'file', name: inside }, wake: true })
     if (body === null) throw new HttpError(404, 'That file isn\'t in the agent\'s home folder. It may have been moved or deleted.', { param: 'path' })
     const name = inside.slice(inside.lastIndexOf('/') + 1)
     return reply.header('content-type', 'application/octet-stream').header('x-content-type-options', 'nosniff').header('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}`).send(body)

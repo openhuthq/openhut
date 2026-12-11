@@ -13,6 +13,7 @@ import { who, type Caller } from '../../server/team/identity.ts'
 export const HOLD_IDLE_MS = 120_000
 export const RENEW_MS = 60_000
 const TOUCH_MS = 30_000
+const SCREEN_START_MS = 30_000
 const BEAT_MS = 20_000
 const MAX_LINE = 256
 const MAX_REASON = 120
@@ -56,7 +57,8 @@ export const computerService = {
     try {
       const { row } = await allowed({ req, agentId })
       const org = orgScope.current()
-      void sleep.touch(agentId).catch(() => undefined)
+      await sleep.awake(agentId)
+      await agentd.exec({ id: agentId, command: 'agent-browser --screen', timeoutMs: SCREEN_START_MS }).catch(() => undefined)
       const hop = await portOf({ agentId, net: row.net, port: SCREEN_PORT })
       relay({ socket, hop, touch: () => void orgScope.run(org, () => sleep.touch(agentId)).catch(() => undefined) })
     } catch (error) {
