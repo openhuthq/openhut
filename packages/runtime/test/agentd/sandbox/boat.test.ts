@@ -68,7 +68,7 @@ process.env.AGENTD_BOAT_FROZEN_MS = '200'
 const { boat, FROZE } = await import('../../../src/agentd/sandbox/boat.ts')
 
 mkdirSync(join(data, 'agent-conf/ag_boattest'), { recursive: true })
-writeFileSync(join(data, 'agent-conf/ag_boattest/box.json'), '{"env":{"API_SERVER_KEY":"k"}}\n')
+writeFileSync(join(data, 'agent-conf/ag_boattest/box.json'), '{"env":{"API_SERVER_KEY":"k"}}\n', { mode: 0o600 })
 const plugins = mkdtempSync(join(tmpdir(), 'plugins-'))
 writeFileSync(join(plugins, 'one.py'), 'print(1)\n')
 writeFileSync(join(data, 'agent-browser.sh'), '#!/bin/sh\n', { mode: 0o755 })
@@ -100,7 +100,8 @@ test('running writes the agent files and starts its health server in /opt/agent;
   await boat.set('ag_boattest', 'running')
   const [setup, start] = commands
   assert.match(setup!.stdin!, /base64 -d > '\/opt\/agent\/opt\/openhut\/box\.json'/)
-  assert.match(setup!.stdin!, /chmod 755 '\/opt\/agent\/usr\/local\/bin\/agent-browser'/, 'a file keeps its mode, so the agent-browser wrapper stays runnable')
+  assert.match(setup!.stdin!, /chmod 755 '\/opt\/agent\/usr\/local\/bin\/agent-browser'/, 'an executable file stays runnable, like the agent-browser wrapper')
+  assert.match(setup!.stdin!, /chmod 644 '\/opt\/agent\/opt\/openhut\/box\.json'/, 'every other file is readable, so the agent can read its own box.json and env.sh, even one that is private on the server')
   assert.equal(setup!.detached, true, 'the setup may wait out a lazy restore, so it runs detached')
   assert.match(setup!.stdin!.split('\n')[0]!, /^n=0; while stat -f -c %T \/opt\/agent \| grep -q fuse/, 'it waits until \/opt\/agent is the real disk before mounting \/proc and \/dev')
   assert.match(setup!.stdin!, /tar -xz -C '\/opt\/agent\/opt\/data\/plugins'/)
