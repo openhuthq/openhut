@@ -5,13 +5,12 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { PhonePage } from '@/app/layout/phone-page'
 import { shown } from '@/lib/native'
 import { type Route } from '@/app/routes'
-import { agentPath, agentThreadsPath } from '@/config/paths'
+import { agentPath } from '@/config/paths'
 import { useAgents, useShareLocalFaces } from '@/lib/queries/agents'
 import { AgentView } from '@/app/routes/agent'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
-import { shownOrder, Sidebar, type Contact } from '@/app/layout/sidebar'
-import { AgentThreads } from '@/app/layout/agent-threads'
+import { Sidebar, type Contact } from '@/app/layout/sidebar'
 import { useThreads } from '@/features/threads/api/threads'
 import { pinned } from '@/app/layout/sidebar-order'
 import { memberOf } from '@/lib/places'
@@ -32,7 +31,7 @@ const PhoneWork = lazyView(() => import('@/features/work/phone').then((module) =
 const NewThread = lazyView(() => import('@/features/threads/components/new-thread').then((module) => module.NewThread))
 const ThreadsDialog = lazyView(() => import('@/features/threads/components/threads-dialog').then((module) => module.ThreadsDialog))
 
-export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'agent' } | { page: 'agent-threads' } | { page: 'inbox' } | { page: 'work' } | { page: 'new-thread' } | { page: 'missing' }>
+export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'agent' } | { page: 'inbox' } | { page: 'work' } | { page: 'new-thread' } | { page: 'missing' }>
 
 export function Shell({ route }: { route: ShellRoute }) {
   const agents = useAgents()
@@ -46,7 +45,7 @@ export function Shell({ route }: { route: ShellRoute }) {
   const phone = useMedia(PHONE)
   const hidden = collapsed && !phone
   const order = useRef<string[]>([])
-  const activeId = route.page === 'agent' || route.page === 'agent-threads' ? route.agentId : undefined
+  const activeId = route.page === 'agent' ? route.agentId : undefined
   const threadId = route.page === 'agent' ? route.threadId : undefined
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -65,26 +64,21 @@ export function Shell({ route }: { route: ShellRoute }) {
   const contacts = [...pinned(created), ...created.filter((contact) => !pinned(created).includes(contact))]
   const newAgent = () => navigate(activeId ? agentPath({ agentId: activeId, dialog: 'new' }) : '/new')
   order.current = contacts.map(({ agent }) => agent.id)
-  const listed = Object.values(shownOrder(contacts)).flat().map(({ agent }) => agent.id)
   const asked = new URLSearchParams(search).get('agent')
-  const current = threadId ?? (new URLSearchParams(search).has('new') ? 'new' : activeId)
   const lead = contacts.find(({ agent }) => agent.id === asked)?.agent ?? contacts[0]?.agent
   return <div data-collapsed={hidden || undefined} className="group/shell relative flex h-dvh overflow-hidden bg-sidebar pt-[env(safe-area-inset-top)] phone:bg-sidebar pb-[env(safe-area-inset-bottom)] text-left">
-    {!phone && <Tooltip label={hidden ? 'Show all agents ⌘\\' : 'Hide sidebar ⌘\\'}><Button type="button" variant="bare" aria-label={hidden ? 'Show all agents' : 'Hide sidebar'} aria-expanded={!hidden} onClick={() => setCollapsed((on) => !on)} className={cn(ICON_BUTTON, 'absolute top-3 left-3 z-30')}><I icon={SidebarLeftIcon} size={18} /></Button></Tooltip>}
-    <ErrorBoundary><Sidebar contacts={agents.data && contacts} activeId={threadId && threadId !== activeId ? undefined : activeId} collapsed={hidden} onNew={newAgent} onEnter={() => { if (!phone) setCollapsed(true) }} onExpand={() => setCollapsed(false)} /></ErrorBoundary>
-    {hidden && route.page === 'agent' && <ErrorBoundary><AgentThreads key={route.agentId} agentId={route.agentId} current={current} order={listed} /></ErrorBoundary>}
-    {phone && activeId && <PhonePage key={`threads:${activeId}`}><AgentThreads agentId={activeId} current={undefined} order={listed} phone /></PhonePage>}
+    {!phone && <Tooltip label={hidden ? 'Show sidebar ⌘\\' : 'Hide sidebar ⌘\\'}><Button type="button" variant="bare" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} aria-expanded={!hidden} onClick={() => setCollapsed((on) => !on)} className={cn(ICON_BUTTON, 'absolute top-3 left-3 z-30')}><I icon={SidebarLeftIcon} size={18} /></Button></Tooltip>}
+    <ErrorBoundary><Sidebar contacts={agents.data && contacts} activeId={threadId && threadId !== activeId ? undefined : activeId} collapsed={hidden} onNew={newAgent} /></ErrorBoundary>
     <div className="relative flex min-w-0 flex-1 overflow-hidden phone:contents min-[641px]:my-3 min-[641px]:mr-3 min-[641px]:rounded-xl min-[641px]:border min-[641px]:border-hair">
     <ErrorBoundary page key={activeId ?? route.page}>
       {route.page === 'agent' && (phone
-        ? <PhonePage key={route.agentId} to={agentThreadsPath({ agentId: route.agentId })}><AgentView agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} /></PhonePage>
+        ? <PhonePage key={route.agentId}><AgentView agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} /></PhonePage>
         : <AgentView key={route.agentId} agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} />)}
       {route.page === 'home' && agents.data && <Home first={contacts[0]?.agent.id} adding={route.adding} />}
       {route.page === 'inbox' && (phone ? <PhonePage><Inbox kinds={ASK_KINDS} Body={OneAsk} /></PhonePage> : <Inbox kinds={ASK_KINDS} Body={OneAsk} />)}
       {route.page === 'work' && !phone && <WorkBoard />}
       {route.page === 'work' && phone && <PhonePage grouped><PhoneWork /></PhonePage>}
       {route.page === 'new-thread' && lead && (phone ? <PhonePage><NewThread key={lead.id} lead={lead} /></PhonePage> : <NewThread key={lead.id} lead={lead} />)}
-      {route.page === 'agent-threads' && !phone && <Redirect to={agentPath({ agentId: route.agentId })} />}
       {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>
     </div>
