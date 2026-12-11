@@ -107,7 +107,7 @@ export function socketExec(url: URL, headers?: Record<string, string>): Exec {
   const ws = new WebSocket(url, headers ? { headers } as never : undefined)
   const stdin = new PassThrough()
   const stdout = new PassThrough()
-  ws.addEventListener('open', () => createInterface({ input: stdin }).on('line', (line) => ws.send(line)))
+  ws.addEventListener('open', () => createInterface({ input: stdin }).on('line', (line) => { if (!line.includes('"type":"ping"')) ws.send(line) }))
   ws.addEventListener('message', ({ data }) => stdout.write(`${String(data)}\n`))
   stdin.on('finish', () => ws.close())
   const exit = new Promise<number>((resolve) => {
