@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { ArrowExpand01Icon, Cancel01Icon, Cursor01Icon } from '@hugeicons/core-free-icons'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowExpand01Icon, Cancel01Icon, Cursor01Icon, KeyboardIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
@@ -9,6 +9,7 @@ import { agentPath } from '@/config/paths'
 import { useLive } from '@/features/computer/live'
 import { Screen } from '@/features/computer/screen'
 import { Face } from '@/components/agent-face'
+import { TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 
 const HOLD_IDLE_S = 120
@@ -43,6 +44,8 @@ export function ComputerDialog({ agent, onClose }: { agent: Agent; onClose: () =
   const live = useLive(agent.id)
   const [up, setUp] = useState(false)
   const [asking, setAsking] = useState(false)
+  const keys = useRef<HTMLTextAreaElement>(null)
+  const touch = useMedia(TOUCH)
   const [lastInput, setLastInput] = useState(0)
   const [now, setNow] = useState(Date.now())
   const mine = live.mine
@@ -60,19 +63,20 @@ export function ComputerDialog({ agent, onClose }: { agent: Agent; onClose: () =
     live.input()
   }
   const left = Math.max(0, HOLD_IDLE_S - Math.round((now - lastInput) / 1000))
-  return <Dialog label="Computer" onClose={onClose} onEscape={mine || asking ? () => setAsking(false) : undefined} className="flex w-[min(calc(100vw-32px),calc((100dvh-96px)*1.6))] max-w-none flex-col overflow-hidden">
-    <header className="flex h-11 shrink-0 items-center gap-2 pr-1.5 pl-3">
+  return <Dialog size="full" label="Computer" onClose={onClose} onEscape={mine || asking ? () => setAsking(false) : undefined} className="h-fit max-h-none w-[min(calc(100vw-32px),calc((100dvh-96px)*1.6))] max-w-none flex-col phone:h-dvh phone:max-h-dvh phone:w-screen phone:bg-[#0b0d10]">
+    <header className="flex h-11 shrink-0 items-center gap-2 bg-card pr-1.5 pl-3">
       <Face agent={agent} size={22} />
-      <DialogTitle className="truncate text-[13px] font-medium text-ink">{name}’s computer</DialogTitle>
-      {mine ? <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-2 py-0.5 text-[11.5px] font-medium text-card" title={`${name} waits while you use the computer, and carries on after 2 minutes without input.`}>You’re in control · {name} waits <span className="tabular-nums opacity-70">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span></span>
+      <DialogTitle className={cn('truncate text-[13px] font-medium text-ink', mine && 'phone:sr-only')}>{name}’s computer</DialogTitle>
+      {mine ? <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-2 py-0.5 text-[11.5px] font-medium text-card" title={`${name} waits while you use the computer, and carries on after 2 minutes without input.`}>You’re in control<span className="phone:hidden"> · {name} waits</span> <span className="tabular-nums opacity-70">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span></span>
         : <span className="inline-flex items-center gap-1.5 text-[11.5px] text-mute"><i className={cn('size-[6px] rounded-full', up ? 'animate-[blive_1.6s_ease-in-out_infinite] bg-fail' : 'bg-mute-2')} />{live.held ? 'In use in another window' : up ? 'Live' : 'Connecting'}</span>}
       <span className="flex-1" />
+      {mine && touch && <Button type="button" variant="ghost" size="icon-sm" aria-label="Keyboard" title="Type on the screen" onClick={() => keys.current?.focus()}><I icon={KeyboardIcon} size={16} /></Button>}
       {mine && <Button type="button" size="sm" variant="secondary" onClick={() => live.hold(false)}>Hand back</Button>}
       <Button variant="ghost" type="button" size="icon-sm" aria-label="Close" title={mine ? 'Close (hands back)' : 'Close (Esc)'} onClick={onClose}><I icon={Cancel01Icon} size={15} /></Button>
     </header>
     {live.error && <ErrorNote message={live.error} />}
-    <section className="group relative aspect-[16/10] w-full bg-[#0b0d10]" aria-label="Computer screen">
-      <Screen agentId={agent.id} control={mine} label={`${name}’s screen`} onInput={input} onUp={setUp} className={cn(!up && 'invisible')} />
+    <section className="group relative aspect-[16/10] w-full bg-[#0b0d10] phone:my-auto" aria-label="Computer screen">
+      <Screen agentId={agent.id} control={mine} label={`${name}’s screen`} keys={keys} onInput={input} onUp={setUp} className={cn(!up && 'invisible')} />
       {up && !mine && !asking && <Button type="button" variant="bare" aria-label={`Take over ${name}’s computer`} className="absolute inset-0 flex cursor-pointer items-end justify-center pb-6 outline-none" onClick={() => setAsking(true)}>
         <span className="rounded-full bg-[oklch(15%_0_0/.72)] px-3 py-1.5 text-[12.5px] text-white opacity-0 shadow-pop backdrop-blur transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">Click to use it yourself</span>
       </Button>}
