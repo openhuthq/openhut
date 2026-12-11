@@ -71,9 +71,10 @@ mkdirSync(join(data, 'agent-conf/ag_boattest'), { recursive: true })
 writeFileSync(join(data, 'agent-conf/ag_boattest/box.json'), '{"env":{"API_SERVER_KEY":"k"}}\n')
 const plugins = mkdtempSync(join(tmpdir(), 'plugins-'))
 writeFileSync(join(plugins, 'one.py'), 'print(1)\n')
+writeFileSync(join(data, 'agent-browser.sh'), '#!/bin/sh\n', { mode: 0o755 })
 const spec = {
   id: 'ag_boattest', image: 'agent', cpus: 1, memoryMib: 512, user: '10000:10000', entrypoint: 'node', command: ['/opt/openhut/box-health.mjs', '/opt/openhut/box.json'], env: { HOME: '/opt/data/home' },
-  mounts: [{ host: join(data, 'agent-conf/ag_boattest/box.json'), guest: '/opt/openhut/box.json', readOnly: true }, { host: plugins, guest: '/opt/data/plugins', readOnly: true }],
+  mounts: [{ host: join(data, 'agent-conf/ag_boattest/box.json'), guest: '/opt/openhut/box.json', readOnly: true }, { host: plugins, guest: '/opt/data/plugins', readOnly: true }, { host: join(data, 'agent-browser.sh'), guest: '/usr/local/bin/agent-browser', readOnly: true }],
   tmpfs: [], labels: { 'openhut.spec': '5' },
 }
 
@@ -99,6 +100,7 @@ test('running writes the agent files and starts its health server in /opt/agent;
   await boat.set('ag_boattest', 'running')
   const [setup, start] = commands
   assert.match(setup!.stdin!, /base64 -d > '\/opt\/agent\/opt\/openhut\/box\.json'/)
+  assert.match(setup!.stdin!, /chmod 755 '\/opt\/agent\/usr\/local\/bin\/agent-browser'/, 'a file keeps its mode, so the agent-browser wrapper stays runnable')
   assert.equal(setup!.detached, true, 'the setup may wait out a lazy restore, so it runs detached')
   assert.match(setup!.stdin!.split('\n')[0]!, /^n=0; while stat -f -c %T \/opt\/agent \| grep -q fuse/, 'it waits until \/opt\/agent is the real disk before mounting \/proc and \/dev')
   assert.match(setup!.stdin!, /tar -xz -C '\/opt\/agent\/opt\/data\/plugins'/)
