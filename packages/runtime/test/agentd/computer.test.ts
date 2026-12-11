@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { computer, downLine, FREE_POLICY, HELD_POLICY, PAUSE_LEASE_MS, policyOf, relay, socketExec } from '../../src/agentd/computer.ts'
 import type { Exec } from '../../src/agentd/sandbox/sandbox.ts'
+import { WebSocketServer } from 'ws'
 
 test('while a person uses the computer the agent may look but not act', () => {
   const held = JSON.parse(HELD_POLICY)
@@ -66,5 +67,20 @@ test('a stream whose handshake fails ends once, without crashing the server', as
   bridge.kill()
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(out, '{"type":"closed"}\n')
+  server.close()
+})
+
+test('a stream keeps its pings to itself, so the browser on Boat never sees them', async () => {
+  const server = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+  await once(server, 'listening')
+  const heard: string[] = []
+  server.on('connection', (ws) => ws.on('message', (data) => heard.push(String(data))))
+  const bridge = socketExec(new URL(`ws://127.0.0.1:${(server.address() as { port: number }).port}/`))
+  await once(server, 'connection')
+  bridge.stdin?.write('{"type":"ping"}\n{"type":"input"}\n')
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.deepEqual(heard, ['{"type":"input"}'])
+  bridge.kill()
+  await bridge.exit
   server.close()
 })
