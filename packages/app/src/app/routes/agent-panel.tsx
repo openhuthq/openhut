@@ -105,13 +105,14 @@ export function ComputerDot({ agent, browsing }: { agent: Agent; browsing: boole
   return <span className="absolute top-1.5 right-1.5 grid size-2.5 place-items-center rounded-full bg-canvas"><Dot tone={tone ?? 'off'} /></span>
 }
 
-// The computer as a tab in the split: the same header and screen as the full-size view.
-export function ComputerPane({ preview, sheet, enlarged, tabs, onEnlarge, onClose }: { preview?: ReactNode; sheet?: boolean; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
+// The computer as a tab in the split: its name and status are the tab, Take over sits beside enlarge.
+export function ComputerPane({ preview, actions, sheet, enlarged, tabs, onEnlarge, onClose }: { preview?: ReactNode; actions?: ReactNode; sheet?: boolean; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card">
     <header className={cn('flex shrink-0 items-center gap-2 border-b border-hair', sheet ? 'h-12 px-2' : cn(TABS_HEAD, !tabs && 'pl-3'))}>
       {sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Close" title="Close" onClick={onClose}><I icon={Cancel01Icon} size={20} /></Button>}
       {tabs ?? <span className={cn('min-w-0 truncate font-medium', sheet && 'text-[17px] font-semibold')}>Computer</span>}
       <span className="flex-1" />
+      {actions}
       {onEnlarge && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label={enlarged ? 'Shrink' : 'Enlarge'} title={enlarged ? 'Shrink' : 'Enlarge'} onClick={() => onEnlarge(!enlarged)}><I icon={enlarged ? ArrowShrink01Icon : ArrowExpand01Icon} size={16} /></Button>}
       {!sheet && <Button variant="ghost" type="button" size="icon" className="text-ink" aria-label="Close the split" title="Close the split" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>}
     </header>

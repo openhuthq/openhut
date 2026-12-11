@@ -4,11 +4,12 @@ import { cn } from '@/lib/utils'
 import { ComputerIcon, File01Icon, Message01Icon, Settings02Icon } from '@hugeicons/core-free-icons'
 import { HOVER, I, ICON_BUTTON } from '@/components/kit'
 import { Tooltip } from '@/components/ui/tooltip'
+import { Button } from '@/components/ui/button'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { COMPUTER_PANE, ComputerDot, ComputerPane, HeadIcon, NeedsBadge, ThreadsCard, useAgentThreads } from '@/app/routes/agent-panel'
 import { ErrorNote } from '@/components/error-note'
 import { ErrorBoundary, lazyView } from '@/components/error-boundary'
-import { ComputerCard } from '@/features/computer/computer'
+import { ComputerCard, ScreenDot, type ScreenState } from '@/features/computer/computer'
 import { useQueryClient } from '@tanstack/react-query'
 import { AGENT_DIALOGS, agentPath, artifactPath, goneAgentPath, threadRoute, type AgentDialog } from '@/config/paths'
 import { ArtifactDock, NotesMarkdown, SplitTabs, type PaneProps, type SplitTab } from '@/features/artifacts/artifact-pane'
@@ -77,6 +78,7 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
   const artifactPane = usePresence(!!artifactId)
   const shownArtifact = useLast(artifactId)
   const [browsing, setBrowsing] = useState(false)
+  const [screenState, setScreenState] = useState<ScreenState>('load')
   const viewing = !!artifactId
   const [threadsPref, setThreadsPref] = useStoredFlag({ key: 'openhut.threadsOpen', fallback: true })
   const [threadsInSplit, setThreadsInSplit] = useState(false)
@@ -110,14 +112,14 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
   const toggleComputer = () => computerOpen ? closeTab(COMPUTER_PANE) : pick(COMPUTER_PANE)
   const takeOver = () => navigate(agentPath({ agentId, dialog: 'computer' }))
   const data = agent.data
-  const preview = data.browser && data.canEdit ? <ComputerCard agent={data} open onTakeOver={hasBrowser ? takeOver : undefined} onBrowsing={setBrowsing} /> : undefined
+  const preview = data.browser && data.canEdit ? <ComputerCard agent={data} open onState={setScreenState} onBrowsing={setBrowsing} /> : undefined
   const paneOf = (id: string) => {
-    if (id === COMPUTER_PANE) return (props: PaneProps) => <ComputerPane preview={preview} sheet={props.sheet} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onClose={props.onClose} />
+    if (id === COMPUTER_PANE) return (props: PaneProps) => <ComputerPane preview={preview} actions={hasBrowser && screenState === 'live' && <Button type="button" size="sm" variant="secondary" onClick={takeOver}>Take over</Button>} sheet={props.sheet} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onClose={props.onClose} />
     if (id.startsWith(FILE_PREFIX)) return (props: PaneProps) => <FilePane key={id} agentId={agentId} threadId={threadId ?? agentId} path={id.slice(FILE_PREFIX.length)} {...props} />
     return undefined
   }
   const tabOf = (id: string): SplitTab => {
-    if (id === COMPUTER_PANE) return { id, icon: <I icon={ComputerIcon} size={14} />, label: 'Computer' }
+    if (id === COMPUTER_PANE) return { id, icon: <I icon={ComputerIcon} size={14} />, label: `${data.name}’s computer`, badge: preview && <ScreenDot state={screenState} /> }
     if (id.startsWith(FILE_PREFIX)) return { id, icon: <I icon={File01Icon} size={14} />, label: id.slice(FILE_PREFIX.length).split('/').at(-1) }
     return { id }
   }
