@@ -65,16 +65,14 @@ export function ArtifactDock({ agent, artifactId, row, enlarged, closing = false
     return () => window.removeEventListener('keydown', escape, true)
   }, [enlarged, onEnlarge])
   if (!split.total) return null
-  if (enlarged && !sheet) return <section aria-label="Artifact" className="flex min-w-0 flex-1 flex-col bg-card">
-    {shown({ enlarged: true, onEnlarge, onClose })}
-  </section>
   if (sheet) return <Dialog size="full" label="Artifact" onClose={onClose}>
     {shown({ sheet: true, onClose })}
   </Dialog>
-  return <SplitPane split={split} label="Artifact" closing={closing} instant={instant || shrunk}>{(still) => shown({ still, enlarged: false, onEnlarge, onClose })}</SplitPane>
+  return <SplitPane split={split} label="Artifact" full={enlarged} closing={closing} instant={instant || shrunk}>{(still) => shown({ still, enlarged, onEnlarge, onClose })}</SplitPane>
 }
 
-function SplitPane({ split, label, closing, instant, children }: { split: ReturnType<typeof useSplit>; label: string; closing: boolean; instant: boolean; children: (still: boolean) => ReactNode }) {
+// full: enlarged over the chat, the same tree so what's inside isn't remounted.
+function SplitPane({ split, label, full, closing, instant, children }: { split: ReturnType<typeof useSplit>; label: string; full: boolean; closing: boolean; instant: boolean; children: (still: boolean) => ReactNode }) {
   const width = paneWidth({ total: split.total, fraction: split.fraction })
   const pane = useRef<HTMLElement>(null)
   const opened = useRef(false)
@@ -89,13 +87,13 @@ function SplitPane({ split, label, closing, instant, children }: { split: Return
     node.animate(closing ? [{ width: full }, { width: '0px' }] : [{ width: '0px' }, { width: full }], { duration, easing: EASE_OUT, fill: closing ? 'forwards' : 'none' })
   }, [closing])
   return <>
-    <div role="separator" aria-orientation="vertical" aria-label="Resize" aria-valuenow={Math.round(width / split.total * 100)} tabIndex={0} data-dragging={split.dragging || undefined}
+    <div role="separator" hidden={full} aria-orientation="vertical" aria-label="Resize" aria-valuenow={Math.round(width / split.total * 100)} tabIndex={0} data-dragging={split.dragging || undefined}
       className="group/divider relative z-10 -mx-1 w-[9px] shrink-0 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1 after:w-px after:bg-hair after:transition-[background,width,left] hover:after:left-[3.5px] hover:after:w-0.5 hover:after:bg-mid focus-visible:after:left-[3.5px] focus-visible:after:w-0.5 focus-visible:after:bg-ink data-dragging:after:left-[3.5px] data-dragging:after:w-0.5 data-dragging:after:bg-ink"
       {...split.handlers(width)}>
       {split.dragging && <span className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-1/2 rounded-md bg-ink px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-card">{width} px</span>}
     </div>
-    <section ref={pane} aria-label={label} className="flex w-(--pw) shrink-0 overflow-hidden bg-card" style={{ '--pw': `${width}px` } as CSSProperties}>
-      <div className="flex w-(--pw) shrink-0 flex-col">{children(split.dragging)}</div>
+    <section ref={pane} aria-label={label} className={cn('flex overflow-hidden bg-card', full ? 'min-w-0 flex-1' : 'w-(--pw) shrink-0')} style={{ '--pw': `${width}px` } as CSSProperties}>
+      <div className={cn('flex flex-col', full ? 'min-w-0 flex-1' : 'w-(--pw) shrink-0')}>{children(split.dragging)}</div>
     </section>
   </>
 }
