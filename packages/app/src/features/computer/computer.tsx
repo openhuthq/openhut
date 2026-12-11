@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowExpand01Icon, Cancel01Icon, ComputerIcon, ComputerRemoveIcon, Cursor01Icon, KeyboardIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, ComputerIcon, ComputerRemoveIcon, Cursor01Icon, KeyboardIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { ErrorNote } from '@/components/error-note'
 import { I } from '@/components/kit'
 import { LoadingState } from '@/components/loading-state'
-import { agentPath } from '@/config/paths'
 import { useLive } from '@/features/computer/live'
 import { Screen } from '@/features/computer/screen'
 import { Face } from '@/components/agent-face'
@@ -32,7 +31,6 @@ export function ComputerCard({ agent, open, onTakeOver, onBrowsing }: { agent: A
         <ScreenPill state={screen.state} />
         <span className="flex-1" />
         {up && onTakeOver && <Button type="button" size="sm" variant="secondary" onClick={onTakeOver}>Take over</Button>}
-        <a href={agentPath({ agentId: agent.id, dialog: 'computer' })} aria-label="Open full size" title="Open full size" className="grid size-8 place-items-center rounded-lg text-mute hover:bg-hover hover:text-ink"><I icon={ArrowExpand01Icon} size={15} /></a>
       </ComputerHead>
       <div className="relative aspect-[16/10]">
         {open && <Screen agentId={agent.id} control={false} label={`${agent.name}’s screen`} onUp={setUp} className={cn(!up && 'invisible')} />}
