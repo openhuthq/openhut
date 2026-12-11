@@ -287,6 +287,7 @@
 
 @keyframes sheetup { from { transform: translateY(100%) } }
 @keyframes pushin { from { transform: translateX(100%) } }
+@keyframes threadsin { from { opacity: 0; translate: -24px 0 } }
 @keyframes levelin { from { translate: 6% 0 } }
 @keyframes levelback { from { translate: -6% 0 } }
 

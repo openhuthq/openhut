@@ -1,11 +1,11 @@
 import { stepOf } from '@/lib/models'
 import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { ComputerIcon, File01Icon, Message01Icon, Settings02Icon } from '@hugeicons/core-free-icons'
+import { ComputerIcon, File01Icon, Settings02Icon } from '@hugeicons/core-free-icons'
 import { HOVER, I, ICON_BUTTON } from '@/components/kit'
 import { Tooltip } from '@/components/ui/tooltip'
 import type { Agent } from '@openhut/common/agents/agent.ts'
-import { COMPUTER_PANE, ComputerDot, ComputerPane, HeadIcon, NeedsBadge, ThreadsCard, useAgentThreads } from '@/app/routes/agent-panel'
+import { COMPUTER_PANE, ComputerDot, ComputerPane, HeadIcon } from '@/app/routes/agent-panel'
 import { ErrorNote } from '@/components/error-note'
 import { ErrorBoundary, lazyView } from '@/components/error-boundary'
 import { BrowserCard } from '@/features/agents/components/browser'
@@ -78,17 +78,11 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
   const shownArtifact = useLast(artifactId)
   const [browsing, setBrowsing] = useState(false)
   const viewing = !!artifactId
-  const [threadsPref, setThreadsPref] = useStoredFlag({ key: 'openhut.threadsOpen', fallback: true })
-  const [threadsInSplit, setThreadsInSplit] = useState(false)
-  useEffect(() => { if (viewing) setThreadsInSplit(false) }, [viewing])
-  const threadsOpen = viewing ? threadsInSplit : threadsPref
-  const toggleThreads = () => viewing ? setThreadsInSplit(!threadsInSplit) : setThreadsPref(!threadsPref)
   const [tabs, setTabs] = useState<string[]>([])
   useEffect(() => setTabs([]), [agentId])
   useEffect(() => { if (artifactId) setTabs((list) => list.includes(artifactId) ? list : [...list, artifactId]) }, [artifactId])
   const openTabs = artifactId && !tabs.includes(artifactId) ? [...tabs, artifactId] : tabs
   const computerTab = artifactId === COMPUTER_PANE
-  const threads = useAgentThreads(agentId)
   const parts = useMemo(() => ({ Artifact: ArtifactCardLink }), [])
   if (away) return <Redirect to={away} />
   if (!agent.data) return <div className="flex min-w-0 flex-1">
@@ -122,20 +116,17 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
     return { id }
   }
   const tabBar = shownArtifact && <SplitTabs tabs={openTabs.map(tabOf)} active={shownArtifact} onPick={pick} onClose={closeTab} />
-  const head = { open: threadsOpen, onToggle: toggleThreads }
   const settings = <Tooltip label="Settings"><a href={agentPath({ agentId, dialog: 'setup', detail: 'general' })} aria-label={`Settings for ${agent.data.name}`} className={cn(ICON_BUTTON, 'grid size-9 place-items-center rounded-full text-mute hover:text-ink', HOVER)}><I icon={Settings02Icon} size={17} /></a></Tooltip>
   const actions = <>
-    <HeadIcon icon={Message01Icon} label="Threads" active={!phone && threadsOpen} onClick={phone ? () => open(`threads:${agentId}`) : toggleThreads} badge={<NeedsBadge count={threads.needs} />} />
     <HeadIcon icon={ComputerIcon} label="Computer" active={!phone && computerOpen} onClick={toggleComputer} badge={<ComputerDot agent={agent.data} browsing={browsing} />} />
     {!phone && settings}
   </>
   return <>
     <SyncFace agent={agent.data} />
-    <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={setRow} data-threads={!phone && threadsOpen && !viewing ? '' : undefined} className="relative flex min-w-0 flex-1">
+    <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={setRow} className="relative flex min-w-0 flex-1">
     <div hidden={!!artifactId && enlarged} className="group/chat relative flex min-w-0 flex-1">
-      {starting ? <NewChat key={agentId} agent={agent.data} tools={actions} panel={phone ? undefined : head} /> : <ErrorBoundary key={threadId}><Chat agent={agent.data} threadId={threadId ?? agent.data.id} asks={ASKS} actions={actions}
-        onTitle={phone ? () => navigate(agentPath({ agentId, dialog: 'setup' })) : undefined} panel={phone ? undefined : head} /></ErrorBoundary>}
-      {!phone && threadsOpen && <ThreadsCard agent={agent.data} threadId={starting ? 'new' : threadId ?? agent.data.id} onClose={toggleThreads} />}
+      {starting ? <NewChat key={agentId} agent={agent.data} tools={actions} compact={!phone} /> : <ErrorBoundary key={threadId}><Chat agent={agent.data} threadId={threadId ?? agent.data.id} asks={ASKS} actions={actions}
+        onTitle={phone ? () => navigate(agentPath({ agentId, dialog: 'setup' })) : undefined} compact={!phone} /></ErrorBoundary>}
     </div>
     {artifactPane.mounted && shownArtifact && <ArtifactDock agent={agent.data} artifactId={shownArtifact} row={row} enlarged={enlarged} closing={artifactPane.closing} tabs={tabBar} onEnlarge={setEnlarged} onClose={closeSplit}
       pane={paneOf(shownArtifact)} />}
@@ -177,15 +168,4 @@ function SetupChild({ agent }: { agent: Agent }) {
   if (name === 'add-app') return <ForAgent.Provider value={agent.id}><AddAppDialog onClose={back} /></ForAgent.Provider>
   const dialog = AGENT_DIALOGS.find((each) => each === name && each !== 'setup')
   return dialog ? <Dialogs agent={agent} dialog={dialog} detail={detail} onClose={back} /> : null
-}
-
-function useStoredFlag({ key, fallback }: { key: string; fallback: boolean }): [boolean, (value: boolean) => void] {
-  const [value, setValue] = useState(() => {
-    try { return { '1': true, '0': false }[localStorage.getItem(key) ?? ''] ?? fallback } catch { return fallback }
-  })
-  const set = (next: boolean) => {
-    setValue(next)
-    try { localStorage.setItem(key, next ? '1' : '0') } catch { return }
-  }
-  return [value, set]
 }

@@ -54,16 +54,15 @@ import { ProgressBar } from '@/features/threads/components/progress-bar'
 import { QueueTray, type QueuedItem } from '@/features/threads/components/queue'
 import { replyText } from '@openhut/common/threads/reply.ts'
 
-export type PanelToggle = { title?: string; open: boolean; onToggle: () => void }
 
-export function Chat({ agent, threadId, asks, actions, tools: after, onTitle, panel }: { agent: Agent; threadId: string; asks: AskSlots; actions?: ReactNode; tools?: ReactNode; onTitle?: () => void; panel?: PanelToggle }) {
+export function Chat({ agent, threadId, asks, actions, tools: after, onTitle, compact }: { agent: Agent; threadId: string; asks: AskSlots; actions?: ReactNode; tools?: ReactNode; onTitle?: () => void; compact?: boolean }) {
   const tools = <>{actions}{after}</>
   const thread = useThread({ agentId: agent.id, threadId })
   const shown = useLast(thread.data)
   // Hold the first paint until the thread's open asks are in too, so their cards don't push the chat up after it lands.
   const asksIn = !useAsks(agent.id).isPending
-  if (!shown || !asksIn) return <ChatFrame agent={agent} tools={tools} onTitle={onTitle} panel={panel} composer={<ComposerSkeleton />}>{thread.error ? <div className="m-auto"><ErrorNote message={thread.error.message} /></div> : <ThreadSkeleton />}</ChatFrame>
-  return <ThreadView key={shown.id} thread={shown} fetchedAt={thread.dataUpdatedAt} agent={agent} asks={asks} actions={actions} tools={after} onTitle={onTitle} panel={panel} />
+  if (!shown || !asksIn) return <ChatFrame agent={agent} tools={tools} onTitle={onTitle} compact={compact} composer={<ComposerSkeleton />}>{thread.error ? <div className="m-auto"><ErrorNote message={thread.error.message} /></div> : <ThreadSkeleton />}</ChatFrame>
+  return <ThreadView key={shown.id} thread={shown} fetchedAt={thread.dataUpdatedAt} agent={agent} asks={asks} actions={actions} tools={after} onTitle={onTitle} compact={compact} />
 }
 
 const LINE = 'block h-3.5 animate-pulse rounded-md bg-soft'
@@ -77,7 +76,7 @@ function ThreadSkeleton() {
   </div>
 }
 
-function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, panel }: { thread: ThreadWithMessages; fetchedAt: number; agent: Agent; asks: AskSlots; actions: ReactNode; tools: ReactNode; onTitle?: () => void; panel?: PanelToggle }) {
+function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, compact }: { thread: ThreadWithMessages; fetchedAt: number; agent: Agent; asks: AskSlots; actions: ReactNode; tools: ReactNode; onTitle?: () => void; compact?: boolean }) {
   const touch = useTouchThread()
   const tagged = useRef<string[]>([])
   const activeTurn = useRef(thread.activeTurn)
@@ -223,7 +222,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   const [extra, setExtra] = useState(0)
   const from = Math.max(0, rows.length - WINDOW - extra)
   const clear = agent.canEdit && chat.messages.length > 0 && <ClearChat agent={agent} threadId={thread.id} attachments={attachments} disabled={busy || attachments.uploading} />
-  return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { send(text); return true }}><ChatFrame agent={agent} thread={thread} queue={queueTray || undefined} tools={<>{actions}{tools}</>} onTitle={onTitle} panel={panel} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={stopAll} refill={refill} />}>
+  return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : (text) => { send(text); return true }}><ChatFrame agent={agent} thread={thread} queue={queueTray || undefined} tools={<>{actions}{tools}</>} onTitle={onTitle} compact={compact} onFiles={attachments.add} composer={thread.readOnly ? <ContinueBar thread={thread} /> : <Composer agent={agent} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} members={thread.members} onSend={send} onStop={stopAll} refill={refill} />}>
     {rows.length ? <>
       {from > 0 ? <Earlier key={from} onShow={() => setExtra((count) => count + WINDOW)} /> : thread.id === agent.id && <><Welcome agent={agent} /><Day iso={thread.updatedAt} /></>}
       {rows.slice(from).map((row) => {
@@ -270,7 +269,7 @@ function Earlier({ onShow }: { onShow: () => void }) {
   return <div ref={mark} aria-hidden className="h-px shrink-0" />
 }
 
-export function NewChat({ agent, tools, panel }: { agent: Agent; tools?: ReactNode; panel?: PanelToggle }) {
+export function NewChat({ agent, tools, compact }: { agent: Agent; tools?: ReactNode; compact?: boolean }) {
   const agents = useAgents().data ?? []
   const create = useCreateThread()
   const attachments = useAttachments({ agentId: agent.id, threadId: agent.id })
@@ -278,7 +277,7 @@ export function NewChat({ agent, tools, panel }: { agent: Agent; tools?: ReactNo
     const files = attachments.items.flatMap(({ file }) => file ? [{ path: file.path, name: file.name, mediaType: file.mediaType }] : [])
     create.mutate({ agentIds: [...new Set([agent.id, ...taggedAgents({ text, agents })])], text, ...(people.length ? { people } : {}), ...(files.length ? { files } : {}) }, { onError: toastError })
   }
-  return <ChatFrame agent={agent} tools={tools} panel={panel} onFiles={attachments.add}
+  return <ChatFrame agent={agent} tools={tools} compact={compact} onFiles={attachments.add}
     composer={<Composer agent={agent} threadId={agent.id} busy={create.isPending} quiet attachments={attachments} placeholder={`Start a new thread with ${agent.name}`} onSend={send} onStop={() => undefined} />}>
     <title>{`New thread · ${agent.name} · OpenHut`}</title>
     {create.isPending ? <div className="mt-auto flex flex-col items-end"><p className="m-0 max-w-[min(520px,78%)] rounded-xl rounded-br-[4px] bg-primary px-3 py-1.5 text-base/[22px] whitespace-pre-wrap text-primary-foreground [overflow-wrap:anywhere] dark:bg-[color-mix(in_oklch,var(--ink)_13%,var(--canvas))] dark:text-ink">{create.variables.text}</p></div>
@@ -286,7 +285,7 @@ export function NewChat({ agent, tools, panel }: { agent: Agent; tools?: ReactNo
   </ChatFrame>
 }
 
-function ChatFrame({ agent, thread, queue, composer, tools, onTitle, panel, onFiles, children }: { agent: Agent; thread?: ThreadWithMessages; queue?: ReactNode; composer?: ReactNode; tools?: ReactNode; onTitle?: () => void; panel?: PanelToggle; onFiles?: (files: File[]) => void; children: ReactNode }) {
+function ChatFrame({ agent, thread, queue, composer, tools, onTitle, compact, onFiles, children }: { agent: Agent; thread?: ThreadWithMessages; queue?: ReactNode; composer?: ReactNode; tools?: ReactNode; onTitle?: () => void; compact?: boolean; onFiles?: (files: File[]) => void; children: ReactNode }) {
   const back = usePhoneBack()
   const log = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -318,21 +317,20 @@ function ChatFrame({ agent, thread, queue, composer, tools, onTitle, panel, onFi
   return <section data-thread-view className="flex min-w-0 flex-1 flex-col bg-canvas" {...fileDrop(onFiles)}>
     <title>{`${agent.name} · OpenHut`}</title>
     <AgentFavicon agent={agent} dot={!!thread?.waiting} />
-    <div data-compact={scrolled || undefined} className={cn('group/head still relative flex shrink-0', panel ? 'h-11 items-center px-2' : 'h-[116px] items-start px-4 pt-3', 'gap-2 phone:grid phone:grid-cols-[1fr_auto_1fr] phone:px-4', head ? 'phone:h-auto phone:grid-cols-[88px_minmax(0,1fr)_88px] phone:items-start phone:pb-2 phone:data-compact:items-center phone:in-data-keyboard:items-center' : 'phone:h-16 phone:items-center phone:pt-0')}>
+    <div data-compact={scrolled || undefined} className={cn('group/head still relative flex shrink-0', compact ? 'h-11 items-center px-2' : 'h-[116px] items-start px-4 pt-3', 'gap-2 phone:grid phone:grid-cols-[1fr_auto_1fr] phone:px-4', head ? 'phone:h-auto phone:grid-cols-[88px_minmax(0,1fr)_88px] phone:items-start phone:pb-2 phone:data-compact:items-center phone:in-data-keyboard:items-center' : 'phone:h-16 phone:items-center phone:pt-0')}>
       <Button type="button" variant="bare" aria-label="All agents" className={cn(ICON_BUTTON, 'float hidden size-11 justify-self-start rounded-full bg-card text-ink phone:grid')} onClick={back}><I icon={ArrowLeft01Icon} size={20} /></Button>
       {onTitle && !head
         ? <Button type="button" variant="bare" className="float flex h-10 min-w-0 items-center gap-2 rounded-full bg-card pr-4 pl-1.5 text-ink" onClick={onTitle}><Face agent={agent} size={28} /><span className="truncate text-base font-semibold">{agent.name}</span></Button>
         : <>{agent.applyError && !agent.applying && agentState(agent) !== 'running' && <RetryApply agent={agent} />}</>}
-      {head && (panel ? <span className="hidden phone:contents"><ThreadHead thread={thread} /></span> : <ThreadHead thread={thread} />)}
-      {panel && head && !panel.title && <a href={agentPath({ agentId: agent.id })} className="float flex h-7 shrink-0 items-center gap-1 rounded-full border-[0.5px] border-hair bg-card pr-3 pl-1.5 text-[13px] font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)] phone:hidden"><I icon={ArrowLeft01Icon} size={15} />Main chat</a>}
-      {panel && <PanelButton agent={agent} thread={thread} panel={panel} />}
-      {!panel && !onTitle && (!thread || thread.id === agent.id) && <span className="absolute top-3 left-1/2 flex max-w-[50%] -translate-x-1/2 flex-col items-center gap-2 phone:hidden">
+      {head && (compact ? <span className="hidden phone:contents"><ThreadHead thread={thread} /></span> : <ThreadHead thread={thread} />)}
+      {compact && <HeadChip agent={agent} thread={thread} />}
+      {!compact && !onTitle && (!thread || thread.id === agent.id) && <span className="absolute top-3 left-1/2 flex max-w-[50%] -translate-x-1/2 flex-col items-center gap-2 phone:hidden">
         <a href={agentPath(agent.canEdit ? { agentId: agent.id, dialog: 'customize' } : { agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={agent.canEdit ? `Customize ${agent.name}` : `Set up ${agent.name}`} title={agent.canEdit ? 'Customize' : undefined} className="rounded-full"><Face agent={agent} size={56} /></a>
         <a href={agentPath({ agentId: agent.id, dialog: 'setup', detail: 'general' })} aria-label={`Set up ${agent.name}`} className="max-w-full truncate rounded-full border-[0.5px] border-hair bg-card px-3.5 py-1.5 text-sm font-medium text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">{agent.name}</a>
       </span>}
       <span className="float ml-auto flex items-center gap-0.5 phone:col-start-3 phone:h-11 phone:min-w-11 phone:justify-center phone:justify-self-end phone:rounded-full phone:bg-card phone:px-0 phone:[&>*]:size-11">{tools}</span>
     </div>
-    <div className="flex min-h-0 flex-1 flex-col transition-[padding] duration-300 ease-out min-[1180px]:in-data-threads:pr-[352px]">
+    <div className="flex min-h-0 flex-1 flex-col">
     <div ref={log} className={cn(away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-8 pt-5 pb-3 transition-[padding] [scrollbar-gutter:stable_both-edges] phone:px-4')} aria-live="polite" onTouchMove={closeKeyboard} onClick={(event) => { if (!(event.target as Element).closest('a, button, input, textarea, [role=button], [role=menuitem]')) closeKeyboard() }} onScroll={(event) => {
       const element = event.currentTarget
       pinned.current = stillPinned({ pinned: pinned.current, scrollHeight: element.scrollHeight, scrollTop: element.scrollTop, clientHeight: element.clientHeight, lastTop: lastTop.current })
@@ -453,9 +451,9 @@ function closeKeyboard() {
 }
 
 
-function PanelButton({ agent, thread, panel }: { agent: Agent; thread?: ThreadWithMessages; panel: PanelToggle }) {
-  return <Button type="button" variant="bare" aria-expanded={panel.open} title={panel.open ? 'Hide threads' : 'Show threads'} onClick={panel.onToggle} className={cn('group/pill absolute top-1.5 left-1/2 flex h-8 max-w-[50%] -translate-x-1/2 items-center gap-1.5 rounded-full border-[0.5px] pr-3 pl-1 text-[13px] font-medium text-ink phone:hidden', panel.open ? 'border-transparent bg-picked' : 'border-hair bg-card hover:bg-hover')}>
-    {panel.title && thread ? <ThreadFaces ids={thread.members} size={24} /> : <Face agent={agent} size={22} snug />}<span className="truncate">{panel.title ?? agent.name}</span>
-    <I icon={ArrowRight01Icon} size={14} className={cn('-mr-1 -ml-2 w-0 shrink-0 text-mute opacity-0 transition-all duration-200 group-hover/pill:ml-0 group-hover/pill:w-3.5 group-hover/pill:opacity-100', !panel.open && 'rotate-180')} />
-  </Button>
+function HeadChip({ agent, thread }: { agent: Agent; thread?: ThreadWithMessages }) {
+  const inThread = thread && thread.id !== agent.id
+  return <span className="absolute top-1.5 left-1/2 flex h-8 max-w-[50%] -translate-x-1/2 items-center gap-1.5 rounded-full border-[0.5px] border-hair bg-card pr-3 pl-1 text-[13px] font-medium text-ink phone:hidden">
+    {inThread ? <ThreadFaces ids={thread.members} size={24} /> : <Face agent={agent} size={22} snug />}<span className="truncate">{inThread ? shownTitle(thread.title) : agent.name}</span>
+  </span>
 }
