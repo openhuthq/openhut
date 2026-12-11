@@ -4,7 +4,7 @@ description: "Your own settings first, then your team's: name, website, people, 
 icon: finance
 ---
 
-Settings has two groups. **You** follows you: **Profile**, **Security**, **Phone**, and on OpenHut Cloud **Billing**. The group under your team's name changes the whole team: **General**, **People**, **Computers**, **Models**, **Usage**, **Voice**, **Apps** and, for the owner, **Admin**.
+Settings has two groups. **You** follows you: **Profile**, **Security** and **Phone**. **Organization** changes the whole team: **General**, **People**, **Models**, on OpenHut Cloud **Billing**, **Usage**, **Voice**, **Apps** and, for the owner, **Admin**.
 
 On OpenHut Cloud you sign in with Google. The first time, you name your organization (we suggest one from your email) and it starts on its own computer. Opening an organization signs you in with that same account, with no password. Your menu, at the bottom of the sidebar, lists your organizations: pick one to switch, or **New organization** to make another.
 
@@ -47,6 +47,6 @@ Only the owner, the person who set up the install, sees it. On OpenHut Cloud the
 - **Updates:** see [Updates](/updates).
 - **Apps › GitHub:** your team's GitHub App. See [Apps](/apps).
 - **Apps › Google:** your own Google OAuth client, for the [Google apps](/apps) and for signing in with Google. Only people in your team can sign in.
-- **Address:** the HTTPS address of your install, like `https://openhut.example.com`. Point its DNS at the server first; OpenHut gets the certificate itself on ports 80 and 443 and shows until when it's valid.
-- **Email:** an SMTP server (host, port, username, password, from address) for password reset emails. **Send test email** checks it.
+- **Address:** the HTTPS address of your install, like `https://openhut.example.com`. Point its DNS at the server first; OpenHut gets the certificate itself on ports 80 and 443 and shows until when it's valid. Behind a tunnel like Tailscale Funnel, or your own HTTPS proxy, enter its address with the port if it has one, like `https://box.tailnet.ts.net:8443`.
+- **Email:** an SMTP server (host, port, username, password, from address) for password reset emails, email sign-in links and invites by email. **Send test email** checks it.
 - **Share usage data:** sends a daily count to openhut.dev. See [Security and data](/security#whats-sent-to-openhutdev).

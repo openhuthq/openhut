@@ -462,6 +462,15 @@ h1,h2,h3{text-wrap:balance;font-weight:600;letter-spacing:-.03em}
 .choice .tx{display:grid;flex:1;min-width:0;line-height:1.3}
 .choice .tx small{font-size:11.5px;color:var(--a-mute)}
 .choice .r{margin-left:auto;color:var(--a-mute)}
+.menu.mp{width:320px}
+.mp-side{margin-left:auto;font-size:12px;color:var(--a-mute)}
+.mp-sub .i{color:var(--a-mute)}
+.mp-list{top:0;min-width:200px}
+.mp-why{margin-top:4px;padding:10px 8px 6px;border-top:1px solid var(--a-hair);font-size:13px}
+.mp-row{display:flex;justify-content:space-between;color:var(--a-mute)}
+.mp-row b{font-weight:400;color:var(--a-ink)}
+.mp-why input{display:block;width:100%;margin:8px 0 4px;accent-color:var(--a-primary)}
+.mp-ticks{font-size:11px}
 .prow{display:flex;align-items:center;gap:10px;height:36px;padding:0 8px;font-size:13px}
 .prow span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .prow em{font-style:normal;color:var(--a-mute)}
@@ -1363,6 +1372,7 @@ const connected = new Set(['gmail', 'drive', 'postgres', 'posthog', 'linear'])
 const ACCOUNT = { gmail: 'maya@acme.com', drive: 'maya@acme.com', posthog: 'maya@acme.com', linear: 'Acme', postgres: 'db.acme.internal' }
 const CHANNELS = [['slack', 'Slack'], ['discord', 'Discord'], ['telegram', 'Telegram']]
 const MODELS = { claude: ['Claude', [['claude:opus', 'Opus 5.5'], ['claude:sonnet', 'Sonnet 5.5'], ['claude:haiku', 'Haiku 5.5']]], codex: ['ChatGPT', [['codex:gpt-5.5', 'GPT-5.5']]] }
+const EFFORTS = ['Low', 'Medium', 'High', 'XHigh']
 const modelOf = key => { const [p] = key.split(':'); return { provider: p, short: MODELS[p][0], name: MODELS[p][1].find(m => m[0] === key)[1] } }
 const SOURCE = { app: ['Global', 'Web'], webhook: ['Webhook', 'Webhook'], routine: ['History', 'Routine'], discord: [null, 'Discord'] }
 
@@ -1772,7 +1782,7 @@ const PANES = {
     <div class="ghead"><button class="gface" data-act="rename" aria-label="Edit name and face">${face(a.look, 52)}</button><span class="tx"><button data-act="rename"><b>${esc(a.name)}</b></button><button data-act="does"><small>${esc(a.sum || 'Add what it does')}</small></button></span><span class="gacts"><button class="ib" data-act="noop" aria-label="Pin to the top of the sidebar" data-tip="Pin">${ic('Pin', 16)}</button><button class="ib red" data-act="askdelete" aria-label="Delete ${esc(a.name)}" data-tip="Delete">${ic('Delete02', 16)}</button></span></div>
     ${deleting ? `<div class="sure"><span>Delete ${esc(a.name)}? Its chats, memory and skills go with it.</span><button class="apill" data-act="keep">Cancel</button><button class="apill red" data-act="delete">Delete</button></div>` : ''}
     <section class="ssec">
-      <button class="line" data-act="model" aria-label="Model: ${m.name}">${glyph(m.provider, 15)}<span>Model</span><span class="val">${glyph(m.provider, 14)}<span>${m.name} <span style="color:var(--a-mute)">· ${m.short}</span></span>${ic('UnfoldMore', 12)}</span></button>
+      <button class="line" data-act="model" aria-label="Model: ${m.name}">${glyph(m.provider, 15)}<span>Model</span><span class="val">${glyph(m.provider, 14)}<span>${m.name} <span style="color:var(--a-mute)">· ${m.short} · ${EFFORTS[a.effort ?? 1]}</span></span>${ic('UnfoldMore', 12)}</span></button>
       <button class="line" data-act="access" aria-label="Access: ${a.shared ? 'Whole team' : 'Specific people'}">${ic('UserMultiple', 15)}<span>Who can use it</span><span class="val"><span>${a.shared ? 'Whole team' : 'Specific people'}</span>${ic('UnfoldMore', 12)}</span></button>
       <div class="line">${ic('Globe02', 15)}Browser${sw(a.browser, 'Browser', 'data-flag="browser"')}</div>
       <div class="line">${ic('SourceCode', 15)}Run code${sw(a.code, 'Run code', 'data-flag="code"')}</div>
@@ -1931,8 +1941,28 @@ const ACTS = {
     $('[data-ok]', s).addEventListener('click', () => { a.name = $('input', s).value.trim() || a.name; render(); openSetup('general') })
     s.addEventListener('click', e => { if (e.target.closest('[data-dlg=close]') || e.target === s) setTimeout(() => openSetup('general')) })
   },
-  model: b => menu(b, 'Model', Object.entries(MODELS).filter(([p]) => signedIn[p]).flatMap(([p, [short, list]]) => [{ label: short, icon: glyph(p, 12) }, ...list.map(([key, name]) => ({ name, sel: current.model === key, go: () => { current.model = key; paintSetup() } }))])
-    .concat([{ label: 'Not set up' }, ...[['codex', 'ChatGPT'], ['openrouter', 'OpenRouter'], ['openai', 'OpenAI'], ['compatible', 'Other (OpenAI-compatible)']].filter(([p]) => !signedIn[p]).map(([p, name]) => ({ icon: glyph(p, 14), name, off: true }))])),
+  model: b => {
+    const a = current, m = pop(`<h4>Subscriptions</h4>${Object.entries(MODELS).filter(([p]) => signedIn[p]).map(([p, [short, list]]) => `<button class="choice mp-sub" data-p="${p}">${glyph(p, 16)}<span class="tx"><span>${short}</span></span><small class="mp-side">${list.find(([key]) => key === a.model)?.[1] ?? ''}</small>${ic('ArrowRight01', 14)}</button>`).join('')}<hr><h4>API keys</h4>${[['openrouter', 'OpenRouter'], ['openai', 'OpenAI'], ['compatible', 'Other']].map(([p, name]) => `<button class="choice" data-connect>${glyph(p, 16)}<span class="tx"><span>${name}</span></span><small class="mp-side">Connect</small></button>`).join('')}<div class="mp-why"><div class="mp-row"><span>Reasoning</span><b>${EFFORTS[a.effort ?? 1]}</b></div><input type="range" min="0" max="${EFFORTS.length - 1}" step="1" value="${a.effort ?? 1}" aria-label="Reasoning"><div class="mp-row mp-ticks">${EFFORTS.map(e => `<span>${e}</span>`).join('')}</div></div>`)
+    m.classList.add('mp')
+    const sub = row => {
+      $('.mp-list', m)?.remove()
+      const [, list] = MODELS[row.dataset.p], l = pop(list.map(([key, name]) => `<button class="choice${a.model === key ? ' sel' : ''}" data-key="${key}">${glyph(row.dataset.p, 16)}<span class="tx"><span>${name}</span></span>${a.model === key ? `<span class="r">${ic('Tick02', 14)}</span>` : ''}</button>`).join(''))
+      l.classList.add('mp-list')
+      m.append(l)
+      const room = app.offsetWidth - (m.offsetLeft + m.offsetWidth) > l.offsetWidth + 14
+      l.style.top = row.offsetTop - 6 + 'px'
+      l.style[room ? 'left' : 'right'] = 'calc(100% + 6px)'
+    }
+    m.addEventListener('pointerover', e => { const row = e.target.closest('.mp-sub'); if (row && !$(`.mp-list`, m)?.contains(row)) sub(row) })
+    m.addEventListener('click', e => {
+      const row = e.target.closest('.mp-sub'), pick = e.target.closest('[data-key]')
+      if (row) return sub(row)
+      if (pick) { a.model = pick.dataset.key; closeFloat(); paintSetup() }
+      if (e.target.closest('[data-connect]')) { closeFloat(); openSettings('models') }
+    })
+    $('input', m).addEventListener('input', e => { a.effort = +e.target.value; $('.mp-why b', m).textContent = EFFORTS[a.effort]; paintSetup() })
+    openFloat(b, m)
+  },
   runs: b => menu(b, 'Runs on', COMPUTERS.map(c => ({ icon: `<span style="color:var(--hue-blue)">${ic('ServerStack01', 15)}</span>`, name: c.id === current.on ? c.name : `Move to ${c.name}`, note: cnote(c), sel: c.id === current.on, off: c.id === current.on, go: () => { current.on = c.id; render(); paintSetup() } }))
     .concat([{ hr: true }, { icon: `<span style="color:var(--pass)">${ic('PlusSign', 14)}</span>`, name: 'Add a computer…', go: () => openSettings('computers') }])),
   access: b => menu(b, '', [{ icon: ic('UserGroup', 15), name: 'Whole team', sel: current.shared, go: () => { current.shared = true; paintSetup() } }, { icon: ic('UserMultiple', 15), name: 'Specific people', sel: !current.shared, go: () => { current.shared = false; paintSetup() } }]),

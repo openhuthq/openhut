@@ -1,4 +1,4 @@
-import { BrowserIcon, DashboardSquare01Icon, File01Icon, FlashIcon, Globe02Icon, InboxIcon, KanbanIcon, MessageAdd01Icon, Message01Icon, Mic01Icon, Moon02Icon, ServerStack01Icon, Settings02Icon, SmartPhone01Icon, SparklesIcon } from '@hugeicons/core-free-icons'
+import { BrowserIcon, DashboardSquare01Icon, File01Icon, FlashIcon, Globe02Icon, InboxIcon, KanbanIcon, MessageAdd01Icon, Message01Icon, Mic01Icon, Moon02Icon, SecurityCheckIcon, ServerStack01Icon, Settings02Icon, SmartPhone01Icon, SparklesIcon } from '@hugeicons/core-free-icons'
 import { iconSvg } from '../../../app/src/components/ui/icon-svg.ts'
 
 export type Entry = { id: string; date: string; when: string; title: string; text: string; icon: string[] }
@@ -18,6 +18,7 @@ const ICONS = {
   mic: Mic01Icon,
   moon: Moon02Icon,
   phone: SmartPhone01Icon,
+  security: SecurityCheckIcon,
   server: ServerStack01Icon,
   settings: Settings02Icon,
   sparkle: SparklesIcon,
