@@ -15,6 +15,7 @@ export const RENEW_MS = 60_000
 const TOUCH_MS = 30_000
 const SCREEN_START_MS = 30_000
 const BEAT_MS = 20_000
+const REOPEN_MS = 1000
 const MAX_LINE = 256
 const MAX_REASON = 120
 const MAX_BEHIND = 8 << 20
@@ -33,7 +34,10 @@ export const computerService = {
       const others = viewers.get(agentId) ?? new Set()
       viewers.set(agentId, others.add(viewer))
       viewer.say(holdFor({ agentId, viewer }))
-      const stream = computerEvents({ id: agentId, onLine: (line) => socket.send(line), onEnd: () => socket.close() })
+      let open = true
+      let reopen: NodeJS.Timeout | undefined
+      const start = () => computerEvents({ id: agentId, onLine: (line) => { if (open) socket.send(line) }, onEnd: () => { if (open) reopen = setTimeout(() => { stream = start() }, REOPEN_MS) } })
+      let stream = start()
       socket.on('message', (data) => {
         const line = String(data)
         if (line.length > MAX_LINE) return socket.close(1009, 'That message is too long.')
@@ -43,6 +47,8 @@ export const computerService = {
         if (held === 'false' && holds.get(agentId)?.viewer === viewer) void orgScope.run(org, () => letGo(agentId))
       })
       socket.on('close', () => {
+        open = false
+        clearTimeout(reopen)
         stream.close()
         others.delete(viewer)
         if (!others.size && viewers.get(agentId) === others) viewers.delete(agentId)
