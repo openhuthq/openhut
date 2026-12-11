@@ -250,7 +250,7 @@ function writesOf(spec: SandboxSpec): string[] {
     const found = mount.readOnly ? statSync(mount.host, { throwIfNoEntry: false }) : undefined
     if (!found?.isFile() || (!mount.host.startsWith(`${config.data}/`) && found.size >= SMALL_FILE)) return []
     const guest = quote(ROOT + mount.guest)
-    return [`mkdir -p ${quote(ROOT + dirname(mount.guest))} && echo ${readFileSync(mount.host).toString('base64')} | base64 -d > ${guest} && chmod ${(found.mode & 0o777).toString(8)} ${guest}`]
+    return [`mkdir -p ${quote(ROOT + dirname(mount.guest))} && echo ${readFileSync(mount.host).toString('base64')} | base64 -d > ${guest} && chmod ${found.mode & 0o111 ? 755 : 644} ${guest}`]
   })
 }
 
