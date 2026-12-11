@@ -2,12 +2,11 @@ import { createInterface } from 'node:readline'
 
 const PING_LIMIT_MS = 30_000
 const BEAT_MS = 5000
-const fps = Number(process.argv[3]) || 30
 let pinged = Date.now()
 
 process.stdout.on('error', () => process.exit(0))
 
-const ws = new WebSocket(`ws://127.0.0.1:${process.env.AGENT_BROWSER_STREAM_PORT || 9223}/?pacing=ack&maxFps=${fps}`)
+const ws = new WebSocket(`ws://127.0.0.1:${process.env.AGENT_BROWSER_STREAM_PORT || 9223}/?pacing=ack&maxFps=1`)
 ws.addEventListener('error', () => {
   process.stdout.write('{"type":"closed"}\n')
   process.exit(0)

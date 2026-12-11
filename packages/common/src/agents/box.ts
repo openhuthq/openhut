@@ -1,1 +1,1 @@
-export const AGENT_BOX = { cpus: 1, memoryMib: 1024, browserMemoryMib: 4096 }
+export const AGENT_BOX = { cpus: 1, memoryMib: 1024, computerMemoryMib: 4096 }

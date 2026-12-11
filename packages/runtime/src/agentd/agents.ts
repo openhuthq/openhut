@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { agentBox, type BoxFiles } from './agent-box.ts'
-import { browser, POLICY_FILE, policyOf } from './browser.ts'
+import { computer, POLICY_FILE, policyOf } from './computer.ts'
 import { config } from './config.ts'
 import { AGENT_USER, box, conf, home, scratchSpec, TMP_MIB, writeIfChanged } from './host.ts'
 import { firewall } from './network/firewall.ts'
@@ -22,7 +22,7 @@ export const agents = {
     if (!restart && !force && running && made?.running && recreate) return { applied: id, change: 'pending' }
     if (recreate) {
       await firewall.require()
-      if (on) await browser.prepare()
+      if (on) await computer.prepare()
       agentBox.makeHome(id)
       await box.create(want)
       if (running) await start(id)
@@ -186,10 +186,10 @@ function outdated({ made, want }: { made: SandboxState; want: SandboxSpec }) {
 function specOf({ id, net, browser: on }: { id: string; net: number; browser: boolean }): SandboxSpec {
   const agent = agentBox.spec(id)
   return {
-    ...agent, id, image: config.image, cpus: AGENT_BOX.cpus, memoryMib: on ? browser.memoryMib : AGENT_BOX.memoryMib, user: AGENT_USER,
-    mounts: [{ host: RESOLV, guest: '/etc/resolv.conf', readOnly: true }, ...agent.mounts, ...(on ? browser.mounts(id) : [])],
-    tmpfs: [{ guest: '/tmp', sizeMib: on ? browser.tmpMib : TMP_MIB }, ...agent.tmpfs],
-    labels: { ...agent.labels, 'openhut.browser': on ? 'on' : 'off' },
+    ...agent, id, image: config.image, cpus: AGENT_BOX.cpus, memoryMib: on ? computer.memoryMib : AGENT_BOX.memoryMib, user: AGENT_USER,
+    mounts: [{ host: RESOLV, guest: '/etc/resolv.conf', readOnly: true }, ...agent.mounts, ...(on ? computer.mounts(id) : [])],
+    tmpfs: [{ guest: '/tmp', sizeMib: on ? computer.tmpMib : TMP_MIB }, ...agent.tmpfs],
+    labels: { ...agent.labels, 'openhut.computer': on ? 'on' : 'off' },
     net,
   }
 }

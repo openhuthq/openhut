@@ -2,10 +2,9 @@ import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { connect, type Socket } from 'node:net'
+import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { once } from 'node:events'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
@@ -25,24 +24,20 @@ await until(() => started.includes('agentd on'))
 
 const FILES = { 'box.json': '{"env":{}}\n', 'env.sh': 'export A=1\n' }
 
-test('a person\'s hold outlasts the runtime re-applying the agent\'s files, and ends as soon as the viewer leaves', { timeout: 10_000 }, async (t) => {
+test('a pause outlasts the runtime re-applying the agent\'s files, and ends when it is lifted', { timeout: 10_000 }, async () => {
   const id = 'ag_holdap01'
-  const view = await holding(id)
-  t.after(() => view.destroy())
+  await pausing(id)
   assert.equal(policy(id), 'deny')
   assert.equal((await call({ cmd: 'apply', id, net: 1, files: FILES, browser: true, running: true })).ok, true)
   assert.equal(policy(id), 'deny')
-  view.destroy()
-  await until(() => policy(id) === 'allow')
+  assert.equal((await call({ cmd: 'computer-pause', id, on: false })).ok, true)
+  assert.equal(policy(id), 'allow')
 })
 
-test('removing an agent while a person holds its browser leaves agentd running', { timeout: 10_000 }, async (t) => {
+test('removing a paused agent leaves agentd running', { timeout: 10_000 }, async () => {
   const id = 'ag_holdrm01'
-  const view = await holding(id)
-  t.after(() => view.destroy())
+  await pausing(id)
   assert.equal((await call({ cmd: 'rm', id })).ok, true)
-  view.end()
-  await once(view, 'close')
   await sleep(500)
   assert.equal(agentd.exitCode, null)
   assert.equal((await call({ cmd: 'ps' })).ok, true)
@@ -107,15 +102,9 @@ test('a running agent takes new files live, and a new box spec waits for a resta
   assert.equal((await apply({}, { browser: true, restart: true })).change, 'created')
 })
 
-async function holding(id: string): Promise<Socket> {
+async function pausing(id: string): Promise<void> {
   assert.equal((await call({ cmd: 'apply', id, net: 1, files: FILES, browser: true, running: true })).ok, true)
-  const view = connect(sock)
-  view.setEncoding('utf8')
-  let lines = ''
-  view.on('data', (chunk: string) => { lines += chunk })
-  view.write(`${JSON.stringify({ cmd: 'browser-live', id, fps: 2 })}\n{"type":"hold","held":true}\n`)
-  await until(() => lines.includes('"held":true,"mine":true'))
-  return view
+  assert.equal((await call({ cmd: 'computer-pause', id, on: true })).ok, true)
 }
 
 async function call(request: object, body?: string): Promise<{ ok: boolean; change?: string; error?: string; states?: Record<string, string>; body?: string | null; paused?: boolean; resumed?: boolean; processes?: string[] }> {

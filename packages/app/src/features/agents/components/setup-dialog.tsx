@@ -200,7 +200,7 @@ function Two({ title, note }: { title: string; note: string }) {
 
 function ComputerRow({ agent }: { agent: Agent }) {
   const cloud = !!useCloudUrl()
-  const memory = (agent.browser ? AGENT_BOX.browserMemoryMib : AGENT_BOX.memoryMib) / 1024
+  const memory = (agent.browser ? AGENT_BOX.computerMemoryMib : AGENT_BOX.memoryMib) / 1024
   const chips = [`${AGENT_BOX.cpus} vCPU`, `${memory} GB`, ...agent.browser ? ['Chrome'] : []]
   const [tone, word]: [Tone, string] = agent.asleep ? ['off', 'Asleep'] : agent.health === 'starting' ? ['wait', 'Starting'] : agent.health === 'answering' ? ['on', 'Awake'] : ['bad', 'Not answering']
   return <div className={cn(GROW, 'py-2')}><Tile hue="text-hue-teal" icon={cloud ? CloudIcon : DEVICE_ICONS.server} />

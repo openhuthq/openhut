@@ -2,7 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { extname } from 'node:path'
 import { sql, type Selectable } from 'kysely'
 import type { Artifact, ArtifactAccess, ArtifactCard, ArtifactKind, ArtifactView, KeepAwake, LivePreview, SharedArtifact, UpdateArtifact } from '@openhut/common/artifacts.ts'
-import { AGENT_API_PORT } from '../../agentd/network/ports.ts'
+import { AGENT_API_PORT, SCREEN_PORTS } from '../../agentd/network/ports.ts'
 import { agentService } from '../../server/agents/agent-service.ts'
 import { IDLE_MS, sleep } from '../../server/agents/sleep.ts'
 import { basePath } from '../../server/platform/address.ts'
@@ -140,7 +140,7 @@ function showCard({ agentId, threadId, artifact }: { agentId: string; threadId?:
   if (threadId) shown.set(`${agentId}:${threadId}`, { at: Date.now(), card: { id: artifact.id, title: artifact.title, kind: artifact.kind, access: artifact.access, size: artifact.size } })
 }
 
-const reserved = (port: number): boolean => [config.port, config.gatewayPort, AGENT_API_PORT].includes(port)
+const reserved = (port: number): boolean => [config.port, config.gatewayPort, AGENT_API_PORT, ...SCREEN_PORTS].includes(port)
 
 export const artifactService = {
   async publish({ agentId, threadId, createdBy, artifact, title, files, remove = [], ver }: { agentId: string; threadId?: string; createdBy: string; artifact?: string; title?: string; files: FileInput[]; remove?: string[]; ver?: number }): Promise<Artifact> {

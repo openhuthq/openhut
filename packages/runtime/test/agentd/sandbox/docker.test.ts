@@ -39,9 +39,9 @@ test('apply recreates a sandbox made by an older spec, like a Large one, at the 
   const id = 'ag_efgh5678'
   const files = FILES
   await ask({ cmd: 'apply', id, net: 8, browser: false, running: false, files })
-  Object.assign(boxes.get(id)?.spec ?? {}, { memoryMib: 2048, cpus: 2, labels: { 'openhut.spec': '3', 'openhut.size': 'large', 'openhut.browser': 'off' } })
+  Object.assign(boxes.get(id)?.spec ?? {}, { memoryMib: 2048, cpus: 2, labels: { 'openhut.spec': '3', 'openhut.size': 'large', 'openhut.computer': 'off' } })
   assert.deepEqual(await ask({ cmd: 'apply', id, net: 8, size: 'large', browser: false, files, running: true }), { ok: true, applied: id, change: 'created' })
-  assert.deepEqual(boxes.get(id)?.spec.labels, { 'openhut.spec': 'agent-1', 'openhut.browser': 'off' })
+  assert.deepEqual(boxes.get(id)?.spec.labels, { 'openhut.spec': 'agent-2', 'openhut.computer': 'off' })
   assert.deepEqual([boxes.get(id)?.spec.memoryMib, boxes.get(id)?.spec.cpus], [1024, 1])
   assert.deepEqual(await ask({ cmd: 'ps' }), { ok: true, states: { ag_abcd1234: 'created', [id]: 'running' } })
   assert.deepEqual(await ask({ cmd: 'rm', id }), { ok: true, removed: id })
@@ -53,7 +53,7 @@ function expectedArgs({ id, net, memory, cpus, tmp }: { id: string; net: number;
   return [
     'create',
     ...['--name', `ag-${id}`, '--hostname', id, '--restart', 'no'],
-    ...['--label', `openhut.agent=${id}`, '--label', `agent.digest=${DIGEST}`, '--label', 'openhut.spec=agent-1', '--label', 'openhut.browser=off'],
+    ...['--label', `openhut.agent=${id}`, '--label', `agent.digest=${DIGEST}`, '--label', 'openhut.spec=agent-2', '--label', 'openhut.computer=off'],
     ...['--runtime', 'runsc', '--user', '10000:10000', '--init', '--entrypoint', 'node'],
     ...['--read-only', '--tmpfs', `/tmp:rw,nosuid,size=${tmp}`, '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges'],
     ...['--pids-limit', '512', '--memory', memory, '--cpus', cpus, '--log-opt', 'max-size=10m', '--log-opt', 'max-file=3'],

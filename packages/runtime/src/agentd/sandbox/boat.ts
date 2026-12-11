@@ -20,6 +20,7 @@ const WAKE_MS = 120_000
 const AGENT_BROWSER = { version: '0.43.0', x64: '598f2fcb649a6b7a11b7a5c49b3e1269ed56e6a4bd4e361c6d7e8813e7716fcb3600f7cbf57c908cc1c2ea3059ae1c2a0c122f51e4cc093fcfd9cab75cb3d207', arm64: 'f030b6df82c69570a7f00d985c693ac28cb5b938f27b1bed1ddfd33901cbad5dac7d43190fae3b1d31c427217edb3d49d68477e0b681e63a8727d7744440be0b' }
 const SNAPSHOT = `openhut-agent-${createHash('sha256').update(`${config.image} ${AGENT_BROWSER.version}`).digest('hex').slice(0, 12)}`
 const SMALL_FILE = 1_000_000
+const SCREEN_INSTALL = 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends tigervnc-standalone-server websockify openbox tint2 pcmanfm fonts-noto-cjk fonts-noto-color-emoji >/dev/null && rm -rf /var/lib/apt/lists/*'
 const SETTLE_SECONDS = 900
 const RUN_SECONDS = 60
 const LAUNCH_MS = (SETTLE_SECONDS + 300) * 1000
@@ -122,9 +123,8 @@ export const boat: Sandboxes = {
     let frozen = false
     const exit = (async () => {
       const box = (await boxOf(id)).id
-      const writes = writesOf(spec)
       const silent = setTimeout(() => { frozen = true; abort.abort() }, config.boatFrozenMs)
-      if (pushed.get(id) !== writes.join('\n')) await write(box, writes, abort.signal).then(() => pushed.set(id, writes.join('\n'))).catch((err: unknown) => { clearTimeout(silent); throw err })
+      await push({ id, box, spec, signal: abort.signal }).catch((err: unknown) => { clearTimeout(silent); throw err })
       const reply = await fetch(url(`/sandboxes/${box}/commands`), {
         method: 'POST', headers: headers(), signal: abort.signal,
         body: JSON.stringify({ command: inside(spec, command), env: spec.env, user: 'root', stream: true, timeoutSeconds: 600 }),
@@ -178,6 +178,11 @@ export const boat: Sandboxes = {
   async expose(id, port, inside = false) {
     const box = await boxOf(id)
     return (await call<{ url: string }>('POST', `/sandboxes/${box.id}/host`, { port, public: false, localhost: inside })).url
+  },
+
+  async sync(id) {
+    const box = await boxOf(id)
+    if (UP.includes(box.state)) await push({ id, box: box.id, spec: (saved(id) ?? missing(id)).spec })
   },
 
   async costs() {
@@ -247,6 +252,13 @@ function writesOf(spec: SandboxSpec): string[] {
   }).map((mount) => `mkdir -p ${quote(ROOT + dirname(mount.guest))} && echo ${readFileSync(mount.host).toString('base64')} | base64 -d > ${quote(ROOT + mount.guest)}`)
 }
 
+async function push({ id, box, spec, signal }: { id: string; box: string; spec: SandboxSpec; signal?: AbortSignal }) {
+  const writes = writesOf(spec)
+  if (pushed.get(id) === writes.join('\n')) return
+  await write(box, writes, signal)
+  pushed.set(id, writes.join('\n'))
+}
+
 async function write(box: string, writes: string[], signal?: AbortSignal) {
   const ran = await call<Ran>('POST', `/sandboxes/${box}/commands`, { command: described('update the agent\'s files', 'sh -se'), stdin: writes.join('\n'), user: 'root' }, { signal })
   if (ran.exitCode !== 0) throw new Error(`couldn't update the agent's files: ${ran.stderr?.trim() || `exit ${ran.exitCode}`}`)
@@ -259,6 +271,7 @@ async function launch(box: string, spec: SandboxSpec) {
     `n=0; while stat -f -c %T ${ROOT} | grep -q fuse && [ $n -lt ${SETTLE_SECONDS} ]; do sleep 1; n=$((n+1)); done`,
     `mountpoint -q ${ROOT}/proc || mount -t proc proc ${ROOT}/proc`,
     `mountpoint -q ${ROOT}/dev || mount --rbind /dev ${ROOT}/dev`,
+    ...spec.labels['openhut.computer'] === 'on' ? [`[ -x ${ROOT}/usr/bin/pcmanfm ] || chroot ${ROOT} sh -c ${quote(SCREEN_INSTALL)} || true`] : [],
     `pkill -u ${spec.user.split(':')[0]} || true`,
     ...dirs.map((mount) => `mkdir -p ${quote(ROOT + mount.guest)} && echo ${tarOf(mount.host)} | base64 -d | tar -xz -C ${quote(ROOT + mount.guest)}`),
     ...writes,

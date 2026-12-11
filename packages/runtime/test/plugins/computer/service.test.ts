@@ -1,0 +1,86 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { createServer } from 'node:net'
+import Fastify from 'fastify'
+import websocket from '@fastify/websocket'
+import { WebSocket, WebSocketServer } from 'ws'
+import { validatorCompiler } from 'fastify-type-provider-zod'
+
+process.env.OPENHUT_FAKE_AGENTS = 'true'
+const { db, migrate } = await import('../../../src/server/platform/db.ts')
+const { seal } = await import('../../../src/server/platform/secrets.ts')
+const { computerRoutes } = await import('../../../src/plugins/computer/routes.ts')
+const { addPeople } = await import('../../server/people.ts')
+
+const KEY = { authorization: 'Bearer test-key' }
+const heard: Record<string, unknown>[] = []
+const agentd = createServer((sock) => {
+  sock.setEncoding('utf8').on('data', (chunk: string) => {
+    for (const line of chunk.split('\n').filter(Boolean)) {
+      const request = JSON.parse(line)
+      heard.push(request)
+      if (request.cmd === 'computer-events') sock.write('{"type":"url","url":"https://a.test/"}\n')
+      if (request.cmd === 'computer-pause') sock.end(JSON.stringify({ paused: request.on }))
+    }
+  })
+}).listen(process.env.AGENTD_SOCK)
+agentd.unref()
+const vnc = new WebSocketServer({ port: 6080, host: '127.0.0.1' })
+vnc.on('connection', (ws) => {
+  ws.send(Buffer.from('RFB 003.008\n'))
+  ws.on('message', (data: Buffer) => ws.send(Buffer.concat([Buffer.from('echo:'), data])))
+})
+
+await migrate()
+await addPeople({ id: 'usr_compown', email: 'owner@example.com', role: 'owner', removed_at: null })
+await db.insertInto('agent').values({ id: 'ag_computon', name: 'Scout', owner_id: 'usr_compown', instructions: '# Scout', model: 'sonnet', net: 21, channel_key: seal('k'.repeat(32)), web_browser: true }).execute()
+await db.insertInto('agent').values({ id: 'ag_computof', name: 'Ops', owner_id: 'usr_compown', instructions: '# Ops', model: 'sonnet', net: 22, channel_key: seal('k'.repeat(32)) }).execute()
+
+const app = Fastify()
+app.setValidatorCompiler(validatorCompiler)
+await app.register(websocket)
+await app.register(computerRoutes, { prefix: '/api/agents' })
+await app.listen({ port: 0, host: '127.0.0.1' })
+const base = `ws://127.0.0.1:${(app.server.address() as { port: number }).port}/api/agents`
+test.after(() => { vnc.close(); void app.close() })
+
+test('the computer is refused without the key, from another site, and while the agent\'s browser is off', async () => {
+  assert.deepEqual(await closed(await app.injectWS('/api/agents/ag_computon/computer')), { code: 4401, reason: 'Sign in first.' })
+  assert.equal((await closed(await app.injectWS('/api/agents/ag_computon/computer/screen', { headers: { ...KEY, origin: 'https://evil.example' } }))).code, 4403)
+  assert.deepEqual(await closed(await app.injectWS('/api/agents/ag_computof/computer/screen', { headers: KEY })), { code: 4409, reason: 'Turn on Browser for Ops first.' })
+})
+
+test('events come down from agentd, and Take over pauses the agent until the viewer hands back', async () => {
+  const lines: Record<string, unknown>[] = []
+  const ws = await app.injectWS('/api/agents/ag_computon/computer', { headers: KEY }, { onInit: (open) => open.on('message', (data) => lines.push(JSON.parse(String(data)))) })
+  await until(() => lines.length >= 2, () => JSON.stringify({ lines, heard }))
+  assert.deepEqual(lines.slice(0, 2), [{ type: 'hold', held: false, mine: false }, { type: 'url', url: 'https://a.test/' }])
+  ws.send('{"type":"hold","held":true}')
+  await until(() => lines.some((line) => line.held === true))
+  assert.deepEqual(lines.at(-1), { type: 'hold', held: true, mine: true })
+  ws.send('{"type":"hold","held":false}')
+  await until(() => heard.filter((line) => line.cmd === 'computer-pause').length === 2)
+  assert.deepEqual(heard.filter((line) => line.cmd === 'computer-pause').map((line) => line.on), [true, false])
+  ws.terminate()
+})
+
+test('the screen relays the VNC bytes both ways, untouched', async () => {
+  const ws = new WebSocket(`${base}/ag_computon/computer/screen`, { headers: KEY })
+  const [hello] = await once(ws, 'message')
+  assert.equal(String(hello), 'RFB 003.008\n')
+  ws.send(Buffer.from([0, 1, 2, 255]))
+  const [echo] = await once(ws, 'message') as [Buffer]
+  assert.deepEqual([...echo], [...Buffer.from('echo:'), 0, 1, 2, 255])
+  ws.close()
+})
+
+async function closed(ws: WebSocket) {
+  const [code, reason] = await once(ws, 'close')
+  return { code, reason: String(reason) }
+}
+
+async function until(done: () => boolean, why = () => "") {
+  for (let tries = 0; tries < 100 && !done(); tries++) await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.ok(done(), why())
+}

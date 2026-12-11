@@ -1,7 +1,7 @@
 import { pathOf, refOf, removable } from './content.ts'
 import { loop } from '../loop/index.ts'
 import type { Slots } from '../plugins/models/model-slots.ts'
-import { agentd, containerStates, forgetStates, liveBrowser, type Change, type Stream } from '../server/platform/agentd.ts'
+import { agentd, containerStates, forgetStates, type Change } from '../server/platform/agentd.ts'
 import { config } from '../server/platform/config.ts'
 import { agentSubnet } from '../server/platform/network.ts'
 
@@ -45,7 +45,6 @@ export type AutonomousAgent = {
     remove(id: string, refs: ContentRef[]): Promise<ContentRef[]>
     stat(id: string, refs: ContentRef[]): Promise<{ ref: ContentRef; size: number }[]>
   }
-  attach(x: { id: string; fps?: number; onLine: (line: string) => void; onEnd: () => void }): Stream
 }
 
 export const gatewayOf = (net: number): string => config.cloud ? `${config.cloud}/gateway` : `http://${agentSubnet(net)}.1:${config.gatewayPort}`
@@ -87,6 +86,4 @@ export const agent: AutonomousAgent = {
       return files.map(({ path, size }) => ({ ref: refOf(path), size }))
     },
   },
-
-  attach: ({ id, fps = 30, onLine, onEnd }) => liveBrowser({ id, fps, onLine, onEnd }),
 }

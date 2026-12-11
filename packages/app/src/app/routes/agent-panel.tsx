@@ -98,7 +98,7 @@ function markOf({ thread, status }: Row): Mark | null {
 
 function useMachine(agent: Agent) {
   const cloud = !!useCloudUrl()
-  const memoryGb = (agent.browser ? AGENT_BOX.browserMemoryMib : AGENT_BOX.memoryMib) / 1024
+  const memoryGb = (agent.browser ? AGENT_BOX.computerMemoryMib : AGENT_BOX.memoryMib) / 1024
   return { icon: cloud ? CloudIcon : DEVICE_ICONS.server, where: cloud ? 'Cloud' : 'This server', cpus: `${AGENT_BOX.cpus} vCPU`, memory: `${memoryGb} GB` }
 }
 

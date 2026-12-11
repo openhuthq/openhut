@@ -1,0 +1,71 @@
+name: agent-image
+
+# The agents' box image (install/agent.Dockerfile), built when it changes on any branch and pushed to the public
+# ghcr.io/openhuthq/openhut package as agent-<hash>. The run summary prints the digest that goes into install/agent-image.
+on:
+  push:
+    paths: [install/agent.Dockerfile, .github/workflows/agent-image.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  REPO: ghcr.io/openhuthq/openhut
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include: [{ arch: amd64, runner: ubuntu-latest }, { arch: arm64, runner: ubuntu-24.04-arm }]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build the agent image for linux/${{ matrix.arch }} and push it by digest
+        run: |
+          mkdir -p digests
+          docker buildx build -f install/agent.Dockerfile --platform "linux/${{ matrix.arch }}" --metadata-file meta.json \
+            --output "type=image,name=$REPO,push-by-digest=true,push=true" install
+          jq -r '."containerimage.digest"' meta.json > "digests/${{ matrix.arch }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: agent-digest-${{ matrix.arch }}
+          path: digests/${{ matrix.arch }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: agent-digest-*
+          merge-multiple: true
+          path: digests
+      - name: Join both arches under one tag and print the pin
+        run: |
+          tag="agent-$(sha256sum install/agent.Dockerfile | cut -c1-12)"
+          docker buildx imagetools create -t "$REPO:$tag" $(sed "s#^#$REPO@#" digests/*)
+          image="$REPO@$(docker buildx imagetools inspect "$REPO:$tag" --format '{{json .Manifest}}' | jq -r .digest)"
+          DOCKER_CONFIG=$(mktemp -d) docker buildx imagetools inspect "$image" >/dev/null
+          echo "$image" | tee -a "$GITHUB_STEP_SUMMARY"
