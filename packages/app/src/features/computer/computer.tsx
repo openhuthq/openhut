@@ -17,6 +17,7 @@ const ACTION_WORDS: Record<string, string> = { navigate: 'Opened', click: 'Click
 
 export function ComputerCard({ agent, open, docked, bare, onClose, onBrowsing }: { agent: Agent; open: boolean; docked?: boolean; bare?: boolean; onClose: () => void; onBrowsing: (browsing: boolean) => void }) {
   const live = useLive(agent.id)
+  const [up, setUp] = useState(false)
   useEffect(() => onBrowsing(live.busy), [live.busy, onBrowsing])
   useEffect(() => () => onBrowsing(false), [onBrowsing])
   const address = addressOf(live.page.url)
@@ -33,8 +34,10 @@ export function ComputerCard({ agent, open, docked, bare, onClose, onBrowsing }:
       </span>
     </div>}
     <div className={cn('relative overflow-hidden bg-tint', !bare && 'rounded-lg')}>
-      {open && live.busy ? <Screen agentId={agent.id} control={false} label={`The page ${agent.name} has open: ${live.page.title}`} className="aspect-[16/10] h-auto" />
-        : <p className="m-0 grid aspect-[16/5] place-items-center text-[13px] text-mute">Not browsing right now</p>}
+      {open ? <>
+        <Screen agentId={agent.id} control={false} label={`${agent.name}’s screen`} onUp={setUp} className={cn('aspect-[16/10] h-auto', !up && 'invisible')} />
+        {!up && <p className="absolute inset-0 m-0 grid place-items-center text-[13px] text-mute">Connecting</p>}
+      </> : <p className="m-0 grid aspect-[16/5] place-items-center text-[13px] text-mute">Not browsing right now</p>}
     </div>
     {live.busy && <div className="flex min-w-0 items-center gap-2 text-xs text-body"><I icon={Cursor01Icon} size={13} className="text-mute" /><span className="truncate">{doing}</span></div>}
   </section>
