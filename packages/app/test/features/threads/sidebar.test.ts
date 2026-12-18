@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { clusterSpots, groupsOf, repliedAt, shownTitle, rowStatus, sideThreads, unread, type Row, type RowStatus } from '../../../src/features/threads/sidebar.ts'
 import type { SourcedThread } from '../../../src/lib/places.ts'
 
@@ -70,4 +71,9 @@ test('a thread sorts by its newest agent reply, not by your own message', () => 
   const end = (at: string) => ({ agentId: 'ag_1', outcome: 'answered' as const, at, failedInARow: 0 })
   assert.equal(repliedAt({ createdAt: '2026-12-01T08:00:00Z', ends: [] }), '2026-12-01T08:00:00Z')
   assert.equal(repliedAt({ createdAt: '2026-12-01T08:00:00Z', ends: [end('2026-12-01T09:00:00Z'), end('2026-12-01T08:30:00Z')] }), '2026-12-01T09:00:00Z')
+})
+
+test('an agent row puts its unread dot at the right edge, clear of the working arc on the face', () => {
+  const row = readFileSync(new URL('../../../src/components/sidebar-row.tsx', import.meta.url), 'utf8')
+  assert.match(row, /\{unread && <UnreadDot className="ml-auto" \/>\}/)
 })

@@ -13,6 +13,6 @@ export function ConvoRow({ face, name, unread = false, active = false, className
     className={cn('relative flex min-h-[50px] min-w-0 flex-1 items-center gap-3 rounded-[10px] px-3 py-2 text-left text-sm phone:min-h-[68px] phone:gap-3.5 phone:py-3 phone:text-[18px] text-ink no-underline', className)}>
     <span className="grid size-8 shrink-0 place-items-center phone:size-10">{face}</span>
     <span className="min-w-0 truncate pt-0.5 leading-none">{name}</span>
-    {unread && <UnreadDot />}
+    {unread && <UnreadDot className="ml-auto" />}
   </a>
 }
