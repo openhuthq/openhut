@@ -1,0 +1,195 @@
+import { useId, useRef, useState } from 'react'
+import { ConfirmButton, ConfirmDialog } from '@/components/confirm-button'
+import { Delete02Icon, Link01Icon, Building03Icon, ComputerIcon, Download04Icon, Globe02Icon, Mic01Icon, Moon02Icon, SmartPhone01Icon, Sun03Icon, MicOff01Icon } from '@hugeicons/core-free-icons'
+import { cn } from '@/lib/utils'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { I, PILL, Row, Rows, SettingsSkeleton } from '@/components/kit'
+import { useIsAdmin, useIsOwner, useMe, useOwner, useUpdateMe } from '@/lib/queries/people'
+import { useCloudUrl } from '@/lib/queries/setup'
+import { cloudCall } from '@/lib/cloud'
+import { BASE } from '@/lib/base'
+import * as z from 'zod/mini'
+import { PersonFace } from '@/components/custom/person-face'
+import { personName } from '@/lib/format'
+import { useInstallSettings, useUpdateInstallSettings } from '@/lib/queries/install-settings'
+import { setTheme, useLook, useTheme, type Theme } from '@/lib/theme'
+import { Feedback } from '@/components/feedback'
+import { ErrorNote } from '@/components/error-note'
+import { TOUCH, useMedia } from '@/lib/media'
+import { isPhone } from '@/lib/native'
+import { useSetVoice, useVoice } from '@/lib/dictation'
+import { Glyph } from '@/components/glyph'
+import { providerInfo, VOICE_PROVIDERS } from '@openhut/common/models/provider.ts'
+import { SettingsPicker } from '@/components/settings-picker'
+
+const THEMES = [
+  { value: 'system', name: 'System', icon: isPhone() ? SmartPhone01Icon : ComputerIcon },
+  { value: 'light', name: 'Light', icon: Sun03Icon },
+  { value: 'dark', name: 'Dark', icon: Moon02Icon },
+] as const
+
+export function GeneralSettings() {
+  const admin = useIsAdmin()
+  const owner = useIsOwner()
+  const cloudUrl = useCloudUrl()
+  const settings = useInstallSettings(admin)
+  return <>
+    {admin && !settings.data
+      ? settings.error ? <ErrorNote message={settings.error.message} /> : <SettingsSkeleton count={owner && cloudUrl ? 3 : 2} />
+      : <Rows><TeamNameRow />{owner && cloudUrl && <UrlRow host={new URL(cloudUrl).host} />}<WebsiteRow /></Rows>}
+    {admin && <div className="border-t border-hair pt-4 phone:border-0 phone:pt-0"><Rows><ExportRow /></Rows></div>}
+    {owner && cloudUrl && <DeleteOrgRow />}
+  </>
+}
+
+const Renamed = z.object({ slug: z.string() })
+
+function UrlRow({ host }: { host: string }) {
+  const slug = BASE.replace(/^\//, '')
+  const [asking, setAsking] = useState<string>()
+  const input = useRef<HTMLInputElement>(null)
+  const check = (value: string) => { const to = value.trim().toLowerCase(); if (to && to !== slug) setAsking(to) }
+  const rename = async (to: string) => {
+    const org = await cloudCall({ url: `${location.origin}/api/cloud/orgs/${slug}`, schema: Renamed, init: { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: to }) } })
+    location.assign(`/${org.slug}/`)
+  }
+  return <Row icon={<I icon={Link01Icon} size={20} className="text-hue-violet" />} title="URL" note="Where your team opens OpenHut" wide>
+    <label className={cn(FIELD, 'flex items-center gap-0 overflow-hidden text-sm focus-within:border-mute-2')}>
+      <span className="min-w-0 shrink truncate text-mute" title={host}>{host}/</span>
+      <Input ref={input} aria-label="URL" defaultValue={slug} maxLength={40} autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="done" className="h-auto w-auto min-w-[88px] flex-1 rounded-none border-0 bg-transparent p-0"
+        onBlur={(event) => check(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
+    </label>
+    <ConfirmDialog open={!!asking} safe onOpenChange={(open) => { if (!open) { setAsking(undefined); if (input.current) input.current.value = slug } }}
+      question="Change your URL?" detail={`${host}/${slug} stops working for people. Webhooks and chat apps keep working.`} action="Change URL"
+      onConfirm={() => rename(asking ?? slug)} />
+  </Row>
+}
+
+const Deleted = z.object({ deleted: z.boolean() })
+
+function DeleteOrgRow() {
+  const slug = BASE.replace(/^\//, '')
+  const remove = async () => {
+    await cloudCall({ url: `${location.origin}/api/cloud/orgs/${slug}`, schema: Deleted, init: { method: 'DELETE' } })
+    location.assign('/')
+  }
+  return <div className="mt-auto flex shrink-0 justify-center border-t border-hair pt-4">
+    <ConfirmButton variant="destructive-ghost" question={`Delete ${slug}?`} detail="Everyone will lose access to all agents, chats, memory, routines and apps. Export your data first if you want a copy. You can’t undo this." action="Delete organization" typed={slug} onConfirm={remove}>
+      <I icon={Delete02Icon} />Delete organization
+    </ConfirmButton>
+  </div>
+}
+
+function ExportRow() {
+  return <Row icon={<I icon={Download04Icon} size={20} className="text-hue-slate" />} title="Export data" note="Download a copy of your team’s data">
+    <a href="/api/export" download className={cn(buttonVariants({ variant: 'ghost' }), PILL)}>Download</a>
+  </Row>
+}
+
+export function ProfileSettings() {
+  const email = useOwner()
+  const me = useMe().data
+  const update = useUpdateMe()
+  const cloudUrl = useCloudUrl()
+  const name = me?.user.name || personName(email)
+  return <><Rows>
+    <Row icon={<PersonFace name={name} email={email} size={24} />} title="Name" note={email} wide>
+      <SaveField failed={update.isError} pending={update.isPending} reset={update.reset} key={name} name="name" label="Name" value={me?.user.name ?? ''} placeholder="Your name" onSave={(value) => update.mutate(value)} />
+    </Row>
+    <ThemeRow />
+  </Rows>
+  {cloudUrl && <div className="mt-auto flex shrink-0 justify-center border-t border-hair pt-4">
+    <Button type="button" variant="destructive-ghost" onClick={() => location.assign('/delete-account')}><I icon={Delete02Icon} />Delete account</Button>
+  </div>}
+  </>
+}
+
+function TeamNameRow() {
+  const admin = useIsAdmin()
+  const settings = useInstallSettings(admin)
+  const me = useMe().data
+  const update = useUpdateInstallSettings()
+  const name = (admin ? settings.data?.name : me?.teamName) ?? ''
+  const icon = <I icon={Building03Icon} size={20} className="text-hue-slate" />
+  if (!admin) return <Row icon={icon} title="Name" note={name || 'Not set'} />
+  return <Row icon={icon} title="Name" note="Shown to everyone on the team" wide>
+    <SaveField failed={update.isError} pending={update.isPending} reset={update.reset} key={name} name="name" label="Team name" value={name} placeholder="Acme" onSave={(value) => update.mutate({ name: value })} />
+  </Row>
+}
+
+const FIELD = 'h-8 w-[260px] rounded-lg border border-input bg-transparent px-2.5 focus-visible:border-mute-2 phone:h-11 phone:w-auto phone:min-w-0 phone:flex-1'
+
+function SaveField({ name, label, value, placeholder, onSave, failed, pending, reset }: {
+  name: string; label: string; value: string; placeholder: string; onSave: (value: string) => void
+  failed: boolean; pending: boolean; reset: () => void
+}) {
+  const id = useId()
+  const input = useRef<HTMLInputElement>(null)
+  const save = () => {
+    const next = input.current?.value.trim()
+    if (next === value) reset()
+    else if (!pending && next !== undefined) onSave(next)
+  }
+  return <span className="flex w-[260px] flex-col gap-1">
+    <Input ref={input} name={name} aria-label={label} aria-invalid={failed} aria-describedby={failed ? id : undefined} defaultValue={value} readOnly={pending}
+      placeholder={placeholder} maxLength={80} autoComplete="off" enterKeyHint="done" className={cn(FIELD, 'phone:flex-none phone:scroll-mb-3 phone:text-[16px]')}
+      onBlur={() => { if (!failed) save() }}
+      onKeyDown={(event) => { if (event.key === 'Enter') { if (failed) save(); event.currentTarget.blur() } }} />
+    {failed && <>
+      <Feedback id={id} error message={`${label} wasn’t saved. Check it and try again.`} />
+      <span className="flex gap-2">
+        <Button type="button" size="sm" onClick={save}>Save</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => { if (input.current) input.current.value = value; reset(); input.current?.focus() }}>Revert</Button>
+      </span>
+    </>}
+  </span>
+}
+
+function ThemeRow() {
+  const theme = useTheme()
+  const look = useLook()
+  return <Row icon={<I icon={look === 'dark' ? Moon02Icon : Sun03Icon} size={20} className="text-hue-slate" />} title="Theme" note={isPhone() ? 'On this phone' : 'In this browser'} wide>
+    <ToggleGroup variant="segmented" aria-label="Theme" value={theme} onPick={(value) => setTheme(value as Theme)} className="phone:grid phone:w-full phone:grid-cols-3">
+      {THEMES.map(({ value, name, icon }) => <ToggleGroupItem key={value} value={value} className="text-[13px] justify-center phone:h-11 phone:px-1 phone:text-[15px] phone:[&_svg]:hidden"><I icon={icon} size={14} />{name}</ToggleGroupItem>)}
+    </ToggleGroup>
+  </Row>
+}
+
+export function VoiceSettings() {
+  return <Rows><DictationRow /></Rows>
+}
+
+function DictationRow() {
+  const admin = useIsAdmin()
+  const touch = useMedia(TOUCH)
+  const query = useVoice()
+  const voice = query.data
+  const setVoice = useSetVoice()
+  if (!voice) return query.error ? <ErrorNote message={query.error.message} /> : <SettingsSkeleton />
+  const current = voice.choices.find((choice) => choice.id === voice.provider)
+  const none = voice.choices.length === 0
+  const note = none ? <>Needs ChatGPT, OpenRouter or OpenAI. <a href="/settings/models" className="text-mute underline">Connect one in Models</a></> : current ? (touch ? 'Tap the mic to dictate a message' : 'Use the mic or press ⌥Space') : 'Off for everyone'
+  return <Row icon={<I icon={Mic01Icon} size={20} className="text-hue-red" />} title="Dictation" note={<>{note}<Feedback error={setVoice.error} message={setVoice.variables === null ? 'Couldn’t turn off dictation. Try again.' : 'Couldn’t change dictation. Choose a provider again.'} /></>} wide={admin && !none}>
+    {!none && (admin ? <SettingsPicker label="Dictation provider" value={current?.name ?? 'Off'} disabled={setVoice.isPending}
+      icon={current ? <Glyph name={current.id} size={16} /> : <I icon={MicOff01Icon} className="text-mute" />}
+      options={[...VOICE_PROVIDERS.map((id) => {
+        const choice = voice.choices.find((each) => each.id === id)
+        const name = choice?.name ?? providerInfo(id).name
+        return { id, name, icon: <Glyph name={id} size={16} />, disabled: !choice, selected: voice.provider === id, pick: () => setVoice.mutate(id) }
+      }), { id: 'off', name: 'Off', icon: <I icon={MicOff01Icon} className="text-mute" />, selected: voice.provider === null, pick: () => setVoice.mutate(null) }]} /> : <span className="text-[13px] text-ink">{current?.name ?? 'Off'}</span>)}
+  </Row>
+}
+
+function WebsiteRow() {
+  const admin = useIsAdmin()
+  const settings = useInstallSettings(admin)
+  const me = useMe().data
+  const update = useUpdateInstallSettings()
+  const website = (admin ? settings.data?.website : me?.website) ?? ''
+  if (!admin) return <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-blue" />} title="Website" note={website.replace(/^https?:\/\//, '') || 'Not set'} />
+  return <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-blue" />} title="Website" note={isPhone() ? 'Its logo shows at the top of the agent list' : 'Its logo shows at the top of the sidebar'} wide>
+    <SaveField failed={update.isError} pending={update.isPending} reset={update.reset} key={website} name="website" label="Website" value={website.replace(/^https?:\/\//, '')} placeholder="example.com" onSave={(value) => update.mutate({ website: value })} />
+  </Row>
+}

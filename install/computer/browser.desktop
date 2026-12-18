@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Browser
+Exec=env OPENHUT_PERSON=1 agent-browser open https://www.google.com
+Icon=/usr/share/pixmaps/browser.png

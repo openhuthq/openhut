@@ -1,0 +1,197 @@
+// Run against the app's Vite server. All API requests are intercepted.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright-core'
+
+const browser = await chromium.launch({ executablePath: process.env.CHROME })
+const base = process.env.VITE_URL ?? 'http://localhost:5173'
+try {
+  for (const width of [320, 402, 1280]) {
+    const phone = width < 640
+    const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: phone, isMobile: phone })
+    page.setDefaultTimeout(10000)
+    const errors = []
+    page.on('pageerror', error => errors.push(error))
+    await page.route('**/src/main.tsx*', route => route.fulfill({ contentType: 'text/javascript', body: "import '/test/features/threads/components/settled-composer.fixture.jsx?test'" }))
+    const writes = []
+    await page.route(new URL('/api/**', base).href, async route => {
+      const method = route.request().method()
+      const archived = method === 'PATCH' ? route.request().postDataJSON()?.archived : undefined
+      const id = new URL(route.request().url()).pathname.split('/').pop()
+      const row = await page.evaluate(id => window.rows?.find(item => item.id === id), id)
+      if (row && method === 'GET') return route.fulfill({ json: row })
+      if (typeof archived === 'boolean') {
+        if (row) {
+          writes.push({ id, archived, status: row.status })
+          if (row.status === 'done' && writes.filter(write => write.status === 'done').length === 1) return route.fulfill({ status: 500 })
+        }
+        return route.fulfill({ json: { ...(row ?? await page.evaluate(() => window.settledThread)), archived } })
+      }
+      return route.abort()
+    })
+    await page.goto(base)
+    const draft = page.getByLabel('Message', { exact: true })
+    await draft.fill('Keep this draft', { timeout: 30000 })
+    if (phone) await page.evaluate(async () => {
+      const { keyboardTracker } = await import('/src/lib/keyboard.ts')
+      keyboardTracker({ root: document.documentElement, later: setTimeout })(260)
+    })
+    const pill = page.locator('[data-agents] button[aria-expanded]')
+    if (phone) {
+      const card = page.locator('[id^="agents-"]')
+      assert.equal(await pill.innerText(), '3 agents')
+      await pill.tap()
+      await card.waitFor()
+      assert.equal(await draft.evaluate(node => node === document.activeElement), true)
+      assert.equal(await card.getByText('Settle').count(), 0)
+      assert.equal(await card.evaluate(node => getComputedStyle(node).transitionDuration), '0.2s')
+      await card.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)))
+      // A synthesized click can land on Settle if the timer disappears during a tap.
+      const touch = await page.context().newCDPSession(page)
+      const timer = await card.locator('.tabular-nums').first().boundingBox()
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: timer.x + timer.width / 2, y: timer.y + timer.height / 2 }] })
+      const lunch = card.locator('[data-thread-id="th_1"]')
+      await page.evaluate(() => window.show(3, 'done'))
+      await card.getByRole('button', { name: 'Lunch options: Done', exact: true }).waitFor()
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await touch.detach()
+      assert.deepEqual(writes, [])
+      const layout = () => card.locator('[data-thread-id]').evaluateAll(nodes => nodes.map(node => {
+        const title = node.querySelector('.truncate')
+        const mark = title.nextElementSibling
+        return { id: node.dataset.threadId, top: node.offsetTop, left: title.offsetLeft, width: title.offsetWidth, icon: mark.offsetLeft }
+      }))
+      const finished = await layout()
+      assert.equal(await pill.innerText(), '3 agents')
+      await page.evaluate(async () => {
+        const { liveThreads } = await import('/src/lib/thread-live.ts')
+        liveThreads.receive({ type: 'agents', agents: [{ id: 'ag_1', threads: [{ id: 'th_1', agent: { state: 'working', step: 'Comparing prices' } }] }] })
+      })
+      await card.getByRole('button', { name: 'Lunch options: Working', exact: true }).waitFor()
+      assert.equal(await lunch.innerText(), 'Lunch options')
+      assert.equal(await lunch.locator('.animate-spin').count(), 1)
+      assert.doesNotMatch(await card.innerText(), /Comparing prices|2\/5|40%/)
+      assert.equal(await pill.innerText(), '3 agents')
+      assert.deepEqual(await layout(), finished)
+      assert.equal(await card.getByRole('button', { name: 'Settle Lunch options' }).count(), 0)
+      const longTitle = 'Review the full guest list and accessibility requests for the picnic'
+      await page.evaluate(title => window.show(4, ['done', 'working', 'review', 'needs'], ['Park permits', 'Lunch options', title, 'Invitations']), longTitle)
+      const review = card.getByRole('button', { name: longTitle + ': In review', exact: true })
+      await review.waitFor()
+      assert.equal(await card.getByRole('heading').count(), 0)
+      assert.equal(await pill.innerText(), '4 agents')
+      const mixed = await layout()
+      assert.deepEqual(mixed.map(row => row.id), ['th_0', 'th_1', 'th_2', 'th_3'])
+      assert.equal(new Set(mixed.map(row => row.icon)).size, 1)
+      assert.equal(new Set(mixed.map(row => row.width)).size, 1)
+      assert.equal(await card.locator('button button, [data-thread-id] .truncate + * ~ *').count(), 0)
+      assert.doesNotMatch(await card.innerText(), /Working|Needs you|In review|Done|Comparing prices|2\/5|40%/)
+      assert.ok(await review.getByText(longTitle).evaluate(node => node.scrollWidth > node.clientWidth && getComputedStyle(node).textOverflow === 'ellipsis'))
+      assert.ok(await card.locator('button').evaluateAll(nodes => nodes.every(node => node.offsetHeight === 44 && node.offsetWidth >= 44)))
+      await review.focus()
+      await page.evaluate(title => window.show(4, ['working', 'working', 'done', 'needs'], ['Park permits', 'Lunch options', title, 'Invitations'], true), longTitle)
+      await card.getByRole('button', { name: longTitle + ': Done', exact: true }).waitFor()
+      assert.deepEqual(await layout(), mixed)
+      assert.equal(await pill.innerText(), '4 agents')
+      assert.equal(await card.getByRole('button', { name: 'Settle Park permits' }).count(), 0)
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.threadId), 'th_2')
+      await page.keyboard.press('Escape')
+      await card.waitFor({ state: 'detached' })
+      assert.ok(await pill.evaluate(node => node === document.activeElement))
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await pill.tap()
+      assert.equal(await card.evaluate(node => getComputedStyle(node).transitionDuration), '0s')
+      await draft.tap()
+      await card.waitFor({ state: 'detached' })
+      await pill.tap()
+      await page.evaluate(() => window.switchChat('th_empty'))
+      await pill.waitFor({ state: 'detached' })
+      await page.evaluate(() => window.switchChat('th_parent'))
+      await pill.waitFor()
+      assert.equal(await pill.getAttribute('aria-expanded'), 'false')
+      const log = page.locator('[aria-live="polite"].overflow-y-auto')
+      const atBottom = async () => page.waitForFunction(node => node.scrollHeight - node.clientHeight - node.scrollTop <= 2, await log.elementHandle())
+      const latest = page.getByRole('button', { name: 'Scroll to the latest message' })
+      await page.waitForFunction(() => document.documentElement.hasAttribute('data-keyboard-steady'))
+      // Wait out the chat's initial scroll lock before simulating a reader moving up.
+      await page.waitForTimeout(550)
+      await log.evaluate(node => { node.scrollTop = 42 })
+      await latest.waitFor()
+      await pill.tap()
+      await card.waitFor()
+      assert.equal(await latest.count(), 0)
+      await page.evaluate(() => window.show(1))
+      await card.getByRole('button', { name: 'Park permits: Working', exact: true }).waitFor()
+      assert.equal(await log.evaluate(node => node.scrollTop), 42)
+      await pill.tap()
+      await latest.tap()
+      await atBottom()
+      await page.evaluate(() => window.show(0))
+      await pill.waitFor({ state: 'detached' })
+      await page.evaluate(() => window.show(30))
+      await pill.waitFor()
+      await atBottom()
+      await pill.tap()
+      await card.waitFor()
+      assert.ok(await card.evaluate(node => node.scrollHeight > node.clientHeight && node.getBoundingClientRect().top >= 0))
+      await page.evaluate(() => window.show(1, 'needs'))
+      const settle = page.getByRole('button', { name: 'Settle Park permits' })
+      await card.getByRole('button', { name: 'Park permits: Needs you', exact: true }).waitFor()
+      await settle.tap()
+      assert.equal(await page.getByRole('alertdialog').count(), 0)
+      await pill.waitFor({ state: 'detached' })
+      const needs = { id: 'th_0', archived: true, status: 'needs' }
+      assert.deepEqual(writes, [needs])
+      await page.evaluate(() => window.show(1, 'done'))
+      await draft.tap()
+      await pill.tap()
+      await settle.tap()
+      const retry = page.getByRole('button', { name: 'Retry' })
+      await retry.waitFor()
+      const done = { id: 'th_0', archived: true, status: 'done' }
+      assert.deepEqual(writes, [needs, done])
+      // A child can resume while the failed settlement is still on screen.
+      await page.evaluate(() => window.show(1))
+      await card.getByRole('button', { name: 'Park permits: Working', exact: true }).waitFor()
+      assert.equal(await retry.count(), 0)
+      assert.equal(await settle.count(), 0)
+      await page.evaluate(() => window.show(1, 'done'))
+      await retry.tap()
+      assert.ok(await draft.evaluate(node => node === document.activeElement))
+      await pill.waitFor({ state: 'detached' })
+      assert.deepEqual(writes, [needs, done, done])
+      assert.equal(await page.getByText('Reopen', { exact: true }).count(), 0)
+      assert.equal(await page.locator('.composer-dock').evaluate(node =>
+        node.getBoundingClientRect().top - document.querySelector('[aria-live="polite"].overflow-y-auto').getBoundingClientRect().bottom), 0)
+      assert.equal(await draft.inputValue(), 'Keep this draft')
+      await page.evaluate(() => window.show(1))
+      await pill.tap()
+      await page.locator('[data-thread-id="th_0"]').tap()
+      await page.waitForURL(/th_parent\/a\/thread%3Aag_0%2Fth_0/)
+      await page.getByRole('button', { name: 'Close', exact: true }).first().waitFor()
+      assert.deepEqual(writes, [needs, done, done])
+    } else {
+      assert.equal(await pill.count(), 0)
+      assert.equal(await draft.inputValue(), 'Keep this draft')
+    }
+
+    await page.goto(new URL('/?archived', base).href)
+    const heading = page.getByRole('heading', { level: 2, name: /Review notes/ })
+    await heading.waitFor()
+    assert.equal(await page.evaluate(() => window.isSettled()), true)
+    const reopen = page.getByText('Reopen', { exact: true })
+    assert.equal(await reopen.count(), phone ? 0 : 1)
+    if (phone) {
+      await heading.getByTitle('Rename').filter({ visible: true }).waitFor()
+      assert.equal(await page.getByText('Settled', { exact: true }).count(), 0)
+    } else {
+      await reopen.press('Enter')
+      await reopen.waitFor({ state: 'detached' })
+      assert.equal(await page.evaluate(() => window.isSettled()), false)
+      assert.ok(await heading.evaluate(node => node === document.activeElement))
+    }
+    assert.deepEqual(errors, [])
+    await page.close()
+  }
+} finally {
+  await browser.close()
+}

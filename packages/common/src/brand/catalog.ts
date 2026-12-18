@@ -1,0 +1,48 @@
+export const templateHeads: Record<string, string> = {
+  'ci-fixer': 'fig',
+  'pr-reviewer': 'vesper',
+  'ai-qa': 'mimo',
+  'incident-commander': 'dune',
+  'log-watcher': 'rolo',
+  'db-keeper': 'bloop',
+  'dependency-updater': 'sagu',
+  'docs-writer': 'nori',
+  'lead-researcher': 'tutti',
+  'outbound-writer': 'pip',
+  'x-scheduler': 'rolo',
+  'meeting-prep': 'kiko',
+  'crm-keeper': 'bloop',
+  'competitor-watch': 'vesper',
+  'growth-report': 'sagu',
+  'content-writer': 'fig',
+  'social-listener': 'pogo',
+  'support': 'mimo',
+  'ticket-triage': 'pip',
+  'help-center-writer': 'nori',
+  'customer-health': 'kiko',
+  'escalation-helper': 'dune',
+  'feedback-synthesizer': 'tutti',
+  'spec-writer': 'rolo',
+  'data-analyst': 'bloop',
+  'release-notes': 'fig',
+  'interview-notes': 'kiko',
+  'roadmap-keeper': 'sagu',
+  'standup-summary': 'pip',
+  'meeting-notes': 'pogo',
+  'recruiting-coordinator': 'vesper',
+}
+
+export const roles = {
+  growth: 'sagu', support: templateHeads.support, ops: 'dune', sales: 'tutti', finance: 'pip',
+  scout: 'kiko', recruit: templateHeads['recruiting-coordinator'], release: 'fig', party: 'rolo', sprout: 'bloop',
+}
+
+export const docHeads: Record<string, string> = {
+  ...roles, recruiter: roles.recruit,
+  artifacts: 'pogo', browser: 'kiko', chat: 'mimo', 'first-agent': 'hut',
+  harness: 'vesper', hermes: 'rolo', hut: 'hut', memory: 'nori',
+  notifications: 'bloop', permissions: 'vesper', routines: 'rolo',
+  'run-code': 'fig', security: 'vesper', skills: 'pip', 'sub-agents': 'fig',
+  tasks: 'pip', templates: 'kiko', threads: 'bloop', troubleshooting: 'dune',
+  uninstall: 'pogo', updates: 'hut', vault: 'nori', webhooks: 'mimo',
+}
