@@ -39,6 +39,7 @@ if(line){if(line.length>room)break;out.push(line);room-=line.length+1}at=end+1}
 if(at===0&&buf.length===${READ_BYTES})at=buf.length;let died="";if(!alive&&size){const n=Math.min(size,600),b=Buffer.alloc(n),fd=fs.openSync(file,"r");fs.readSync(fd,b,0,n,size-n);fs.closeSync(fd);const t=b.toString().trim();if(!t.endsWith("}"))died=t}
 console.log(JSON.stringify({alive,size,next:start+at,died}));if(out.length)console.log(out.join("\\n"))`
 
+export const NEEDS_NODE = 'command -v node >/dev/null || { echo "This needs Node.js on the computer."; exit 1; }; '
 export const WATCH = `const {spawn}=require("child_process"),fs=require("fs");const [id,log,line]=process.argv.slice(1);const {OPENHUT_GATEWAY:gw,OPENHUT_AGENT_TOKEN:token}=process.env;
 const ping=(kind,tries=0)=>gw?fetch(gw+"/coder/"+id+"/"+kind,{method:"POST",headers:{authorization:"Agent "+token},signal:AbortSignal.timeout(10000)}).then((r)=>{if(!r.ok)throw 0}).catch(()=>{if(tries<5)return new Promise((ok)=>setTimeout(ok,2000*2**tries)).then(()=>ping(kind,tries+1))}):Promise.resolve();
 const out=fs.openSync(log,"a");const cli=spawn("sh",["-c",line],{stdio:["ignore",out,out]});let soon;const watcher=fs.watch(log,()=>{soon??=setTimeout(()=>{soon=undefined;void ping("changed")},2000)});
@@ -54,7 +55,7 @@ function launch({ row, prompt, resume, append = false, env = '' }: { row: Run; p
   const line = `export PATH="$HOME/.local/bin:$PATH"; ${install}; ${env}${adapter.line({ args: [...JSON.parse(row.flags) as string[], prompt], session: row.session, resume, threadId: row.thread_id })}`
   const file = `${DIR}/${row.thread_id}.jsonl`
   const start = `${append ? '' : `: > ${file}; `}rm -f ${file}.exit; command -v setsid >/dev/null && S=setsid; nohup $S node -e ${quoted(WATCH)} ${row.thread_id} ${file} ${quoted(line)} > /dev/null 2>&1 < /dev/null & echo $! > ${DIR}/${row.thread_id}.pid`
-  return agentd.exec({ id: row.lead_id, timeoutMs: 30_000, command: `mkdir -p ${DIR} && cd ${folder(row.cwd ?? '~')} && (${start})` })
+  return agentd.exec({ id: row.lead_id, timeoutMs: 30_000, command: `${NEEDS_NODE}mkdir -p ${DIR} && cd ${folder(row.cwd ?? '~')} && (${start})` })
 }
 
 const kill = (row: Run) => agentd.exec({ id: row.lead_id, timeoutMs: 30_000, command: `p=$(cat ${DIR}/${row.thread_id}.pid 2>/dev/null) && { kill -TERM -$p 2>/dev/null || kill -TERM $p 2>/dev/null; for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 -$p 2>/dev/null || kill -0 $p 2>/dev/null || break; sleep 0.3; done; kill -KILL -$p 2>/dev/null || kill -KILL $p 2>/dev/null; for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 -$p 2>/dev/null || kill -0 $p 2>/dev/null || break; sleep 0.1; done; }; true` }).catch(() => undefined)

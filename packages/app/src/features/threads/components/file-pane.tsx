@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download01Icon, File01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { PHONE, useMedia } from '@/lib/media'
-import { I, PaneBar, PaneHead } from '@/components/kit'
+import { I, PaneHead } from '@/components/kit'
 import { LoadingState } from '@/components/loading-state'
 import { Md } from '@/components/markdown'
 import { requestBlob, RequestError } from '@/lib/api-client'
@@ -56,9 +56,8 @@ export function FilePane({ agentId, threadId, path, sheet, still, enlarged, tabs
   const download = useMutation({ mutationFn: () => saveFile({ agentId, threadId, path }) })
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card phone:bg-canvas">
     <PaneHead sheet={sheet} tabs={tabs} title={<span className="min-w-0 truncate font-medium">{name}</span>} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose}>
-      {phone && <Button variant="ghost" type="button" size="icon" className="float shrink-0 rounded-full bg-card" aria-label="Download" title="Download" disabled={download.isPending} onClick={() => download.mutate()}><I icon={Download01Icon} size={16} className="phone:size-5" /></Button>}
+      <Button variant="ghost" type="button" size="icon" className={cn('shrink-0', phone && 'float rounded-full bg-card')} aria-label="Download" title="Download" disabled={download.isPending} onClick={() => download.mutate()}><I icon={Download01Icon} size={16} className="phone:size-5" /></Button>
     </PaneHead>
-    {!phone && <PaneBar><span className="flex-1" /><Button variant="secondary" type="button" size="sm" disabled={download.isPending} onClick={() => download.mutate()}><I icon={Download01Icon} size={14} />Download</Button></PaneBar>}
     <Feedback className="px-4" error={download.error} message="Couldn’t download the file. Try Download again." />
     <div className={cn('relative min-h-0 flex-1 overflow-auto', still && 'pointer-events-none')}>
       {video && (broken

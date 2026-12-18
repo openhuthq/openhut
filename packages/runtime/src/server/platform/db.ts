@@ -65,9 +65,15 @@ export async function migrate(): Promise<void> {
   await exec('drop schema if exists wanted cascade; create schema wanted; set search_path to wanted')
   try { await createAll() } finally { await exec('set search_path to public') }
   const threadless = await lacksColumn({ table: 'chat_file', column: 'thread_id' })
+  const unallocated = await lacksColumn({ table: 'agent', column: 'compute_billed' })
   await addMissingColumns()
   await exec('drop schema wanted cascade')
   await createAll()
+  // Legacy meters may include time paid for before the team switched to compute credits.
+  // Only attribute past charges when the meters reconcile with the team's balance.
+  if (unallocated) await exec(`update agent set compute_billed = round(compute_usd::numeric, 6)
+    where org_id in (select org.id from org join agent on agent.org_id = org.id
+      group by org.id having sum(round(agent.compute_usd::numeric, 6)) = org.compute_used and org.compute_used > 0)`)
   if (threadless) await chatFilesToThreads()
   await creditsOffModels()
 }
@@ -170,7 +176,7 @@ const createAll = (): Promise<void> => orgScope.everywhere(async () => {
     net integer unique not null check (net between 1 and 250), code_execution boolean not null default true,
     web_browser boolean not null default false, coders text[] not null default '{}', shared boolean not null default false, auto_archive_days integer default 1,
     awake boolean not null default false, channel_key text not null, token_epoch integer not null default 0,
-    compute_usd real not null default 0, last_active_at timestamptz, created_at timestamptz not null default now())`.execute(db)
+    compute_usd real not null default 0, compute_billed numeric not null default 0, last_active_at timestamptz, created_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists avatar (
     agent_id text not null references agent(id) on delete cascade, platform text not null check (platform in ('github', 'discord')),
     sha256 text, png text, url text, nick boolean not null default false, primary key (agent_id, platform))`.execute(db)
@@ -227,7 +233,7 @@ async function dropRetired(): Promise<void> {
   }
   await exec('drop table if exists computer; alter table agent drop column if exists runs_on, drop column if exists harness')
   await oneMemoryList()
-  await exec("alter table agent add column if not exists coders text[] not null default '{}'")
+  await exec("alter table agent add column if not exists coders text[] not null default '{}', add column if not exists ssh text")
   await sql`update agent set soul = ${DEFAULT_SOUL} where soul = ''`.execute(db)
 }
 

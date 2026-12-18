@@ -77,6 +77,11 @@ export const settings = {
     const secret: Record<string, string[]> = { claude: ['seat_token', 'seat_at'], codex: ['codex_tokens', 'codex_at'] }
     for (const name of [...secret[provider] ?? [`provider_key_${provider}`], `provider_models_${provider}`]) await forget(name)
   },
+  sshKey: (): string | undefined => {
+    const sealed = rows.get('ssh_key')
+    return sealed ? unseal(sealed) : undefined
+  },
+  setSshKey: (key: string) => write('ssh_key', seal(key)),
   update: (): string | undefined => rows.get('update') || undefined,
   setUpdate: (record: string) => write('update', record),
   timeZone: (): string => rows.get('time_zone') || Intl.DateTimeFormat().resolvedOptions().timeZone,

@@ -36,6 +36,8 @@ import { useChannels, useDeleteChannel } from '@/features/agents/api/channels'
 import { useCreateGrant, useGrants } from '@/lib/queries/grants'
 import { useUpdateAgent } from '@/lib/queries/agents'
 import { ORDER } from '@/features/agents/channels/channel-kinds'
+import { useIsAdmin } from '@/lib/queries/people'
+import { SshDialog } from '@/components/ssh-dialog'
 import { ModelRows } from '@/features/agents/components/model-rows'
 import { useConnections } from '@/lib/queries/connections'
 import { byName, connectionBrand, integration, kindNote } from '@/config/catalog'
@@ -188,8 +190,8 @@ function GeneralPane({ agent }: { agent: Agent }) {
         <PushRow agent={agent} />
       </Group>
       <Group title="Capabilities" note={`Running code is always on. Turn on what else ${agent.name} may use.`}>
-        <label className={GROW}><Tile hue="text-hue-sky" icon={Globe02Icon} /><Two title="Browser" note="A real Chrome it drives, and you can take over" />
-          <Switch className="ml-auto" checked={agent.browser} aria-label="Browser" disabled={!agent.canEdit || browser.isPending} onCheckedChange={() => browser.mutate({ browser: !agent.browser })} /></label>
+        <label className={GROW}><Tile hue="text-hue-sky" icon={Globe02Icon} /><Two title="Browser" note={agent.ssh ? 'Needs a Cloud computer' : 'A real Chrome it drives, and you can take over'} />
+          <Switch className="ml-auto" checked={agent.browser && !agent.ssh} aria-label="Browser" disabled={!agent.canEdit || !!agent.ssh || browser.isPending} onCheckedChange={() => browser.mutate({ browser: !agent.browser })} /></label>
         <Feedback className="px-3 py-2" error={browser.error} message="Couldn’t change browser access. Try again." />
         <CoderRows agent={agent} onChange={(selected) => coders.mutate({ coders: selected })} />
         <Feedback className="px-3 py-2" error={coders.error} message="Couldn’t save coding tools. Choose them again." />
@@ -225,13 +227,17 @@ function Two({ title, note }: { title: string; note: string }) {
 
 function ComputerRow({ agent }: { agent: Agent }) {
   const cloud = !!useCloudUrl()
+  const admin = useIsAdmin()
+  const [editing, setEditing] = useState(false)
   const memory = (agent.browser ? AGENT_BOX.computerMemoryMib : AGENT_BOX.memoryMib) / 1024
-  const chips = [`${AGENT_BOX.cpus} vCPU`, `${memory} GB`, ...agent.browser ? ['Chrome'] : []]
+  const chips = agent.ssh ? [agent.ssh, 'No credits used'] : [`${AGENT_BOX.cpus} vCPU`, `${memory} GB`, ...agent.browser ? ['Chrome'] : []]
   const [tone, word]: [Tone, string] = agent.asleep ? ['off', 'Asleep'] : agent.health === 'starting' ? ['wait', 'Starting'] : agent.health === 'answering' ? ['on', 'Awake'] : ['bad', 'Not answering']
-  return <div className={cn(GROW, 'py-2')}><Tile hue="text-hue-teal" icon={cloud ? CloudIcon : DEVICE_ICONS.server} />
-    <span className="grid min-w-0 flex-1 gap-1"><span className="text-sm text-ink">{cloud ? 'Cloud' : 'This server'}</span>
+  return <div className={cn(GROW, 'py-2')}><Tile hue="text-hue-teal" icon={cloud && !agent.ssh ? CloudIcon : DEVICE_ICONS.server} />
+    <span className="grid min-w-0 flex-1 gap-1"><span className="text-sm text-ink">{agent.ssh ? 'Your computer' : cloud ? 'Cloud' : 'This server'}</span>
       <span className="flex flex-wrap gap-1.5">{chips.map((chip) => <span key={chip} className="rounded-md bg-hover px-1.5 py-px text-xs text-body">{chip}</span>)}</span></span>
-    <span className="flex items-center gap-1.5 text-sm text-body"><Dot tone={tone} />{word}</span>
+    {!agent.ssh && <span className="flex items-center gap-1.5 text-sm text-body"><Dot tone={tone} />{word}</span>}
+    {cloud && admin && <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>Change</Button>}
+    {editing && <SshDialog agent={agent} onClose={() => setEditing(false)} />}
   </div>
 }
 
