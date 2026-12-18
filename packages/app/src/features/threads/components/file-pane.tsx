@@ -1,0 +1,82 @@
+import { useState, type ReactNode } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Download01Icon, File01Icon } from '@hugeicons/core-free-icons'
+import { Button } from '@/components/ui/button'
+import { PHONE, useMedia } from '@/lib/media'
+import { I, PaneBar, PaneHead } from '@/components/kit'
+import { LoadingState } from '@/components/loading-state'
+import { Md } from '@/components/markdown'
+import { requestBlob, RequestError } from '@/lib/api-client'
+import { homeFileKey, thumbKey } from '@/lib/query-keys'
+import { Feedback } from '@/components/feedback'
+import { cn } from '@/lib/utils'
+import { withBase } from '@/lib/base'
+import { saveFile, threadPath } from '@/features/threads/api/threads'
+import { FullTable } from '@/features/threads/components/table-pane'
+import { parseCsv } from '@/lib/csv'
+
+const IMAGES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' }
+const VIDEOS = new Set(['mp4', 'm4v', 'webm', 'mov'])
+const TEXT = new Set(['md', 'markdown', 'txt', 'json', 'csv', 'log', 'yaml', 'yml', 'toml', 'xml', 'html', 'css', 'js', 'ts', 'tsx', 'py', 'sh', 'sql'])
+const MAX_TEXT = 200_000
+const TRIES = 2
+
+export const FILE_PREFIX = 'file:'
+
+const extOf = (path: string) => path.slice(path.lastIndexOf('.') + 1).toLowerCase()
+
+export function opensInPane(path: string): boolean {
+  const ext = extOf(path)
+  return ext in IMAGES || TEXT.has(ext) || VIDEOS.has(ext)
+}
+
+export function FilePane({ agentId, threadId, path, sheet, still, enlarged, tabs, onEnlarge, onClose }: { agentId: string; threadId: string; path: string; sheet?: boolean; still?: boolean; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
+  const phone = useMedia(PHONE)
+  const ext = extOf(path)
+  const image = IMAGES[ext]
+  const video = VIDEOS.has(ext)
+  const [broken, setBroken] = useState(false)
+  const url = `${threadPath(threadId)}/files?${new URLSearchParams({ path })}`
+  const client = useQueryClient()
+  const thumb = image ? client.getQueryData<string>(thumbKey({ agentId, path })) : undefined
+  const file = useQuery({
+    queryKey: homeFileKey({ agentId, path }),
+    queryFn: async ({ signal }) => {
+      if (thumb) return { kind: 'image' as const, url: thumb }
+      const blob = await requestBlob({ of: agentId, path: url, signal })
+      if (image) return { kind: 'image' as const, url: URL.createObjectURL(new Blob([blob], { type: image })) }
+      return { kind: 'text' as const, text: blob.size > MAX_TEXT ? `${await blob.slice(0, MAX_TEXT).text()}\n…` : await blob.text() }
+    },
+    enabled: !video,
+    staleTime: 30_000,
+    retry: (count, error) => count < TRIES && !(error instanceof RequestError),
+  })
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  const data = file.data
+  const download = useMutation({ mutationFn: () => saveFile({ agentId, threadId, path }) })
+  return <div className="flex min-h-0 w-full flex-1 flex-col bg-card phone:bg-canvas">
+    <PaneHead sheet={sheet} tabs={tabs} title={<span className="min-w-0 truncate font-medium">{name}</span>} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose}>
+      {phone && <Button variant="ghost" type="button" size="icon" className="float shrink-0 rounded-full bg-card" aria-label="Download" title="Download" disabled={download.isPending} onClick={() => download.mutate()}><I icon={Download01Icon} size={16} className="phone:size-5" /></Button>}
+    </PaneHead>
+    {!phone && <PaneBar><span className="flex-1" /><Button variant="secondary" type="button" size="sm" disabled={download.isPending} onClick={() => download.mutate()}><I icon={Download01Icon} size={14} />Download</Button></PaneBar>}
+    <Feedback className="px-4" error={download.error} message="Couldn’t download the file. Try Download again." />
+    <div className={cn('relative min-h-0 flex-1 overflow-auto', still && 'pointer-events-none')}>
+      {video && (broken
+        ? <LoadingState failed icon={File01Icon} line={`Couldn’t play ${name}`} onRetry={() => setBroken(false)} />
+        : <div className="absolute inset-0 flex items-center justify-center p-6"><video key={path} src={withBase(url)} controls playsInline preload="metadata" onError={() => setBroken(true)} className="block max-h-full max-w-full rounded-lg" /></div>)}
+      {!video && file.isPending && <LoadingState icon={File01Icon} line={`Loading ${name}…`} />}
+      {file.error && <LoadingState failed icon={File01Icon} line={`Couldn’t load ${name}`} sub={file.error.message} onRetry={() => void file.refetch()} />}
+      {data?.kind === 'image' && <div className="grid min-h-full place-items-center p-6"><img src={data.url} alt={name} className="block max-h-full max-w-full rounded-lg object-contain" /></div>}
+      {data?.kind === 'text' && <TextView ext={ext} text={data.text} />}
+    </div>
+  </div>
+}
+
+function TextView({ ext, text }: { ext: string; text: string }) {
+  if (ext === 'md' || ext === 'markdown') return <div className="mx-auto max-w-[760px] px-8 py-7 phone:px-4 phone:pt-1"><Md text={text} className="doc" /></div>
+  if (ext === 'csv') {
+    const [head = [], ...rows] = parseCsv(text)
+    return <FullTable><thead><tr>{head.map((cell, index) => <th key={index}>{cell}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}>{row.map((cell, at) => <td key={at}>{cell}</td>)}</tr>)}</tbody></FullTable>
+  }
+  return <pre className="m-0 px-5 py-4 phone:px-4 phone:pt-1 font-mono text-xs/[18px] whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{text}</pre>
+}

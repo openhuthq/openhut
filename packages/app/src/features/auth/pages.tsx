@@ -1,0 +1,182 @@
+import { useEffect, useState } from 'react'
+import { Email, PASSWORD_MIN, type Invite } from '@openhut/common/team/team.ts'
+import { CloudError, useCloud } from '@/lib/cloud'
+import { Field } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { ErrorNote } from '@/components/error-note'
+import { Glyph } from '@/components/glyph'
+import { useCreatePerson, useCreateSession, useFinishReset, useInviteLink, useJoin, useStartReset } from '@/features/auth/api'
+import { signInError } from '@/features/auth/sign-in-error'
+import { useSetup } from '@/lib/queries/setup'
+import { useMe } from '@/lib/queries/people'
+import { AuthForm, BIG, EntryScreen } from '@/features/auth/entry'
+import { CredentialFields } from '@/features/auth/credential-fields'
+import { fieldError, RequestError } from '@/lib/api-client'
+import { formValues } from '@/lib/form'
+import { navigate, Redirect } from '@/lib/router'
+import { authCall } from '@/lib/auth-call'
+
+const query = (name: string) => new URLSearchParams(location.search).get(name) ?? ''
+const QUIET = 'h-auto text-[13px] font-normal text-mute'
+
+function checkDetails(form: HTMLFormElement) {
+  const data = new FormData(form)
+  const email = String(data.get('email') ?? '').trim()
+  const invalid = (param: string, message: string) => {
+    const field = form.elements.namedItem(param)
+    if (field instanceof HTMLInputElement) field.focus()
+    return new RequestError({ param, message, status: 400 })
+  }
+  if (data.has('name') && !String(data.get('name')).trim()) return invalid('name', 'Enter your name.')
+  if (!Email.safeParse(email).success) return invalid('email', 'Enter an email address, like you@company.com.')
+  if (data.has('password') && String(data.get('password')).length < PASSWORD_MIN) return invalid('password', `Use at least ${PASSWORD_MIN} characters.`)
+  return null
+}
+
+export function SetupPage() {
+  const [invalid, setInvalid] = useState<Error | null>(null)
+  const setup = useSetup()
+  const createPerson = useCreatePerson()
+  // The app sends a signed-out visitor on to /login ("Welcome back"); a signed-in one stays.
+  if (setup.data?.open === false) return <Redirect to="/" />
+  return <AuthForm title="Create your account" line="You’re first here, so this is the owner account." error={invalid ?? createPerson.error}
+    fields={['email', 'password']} busy={createPerson.isPending} button="Create account" foot="After this, people join by invite link."
+    onSubmit={(event) => {
+      const failure = checkDetails(event.currentTarget)
+      setInvalid(failure)
+      if (failure) return
+      const field = formValues(event)
+      createPerson.mutate({ email: field('email').trim(), password: field('password') })
+    }}>
+    <CredentialFields error={invalid ?? createPerson.error} />
+  </AuthForm>
+}
+
+export function SignInPage() {
+  const { data: setup, error } = useSetup()
+  const createSession = useCreateSession()
+  const [forgot, setForgot] = useState(false)
+  const [linking, setLinking] = useState(false)
+  if (!setup) return <EntryScreen title="Welcome back" line={error?.message} />
+  if (setup.open) return <Redirect to={`/setup${location.search}`} />
+  if (setup.cloudUrl) return <CloudSignIn to={setup.cloudUrl} />
+  if (setup.passwordSignIn && forgot) return <ForgotPassword onBack={() => setForgot(false)} />
+  if (linking) return <EmailLink onBack={() => setLinking(false)} />
+  const emailSignIn = setup.emailSignIn ?? setup.passwordReset
+  const methods = <>
+    {setup.googleSignIn && <a href="/api/google-sign-in" className={`${BIG} inline-flex items-center rounded-lg border border-hair text-ink no-underline hover:bg-hover`}><Glyph name="google_sign_in" size={16} />Continue with Google</a>}
+    {emailSignIn && <Button type="button" variant="outline" className={`${BIG} text-ink`} onClick={() => setLinking(true)}>Email me a sign-in link</Button>}
+  </>
+  const failure = createSession.error ?? signInError(location.search)
+  const invite = 'No account? Ask the owner for an invite.'
+  const line = query('joined') ? 'You’re on the team. Sign in the way you did before.' : 'Sign in to OpenHut.'
+  if (!setup.passwordSignIn) return <EntryScreen title="Welcome back" line={line} foot={invite}>
+    <ErrorNote message={failure?.message} />
+    {methods}
+  </EntryScreen>
+  return <AuthForm title="Welcome back" line={line} error={failure ?? null}
+    fields={['email', 'password']} busy={createSession.isPending} button="Sign in"
+    foot={<span>{invite}{setup.passwordReset && <> · <Button type="button" variant="link" className={QUIET} onClick={() => setForgot(true)}>Forgot password</Button></>}</span>}
+    onSubmit={(event) => {
+      const field = formValues(event)
+      createSession.mutate({ email: field('email').trim(), password: field('password') })
+    }}>
+    {methods}
+    {(emailSignIn || setup.googleSignIn) && <div className="flex items-center gap-3 text-xs text-mute before:h-px before:flex-1 before:bg-hair after:h-px after:flex-1 after:bg-hair">or</div>}
+    <Field strong label="Email" error={fieldError(createSession.error, 'email')}>{(control) => <Input {...control} name="email" type="email" required autoComplete="email" placeholder="you@company.com" />}</Field>
+    <Field strong label="Password" error={fieldError(createSession.error, 'password')}>{(control) => <Input {...control} name="password" type="password" required autoComplete="current-password" />}</Field>
+  </AuthForm>
+}
+
+function CloudSignIn({ to }: { to: string }) {
+  useEffect(() => { location.replace(to) }, [to])
+  return null
+}
+
+const signInBack = (onClick: () => void) => ({ label: 'Back to sign in', onClick })
+
+function EmailLink({ onBack }: { onBack: () => void }) {
+  const [sent, setSent] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<Error | null>(null)
+  if (sent) return <EntryScreen title="Check your email" mood="asleep" line={<>If <span className="break-all text-ink">{sent}</span> is on the team, a sign-in link is on its way. It works once, for 10 minutes.</>} back={signInBack(onBack)} />
+  return <AuthForm title="Email me a link" line="No password needed. We’ll email you a link that signs you in." error={error} fields={['email']} busy={busy} button="Send link" back={signInBack(onBack)}
+    onSubmit={(event) => {
+      const email = formValues(event)('email')
+      setBusy(true)
+      authCall('/sign-in/magic-link', { email, callbackURL: '/' }).then(() => setSent(email), setError).finally(() => setBusy(false))
+    }}>
+    <Field strong label="Email">{(control) => <Input {...control} name="email" type="email" required autoComplete="email" placeholder="you@company.com" />}</Field>
+  </AuthForm>
+}
+
+function ForgotPassword({ onBack }: { onBack: () => void }) {
+  const start = useStartReset()
+  if (start.isSuccess) return <EntryScreen title="Check your email" line="If that email is on the team, a link to pick a new password is on its way. It works for an hour." back={signInBack(onBack)} />
+  return <AuthForm title="Forgot password" line="We’ll email you a link to pick a new one." error={start.error} fields={['email']} busy={start.isPending} button="Send link"
+    back={signInBack(onBack)}
+    onSubmit={(event) => start.mutate({ email: formValues(event)('email') })}>
+    <Field strong label="Email" error={fieldError(start.error, 'email')}>{(control) => <Input {...control} name="email" type="email" required autoComplete="email" placeholder="you@company.com" />}</Field>
+  </AuthForm>
+}
+
+export function ResetPage() {
+  const finish = useFinishReset()
+  const setup = useSetup()
+  if (!setup.data) return <EntryScreen title="Pick a new password" line={setup.error?.message} />
+  if (!setup.data.passwordSignIn) return <Redirect to="/login" />
+  return <AuthForm title="Pick a new password" line="You’ll be signed in, and signed out everywhere else." error={finish.error} fields={['password']} busy={finish.isPending} button="Save password"
+    onSubmit={(event) => finish.mutate({ token: query('token'), password: formValues(event)('password') })}>
+    <Field strong label="New password" hint="8 or more characters." error={fieldError(finish.error, 'password')}>{(control) => <Input {...control} name="password" type="password" required autoComplete="new-password" />}</Field>
+  </AuthForm>
+}
+
+export function InvitePage({ token }: { token: string }) {
+  const invite = useInviteLink(token)
+  const setup = useSetup()
+  const me = useMe()
+  const createPerson = useJoin()
+  const [invalid, setInvalid] = useState<Error | null>(null)
+  if (invite.error) return <EntryScreen title="This link doesn’t work" line={invite.error.message} foot={<a className={QUIET} href="/login">Sign in</a>} />
+  if (!invite.data || !setup.data || me.isPending) return <EntryScreen title="Join your team" line={setup.error?.message} />
+  if (me.data) return <EntryScreen title="You’re already on this team" line={`You’re signed in as ${me.data.user.email}.`}>
+    <Button type="button" className={BIG} onClick={() => navigate('/', true)}>Open OpenHut</Button>
+  </EntryScreen>
+  if (setup.data.cloudUrl) return <CloudInvite invite={invite.data} token={token} url={setup.data.cloudUrl} />
+  const password = setup.data.passwordSignIn
+  return <AuthForm title="Join your team" line={`You’re invited as ${invite.data.role === 'admin' ? 'an admin' : 'a member'}. ${password ? 'Pick your name and password.' : 'Enter your details, then sign in to continue.'}`} error={invalid ?? createPerson.error}
+    fields={['name', 'email', 'password']} busy={createPerson.isPending} button="Join"
+    foot={<span>Have an account? <a className={QUIET} href="/login">Sign in</a></span>}
+    onSubmit={(event) => {
+      const failure = checkDetails(event.currentTarget)
+      setInvalid(failure)
+      if (failure) return
+      const field = formValues(event)
+      createPerson.mutate({ inviteToken: token, name: field('name'), email: field('email').trim(), password: password ? field('password') : undefined })
+    }}>
+    <Field strong label="Your name" error={fieldError(invalid ?? createPerson.error, 'name')}>{(control) => <Input {...control} name="name" required autoComplete="name" maxLength={80} placeholder="Sam Lee" />}</Field>
+    {password ? <CredentialFields error={invalid ?? createPerson.error} email={invite.data.email} /> : <Field strong label="Email" error={fieldError(invalid ?? createPerson.error, 'email')}>{(control) => <Input {...control} name="email" type="email" required autoComplete="email" defaultValue={invite.data?.email} placeholder="you@company.com" />}</Field>}
+  </AuthForm>
+}
+
+function CloudInvite({ invite, token, url }: { invite: Invite; token: string; url: string }) {
+  const account = useCloud()
+  const join = useJoin()
+  const role = invite.role === 'admin' ? 'an admin' : 'a member'
+  if (account.isPending) return <EntryScreen title="Join your team" line="Checking your account…" />
+  if (account.error instanceof CloudError && account.error.status === 401) return <EntryScreen title="Join your team"
+    line={invite.email ? `Sign in as ${invite.email} to join as ${role}.` : `Sign in to join as ${role}.`}>
+    <Button type="button" className={BIG} onClick={() => location.assign(`${url}/#${location.pathname}`)}>Sign in to join</Button>
+  </EntryScreen>
+  if (!account.data) return <EntryScreen title="Couldn’t check your account" line="Check your connection and try again.">
+    <Button type="button" className={BIG} onClick={() => void account.refetch()}>Try again</Button>
+  </EntryScreen>
+  const { name, email } = account.data
+  if (invite.email && invite.email !== email) return <EntryScreen title="This invite is for another account"
+    line={`You’re signed in as ${email}. Open this link in a private window and sign in as ${invite.email}.`} />
+  return <EntryScreen title="Join your team" line={`You’ll join as ${role} using ${email}.`}>
+    <ErrorNote message={join.error?.message} />
+    <Button type="button" className={BIG} disabled={join.isPending} onClick={() => join.mutate({ inviteToken: token, name: name.trim().slice(0, 80) || email.split('@')[0]!, email })}>{join.isPending ? 'Joining…' : 'Join'}</Button>
+  </EntryScreen>
+}

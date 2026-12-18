@@ -1,0 +1,17 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { shouldResume } from '../../../src/features/threads/wake.ts'
+
+test('a stale active turn cannot restart a completed reply while its snapshot is delayed', () => {
+  const gap = { turn: 'm2', completed: 'm2', resuming: null, stored: new Set(['m1']) }
+  assert.equal(shouldResume(gap), false)
+  assert.equal(shouldResume({ ...gap, completed: null, stored: new Set(['m1', 'm2']) }), false)
+  assert.equal(shouldResume({ ...gap, turn: 'm3' }), true)
+})
+
+test('resume once on reload and allow retry after an interrupted resume', () => {
+  const reload = { turn: 'm2', completed: null, resuming: null, stored: new Set(['m1']) }
+  assert.equal(shouldResume(reload), true)
+  assert.equal(shouldResume({ ...reload, resuming: 'm2' }), false)
+  assert.equal(shouldResume(reload), true)
+})
