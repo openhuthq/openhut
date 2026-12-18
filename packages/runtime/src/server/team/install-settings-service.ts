@@ -4,17 +4,15 @@ import type { InstallSettings, UpdateInstallSettings } from '@openhut/common/tea
 import { config } from '../platform/config.ts'
 import { publicAddress } from '../platform/address.ts'
 import { db } from '../platform/db.ts'
-import { emit, log } from '../platform/events.ts'
-import { HttpError, messageOf } from '../platform/http-error.ts'
+import { emit } from '../platform/events.ts'
+import { HttpError } from '../platform/http-error.ts'
 import { settings } from '../platform/settings.ts'
 import { smtp } from '../integrations/smtp/smtp.ts'
 import { connectionService } from '../../plugins/connections/connection-service.ts'
 import { sharedGoogleClient } from '../../plugins/connections/google.ts'
 import { requireAdmin, type Caller } from './identity.ts'
 import { emailDomain, googleRedirectUri } from './auth.ts'
-import { orgScope } from '../platform/org-scope.ts'
-
-const USAGE_MS = 86_400_000
+import { track } from '../platform/track.ts'
 
 export const installSettingsService = {
   async get({ actor }: { actor: Caller }): Promise<InstallSettings> {
@@ -28,7 +26,7 @@ export const installSettingsService = {
       address: { url: settings.address() ?? null, certificateUntil: servedByProxy() ? null : await certificateUntil(), proxy: servedByProxy() },
       google: { set: !!google || !!sharedGoogleClient(), signIn: signIn.google, clientId: google?.id ?? null, signInRedirectUri: googleRedirectUri(), connectionsRedirectUri: connectionService.redirectUrl() },
       smtp: { set: !!mail, host: mail?.host ?? null, port: mail?.port ?? null, user: mail?.user || null, from: mail?.from ?? null },
-      usageData: settings.usageData(),
+      usageData: settings.sharing(),
       githubFooter: settings.githubFooter(),
       website: settings.website() ?? null,
       name: settings.teamName() ?? null,
@@ -71,7 +69,8 @@ export const installSettingsService = {
       if (!password && !google && !settings.smtp()) throw new HttpError(409, 'Keep at least one way to sign in. Turn on Google, email links or passwords.')
       await settings.setSignIn({ google, password, domains })
     }
-    if (patch.usageData !== undefined) await settings.setUsageData(patch.usageData)
+    if (patch.usageData !== undefined) await settings.setSharing(patch.usageData)
+    if (patch.usageData === false) await track.forget()
     if (patch.githubFooter !== undefined) await settings.setGithubFooter(patch.githubFooter)
     if (patch.website !== undefined) await settings.setWebsite(patch.website ? websiteOf(patch.website) : null)
     if (patch.name !== undefined) await settings.setTeamName(patch.name)
@@ -85,10 +84,6 @@ export const installSettingsService = {
     if (!server) throw new HttpError(409, 'Set up email first.')
     await smtp.send({ server, to: actor.email, subject: 'OpenHut test email', text: `Email from ${publicAddress()} works. Invites and password resets can go out now.` })
     return { object: 'test_email', to: actor.email }
-  },
-
-  startUsageData(): void {
-    setInterval(() => void orgScope.each(sendUsage).catch((err: unknown) => log.warn({ event: 'usage.failed', error: messageOf(err) })), USAGE_MS).unref()
   },
 }
 
@@ -108,15 +103,5 @@ function certificateUntil(): Promise<string | null> {
       resolve(until && socket.authorized ? new Date(until).toISOString() : null)
     })
     socket.on('error', () => resolve(null)).on('timeout', () => { socket.destroy(); resolve(null) })
-  })
-}
-
-async function sendUsage(): Promise<void> {
-  if (!settings.usageData()) return
-  const { agents } = await db.selectFrom('agent').select((eb) => eb.fn.countAll<number>().as('agents')).executeTakeFirstOrThrow()
-  const events = [{ name: 'instance_active', properties: { agents: Number(agents) }, at: Date.now() }]
-  await fetch(`${config.releaseUrl}/api/events`, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(20_000),
-    body: JSON.stringify({ instance: await settings.installId(), version: config.version, kind: 'server', events }),
   })
 }

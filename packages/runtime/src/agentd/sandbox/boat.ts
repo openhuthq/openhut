@@ -188,10 +188,13 @@ export const boat: Sandboxes = {
     if (UP.includes(box.state)) await push({ id, box: box.id, spec: (saved(id) ?? missing(id)).spec })
   },
 
-  async costs() {
-    const listed = (await boxes()).filter((box) => box.labels['openhut.agent'])
-    const priced = await Promise.all(listed.map(async (box) => [box.labels['openhut.agent']!, (await call<{ dollars: number }>('GET', `/sandboxes/${box.id}/usage`)).dollars] as const))
-    return Object.fromEntries(priced)
+  async cost(id) {
+    const box = await find(id)
+    if (!box) return { usd: 0 }
+    const { dollars: usd, seconds: billed, billingMultiplier: factor } = await call<{ dollars: number; seconds?: number; billingMultiplier?: number }>('GET', `/sandboxes/${box.id}/usage`)
+    // Boat weights machine-seconds by size. Undo that weighting to show elapsed time.
+    const elapsed = typeof billed === 'number' && billed >= 0 && typeof factor === 'number' && factor > 0 ? Math.round(billed / factor) : undefined
+    return { usd, box: box.id, ...elapsed !== undefined && elapsed <= 2_147_483_647 && { seconds: elapsed } }
   },
 }
 

@@ -21,7 +21,7 @@ export function useAgents() {
     placeholderData: cloud ? () => wakingAgents({ cloud, base: BASE }) : undefined,
   })
   const pending = useMutationState({ filters: { mutationKey: [UPDATE], status: 'pending' }, select: (mutation) => ({ id: String(mutation.options.mutationKey?.[1]), body: mutation.state.variables as UpdateAgent }) })
-  return { ...agents, data: withPending({ agents: agents.data, pending: pending.filter(({ body }) => body.ssh === undefined) }) }
+  return { ...agents, data: withPending({ agents: agents.data, pending: pending.filter(({ body }) => body.computerId === undefined) }) }
 }
 
 const UPDATE = 'agent-update'
@@ -60,7 +60,7 @@ export function useUpdateAgent(agentId: string) {
     mutationKey: [UPDATE, agentId],
     mutationFn: (body: UpdateAgent) => request({ schema: Agent, of: agentId, path: agentPath(agentId), method: 'PATCH', body }),
     onMutate: async (body) => {
-      if (body.ssh !== undefined) return
+      if (body.computerId !== undefined) return
       await Promise.all([client.cancelQueries({ queryKey: AGENTS_KEY, exact: true }), client.cancelQueries({ queryKey: agentKey(agentId) })])
       client.setQueryData<Agent>(agentKey(agentId), (agent) => agent && { ...agent, ...body })
       client.setQueryData<Agent[]>(AGENTS_KEY, (agents) => agents?.map((each) => each.id === agentId ? { ...each, ...body } : each))

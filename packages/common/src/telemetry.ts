@@ -1,86 +1,69 @@
+export const SOURCES = ['search', 'reddit', 'github', 'x', 'direct', 'other'] as const
+export type Source = typeof SOURCES[number]
+
+type Shape = { text: readonly string[]; numbers: readonly string[] }
 export const TELEMETRY_EVENTS = {
-  install_script_fetched: ['client'],
-  release_downloaded: [],
-  app_downloaded: ['platform', 'location'],
-  app_started: [],
-  setup_completed: [],
-  instance_active: ['agents'],
-  agent_created: ['model'],
-  agent_deleted: [],
-  channel_connected: ['kind'],
-  channel_removed: ['kind'],
-  connection_created: ['kind'],
-  skill_edited: [],
-  skill_deleted: [],
-  memory_edited: [],
-  dashboard_page_viewed: ['page'],
-  message_sent: ['channel', 'agent_name'],
-  download_clicked: ['platform', 'location'],
-  github_clicked: ['location'],
-  self_host_clicked: ['location'],
-  web_app_clicked: ['location'],
-} as const satisfies Record<string, readonly string[]>
+  web_app_clicked: { text: ['location', 'source'], numbers: [] },
+  self_host_clicked: { text: ['location', 'source'], numbers: [] },
+  download_clicked: { text: ['platform', 'location', 'source'], numbers: [] },
+  team_created: { text: ['source'], numbers: [] },
+  model_connected: { text: [], numbers: [] },
+  member_joined: { text: [], numbers: [] },
+  run_finished: { text: ['asked_by', 'outcome'], numbers: ['ms', 'cost_usd'] },
+  container_stopped: { text: [], numbers: ['cost_usd'] },
+  credits_exhausted: { text: [], numbers: [] },
+} as const satisfies Record<string, Shape>
 
 export const TELEMETRY_MAX_BATCH = 100
-// What a browser on openhut.dev may send without an instance (private/site/public/track.js).
-export const BROWSER_EVENTS: readonly TelemetryName[] = ['download_clicked', 'github_clicked', 'self_host_clicked', 'web_app_clicked']
-export const INSTALL_KINDS = ['mac', 'linux', 'server'] as const
+export const BROWSER_EVENTS: readonly TelemetryName[] = ['web_app_clicked', 'self_host_clicked', 'download_clicked']
+export const INSTALL_KINDS = ['cloud', 'server'] as const
 
 export type TelemetryName = keyof typeof TELEMETRY_EVENTS
-export type TelemetryEvent = { name: TelemetryName; properties: Record<string, string | number>; at: number }
+export type TelemetryEvent = { id?: string; name: TelemetryName; properties: Record<string, string | number>; at: number }
 export type InstallKind = typeof INSTALL_KINDS[number]
-// From an install: instance and version. openhut.dev (site: true, with the Cloud's stats token) may also send none, and adds the sender's country.
 export type TelemetryBatch = { instance?: string; version?: string; kind?: InstallKind; country?: string; events: TelemetryEvent[] }
 
 const VALUE = /^[A-Za-z0-9][\w.+-]{0,31}$/
-const MAX_COUNT = 10_000_000
-const MAX_AGE_MS = 30 * 86_400_000
+const MAX_NUMBER = 1_000_000_000
+const MAX_AGE_MS = 90 * 86_400_000
 const MAX_AHEAD_MS = 3_600_000
-const NAME = /^[^\u0000-\u001f\u007f]{1,64}$/
-const INSTANCE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const VERSION = /^[\w.+-]{1,32}$/
 const COUNTRY = /^[A-Z]{2}$/
+
+export const isCountry = (value: unknown): value is string => typeof value === 'string' && COUNTRY.test(value) && value !== 'XX'
 
 export function isTelemetryName(name: string): name is TelemetryName {
   return Object.hasOwn(TELEMETRY_EVENTS, name)
 }
 
-export function telemetryEvent({ name, properties = {}, at = Date.now() }: { name: string; properties?: Record<string, unknown>; at?: number }): TelemetryEvent | undefined {
-  if (!isTelemetryName(name)) return undefined
-  const allowed: readonly string[] = TELEMETRY_EVENTS[name]
-  const kept = allowed.flatMap((key): [string, string | number][] => {
-    const value = properties[key]
-    if (typeof value === 'number') return Number.isInteger(value) && value >= 0 && value <= MAX_COUNT ? [[key, value]] : []
-    const pattern = patternOf(key)
-    return typeof value === 'string' && pattern.test(value) ? [[key, value]] : []
-  })
+export function telemetryEvent({ id, name, properties = {}, at = Date.now() }: { id?: string; name: string; properties?: Record<string, unknown>; at?: number }): TelemetryEvent | undefined {
+  if (!isTelemetryName(name) || (id !== undefined && !UUID.test(id))) return undefined
+  const { text, numbers }: Shape = TELEMETRY_EVENTS[name]
   const now = Date.now()
   if (!Number.isFinite(at) || at < now - MAX_AGE_MS || at > now + MAX_AHEAD_MS) return undefined
-  return { name, properties: Object.fromEntries(kept), at: Math.trunc(at) }
+  const kept = [
+    ...text.filter((key) => VALUE.test(String(properties[key] ?? ''))).map((key) => [key, String(properties[key])] as const),
+    ...numbers.flatMap((key) => {
+      const value = properties[key]
+      return typeof value === 'number' && value >= 0 && value <= MAX_NUMBER ? [[key, value] as const] : []
+    }),
+  ]
+  return { ...id && { id }, name, properties: Object.fromEntries(kept), at: Math.trunc(at) }
 }
 
-export function telemetryBatch(value: unknown, { site = false }: { site?: boolean } = {}): TelemetryBatch | undefined {
+export function telemetryBatch(value: unknown): TelemetryBatch | undefined {
   if (!isRecord(value) || !Array.isArray(value.events) || value.events.length > TELEMETRY_MAX_BATCH) return undefined
   const { instance, version, country } = value
-  const anonymous = site && instance === undefined && version === undefined
-  if (!anonymous && (typeof instance !== 'string' || !INSTANCE.test(instance) || typeof version !== 'string' || !VERSION.test(version))) return undefined
+  const anonymous = instance === undefined && version === undefined
+  if (!anonymous && (typeof instance !== 'string' || !UUID.test(instance) || typeof version !== 'string' || !VERSION.test(version))) return undefined
   const kind = INSTALL_KINDS.find((each) => each === value.kind)
   const events = value.events.flatMap((each) => {
     if (!isRecord(each) || typeof each.name !== 'string') return []
-    const event = telemetryEvent({ name: each.name, properties: isRecord(each.properties) ? each.properties : {}, at: typeof each.at === 'number' ? each.at : undefined })
+    const event = telemetryEvent({ id: typeof each.id === 'string' ? each.id : undefined, name: each.name, properties: isRecord(each.properties) ? each.properties : {}, at: typeof each.at === 'number' ? each.at : undefined })
     return event ? [event] : []
   })
-  return {
-    ...(!anonymous && { instance, version }),
-    ...(kind && { kind }),
-    ...(site && typeof country === 'string' && COUNTRY.test(country) && { country }),
-    events,
-  }
-}
-
-function patternOf(key: string): RegExp {
-  if (key.endsWith('_name')) return NAME
-  return VALUE
+  return { ...!anonymous && { instance, version }, ...kind && { kind }, ...!anonymous && isCountry(country) && { country }, events }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

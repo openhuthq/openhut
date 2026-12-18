@@ -65,6 +65,7 @@ export async function migrate(): Promise<void> {
   await exec('drop schema if exists wanted cascade; create schema wanted; set search_path to wanted')
   try { await createAll() } finally { await exec('set search_path to public') }
   const threadless = await lacksColumn({ table: 'chat_file', column: 'thread_id' })
+  const unsent = await lacksColumn({ table: 'agent', column: 'compute_sent' })
   const unallocated = await lacksColumn({ table: 'agent', column: 'compute_billed' })
   await addMissingColumns()
   await exec('drop schema wanted cascade')
@@ -74,7 +75,9 @@ export async function migrate(): Promise<void> {
   if (unallocated) await exec(`update agent set compute_billed = round(compute_usd::numeric, 6)
     where org_id in (select org.id from org join agent on agent.org_id = org.id
       group by org.id having sum(round(agent.compute_usd::numeric, 6)) = org.compute_used and org.compute_used > 0)`)
+  if (unsent) await exec('update agent set compute_sent = compute_billed; update org set compute_out = true where compute_used >= compute_granted')
   if (threadless) await chatFilesToThreads()
+  await shareComputers()
   await creditsOffModels()
 }
 
@@ -139,7 +142,7 @@ const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`
 const createAll = (): Promise<void> => orgScope.everywhere(async () => {
   await addOrgIds()
   await sql`create table if not exists org (id text primary key, slug text unique not null, name text not null default '',
-    needs_model boolean not null default false, compute_granted numeric, compute_used numeric not null default 0, created_at timestamptz not null default now())`.execute(db)
+    needs_model boolean not null default false, compute_granted numeric, compute_used numeric not null default 0, compute_out boolean not null default false, created_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists account (
     id text primary key, email text unique not null, name text not null default '', picture text, email_verified boolean not null default false,
     two_factor_enabled boolean not null default false, approved_at timestamptz, created_at timestamptz not null default now(), updated_at timestamptz not null default now())`.execute(db)
@@ -176,7 +179,13 @@ const createAll = (): Promise<void> => orgScope.everywhere(async () => {
     net integer unique not null check (net between 1 and 250), code_execution boolean not null default true,
     web_browser boolean not null default false, coders text[] not null default '{}', shared boolean not null default false, auto_archive_days integer default 1,
     awake boolean not null default false, channel_key text not null, token_epoch integer not null default 0,
-    compute_usd real not null default 0, compute_billed numeric not null default 0, last_active_at timestamptz, created_at timestamptz not null default now())`.execute(db)
+    compute_usd real not null default 0, compute_seconds integer, compute_billed numeric not null default 0,
+    compute_sent numeric not null default 0, compute_box text, compute_before_usd real not null default 0, compute_before_seconds integer not null default 0, last_active_at timestamptz, created_at timestamptz not null default now())`.execute(db)
+  await sql`create table if not exists event (
+    id text primary key, name text not null, properties jsonb not null default '{}', created_at timestamptz not null, sent_at timestamptz)`.execute(db)
+  await sql`create table if not exists team_computer (
+    id text primary key, name text not null, address text not null, cpus integer, memory_gb integer, created_at timestamptz not null default now(),
+    last_used_at timestamptz, failed_at timestamptz, failed_agent text)`.execute(db)
   await sql`create table if not exists avatar (
     agent_id text not null references agent(id) on delete cascade, platform text not null check (platform in ('github', 'discord')),
     sha256 text, png text, url text, nick boolean not null default false, primary key (agent_id, platform))`.execute(db)
@@ -206,6 +215,8 @@ const createAll = (): Promise<void> => orgScope.everywhere(async () => {
   for (const plugin of plugins()) await plugin.migrate?.(db)
   await addOrgIds()
   await dropRetired()
+  await sql`create unique index if not exists team_computer_address on team_computer (org_id, address)`.execute(db)
+  await sql`create index if not exists event_by_time on event (org_id, created_at)`.execute(db)
   await sql`create index if not exists message_by_thread on message (org_id, thread_id, id)`.execute(db)
   if (orgScope.single) await sql`insert into org (id, slug) values (${HOME_ORG}, 'home') on conflict do nothing`.execute(db)
   for (const row of (await sql<{ id: string; slug: string }>`select id, slug from org`.execute(db)).rows) orgScope.remember(row)
@@ -233,8 +244,15 @@ async function dropRetired(): Promise<void> {
   }
   await exec('drop table if exists computer; alter table agent drop column if exists runs_on, drop column if exists harness')
   await oneMemoryList()
-  await exec("alter table agent add column if not exists coders text[] not null default '{}', add column if not exists ssh text")
+  await exec("alter table agent add column if not exists coders text[] not null default '{}', add column if not exists computer_id text")
   await sql`update agent set soul = ${DEFAULT_SOUL} where soul = ''`.execute(db)
+}
+
+async function shareComputers(): Promise<void> {
+  if (await lacksColumn({ table: 'agent', column: 'ssh' })) return
+  await sql`insert into team_computer (org_id, id, name, address) select org_id, 'cmp_' || substr(md5(org_id || ssh), 1, 8), split_part(ssh, '@', 2), ssh from agent where ssh is not null group by org_id, ssh on conflict do nothing`.execute(db)
+  await sql`update agent set computer_id = team_computer.id from team_computer where agent.ssh is not null and agent.computer_id is null and team_computer.org_id = agent.org_id and team_computer.address = agent.ssh`.execute(db)
+  await exec('alter table agent drop column ssh')
 }
 
 async function oneMemoryList(): Promise<void> {

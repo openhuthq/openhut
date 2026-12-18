@@ -37,7 +37,7 @@ import { useCreateGrant, useGrants } from '@/lib/queries/grants'
 import { useUpdateAgent } from '@/lib/queries/agents'
 import { ORDER } from '@/features/agents/channels/channel-kinds'
 import { useIsAdmin } from '@/lib/queries/people'
-import { SshDialog } from '@/components/ssh-dialog'
+import { sizeOf, useComputers } from '@/lib/queries/computers'
 import { ModelRows } from '@/features/agents/components/model-rows'
 import { useConnections } from '@/lib/queries/connections'
 import { byName, connectionBrand, integration, kindNote } from '@/config/catalog'
@@ -190,8 +190,8 @@ function GeneralPane({ agent }: { agent: Agent }) {
         <PushRow agent={agent} />
       </Group>
       <Group title="Capabilities" note={`Running code is always on. Turn on what else ${agent.name} may use.`}>
-        <label className={GROW}><Tile hue="text-hue-sky" icon={Globe02Icon} /><Two title="Browser" note={agent.ssh ? 'Needs a Cloud computer' : 'A real Chrome it drives, and you can take over'} />
-          <Switch className="ml-auto" checked={agent.browser && !agent.ssh} aria-label="Browser" disabled={!agent.canEdit || !!agent.ssh || browser.isPending} onCheckedChange={() => browser.mutate({ browser: !agent.browser })} /></label>
+        <label className={GROW}><Tile hue="text-hue-sky" icon={Globe02Icon} /><Two title="Browser" note={agent.computer ? 'Needs OpenHut Cloud' : 'A real Chrome it drives, and you can take over'} />
+          <Switch className="ml-auto" checked={agent.browser && !agent.computer} aria-label="Browser" disabled={!agent.canEdit || !!agent.computer || browser.isPending} onCheckedChange={() => browser.mutate({ browser: !agent.browser })} /></label>
         <Feedback className="px-3 py-2" error={browser.error} message="Couldn’t change browser access. Try again." />
         <CoderRows agent={agent} onChange={(selected) => coders.mutate({ coders: selected })} />
         <Feedback className="px-3 py-2" error={coders.error} message="Couldn’t save coding tools. Choose them again." />
@@ -228,17 +228,32 @@ function Two({ title, note }: { title: string; note: string }) {
 function ComputerRow({ agent }: { agent: Agent }) {
   const cloud = !!useCloudUrl()
   const admin = useIsAdmin()
-  const [editing, setEditing] = useState(false)
+  const computers = useComputers().data
+  const move = useUpdateAgent(agent.id)
+  const mine = agent.computer && computers?.find(({ id }) => id === agent.computer?.id)
   const memory = (agent.browser ? AGENT_BOX.computerMemoryMib : AGENT_BOX.memoryMib) / 1024
-  const chips = agent.ssh ? [agent.ssh, 'No credits used'] : [`${AGENT_BOX.cpus} vCPU`, `${memory} GB`, ...agent.browser ? ['Chrome'] : []]
+  const hosted = [`${AGENT_BOX.cpus} vCPU`, `${memory} GB`, ...agent.browser ? ['Chrome'] : []]
+  const chips = agent.computer ? [...mine ? sizeOf(mine) : [], 'No credits used'] : hosted
+  const here = cloud ? 'OpenHut Cloud' : 'This server'
   const [tone, word]: [Tone, string] = agent.asleep ? ['off', 'Asleep'] : agent.health === 'starting' ? ['wait', 'Starting'] : agent.health === 'answering' ? ['on', 'Awake'] : ['bad', 'Not answering']
-  return <div className={cn(GROW, 'py-2')}><Tile hue="text-hue-teal" icon={cloud && !agent.ssh ? CloudIcon : DEVICE_ICONS.server} />
-    <span className="grid min-w-0 flex-1 gap-1"><span className="text-sm text-ink">{agent.ssh ? 'Your computer' : cloud ? 'Cloud' : 'This server'}</span>
-      <span className="flex flex-wrap gap-1.5">{chips.map((chip) => <span key={chip} className="rounded-md bg-hover px-1.5 py-px text-xs text-body">{chip}</span>)}</span></span>
-    {!agent.ssh && <span className="flex items-center gap-1.5 text-sm text-body"><Dot tone={tone} />{word}</span>}
-    {cloud && admin && <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>Change</Button>}
-    {editing && <SshDialog agent={agent} onClose={() => setEditing(false)} />}
-  </div>
+  const pick = (computerId: string | null) => { if (computerId !== (agent.computer?.id ?? null)) move.mutate({ computerId }) }
+  return <>
+    <div className={cn(GROW, 'py-2')}><Tile hue="text-hue-teal" icon={cloud && !agent.computer ? CloudIcon : DEVICE_ICONS.server} />
+      <span className="grid min-w-0 flex-1 gap-1"><span className="truncate text-sm text-ink">{agent.computer?.name ?? here}</span>
+        <span className="flex flex-wrap gap-1.5">{chips.map((chip) => <span key={chip} className="rounded-md bg-hover px-1.5 py-px text-xs text-body">{chip}</span>)}</span></span>
+      {!agent.computer && <span className="flex items-center gap-1.5 text-sm text-body"><Dot tone={tone} />{word}</span>}
+      {cloud && admin && <DropdownMenu>
+        <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="sm" disabled={move.isPending} />}>{move.isPending ? 'Moving…' : 'Change'}</DropdownMenuTrigger>
+        <MenuCard label="Computer" row>
+          {computers?.map((each) => <Choice key={each.id} name={each.name} detail={sizeOf(each).join(' · ')} selected={each.id === agent.computer?.id} onClick={() => pick(each.id)} />)}
+          <Choice name="OpenHut Cloud" detail="Uses credits" selected={!agent.computer} onClick={() => pick(null)} />
+          <Choice name="Connect a computer…" onClick={() => navigate('/settings/computers?open=connect')} />
+        </MenuCard>
+      </DropdownMenu>}
+    </div>
+    {cloud && admin && <p className="m-0 px-3 py-2 text-xs text-mute">If you move it, files stay on the old computer. Browser needs OpenHut Cloud.</p>}
+    {move.error && <p role="alert" className="m-0 px-3 py-2 text-[13px] text-fail">{move.error.message}</p>}
+  </>
 }
 
 const CODER_ROWS = [

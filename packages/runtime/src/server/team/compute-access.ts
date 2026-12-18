@@ -11,11 +11,11 @@ export async function computeBalance() {
 }
 
 export async function usesCloudComputer(agentId: string): Promise<boolean> {
-  const row = await db.selectFrom('agent').select('ssh').where('id', '=', agentId).executeTakeFirst()
-  return !row?.ssh
+  const row = await db.selectFrom('agent').select('computer_id').where('id', '=', agentId).executeTakeFirst()
+  return !row?.computer_id
 }
 
 export async function requireComputer(agentId?: string): Promise<void> {
   if (agentId && !await usesCloudComputer(agentId)) return
-  if ((await computeBalance()).left === 0) throw new HttpError(402, 'Out of compute credits. See Billing for hosting options.')
+  if ((await computeBalance()).left === 0) throw new HttpError(402, 'Out of compute credits. See Usage for hosting options.')
 }

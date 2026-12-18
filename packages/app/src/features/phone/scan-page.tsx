@@ -9,7 +9,9 @@ import { Hut } from '@/components/hut'
 import { openhut } from '@/lib/openhut'
 import { useEdgeSwipe } from '@/lib/edge'
 import { navigate } from '@/lib/router'
-import { CLOUD, hutAt, launchTo, returnTo } from '@/lib/huts'
+import { CLOUD, hutAt, hutOf, launchTo, returnTo } from '@/lib/huts'
+import { reachable } from '@/lib/reach'
+import { Capacitor } from '@capacitor/core'
 import { hereUrl, cameraAllowed, forgetHut, cameraDenied, coverLoad, inLauncher, LAUNCHER, onCameraAllowed, onLink, openHut, savedHuts, savedInstance, scan, shown, signIn, signInUrl, type Hut as SavedHut } from '@/lib/native'
 
 const DEV_LINKS = import.meta.env.DEV || import.meta.env.VITE_PHONE_DEV_LINKS === '1'
@@ -26,7 +28,13 @@ function store(key: string, value: string | null) {
   try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value) } catch { return }
 }
 
-export function useSignInLink({ enabled = true, onStart, onWrong }: { enabled?: boolean; onStart?: () => void; onWrong?: () => void } = {}) {
+// An https page can't fetch an http hut (mixed content), except on Android, which allows it: the shell's Can't reach guard catches those.
+function answers(url: URL): Promise<boolean> {
+  if (location.protocol === 'https:' && url.protocol === 'http:' && Capacitor.getPlatform() !== 'android') return Promise.resolve(true)
+  return reachable(hutOf(url))
+}
+
+export function useSignInLink({ enabled = true, onStart, onWrong, onDown }: { enabled?: boolean; onStart?: () => void; onWrong?: () => void; onDown?: (host: string) => void } = {}) {
   useEffect(() => enabled ? onLink(async (link) => {
     if (!DEV_LINKS) return shown()
     const url = URL.canParse(link) ? signInUrl(new URL(link).searchParams.get('url') ?? '') : undefined
@@ -35,6 +43,10 @@ export function useSignInLink({ enabled = true, onStart, onWrong }: { enabled?: 
       shown()
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       return navigate('/huts?already=1')
+    }
+    if (url && onDown && !await answers(url)) {
+      shown()
+      return onDown(url.host)
     }
     if (url) {
       onStart?.()
@@ -47,7 +59,9 @@ export function useSignInLink({ enabled = true, onStart, onWrong }: { enabled?: 
 }
 
 export function ScanPage({ expired = false }: { expired?: boolean }) {
-  const [problem, setProblem] = useState<'wrong' | 'camera'>()
+  const [problem, setProblem] = useState<'wrong' | 'camera' | 'unreachable'>()
+  const [down, setDown] = useState('')
+  const [checking, setChecking] = useState(false)
   const adding = new URLSearchParams(location.search).get('add')
   const [back, setBack] = useState(() => adding && URL.canParse(adding) ? adding.replace(/\/+$/, '') : undefined)
   const page = useRef<HTMLDivElement>(null)
@@ -75,7 +89,8 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
       if (next) location.replace(next); else setReady(true)
     })
   }, [ready])
-  useSignInLink({ onStart: () => setSigning(true), onWrong: () => setProblem('wrong') })
+  const unreachableAt = (host: string) => { setDown(host); setProblem('unreachable') }
+  useSignInLink({ onStart: () => setSigning(true), onWrong: () => setProblem('wrong'), onDown: unreachableAt })
   const tap = async () => {
     if (cameraDenied() || !await cameraAllowed()) return setProblem('camera')
     setProblem(undefined)
@@ -87,6 +102,10 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
     if (!text) return
     const url = signInUrl(text)
     if (!url) return setProblem('wrong')
+    setChecking(true)
+    const up = await answers(url)
+    setChecking(false)
+    if (!up) return unreachableAt(url.host)
     setSigning(true)
     await signIn(url)
   }
@@ -104,13 +123,13 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
     <Hut className="mb-7 size-24" />
     <span className="flex items-center gap-2 text-base text-body"><Spinner />Signing in…</span>
   </div>
-  const wrong = problem === 'wrong'
+  const wrong = problem === 'wrong' || problem === 'unreachable'
   const unreachable = new URLSearchParams(location.search).get('unreachable')
   if (unreachable && !problem) return <Unreachable host={unreachable} />
   const another = !!adding || (!!unreachable && !!back)
   const again = lapsed && !wrong
-  const title = expired ? 'This code expired' : wrong ? 'That’s not a sign-in code' : again ? `Sign in again to ${lapsed.name}` : another ? 'Add a hut' : 'Welcome to OpenHut'
-  const line = expired ? 'Each code works once, for 5 minutes. Make a new one in Settings › Phone on your computer.' : again ? `You’re signed out of ${location.host}. Scan the code in Settings › Phone there.` : another ? 'Scan the code in Settings › Phone on that hut, on your computer.' : 'Scan the code in Settings › Phone on your computer.'
+  const title = expired ? 'This code expired' : problem === 'unreachable' ? `Can’t reach ${down}` : wrong ? 'That’s not a sign-in code' : again ? `Sign in again to ${lapsed.name}` : another ? 'Add a hut' : 'Welcome to OpenHut'
+  const line = expired ? 'Each code works once, for 5 minutes. Make a new one in Settings › Phone on your computer.' : problem === 'unreachable' ? `${down} isn’t answering. Check the hut is running and this phone can reach it.` : again ? `You’re signed out of ${location.host}. Scan the code in Settings › Phone there.` : another ? 'Scan the code in Settings › Phone on that hut, on your computer.' : 'Scan the code in Settings › Phone on your computer.'
   return <div ref={page} className={'flex h-dvh flex-col overflow-y-auto bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-center text-ink'}>
     <title>{`${title} · OpenHut`}</title>
     {back && (adding || expired || wrong || lapsed) && <><Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50 flex h-11 items-center gap-0.5 px-1 text-base text-ink" onClick={() => goBack(back)}><I icon={ArrowLeft01Icon} size={20} />Back</Button><EdgeBack page={page} onBack={() => goBack(back)} /></>}
@@ -124,7 +143,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
         <p role="alert" className="m-0 text-base/[21px] text-balance text-body">Couldn’t open the camera. Let OpenHut use it in Settings, then come back.</p>
         <Button type="button" className={BIG} onClick={() => { store(RETURN_KEY, '1'); location.href = 'app-settings:' }}>Open Settings</Button>
       </>}
-      {problem !== 'camera' && <Button type="button" className={BIG} onClick={() => void tap()}><I icon={QrCodeIcon} size={20} />{expired || problem === 'wrong' ? 'Scan again' : 'Scan QR code'}</Button>}
+      {problem !== 'camera' && <Button type="button" className={BIG} disabled={checking} onClick={() => void tap()}>{checking ? <><Spinner />Checking…</> : <><I icon={QrCodeIcon} size={20} />{expired || wrong ? 'Scan again' : 'Scan QR code'}</>}</Button>}
       {inLauncher() && !back && <Button type="button" variant="link" className="h-11 text-base font-normal text-mute" onClick={() => location.replace(`${CLOUD}/`)}>Sign in with email</Button>}
     </div>
   </div>

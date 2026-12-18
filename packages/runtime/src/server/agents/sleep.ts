@@ -105,7 +105,7 @@ async function pause(row: { id: string }): Promise<void> {
   try {
     await agentd.pause({ id: row.id })
   } catch (error) {
-    // Leave the computer eligible for another pause on the next billing check.
+    // Leave the computer eligible for another pause when the meter is next read.
     await db.updateTable('agent').set({ awake: true }).where('id', '=', row.id).execute()
     throw error
   }

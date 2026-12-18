@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CLOUD, hutAt, launchTo, ordered, placeOf, returnTo, signInUrl, withHut, withoutHut, type Hut } from '../../src/lib/huts.ts'
+import { CLOUD, hutAt, launchTo, ordered, hutOf, placeOf, returnTo, signInUrl, withHut, withoutHut, type Hut } from '../../src/lib/huts.ts'
 
 const a: Hut = { origin: 'http://127.0.0.1:8799', name: 'OpenHut', website: null }
 const b: Hut = { origin: 'http://localhost:8800', name: 'OpenHut', website: null }
@@ -52,4 +52,9 @@ test('the launcher opens the saved hut, else Cloud sign-in; a scan, add, unreach
   assert.equal(launchTo({ instance: acme.origin, search: '' }), `${acme.origin}/`)
   assert.equal(launchTo({ instance: undefined, search: '' }), `${CLOUD}/`)
   for (const search of ['?scan', '?scan=now', '?add=x', '?unreachable=h', '?huts']) assert.equal(launchTo({ instance: undefined, search }), undefined)
+})
+
+test('a sign-in code names its hut: the origin plus any base path', () => {
+  assert.equal(hutOf(new URL('https://cloud.openhut.dev/acme/api/phone-codes/abc')), 'https://cloud.openhut.dev/acme')
+  assert.equal(hutOf(new URL('http://10.0.0.5:8080/api/phone-codes/abc')), 'http://10.0.0.5:8080')
 })

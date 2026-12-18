@@ -10,6 +10,7 @@ type Box = { id: string; state: string; name?: string; subdomain: string; labels
 const boxes = new Map<string, Box>()
 const calls: string[] = []
 const commands: { box: string; command: string; detached: boolean; stdin?: string }[] = []
+let meter = { dollars: 0.25, seconds: 300, billingMultiplier: 0.5 }
 let running = 'node\n'
 let snapshot: 'missing' | 'saving' | 'ready' = 'missing'
 let made = 0
@@ -43,7 +44,7 @@ const fake = createServer((req, res) => void (async () => {
     return send(200, { sandboxes: all.slice(from, from + 2), pageInfo: { nextCursor: from + 2 < all.length ? String(from + 2) : null } })
   }
   if (!box) return send(404, { error: { message: 'no such box' } })
-  if (req.method === 'GET' && path.endsWith('/usage')) return send(200, { dollars: 0.25 })
+  if (req.method === 'GET' && path.endsWith('/usage')) return send(200, meter)
   if (req.method === 'GET' && path.includes('/commands/')) return send(200, { running: false, exitCode: 0, stdout: '' })
   if (req.method === 'GET') return send(200, { sandbox: box })
   if (req.method === 'POST' && path.endsWith('/stop')) return frozen = frozen === box.id ? '' : frozen, box.state = 'archived', send(200, {})
@@ -213,7 +214,12 @@ test('a file body goes to the box on stdin, never on the command line', async ()
 })
 
 test('costs are per agent; removing deletes the box', async () => {
-  assert.deepEqual(await boat.costs?.(), { ag_boattest: 0.25 })
+  const cost = async () => { const { box, ...meter } = await boat.cost!('ag_boattest'); assert.ok(box); return meter }
+  assert.deepEqual(await cost(), { usd: 0.25, seconds: 600 })
+  meter = { ...meter, billingMultiplier: 2 }
+  assert.deepEqual(await cost(), { usd: 0.25, seconds: 150 })
+  meter = { ...meter, billingMultiplier: 0 }
+  assert.deepEqual(await cost(), { usd: 0.25 })
   await boat.remove('ag_boattest')
   assert.equal(boxes.size, 0)
 })

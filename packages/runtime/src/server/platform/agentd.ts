@@ -3,11 +3,10 @@ import { duplexPair, type Duplex } from 'node:stream'
 import * as z from 'zod/mini'
 import { db } from './db.ts'
 import { log } from './events.ts'
-import { HttpError } from './http-error.ts'
+import { HttpError, messageOf } from './http-error.ts'
 import { config } from './config.ts'
 import { agentApiUrl, agentSubnet } from './network.ts'
 import { orgScope } from './org-scope.ts'
-import { ssh } from './ssh.ts'
 
 // On Boat, even reading a file can resume a sleeping computer.
 const COMPUTE_COMMANDS = new Set(['resume', 'exec', 'skills', 'read', 'write', 'delete', 'stat'])
@@ -24,7 +23,7 @@ await local?.boot()
 export const agentd = {
   health: () => ask({ request: { cmd: 'health' }, doing: 'check its health', schema: z.object({ firewall: z.boolean(), imageReady: z.optional(z.boolean()), gvisor: z.optional(z.boolean()), features: z.optional(Features) }) }),
   ps: () => ask({ request: { cmd: 'ps' }, doing: 'list the agents', schema: z.object({ states: z.record(z.string(), z.string()) }) }),
-  costs: () => ask({ request: { cmd: 'costs' }, doing: 'read the agents\' compute cost', schema: z.object({ costs: z.record(z.string(), z.number()) }) }),
+  cost: ({ id }: { id: string }) => ask({ request: { cmd: 'cost', id }, doing: 'read the agent\'s compute cost', schema: z.object({ usd: z.number(), seconds: z.optional(z.number()), box: z.optional(z.string()) }) }),
   address: ({ id }: { id: string }) => ask({ request: { cmd: 'address', id }, doing: 'find the agent', schema: z.object({ url: z.nullable(z.string()) }) }),
   expose: ({ id, port }: { id: string; port: number }) => ask({ request: { cmd: 'expose', id, port }, doing: 'open the live preview', schema: z.object({ url: z.nullable(z.string()) }) }),
   apply: ({ id, net, files, browser, running, force = false, restart = true }: { id: string; net: number; files: AgentFiles; browser: boolean; running: boolean; force?: boolean; restart?: boolean }) =>
@@ -135,12 +134,13 @@ export function forgetStates(): void {
 }
 
 async function ask<S extends z.ZodMiniType>({ request, body, doing, schema }: { request: Record<string, unknown>; body?: string; doing: string; schema: S }): Promise<z.output<S>> {
-  const own = config.cloud && request.id && request.cmd !== 'rm' ? await db.selectFrom('agent').select('ssh').where('id', '=', String(request.id)).executeTakeFirst() : undefined
-  if (config.cloud && !own?.ssh && COMPUTE_COMMANDS.has(String(request.cmd))) {
+  const own = config.cloud && request.id && request.cmd !== 'cost' ? await ownComputer(String(request.id)) : undefined
+  if (config.cloud && !own && COMPUTE_COMMANDS.has(String(request.cmd))) {
     const { requireComputer } = await import('../team/compute-access.ts')
     await requireComputer()
   }
-  const reply = own?.ssh ? await ssh.answer({ on: own.ssh, request, body }) : await send({ request, body, doing })
+  if (own && request.cmd === 'rm') await answerOver({ computer: own, request }).catch((err: unknown) => log.warn({ event: 'computer.box_left', agent: String(request.id), error: messageOf(err) }))
+  const reply = own && request.cmd !== 'rm' ? await answerOver({ computer: own, request, body }) : await send({ request, body, doing })
   const failure = z.safeParse(Failure, reply)
   if (failure.success) throw new HttpError(502, `OpenHut couldn't ${doing}: ${failure.data.error}. Restart OpenHut and try again.`)
   const parsed = z.safeParse(schema, reply)
@@ -148,8 +148,18 @@ async function ask<S extends z.ZodMiniType>({ request, body, doing, schema }: { 
   return parsed.data
 }
 
+function ownComputer(agentId: string): Promise<{ id: string; address: string } | undefined> {
+  return db.selectFrom('agent').innerJoin('team_computer', 'team_computer.id', 'agent.computer_id').select(['team_computer.id', 'team_computer.address']).where('agent.id', '=', agentId).executeTakeFirst()
+}
+
+async function answerOver(call: { computer: { id: string; address: string }; request: Record<string, unknown>; body?: string }): Promise<object> {
+  const parts = await (await import('../team/hosted.ts')).hosted()
+  if (!parts) throw new HttpError(409, 'Your own computers are only available on Cloud.')
+  return parts.computers.answer(call)
+}
+
 function overSsh(): Promise<{ id: string }[]> {
-  return config.cloud ? orgScope.everywhere(() => db.selectFrom('agent').select('id').where('ssh', 'is not', null).execute()) : Promise.resolve([])
+  return config.cloud ? orgScope.everywhere(() => db.selectFrom('agent').select('id').where('computer_id', 'is not', null).execute()) : Promise.resolve([])
 }
 
 function send({ request, body = '', doing }: { request: Record<string, unknown>; body?: string; doing: string }): Promise<unknown> {

@@ -1,0 +1,76 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { config } from '../../../src/server/platform/config.ts'
+import { db, migrate } from '../../../src/server/platform/db.ts'
+import { emit } from '../../../src/server/platform/events.ts'
+import { settings } from '../../../src/server/platform/settings.ts'
+import { track } from '../../../src/server/platform/track.ts'
+import { rawEvents } from '../../../src/server/team/raw-events.ts'
+
+await migrate()
+await db.deleteFrom('setting').where('name', '=', 'model_seen').execute()
+await settings.reload()
+
+type Sent = { instance: string; version: string; kind: string; country?: string; events: { id: string; name: string; properties: Record<string, unknown>; at: number }[] }
+
+const until = async (done: () => boolean | Promise<boolean>) => {
+  for (let tries = 0; tries < 200 && !await done(); tries++) await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.ok(await done())
+}
+
+const finished = (id: string, agentId = 'ag_one') => emit({ name: 'run.finished', target: { type: 'run', id, agentId }, properties: { asked_by: 'schedule', outcome: 'done', ms: 1200, prompt: 'private' } })
+
+test('a server sends raw events only after Share, once each, and a failed send goes with the next', async (t) => {
+  const posts: Sent[] = []
+  let status = 202
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    posts.push(JSON.parse(String(init.body)) as Sent)
+    return new Response(null, { status })
+  })
+  Object.assign(config, { eventsUrl: 'https://events.invalid' })
+  t.after(() => { Object.assign(config, { eventsUrl: '' }) })
+  await db.insertInto('setting').values({ name: 'usage_data', value: 'on' }).execute()
+  await settings.reload()
+  await settings.setModelSeen()
+  await rawEvents.start()
+  finished('msg_before')
+  emit({ name: 'person.joined', target: { type: 'person', id: 'usr_a', role: 'member' } })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.equal(posts.length, 0)
+  assert.deepEqual(await db.selectFrom('event').select('id').execute(), [])
+
+  await settings.setSharing(true)
+  status = 503
+  finished('msg_one')
+  await until(() => posts.length === 1)
+  finished('msg_one')
+  status = 202
+  emit({ name: 'person.joined', target: { type: 'person', id: 'usr_owner', role: 'owner' } })
+  emit({ name: 'person.joined', target: { type: 'person', id: 'usr_b', role: 'member' } })
+  await until(async () => (await db.selectFrom('event').select('id').where('sent_at', 'is not', null).execute()).length === 2)
+  const { instance, version, kind, country, events } = posts.at(-1)!
+  assert.match(instance, /^[0-9a-f-]{36}$/)
+  assert.deepEqual([version, kind, country], [config.build, 'server', undefined])
+  assert.deepEqual(events.map(({ name, properties }) => ({ name, properties })), [
+    { name: 'run_finished', properties: { asked_by: 'schedule', outcome: 'done', ms: 1200 } },
+    { name: 'member_joined', properties: {} },
+  ])
+  assert.equal(events[0].id, posts[0].events[0].id)
+
+  emit({ name: 'provider.connected', target: { type: 'provider', id: 'openai' } })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.equal((await db.selectFrom('event').select('id').where('name', '=', 'model_connected').execute()).length, 0)
+  const calls = posts.length
+  await settings.setSharing(false)
+  finished('msg_after')
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.equal(posts.length, calls)
+})
+
+test('turning sharing off forgets what was waiting to be sent', async () => {
+  await settings.setSharing(true)
+  await track.event({ name: 'member_joined' })
+  assert.ok((await db.selectFrom('event').select('id').where('sent_at', 'is', null).execute()).length)
+  await track.forget()
+  assert.equal((await db.selectFrom('event').select('id').where('sent_at', 'is', null).execute()).length, 0)
+})

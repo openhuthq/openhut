@@ -24,8 +24,6 @@ export type AgentHealth = z.infer<typeof AgentHealth>
 export const Wanted = z.enum(['running', 'stopped'])
 export type Wanted = z.infer<typeof Wanted>
 
-export const SSH_ADDRESS = /^([a-z_][\w-]*)@([a-z0-9][a-z0-9.-]*)(?::(\d{1,5}))?$/i
-
 
 export const Agent = z.object({
   id: z.string(),
@@ -38,7 +36,7 @@ export const Agent = z.object({
   effort: z._default(Effort, DEFAULT_EFFORT),
   wanted: Wanted,
   asleep: z._default(z.boolean(), false),
-  ssh: z._default(z.nullable(z.string()), null),
+  computer: z._default(z.nullable(z.object({ id: z.string(), name: z.string() })), null),
   status: AgentStatus,
   health: z.nullable(AgentHealth),
   healthDetail: z.string(),
@@ -100,7 +98,7 @@ export const UpdateAgentFields = {
   model: z.optional(ModelKey),
   effort: z.optional(Effort),
   wanted: z.optional(Wanted),
-  ssh: z.optional(z.nullable(z.string().check(z.maxLength(200), z.regex(SSH_ADDRESS)))),
+  computerId: z.optional(z.nullable(z.string().check(z.maxLength(60)))),
   codeExecution: z.optional(z.boolean()),
   browser: z.optional(z.boolean()),
   coders: z.optional(Coders),

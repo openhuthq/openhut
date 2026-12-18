@@ -1,9 +1,9 @@
 import * as z from 'zod/mini'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { request, RequestError } from '@/lib/api-client'
+import { request } from '@/lib/api-client'
 import { openhut } from '@/lib/openhut'
 import { useCloudUrl } from '@/lib/queries/setup'
-import { CLOUD_KEY, CREDITS_KEY } from '@/lib/query-keys'
+import { CLOUD_KEY, CREDITS_KEY, USAGE_KEY } from '@/lib/query-keys'
 
 const Org = z.object({ slug: z.string(), name: z.string(), owner: z.optional(z.boolean()) })
 export type Org = z.infer<typeof Org>
@@ -20,13 +20,6 @@ export const SlugCheck = z.object({ available: z.boolean(), reason: z.optional(z
 export type SlugCheck = z.infer<typeof SlugCheck>
 
 const Balance = z.object({ granted: z.number(), used: z.number(), left: z.number() })
-const Tokens = z.object({ input: z.number(), output: z.number(), cached: z.number(), total: z.number() })
-const Usage = z.extend(Balance, {
-  other: z.number(),
-  agents: z.array(z.object({ id: z.string(), name: z.string(), used: z.number(), lifetime: z.number(), tokens: z.nullable(Tokens) })),
-})
-export type AgentUsage = z.infer<typeof Usage>['agents'][number]
-
 export class CloudError extends Error {
   readonly status: number
 
@@ -50,12 +43,7 @@ export function useCloud() {
 
 export function useCredits() {
   const cloudUrl = useCloudUrl()
-  return useQuery({ queryKey: CREDITS_KEY, queryFn: () => request({ schema: Balance, path: '/api/credits' }), enabled: !!cloudUrl, staleTime: 60_000, refetchInterval: 60_000, retry: false })
-}
-
-export function useCreditUsage() {
-  const cloudUrl = useCloudUrl()
-  return useQuery({ queryKey: [...CREDITS_KEY, 'usage'], queryFn: () => request({ schema: Usage, path: '/api/credits/usage' }), enabled: !!cloudUrl, refetchInterval: 60_000, retry: false })
+  return useQuery({ queryKey: CREDITS_KEY, queryFn: () => request({ schema: Balance, path: '/api/credits' }), enabled: !!cloudUrl, staleTime: 60_000, retry: false })
 }
 
 export function useTopUpInterest() {
@@ -65,21 +53,15 @@ export function useTopUpInterest() {
   })
 }
 
-export function missingCredits(error: Error | null): boolean {
-  return error instanceof RequestError && error.status === 409
-}
-
 export function useEnableCredits() {
   const client = useQueryClient()
   return useMutation({
     mutationKey: CREDITS_KEY,
     mutationFn: () => request({ schema: Balance, path: '/api/credits', method: 'POST' }),
     retry: false,
-    onSuccess: (balance) => {
-      client.setQueryData(CREDITS_KEY, balance)
-      void client.invalidateQueries({ queryKey: [...CREDITS_KEY, 'usage'] })
-    },
+    onSuccess: (balance) => client.setQueryData(CREDITS_KEY, balance),
     onError: () => client.invalidateQueries({ queryKey: CREDITS_KEY }),
+    onSettled: () => client.invalidateQueries({ queryKey: USAGE_KEY }),
   })
 }
 

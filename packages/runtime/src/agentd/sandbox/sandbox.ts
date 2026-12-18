@@ -31,6 +31,6 @@ export type Sandboxes = {
   list(): Promise<SandboxState[]>
   address?(id: string): Promise<string | undefined>
   expose?(id: string, port: number, inside?: boolean): Promise<string>
-  costs?(): Promise<Record<string, number>>
+  cost?(id: string): Promise<{ usd: number; seconds?: number; box?: string }>
   sync?(id: string): Promise<void>
 }

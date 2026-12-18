@@ -29,8 +29,8 @@ export function ComputerView(props: ComputerProps) {
   if (out) return children({ headerActions: null, actions: null, full: false, screen: <section role="alert" className="m-auto flex w-full max-w-md flex-col items-center gap-3 overflow-auto rounded-xl bg-card p-5 text-ink">
     <I icon={ComputerRemoveIcon} size={32} className="text-mute" />
     <strong className="text-base font-medium text-ink">Out of credits</strong>
-    <CreditActions agent={props.agent} />
-    <a href={withBase('/settings/billing')} className="text-sm font-medium text-ink underline underline-offset-2">View billing</a>
+    <CreditActions />
+    <a href={withBase('/settings/usage')} className="text-sm font-medium text-ink underline underline-offset-2">View usage</a>
   </section> })
   return <ConnectedComputer {...props} />
 }

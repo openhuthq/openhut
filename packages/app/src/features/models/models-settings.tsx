@@ -105,15 +105,11 @@ function DefaultModel({ providers, editable }: { providers: Provider[]; editable
   </Section>
 }
 
-export function UsageSettings({ hideEmpty = false }: { hideEmpty?: boolean }) {
+export function UsageSettings() {
   const admin = useAdmin()
   const testModel = admin.data?.seat.mode === 'test'
   const usage = useSeatUsage(!!admin.data && !testModel && admin.data.seat.set)
-  if (usage.data?.windows.length) return <Limits usage={usage.data} />
-  if (admin.isPending || usage.isLoading) return <SettingsSkeleton count={2} />
-  if (admin.error || usage.error) return <ErrorNote message={admin.error?.message ?? usage.error?.message} />
-  if (hideEmpty) return null
-  return <EmptyState art="usage" title="No usage yet" line="You’ll see usage here when an agent uses your Claude plan." />
+  return usage.data?.windows.length ? <Limits usage={usage.data} /> : null
 }
 
 function notesOf({ provider, testModel }: { provider: Provider; testModel: boolean }) {
