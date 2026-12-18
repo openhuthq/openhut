@@ -1,4 +1,4 @@
-export const SOURCES = ['search', 'reddit', 'github', 'x', 'direct', 'other'] as const
+export const SOURCES = ['search', 'organic', 'reddit', 'github', 'x', 'direct', 'other'] as const
 export type Source = typeof SOURCES[number]
 
 type Shape = { text: readonly string[]; numbers: readonly string[] }
