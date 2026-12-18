@@ -1,48 +1,192 @@
 <p align="center">
-  <a href="https://openhut.dev"><img src="packages/site/public/share/openhut.png" alt="OpenHut — proactive AI agents for your team" width="760"></a>
+  <a href="https://openhut.dev/"><img src="packages/common/src/brand/art/mimo.svg" width="32" alt=""><img src="packages/common/src/brand/art/sagu.svg" width="38" alt=""><img src="packages/common/src/brand/art/hut.svg" width="46" alt="OpenHut"><img src="packages/common/src/brand/art/dune.svg" width="38" alt=""><img src="packages/common/src/brand/art/tutti.svg" width="32" alt=""></a>
+</p>
+
+<h1 align="center">Proactive AI agents for your team</h1>
+
+<p align="center">Your agents review code, follow up on leads and report back in chat.</p>
+
+<p align="center">
+  <a href="https://cloud.openhut.dev/"><strong>Start in Cloud</strong></a> &nbsp; · &nbsp;
+  <a href="https://openhut.dev/docs/install/">Self-host on Linux →</a>
 </p>
 
 <p align="center">
-  <a href="https://openhut.dev/docs/install/"><strong>Self-host with Docker</strong></a> ·
-  <a href="https://cloud.openhut.dev/">Try OpenHut Cloud</a> ·
-  <a href="https://openhut.dev/docs/">Read the docs</a> ·
-  <a href="LICENSE">MIT license</a>
+  <a href="https://openhut.dev/download">Desktop app</a> &nbsp; · &nbsp;
+  <a href="https://apps.apple.com/us/app/openhut/id6836418708">iOS</a> &nbsp; · &nbsp;
+  <a href="https://play.google.com/apps/testing/dev.openhut.app">Android beta</a>
 </p>
-
-Give an agent a recurring job and work with it in a shared chat. For example, a support agent can check a duplicate charge, find both payments, and ask a teammate to approve a refund.
 
 <p align="center">
-  <img src="packages/site/public/changelog/threads.webp" width="48%" alt="Support waiting for approval on a refund while investigating a checkout bug">
-  <img src="packages/site/public/changelog/agent-inbox.webp" width="48%" alt="An agent asks a teammate whether to refund a duplicate charge">
+  <a href="https://openhut.dev/"><img src="assets/readme/writer.png" width="100%" alt="Writer turns notes into a post, revises it with feedback and asks when to schedule it."></a>
 </p>
 
-## Run OpenHut
+<p align="center">
+  <a href="https://openhut.dev/apps"><img src="assets/readme/works.png" width="600" alt="Works with Slack, GitHub, Linear, Gmail, Google Sheets, Postgres, PostHog, Discord and Telegram"></a>
+</p>
 
-Use a dedicated Linux server or VM with Docker. OpenHut runs a privileged container to manage the agents’ computers. The [installation guide](https://openhut.dev/docs/install/) covers hardware, networking and HTTPS.
+## Work together in chat
 
-```sh
-curl -fsSL https://openhut.dev | sh
-```
+**Slack** · Mention your agent in a channel or thread.
 
-Open the address the installer prints right away. The first person to open it becomes the owner. Connect a Claude or ChatGPT plan, or add a model API key. Then [create your first agent](https://openhut.dev/docs/first-agent/).
+<p align="center">
+  <a href="https://openhut.dev/#collaborate"><img src="assets/readme/slack.png" width="760" alt="Growth reports weekly signups and agrees to show trials separately next week."></a>
+</p>
 
-**Self-hosting** is free under the [MIT license](LICENSE). You pay for your server and model usage. **[OpenHut Cloud](https://openhut.dev/docs/cloud/)** hosts your team and charges credits for the time your agents’ computers run. Your model provider bills you separately.
+<details>
+<summary><strong>Microsoft Teams</strong> · Coming soon</summary>
 
-## Give your team a head start
+Share updates in chats and channels.
 
-- [Schedule work](https://openhut.dev/docs/routines/) like a weekday summary of failed builds.
-- [Connect your apps](https://openhut.dev/docs/apps/) and choose which actions [need approval](https://openhut.dev/docs/permissions/).
-- [Work in Slack](https://openhut.dev/docs/slack/), Telegram, Discord or the browser. Pick up the conversation with your teammates.
+<p align="center">
+  <a href="https://openhut.dev/#collaborate"><img src="assets/readme/teams.png" width="760" alt="Maya shares the launch checklist and Lena offers to review the French help page."></a>
+</p>
 
-## Run it locally
+</details>
 
-With Node.js 22.18 or newer, try a sample team with a test model and simulated computers.
+<details>
+<summary><strong>Telegram</strong> · Message your agent directly or add it to a group.</summary>
 
-```sh
-npm ci
-npm run demo
-```
+<p align="center">
+  <a href="https://openhut.dev/#collaborate"><img src="assets/readme/telegram.png" width="760" alt="Sales drafts a follow-up for Sam before the trial ends on Friday."></a>
+</p>
 
-Open the local address printed in your terminal. For a persistent development instance, use `npm run dev`.
+</details>
 
-The [public repository](https://github.com/openhuthq/openhut) contains release snapshots of the self-hosted app, runtime, shared packages and installer. We maintain hosted billing, team provisioning and deployment separately.
+## Keep your favorite harness
+
+OpenHut orchestrates Codex, Claude Code, and Gemini CLI in one chat.
+
+<p align="center">
+  <a href="https://openhut.dev/#code"><img src="assets/readme/release.png" width="695" alt="Release checks checkout in Safari, reviews sign-in security and drafts the release notes."></a>
+</p>
+
+## Browse together
+
+Watch your agent browse and take over anytime.
+
+- Stays signed in between chats
+- A private browser for each agent
+- Every click listed
+
+<p align="center">
+  <a href="https://openhut.dev/#browse"><img src="assets/readme/browser.png" width="485" alt="Scout browses Wikipedia with a Take over button below the live page."></a>
+</p>
+
+## Learn from feedback
+
+Your agent looks back on chats and remembers your preferences.
+
+<p align="center">
+  <a href="https://openhut.dev/#memory"><img src="assets/readme/feedback.png" width="485" alt="After you ask Support to include the ticket number in the subject, the next draft starts with [#1043]."></a>
+</p>
+
+## Set agent permissions
+
+Let your agent read code on its own and ask before it pushes changes.
+
+- [Choose who can use each agent](https://openhut.dev/docs/people/)
+- [Set permissions for each app action](https://openhut.dev/docs/permissions/)
+- [See what ran and who approved it](https://openhut.dev/docs/permissions/#activity)
+
+<p align="center">
+  <a href="https://openhut.dev/#trust"><img src="assets/readme/permissions.png" width="695" alt="Release asks for approval before pushing a fix for duplicate orders."></a>
+</p>
+
+[Read the security guide →](https://openhut.dev/docs/security/)
+
+## Schedules & alerts
+
+Start a job at a set time or when something changes.
+
+<p align="center">
+  <a href="https://openhut.dev/#events"><img src="assets/readme/schedule.png" width="625" alt="The Friday invoice check flags a price increase in the finance channel. A checkout alert prompts a fix for review."></a>
+</p>
+
+## Where your agents run
+
+Host the web app and agents together. Each agent gets its own container.
+
+| OpenHut Cloud | Self-host |
+| :---: | :---: |
+| <a href="https://cloud.openhut.dev/"><img src="assets/readme/hosted.png" width="200" alt="OpenHut Cloud"></a> | <a href="https://openhut.dev/docs/install/"><img src="assets/readme/server.png" width="200" alt="Your own Linux server"></a> |
+| We host it. Get $5 for your agents’ computers and connect your own model. | Bring a Linux server and a model. No Cloud account needed. |
+| [Start in Cloud →](https://cloud.openhut.dev/) | [Install with Docker →](https://openhut.dev/docs/install/) |
+
+## Compare team agents
+
+Compare hosting, approvals and the work agents can do on a schedule.
+
+| Feature | OpenHut | Lindy | Gumloop | Dust | Grok Bot |
+| --- | --- | --- | --- | --- | --- |
+| Built for a team | ✓ Shared agents and threads | ✓ One shared workspace | ✓ Teams | ✓ Shared workspaces | ✓ Team Bots in Slack and Teams |
+| You approve what agents do | ✓ Ask first or Always allow, per action | ✓ Approvals built in | ✓ Approval before actions | ✓ Set per tool by admins | ✓ Set per tool by admins |
+| Your server or the cloud | ✓ Both | ? | ◐ Your own cloud on Enterprise | ◐ Single-tenant on Enterprise | × xAI’s cloud only |
+| Use your Claude or ChatGPT plan | ✓ For your chats | × Lindy credits | ◐ Your own API keys | × Dust credits | × Grok seats |
+| Pick the agent harness | ✓ Claude Code, Codex, Gemini or its own | ? | ✓ Claude Agent, Codex or Antigravity | ? | × Grok picks the model |
+| Acts on events and schedules | ✓ Webhooks and routines | ✓ Schedules and triggers | ✓ Schedules, app events and webhooks | ✓ Schedules and events | ✓ Routines on schedules and app events |
+
+✓ Yes &nbsp; · &nbsp; ◐ Partly &nbsp; · &nbsp; × No &nbsp; · &nbsp; ? Not published
+
+[From each company's own site, Dec 2026.](https://openhut.dev/compare)
+
+## What’s new
+
+**Dec 18 · [Snooze threads](https://openhut.dev/changelog#snooze)**<br>
+Put a thread aside for an hour, until tomorrow, until Monday or for good.
+
+**Dec 17 · [Page versions](https://openhut.dev/changelog#page-versions)**<br>
+Ask for a change and the agent updates the same page. Earlier versions stay in its menu.
+
+**Dec 17 · [Drafts ready to copy](https://openhut.dev/changelog#copy-drafts)**<br>
+A message an agent writes for you to send elsewhere comes in a box with Copy.
+
+**Dec 17 · [Scripts](https://openhut.dev/changelog#scripts)**<br>
+Agents use several tools in one step with a short script, and stop to ask before anything that needs your OK.
+
+[See the changelog →](https://openhut.dev/changelog)
+
+<p align="center">
+  <a href="https://openhut.dev/hosting"><img src="assets/readme/beach.png" width="100%" alt="Give your team an agent"></a>
+</p>
+
+<p align="center">
+  <a href="https://cloud.openhut.dev/"><strong>Start in Cloud</strong></a> &nbsp; · &nbsp;
+  <a href="https://openhut.dev/docs/install/">Self-host on Linux →</a>
+</p>
+
+<p align="center"><a href="https://openhut.dev/hosting">Compare hosting and costs →</a></p>
+
+---
+
+<details>
+<summary>Explore agents by team</summary>
+
+**[Engineering](https://openhut.dev/solutions/engineering)**<br>
+[CI Fixer](https://openhut.dev/templates/ci-fixer) · [PR Reviewer](https://openhut.dev/templates/pr-reviewer) · [AI QA](https://openhut.dev/templates/ai-qa) · [Incident Commander](https://openhut.dev/templates/incident-commander) · [Log Watcher](https://openhut.dev/templates/log-watcher)
+
+**[Sales & marketing](https://openhut.dev/solutions/sales-marketing)**<br>
+[Lead Researcher](https://openhut.dev/templates/lead-researcher) · [Outbound Writer](https://openhut.dev/templates/outbound-writer) · [Meeting Prep](https://openhut.dev/templates/meeting-prep) · [X Scheduler](https://openhut.dev/templates/x-scheduler) · [Growth Report](https://openhut.dev/templates/growth-report)
+
+**[Support](https://openhut.dev/solutions/support)**<br>
+[Support Agent](https://openhut.dev/templates/support) · [Ticket Triage](https://openhut.dev/templates/ticket-triage) · [Help Center Writer](https://openhut.dev/templates/help-center-writer) · [Customer Health](https://openhut.dev/templates/customer-health) · [Escalation Helper](https://openhut.dev/templates/escalation-helper)
+
+**[Product & ops](https://openhut.dev/solutions/product-ops)**<br>
+[Data Analyst](https://openhut.dev/templates/data-analyst) · [Feedback Synthesizer](https://openhut.dev/templates/feedback-synthesizer) · [Release Notes](https://openhut.dev/templates/release-notes) · [Standup Summary](https://openhut.dev/templates/standup-summary)
+
+</details>
+
+<details>
+<summary>Download for OpenHut Cloud</summary>
+
+[macOS · Apple silicon](https://openhut.dev/download/mac) · [Windows · x64](https://openhut.dev/download/windows) · [Linux · x64 AppImage](https://openhut.dev/download/linux) · [Desktop guide](https://openhut.dev/docs/desktop/)
+
+</details>
+
+[Team agents](https://openhut.dev/team-agents) · [Channels](https://openhut.dev/channels) · [Web browsing](https://openhut.dev/browser) · [Schedules & alerts](https://openhut.dev/schedules) · [Agent harnesses](https://openhut.dev/harnesses) · [Hosting](https://openhut.dev/hosting) · [Browse all apps](https://openhut.dev/apps)
+
+[OpenHut Cloud](https://openhut.dev/docs/cloud/) · [Self-host](https://openhut.dev/docs/install/) · [Docs](https://openhut.dev/docs/) · [Compare](https://openhut.dev/compare) · [Changelog](https://openhut.dev/changelog) · [Blog](https://openhut.dev/blog) · [Brand](https://openhut.dev/brand) · [Avatars](https://openhut.dev/avatars) · [OpenHut TV](https://openhut.dev/tv)
+
+[Security](https://openhut.dev/security) · [Get help](https://openhut.dev/docs/troubleshooting/) · [Privacy](https://openhut.dev/privacy) · [Terms](https://openhut.dev/terms)
+
+© 2026 [OpenHut](https://openhut.dev/)

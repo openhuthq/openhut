@@ -100,7 +100,7 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew }: {
   useLayoutEffect(() => { shortcuts.current = ordered.map(({ href }) => href) })
   const phone = useMedia(PHONE)
   if (collapsed) return <aside aria-label="Agents" data-moves className={cn('pushable relative flex w-14 shrink-0 flex-col items-center overflow-hidden border-r border-hair pt-[52px] pb-3 transition-[width] duration-[300ms] ease-[cubic-bezier(.32,.72,0,1)] motion-reduce:transition-none', GLASS)}>
-    <nav ref={edges.ref} aria-label="Agents" className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto py-2">
+    <nav ref={edges.ref} aria-label="Agents" className="no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto py-2">
       {ordered.map((contact) => <RailAgent key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
     </nav>
     <You />
@@ -225,7 +225,10 @@ function SidebarFace({ agent, size, pose }: { agent: Agent; size: keyof typeof f
   const enlarge = size !== 56 && !photo
   return <span className={cn('relative flex items-center justify-center', faceSlots[size])}>
     <Face agent={agent} state={needs ? 'idle' : pose} size={enlarge ? Math.round(size * 1.12) : size} className="shrink-0" snug={enlarge} label={statusLabel(agent, pose) || undefined} />
-    {mark === 'working' ? <i aria-hidden data-moves className="absolute -top-1 -right-1 size-3.5 rounded-full border-2 border-hue-teal border-t-transparent motion-safe:animate-[spin_2s_linear_infinite]" /> : mark && <span aria-hidden className={cn('absolute -top-1 -right-1 rounded-full bg-sidebar p-0.5 phone:bg-canvas', !photo && !needs && 'motion-safe:hidden')}>
+    {mark === 'working' ? <i aria-hidden data-moves className={cn(
+      'absolute size-3 rounded-full border-2 border-mute border-t-transparent bg-sidebar ring-2 ring-sidebar phone:bg-canvas phone:ring-canvas motion-safe:animate-[spin_2s_linear_infinite]',
+      size === 56 ? 'bottom-0 left-0' : '-bottom-0.5 -left-0.5',
+    )} /> : mark && <span aria-hidden className={cn('absolute -top-1 -right-1 rounded-full bg-sidebar p-0.5 phone:bg-canvas', !photo && !needs && 'motion-safe:hidden')}>
       <StatusMark mark={mark} size={13} still />
     </span>}
   </span>
