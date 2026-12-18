@@ -1,13 +1,19 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { CreateAgent, CreateGrant, ListGrants, UpdateAgent } from '@openhut/common/agents/agent.ts'
 import { IdParams, listOf } from '../platform/responses.ts'
-import { requireSignIn, who } from '../team/identity.ts'
+import { ssh } from '../platform/ssh.ts'
+import { requireAdmin, requireSignIn, who } from '../team/identity.ts'
 import { agentService } from './agent-service.ts'
 
 export const agentController: FastifyPluginAsyncZod = async (app) => {
   app.get('/', async (req) => listOf({ req, data: await agentService.list({ actor: await who(req) }) }))
 
   app.post('/', CreateRequest, async (req) => agentService.create({ actor: await who(req), ...req.body }))
+
+  app.get('/ssh-key', async (req) => {
+    requireAdmin(await who(req))
+    return { object: 'ssh_key' as const, id: 'ssh_key', key: await ssh.publicKey() }
+  })
 
   app.get('/:id', { schema: { params: IdParams } }, async (req) => agentService.get({ actor: await who(req), id: req.params.id }))
 

@@ -20,6 +20,12 @@ export const SlugCheck = z.object({ available: z.boolean(), reason: z.optional(z
 export type SlugCheck = z.infer<typeof SlugCheck>
 
 const Balance = z.object({ granted: z.number(), used: z.number(), left: z.number() })
+const Tokens = z.object({ input: z.number(), output: z.number(), cached: z.number(), total: z.number() })
+const Usage = z.extend(Balance, {
+  other: z.number(),
+  agents: z.array(z.object({ id: z.string(), name: z.string(), used: z.number(), lifetime: z.number(), tokens: z.nullable(Tokens) })),
+})
+export type AgentUsage = z.infer<typeof Usage>['agents'][number]
 
 export class CloudError extends Error {
   readonly status: number
@@ -44,7 +50,19 @@ export function useCloud() {
 
 export function useCredits() {
   const cloudUrl = useCloudUrl()
-  return useQuery({ queryKey: CREDITS_KEY, queryFn: () => request({ schema: Balance, path: '/api/credits' }), enabled: !!cloudUrl, staleTime: 60_000, retry: false })
+  return useQuery({ queryKey: CREDITS_KEY, queryFn: () => request({ schema: Balance, path: '/api/credits' }), enabled: !!cloudUrl, staleTime: 60_000, refetchInterval: 60_000, retry: false })
+}
+
+export function useCreditUsage() {
+  const cloudUrl = useCloudUrl()
+  return useQuery({ queryKey: [...CREDITS_KEY, 'usage'], queryFn: () => request({ schema: Usage, path: '/api/credits/usage' }), enabled: !!cloudUrl, refetchInterval: 60_000, retry: false })
+}
+
+export function useTopUpInterest() {
+  return useMutation({
+    mutationFn: () => request({ schema: z.object({ recorded: z.literal(true) }), path: '/api/credits/top-up-interest', method: 'POST' }),
+    retry: false,
+  })
 }
 
 export function missingCredits(error: Error | null): boolean {
@@ -59,6 +77,7 @@ export function useEnableCredits() {
     retry: false,
     onSuccess: (balance) => {
       client.setQueryData(CREDITS_KEY, balance)
+      void client.invalidateQueries({ queryKey: [...CREDITS_KEY, 'usage'] })
     },
     onError: () => client.invalidateQueries({ queryKey: CREDITS_KEY }),
   })

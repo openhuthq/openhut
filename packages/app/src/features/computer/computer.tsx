@@ -2,6 +2,7 @@ import { PhoneNav } from '@/components/phone-nav'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ComputerIcon, ComputerRemoveIcon, Cursor01Icon, FullScreenIcon, KeyboardIcon, MinimizeScreenIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
+import { CreditActions } from '@/components/credit-alert'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/error-note'
 import { I } from '@/components/kit'
@@ -9,6 +10,8 @@ import { LoadingState } from '@/components/loading-state'
 import { useLive } from '@/features/computer/live'
 import { Screen } from '@/features/computer/screen'
 import { PHONE, TOUCH, useMedia } from '@/lib/media'
+import { useCredits } from '@/lib/cloud'
+import { withBase } from '@/lib/base'
 import { cn } from '@/lib/utils'
 
 const HOLD_IDLE_S = 120
@@ -17,7 +20,22 @@ const SLOW_MS = 10_000
 const ACTION_WORDS: Record<string, string> = { navigate: 'Opened', click: 'Clicked', fill: 'Filled in', type: 'Typed', press: 'Pressed a key', scroll: 'Scrolled', snapshot: 'Read the page', gettext: 'Read the text', url: 'Checked the address', title: 'Checked the title', screenshot: 'Took a screenshot', back: 'Went back', forward: 'Went forward', reload: 'Reloaded' }
 
 // The computer tab: the screen, and its controls for the tab bar. Take over holds the computer in place; closing the tab hands it back.
-export function ComputerView({ agent, control, sheet, onState, onBrowsing, children }: { agent: Agent; control: boolean; sheet?: boolean; onState: (state: ScreenState) => void; onBrowsing: (browsing: boolean) => void; children: (parts: { screen: ReactNode; headerActions: ReactNode; actions: ReactNode; full: boolean }) => ReactNode }) {
+type ComputerProps = { agent: Agent; control: boolean; sheet?: boolean; onState: (state: ScreenState) => void; onBrowsing: (browsing: boolean) => void; children: (parts: { screen: ReactNode; headerActions: ReactNode; actions: ReactNode; full: boolean }) => ReactNode }
+
+export function ComputerView(props: ComputerProps) {
+  const out = useCredits().data?.left === 0
+  const { onState, children } = props
+  useEffect(() => { if (out) onState('fail') }, [out, onState])
+  if (out) return children({ headerActions: null, actions: null, full: false, screen: <section role="alert" className="m-auto flex w-full max-w-md flex-col items-center gap-3 overflow-auto rounded-xl bg-card p-5 text-ink">
+    <I icon={ComputerRemoveIcon} size={32} className="text-mute" />
+    <strong className="text-base font-medium text-ink">Out of credits</strong>
+    <CreditActions agent={props.agent} />
+    <a href={withBase('/settings/billing')} className="text-sm font-medium text-ink underline underline-offset-2">View billing</a>
+  </section> })
+  return <ConnectedComputer {...props} />
+}
+
+function ConnectedComputer({ agent, control, sheet, onState, onBrowsing, children }: ComputerProps) {
   const live = useLive(agent.id)
   const [up, setUp] = useState(false)
   const screen = useScreenState({ agent, up })

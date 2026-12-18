@@ -7,7 +7,7 @@ import { newId } from '../../server/platform/secrets.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
 import { inbox } from '../inbox/inbox.ts'
 import { quoted } from './adapter.ts'
-import { WATCH } from './run.ts'
+import { NEEDS_NODE, WATCH } from './run.ts'
 
 const DIR = '$HOME/.openhut/jobs'
 const CHECK_MS = 10 * 60_000
@@ -28,7 +28,7 @@ export const jobs = {
     const file = `${DIR}/${id}`
     const meta = JSON.stringify({ threadId, description } satisfies Meta)
     const start = `printf %s ${quoted(meta)} > ${file}.json; command -v setsid >/dev/null && S=setsid; nohup $S node -e ${quoted(WATCH)} ${id} ${file}.log ${quoted(command)} > /dev/null 2>&1 < /dev/null & echo $! > ${file}.pid`
-    const ran = await agentd.exec({ id: agentId, timeoutMs: 30_000, command: `mkdir -p ${DIR} && cd ~ && (${start})` })
+    const ran = await agentd.exec({ id: agentId, timeoutMs: 30_000, command: `${NEEDS_NODE}mkdir -p ${DIR} && cd ~ && (${start})` })
     if (ran.code !== 0) throw new HttpError(502, `The command didn't start: ${ran.output}`)
     await checked.send(id, { agentId, id }, { afterMs: CHECK_MS })
     return `Running in the background as ${id}. End your turn now: when it exits, you get its exit code and last lines here.`

@@ -1,3 +1,4 @@
+import { CreditAlert } from '@/components/credit-alert'
 import { PageHeader } from '@/components/page-header'
 import { PhoneNav } from '@/components/phone-nav'
 import { createContext, Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -440,6 +441,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, se
     </div>
     {thread?.id === agent.id && !pane && <StartFailure agent={agent} />}
     {thread && head && !phone && panel && <Reopen thread={thread} />}
+    {!pane && <CreditAlert agent={agent} />}
     {composer}
     </div>
   </section>

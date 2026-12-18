@@ -121,7 +121,9 @@ function Tab({ tab, opened }: { tab: string; opened: string | null }) {
     case 'notifications': return <NotificationSettings />
     case 'profile': return <ProfileSettings />
     case 'voice': return <VoiceSettings />
-    case 'usage': return <UsageSettings />
+    case 'usage': return <>
+      <UsageSettings hideEmpty={cloud} />
+    </>
     case 'models': return <ModelsSettings />
     case 'apps': return <AppsSettings />
     case 'people': return <PeopleSettings />

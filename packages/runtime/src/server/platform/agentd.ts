@@ -1,11 +1,16 @@
 import { connect } from 'node:net'
 import { duplexPair, type Duplex } from 'node:stream'
 import * as z from 'zod/mini'
+import { db } from './db.ts'
 import { log } from './events.ts'
 import { HttpError } from './http-error.ts'
 import { config } from './config.ts'
 import { agentApiUrl, agentSubnet } from './network.ts'
+import { orgScope } from './org-scope.ts'
+import { ssh } from './ssh.ts'
 
+// On Boat, even reading a file can resume a sleeping computer.
+const COMPUTE_COMMANDS = new Set(['resume', 'exec', 'skills', 'read', 'write', 'delete', 'stat'])
 const TIMEOUT_MS = 180_000
 const STATES_MS = 3_000
 const MAX_LIVE_LINE = 64 << 10
@@ -120,7 +125,7 @@ let states: { at: number; found: Promise<Record<string, string> | undefined> } |
 
 export function containerStates(): Promise<Record<string, string> | undefined> {
   if (states && Date.now() - states.at < STATES_MS) return states.found
-  const found = agentd.ps().then((reply) => reply.states, () => undefined)
+  const found = Promise.all([agentd.ps(), overSsh()]).then(([reply, own]) => ({ ...reply.states, ...Object.fromEntries(own.map(({ id }) => [id, 'running'])) }), () => undefined)
   states = { at: Date.now(), found }
   return found
 }
@@ -130,12 +135,21 @@ export function forgetStates(): void {
 }
 
 async function ask<S extends z.ZodMiniType>({ request, body, doing, schema }: { request: Record<string, unknown>; body?: string; doing: string; schema: S }): Promise<z.output<S>> {
-  const reply = await send({ request, body, doing })
+  const own = config.cloud && request.id && request.cmd !== 'rm' ? await db.selectFrom('agent').select('ssh').where('id', '=', String(request.id)).executeTakeFirst() : undefined
+  if (config.cloud && !own?.ssh && COMPUTE_COMMANDS.has(String(request.cmd))) {
+    const { requireComputer } = await import('../team/compute-access.ts')
+    await requireComputer()
+  }
+  const reply = own?.ssh ? await ssh.answer({ on: own.ssh, request, body }) : await send({ request, body, doing })
   const failure = z.safeParse(Failure, reply)
   if (failure.success) throw new HttpError(502, `OpenHut couldn't ${doing}: ${failure.data.error}. Restart OpenHut and try again.`)
   const parsed = z.safeParse(schema, reply)
   if (!parsed.success) throw new HttpError(502, `OpenHut couldn't ${doing}. Update OpenHut and try again.`)
   return parsed.data
+}
+
+function overSsh(): Promise<{ id: string }[]> {
+  return config.cloud ? orgScope.everywhere(() => db.selectFrom('agent').select('id').where('ssh', 'is not', null).execute()) : Promise.resolve([])
 }
 
 function send({ request, body = '', doing }: { request: Record<string, unknown>; body?: string; doing: string }): Promise<unknown> {

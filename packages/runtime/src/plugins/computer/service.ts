@@ -4,7 +4,7 @@ import { SCREEN_PORT } from '../../agentd/network/ports.ts'
 import { sleep } from '../../server/agents/sleep.ts'
 import { agentService } from '../../server/agents/agent-service.ts'
 import { agentd, computerEvents, forgetPort, portOf, type Hop } from '../../server/platform/agentd.ts'
-import { emit } from '../../server/platform/events.ts'
+import { emit, listen } from '../../server/platform/events.ts'
 import { HttpError, messageOf } from '../../server/platform/http-error.ts'
 import { sameOrigin } from '../../server/platform/live-service.ts'
 import { orgScope } from '../../server/platform/org-scope.ts'
@@ -24,6 +24,13 @@ type Viewer = { say: (message: object) => void }
 type Hold = { viewer: Viewer; actor: Caller; name: string; org: string; idle?: NodeJS.Timeout; renew: NodeJS.Timeout }
 const viewers = new Map<string, Set<Viewer>>()
 const holds = new Map<string, Hold>()
+const screens = new Map<Socket, string>()
+
+listen(({ name }) => {
+  if (name !== 'credits.out') return
+  const org = orgScope.current()
+  for (const [socket, team] of screens) if (org === team) socket.close(4402, 'Out of compute credits. See Billing for hosting options.')
+})
 
 export const computerService = {
   async events({ socket, req, agentId }: { socket: Socket; req: FastifyRequest; agentId: string }): Promise<void> {
@@ -63,9 +70,14 @@ export const computerService = {
     try {
       const { row } = await allowed({ req, agentId })
       const org = orgScope.current()
+      if (socket.readyState !== socket.OPEN) return
+      screens.set(socket, org)
+      socket.once('close', () => screens.delete(socket))
       await sleep.awake(agentId)
+      if (socket.readyState !== socket.OPEN) return
       await agentd.exec({ id: agentId, command: 'agent-browser --screen', timeoutMs: SCREEN_START_MS }).catch(() => undefined)
       const hop = await portOf({ agentId, net: row.net, port: SCREEN_PORT })
+      if (socket.readyState !== socket.OPEN) return
       relay({ socket, hop, touch: () => void orgScope.run(org, () => sleep.touch(agentId)).catch(() => undefined) })
     } catch (error) {
       refuse({ socket, error })
@@ -77,6 +89,7 @@ async function allowed({ req, agentId }: { req: FastifyRequest; agentId: string 
   if (!sameOrigin(req)) throw new HttpError(403, 'Only the OpenHut app can open an agent\'s computer.')
   const actor = await who(req)
   const row = await agentService.requireUse({ actor, id: agentId })
+  if (row.ssh) throw new HttpError(409, 'Browser access requires a Cloud computer.')
   if (!row.web_browser) throw new HttpError(409, `Turn on Browser for ${row.name} first.`)
   return { actor, row }
 }

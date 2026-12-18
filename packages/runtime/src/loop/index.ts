@@ -23,6 +23,10 @@ type Block = { type: string; text?: string; thinking?: string; id?: string; name
 
 export const loop: Loop = {
   async setup({ ctx: given, browser, running, restart = true }) {
+    if (config.cloud) {
+      const { computeBalance, usesCloudComputer } = await import('../server/team/compute-access.ts')
+      if (await usesCloudComputer(given.agent.id) && (await computeBalance()).left === 0) return 'none'
+    }
     const env = envOf({ ...given, gateway: gatewayOf(given.agent.net) })
     const files = { 'box.json': `${JSON.stringify({ env: { ...env, API_SERVER_KEY: given.channelKey } })}\n`, 'env.sh': Object.entries(env).map(([name, value]) => `export ${name}=${quoted(value)}\n`).join('') }
     const { change } = await agentd.apply({ id: given.agent.id, net: given.agent.net, files, browser, running, restart })

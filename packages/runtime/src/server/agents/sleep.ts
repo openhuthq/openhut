@@ -1,4 +1,6 @@
 import { sql } from 'kysely'
+import { requireComputer } from '../team/compute-access.ts'
+import { config } from '../platform/config.ts'
 import { db } from '../platform/db.ts'
 import { agentd, forgetStates } from '../platform/agentd.ts'
 import { emit } from '../platform/events.ts'
@@ -21,6 +23,7 @@ const prewoken = new Map<string, number>()
 
 export const sleep = {
   async awake(agentId: string): Promise<void> {
+    if (config.cloud) await requireComputer(agentId)
     touched.set(agentId, Date.now())
     const row = await db.updateTable('agent').set({ awake: true, last_active_at: new Date() }).where('id', '=', agentId).where('awake', '=', false).returning(['id']).executeTakeFirst()
     if (!row) {
@@ -45,8 +48,8 @@ export const sleep = {
 
   async wake(agentId: string): Promise<boolean> {
     if (Date.now() - (prewoken.get(agentId) ?? 0) < PREWAKE_MS) return false
-    prewoken.set(agentId, Date.now())
     await sleep.awake(agentId)
+    prewoken.set(agentId, Date.now())
     return true
   },
 
@@ -55,12 +58,9 @@ export const sleep = {
     if (row && !turns.busy(agentId)) await pause(row)
   },
 
-  // An automatic pause (out of credits): never under a turn, a Claude Code or Codex run, or a process the agent left running.
-  async restIfIdle(agentId: string): Promise<boolean> {
-    const row = await db.selectFrom('agent').select(['id']).where('id', '=', agentId).executeTakeFirst()
-    if (!row || await working(row)) return false
-    await pause(row)
-    return true
+  async suspend(agentId: string): Promise<void> {
+    prewoken.delete(agentId)
+    await pause({ id: agentId })
   },
 
   async boot(): Promise<void> {
@@ -94,12 +94,6 @@ async function up(row: { id: string }): Promise<void> {
   forgetStates()
 }
 
-async function working(row: { id: string }): Promise<boolean> {
-  if (turns.busy(row.id)) return true
-  if (await db.selectFrom('delegation').select('thread_id').where('lead_id', '=', row.id).where('status', '=', 'working').executeTakeFirst()) return true
-  return backgrounded(row).catch(() => true)
-}
-
 async function backgrounded(row: { id: string }): Promise<boolean> {
   const { processes } = await agentd.processes({ id: row.id })
   return processes.some((name) => !BOX_PROCESSES.test(name))
@@ -108,9 +102,18 @@ async function backgrounded(row: { id: string }): Promise<boolean> {
 async function pause(row: { id: string }): Promise<void> {
   const slept = await db.updateTable('agent').set({ awake: false }).where('id', '=', row.id).where('awake', '=', true).returning('id').executeTakeFirst()
   if (!slept) return
-  await agentd.pause({ id: row.id })
+  try {
+    await agentd.pause({ id: row.id })
+  } catch (error) {
+    // Leave the computer eligible for another pause on the next billing check.
+    await db.updateTable('agent').set({ awake: true }).where('id', '=', row.id).execute()
+    throw error
+  }
   forgetStates()
   emit({ name: 'agent.paused', target: { type: 'agent', id: row.id } })
   const again = await db.selectFrom('agent').select('awake').where('id', '=', row.id).executeTakeFirst()
-  if (again?.awake) await agentd.resume({ id: row.id })
+  if (again?.awake) {
+    if (config.cloud) await requireComputer(row.id)
+    await agentd.resume({ id: row.id })
+  }
 }

@@ -93,6 +93,20 @@ test('the screen relays the VNC bytes both ways, untouched', async () => {
   assert.ok(heard.some((line) => line.cmd === 'exec' && line.command === 'agent-browser --screen'), 'opening the screen starts the desktop')
 })
 
+test('running out of credits closes only the affected team’s open screens', async () => {
+  const { emit } = await import('../../../src/server/platform/events.ts')
+  const { orgScope } = await import('../../../src/server/platform/org-scope.ts')
+  const ws = new WebSocket(`${base}/ag_computon/computer/screen`, { headers: KEY })
+  await once(ws, 'message')
+  const out = () => emit({ name: 'credits.out', target: { type: 'credits', id: 'credits' } })
+  orgScope.run('org_elsewhere', out)
+  ws.send(Buffer.from('hello'))
+  assert.equal(String((await once(ws, 'message'))[0]), 'echo:hello')
+  const ended = closed(ws)
+  out()
+  assert.equal((await ended).code, 4402)
+})
+
 async function closed(ws: WebSocket) {
   const [code, reason] = await once(ws, 'close')
   return { code, reason: String(reason) }
