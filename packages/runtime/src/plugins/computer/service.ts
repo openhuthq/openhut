@@ -29,7 +29,7 @@ const screens = new Map<Socket, string>()
 listen(({ name }) => {
   if (name !== 'credits.out') return
   const org = orgScope.current()
-  for (const [socket, team] of screens) if (org === team) socket.close(4402, 'Out of compute credits. See Billing for hosting options.')
+  for (const [socket, team] of screens) if (org === team) socket.close(4402, 'Out of compute credits. See Usage for hosting options.')
 })
 
 export const computerService = {
@@ -89,7 +89,7 @@ async function allowed({ req, agentId }: { req: FastifyRequest; agentId: string 
   if (!sameOrigin(req)) throw new HttpError(403, 'Only the OpenHut app can open an agent\'s computer.')
   const actor = await who(req)
   const row = await agentService.requireUse({ actor, id: agentId })
-  if (row.ssh) throw new HttpError(409, 'Browser access requires a Cloud computer.')
+  if (row.computer_id) throw new HttpError(409, 'Browser access needs OpenHut Cloud.')
   if (!row.web_browser) throw new HttpError(409, `Turn on Browser for ${row.name} first.`)
   return { actor, row }
 }

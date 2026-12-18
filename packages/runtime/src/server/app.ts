@@ -20,7 +20,8 @@ import { threadService } from './threads/thread-service.ts'
 import { gatewayServer } from './gateway/gateway-server.ts'
 import { authController } from './team/auth-controller.ts'
 import { addressController, inviteController, meController, ownerResetController, passwordResetController, peopleController, installSettingsController, sessionController, setupController } from './team/team-controller.ts'
-import { installSettingsService } from './team/install-settings-service.ts'
+import { rawEvents } from './team/raw-events.ts'
+import { usageController } from './team/usage-controller.ts'
 import { startDurable } from '../core/durable.ts'
 import { phoneController, phoneSignInController } from './team/phone-sign-in-controller.ts'
 import { listenLocally } from './team/identity.ts'
@@ -49,6 +50,7 @@ await app.register(websocket, { options: { maxPayload: 1 << 20 } })
 await app.register(healthController, { prefix: '/health' })
 await app.register(healthController, { prefix: '/api/health' })
 await app.register(meController, { prefix: '/api/me' })
+await app.register(usageController, { prefix: '/api/usage' })
 await app.register(setupController, { prefix: '/api/install' })
 await app.register(ownerResetController, { prefix: '/api/owner-resets' })
 await app.register(addressController, { prefix: '/api/address' })
@@ -95,4 +97,4 @@ await agentService.boot()
 if (config.scenario) await (await import('../dev/scenario.ts')).scenario.load(config.scenario)
 threadService.startArchiving()
 startPlugins()
-installSettingsService.startUsageData()
+await rawEvents.start()

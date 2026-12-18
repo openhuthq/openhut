@@ -74,6 +74,8 @@ export const config = {
   get exposed(): boolean { const bind = hosting('OPENHUT_BIND'); return !!bind && bind !== '127.0.0.1' }, // install.sh publishes the port beyond this computer
   cloudUpdates: undefined as string | undefined,
   releaseUrl: env.get('OPENHUT_URL').default('https://openhut.dev').asString(), // where releases are downloaded from
+  eventsUrl: env.get('OPENHUT_EVENTS_URL').default(BUILD === 'dev' ? '' : 'https://openhut.dev/api/events').asString(), // where raw events go; a dev build sends none
+  computerImage: env.get('OPENHUT_COMPUTER_IMAGE').asString() || fileOr(new URL('../../../../../install/agent-image', import.meta.url), ''), // what an agent runs in on a team's own computer
   socket: SOCKET ?? join(DATA, 'openhut.sock'),
   installKind: installKindOf(SOCKET ? 'desktop' : 'server'),
   devKeySha256: env.get('OPENHUT_DEV_KEY_SHA256').asString(), // npm run dev and the tests only: sha256 of a key that acts as the owner

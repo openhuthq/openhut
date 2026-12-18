@@ -6,6 +6,7 @@ import { SUMMARY_MAX, HIDDEN_CHARACTERS, canUse, inSidebar, type Access, type Ag
 import type { Deleted } from '@openhut/common/api.ts'
 import { modelKey, splitModelKey } from '@openhut/common/models/provider.ts'
 import { db, findRow } from '../platform/db.ts'
+import { hosted } from '../team/hosted.ts'
 import type { Database } from '../platform/db-schema.ts'
 import { config } from '../platform/config.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
@@ -303,14 +304,14 @@ async function ungranted({ actor, id }: { actor: Caller; id: string }): Promise<
 
 async function updated({ actor, id, patch }: { actor: Caller; id: string; patch: UpdateAgent }): Promise<Agent> {
   const found = await agentService.find({ id })
-  const { codeExecution, browser, coders, model, effort, shared, people, sidebars, summary, wanted, ssh: on, ...rest } = patch
+  const { codeExecution, browser, coders, model, effort, shared, people, sidebars, summary, wanted, computerId, ...rest } = patch
   const fields = { ...rest, ...summary !== undefined && { summary: oneLine(summary) } }
   const controls = codeExecution !== undefined || browser !== undefined || coders !== undefined || model !== undefined || effort !== undefined || shared !== undefined || people !== undefined || sidebars !== undefined
   if (controls && !mayEdit({ facts: found, actor })) throw new HttpError(403, `Only ${found.owner} or an admin can change where ${found.value.name} runs, its model, what it can run, or who can use it.`, { param: Object.keys(patch)[0] })
   if (!controls && !mayEdit({ facts: found, actor })) throw new HttpError(403, `Only ${found.owner} or an admin can change ${found.value.name}. You can chat with it.`)
   requireModel(model === found.control?.model ? undefined : model)
   if (browser && !(await features()).browser) throw new HttpError(409, 'This server can\'t give agents a browser.', { param: 'browser' })
-  if (on !== undefined) await moveTo({ actor, row: found.row, on })
+  if (computerId !== undefined && computerId !== found.row.computer_id) await moveTo({ actor, row: found.row, computerId })
   const facts = found
   const personal = shared === undefined ? facts.personal : !shared
   const access = people || sidebars ? await teamOnly({ owner: facts.owner, people: people ?? facts.control.people, sidebars: sidebars ?? facts.control.sidebars }) : undefined
@@ -318,7 +319,7 @@ async function updated({ actor, id, patch }: { actor: Caller; id: string; patch:
   const value: AgentRecord = { ...facts.value, ...name && fields.instructions === undefined && isStarter(facts.value) && { instructions: starterInstructions(name) }, ...fields, ...name && { name } }
   await db.updateTable('agent').set({
     name: value.name, instructions: value.instructions, soul: value.soul, face: value.face, summary: value.summary ?? '', profile: value.profile ?? null, featured: value.featured, auto_archive_days: value.autoArchiveDays,
-    shared: !personal, ...model && { model }, ...effort && { effort }, ...on !== undefined && { ssh: on }, ...codeExecution !== undefined && { code_execution: codeExecution }, ...browser !== undefined && { web_browser: browser }, ...coders && { coders: [...new Set(coders)] },
+    shared: !personal, ...model && { model }, ...effort && { effort }, ...computerId !== undefined && { computer_id: computerId }, ...codeExecution !== undefined && { code_execution: codeExecution }, ...browser !== undefined && { web_browser: browser }, ...coders && { coders: [...new Set(coders)] },
   }).where('id', '=', id).execute()
   if (access) await setAccess({ id, ...access })
   await tellAgent(id)
@@ -328,16 +329,19 @@ async function updated({ actor, id, patch }: { actor: Caller; id: string; patch:
   return agentService.get({ actor, id })
 }
 
-async function moveTo({ actor, row, on }: { actor: Caller; row: AgentRow; on: string | null }): Promise<void> {
+async function moveTo({ actor, row, computerId }: { actor: Caller; row: AgentRow; computerId: string | null }): Promise<void> {
   if (!config.cloud) throw new HttpError(409, 'Changing computers is only available on Cloud.')
-  if (!isAdmin(actor)) throw new HttpError(403, 'Only an owner or admin can change which computer an agent uses.', { param: 'ssh' })
-  if (turns.busy(row.id)) throw new HttpError(409, `${row.name} is working. Change its computer when it's done.`, { param: 'ssh' })
-  if (on && (await ssh.run({ on, script: 'command -v base64', timeoutMs: 20_000 })).code !== 0) throw new HttpError(409, `${on} answered, but couldn't run a command.`, { param: 'ssh' })
+  if (!isAdmin(actor)) throw new HttpError(403, 'Only an owner or admin can change which computer an agent uses.', { param: 'computerId' })
+  if (turns.busy(row.id)) throw new HttpError(409, `${row.name} is working. Change its computer when it's done.`, { param: 'computerId' })
+  const computer = computerId ? await db.selectFrom('team_computer').select('address').where('id', '=', computerId).executeTakeFirst() : undefined
+  if (computerId && !computer) throw new HttpError(404, 'That computer isn\'t connected. It may have been removed.', { param: 'computerId' })
+  if (computer) await ssh.check(computer.address)
   await sleep.rest(row.id)
+  if (!row.computer_id) await (await hosted())?.compute.read({ agentId: row.id, claim: false })
 }
 
 async function put({ row }: { row: AgentRow }): Promise<Change> {
-  if (!row.ssh && !await imageReady({ ms: STARTING_MS })) throw new HttpError(503, 'OpenHut is still loading what agents need to run. It keeps trying.')
+  if (!row.computer_id && !await imageReady({ ms: STARTING_MS })) throw new HttpError(503, 'OpenHut is still loading what agents need to run. It keeps trying.')
   const change = await applied(row, agent.setup({ ctx: await ctxOf(row), browser: row.web_browser, running: row.awake, restart: false }))
   if (change === 'pending') restartWhenQuiet(row.id)
   endTurns({ id: row.id, change })
@@ -468,12 +472,16 @@ async function agentOf({ facts, actor, states }: { facts: AgentFacts; actor: Cal
   const health = await healthOf({ row, state: states?.[facts.id] })
   const discordUserId = await discordUserOf(facts.id)
   return {
-    id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? defaultModel(), effort: row.effort, modelName: modelNameOf(control?.model ?? defaultModel()), wanted: 'running', asleep: !row?.awake, ssh: row.ssh,
+    id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? defaultModel(), effort: row.effort, modelName: modelNameOf(control?.model ?? defaultModel()), wanted: 'running', asleep: !row?.awake, computer: await computerOf(row),
     status: statusOf(states?.[facts.id]), health: health.health, healthDetail: health.detail, summary: value.summary ?? '', about: value.summary || jobOf({ instructions: value.instructions, name: value.name }), profile: value.profile ?? null, featured: value.featured, discordUserId, net: row.net,
-    instructions: value.instructions, soul: value.soul, codeExecution: control?.codeExecution ?? true, browser: !row.ssh && (control?.browser ?? false), coders: control?.coders ?? [], face: value.face, canEdit: mayEdit({ facts, actor }),
+    instructions: value.instructions, soul: value.soul, codeExecution: control?.codeExecution ?? true, browser: !row.computer_id && (control?.browser ?? false), coders: control?.coders ?? [], face: value.face, canEdit: mayEdit({ facts, actor }),
     changedBy: null, shared: !facts.personal, people: facts.control?.people ?? [], sidebars: facts.control?.sidebars ?? [], inSidebar: inSidebar(accessOf(facts), actor.email), owner: facts.owner,
     canManage: mayEdit({ facts, actor }), ...apply.state(facts.id), autoArchiveDays: value.autoArchiveDays, createdAt: value.createdAt,
   }
+}
+
+async function computerOf(row: AgentRow): Promise<Agent['computer']> {
+  return row.computer_id ? await db.selectFrom('team_computer').select(['id', 'name']).where('id', '=', row.computer_id).executeTakeFirst() ?? null : null
 }
 
 async function watchHealth(): Promise<void> {
@@ -558,7 +566,7 @@ async function healthOf({ row, state }: { row: AgentRow; state: string | undefin
     probes.delete(row.id)
     return { health: null, detail: '' }
   }
-  if (config.fakeAgents || row.ssh) return { health: 'answering', detail: '' }
+  if (config.fakeAgents || row.computer_id) return { health: 'answering', detail: '' }
   const last = await probe({ row, fresh: false })
   if (!last.detail) return { health: 'answering', detail: '' }
   return { health: last.detail === PORT_TAKEN || Date.now() - last.failingSince > STARTING_MS ? 'not_answering' : 'starting', detail: last.detail }

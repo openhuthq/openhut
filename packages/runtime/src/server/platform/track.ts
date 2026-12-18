@@ -1,0 +1,58 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { telemetryEvent, TELEMETRY_MAX_BATCH, type TelemetryName } from '@openhut/common/telemetry.ts'
+import { config } from './config.ts'
+import { db } from './db.ts'
+import { log } from './events.ts'
+import { messageOf } from './http-error.ts'
+import { orgScope } from './org-scope.ts'
+import { settings } from './settings.ts'
+
+const TIMEOUT_MS = 20_000
+const REFUSED = new Set([400, 413])
+const sending = new Map<string, Promise<void>>()
+
+export const track = {
+  on: (): boolean => !!config.cloud || settings.sharing(),
+
+  async event({ name, properties, key }: { name: TelemetryName; properties?: Record<string, unknown>; key?: string }): Promise<void> {
+    if (!track.on()) return
+    const event = telemetryEvent({ id: key ? idOf(`${orgScope.current()}:${key}`) : randomUUID(), name, properties })
+    if (!event?.id) return
+    const saved = await db.insertInto('event').values({ id: event.id, name, properties: JSON.stringify(event.properties), created_at: new Date(event.at) })
+      .onConflict((oc) => oc.column('id').doNothing()).returning('id').executeTakeFirst()
+    if (saved) void track.flush()
+  },
+
+  flush(): Promise<void> {
+    const org = orgScope.current()
+    const next = (sending.get(org) ?? Promise.resolve()).then(send).catch((err: unknown) => log.warn({ event: 'track.send_failed', org, error: messageOf(err) }))
+    sending.set(org, next)
+    void next.then(() => { if (sending.get(org) === next) sending.delete(org) })
+    return next
+  },
+
+  async forget(): Promise<void> {
+    await db.deleteFrom('event').where('sent_at', 'is', null).execute()
+  },
+}
+
+async function send(): Promise<void> {
+  while (config.eventsUrl && track.on()) {
+    const rows = await db.selectFrom('event').select(['id', 'name', 'properties', 'created_at']).where('sent_at', 'is', null).orderBy('created_at').limit(TELEMETRY_MAX_BATCH).execute()
+    if (!rows.length) return
+    const res = await fetch(config.eventsUrl, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS),
+      body: JSON.stringify({
+        instance: await settings.installId(), version: config.build, kind: config.cloud ? 'cloud' : 'server', ...config.cloud && { country: settings.country() },
+        events: rows.map(({ id, name, properties, created_at }) => ({ id, name, properties, at: new Date(created_at).getTime() })),
+      }),
+    })
+    if (!res.ok && !REFUSED.has(res.status)) throw new Error(`openhut.dev answered ${res.status}`)
+    if (!res.ok) log.warn({ event: 'track.refused', status: res.status, events: rows.length })
+    await db.updateTable('event').set({ sent_at: new Date() }).where('id', 'in', rows.map((row) => row.id)).execute()
+  }
+}
+
+function idOf(key: string): string {
+  return createHash('sha256').update(key).digest('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, '$1-$2-$3-$4-$5')
+}

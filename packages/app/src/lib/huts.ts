@@ -40,6 +40,10 @@ export function signInUrl(text: string): URL | undefined {
   return url
 }
 
+export function hutOf(signIn: URL): string {
+  return signIn.origin + signIn.pathname.replace(/\/api\/phone-codes\/[\w-]+$/, '')
+}
+
 export function launchTo({ instance, search }: { instance: string | undefined; search: string }): string | undefined {
   if (instance) return `${instance}/`
   const asked = new URLSearchParams(search)

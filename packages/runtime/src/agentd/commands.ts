@@ -40,9 +40,9 @@ export const commands = {
     parse: (v: Fields) => ({ id: agentId(v.id), port: portOf(v.port) }),
     run: async ({ id, port }: { id: string; port: number }) => ({ url: await box.expose?.(id, port) ?? null }),
   },
-  costs: {
-    parse: () => ({}),
-    run: async () => ({ costs: await box.costs?.() ?? {} }),
+  cost: {
+    parse: (v: Fields) => ({ id: agentId(v.id) }),
+    run: async ({ id }: { id: string }) => await box.cost?.(id) ?? { usd: 0 },
   },
   apply: {
     parse: (v: Fields) => ({ id: agentId(v.id), net: netOf(v.net), files: agentBox.validateFiles(v.files), browser: v.browser === true, running: v.running === true, force: v.force === true, restart: v.restart !== false }),

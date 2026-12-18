@@ -5,10 +5,12 @@ import { openChannel, type Channel } from '@/lib/live-socket'
 import { liveThreads, ThreadEvent, type LiveAgentBoard } from '@/lib/thread-live'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { onWaking, waking } from '@/lib/waking'
-import { agentKey, AGENTS_KEY, ASKS_KEY, CHANNELS_KEY, CONNECTIONS_KEY, CREDITS_KEY, GRANTS_KEY, LISTED_THREADS_KEY, MEMORY_KEY, PROVIDERS_KEY, ROUTINES_KEY, SKILL_KEY, SKILLS_KEY, threadKey, THREADS_KEY, UPDATES_KEY, WORK_KEY } from '@/lib/query-keys'
+import { agentKey, AGENTS_KEY, ASKS_KEY, CHANNELS_KEY, COMPUTERS_KEY, CONNECTIONS_KEY, CREDITS_KEY, GRANTS_KEY, LISTED_THREADS_KEY, MEMORY_KEY, PROVIDERS_KEY, ROUTINES_KEY, SKILL_KEY, SKILLS_KEY, threadKey, THREADS_KEY, UPDATES_KEY, USAGE_KEY, WORK_KEY } from '@/lib/query-keys'
 
 const FILTERS: Record<string, QueryFilters[]> = {
-  credits: [{ queryKey: CREDITS_KEY }],
+  credits: [{ queryKey: CREDITS_KEY }, { queryKey: USAGE_KEY }],
+  run: [{ queryKey: USAGE_KEY }],
+  computer: [{ queryKey: COMPUTERS_KEY }],
   agent: [{ queryKey: AGENTS_KEY }],
   thread: [{ queryKey: THREADS_KEY, exact: true }, { queryKey: LISTED_THREADS_KEY }, { queryKey: WORK_KEY }],
   channel: [{ queryKey: CHANNELS_KEY }],

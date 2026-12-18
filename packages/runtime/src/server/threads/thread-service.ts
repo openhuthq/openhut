@@ -676,6 +676,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
   let skipped = false
   let unavailable = false
   let retryIn: number | undefined
+  let began = 0
   const run = async ({ signal, write: send }: TurnRun): Promise<void> => {
     const said = await saidOf(chat)
     waiting = unanswered({ said, agentId: agent.id, lead })
@@ -693,6 +694,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     }
     covering.set(`${chat.id}:${agent.id}`, waiting.at(-1)?.id ?? '')
     const started = Date.now()
+    began = started
     void sleep.awake(agent.id).catch(() => undefined)
     const work = turnWork({ agent, started })
     const live = liveThreads.turn({ thread: chat.id, agentId: agent.id, turnId: id, answering: authorsOf(waiting) })
@@ -766,6 +768,8 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     answeredHere.set(`${chat.id}:${agent.id}`, answered)
     await write({ chat, message: stored, session: chat.id })
     saved = true
+    const ended = failed ? 'failed' : 'done'
+    if (began) emit({ name: 'run.finished', target: { type: 'run', id, agentId: agent.id }, properties: { asked_by: scheduled({ waiting, said }) ? 'schedule' : 'person', outcome: aborted ? 'stopped' : ended, ms: Date.now() - began } })
     if (!silent) void chatFiles.keep({ agentId: agent.id, threadId: chat.id, messageId: id, text }).catch((err: unknown) => log.warn({ event: 'thread.files_not_kept', agent: agent.id, thread: chat.id, error: messageOf(err) }))
   }
   return { id, done: turns.start({ id, thread: chat.id, agentId: agent.id, run, save }), text: () => text, saved: () => saved, retryIn: () => retryIn }
@@ -1235,6 +1239,8 @@ function placeOf(stored: string | null | undefined): Place | null {
   return place
 }
 
+const scheduled = ({ waiting, said }: { waiting: Said[]; said: Said[] }): boolean => waiting.some((each) => !!metaOf(each.message).routine || !!metaOf(each.message).source)
+  || said.every((each) => each.message.role !== 'user' || isWake(each.message))
 const isWake = (message: ChatMessage): boolean => z.safeParse(Woken, message).success
 
 type Said = { id: string; by: string; message: ChatMessage; session?: string }

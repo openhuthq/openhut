@@ -1,4 +1,6 @@
 export const ME_KEY = ['me']
+export const USAGE_KEY = ['usage']
+export const COMPUTERS_KEY = ['computers']
 export const AGENTS_KEY = ['agents']
 export const CONNECTIONS_KEY = ['connections']
 export const GRANTS_KEY = ['grants']
