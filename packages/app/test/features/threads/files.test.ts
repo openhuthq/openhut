@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { attachmentBatch, fileLines, fileNames, filesNamedIn, linkHomeFiles, type MdNode } from '../../../src/features/threads/files.ts'
+import { attachmentBatch, fileLines, unplayable, fileNames, filesNamedIn, linkHomeFiles, type MdNode } from '../../../src/features/threads/files.ts'
 import { homePathsIn, MAX_FILE_BYTES, MAX_FILES } from '@openhut/common/threads/thread.ts'
 
 test('finds bare home paths with an extension in plain text, without trailing punctuation', () => {
@@ -68,4 +68,9 @@ test('a mixed attachment batch keeps accepted files and reports both limits once
   assert.deepEqual(result.accepted, [fits])
   assert.match(result.problem, /large.csv.*100 MB.*extra.pdf.*10 files/)
   assert.equal(attachmentBatch({ files: [extra], taken: 0 }).problem, '')
+})
+
+test('a video that won’t play says why: the server’s reason, else that the format can’t play here', () => {
+  assert.equal(unplayable({ name: 'big.mp4', error: new Error('That file is over 100 MB.') }), 'That file is over 100 MB.')
+  assert.equal(unplayable({ name: 'clip.mov', error: null }), 'clip.mov can’t play in this browser. Use Download to open it on your device.')
 })

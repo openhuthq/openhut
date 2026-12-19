@@ -65,7 +65,7 @@ export function Composer({ agent, threadId, draftKey = threadId, busy, quiet, at
   }, [draftKey])
   const state = agentState(agent)
   const ready = !BLOCKED.includes(state)
-  const wake = () => { if (state === 'asleep') wakeAgent({ agentId: agent.id }) }
+  const wake = () => { if (state === 'asleep') void wakeAgent({ agentId: agent.id }).catch(() => undefined) }
   useEffect(wake, [agent.id, threadId])
   const nothing = empty && !attachments.items.length
   const typing = useTyping(threadId)

@@ -91,9 +91,11 @@ function agentPath(agentId: string) {
 const WAKE_EVERY_MS = 60_000
 const woken = new Map<string, number>()
 
-export function wakeAgent({ agentId, now = Date.now() }: { agentId: string; now?: number }): boolean {
-  if (now - (woken.get(agentId) ?? -Infinity) < WAKE_EVERY_MS) return false
+export function wakeAgent({ agentId, now = Date.now() }: { agentId: string; now?: number }): Promise<unknown> {
+  if (now - (woken.get(agentId) ?? -Infinity) < WAKE_EVERY_MS) return Promise.resolve()
   woken.set(agentId, now)
-  void openhut.fetch({ path: agentPath(agentId), init: { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ awake: true }) } }).catch(() => undefined)
-  return true
+  return request({ schema: Agent, of: agentId, path: agentPath(agentId), method: 'PATCH', body: { awake: true } }).catch((error: unknown) => {
+    woken.delete(agentId)
+    throw error
+  })
 }

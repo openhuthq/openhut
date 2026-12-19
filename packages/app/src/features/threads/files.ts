@@ -97,3 +97,7 @@ function linked({ text, found }: { text: string; found: ReadonlySet<string> }): 
   if (at < text.length) nodes.push({ type: 'text', value: text.slice(at) })
   return nodes
 }
+
+export function unplayable({ name, error }: { name: string; error: unknown }): string {
+  return error instanceof Error ? error.message : `${name} can’t play in this browser. Use Download to open it on your device.`
+}
