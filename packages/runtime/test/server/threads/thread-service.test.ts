@@ -391,6 +391,16 @@ test('a video plays inline with its own type and answers byte ranges, so a brows
   }
 })
 
+test('music plays inline with its own type, since nosniff stops a browser playing octet-stream', async () => {
+  for (const [name, type] of [['song.mp3', 'audio/mpeg'], ['take.m4a', 'audio/mp4'], ['tone.wav', 'audio/wav'], ['loop.FLAC', 'audio/flac']]) {
+    saved.set(name, Buffer.from('0123456789'))
+    const res = await app.inject({ method: 'GET', url: `/api/threads/ag_chatrunn/files?path=${encodeURIComponent(`~/${name}`)}`, headers: { ...as(), range: 'bytes=0-1' } })
+    assert.equal(res.statusCode, 206, name)
+    assert.equal(res.headers['content-type'], type, name)
+    assert.equal(res.headers['content-disposition'], `inline; filename*=UTF-8''${name}`, name)
+  }
+})
+
 test('a model that can\'t sign in ends the turn with a plain sentence, not the provider\'s dump', async () => {
   const thread = { id: 'ag_chatrunn' }
   const res = await say(thread.id, 'model down')

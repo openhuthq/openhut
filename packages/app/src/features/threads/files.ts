@@ -1,6 +1,15 @@
-import { BARE_PATH, fileInHome, MAX_FILES, MAX_FILE_BYTES } from '@openhut/common/threads/thread.ts'
+import { BARE_PATH, fileInHome, MAX_FILES, MAX_FILE_BYTES, PLAYABLE } from '@openhut/common/threads/thread.ts'
 
 export const RASTER = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
+const MEDIA_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', ...PLAYABLE }
+
+export function mediaTypeOf(path: string): string {
+  const name = path.split(/[?#]/)[0]!
+  const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase()
+  return Object.hasOwn(MEDIA_TYPES, ext) ? MEDIA_TYPES[ext]! : ''
+}
+
+export const playable = (mediaType: string) => /^(video|audio)\//.test(mediaType)
 
 export function attachmentBatch<T extends Pick<File, 'name' | 'size'>>({ files, taken }: { files: T[]; taken: number }) {
   const accepted: T[] = []

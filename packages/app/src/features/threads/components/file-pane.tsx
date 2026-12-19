@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download01Icon, File01Icon } from '@hugeicons/core-free-icons'
+import { Download01Icon, File01Icon, MusicNote01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { PHONE, useMedia } from '@/lib/media'
 import { I, PaneHead } from '@/components/kit'
@@ -15,10 +15,9 @@ import { saveFile, threadPath } from '@/features/threads/api/threads'
 import { FullTable } from '@/features/threads/components/table-pane'
 import { parseCsv } from '@/lib/csv'
 import { wakeAgent } from '@/lib/queries/agents'
-import { unplayable } from '@/features/threads/files'
+import { mediaTypeOf, playable, unplayable } from '@/features/threads/files'
+import { AudioPlayer } from '@/features/threads/components/player'
 
-const IMAGES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' }
-const VIDEOS = new Set(['mp4', 'm4v', 'webm', 'mov'])
 const TEXT = new Set(['md', 'markdown', 'txt', 'json', 'csv', 'log', 'yaml', 'yml', 'toml', 'xml', 'html', 'css', 'js', 'ts', 'tsx', 'py', 'sh', 'sql'])
 const MAX_TEXT = 200_000
 const TRIES = 2
@@ -28,15 +27,16 @@ export const FILE_PREFIX = 'file:'
 const extOf = (path: string) => path.slice(path.lastIndexOf('.') + 1).toLowerCase()
 
 export function opensInPane(path: string): boolean {
-  const ext = extOf(path)
-  return ext in IMAGES || TEXT.has(ext) || VIDEOS.has(ext)
+  return Boolean(mediaTypeOf(path)) || TEXT.has(extOf(path))
 }
 
 export function FilePane({ agentId, agentName, asleep, threadId, path, sheet, still, enlarged, tabs, onEnlarge, onClose }: { agentId: string; agentName: string; asleep: boolean; threadId: string; path: string; sheet?: boolean; still?: boolean; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
   const phone = useMedia(PHONE)
   const ext = extOf(path)
-  const image = IMAGES[ext]
-  const video = VIDEOS.has(ext)
+  const type = mediaTypeOf(path)
+  const image = type.startsWith('image/') ? type : undefined
+  const video = type.startsWith('video/')
+  const media = playable(type)
   const [broken, setBroken] = useState(false)
   const url = `${threadPath(threadId)}/files?${new URLSearchParams({ path })}`
   const client = useQueryClient()
@@ -49,7 +49,7 @@ export function FilePane({ agentId, agentName, asleep, threadId, path, sheet, st
       if (image) return { kind: 'image' as const, url: URL.createObjectURL(new Blob([blob], { type: image })) }
       return { kind: 'text' as const, text: blob.size > MAX_TEXT ? `${await blob.slice(0, MAX_TEXT).text()}\n…` : await blob.text() }
     },
-    enabled: !video && !asleep,
+    enabled: !media && !asleep,
     staleTime: 30_000,
     retry: (count, error) => count < TRIES && !(error instanceof RequestError),
   })
@@ -68,10 +68,12 @@ export function FilePane({ agentId, agentName, asleep, threadId, path, sheet, st
     <div className={cn('relative min-h-0 flex-1 overflow-auto', still && 'pointer-events-none')}>
       {asleep && wake.error && <LoadingState failed icon={File01Icon} line={`Couldn’t wake ${agentName}’s computer`} sub={wake.error.message} onRetry={() => wake.mutate()} />}
       {asleep && !wake.error && <LoadingState asleep icon={File01Icon} line={`Waking ${agentName}’s computer…`} sub={`${name} opens once it’s awake. This can take up to a minute.`} />}
-      {video && !asleep && (broken
+      {media && !asleep && (broken
         ? <LoadingState failed icon={File01Icon} line={`Couldn’t play ${name}`} sub={probe.isSuccess || probe.isError ? unplayable({ name, error: probe.error }) : undefined} onRetry={() => { probe.reset(); setBroken(false) }} />
-        : <div className="absolute inset-0 flex items-center justify-center p-6"><video key={path} src={withBase(url)} controls playsInline preload="metadata" onError={() => { setBroken(true); probe.mutate() }} className="block max-h-full max-w-full rounded-lg" /></div>)}
-      {!video && !asleep && file.isPending && <LoadingState icon={File01Icon} line={`Loading ${name}…`} />}
+        : <div className="absolute inset-0 flex items-center justify-center p-6">{video
+          ? <video key={path} src={withBase(url)} controls playsInline preload="metadata" onError={() => { setBroken(true); probe.mutate() }} className="block max-h-full max-w-full rounded-lg" />
+          : <div className="flex flex-col items-center gap-4"><span className="grid size-20 place-items-center rounded-2xl bg-soft text-mute"><I icon={MusicNote01Icon} size={32} /></span><AudioPlayer key={path} src={withBase(url)} name={name} onError={() => { setBroken(true); probe.mutate() }} /></div>}</div>)}
+      {!media && !asleep && file.isPending && <LoadingState icon={File01Icon} line={`Loading ${name}…`} />}
       {file.error && <LoadingState failed icon={File01Icon} line={`Couldn’t load ${name}`} sub={file.error.message} onRetry={() => void file.refetch()} />}
       {data?.kind === 'image' && <div className="grid min-h-full place-items-center p-6"><img src={data.url} alt={name} className="block max-h-full max-w-full rounded-lg object-contain" /></div>}
       {data?.kind === 'text' && <TextView ext={ext} text={data.text} />}

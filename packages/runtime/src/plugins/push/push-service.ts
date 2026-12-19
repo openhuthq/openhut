@@ -1,6 +1,8 @@
 import type { Kysely } from 'kysely'
 import { sql } from 'kysely'
+import * as z from 'zod/mini'
 import type { PushKind, PushSettings, UpdatePushSettings } from '@openhut/common/team/push.ts'
+import { StartedRun } from '@openhut/common/threads/delegation.ts'
 import { durable } from '../../core/durable.ts'
 import { agentService } from '../../server/agents/agent-service.ts'
 import { apns } from '../../server/integrations/apns/apns.ts'
@@ -19,7 +21,7 @@ const LOOK_BACK = 50
 const BODY_MAX = 180
 
 type Meta = Record<string, unknown>
-type Said = { role: string; parts: { type: string; text?: string }[]; metadata?: Meta }
+type Said = { role: string; parts: { type: string; text?: string; data?: unknown }[]; metadata?: Meta }
 type Stored = Omit<PushSettings, 'object'>
 
 const DEFAULTS: Stored = { on: true, mine: true, routines: true, work: true, agents: {} }
@@ -67,8 +69,10 @@ export const pushService = {
     const said = rows.map((row) => ({ id: row.id, message: JSON.parse(row.body) as Said, at: new Date(row.created_at) }))
     const reply = said[0]
     const meta = reply?.message.metadata ?? {}
-    if (!reply || reply.message.role !== 'assistant' || meta.silent || meta.notice) return
-    const thread = await db.selectFrom('thread').select(['agent_id', 'channel', 'origin']).where('id', '=', threadId).executeTakeFirst()
+    if (!reply || reply.message.role !== 'assistant' || meta.silent || meta.notice || meta.stopped) return
+    if (await backgroundUpdate(threadId, reply.message)) return
+    const thread = await db.selectFrom('thread').select(['agent_id', 'channel', 'origin', 'archived_at']).where('id', '=', threadId).executeTakeFirst()
+    if (thread?.archived_at) return
     if (thread && thread.channel !== 'web' && meta.answered) return
     if ((await db.selectFrom('push_sent').select('message_id').where('thread_id', '=', threadId).executeTakeFirst())?.message_id === reply.id) return
     const agentId = thread?.agent_id ?? threadId
@@ -78,7 +82,8 @@ export const pushService = {
     const person = await db.selectFrom(roster()).select(['id', 'email', 'role']).where('id', '=', to.personId).where('removed_at', 'is', null).executeTakeFirst()
     if (!person || !(await agentService.visibleIds({ actor: person })).has(agentId)) return
     if (!wants({ settings: await storedOf(person.id), agentId, kind: to.kind })) return
-    const member = await db.selectFrom('thread_member').select('seen_at').where('thread_id', '=', threadId).where('email', '=', person.email).executeTakeFirst()
+    const member = await db.selectFrom('thread_member').select(['seen_at', 'archived_at', 'snoozed_until']).where('thread_id', '=', threadId).where('email', '=', person.email).executeTakeFirst()
+    if (member?.archived_at || (member?.snoozed_until && new Date(member.snoozed_until).getTime() > Date.now())) return
     if (member?.seen_at && new Date(member.seen_at) >= reply.at) return
     await db.insertInto('push_sent').values({ thread_id: threadId, message_id: reply.id })
       .onConflict((oc) => oc.column('thread_id').doUpdateSet({ message_id: reply.id })).execute()
@@ -92,6 +97,20 @@ export const pushService = {
     }
     if (devices.length) log.info({ event: 'push.sent', thread: threadId, kind: to.kind, devices: devices.length })
   },
+}
+
+async function backgroundUpdate(threadId: string, { metadata, parts }: Said): Promise<boolean> {
+  if (metadata?.failed || parts.some((part) => part.type === 'data-asks')) return false
+  // The parent chat reports the result. A person can also write directly in the child thread.
+  if (metadata?.returned && !metadata.personId) return true
+  const started = parts.find((part) => part.type === 'data-runs')
+  if (!started) return false
+  const runs = z.safeParse(z.array(StartedRun), started.data).data
+  if (!runs?.length) return false
+  // A run that failed to start may never wake the parent, so only quiet active runs.
+  const working = await db.selectFrom('delegation').select('thread_id').where('parent_id', '=', threadId)
+    .where('thread_id', 'in', runs.map((run) => run.id)).where('status', '=', 'working').execute()
+  return working.length === runs.length
 }
 
 export function recipientOf({ said, source, owner }: { said: Said[]; source?: string; owner: string }): { kind: PushKind; personId: string } {

@@ -76,7 +76,7 @@ async function pushes({ threadId, email }: { threadId: string; email: string }):
   return { first, afterSeen: [...sent] }
 }
 
-async function thread({ id, origin, messages, channel = 'web' }: { id: string; origin: string; messages: ReturnType<typeof said>[]; channel?: string }): Promise<string> {
+async function thread({ id, origin, messages, channel = 'web' }: { id: string; origin: string; messages: Parameters<typeof bodyOf>[0][]; channel?: string }): Promise<string> {
   await db.insertInto('thread').values({ id, agent_id: 'ag_pushone1', title: id, origin: JSON.stringify({ platform: origin }), channel }).execute()
   await db.insertInto('message').values(messages.map((body, n) => ({ id: `msg_000${id}_${n}`, thread_id: id, body: JSON.stringify(body), session: null }))).execute()
   return id
@@ -95,6 +95,63 @@ test('a webhook alert pushes the owner', async () => {
 test('a delegated report pushes the person who asked', async () => {
   const id = await thread({ id: 'th_pushdele', origin: 'app', messages: [said('user', { personId: ASKER.id }, 'fix it'), said('user', { wake: true }, 'done'), said('assistant', { wake: true, answered: 'x' })] })
   assert.deepEqual(await pushes({ threadId: id, email: ASKER.email }), { first: [ASK_DEVICE], afterSeen: [] })
+})
+
+test('only the parent alerts for a delegated result unless the child needs attention or answers a person', async () => {
+  sent.length = 0
+  const report = { returned: 'done', reportsTo: { threadId: 'th_parent', agentId: 'ag_pushone1' } }
+  for (const returned of ['pending', 'done']) {
+    const id = await thread({ id: `th_child_${returned}`, origin: 'app', messages: [said('assistant', { ...report, returned })] })
+    await pushService.unseen(id)
+  }
+  assert.deepEqual(sent, [])
+  const parent = await thread({ id: 'th_parent', origin: 'app', messages: [said('user', { personId: ASKER.id }), said('assistant', { wake: true })] })
+  await pushService.unseen(parent)
+  assert.deepEqual(sent, [ASK_DEVICE])
+  sent.length = 0
+  const approval = { ...said('assistant', report), parts: [{ type: 'data-asks', data: ['ask_1'] }] }
+  await pushService.unseen(await thread({ id: 'th_approve', origin: 'app', messages: [approval] }))
+  await pushService.unseen(await thread({ id: 'th_failed', origin: 'app', messages: [said('assistant', { ...report, failed: true })] }))
+  await pushService.unseen(await thread({ id: 'th_direct', origin: 'app', messages: [said('assistant', { ...report, personId: ASKER.id })] }))
+  assert.deepEqual(sent, [OWN_DEVICE, OWN_DEVICE, ASK_DEVICE])
+})
+
+test('a running coder stays quiet at launch, but a failed start or an approval still alerts', async () => {
+  sent.length = 0
+  const launch = said('assistant', { personId: ASKER.id }, 'Started the fix.')
+  const run = { type: 'data-runs', data: [{ id: 'th_coder', coder: 'codex', title: 'Fix' }] }
+  const id = await thread({ id: 'th_launch', origin: 'app', messages: [{ ...launch, parts: [...launch.parts, run] }] })
+  await db.insertInto('delegation').values({ thread_id: 'th_coder', parent_id: id, lead_id: 'ag_pushone1', coder: 'codex', status: 'working' }).execute()
+  await pushService.unseen(id)
+  assert.deepEqual(sent, [])
+  await db.updateTable('delegation').set({ status: 'failed' }).where('thread_id', '=', 'th_coder').execute()
+  await pushService.unseen(id)
+  assert.deepEqual(sent, [ASK_DEVICE])
+  await db.updateTable('delegation').set({ status: 'working' }).where('thread_id', '=', 'th_coder').execute()
+  const approval = { ...launch, parts: [run, { type: 'data-asks', data: ['ask_1'] }] }
+  await db.insertInto('message').values({ id: 'msg_newask', thread_id: id, body: JSON.stringify(approval), session: null }).execute()
+  await pushService.unseen(id)
+  assert.deepEqual(sent, [ASK_DEVICE, ASK_DEVICE])
+})
+
+test('stopped replies and settled or snoozed chats stay quiet', async () => {
+  sent.length = 0
+  const direct = { personId: ASKER.id }
+  await pushService.unseen(await thread({ id: 'th_stopped', origin: 'app', messages: [said('assistant', { ...direct, stopped: true })] }))
+  const id = await thread({ id: 'th_snooze', origin: 'app', messages: [said('assistant', direct)] })
+  const chat = db.updateTable('thread').where('id', '=', id)
+  await chat.set({ archived_at: new Date() }).execute()
+  await pushService.unseen(id)
+  await chat.set({ archived_at: null }).execute()
+  await db.insertInto('thread_member').values({ thread_id: id, email: ASKER.email, archived_at: new Date() }).execute()
+  await pushService.unseen(id)
+  const member = db.updateTable('thread_member').where('thread_id', '=', id)
+  await member.set({ archived_at: null, snoozed_until: new Date(Date.now() + 60_000) }).execute()
+  await pushService.unseen(id)
+  assert.deepEqual(sent, [])
+  await member.set({ snoozed_until: new Date(Date.now() - 1000) }).execute()
+  await pushService.unseen(id)
+  assert.deepEqual(sent, [ASK_DEVICE])
 })
 
 test('a post into a Discord channel pushes the owner, a reply there does not', async () => {
