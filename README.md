@@ -80,12 +80,13 @@ Share updates in chats and channels.
 
 ## Keep your favorite harness
 
-Ask for a code review with Codex. Follow the review in a separate thread and get the findings in your chat.
+Ask one agent if a release is ready. It can delegate work to Codex, Claude Code and Gemini CLI, then report back in the same chat.
 
 ![OpenHut’s control plane handles chat, approvals and schedules. Pi uses your model and sends tasks to each agent’s computer, where it can delegate coding to Claude Code, Codex or Gemini CLI.](assets/readme/architecture.png)
 
 <p align="center">
-  <a href="https://openhut.dev/#code"><img src="assets/readme/release.png" width="695" alt="Release checks checkout in Safari, reviews sign-in security and drafts the release notes."></a>
+  <a href="https://openhut.dev/#code"><img src="assets/readme/release.png" width="868" alt="The Release agent coordinates Codex testing checkout, Claude Code reviewing sign-in security and Gemini CLI drafting release notes."></a>
+  <br><em>OpenHut demo workspace with simulated tasks and results.</em>
 </p>
 
 ## Browse together
