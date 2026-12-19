@@ -12,7 +12,6 @@ import { useAgents } from '@/lib/queries/agents'
 import { namesLine, typingLine, usePresence, type AgentLive, type LivePerson } from '@/lib/thread-live'
 import { personName } from '@/lib/format'
 import { livePose } from '@/lib/face'
-import { LIVE_WORD } from '@/lib/stage'
 import { cn } from '@/lib/utils'
 
 function nameOf(person: Pick<LivePerson, 'name' | 'email'>): string {
@@ -92,40 +91,27 @@ export function SeenBy({ threadId }: { threadId: string }) {
   </span>
 }
 
-export const STATUS_ROW = 'flex h-5 min-w-0 items-center gap-2 text-sm text-mute phone:h-auto phone:min-h-5 phone:text-base'
-
-export function WorkStatus({ threadId, from, agentId, thought }: { threadId: string; from: number; agentId: string; thought?: string }) {
-  const { agent } = usePresence(threadId)
+function useSeconds(from: number) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
-  const seconds = Math.max(0, Math.floor((now - from) / 1000))
-  return <span className={STATUS_ROW} role="status">
-    <span className="min-w-0 truncate"><span className="shimmer">{agent.state === 'thinking' && thought ? thought : agent.step ?? LIVE_WORD[agent.state]}</span></span>
-    {seconds >= 5 && <span className="shrink-0 tabular-nums">{elapsed(seconds)}</span>}
+  return Math.max(0, Math.floor((now - from) / 1000))
+}
+
+export function ActivityTime({ from, className }: { from: number; className?: string }) {
+  const seconds = useSeconds(from)
+  return seconds >= 5 ? <span className={cn('shrink-0 whitespace-nowrap text-mute tabular-nums', className)}>· {elapsed(seconds)}</span> : null
+}
+
+export function WorkStatus({ description, from, busy }: { description: string; from: number; busy: boolean }) {
+  const seconds = useSeconds(from)
+  if (!busy && seconds >= QUIET_S) return <span className="min-w-0 truncate text-ink">No response for {elapsed(seconds)}</span>
+  return <span className="flex h-5 min-w-0 items-center gap-2 text-sm text-mute phone:h-auto phone:min-h-5 phone:text-base">
+    <span className="min-w-0 truncate"><span className="shimmer">{description}</span></span>
+    {seconds >= 5 && <span className="shrink-0 whitespace-nowrap tabular-nums">{elapsed(seconds)}</span>}
   </span>
-}
-
-export function Since({ from }: { from: number }) {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [])
-  const seconds = Math.max(0, Math.floor((now - from) / 1000))
-  return seconds >= 5 ? <span className="shrink-0 tabular-nums">{elapsed(seconds)}</span> : null
-}
-
-export function Quiet({ from, busy, children }: { from: number; busy?: boolean; children: ReactNode }) {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [])
-  const seconds = Math.floor((now - from) / 1000)
-  return busy || seconds < QUIET_S ? children : <span className="min-w-0 truncate text-ink">No response for {elapsed(seconds)}</span>
 }
 
 const QUIET_S = 60

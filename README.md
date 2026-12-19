@@ -22,9 +22,22 @@
 
 ## Self-host on Linux
 
+### Install with an AI agent
+
+Copy this prompt into Claude Code, Codex or another coding agent with access to your server.
+
+```text
+Install OpenHut on my dedicated Linux server using https://openhut.dev/docs/install.txt.
+Ask me for the SSH username and host if you need them.
+Let me create the owner account privately before making the site public.
+Verify the HTTPS address and send it to me.
+```
+
+[See what the agent does](https://openhut.dev/docs/install-with-an-agent/#the-prompt)
+
+### Install manually
+
 > [!WARNING]
-> Use a **dedicated Linux VM**. OpenHut runs a privileged Docker container with root access to the VM. Keep personal files and other workloads elsewhere.
->
 > **The first account becomes the owner.** Keep setup private until you create yours.
 
 1. On a fresh VM with Docker and `curl`, install OpenHut on a local port. No Cloud account is needed.

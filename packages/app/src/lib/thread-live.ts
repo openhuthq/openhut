@@ -7,7 +7,7 @@ import { poseOf } from './face.ts'
 export type { AgentLive, LiveAgentBoard, LivePerson }
 
 const Person = z.object({ id: z.string(), name: z.string(), email: z.string(), state: z.enum(['viewing', 'typing']) })
-const AgentState = z.object({ state: z.enum(['idle', 'starting', 'thinking', 'working', 'replying']), step: z.optional(z.string()), turnId: z.optional(z.string()), answering: z.optional(z.array(z.string())) })
+const AgentState = z.object({ agentId: z.optional(z.string()), state: z.enum(['idle', 'starting', 'thinking', 'working', 'replying']), step: z.optional(z.string()), turnId: z.optional(z.string()), answering: z.optional(z.array(z.string())) })
 export const ThreadEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('presence'), thread: z.string(), people: z.array(Person), agent: AgentState }),
   z.object({ type: z.literal('agents'), agents: z.array(z.object({
@@ -139,8 +139,10 @@ export function presenceOf(live: ThreadLive | LiveThreadBoard | undefined): { pe
   return { people: live.people, typing: live.people.filter((person) => person.state === 'typing'), agent: live.agent }
 }
 
-export function usePresence(thread: string): { people: LivePerson[]; typing: LivePerson[]; agent: AgentLive } {
-  return presenceOf(useSyncExternalStore(liveThreads.subscribe, () => liveThreads.joined(thread) ? liveThreads.get(thread) : liveThreads.board(thread)))
+const inactive = () => () => {}
+
+export function usePresence(thread: string | undefined): { people: LivePerson[]; typing: LivePerson[]; agent: AgentLive } {
+  return presenceOf(useSyncExternalStore(thread ? liveThreads.subscribe : inactive, () => !thread ? undefined : liveThreads.joined(thread) ? liveThreads.get(thread) : liveThreads.board(thread)))
 }
 
 export function busyOf({ live, board }: { live: ThreadLive | undefined; board: LiveThreadBoard | undefined }): boolean {

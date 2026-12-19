@@ -104,7 +104,7 @@ export function Repositories({ connection }: { connection: Connection }) {
   const editable = connection.canDelete && !!repos.data?.available.length
   return <Section flush title="Repositories" action={repos.data && <span className="flex items-center gap-3 font-normal text-mute">{list.length}
     {editable && addable.length > 0 && <DropdownMenu>
-      <DropdownMenuTrigger disabled={change.isPending} className="cursor-pointer border-0 bg-transparent p-0 text-[13px] text-ink hover:underline">Add repository</DropdownMenuTrigger>
+      <DropdownMenuTrigger disabled={change.isPending} className="cursor-pointer border-0 bg-transparent p-0 text-[13px] text-ink hover:underline phone:min-h-11">Add repository</DropdownMenuTrigger>
       <MenuCard label="Add repository" row>{addable.map((name) => <DropdownMenuItem key={name} onClick={() => change.mutate([...list, name])}><Glyph name="github" size={14} />{name}</DropdownMenuItem>)}</MenuCard>
     </DropdownMenu>}
     {repos.data.manageUrl && <a href={repos.data.manageUrl} target="_blank" rel="noreferrer" className="text-ink underline-offset-2 hover:underline">GitHub ↗</a>}</span>}>
@@ -114,7 +114,7 @@ export function Repositories({ connection }: { connection: Connection }) {
       : <div className="flex max-h-[200px] flex-col overflow-x-hidden overflow-y-auto">
         {list.map((name) => <div key={name} className="group/repo flex h-9 phone:h-auto phone:min-h-11 min-w-0 shrink-0 items-center gap-2.5">
           <Glyph name="github" size={16} />
-          <a href={`https://github.com/${owner}/${name}`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-sm text-ink phone:whitespace-normal phone:wrap-anywhere no-underline hover:underline">{name}</a>
+          <a href={`https://github.com/${owner}/${name}`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-sm text-ink phone:flex phone:min-h-11 phone:items-center phone:whitespace-normal phone:wrap-anywhere no-underline hover:underline">{name}</a>
           {editable && list.length > 1 && <Button variant="ghost" type="button" size="icon-sm" aria-label={`Remove ${name}`} disabled={change.isPending} onClick={() => change.mutate(list.filter((each) => each !== name))}
             className="text-mute opacity-0 phone:opacity-100 group-hover/repo:opacity-100 hover:text-fail focus-visible:opacity-100"><I icon={Cancel01Icon} size={14} /></Button>}
         </div>)}

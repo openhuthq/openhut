@@ -44,7 +44,7 @@ export type Contact = { agent: Agent; href: string; threads: SourcedThread[]; ma
 
 const RAISED = 'border-[0.5px] border-solid border-hair bg-card text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]'
 const POPULAR = ['slack', 'github', 'linear', 'gmail'] as const
-const HEAD_BUTTON = cn(RAISED, 'relative grid size-8 shrink-0 place-items-center rounded-lg p-0')
+const HEAD_BUTTON = cn(RAISED, 'relative grid size-8 shrink-0 place-items-center rounded-lg p-0 phone:size-11')
 
 type RowNote = { error: string } | { template: string }
 const RowFeedback = createContext<(id: string, note?: RowNote) => void>(() => {})
