@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { changeThreads, EMPTY, failureGroups, needsWarning, recover, type Outcome, type Target } from '../../../src/features/threads/settle.ts'
+import { changeThreads, EMPTY, failureGroups, keepSettled, needsWarning, recover, type Outcome, type Target } from '../../../src/features/threads/settle.ts'
 import type { SourcedThread } from '../../../src/lib/places.ts'
 
 const thread = (id: string, archived = false) => ({ id, agentId: 'agent', title: 'Release notes', archived } as SourcedThread)
@@ -109,4 +109,13 @@ test('earlier failures never join a later selection, retry or inverse', () => {
   assert.deepEqual(failureGroups(inverse.failures).map((items) => items.map((item) => item.thread.id)), [['b'], ['bfailed'], ['single'], ['afailed']])
   const retryEarlier = recover({ ...batch, before: inverse, retry: one.batchId, outcome: { confirmed: [thread('afailed', true)], failed: [], unknown: [] } })
   assert.deepEqual(ids(retryEarlier.batch), ['afailed'])
+})
+
+test('a settled row keeps its place in the list until it is removed', () => {
+  const idOf = (row: string) => row
+  const last = new Map(['a', 'b', 'c', 'd'].map((row, at) => [row, { row, at }]))
+  assert.deepEqual(keepSettled({ rows: ['a', 'c', 'd'], idOf, last, settled: new Set(['b']) }), ['a', 'b', 'c', 'd'])
+  assert.deepEqual(keepSettled({ rows: ['a', 'd'], idOf, last, settled: new Set(['b', 'c']) }), ['a', 'b', 'c', 'd'])
+  assert.deepEqual(keepSettled({ rows: ['a', 'c', 'd'], idOf, last, settled: new Set() }), ['a', 'c', 'd'])
+  assert.deepEqual(keepSettled({ rows: ['a', 'b', 'c', 'd'], idOf, last, settled: new Set(['b']) }), ['a', 'b', 'c', 'd'])
 })

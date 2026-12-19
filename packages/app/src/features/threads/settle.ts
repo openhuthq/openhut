@@ -103,3 +103,10 @@ export function recover({ before, outcome, settled, bulk, retry, tracked }: {
     ],
   }
 }
+
+export function keepSettled<T>({ rows, idOf, last, settled }: { rows: T[]; idOf: (row: T) => string; last: Map<string, { row: T; at: number }>; settled: Set<string> }): T[] {
+  const live = new Set(rows.map(idOf))
+  const shown = [...rows]
+  for (const { row, at } of [...last.values()].sort((a, b) => a.at - b.at)) if (settled.has(idOf(row)) && !live.has(idOf(row))) shown.splice(at, 0, row)
+  return shown
+}

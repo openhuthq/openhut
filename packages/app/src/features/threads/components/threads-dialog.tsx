@@ -16,7 +16,7 @@ import { memberOf, type SourcedThread } from '@/lib/places'
 import { useOwner, usePeople } from '@/lib/queries/people'
 import { ago, personName } from '@/lib/format'
 import { PHONE, useMedia } from '@/lib/media'
-import { useSettleActions } from '@/features/threads/components/settle-actions'
+import { SettledInPlace, useInPlace, useSettleActions } from '@/features/threads/components/settle-actions'
 import { useCopy } from '@/components/copy-button'
 import { withBase } from '@/lib/base'
 import { cn } from '@/lib/utils'
@@ -41,30 +41,33 @@ export function ThreadsDialog({ agentId, title = 'Threads', onClose }: { agentId
   const open = useListedThreads({ mine: false })
   const archived = useListedThreads({ mine: false, archived: true })
   const rows = useRows(ours(sideThreads(open.data ?? [])))
-  const groups = groupsOf({ rows })
-  const snoozed = rows.filter(({ thread }) => thread.snoozedUntil)
   const gone = ours(sideThreads(archived.data ?? []))
   const loaded = open.data && archived.data
   const chosen = rows.filter((row) => picked?.includes(row.thread.id)).map((row) => row.thread)
-  const { busy, blocked, change, reopen, feedback, recent, failedPicks } = useSettleActions({
+  const { busy, blocked, change, reopen, feedback, settled, failedPicks } = useSettleActions({
     phoneList: phone, agentId, open: open.data, archived: archived.data,
     onChange: ({ failed }) => setPicked(failed.length ? failed.map((thread) => thread.id) : null),
   })
+  const kept = useInPlace({ rows, idOf: (row) => row.thread.id, settled })
+  const groups = groupsOf({ rows: kept.rows })
+  const snoozed = kept.rows.filter(({ thread }) => thread.snoozedUntil)
   const retrying = failedPicks.length > 0 && chosen.length === failedPicks.length && chosen.every((thread) => failedPicks.includes(thread.id))
-  const latest = gone.find((thread) => thread.id === recent[0]?.id)
-  const expanded = !fold('Settled').collapsed
   const settledRow = (thread: SourcedThread) => <SettledRow key={thread.id} thread={thread} failed={blocked.has(thread.id)} disabled={busy} onReopen={() => reopen([thread])} />
+  const live = (items: Row[]) => items.filter((row) => !kept.settling(row))
   const pick = (id: string) => !busy && picked && setPicked(picked.includes(id) ? picked.filter((each) => each !== id) : [...picked, id])
-  const renderRows = (items: Row[]) => <div className={CARD}>{items.map((row) => picked
-    ? <PickRow key={row.thread.id} row={row} checked={picked.includes(row.thread.id)} onPick={() => pick(row.thread.id)} />
-    : <DialogRow key={row.thread.id} row={row} disabled={busy || blocked.has(row.thread.id)} onSettle={() => change({ threads: [row.thread] })} />)}</div>
+  const rowOf = (row: Row) => {
+    if (kept.settling(row)) return <SettledInPlace key={row.thread.id} thread={row.thread} className={cn(ROW, 'pr-1.5 phone:pr-3.5')} disabled={busy} onReopen={() => reopen([row.thread])} onGone={kept.leave} />
+    if (picked) return <PickRow key={row.thread.id} row={row} checked={picked.includes(row.thread.id)} onPick={() => pick(row.thread.id)} />
+    return <DialogRow key={row.thread.id} row={row} disabled={busy || blocked.has(row.thread.id)} onSettle={() => change({ threads: [row.thread] })} />
+  }
+  const renderRows = (items: Row[]) => <div className={CARD}>{items.map(rowOf)}</div>
   const tools = <Button type="button" variant="bare" disabled={busy} onClick={() => setPicked(picked ? null : [])} className={cn('h-8 rounded-md px-2 text-sm font-normal text-ink hover:bg-hover phone:h-11 phone:text-[16px]', ACTION, picked && 'font-semibold')}>{picked ? 'Done' : 'Select'}</Button>
   return <ListDialog label="Threads" icon={agent && <Face agent={agent} size={24} />} title={title} count={rows.length ? String(rows.length) : undefined} tools={rows.length > 0 && tools} onClose={onClose}>
     {feedback}
     {agentId && !picked && <MainChatLink agentId={agentId} />}
     {open.isPending && <ListNote>Loading threads…</ListNote>}
     {open.isError && <LoadError onRetry={() => void open.refetch()} />}
-    {groups.map((group) => <ListGroup key={group.label} label={group.label} icon={THREAD_ICONS[group.label]} count={group.rows.length} {...fold(group.label)} action={!picked && group.label === 'Finished' && <Button type="button" disabled={busy} variant="bare" onClick={() => change({ threads: group.rows.map((row) => row.thread), bulk: true })} className={cn('h-7 rounded-md px-1.5 text-xs font-normal text-mute hover:bg-hover hover:text-ink phone:h-11 phone:text-[13px]', ACTION)}>{group.rows.length === 1 ? 'Settle 1' : `Settle all ${group.rows.length}`}{!phone && ' finished'}</Button>}>
+    {groups.map((group) => <ListGroup key={group.label} label={group.label} icon={THREAD_ICONS[group.label]} count={group.rows.length} {...fold(group.label)} action={!picked && group.label === 'Finished' && live(group.rows).length > 0 && <Button type="button" disabled={busy} variant="bare" onClick={() => change({ threads: live(group.rows).map((row) => row.thread), bulk: true })} className={cn('h-7 rounded-md px-1.5 text-xs font-normal text-mute hover:bg-hover hover:text-ink phone:h-11 phone:text-[13px]', ACTION)}>{live(group.rows).length === 1 ? 'Settle 1' : `Settle all ${live(group.rows).length}`}{!phone && ' finished'}</Button>}>
       {renderRows(group.rows)}
     </ListGroup>)}
     {snoozed.length > 0 && <ListGroup label="Snoozed" count={snoozed.length} icon={<I icon={Clock01Icon} size={17} className="text-mute" />} {...fold('Snoozed')}>
@@ -72,7 +75,6 @@ export function ThreadsDialog({ agentId, title = 'Threads', onClose }: { agentId
     </ListGroup>}
     {archived.isPending && <ListNote>Loading settled threads…</ListNote>}
     {archived.isError && <LoadError settled onRetry={() => void archived.refetch()} />}
-    {!expanded && latest && <div className={cn(CARD, 'phone:shrink-0')}>{settledRow(latest)}</div>}
     {gone.length > 0 && <ListGroup label="Settled" count={gone.length} icon={<I icon={Archive02Icon} size={17} className="text-mute" />} {...fold('Settled')}><div className={CARD}>{gone.map(settledRow)}</div></ListGroup>}
     {loaded && !rows.length && !gone.length && <ListNote>No threads yet.</ListNote>}
     {picked && !retrying && <div className="sticky bottom-0 mt-auto flex items-center gap-2 bg-card pt-3 pl-2.5 phone:-mx-4 phone:bg-sidebar phone:px-4 phone:pb-3 phone:shadow-[inset_0_0.5px_0_var(--hair)]">

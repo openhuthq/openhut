@@ -87,6 +87,11 @@ async function pushBoards(sockets: WebSocket[]): Promise<void> {
   try {
     const statuses = await agentService.statuses()
     const board = liveThreads.board()
+    for (const run of await db.selectFrom('delegation').select(['thread_id', 'lead_id']).where('status', '=', 'working').execute()) {
+      const found = board.get(run.lead_id) ?? { threads: [] }
+      if (!found.threads.some((thread) => thread.id === run.thread_id)) found.threads.push({ id: run.thread_id, agent: { state: 'working' }, typing: [] })
+      board.set(run.lead_id, found)
+    }
     const visible = new Map<string, Promise<Set<string>>>()
     const answerable = new Map<string, Promise<Set<string>>>()
     for (const socket of sockets) {
@@ -143,7 +148,7 @@ export function sameOrigin(req: FastifyRequest): boolean {
 liveThreads.watch(boardSoon)
 
 listen(({ name, target }: AppEvent) => {
-  if (target?.type === 'agent' || target?.type === 'ask' || target?.type === 'grant') boardSoon()
+  if (target?.type === 'agent' || target?.type === 'ask' || target?.type === 'grant' || target?.type === 'thread') boardSoon()
   if (!target || !PUSHED.has(target.type) || !followers.size) return
   const event: LiveEvent = { object: 'event', type: name, data: { object: target.type, id: target.id } }
   const org = orgScope.maybe()

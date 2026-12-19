@@ -102,15 +102,7 @@ export const THREAD_ICONS = {
 }
 
 export function ThreadTitle({ thread }: { thread: SourcedThread }) {
-  const progress = thread.progress
-  const step = progress?.state === 'working' && progress.steps.find((each) => !each.done)
-  const links = progress?.links.map((link) => [link.label, link.state].filter(Boolean).join(' ')).join(' · ')
-  const problem = (thread.status === 'failed' && 'Failed') || (thread.status === 'stopped' && 'Stopped')
-  const summary = thread.snoozedUntil ? snoozeLabel(thread.snoozedUntil) : problem || progress?.waitingOn || (step && step.text) || links || thread.preview
-  return <span className="flex min-w-0 flex-1 flex-col">
-    <span className={cn('truncate font-normal phone:leading-[23px]', !thread.snoozedUntil && 'phone:font-medium')}>{shownTitle(thread.title)}</span>
-    {summary && <span className="truncate text-xs text-body phone:hidden">{summary}</span>}
-  </span>
+  return <span className={cn('min-w-0 flex-1 truncate font-normal phone:leading-[23px]', !thread.snoozedUntil && 'phone:font-medium')}>{shownTitle(thread.title)}</span>
 }
 
 const INDEFINITE = '9999-12-31T23:59:59.000Z'

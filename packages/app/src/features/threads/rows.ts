@@ -61,6 +61,7 @@ function answering<T extends Said>({ base, live, lead, turns, busy }: { base: T[
 }
 
 export const coderOf = (said: Said[]): Coder | undefined => said.map((message) => (message.metadata as { coder?: unknown } | undefined)?.coder).find(isCoder)
+export const workingRuns = (runs: { id: string; to: Coder | 'thread'; state: string }[] = []): { id: string; coder: Coder }[] => runs.flatMap((run) => run.to !== 'thread' && run.state === 'working' ? [{ id: run.id, coder: run.to }] : [])
 export const askerOf = (message: Said): string | undefined => { const id = (message.metadata as { asked?: { agentId?: unknown } } | undefined)?.asked?.agentId; return typeof id === 'string' ? id : undefined }
 
 export function senderOf({ message, people }: { message: Said; people: { id: string; email: string }[] }): string | undefined {

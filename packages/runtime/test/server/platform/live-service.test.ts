@@ -12,6 +12,7 @@ import type { LiveDown } from '@openhut/common/live.ts'
 import { seal, sha } from '../../../src/server/platform/secrets.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
+import { APP_ORIGIN, threadService } from '../../../src/server/threads/thread-service.ts'
 import { addPeople } from '../people.ts'
 import { done, fakeLoop, say, tool } from '../../helpers/fake-loop.ts'
 
@@ -142,6 +143,22 @@ test('everyone who can use an agent sees it go working and back without opening 
   assert.deepEqual(zed.heard.filter((each) => each.type === 'agents').flatMap((each) => each.agents), [])
   mia.ws.terminate()
   zed.ws.terminate()
+})
+
+test('an agent shows working while its Claude Code or Codex run works, and idle once the run ends', async () => {
+  const runId = await threadService.open({ agentId: 'ag_liveteam', key: 'run:live', title: 'Run', origin: APP_ORIGIN })
+  await db.insertInto('delegation').values({ thread_id: runId, parent_id: 'ag_liveteam', lead_id: 'ag_liveteam', coder: 'codex', status: 'working' }).execute()
+  const mia = await follower(MIA)
+  await until(() => mia.last('agents')?.agents[0]?.activity === 'working')
+  assert.deepEqual(mia.last('agents')?.agents[0].threads.map((each) => [each.id, each.agent.state]), [[runId, 'working']])
+  const status = async (id: string) => (await app.inject({ method: 'GET', url: `/api/threads/${id}`, headers: KEY })).json().status
+  assert.deepEqual([await status(runId), await status('ag_liveteam')], ['working', 'working'])
+  await db.updateTable('delegation').set({ status: 'paused' }).where('thread_id', '=', runId).execute()
+  emit({ name: 'thread.updated', target: { type: 'thread', id: runId, agentId: 'ag_liveteam' } })
+  await until(() => mia.last('agents')?.agents[0]?.activity === 'idle')
+  assert.notEqual(await status(runId), 'working')
+  await db.deleteFrom('delegation').where('thread_id', '=', runId).execute()
+  mia.ws.terminate()
 })
 
 test('an open ask shows as waiting only to who can answer it: the owner, not a teammate who uses the agent', async () => {

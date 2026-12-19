@@ -170,7 +170,7 @@ try {
       await page.getByRole('button', { name: 'Close', exact: true }).first().waitFor()
       assert.deepEqual(writes, [needs, done, done])
     } else {
-      assert.equal(await pill.count(), 0)
+      assert.equal(await pill.innerText(), '3 agents')
       assert.equal(await draft.inputValue(), 'Keep this draft')
     }
 

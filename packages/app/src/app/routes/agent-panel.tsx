@@ -8,7 +8,7 @@ import { Dot, I, ICON_BUTTON, PaneBar, PaneHead, type Tone } from '@/components/
 import { PlaceMark } from '@/components/place-icon'
 import { threadRoute } from '@/config/paths'
 import { useThreads } from '@/features/threads/api/threads'
-import { useSettleActions } from '@/features/threads/components/settle-actions'
+import { SettledInPlace, useInPlace, useSettleActions } from '@/features/threads/components/settle-actions'
 import { useRows, THREAD_ICONS, ThreadTitle, SnoozeButton } from '@/features/threads/components/thread-list'
 import { groupsOf, markOf, shownTitle, sideThreads, type Row } from '@/features/threads/sidebar'
 import { memberOf } from '@/lib/places'
@@ -42,8 +42,9 @@ export function NeedsBadge({ count }: { count: number }) {
 
 export function ThreadsCard({ agent, threadId, onClose }: { agent: Agent; threadId: string; onClose: () => void }) {
   const { rows } = useAgentThreads(agent.id)
-  const { busy, blocked, change, feedback, recent: settled, reopen } = useSettleActions({ agentId: agent.id, open: rows.map((row) => row.thread) })
-  const groups = groupsOf({ rows })
+  const { busy, blocked, change, feedback, settled, reopen } = useSettleActions({ agentId: agent.id, open: rows.map((row) => row.thread) })
+  const kept = useInPlace({ rows, idOf: (row) => row.thread.id, settled })
+  const groups = groupsOf({ rows: kept.rows })
   return <section data-thread-scope aria-label="Threads" className={cn(FLOAT, 'top-12 right-2 max-h-[calc(100%-200px)] w-[340px] animate-[fadein_.15s_ease-out]')}>
     <header className="flex h-11 shrink-0 items-center gap-1 border-b-[0.5px] border-hair pr-1.5 pl-3.5">
       <h2 className="m-0 text-sm font-semibold">Threads</h2><span className="text-[13px] text-mute-2">· {rows.length}</span>
@@ -56,14 +57,9 @@ export function ThreadsCard({ agent, threadId, onClose }: { agent: Agent; thread
         <I icon={Message01Icon} size={15} className="shrink-0 text-mute" /><span className="min-w-0 flex-1 truncate">Main chat</span>
       </a>
       {feedback}
-      {settled.map((thread) => <div key={thread.id} className={ROW}>
-        <span className="min-w-0 flex-1 truncate">{shownTitle(thread.title)}</span>
-        <span className="text-xs text-mute">Settled</span>
-        <Button type="button" variant="link" data-thread-id={thread.id} aria-label={`Reopen ${thread.title}`} disabled={busy} className="h-8 focus-visible:underline" onClick={() => reopen([thread])}>Reopen</Button>
-      </div>)}
       {groups.map(({ label, rows }) => <div key={label}>
         <h3 className="m-0 mt-2.5 mb-1 flex items-center gap-2 px-4.5 text-[13px] font-medium">{THREAD_ICONS[label]}{label}<span className="text-mute">{rows.length}</span></h3>
-        {rows.map((row) => <ThreadLine disabled={busy || blocked.has(row.thread.id)} onSettle={() => change({ threads: [row.thread] })} key={row.thread.id} row={row} active={row.thread.id === threadId} />)}
+        {rows.map((row) => kept.settling(row) ? <SettledInPlace key={row.thread.id} thread={row.thread} className={ROW} disabled={busy} onReopen={() => reopen([row.thread])} onGone={kept.leave} /> : <ThreadLine disabled={busy || blocked.has(row.thread.id)} onSettle={() => change({ threads: [row.thread] })} key={row.thread.id} row={row} active={row.thread.id === threadId} />)}
       </div>)}
     </div>
   </section>
@@ -72,7 +68,7 @@ export function ThreadsCard({ agent, threadId, onClose }: { agent: Agent; thread
 function ThreadLine({ row, active, onSettle, disabled }: { onSettle: () => void; disabled: boolean; row: Row; active: boolean }) {
   const { thread } = row
   return <div className="group relative">
-    <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} data-thread-id={thread.id} aria-current={active ? 'page' : undefined} className={cn(ROW, 'h-auto min-h-10 py-1', active && 'bg-picked font-semibold hover:bg-picked')}>
+    <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} data-thread-id={thread.id} aria-current={active ? 'page' : undefined} className={cn(ROW, active && 'bg-picked font-semibold hover:bg-picked')}>
       <ThreadTitle thread={thread} />
       <PlaceMark place={thread.place} />
       <span className="min-w-14 shrink-0 text-right text-[12.5px] font-normal text-mute-2 tabular-nums group-hover:invisible group-focus-within:invisible">{ago(thread.updatedAt)}</span>
