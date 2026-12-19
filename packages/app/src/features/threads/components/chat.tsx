@@ -35,7 +35,7 @@ import { MOVED } from '@openhut/common/threads/thread.ts'
 import { agentPath, threadRoute } from '@/config/paths'
 import { navigate } from '@/lib/router'
 import { TurnTransport } from '@/features/threads/api/turn-stream'
-import { useCreateThread, useSeeThread, stopThread, threadQuery, useRetryReply, threadPath, useRenameThread, useThread, useSettle, useTouchThread, useThreads, type ThreadWithMessages } from '@/features/threads/api/threads'
+import { useCreateThread, useSeeThread, stopThread, threadQuery, useRetryReply, threadPath, useRenameThread, useThread, useSettle, useTouchThread, useThreads, useDelegations, type ThreadWithMessages } from '@/features/threads/api/threads'
 import { PLATFORM_WORD, placeName, sourceOf, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { saidAfter } from '@/lib/said-after'
@@ -54,7 +54,7 @@ import { StoppedLine, ChatAsks, ChatFiles, Day, JoinedLine, Message, AgentReply,
 import { keepDraft, Composer, ComposerSkeleton, ClearChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop } from '@/features/threads/components/file-drop'
 import { retryableReply } from '@/features/threads/retry'
-import { asCoder, coderOf, deliveryOf, leadAsked, messageRef, queuedDelivery, senderOf, threadRows } from '@/features/threads/rows'
+import { asCoder, coderOf, deliveryOf, leadAsked, messageRef, queuedDelivery, senderOf, threadRows, workingRuns } from '@/features/threads/rows'
 import { pendingStep, shouldResume } from '@/features/threads/wake'
 import { TrackedThreads } from '@/features/threads/components/tracked-threads'
 import { LinkLine, PlanCard } from '@/features/threads/components/progress-bar'
@@ -255,6 +255,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   const lead = nameOf(thread.lead)
   const phone = useMedia(PHONE)
   const coder = coderOf(thread.messages)
+  const runs = workingRuns(useDelegations({ parentId: thread.id, enabled: true }).data)
   const many = thread.members.length > 1 && lead ? (phone ? `Message ${lead}` : `Message ${lead}, or tag an agent with @`) : undefined
   const placeholder = coder ? `Message ${CODER_LOOK[coder].name}` : many
   const joined = (ids: string[]) => ids.map((id) => { const name = nameOf(id); return name && <JoinedLine key={id} name={name} /> })
@@ -316,6 +317,7 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
         return <Fragment key={identity}>{joined(joins[index]?.before ?? [])}<Message delivery={delivery} agent={agent} thread={thread} message={retries.current.has(message.id) ? { ...message, parts: [] } : row.live ? asCoder(message, coder) : message} said={(text) => said(index, text)} seen={message === mine} entering={optimistic.includes(message)} live={(row.live && !stopping && !cutting) || retries.current.has(message.id)} step={row.live && !cutting && status ? status : retries.current.has(message.id) ? 'Thinking' : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={row.live || retries.current.has(message.id) ? undefined : retryFor(message)} onStop={stopOf({ message, going: (row.live && !cutting) || retries.current.has(message.id) })} />{joined(joins[index]?.after ?? [])}{links.filter((each) => each.at === at).map(({ link }) => <LinkLine key={link.url} link={link} />)}{at === plan && <PlanCard threadId={thread.id} />}</Fragment>
       })}
     </> : thread.id === agent.id && <ChatEmpty agent={agent} suggest={thread.readOnly || attachments.items.length ? undefined : send} />}
+    {runs.map((run) => <AgentReply key={run.id} agent={agent} threadId={run.id} message={{ id: `run-${run.id}`, role: 'assistant', parts: [], metadata: { coder: run.coder, working: true } }} live={false} />)}
     {((stopping && !spoke) || (!busy && stopped)) && <StoppedLine onRetry={thread.readOnly || !stopped || stopping ? undefined : () => retryMessage(stopped.id)} />}
     <asks.Pending agent={agent} threadId={thread.id} shown={new Set(shown.flatMap(changesOf))} />
     {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="destructive" className="ml-10 w-auto"><AlertDescription className="pr-24">{plainError(chat.error.message)}</AlertDescription><AlertAction><Button type="button" variant="secondary" size="sm" onClick={retry}>Try again</Button></AlertAction></Alert>}
@@ -426,7 +428,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, se
       </span>
     </div>}
     <div className="flex min-h-0 flex-1 flex-col transition-[padding] duration-300 ease-out min-[1180px]:in-data-threads:pr-[352px]">
-    <div className="contents phone:relative phone:flex phone:min-h-0 phone:flex-1 phone:flex-col">
+    <div className="relative flex min-h-0 flex-1 flex-col">
     <div ref={scrollRef} className={cn(away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-8 pt-5 pb-3 transition-[padding] [scrollbar-gutter:stable_both-edges] phone:px-4 phone:pt-1 has-[~[data-agents]]:pb-16')} aria-live="polite" onTouchMove={closeKeyboard} onClick={(event) => { if (!(event.target as Element).closest('a, button, input, textarea, [role=button], [role=menuitem]')) closeKeyboard() }} onScroll={({ currentTarget }) => {
         if (phone) pinned.current = currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop <= 2
         setScrolled(currentTarget.scrollTop > 8)
@@ -437,7 +439,7 @@ function ChatFrame({ agent, thread, composer, tools, onTitle, panel, onFiles, se
       <Button type="button" variant="bare" aria-label="Scroll to the latest message" aria-hidden={!away} tabIndex={away ? 0 : -1} title="Scroll to bottom" className={cn('absolute -top-12 left-1/2 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-hair bg-card text-ink shadow-pop phone:after:absolute phone:after:size-11 transition-[opacity,scale] duration-150 hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_6%)]', !away && 'pointer-events-none scale-90 opacity-0')}
         onMouseDown={event => { if (phone) event.preventDefault() }} onClick={() => void scrollToBottom(phone && reducedMotion() ? 'instant' : undefined)}><I icon={ArrowDown02Icon} size={18} /></Button>
     </div></div>
-    {phone && thread && !pane && <TrackedThreads key={thread.id} agentId={agent.id} parentId={thread.id} onShow={followLatest} />}
+    {thread && !pane && <TrackedThreads key={thread.id} agentId={agent.id} parentId={thread.id} onShow={followLatest} />}
     </div>
     {thread?.id === agent.id && !pane && <StartFailure agent={agent} />}
     {thread && head && !phone && panel && <Reopen thread={thread} />}

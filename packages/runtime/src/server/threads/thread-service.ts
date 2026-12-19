@@ -1051,11 +1051,11 @@ async function viewOf(actor?: Caller): Promise<View> {
     db.selectFrom(roster()).select('email').execute(),
     db.selectFrom('thread_link').select(['thread_id', 'url', 'kind', 'label', 'title', 'state', 'checks', 'created_at']).orderBy('created_at').execute(),
     db.selectFrom('thread').selectAll().where('key', '=', MAIN_KEY).execute(),
-    db.selectFrom('delegation').select('parent_id').where('status', '=', 'working').execute(),
+    db.selectFrom('delegation').select(['parent_id', 'thread_id']).where('status', '=', 'working').execute(),
   ])
   const linked = new Map<string, Link[]>()
   for (const { thread_id, created_at, ...link } of links) linked.set(thread_id, [...linked.get(thread_id) ?? [], { ...link, checks: link.checks as Link['checks'], at: new Date(created_at).toISOString() }])
-  return { waiting, busy: new Set(busy.map((row) => row.parent_id)), links: linked, mains: new Map(mains.map((row) => [row.id, row])), personId: actor?.id, members, usable, owned: new Set(agents.filter((agent) => actor && agent.owner_id === actor.id).map((agent) => agent.id)), people: new Set(people.map((row) => row.email)) }
+  return { waiting, busy: new Set(busy.flatMap((row) => [row.parent_id, row.thread_id])), links: linked, mains: new Map(mains.map((row) => [row.id, row])), personId: actor?.id, members, usable, owned: new Set(agents.filter((agent) => actor && agent.owner_id === actor.id).map((agent) => agent.id)), people: new Set(people.map((row) => row.email)) }
 }
 
 function waitsOn({ id, view }: { id: string; view: View }): boolean {

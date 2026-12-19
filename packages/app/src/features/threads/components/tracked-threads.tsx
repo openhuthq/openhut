@@ -6,15 +6,17 @@ import { Button } from '@/components/ui/button'
 import { Face } from '@/components/agent-face'
 import { I } from '@/components/kit'
 import { StatusMark } from '@/components/status-mark'
+import { CoderMark } from '@/components/coder-mark'
 import { artifactPath, THREAD_PREFIX } from '@/config/paths'
 import { useAgents } from '@/lib/queries/agents'
 import { usePresence } from '@/lib/motion'
 import type { SourcedThread } from '@/lib/places'
 import { navigate } from '@/lib/router'
+import { PHONE, useMedia } from '@/lib/media'
 import { busyNow, useLiveVersion } from '@/lib/thread-live'
 import { useDelegations, useThreads } from '@/features/threads/api/threads'
 import { rowStatus, shownTitle } from '@/features/threads/sidebar'
-import { useSettleActions } from '@/features/threads/components/settle-actions'
+import { SettledInPlace, useInPlace, useSettleActions } from '@/features/threads/components/settle-actions'
 import { cn } from '@/lib/utils'
 
 type Mark = Delegation['state']
@@ -26,15 +28,16 @@ export function useTracked({ parentId, enabled }: { parentId: string; enabled: b
 }
 
 const RECENT = 10 * 60_000
-type Item = Tracked & { thread: SourcedThread; started?: number; working: boolean }
+type Item = Tracked & { thread: Pick<SourcedThread, 'id' | 'agentId' | 'title' | 'archived' | 'snoozedUntil' | 'turns' | 'activeTurn' | 'status' | 'waiting' | 'createdAt'>; started?: number; working: boolean }
+const runOf = (row: Tracked): Item['thread'] => ({ id: row.id, agentId: row.agentId, title: row.title, archived: false, snoozedUntil: null, turns: [], activeTurn: null, status: null, waiting: false, createdAt: row.at })
 
 export function agentRows(tracked: Tracked[], threads: SourcedThread[], now: number): Item[] {
   // Only the parent query establishes ownership. The open list adds member state and live turns.
   if (!tracked.length) return []
   const byId = new Map(threads.map(thread => [thread.id, thread]))
   return tracked.flatMap((row): Item[] => {
-    const thread = byId.get(row.id)
-    if (row.to !== 'thread' || !thread || thread.archived || thread.snoozedUntil || thread.id === thread.agentId) return []
+    const thread = byId.get(row.id) ?? (row.to === 'thread' ? undefined : runOf(row))
+    if (!thread || thread.archived || thread.snoozedUntil || thread.id === thread.agentId) return []
     const running = thread.turns.find(turn => turn.agentId === row.agentId && turn.state === 'running')
     const working = row.mark === 'working' || !!thread.activeTurn || thread.turns.length > 0 || busyNow(row.id) || thread.status === 'working'
     const status = rowStatus({ thread, working })
@@ -53,7 +56,10 @@ export function TrackedThreads({ agentId, parentId, onShow }: Parent & { onShow:
   const threads = useThreads().data
   useLiveVersion()
   const [, refresh] = useState(0)
-  const rows = agentRows(tracked ?? [], threads ?? [], Date.now())
+  const live = agentRows(tracked ?? [], threads ?? [], Date.now())
+  const actions = useSettleActions({ phoneList: useMedia(PHONE), parentId, open: live.filter(row => !row.working).map(row => ({ ...row.thread, mark: row.mark })) })
+  const kept = useInPlace({ rows: live, idOf: row => row.id, settled: actions.settled })
+  const rows = kept.rows
   // A fast replacement can remove and restore the pill between viewport resize notifications.
   const visible = rows.length > 0
   useLayoutEffect(() => { if (visible) onShow() }, [visible, onShow])
@@ -63,10 +69,10 @@ export function TrackedThreads({ agentId, parentId, onShow }: Parent & { onShow:
     const timer = setTimeout(() => refresh(n => n + 1), Math.max(0, expires - Date.now()))
     return () => clearTimeout(timer)
   }, [expires])
-  return visible ? <AgentsPill agentId={agentId} parentId={parentId} rows={rows} /> : null
+  return visible ? <AgentsPill agentId={agentId} parentId={parentId} rows={rows} actions={actions} kept={kept} /> : null
 }
 
-function AgentsPill({ agentId, parentId, rows }: Parent & { rows: Item[] }) {
+function AgentsPill({ agentId, parentId, rows, actions, kept }: Parent & { rows: Item[]; actions: ReturnType<typeof useSettleActions>; kept: ReturnType<typeof useInPlace<Item>> }) {
   const agents = useAgents().data ?? []
   const [open, setOpen] = useState(false)
   const [focusInside, setFocusInside] = useState(false)
@@ -75,7 +81,7 @@ function AgentsPill({ agentId, parentId, rows }: Parent & { rows: Item[] }) {
   const card = useRef<HTMLDivElement>(null)
   const pressed = useRef<HTMLButtonElement | null>(null)
   const id = 'agents-' + useId()
-  const { busy, blocked, change, feedback } = useSettleActions({ phoneList: true, parentId, open: rows.filter(row => !row.working).map(row => ({ ...row.thread, mark: row.mark })) })
+  const { busy, blocked, change, reopen, feedback } = actions
   const count = rows.length
   useEffect(() => {
     if (!open) return
@@ -127,7 +133,7 @@ function AgentsPill({ agentId, parentId, rows }: Parent & { rows: Item[] }) {
         closing && 'pointer-events-none translate-y-8 scale-70 opacity-0 duration-150 ease-in',
       )}>
       {feedback}
-      {rows.map(row => <Row key={row.id} row={row} face={agents.find(each => each.id === row.agentId)} onOpen={() => visit(row)} disabled={busy || blocked.has(row.id)} onSettle={() => change({ threads: [{ ...row.thread, mark: row.mark }] })} />)}
+      {rows.map(row => kept.settling(row) ? <SettledInPlace key={row.id} thread={row.thread} className="mx-1 h-11 px-2 text-sm" disabled={busy} onReopen={() => reopen([row.thread])} onGone={kept.leave} /> : <Row key={row.id} row={row} face={agents.find(each => each.id === row.agentId)} onOpen={() => visit(row)} disabled={busy || blocked.has(row.id)} onSettle={() => change({ threads: [{ ...row.thread, mark: row.mark }] })} />)}
     </div>}
   </section>
 }
@@ -144,9 +150,10 @@ function Elapsed({ started }: { started: number }) {
 
 export function Row({ row, face, onOpen, disabled, onSettle }: { disabled: boolean; row: Item; face?: Agent; onOpen: () => void; onSettle: () => void }) {
   const status = WORD[row.mark]
+  const mark = row.to === 'thread' ? face && <Face agent={face} size={24} snug label={face.name} still /> : <CoderMark coder={row.to} size={24} />
   return <div className="mx-1 grid grid-cols-[minmax(0,1fr)_3.5rem] items-center text-mute">
     <Button type="button" variant="bare" data-thread-id={row.id} onClick={onOpen} aria-label={row.title + ': ' + status} className="row flex h-11 min-w-0 items-center gap-2 rounded-xl px-2">
-      {face ? <Face agent={face} size={24} snug label={face.name} still /> : <I icon={Robot02Icon} size={24} />}
+      {mark || <I icon={Robot02Icon} size={24} />}
       <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{row.title}</span>
       <StatusMark mark={row.mark} label="" className="motion-reduce:animate-none" />
     </Button>

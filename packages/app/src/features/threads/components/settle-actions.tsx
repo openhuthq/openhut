@@ -6,7 +6,8 @@ import { Feedback } from '@/components/feedback'
 import { THREAD_RECOVERY_KEY } from '@/lib/query-keys'
 import { useSettle } from '@/features/threads/api/threads'
 import { shownTitle } from '@/features/threads/sidebar'
-import { EMPTY, failureGroups, needsWarning, recover, type Change, type Outcome, type Recovery, type Target } from '@/features/threads/settle'
+import { EMPTY, failureGroups, keepSettled, needsWarning, recover, type Change, type Outcome, type Recovery, type Target } from '@/features/threads/settle'
+import { cn } from '@/lib/utils'
 
 type Action = Change & { bulk?: boolean; retry?: number }
 type Surface = { phoneList?: boolean; agentId?: string; parentId?: string; onChange?: (outcome: Outcome) => void; open?: Target[]; archived?: Target[] }
@@ -110,7 +111,6 @@ export function useSettleActions({ phoneList, agentId, parentId, onChange, open,
       else restoreFocus({ scope, id, bulk: false, error: !!warning.retry })
     })
   }
-  const dismiss = (id: string) => client.setQueryData<Recovery>(key, (shown) => shown && { ...shown, recent: shown.recent.filter((thread) => thread.id !== id) })
   const reopen = (threads: Target[]) => change({ threads, settled: false })
   const related = problems.filter((item) => item.operation === state.batchId)
   const failedPicks = related.filter((item) => !item.unknown).map((item) => item.thread.id)
@@ -144,5 +144,42 @@ export function useSettleActions({ phoneList, agentId, parentId, onChange, open,
       <Button type="button" variant="link" data-recover className={BUTTON} onClick={() => change({ threads: batch, settled: false, bulk: true })}>Reopen {batch.length}</Button>
     </div>}
   </>
-  return { busy, blocked, change, reopen, dismiss, feedback, recent, failedPicks, hasFeedback: busy || !!problems.length || !!batch.length }
+  return { busy, blocked, change, reopen, feedback, settled: [...recent, ...batch], failedPicks, hasFeedback: busy || !!problems.length || !!batch.length }
+}
+
+const SETTLED_MS = 2500
+
+export function useInPlace<T>({ rows, idOf, settled }: { rows: T[]; idOf: (row: T) => string; settled: Target[] }) {
+  const last = useRef(new Map<string, { row: T; at: number }>())
+  const [gone, setGone] = useState<string[]>([])
+  const live = new Set(rows.map(idOf))
+  if (gone.some((id) => live.has(id))) setGone(gone.filter((id) => !live.has(id)))
+  const shown = keepSettled({ rows, idOf, last: last.current, settled: new Set(settled.map((thread) => thread.id).filter((id) => !gone.includes(id))) })
+  shown.forEach((row, at) => last.current.set(idOf(row), { row, at }))
+  return { rows: shown, settling: (row: T) => !live.has(idOf(row)), leave: (id: string) => setGone((list) => [...list, id]) }
+}
+
+export function SettledInPlace({ thread, className, disabled, onReopen, onGone }: { thread: Target; className: string; disabled: boolean; onReopen: () => void; onGone: (id: string) => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const scope = box.current?.contains(document.activeElement) && box.current.closest('[data-thread-scope], [role="dialog"]')
+      onGone(thread.id)
+      if (scope) requestAnimationFrame(() => scope.querySelector<HTMLElement>('[data-thread-id], [data-fallback]')?.focus())
+    }, SETTLED_MS)
+    return () => clearTimeout(timer)
+  }, [thread.id])
+  return <div ref={box} className="grid animate-settled-away grid-rows-[1fr] motion-reduce:animate-none">
+    <div className="min-h-0 overflow-hidden">
+      <div className={cn(className, 'flex items-center gap-2')}>
+        <span aria-hidden className="relative grid size-3.5 shrink-0 place-items-center text-[#1f9d5c]">
+          <i className="absolute inset-0 animate-settled-ring rounded-full border border-current opacity-0 motion-reduce:hidden" />
+          <svg viewBox="0 0 14 14" className="size-3.5 animate-settled-pop motion-reduce:animate-none"><circle cx="7" cy="7" r="7" fill="currentColor" /><path d="M4 7.3 6.2 9.4 10.1 4.9" pathLength="1" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1" className="animate-settled-tick motion-reduce:animate-none" /></svg>
+        </span>
+        <span className="min-w-0 flex-1 truncate text-mute">{shownTitle(thread.title)}</span>
+        <span className="shrink-0 text-xs text-mute">Settled</span>
+        <Button type="button" variant="link" data-thread-id={thread.id} aria-label={`Reopen ${shownTitle(thread.title)}`} disabled={disabled} className="h-8 shrink-0 text-[13px] focus-visible:underline phone:h-11 phone:text-[15px] phone:text-action" onClick={onReopen}>Reopen</Button>
+      </div>
+    </div>
+  </div>
 }
