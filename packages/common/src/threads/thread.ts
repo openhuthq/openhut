@@ -119,6 +119,7 @@ export type ToolProgress = z.infer<typeof ToolProgress>
 export const AGENT_HOME = '/opt/data/home'
 export const UPLOADS = `${AGENT_HOME}/uploads`
 export const MAX_FILE_BYTES = 100 << 20
+export const PLAYABLE: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg', aac: 'audio/aac', flac: 'audio/flac' }
 export const MAX_FILES = 10
 export const MAX_HOME_DEPTH = 32
 

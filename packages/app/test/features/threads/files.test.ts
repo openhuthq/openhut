@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { attachmentBatch, fileLines, unplayable, fileNames, filesNamedIn, linkHomeFiles, type MdNode } from '../../../src/features/threads/files.ts'
+import { attachmentBatch, fileLines, mediaTypeOf, playable, unplayable, fileNames, filesNamedIn, linkHomeFiles, type MdNode } from '../../../src/features/threads/files.ts'
 import { homePathsIn, MAX_FILE_BYTES, MAX_FILES } from '@openhut/common/threads/thread.ts'
 
 test('finds bare home paths with an extension in plain text, without trailing punctuation', () => {
@@ -73,4 +73,10 @@ test('a mixed attachment batch keeps accepted files and reports both limits once
 test('a video that won’t play says why: the server’s reason, else that the format can’t play here', () => {
   assert.equal(unplayable({ name: 'big.mp4', error: new Error('That file is over 100 MB.') }), 'That file is over 100 MB.')
   assert.equal(unplayable({ name: 'clip.mov', error: null }), 'clip.mov can’t play in this browser. Use Download to open it on your device.')
+})
+
+test('videos and music play by their extension, in home paths and in https links with a query', () => {
+  const kinds = ['/opt/data/home/uploads/clip.MP4', '~/song.mp3', '~/take.m4a', '~/tone.wav', '~/loop.flac', 'https://cdn.test/a/song.ogg?sig=1#t=3', '~/chart.png', '~/notes.md', 'https://cdn.test/video.mp4.html', '~/odd.constructor']
+    .map((path) => [mediaTypeOf(path), playable(mediaTypeOf(path))])
+  assert.deepEqual(kinds, [['video/mp4', true], ['audio/mpeg', true], ['audio/mp4', true], ['audio/wav', true], ['audio/flac', true], ['audio/ogg', true], ['image/png', false], ['', false], ['', false], ['', false]])
 })

@@ -5,7 +5,7 @@ import { type UIMessage, type UIMessageChunk } from 'ai'
 import { SPEC_DATA_PART_TYPE } from '@json-render/core'
 import type { CardSpec } from '@openhut/common/cards/card.ts'
 import * as z from 'zod/mini'
-import { AGENT_HOME, ChatMessage, TURN, type ReadTurn, fileInHome, THREAD_TITLE_MAX, UPLOADS, uploadName, Work, type AgentEnd, type ChatFile, type CreateThread, type HomeFile, type SendChat, type Thread, type ThreadOrigin, type ThreadSource, type ThreadStatus, type ThreadWithMessages, type UploadFile } from '@openhut/common/threads/thread.ts'
+import { AGENT_HOME, ChatMessage, TURN, type ReadTurn, fileInHome, PLAYABLE, THREAD_TITLE_MAX, UPLOADS, uploadName, Work, type AgentEnd, type ChatFile, type CreateThread, type HomeFile, type SendChat, type Thread, type ThreadOrigin, type ThreadSource, type ThreadStatus, type ThreadWithMessages, type UploadFile } from '@openhut/common/threads/thread.ts'
 import type { Place } from '@openhut/common/channels/channel.ts'
 import { replyText } from '@openhut/common/threads/reply.ts'
 import { rangeOf } from '@openhut/common/range.ts'
@@ -51,7 +51,6 @@ export const MAX_NAME_BYTES = 255
 export const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47])
 export const JPEG = Buffer.from([0xff, 0xd8, 0xff])
 const MEDIA_TYPE = /^[\w.+-]+\/[\w.+-]+$/
-const VIDEOS: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }
 
 const cache = new Map<string, Promise<Said[]>>()
 const answeredHere = new Map<string, string>()
@@ -542,8 +541,9 @@ export const threadService = {
     if (!viewed) throw new HttpError(404, 'That file isn\'t in the agent\'s home folder. It may have been moved or deleted.', { param: 'path' })
     const body = viewed.body
     const name = inside.slice(inside.lastIndexOf('/') + 1)
-    const video = VIDEOS[name.slice(name.lastIndexOf('.') + 1).toLowerCase()]
-    reply.header('content-type', video ?? 'application/octet-stream').header('x-content-type-options', 'nosniff').header('content-disposition', `${video ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`).header('accept-ranges', 'bytes')
+    const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase()
+    const media = Object.hasOwn(PLAYABLE, ext) ? PLAYABLE[ext] : undefined
+    reply.header('content-type', media ?? 'application/octet-stream').header('x-content-type-options', 'nosniff').header('content-disposition', `${media ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`).header('accept-ranges', 'bytes')
     const range = rangeOf({ header: reply.request.headers.range, size: body.length })
     if (range === 'unsatisfiable') return reply.code(416).header('content-range', `bytes */${body.length}`).send()
     if (!range) return reply.send(body)

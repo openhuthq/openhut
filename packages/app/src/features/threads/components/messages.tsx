@@ -10,7 +10,7 @@ import { useJsonRenderMessage } from '@json-render/react'
 import { AlertCircleIcon, ArrowExpand01Icon, Clock01Icon, Copy01Icon, SparklesIcon } from '@hugeicons/core-free-icons'
 import type { Agent } from '@openhut/common/agents/agent.ts'
 import { advance, forget, stageOf, type Stage } from '@/lib/stage'
-import { ChatCall, homePathsIn, ToolProgress, WAITING, Work, type ChatMessage, type TurnStatus } from '@openhut/common/threads/thread.ts'
+import { ChatCall, fileInHome, homePathsIn, ToolProgress, WAITING, Work, type ChatMessage, type TurnStatus } from '@openhut/common/threads/thread.ts'
 import { DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { HIT_44, I } from '@/components/kit'
@@ -24,12 +24,13 @@ import { PersonFace } from '@/components/custom/person-face'
 import { useAgents } from '@/lib/queries/agents'
 import { agentPath } from '@/config/paths'
 import { Addressed, withMentions } from '@/features/threads/members'
-import { saveFile, useFileSize, useHomeFiles, useThumb } from '@/features/threads/api/threads'
+import { saveFile, threadPath, useFileSize, useHomeFiles, useThumb } from '@/features/threads/api/threads'
 import { replyText } from '@openhut/common/threads/reply.ts'
 import { Notified, placeName, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { doneText, WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
-import { fileLines, fileNames, filesNamedIn, homeFile, linkHomeFiles, RASTER } from '@/features/threads/files'
+import { fileLines, fileNames, filesNamedIn, homeFile, linkHomeFiles, mediaTypeOf, playable, RASTER } from '@/features/threads/files'
+import { AudioPlayer, VideoThumb } from '@/features/threads/components/player'
 import { agentRowHeight, orbOf, splitLive, CUT_OFF, endedWork, errorParts, errorUnder, headingOf, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
 import { RetryButton, StepLink, StopButton, Thoughts, WorkLine } from '@/features/threads/components/work'
 import { Orb } from '@/components/orb'
@@ -41,6 +42,7 @@ import { FILE_PREFIX, opensInPane } from '@/features/threads/components/file-pan
 import { useCopy } from '@/components/copy-button'
 import { TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
+import { withBase } from '@/lib/base'
 import { CODER_LOOK, CODERS } from '@openhut/common/agents/agent.ts'
 import { CoderMark } from '@/components/coder-mark'
 import { StartedRun } from '@openhut/common/threads/delegation.ts'
@@ -66,7 +68,7 @@ export type AgentMessage = UIMessage<unknown, { tool: ToolProgress; calls: ChatC
 type AgentPart = AgentMessage['parts'][number]
 const ThoughtMeta = z.object({ openhut: z.object({ ms: z.number() }) })
 
-export const ChatFiles = createContext({ agentId: '', threadId: '' })
+export const ChatFiles = createContext({ agentId: '', threadId: '', asleep: false })
 
 
 export type AskSlots = { Cards: ComponentType<{ agent: Agent; ids: string[] }>; Pending: ComponentType<{ agent: Agent; threadId: string; shown: Set<string> }> }
@@ -385,15 +387,19 @@ function CopyMenu({ text, children }: { text: string; children: ReactElement }) 
 }
 
 function SentFile({ name, path, mediaType }: { name: string; path: string; mediaType: string }) {
-  const { agentId, threadId } = useContext(ChatFiles)
+  const { agentId, threadId, asleep } = useContext(ChatFiles)
   const download = useMutation({ mutationFn: () => saveFile({ agentId, threadId, path }) })
+  const [broken, setBroken] = useState(false)
+  const media = mediaTypeOf(path)
+  const plays = playable(media) && !broken && (!asleep || Boolean(fileInHome(path)?.startsWith('uploads/')))
   const show = () => {
     if (opensInPane(path)) navigate(artifactPath({ agentId, threadId, artifactId: `${FILE_PREFIX}${path}` }))
     else if (!download.isPending) download.mutate()
   }
   const raster = RASTER.includes(mediaType)
   const thumb = useThumb({ agentId, threadId, path, mediaType })
-  const size = useFileSize({ agentId, threadId, path: raster && !thumb.isError ? '' : path })
+  const size = useFileSize({ agentId, threadId, path: (raster && !thumb.isError) || plays ? '' : path })
+  if (plays) return <MediaPlayer src={withBase(`${threadPath(threadId)}/files?${new URLSearchParams({ path })}`)} mediaType={media} name={name} onOpen={show} onError={() => setBroken(true)} />
   if (raster && thumb.isPending) return <span role="img" aria-label={`Loading ${name}`} className="thumb block aspect-[4/3] h-60 max-w-[70vw] rounded-2xl border-[0.5px] border-hair bg-soft motion-safe:animate-pulse" />
   return <>
     {thumb.data ? <Thumb src={thumb.data} name={name} onOpen={show} /> :
@@ -412,16 +418,20 @@ function FileCode({ children, className }: { children?: ReactNode; className?: s
   return <code className={className}>{children}</code>
 }
 
-const MEDIA_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' }
+function MediaPlayer({ mediaType, ...props }: { src: string; mediaType: string; name: string; onOpen: () => void; onError: () => void }) {
+  return mediaType.startsWith('video/') ? <VideoThumb {...props} /> : <AudioPlayer {...props} />
+}
+
+function OutMedia({ href, mediaType, children }: { href: string; mediaType: string; children?: ReactNode }) {
+  const [broken, setBroken] = useState(false)
+  if (broken) return <OutLink href={href}>{children}</OutLink>
+  return <MediaPlayer src={href} mediaType={mediaType} name={nameOf(href.split(/[?#]/)[0]!)} onOpen={() => window.open(href, '_blank', 'noopener')} onError={() => setBroken(true)} />
+}
 
 function ChatImage({ src, alt }: { src?: string | Blob; alt?: string }) {
   const path = typeof src === 'string' ? homeFile(src) : undefined
   if (!path) return typeof src === 'string' ? <ZoomImage src={src} name={alt ?? nameOf(src)} className="max-w-[520px]" /> : null
   return <SentFile name={nameOf(path)} path={path} mediaType={mediaTypeOf(path)} />
-}
-
-function mediaTypeOf(path: string) {
-  return MEDIA_TYPES[path.slice(path.lastIndexOf('.') + 1).toLowerCase()] ?? ''
 }
 
 function nameOf(path: string) {
@@ -461,6 +471,8 @@ export function ChatLink({ href, children }: { href?: string; children?: ReactNo
   if (href?.startsWith('#@')) return <Mention text={Children.toArray(children).join('')} agentId={href.slice(2) || undefined} />
   const path = href === undefined ? undefined : homeFile(href)
   if (path) return <SentFile name={nameOf(path)} path={path} mediaType={mediaTypeOf(path)} />
+  const outMedia = href?.startsWith('https://') ? mediaTypeOf(href) : ''
+  if (href && playable(outMedia)) return <OutMedia href={href} mediaType={outMedia}>{children}</OutMedia>
   const artifact = href?.match(ARTIFACT_LINK)?.[1]
   if (artifact) return <LinkedName id={artifact} href={href!} fallback={<OutLink href={href}>{children}</OutLink>} />
   return <OutLink href={href}>{children}</OutLink>
