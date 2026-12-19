@@ -23,7 +23,7 @@ export const codex: Provider = {
   upstream: {
     name: 'codex',
     origin: config.codexApi,
-    allow: ({ method, path }) => (method === 'POST' && (path === '/responses' || path === '/responses/compact')) || (method === 'GET' && path === '/models'),
+    allow: ({ method, path }) => (method === 'POST' && ['/responses', '/responses/compact', '/images/generations', '/images/edits'].includes(path)) || (method === 'GET' && path === '/models'),
     credential: () => chatgpt.accessToken(),
     apply: ({ out, secret }) => {
       out.headers.set('authorization', `Bearer ${secret}`)

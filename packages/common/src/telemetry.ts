@@ -21,7 +21,7 @@ export const INSTALL_KINDS = ['cloud', 'server'] as const
 export type TelemetryName = keyof typeof TELEMETRY_EVENTS
 export type TelemetryEvent = { id?: string; name: TelemetryName; properties: Record<string, string | number>; at: number }
 export type InstallKind = typeof INSTALL_KINDS[number]
-export type TelemetryBatch = { instance?: string; version?: string; kind?: InstallKind; country?: string; events: TelemetryEvent[] }
+export type TelemetryBatch = { instance?: string; version?: string; kind?: InstallKind; label?: string; country?: string; events: TelemetryEvent[] }
 
 const VALUE = /^[A-Za-z0-9][\w.+-]{0,31}$/
 const MAX_NUMBER = 1_000_000_000
@@ -52,18 +52,38 @@ export function telemetryEvent({ id, name, properties = {}, at = Date.now() }: {
   return { ...id && { id }, name, properties: Object.fromEntries(kept), at: Math.trunc(at) }
 }
 
+// Batch labels are optional. Never treat browser text or a full URL as an install label.
+export function telemetryLabel(kind: unknown, value: unknown): string | undefined {
+  if (typeof value !== 'string') return
+  const text = value.trim()
+  if (kind === 'cloud') {
+    if (text && text.length <= 80 && !text.includes('://') && !/[@<>\p{Cc}\p{Bidi_Control}]/u.test(text)) return text
+    return
+  }
+  if (kind !== 'server' || text.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(text)) return
+  if (/\.(?:local|localhost|internal|lan|home|arpa|invalid|test|example|onion|ts\.net)$/i.test(text)) return
+  return text.toLowerCase()
+}
+
+export function telemetryHostname(address?: string | null): string | undefined {
+  if (!address || !URL.canParse(address)) return
+  const url = new URL(address)
+  if (url.protocol === 'https:' && !url.username && !url.password) return telemetryLabel('server', url.hostname)
+}
+
 export function telemetryBatch(value: unknown): TelemetryBatch | undefined {
   if (!isRecord(value) || !Array.isArray(value.events) || value.events.length > TELEMETRY_MAX_BATCH) return undefined
   const { instance, version, country } = value
   const anonymous = instance === undefined && version === undefined
   if (!anonymous && (typeof instance !== 'string' || !UUID.test(instance) || typeof version !== 'string' || !VERSION.test(version))) return undefined
   const kind = INSTALL_KINDS.find((each) => each === value.kind)
+  const label = anonymous ? undefined : telemetryLabel(kind, value.label)
   const events = value.events.flatMap((each) => {
     if (!isRecord(each) || typeof each.name !== 'string') return []
     const event = telemetryEvent({ id: typeof each.id === 'string' ? each.id : undefined, name: each.name, properties: isRecord(each.properties) ? each.properties : {}, at: typeof each.at === 'number' ? each.at : undefined })
     return event ? [event] : []
   })
-  return { ...!anonymous && { instance, version }, ...kind && { kind }, ...!anonymous && isCountry(country) && { country }, events }
+  return { ...!anonymous && { instance, version }, ...kind && { kind }, ...label && { label }, ...!anonymous && isCountry(country) && { country }, events }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

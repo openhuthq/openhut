@@ -92,6 +92,7 @@ test('Claude Code and Codex get the agent\'s apps for their own thread, with the
   const codexArgs = await argsOf(codex.line({ args: ['Fix it'], session: '', resume: false, threadId: 'th_1' }))
   assert.ok(codexArgs.includes('mcp_servers.openhut.url=http://gw/mcp/th_1'))
   assert.ok(codexArgs.includes('mcp_servers.openhut.bearer_token_env_var=OPENHUT_AGENT_TOKEN'))
+  assert.match(codex.env({ gateway: 'http://gw', token: 'tok' }).CODEX_FLAGS!, /-c model_providers\.openhut\.http_headers\.x-openai-actor-authorization=openhut/)
   assert.ok(![...claudeArgs, ...codexArgs].some((arg) => arg.includes('secret-token')))
 })
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import Fastify from 'fastify'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
 import { db, migrate } from '../../../src/server/platform/db.ts'
+import { settings } from '../../../src/server/platform/settings.ts'
 import { clearLimits } from '../../../src/server/platform/rate-limit.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { authController } from '../../../src/server/team/auth-controller.ts'
@@ -96,6 +97,20 @@ test('admins see pending invite links and revoke them; a member can\'t; a remove
   const again = (await call({ method: 'POST', url: '/api/invites', body: { role: 'member' }, cookie: owner })).body.link.split('/invite/')[1]
   const back = await call({ method: 'POST', url: '/api/members', body: { inviteToken: again, name: 'Mia', email: 'mia@example.com', password: PASSWORD } })
   assert.deepEqual([back.status, back.body.email], [200, 'mia@example.com'])
+})
+
+test('hostname sharing requires usage sharing and resets when sharing stops', async (t) => {
+  const email = (await call({ url: '/api/me', cookie: owner })).body.user.email
+  await settings.setAddress('https://hut.example.com:8443')
+  t.after(() => settings.setAddress(''))
+  const { cookie } = await call({ method: 'POST', url: '/api/auth/sign-in/email', body: { email, password: PASSWORD } })
+  const save = (body: object) => call({ method: 'PATCH', url: '/api/settings', body, cookie })
+  assert.equal((await save({ shareHostname: 'hut.example.com' })).status, 400)
+  assert.equal((await save({ usageData: true })).body.shareHostname, false)
+  assert.equal((await save({ shareHostname: 'stale.example.com' })).status, 400)
+  assert.equal((await save({ shareHostname: 'hut.example.com' })).body.shareHostname, true)
+  assert.equal(settings.sharedHostname(), 'hut.example.com')
+  assert.equal((await save({ usageData: false })).body.shareHostname, false)
 })
 
 test('an admin sets the team website as its origin; everyone signed in reads it on /api/me; empty clears it', async () => {

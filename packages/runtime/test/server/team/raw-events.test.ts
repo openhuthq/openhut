@@ -11,7 +11,7 @@ await migrate()
 await db.deleteFrom('setting').where('name', '=', 'model_seen').execute()
 await settings.reload()
 
-type Sent = { instance: string; version: string; kind: string; country?: string; events: { id: string; name: string; properties: Record<string, unknown>; at: number }[] }
+type Sent = { instance: string; version: string; kind: string; label?: string; country?: string; events: { id: string; name: string; properties: Record<string, unknown>; at: number }[] }
 
 const until = async (done: () => boolean | Promise<boolean>) => {
   for (let tries = 0; tries < 200 && !await done(); tries++) await new Promise((resolve) => setTimeout(resolve, 10))
@@ -73,4 +73,32 @@ test('turning sharing off forgets what was waiting to be sent', async () => {
   assert.ok((await db.selectFrom('event').select('id').where('sent_at', 'is', null).execute()).length)
   await track.forget()
   assert.equal((await db.selectFrom('event').select('id').where('sent_at', 'is', null).execute()).length, 0)
+})
+
+test('self-hosted events include just the configured hostname after a separate opt-in', async (t) => {
+  const posts: Sent[] = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    posts.push(JSON.parse(String(init.body)) as Sent)
+    return new Response(null, { status: 202 })
+  })
+  const before = config.eventsUrl
+  config.eventsUrl = 'https://events.invalid'
+  t.after(() => { config.eventsUrl = before })
+  const send = async () => {
+    await track.event({ name: 'member_joined' })
+    await track.flush()
+    return posts.at(-1)?.label
+  }
+  await settings.setSharing(true)
+  await settings.setAddress('https://hut.example.com:8443')
+  assert.equal(await send(), undefined)
+  await settings.setSharedHostname('hut.example.com')
+  assert.equal(await send(), 'hut.example.com')
+  await settings.setAddress('https://other.example.com')
+  assert.equal(await send(), undefined)
+  await settings.setSharing(false)
+  await settings.setAddress('https://hut.example.com')
+  await settings.setSharing(true)
+  assert.equal(await send(), undefined)
+  assert.equal(posts.length, 4)
 })

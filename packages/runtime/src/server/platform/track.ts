@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { telemetryEvent, TELEMETRY_MAX_BATCH, type TelemetryName } from '@openhut/common/telemetry.ts'
+import { telemetryEvent, telemetryLabel, TELEMETRY_MAX_BATCH, type TelemetryName } from '@openhut/common/telemetry.ts'
 import { config } from './config.ts'
 import { db } from './db.ts'
 import { log } from './events.ts'
@@ -40,10 +40,15 @@ async function send(): Promise<void> {
   while (config.eventsUrl && track.on()) {
     const rows = await db.selectFrom('event').select(['id', 'name', 'properties', 'created_at']).where('sent_at', 'is', null).orderBy('created_at').limit(TELEMETRY_MAX_BATCH).execute()
     if (!rows.length) return
+    const instance = await settings.installId()
+    const label = config.cloud
+      ? telemetryLabel('cloud', settings.teamName() ?? (await db.selectFrom('org').select('name').where('id', '=', orgScope.current()).executeTakeFirst())?.name)
+      : settings.sharedHostname()
+    if (!track.on()) return
     const res = await fetch(config.eventsUrl, {
       method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS),
       body: JSON.stringify({
-        instance: await settings.installId(), version: config.build, kind: config.cloud ? 'cloud' : 'server', ...config.cloud && { country: settings.country() },
+        instance, label, version: config.build, kind: config.cloud ? 'cloud' : 'server', ...config.cloud && { country: settings.country() },
         events: rows.map(({ id, name, properties, created_at }) => ({ id, name, properties, at: new Date(created_at).getTime() })),
       }),
     })

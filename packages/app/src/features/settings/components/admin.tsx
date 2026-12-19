@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Analytics01Icon, Globe02Icon, Mail01Icon, SquareLock02Icon } from '@hugeicons/core-free-icons'
+import { telemetryHostname } from '@openhut/common/telemetry.ts'
 import { AllowedDomains, type InstallSettings } from '@openhut/common/team/team.ts'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -32,6 +33,7 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
   const data = settings.data
   if (!data && settings.error) return <ErrorNote message={settings.error.message} />
   if (!data) return <><Section title="Apps"><SettingsSkeleton count={2} /></Section><Section title="Setup"><SettingsSkeleton count={4} /></Section></>
+  const hostname = telemetryHostname(data.address.url)
   const until = data.address.certificateUntil
   const https = until ? `Certificate until ${longDate.format(new Date(until))}` : 'No certificate yet'
   const edit = (step: string, label: string) => <Button type="button" variant="ghost" className={cn(PILL, 'phone:px-2')} data-admin-step={step} onClick={() => open(step)}>{label}</Button>
@@ -50,6 +52,9 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
     <Row icon={<I icon={Analytics01Icon} size={20} className="text-hue-green" />} title="Share usage data" note={data.usageData ? 'Tells us when an agent finishes, someone joins or a model is connected' : 'Off'}>
       <Switch className={PHONE_SWITCH} disabled={update.isPending} checked={data.usageData} aria-label="Share usage data" onCheckedChange={(on) => on ? setAsking(true) : update.mutate({ usageData: false })} />
     </Row>
+    {data.usageData && hostname && <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-slate" />} title="Include server hostname" note={`Send ${hostname} with usage events to openhut.dev`}>
+      <Switch className={PHONE_SWITCH} disabled={update.isPending} checked={data.shareHostname} aria-label="Include server hostname" onCheckedChange={(on) => update.mutate({ shareHostname: on ? hostname : null })} />
+    </Row>}
     {asking && <ShareDialog busy={update.isPending} onClose={() => setAsking(false)} onShare={() => update.mutate({ usageData: true }, { onSettled: () => setAsking(false) })} />}
     <Feedback className="px-3 py-2" error={update.error} message="Couldn’t change usage sharing. Check the switch and try again." />
     {opened === 'sign-in' && <SignInSheet settings={data} />}
@@ -70,7 +75,7 @@ function ShareDialog({ busy, onClose, onShare }: { busy: boolean; onClose: () =>
   return <DialogCard phoneTitle="Share usage data?" onClose={onClose} className="w-[440px] gap-4 p-6 whitespace-normal phone:px-4">
     <DialogTitle className="text-base font-medium phone:hidden">Share usage data?</DialogTitle>
     <p className="m-0 text-sm text-body">OpenHut would tell us when an agent finishes a run, someone joins your team, or you connect your first model. Each event has a random ID, the time and your version. A run adds how long it took, whether it worked, and whether a person or a schedule started it.</p>
-    <p className="m-0 text-sm text-ink">Never names, emails, messages, files or addresses.</p>
+    <p className="m-0 text-sm text-ink">We never send names, emails, messages or files. Sharing your server hostname is a separate choice.</p>
     <div className="flex justify-end gap-2"><Button type="button" variant="secondary" disabled={busy} onClick={onClose}>Keep it off</Button><Button type="button" disabled={busy} onClick={onShare}>Share</Button></div>
   </DialogCard>
 }
