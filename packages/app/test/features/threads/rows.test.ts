@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { asCoder, askerOf, coderOf, deliveryOf, messageRef, queuedDelivery, leadAsked, senderOf, tabMark, threadRows, workingRuns, type ThreadRow } from '../../../src/features/threads/rows.ts'
+import { asCoder, askerOf, coderOf, deliveryOf, messageRef, queuedDelivery, leadAsked, senderOf, tabMark, threadRows, type ThreadRow } from '../../../src/features/threads/rows.ts'
 
 type Said = { id: string; role: string; metadata?: unknown }
 const ask: Said = { id: 'm1', role: 'user', metadata: { to: ['chief', 'ops'] } }
@@ -72,16 +72,6 @@ test('a live row in a run wears the coder, other rows and plain threads stay as 
   assert.deepEqual(asCoder(pending, 'claude').metadata, { agentId: 'ag_a', coder: 'claude' })
   assert.equal(asCoder(pending, undefined), pending)
   assert.equal(asCoder(ask, 'codex'), ask)
-})
-
-test('a thread shows a live row for each Claude Code or Codex run it started that still works, not for sub-agent threads or ended runs', () => {
-  assert.deepEqual(workingRuns([
-    { id: 'th_codex', to: 'codex', state: 'working' },
-    { id: 'th_sub', to: 'thread', state: 'working' },
-    { id: 'th_paused', to: 'claude', state: 'needs' },
-    { id: 'th_done', to: 'codex', state: 'done' },
-  ]), [{ id: 'th_codex', coder: 'codex' }])
-  assert.deepEqual(workingRuns(undefined), [])
 })
 
 test('a steer in a run is known by the agent that asked', () => {

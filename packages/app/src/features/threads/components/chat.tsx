@@ -35,7 +35,7 @@ import { MOVED } from '@openhut/common/threads/thread.ts'
 import { agentPath, threadRoute } from '@/config/paths'
 import { navigate } from '@/lib/router'
 import { TurnTransport } from '@/features/threads/api/turn-stream'
-import { useCreateThread, useSeeThread, stopThread, threadQuery, useRetryReply, threadPath, useRenameThread, useThread, useSettle, useTouchThread, useThreads, useDelegations, type ThreadWithMessages } from '@/features/threads/api/threads'
+import { useCreateThread, useSeeThread, stopThread, threadQuery, useRetryReply, threadPath, useRenameThread, useThread, useSettle, useTouchThread, useThreads, type ThreadWithMessages } from '@/features/threads/api/threads'
 import { PLATFORM_WORD, placeName, sourceOf, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { saidAfter } from '@/lib/said-after'
@@ -50,11 +50,11 @@ import { PauseFollow } from '@/features/threads/components/work'
 import { useStickToBottom } from 'use-stick-to-bottom'
 import { namesLine, useAgentPose, useJoinThread, usePresence } from '@/lib/thread-live'
 import { webhookOf } from '@/features/threads/components/webhook-message'
-import { StoppedLine, ChatAsks, ChatFiles, Day, JoinedLine, Message, AgentReply, changesOf, workOf, uiMessageOf, type AgentMessage, type AskSlots } from '@/features/threads/components/messages'
+import { StoppedLine, ChatAsks, ChatFiles, Day, JoinedLine, Message, changesOf, workOf, uiMessageOf, type AgentMessage, type AskSlots } from '@/features/threads/components/messages'
 import { keepDraft, Composer, ComposerSkeleton, ClearChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop } from '@/features/threads/components/file-drop'
 import { retryableReply } from '@/features/threads/retry'
-import { asCoder, coderOf, deliveryOf, leadAsked, messageRef, queuedDelivery, senderOf, threadRows, workingRuns } from '@/features/threads/rows'
+import { asCoder, coderOf, deliveryOf, leadAsked, messageRef, queuedDelivery, senderOf, threadRows } from '@/features/threads/rows'
 import { pendingStep, shouldResume } from '@/features/threads/wake'
 import { TrackedThreads } from '@/features/threads/components/tracked-threads'
 import { LinkLine, PlanCard } from '@/features/threads/components/progress-bar'
@@ -255,7 +255,6 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
   const lead = nameOf(thread.lead)
   const phone = useMedia(PHONE)
   const coder = coderOf(thread.messages)
-  const runs = workingRuns(useDelegations({ parentId: thread.id, enabled: true }).data)
   const many = thread.members.length > 1 && lead ? (phone ? `Message ${lead}` : `Message ${lead}, or tag an agent with @`) : undefined
   const placeholder = coder ? `Message ${CODER_LOOK[coder].name}` : many
   const joined = (ids: string[]) => ids.map((id) => { const name = nameOf(id); return name && <JoinedLine key={id} name={name} /> })
@@ -317,7 +316,6 @@ function ThreadView({ thread, fetchedAt, agent, asks, actions, tools, onTitle, p
         return <Fragment key={identity}>{joined(joins[index]?.before ?? [])}<Message delivery={delivery} agent={agent} thread={thread} message={retries.current.has(message.id) ? { ...message, parts: [] } : row.live ? asCoder(message, coder) : message} said={(text) => said(index, text)} seen={message === mine} entering={optimistic.includes(message)} live={(row.live && !stopping && !cutting) || retries.current.has(message.id)} step={row.live && !cutting && status ? status : retries.current.has(message.id) ? 'Thinking' : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={row.live || retries.current.has(message.id) ? undefined : retryFor(message)} onStop={stopOf({ message, going: (row.live && !cutting) || retries.current.has(message.id) })} />{joined(joins[index]?.after ?? [])}{links.filter((each) => each.at === at).map(({ link }) => <LinkLine key={link.url} link={link} />)}{at === plan && <PlanCard threadId={thread.id} />}</Fragment>
       })}
     </> : thread.id === agent.id && <ChatEmpty agent={agent} suggest={thread.readOnly || attachments.items.length ? undefined : send} />}
-    {runs.map((run) => <AgentReply key={run.id} agent={agent} threadId={run.id} message={{ id: `run-${run.id}`, role: 'assistant', parts: [], metadata: { coder: run.coder, working: true } }} live={false} />)}
     {((stopping && !spoke) || (!busy && stopped)) && <StoppedLine onRetry={thread.readOnly || !stopped || stopping ? undefined : () => retryMessage(stopped.id)} />}
     <asks.Pending agent={agent} threadId={thread.id} shown={new Set(shown.flatMap(changesOf))} />
     {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="destructive" className="ml-10 w-auto"><AlertDescription className="pr-24">{plainError(chat.error.message)}</AlertDescription><AlertAction><Button type="button" variant="secondary" size="sm" onClick={retry}>Try again</Button></AlertAction></Alert>}

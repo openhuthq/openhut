@@ -180,6 +180,9 @@
   .msg-t.compact { font-size: 14px; line-height: 1.55 }
   .msg-t.said { color: inherit; font-size: inherit; line-height: inherit }
   .msg-t.said :is(p, li) { white-space: pre-wrap }
+  /* Collapse GFM's separator space and the newlines around loose task paragraphs. */
+  .msg-t.said :is(li, p):has(> .task-box) { white-space: pre-line }
+  .msg-t.said li:has(> p:first-child > .task-box) { white-space: normal }
   .msg-t.said :is(p, ul, ol) { margin-bottom: 8px }
   .msg-t.said code { background: color-mix(in oklch, currentColor 16%, transparent) }
   .msg-t.said pre code { background: transparent }
@@ -199,12 +202,19 @@
   .msg-t li > p { margin: 0 }
   .msg-t li > p + p { margin-top: 8px }
   .msg-t li::marker { color: var(--mute); font-variant-numeric: tabular-nums }
-  .msg-t .contains-task-list { list-style: none; padding-left: 0 }
-  .msg-t .task-list-item { position: relative; padding-left: 24px }
-  .msg-t .task-list-item > :is(input, .task-box) { position: absolute; left: 0; top: .35em; width: 15px; height: 15px; margin: 0; accent-color: var(--ink) }
-  .msg-t .task-box { display: grid; place-items: center; border: 1px solid var(--mid); border-radius: 4px; color: var(--card) }
+  /* Streamdown prefixes GFM classes. Match our own marker, including loose list paragraphs. */
+  .msg-t li:has(> .task-box, > p:first-child > .task-box) {
+    position: relative;
+    padding-left: 24px;
+    &:is(ul > li) { list-style: none; margin-left: -24px }
+  }
+  .msg-t .task-box {
+    position: absolute; left: 0; top: .5lh; transform: translateY(-50%);
+    display: grid; place-items: center; width: 15px; height: 15px;
+    border: 1.5px solid var(--mute); border-radius: 4px; color: var(--card);
+  }
   .msg-t .task-box.done { background: var(--ink); border-color: var(--ink) }
-  .msg-t .task-list-item:has(> .task-box.done) { color: var(--mute); text-decoration: line-through; text-decoration-color: var(--mid) }
+  .msg-t .task-box svg { width: 12px; height: 12px }
   .msg-t :is(h1, h2, h3, h4, h5, h6) { margin: 24px 0 8px; font-weight: 600; line-height: 1.4 }
   .msg-t :is(h1, h2, h3, h4, h5, h6) + * { margin-top: 0 }
   .msg-t h1 { font-size: 20px }
