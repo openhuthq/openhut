@@ -18,7 +18,7 @@ const until = async (done: () => boolean | Promise<boolean>) => {
   assert.ok(await done())
 }
 
-const finished = (id: string, agentId = 'ag_one') => emit({ name: 'run.finished', target: { type: 'run', id, agentId }, properties: { asked_by: 'schedule', outcome: 'done', ms: 1200, prompt: 'private' } })
+const finished = (id: string, agentId = 'ag_one') => emit({ name: 'run.finished', target: { type: 'run', id, agentId }, properties: { asked_by: 'schedule', outcome: 'done', ms: 1200, tokens: 42, prompt: 'private' } })
 
 test('a server sends raw events only after Share, once each, and a failed send goes with the next', async (t) => {
   const posts: Sent[] = []
@@ -52,7 +52,7 @@ test('a server sends raw events only after Share, once each, and a failed send g
   assert.match(instance, /^[0-9a-f-]{36}$/)
   assert.deepEqual([version, kind, country], [config.build, 'server', undefined])
   assert.deepEqual(events.map(({ name, properties }) => ({ name, properties })), [
-    { name: 'run_finished', properties: { asked_by: 'schedule', outcome: 'done', ms: 1200 } },
+    { name: 'run_finished', properties: { asked_by: 'schedule', outcome: 'done', ms: 1200, tokens: 42 } },
     { name: 'member_joined', properties: {} },
   ])
   assert.equal(events[0].id, posts[0].events[0].id)

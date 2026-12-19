@@ -72,7 +72,7 @@ export function ThreadsDialog({ agentId, title = 'Threads', onClose }: { agentId
     </ListGroup>}
     {archived.isPending && <ListNote>Loading settled threads…</ListNote>}
     {archived.isError && <LoadError settled onRetry={() => void archived.refetch()} />}
-    {!expanded && latest && <div className={CARD}>{settledRow(latest)}</div>}
+    {!expanded && latest && <div className={cn(CARD, 'phone:shrink-0')}>{settledRow(latest)}</div>}
     {gone.length > 0 && <ListGroup label="Settled" count={gone.length} icon={<I icon={Archive02Icon} size={17} className="text-mute" />} {...fold('Settled')}><div className={CARD}>{gone.map(settledRow)}</div></ListGroup>}
     {loaded && !rows.length && !gone.length && <ListNote>No threads yet.</ListNote>}
     {picked && !retrying && <div className="sticky bottom-0 mt-auto flex items-center gap-2 bg-card pt-3 pl-2.5 phone:-mx-4 phone:bg-sidebar phone:px-4 phone:pb-3 phone:shadow-[inset_0_0.5px_0_var(--hair)]">

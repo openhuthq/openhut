@@ -74,7 +74,7 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
 function ShareDialog({ busy, onClose, onShare }: { busy: boolean; onClose: () => void; onShare: () => void }) {
   return <DialogCard phoneTitle="Share usage data?" onClose={onClose} className="w-[440px] gap-4 p-6 whitespace-normal phone:px-4">
     <DialogTitle className="text-base font-medium phone:hidden">Share usage data?</DialogTitle>
-    <p className="m-0 text-sm text-body">OpenHut would tell us when an agent finishes a run, someone joins your team, or you connect your first model. Each event has a random ID, the time and your version. A run adds how long it took, whether it worked, and whether a person or a schedule started it.</p>
+    <p className="m-0 text-sm text-body">OpenHut would tell us when an agent finishes a run, someone joins your team, or you connect your first model. Each event has a random ID, the time and your version. We record the server’s country. A run adds how long it took, how many tokens it used, whether it worked, and whether a person or a schedule started it.</p>
     <p className="m-0 text-sm text-ink">We never send names, emails, messages or files. Sharing your server hostname is a separate choice.</p>
     <div className="flex justify-end gap-2"><Button type="button" variant="secondary" disabled={busy} onClick={onClose}>Keep it off</Button><Button type="button" disabled={busy} onClick={onShare}>Share</Button></div>
   </DialogCard>
