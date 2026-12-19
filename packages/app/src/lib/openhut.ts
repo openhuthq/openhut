@@ -32,8 +32,8 @@ export async function request<T>({ schema, path, method = 'GET', body, keepalive
   return parsed.data
 }
 
-export async function requestBlob({ path, signal }: Where & { path: string; signal?: AbortSignal }): Promise<Blob> {
-  const response = await openhut.fetch({ path, init: { signal } })
+export async function requestBlob({ path, signal, headers }: Where & { path: string; signal?: AbortSignal; headers?: HeadersInit }): Promise<Blob> {
+  const response = await openhut.fetch({ path, init: { signal, headers } })
   if (!response.ok) throw failure({ status: response.status, payload: await response.json().catch(() => null) })
   return response.blob()
 }

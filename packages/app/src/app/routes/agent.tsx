@@ -163,7 +163,7 @@ export function AgentView({ agentId, threadId: routeThread, artifactId: routeArt
     if (id === COMPUTER_PANE) return (props: PaneProps) => watched
       ? <ComputerView agent={data} control={!!hasBrowser} sheet={props.sheet} onState={setScreenState} onBrowsing={setBrowsing}>{({ screen, headerActions, actions, full }) => <ComputerPane preview={screen} headerActions={headerActions} actions={actions} sheet={props.sheet} bare={full} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onClose={props.onClose} />}</ComputerView>
       : <ComputerPane sheet={props.sheet} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onClose={props.onClose} />
-    if (id.startsWith(FILE_PREFIX)) return (props: PaneProps) => <FilePane key={id} agentId={agentId} threadId={threadId ?? agentId} path={id.slice(FILE_PREFIX.length)} {...props} />
+    if (id.startsWith(FILE_PREFIX)) return (props: PaneProps) => <FilePane key={id} agentId={agentId} agentName={data.name} asleep={data.asleep} threadId={threadId ?? agentId} path={id.slice(FILE_PREFIX.length)} {...props} />
     if (id.startsWith(TABLE_PREFIX)) return (props: PaneProps) => <TablePane key={id} id={id.slice(TABLE_PREFIX.length)} {...props} />
     if (id.startsWith(THREAD_PREFIX)) {
       const [leadId, tracked] = id.slice(THREAD_PREFIX.length).split('/')
