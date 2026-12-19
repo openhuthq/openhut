@@ -6,10 +6,11 @@ export const TELEMETRY_EVENTS = {
   web_app_clicked: { text: ['location', 'source'], numbers: [] },
   self_host_clicked: { text: ['location', 'source'], numbers: [] },
   download_clicked: { text: ['platform', 'location', 'source'], numbers: [] },
+  team_country: { text: [], numbers: [] },
   team_created: { text: ['source'], numbers: [] },
   model_connected: { text: [], numbers: [] },
   member_joined: { text: [], numbers: [] },
-  run_finished: { text: ['asked_by', 'outcome'], numbers: ['ms', 'cost_usd'] },
+  run_finished: { text: ['asked_by', 'outcome'], numbers: ['ms', 'cost_usd', 'tokens'] },
   container_stopped: { text: [], numbers: ['cost_usd'] },
   credits_exhausted: { text: [], numbers: [] },
 } as const satisfies Record<string, Shape>
@@ -46,7 +47,7 @@ export function telemetryEvent({ id, name, properties = {}, at = Date.now() }: {
     ...text.filter((key) => VALUE.test(String(properties[key] ?? ''))).map((key) => [key, String(properties[key])] as const),
     ...numbers.flatMap((key) => {
       const value = properties[key]
-      return typeof value === 'number' && value >= 0 && value <= MAX_NUMBER ? [[key, value] as const] : []
+      return typeof value === 'number' && value >= 0 && value <= MAX_NUMBER && (key !== 'tokens' || Number.isInteger(value)) ? [[key, value] as const] : []
     }),
   ]
   return { ...id && { id }, name, properties: Object.fromEntries(kept), at: Math.trunc(at) }

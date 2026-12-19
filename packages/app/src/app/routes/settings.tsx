@@ -87,7 +87,7 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
             requestAnimationFrame(() => { if (document.activeElement === target) target.scrollIntoView({ block: 'nearest' }) })
           }
         }}>
-        <div className="flex grow flex-col gap-6"><Tab tab={tab} opened={opened} /></div>
+        <div className="flex grow flex-col gap-6"><Tab phone tab={tab} opened={opened} /></div>
       </div>
     </PushPage>}
   </AppWindow>
@@ -116,7 +116,7 @@ function AdminPage({ children }: { children: ReactNode }) {
   </>
 }
 
-function Tab({ tab, opened }: { tab: string; opened: string | null }) {
+function Tab({ tab, opened, phone }: { phone?: boolean; tab: string; opened: string | null }) {
   const cloud = !!useSetup().data?.cloudUrl
   switch (tab) {
     case 'admin': return cloud ? <Section title="Updates"><UpdatesSettings /></Section> : <AdminPage><AdminSettings githubRow={<GitHubRow />} githubDialog={(extra) => <GitHubDialogs opened={opened} extra={extra} />} /></AdminPage>
@@ -125,7 +125,7 @@ function Tab({ tab, opened }: { tab: string; opened: string | null }) {
     case 'notifications': return <NotificationSettings />
     case 'profile': return <ProfileSettings />
     case 'voice': return <VoiceSettings />
-    case 'usage': return <><UsageReport /><UsageSettings /></>
+    case 'usage': return <><UsageReport phone={phone} /><UsageSettings /></>
     case 'models': return <ModelsSettings />
     case 'apps': return <AppsSettings />
     case 'people': return <PeopleSettings />

@@ -85,6 +85,15 @@ test('code mode', { skip }, async (t) => {
     config.gatewayPort = port
     sleep.awake = awake
   })
+  await t.test('each reply reports only the tokens used during that turn', async () => {
+    const totals: number[] = []
+    for (const content of ['Hello', 'Hello again']) {
+      const events = loop.chat({ agent: { id: CODER, name: CODER, net: 248, channel_key: 'x' }, session: 'usage', message: { role: 'user', content }, system: '', signal: new AbortController().signal, onTokens: (tokens) => totals.push(tokens) })
+      for await (const event of events) if (event.type === 'error') throw new Error(event.message)
+    }
+    assert.deepEqual(totals, [20, 20])
+  })
+
   const invoke = (name: string) => `tools.call_tool({ description: 'Work on the clusters', name: 'mcp_mcp_invoke_tool', arguments: { name: 'databases/${name}', arguments: {} } })`
 
   await t.test('a script calls the agent\'s apps and only what it prints reaches the model', async () => {

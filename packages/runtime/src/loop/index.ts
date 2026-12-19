@@ -1,4 +1,4 @@
-import type { Conversation, ConversationView, LiveState, Submission } from '@earendil-works/pi-durable'
+import { UsageDoc, type Conversation, type ConversationView, type LiveState, type Submission, type UsageState } from '@earendil-works/pi-durable'
 import { DEFAULT_EFFORT, Effort, reasons } from '@openhut/common/models/provider.ts'
 import type { Slots } from '../plugins/models/model-slots.ts'
 import { config } from '../server/platform/config.ts'
@@ -21,6 +21,8 @@ const SKILLS = 'Skills you saved (read one with read_skill; update, add or delet
 type Part = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
 type Block = { type: string; text?: string; thinking?: string; id?: string; name?: string; arguments?: Record<string, unknown> }
 
+const totalTokens = (usage: UsageState) => Object.values(usage.models).reduce((sum, model) => sum + model.totalTokens, 0)
+
 export const loop: Loop = {
   async setup({ ctx: given, browser, running, restart = true }) {
     if (config.cloud) {
@@ -34,7 +36,7 @@ export const loop: Loop = {
     return change
   },
 
-  async *chat({ agent, session, message, system, signal, id }) {
+  async *chat({ agent, session, message, system, signal, id, onTokens }) {
     const row = await db.selectFrom('agent').selectAll().where('id', '=', agent.id).executeTakeFirstOrThrow()
     const full = { ...await agentContext(row), gateway: gatewayOf(row.net) }
     const gatewayAgent = { id: row.id, owner_id: row.owner_id, net: row.net, profile: row.profile }
@@ -51,6 +53,8 @@ export const loop: Loop = {
       wake()
     }
     const watch = await conversation.watch(ctx)
+    const initial = watch.value.docs['pi.usage'] as UsageState | undefined
+    const before = initial && totalTokens(initial)
     const seen = new Set(watch.value.entries.map((entry) => entry.id))
     const shown = { text: 0, thinking: 0 }
     const tools = new Map<string, string>()
@@ -76,8 +80,17 @@ export const loop: Loop = {
           await new Promise<void>((resolve) => { wake = resolve })
           continue
         }
+        const terminal = next.type === 'done' || next.type === 'error'
+        if (terminal && onTokens && before !== undefined) {
+          // Pi commits cumulative usage per conversation, including model calls during compaction.
+          const usage = await library.harness().then((harness) => harness.snapshot(UsageDoc, conversation.id, ctx)).catch(() => undefined)
+          if (usage) {
+            const tokens = totalTokens(usage) - before
+            if (Number.isSafeInteger(tokens) && tokens >= 0) onTokens(tokens)
+          }
+        }
         yield next
-        if (next.type === 'done' || next.type === 'error') return
+        if (terminal) return
       }
     } finally {
       signal.removeEventListener('abort', stop)

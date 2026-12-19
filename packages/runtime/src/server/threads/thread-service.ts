@@ -677,6 +677,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
   let unavailable = false
   let retryIn: number | undefined
   let began = 0
+  let tokens: number | undefined
   const run = async ({ signal, write: send }: TurnRun): Promise<void> => {
     const said = await saidOf(chat)
     waiting = unanswered({ said, agentId: agent.id, lead })
@@ -711,7 +712,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     } }
     const attempt = async () => {
       const message = await seeded({ said, session: chat.id, message: asked, agentId: agent.id, lead, names, waiting })
-      for await (const chunk of answerStream({ agent, session: chat.id, message, signal, work, live })) writer.write(chunk)
+      for await (const chunk of answerStream({ agent, session: chat.id, message, signal, work, live, onTokens: (count) => { tokens = count } })) writer.write(chunk)
     }
     talking.set(`${agent.id}:${chat.id}`, turn)
     try {
@@ -769,7 +770,7 @@ function startTurn({ chat, agent, final }: { chat: Chat; agent: AgentRow; final:
     await write({ chat, message: stored, session: chat.id })
     saved = true
     const ended = failed ? 'failed' : 'done'
-    if (began) emit({ name: 'run.finished', target: { type: 'run', id, agentId: agent.id }, properties: { asked_by: scheduled({ waiting, said }) ? 'schedule' : 'person', outcome: aborted ? 'stopped' : ended, ms: Date.now() - began } })
+    if (began) emit({ name: 'run.finished', target: { type: 'run', id, agentId: agent.id }, properties: { asked_by: scheduled({ waiting, said }) ? 'schedule' : 'person', outcome: aborted ? 'stopped' : ended, ms: Date.now() - began, tokens } })
     if (!silent) void chatFiles.keep({ agentId: agent.id, threadId: chat.id, messageId: id, text }).catch((err: unknown) => log.warn({ event: 'thread.files_not_kept', agent: agent.id, thread: chat.id, error: messageOf(err) }))
   }
   return { id, done: turns.start({ id, thread: chat.id, agentId: agent.id, run, save }), text: () => text, saved: () => saved, retryIn: () => retryIn }

@@ -12,7 +12,9 @@ import { statusChunk } from './turns.ts'
 import { chatFiles } from './chat-files.ts'
 import { toLive, TEXT_MS, CHAT_NOTE, MAX_IMAGE_BASE64, MAX_IMAGES_BASE64, MAX_NAME, MAX_NAME_BYTES, TURN_MS, IMAGE_TYPES, SpecPatch, FilePart, PNG, JPEG, type ImagePart, type OpenAiMessage, type AgentRow, type TurnWork } from './thread-service.ts'
 
-export function answerStream({ live, ...input }: { agent: AgentRow; session: string; message: ChatMessage; signal: AbortSignal; work: TurnWork; live: LiveTurnHandle }): ReadableStream<UIMessageChunk> {
+type AnswerInput = { agent: AgentRow; session: string; message: ChatMessage; signal: AbortSignal; work: TurnWork; onTokens?: (tokens: number) => void }
+
+export function answerStream({ live, ...input }: AnswerInput & { live: LiveTurnHandle }): ReadableStream<UIMessageChunk> {
   const tapped = pipeJsonRender(relayed(input)).pipeThrough(new TransformStream<UIMessageChunk, UIMessageChunk>({
     transform: (chunk, controller) => {
       toLive({ live, chunk })
@@ -22,7 +24,7 @@ export function answerStream({ live, ...input }: { agent: AgentRow; session: str
   return joinText(tapped)
 }
 
-export function relayed(input: { agent: AgentRow; session: string; message: ChatMessage; signal: AbortSignal; work: TurnWork }): ReadableStream<UIMessageChunk> {
+export function relayed(input: AnswerInput): ReadableStream<UIMessageChunk> {
   return new ReadableStream({
     start: (controller) => {
       const writer = { write: (chunk: UIMessageChunk) => controller.enqueue(chunk) }
@@ -76,7 +78,7 @@ export function foldCard(message: UIMessage): UIMessage {
   }) }
 }
 
-export async function relay({ agent, session, message, writer, signal, work }: { agent: AgentRow; session: string; message: ChatMessage; writer: { write: (chunk: UIMessageChunk) => void }; signal: AbortSignal; work?: TurnWork }): Promise<string | undefined> {
+export async function relay({ agent, session, message, writer, signal, work, onTokens }: Omit<AnswerInput, 'work'> & { writer: { write: (chunk: UIMessageChunk) => void }; work?: TurnWork }): Promise<string | undefined> {
   const asked = await openAiOf({ agentId: agent.id, message })
   let text = 0
   let open = false
@@ -90,7 +92,7 @@ export async function relay({ agent, session, message, writer, signal, work }: {
     status = text
   }
   const timeout = AbortSignal.timeout(TURN_MS)
-  const events = autonomous.chat({ agent, session, message: asked, system: CHAT_NOTE, signal: AbortSignal.any([signal, timeout]), id: message.id })
+  const events = autonomous.chat({ agent, session, message: asked, system: CHAT_NOTE, signal: AbortSignal.any([signal, timeout]), id: message.id, onTokens })
   let since = Date.now()
   for await (const event of timedOut({ events, timeout, name: agent.name })) {
     if (event.type === 'error') throw new Error(modelFailure({ name: agent.name, message: event.message }))
