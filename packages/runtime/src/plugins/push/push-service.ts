@@ -1,8 +1,10 @@
+import { markdownToPlainText, parseMarkdown, toPlainText, walkAst } from 'chat'
 import type { Kysely } from 'kysely'
 import { sql } from 'kysely'
 import * as z from 'zod/mini'
 import type { PushKind, PushSettings, UpdatePushSettings } from '@openhut/common/team/push.ts'
 import { StartedRun } from '@openhut/common/threads/delegation.ts'
+import { replyText } from '@openhut/common/threads/reply.ts'
 import { durable } from '../../core/durable.ts'
 import { agentService } from '../../server/agents/agent-service.ts'
 import { apns } from '../../server/integrations/apns/apns.ts'
@@ -19,6 +21,7 @@ import { faceService } from '../github/faces.ts'
 export const WAIT_MS = 20_000
 const LOOK_BACK = 50
 const BODY_MAX = 180
+const graphemes = new Intl.Segmenter()
 
 type Meta = Record<string, unknown>
 type Said = { role: string; parts: { type: string; text?: string; data?: unknown }[]; metadata?: Meta }
@@ -128,10 +131,19 @@ export function wants({ settings, agentId, kind }: { settings: Stored; agentId: 
 }
 
 export function bodyOf(message: Said): string {
-  const text = message.parts.filter((part) => part.type === 'text').map((part) => part.text ?? '').join('\n')
-  const line = text.split('\n').map((each) => each.replace(/[*_`#>]/g, '').trim()).find(Boolean)
-  if (!line) return 'Sent you a card'
-  return line.length > BODY_MAX ? `${line.slice(0, BODY_MAX - 1)}…` : line
+  const reply = replyText(message.parts)
+  if (!reply.trim()) return 'Sent you a card'
+  const markdown = reply.replace(/^[ \t]*MEDIA:[ \t]*(?:~?\/\S+)[ \t]*$/gm, '')
+  const tree = walkAst(parseMarkdown(markdown), (node) => {
+    if (node.type === 'html') return null
+    if (node.type === 'code' && /^(md|markdown)$/i.test(node.lang ?? '')) return { type: 'text', value: markdownToPlainText(node.value) }
+    return node
+  })
+  const line = toPlainText(tree).trim().split('\n', 1)[0]?.replace(/\s+/g, ' ').trim()
+  if (!line) return 'Sent you a message'
+  if (line.length <= BODY_MAX) return line
+  const end = graphemes.segment(line).containing(BODY_MAX - 1)?.index
+  return `${line.slice(0, end).trimEnd()}…`
 }
 
 function sourceOf(origin: string | undefined): string | undefined {

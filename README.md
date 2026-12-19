@@ -2,20 +2,45 @@
   <a href="https://openhut.dev/"><img src="packages/common/src/brand/art/mimo.svg" width="32" alt=""><img src="packages/common/src/brand/art/sagu.svg" width="38" alt=""><img src="packages/common/src/brand/art/hut.svg" width="46" alt="OpenHut"><img src="packages/common/src/brand/art/dune.svg" width="38" alt=""><img src="packages/common/src/brand/art/tutti.svg" width="32" alt=""></a>
 </p>
 
-<h1 align="center">Proactive AI agents for your team</h1>
+<h1 align="center">OpenHut · Self-hosted AI agents for your team</h1>
 
 <p align="center">Your agents review code, follow up on leads and report back in chat.</p>
 
 <p align="center">
-  <a href="https://cloud.openhut.dev/"><strong>Start in Cloud</strong></a> &nbsp; · &nbsp;
-  <a href="https://openhut.dev/docs/install/">Self-host on Linux →</a>
+  <a href="#self-host-on-linux"><strong>Self-host on Linux</strong></a> &nbsp; · &nbsp;
+  <a href="https://openhut.dev/docs/install/">Installation guide</a> &nbsp; · &nbsp;
+  <a href="https://cloud.openhut.dev/">Start in Cloud</a>
 </p>
 
-<p align="center">
-  <a href="https://openhut.dev/download">Desktop app</a> &nbsp; · &nbsp;
-  <a href="https://apps.apple.com/us/app/openhut/id6836418708">iOS</a> &nbsp; · &nbsp;
-  <a href="https://play.google.com/apps/testing/dev.openhut.app">Android beta</a>
-</p>
+- **Hosting.** Self-host the control plane (chats, settings and approvals) or use OpenHut Cloud. The [MIT License](LICENSE) covers the self-hosted code.
+- **Compute.** OpenHut Cloud is free when you run agents on your own Linux server. Managed compute uses credits.
+- **Cloud credits.** New Cloud teams start with [$5 in compute credits](https://openhut.dev/docs/cloud/#how-credits-work). Awake time counts, even when idle. When credits run out, agents on managed computers finish their current run and pause. Top-ups are preview only.
+- **Models.** For either setup, bring your own Claude Pro or Max plan, ChatGPT Plus or Pro plan, or supported API key. Your provider's limits apply. OpenHut doesn't bill for model usage.
+- **Coding.** OpenHut is built on Pi, which can delegate work to Claude Code, Codex or Gemini CLI.
+- **Apps.** Use the [desktop app](https://openhut.dev/download) with Cloud, or connect to either setup on [iPhone](https://apps.apple.com/us/app/openhut/id6836418708) or [Android beta](https://play.google.com/apps/testing/dev.openhut.app).
+- **Approvals and schedules.** Choose which app actions need your approval and schedule one-time or recurring tasks.
+
+## Self-host on Linux
+
+> [!WARNING]
+> Use a **dedicated Linux VM**. OpenHut runs a privileged Docker container with root access to the VM. Keep personal files and other workloads elsewhere.
+>
+> **The first account becomes the owner.** Keep setup private until you create yours.
+
+1. On a fresh VM with Docker and `curl`, install OpenHut on a local port. No Cloud account is needed.
+
+   ```sh
+   curl -fsSL https://openhut.dev | sh -s -- proxy 8787
+   ```
+
+2. On your computer, replace `you@server` with your SSH login and keep this terminal open.
+
+   ```sh
+   ssh -N -L 127.0.0.1:8787:127.0.0.1:8787 you@server
+   ```
+
+3. Open `http://127.0.0.1:8787` and create your owner account. In **Settings › Models**, connect your plan or API key. Open **Hut** and send your first message.
+4. Before inviting your team, [set up HTTPS](https://openhut.dev/docs/install/#private-setup).
 
 <p align="center">
   <a href="https://openhut.dev/"><img src="assets/readme/writer.png" width="100%" alt="Writer turns notes into a post, revises it with feedback and asks when to schedule it."></a>
@@ -55,7 +80,9 @@ Share updates in chats and channels.
 
 ## Keep your favorite harness
 
-OpenHut orchestrates Codex, Claude Code, and Gemini CLI in one chat.
+Ask for a code review with Codex. Follow the review in a separate thread and get the findings in your chat.
+
+![OpenHut’s control plane handles chat, approvals and schedules. Pi uses your model and sends tasks to each agent’s computer, where it can delegate coding to Claude Code, Codex or Gemini CLI.](assets/readme/architecture.png)
 
 <p align="center">
   <a href="https://openhut.dev/#code"><img src="assets/readme/release.png" width="695" alt="Release checks checkout in Safari, reviews sign-in security and drafts the release notes."></a>
@@ -105,12 +132,12 @@ Start a job at a set time or when something changes.
 
 ## Where your agents run
 
-Host the web app and agents together. Each agent gets its own container.
+On Cloud, run agents on your Linux server or ours. Each agent gets its own container.
 
 | OpenHut Cloud | Self-host |
 | :---: | :---: |
 | <a href="https://cloud.openhut.dev/"><img src="assets/readme/hosted.png" width="200" alt="OpenHut Cloud"></a> | <a href="https://openhut.dev/docs/install/"><img src="assets/readme/server.png" width="200" alt="Your own Linux server"></a> |
-| We host it. Get $5 for your agents’ computers and connect your own model. | Bring a Linux server and a model. No Cloud account needed. |
+| Free with your own Linux server. Managed compute uses credits. | Host the web app and agents on your Linux server. No Cloud account needed. |
 | [Start in Cloud →](https://cloud.openhut.dev/) | [Install with Docker →](https://openhut.dev/docs/install/) |
 
 ## Compare team agents
@@ -151,8 +178,9 @@ Agents use several tools in one step with a short script, and stop to ask before
 </p>
 
 <p align="center">
-  <a href="https://cloud.openhut.dev/"><strong>Start in Cloud</strong></a> &nbsp; · &nbsp;
-  <a href="https://openhut.dev/docs/install/">Self-host on Linux →</a>
+  <a href="#self-host-on-linux"><strong>Self-host on Linux</strong></a> &nbsp; · &nbsp;
+  <a href="https://openhut.dev/docs/install/">Installation guide</a> &nbsp; · &nbsp;
+  <a href="https://cloud.openhut.dev/">Start in Cloud</a>
 </p>
 
 <p align="center"><a href="https://openhut.dev/hosting">Compare hosting and costs →</a></p>

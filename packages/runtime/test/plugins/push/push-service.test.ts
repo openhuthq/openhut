@@ -37,7 +37,28 @@ test('settings and the agent override', () => {
   assert.equal(wants({ settings: { ...on, agents: { a: 'mine' } }, agentId: 'a', kind: 'routines' }), false)
   assert.equal(wants({ settings: { ...on, mine: false, agents: { a: 'mine' } }, agentId: 'a', kind: 'mine' }), true)
   assert.equal(wants({ settings: { ...on, agents: { a: 'off' } }, agentId: 'a', kind: 'mine' }), false)
-  assert.equal(bodyOf(said('assistant', {}, '**Fixed**: pricing loads.\nMore')), 'Fixed: pricing loads.')
+})
+
+test('phone previews show the first readable line of the final reply', () => {
+  const preview = (text: string) => bodyOf(said('assistant', {}, text))
+  assert.equal(preview('**Fixed**: pricing loads.\nMore'), 'Fixed: pricing loads.')
+  assert.equal(preview('---\n\n> - [x] **Merged [PR #42](https://example.com/p_(42))**'), 'Merged PR #42')
+  assert.equal(preview('```markdown\n## **Ready** for _review_\n```'), 'Ready for review')
+  assert.equal(preview('```sh\necho $BUILD_ID > log.txt\n```'), 'echo $BUILD_ID > log.txt')
+  assert.equal(preview('1. ~~Old~~ [**New**](https://example.org) &amp; `foo_bar`'), 'Old New & foo_bar')
+  assert.equal(preview('MEDIA:~/draft.png\n![Draft](~/draft.png)   is ready'), 'Draft is ready')
+  assert.equal(preview('MEDIA:/opt/data/home/report.pdf'), 'Sent you a message')
+  assert.equal(preview('![ ](~/draft.png)\n\nSee [the cut][cut]\n\n[cut]: https://example.org'), 'See the cut')
+  assert.equal(bodyOf({ role: 'assistant', parts: [{ type: 'data-asks' }] }), 'Sent you a card')
+  assert.equal(bodyOf({ role: 'assistant', parts: [
+    { type: 'text', text: 'Checking the build' }, { type: 'data-step' }, { type: 'text', text: '### Build passed' },
+  ] }), 'Build passed')
+})
+
+test('truncate previews after formatting without splitting emoji', () => {
+  const line = 'a'.repeat(178)
+  assert.equal(bodyOf(said('assistant', {}, '**' + line + '🎉**')), line + '🎉')
+  assert.equal(bodyOf(said('assistant', {}, '**' + line + '👩‍💻 more**')), line + '…')
 })
 
 test('pushes an unseen reply once, and not after it was seen', async () => {
@@ -46,11 +67,12 @@ test('pushes an unseen reply once, and not after it was seen', async () => {
   const face = mock.method(faceService, 'publicUrl', async () => { throw new Error('no face') })
   await db.insertInto('message').values([
     { id: 'msg_push01', thread_id: 'ag_pushone1', body: JSON.stringify(said('user', { personId: 'usr_pushask' }, 'fix pricing')), session: null },
-    { id: 'msg_push02', thread_id: 'ag_pushone1', body: JSON.stringify(said('assistant', { personId: 'usr_pushask' })), session: null },
+    { id: 'msg_push02', thread_id: 'ag_pushone1', body: JSON.stringify(said('assistant', { personId: 'usr_pushask' }, '**Merged** [PR #42](https://example.com/42)')), session: null },
   ]).execute()
   await pushService.unseen('ag_pushone1')
   assert.deepEqual(sent, ['ab'.repeat(32)])
   assert.equal(alerts[0]?.face, null)
+  assert.equal(alerts[0]?.body, 'Merged PR #42')
   face.mock.mockImplementation(async () => 'https://openhut.dev/a/f.png')
   await db.insertInto('message').values({ id: 'msg_push03', thread_id: 'ag_pushone1', body: JSON.stringify(said('assistant', { personId: 'usr_pushask' }, 'Also fixed checkout.')), session: null }).execute()
   await pushService.unseen('ag_pushone1')
