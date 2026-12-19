@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ToolCall } from '@openhut/common/threads/thread.ts'
-import { attachCalls, CUT_OFF, endedWork, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts, agentRowHeight, headingOf, stackOf, runsOf } from '../../../src/features/threads/steps.ts'
+import { workSummary, liveActivity, attachCalls, CUT_OFF, endedWork, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts, agentRowHeight, headingOf, stackOf, runsOf } from '../../../src/features/threads/steps.ts'
 
 test('pairs Hermes start and finish events, merges repeats and names call_tool by its app tool', () => {
   const steps = stepsOf([
@@ -177,4 +177,31 @@ test('a finished reply whose step was still running shows that step as failed an
   assert.equal(endedWork({ ms: 9, calls: [done, cut], error: 'Stopped.' }).error, 'Stopped.')
   const whole = { ms: 1, calls: [done] }
   assert.equal(endedWork(whole), whole)
+})
+
+test('only the same running step and actor share one activity line', () => {
+  const label = 'Compare the two schedules'
+  const running = call('Compared schedules', { status: 'running', label })
+  const agentId = 'scout'
+  const presence = { agentId, state: 'working' as const, step: label }
+  assert.equal(liveActivity({ agentId, running, presence }).inline, true)
+  assert.equal(liveActivity({ agentId, running, step: '  Compare the\ntwo schedules ' }).inline, true)
+  assert.equal(liveActivity({ agentId, running, thought: label }).inline, true)
+  assert.equal(liveActivity({ agentId, presence }).inline, false)
+  assert.equal(liveActivity({ agentId: 'other', running, presence }).inline, false)
+  for (const step of ['Stopping…', 'Waiting', label + ' for June']) {
+    assert.deepEqual(liveActivity({ agentId, running, presence, step }), { description: step, inline: false })
+  }
+  assert.deepEqual(liveActivity({ agentId, running, thought: 'Checking dates', presence: { ...presence, state: 'thinking' } }), { description: 'Checking dates', inline: false })
+  assert.deepEqual(liveActivity({ agentId, running: { ...running, label: 'Thinking' } }), { description: 'Thinking', inline: false })
+})
+
+test('the accessible work summary keeps the full title and metadata when space is limited', () => {
+  const label = 'Compare the weekly schedules '.repeat(5).trim()
+  const now = call('Compared schedules', { label, status: 'running' })
+  const calls = [...Array.from({ length: 4 }, () => call('Opened a file')), now]
+  assert.equal(workSummary({ calls, ms: 21000 }, now).label, `${label} · 5 steps · 21s`)
+  assert.equal(workSummary({ calls: [now], ms: 10000 }, now).label, label)
+  const done = { calls: [call('Opened a file'), call('Read a file', { status: 'failed' }), call('Updated a file', { status: 'blocked' })], ms: 62000 }
+  assert.equal(workSummary(done).label, 'Opened a file · 1m 2s · 1 failed · 1 blocked')
 })

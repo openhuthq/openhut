@@ -1,7 +1,10 @@
 import type { ChatCall, ToolCall, ToolProgress, Work } from '@openhut/common/threads/thread.ts'
+import type { AgentLive } from '@openhut/common/live.ts'
+import { LIVE_WORD } from '../../lib/stage.ts'
 import { toolLabel } from '../../lib/tool-label.ts'
+import { durationOf, summaryOf, troubleOf } from '@openhut/common/threads/summary.ts'
 
-export { durationOf, summaryOf, troubleOf } from '@openhut/common/threads/summary.ts'
+export { durationOf, summaryOf, troubleOf }
 
 export type Step = { key: string; tool: string; title: string; detail?: string; count: number; done: boolean; call?: ChatCall }
 export type StepKind = 'code' | 'web' | 'file' | 'memory' | 'app' | 'find' | 'task' | 'other'
@@ -86,6 +89,16 @@ export function splitLive({ work, live }: { work: Work; live: boolean }): { fini
   return { finished: running ? { ...work, calls: work.calls.filter((call) => call.status !== 'running') } : work, running }
 }
 
+export function workSummary(work: Work, now?: ToolCall) {
+  const { failed, blocked } = troubleOf(work)
+  const title = now?.label ?? summaryOf(work)
+  const count = now && work.calls.length > 1 ? `${work.calls.length} steps` : undefined
+  const duration = work.ms > 10_000 ? durationOf(work.ms) : undefined
+  const trouble = [failed && `${failed} failed`, blocked && `${blocked} blocked`].filter(Boolean).join(' · ')
+  const label = [title, count, duration, trouble].filter(Boolean).join(' · ')
+  return { title, count, duration, trouble, label }
+}
+
 export type Square = { key: string; call: ToolCall; count: number }
 
 export function runsOf(calls: ToolCall[]): ToolCall[][] {
@@ -168,4 +181,15 @@ export function agentRowHeight({ named, answered }: { named: boolean; answered: 
 export function headingOf(text: string): string | undefined {
   const line = text.split('\n').map((each) => each.replace(/[*#_`]/g, '').trim()).filter(Boolean).at(-1)
   return line?.replace(/[.…:]+$/, '').slice(0, 120) || undefined
+}
+
+export function liveActivity({ step, thought, presence, agentId, running }: {
+  step?: string; thought?: string; presence?: AgentLive; agentId: string; running?: ToolCall
+}) {
+  const update = presence && presence.state !== 'thinking' ? presence.step : thought ?? presence?.step
+  const description = step || update || LIVE_WORD[presence?.state ?? 'idle']
+  const clean = (text: string) => text.trim().replace(/\s+/g, ' ')
+  const sameAgent = !presence?.agentId || presence.agentId === agentId
+  const inline = !!running && sameAgent && !!(step || update) && !!clean(description) && clean(description) === clean(running.label)
+  return { description, inline }
 }

@@ -31,7 +31,7 @@ import { PlaceIcon } from '@/components/place-icon'
 import { doneText, WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
 import { fileLines, fileNames, filesNamedIn, homeFile, linkHomeFiles, mediaTypeOf, playable, RASTER } from '@/features/threads/files'
 import { AudioPlayer, VideoThumb } from '@/features/threads/components/player'
-import { agentRowHeight, orbOf, splitLive, CUT_OFF, endedWork, errorParts, errorUnder, headingOf, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
+import { agentRowHeight, liveActivity, orbOf, splitLive, CUT_OFF, endedWork, errorParts, errorUnder, headingOf, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
 import { RetryButton, StepLink, StopButton, Thoughts, WorkLine } from '@/features/threads/components/work'
 import { Orb } from '@/components/orb'
 import { MessageCard } from '@/features/threads/components/card'
@@ -49,7 +49,8 @@ import { StartedRun } from '@openhut/common/threads/delegation.ts'
 import { RunCard } from '@/features/threads/components/run-card'
 import { THREAD_PREFIX } from '@/config/paths'
 import { Code, Md, OutLink, TaskBox, WideTable } from '@/components/markdown'
-import { Quiet, SeenBy, Since, WorkStatus } from '@/features/threads/components/live'
+import { usePresence } from '@/lib/thread-live'
+import { SeenBy, WorkStatus } from '@/features/threads/components/live'
 import { CallText, webhookOf, WebhookMessage } from '@/features/threads/components/webhook-message'
 import { callOf } from '@/lib/webhook-call'
 import { CallCardMessage } from '@/components/call-card'
@@ -199,11 +200,15 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
     const timer = setTimeout(() => setPausedAt(typed), 3000)
     return () => clearTimeout(timer)
   }, [typed, live])
-  const doing = shownStep && shownStep !== WAITING ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate"><span className="shimmer">{running ? 'Working' : shownStep}</span></span><span className="text-mute"><Since from={moved.current.at} /></span></span>
-    : shownStep === WAITING ? <span className="shimmer truncate">Waiting</span>
-    : <Quiet key={moved.current.at} from={moved.current.at} busy={!!running}>{liveThread ? <WorkStatus threadId={liveThread} agentId={agent.id} thought={thought} from={moved.current.at} />
-      : <span className="min-w-0 truncate"><span className="shimmer">{thought ?? 'Thinking'}</span></span>}</Quiet>
-  const statusLine = <span className={STATUS_LINE}>{doing}{stop && <StopButton name={name} onStop={stop} />}</span>
+  const presence = usePresence(waiting ? liveThread : undefined).agent
+  const { description, inline } = liveActivity({
+    step: shownStep, thought, presence: liveThread ? presence : undefined, agentId: agent.id,
+    running: waiting && !stopping && shownStep !== WAITING ? running : undefined,
+  })
+  const stopButton = stop && <StopButton name={name} onStop={stop} />
+  const doing = shownStep === WAITING ? <span className="shimmer truncate">Waiting</span>
+    : <WorkStatus description={description} from={moved.current.at} busy={!!(shownStep || running)} />
+  const statusLine = <span className={STATUS_LINE}>{doing}{stopButton}</span>
   const header = named && <div className={cn(SYSTEM, 'justify-center')}>Message from <span className={cn('inline-flex items-center gap-1 font-medium text-body', live && 'talking')}>{face(16)}{name}</span></div>
   const working = live && blocks.length > 0 && !running && <span role="status" aria-hidden={!paused} className={cn(STATUS_LINE, 'transition-opacity duration-200', !paused && 'opacity-0')}><span className="shimmer">{shownStep && shownStep !== WAITING ? shownStep : 'Working'}</span></span>
   if (!live && error === 'Stopped.' && !message.parts.some((part) => part.type !== 'step-start')) return <StoppedLine onRetry={onRetry} />
@@ -212,8 +217,8 @@ export function AgentReply({ agent, named = false, threadId: liveThread, started
     <CopyMenu text={textOf(message)}><div className={cn(agentRowHeight({ named, answered: blocks.length > 0 || !!work }), 'flex min-w-0 flex-col gap-2 rounded-xl transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu')}>
       {thoughts.length > 0 && <Thoughts thoughts={thoughts} live={live} />}
       {earlier.map(({ text, at }) => <ReplyText key={`text-${at}`} live={false} found={found} text={withMentions({ text: bullets(media(text)), agents, mentions })} />)}
-      {work && <WorkLine agent={agent} work={work} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
-      {waiting && <span role="status" className="flex min-w-0 items-center gap-2"><Orb state={running ? orbOf(running.tool) : 'solving'} size={20} label={name} />{statusLine}</span>}
+      {work && <WorkLine agent={agent} work={work} activity={inline ? { from: moved.current.at, stop: stopButton } : undefined} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
+      {waiting && !inline && <span role="status" className="flex min-w-0 items-center gap-2"><Orb state={running ? orbOf(running.tool) : 'solving'} size={20} label={name} />{statusLine}</span>}
       {blocks.map((block, index) => block.type === 'text'
         ? <ReplyText key={`text-${block.at}`} live={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), agents, mentions })} />
         : hasSpec && <MessageCard key="card" spec={spec} loading={live} />)}
