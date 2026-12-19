@@ -1,5 +1,6 @@
 import { connect } from 'node:tls'
 import { checkAddress, saveAddress, servedByProxy } from '../platform/address.ts'
+import { telemetryHostname } from '@openhut/common/telemetry.ts'
 import type { InstallSettings, UpdateInstallSettings } from '@openhut/common/team/team.ts'
 import { config } from '../platform/config.ts'
 import { publicAddress } from '../platform/address.ts'
@@ -27,6 +28,7 @@ export const installSettingsService = {
       google: { set: !!google || !!sharedGoogleClient(), signIn: signIn.google, clientId: google?.id ?? null, signInRedirectUri: googleRedirectUri(), connectionsRedirectUri: connectionService.redirectUrl() },
       smtp: { set: !!mail, host: mail?.host ?? null, port: mail?.port ?? null, user: mail?.user || null, from: mail?.from ?? null },
       usageData: settings.sharing(),
+      shareHostname: !!settings.sharedHostname(),
       githubFooter: settings.githubFooter(),
       website: settings.website() ?? null,
       name: settings.teamName() ?? null,
@@ -35,6 +37,10 @@ export const installSettingsService = {
 
   async update({ actor, patch }: { actor: Caller; patch: UpdateInstallSettings }): Promise<InstallSettings> {
     requireAdmin(actor)
+    const hostname = telemetryHostname(patch.address ?? settings.address())
+    if (patch.shareHostname && (config.cloud || hostname !== patch.shareHostname || !(patch.usageData ?? settings.sharing()))) {
+      throw new HttpError(400, 'Check the current server address and turn on usage sharing first.', { param: 'shareHostname' })
+    }
     if (patch.allowedDomains !== undefined || patch.passwordSignIn !== undefined) {
       if (config.cloud) throw new HttpError(409, 'OpenHut Cloud manages sign-in.')
       if (patch.allowedDomains?.length) {
@@ -70,6 +76,7 @@ export const installSettingsService = {
       await settings.setSignIn({ google, password, domains })
     }
     if (patch.usageData !== undefined) await settings.setSharing(patch.usageData)
+    if (patch.shareHostname !== undefined) await settings.setSharedHostname(patch.shareHostname ?? undefined)
     if (patch.usageData === false) await track.forget()
     if (patch.githubFooter !== undefined) await settings.setGithubFooter(patch.githubFooter)
     if (patch.website !== undefined) await settings.setWebsite(patch.website ? websiteOf(patch.website) : null)

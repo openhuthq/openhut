@@ -136,6 +136,9 @@ test('Codex: the gateway adds the ChatGPT access token and account', async () =>
   const seen = await echoed(await fetch(`${url}/models`, { headers: { authorization: `Bearer ${token}` } }))
   assert.equal(seen.headers.authorization, `Bearer h.${claims}.s`)
   assert.equal(seen.headers['chatgpt-account-id'], 'acct-1')
+  const image = await fetch(`${url}/images/generations`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'x-openai-actor-authorization': 'openhut' }, body: '{"prompt":"a hut"}' })
+  assert.equal(image.status, 200)
+  assert.equal((await echoed(image)).headers['x-openai-actor-authorization'], undefined)
   server.close()
 })
 

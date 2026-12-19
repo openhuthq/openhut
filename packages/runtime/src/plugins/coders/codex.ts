@@ -6,6 +6,7 @@ const DROP = new Set(['exec', '--json', '--skip-git-repo-check', '--dangerously-
 const flagsOf = (gateway: string) => [
   'model_provider=openhut', 'model_providers.openhut.name=OpenHut', `model_providers.openhut.base_url=${gateway}/u/codex`,
   'model_providers.openhut.env_key=CODEX_API_KEY', 'model_providers.openhut.wire_api=responses',
+  'model_providers.openhut.http_headers.x-openai-actor-authorization=openhut',
 ].map((flag) => `-c ${flag}`).join(' ')
 
 const appsFor = (threadId: string) => `-c mcp_servers.openhut.url=$OPENHUT_GATEWAY/mcp/${threadId} -c mcp_servers.openhut.bearer_token_env_var=OPENHUT_AGENT_TOKEN`

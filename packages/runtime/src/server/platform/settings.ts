@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import * as z from 'zod/mini'
+import { telemetryHostname } from '@openhut/common/telemetry.ts'
 import { ProviderModel } from '@openhut/common/models/provider.ts'
 import { db } from './db.ts'
 import { orgScope } from './org-scope.ts'
@@ -117,7 +118,10 @@ export const settings = {
   },
   setSmtp: (smtp: Smtp) => write('smtp', seal(JSON.stringify(smtp))),
   address: (): string | undefined => rows.get('address') || undefined,
-  setAddress: (origin: string) => write('address', origin),
+  setAddress: async (origin: string) => {
+    if (rows.get('shared_hostname') && rows.get('shared_hostname') !== telemetryHostname(origin)) await forget('shared_hostname')
+    await write('address', origin)
+  },
   defaultModel: (): string | undefined => rows.get('default_model') || undefined,
   setDefaultModel: (model: string | null) => model ? write('default_model', model) : forget('default_model'),
   website: (): string | undefined => rows.get('website') || undefined,
@@ -125,7 +129,15 @@ export const settings = {
   teamName: (): string | undefined => rows.get('team_name') || undefined,
   setTeamName: (name: string) => name ? write('team_name', name) : forget('team_name'),
   sharing: (): boolean => rows.get('share_events') === 'on',
-  setSharing: (on: boolean) => write('share_events', on ? 'on' : 'off'),
+  setSharing: async (on: boolean) => {
+    if (!on && rows.get('shared_hostname')) await forget('shared_hostname')
+    await write('share_events', on ? 'on' : 'off')
+  },
+  sharedHostname: (): string | undefined => {
+    const host = rows.get('shared_hostname')
+    return settings.sharing() && host && host === telemetryHostname(settings.address()) ? host : undefined
+  },
+  setSharedHostname: (host?: string) => host ? write('shared_hostname', host) : forget('shared_hostname'),
   modelSeen: (): boolean => rows.get('model_seen') === 'yes',
   setModelSeen: () => write('model_seen', 'yes'),
   country: (): string | undefined => rows.get('country') || undefined,
