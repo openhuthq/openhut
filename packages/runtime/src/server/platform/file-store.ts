@@ -1,7 +1,5 @@
 import { createHash, createHmac } from 'node:crypto'
 import { sql, type Kysely } from 'kysely'
-import { config } from './config.ts'
-import { db } from './db.ts'
 import type { Database } from './db-schema.ts'
 import { HttpError } from './http-error.ts'
 
@@ -72,9 +70,6 @@ export function sign({ s3, method, url, payload, headers, now }: { s3: S3; metho
   const signature = createHmac('sha256', key).update(toSign).digest('hex')
   return { ...all, authorization: `AWS4-HMAC-SHA256 Credential=${s3.accessKeyId}/${scope},SignedHeaders=${names.join(';')},Signature=${signature}` }
 }
-
-// Every file people open is kept here: R2 (or any S3) when OPENHUT_FILES_S3 is set, else the database.
-export const fileStore: FileStore = config.filesS3 ? s3Store(config.filesS3) : dbStore(db)
 
 const hex = (data: string | Buffer): string => createHash('sha256').update(data).digest('hex')
 const hmac = (key: Buffer, data: string): Buffer => createHmac('sha256', key).update(data).digest()

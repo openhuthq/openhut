@@ -1,13 +1,15 @@
 import type { Duplex } from 'node:stream'
 import { BOT_HOME } from '@openhut/common/threads/thread.ts'
-import { botComputer, ENV_GUEST } from './bots/bot-computer.ts'
-import { bots } from './bots/bots.ts'
-import { browserControl } from './bots/browser.ts'
+import { botBox, ENV_GUEST } from './bot-box.ts'
+import { bots } from './bots.ts'
+import { computer } from './computer.ts'
 import { config } from './config.ts'
-import { kindOf, MAX_FILE_BASE64, type Kind } from './files/files.ts'
-import { ID } from './host.ts'
-import { computers } from './computers/computers.ts'
-import { firewall } from './computers/firewall.ts'
+import { botHome, skillsFound, type Kind } from './home/home.ts'
+import { MAX_FILE_BASE64 } from './home/uploads.ts'
+import { box, scratchSpec } from './host.ts'
+import { fenceLines, proveFence, type FenceReport } from './network/fence.ts'
+import { firewall } from './network/firewall.ts'
+import { ID, RESOLV } from './network/ports.ts'
 
 const MAX_LISTED = 200
 const MAX_COMMAND = 100_000
@@ -17,12 +19,13 @@ const READABLE: Kind[] = ['skill', 'file', 'upload', 'cache']
 const WRITABLE: Kind[] = ['skill', 'upload']
 const REMOVABLE: Kind[] = ['upload', 'skill-folder']
 
+
 export const commands = {
   health: {
     parse: () => ({}),
     run: async () => ({
-      firewall: await firewall.recent(), ...await computers.health(config.image),
-      features: { browser: computers.hasBrowser() },
+      firewall: await firewall.recent(), image: config.image, ...await box.health(config.image),
+      features: { browser: computer.installed() },
     }),
   },
   ps: {
@@ -31,18 +34,18 @@ export const commands = {
   },
   address: {
     parse: (v: Fields) => ({ id: botId(v.id) }),
-    run: async ({ id }: { id: string }) => ({ url: await computers.address?.(id) ?? null }),
+    run: async ({ id }: { id: string }) => ({ url: await box.address?.(id) ?? null }),
   },
   expose: {
     parse: (v: Fields) => ({ id: botId(v.id), port: portOf(v.port) }),
-    run: async ({ id, port }: { id: string; port: number }) => ({ url: await computers.expose?.(id, port) ?? null }),
+    run: async ({ id, port }: { id: string; port: number }) => ({ url: await box.expose?.(id, port) ?? null }),
   },
   cost: {
     parse: (v: Fields) => ({ id: botId(v.id) }),
-    run: async ({ id }: { id: string }) => await computers.cost?.(id) ?? { usd: 0 },
+    run: async ({ id }: { id: string }) => await box.cost?.(id) ?? { usd: 0 },
   },
   apply: {
-    parse: (v: Fields) => ({ id: botId(v.id), net: netOf(v.net), files: botComputer.validateFiles(v.files), browser: v.browser === true, running: v.running === true, force: v.force === true, restart: v.restart !== false }),
+    parse: (v: Fields) => ({ id: botId(v.id), net: netOf(v.net), files: botBox.validateFiles(v.files), browser: v.browser === true, running: v.running === true, force: v.force === true, restart: v.restart !== false }),
     run: bots.apply,
   },
   stop: {
@@ -67,23 +70,35 @@ export const commands = {
   },
   skills: {
     parse: (v: Fields) => ({ id: botId(v.id) }),
-    run: ({ id }: { id: string }) => computers.files.skills(id),
+    run: async ({ id }: { id: string }) => config.boatUrl ? skillsFound(await bots.skillsInside(id)) : botHome.skills(id),
   },
   read: {
     parse: (v: Fields) => ({ id: botId(v.id), path: pathOf({ value: v.path, kinds: READABLE }) }),
-    run: async ({ id, path }: { id: string; path: string }) => ({ body: (await computers.files.read({ id, path }))?.toString('base64') ?? null }),
+    run: async ({ id, path }: { id: string; path: string }) => ({ body: ((config.boatUrl ? await bots.readInside({ id, path, limit: botHome.limitOf(path) }) : null) ?? botHome.read({ id, path }))?.toString('base64') ?? null }),
   },
   write: {
-    parse: (v: Fields) => ({ id: botId(v.id), path: pathOf({ value: v.path, kinds: WRITABLE }), create: v.create === true, body: Buffer.from(bodyOf(v.body), 'base64') }),
-    run: async (file: { id: string; path: string; body: Buffer; create: boolean }) => ({ path: await computers.files.write(file) }),
+    body: MAX_FILE_BASE64,
+    parse: (v: Fields) => ({ id: botId(v.id), path: pathOf({ value: v.path, kinds: WRITABLE }), create: v.create === true }),
+    run: async ({ id, path, body, create }: { id: string; path: string; body: string; create: boolean }) => {
+      const bytes = Buffer.from(body, 'base64')
+      if (!config.boatUrl) return { path: botHome.write({ id, path, create, body: bytes }) }
+      if (!bytes.length || bytes.length > botHome.limitOf(path)) throw new Error('missing or oversized file')
+      await bots.writeInside({ id, guest: path, body: bytes })
+      return { path }
+    },
   },
   delete: {
     parse: (v: Fields) => ({ id: botId(v.id), paths: pathsOf({ value: v.paths, kinds: REMOVABLE }) }),
-    run: async (files: { id: string; paths: string[] }) => ({ removed: await computers.files.delete(files) }),
+    run: async ({ id, paths }: { id: string; paths: string[] }) => {
+      const uploads = config.boatUrl ? [] : paths.filter((path) => botHome.kindOf(path) === 'upload')
+      const removed = uploads.length ? botHome.removeUploads({ id, paths: uploads }) : []
+      for (const guest of paths.filter((path) => !uploads.includes(path))) await bots.removeInside({ id, guest })
+      return { removed: [...removed, ...paths.filter((path) => !uploads.includes(path))] }
+    },
   },
   stat: {
     parse: (v: Fields) => ({ id: botId(v.id), paths: pathsOf({ value: v.paths, kinds: ['file', 'upload'] }) }),
-    run: async (files: { id: string; paths: string[] }) => ({ files: await computers.files.stat(files) }),
+    run: async ({ id, paths }: { id: string; paths: string[] }) => ({ files: config.boatUrl ? await statBoth({ id, paths }) : botHome.stat({ id, paths }) }),
   },
   exec: {
     parse: (v: Fields) => ({ id: botId(v.id), command: commandOf(v.command), timeoutMs: timeoutOf(v.timeoutMs) }),
@@ -95,17 +110,17 @@ export const commands = {
   'computer-pause': {
     now: true,
     parse: (v: Fields) => ({ id: botId(v.id), on: v.on === true }),
-    run: ({ id, on }: { id: string; on: boolean }) => browserControl.pause({ id, on }),
+    run: ({ id, on }: { id: string; on: boolean }) => computer.pause({ id, on }),
   },
   'computer-events': {
-    now: true,
+    stream: true,
     parse: (v: Fields) => ({ id: botId(v.id) }),
-    run: async ({ id }: { id: string }, sock: Duplex) => browserControl.events({ sock, id, running: await bots.isRunning(id) }),
+    run: async ({ id }: { id: string }, { sock }: Stream) => computer.events({ sock, id, running: await bots.isRunning(id) }),
   },
 } satisfies Record<string, Command>
 
 async function shell({ id, command, timeoutMs }: { id: string; command: string; timeoutMs: number }) {
-  const run = await computers.exec({ id, command: ['sh', '-c', `. ${ENV_GUEST} 2>/dev/null; cd ${BOT_HOME} 2>/dev/null; (${command}) 2>&1`] })
+  const run = await box.exec({ id, command: ['sh', '-c', `. ${ENV_GUEST} 2>/dev/null; cd ${BOT_HOME} 2>/dev/null; (${command}) 2>&1`] })
   let output = ''
   run.stdout.setEncoding('utf8')
   run.stdout.on('data', (chunk: string) => { output = (output + chunk).slice(-MAX_OUTPUT) })
@@ -116,11 +131,6 @@ async function shell({ id, command, timeoutMs }: { id: string; command: string; 
   }, timeoutMs)
   const code = await run.exit.catch(() => -1).finally(() => clearTimeout(timer))
   return { output, code, timedOut }
-}
-
-function bodyOf(value: unknown): string {
-  if (typeof value !== 'string' || value.length > MAX_FILE_BASE64) throw new Error('the request is too large')
-  return value
 }
 
 function commandOf(value: unknown): string {
@@ -148,7 +158,7 @@ function netOf(value: unknown): number {
 }
 
 function pathOf({ value, kinds }: { value: unknown; kinds: Kind[] }): string {
-  const kind = kindOf(value)
+  const kind = botHome.kindOf(value)
   if (typeof value !== 'string' || !kind || !kinds.includes(kind)) throw new Error('bad path')
   return value
 }
@@ -158,9 +168,27 @@ function pathsOf({ value, kinds }: { value: unknown; kinds: Kind[] }): string[] 
   return value.map((each) => pathOf({ value: each, kinds }))
 }
 
+export function checkFence(): Promise<FenceReport> {
+  const spec = scratchSpec({ id: 'fence', mounts: [{ host: RESOLV, guest: '/etc/resolv.conf', readOnly: true }], tmpfs: [{ guest: '/tmp', sizeMib: 16 }] })
+  return proveFence({ box, spec }).then((report) => {
+    for (const line of fenceLines(report)) (report.ok ? console.log : console.error)(line)
+    return report
+  })
+}
+
 type Fields = Record<string, unknown>
+export type Stream = { sock: Duplex; rest: string }
 export type Command = {
   parse: (value: Fields) => Record<string, unknown>
-  run: (request: never, sock: Duplex) => Promise<object | undefined>
+  run: (request: never, stream: Stream) => Promise<object | undefined>
+  body?: number
+  stream?: true
   now?: true
+}
+
+// Boat: the bot's files live in its box, a person's uploads on this disk, so look in both.
+async function statBoth({ id, paths }: { id: string; paths: string[] }): Promise<{ path: string; size: number }[]> {
+  const inBox = await bots.statInside({ id, paths })
+  const found = new Set(inBox.map((file) => file.path))
+  return [...inBox, ...botHome.stat({ id, paths: paths.filter((path) => !found.has(path)) })]
 }

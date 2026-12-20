@@ -4,9 +4,7 @@ import { ArtifactAccess } from '@openhut/common/artifacts.ts'
 import { APP_PLATFORM, definePlugin, defineTool } from '../../core/plugin.ts'
 import { Origin } from '../inbox/routines.ts'
 import { publicAddress, stableAddress } from '../../server/platform/address.ts'
-import { log } from '../../server/platform/events.ts'
-import { HttpError, messageOf } from '../../server/platform/http-error.ts'
-import { orgScope } from '../../server/platform/org-scope.ts'
+import { HttpError } from '../../server/platform/http-error.ts'
 import { createTables } from './tables.ts'
 import { artifactController, fileController, shareController } from './routes.ts'
 import { artifactService, MAX_FILES } from './service.ts'
@@ -44,7 +42,6 @@ export const artifacts = definePlugin({
     files: { 'DESIGN.md': readFileSync(new URL('./DESIGN.md', import.meta.url), 'utf8') },
   },
   afterTurn: async (input) => artifactService.card(input),
-  start: () => void orgScope.each(() => artifactService.moveBodies()).catch((err: unknown) => log.warn({ event: 'artifact.files_not_moved', error: messageOf(err) })),
   tools: {
     publish_artifact: defineTool({
       description: `Publish or update a page, PDF, image or other file beside the chat and set who can see it (access, share_with). Before creating or revising HTML, call read_skill with name "${DESIGN_GUIDE}" for visual guidance. Follow the user’s brief and existing project style first.`,

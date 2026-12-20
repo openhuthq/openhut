@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 
-type Box = { id: string; state: string; subdomain: string; labels: Record<string, string> }
+type Box = { id: string; state: string; name?: string; subdomain: string; labels: Record<string, string> }
 const boxes = new Map<string, Box>()
 const calls: string[] = []
 const commands: { box: string; command: string; detached: boolean; stdin?: string }[] = []
@@ -36,7 +36,7 @@ const fake = createServer((req, res) => void (async () => {
   if (req.method === 'POST' && path === '/sandboxes') {
     const id = `bx_${++made}`
     const labels = body.labels as Record<string, string>
-    boxes.set(id, { id, state: 'ready', subdomain: `box-${made}`, labels })
+    boxes.set(id, { id, state: 'ready', name: body.name as string | undefined, subdomain: `box-${made}`, labels })
     return send(200, { sandbox: boxes.get(id), hostedPorts: labels['openhut.agent'] ? [{ url: `https://box-${made}-8642.on.boat.dev` }] : [] })
   }
   if (req.method === 'GET' && path === '/sandboxes') {
@@ -56,6 +56,7 @@ const fake = createServer((req, res) => void (async () => {
     commands.push({ box: box.id, command: String(body.command), detached: body.detached === true, stdin: body.stdin as string | undefined })
     return send(200, { processId: 'p1', exitCode: 0, stdout: String(body.command).includes('ps -o') ? running : '' })
   }
+  if (req.method === 'PATCH') return box.name = body.name as string, send(200, { sandbox: box })
   if (req.method === 'DELETE') return boxes.delete(box.id), send(200, {})
   send(404, {})
 })())
@@ -67,7 +68,7 @@ process.env.AGENTD_DATA = data
 process.env.AGENTD_BOAT_URL = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`
 process.env.AGENTD_BOAT_TOKEN = 'test'
 process.env.AGENTD_BOAT_FROZEN_MS = '200'
-const { boat, FROZE } = await import('../../../src/agentd/computers/boat.ts')
+const { boat, FROZE } = await import('../../../src/agentd/sandbox/boat.ts')
 
 mkdirSync(join(data, 'agent-conf/ag_boattest'), { recursive: true })
 writeFileSync(join(data, 'agent-conf/ag_boattest/box.json'), '{"env":{"API_SERVER_KEY":"k"}}\n', { mode: 0o600 })
@@ -162,6 +163,21 @@ test('reads on a stopped box share one wake and stop it once, and the bot starts
   assert.equal(calls.filter((each) => each.endsWith('/stop')).length, 1, 'stopped once, after the last read')
   await started
   assert.ok(calls.lastIndexOf('POST /sandboxes/bx_2/resume') > calls.indexOf('POST /sandboxes/bx_2/stop'), 'the start waits for the reads, then wakes the box')
+})
+
+test('at startup, older boxes are renamed, and a stopped one stays stopped', async () => {
+  const old = (id: string, state: string) => {
+    boxes.set(`bx_${id}`, { id: `bx_${id}`, state, name: 'openhut-agent-old', subdomain: `box-${id}`, labels: { 'openhut-env': 'cloud', 'openhut.agent': `ag_${id}` } })
+    writeFileSync(join(data, 'boat', `ag_${id}.json`), JSON.stringify({ spec: { ...spec, id: `ag_${id}`, labels: {} } }))
+  }
+  old('run', 'ready')
+  old('zz', 'archived')
+  calls.length = 0
+  await boat.ready()
+  while (boxes.get('bx_zz')!.name === 'openhut-agent-old') await new Promise((done) => setTimeout(done, 20))
+  assert.equal(boxes.get('bx_run')!.name, 'OpenHut agent ag_run')
+  assert.ok(!calls.includes('POST /sandboxes/bx_zz/resume'), 'a stopped box waits for its next launch')
+  for (const id of ['run', 'zz']) boxes.delete(`bx_${id}`)
 })
 
 test('a conf file changed after launch reaches the running box before its next command', async () => {

@@ -73,7 +73,7 @@ export interface Database {
     id: string; agent_id: string; created_by: string; title: string; titled: Generated<boolean>; access: Generated<'private' | 'team' | 'link'>; people: Generated<string[]>; entry: Generated<string>
     share_token: string | null; ver: Generated<number>; created_at: Generated<Date>; updated_at: Generated<Date>; live_port: number | null; preview_token: string | null
   }
-  artifact_file: { org_id: Generated<string>; artifact_id: string; path: string; type: string; key: string | null; size: number | null; body: ColumnType<Uint8Array | null, Uint8Array | null | undefined, Uint8Array | null>; from_ver: Generated<number>; to_ver: number | null }
+  artifact_file: { org_id: Generated<string>; artifact_id: string; path: string; type: string; body: Uint8Array; from_ver: Generated<number>; to_ver: number | null }
   artifact_version: { org_id: Generated<string>; artifact_id: string; ver: number; title: string; note: Generated<string>; created_at: Generated<Date> }
   template: { org_id: Generated<string>; id: string; agent_id: string; name: string; face: string | null; summary: string; instructions: string; apps: string[]; shared_by: string; created_at: Generated<Date> }
   thread_link: { org_id: Generated<string>;

@@ -6,9 +6,8 @@ import { createInterface } from 'node:readline'
 import { PassThrough, Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
 import { config } from '../config.ts'
-import { computerFiles } from '../files/files.ts'
-import { BOT_API_PORT } from '../ports.ts'
-import { DiskTooSmall, type Exec, type Computers, type ComputerSpec, type ComputerState } from './computer.ts'
+import { BOT_API_PORT } from '../network/ports.ts'
+import { DiskTooSmall, type Exec, type Sandboxes, type SandboxSpec, type SandboxState } from './sandbox.ts'
 
 const ROOT = '/opt/agent'
 
@@ -21,7 +20,6 @@ const WAKE_MS = 120_000
 const AGENT_BROWSER = { version: '0.43.0', x64: '598f2fcb649a6b7a11b7a5c49b3e1269ed56e6a4bd4e361c6d7e8813e7716fcb3600f7cbf57c908cc1c2ea3059ae1c2a0c122f51e4cc093fcfd9cab75cb3d207', arm64: 'f030b6df82c69570a7f00d985c693ac28cb5b938f27b1bed1ddfd33901cbad5dac7d43190fae3b1d31c427217edb3d49d68477e0b681e63a8727d7744440be0b' }
 const SNAPSHOT = `openhut-agent-${createHash('sha256').update(`${config.image} ${AGENT_BROWSER.version}`).digest('hex').slice(0, 12)}`
 const SMALL_FILE = 1_000_000
-const STREAM_PORT = 9223
 const SCREEN_INSTALL = 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends tigervnc-standalone-server websockify openbox tint2 pcmanfm fonts-noto-cjk fonts-noto-color-emoji >/dev/null && rm -rf /var/lib/apt/lists/*'
 // Boxes made before the bot image had Google Chrome keep Chrome for Testing, which Google refuses for sign-in; amd64 only, as
 // in install/agent.Dockerfile.
@@ -51,8 +49,8 @@ const BAKE = [
   'sync',
 ].join('\n')
 
-type Box = { id: string; state: string; subdomain?: string; labels: Record<string, string> }
-type Saved = { spec: ComputerSpec; startedAt?: string; url?: string; applied?: Record<string, string>; box?: string }
+type Box = { id: string; state: string; name?: string; subdomain?: string; labels: Record<string, string> }
+type Saved = { spec: SandboxSpec; startedAt?: string; url?: string; applied?: Record<string, string>; box?: string }
 type Ran = { exitCode: number | null; stdout: string; stderr?: string }
 
 let snapshot: Promise<string> | undefined
@@ -60,13 +58,13 @@ const busy = new Map<string, Promise<unknown>>()
 const awake = new Map<string, { users: number; up: Promise<void>; done: () => void }>()
 const pushed = new Map<string, string>()
 const restarting = new Map<string, Promise<void>>()
-const streams = new Map<string, string>()
 
-export const boat: Computers = {
+export const boat: Sandboxes = {
   name: 'boat',
 
   async ready() {
     void baked().catch((err: unknown) => console.error(`boat snapshot: ${String(err)}`))
+    void sweep().catch((err: unknown) => console.error(`boat names: ${String(err)}`))
     return { ok: true }
   },
 
@@ -80,10 +78,11 @@ export const boat: Computers = {
       const now = saved(spec.id)
       const changed = JSON.stringify(appliedOf(now) ?? box.labels) !== JSON.stringify(spec.labels)
       save(spec.id, { ...now, spec, url: now?.url ?? urlOf(box), box: box.id, ...changed && { startedAt: undefined } })
+      await rename(box, spec)
       return
     }
     const made = await call<{ sandbox: Box; hostedPorts?: { url: string }[] }>('POST', '/sandboxes', {
-      from: await baked(), type: config.boatSize, ttlSeconds: null, name: `OpenHut agent ${spec.id}`,
+      from: await baked(), type: config.boatSize, ttlSeconds: null, name: nameOf(spec),
       labels: { [ENV]: KIND, 'openhut.agent': spec.id, ...spec.labels },
       hostedPorts: [{ port: BOT_API_PORT, public: true }],
     })
@@ -166,7 +165,7 @@ export const boat: Computers = {
   },
 
   async list() {
-    return (await boxes()).flatMap((box): ComputerState[] => {
+    return (await boxes()).flatMap((box): SandboxState[] => {
       const id = box.labels['openhut.agent']
       const now = id ? saved(id) : undefined
       if (!id || !now) return []
@@ -175,28 +174,14 @@ export const boat: Computers = {
     })
   },
 
-  files: computerFiles((req) => boat.run(req)),
-
-  hasBrowser: () => true,
-
-  async browserEvents(id) {
-    const known = streams.get(id) ?? await hosted({ id, port: STREAM_PORT, localhost: true })
-    streams.set(id, known)
-    const url = new URL(known)
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-    url.searchParams.set('pacing', 'ack')
-    url.searchParams.set('maxFps', '1')
-    const token = url.searchParams.get('_token')
-    const bridge = socketExec(url, token ? { cookie: `_port_auth=${token}` } : undefined)
-    void bridge.exit.then((failed) => { if (failed) streams.delete(id) })
-    return bridge
-  },
-
   async address(id) {
     return saved(id)?.url
   },
 
-  expose: (id, port) => hosted({ id, port, localhost: false }),
+  async expose(id, port, inside = false) {
+    const box = await boxOf(id)
+    return (await call<{ url: string }>('POST', `/sandboxes/${box.id}/host`, { port, public: false, localhost: inside })).url
+  },
 
   async sync(id) {
     const box = await boxOf(id)
@@ -213,29 +198,6 @@ export const boat: Computers = {
   },
 }
 
-async function hosted({ id, port, localhost }: { id: string; port: number; localhost: boolean }): Promise<string> {
-  const box = await boxOf(id)
-  return (await call<{ url: string }>('POST', `/sandboxes/${box.id}/host`, { port, public: false, localhost })).url
-}
-
-export function socketExec(url: URL, headers?: Record<string, string>): Exec {
-  const ws = new WebSocket(url, headers ? { headers } as never : undefined)
-  const stdin = new PassThrough()
-  const stdout = new PassThrough()
-  ws.addEventListener('open', () => createInterface({ input: stdin }).on('line', (line) => { if (!line.includes('"type":"ping"')) ws.send(line) }))
-  ws.addEventListener('message', ({ data }) => stdout.write(`${String(data)}\n`))
-  stdin.on('finish', () => ws.close())
-  const exit = new Promise<number>((resolve) => {
-    const done = (code: number) => () => {
-      if (!stdout.writableEnded) stdout.end('{"type":"closed"}\n')
-      resolve(code)
-    }
-    ws.addEventListener('error', done(1))
-    ws.addEventListener('close', done(0))
-  })
-  return { stdin, stdout, exit, kill: () => ws.close() }
-}
-
 function baked(): Promise<string> {
   snapshot ??= bake().catch((err: unknown) => {
     snapshot = undefined
@@ -245,7 +207,7 @@ function baked(): Promise<string> {
 }
 
 async function bake(): Promise<string> {
-  if (await snapshotStatus() === 'ready') return SNAPSHOT
+  if (await snapshotReady()) return SNAPSHOT
   const { sandbox } = await call<{ sandbox: Box }>('POST', '/sandboxes', { type: config.boatSize, ttlSeconds: 3600, labels: { [ENV]: 'bake' }, name: `OpenHut snapshot bake (${SNAPSHOT})` })
   try {
     await waitUp(sandbox.id, Infinity)
@@ -269,8 +231,15 @@ async function bake(): Promise<string> {
   return SNAPSHOT
 }
 
+async function snapshotReady(): Promise<boolean> {
+  return await snapshotStatus() === 'ready'
+}
+
 async function snapshotStatus(): Promise<string | undefined> {
-  return (await look<{ snapshot?: { status?: string } }>(`/saved-snapshots/${SNAPSHOT}`))?.snapshot?.status
+  const reply = await fetch(url(`/saved-snapshots/${SNAPSHOT}`), { headers: headers(), signal: AbortSignal.timeout(20_000) })
+  if (reply.status === 404) return undefined
+  const json = await reply.json() as { snapshot?: { status?: string } }
+  return json.snapshot?.status
 }
 
 async function finished(box: string, { processId }: { processId: string }, until = Infinity): Promise<Ran> {
@@ -282,7 +251,7 @@ async function finished(box: string, { processId }: { processId: string }, until
   }
 }
 
-function writesOf(spec: ComputerSpec): string[] {
+function writesOf(spec: SandboxSpec): string[] {
   return spec.mounts.flatMap((mount) => {
     const found = mount.readOnly ? statSync(mount.host, { throwIfNoEntry: false }) : undefined
     if (!found?.isFile() || (!mount.host.startsWith(`${config.data}/`) && found.size >= SMALL_FILE)) return []
@@ -291,7 +260,7 @@ function writesOf(spec: ComputerSpec): string[] {
   })
 }
 
-async function push({ id, box, spec, signal }: { id: string; box: string; spec: ComputerSpec; signal?: AbortSignal }) {
+async function push({ id, box, spec, signal }: { id: string; box: string; spec: SandboxSpec; signal?: AbortSignal }) {
   const writes = writesOf(spec)
   if (pushed.get(id) === writes.join('\n')) return
   await write(box, writes, signal)
@@ -303,7 +272,7 @@ async function write(box: string, writes: string[], signal?: AbortSignal) {
   if (ran.exitCode !== 0) throw new Error(`couldn't update the bot's files: ${ran.stderr?.trim() || `exit ${ran.exitCode}`}`)
 }
 
-async function launch(box: string, spec: ComputerSpec) {
+async function launch(box: string, spec: SandboxSpec) {
   const writes = writesOf(spec)
   const dirs = spec.mounts.filter((mount) => mount.readOnly && statSync(mount.host, { throwIfNoEntry: false })?.isDirectory())
   const script = [
@@ -317,11 +286,22 @@ async function launch(box: string, spec: ComputerSpec) {
     `pkill -u ${spec.user.split(':')[0]} || true`,
     ...dirs.map((mount) => `mkdir -p ${quote(ROOT + mount.guest)} && echo ${tarOf(mount.host)} | base64 -d | tar -xz -C ${quote(ROOT + mount.guest)}`),
     ...writes,
+    ...spec.tmpfs.filter((each) => each.readOnly).map((each) => `mkdir -p ${quote(ROOT + each.guest)} && chmod 555 ${quote(ROOT + each.guest)}`),
   ].join('\n')
   const setup = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: described('write the agent\'s files', 'sh -se'), stdin: script, user: 'root', detached: true }), Date.now() + LAUNCH_MS)
   if (setup.exitCode !== 0) throw new Error(`couldn't write the bot's files: ${setup.stderr?.trim() || `exit ${setup.exitCode}`}`)
   pushed.set(spec.id, writes.join('\n'))
   await call('POST', `/sandboxes/${box}/commands`, { command: described('run the agent', inside(spec, ['/bin/sh', '-c', 'while :; do "$@"; sleep 1; done', 'agent', spec.entrypoint, ...spec.command])), env: { ...spec.env, __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: '.on.boat.dev' }, user: 'root', detached: true })
+}
+
+async function sweep() {
+  await baked()
+  const stale = (await boxes()).flatMap((box) => {
+    const id = box.labels['openhut.agent']
+    const now = id ? saved(id) : undefined
+    return id && now ? [{ id, box, now }] : []
+  })
+  for (const { box, now } of stale) await rename(box, now.spec).catch((err: unknown) => console.error(`boat name ${box.id}: ${String(err)}`))
 }
 
 async function woken<T>(id: string, box: string, work: () => Promise<T>): Promise<T> {
@@ -360,6 +340,14 @@ function restart(id: string): Promise<void> {
   return now
 }
 
+async function rename(box: Box, spec: SandboxSpec) {
+  if (box.name !== nameOf(spec)) await call('PATCH', `/sandboxes/${box.id}`, { name: nameOf(spec) })
+}
+
+function nameOf(spec: SandboxSpec) {
+  return `OpenHut agent ${spec.id}`
+}
+
 function described(what: string, command: string) {
   return `: ${quote(`OpenHut: ${what}`)}; ${command}`
 }
@@ -394,8 +382,11 @@ async function boxes() {
 
 async function find(id: string) {
   const known = saved(id)?.box
-  const held = known && await look<{ sandbox: Box }>(`/sandboxes/${known}`)
-  if (held) return held.sandbox
+  if (known) {
+    const reply = await fetch(url(`/sandboxes/${known}`), { headers: headers(), signal: AbortSignal.timeout(20_000) })
+    if (reply.ok) return (await reply.json() as { sandbox: Box }).sandbox
+    if (reply.status !== 404) throw new Error(`Boat answered ${reply.status}`)
+  }
   const box = (await boxes()).find((each) => each.labels['openhut.agent'] === id)
   const now = saved(id)
   if (box && now) save(id, { ...now, box: box.id })
@@ -455,13 +446,6 @@ async function call<T>(method: string, path: string, body?: unknown, { extra = {
   return json as T
 }
 
-async function look<T>(path: string): Promise<T | undefined> {
-  const reply = await fetch(url(path), { headers: headers(), signal: AbortSignal.timeout(20_000) })
-  if (reply.status === 404) return undefined
-  if (!reply.ok) throw new Error(`Boat answered ${reply.status}`)
-  return await reply.json() as T
-}
-
 function url(path: string) {
   return `${config.boatUrl}${path}`
 }
@@ -470,7 +454,7 @@ function headers() {
   return { authorization: `Bearer ${config.boatToken}`, 'content-type': 'application/json' }
 }
 
-function inside(spec: ComputerSpec, words: string[]) {
+function inside(spec: SandboxSpec, words: string[]) {
   return ['chroot', `--userspec=${spec.user}`, ROOT, ...words].map(quote).join(' ')
 }
 

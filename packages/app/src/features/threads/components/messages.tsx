@@ -11,7 +11,7 @@ import { useJsonRenderMessage } from '@json-render/react'
 import { AlertCircleIcon, ArrowExpand01Icon, Clock01Icon, Copy01Icon, SparklesIcon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { advance, forget, stageOf, type Stage } from '@/lib/stage'
-import { ChatCall, homePathsIn, ToolProgress, WAITING, Work, type ChatMessage, type TurnStatus } from '@openhut/common/threads/thread.ts'
+import { ChatCall, fileInHome, homePathsIn, ToolProgress, WAITING, Work, type ChatMessage, type TurnStatus } from '@openhut/common/threads/thread.ts'
 import { DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { HIT_44, I } from '@/components/kit'
@@ -70,7 +70,7 @@ export type BotMessage = UIMessage<unknown, { tool: ToolProgress; calls: ChatCal
 type BotPart = BotMessage['parts'][number]
 const ThoughtMeta = z.object({ openhut: z.object({ ms: z.number() }) })
 
-export const ChatFiles = createContext({ agentId: '', threadId: '' })
+export const ChatFiles = createContext({ agentId: '', threadId: '', asleep: false })
 
 
 export type AskSlots = { Cards: ComponentType<{ bot: Bot; ids: string[] }>; Pending: ComponentType<{ bot: Bot; threadId: string; shown: Set<string> }> }
@@ -393,11 +393,11 @@ function CopyMenu({ text, children }: { text: string; children: ReactElement }) 
 }
 
 function SentFile({ name, path, mediaType }: { name: string; path: string; mediaType: string }) {
-  const { agentId: botId, threadId } = useContext(ChatFiles)
+  const { agentId: botId, threadId, asleep } = useContext(ChatFiles)
   const download = useMutation({ mutationFn: () => saveFile({ botId, threadId, path }) })
   const [broken, setBroken] = useState(false)
   const media = mediaTypeOf(path)
-  const plays = playable(media) && !broken
+  const plays = playable(media) && !broken && (!asleep || Boolean(fileInHome(path)?.startsWith('uploads/')))
   const show = () => {
     if (opensInPane(path)) navigate(artifactPath({ botId, threadId, artifactId: `${FILE_PREFIX}${path}` }))
     else if (!download.isPending) download.mutate()

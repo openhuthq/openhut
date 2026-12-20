@@ -1,13 +1,12 @@
 import { test } from 'node:test'
 import { Readable } from 'node:stream'
 import assert from 'node:assert/strict'
-import { fenceLines, probesFor, proveFence, reportOf, scriptOf, verdict } from '../../../src/agentd/computers/fence.ts'
-import { inMemory, memory } from '../../../src/agentd/computers/memory.ts'
-import type { Computers } from '../../../src/agentd/computers/computer.ts'
+import { fenceLines, probesFor, proveFence, reportOf, scriptOf, verdict } from '../../../src/agentd/network/fence.ts'
+import { boxes, memory } from '../../../src/agentd/sandbox/memory.ts'
+import type { Sandboxes } from '../../../src/agentd/sandbox/sandbox.ts'
 
 const probes = probesFor({ host: '127.0.0.1', hostPort: 50123, lan: '192.168.0.43', tailnet: '100.64.0.1' })
 const spec = { id: 'fence', image: 'img', cpus: 1, memoryMib: 256, user: '10000:10000', env: {}, mounts: [], tmpfs: [], labels: {} }
-const fenced = { ...memory, name: 'docker' as const, restoreFirewall: async () => undefined }
 
 const REFUSED_7 = 'curl: (7) Failed to connect to 10.0.0.1 port 443 after 0 ms: Could not connect to server'
 const TIMED_OUT = 'curl: (28) Connection timed out after 6001 milliseconds'
@@ -32,16 +31,16 @@ test('a probe that never ran curl, or never resolved its host, is neither reache
 
 test('the report passes only when every refused target is refused and every allowed one answers', () => {
   const out = ['0 curl: (28) Connection timed out =>000', '1 curl: (28) Connection timed out =>000', '2 curl: (28) Connection timed out =>000', '3 curl: (28) Connection timed out =>000', '4 <html></html> =>200', '5 {} =>401', ''].join('\n')
-  const report = reportOf({ computer: 'gvisor', probes, out })
+  const report = reportOf({ sandbox: 'gvisor', probes, out })
   assert.equal(report.ok, true)
   assert.deepEqual(report.checks.map((c) => c.pass), [true, true, true, true, true, true])
-  const leaky = reportOf({ computer: 'gvisor', probes, out: out.replace('3 curl: (28) Connection timed out =>000', '3 ok =>200') })
+  const leaky = reportOf({ sandbox: 'gvisor', probes, out: out.replace('3 curl: (28) Connection timed out =>000', '3 ok =>200') })
   assert.equal(leaky.ok, false)
   assert.deepEqual(leaky.checks[3], { name: 'host listener', target: 'http://127.0.0.1:50123/', expect: 'refused', got: 'HTTP 200', pass: false })
 })
 
 test('a missing answer fails its check with the last line of output', () => {
-  const report = reportOf({ computer: 'gvisor', probes, out: 'timed out after 30 s' })
+  const report = reportOf({ sandbox: 'gvisor', probes, out: 'timed out after 30 s' })
   assert.equal(report.ok, false)
   assert.ok(report.checks.every((c) => !c.pass && c.got === 'timed out after 30 s'))
 })
@@ -54,35 +53,35 @@ test('the script probes every target in parallel and numbers each answer', () =>
 
 test('the host probe targets a listener agentd really holds open, so only the fence can make it fail', async () => {
   let target = ''
-  const computers: Computers = { ...fenced, exec: async ({ command }) => {
+  const box: Sandboxes = { ...memory, name: 'docker', exec: async ({ command }) => {
     target = /'(http:\/\/10\.200\.0\.1:\d+\/)'/.exec(command.at(-1) ?? '')?.[1] ?? ''
     const answer = await fetch(target.replace('10.200.0.1', '127.0.0.1')).then((r) => `HTTP ${r.status}`, (e: Error) => e.message)
     return { stdin: null, stdout: Readable.from([`3 ${answer} =>${answer.slice(5)}\n`]), exit: Promise.resolve(0), kill: () => undefined }
   } }
-  const report = await proveFence({ computers, spec })
+  const report = await proveFence({ box, spec })
   assert.ok(target)
   assert.deepEqual(report.checks[3], { name: 'host listener', target, expect: 'refused', got: 'HTTP 200', pass: false })
 })
 
-test('the in-memory test computer is skipped, not proven: only Docker bots have a network fence', async () => {
-  const report = await proveFence({ computers: memory, spec })
-  assert.deepEqual(report, { ok: true, computer: 'memory', skipped: 'memory bots have no network fence', checks: [] })
+test('the in-memory test sandbox is skipped, not proven: only Docker bots have a network fence', async () => {
+  const report = await proveFence({ box: memory, spec })
+  assert.deepEqual(report, { ok: true, sandbox: 'memory', skipped: 'memory bots have no network fence', checks: [] })
   assert.deepEqual(fenceLines(report), ['fence: skipped (memory bots have no network fence)'])
 })
 
-test('a computer that never answers is reported as a timeout, not waited on, and removed', async () => {
-  const computers: Computers = { ...fenced, exec: () => new Promise(() => {}) }
-  const report = await proveFence({ computers, spec, timeoutMs: 50 })
+test('a sandbox that never answers is reported as a timeout, not waited on, and removed', async () => {
+  const box: Sandboxes = { ...memory, name: 'docker', exec: () => new Promise(() => {}) }
+  const report = await proveFence({ box, spec, timeoutMs: 50 })
   assert.equal(report.ok, false)
   assert.equal(report.checks[0].got, 'timed out after 0.05 s')
   assert.match(fenceLines(report).at(-1) ?? '', /^fence: NOT OK on docker \(0\/6 checks passed\)$/)
-  assert.equal(inMemory.has('fence'), false)
+  assert.equal(boxes.has('fence'), false)
 })
 
-test('a computer that fails to start fails every check with its error', async () => {
-  const computers: Computers = { ...fenced, create: () => Promise.reject(new Error('runsc is missing')) }
-  const report = await proveFence({ computers, spec })
+test('a sandbox that fails to start fails every check with its error', async () => {
+  const box: Sandboxes = { ...memory, name: 'docker', create: () => Promise.reject(new Error('runsc is missing')) }
+  const report = await proveFence({ box, spec })
   assert.equal(report.ok, false)
-  assert.ok(report.checks.every((c) => c.got === 'computer failed: runsc is missing'))
+  assert.ok(report.checks.every((c) => c.got === 'sandbox failed: runsc is missing'))
   assert.ok(report.checks.some((c) => c.target === 'http://10.200.0.1:8081/'))
 })

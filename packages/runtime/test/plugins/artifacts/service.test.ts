@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import Fastify from 'fastify'
-import { sql } from 'kysely'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
 import { artifacts } from '../../../src/plugins/artifacts/index.ts'
 import { artifactController, fileController, shareController, withNewTabs } from '../../../src/plugins/artifacts/routes.ts'
@@ -214,24 +213,4 @@ test('only the last 20 versions are kept', async () => {
   const kept = await db.selectFrom('artifact_version').select('ver').where('artifact_id', '=', made.id).orderBy('ver').execute()
   assert.deepEqual([kept.at(0)?.ver, kept.length], [3, 20])
   assert.equal((await db.selectFrom('artifact_file').select('from_ver').where('artifact_id', '=', made.id).execute()).length, 20)
-})
-
-test("artifact bytes live in the file store: older ones move there, and deleting or a failed publish leaves none behind", async () => {
-  const blobs = async () => (await sql<{ n: number }>`select count(*)::int as n from file_blob where key like '%/ag_artone/artifacts/%'`.execute(db)).rows[0]!.n
-  const before = await blobs()
-  const made = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'notes.md', text: '# Hi' }] })
-  assert.equal(await blobs(), before + 1)
-  await assert.rejects(artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', artifact: made.id, ver: 9, files: [{ path: 'notes.md', text: 'lost' }] }), /Changed since/)
-  assert.equal(await blobs(), before + 1)
-
-  await db.updateTable('artifact_file').set({ key: null, size: null, body: Buffer.from('from before') }).where('artifact_id', '=', made.id).execute()
-  assert.equal(await artifactService.read({ botId: 'ag_artone', artifact: made.id, path: 'notes.md' }), 'from before')
-  assert.equal(await artifactService.moveBodies(), 1)
-  assert.equal(await artifactService.moveBodies(), 0)
-  assert.equal(await artifactService.read({ botId: 'ag_artone', artifact: made.id, path: 'notes.md' }), 'from before')
-  assert.equal((await artifactService.listForBot({ botId: 'ag_artone' })).find((each) => each.id === made.id)?.size, 11)
-
-  const moved = await blobs()
-  assert.equal((await app.inject({ method: 'DELETE', url: `/api/artifacts/${made.id}`, headers: as('own') })).statusCode, 204)
-  assert.equal(await blobs(), moved - 1)
 })

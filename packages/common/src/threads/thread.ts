@@ -159,7 +159,7 @@ export function uploadName(path: string): string | undefined {
   return inside?.length === 2 ? inside[1] : undefined
 }
 
-export const BARE_PATH = /(?<=^|[\s(["']|MEDIA:)(?:\/opt\/data\/home|~)\/[^\s"'`<>()[\]]*?\.[A-Za-z0-9]{1,10}(?=$|[\s)\]"',;:!?]|\.(?:\s|$))/g
+export const BARE_PATH = /(?<=^|[\s(["'])(?:\/opt\/data\/home|~)\/[^\s"'`<>()[\]]*?\.[A-Za-z0-9]{1,10}(?=$|[\s)\]"',;:!?]|\.(?:\s|$))/g
 const MAX_PATHS = 50
 
 export function homePathsIn(text: string): string[] {

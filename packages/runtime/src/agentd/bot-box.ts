@@ -1,20 +1,21 @@
 import { mkdirSync } from 'node:fs'
-import { installed } from '../config.ts'
-import { BOT_UID, conf, GUEST, home, own, writeIfChanged } from '../host.ts'
-import type { ComputerSpec } from '../computers/computer.ts'
-import { isRecord } from '../util.ts'
+import { fileURLToPath } from 'node:url'
+import { BOT_UID, conf, home, own, writeIfChanged } from './host.ts'
+import type { SandboxSpec } from './sandbox/sandbox.ts'
+import { isRecord } from './util.ts'
 
+export const GUEST = '/opt/data'
 export const FILES = ['box.json', 'env.sh'] as const
 export const ENV_GUEST = '/opt/openhut/env.sh'
 const BOX_GUEST = '/opt/openhut/box.json'
-const HEALTH_HOST = installed('box-health.mjs')
+const HEALTH_HOST = fileURLToPath(new URL('../../../../install/box-health.mjs', import.meta.url))
 const HEALTH_GUEST = '/opt/openhut/box-health.mjs'
 const VERSION = 'agent-2'
 const MAX_FILE = 200_000
 
 export type BoxFiles = Record<(typeof FILES)[number], string>
 
-export const botComputer = {
+export const botBox = {
   validateFiles(value: unknown): BoxFiles {
     if (!isRecord(value)) throw new Error('missing files')
     const out: Partial<BoxFiles> = {}
@@ -41,7 +42,7 @@ export const botComputer = {
     }
   },
 
-  spec(id: string): Pick<ComputerSpec, 'entrypoint' | 'command' | 'env' | 'mounts' | 'labels'> {
+  spec(id: string): Pick<SandboxSpec, 'entrypoint' | 'command' | 'env' | 'mounts' | 'tmpfs' | 'labels'> {
     return {
       entrypoint: 'node', command: [HEALTH_GUEST, BOX_GUEST], env: { HOME: `${GUEST}/home`, USER: 'agent' },
       mounts: [
@@ -50,6 +51,7 @@ export const botComputer = {
         { host: `${conf(id)}/env.sh`, guest: ENV_GUEST, readOnly: true },
         { host: HEALTH_HOST, guest: HEALTH_GUEST, readOnly: true },
       ],
+      tmpfs: [],
       labels: { 'openhut.spec': VERSION },
     }
   },

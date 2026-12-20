@@ -1,16 +1,18 @@
 import { chmodSync, chownSync, existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { config } from './config.ts'
-import type { Mount, ComputerSpec } from './computers/computer.ts'
+import { ID } from './network/ports.ts'
+import { boat } from './sandbox/boat.ts'
+import { docker } from './sandbox/docker.ts'
+import { memory } from './sandbox/memory.ts'
+import type { Mount, Sandboxes, SandboxSpec } from './sandbox/sandbox.ts'
 
-export const ID = /^ag_[a-z0-9]{8}$/
-export const GUEST = '/opt/data'
-export const RESOLV = '/etc/agentd/resolv.conf'
 export const APP_GID = gidOf('openhut')
 export const BOT_UID = 10000
 export const BOT_USER = `${BOT_UID}:${BOT_UID}`
 export const AS_ROOT = process.getuid?.() === 0
 export const BOT_OWNER = AS_ROOT ? { uid: BOT_UID, gid: BOT_UID } : undefined
 export const TMP_MIB = 256
+export const box: Sandboxes = config.fakeSandbox ? memory : config.boatUrl ? boat : docker
 
 export function home(id: string): string {
   return `${config.data}/agents/${id}`
@@ -28,7 +30,7 @@ export function conf(id: string): string {
   return `${config.data}/agent-conf/${id}`
 }
 
-export function scratchSpec({ id, mounts, tmpfs }: { id: string; mounts: Mount[]; tmpfs: ComputerSpec['tmpfs'] }): Omit<ComputerSpec, 'entrypoint' | 'command'> {
+export function scratchSpec({ id, mounts, tmpfs }: { id: string; mounts: Mount[]; tmpfs: SandboxSpec['tmpfs'] }): Omit<SandboxSpec, 'entrypoint' | 'command'> {
   return { id, image: config.image, cpus: 1, memoryMib: TMP_MIB, user: BOT_USER, env: {}, mounts, tmpfs, labels: {} }
 }
 

@@ -1,7 +1,7 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import Fastify from 'fastify'
-import { isUploadName } from '../../../src/agentd/files/uploads.ts'
+import { isUploadName } from '../../../src/agentd/home/uploads.ts'
 import { agentd } from '../../../src/server/platform/agentd.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors, HttpError } from '../../../src/server/platform/http-error.ts'

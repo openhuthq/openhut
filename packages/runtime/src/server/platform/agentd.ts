@@ -163,7 +163,7 @@ function overSsh(): Promise<{ id: string }[]> {
   return config.cloud ? orgScope.everywhere(() => db.selectFrom('agent').select('id').where('computer_id', 'is not', null).execute()) : Promise.resolve([])
 }
 
-function send({ request, body, doing }: { request: Record<string, unknown>; body?: string; doing: string }): Promise<unknown> {
+function send({ request, body = '', doing }: { request: Record<string, unknown>; body?: string; doing: string }): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const socket = connectAgentd()
     let buffer = ''
@@ -187,7 +187,7 @@ function send({ request, body, doing }: { request: Record<string, unknown>; body
       clearTimeout(timer)
       reject(new HttpError(503, 'Bots can\'t run right now. Restart OpenHut.'))
     })
-    socket.write(`${JSON.stringify({ ...request, body })}\n`)
+    socket.write(`${JSON.stringify(request)}\n${body && `${body}\n`}`)
   })
 }
 

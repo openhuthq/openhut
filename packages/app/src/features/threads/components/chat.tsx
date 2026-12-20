@@ -130,7 +130,7 @@ function ThreadView({ covered, thread, fetchedAt, bot, asks, actions, tools, onT
     },
   })
   const attachments = useAttachments({ botId: bot.id, threadId: thread.id })
-  const files = useMemo(() => ({ agentId: bot.id, threadId: thread.id }), [bot.id, thread.id])
+  const files = useMemo(() => ({ agentId: bot.id, threadId: thread.id, asleep: bot.asleep }), [bot.id, thread.id, bot.asleep])
   const streaming = chat.status === 'submitted' || chat.status === 'streaming'
   const ready = !streaming
   const retryReply = useRetryReply({ botId: bot.id, threadId: thread.id })
