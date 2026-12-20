@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { openhut } from '@/lib/openhut'
-import { record } from './microphone'
+import { record, VoiceTake } from './microphone'
 import { problemOf, spaced, wav, type Problem } from '@/features/threads/voice'
 
 const BARS = 200
@@ -37,20 +37,18 @@ export function insertAt({ box, text, notify = true }: { box: HTMLTextAreaElemen
 
 export const isDictateKey = (event: { altKey: boolean; code: string; metaKey: boolean; ctrlKey: boolean }) => event.altKey && !event.metaKey && !event.ctrlKey && event.code === 'Space'
 
-type Take = { controller: AbortController; stop?: () => void; send?: boolean }
-
-export function useDictate({ threadId, onText, onLevel }: { threadId: string; onText: (text: string, send: boolean) => void; onLevel?: (level: number) => void }) {
+export function useDictate({ threadId, covered, onText, onLevel }: { covered: boolean; threadId: string; onText: (text: string, send: boolean) => void; onLevel?: (level: number) => void }) {
   const [phase, setPhase] = useState<'idle' | 'opening' | 'recording' | 'transcribing'>('idle')
   const [levels, setLevels] = useState<number[]>([])
   const [started, setStarted] = useState(0)
   const [problem, setProblem] = useState<{ problem: Problem; audio?: Blob }>()
-  const take = useRef<Take>(undefined)
+  const take = useRef<VoiceTake>(undefined)
   const said = useRef(onText)
   said.current = onText
 
   const start = async (retryAudio?: Blob) => {
-    if (take.current) return
-    const current: Take = { controller: new AbortController() }
+    if (covered || take.current) return
+    const current = new VoiceTake()
     take.current = current
     const active = () => take.current === current
     setProblem(undefined)
@@ -61,9 +59,8 @@ export function useDictate({ threadId, onText, onLevel }: { threadId: string; on
         setPhase('opening')
         if (!onLevel) setLevels(Array<number>(BARS).fill(0))
         const session = await record({ current: active, onLevel: onLevel ?? ((level) => setLevels((last) => [...last.slice(1 - BARS), level])) })
-        if (!session) return
+        if (!session || !current.attach(session.stop)) return
         opening = false
-        current.stop = session.stop
         setStarted(Date.now())
         setPhase('recording')
         const blob = await session.done
@@ -74,10 +71,11 @@ export function useDictate({ threadId, onText, onLevel }: { threadId: string; on
       } else {
         setPhase('transcribing')
       }
-      const text = await transcribe(audio, current.controller.signal)
-      if (!active()) return
-      if (text) said.current(text, !!current.send)
-      else setProblem({ problem: 'empty' })
+      const captured = audio
+      await current.deliver(signal => transcribe(captured, signal), (text, send) => {
+        if (text) said.current(text, send)
+        else setProblem({ problem: 'empty' })
+      })
     } catch (error) {
       if (!active()) return
       if (opening) {
@@ -96,32 +94,32 @@ export function useDictate({ threadId, onText, onLevel }: { threadId: string; on
 
   const finish = (send = false) => {
     const current = take.current
-    if (!current?.stop) return
+    if (!current || covered || phase !== 'recording') return
     setPhase('transcribing')
-    current.send = send
-    current.stop()
-    current.stop = undefined
+    current.finish(send)
   }
   const cancel = () => {
     const current = take.current
     take.current = undefined
     setPhase('idle')
-    current?.controller.abort()
-    current?.stop?.()
+    current?.cancel()
   }
   const retry = () => { if (problem?.audio) void start(problem.audio) }
   const toggle = () => { if (phase === 'recording') finish(); else void start() }
 
-  useEffect(() => () => cancel(), [threadId])
-  useEffect(() => {
-    if (phase === 'idle') return
+  useLayoutEffect(() => {
+    if (covered) setProblem(undefined)
+    return cancel
+  }, [threadId, covered])
+  useLayoutEffect(() => {
+    if (covered || phase === 'idle') return
     const keys = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel() }
       else if (isDictateKey(event)) { event.preventDefault(); finish() }
     }
     addEventListener('keydown', keys, true)
     return () => removeEventListener('keydown', keys, true)
-  }, [phase])
+  }, [phase, covered])
 
   return { phase, levels, started, problem: problem?.problem, canRetry: !!problem?.audio, start, finish, cancel, retry, toggle }
 }

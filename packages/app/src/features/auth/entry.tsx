@@ -1,7 +1,7 @@
 import { useEffect, useRef, type FormEvent, type ReactNode } from 'react'
-import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
+import { EGGHEAD } from '@openhut/common/bots/profiles.ts'
 import type { AvatarState } from '@openhut/common/brand/avatars.js'
-import { lookOf } from '@/components/agent-face'
+import { lookOf } from '@/components/bot-face'
 import { Creature } from '@/components/creature'
 import { PhoneNav } from '@/components/phone-nav'
 import { useEdgeSwipe } from '@/lib/edge'
@@ -51,6 +51,7 @@ export function useEntryViewport<T extends HTMLElement>() {
     const node = screen.current
     if (!viewport || !node || isPhone()) return
     const resize = () => {
+      if (viewport.scale !== 1) return node.style.removeProperty('height')
       node.style.height = `${viewport.height}px`
       const field = document.activeElement
       if (field instanceof HTMLInputElement && node.contains(field)) field.scrollIntoView({ block: 'nearest' })
@@ -81,7 +82,7 @@ export function EntryScreen({ title, panel, line, foot, back, close, icon, mood,
     back?.onClick()
   } })
   useEffect(shown, [])
-  return <div ref={screen} className={cn('relative isolate flex h-dvh flex-col items-center justify-center-safe overflow-y-auto bg-canvas p-6 text-ink phone:h-[calc(100dvh-var(--kb))] phone:justify-start phone:overflow-hidden phone:pt-[env(safe-area-inset-top)] phone:pr-[env(safe-area-inset-right)] phone:pb-[var(--safe-bottom)] phone:pl-[env(safe-area-inset-left)]', split && 'justify-start bg-card pt-[max(96px,24dvh)] pr-[calc(50%+32px)] pb-12 pl-8', stack && 'justify-start bg-card p-0 phone:bg-card phone:pt-0')}>
+  return <div ref={screen} data-moves={phone && back ? '' : undefined} className={cn('relative isolate flex h-dvh flex-col items-center justify-center-safe overflow-y-auto bg-canvas p-6 text-ink phone:h-[calc(100dvh-var(--kb))] phone:justify-start phone:overflow-hidden phone:pt-[env(safe-area-inset-top)] phone:pr-[env(safe-area-inset-right)] phone:pb-[var(--safe-bottom)] phone:pl-[env(safe-area-inset-left)]', split && 'justify-start bg-card pt-[max(96px,24dvh)] pr-[calc(50%+32px)] pb-12 pl-8', stack && 'justify-start bg-card p-0 phone:bg-card phone:pt-0')}>
     <title>{`${title} · OpenHut`}</title>
     {split ? <>
       <div className="absolute top-8 left-10 flex items-center gap-2 text-[19px] font-semibold tracking-[-.04em]"><Hut className="size-8" />OpenHut</div>
@@ -97,10 +98,10 @@ export function EntryScreen({ title, panel, line, foot, back, close, icon, mood,
           'w-[420px] max-w-full gap-6 rounded-xl border border-hair bg-card p-8',
           'shadow-[0_24px_64px_rgb(0_0_0/.12),0_2px_8px_rgb(0_0_0/.06)] dark:shadow-[0_24px_64px_rgb(0_0_0/.45),0_2px_8px_rgb(0_0_0/.25)]',
         ],
-        panel ? '[&_:focus-visible:not(input)]:ring-2 [&_:focus-visible:not(input)]:ring-action [&_input:focus-visible]:border-mute-2' : '[&_:focus-visible:not([type=radio])]:ring-2 [&_:focus-visible]:ring-action',
+        '[&_a:focus-visible]:underline [&_button:focus-visible]:underline [&_input:focus-visible]:border-mute',
       ],
     )}>
-      {phone && exit && <div className={cn('px-4 pt-2', stack && 'absolute top-[env(safe-area-inset-top)] left-[env(safe-area-inset-left)] z-10')}><PhoneNav back={!!back} label={back?.label} onClick={exit} /></div>}
+      {phone && exit && <div className={cn('px-4', stack && 'absolute top-[env(safe-area-inset-top)] left-[env(safe-area-inset-left)] z-10')}><PhoneNav back={!!back} label={back?.label} onClick={exit} /></div>}
       <div className={cn('flex flex-col gap-1.5 phone:items-center phone:px-6 phone:text-center', split && icon && 'items-start', stack ? 'items-center pt-6 text-center' : exit ? 'phone:pt-[4dvh]' : 'phone:pt-[calc(4dvh+56px)]')}>
         {icon ?? (!panel && <span className="relative isolate mb-3 size-10 shrink-0 phone:mb-5 phone:size-24">
           <Hut mood={mood} className={moving ? 'size-full' : 'still size-full'} />
@@ -108,7 +109,7 @@ export function EntryScreen({ title, panel, line, foot, back, close, icon, mood,
         <h1 className="m-0 text-[24px]/[32px] font-semibold tracking-[-.015em] text-balance">{title}</h1>
         {line && <p className="m-0 text-sm text-mute phone:max-w-[320px] phone:text-base phone:text-balance">{line}</p>}
       </div>
-      <div key={title} className="motion-safe:phone:animate-[pushin_.42s_var(--ease-spring)] flex flex-col gap-4 text-sm empty:hidden phone:mx-auto phone:min-h-0 phone:w-full phone:max-w-[460px] phone:overflow-y-auto phone:px-6 phone:pt-4 phone:pb-5 phone:[&_input:not([type=checkbox],[type=radio])]:min-h-11 phone:[&>*]:shrink-0">
+      <div key={title} className="flex flex-col gap-4 text-sm empty:hidden phone:mx-auto phone:min-h-0 phone:w-full phone:max-w-[460px] phone:overflow-y-auto phone:px-6 phone:pt-4 phone:pb-5 phone:[&_input:not([type=checkbox],[type=radio])]:min-h-11 phone:[&>*]:shrink-0">
         {children && <div className={cn('flex w-full flex-col gap-3 empty:hidden', panel && '[&>form]:gap-4')}>{children}</div>}
         {footer && <div className="text-[13px]/[18px] text-mute phone:text-center">{footer}</div>}
       </div>

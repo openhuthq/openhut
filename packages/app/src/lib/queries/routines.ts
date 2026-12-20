@@ -6,10 +6,10 @@ import { routinesKey } from '@/lib/query-keys'
 
 const ROUTINE_LIST = List(Routine)
 
-export function useRoutines(agentId: string, canEdit: boolean) {
+export function useRoutines(botId: string, canEdit: boolean) {
   return useEditorList({
-    agentId, canEdit, name: 'routines',
-    queryKey: routinesKey(agentId),
-    queryFn: () => request({ schema: ROUTINE_LIST, of: agentId, path: `/api/routines?${new URLSearchParams({ agentId })}` }).then((page) => page.data),
+    botId: botId, canEdit, name: 'routines',
+    queryKey: routinesKey(botId),
+    queryFn: () => request({ schema: ROUTINE_LIST, of: botId, path: `/api/routines?${new URLSearchParams({ agentId: botId })}` }).then((page) => page.data),
   })
 }

@@ -4,7 +4,7 @@ type Symbol = 'plus' | 'cancel' | 'mic' | 'stop' | 'arrow' | 'spinner'
 
 // Keep the shape and weight consistent in the phone web view and mobile browsers.
 export function PhoneComposerIcon({ name }: { name: Symbol }) {
-  if (name === 'spinner') return <span aria-hidden data-moves-inside className="relative block size-5 text-mute">
+  if (name === 'spinner') return <span aria-hidden className="relative block size-5 text-mute">
     {Array.from({ length: 8 }, (_, i) => <i key={i} className="absolute top-0 left-[9px] h-[6px] w-0.5 origin-[1px_10px] mic-spoke rounded-full bg-current"
       style={{ '--i': i } as CSSProperties} />)}
   </span>

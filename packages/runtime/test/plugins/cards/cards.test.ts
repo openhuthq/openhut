@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { asks } from '../../../src/core/asks.ts'
-import { agentService } from '../../../src/server/agents/agent-service.ts'
+import { botService } from '../../../src/server/bots/bot-service.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { listen } from '../../../src/server/platform/events.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
-import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
+import { fakeAgentd, refresh, signIn } from '../../server/bots/signed-in.ts'
 import type { Caller } from '../../../src/server/team/identity.ts'
 import { appWakes } from '../chat/app-wakes.ts'
 import { addPeople } from '../../server/people.ts'
@@ -22,15 +22,15 @@ await refresh()
 const mo = { id: 'usr_cdmoooo', email: 'mo@example.com', role: 'member' as const }
 const bob = { id: 'usr_cdbobbb', email: 'bob@example.com', role: 'member' as const }
 const { told, settled } = appWakes()
-const ops = await agentService.create({ actor: mo, name: 'Ops', shared: true })
-const diary = await agentService.create({ actor: mo, name: 'Diary' })
+const ops = await botService.create({ actor: mo, name: 'Ops', shared: true })
+const diary = await botService.create({ actor: mo, name: 'Diary' })
 await refresh()
 const events: string[] = []
 listen(({ name, target }) => { if (target?.type === 'ask') events.push(name) })
 
 const CARD = { icon: 'github', title: 'Merge the login fix?', text: 'Checks passed.', actions: [{ label: 'Merge', reply: 'Merge it.' }, { label: 'Wait', reply: 'Wait until Monday.' }] }
 const idIn = (text: string) => /ask_[a-z0-9]+/.exec(text)?.[0] ?? ''
-const send = async ({ agentId = ops.id, kind = 'send_card', input = CARD as object } = {}) => idIn(await asks.create({ agentId, kind, input, description: 'Needed for the job', origin: { platform: 'api_server', chat_id: agentId } }))
+const send = async ({ agentId: botId = ops.id, kind = 'send_card', input = CARD as object } = {}) => idIn(await asks.create({ botId, kind, input, description: 'Needed for the job', origin: { platform: 'api_server', chat_id: botId } }))
 const inboxOf = async (actor: Caller) => (await asks.waiting({ actor })).map((each) => each.id)
 
 test.afterEach(async () => {
@@ -51,7 +51,7 @@ test('an action keeps its hint and whether it\'s recommended, and only one is', 
   await assert.rejects(send({ input: { ...CARD, actions: actions.map((action) => ({ ...action, recommended: true })) } }), /Recommend one action at most/)
 })
 
-test('the agent hears the person\'s reply as it is, and the first answer wins', async () => {
+test('the bot hears the person\'s reply as it is, and the first answer wins', async () => {
   const id = await send()
   await assert.rejects(asks.approve({ actor: mo, id }), /answer isn't valid/)
   const [first, second] = await Promise.all([asks.approve({ actor: mo, id, answer: { reply: 'Merge it.' } }), asks.decline({ actor: mo, id })])
@@ -76,7 +76,7 @@ test('the Inbox has only what\'s for the person and they can answer, newest firs
   const card = await send()
   const owners = await send({ kind: 'add_webhook', input: { name: 'Alerts' } })
   const secret = await send({ agentId: diary.id })
-  const targeted = await send({ agentId: diary.id, kind: 'update_agent', input: { agent: 'Ops', name: 'Operations' } })
+  const targeted = await send({ agentId: diary.id, kind: 'update_bot', input: { agent: 'Ops', name: 'Operations' } })
   await db.updateTable('ask').set({ created_at: new Date(Date.now() + 60_000) }).where('id', '=', owners).execute()
   assert.equal((await inboxOf(mo))[0], owners)
   assert.deepEqual((await inboxOf(mo)).sort(), [targeted, secret, owners, card].sort())
@@ -87,14 +87,14 @@ test('the Inbox has only what\'s for the person and they can answer, newest firs
 
 test('until an admin sets GitHub up, a request to connect it is only in the Inbox of an owner who is an admin', async () => {
   const boss = { id: 'usr_cdboss0', email: 'boss@example.com', role: 'owner' as const }
-  const admins = await agentService.create({ actor: boss, name: 'Admins' })
+  const admins = await botService.create({ actor: boss, name: 'Admins' })
   await refresh()
   const github = { kind: 'connect_app', input: { app: 'github' } }
   const members = await send(github)
   const bosss = await send({ ...github, agentId: admins.id })
   const linear = await send({ kind: 'connect_app', input: { app: 'linear' } })
   assert.deepEqual([await inboxOf(mo), await inboxOf(boss)], [[linear], [bosss]])
-  assert.ok((await asks.list({ actor: mo, agentId: ops.id })).some((each) => each.id === members), 'the chat still shows it')
+  assert.ok((await asks.list({ actor: mo, botId: ops.id })).some((each) => each.id === members), 'the chat still shows it')
   await settings.setGithubApp({ id: 7, slug: 'acme', name: 'acme', owner: 'acme', ownerType: 'Organization', ownerAvatar: '', pem: '', botId: 99 })
   assert.deepEqual((await inboxOf(mo)).sort(), [members, linear].sort())
   await settings.setGithubApp(null)

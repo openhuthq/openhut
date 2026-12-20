@@ -12,10 +12,10 @@ import { cn } from '@/lib/utils'
 const popupVariants = cva('group/dialog fixed inset-0 z-50 overflow-auto phone:overflow-x-hidden phone:overscroll-x-none border-0 bg-card p-0 text-ink', {
   variants: {
     size: {
-      default: 'm-auto h-fit w-[min(880px,calc(100vw-32px))] rounded-xl shadow-dialog animate-grow',
-      narrow: 'm-auto h-fit w-[min(560px,calc(100vw-32px))] rounded-xl shadow-dialog animate-grow',
+      default: 'm-auto h-fit max-h-[calc(100dvh-32px)] w-[min(880px,calc(100vw-32px))] rounded-xl shadow-dialog animate-grow',
+      narrow: 'm-auto h-fit max-h-[calc(100dvh-32px)] w-[min(560px,calc(100vw-32px))] rounded-xl shadow-dialog animate-grow',
       window: 'm-auto flex h-[min(780px,calc(100vh-96px))] max-h-[calc(100vh-32px)] w-[min(1040px,calc(100vw-32px))] overflow-hidden rounded-xl shadow-dialog outline-none animate-grow',
-      full: 'rides-keyboard m-auto flex h-[min(780px,calc(100vh-96px))] max-h-[calc(100vh-32px)] w-[min(1040px,calc(100vw-32px))] overflow-hidden rounded-xl shadow-dialog outline-none animate-grow data-ending-style:pointer-events-none phone:m-0 phone:h-dvh phone:max-h-dvh phone:w-screen phone:rounded-none phone:border-0 phone:bg-canvas phone:pl-[env(safe-area-inset-left)] phone:pr-[env(safe-area-inset-right)] phone:pt-[env(safe-area-inset-top)] phone:pb-[calc(var(--safe-bottom)+var(--kb))] phone:shadow-none phone:transition-[translate] phone:duration-300 phone:data-ending-style:translate-y-full phone:animate-[sheetup_.42s_var(--ease-spring)]',
+      full: 'rides-keyboard m-auto flex h-[min(780px,calc(100vh-96px))] max-h-[calc(100vh-32px)] w-[min(1040px,calc(100vw-32px))] overflow-hidden rounded-xl shadow-dialog outline-none animate-grow data-ending-style:pointer-events-none phone:m-0 phone:h-dvh phone:max-h-dvh phone:w-screen phone:rounded-none phone:border-0 phone:bg-canvas phone:pl-[env(safe-area-inset-left)] phone:pr-[env(safe-area-inset-right)] phone:pt-[env(safe-area-inset-top)] phone:pb-[calc(var(--safe-bottom)+var(--kb))] phone:shadow-none phone:transition-[translate] phone:duration-[420ms] phone:ease-(--ease-spring) phone:data-ending-style:translate-y-full phone:animate-[sheetup_.42s_var(--ease-spring)]',
       confirm: 'm-auto h-fit w-[min(440px,calc(100vw-32px))] max-h-[calc(100dvh-32px)] rounded-xl shadow-dialog wrap-anywhere animate-grow',
       sheet: 'my-0 mr-0 ml-auto h-dvh max-h-dvh w-[min(560px,100vw)] rounded-none border-l border-hair shadow-sheet animate-sheetin',
     },
@@ -47,6 +47,12 @@ export function usePopup(size: DialogSize, className?: string) {
     const viewport = window.visualViewport
     if (!phone || !element || !viewport || document.documentElement.hasAttribute('data-native')) return
     const resize = () => {
+      if (viewport.scale !== 1) {
+        element.removeAttribute('data-keyboard')
+        element.style.removeProperty('top')
+        element.style.removeProperty('--kb')
+        return
+      }
       const covered = Math.max(0, Math.round(innerHeight - viewport.height))
       element.toggleAttribute('data-keyboard', covered > 0)
       element.style.top = covered ? `${viewport.offsetTop}px` : ''
@@ -59,7 +65,7 @@ export function usePopup(size: DialogSize, className?: string) {
     }
     resize()
     viewport.addEventListener('resize', resize)
-    const pan = () => { if (element.hasAttribute('data-keyboard')) element.style.top = `${viewport.offsetTop}px` }
+    const pan = () => { if (viewport.scale === 1 && element.hasAttribute('data-keyboard')) element.style.top = `${viewport.offsetTop}px` }
     viewport.addEventListener('scroll', pan)
     return () => {
       viewport.removeEventListener('resize', resize)
@@ -102,7 +108,10 @@ export function Dialog({ size = 'default', dismissable = true, nested = false, p
   const { popup, element: sheet } = layout
   const backdrop = useRef<HTMLDivElement>(null)
   const none = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => () => leaveAfter({ sheet: popup.current, backdrop: backdrop.current, push }), [])
+  useLayoutEffect(() => {
+    clearExits()
+    return () => leaveAfter({ sheet: popup.current, backdrop: backdrop.current, push })
+  }, [])
   const exit = () => {
     if (onEscape) return onEscape()
     // Desktop Settings and Setup dismiss the entire window. Only their Back buttons pop a level.
@@ -139,7 +148,7 @@ export function Dialog({ size = 'default', dismissable = true, nested = false, p
   }}>
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop ref={backdrop} forceRender className={cn(backdropClass(size, nested), push && 'phone:bg-transparent')} />
-      <DialogPrimitive.Popup ref={layout.ref} initialFocus={() => size === 'window' || size === 'full' || layout.framed || matchMedia(TOUCH).matches ? popup.current ?? true : firstFocusable(popup.current)} data-size={size} data-moves={layout.framed || push || size === 'full' || undefined} aria-label={label} className={cn(layout.className, push && 'phone:animate-[pushin_.42s_var(--ease-spring)]')} onMouseDown={keepField}>
+      <DialogPrimitive.Popup ref={layout.ref} initialFocus={() => size === 'window' || size === 'full' || layout.framed || matchMedia(TOUCH).matches ? popup.current ?? true : firstFocusable(popup.current)} data-size={size} data-moves={layout.phone || undefined} aria-label={label} className={cn(layout.className, push && 'phone:animate-[pushin_.42s_var(--ease-spring)]')} onMouseDown={keepField}>
         {layout.framed ? <PhoneDialogBody phoneTitle={phoneTitle} phoneAction={phoneAction} onClose={onClose} className={className}>{children}</PhoneDialogBody> : children}
       </DialogPrimitive.Popup>
     </DialogPrimitive.Portal>
@@ -150,30 +159,57 @@ function keepField(event: MouseEvent) {
   if (event.target instanceof Element && event.target.closest('button') && document.activeElement?.matches('input, textarea')) event.preventDefault()
 }
 
+function clearExits() {
+  document.querySelectorAll('body > [data-dialog-exit]').forEach(node => node.remove())
+}
+
+// Capture the original order before removing embedded content so scroll offsets
+// still correspond to the same descendants in the outgoing layer.
+export function prepareExit(ghost: HTMLElement) {
+  const copies = ghost.querySelectorAll('*')
+  ghost.inert = true
+  ghost.dataset.moves = ''
+  ghost.dataset.dialogExit = ''
+  for (const node of [ghost, ...copies]) {
+    for (const attr of node.getAttributeNames()) {
+      if (attr.startsWith('aria-') || ['id', 'role', 'name', 'form', 'for', 'autofocus', 'href', 'action', 'formaction', 'value', 'list', 'data-back', 'data-slide', 'data-popup-open'].includes(attr)) node.removeAttribute(attr)
+    }
+    if (node.matches('input, textarea')) {
+      (node as HTMLInputElement | HTMLTextAreaElement).value = ''
+      node.textContent = ''
+    }
+  }
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.querySelectorAll('iframe, object, embed, script, [data-secret], [contenteditable]').forEach(node => node.remove())
+  return copies
+}
+
 function leaveAfter({ sheet, backdrop, push }: { sheet: HTMLElement | null; backdrop: HTMLElement | null; push: boolean }) {
   if (!sheet?.isConnected || !matchMedia(PHONE).matches || reducedMotion()) return
+  clearExits()
   const rest = sheet.getBoundingClientRect()
   // A swipe carries the sheet out in the direction of the drag.
   const horizontal = push || rest.left > 0
   const gone = horizontal ? rest.left >= innerWidth - 1 : rest.top >= innerHeight - 1
-  for (const [element, to] of [[backdrop, { opacity: '0' }], [gone ? null : sheet, { translate: horizontal ? '100% 0' : `0 ${innerHeight - rest.top}px` }]] as const) {
-    const ghost = element?.cloneNode(true)
+  for (const [element, to] of [[backdrop, { opacity: '0' }], [gone ? null : sheet, { translate: horizontal ? '100% 0' : '0 100%' }]] as const) {
+    // Never clone a form containing a secret into a second live DOM tree.
+    const sensitive = element?.querySelector('input[type=password], [data-secret], [autocomplete=one-time-code]')
+    const ghost = element?.cloneNode(!sensitive)
     if (!(ghost instanceof HTMLElement)) continue
-    ghost.removeAttribute('id')
-    ghost.setAttribute('aria-hidden', 'true')
-    Object.assign(ghost.style, { animation: 'none', pointerEvents: 'none', transition: 'translate .32s cubic-bezier(.32, .72, 0, 1), opacity .28s ease-out' })
+    const copies = prepareExit(ghost)
+    Object.assign(ghost.style, { animation: 'none', pointerEvents: 'none', transition: 'translate .42s var(--ease-spring), opacity .42s var(--ease-spring)' })
     document.body.append(ghost)
     // cloneNode resets scroll positions. Keep the outgoing page at the row the user closed.
-    if (element === sheet) {
-      if (rest.left > 0) ghost.style.translate = `${rest.left}px 0`
-      const copies = ghost.querySelectorAll('*')
+    if (element === sheet && !sensitive) {
+      ghost.style.top = '0px'
+      ghost.style.translate = `${rest.left}px ${rest.top}px`
       sheet.querySelectorAll('*').forEach((node, i) => {
         if (node.scrollTop) copies[i].scrollTop = node.scrollTop
         if (node.scrollLeft) copies[i].scrollLeft = node.scrollLeft
       })
     }
-    requestAnimationFrame(() => requestAnimationFrame(() => Object.assign(ghost.style, to)))
-    setTimeout(() => ghost.remove(), 400)
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (ghost.isConnected) Object.assign(ghost.style, to) }))
+    setTimeout(() => ghost.remove(), 520)
   }
 }
 
@@ -204,7 +240,7 @@ export function DialogFooter({ className, ...props }: ComponentProps<'div'>) {
 
 export function DialogFoot({ error, start, children }: { error?: string; start?: ReactNode; children: ReactNode }) {
   return <DialogFooter>
-    {error ? <p data-error className="m-0 min-w-0 flex-1 rounded-md bg-[color-mix(in_oklch,var(--fail)_12%,transparent)] px-3 py-2 text-ink" role="alert">{error}</p> : <span className="phone:group-data-[size=confirm]/dialog:hidden">{start}</span>}
+    {error ? <p data-error className="m-0 min-w-0 flex-1 wrap-anywhere rounded-md bg-[color-mix(in_oklch,var(--fail)_12%,transparent)] px-3 py-2 text-ink" role="alert">{error}</p> : <span className="phone:group-data-[size=confirm]/dialog:hidden">{start}</span>}
     <div className="flex gap-2 phone:group-data-[size=confirm]/dialog:w-full phone:group-data-[size=confirm]/dialog:[&>button]:h-12 phone:group-data-[size=confirm]/dialog:flex-wrap phone:group-data-[size=confirm]/dialog:[&>button]:grow phone:group-data-[size=confirm]/dialog:[&>button]:rounded-xl phone:group-data-[size=confirm]/dialog:[&>button]:justify-center">{children}</div>
   </DialogFooter>
 }

@@ -11,7 +11,7 @@ import { validatorCompiler } from 'fastify-type-provider-zod'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
 import { answersToLastAsk, laterRetry, endsOf, placedId, toLive, retriedOnly, retriedReplies, threadService, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
 import { imageTypeOf, safeFileName, shownCall, timedOut } from '../../../src/server/threads/relay.ts'
-import { agentService } from '../../../src/server/agents/agent-service.ts'
+import { botService } from '../../../src/server/bots/bot-service.ts'
 import { connectionService } from '../../../src/plugins/connections/connection-service.ts'
 import { channelService } from '../../../src/plugins/channels/channel-service.ts'
 import { chat } from '../../../src/plugins/chat/flush.ts'
@@ -19,11 +19,15 @@ import { asks } from '../../../src/core/asks.ts'
 import type { SendChat } from '@openhut/common/threads/thread.ts'
 import { replyText } from '@openhut/common/threads/reply.ts'
 import { inbox } from '../../../src/plugins/inbox/inbox.ts'
-import { putMessage } from '../agents/signed-in.ts'
+import { putMessage } from '../bots/signed-in.ts'
 import { addPeople } from '../people.ts'
 import { done, fakeLoop, say as speak, tool } from '../../helpers/fake-loop.ts'
-import type { ChatEvent } from '../../../src/core/agent.ts'
+import type { ChatEvent } from '../../../src/core/bot.ts'
 import { replyOf } from './reply.ts'
+import { delegations } from '../../../src/plugins/delegations/service.ts'
+import { Delegation } from '@openhut/common/threads/delegation.ts'
+import { Thread } from '@openhut/common/threads/thread.ts'
+import * as z from 'zod/mini'
 import { turns } from '../../../src/server/threads/turns.ts'
 
 await migrate()
@@ -67,7 +71,7 @@ fakeLoop(async function* ({ session, text, message, system, signal }) {
   if (text === 'interrupted') return yield* ending('cancelled')
   if (text === 'model down') return yield { type: 'error', message: 'HTTP 401: Claude Code is installed but has no usable login' }
   if (text === 'rename yourself') {
-    await asks.create({ agentId: 'ag_chatcard', kind: 'update_self', input: { name: 'Card Bot' }, description: 'Asked to.', origin: { platform: 'api_server', chat_id: session } })
+    await asks.create({ botId: 'ag_chatcard', kind: 'update_self', input: { name: 'Card Bot' }, description: 'Asked to.', origin: { platform: 'api_server', chat_id: session } })
     yield speak('Asked your owner.')
     return yield done
   }
@@ -93,7 +97,7 @@ fakeLoop(async function* ({ session, text, message, system, signal }) {
   yield tool({ tool: 'web_search', toolCallId: 'b', status: 'completed' })
   yield tool({ tool: 'call_tool', label: 'postgres_query', toolCallId: 'c', status: 'running' })
   await new Promise((resolve) => setTimeout(resolve, 20))
-  await connectionService.call({ agent: { id: 'ag_chatrunn', owner_id: 'usr_chatownr' }, name: 'postgres_query', args: { sql: 'select count(*) from orders' }, reason: 'count orders' })
+  await connectionService.call({ bot: { id: 'ag_chatrunn', owner_id: 'usr_chatownr' }, name: 'postgres_query', args: { sql: 'select count(*) from orders' }, reason: 'count orders' })
   yield tool({ tool: 'call_tool', toolCallId: 'c', status: 'completed' })
   yield speak('214 orders.')
   yield done
@@ -113,15 +117,15 @@ const say = async (threadId: string, text: string) => replyOf({ threadId, res: a
 test.after(() => app.close())
 
 let wakes = 0
-const wake = async ({ agentId, threadId = agentId, text, meta = {} }: { agentId: string; threadId?: string; text: string; meta?: Record<string, unknown> }): Promise<string> => {
-  await inbox.receive({ agentId, where: threadId, said: [{ ref: `wk${++wakes}`, at: new Date(), author: 'OpenHut', text, meta: { wake: true, ...meta } }] })
+const wake = async ({ botId, threadId = botId, text, meta = {} }: { botId: string; threadId?: string; text: string; meta?: Record<string, unknown> }): Promise<string> => {
+  await inbox.receive({ botId, where: threadId, said: [{ ref: `wk${++wakes}`, at: new Date(), author: 'OpenHut', text, meta: { wake: true, ...meta } }] })
   const last = (await threadService.messages(threadId)).at(-1)?.message
   return last?.role === 'assistant' ? replyText(last.parts) : ''
 }
 
 const POSTGRES = { name: 'postgres_query', connection: { id: 'cn_chatpgsql', kind: 'postgres' as const, name: 'Postgres' }, spec: { name: 'query', description: 'Run SQL', schema: {}, annotations: { readOnlyHint: true } } }
 
-test('a turn streams the agent\'s reply in order, with one work part that stores each call\'s outcome and real error, and is saved', async () => {
+test('a turn streams the bot\'s reply in order, with one work part that stores each call\'s outcome and real error, and is saved', async () => {
   const thread = { id: 'ag_chatrunn' }
   const tools = mock.method(connectionService, 'tools', async () => [POSTGRES])
   const execute = mock.method(connectionService, 'execute', async () => { throw new Error('connect ETIMEDOUT 10.0.0.5:5432') })
@@ -153,7 +157,7 @@ test('a turn streams the agent\'s reply in order, with one work part that stores
   assert.equal(work[0].data.error, undefined)
 })
 
-test('after the turn, each plugin\'s afterTurn adds its part: the asks the agent made in this chat', async () => {
+test('after the turn, each plugin\'s afterTurn adds its part: the asks the bot made in this chat', async () => {
   const res = await say('ag_chatcard', 'rename yourself')
   const parts = res.body.split('\n\n').filter((line) => line.startsWith('data: {')).map((line) => JSON.parse(line.slice(6)))
   const asked = await db.selectFrom('ask').select('id').where('agent_id', '=', 'ag_chatcard').execute()
@@ -176,7 +180,7 @@ test('a card in the reply streams as spec parts and is saved as one card beside 
   assert.match(answer[2].text, /Approve\?/)
 })
 
-test('an agent has one conversation that keeps its history: a turn sends only the new message', async () => {
+test('a bot has one conversation that keeps its history: a turn sends only the new message', async () => {
   const thread = { id: 'ag_chatrunn' }
   const session = thread.id
   const list = (await app.inject({ method: 'GET', url: '/api/threads', headers: as() })).json().data
@@ -192,11 +196,11 @@ test('an agent has one conversation that keeps its history: a turn sends only th
 
 test('a webhook call into an archived thread brings it back, its message takes the given id, and its metadata can be updated later', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatunar', name: 'Unarchiver', owner_id: 'usr_chatownr', instructions: '# Unarchiver', model: 'sonnet', net: 78, channel_key: seal('k'.repeat(48)), awake: true }).execute()
-  const id = await threadService.open({ agentId: 'ag_chatunar', title: 'CI', origin: { platform: 'webhook', label: 'CI' } })
-  await wake({ agentId: 'ag_chatunar', threadId: id, text: 'run 1 failed' })
+  const id = await threadService.open({ botId: 'ag_chatunar', title: 'CI', origin: { platform: 'webhook', label: 'CI' } })
+  await wake({ botId: 'ag_chatunar', threadId: id, text: 'run 1 failed' })
   await db.updateTable('thread').set({ archived_at: new Date() }).where('id', '=', id).execute()
   const at = new Date()
-  await inbox.receive({ agentId: 'ag_chatunar', where: id, said: [{ ref: 'hd_run2', at, author: 'CI', text: 'run 2 failed', meta: { call: { webhookId: 'wh_x' } } }] })
+  await inbox.receive({ botId: 'ag_chatunar', where: id, said: [{ ref: 'hd_run2', at, author: 'CI', text: 'run 2 failed', meta: { call: { webhookId: 'wh_x' } } }] })
   const messageId = threadService.inboundId({ threadId: id, at, ref: 'hd_run2' })
   assert.equal((await db.selectFrom('thread').select('archived_at').where('id', '=', id).executeTakeFirstOrThrow()).archived_at, null)
   await threadService.updateMetadata({ threadId: id, messageId, change: (metadata) => ({ ...metadata, call: { webhookId: 'wh_x', seen: 2 } }) })
@@ -204,7 +208,7 @@ test('a webhook call into an archived thread brings it back, its message takes t
   assert.deepEqual(asked?.metadata, { author: 'CI', ref: 'hd_run2', to: ['ag_chatunar'], call: { webhookId: 'wh_x', seen: 2 } })
 })
 
-test('threads need the enrolled key, and a message to a sleeping agent wakes its box but is answered without waiting for it', async () => {
+test('threads need the enrolled key, and a message to a sleeping bot wakes its box but is answered without waiting for it', async () => {
   const thread = { id: 'ag_chatrunn' }
   assert.equal((await app.inject({ method: 'GET', url: `/api/threads/${thread.id}`, headers: { authorization: 'Bearer wrong' } })).statusCode, 401)
   assert.equal((await app.inject({ method: 'GET', url: '/api/threads' })).statusCode, 401)
@@ -238,7 +242,7 @@ const removeUploads = mock.method(agentd, 'delete', async ({ paths }: { id: stri
   return { removed }
 })
 mock.method(agentd, 'stat', async ({ paths }: { id: string; paths: string[] }) => {
-  if (paths.some((path) => path.split('/').length > 33)) throw new HttpError(502, 'The agent runner couldn\'t look for the files: bad paths.')
+  if (paths.some((path) => path.split('/').length > 33)) throw new HttpError(502, 'The bot runner couldn\'t look for the files: bad paths.')
   return { files: paths.flatMap((path) => saved.has(inHome(path)) ? [{ path, size: saved.get(inHome(path))?.length ?? 0 }] : []) }
 })
 const upload = ({ threadId, name, body, headers = as() }: { threadId: string; name: string; body: Buffer; headers?: Record<string, string> }) => app.inject({
@@ -250,7 +254,7 @@ const sendParts = async ({ threadId, parts }: { threadId: string; parts: Record<
   payload: { trigger: 'submit-message', message: { id: `m${Date.now()}`, role: 'user', parts } },
 }) })
 
-test('a file uploaded to a chat lands in the agent\'s uploads folder under a safe name', async () => {
+test('a file uploaded to a chat lands in the bot\'s uploads folder under a safe name', async () => {
   const thread = { id: 'ag_chatrunn' }
   const res = await upload({ threadId: thread.id, name: '../../.env', body: Buffer.from('KEY=1') })
   assert.equal(res.statusCode, 200)
@@ -264,7 +268,7 @@ test('a file uploaded to a chat lands in the agent\'s uploads folder under a saf
   assert.equal((await upload({ threadId: thread.id, name: 'big.txt', body: Buffer.alloc((100 << 20) + 1) })).statusCode, 413)
 })
 
-test('a chat file is kept on the server: it downloads while the agent can\'t be reached, reaches the agent on a later copy, the same bytes again reuse it, and a second one with that name gets a number', async () => {
+test('a chat file is kept on the server: it downloads while the bot can\'t be reached, reaches the bot on a later copy, the same bytes again reuse it, and a second one with that name gets a number', async () => {
   const thread = { id: 'ag_chatrunn' }
   const first = (await upload({ threadId: thread.id, name: 'offline.txt', body: Buffer.from('kept') })).json()
   assert.equal(saved.has('uploads/offline.txt'), false)
@@ -283,7 +287,7 @@ test('a chat file is kept on the server: it downloads while the agent can\'t be 
   assert.ok(Buffer.byteLength(copy) <= 255 && copy.endsWith('-2.pdf'))
 })
 
-test('an upload from before the server kept chat files still downloads from the agent\'s home', async () => {
+test('an upload from before the server kept chat files still downloads from the bot\'s home', async () => {
   saved.set('uploads/old.txt', Buffer.from('from before'))
   const res = await app.inject({ method: 'GET', url: `/api/threads/ag_chatrunn/files?path=${encodeURIComponent('/opt/data/home/uploads/old.txt')}`, headers: as() })
   assert.equal(res.body, 'from before')
@@ -308,7 +312,7 @@ test('file names keep only their last segment, lose hidden dots and odd characte
   assert.ok(long.endsWith('.xlsx'))
 })
 
-test('a message with files names their paths to the agent and sends images inline', async () => {
+test('a message with files names their paths to the bot and sends images inline', async () => {
   const thread = { id: 'ag_chatrunn' }
   const text = (await upload({ threadId: thread.id, name: 'notes.txt', body: Buffer.from('hello') })).json()
   const image = (await upload({ threadId: thread.id, name: 'chart.png', body: PNG })).json()
@@ -351,7 +355,7 @@ test('a file part that points outside the uploads folder is refused', async () =
   }
 })
 
-test('a file the agent made in its home downloads as an attachment; anything outside its home is refused', async () => {
+test('a file the bot made in its home downloads as an attachment; anything outside its home is refused', async () => {
   const thread = { id: 'ag_chatrunn' }
   saved.set('report.csv', Buffer.from('a,b\n1,2\n'))
   const res = await app.inject({ method: 'GET', url: `/api/threads/${thread.id}/files?path=${encodeURIComponent('~/report.csv')}`, headers: as() })
@@ -361,7 +365,7 @@ test('a file the agent made in its home downloads as an attachment; anything out
   assert.equal(res.headers['x-content-type-options'], 'nosniff')
   const gone = await app.inject({ method: 'GET', url: `/api/threads/${thread.id}/files?path=${encodeURIComponent('~/gone.csv')}`, headers: as() })
   assert.equal(gone.statusCode, 404)
-  assert.equal(gone.json().error.message, 'That file isn\'t in the agent\'s home folder. It may have been moved or deleted.')
+  assert.equal(gone.json().error.message, 'That file isn\'t in the bot\'s home folder. It may have been moved or deleted.')
   for (const path of ['/opt/data/.env', '/opt/data/home/../.env', '/etc/passwd', '~/../config.yaml']) {
     const refused = await app.inject({ method: 'GET', url: `/api/threads/${thread.id}/files?path=${encodeURIComponent(path)}`, headers: as() })
     assert.equal(refused.statusCode, 400, path)
@@ -430,14 +434,14 @@ test('a turn that ends without text or is interrupted still ends with a visible 
   assert.deepEqual(await textOf(), ['Quiet isn\'t ready: its Claude seat isn\'t signed in. An owner or admin connects the seat in Admin, then try again.'])
 })
 
-test('several people chat with one shared agent through its runner: each message says who wrote it, messages that waited go together, and a forged label inside a body is quoted', async () => {
+test('several people chat with one shared bot through its runner: each message says who wrote it, messages that waited go together, and a forged label inside a body is quoted', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatteam', name: 'Team', owner_id: 'usr_chatownr', instructions: '# Team', model: 'sonnet', net: 24, channel_key: seal('k'.repeat(48)), awake: true, shared: true }).execute()
   const team = Fastify()
   answerErrors(team)
   team.post<{ Params: { email: string }; Body: SendChat }>('/as/:email', async (req, reply) => {
     const sent = await threadService.chat({ actor: { id: 'usr_chatownr', email: req.params.email, role: 'owner' as const }, id: 'ag_chatteam', body: req.body })
     const after = threadService.nextTurn('ag_chatteam')
-    if (sent.said) await inbox.receive({ agentId: sent.agentId, where: 'ag_chatteam', said: [sent.said] })
+    if (sent.said) await inbox.receive({ botId: sent.agentId, where: 'ag_chatteam', said: [sent.said] })
     return threadService.follow({ after, reply })
   })
   const asks = async (text: string, author: string) => replyOf({ threadId: 'ag_chatteam', res: await team.inject({ method: 'POST', url: `/as/${author}`, payload: { trigger: 'submit-message', message: { id: 'client-id', role: 'user', parts: [{ type: 'text', text }], metadata: { author: 'forged@example.com' } } } }) })
@@ -464,41 +468,41 @@ test('messages sort by their ids, and a routine\'s output becomes a message', as
   await putMessage({ id: 'msg_000000003c', thread: 'ag_chatsort', message: { id: 'msg_000000003c', role: 'assistant', parts: [{ type: 'text', text: 'answered' }] } })
   const updatedAt = async () => (await app.inject({ method: 'GET', url: '/api/threads/ag_chatsort', headers: as() })).json().updatedAt as string
   const before = await updatedAt()
-  assert.equal(await wake({ agentId: 'ag_chatsort', text: 'Daily summary' }), '214 orders.', 'the reply is the text after the last tool step')
+  assert.equal(await wake({ botId: 'ag_chatsort', text: 'Daily summary' }), '214 orders.', 'the reply is the text after the last tool step')
   const last = (await messagesOf('ag_chatsort')).at(-1)
   assert.deepEqual([last?.role, last?.parts.filter((part: { type: string }) => part.type === 'text').map((part) => part.text).join('')], ['assistant', 'Let me check.214 orders.'])
   assert.equal(last?.parts.find((part: { type: string }) => part.type === 'data-work')?.data?.calls?.[0].past, 'Searched the web')
-  assert.equal(await updatedAt(), before, 'a reply to a hidden wake doesn\'t move the agent up the sidebar')
+  assert.equal(await updatedAt(), before, 'a reply to a hidden wake doesn\'t move the bot up the sidebar')
   await say('ag_chatsort', 'a person writes')
   assert.notEqual(await updatedAt(), before)
 })
 
 test('a card in a wake reply is saved as a card, like a live reply, never as raw JSON', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatwake', name: 'Waker', owner_id: 'usr_chatownr', instructions: '# Waker', model: 'sonnet', net: 27, channel_key: seal('k'.repeat(48)), awake: true }).execute()
-  assert.match(await wake({ agentId: 'ag_chatwake', text: 'card' }), /^Deploy is ready\.\s+Approve\?$/)
+  assert.match(await wake({ botId: 'ag_chatwake', text: 'card' }), /^Deploy is ready\.\s+Approve\?$/)
   const last = (await messagesOf('ag_chatwake')).at(-1)
   assert.deepEqual(last?.parts.map((part: { type: string }) => part.type), ['text', 'data-spec', 'text'])
   assert.deepEqual(last?.parts[1].data, { type: 'flat', spec: { root: 'c', elements: { c: { type: 'Card', props: { title: 'Deploy' } } } } })
   assert.doesNotMatch(JSON.stringify(last?.parts.filter((part: { type: string }) => part.type === 'text')), /```spec|"op"/)
   assert.equal(last?.metadata?.wake, true)
-  await assert.rejects(wake({ agentId: 'ag_chatwake', text: 'model down' }), /isn't ready/)
+  await assert.rejects(wake({ botId: 'ag_chatwake', text: 'model down' }), /isn't ready/)
 })
 
 test('a webhook thread placed in Discord is read only on the web; its saved reply is delivered there, never in a new Discord thread', async () => {
   await db.insertInto('agent').values({ id: 'ag_chathook', name: 'Hooker', owner_id: 'usr_chatownr', instructions: '# Hooker', model: 'sonnet', net: 28, channel_key: seal('k'.repeat(48)), awake: true }).execute()
   const posted = mock.method(channelService, 'send', async () => ({ url: 'https://discord.com/channels/1/111/9', messageId: '9' }))
   const place = { platform: 'discord', chat_id: '111', chat_name: '#alerts' }
-  const id = await threadService.open({ agentId: 'ag_chathook', title: 'DO alerts', origin: { platform: 'webhook', label: 'DO alerts' }, place })
+  const id = await threadService.open({ botId: 'ag_chathook', title: 'DO alerts', origin: { platform: 'webhook', label: 'DO alerts' }, place })
   const metadata = { source: { kind: 'webhook', id: 'wh_chatdoal', name: 'DO alerts' }, payload: { data: { alert_rule_name: 'CPU' } } }
-  assert.equal(await wake({ agentId: 'ag_chathook', threadId: id, text: 'Webhook called: cpu 99%', meta: { ...metadata, wake: undefined } }), '214 orders.')
+  assert.equal(await wake({ botId: 'ag_chathook', threadId: id, text: 'Webhook called: cpu 99%', meta: { ...metadata, wake: undefined } }), '214 orders.')
   assert.equal(seen.session, id, 'the session is the thread id')
   await chat.flush(id)
   assert.deepEqual((await messagesOf(id))[0].metadata, { ...metadata, author: 'OpenHut', ref: `wk${wakes}`, to: ['ag_chathook'] })
   assert.deepEqual((await messagesOf(id)).map((message) => [message.role, message.parts.filter((part) => part.type === 'text').map((part) => part.text).join('')]), [['user', 'Webhook called: cpu 99%'], ['assistant', 'Let me check.214 orders.']])
-  assert.deepEqual(posted.mock.calls.map((call) => call.arguments[0]), [{ agentId: 'ag_chathook', place, text: '214 orders.' }])
+  assert.deepEqual(posted.mock.calls.map((call) => call.arguments[0]), [{ botId: 'ag_chathook', place, text: '214 orders.' }])
   const listed = (await app.inject({ method: 'GET', url: '/api/threads', headers: as() })).json().data as { id: string; agentId: string; origin: { platform: string }; readOnly: boolean }[]
   assert.deepEqual(listed.filter((thread) => thread.agentId === 'ag_chathook').map((thread) => [thread.id, thread.origin.platform, thread.readOnly]), [[id, 'webhook', true]])
-  assert.equal(await threadService.bySession({ agentId: 'ag_chathook', session: id }), id, 'a routine set in this thread runs here again')
+  assert.equal(await threadService.bySession({ botId: 'ag_chathook', session: id }), id, 'a routine set in this thread runs here again')
   const refused = await say(id, 'is it still high?')
   assert.deepEqual([refused.statusCode, refused.json().error.message], [409, 'This thread is in Discord. Reply there.'])
   await chat.flush(id)
@@ -506,9 +510,9 @@ test('a webhook thread placed in Discord is read only on the web; its saved repl
   posted.mock.restore()
 })
 
-test('a message keeps each agent it tags by id, so a rename doesn\'t lose the tag', async () => {
+test('a message keeps each bot it tags by id, so a rename doesn\'t lose the tag', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatname', name: 'Docs Writer', owner_id: 'usr_chatownr', shared: true, instructions: '# Docs', model: 'sonnet', net: 97, channel_key: seal('k'.repeat(48)), awake: true }).execute()
-  const id = await threadService.placeThread({ agentId: 'ag_chatname', place: { platform: 'discord', chat_id: '446', thread_id: '557', chat_name: 'docs' } })
+  const id = await threadService.placeThread({ botId: 'ag_chatname', place: { platform: 'discord', chat_id: '446', thread_id: '557', chat_name: 'docs' } })
   const messageId = threadService.inboundId({ threadId: id, at: new Date(), ref: 'tag1' })
   await threadService.add({ threadId: id, messages: [{ id: messageId, role: 'user', parts: [{ type: 'text', text: '@Docs Writer how about now' }] }] })
   const thread = (await app.inject({ method: 'GET', url: `/api/threads/${id}`, headers: as() })).json() as { messages: { id: string; metadata: { mentions?: unknown } }[] }
@@ -516,10 +520,10 @@ test('a message keeps each agent it tags by id, so a rename doesn\'t lose the ta
 })
 
 
-test('settle is per person: a settled thread leaves that person\'s list until they reopen it or it gets a new message or reply, settling clears its needs you, and the agent\'s main chat can\'t be settled', async () => {
+test('settle is per person: a settled thread leaves that person\'s list until they reopen it or it gets a new message or reply, settling clears its needs you, and the bot\'s main chat can\'t be settled', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatarch', name: 'Archer', owner_id: 'usr_chatownr', shared: true, instructions: '# Archer', model: 'sonnet', net: 63, channel_key: seal('k'.repeat(48)), awake: true }).execute()
   const place = { platform: 'discord', chat_id: '444', thread_id: '555', chat_name: 'alerts' }
-  const id = await threadService.placeThread({ agentId: 'ag_chatarch', place })
+  const id = await threadService.placeThread({ botId: 'ag_chatarch', place })
   await threadService.add({ threadId: id, messages: [{ id: threadService.inboundId({ threadId: id, at: new Date(), ref: '1' }), role: 'user', parts: [{ type: 'text', text: 'disk full' }] }] })
   const listed = async (query = '') => ((await app.inject({ method: 'GET', url: `/api/threads${query}`, headers: as() })).json().data as { id: string }[]).map((thread) => thread.id).filter((each) => each === id)
   assert.deepEqual(await listed(), [id])
@@ -542,14 +546,14 @@ test('settle is per person: a settled thread leaves that person\'s list until th
   assert.equal((await app.inject({ method: 'PATCH', url: '/api/threads/ag_chatarch', headers: as(), payload: { archived: true } })).statusCode, 400)
 })
 
-test('idle threads archive after the agent\'s limit, never the main chat or a Never agent, and a revived thread stays out', async () => {
+test('idle threads archive after the bot\'s limit, never the main chat or a Never bot, and a revived thread stays out', async () => {
   const DAY = 24 * 60 * 60_000
   await db.insertInto('agent').values([
     { id: 'ag_chatidle', name: 'Idler', shared: true, owner_id: 'usr_chatownr', instructions: '# Idler', model: 'sonnet', net: 90, channel_key: seal('k'.repeat(48)), awake: true },
     { id: 'ag_chatkeep', name: 'Keeper', owner_id: 'usr_chatownr', instructions: '# Keeper', model: 'sonnet', net: 91, channel_key: seal('k'.repeat(48)), awake: true },
   ]).execute()
-  const thread = async (agentId: string, ref: string, ago: number) => {
-    const id = await threadService.placeThread({ agentId, place: { platform: 'discord', chat_id: '444', thread_id: ref, chat_name: 'alerts' } })
+  const thread = async (botId: string, ref: string, ago: number) => {
+    const id = await threadService.placeThread({ botId, place: { platform: 'discord', chat_id: '444', thread_id: ref, chat_name: 'alerts' } })
     const message = threadService.inboundId({ threadId: id, at: new Date(Date.now() - ago), ref })
     await putMessage({ id: message, thread: id, message: { id: message, role: 'user', parts: [{ type: 'text', text: 'hi' }] } })
     return id
@@ -575,8 +579,8 @@ test('idle threads archive after the agent\'s limit, never the main chat or a Ne
   await db.updateTable('thread').set({ progress_state: 'working' }).where('id', '=', busy).execute()
   await db.updateTable('thread').set({ progress_state: 'done' }).where('id', '=', done).execute()
   await say('ag_chatidle', 'main chat')
-  const find = agentService.find
-  const limits = mock.method(agentService, 'find', async ({ id }: { id: string }) => id === 'ag_chatidle' || id === 'ag_chatkeep' ? { value: { autoArchiveDays: id === 'ag_chatidle' ? 2 : null } } as Awaited<ReturnType<typeof find>> : find({ id }))
+  const find = botService.find
+  const limits = mock.method(botService, 'find', async ({ id }: { id: string }) => id === 'ag_chatidle' || id === 'ag_chatkeep' ? { value: { autoArchiveDays: id === 'ag_chatidle' ? 2 : null } } as Awaited<ReturnType<typeof find>> : find({ id }))
   const swept = await threadService.archiveIdle()
   assert.ok(!swept.includes(later), 'snoozed work survives idle sweeps')
   assert.ok(swept.includes(old) && swept.includes(done))
@@ -593,9 +597,9 @@ test('idle threads archive after the agent\'s limit, never the main chat or a Ne
 
 test('reading a Claude Code or Codex run clears its needs you; reading any other thread leaves it', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatread', name: 'Reader', owner_id: 'usr_chatownr', instructions: '# Reader', model: 'sonnet', net: 92, channel_key: seal('k'.repeat(48)), awake: true }).execute()
-  const run = await threadService.open({ agentId: 'ag_chatread', key: 'run:ag_chatread:1', title: 'Fix the tests', origin: { platform: 'app', label: 'OpenHut' } })
+  const run = await threadService.open({ botId: 'ag_chatread', key: 'run:ag_chatread:1', title: 'Fix the tests', origin: { platform: 'app', label: 'OpenHut' } })
   await db.insertInto('delegation').values({ thread_id: run, parent_id: 'ag_chatread', lead_id: 'ag_chatread', coder: 'claude' }).execute()
-  const asked = await threadService.open({ agentId: 'ag_chatread', key: 'asked', title: 'Pick a date', origin: { platform: 'app', label: 'OpenHut' } })
+  const asked = await threadService.open({ botId: 'ag_chatread', key: 'asked', title: 'Pick a date', origin: { platform: 'app', label: 'OpenHut' } })
   await db.updateTable('thread').set({ progress_state: 'needs_you', waiting_on: 'a message to try again' }).where('id', 'in', [run, asked]).execute()
   const read = async (id: string) => (await app.inject({ method: 'PATCH', url: `/api/threads/${id}`, headers: as(), payload: { seen: true } })).json().progress.state
   assert.equal(await read(run), 'done')
@@ -604,8 +608,8 @@ test('reading a Claude Code or Codex run clears its needs you; reading any other
 
 test('a thread reads as working while a turn or a child run is active, then back to its stored state', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatbusy', name: 'Busy', owner_id: 'usr_chatownr', instructions: '# Busy', model: 'sonnet', net: 93, channel_key: seal('k'.repeat(48)), awake: true }).execute()
-  const id = await threadService.open({ agentId: 'ag_chatbusy', key: 'busy', title: 'Ship it', origin: { platform: 'app', label: 'OpenHut' } })
-  const asked = await threadService.open({ agentId: 'ag_chatbusy', key: 'busy-asked', title: 'Pick one', origin: { platform: 'app', label: 'OpenHut' } })
+  const id = await threadService.open({ botId: 'ag_chatbusy', key: 'busy', title: 'Ship it', origin: { platform: 'app', label: 'OpenHut' } })
+  const asked = await threadService.open({ botId: 'ag_chatbusy', key: 'busy-asked', title: 'Pick one', origin: { platform: 'app', label: 'OpenHut' } })
   await db.updateTable('thread').set({ progress_state: 'done', steps: JSON.stringify([{ text: 'Merge', done: true }, { text: 'Promote', done: false }]) }).where('id', '=', id).execute()
   await db.updateTable('thread').set({ progress_state: 'needs_you' }).where('id', '=', asked).execute()
   const state = async (each = id) => (await app.inject({ method: 'GET', url: `/api/threads/${each}`, headers: as() })).json().progress.state
@@ -615,7 +619,7 @@ test('a thread reads as working while a turn or a child run is active, then back
   assert.equal(await state(asked), 'needs_you', 'needs you still wins')
   current.mock.restore()
   await db.updateTable('thread').set({ progress_state: 'in_review' }).where('id', '=', id).execute()
-  const run = await threadService.open({ agentId: 'ag_chatbusy', key: 'busy-run', title: 'Run', origin: { platform: 'app', label: 'OpenHut' } })
+  const run = await threadService.open({ botId: 'ag_chatbusy', key: 'busy-run', title: 'Run', origin: { platform: 'app', label: 'OpenHut' } })
   await db.insertInto('delegation').values({ thread_id: run, parent_id: id, lead_id: 'ag_chatbusy', coder: 'claude', status: 'working' }).execute()
   assert.equal(await state(), 'working', 'so does a child run')
   await db.updateTable('delegation').set({ status: 'done' }).where('thread_id', '=', run).execute()
@@ -679,7 +683,7 @@ test('a reply stopped before it said anything is kept as a stopped reply, so it 
   assert.deepEqual(last?.parts.filter((part) => part.type === 'text'), [])
 })
 
-test('a turn that starts after Stop, like a Retry tapped just before it, ends as a stopped reply without asking the agent; a later Retry runs', async () => {
+test('a turn that starts after Stop, like a Retry tapped just before it, ends as a stopped reply without asking the bot; a later Retry runs', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatlate', name: 'Late', owner_id: 'usr_chatownr', instructions: '# Late', model: 'sonnet', net: 34, channel_key: seal('k'.repeat(48)), awake: true }).execute()
   await threadService.add({ threadId: 'ag_chatlate', messages: [{ id: threadService.inboundId({ threadId: 'ag_chatlate', at: new Date(), ref: 'late1' }), role: 'user', parts: [{ type: 'text', text: 'quiet start' }], metadata: { author: 'mo@example.com', to: ['ag_chatlate'] } }] })
   assert.equal((await app.inject({ method: 'POST', url: '/api/threads/ag_chatlate/stops', headers: as() })).statusCode, 200)
@@ -735,7 +739,7 @@ test('Send now stops the reply but keeps what was queued behind it, so one new r
   assert.notEqual((said[3].metadata as { stopped?: boolean }).stopped, true)
 })
 
-test('an agent reviews what it learned only after 5 messages from people (or 10 steps), once per stretch', async () => {
+test('a bot reviews what it learned only after 5 messages from people (or 10 steps), once per stretch', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatlern', name: 'Learner', owner_id: 'usr_chatownr', instructions: '# Learner', model: 'sonnet', net: 36, channel_key: seal('k'.repeat(48)), awake: true }).execute()
   await say('ag_chatlern', 'hello')
   assert.equal(await threadService.review({ threadId: 'ag_chatlern' }), false)
@@ -743,23 +747,23 @@ test('an agent reviews what it learned only after 5 messages from people (or 10 
   assert.equal(await threadService.review({ threadId: 'ag_chatlern' }), true)
   assert.match(reviews.at(-1) ?? '', /save_skill[\s\S]*Person: write it simpler/)
   assert.match(reviews.at(-1) ?? '', /explicitly asked[\s\S]*Your saved skills:\n\(none\)/)
-  for (const rule of ['Nothing to save is the default', 'one-off task notes', 'another agent\'s work', 'goes in the skill for that work', 'replace or merge that line instead of adding a near-duplicate']) assert.ok(reviews.at(-1)?.includes(rule), rule)
+  for (const rule of ['Nothing to save is the default', 'one-off task notes', 'another bot\'s work', 'goes in the skill for that work', 'replace or merge that line instead of adding a near-duplicate']) assert.ok(reviews.at(-1)?.includes(rule), rule)
   assert.equal(await threadService.review({ threadId: 'ag_chatlern' }), false)
 })
 
-test('a queued answer for an agent with nothing left to answer starts no turn, so the thread never looks busy', async () => {
+test('a queued answer for a bot with nothing left to answer starts no turn, so the thread never looks busy', async () => {
   assert.deepEqual(await threadService.answer({ threadId: 'ag_chatlate' }), { text: '', saved: false })
   assert.equal((await app.inject({ method: 'GET', url: '/api/threads/ag_chatlate', headers: as() })).json().activeTurn, null)
 })
 
-test('a thread starts on its first message: named from it, listed as mine with who started it, and done once the agent answers until it is seen', async () => {
+test('a thread starts on its first message: named from it, listed as mine with who started it, and done once the bot answers until it is seen', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatnewt', name: 'Newt', owner_id: 'usr_chatownr', shared: true, instructions: '# Newt', model: 'sonnet', net: 64, channel_key: seal('k'.repeat(48)), awake: true }).execute()
   const made = await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatnewt'], text: 'Hey @Newt why did SMB churn jump in October? Thanks' } })
   assert.equal(made.statusCode, 200, made.body)
   const thread = made.json()
   assert.match(thread.id, /^th_/)
   assert.deepEqual([thread.title, thread.titleBy, thread.source, thread.startedBy, thread.status, thread.readOnly], ['SMB churn jump', 'auto', 'app', 'owner@example.com', 'done', false])
-  assert.match(named.at(-1) ?? '', /Name this conversation in 2–5 words[\s\S]*why did SMB churn jump in October\?/, 'named from the first message while the agent replies')
+  assert.match(named.at(-1) ?? '', /Name this conversation in 2–5 words[\s\S]*why did SMB churn jump in October\?/, 'named from the first message while the bot replies')
   assert.doesNotMatch(named.at(-1) ?? '', /214 orders/, 'without waiting for the reply')
   const asks = named.length
   await say(thread.id, 'And in November?')
@@ -786,21 +790,21 @@ test('a new thread is named by its lead', async () => {
   assert.ok(named.length > before, 'its lead is asked for a name')
 })
 
-test('a teammate tagged by name gets the thread in their list as needing them until they open it, and a waiting ask needs its agent\'s owner', async () => {
+test('a teammate tagged by name gets the thread in their list as needing them until they open it, and a waiting ask needs its bot\'s owner', async () => {
   const mate = { id: 'usr_chatmate', email: 'mate@example.com', role: 'member' as const }
   const made = (await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatnewt'], text: '@Mattie can you check the deploy' } })).json()
   const theirs = async () => (await threadService.list({ actor: mate, mine: true })).find((each) => each.id === made.id)
   assert.equal((await theirs())?.status, 'needs')
   await threadService.seen({ actor: mate, id: made.id })
   assert.equal((await theirs())?.status, null)
-  await asks.create({ agentId: 'ag_chatnewt', kind: 'update_self', input: { name: 'Newer' }, description: 'Asked to.', origin: { platform: 'api_server', chat_id: made.id } })
+  await asks.create({ botId: 'ag_chatnewt', kind: 'update_self', input: { name: 'Newer' }, description: 'Asked to.', origin: { platform: 'api_server', chat_id: made.id } })
   const owners = (await app.inject({ method: 'GET', url: '/api/threads?mine=1', headers: as() })).json().data as { id: string; status: string }[]
   assert.deepEqual([owners[0].id, owners[0].status], [made.id, 'needs'], 'needs comes first')
   assert.equal((await theirs())?.status, null, 'the ask waits on the owner, not the teammate')
   await db.deleteFrom('ask').where('agent_id', '=', 'ag_chatnewt').execute()
 })
 
-test('a message in a main chat that tags another agent moves to a new thread with both, and the main chat keeps a note', async () => {
+test('a message in a main chat that tags another bot moves to a new thread with both, and the main chat keeps a note', async () => {
   const res = await say('ag_chatrunn', '@Carder can you look at the deploy card')
   const movedTo = String(res.headers['x-moved-to'])
   assert.equal(res.statusCode, 200, res.body)
@@ -810,7 +814,7 @@ test('a message in a main chat that tags another agent moves to a new thread wit
   assert.ok(!main.some((each) => each.parts.some((part) => part.text === '@Carder can you look at the deploy card')), 'the message itself leaves the main chat')
   const moved = await threadService.get({ id: movedTo })
   assert.deepEqual([moved.lead, moved.members.sort(), moved.messages.map((each) => each.role)], ['ag_chatrunn', ['ag_chatcard', 'ag_chatrunn'], ['user', 'assistant']])
-  assert.deepEqual((await threadService.get({ id: 'ag_chatrunn' })).members, ['ag_chatrunn'], 'a main chat only ever has its own agent')
+  assert.deepEqual((await threadService.get({ id: 'ag_chatrunn' })).members, ['ag_chatrunn'], 'a main chat only ever has its own bot')
 })
 
 test('until the model names it, a thread is named from its first message: no tags, joiners, greetings or quotes, cut at the first : . ? ! or 6 words', () => {
@@ -832,7 +836,7 @@ test('a model\'s name is kept to its first line, without quotes or a period, and
   assert.equal(cleanName('   '), undefined)
 })
 
-test('removing a chip deletes that upload from the agent\'s uploads folder, and nothing else can be deleted that way', async () => {
+test('removing a chip deletes that upload from the bot\'s uploads folder, and nothing else can be deleted that way', async () => {
   const thread = { id: 'ag_chatrunn' }
   const file = (await upload({ threadId: thread.id, name: 'draft.txt', body: Buffer.from('x') })).json()
   const res = await app.inject({ method: 'DELETE', url: `/api/threads/${thread.id}/files?path=${encodeURIComponent(file.path)}`, headers: as() })
@@ -847,7 +851,7 @@ test('removing a chip deletes that upload from the agent\'s uploads folder, and 
   assert.equal(removeUploads.mock.callCount(), calls)
 })
 
-test('a lookup reports only the mentioned files that exist in the agent\'s home', async () => {
+test('a lookup reports only the mentioned files that exist in the bot\'s home', async () => {
   const thread = { id: 'ag_chatrunn' }
   saved.set('out/summary.md', Buffer.from('# Summary'))
   const res = await app.inject({ method: 'POST', url: `/api/threads/${thread.id}/files/lookups`, headers: as(), payload: { paths: ['~/out/summary.md', '/opt/data/home/out/summary.md', '/opt/data/home/nope.txt', '/etc/passwd', '~/../.env'] } })
@@ -872,7 +876,7 @@ test('deleting an upload that isn\'t there answers 404, not deleted', async () =
   const thread = { id: 'ag_chatrunn' }
   const res = await app.inject({ method: 'DELETE', url: `/api/threads/${thread.id}/files?path=${encodeURIComponent('/opt/data/home/uploads/never.txt')}`, headers: as() })
   assert.equal(res.statusCode, 404)
-  assert.equal(res.json().error.message, 'That upload isn\'t in the agent\'s uploads folder. It may have been deleted already.')
+  assert.equal(res.json().error.message, 'That upload isn\'t in the bot\'s uploads folder. It may have been deleted already.')
 })
 
 test('clearing a chat also deletes the uploads still waiting in the composer, and only uploads', async () => {
@@ -888,7 +892,7 @@ test('clearing a chat also deletes the uploads still waiting in the composer, an
   assert.equal(saved.has('report.csv'), true)
 })
 
-test('clearing a chat deletes the files uploaded to it from the agent\'s home, and nothing else', async () => {
+test('clearing a chat deletes the files uploaded to it from the bot\'s home, and nothing else', async () => {
   const thread = { id: 'ag_chatrunn' }
   const other = (await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatrunn'], text: 'Elsewhere' } })).json()
   const elsewhere = (await upload({ threadId: other.id, name: 'other.txt', body: Buffer.from('x') })).json()
@@ -915,7 +919,7 @@ test('clearing a chat deletes its messages', async () => {
   assert.notEqual((await messagesOf('ag_chatrunn'))[0].id, before[0])
 })
 
-test('the agent\'s own model calls through the broker are not shown as tools', () => {
+test('the bot\'s own model calls through the broker are not shown as tools', () => {
   assert.equal(shownCall('anthropic POST /v1/messages'), false)
   assert.equal(shownCall('codex POST /responses'), false)
   assert.equal(shownCall('postgres_query'), true)
@@ -949,7 +953,7 @@ test('a reply retried on its own takes the place of the one it replaces, so rows
   assert.ok(retried.slice(0, 13) === ops.slice(0, 13))
 })
 
-test('a reply stays Starting while the agent is still starting, and thinks only once the agent answers (the logged send and retry)', () => {
+test('a reply stays Starting while the bot is still starting, and thinks only once the bot answers (the logged send and retry)', () => {
   const said: string[] = []
   const live = { thinking: () => said.push('thinking'), between: () => said.push('between'), replying: () => said.push('replying'), step: (label: string) => said.push(label), end: () => undefined }
   const chunks = [{ type: 'start' }, { type: 'data-status', data: { text: 'Starting Chief of Staff…' } }, { type: 'data-status', data: { text: '' } }, { type: 'text-delta', id: 't', delta: 'Hi' }] as const
@@ -977,7 +981,7 @@ test('Retry on one reply works when a sibling reply was stopped rather than fail
   assert.deepEqual(retriedOnly({ retried: answersToLastAsk(stored), messageId: 'm_ops' }).map((each) => each.id), ['m_ops'])
 })
 
-test('each agent\'s end carries when its own last turn ended, so one agent replying leaves another\'s time alone', () => {
+test('each bot\'s end carries when its own last turn ended, so one bot replying leaves another\'s time alone', () => {
   const id = (iso: string) => `msg_${new Date(iso).getTime().toString(36).padStart(9, '0')}tail`
   const said = (at: string, role: 'user' | 'assistant', metadata: Record<string, unknown> = {}) => ({ id: id(at), message: { id: id(at), role, parts: [], metadata } })
   const ends = endsOf({
@@ -996,7 +1000,7 @@ test('each agent\'s end carries when its own last turn ended, so one agent reply
   ])
 })
 
-test('failedInARow counts an agent\'s failed turns since its last good one, retries it replaced included', () => {
+test('failedInARow counts a bot\'s failed turns since its last good one, retries it replaced included', () => {
   const id = (minute: number) => `msg_${Date.UTC(2026, 11, 1, 10, minute).toString(36).padStart(9, '0')}tail`
   const reply = (minute: number, metadata: Record<string, unknown>) => ({ id: id(minute), message: { id: id(minute), role: 'assistant' as const, parts: [], metadata } })
   const failedInARow = (said: ReturnType<typeof reply>[]) => endsOf({ lead: 'ag_cos', said }).map((each) => [each.agentId, each.failedInARow])
@@ -1005,8 +1009,83 @@ test('failedInARow counts an agent\'s failed turns since its last good one, retr
   assert.deepEqual(failedInARow([reply(1, { failed: true }), reply(2, { stopped: true }), reply(3, { failed: true })]), [['ag_cos', 1]])
 })
 
-test('a routine run that couldn\'t wake its agent or ran out of credits retries after 1, 5 and 15 minutes, then fails as usual', () => {
+test('a routine run that couldn\'t wake its bot or ran out of credits retries after 1, 5 and 15 minutes, then fails as usual', () => {
   const key = 'th_retries:ag_retries'
   assert.deepEqual([laterRetry(key), laterRetry(key), laterRetry(key), laterRetry(key)], [60_000, 300_000, 900_000, undefined])
   assert.equal(laterRetry(key), 60_000, 'a later failure starts over')
+})
+
+test('settling clears shared progress for both members, never pending requests, including after Reopen', async () => {
+  const botId = 'ag_waittest'
+  const owner = { id: 'usr_chatownr', email: 'owner@example.com', role: 'owner' as const }
+  const mate = { id: 'usr_chatmate', email: 'mate@example.com', role: 'member' as const }
+  await db.insertInto('agent').values({ id: botId, name: 'Waiters', owner_id: owner.id, shared: true, instructions: '# Waiters', model: 'sonnet', net: 163, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  for (const pending of [false, true]) for (const settler of [mate, owner]) {
+    const id = await threadService.open({ botId, key: 'wait-' + pending + settler.id, title: 'Review', origin: { platform: 'app', label: 'OpenHut' } })
+    await db.updateTable('thread').set({ progress_state: 'needs_you', waiting_on: 'Choose' }).where('id', '=', id).execute()
+    if (pending) await asks.create({ botId, kind: 'update_self', input: { name: 'Changed' }, description: 'Check', origin: { platform: 'api_server', chat_id: id } })
+    const inbox = async (actor: typeof owner | typeof mate) => (await asks.waiting({ actor })).filter(ask => ask.agentId === botId).map(ask => ask.id)
+    const expected = await inbox(owner)
+    assert.equal(expected.length, Number(pending))
+    for (const archived of [true, false]) {
+      await threadService.archive({ actor: settler, id, archived })
+      for (const actor of [owner, mate]) {
+        const view = await threadService.view({ actor, id })
+        assert.deepEqual([view.progress?.state, view.progress?.waitingOn, view.archived], ['done', null, archived && actor === settler])
+        assert.equal(view.waiting, pending && actor === owner)
+        assert.equal(view.status === 'needs', pending && actor === owner)
+        assert.deepEqual(await inbox(actor), actor === owner ? expected : [])
+      }
+      const open = await db.selectFrom('ask').select('id').where('agent_id', '=', botId).where('status', '=', 'open').execute()
+      assert.equal(open.length, Number(pending))
+    }
+    if (pending) await db.deleteFrom('ask').where('agent_id', '=', botId).execute()
+  }
+})
+
+test('serialized Needs you parent and coder protect queued and running work without a live board', async t => {
+  const botId = 'ag_guardtes'
+  const actor = { id: 'usr_chatownr', email: 'owner@example.com', role: 'owner' as const }
+  await db.insertInto('agent').values({ id: botId, name: 'Guard', owner_id: actor.id, instructions: '# Guard', model: 'sonnet', net: 164, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  const make = async (key: string) => {
+    const id = await threadService.open({ botId, key, title: key, origin: { platform: 'app', label: 'OpenHut' } })
+    await threadService.add({ threadId: id, messages: [{ id: threadService.inboundId({ threadId: id, at: new Date(), ref: key }), role: 'user', parts: [{ type: 'text', text: 'Task' }] }] })
+    await db.updateTable('thread').set({ progress_state: 'needs_you', waiting_on: 'Choose' }).where('id', '=', id).execute()
+    return id
+  }
+  const parentId = await make('parent')
+  const child = await make('coder')
+  await asks.create({ botId, kind: 'update_self', input: { name: 'Changed' }, description: 'Check', origin: { platform: 'api_server', chat_id: parentId } })
+  await db.insertInto('delegation').values({ thread_id: child, parent_id: parentId, lead_id: botId, coder: 'claude', status: 'working' }).execute()
+  let release!: () => void
+  let ready!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const started = new Promise<void>(resolve => { ready = resolve })
+  const tasks: Promise<void>[] = []
+  t.after(() => { release() })
+  for (const phase of ['working', 'queued', 'idle']) {
+    if (phase === 'queued') {
+      await db.updateTable('delegation').set({ status: 'done' }).where('thread_id', '=', child).execute()
+      tasks.push(turns.start({ id: 'msg_guardfirst', thread: child, botId, run: async () => { ready(); await gate }, save: async () => {} }))
+      await started
+      tasks.push(turns.start({ id: 'msg_guardsecond', thread: child, botId, run: async () => {}, save: async () => {} }))
+      const detail = (await app.inject({ method: 'GET', url: '/api/threads/' + child, headers: as() })).json()
+      assert.deepEqual(z.parse(Thread, detail).turns.map(turn => turn.state), ['running', 'queued'])
+    }
+    if (phase === 'idle') {
+      release()
+      await Promise.all(tasks)
+    }
+    const list = (await app.inject({ method: 'GET', url: '/api/threads', headers: as() })).json().data
+    const parent = z.parse(Thread, list.find((row: { id: string }) => row.id === parentId))
+    const coder = z.parse(Delegation, JSON.parse(JSON.stringify((await delegations.list({ actor, parentId }))[0])))
+    assert.deepEqual([parent.status, parent.progress?.state, parent.turns, coder.state], ['needs', 'needs_you', [], 'needs'])
+    assert.equal(parent.activeWork, phase !== 'idle')
+    assert.equal(coder.activeWork, phase !== 'idle')
+    for (const id of [child, parentId]) {
+      const response = await app.inject({ method: 'PATCH', url: '/api/threads/' + id, headers: as(), payload: { archived: true } })
+      assert.equal(response.statusCode, phase === 'idle' ? 200 : 409, response.body)
+    }
+  }
+  assert.ok((await threadService.list({ actor, archived: true })).some(row => row.id === child))
 })

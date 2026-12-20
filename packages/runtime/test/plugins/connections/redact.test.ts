@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { redact, redactValues } from '../../../src/plugins/connections/redact.ts'
 
-test('secret-looking values are hidden before the agent sees them', () => {
+test('secret-looking values are hidden before the bot sees them', () => {
   const cluster = JSON.stringify({ name: 'prod-db', connection: { uri: 'postgresql://doadmin:s3cret@db.example.com:25060/defaultdb', password: 's3cret', user: 'doadmin' }, private_key: '-----BEGIN', api_token: 'dop_v1_x', size: 2 }, null, 2)
   const hidden = redact(cluster)
   assert.doesNotMatch(hidden, /s3cret|BEGIN|dop_v1/)

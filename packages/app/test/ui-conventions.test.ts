@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 
 const SCREENS = ['features', 'app'].map((dir) => new URL(`../src/${dir}/`, import.meta.url))
 const RAW_CONTROL = /<(button|input|select|textarea|dialog)\b/
@@ -48,4 +48,34 @@ test('a full dialog on the phone rides the keyboard like the main chat, so its c
   const full = readFileSync(new URL('../src/components/ui/dialog.tsx', import.meta.url), 'utf8').match(/^\s*full: '(.*)',$/m)?.[1] ?? ''
   assert.match(full, /\brides-keyboard\b/)
   assert.match(full, /phone:pb-\[calc\(var\(--safe-bottom\)\+var\(--kb\)\)\]/)
+})
+
+test('both entries allow zoom and the phone breakpoint also covers landscape', () => {
+  // cloud.html is left out of the self-hosted export, so check it only where it exists
+  for (const file of ['index.html', 'cloud.html'].filter((name) => existsSync(new URL('../' + name, import.meta.url)))) {
+    const html = readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+    assert.match(html, /viewport-fit=cover/)
+    assert.doesNotMatch(html, /maximum-scale|user-scalable=no/)
+  }
+  const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
+  assert.match(css, /@media \(max-width: 640px\), \(pointer: coarse\) and \(max-height: 500px\) \{\s+\.rides-keyboard/)
+  assert.doesNotMatch(css, /keep-motion|data-moves-inside/)
+})
+
+test('picker Done keeps the primary focus pair in both themes and plain actions distinguish focus', () => {
+  const read = (file: string) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
+  const picker = read('components/phone-model-picker.tsx')
+  const done = picker.match(/<Button [^>]+onClick=.*?>Done<\/Button>/)?.[0] ?? ''
+  assert.match(done, /focus-visible:underline/)
+  assert.doesNotMatch(done, /focus-visible:bg-|variant=/)
+  const buttons = read('components/ui/button.tsx')
+  assert.match(buttons, /default: 'bg-primary text-primary-foreground .*focus-visible:bg-primary-hover'/)
+  for (const variant of ['bare', 'link']) assert.match(buttons, new RegExp(variant + ": '[^']*focus-visible:underline"))
+  const themes = [...read('index.css').matchAll(/--primary-hover: #([\da-f]{6});[^\n]*--on-primary: #fff;/g)]
+  assert.equal(themes.length, 2)
+  for (const [, rgb] of themes) {
+    const [r, g, b] = rgb.match(/../g)!.map(pair => parseInt(pair, 16) / 255)
+      .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+    assert.ok(1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) >= 4.5)
+  }
 })

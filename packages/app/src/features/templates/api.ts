@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Agent } from '@openhut/common/agents/agent.ts'
+import { Bot } from '@openhut/common/bots/bot.ts'
 import { Deleted, List } from '@openhut/common/api.ts'
 import { TeamTemplate } from '@openhut/common/templates.ts'
 import { request } from '@/lib/api-client'
-import { AGENTS_KEY, agentKey, startFailedKey, TEMPLATES_KEY } from '@/lib/query-keys'
+import { BOTS_KEY, botKey, startFailedKey, TEMPLATES_KEY } from '@/lib/query-keys'
 import { holdKickoff, kickoff } from '@/lib/kickoff'
-import { agentPath } from '@/config/paths'
+import { botPath } from '@/config/paths'
 import { highlight } from '@/lib/highlight'
-import { lookOf } from '@/components/agent-face'
+import { lookOf } from '@/components/bot-face'
 import { navigate } from '@/lib/router'
 import { launch } from '@/features/templates/launch'
 import { freeName, type Template } from '@/features/templates/catalog'
@@ -23,29 +23,29 @@ export function useTeamTemplates() {
 
 export function useCreateFromTemplate() {
   const client = useQueryClient()
-  const keep = (agent: Agent) => {
-    client.setQueryData(agentKey(agent.id), agent)
-    client.setQueryData<Agent[]>(AGENTS_KEY, (agents) => agents && [...agents.filter((each) => each.id !== agent.id), agent])
+  const keep = (bot: Bot) => {
+    client.setQueryData(botKey(bot.id), bot)
+    client.setQueryData<Bot[]>(BOTS_KEY, (bots) => bots && [...bots.filter((each) => each.id !== bot.id), bot])
   }
   return useMutation({
     mutationFn: ({ template, shared, customize }: Make) => {
       const text = template.kickoff
-      const taken = client.getQueryData<Agent[]>(AGENTS_KEY)?.map((agent) => agent.name) ?? []
+      const taken = client.getQueryData<Bot[]>(BOTS_KEY)?.map((bot) => bot.name) ?? []
       return launch({
-        create: () => request({ schema: Agent, path: '/api/agents', method: 'POST', body: { name: freeName({ name: template.name, taken }), instructions: template.instructions, ...template.face && { face: template.face }, summary: template.summary, profile: template.id, shared } }),
-        show: (agent) => {
-          if (customize) holdKickoff({ agentId: agent.id, text: text ?? '' })
-          keep(agent)
-          highlight(agent.id)
-          navigate(agentPath({ agentId: agent.id, dialog: customize ? 'customize' : undefined, detail: customize ? 'draft' : undefined }))
+        create: () => request({ schema: Bot, path: '/api/bots', method: 'POST', body: { name: freeName({ name: template.name, taken }), instructions: template.instructions, ...template.face && { face: template.face }, summary: template.summary, profile: template.id, shared } }),
+        show: (bot) => {
+          if (customize) holdKickoff({ botId: bot.id, text: text ?? '' })
+          keep(bot)
+          highlight(bot.id)
+          navigate(botPath({ botId: bot.id, dialog: customize ? 'customize' : undefined, detail: customize ? 'draft' : undefined }))
         },
-        start: (agent) => request({ schema: Agent, path: `/api/agents/${encodeURIComponent(agent.id)}`, method: 'PATCH', body: { wanted: 'running' } }).then(keep),
-        kickoff: (agent) => {
-          if (!customize && text) void kickoff({ agentId: agent.id, text })
+        start: (bot) => request({ schema: Bot, path: `/api/bots/${encodeURIComponent(bot.id)}`, method: 'PATCH', body: { wanted: 'running' } }).then(keep),
+        kickoff: (bot) => {
+          if (!customize && text) void kickoff({ botId: bot.id, text })
         },
-        failed: (_error, agent) => {
-          client.setQueryData(startFailedKey(agent.id), true)
-          void client.invalidateQueries({ queryKey: agentKey(agent.id) })
+        failed: (_error, bot) => {
+          client.setQueryData(startFailedKey(bot.id), true)
+          void client.invalidateQueries({ queryKey: botKey(bot.id) })
         },
       })
     },
@@ -55,7 +55,7 @@ export function useCreateFromTemplate() {
 export function useShareAsTemplate() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (agent: Agent) => request({ schema: TeamTemplate, path: '/api/templates', method: 'POST', body: { agent: agent.id, face: agent.face ?? JSON.stringify(lookOf(agent)) } }),
+    mutationFn: (bot: Bot) => request({ schema: TeamTemplate, path: '/api/templates', method: 'POST', body: { agent: bot.id, face: bot.face ?? JSON.stringify(lookOf(bot)) } }),
     onSuccess: (shared) => client.setQueryData<TeamTemplate[]>(TEMPLATES_KEY, (list) => list && [shared, ...list.filter((each) => each.id !== shared.id)]),
   })
 }

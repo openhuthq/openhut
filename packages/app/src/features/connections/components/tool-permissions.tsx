@@ -1,8 +1,10 @@
+import { authoritative } from '@/lib/grant-list'
+import { ErrorNote } from '@/components/error-note'
 import { PageHeader, DesktopNav } from '@/components/page-header'
 import { PHONE, useMedia } from '@/lib/media'
 import { ConnectionPage, CONNECTION_BODY, CONNECTION_FOOT } from './connection-page'
 import { accountNote } from '../presentation.ts'
-import type { Agent } from '@openhut/common/agents/agent.ts'
+import type { Bot } from '@openhut/common/bots/bot.ts'
 import { Button } from '@/components/ui/button'
 import { DialogTitle } from '@/components/ui/dialog'
 import { ConfirmButton } from '@/components/confirm-button'
@@ -13,18 +15,24 @@ import { useConnections } from '@/lib/queries/connections'
 import { useDeleteGrant, useGrants } from '@/lib/queries/grants'
 import { Capabilities, Repositories } from '@/features/connections/components/capabilities'
 
-export function ToolPermissionsDialog({ agent, connectionId, onClose }: { agent: Agent; connectionId: string; onClose: () => void }) {
-  const connection = useConnections().data?.find((each) => each.id === connectionId)
-  const grant = useGrants({ agentId: agent.id }).data?.find((each) => each.connectionId === connectionId)
+export function ToolPermissionsDialog({ bot, connectionId, onClose }: { bot: Bot; connectionId: string; onClose: () => void }) {
+  const connections = useConnections()
+  const grants = useGrants({ agentId: bot.id })
+  const connection = connections.data?.find((each) => each.id === connectionId)
+  const grant = grants.data?.find((each) => each.connectionId === connectionId)
   const remove = useDeleteGrant()
   const marked = decodeURIComponent(location.hash.slice(1))
   const phone = useMedia(PHONE)
-  const content = !connection ? <Loading /> : <>
-        {connection.kind === 'github' && <Repositories connection={connection} />}
-        <Capabilities connection={connection} agents={[agent]} marked={marked} title={`What ${agent.name} can do`} />
+  const error = connections.error ?? grants.error
+  const writable = bot.canEdit && authoritative(connections) && authoritative(grants)
+  const content = error ? <ErrorNote message={error.message} />
+    : !connections.data || !grants.data ? <Loading />
+    : !connection || !grant ? <ErrorNote message="This app is no longer available to this bot." /> : <>
+        {connection.kind === 'github' && <Repositories disabled={!writable} connection={connection} />}
+        <Capabilities disabled={!writable} connection={connection} bots={[bot]} marked={marked} title={`What ${bot.name} can do`} />
       </>
-  const removeAction = grant && agent.canEdit && <ConfirmButton variant="destructive-ghost" question={`Remove ${connection?.name ?? 'this app'} from ${agent.name}?`} detail={`${agent.name} stops being able to use it. Other agents keep it.`} action="Remove"
-        failure="Couldn’t remove access. Check this agent’s access and try again." onConfirm={() => remove.mutateAsync(grant).then(onClose)}>Remove from {agent.name}</ConfirmButton>
+  const removeAction = grant && connection && writable && <ConfirmButton variant="destructive-ghost" question={`Remove ${connection?.name ?? 'this app'} from ${bot.name}?`} detail={`${bot.name} stops being able to use it. Other bots keep it.`} action="Remove"
+        failure="Couldn’t remove access. Check this bot’s access and try again." onConfirm={() => remove.mutateAsync(grant).then(onClose)}>Remove from {bot.name}</ConfirmButton>
   if (phone) return <ConnectionPage modal title={connection?.name ?? 'Permissions'} onClose={onClose}>
     <div className={CONNECTION_BODY}>
       {connection && <span className="text-sm text-mute">{accountNote({ title: connection.name, note: kindNote(connection) })}</span>}

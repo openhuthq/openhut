@@ -59,14 +59,14 @@ export function mentionAfter({ text, caret, names }: { text: string; caret: numb
 
 export function taggedPeople({ text, people }: { text: string; people: { email: string; name: string }[] }): string[] {
   const byName = new Map(people.map((person) => [person.name.toLowerCase(), person.email]))
-  const parts = mentionParts({ text, agents: [], typed: true, mentions: people.map((person) => ({ id: person.email, kind: 'person', name: person.name })) })
+  const parts = mentionParts({ text, bots: [], typed: true, mentions: people.map((person) => ({ id: person.email, kind: 'person', name: person.name })) })
   return [...new Set(parts.flatMap((part) => typeof part === 'string' ? [] : byName.get(part.chip.slice(1).toLowerCase()) ?? []))]
 }
 
-export function matching<T extends { name: string }>({ agents, query }: { agents: T[]; query: string }): T[] {
+export function matching<T extends { name: string }>({ bots, query }: { bots: T[]; query: string }): T[] {
   const word = query.toLowerCase()
-  const starts = (agent: T) => agent.name.toLowerCase().split(/\s+/).some((part) => part.startsWith(word))
-  return agents.filter((agent) => agent.name.toLowerCase().includes(word)).sort((a, b) => Number(starts(b)) - Number(starts(a)))
+  const starts = (bot: T) => bot.name.toLowerCase().split(/\s+/).some((part) => part.startsWith(word))
+  return bots.filter((bot) => bot.name.toLowerCase().includes(word)).sort((a, b) => Number(starts(b)) - Number(starts(a)))
 }
 
 export type Mentionable = { id: string; name: string; discordUserId: string | null }
@@ -75,16 +75,16 @@ export type Part = string | { chip: string; agentId?: string }
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-export function mentionParts({ text, agents, mentions = [], typed = false }: { text: string; agents: Mentionable[]; mentions?: MessageMention[]; typed?: boolean }): Part[] {
+export function mentionParts({ text, bots, mentions = [], typed = false }: { text: string; bots: Mentionable[]; mentions?: MessageMention[]; typed?: boolean }): Part[] {
   const said = new Map(mentions.map((mention) => [mention.id, mention]))
-  const known = [...new Set([...agents.map((agent) => agent.name), ...mentions.flatMap((mention) => mention.kind === 'person' || mention.kind === 'agent' ? [mention.name] : [])])].filter(Boolean).sort((a, b) => b.length - a.length)
-  const byDiscord = new Map(agents.flatMap((agent) => agent.discordUserId ? [[agent.discordUserId, agent.name] as const] : []))
-  const byName = new Map(agents.map((agent) => [agent.name.toLowerCase(), agent.id]))
+  const known = [...new Set([...bots.map((bot) => bot.name), ...mentions.flatMap((mention) => mention.kind === 'person' || mention.kind === 'agent' ? [mention.name] : [])])].filter(Boolean).sort((a, b) => b.length - a.length)
+  const byDiscord = new Map(bots.flatMap((bot) => bot.discordUserId ? [[bot.discordUserId, bot.name] as const] : []))
+  const byName = new Map(bots.map((bot) => [bot.name.toLowerCase(), bot.id]))
   const canonical = new Map(known.map((name) => [name.toLowerCase(), name]))
   for (const mention of mentions) {
-    const agent = mention.kind === 'agent' && agents.find((each) => each.id === mention.id || each.discordUserId === mention.id)
-    if (!agent || mention.name.toLowerCase() === agent.name.toLowerCase()) continue
-    canonical.set(mention.name.toLowerCase(), agent.name)
+    const bot = mention.kind === 'agent' && bots.find((each) => each.id === mention.id || each.discordUserId === mention.id)
+    if (!bot || mention.name.toLowerCase() === bot.name.toLowerCase()) continue
+    canonical.set(mention.name.toLowerCase(), bot.name)
   }
   const tags = known.map((name) => `@${escaped(name)}`)
   const discord = typed ? [] : ['<@!?(\\d+)>', '<@&(\\d+)>', '<#(\\d+)>']
@@ -100,18 +100,18 @@ export function mentionParts({ text, agents, mentions = [], typed = false }: { t
       : user ? `@${byDiscord.get(user) ?? said.get(user)?.name ?? 'someone'}`
       : role ? `@${said.get(role)?.name ?? 'role'}`
       : `#${said.get(channel)?.name ?? 'channel'}`
-    const agentId = chip.startsWith('@') ? byName.get(chip.slice(1).toLowerCase()) : undefined
-    parts.push(agentId ? { chip, agentId } : { chip })
+    const botId = chip.startsWith('@') ? byName.get(chip.slice(1).toLowerCase()) : undefined
+    parts.push(botId ? { chip, agentId: botId } : { chip })
     at = match.index + match[0].length
   }
   if (at < text.length) parts.push(text.slice(at))
   return parts
 }
 
-export function withMentions({ text, agents, mentions }: { text: string; agents: Mentionable[]; mentions?: MessageMention[] }): string {
-  return mentionParts({ text, agents, mentions }).map((part) => typeof part === 'string' ? part : `[${part.chip}](#@${part.agentId ?? ''})`).join('')
+export function withMentions({ text, bots, mentions }: { text: string; bots: Mentionable[]; mentions?: MessageMention[] }): string {
+  return mentionParts({ text, bots, mentions }).map((part) => typeof part === 'string' ? part : `[${part.chip}](#@${part.agentId ?? ''})`).join('')
 }
 
-export function taggedAgents({ text, agents }: { text: string; agents: Mentionable[] }): string[] {
-  return [...new Set(mentionParts({ text, agents }).flatMap((part) => typeof part === 'string' || !part.agentId ? [] : [part.agentId]))]
+export function taggedBots({ text, bots }: { text: string; bots: Mentionable[] }): string[] {
+  return [...new Set(mentionParts({ text, bots }).flatMap((part) => typeof part === 'string' || !part.agentId ? [] : [part.agentId]))]
 }

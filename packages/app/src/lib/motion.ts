@@ -11,11 +11,15 @@ export function reducedMotion() {
   try { return matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false }
 }
 
+export function instantMotion() {
+  return reducedMotion() || (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches)
+}
+
 export function usePresence(open: boolean) {
   const [mounted, setMounted] = useState(open)
   useEffect(() => {
     if (open) return setMounted(true)
-    const wait = setTimeout(() => setMounted(false), motionMs({ phase: 'close', reduced: reducedMotion() }))
+    const wait = setTimeout(() => setMounted(false), motionMs({ phase: 'close', reduced: instantMotion() }))
     return () => clearTimeout(wait)
   }, [open])
   return { mounted: open || mounted, closing: !open && mounted }

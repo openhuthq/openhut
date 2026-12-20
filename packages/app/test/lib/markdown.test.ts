@@ -32,7 +32,7 @@ test('task lists render checkboxes', () => {
   assert.match(html('- [x] Read the site\n- [ ] Open the PR'), /<ul class="contains-task-list">.*<input type="checkbox" disabled="" checked=""\/> Read the site/s)
 })
 
-test('"•" lines an agent writes become a real list instead of running into one paragraph, but not inside code', () => {
+test('"•" lines a bot writes become a real list instead of running into one paragraph, but not inside code', () => {
   const out = html(bullets('3. Missing:\n   • webhooks\n   • Discord\n\n```\n• kept\n```'))
   assert.match(out, /<li>Missing:\n<ul>\n<li>webhooks<\/li>\n<li>Discord<\/li>/)
   assert.match(out, /<code>• kept\n<\/code>/)

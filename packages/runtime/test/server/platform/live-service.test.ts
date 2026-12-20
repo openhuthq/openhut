@@ -126,7 +126,7 @@ test('everyone viewing a thread sees who is there and typing, and the same reply
   zed.ws.terminate()
 })
 
-test('everyone who can use an agent sees it go working and back without opening the thread; others never see it', async () => {
+test('everyone who can use a bot sees it go working and back without opening the thread; others never see it', async () => {
   const mia = await follower(MIA)
   const zed = await follower(ZED)
   await until(() => mia.last('agents') !== undefined && zed.last('agents') !== undefined)
@@ -145,8 +145,8 @@ test('everyone who can use an agent sees it go working and back without opening 
   zed.ws.terminate()
 })
 
-test('an agent shows working while its Claude Code or Codex run works, and idle once the run ends', async () => {
-  const runId = await threadService.open({ agentId: 'ag_liveteam', key: 'run:live', title: 'Run', origin: APP_ORIGIN })
+test('a bot shows working while its Claude Code or Codex run works, and idle once the run ends', async () => {
+  const runId = await threadService.open({ botId: 'ag_liveteam', key: 'run:live', title: 'Run', origin: APP_ORIGIN })
   await db.insertInto('delegation').values({ thread_id: runId, parent_id: 'ag_liveteam', lead_id: 'ag_liveteam', coder: 'codex', status: 'working' }).execute()
   const mia = await follower(MIA)
   await until(() => mia.last('agents')?.agents[0]?.activity === 'working')
@@ -161,7 +161,7 @@ test('an agent shows working while its Claude Code or Codex run works, and idle 
   mia.ws.terminate()
 })
 
-test('an open ask shows as waiting only to who can answer it: the owner, not a teammate who uses the agent', async () => {
+test('an open ask shows as waiting only to who can answer it: the owner, not a teammate who uses the bot', async () => {
   await db.insertInto('ask').values({ id: 'ask_liveowner', agent_id: 'ag_liveteam', kind: 'add_webhook', input: JSON.stringify({ name: 'Deploys' }), title: 'Add a webhook', why: 'x', origin: JSON.stringify({ platform: 'api_server', chat_id: 'ag_liveteam' }) }).execute()
   const owner = await follower(KEY)
   const mia = await follower(MIA)

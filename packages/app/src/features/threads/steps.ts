@@ -1,5 +1,5 @@
 import type { ChatCall, ToolCall, ToolProgress, Work } from '@openhut/common/threads/thread.ts'
-import type { AgentLive } from '@openhut/common/live.ts'
+import type { BotLive } from '@openhut/common/live.ts'
 import { LIVE_WORD } from '../../lib/stage.ts'
 import { toolLabel } from '../../lib/tool-label.ts'
 import { durationOf, summaryOf, troubleOf } from '@openhut/common/threads/summary.ts'
@@ -173,7 +173,7 @@ export function errorParts(error: string): { head: string; hint: string } {
   return at < 0 ? { head: error, hint: '' } : { head: error.slice(0, at), hint: error.slice(at).trim() }
 }
 
-export function agentRowHeight({ named, answered }: { named: boolean; answered: boolean }): string {
+export function botRowHeight({ named, answered }: { named: boolean; answered: boolean }): string {
   return named && !answered ? 'phone:h-[84px]' : ''
 }
 
@@ -183,13 +183,13 @@ export function headingOf(text: string): string | undefined {
   return line?.replace(/[.…:]+$/, '').slice(0, 120) || undefined
 }
 
-export function liveActivity({ step, thought, presence, agentId, running }: {
-  step?: string; thought?: string; presence?: AgentLive; agentId: string; running?: ToolCall
+export function liveActivity({ step, thought, presence, botId, running }: {
+  step?: string; thought?: string; presence?: BotLive; botId: string; running?: ToolCall
 }) {
   const update = presence && presence.state !== 'thinking' ? presence.step : thought ?? presence?.step
   const description = step || update || LIVE_WORD[presence?.state ?? 'idle']
   const clean = (text: string) => text.trim().replace(/\s+/g, ' ')
-  const sameAgent = !presence?.agentId || presence.agentId === agentId
-  const inline = !!running && sameAgent && !!(step || update) && !!clean(description) && clean(description) === clean(running.label)
+  const sameBot = !presence?.agentId || presence.agentId === botId
+  const inline = !!running && sameBot && !!(step || update) && !!clean(description) && clean(description) === clean(running.label)
   return { description, inline }
 }

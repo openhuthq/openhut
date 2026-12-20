@@ -2,7 +2,7 @@ import type { Selectable } from 'kysely'
 import type { Deleted } from '@openhut/common/api.ts'
 import type { ConnectionKind } from '@openhut/common/connections/connection.ts'
 import type { TeamTemplate } from '@openhut/common/templates.ts'
-import { agentService } from '../agents/agent-service.ts'
+import { botService } from '../bots/bot-service.ts'
 import { db } from '../platform/db.ts'
 import type { Database } from '../platform/db-schema.ts'
 import { HttpError } from '../platform/http-error.ts'
@@ -24,14 +24,14 @@ export const templateService = {
     return rows.map((row) => templateOf({ row, actor }))
   },
 
-  async share({ actor, agentId, face }: { actor: Caller; agentId: string; face?: string }): Promise<TeamTemplate> {
-    const facts = await agentService.requireOwner({ actor, id: agentId })
+  async share({ actor, botId, face }: { actor: Caller; botId: string; face?: string }): Promise<TeamTemplate> {
+    const facts = await botService.requireOwner({ actor, id: botId })
     const ids = (facts.control?.grants ?? []).map((grant) => grant.connection)
     const kinds = ids.length ? await db.selectFrom('connection').select('kind').where('id', 'in', ids).execute() : []
     const apps = [...new Set(kinds.map((each) => each.kind))]
-    const agent = await agentService.get({ actor, id: agentId })
-    const values = { name: agent.name, face: agent.face ?? face ?? null, summary: agent.about, instructions: facts.value.instructions, apps, shared_by: actor.email, created_at: new Date() }
-    const row = await db.insertInto('template').values({ id: newId('tpl'), agent_id: agentId, ...values })
+    const bot = await botService.get({ actor, id: botId })
+    const values = { name: bot.name, face: bot.face ?? face ?? null, summary: bot.about, instructions: facts.value.instructions, apps, shared_by: actor.email, created_at: new Date() }
+    const row = await db.insertInto('template').values({ id: newId('tpl'), agent_id: botId, ...values })
       .onConflict((conflict) => conflict.column('agent_id').doUpdateSet(values)).returningAll().executeTakeFirstOrThrow()
     return templateOf({ row, actor })
   },

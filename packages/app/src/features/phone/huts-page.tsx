@@ -1,3 +1,4 @@
+import { instantMotion } from '@/lib/motion'
 import { useEffect, useRef, useState, type RefObject, type TouchEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowLeft01Icon, PlusSignIcon, Tick02Icon } from '@hugeicons/core-free-icons'
@@ -75,7 +76,7 @@ export function HutsPage() {
 type Drag = { x: number; y: number; from: number; moved: boolean }
 
 function slide(change: () => void) {
-  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return change()
+  if (!document.startViewTransition || instantMotion()) return change()
   document.startViewTransition(() => flushSync(change))
 }
 

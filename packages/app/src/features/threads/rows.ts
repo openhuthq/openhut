@@ -1,4 +1,4 @@
-import { isCoder, type Coder } from '@openhut/common/agents/agent.ts'
+import { isCoder, type Coder } from '@openhut/common/bots/bot.ts'
 
 type Said = { id: string; role: string; metadata?: unknown }
 type Turn = { agentId: string; state: 'queued' | 'running' }
@@ -49,12 +49,12 @@ function answering<T extends Said>({ base, live, lead, turns, busy }: { base: T[
   const streamed = live && (!answered.has(authorOf(live, lead)) || working.has(authorOf(live, lead))) ? live : undefined
   const tail: { agentId: string; at: number; row: ThreadRow<T> }[] = replies.map((message, at) => ({ agentId: authorOf(message, lead), at, row: { kind: 'message', message, live: false } }))
   if (streamed) tail.push({ agentId: authorOf(streamed, lead), at: tail.length, row: { kind: 'message', message: streamed, live: true } })
-  for (const agentId of new Set([...addressed, ...working])) {
-    if ((answered.has(agentId) && !working.has(agentId)) || (streamed && authorOf(streamed, lead) === agentId)) continue
-    const mine = turns.filter((turn) => turn.agentId === agentId)
+  for (const botId of new Set([...addressed, ...working])) {
+    if ((answered.has(botId) && !working.has(botId)) || (streamed && authorOf(streamed, lead) === botId)) continue
+    const mine = turns.filter((turn) => turn.agentId === botId)
     if (!busy && !mine.length) continue
     const state = mine.length && mine.every((turn) => turn.state === 'queued') ? 'queued' : 'starting'
-    tail.push({ agentId, at: tail.length, row: { kind: 'pending', agentId, state } })
+    tail.push({ agentId: botId, at: tail.length, row: { kind: 'pending', agentId: botId, state } })
   }
   tail.sort((a, b) => rank(a.agentId) - rank(b.agentId) || a.at - b.at)
   return [...head, ...tail.map((each) => each.row)]
@@ -85,7 +85,7 @@ function addressedBy(message: Said, lead: string): string[] {
   return Array.isArray(to) && to.length ? to.filter((id): id is string => typeof id === 'string') : [lead]
 }
 
-const rankIn = (addressed: string[]) => (agentId: string) => addressed.includes(agentId) ? addressed.indexOf(agentId) : addressed.length
+const rankIn = (addressed: string[]) => (botId: string) => addressed.includes(botId) ? addressed.indexOf(botId) : addressed.length
 
 function inOrder<T extends Said>({ said, lead }: { said: T[]; lead: string }): T[] {
   const out: T[] = []

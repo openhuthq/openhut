@@ -7,13 +7,13 @@ import { updatable } from '../platform/org-scope.ts'
 import { HttpError } from '../platform/http-error.ts'
 import { createHash } from 'node:crypto'
 import { agentd, features } from '../platform/agentd.ts'
-import { agent } from '../../core/agent.ts'
+import { bot } from '../../core/bot.ts'
 import { installing as installRunning, lastUpdate, request, type LastUpdate } from './update-request.ts'
 import { settings } from '../platform/settings.ts'
 import { emit } from '../platform/events.ts'
 import { newId, transferPublicKey } from '../platform/secrets.ts'
 import { codex } from '../integrations/codex/codex.ts'
-import { agentService } from '../agents/agent-service.ts'
+import { botService } from '../bots/bot-service.ts'
 import { providerService } from '../../plugins/models/provider-service.ts'
 import type { Caller } from '../team/identity.ts'
 import { seatSignIn } from './seat-sign-in.ts'
@@ -37,14 +37,14 @@ export const adminService = {
   },
 
   async status(): Promise<Admin> {
-    const [{ health, installing, last }, states, agents, latestBuild, available] = await Promise.all([probe(), agent.status(), db.selectFrom('agent').select('id').execute(), adminService.latestBuild(), features()])
+    const [{ health, installing, last }, states, bots, latestBuild, available] = await Promise.all([probe(), bot.status(), db.selectFrom('agent').select('id').execute(), adminService.latestBuild(), features()])
     return {
       object: 'admin',
       seat: { set: !!settings.seatToken(), mode: config.modelMode, updatedAt: settings.seatAt(), download: null },
       codex: { set: !!settings.codexTokens(), updatedAt: settings.codexAt() },
       server: {
         version: health.version, build: health.build, latestBuild, updateAvailable: updatable() && isNewer({ latest: latestBuild, current: health.build }), update: await currentUpdate({ installing, last }), healthy: health.ok, agentd: health.agentd, firewall: health.firewall,
-        running: agents.filter((agent) => states?.[agent.id] === 'running').length, total: agents.length,
+        running: bots.filter((bot) => states?.[bot.id] === 'running').length, total: bots.length,
       },
       publicKey: transferPublicKey,
       features: available,
@@ -110,7 +110,7 @@ export const adminService = {
       codexSignIns.delete(id)
       await providerService.signedIn({ id: 'codex', secret: done })
       await providerService.refresh({ id: 'codex' })
-      await agentService.adoptPlan({ actor })
+      await botService.adoptPlan({ actor })
       emit({ name: 'admin.codex_signed_in', actor, target: { type: 'admin', id: 'install' } })
     }
     return { id, object: 'codex_sign_in', status: done ? 'complete' : 'open', url: codex.signInUrl, userCode: open.userCode }
@@ -119,7 +119,7 @@ export const adminService = {
   async update({ actor, patch }: { actor: Caller; patch: UpdateAdmin }): Promise<Admin> {
     if (patch.seatToken !== undefined) {
       await providerService.signedIn({ id: 'claude', secret: { token: patch.seatToken, at: new Date().toISOString() } })
-      await agentService.adoptPlan({ actor })
+      await botService.adoptPlan({ actor })
     }
     emit({ name: 'admin.updated', actor, target: { type: 'admin', id: 'install', fields: Object.keys(patch) } })
     return adminService.status()

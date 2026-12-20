@@ -63,10 +63,10 @@ test('the host probe targets a listener agentd really holds open, so only the fe
   assert.deepEqual(report.checks[3], { name: 'host listener', target, expect: 'refused', got: 'HTTP 200', pass: false })
 })
 
-test('the in-memory test sandbox is skipped, not proven: only Docker agents have a network fence', async () => {
+test('the in-memory test sandbox is skipped, not proven: only Docker bots have a network fence', async () => {
   const report = await proveFence({ box: memory, spec })
-  assert.deepEqual(report, { ok: true, sandbox: 'memory', skipped: 'memory agents have no network fence', checks: [] })
-  assert.deepEqual(fenceLines(report), ['fence: skipped (memory agents have no network fence)'])
+  assert.deepEqual(report, { ok: true, sandbox: 'memory', skipped: 'memory bots have no network fence', checks: [] })
+  assert.deepEqual(fenceLines(report), ['fence: skipped (memory bots have no network fence)'])
 })
 
 test('a sandbox that never answers is reported as a timeout, not waited on, and removed', async () => {

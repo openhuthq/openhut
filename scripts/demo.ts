@@ -29,7 +29,7 @@ console.log([
   '',
   'OpenHut demo',
   `  Open     ${app}`,
-  '  Team     Acme from packages/scenario: Maya, David, Pablo and Lena with Ops, Growth, Support and Sales. Agents run in memory; the test model echoes new replies. No Docker, no keys.',
+  '  Team     Acme from packages/scenario: Maya, David, Pablo and Lena with Ops, Growth, Support and Sales. Bots run in memory; the test model echoes new replies. No Docker, no keys.',
   `  Data     ${DATA}, deleted when this stops. Ctrl-C stops it.`,
   '',
 ].join('\n'))

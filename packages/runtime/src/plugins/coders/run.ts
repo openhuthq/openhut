@@ -1,10 +1,10 @@
 import type { Selectable } from 'kysely'
 import type { ArtifactCard } from '@openhut/common/artifacts.ts'
-import type { Coder } from '@openhut/common/agents/agent.ts'
+import type { Coder } from '@openhut/common/bots/bot.ts'
 import type { ChatMessage, ToolCall, Work } from '@openhut/common/threads/thread.ts'
 import type { Step } from '@openhut/common/threads/progress.ts'
 import { durable } from '../../core/durable.ts'
-import { sleep } from '../../server/agents/sleep.ts'
+import { sleep } from '../../server/bots/sleep.ts'
 import { agentd } from '../../server/platform/agentd.ts'
 import { db } from '../../server/platform/db.ts'
 import type { Database } from '../../server/platform/db-schema.ts'
@@ -60,9 +60,9 @@ function launch({ row, prompt, resume, append = false, env = '' }: { row: Run; p
 
 const kill = (row: Run) => agentd.exec({ id: row.lead_id, timeoutMs: 30_000, command: `p=$(cat ${DIR}/${row.thread_id}.pid 2>/dev/null) && { kill -TERM -$p 2>/dev/null || kill -TERM $p 2>/dev/null; for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 -$p 2>/dev/null || kill -0 $p 2>/dev/null || break; sleep 0.3; done; kill -KILL -$p 2>/dev/null || kill -KILL $p 2>/dev/null; for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 -$p 2>/dev/null || kill -0 $p 2>/dev/null || break; sleep 0.1; done; }; true` }).catch(() => undefined)
 
-export const runOf = async ({ threadId, agentId }: { threadId: string; agentId?: string }): Promise<Run | undefined> => {
+export const runOf = async ({ threadId, botId }: { threadId: string; botId?: string }): Promise<Run | undefined> => {
   const query = db.selectFrom('delegation').selectAll().where('thread_id', '=', threadId).where('coder', 'is not', null)
-  return (agentId ? query.where('lead_id', '=', agentId) : query).executeTakeFirst() as Promise<Run | undefined>
+  return (botId ? query.where('lead_id', '=', botId) : query).executeTakeFirst() as Promise<Run | undefined>
 }
 
 const waitingOn = (ended: { status: Status | 'paused'; text: string }): string | null => {
@@ -120,7 +120,7 @@ async function reply({ row, notes, working, asks = [] }: { row: Run; notes: Note
 }
 
 function keepFiles({ row, text, at }: { row: Run; text: string; at: string }): void {
-  void chatFiles.keep({ agentId: row.lead_id, threadId: row.thread_id, messageId: `${row.thread_id}/${at}`, text })
+  void chatFiles.keep({ botId: row.lead_id, threadId: row.thread_id, messageId: `${row.thread_id}/${at}`, text })
     .catch((err: unknown) => log.warn({ event: 'coder.files_not_kept', run: row.thread_id, error: messageOf(err) }))
 }
 
@@ -143,7 +143,7 @@ async function carryOn({ row, prompt }: { row: Run; prompt: string }): Promise<v
 
 async function answer(row: Run): Promise<boolean> {
   if (row.status === 'working') return true
-  const waiting = await threadService.unanswered({ threadId: row.thread_id, agentId: row.lead_id })
+  const waiting = await threadService.unanswered({ threadId: row.thread_id, botId: row.lead_id })
   const prompt = waiting.map((each) => textsOf(each.message).join('\n')).filter((text) => text.trim()).join('\n\n')
   if (!prompt) return false
   await carryOn({ row, prompt })
@@ -194,7 +194,7 @@ async function end({ row, ended, wake = true }: { row: Run; ended: Ended; wake?:
   const asks = await openAsks(row)
   const message = await reply({ row, asks: asks.map((ask) => ask.id), notes: ended.text ? [{ type: 'error', text: ended.text }] : [], working: false })
   const said = textsOf(message).at(-1) ?? ''
-  const waiting = await threadService.unanswered({ threadId: row.thread_id, agentId: row.lead_id })
+  const waiting = await threadService.unanswered({ threadId: row.thread_id, botId: row.lead_id })
   if (ended.status === 'done' && waiting.length) {
     await db.updateTable('delegation').set({ status: 'paused' }).where('thread_id', '=', row.thread_id).execute()
     if (await answer({ ...row, status: 'paused' })) return
@@ -203,7 +203,7 @@ async function end({ row, ended, wake = true }: { row: Run; ended: Ended; wake?:
   const title = (await threadService.whereOf(row.thread_id)).title
   const summary = [`${nameOf(row.coder)} in thread ${row.thread_id} ("${title}"): ${held ? 'waiting' : ended.status}.`, said && `It said: ${said}`, ended.text && ended.status !== 'done' && ended.text].filter(Boolean).join('\n')
   if (wake) {
-    await inbox.receive({ agentId: row.lead_id, where: row.parent_id, said: [{ ref: `coder:${row.thread_id}:${row.read_to}:${ended.status}`, at: new Date(), author: nameOf(row.coder), text: `${summary}\n${nextFor({ row, status: ended.status, held })}`, meta: { wake: true, silent: true } }] })
+    await inbox.receive({ botId: row.lead_id, where: row.parent_id, said: [{ ref: `coder:${row.thread_id}:${row.read_to}:${ended.status}`, at: new Date(), author: nameOf(row.coder), text: `${summary}\n${nextFor({ row, status: ended.status, held })}`, meta: { wake: true, silent: true } }] })
   }
   await db.updateTable('delegation').set({ status: ended.status, outcome: null, finished_at: new Date() }).where('thread_id', '=', row.thread_id).execute()
   await progress({ threadId: row.thread_id, status: held ? 'paused' : ended.status, waiting: held ? `an approval: ${held}` : waitingOn(ended) })
@@ -223,9 +223,9 @@ async function followRun(threadId: string): Promise<boolean> {
 }
 
 export const runs = {
-  async start({ agentId, parentId, coder, brief, title, cwd, flags }: { agentId: string; parentId: string; coder: Coder; brief: string; title: string; cwd: string; flags: string[] }): Promise<string> {
-    const threadId = await threadService.open({ agentId, key: `run:${parentId}:${Date.now()}`, title, origin: APP_ORIGIN })
-    await db.insertInto('delegation').values({ thread_id: threadId, parent_id: parentId, lead_id: agentId, coder, cwd, flags: JSON.stringify(flags), status: 'paused' }).execute()
+  async start({ botId, parentId, coder, brief, title, cwd, flags }: { botId: string; parentId: string; coder: Coder; brief: string; title: string; cwd: string; flags: string[] }): Promise<string> {
+    const threadId = await threadService.open({ botId, key: `run:${parentId}:${Date.now()}`, title, origin: APP_ORIGIN })
+    await db.insertInto('delegation').values({ thread_id: threadId, parent_id: parentId, lead_id: botId, coder, cwd, flags: JSON.stringify(flags), status: 'paused' }).execute()
     return threadId
   },
 
@@ -244,14 +244,14 @@ export const runs = {
     return `Stopped ${nameOf(row.coder)} in ${row.thread_id}. Its session is kept: send it a message with id to carry on.`
   },
 
-  async made({ agentId, threadId, card }: { agentId: string; threadId: string; card: ArtifactCard }): Promise<boolean> {
-    if (!await runOf({ threadId, agentId })) return false
-    await threadService.card({ threadId, agentId, part: { type: 'data-artifact', id: card.id, data: card } })
+  async made({ botId, threadId, card }: { botId: string; threadId: string; card: ArtifactCard }): Promise<boolean> {
+    if (!await runOf({ threadId, botId })) return false
+    await threadService.card({ threadId, botId, part: { type: 'data-artifact', id: card.id, data: card } })
     return true
   },
 
-  async ping({ agentId, threadId }: { agentId: string; threadId: string }): Promise<boolean> {
-    if (!await runOf({ threadId, agentId })) return false
+  async ping({ botId, threadId }: { botId: string; threadId: string }): Promise<boolean> {
+    if (!await runOf({ threadId, botId })) return false
     await followed.send(threadId, { threadId })
     return true
   },

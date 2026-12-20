@@ -81,9 +81,7 @@ function keyboard(height: number) {
   const field = document.activeElement
   if (!(field instanceof HTMLElement) || !field.matches('input, textarea')) return
   setTimeout(() => {
-    const sheet = field.closest<HTMLElement>('[role=dialog]')
-    if (sheet) sheet.scrollTop = sheet.scrollHeight
-    field.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    if (document.activeElement === field && document.documentElement.hasAttribute('data-keyboard')) field.scrollIntoView({ block: 'nearest' })
   }, 320)
 }
 

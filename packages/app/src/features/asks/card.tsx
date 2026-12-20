@@ -2,7 +2,7 @@ import { PHONE, useMedia } from '@/lib/media'
 import { remainingText } from './progress.ts'
 import { useState, type FormEvent } from 'react'
 import * as z from 'zod/mini'
-import type { Agent } from '@openhut/common/agents/agent.ts'
+import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,24 +23,24 @@ const Field = z.object({ type: z.optional(z.string()), maxLength: z.optional(z.n
 const Form = z.object({ properties: z._default(z.record(z.string(), Field), {}) })
 type Field = z.infer<typeof Field>
 
-function useChatAsks(agentId: string): Ask[] {
+function useChatAsks(botId: string): Ask[] {
   const { away } = useHold()
-  return (useAsks(agentId).data ?? []).filter((each) => !away.includes(each.id))
+  return (useAsks(botId).data ?? []).filter((each) => !away.includes(each.id))
 }
 
-export function AskCards({ agent, ids, kinds }: { agent: Agent; ids: string[]; kinds: AskKinds }) {
-  const asks = useChatAsks(agent.id)
+export function AskCards({ bot, ids, kinds }: { bot: Bot; ids: string[]; kinds: AskKinds }) {
+  const asks = useChatAsks(bot.id)
   const shown = ids.flatMap((id) => asks.filter((each) => each.id === id))
-  return <AskList agent={agent} asks={shown} kinds={kinds} />
+  return <AskList bot={bot} asks={shown} kinds={kinds} />
 }
 
-export function PendingAsks({ agent, threadId, shown, kinds }: { agent: Agent; threadId: string; shown: Set<string>; kinds: AskKinds }) {
-  const open = useChatAsks(agent.id).filter((each) => each.status === 'open' && !shown.has(each.id) && (each.threadId ?? agent.id) === threadId)
+export function PendingAsks({ bot, threadId, shown, kinds }: { bot: Bot; threadId: string; shown: Set<string>; kinds: AskKinds }) {
+  const open = useChatAsks(bot.id).filter((each) => each.status === 'open' && !shown.has(each.id) && (each.threadId ?? bot.id) === threadId)
   if (!open.length) return null
-  return <div className="flex w-full flex-col gap-4"><AskList agent={agent} asks={open} kinds={kinds} /></div>
+  return <div className="flex w-full flex-col gap-4"><AskList bot={bot} asks={open} kinds={kinds} /></div>
 }
 
-function AskList({ agent, asks, kinds }: { agent: Agent; asks: Ask[]; kinds: AskKinds }) {
+function AskList({ bot, asks, kinds }: { bot: Bot; asks: Ask[]; kinds: AskKinds }) {
   const rows = asks.filter((each) => kinds.rows[each.kind])
   const phone = useMedia(PHONE)
   const done = rows.filter((each) => each.status !== 'open').length
@@ -50,24 +50,24 @@ function AskList({ agent, asks, kinds }: { agent: Agent; asks: Ask[]; kinds: Ask
     {rows.length > 0 && <div className={cn(all ? 'flex max-w-[560px] min-w-0 flex-col gap-0.5' : cn(CARD_SHELL, 'gap-1 p-2'))} data-checklist>
       {rows.map((ask) => {
         const Row = kinds.rows[ask.kind]
-        return Row && <Row key={ask.id} agent={agent} ask={ask} compact={all} />
+        return Row && <Row key={ask.id} bot={bot} ask={ask} compact={all} />
       })}
-      {!all && (!phone || progress) && <p className="m-0 mt-1 border-t border-hair px-2 pt-2.5 pb-1 text-[13px] text-mute">{phone ? progress : <><span className="text-ink">{done} of {rows.length} done</span> · {agent.name} continues when the rest are done</>}</p>}
+      {!all && (!phone || progress) && <p className="m-0 mt-1 border-t border-hair px-2 pt-2.5 pb-1 text-[13px] text-mute">{phone ? progress : <><span className="text-ink">{done} of {rows.length} done</span> · {bot.name} continues when the rest are done</>}</p>}
     </div>}
-    {asks.filter((each) => !kinds.rows[each.kind]).map((ask) => <OneAsk key={ask.id} agent={agent} ask={ask} kinds={kinds} />)}
+    {asks.filter((each) => !kinds.rows[each.kind]).map((ask) => <OneAsk key={ask.id} bot={bot} ask={ask} kinds={kinds} />)}
   </>
 }
 
-export function OneAsk({ agent, ask, kinds }: { agent: Agent; ask: Ask; kinds: AskKinds }) {
+export function OneAsk({ bot, ask, kinds }: { bot: Bot; ask: Ask; kinds: AskKinds }) {
   const Row = kinds.rows[ask.kind]
   const phone = useMedia(PHONE)
   const Card = ask.kind === 'add_secret' && !phone ? undefined : kinds.cards[ask.kind]
-  if (Row) return <Row agent={agent} ask={ask} compact={false} />
-  return Card ? <Card agent={agent} ask={ask} /> : <AskCard agent={agent} ask={ask} extra={kinds.extras[ask.kind]} />
+  if (Row) return <Row bot={bot} ask={ask} compact={false} />
+  return Card ? <Card bot={bot} ask={ask} /> : <AskCard bot={bot} ask={ask} extra={kinds.extras[ask.kind]} />
 }
 
-function AskCard({ agent, ask, extra: Extra }: { agent: Agent; ask: Ask; extra: AskExtra | undefined }) {
-  const answer = useAnswer(agent.id)
+function AskCard({ bot, ask, extra: Extra }: { bot: Bot; ask: Ask; extra: AskExtra | undefined }) {
+  const answer = useAnswer(bot.id)
   const [editing, setEditing] = useState(false)
   const fields = Object.entries(z.safeParse(Form, ask.form ?? {}).data?.properties ?? {})
   const details = askDetails({ input: ask.input, fields: fields.map(([name]) => name) })
@@ -83,14 +83,14 @@ function AskCard({ agent, ask, extra: Extra }: { agent: Agent; ask: Ask; extra: 
   }
   const formId = `ask-${ask.id}`
   const folded = fields.some(([, field]) => isLong(field))
-  return <RequestCard agent={agent} change={ask} error={answer.error?.message} title={ask.title}
+  return <RequestCard bot={bot} change={ask} error={answer.error?.message} title={ask.title}
     actions={<><Approve type="submit" form={formId} disabled={answer.isPending} />{folded && !editing && <Button type="button" variant="bare" className={CARD_LINK} onClick={() => setEditing(true)}>Edit</Button>}</>}>
     {details.length > 0 && <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">{details.flatMap(([key, value]) => flat(key, value)).map(([key, value]) => <div key={key} className="contents">
       <dt className="text-mute">{plainKey(key)}</dt>
       <dd className="m-0 max-h-48 overflow-y-auto text-ink [overflow-wrap:anywhere]"><Md text={value} compact /></dd>
     </div>)}</dl>}
-    {Extra && <Extra agent={agent} ask={ask} />}
-    {ask.status === 'open' && (agent.canEdit || ask.anyone) && <form id={formId} className="flex flex-col gap-2" onSubmit={approve}>
+    {Extra && <Extra bot={bot} ask={ask} />}
+    {ask.status === 'open' && (bot.canEdit || ask.anyone) && <form id={formId} className="flex flex-col gap-2" onSubmit={approve}>
       {fields.filter(([name]) => !folded || name in ask.input).map(([name, field]) => <div key={name} className={folded && !editing ? 'hidden' : 'contents'}><FormField name={name} field={field} value={ask.input[name]} /></div>)}
     </form>}
   </RequestCard>

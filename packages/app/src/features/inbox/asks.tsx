@@ -20,8 +20,8 @@ function Mark({ name, size }: { name: string; size: number }) {
   return isBrand(name) ? <Glyph name={name} size={size} /> : <I icon={ICONS[name] ?? Message01Icon} size={size} />
 }
 
-const SendCard: AskExtra = ({ agent, ask }) => {
-  const answer = useAnswer(agent.id)
+const SendCard: AskExtra = ({ bot, ask }) => {
+  const answer = useAnswer(bot.id)
   const card = cardOf(ask)
   const [draft, setDraft] = useState(drafts.get(ask.id) ?? card?.draft ?? '')
   if (!card) return null
@@ -30,7 +30,7 @@ const SendCard: AskExtra = ({ agent, ask }) => {
   const words = { placeholder: card.draft ? 'e.g. Make it shorter' : 'Your answer', maxLength: 10_000, onSend: (text: string) => reply({ text, said: text }) }
   const pick = (action: Card['actions'][number]) => reply({ text: replyOf({ reply: action.reply, draft, edited: draft !== (card.draft ?? '') }), said: shortReply(action) })
   const rows = hinted(card) || card.draft === undefined
-  return <RequestCard agent={agent} change={ask} words={words} title={ask.title} description={card.text ?? null} error={answer.error?.message}
+  return <RequestCard bot={bot} change={ask} words={words} title={ask.title} description={card.text ?? null} error={answer.error?.message}
     decided={DECIDED[ask.status]}
     actions={!rows && card.actions.map((action, index) => <Button key={index} type="button" size="sm" className={CARD_BUTTON} variant={index ? 'secondary' : 'default'} disabled={answer.isPending} onClick={() => pick(action)}>
       {action.icon && <Mark name={action.icon} size={17} />}{action.label}

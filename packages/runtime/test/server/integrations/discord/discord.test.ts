@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { discord, gone, mention } from '../../../../src/server/integrations/discord/discord.ts'
 import { db, migrate } from '../../../../src/server/platform/db.ts'
 import { seal } from '../../../../src/server/platform/secrets.ts'
-import { send } from '../../../../src/plugins/chat/bots.ts'
+import { send } from '../../../../src/plugins/chat/discord-bots.ts'
 import type { CardSpec } from '@openhut/common/cards/card.ts'
 import { HOME_ORG } from '../../../../src/server/platform/org-scope.ts'
 import { addPeople } from '../../people.ts'
@@ -75,7 +75,7 @@ test('channels to pick are the text channels of every server the bot joined, gro
     return Response.json({}, { status: 404 })
   })
   assert.deepEqual((await discord.conversations({ botToken: TOKEN })).map((each) => [each.name, each.group]), [['juniper', 'Acme HQ'], ['news', 'Acme HQ']])
-  assert.deepEqual(await discord.greet({ botToken: TOKEN, ids: [SEEN, HIDDEN], bot: '@Juniper' }), [HIDDEN])
+  assert.deepEqual(await discord.greet({ botToken: TOKEN, ids: [SEEN, HIDDEN], discordName: '@Juniper' }), [HIDDEN])
   assert.match(posted[0] ?? '', /Hi, I'm Juniper\. Mention @Juniper and I'll answer in a thread\./)
 })
 
@@ -171,21 +171,21 @@ test('a post into a message that has no thread yet starts one from it, and no po
   assert.equal(posted.filter((each) => each.path.endsWith('/threads')).length, 1)
 })
 
-test('an agent\'s name after @ becomes a real tag of its bot, the longest name first, and nothing else is tagged', () => {
-  const bots = [{ name: 'CI', id: '11' }, { name: 'CI Fixer', id: '22' }]
-  assert.deepEqual(mention({ text: '@CI Fixer, can you look? @ci too. @CIA and @Mo stay. @everyone', bots }), { text: '<@22>, can you look? <@11> too. @CIA and @Mo stay. @everyone', users: ['22', '11'] })
-  assert.deepEqual(mention({ text: 'Thanks @Mo', bots }), { text: 'Thanks @Mo', users: [] })
+test('a bot\'s name after @ becomes a real tag of its bot, the longest name first, and nothing else is tagged', () => {
+  const targets = [{ name: 'CI', id: '11' }, { name: 'CI Fixer', id: '22' }]
+  assert.deepEqual(mention({ text: '@CI Fixer, can you look? @ci too. @CIA and @Mo stay. @everyone', targets }), { text: '<@22>, can you look? <@11> too. @CIA and @Mo stay. @everyone', users: ['22', '11'] })
+  assert.deepEqual(mention({ text: 'Thanks @Mo', targets }), { text: 'Thanks @Mo', users: [] })
 })
 
-test('a post tags only bots of agents in the same org that are in the server, and lets only those ping', async (t) => {
+test('a post tags only bots of bots in the same org that are in the server, and lets only those ping', async (t) => {
   const tokenOf = (id: string) => `${Buffer.from(id).toString('base64')}.GhTq2x.secret`
   const [ME, FIXER, OUTSIDER, ABSENT] = ['3000000000000000001', '3000000000000000002', '3000000000000000003', '3000000000000000004']
   await migrate()
   await addPeople({ id: 'usr_mention1', email: 'mention@example.com', role: 'owner', removed_at: null })
-  const agents = [['ag_mention1', 'Egghead', HOME_ORG, ME], ['ag_mention2', 'CI Fixer', HOME_ORG, FIXER], ['ag_mention3', 'Outsider', 'org_b', OUTSIDER], ['ag_mention4', 'Absent', HOME_ORG, ABSENT]]
-  for (const [index, [id, name, org, bot]] of agents.entries()) {
+  const bots = [['ag_mention1', 'Egghead', HOME_ORG, ME], ['ag_mention2', 'CI Fixer', HOME_ORG, FIXER], ['ag_mention3', 'Outsider', 'org_b', OUTSIDER], ['ag_mention4', 'Absent', HOME_ORG, ABSENT]]
+  for (const [index, [id, name, org, tokenSeed]] of bots.entries()) {
     await db.insertInto('agent').values({ id, name, org_id: org, owner_id: 'usr_mention1', instructions: '#', model: 'sonnet', net: 60 + index, channel_key: seal('k'.repeat(48)) }).execute()
-    await db.insertInto('channel').values({ id: `ch_${id}`, org_id: org, agent_id: id, kind: 'discord', status: 'connected', account: null, owner_address: '', open: false, allowed: SEEN, secrets: seal(JSON.stringify({ botToken: tokenOf(bot) })) }).execute()
+    await db.insertInto('channel').values({ id: `ch_${id}`, org_id: org, agent_id: id, kind: 'discord', status: 'connected', account: null, owner_address: '', open: false, allowed: SEEN, secrets: seal(JSON.stringify({ botToken: tokenOf(tokenSeed) })) }).execute()
   }
   const posted: Record<string, unknown>[] = []
   t.mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
@@ -240,20 +240,20 @@ test('a card is its own message through the chat adapter, with real buttons, a l
 
 test('a MEDIA: screenshot in the Hermes cache folder uploads too; a path outside home and cache stays as text', async (t) => {
   const { mediaIn } = await import('../../../../src/plugins/channels/channel-service.ts')
-  const { agent } = await import('../../../../src/core/agent.ts')
+  const { bot } = await import('../../../../src/core/bot.ts')
   const asked: unknown[] = []
-  t.mock.method(agent.content, 'read', async (_id: string, ref: unknown) => { asked.push(ref); return Buffer.from('jpg') })
-  const media = await mediaIn({ agentId: 'ag_x', text: 'Shots:\nMEDIA:/opt/data/cache/scratch/prshots/desk-top.jpg\nMEDIA:/opt/data/cache/../config.yaml\nMEDIA:/etc/passwd' })
+  t.mock.method(bot.content, 'read', async (_id: string, ref: unknown) => { asked.push(ref); return Buffer.from('jpg') })
+  const media = await mediaIn({ botId: 'ag_x', text: 'Shots:\nMEDIA:/opt/data/cache/scratch/prshots/desk-top.jpg\nMEDIA:/opt/data/cache/../config.yaml\nMEDIA:/etc/passwd' })
   assert.deepEqual(asked, [{ kind: 'cache', name: 'scratch/prshots/desk-top.jpg' }])
   assert.deepEqual(media.files.map((file) => file.filename), ['desk-top.jpg'])
   assert.equal(media.text, 'Shots:\n\nMEDIA:/opt/data/cache/../config.yaml\nMEDIA:/etc/passwd')
 })
 
-test('an agent\'s MEDIA: image goes up as a Discord attachment after the text, not as the raw line', async (t) => {
+test('a bot\'s MEDIA: image goes up as a Discord attachment after the text, not as the raw line', async (t) => {
   const { mediaIn } = await import('../../../../src/plugins/channels/channel-service.ts')
-  const { agent } = await import('../../../../src/core/agent.ts')
-  t.mock.method(agent.content, 'read', async (_id: string, ref: { name: string }) => ref.name === 'changelog.jpg' ? Buffer.from('jpg') : null)
-  const media = await mediaIn({ agentId: 'ag_x', text: 'Here is the preview.\n\nMEDIA:/opt/data/home/changelog.jpg\n\nMEDIA:/opt/data/home/gone.png\n\nThoughts?' })
+  const { bot } = await import('../../../../src/core/bot.ts')
+  t.mock.method(bot.content, 'read', async (_id: string, ref: { name: string }) => ref.name === 'changelog.jpg' ? Buffer.from('jpg') : null)
+  const media = await mediaIn({ botId: 'ag_x', text: 'Here is the preview.\n\nMEDIA:/opt/data/home/changelog.jpg\n\nMEDIA:/opt/data/home/gone.png\n\nThoughts?' })
   assert.equal(media.text, 'Here is the preview.\n\nMEDIA:/opt/data/home/gone.png\n\nThoughts?', 'a file that can\'t be read stays as its line')
   assert.deepEqual(media.files.map((file) => file.filename), ['changelog.jpg'])
   const posted: { body: unknown }[] = []

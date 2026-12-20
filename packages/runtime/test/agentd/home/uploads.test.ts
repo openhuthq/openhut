@@ -7,7 +7,7 @@ import { isHomePath, isUploadName, MAX_FILE_BYTES, readHomeFile, removeUploads, 
 
 const base = realpathSync(mkdtempSync(`${tmpdir()}/files-`))
 const home = `${base}/agent/home`
-const elsewhere = `${base}/other-agent`
+const elsewhere = `${base}/other-bot`
 mkdirSync(home, { recursive: true })
 mkdirSync(elsewhere)
 writeFileSync(`${elsewhere}/secret`, 'TOP SECRET')
@@ -19,7 +19,7 @@ test('an upload lands in uploads/ under its own name, and a second one with that
   assert.equal(readFileSync(`${home}/uploads/notes.txt`, 'utf8'), 'two')
 })
 
-test('an uploads folder or home the agent swapped for a symlink is never written through', () => {
+test('an uploads folder or home the bot swapped for a symlink is never written through', () => {
   rmSync(`${home}/uploads`, { recursive: true })
   symlinkSync(elsewhere, `${home}/uploads`)
   assert.throws(() => saveUpload({ home, name: 'x.txt', body: Buffer.from('pwned') }))
@@ -61,7 +61,7 @@ const RACES = {
 }
 
 for (const [race, arrange] of Object.entries(RACES)) {
-  test(`an agent atomically swapping ${race} mid-upload gets nothing out, and agentd's own folder never moves`, { skip: !python && 'needs python3 for an atomic swap' }, async () => {
+  test(`a bot atomically swapping ${race} mid-upload gets nothing out, and agentd's own folder never moves`, { skip: !python && 'needs python3 for an atomic swap' }, async () => {
     const base = realpathSync(mkdtempSync(`${tmpdir()}/race-`))
     const raceHome = `${base}/agent/home`
     const outside = `${base}/outside`
@@ -89,7 +89,7 @@ for (const [race, arrange] of Object.entries(RACES)) {
 }
 
 for (const [race, arrange] of Object.entries(RACES)) {
-  test(`an agent atomically swapping ${race} while its uploads are deleted never gets a file outside deleted`, { skip: !python && 'needs python3 for an atomic swap' }, async () => {
+  test(`a bot atomically swapping ${race} while its uploads are deleted never gets a file outside deleted`, { skip: !python && 'needs python3 for an atomic swap' }, async () => {
     const base = realpathSync(mkdtempSync(`${tmpdir()}/race-rm-`))
     const raceHome = `${base}/agent/home`
     const outside = `${base}/outside`

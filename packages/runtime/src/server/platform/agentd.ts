@@ -5,7 +5,7 @@ import { db } from './db.ts'
 import { log } from './events.ts'
 import { HttpError, messageOf } from './http-error.ts'
 import { config } from './config.ts'
-import { agentApiUrl, agentSubnet } from './network.ts'
+import { botApiUrl, botSubnet } from './network.ts'
 import { orgScope } from './org-scope.ts'
 
 // On Boat, even reading a file can resume a sleeping computer.
@@ -22,46 +22,46 @@ await local?.boot()
 
 export const agentd = {
   health: () => ask({ request: { cmd: 'health' }, doing: 'check its health', schema: z.object({ firewall: z.boolean(), imageReady: z.optional(z.boolean()), gvisor: z.optional(z.boolean()), features: z.optional(Features) }) }),
-  ps: () => ask({ request: { cmd: 'ps' }, doing: 'list the agents', schema: z.object({ states: z.record(z.string(), z.string()) }) }),
-  cost: ({ id }: { id: string }) => ask({ request: { cmd: 'cost', id }, doing: 'read the agent\'s compute cost', schema: z.object({ usd: z.number(), seconds: z.optional(z.number()), box: z.optional(z.string()) }) }),
-  address: ({ id }: { id: string }) => ask({ request: { cmd: 'address', id }, doing: 'find the agent', schema: z.object({ url: z.nullable(z.string()) }) }),
+  ps: () => ask({ request: { cmd: 'ps' }, doing: 'list the bots', schema: z.object({ states: z.record(z.string(), z.string()) }) }),
+  cost: ({ id }: { id: string }) => ask({ request: { cmd: 'cost', id }, doing: 'read the bot\'s compute cost', schema: z.object({ usd: z.number(), seconds: z.optional(z.number()), box: z.optional(z.string()) }) }),
+  address: ({ id }: { id: string }) => ask({ request: { cmd: 'address', id }, doing: 'find the bot', schema: z.object({ url: z.nullable(z.string()) }) }),
   expose: ({ id, port }: { id: string; port: number }) => ask({ request: { cmd: 'expose', id, port }, doing: 'open the live preview', schema: z.object({ url: z.nullable(z.string()) }) }),
-  apply: ({ id, net, files, browser, running, force = false, restart = true }: { id: string; net: number; files: AgentFiles; browser: boolean; running: boolean; force?: boolean; restart?: boolean }) =>
-    ask({ request: { cmd: 'apply', id, net, files, browser, running, force, restart }, doing: 'set up the agent', schema: z.object({ applied: z.string(), change: Change }) }),
-  stop: ({ id }: { id: string }) => ask({ request: { cmd: 'stop', id }, doing: 'stop the agent', schema: z.object({ stopped: z.string() }) }),
-  pause: ({ id }: { id: string }) => ask({ request: { cmd: 'pause', id }, doing: 'put the agent to sleep', schema: z.object({ paused: z.boolean() }) }),
-  resume: ({ id }: { id: string }) => ask({ request: { cmd: 'resume', id }, doing: 'wake the agent', schema: z.object({ resumed: z.boolean() }) }),
-  processes: ({ id }: { id: string }) => ask({ request: { cmd: 'top', id }, doing: 'list the agent\'s processes', schema: z.object({ processes: z.array(z.string()) }) }),
-  remove: ({ id, trash = false }: { id: string; trash?: boolean }) => ask({ request: { cmd: 'rm', id, trash }, doing: 'delete the agent', schema: z.object({ removed: z.string() }) }),
+  apply: ({ id, net, files, browser, running, force = false, restart = true }: { id: string; net: number; files: BotFiles; browser: boolean; running: boolean; force?: boolean; restart?: boolean }) =>
+    ask({ request: { cmd: 'apply', id, net, files, browser, running, force, restart }, doing: 'set up the bot', schema: z.object({ applied: z.string(), change: Change }) }),
+  stop: ({ id }: { id: string }) => ask({ request: { cmd: 'stop', id }, doing: 'stop the bot', schema: z.object({ stopped: z.string() }) }),
+  pause: ({ id }: { id: string }) => ask({ request: { cmd: 'pause', id }, doing: 'put the bot to sleep', schema: z.object({ paused: z.boolean() }) }),
+  resume: ({ id }: { id: string }) => ask({ request: { cmd: 'resume', id }, doing: 'wake the bot', schema: z.object({ resumed: z.boolean() }) }),
+  processes: ({ id }: { id: string }) => ask({ request: { cmd: 'top', id }, doing: 'list the bot\'s processes', schema: z.object({ processes: z.array(z.string()) }) }),
+  remove: ({ id, trash = false }: { id: string; trash?: boolean }) => ask({ request: { cmd: 'rm', id, trash }, doing: 'delete the bot', schema: z.object({ removed: z.string() }) }),
   skills: ({ id }: { id: string }) => ask({ request: { cmd: 'skills', id }, doing: 'list the skills', schema: z.object({ skills: z.array(z.object({ path: z.string(), head: z.string() })), bundled: z.string() }) }),
   read: async ({ id, path }: { id: string; path: string }): Promise<Buffer | null> => {
     const { body } = await ask({ request: { cmd: 'read', id, path }, doing: 'read the file', schema: z.object({ body: z.nullable(z.string()) }) })
     return body === null ? null : Buffer.from(body, 'base64')
   },
   write: ({ id, path, body, create }: { id: string; path: string; body: Buffer | string; create?: boolean }) =>
-    ask({ request: { cmd: 'write', id, path, create }, body: Buffer.from(body).toString('base64'), doing: 'save the file in the agent\'s home', schema: z.object({ path: z.string() }) }),
+    ask({ request: { cmd: 'write', id, path, create }, body: Buffer.from(body).toString('base64'), doing: 'save the file in the bot\'s home', schema: z.object({ path: z.string() }) }),
   delete: ({ id, paths }: { id: string; paths: string[] }) => ask({ request: { cmd: 'delete', id, paths }, doing: 'delete the files', schema: z.object({ removed: z.array(z.string()) }) }),
   stat: ({ id, paths }: { id: string; paths: string[] }) => ask({ request: { cmd: 'stat', id, paths }, doing: 'look for the files', schema: z.object({ files: z.array(z.object({ path: z.string(), size: z.number() })) }) }),
-  computerPause: ({ id, on }: { id: string; on: boolean }) => ask({ request: { cmd: 'computer-pause', id, on }, doing: 'pause the agent\'s browser', schema: z.object({ paused: z.boolean() }) }),
+  computerPause: ({ id, on }: { id: string; on: boolean }) => ask({ request: { cmd: 'computer-pause', id, on }, doing: 'pause the bot\'s browser', schema: z.object({ paused: z.boolean() }) }),
   exec: ({ id, command, timeoutMs }: { id: string; command: string; timeoutMs?: number }) => ask({ request: { cmd: 'exec', id, command, timeoutMs }, doing: 'run the command', schema: z.object({ output: z.string(), code: z.number(), timedOut: z.boolean() }) }),
 }
 
 const boxes = new Map<string, string>()
 
-export async function agentFetch({ agent, path, init }: { agent: { id: string; net: number }; path: string; init: RequestInit }): Promise<Response> {
-  return fetch(`${await baseOf(agent)}${path}`, init).catch((err: unknown) => {
-    boxes.delete(agent.id)
+export async function botFetch({ bot, path, init }: { bot: { id: string; net: number }; path: string; init: RequestInit }): Promise<Response> {
+  return fetch(`${await baseOf(bot)}${path}`, init).catch((err: unknown) => {
+    boxes.delete(bot.id)
     throw err
   })
 }
 
-async function baseOf(agent: { id: string; net: number }): Promise<string> {
-  if (!config.cloud) return agentApiUrl(agent.net)
-  const known = boxes.get(agent.id)
+async function baseOf(bot: { id: string; net: number }): Promise<string> {
+  if (!config.cloud) return botApiUrl(bot.net)
+  const known = boxes.get(bot.id)
   if (known) return known
-  const { url } = await agentd.address({ id: agent.id })
-  if (!url) throw new HttpError(503, 'This agent is still starting.')
-  boxes.set(agent.id, url)
+  const { url } = await agentd.address({ id: bot.id })
+  if (!url) throw new HttpError(503, 'This bot is still starting.')
+  boxes.set(bot.id, url)
   return url
 }
 
@@ -72,14 +72,14 @@ export function computerEvents({ id, onLine, onEnd }: { id: string; onLine: (lin
 export type Hop = { key: string; https: boolean; host: string; port?: number; hostHeader: string; cookie?: string; query?: string }
 const exposed = new Map<string, URL | null>()
 
-export async function portOf({ agentId, net, port }: { agentId: string; net: number; port: number }): Promise<Hop> {
-  const key = `${agentId}:${port}`
+export async function portOf({ botId, net, port }: { botId: string; net: number; port: number }): Promise<Hop> {
+  const key = `${botId}:${port}`
   if (config.cloud && !exposed.has(key)) {
-    const { url } = await agentd.expose({ id: agentId, port })
+    const { url } = await agentd.expose({ id: botId, port })
     exposed.set(key, url ? new URL(url) : null)
   }
   const boat = exposed.get(key)
-  if (!boat) return { key, https: false, host: config.fakeAgents ? '127.0.0.1' : `${agentSubnet(net)}.2`, port, hostHeader: `localhost:${port}` }
+  if (!boat) return { key, https: false, host: config.fakeAgents ? '127.0.0.1' : `${botSubnet(net)}.2`, port, hostHeader: `localhost:${port}` }
   const token = boat.searchParams.get('_token')
   return { key, https: true, host: boat.hostname, hostHeader: boat.host, ...token && { cookie: `_port_auth=${token}`, query: `_token=${token}` } }
 }
@@ -148,8 +148,8 @@ async function ask<S extends z.ZodMiniType>({ request, body, doing, schema }: { 
   return parsed.data
 }
 
-function ownComputer(agentId: string): Promise<{ id: string; address: string } | undefined> {
-  return db.selectFrom('agent').innerJoin('team_computer', 'team_computer.id', 'agent.computer_id').select(['team_computer.id', 'team_computer.address']).where('agent.id', '=', agentId).executeTakeFirst()
+function ownComputer(botId: string): Promise<{ id: string; address: string } | undefined> {
+  return db.selectFrom('agent').innerJoin('team_computer', 'team_computer.id', 'agent.computer_id').select(['team_computer.id', 'team_computer.address']).where('agent.id', '=', botId).executeTakeFirst()
 }
 
 async function answerOver(call: { computer: { id: string; address: string }; request: Record<string, unknown>; body?: string }): Promise<object> {
@@ -180,11 +180,11 @@ function send({ request, body = '', doing }: { request: Record<string, unknown>;
     socket.on('error', (err) => {
       clearTimeout(timer)
       log.error({ event: 'agentd.unreachable', error: err.message })
-      reject(new HttpError(503, 'Agents can\'t run right now. Restart OpenHut.'))
+      reject(new HttpError(503, 'Bots can\'t run right now. Restart OpenHut.'))
     })
     socket.on('close', () => {
       clearTimeout(timer)
-      reject(new HttpError(503, 'Agents can\'t run right now. Restart OpenHut.'))
+      reject(new HttpError(503, 'Bots can\'t run right now. Restart OpenHut.'))
     })
     socket.write(`${JSON.stringify(request)}\n${body && `${body}\n`}`)
   })
@@ -199,6 +199,6 @@ function connectAgentd(): Duplex {
   return socket
 }
 
-export type AgentFiles = Record<string, string>
+export type BotFiles = Record<string, string>
 export type Change = z.output<typeof Change>
 export type Stream = { send: (line: string) => void; close: () => void }

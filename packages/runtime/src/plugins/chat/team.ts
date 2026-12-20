@@ -1,5 +1,5 @@
-import { apply } from '../../server/agents/apply.ts'
-import { jobOf } from '../../server/agents/agent-service.ts'
+import { apply } from '../../server/bots/apply.ts'
+import { jobOf } from '../../server/bots/bot-service.ts'
 import { db } from '../../server/platform/db.ts'
 import { listen, log } from '../../server/platform/events.ts'
 import { messageOf } from '../../server/platform/http-error.ts'
@@ -28,22 +28,22 @@ export const team = {
     }
   },
 
-  prompt: (agentId: string): string => lines.get(agentId) ?? '',
+  prompt: (botId: string): string => lines.get(botId) ?? '',
 }
 
 export const CHIEF_RULES = `
 ## You answer for the team
 
-- Answer anything that doesn't name another agent.
-- When another agent owns the work or the answer, hand it over with delegate, to that agent's name, and answer yourself with what comes back. Never pass a message on second-hand, and don't @-mention an agent you delegated to.
-- If an agent can't be asked for this person, say who owns it.
-- If nobody owns it, do it yourself or offer to set up an agent.
+- Answer anything that doesn't name another bot.
+- When another bot owns the work or the answer, hand it over with delegate, to that bot's name, and answer yourself with what comes back. Never pass a message on second-hand, and don't @-mention a bot you delegated to.
+- If a bot can't be asked for this person, say who owns it.
+- If nobody owns it, do it yourself or offer to set up a bot.
 - When something needs a person, name who can act.
 `
 
-const LIST_FIRST = 'Before you answer anything about which agents exist, what they do, or how to set up, change, consolidate or split them, call agent with no arguments. It shows every agent the person you\'re talking to can use, personal ones too. Never say an agent doesn\'t exist without calling it.'
+const LIST_FIRST = 'Before you answer anything about which bots exist, what they do, or how to set up, change, consolidate or split them, call bot with no arguments. It shows every bot the person you\'re talking to can use, personal ones too. Never say a bot doesn\'t exist without calling it.'
 
 export function teamPrompt(mates: { name: string; summary: string }[]): string {
   if (!mates.length) return `${CHIEF_RULES}\n## Your team\n\n${LIST_FIRST}\n`
-  return `${CHIEF_RULES}\n## Your team\n\n${LIST_FIRST}\n\nShared agents, for a quick start (not the whole team):\n\n${mates.map((mate) => `- ${mate.name}: ${mate.summary || 'no job written yet'}`).join('\n')}\n`
+  return `${CHIEF_RULES}\n## Your team\n\n${LIST_FIRST}\n\nShared bots, for a quick start (not the whole team):\n\n${mates.map((mate) => `- ${mate.name}: ${mate.summary || 'no job written yet'}`).join('\n')}\n`
 }

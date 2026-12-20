@@ -1,7 +1,7 @@
 import * as z from 'zod/mini'
 
-export const AgentPush = z.enum(['mine', 'off'])
-export type AgentPush = z.infer<typeof AgentPush>
+export const BotPush = z.enum(['mine', 'off'])
+export type BotPush = z.infer<typeof BotPush>
 
 export const PushKind = z.enum(['mine', 'routines', 'work'])
 export type PushKind = z.infer<typeof PushKind>
@@ -12,7 +12,7 @@ export const PushSettings = z.object({
   mine: z.boolean(),
   routines: z.boolean(),
   work: z.boolean(),
-  agents: z.record(z.string(), AgentPush),
+  agents: z.record(z.string(), BotPush),
 })
 export type PushSettings = z.infer<typeof PushSettings>
 
@@ -21,7 +21,7 @@ export const UpdatePushSettings = z.object({
   mine: z.optional(z.boolean()),
   routines: z.optional(z.boolean()),
   work: z.optional(z.boolean()),
-  agents: z.optional(z.record(z.string().check(z.maxLength(40)), z.nullable(AgentPush))),
+  agents: z.optional(z.record(z.string().check(z.maxLength(40)), z.nullable(BotPush))),
 })
 export type UpdatePushSettings = z.infer<typeof UpdatePushSettings>
 

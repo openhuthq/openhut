@@ -11,7 +11,7 @@ import { applied } from '../../../src/plugins/coders/run.ts'
 const lines = (...events: object[]) => events.map((event) => JSON.stringify(event)).join('\n')
 const shape = (notes: Note[]) => notes.map((note) => [note.type, 'id' in note ? note.id : '', note.type === 'call' ? note.call.label : note.text.slice(0, 20)])
 
-test('a Claude Code stream reads as its session, plan, status and notes, without a sub-agent\'s inside', () => {
+test('a Claude Code stream reads as its session, plan, status and notes, without a sub-bot\'s inside', () => {
   const tool = (id: string, name: string, input: object) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } })
   const log = lines(
     { type: 'system', subtype: 'init', session_id: 's1' },
@@ -84,7 +84,7 @@ test('a Gemini line resumes its session, drops the flags OpenHut sets and gets n
   assert.equal(gemini.read(lines({ type: 'result', status: 'error', error: { message: 'Gemini isn\'t signed in on this computer.' } })).notes[0]!.type, 'error')
 })
 
-test('Claude Code and Codex get the agent\'s apps for their own thread, with the token only in the environment', async () => {
+test('Claude Code and Codex get the bot\'s apps for their own thread, with the token only in the environment', async () => {
   const run = promisify(execFile)
   const argsOf = async (line: string) => (await run('sh', ['-c', `${line.split(' ')[0]}() { printf '%s\\n' "$@"; }; ${line}`], { env: { ...process.env, CODEX_FLAGS: '', OPENHUT_GATEWAY: 'http://gw', OPENHUT_AGENT_TOKEN: 'secret-token' } })).stdout.split('\n')
   const claudeArgs = await argsOf(claude.line({ args: ['Fix it'], session: 's1', resume: true, threadId: 'th_1' }))

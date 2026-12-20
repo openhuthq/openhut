@@ -7,7 +7,7 @@ mock.method(mcp, 'connector', () => ({ tools: async () => { throw new Error(EXPI
 const { connectionService } = await import('../../../src/plugins/connections/connection-service.ts')
 const { db, migrate } = await import('../../../src/server/platform/db.ts')
 const { seal } = await import('../../../src/server/platform/secrets.ts')
-const { fakeAgentd } = await import('../../server/agents/signed-in.ts')
+const { fakeAgentd } = await import('../../server/bots/signed-in.ts')
 const { addPeople } = await import('../../server/people.ts')
 
 fakeAgentd()
@@ -18,13 +18,13 @@ await db.insertInto('connection').values({ id: 'cn_sophog0001', kind: 'posthog',
 await db.insertInto('connection_access').values({ id: 'gr_sophog01', connection_id: 'cn_sophog0001', agent_id: 'ag_soagent', created_at: new Date() }).execute()
 
 const owner = { id: 'usr_soowner', email: 'so@example.com', role: 'owner' as const }
-const agent = { id: 'ag_soagent', owner_id: 'usr_soowner' }
+const bot = { id: 'ag_soagent', owner_id: 'usr_soowner' }
 
-test('an expired sign-in that hides an app\'s tools shows as signed out and tells the agent to ask for Reconnect', async () => {
+test('an expired sign-in that hides an app\'s tools shows as signed out and tells the bot to ask for Reconnect', async () => {
   assert.equal((await connectionService.get({ actor: owner, id: 'cn_sophog0001' })).status, 'connected')
-  assert.deepEqual(await connectionService.tools({ agent }), [])
-  await connectionService.tools({ agent })
+  assert.deepEqual(await connectionService.tools({ bot }), [])
+  await connectionService.tools({ bot })
   assert.equal((await connectionService.get({ actor: owner, id: 'cn_sophog0001' })).status, 'signed_out')
   assert.equal((await db.selectFrom('tool_call').select('id').where('connection_id', '=', 'cn_sophog0001').execute()).length, 1, 'flagged once, not every turn')
-  assert.match((await connectionService.unreachable({ agent })).join('\n'), /PostHog \[cn_sophog0001\]: signed out.*Reconnect/)
+  assert.match((await connectionService.unreachable({ bot })).join('\n'), /PostHog \[cn_sophog0001\]: signed out.*Reconnect/)
 })

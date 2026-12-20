@@ -1,4 +1,4 @@
-import { agentTools, type ToolCall } from '../../helpers/agent-tools.ts'
+import { botTools, type ToolCall } from '../../helpers/bot-tools.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { db, migrate } from '../../../src/server/platform/db.ts'
@@ -16,7 +16,7 @@ await db.insertInto('channel').values({ id: 'ch_rtgteleg', agent_id: 'ag_rtgagen
 const { told } = appWakes()
 const origin = { platform: 'telegram', chat_id: '15550002222', chat_type: 'dm', chat_name: 'Mo', user_id: '15550002222' }
 
-const mcp = () => agentTools('ag_rtgagent')
+const mcp = () => botTools('ag_rtgagent')
 
 const textOf = (result: ToolCall) => (result.content as { text: string }[])[0].text
 

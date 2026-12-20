@@ -2,7 +2,7 @@ import { request as httpRequest, type ClientRequest, type IncomingHttpHeaders, t
 import { request as httpsRequest } from 'node:https'
 import type { Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
-import { sleep } from '../../server/agents/sleep.ts'
+import { sleep } from '../../server/bots/sleep.ts'
 import { forgetPort, portOf, type Hop } from '../../server/platform/agentd.ts'
 import { HttpError, messageOf } from '../../server/platform/http-error.ts'
 import { HOME_ORG, orgScope } from '../../server/platform/org-scope.ts'
@@ -29,7 +29,7 @@ export const livePreviews = {
     const at = atOf(req.url)
     if (!at) return false
     reach(at).then(({ target, hop }) => {
-      const waiting = () => page({ res, status: 200, retry: true, text: `Waiting for the dev server on port ${target.port}. This page retries by itself. If the agent’s computer slept, ask the agent to start the dev server again.` })
+      const waiting = () => page({ res, status: 200, retry: true, text: `Waiting for the dev server on port ${target.port}. This page retries by itself. If the bot’s computer slept, ask the bot to start the dev server again.` })
       const up = send({ hop, method: req.method ?? 'GET', path: req.url ?? '/', headers: headersOf({ req, hop }) })
       up.on('response', (back) => {
         if (GATEWAY.has(back.statusCode ?? 502) && req.headers.accept?.includes('text/html')) {
@@ -97,9 +97,9 @@ function reach(at: At): Promise<{ target: Target; hop: Hop }> {
   return orgScope.run(at.org, async () => {
     const target = await artifactService.liveTarget({ token: at.token })
     if (!target) throw new HttpError(404, 'This live preview has ended. Open the published version instead.')
-    if (!target.awake) throw new HttpError(409, 'This live preview is asleep. Ask the agent to start it again.')
+    if (!target.awake) throw new HttpError(409, 'This live preview is asleep. Ask the bot to start it again.')
     void sleep.touch(target.agentId).catch(() => undefined)
-    return { target, hop: await portOf({ agentId: target.agentId, net: target.net, port: target.port }) }
+    return { target, hop: await portOf({ botId: target.agentId, net: target.net, port: target.port }) }
   })
 }
 

@@ -1,4 +1,4 @@
-import type { ContentRef } from './agent.ts'
+import type { ContentRef } from './bot.ts'
 import { HttpError } from '../server/platform/http-error.ts'
 
 export function pathOf(ref: ContentRef): string {
@@ -7,7 +7,7 @@ export function pathOf(ref: ContentRef): string {
     case 'file': return `home/${ref.name}`
     case 'upload': return `home/uploads/${ref.name}`
     case 'cache': return `cache/${ref.name}`
-    case 'instructions': throw new HttpError(400, 'Instructions change through the agent\'s settings.')
+    case 'instructions': throw new HttpError(400, 'Instructions change through the bot\'s settings.')
   }
 }
 

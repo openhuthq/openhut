@@ -55,7 +55,7 @@ export const prWatch = {
         if (fails === 1 || terminal) log.warn({ event: 'progress.pr_check_failed', agent: row.agent_id, thread: row.thread_id, repo: row.repo, pr: row.number, terminal, error })
       }
       try {
-        if (!tokens.has(row.agent_id)) tokens.set(row.agent_id, github.gitToken({ agentId: row.agent_id }).then((token) => ({ token }), (err: unknown) => ({ error: messageOf(err) })))
+        if (!tokens.has(row.agent_id)) tokens.set(row.agent_id, github.gitToken({ botId: row.agent_id }).then((token) => ({ token }), (err: unknown) => ({ error: messageOf(err) })))
         const access = await tokens.get(row.agent_id)!
         if ('error' in access) {
           await fail({ terminal: true, error: access.error })

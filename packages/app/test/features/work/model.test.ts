@@ -6,9 +6,9 @@ import type { Thread } from '@openhut/common/threads/thread.ts'
 const NOW = Date.parse('2026-11-29T12:00:00Z')
 const hoursAgo = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString()
 
-function work(id: string, patch: Partial<Work['progress']> & { agentId?: string; updatedAt?: string } = {}): Work {
-  const { agentId = 'ag_1', updatedAt = hoursAgo(1), ...progress } = patch
-  return { id, agentId, title: id, updatedAt, progress: { state: 'working', waitingOn: null, owner: null, steps: [], links: [], ...progress } } as Work
+function work(id: string, patch: Partial<Work['progress']> & { botId?: string; updatedAt?: string } = {}): Work {
+  const { botId = 'ag_1', updatedAt = hoursAgo(1), ...progress } = patch
+  return { id, agentId: botId, title: id, updatedAt, progress: { state: 'working', waitingOn: null, owner: null, steps: [], links: [], ...progress } } as Work
 }
 
 test('only threads with progress are work', () => {
@@ -27,13 +27,13 @@ test('settled and snoozed threads stay off the board', () => {
   assert.deepEqual(boardColumns({ threads: [settled, { ...work('later'), snoozedUntil: '2099-01-01T09:00:00Z' }, work('w')], now: NOW }).map((column) => [column.label, column.threads.map((each) => each.id)]), [['Needs you', []], ['Working', ['w']], ['In review', []], ['Finished', []]])
 })
 
-test('the filter reads and writes the URL, and narrows by agent and status', () => {
+test('the filter reads and writes the URL, and narrows by bot and status', () => {
   const filter = readFilter('?status=needs_you,bogus&agent=ag_2')
   assert.deepEqual(filter, { status: ['needs_you'], agent: ['ag_2'] })
   assert.equal(filterSearch(filter), '?status=needs_you&agent=ag_2')
   assert.equal(filterSearch({ status: [], agent: [] }), '')
   assert.deepEqual(toggled({ list: ['a'], value: 'a' }), [])
-  const shown = filterBoard({ threads: [work('x', { state: 'needs_you', agentId: 'ag_2' }), work('y', { state: 'needs_you' })], filter, now: NOW })
+  const shown = filterBoard({ threads: [work('x', { state: 'needs_you', botId: 'ag_2' }), work('y', { state: 'needs_you' })], filter, now: NOW })
   assert.deepEqual(shown.map((column) => column.threads.map((each) => each.id)), [['x']])
 })
 

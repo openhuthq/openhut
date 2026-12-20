@@ -26,7 +26,7 @@ export const servedByProxy = (address = settings.address()): boolean => config.b
 export function checkAddress(url: string): string {
   const parsed = URL.canParse(url) ? new URL(url) : undefined
   if (parsed?.protocol !== 'https:' || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(parsed.hostname) || /^[\d.]+$/.test(parsed.hostname)) {
-    throw new HttpError(400, 'Enter the HTTPS address people will open, like https://agents.example.com. Its DNS must point at this server, or add the port your own HTTPS proxy serves it on, like https://box.tailnet.ts.net:8443.', { param: 'address' })
+    throw new HttpError(400, 'Enter the HTTPS address people will open, like https://bots.example.com. Its DNS must point at this server, or add the port your own HTTPS proxy serves it on, like https://box.tailnet.ts.net:8443.', { param: 'address' })
   }
   return parsed.origin
 }

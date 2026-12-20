@@ -1,10 +1,10 @@
 import * as z from 'zod'
 import * as mini from 'zod/mini'
-import { AddSecret, SECRET_HEADER, secretPlaceholder } from '@openhut/common/agents/secret.ts'
+import { AddSecret, SECRET_HEADER, secretPlaceholder } from '@openhut/common/bots/secret.ts'
 import { defineAsk, definePlugin } from '../../core/plugin.ts'
-import { secretService } from '../../server/agents/secret-service.ts'
+import { secretService } from '../../server/bots/secret-service.ts'
 import { describeIssues, HttpError } from '../../server/platform/http-error.ts'
-import { secretController } from '../../server/agents/secret-controller.ts'
+import { secretController } from '../../server/bots/secret-controller.ts'
 import { createTables } from './tables.ts'
 
 const KEY_LINE = 'Paste the key, on one line, to save it.'
@@ -19,8 +19,8 @@ export const keys = definePlugin({
   name: 'keys',
   skill: { description: 'Ask your owner for an API key or token you need. You get a stand-in in your terminal, never the key.', guide: 'Ask for a key with connect and secret. Your owner pastes it in OpenHut; you never see it. Once saved, call the service through $OPENHUT_GATEWAY/x/<host>/<path> and OpenHut adds the key, only for the hosts you list. Never ask anyone to paste a key into a chat.' },
   migrate: createTables,
-  routes: () => ({ '/api/agent-keys': secretController }),
-  agent: ({ secrets }) => ({
+  routes: () => ({ '/api/bot-keys': secretController }),
+  bot: ({ secrets }) => ({
     instructions: keysNote(secrets),
     secrets: Object.fromEntries(secrets.map(({ name }) => [`OPENHUT_SECRET_${name}`, secretPlaceholder(name)])),
   }),
@@ -32,9 +32,9 @@ export const keys = definePlugin({
         const { name, hosts } = secretOf(input)
         return `Save a key, ${name}, sent only to ${hosts.join(', ')}`
       },
-      run: async ({ ask: { agentId, input }, answer }) => {
+      run: async ({ ask: { agentId: botId, input }, answer }) => {
         const secret = secretOf(input)
-        await secretService.save({ agentId, input: secret, value: answer.value })
+        await secretService.save({ botId, input: secret, value: answer.value })
         return `It's already in your terminal. You never see the key: call https://${secret.hosts[0]}/… as $OPENHUT_GATEWAY/x/${secret.hosts[0]}/… with the header "Authorization: Agent $OPENHUT_AGENT_TOKEN", and OpenHut adds it.`
       },
     }),

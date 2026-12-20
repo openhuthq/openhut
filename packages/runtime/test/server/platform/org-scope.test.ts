@@ -7,13 +7,13 @@ import { seal } from '../../../src/server/platform/secrets.ts'
 import { addPeople } from '../people.ts'
 
 const owner = () => orgScope.run('org_scopea', () => addPeople({ id: 'usr_scope', email: 'scope@example.com', role: 'owner' }))
-const agent = (id: string, net: number) => ({ id, name: id, owner_id: 'usr_scope', instructions: '#', model: 'sonnet', net, channel_key: seal('k'.repeat(48)) })
+const bot = (id: string, net: number) => ({ id, name: id, owner_id: 'usr_scope', instructions: '#', model: 'sonnet', net, channel_key: seal('k'.repeat(48)) })
 
 test('two orgs share every table and see nothing of each other', async () => {
   await migrate()
   await owner()
-  await orgScope.run('org_scopea', () => db.insertInto('agent').values(agent('ag_scopea1', 201)).execute())
-  await orgScope.run('org_scopeb', () => db.insertInto('agent').values(agent('ag_scopeb1', 202)).execute())
+  await orgScope.run('org_scopea', () => db.insertInto('agent').values(bot('ag_scopea1', 201)).execute())
+  await orgScope.run('org_scopeb', () => db.insertInto('agent').values(bot('ag_scopeb1', 202)).execute())
   await orgScope.run('org_scopea', () => db.insertInto('channel').values({ id: 'ch_scopea1', agent_id: 'ag_scopea1', kind: 'discord', status: 'linking', account: null, owner_address: '', open: false, allowed: '', secrets: '' }).execute())
 
   const read = (org: string) => orgScope.run(org, () => db.selectFrom('agent').select('id').where('id', 'like', 'ag_scope%').execute())
@@ -60,7 +60,7 @@ test('a query with no org fails once there are several orgs, unless it reads onl
 test('a response that carries another org’s row is refused', async () => {
   await migrate()
   await owner()
-  await orgScope.run('org_scopec', () => db.insertInto('agent').values(agent('ag_scopec1', 203)).execute())
+  await orgScope.run('org_scopec', () => db.insertInto('agent').values(bot('ag_scopec1', 203)).execute())
   const seen = await orgScope.track('org_scoped', async () => {
     await sql`select * from agent where id = 'ag_scopec1'`.execute(db)
     return orgScope.seen()
@@ -77,11 +77,11 @@ test('in Cloud a request finds its org by slug, and an org API without one is a 
     const app = Fastify({ rewriteUrl: orgScope.rewriteUrl })
     answerErrors(app)
     orgScope.hooks(app)
-    app.get('/api/agents', async () => ({ org: orgScope.current() }))
+    app.get('/api/bots', async () => ({ org: orgScope.current() }))
     app.get('/api/cloud/me', async () => ({ org: orgScope.maybe() ?? null }))
-    assert.deepEqual((await app.inject({ url: '/acme/api/agents' })).json(), { org: 'org_scopee' })
-    assert.equal((await app.inject({ url: '/api/agents' })).statusCode, 404)
-    assert.equal((await app.inject({ url: '/nobody/api/agents' })).statusCode, 404)
+    assert.deepEqual((await app.inject({ url: '/acme/api/bots' })).json(), { org: 'org_scopee' })
+    assert.equal((await app.inject({ url: '/api/bots' })).statusCode, 404)
+    assert.equal((await app.inject({ url: '/nobody/api/bots' })).statusCode, 404)
     assert.deepEqual((await app.inject({ url: '/api/cloud/me' })).json(), { org: null })
     await app.close()
   } finally {
@@ -93,7 +93,7 @@ test('in Cloud a request finds its org by slug, and an org API without one is a 
 test('loop sessions move from acp_session once, keeping only Pi\'s', async () => {
   await migrate()
   await owner()
-  await orgScope.run('org_scopeb', () => db.insertInto('agent').values(agent('ag_scopeb9', 209)).execute())
+  await orgScope.run('org_scopeb', () => db.insertInto('agent').values(bot('ag_scopeb9', 209)).execute())
   await orgScope.everywhere(async () => {
     await sql`create table acp_session (org_id text not null, agent_id text not null, harness text not null, key text not null, session text not null, updated_at timestamptz not null default now())`.execute(db)
     await sql`insert into acp_session (org_id, agent_id, harness, key, session) values ('org_scopeb', 'ag_scopeb9', 'pi', 'th_1', '7'), ('org_scopeb', 'ag_scopeb9', 'hermes', 'th_2', 'x')`.execute(db)

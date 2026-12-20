@@ -22,7 +22,7 @@ after(() => { if (!skip) for (const id of [one, two]) try { docker('rm', '-f', `
 const answer = ({ id = one, body, ...request }: Record<string, unknown> & { body?: string }) => ssh.answer({ on, request: { id, ...request }, body })
 const exec = (command: string, { id = one, timeoutMs }: { id?: string; timeoutMs?: number } = {}) => answer({ id, cmd: 'exec', command, timeoutMs }) as ReturnType<typeof ssh.run>
 
-test('an agent works in its own container: env, commands, exit codes and files', { skip }, async () => {
+test('a bot works in its own container: env, commands, exit codes and files', { skip }, async () => {
   await answer({ cmd: 'apply', files: { 'env.sh': 'export GREETING=\'it\'\\\'\'s me\'\n' } })
   assert.deepEqual(await exec(`echo "$GREETING"; pwd; echo oops >&2; exit 3`), { output: `it's me\n${bin}/openhut/${one}/home\noops\n`, code: 3, timedOut: false })
   const listing = exec('SECRET=hunter2; sleep 1')
@@ -44,7 +44,7 @@ test('a command that runs too long is stopped inside the container too', { skip 
   assert.deepEqual(await exec('exit 124'), { output: '', code: 124, timedOut: false })
 })
 
-test('two agents on one computer can\'t see each other, and stopping one leaves the other running', { skip }, async () => {
+test('two bots on one computer can\'t see each other, and stopping one leaves the other running', { skip }, async () => {
   assert.equal((await exec('echo private > note.txt', { id: two })).code, 0)
   const other = `${bin}/openhut/${two}/home/note.txt`
   assert.notEqual((await exec(`cat ${other}`)).code, 0)

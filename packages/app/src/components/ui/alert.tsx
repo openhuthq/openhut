@@ -3,12 +3,12 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 export const alertVariants = cva(
-  "group/alert relative grid w-full gap-0.5 rounded-lg border px-2.5 py-2 text-left text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4",
+  "group/alert relative grid min-w-0 w-full wrap-anywhere gap-0.5 rounded-lg border px-2.5 py-2 text-left text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_minmax(0,1fr)] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default: 'border-hair bg-card text-ink',
-        destructive: 'border-[color-mix(in_oklch,var(--fail)_30%,transparent)] bg-[color-mix(in_oklch,var(--fail)_6%,var(--card))] text-fail *:data-[slot=alert-description]:text-fail *:[svg]:text-current',
+        destructive: 'border-transparent bg-transparent text-ink *:data-[slot=alert-description]:text-ink *:[svg]:text-fail',
         warning: 'border-transparent bg-warning-subtle text-warning-strong *:data-[slot=alert-description]:text-warning-strong [&_a]:font-medium [&_a]:text-inherit',
       },
     },

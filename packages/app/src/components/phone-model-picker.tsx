@@ -13,7 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { find, glyphOf, matches, prices } from '@/lib/models'
 import { cn } from '@/lib/utils'
 
-const ROW = 'flex min-h-14 w-full items-center gap-3 border-0 border-b border-hair bg-transparent px-3 py-2 text-left text-[16px] [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action'
+const ROW = 'flex min-h-14 w-full items-center gap-3 border-0 border-b border-hair bg-transparent px-3 py-2 text-left text-[16px] [overflow-wrap:anywhere] focus-visible:bg-picked'
 
 export function PhoneModelPicker(props: ModelPickerProps) {
   const { providers, value, label, none, disabled, className, children, effort } = props
@@ -23,7 +23,7 @@ export function PhoneModelPicker(props: ModelPickerProps) {
   const { split, model } = find({ providers, key: value })
   const description = split ? [model?.name ?? split.model, providerInfo(split.provider).short, effort && reasons(split.provider) && EFFORT_NAMES[effort]].filter(Boolean).join(', ') : none?.name ?? 'Choose a model'
   return <>
-    <button ref={trigger} type="button" className={cn(className ?? SOFT_TRIGGER, 'phone:h-auto phone:min-h-11 phone:py-1.5 focus-visible:ring-2 focus-visible:ring-action')} disabled={disabled}
+    <button ref={trigger} type="button" className={cn(className ?? SOFT_TRIGGER, 'phone:h-auto phone:min-h-11 phone:py-1.5 focus-visible:bg-picked')} disabled={disabled}
       aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}: ${description}`} onClick={() => setOpen(true)}>
       {children}
     </button>
@@ -36,7 +36,7 @@ export function PhoneModelPicker(props: ModelPickerProps) {
 function fitViewport(element: HTMLDivElement | null) {
   const viewport = window.visualViewport
   if (!viewport || !element) return
-  const resize = () => { element.style.maxHeight = `calc(${viewport.height}px - env(safe-area-inset-top))` }
+  const resize = () => { element.style.maxHeight = viewport.scale === 1 ? `calc(${viewport.height}px - env(safe-area-inset-top))` : '' }
   resize()
   viewport.addEventListener('resize', resize)
   return () => viewport.removeEventListener('resize', resize)
@@ -49,14 +49,25 @@ function PickerDialog({ providers, only, except, value, onSetUp, onPick, onEffor
   const connected = (id: ProviderId) => providers?.find((p) => p.id === id && p.connected)
   const provider = shown && offered.some(({ id }) => id === shown) && connected(shown)
   const navigation = useRef<HTMLButtonElement>(null)
-  useLayoutEffect(() => { navigation.current?.focus({ preventScroll: true }) }, [shown])
+  const choices = useRef<HTMLDivElement>(null)
+  const previous = useRef<{ id: string; top: number } | null>(null)
+  useLayoutEffect(() => {
+    const list = choices.current
+    const saved = previous.current
+    if (list && saved) {
+      list.scrollTop = saved.top
+      const choice = list.querySelector<HTMLButtonElement>(`[data-provider="${CSS.escape(saved.id)}"]`)
+      if (choice && !choice.disabled) return choice.focus({ preventScroll: true })
+    }
+    navigation.current?.focus({ preventScroll: true })
+  }, [shown])
   return <Dialog size="full" nested onClose={close} className="flex-col">
     <div ref={fitViewport} data-model-picker className="flex min-h-0 flex-1 flex-col [container-type:size]">
       <PageHeader as={DialogTitle} title={phoneTitle ?? label}
         leading={<PhoneNav ref={navigation} back={!!provider && !only} onClick={provider && !only ? () => show(undefined) : close} />} />
       {provider ? <PhoneModels key={provider.id} provider={provider} value={value} effort={onEffort && reasons(provider.id) ? effort : undefined}
         onPick={(key, draft) => { close(); onPick(key, draft) }} /> :
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3">
+        <div ref={choices} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3">
           {none && <button type="button" className={ROW} aria-pressed={value === null} onClick={() => { close(); if (value !== null) onPick(null) }}>{none.icon}{none.name}{value === null && <Check />}</button>}
           {(['subscription', 'key'] as const).map((kind) => {
             const group = offered.filter((info) => info.kind === kind)
@@ -65,8 +76,8 @@ function PickerDialog({ providers, only, except, value, onSetUp, onPick, onEffor
               {group.map(({ id, short }) => {
                 const ready = connected(id)
                 const current = split?.provider === id && model?.on
-                return <button type="button" key={id} aria-current={current || undefined} disabled={!ready && !onSetUp} className={cn(ROW, 'disabled:text-mute')} onClick={() => {
-                  if (ready) show(id)
+                return <button type="button" key={id} data-provider={id} aria-current={current || undefined} disabled={!ready && !onSetUp} className={cn(ROW, 'disabled:text-mute')} onClick={() => {
+                  if (ready) { previous.current = { id, top: choices.current?.scrollTop ?? 0 }; show(id) }
                   else { close(); onSetUp?.(id) }
                 }}>
                   <Glyph name={id} size={20} />
@@ -111,21 +122,21 @@ function PhoneModels({ provider, value, effort, onPick }: Pick<ModelPickerProps,
       <I icon={Search01Icon} className="pointer-events-none absolute left-3 z-10 size-5 text-mute" />
       <Input ref={search} type="search" autoComplete="off" placeholder="Search models" aria-label="Search models" value={query} onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }}
-        className="h-11 rounded-xl border-0 bg-soft pl-10 focus:ring-2 focus:ring-action phone:text-[16px]" />
+        className="h-11 rounded-lg border border-transparent bg-soft pl-10 focus:border-ink phone:text-[16px]" />
     </div>}
     <div ref={list} role="group" aria-label="Models" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3">
       {results.map((model) => {
         const key = keyOf(model.id)
         const picked = draft.key === key
         const side = provider.kind === 'key' && prices(model)
-        return <button key={key} type="button" aria-pressed={picked} className={cn(ROW, picked && 'rounded-xl border-transparent bg-primary/10 font-semibold text-action')}
+        return <button key={key} type="button" aria-pressed={picked} className={cn(ROW, picked && 'rounded-lg border-transparent font-semibold text-ink')}
           onClick={(event) => {
             event.currentTarget.focus({ preventScroll: true })
             if (!picked) setDraft({ key, effort })
           }}>
           {provider.kind === 'key' && <Glyph name={glyphOf({ provider: provider.id, model: model.id })} size={18} />}
           <span className="min-w-0 flex-1">{model.name}{side && <span className="block text-[14px] font-normal text-mute">{side}</span>}</span>
-          {picked && <Check />}
+          <span className="size-6 shrink-0">{picked && <Check />}</span>
         </button>
       })}
       {!results.length && <p role="status" className="mx-3 text-mute">No model matches</p>}
@@ -136,10 +147,10 @@ function PhoneModels({ provider, value, effort, onPick }: Pick<ModelPickerProps,
     {selected && (effort || changed) && <footer className="shrink-0 border-t border-hair px-4 py-2">
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 truncate text-[15px] font-medium">{changed || query ? selected.name : 'Reasoning effort'}</span>
-        {changed && <Button type="button" className="rounded-full focus-visible:ring-2 focus-visible:ring-action" onClick={() => onPick(draft.key, draft.effort)}>Done</Button>}
+        {changed && <Button type="button" className="rounded-full focus-visible:underline" onClick={() => onPick(draft.key, draft.effort)}>Done</Button>}
       </div>
       {draft.effort && <ToggleGroup variant="segmented" aria-label={`Reasoning effort for ${selected.name}`} className="mt-1.5 flex w-full rounded-xl" value={draft.effort} onPick={(next) => setDraft({ ...draft, effort: next as Effort })}>
-        {EFFORTS.map((each) => <ToggleGroupItem key={each} type="button" value={each} className="h-11 min-w-0 flex-1 justify-center rounded-[10px] px-0 focus-visible:ring-2 focus-visible:ring-action data-pressed:text-action phone:text-[14px]">{EFFORT_NAMES[each]}</ToggleGroupItem>)}
+        {EFFORTS.map((each) => <ToggleGroupItem key={each} type="button" value={each} className="h-11 min-w-0 flex-1 justify-center rounded-[10px] px-0 focus-visible:bg-picked data-pressed:text-action phone:text-[14px]">{EFFORT_NAMES[each]}</ToggleGroupItem>)}
       </ToggleGroup>}
     </footer>}
   </>

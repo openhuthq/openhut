@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
-import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
+import { EGGHEAD } from '@openhut/common/bots/profiles.ts'
 import { KEY_PROVIDERS, PROVIDERS, type ProviderId } from '@openhut/common/models/provider.ts'
 import { Claude, ChatGPT } from '@/cloud/team-sign-in'
 import { ErrorNote } from '@/components/error-note'
@@ -8,13 +8,13 @@ import { Glyph } from '@/components/glyph'
 import { I } from '@/components/kit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { FacePicker } from '@/features/agents/components/face-picker'
+import { FacePicker } from '@/features/bots/components/face-picker'
 import { BIG, EntryScreen } from '@/features/auth/entry'
 import { useConnectProvider } from '@/features/models/api'
-import { agentPath } from '@/config/paths'
+import { botPath } from '@/config/paths'
 import { formValues } from '@/lib/form'
 import { firstModel } from '@/lib/models'
-import { useAgents, useUpdateAgent } from '@/lib/queries/agents'
+import { useBots, useUpdateBot } from '@/lib/queries/bots'
 import { useMe } from '@/lib/queries/people'
 import { useProviders } from '@/lib/queries/models'
 import { navigate } from '@/lib/router'
@@ -27,30 +27,30 @@ export function Welcome() {
   const [face, setFace] = useState<string>()
   const me = useMe()
   const providers = useProviders()
-  const agents = useAgents()
-  const hut = agents.data?.find((agent) => agent.profile === EGGHEAD.profile)
-  const update = useUpdateAgent(hut?.id ?? '')
+  const bots = useBots()
+  const hut = bots.data?.find((bot) => bot.profile === EGGHEAD.profile)
+  const update = useUpdateBot(hut?.id ?? '')
   const back = { label: 'Choose another model', onClick: () => { finish(undefined); pick(undefined) } }
   if (connected) {
     const model = firstModel(providers.data, connected)
     return <form onSubmit={(event) => {
       const field = formValues(event)
       const name = field('name').trim()
-      if (hut && model && name) update.mutate({ name, face: field('face'), model }, { onSuccess: async () => { await me.refetch(); navigate(agentPath({ agentId: hut.id }), true) } })
+      if (hut && model && name) update.mutate({ name, face: field('face'), model }, { onSuccess: async () => { await me.refetch(); navigate(botPath({ botId: hut.id }), true) } })
     }}>
-      <EntryScreen title="Meet your first agent" back={back}
+      <EntryScreen title="Meet your first bot" back={back}
         panel={{ mood: 'done', face }}
         icon={<div className="mb-5 flex h-24 items-center justify-center min-[900px]:order-last min-[900px]:mt-4 min-[900px]:mb-0 min-[900px]:h-20"><FacePicker initial={EGGHEAD.face} onFaceChange={setFace} compact /></div>}>
-        <label htmlFor="agent-name" className="-mb-1.5 text-[13px] font-medium phone:sr-only">Agent name</label>
-        <Input id="agent-name" name="name" required maxLength={40} defaultValue={EGGHEAD.name} autoComplete="off" className="h-10 text-base phone:h-12 phone:text-center" />
-        <ErrorNote message={update.error?.message ?? agents.error?.message ?? providers.error?.message} />
-        {!hut && !agents.isFetching && <Button type="button" variant="link" onClick={() => void agents.refetch()}>Check for your agent</Button>}
+        <label htmlFor="bot-name" className="-mb-1.5 text-[13px] font-medium phone:sr-only">Bot name</label>
+        <Input id="bot-name" name="name" required maxLength={40} defaultValue={EGGHEAD.name} autoComplete="off" className="h-10 text-base phone:h-12 phone:text-center" />
+        <ErrorNote message={update.error?.message ?? bots.error?.message ?? providers.error?.message} />
+        {!hut && !bots.isFetching && <Button type="button" variant="link" onClick={() => void bots.refetch()}>Check for your bot</Button>}
         {!model && !providers.isFetching && <Button type="button" variant="link" onClick={() => void providers.refetch()}>Check for models again</Button>}
         <Button type="submit" className={BIG} disabled={!hut || !model || update.isPending}>Start chatting</Button>
       </EntryScreen>
     </form>
   }
-  return <EntryScreen title="How your agent thinks" panel={{ mood: picked ? 'working' : 'thinking' }}>
+  return <EntryScreen title="How your bot thinks" panel={{ mood: picked ? 'working' : 'thinking' }}>
     <div className="divide-y divide-hair border-y border-hair">{choices.map((provider) => {
       const { id, short, blurb } = provider
       const active = picked === id

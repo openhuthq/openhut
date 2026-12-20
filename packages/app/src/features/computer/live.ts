@@ -8,7 +8,7 @@ const BEAT_MS = 10_000
 
 export type Action = { action: string; url: string; at: number }
 
-export function useLive(agentId: string) {
+export function useLive(botId: string) {
   const [state, setState] = useState<'connecting' | 'live' | 'closed'>('connecting')
   const [page, setPage] = useState({ url: '', title: '' })
   const [held, setHeld] = useState(false)
@@ -33,7 +33,7 @@ export function useLive(agentId: string) {
     }
     const connect = () => {
       channel.current = openChannel({
-        path: `/api/agents/${encodeURIComponent(agentId)}/computer`,
+        path: `/api/bots/${encodeURIComponent(botId)}/computer`,
         onLine: (line) => {
           const message = parse(line)
           if (!message) return
@@ -67,7 +67,7 @@ export function useLive(agentId: string) {
           setState('connecting')
           if (code >= 4000) {
             setState('closed')
-            setError(reason || 'Couldn\'t open the agent\'s computer. Close this and open it again.')
+            setError(reason || 'Couldn\'t open the bot\'s computer. Close this and open it again.')
           } else if (!stopped) retry = setTimeout(connect, RETRY_MS)
         },
       })
@@ -78,7 +78,7 @@ export function useLive(agentId: string) {
       clearTimeout(retry)
       channel.current?.close()
     }
-  }, [agentId])
+  }, [botId])
   const send = (message: object) => channel.current?.send(JSON.stringify(message))
   const input = () => {
     if (Date.now() - beatAt.current < BEAT_MS) return

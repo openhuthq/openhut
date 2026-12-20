@@ -1,5 +1,5 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
-import { agentService } from '../agents/agent-service.ts'
+import { botService } from '../bots/bot-service.ts'
 import { CreateThread, DeleteThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, MOVED, ReadFile, ReadTurn, TurnParams, UpdateThread, RetryReply, SendChat, StopThread, UploadFile } from '@openhut/common/threads/thread.ts'
 import { IdParams, listOf } from '../platform/responses.ts'
 import { requireSignIn, who } from '../team/identity.ts'
@@ -22,13 +22,13 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
   app.post('/', CreateRequest, async (req) => {
     const actor = await who(req)
     const made = await threadService.create({ actor, body: req.body })
-    await inbox.receive({ agentId: made.agentId, where: made.id, said: [made.said] }).catch((err: unknown) => log.warn({ event: 'thread.chat_failed', thread: made.id, error: messageOf(err) }))
+    await inbox.receive({ botId: made.agentId, where: made.id, said: [made.said] }).catch((err: unknown) => log.warn({ event: 'thread.chat_failed', thread: made.id, error: messageOf(err) }))
     return threadService.view({ actor, id: made.id })
   })
 
   app.get('/:id', { schema: { params: IdParams } }, async (req) => {
     const actor = await who(req)
-    await agentService.requireVisible({ actor, id: await threadService.agentIdOf(req.params.id) })
+    await botService.requireVisible({ actor, id: await threadService.botIdOf(req.params.id) })
     return threadService.get({ id: req.params.id, actor })
   })
 
@@ -48,12 +48,12 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
   app.post('/:id/messages', ChatRequest, async (req, reply) => {
     const sent = await threadService.chat({ actor: await who(req), id: req.params.id, body: req.body })
     if (sent.movedTo && sent.said) {
-      await inbox.receive({ agentId: sent.agentId, where: sent.movedTo, said: [sent.said] }).catch((err: unknown) => log.warn({ event: 'thread.chat_failed', thread: sent.movedTo, error: messageOf(err) }))
+      await inbox.receive({ botId: sent.agentId, where: sent.movedTo, said: [sent.said] }).catch((err: unknown) => log.warn({ event: 'thread.chat_failed', thread: sent.movedTo, error: messageOf(err) }))
       return reply.header(MOVED, sent.movedTo).send()
     }
     if (sent.duplicate) return threadService.follow({ after: Promise.resolve(threadService.currentTurn(req.params.id)), reply })
     const after = threadService.nextTurn(req.params.id)
-    await (sent.said ? inbox.receive({ agentId: sent.agentId, where: req.params.id, said: [sent.said] }) : chat.flush(req.params.id)).catch((err: unknown) => log.warn({ event: 'thread.chat_failed', thread: req.params.id, error: messageOf(err) }))
+    await (sent.said ? inbox.receive({ botId: sent.agentId, where: req.params.id, said: [sent.said] }) : chat.flush(req.params.id)).catch((err: unknown) => log.warn({ event: 'thread.chat_failed', thread: req.params.id, error: messageOf(err) }))
     return threadService.follow({ after, reply })
   })
 
@@ -69,8 +69,8 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
   app.post('/:id/stops', StopRequest, async (req) => {
     const actor = await who(req)
     const run = await runOf({ threadId: req.params.id })
-    if (!run) return threadService.stop({ actor, id: req.params.id, agentId: req.query.agentId, keep: req.query.keep === 'true', at: arrived.get(req) })
-    await agentService.requireUse({ actor, id: run.lead_id })
+    if (!run) return threadService.stop({ actor, id: req.params.id, botId: req.query.agentId, keep: req.query.keep === 'true', at: arrived.get(req) })
+    await botService.requireUse({ actor, id: run.lead_id })
     await runs.stop(run)
     return threadService.view({ actor, id: req.params.id })
   })

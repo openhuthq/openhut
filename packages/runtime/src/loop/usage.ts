@@ -30,10 +30,10 @@ export async function modelUsage(visible: Set<string>): Promise<Map<string, Mode
         and r.seq = (select max(seq) from document_revisions where document_id = d.id)
       join json_each(r.content, '$.models') m
       group by agent, model`, JSON.stringify(sessions))
-    for (const agent of new Set(rows.map((row) => row.agent))) {
-      const used = rows.filter((row) => row.agent === agent)
+    for (const bot of new Set(rows.map((row) => row.agent))) {
+      const used = rows.filter((row) => row.agent === bot)
       const sum = (of: (row: (typeof rows)[number]) => number) => used.reduce((all, row) => all + of(row), 0)
-      totals.set(agent, { input: sum((row) => row.input), output: sum((row) => row.output), cached: sum((row) => row.cacheRead + row.cacheWrite), total: sum((row) => row.total), cost: await listCost(used) })
+      totals.set(bot, { input: sum((row) => row.input), output: sum((row) => row.output), cached: sum((row) => row.cacheRead + row.cacheWrite), total: sum((row) => row.total), cost: await listCost(used) })
     }
     return totals
   } finally {

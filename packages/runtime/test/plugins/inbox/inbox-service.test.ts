@@ -1,4 +1,4 @@
-import { agentTools } from '../../helpers/agent-tools.ts'
+import { botTools } from '../../helpers/bot-tools.ts'
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
@@ -14,8 +14,8 @@ import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
-import { agentService } from '../../../src/server/agents/agent-service.ts'
-import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
+import { botService } from '../../../src/server/bots/bot-service.ts'
+import { fakeAgentd, refresh, signIn } from '../../server/bots/signed-in.ts'
 import { appWakes } from '../chat/app-wakes.ts'
 import { addPeople } from '../../server/people.ts'
 
@@ -42,7 +42,7 @@ const post = ({ id, body, headers }: { id: string; body: string | Buffer; header
   app.inject({ method: 'POST', url: `/inbox/${id}`, payload: body, headers: { 'content-type': 'application/cloudevents+json', ...headers } })
 const settle = settled
 
-test('a DigitalOcean alert with a valid signature reaches the agent\'s chat as a message with the raw payload', async () => {
+test('a DigitalOcean alert with a valid signature reaches the bot\'s chat as a message with the raw payload', async () => {
   const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'DO Postgres alerts' })
   assert.match(hook.url, /\/inbox\/wh_[a-z0-9]{8}$/)
   const body = alert('evt-1')
@@ -53,7 +53,7 @@ test('a DigitalOcean alert with a valid signature reaches the agent\'s chat as a
   assert.equal(told.length, 1)
   assert.match(told[0].text, /^Webhook wh_[a-z0-9]+ "DO Postgres alerts" was just called\./)
   assert.ok(told[0].text.endsWith(body))
-  assert.ok((await inboxService.webhooks({ actor: owner, agentId: 'ag_hookpuls' }))[0].lastAt)
+  assert.ok((await inboxService.webhooks({ actor: owner, botId: 'ag_hookpuls' }))[0].lastAt)
 })
 
 test('a bad or stale signature is refused with 401 and nothing is delivered', async () => {
@@ -105,8 +105,8 @@ test('a rotated secret stops the old one, and a deleted hook is gone', async () 
   assert.equal((await post({ id: hook.id, body: '{"a":2}', headers: { authorization: `Bearer ${rotated.secret}` } })).statusCode, 404)
 })
 
-test('webhook with a name waits for approval; approving creates the webhook and tells the agent its address, and its calls run on the server', async () => {
-  const client = await agentTools('ag_hookpuls')
+test('webhook with a name waits for approval; approving creates the webhook and tells the bot its address, and its calls run on the server', async () => {
+  const client = await botTools('ag_hookpuls')
   const described = JSON.parse(((await client.callTool({ name: 'describe_tool', arguments: { names: ['webhook'] } })).content as { text: string }[])[0]!.text) as { name: string; schema: { properties: Record<string, { enum?: string[] }> } }[]
   const listed = new Map(described.map((each) => [each.name, each.schema]))
   assert.deepEqual(Object.keys(listed.get('webhook')?.properties ?? {}).sort(), ['card', 'description', 'filter', 'fingerprint', 'id', 'name', 'setup', 'thread', 'threads'])
@@ -116,10 +116,10 @@ test('webhook with a name waits for approval; approving creates the webhook and 
   const text = (asked.content as { text: string }[])[0].text
   assert.match(text, /^Asked for approval \(ask_[a-z0-9]+\): Add a webhook named DO Postgres alerts\./)
   const id = /ask_[a-z0-9]+/.exec(text)?.[0] ?? ''
-  const known = new Set((await inboxService.webhooks({ actor: owner, agentId: 'ag_hookpuls' })).map((each) => each.id))
+  const known = new Set((await inboxService.webhooks({ actor: owner, botId: 'ag_hookpuls' })).map((each) => each.id))
   const approved = await asks.approve({ actor: owner, id })
   assert.equal(approved.status, 'done')
-  const hook = (await inboxService.webhooks({ actor: owner, agentId: 'ag_hookpuls' })).find((each) => !known.has(each.id))
+  const hook = (await inboxService.webhooks({ actor: owner, botId: 'ag_hookpuls' })).find((each) => !known.has(each.id))
   assert.equal(hook?.threads, 'each')
   const hookId = hook?.id ?? ''
 
@@ -135,14 +135,14 @@ test('webhook with a name waits for approval; approving creates the webhook and 
 
 test('a routine set up in Slack runs in its own thread in the app, and can run with no end date', async () => {
   const slack = { platform: 'slack', chat_id: 'C0ALERTS', chat_type: 'group', chat_name: 'db-alerts' }
-  const reply = await routineService.schedule({ agentId: 'ag_hookpuls', input: { name: 'Check slow queries', plan: 'Look at pg_stat_statements.', cron: '0 9 * * *', origin: slack } })
+  const reply = await routineService.schedule({ botId: 'ag_hookpuls', input: { name: 'Check slow queries', plan: 'Look at pg_stat_statements.', cron: '0 9 * * *', origin: slack } })
   assert.match(reply, /in its own thread in the OpenHut app/)
   const id = /rt_[a-z0-9]+/.exec(reply)?.[0] ?? ''
   const row = await db.selectFrom('routine').select('origin').where('id', '=', id).executeTakeFirstOrThrow()
   const origin = JSON.parse(row.origin) as { platform: string; chat_id: string }
   assert.equal(origin.platform, 'api_server')
   assert.equal((await threadService.get({ id: origin.chat_id })).title, 'Check slow queries')
-  const before = (await inboxService.routines({ actor: owner, agentId: 'ag_hookpuls' })).find((each) => each.id === id)
+  const before = (await inboxService.routines({ actor: owner, botId: 'ag_hookpuls' })).find((each) => each.id === id)
   assert.ok(before?.until)
   assert.equal((await inboxService.updateRoutine({ actor: owner, id, until: null })).until, null)
 })
@@ -152,20 +152,20 @@ test('the owner sees the last payload a webhook got', async () => {
   assert.equal(hook.lastPayload, null)
   await post({ id: hook.id, body: '{"n":1}', headers: { authorization: `Bearer ${hook.secret}` } })
   await post({ id: hook.id, body: '{"n":2}', headers: { authorization: `Bearer ${hook.secret}` } })
-  const listed = (await inboxService.webhooks({ actor: owner, agentId: 'ag_hookpuls' })).find((each) => each.id === hook.id)
+  const listed = (await inboxService.webhooks({ actor: owner, botId: 'ag_hookpuls' })).find((each) => each.id === hook.id)
   assert.equal(listed?.lastPayload, '{"n":2}')
 })
 
-test('a member who can chat with a whole-team agent can\'t touch its webhooks or routines, or approve add_webhook', async () => {
+test('a member who can chat with a whole-team bot can\'t touch its webhooks or routines, or approve add_webhook', async () => {
   await addPeople({ id: 'usr_hookmmbr', email: 'member@example.com', role: 'member', removed_at: null })
   const member = { id: 'usr_hookmmbr', email: 'member@example.com', role: 'member' as const }
-  await agentService.update({ actor: owner, id: 'ag_hookpuls', patch: { shared: true } })
-  assert.equal((await agentService.requireUse({ actor: member, id: 'ag_hookpuls' })).id, 'ag_hookpuls')
+  await botService.update({ actor: owner, id: 'ag_hookpuls', patch: { shared: true } })
+  assert.equal((await botService.requireUse({ actor: member, id: 'ag_hookpuls' })).id, 'ag_hookpuls')
   const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'Owner only' })
-  const routine = /rt_[a-z0-9]+/.exec(await routineService.schedule({ agentId: 'ag_hookpuls', input: { name: 'Nightly', plan: 'x', cron: '0 3 * * *', origin: { platform: 'slack', chat_id: 'C0ALERTS', chat_type: 'group', chat_name: 'db-alerts' } } }))?.[0] ?? ''
+  const routine = /rt_[a-z0-9]+/.exec(await routineService.schedule({ botId: 'ag_hookpuls', input: { name: 'Nightly', plan: 'x', cron: '0 3 * * *', origin: { platform: 'slack', chat_id: 'C0ALERTS', chat_type: 'group', chat_name: 'db-alerts' } } }))?.[0] ?? ''
   await db.insertInto('ask').values({ id: 'chg_hookmmbr', agent_id: 'ag_hookpuls', kind: 'add_webhook', input: JSON.stringify({ name: 'Sneaky' }), title: 'Add a webhook named Sneaky', why: 'x', origin: JSON.stringify({ platform: 'slack', chat_id: 'C0ALERTS' }), expires_at: new Date(Date.now() + 60_000) }).execute()
   for (const attempt of [
-    inboxService.webhooks({ actor: member, agentId: 'ag_hookpuls' }),
+    inboxService.webhooks({ actor: member, botId: 'ag_hookpuls' }),
     inboxService.createSource({ actor: member, agentId: 'ag_hookpuls', name: 'Mine' }),
     inboxService.updateWebhook({ actor: member, id: hook.id, name: 'Renamed' }),
     inboxService.rotateSecret({ actor: member, id: hook.id }),
@@ -200,11 +200,11 @@ test('in group mode an alert and its recovery share a thread; a resend is counte
   assert.equal((await doPost({ hook, body: doAlert({ id: 'g-1', state: 'STATE_TRIGGERED', value: 93.4, time: '2026-11-26T10:00:00Z' }) })).json().repeat, false)
   await settle()
   assert.match(told[first].text, /First call webhook with id wh_/)
-  const saved = await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, thread: DO_THREAD, card: DO_CARD, filter: 'p => p.data.value > 50', fingerprint: 'p => p.id' })
+  const saved = await inboxService.setThreads({ botId: 'ag_hookpuls', id: hook.id, thread: DO_THREAD, card: DO_CARD, filter: 'p => p.data.value > 50', fingerprint: 'p => p.id' })
   assert.match(saved, /- filter: keep\n- fingerprint: "g-1"\n- thread: "pulse-db\/CPU high"\n- card: \{"title":"CPU high · pulse-db","status":"STATE_TRIGGERED","details":"93.4%","link":"https:\/\/cloud.digitalocean.com\/monitoring","icon":"found"\}/)
   const icon = await iconOf('digitalocean')
   assert.equal(icon?.hex, '0080FF')
-  assert.deepEqual((await inboxService.webhooks({ actor: owner, agentId: 'ag_hookpuls' })).find((each) => each.id === hook.id)?.preview, { title: 'CPU high · pulse-db', status: 'STATE_TRIGGERED', details: '93.4%', link: 'https://cloud.digitalocean.com/monitoring', icon })
+  assert.deepEqual((await inboxService.webhooks({ actor: owner, botId: 'ag_hookpuls' })).find((each) => each.id === hook.id)?.preview, { title: 'CPU high · pulse-db', status: 'STATE_TRIGGERED', details: '93.4%', link: 'https://cloud.digitalocean.com/monitoring', icon })
   assert.equal((await doPost({ hook, body: doAlert({ id: 'g-2', state: 'STATE_TRIGGERED', value: 95, time: '2026-11-26T10:05:00Z' }) })).json().repeat, false)
   await settle()
   assert.equal((await doPost({ hook, body: doAlert({ id: 'g-3', state: 'STATE_RECOVERED', value: 40.25, time: '2026-11-26T10:20:00Z' }) })).json().skipped, true)
@@ -219,7 +219,7 @@ test('in group mode an alert and its recovery share a thread; a resend is counte
   assert.equal(item.seen, 2)
   assert.match(item.sample ?? '', /"value":96/)
   assert.equal(item.thread_id, triggered.threadId)
-  const listed = (await inboxService.webhooks({ actor: owner, agentId: 'ag_hookpuls' })).find((each) => each.id === hook.id)
+  const listed = (await inboxService.webhooks({ actor: owner, botId: 'ag_hookpuls' })).find((each) => each.id === hook.id)
   assert.equal(listed?.skipped, 1)
   assert.equal(listed?.filter, 'p => p.data.value > 50')
   assert.match(listed?.lastPayload ?? '', /"value":96/)
@@ -229,14 +229,14 @@ test('a filter that throws or times out drops the call, and an empty string clea
   const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'Strict' })
   await doPost({ hook, body: '{"n":1}' })
   await settle()
-  assert.match(await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, filter: 'p => p.nope.deeper' }), /- filter: error: .*cannot read propert(y|ies) .*of undefined/i)
+  assert.match(await inboxService.setThreads({ botId: 'ag_hookpuls', id: hook.id, filter: 'p => p.nope.deeper' }), /- filter: error: .*cannot read propert(y|ies) .*of undefined/i)
   assert.equal((await doPost({ hook, body: '{"n":2}' })).json().skipped, true)
-  await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, filter: 'p => { for (;;) {} }' })
+  await inboxService.setThreads({ botId: 'ag_hookpuls', id: hook.id, filter: 'p => { for (;;) {} }' })
   assert.equal((await doPost({ hook, body: '{"n":3}' })).json().skipped, true)
-  assert.match(await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, filter: '' }), /- filter: keep \(no filter\)/)
+  assert.match(await inboxService.setThreads({ botId: 'ag_hookpuls', id: hook.id, filter: '' }), /- filter: keep \(no filter\)/)
   assert.equal((await doPost({ hook, body: '{"n":4}' })).json().repeat, false)
   await settle()
-  assert.equal((await inboxService.webhooks({ actor: owner, agentId: 'ag_hookpuls' })).find((each) => each.id === hook.id)?.skipped, 0)
+  assert.equal((await inboxService.webhooks({ actor: owner, botId: 'ag_hookpuls' })).find((each) => each.id === hook.id)?.skipped, 0)
 })
 
 test('a repeat of a call already told counts on its message, in the batch row and on the card', () => {
@@ -270,8 +270,8 @@ test('X-Group-Key picks the thread even in each mode, where a call without it st
   await doPost({ hook, body: '{"n":2}', headers: { 'x-group-key': 'order-9' } })
   await settle()
   assert.equal(told[first].threadId, told[first + 1].threadId)
-  assert.match(await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, threads: 'each' }), /Each call starts a new thread/)
-  assert.equal((await inboxService.webhooks({ actor: owner, agentId: 'ag_hookpuls' })).find((each) => each.id === hook.id)?.threads, 'each')
+  assert.match(await inboxService.setThreads({ botId: 'ag_hookpuls', id: hook.id, threads: 'each' }), /Each call starts a new thread/)
+  assert.equal((await inboxService.webhooks({ actor: owner, botId: 'ag_hookpuls' })).find((each) => each.id === hook.id)?.threads, 'each')
   assert.equal((await inboxService.updateWebhook({ actor: owner, id: hook.id, threads: 'each' })).threads, 'each')
   await doPost({ hook, body: '{"n":3}' })
   await doPost({ hook, body: '{"n":4}' })
@@ -287,9 +287,9 @@ test('X-Group-Key picks the thread even in each mode, where a call without it st
   assert.equal(told[first + 5].threadId, told[first].threadId)
 })
 
-test('X-Fingerprint decides which calls are the same event, over the agent\'s fingerprint function and the delivery id', async () => {
+test('X-Fingerprint decides which calls are the same event, over the bot\'s fingerprint function and the delivery id', async () => {
   const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'ClickHouse alerts' })
-  await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, fingerprint: 'p => p.n' })
+  await inboxService.setThreads({ botId: 'ag_hookpuls', id: hook.id, fingerprint: 'p => p.n' })
   assert.equal((await doPost({ hook, body: '{"n":1}', headers: { 'x-fingerprint': 'slow-queries', 'idempotency-key': 'k1' } })).json().repeat, false)
   assert.equal((await doPost({ hook, body: '{"n":2}', headers: { 'x-fingerprint': 'slow-queries', 'idempotency-key': 'k2' } })).json().repeat, true)
   assert.equal((await doPost({ hook, body: '{"n":2}', headers: { 'x-fingerprint': 'disk-full' } })).json().repeat, false)
@@ -316,9 +316,9 @@ test('a top-level "x-group-key" in a JSON body picks the thread like the header,
   assert.notEqual(told[first + 3].threadId, told[first].threadId)
 })
 
-test('a top-level "x-fingerprint" in a JSON body names the event over the agent\'s function, and the header wins', async () => {
+test('a top-level "x-fingerprint" in a JSON body names the event over the bot\'s function, and the header wins', async () => {
   const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'HyperDX alerts' })
-  await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, fingerprint: 'p => p.n' })
+  await inboxService.setThreads({ botId: 'ag_hookpuls', id: hook.id, fingerprint: 'p => p.n' })
   assert.equal((await doPost({ hook, body: '{"x-fingerprint":"error-rate","n":1}' })).json().repeat, false)
   assert.equal((await doPost({ hook, body: '{"x-fingerprint":"error-rate","n":2}' })).json().repeat, true)
   assert.equal((await doPost({ hook, body: '{"x-fingerprint":"error-rate","n":3}', headers: { 'x-fingerprint': 'latency' } })).json().repeat, false)
@@ -333,7 +333,7 @@ test('changing thread mid-conversation keeps each thread: its last call\'s new k
   await doPost({ hook, body: doAlert({ id: 'r-1', state: 'STATE_TRIGGERED', value: 91, time: '2026-11-26T13:00:00Z' }) })
   await settle()
   const threadId = told[first].threadId
-  await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, thread: DO_THREAD })
+  await inboxService.setThreads({ botId: 'ag_hookpuls', id: hook.id, thread: DO_THREAD })
   await doPost({ hook, body: doAlert({ id: 'r-2', state: 'STATE_RECOVERED', value: 30, time: '2026-11-26T13:20:00Z' }) })
   await settle()
   assert.equal(told[first + 1].threadId, threadId)
@@ -345,7 +345,7 @@ test('changing thread mid-conversation keeps each thread: its last call\'s new k
 test('a webhook\'s calls and answers stay in the app: no Discord thread per call, nothing posted', async () => {
   const sent = mock.method(channelService, 'send', async () => ({ url: '', messageId: '9' }))
   const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'DO alerts' })
-  await inboxService.setThreads({ agentId: 'ag_hookpuls', id: hook.id, thread: DO_THREAD, card: DO_CARD })
+  await inboxService.setThreads({ botId: 'ag_hookpuls', id: hook.id, thread: DO_THREAD, card: DO_CARD })
   const first = told.length
   await doPost({ hook, body: doAlert({ id: 'a-1', state: 'STATE_TRIGGERED', value: 91, time: '2026-11-26T11:00:00Z' }) })
   await settle()

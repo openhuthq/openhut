@@ -1,6 +1,6 @@
 import { Creature } from '@/components/creature'
 
-const AGENTS = [
+const BOTS = [
   { id: 'ops', name: 'Ops', line: 'Summarised yesterday’s deploys' },
   { id: 'support', name: 'Support', line: 'Answers customers in #support' },
   { id: 'growth', name: 'Growth', line: 'Posts the weekly pipeline report' },
@@ -20,9 +20,9 @@ export function SampleProduct() {
         <Creature id="chief" size={56} />
         <span className="text-[13px] text-ink">Hut</span>
       </div>
-      {AGENTS.map((agent, index) => <div key={agent.id} className={index === 0 ? 'flex items-center gap-3 rounded-xl bg-picked p-2.5' : 'flex items-center gap-3 p-2.5'}>
-        <Creature id={agent.id} size={36} />
-        <span className="flex min-w-0 flex-col text-[13px]/[18px]"><span className="text-ink">{agent.name}</span><span className="truncate text-mute">{agent.line}</span></span>
+      {BOTS.map((bot, index) => <div key={bot.id} className={index === 0 ? 'flex items-center gap-3 rounded-xl bg-picked p-2.5' : 'flex items-center gap-3 p-2.5'}>
+        <Creature id={bot.id} size={36} />
+        <span className="flex min-w-0 flex-col text-[13px]/[18px]"><span className="text-ink">{bot.name}</span><span className="truncate text-mute">{bot.line}</span></span>
       </div>)}
     </aside>
     <main className="m-2 flex min-w-0 flex-1 flex-col rounded-2xl bg-canvas px-10 pt-16 pb-8">

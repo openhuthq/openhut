@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-test('in local mode the server listens on a socket only its own user can open, and stamps its build on every answer', async () => {
+test('in local mode the server listens on a socket only its own user can open, stamps its build on every answer, and still answers the old /api/agents paths', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'oh-sock-'))
   const socket = join(dir, 'app.sock')
   const child = spawn(process.execPath, ['--no-node-snapshot', new URL('../../src/server/app.ts', import.meta.url).pathname], { env: { ...process.env, OPENHUT_DATA: dir, OPENHUT_SOCKET: socket }, stdio: 'ignore' })
@@ -18,6 +18,11 @@ test('in local mode the server listens on a socket only its own user can open, a
     const build = await answered()
     assert.ok(build && build !== 'undefined')
     assert.equal(await answered('/api/nothing-here'), build)
+    const status = (path: string) => new Promise<number>((done) => get({ socketPath: socket, path }, (res) => done(res.resume() && res.statusCode || 0)).on('error', () => done(0)))
+    for (const [old, now] of [['/api/agents', '/api/bots'], ['/api/agents/ag_x/memory', '/api/bots/ag_x/memory'], ['/api/agent-keys?agentId=ag_x', '/api/bot-keys?agentId=ag_x']]) {
+      assert.notEqual(await status(now), 404, now)
+      assert.equal(await status(old), await status(now), old)
+    }
   } finally {
     child.kill('SIGKILL')
   }

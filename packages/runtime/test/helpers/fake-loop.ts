@@ -1,5 +1,5 @@
 import { mock } from 'node:test'
-import { agent, type ChatEvent } from '../../src/core/agent.ts'
+import { bot, type ChatEvent } from '../../src/core/bot.ts'
 
 export type Asked = { agentId: string; session: string; text: string; content: unknown; message: object; system: string; signal: AbortSignal; id?: string }
 type Answer = AsyncIterable<ChatEvent> | Promise<string | undefined> | string | undefined
@@ -13,9 +13,9 @@ export function textOf(content: unknown): string {
   return Array.isArray(content) ? content.map((part: { type?: string; text?: string }) => part.type === 'text' ? part.text ?? '' : '').join('') : ''
 }
 
-// Stands in for the agent loop: `answer` gets what the turn asked and returns the reply text, or the events to stream.
+// Stands in for the bot loop: `answer` gets what the turn asked and returns the reply text, or the events to stream.
 export function fakeLoop(answer: (asked: Asked) => Answer) {
-  return mock.method(agent, 'chat', async function* ({ agent: who, session, message, system, signal, id }: Parameters<typeof agent.chat>[0]): AsyncGenerator<ChatEvent> {
+  return mock.method(bot, 'chat', async function* ({ agent: who, session, message, system, signal, id }: Parameters<typeof bot.chat>[0]): AsyncGenerator<ChatEvent> {
     const content = (message as { content?: unknown }).content
     const out = answer({ agentId: who.id, session, text: textOf(content), content, message, system, signal, id })
     const cancelled: ChatEvent = { type: 'done', finish: 'cancelled', ended: true }

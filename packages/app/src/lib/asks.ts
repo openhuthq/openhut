@@ -1,9 +1,9 @@
 import type { ComponentType, ReactNode } from 'react'
-import type { Agent } from '@openhut/common/agents/agent.ts'
+import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
 
-export type AskRow = ComponentType<{ agent: Agent; ask: Ask; compact: boolean }>
-export type AskExtra = ComponentType<{ agent: Agent; ask: Ask }>
+export type AskRow = ComponentType<{ bot: Bot; ask: Ask; compact: boolean }>
+export type AskExtra = ComponentType<{ bot: Bot; ask: Ask }>
 export type AskIcon = (props: { ask: Ask }) => ReactNode
 export type AskKinds = { rows: Record<string, AskRow | undefined>; extras: Record<string, AskExtra | undefined>; cards: Record<string, AskExtra | undefined>; icons: Record<string, AskIcon | undefined> }
 
@@ -23,9 +23,9 @@ export function changedLines({ before, after }: { before: string; after: string 
   return { lines, removed, added: lines.length - removed, unchanged: all.filter((line) => line.kind === 'same' && line.text.trim()).length }
 }
 
-export type AgentChange = { agent: string; name?: string; summary?: string; instructions?: string }
+export type BotChange = { agent: string; name?: string; summary?: string; instructions?: string }
 
-export function agentChangeOf(ask: Pick<Ask, 'input'>): AgentChange {
+export function botChangeOf(ask: Pick<Ask, 'input'>): BotChange {
   const text = (key: string) => typeof ask.input[key] === 'string' ? ask.input[key] : undefined
   return { agent: text('agent') ?? '', name: text('name'), summary: text('summary'), instructions: text('instructions') }
 }

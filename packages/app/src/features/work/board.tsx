@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { ArrowRight01Icon, Cancel01Icon, CircleIcon, FilterHorizontalIcon, GitPullRequestIcon, KanbanIcon, Search01Icon, UserIcon } from '@hugeicons/core-free-icons'
-import type { Agent } from '@openhut/common/agents/agent.ts'
-import { Face } from '@/components/agent-face'
+import type { Bot } from '@openhut/common/bots/bot.ts'
+import { Face } from '@/components/bot-face'
 import { Creature } from '@/components/creature'
 import { PersonFace } from '@/components/custom/person-face'
 import { Button } from '@/components/ui/button'
@@ -12,7 +12,7 @@ import { I, MenuCard, ICON_BUTTON, PICKED } from '@/components/kit'
 import { StatusMark } from '@/components/status-mark'
 import { threadRoute } from '@/config/paths'
 import { ago } from '@/lib/format'
-import { useAgents } from '@/lib/queries/agents'
+import { useBots } from '@/lib/queries/bots'
 import { usePeople } from '@/lib/queries/people'
 import { navigate, useSearch } from '@/lib/router'
 import { cn } from '@/lib/utils'
@@ -20,39 +20,44 @@ import { useWork } from '@/features/work/api'
 import { STATE_LABEL, STATE_MARK, STATE_POSE, STATES, filterBoard, filterSearch, linkTip, readFilter, shownLinks, toggled, unmatched, type BoardFilter, type Column, type Work } from '@/features/work/model'
 
 export function WorkBoard() {
-  const agents = useAgents().data ?? []
-  const work = useWork()
-  const filter = readFilter(useSearch())
+  return <BoardView roster={useBots()} work={useWork()} filter={readFilter(useSearch())} />
+}
+
+export function BoardView({ roster, work, filter }: { roster: ReturnType<typeof useBots>; work: ReturnType<typeof useWork>; filter: BoardFilter }) {
+  const bots = roster.data ?? []
   const setFilter = (next: BoardFilter) => navigate(`/work${filterSearch(next)}`, true)
-  const byId = new Map(agents.map((agent) => [agent.id, agent]))
+  const byId = new Map(bots.map((bot) => [bot.id, bot]))
   const columns = filterBoard({ threads: work.data ?? [], filter })
   const on = filter.status.length > 0 || filter.agent.length > 0
   return <section aria-label="Work" className="flex min-w-0 flex-1 flex-col bg-canvas">
     <header className="flex h-[44px] shrink-0 items-center gap-2 border-b-[0.5px] border-hair pr-3 pl-5">
       <span className="flex text-mute"><I icon={KanbanIcon} size={16} /></span>
       <h1 className="m-0 text-sm font-medium text-ink">Work</h1>
+      {(work.error || roster.error) && <div className="flex min-w-0 items-center">
+        <ErrorNote className="max-h-10 overflow-y-auto py-0" message={work.error?.message ?? roster.error?.message} />
+        <Button type="button" variant="link" disabled={work.isFetching || roster.isFetching} onClick={() => { void work.refetch(); void roster.refetch() }}>Try again</Button>
+      </div>}
       <span className="ml-auto flex min-w-0 items-center gap-1.5">
-        {filter.status.length > 0 && <Chip icon={<StatusMark mark="todo" size={13} />} field="Status" values={filter.status.map((state) => ({ id: state, name: STATE_LABEL[state], mark: <StatusMark mark={STATE_MARK[state]} size={13} still /> }))} many="statuses" onRemove={() => setFilter({ ...filter, status: [] })} />}
-        {filter.agent.length > 0 && <Chip icon={<I icon={UserIcon} size={13} />} field="Agent" values={filter.agent.map((id) => {
-          const agent = byId.get(id)
-          return { id, name: agent?.name ?? 'Unknown agent', mark: agent && <Face agent={agent} size={14} still /> }
-        })} many="agents" onRemove={() => setFilter({ ...filter, agent: [] })} />}
+        {filter.status.length > 0 && <Chip icon={<StatusMark mark="todo" size={13} />} field="Status" values={filter.status.map((state) => ({ id: state, name: STATE_LABEL[state], mark: <StatusMark mark={STATE_MARK[state]} size={13} /> }))} many="statuses" onRemove={() => setFilter({ ...filter, status: [] })} />}
+        {filter.agent.length > 0 && <Chip icon={<I icon={UserIcon} size={13} />} field="Bot" values={filter.agent.map((id) => {
+          const bot = byId.get(id)
+          return { id, name: bot?.name ?? 'Unknown bot', mark: bot && <Face bot={bot} size={14} still /> }
+        })} many="bots" onRemove={() => setFilter({ ...filter, agent: [] })} />}
         <DropdownMenu>
           <DropdownMenuTrigger aria-label="Filter" title="Filter" className={cn(ICON_BUTTON, 'size-7 rounded-md data-popup-open:bg-picked', on && PICKED)}><I icon={FilterHorizontalIcon} size={15} /></DropdownMenuTrigger>
           <MenuCard label="Filter" row>
             <FilterSub label="Status" icon={<StatusMark mark="todo" size={16} />} count={filter.status.length}>
-              {STATES.map((state) => <Check key={state} label={STATE_LABEL[state]} checked={filter.status.includes(state)} onChange={() => setFilter({ ...filter, status: toggled({ list: filter.status, value: state }) })}><StatusMark mark={STATE_MARK[state]} size={16} still /></Check>)}
+              {STATES.map((state) => <Check key={state} label={STATE_LABEL[state]} checked={filter.status.includes(state)} onChange={() => setFilter({ ...filter, status: toggled({ list: filter.status, value: state }) })}><StatusMark mark={STATE_MARK[state]} size={16} /></Check>)}
             </FilterSub>
-            <FilterSub label="Agent" icon={<I icon={UserIcon} />} count={filter.agent.length}>
-              {[...byId.values()].sort((a, b) => a.name.localeCompare(b.name)).map((agent) => <Check key={agent.id} label={agent.name} checked={filter.agent.includes(agent.id)} onChange={() => setFilter({ ...filter, agent: toggled({ list: filter.agent, value: agent.id }) })}><Face agent={agent} size={20} still /></Check>)}
+            <FilterSub label="Bot" icon={<I icon={UserIcon} />} count={filter.agent.length}>
+              {[...byId.values()].sort((a, b) => a.name.localeCompare(b.name)).map((bot) => <Check key={bot.id} label={bot.name} checked={filter.agent.includes(bot.id)} onChange={() => setFilter({ ...filter, agent: toggled({ list: filter.agent, value: bot.id }) })}><Face bot={bot} size={20} still /></Check>)}
             </FilterSub>
           </MenuCard>
         </DropdownMenu>
       </span>
     </header>
-    <ErrorNote message={work.error?.message} />
     {work.data && unmatched({ columns, filter }) ? <NoMatches /> : <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto px-6 pt-4 pb-4">
-      {columns.map((column) => <Lane key={column.state} column={column} byId={byId} loaded={!!work.data} />)}
+      {columns.map((column) => <Lane key={column.state} column={column} byId={byId} loaded={!!work.data} pending={work.isPending || (!!column.threads.length && roster.isPending)} />)}
     </div>}
   </section>
 }
@@ -101,11 +106,11 @@ function Chip({ icon, field, values, many, onRemove }: { icon: ReactNode; field:
 
 const EMPTY: Record<Column['state'], [string, string]> = {
   needs_you: ['You’re all caught up', 'Questions and approvals for you land here.'],
-  working: ['No one’s working', 'Give an agent a task and it shows up here.'],
+  working: ['No one’s working', 'Give a bot a task and it shows up here.'],
   in_review: ['Nothing to review', 'Work waiting for someone to check it.'],
   done: ['Nothing settled this week', 'Settled and finished work stays here for 7 days.'],
 }
-const STEP_TONE: Record<Column['state'], string> = { needs_you: 'bg-[#c7880a]', working: 'bg-[#2b8ae8]', in_review: 'bg-[#1f9d5c]', done: 'bg-mute-2' }
+const STEP_TONE: Record<Column['state'], string> = { needs_you: 'bg-wait', working: 'bg-unread', in_review: 'bg-pass', done: 'bg-mute-2' }
 const PR_TONE: Record<string, string> = { merged: 'text-hue-violet', closed: 'text-fail', gone: 'text-mute-2' }
 function linkTone(link: Work['progress']['links'][number]) {
   if (link.kind === 'issue') return 'text-mute-2'
@@ -116,24 +121,29 @@ function linkTone(link: Work['progress']['links'][number]) {
 const CARD = 'flex h-[120px] shrink-0 gap-2 rounded-lg py-3 pr-3 pl-2'
 const CHIP = 'flex h-5 shrink-0 items-center gap-1 rounded-md border-[0.5px] border-hair px-1.5 text-xs text-mute tabular-nums'
 
-function Lane({ column, byId, loaded }: { column: Column; byId: Map<string, Agent>; loaded: boolean }) {
+function Lane({ column, byId, loaded, pending }: { pending: boolean; column: Column; byId: Map<string, Bot>; loaded: boolean }) {
   return <section aria-label={column.label} className="flex min-w-[220px] flex-1 basis-0 flex-col">
-    <h2 className="m-0 flex h-9 shrink-0 items-center gap-2 px-1 text-[13px] font-medium text-ink"><LaneTitle column={column} /></h2>
+    <h2 className="m-0 flex h-9 shrink-0 items-center gap-2 px-1 text-[13px] font-medium text-ink"><LaneTitle column={column} loaded={loaded} /></h2>
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-1 pb-2">
-      {column.threads.map((thread) => { const agent = byId.get(thread.agentId); return agent && <Card key={thread.id} thread={thread} agent={agent} state={column.state} /> })}
+      {pending && <div role="status" aria-label="Loading work" className={CARD}><span className="size-9 shrink-0 rounded-full bg-soft" /><span className="mt-2 h-3 w-2/3 rounded-md bg-soft" /></div>}
+      {!pending && column.threads.map(thread => {
+        const bot = byId.get(thread.agentId)
+        return bot ? <Card key={thread.id} thread={thread} bot={bot} state={column.state} />
+          : <div key={thread.id} className={cn(CARD, 'text-sm text-mute')}>Bot unavailable</div>
+      })}
       {loaded && column.threads.length === 0 && <Empty state={column.state} />}
     </div>
   </section>
 }
 
-export function LaneTitle({ column }: { column: Column }) {
-  return <><StatusMark mark={STATE_MARK[column.state]} size={14} still />{column.label}<span className="font-normal text-mute tabular-nums">{column.threads.length}</span></>
+export function LaneTitle({ column, loaded = true }: { column: Column; loaded?: boolean }) {
+  return <><StatusMark mark={STATE_MARK[column.state]} size={14} />{column.label}<span className="font-normal text-mute tabular-nums">{loaded && column.threads.length}</span></>
 }
 
 export function Badge({ state, children }: { state: Column['state']; children: ReactNode }) {
   return <span className="relative flex size-7 shrink-0">
     {children}
-    <span className="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-card"><StatusMark mark={STATE_MARK[state]} size={12} still /></span>
+    <span className="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-card"><StatusMark mark={STATE_MARK[state]} size={12} /></span>
   </span>
 }
 
@@ -148,23 +158,23 @@ function Empty({ state }: { state: Column['state'] }) {
   </div>
 }
 
-function Card({ thread, agent, state }: { thread: Work; agent: Agent; state: Column['state'] }) {
+function Card({ thread, bot, state }: { thread: Work; bot: Bot; state: Column['state'] }) {
   const { steps, waitingOn, owner, links } = thread.progress
   const person = usePeople().data?.find((each) => each.email === owner)
   const handle = owner?.split('@')[0] ?? ''
   const name = person?.name ?? handle.charAt(0).toUpperCase() + handle.slice(1)
   const done = steps.filter((step) => step.done).length
   const { shown, more } = shownLinks(links)
-  return <a href={threadRoute({ agentId: thread.agentId, threadId: thread.id })} target="_blank" rel="noopener"
+  return <a href={threadRoute({ botId: thread.agentId, threadId: thread.id })} target="_blank" rel="noopener"
     title={waitingOn ? `Waiting on: ${waitingOn}` : undefined}
     className="group flex h-[120px] shrink-0 gap-3 rounded-lg border-[0.5px] border-hair bg-card p-3 no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">
     <span className="relative flex size-9 shrink-0">
-      <Face agent={agent} size={36} state={STATE_POSE[state]} snug still />
-      <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-card transition-colors group-hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]"><StatusMark mark={STATE_MARK[state]} size={14} still /></span>
+      <Face bot={bot} size={36} state={STATE_POSE[state]} snug still />
+      <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-card transition-colors group-hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]"><StatusMark mark={STATE_MARK[state]} size={14} /></span>
     </span>
     <span className="flex min-w-0 flex-1 flex-col gap-2">
     <span className="flex h-[18px] min-w-0 items-center gap-1.5 text-xs text-mute">
-      <span className="truncate">{agent.name}</span>
+      <span className="truncate">{bot.name}</span>
       <span className="text-mute-2">·</span>
       <time dateTime={thread.updatedAt} className="shrink-0 tabular-nums">{ago(thread.updatedAt)}</time>
       {owner && <span className="ml-auto flex shrink-0 items-center gap-1.5" title={state === 'needs_you' ? `Waiting on ${name}` : `Owner: ${name}`}>

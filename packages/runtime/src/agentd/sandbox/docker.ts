@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { FIREWALL } from '../network/ports.ts'
-import { agentIp, freshNetwork } from '../network/subnet.ts'
+import { botIp, freshNetwork } from '../network/subnet.ts'
 import { cli, EXEC, errorText, isRecord } from '../util.ts'
 import type { Exec, Mount, Sandboxes, SandboxSpec, SandboxState } from './sandbox.ts'
 
@@ -23,7 +23,7 @@ export const docker: Sandboxes = {
   },
 
   async create(spec) {
-    if (spec.net === undefined) throw new Error('an agent container needs its network number')
+    if (spec.net === undefined) throw new Error('a bot container needs its network number')
     const name = `ag-${spec.id}`
     await cli('rm', '-f', name).catch(ignoreMissing)
     await freshNetwork({ id: spec.id, net: spec.net })
@@ -99,7 +99,7 @@ export function createArgs({ spec, gvisor }: { spec: SandboxSpec; gvisor: boolea
     ...['--user', spec.user, '--init', '--entrypoint', spec.entrypoint],
     ...['--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges'],
     ...['--pids-limit', '512', '--memory', sizeOf(spec.memoryMib), '--cpus', String(spec.cpus), '--log-opt', 'max-size=10m', '--log-opt', 'max-file=3'],
-    ...['--network', `ag-${spec.id}`, '--ip', agentIp(spec.net ?? 0)],
+    ...['--network', `ag-${spec.id}`, '--ip', botIp(spec.net ?? 0)],
     ...envArgs(spec.env),
     ...spec.mounts.flatMap(mountArgs),
     ...spec.tmpfs.flatMap(tmpfsArgs),
@@ -123,7 +123,7 @@ async function probeRunsc(image: string) {
     return false
   }
   const works = await cli('run', '--rm', '--runtime', 'runsc', '--network', 'none', '--entrypoint', 'true', image).then(() => true, () => false)
-  console.log(works ? 'gVisor: on, agents run under runsc' : 'gVisor: runsc is installed but fails here, so agents run as plain containers')
+  console.log(works ? 'gVisor: on, bots run under runsc' : 'gVisor: runsc is installed but fails here, so bots run as plain containers')
   return works
 }
 

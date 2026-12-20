@@ -2,9 +2,9 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { extname } from 'node:path'
 import { sql, type ExpressionBuilder, type Selectable } from 'kysely'
 import type { Artifact, ArtifactAccess, ArtifactCard, ArtifactKind, ArtifactVersion, ArtifactView, KeepAwake, LivePreview, SharedArtifact, UpdateArtifact } from '@openhut/common/artifacts.ts'
-import { AGENT_API_PORT, SCREEN_PORTS } from '../../agentd/network/ports.ts'
-import { agentService } from '../../server/agents/agent-service.ts'
-import { IDLE_MS, sleep } from '../../server/agents/sleep.ts'
+import { BOT_API_PORT, SCREEN_PORTS } from '../../agentd/network/ports.ts'
+import { botService } from '../../server/bots/bot-service.ts'
+import { IDLE_MS, sleep } from '../../server/bots/sleep.ts'
 import { basePath } from '../../server/platform/address.ts'
 import { config } from '../../server/platform/config.ts'
 import { db } from '../../server/platform/db.ts'
@@ -82,7 +82,7 @@ const newShareToken = (): string => randomBytes(24).toString('base64url')
 const missing = (): HttpError => new HttpError(404, 'That artifact doesn’t exist, or you can’t open it.')
 const notYours = (id: string): HttpError => new HttpError(404, `You have no artifact ${id}. Check read_artifact with no artifact.`, { param: 'artifact' })
 const titleIn = (html: string): string | undefined => /<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1]?.trim().slice(0, 80) || undefined
-const uses = ({ actor, agentId }: { actor: Caller; agentId: string }): Promise<boolean> => agentService.requireUse({ actor, id: agentId }).then(() => true, () => false)
+const uses = ({ actor, botId }: { actor: Caller; botId: string }): Promise<boolean> => botService.requireUse({ actor, id: botId }).then(() => true, () => false)
 
 async function sizes(ids: string[]): Promise<Map<string, number>> {
   if (!ids.length) return new Map()
@@ -114,9 +114,9 @@ async function found(id: string): Promise<Row> {
 
 async function managed({ actor, id }: { actor: Caller; id: string }): Promise<Row> {
   const row = await found(id)
-  const role = roleOf({ uses: await uses({ actor, agentId: row.agent_id }), email: actor.email, access: row.access, people: row.people })
+  const role = roleOf({ uses: await uses({ actor, botId: row.agent_id }), email: actor.email, access: row.access, people: row.people })
   if (!role) throw missing()
-  if (role !== 'manage') throw new HttpError(403, 'Only people who can use this agent can share or delete this.')
+  if (role !== 'manage') throw new HttpError(403, 'Only people who can use this bot can share or delete this.')
   return row
 }
 
@@ -132,9 +132,9 @@ export const livePath = (token: string): string => `${basePath()}/live/${token}/
 
 async function liveOf(row: Row): Promise<LivePreview | undefined> {
   if (!row.live_port || !row.preview_token) return undefined
-  const agent = await db.selectFrom('agent').select(['awake', 'last_active_at']).where('id', '=', row.agent_id).executeTakeFirstOrThrow()
-  const active = agent.last_active_at ? new Date(agent.last_active_at).getTime() : 0
-  return { url: `/live/${row.preview_token}/`, asleep: !agent.awake, heldUntil: active > Date.now() ? new Date(active + IDLE_MS).toISOString() : null }
+  const bot = await db.selectFrom('agent').select(['awake', 'last_active_at']).where('id', '=', row.agent_id).executeTakeFirstOrThrow()
+  const active = bot.last_active_at ? new Date(bot.last_active_at).getTime() : 0
+  return { url: `/live/${row.preview_token}/`, asleep: !bot.awake, heldUntil: active > Date.now() ? new Date(active + IDLE_MS).toISOString() : null }
 }
 
 async function versionsOf(row: Row): Promise<ArtifactVersion[]> {
@@ -149,18 +149,18 @@ async function viewOf({ row, canManage }: { row: Row; canManage: boolean }): Pro
   return { ...artifact!, src: srcOf(row), canManage, people: canManage ? row.people : [], ...canManage && row.access === 'link' && row.share_token && { shareUrl: `/share/${row.share_token}` }, ...live && { live }, ...versions && { versions } }
 }
 
-function showCard({ agentId, threadId, artifact }: { agentId: string; threadId?: string; artifact: Artifact }): void {
-  if (threadId) shown.set(`${agentId}:${threadId}`, { at: Date.now(), card: { id: artifact.id, title: artifact.title, kind: artifact.kind, access: artifact.access, size: artifact.size } })
+function showCard({ botId, threadId, artifact }: { botId: string; threadId?: string; artifact: Artifact }): void {
+  if (threadId) shown.set(`${botId}:${threadId}`, { at: Date.now(), card: { id: artifact.id, title: artifact.title, kind: artifact.kind, access: artifact.access, size: artifact.size } })
 }
 
-const reserved = (port: number): boolean => [config.port, config.gatewayPort, AGENT_API_PORT, ...SCREEN_PORTS].includes(port)
+const reserved = (port: number): boolean => [config.port, config.gatewayPort, BOT_API_PORT, ...SCREEN_PORTS].includes(port)
 
 export const artifactService = {
-  async publish({ agentId, threadId, createdBy, artifact, title, note = '', files, remove = [], ver }: { agentId: string; threadId?: string; createdBy: string; artifact?: string; title?: string; note?: string; files: FileInput[]; remove?: string[]; ver?: number }): Promise<Artifact> {
+  async publish({ botId, threadId, createdBy, artifact, title, note = '', files, remove = [], ver }: { botId: string; threadId?: string; createdBy: string; artifact?: string; title?: string; note?: string; files: FileInput[]; remove?: string[]; ver?: number }): Promise<Artifact> {
     const bodies = [...new Map(files.map((file) => [cleanPath(file.path), { path: cleanPath(file.path), body: bodyOf(file) }])).values()]
     const removed = remove.map(cleanPath)
     const row = await db.transaction().execute(async (trx) => {
-      const existing = artifact ? await trx.selectFrom('artifact').selectAll().where('id', '=', artifact).where('agent_id', '=', agentId).forUpdate().executeTakeFirst() : undefined
+      const existing = artifact ? await trx.selectFrom('artifact').selectAll().where('id', '=', artifact).where('agent_id', '=', botId).forUpdate().executeTakeFirst() : undefined
       if (artifact && !existing) throw notYours(artifact)
       if (existing && ver !== undefined && ver !== existing.ver) throw new HttpError(409, `Changed since you read it (now v${existing.ver}). Read it again.`, { param: 'ver' })
       const entry = existing?.entry ?? newEntry(bodies.map((file) => file.path))
@@ -168,7 +168,7 @@ export const artifactService = {
       const named = title?.trim() || (!existing?.titled && sent && kindOf(entry) === 'page' ? titleIn(sent.body.toString()) : undefined)
       const saved = existing
         ? await trx.updateTable('artifact').set({ title: named ?? existing.title, titled: existing.titled || !!title?.trim(), ver: existing.ver + 1, live_port: null, updated_at: new Date() }).where('id', '=', existing.id).returningAll().executeTakeFirstOrThrow()
-        : await trx.insertInto('artifact').values({ id: newArtifactId(), agent_id: agentId, created_by: createdBy, title: named ?? entry.split('/').at(-1)!, titled: !!title?.trim(), entry }).returningAll().executeTakeFirstOrThrow()
+        : await trx.insertInto('artifact').values({ id: newArtifactId(), agent_id: botId, created_by: createdBy, title: named ?? entry.split('/').at(-1)!, titled: !!title?.trim(), entry }).returningAll().executeTakeFirstOrThrow()
       const replaced = [...removed, ...bodies.map((file) => file.path)]
       if (existing) {
         await trx.insertInto('artifact_version').values({ artifact_id: saved.id, ver: existing.ver, title: existing.title, created_at: existing.updated_at }).onConflict((conflict) => conflict.doNothing()).execute()
@@ -186,17 +186,17 @@ export const artifactService = {
       return saved
     })
     const [published] = await artifactsOf([row])
-    showCard({ agentId, threadId, artifact: published! })
+    showCard({ botId, threadId, artifact: published! })
     return published!
   },
 
-  async goLive({ agentId, threadId, artifact, port }: { agentId: string; threadId?: string; artifact: string; port: number }): Promise<{ title: string; path: string }> {
+  async goLive({ botId, threadId, artifact, port }: { botId: string; threadId?: string; artifact: string; port: number }): Promise<{ title: string; path: string }> {
     if (reserved(port)) throw new HttpError(400, `Port ${port} belongs to OpenHut. Run your dev server on another port, like 5173.`, { param: 'port' })
-    const row = await db.selectFrom('artifact').selectAll().where('id', '=', artifact).where('agent_id', '=', agentId).executeTakeFirst()
+    const row = await db.selectFrom('artifact').selectAll().where('id', '=', artifact).where('agent_id', '=', botId).executeTakeFirst()
     if (!row) throw notYours(artifact)
     const saved = await db.updateTable('artifact').set({ live_port: port, preview_token: row.preview_token ?? newShareToken(), updated_at: new Date() }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
     const [shownNow] = await artifactsOf([saved])
-    showCard({ agentId, threadId, artifact: shownNow! })
+    showCard({ botId, threadId, artifact: shownNow! })
     return { title: saved.title, path: livePath(saved.preview_token!) }
   },
 
@@ -213,16 +213,16 @@ export const artifactService = {
     return row?.live_port ? { agentId: row.id, net: row.net, port: row.live_port, awake: row.awake } : undefined
   },
 
-  card({ agentId, threadId, since }: { agentId: string; threadId: string; since: Date }): { type: 'data-artifact'; data: ArtifactCard } | undefined {
-    const key = `${agentId}:${threadId}`
+  card({ botId, threadId, since }: { botId: string; threadId: string; since: Date }): { type: 'data-artifact'; data: ArtifactCard } | undefined {
+    const key = `${botId}:${threadId}`
     const held = shown.get(key)
     if (!held || Date.now() - held.at > KEPT_MS || held.at < since.getTime()) return undefined
     shown.delete(key)
     return { type: 'data-artifact', data: held.card }
   },
 
-  async read({ agentId, artifact, path, ver }: { agentId: string; artifact: string; path?: string; ver?: number }): Promise<string> {
-    const row = await db.selectFrom('artifact').selectAll().where('id', '=', artifact).where('agent_id', '=', agentId).executeTakeFirst()
+  async read({ botId, artifact, path, ver }: { botId: string; artifact: string; path?: string; ver?: number }): Promise<string> {
+    const row = await db.selectFrom('artifact').selectAll().where('id', '=', artifact).where('agent_id', '=', botId).executeTakeFirst()
     if (!row) throw notYours(artifact)
     const at = ver === row.ver ? undefined : ver
     if (at && !await db.selectFrom('artifact_version').select('ver').where('artifact_id', '=', artifact).where('ver', '=', at).executeTakeFirst()) throw new HttpError(404, `${artifact} has no version ${at} kept. Read it without ver to see its versions.`, { param: 'ver' })
@@ -238,25 +238,25 @@ export const artifactService = {
     return Buffer.from(file.body).toString()
   },
 
-  async listForAgent({ agentId }: { agentId: string }): Promise<Artifact[]> {
-    return artifactsOf(await db.selectFrom('artifact').selectAll().where('agent_id', '=', agentId).orderBy('updated_at', 'desc').execute())
+  async listForBot({ botId }: { botId: string }): Promise<Artifact[]> {
+    return artifactsOf(await db.selectFrom('artifact').selectAll().where('agent_id', '=', botId).orderBy('updated_at', 'desc').execute())
   },
 
-  async shareAsAgent({ agentId, artifact, ...change }: { agentId: string; artifact: string; access?: ArtifactAccess } & Omit<UpdateArtifact, 'access'>): Promise<Row> {
-    const row = await db.selectFrom('artifact').selectAll().where('id', '=', artifact).where('agent_id', '=', agentId).executeTakeFirst()
+  async shareAsBot({ botId, artifact, ...change }: { botId: string; artifact: string; access?: ArtifactAccess } & Omit<UpdateArtifact, 'access'>): Promise<Row> {
+    const row = await db.selectFrom('artifact').selectAll().where('id', '=', artifact).where('agent_id', '=', botId).executeTakeFirst()
     if (!row) throw notYours(artifact)
     return changeAccess({ row, ...change })
   },
 
-  async list({ actor, agentId }: { actor: Caller; agentId: string }): Promise<Artifact[]> {
-    const rows = await db.selectFrom('artifact').selectAll().where('agent_id', '=', agentId).orderBy('updated_at', 'desc').execute()
-    const canUse = await uses({ actor, agentId })
+  async list({ actor, botId }: { actor: Caller; botId: string }): Promise<Artifact[]> {
+    const rows = await db.selectFrom('artifact').selectAll().where('agent_id', '=', botId).orderBy('updated_at', 'desc').execute()
+    const canUse = await uses({ actor, botId })
     return artifactsOf(rows.filter((row) => roleOf({ uses: canUse, email: actor.email, access: row.access, people: row.people })))
   },
 
   async view({ actor, id }: { actor: Caller; id: string }): Promise<ArtifactView> {
     const row = await found(id)
-    const role = roleOf({ uses: await uses({ actor, agentId: row.agent_id }), email: actor.email, access: row.access, people: row.people })
+    const role = roleOf({ uses: await uses({ actor, botId: row.agent_id }), email: actor.email, access: row.access, people: row.people })
     if (!role) throw missing()
     return viewOf({ row, canManage: role === 'manage' })
   },

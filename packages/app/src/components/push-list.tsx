@@ -75,7 +75,10 @@ export function PushPage({ back, label, onBack, customHeader, children }: { cust
     if (!element || !matchMedia(PHONE).matches) return onBack()
     element.style.pointerEvents = 'none'
     element.removeAttribute('data-push')
-    slide({ element, to: '100% 0', done: onBack })
+    slide({ element, to: '100% 0', done: onBack, onCancel: () => {
+      element.style.pointerEvents = ''
+      element.dataset.push = ''
+    } })
   }
   useEdgeBack({ page, onBack: () => {
     const element = page.current

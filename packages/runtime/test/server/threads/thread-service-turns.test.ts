@@ -35,15 +35,15 @@ async function pair(): Promise<string> {
     { id: lead, name: 'Lead', owner_id: 'usr_chatownr', instructions: '# Lead', model: 'sonnet', net: 81, channel_key: seal('k'.repeat(48)), awake: true },
     { id: other, name: 'Other', owner_id: 'usr_chatownr', instructions: '# Other', model: 'sonnet', net: 82, channel_key: seal('k'.repeat(48)), awake: true },
   ]).onConflict((conflict) => conflict.column('id').doNothing()).execute()
-  const threadId = await threadService.open({ agentId: lead, title: 'Turns', origin: { platform: 'app', label: 'OpenHut' } })
+  const threadId = await threadService.open({ botId: lead, title: 'Turns', origin: { platform: 'app', label: 'OpenHut' } })
   await threadService.add({ threadId, messages: [{ id: threadService.inboundId({ threadId, at: new Date(), ref: `turns${Math.random()}` }), role: 'user', parts: [{ type: 'text', text: 'hold me' }], metadata: { author: 'mo@example.com', to: [lead, other] } }] })
   return threadId
 }
 const view = async (threadId: string) => (await app.inject({ method: 'GET', url: `/api/threads/${threadId}`, headers: as() })).json() as { turns: { agentId: string; state: string }[]; messages: { id: string; role: string; parts: { type: string; text?: string }[]; metadata?: { agentId?: string } }[] }
-const stop = (threadId: string, agentId?: string) => app.inject({ method: 'POST', url: `/api/threads/${threadId}/stops${agentId ? `?agentId=${agentId}` : ''}`, headers: as() })
-const replyOf = async (threadId: string, agentId: string) => (await view(threadId)).messages.find((message) => message.role === 'assistant' && (message.metadata?.agentId ?? lead) === agentId)
-const retry = async (threadId: string, agentId: string) => {
-  const messageId = (await replyOf(threadId, agentId))?.id
+const stop = (threadId: string, botId?: string) => app.inject({ method: 'POST', url: `/api/threads/${threadId}/stops${botId ? `?agentId=${botId}` : ''}`, headers: as() })
+const replyOf = async (threadId: string, botId: string) => (await view(threadId)).messages.find((message) => message.role === 'assistant' && (message.metadata?.agentId ?? lead) === botId)
+const retry = async (threadId: string, botId: string) => {
+  const messageId = (await replyOf(threadId, botId))?.id
   return { sent: app.inject({ method: 'POST', url: `/api/threads/${threadId}/retries`, headers: as(), payload: { messageId } }) }
 }
 const settled = async (threadId: string) => { for (let tries = 0; tries < 100 && (await view(threadId)).turns.length; tries++) await pause(20) }
@@ -87,7 +87,7 @@ const SEQUENCES: { name: string; steps: (threadId: string, running: Promise<unkn
     rows: ['lead:stopped', 'other:stopped'],
   },
   {
-    name: 'retry with a stopped sibling reruns only that agent; the sibling row stays once, in place',
+    name: 'retry with a stopped sibling reruns only that bot; the sibling row stays once, in place',
     steps: async (threadId) => {
       await stop(threadId, other)
       await stop(threadId)
@@ -132,7 +132,7 @@ const SEQUENCES: { name: string; steps: (threadId: string, running: Promise<unkn
 for (const sequence of SEQUENCES) {
   test(sequence.name, async () => {
     const threadId = await pair()
-    const running: Promise<unknown>[] = [threadService.answer({ threadId, agentId: lead }).catch(() => undefined), threadService.answer({ threadId, agentId: other }).catch(() => undefined)]
+    const running: Promise<unknown>[] = [threadService.answer({ threadId, botId: lead }).catch(() => undefined), threadService.answer({ threadId, botId: other }).catch(() => undefined)]
     await pause(80)
     await sequence.steps(threadId, running)
     await Promise.allSettled(running)
@@ -142,14 +142,14 @@ for (const sequence of SEQUENCES) {
   })
 }
 
-test('an agent busy in one thread still answers in another at once, and stopping one leaves the other running', async () => {
+test('a bot busy in one thread still answers in another at once, and stopping one leaves the other running', async () => {
   const busy = await pair()
-  const elsewhere = threadService.answer({ threadId: busy, agentId: lead }).catch(() => undefined)
+  const elsewhere = threadService.answer({ threadId: busy, botId: lead }).catch(() => undefined)
   await pause(80)
   const threadId = await pair()
-  const second = threadService.answer({ threadId, agentId: lead }).catch(() => undefined)
+  const second = threadService.answer({ threadId, botId: lead }).catch(() => undefined)
   await pause(80)
-  assert.deepEqual((await view(threadId)).turns.map(({ agentId, state }) => ({ agentId, state })), [{ agentId: lead, state: 'running' }])
+  assert.deepEqual((await view(threadId)).turns.map(({ agentId: botId, state }) => ({ agentId: botId, state })), [{ agentId: lead, state: 'running' }])
   const started = Date.now()
   await stop(threadId)
   await second

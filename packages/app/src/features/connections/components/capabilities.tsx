@@ -1,7 +1,8 @@
+import { authoritative } from '@/lib/grant-list'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { ArrowRight01Icon, Cancel01Icon, Edit02Icon, ViewIcon } from '@hugeicons/core-free-icons'
-import { AgentTool, Connection, type ConnectionTool, type Permission } from '@openhut/common/connections/connection.ts'
+import { BotTool, Connection, type ConnectionTool, type Permission } from '@openhut/common/connections/connection.ts'
 import { List } from '@openhut/common/api.ts'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Glyph } from '@/components/glyph'
@@ -9,13 +10,13 @@ import { Button } from '@/components/ui/button'
 import { I, MenuCard, Section } from '@/components/kit'
 import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { request } from '@/lib/api-client'
-import { agentConnectionToolsKey, CONNECTIONS_KEY } from '@/lib/query-keys'
+import { botConnectionToolsKey, CONNECTIONS_KEY } from '@/lib/query-keys'
 import { useConnectionTools, useSetToolPermission } from '@/lib/queries/connections'
 import { PermissionPicker } from '@/features/connections/components/permissions'
 import { useAccessChanges } from '@/lib/queries/access-changes'
 import { Feedback } from '@/components/feedback'
 
-const AGENT_TOOLS = List(AgentTool)
+const BOT_TOOLS = List(BotTool)
 const REPOS = z.object({ data: z.array(z.string()), available: z.array(z.string()), manageUrl: z.optional(z.string()) })
 const KINDS = [
   { key: 'read', label: 'Read', icon: ViewIcon, hue: 'text-hue-blue' },
@@ -26,38 +27,39 @@ const ROW = 'flex h-10 min-w-0 items-center gap-2.5 px-2.5'
 
 type Scope = { id: string; name: string; canEdit: boolean }[]
 
-export function Capabilities({ connection, agents: granted, marked, title = 'What agents can do' }: { connection: Connection; agents: Scope; marked?: string; title?: string }) {
+export function Capabilities({ disabled, connection, bots: granted, marked, title = 'What bots can do' }: { disabled?: boolean; connection: Connection; bots: Scope; marked?: string; title?: string }) {
   const tools = useConnectionTools(connection)
-  const perAgent = useQueries({
-    queries: granted.map((agent) => ({
-      queryKey: agentConnectionToolsKey({ agentId: agent.id, connectionId: connection.id }),
-      queryFn: () => request({ schema: AGENT_TOOLS, of: agent.id, path: `/api/tool-rules?${new URLSearchParams({ agentId: agent.id, connectionId: connection.id })}` }).then((page) => page.data),
+  const perBot = useQueries({
+    queries: granted.map((bot) => ({
+      queryKey: botConnectionToolsKey({ agentId: bot.id, connectionId: connection.id }),
+      queryFn: () => request({ schema: BOT_TOOLS, of: bot.id, path: `/api/tool-rules?${new URLSearchParams({ agentId: bot.id, connectionId: connection.id })}` }).then((page) => page.data),
     })),
   })
   const set = useSetToolPermission()
   const { changes, save } = useAccessChanges()
-  const editable = granted.filter((agent) => agent.canEdit)
+  const editable = granted.filter((bot) => bot.canEdit)
   const local = changes.filter((change) => change.connectionId === connection.id && change.kind === 'permissions' && editable.some(({ id }) => id === change.agent.id))
   const failed = local.filter((change) => !change.pending)
   const shown = (tools.data ?? []).filter((tool) => tool.kind !== 'catch_all')
   if (tools.isPending) return <Section flush title={title}><span className="h-20 animate-pulse rounded-lg bg-soft" /></Section>
   if (!shown.length) return null
-  // Connection tools are named as agents call them (github_git_read); permissions are kept under the app's own name (git_read).
+  // Connection tools are named as bots call them (github_git_read); permissions are kept under the app's own name (git_read).
   const plain = (names: string[]) => names.map((name) => name.startsWith(`${connection.kind}_`) ? name.slice(connection.kind.length + 1) : name)
   const permissionOf = (names: string[]): Permission | undefined => {
     const wanted = plain(names)
-    const seen = new Set(perAgent.flatMap((query) => (query.data ?? []).filter((tool) => wanted.includes(tool.name)).map((tool) => tool.permission)))
+    const seen = new Set(perBot.flatMap((query) => (query.data ?? []).filter((tool) => wanted.includes(tool.name)).map((tool) => tool.permission)))
     return seen.size === 1 ? [...seen][0] : undefined
   }
   const pick = (names: string[]) => (permission: Permission) => {
+    if (off) return
     void save({
       connectionId: connection.id, agents: editable, kind: 'permissions',
-      apply: (agentId) => set.mutateAsync({ agentId, connectionId: connection.id, tools: plain(names), permission }),
+      apply: (botId) => set.mutateAsync({ agentId: botId, connectionId: connection.id, tools: plain(names), permission }),
     })
   }
-  const off = !editable.length
-  return <Section flush title={title} action={off && <span className="font-normal text-mute">Give an agent access first</span>}>
-    <Feedback error={failed.length} message={`Couldn’t save permissions for ${failed.map(({ agent }) => agent.name).join(', ')}. Check the settings and try again.`} />
+  const off = disabled || !editable.length || !authoritative(tools) || !perBot.every(authoritative)
+  return <Section flush title={title} action={!granted.length && <span className="font-normal text-mute">Give a bot access first</span>}>
+    <Feedback error={failed.length} message={`Couldn’t save permissions for ${failed.map(({ agent: bot }) => bot.name).join(', ')}. Check the settings and try again.`} />
     <div className={BOX}>
       {KINDS.map((kind) => {
         const members = shown.filter((tool) => (tool.group === 'read') === (kind.key === 'read'))
@@ -89,7 +91,7 @@ function Kind({ kind, members, permissionOf, pick, off, open }: { kind: (typeof 
   </Collapsible>
 }
 
-export function Repositories({ connection }: { connection: Connection }) {
+export function Repositories({ disabled, connection }: { disabled?: boolean; connection: Connection }) {
   const client = useQueryClient()
   const key = ['connection-repositories', connection.id]
   const repos = useQuery({ queryKey: key, queryFn: () => request({ schema: REPOS, path: `/api/connections/${encodeURIComponent(connection.id)}/repositories` }) })
@@ -101,7 +103,7 @@ export function Repositories({ connection }: { connection: Connection }) {
   const owner = connection.account.split(' · ')[0]
   const list = repos.data?.data ?? []
   const addable = (repos.data?.available ?? []).filter((name) => !list.includes(name))
-  const editable = connection.canDelete && !!repos.data?.available.length
+  const editable = !disabled && authoritative(repos) && connection.canDelete && !!repos.data?.available.length
   return <Section flush title="Repositories" action={repos.data && <span className="flex items-center gap-3 font-normal text-mute">{list.length}
     {editable && addable.length > 0 && <DropdownMenu>
       <DropdownMenuTrigger disabled={change.isPending} className="cursor-pointer border-0 bg-transparent p-0 text-[13px] text-ink hover:underline phone:min-h-11">Add repository</DropdownMenuTrigger>

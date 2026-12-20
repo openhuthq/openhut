@@ -4,7 +4,7 @@ import { swipeEnd } from '@/lib/taps'
 
 const WIDTH = 88
 
-export function SwipeAction({ label, tone = 'bg-fail', onAction, children }: { label: string; tone?: string; onAction: () => void; children: ReactNode }) {
+export function SwipeAction({ disabled, label, tone = 'bg-fail', onAction, children }: { disabled?: boolean; label: string; tone?: string; onAction: () => void; children: ReactNode }) {
   const touch = useMedia(TOUCH)
   const [shift, setShift] = useState(0)
   const box = useRef<HTMLDivElement>(null)
@@ -12,6 +12,7 @@ export function SwipeAction({ label, tone = 'bg-fail', onAction, children }: { l
   now.current = shift
   useEffect(() => {
     const element = box.current
+    if (disabled) { setShift(0); return }
     if (!touch || !element) return
     let start: { x: number; y: number; base: number; axis?: 'x' | 'y' } | undefined
     const down = (event: TouchEvent) => {
@@ -46,10 +47,10 @@ export function SwipeAction({ label, tone = 'bg-fail', onAction, children }: { l
       element.removeEventListener('touchend', up)
       element.removeEventListener('touchcancel', up)
     }
-  }, [touch])
+  }, [touch, disabled])
   if (!touch) return <>{children}</>
   return <div ref={box} className="relative">
-    {shift < 0 && <button type="button" className={`absolute inset-y-0 right-0 z-10 flex items-center justify-center overflow-hidden rounded-r-2xl text-base font-medium text-white ${tone}`} style={{ width: -shift }} onClick={() => { setShift(0); onAction() }}>{label}</button>}
+    {!disabled && shift < 0 && <button type="button" className={`absolute inset-y-0 right-0 z-10 flex items-center justify-center overflow-hidden rounded-r-2xl text-base font-medium text-white ${tone}`} style={{ width: -shift }} onClick={() => { setShift(0); onAction() }}>{label}</button>}
     <div onClickCapture={(event) => { if (now.current !== 0) { event.preventDefault(); event.stopPropagation(); setShift(0) } }}>{children}</div>
   </div>
 }

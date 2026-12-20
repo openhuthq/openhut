@@ -2,16 +2,16 @@ import type { QueryClient, QueryFilters } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { LIVE_BEAT_MS, LiveEvent } from '@openhut/common/live.ts'
 import { openChannel, type Channel } from '@/lib/live-socket'
-import { liveThreads, ThreadEvent, type LiveAgentBoard } from '@/lib/thread-live'
-import type { Agent } from '@openhut/common/agents/agent.ts'
+import { liveThreads, ThreadEvent, type LiveBotBoard } from '@/lib/thread-live'
+import type { Bot } from '@openhut/common/bots/bot.ts'
 import { onWaking, waking } from '@/lib/waking'
-import { agentKey, AGENTS_KEY, ASKS_KEY, CHANNELS_KEY, COMPUTERS_KEY, CONNECTIONS_KEY, CREDITS_KEY, GRANTS_KEY, LISTED_THREADS_KEY, MEMORY_KEY, PROVIDERS_KEY, ROUTINES_KEY, SKILL_KEY, SKILLS_KEY, threadKey, THREADS_KEY, UPDATES_KEY, USAGE_KEY, WORK_KEY } from '@/lib/query-keys'
+import { botKey, BOTS_KEY, ASKS_KEY, CHANNELS_KEY, COMPUTERS_KEY, CONNECTIONS_KEY, CREDITS_KEY, GRANTS_KEY, LISTED_THREADS_KEY, MEMORY_KEY, PROVIDERS_KEY, ROUTINES_KEY, SKILL_KEY, SKILLS_KEY, threadKey, THREADS_KEY, UPDATES_KEY, USAGE_KEY, WORK_KEY } from '@/lib/query-keys'
 
 const FILTERS: Record<string, QueryFilters[]> = {
   credits: [{ queryKey: CREDITS_KEY }, { queryKey: USAGE_KEY }],
   run: [{ queryKey: USAGE_KEY }],
   computer: [{ queryKey: COMPUTERS_KEY }],
-  agent: [{ queryKey: AGENTS_KEY }],
+  agent: [{ queryKey: BOTS_KEY }],
   thread: [{ queryKey: THREADS_KEY, exact: true }, { queryKey: LISTED_THREADS_KEY }, { queryKey: WORK_KEY }],
   channel: [{ queryKey: CHANNELS_KEY }],
   connection: [{ queryKey: CONNECTIONS_KEY }],
@@ -23,7 +23,7 @@ const FILTERS: Record<string, QueryFilters[]> = {
   provider: [{ queryKey: PROVIDERS_KEY }],
   admin: [{ queryKey: UPDATES_KEY }],
 }
-const OFFLINE = [{ queryKey: UPDATES_KEY }, { queryKey: AGENTS_KEY }]
+const OFFLINE = [{ queryKey: UPDATES_KEY }, { queryKey: BOTS_KEY }]
 const GIVE_UP = [4401, 4403, 4404]
 const SILENT_MS = LIVE_BEAT_MS * 2.5
 const CHECK_MS = 10_000
@@ -61,7 +61,7 @@ export function followEvents(client: QueryClient): void {
         follow.heardAt = Date.now()
         const message = parsed(line)
         const live = z.safeParse(ThreadEvent, message).data
-        if (live?.type === 'agents') syncAgents({ client, agents: live.agents })
+        if (live?.type === 'agents') syncBots({ client, bots: live.agents })
         if (live) return liveThreads.receive(live)
         const event = z.safeParse(LiveEvent, message).data
         if (!event) return
@@ -115,18 +115,18 @@ export function followEvents(client: QueryClient): void {
   document.addEventListener('visibilitychange', wake)
 }
 
-function syncAgents({ client, agents }: { client: QueryClient; agents: LiveAgentBoard[] }): void {
-  const changed = agents.filter((live) => {
-    const agent = client.getQueryData<Agent[]>(AGENTS_KEY)?.find((each) => each.id === live.id)
-    return agent && (agent.status !== live.status || agent.health !== live.health)
+function syncBots({ client, bots }: { client: QueryClient; bots: LiveBotBoard[] }): void {
+  const changed = bots.filter((live) => {
+    const bot = client.getQueryData<Bot[]>(BOTS_KEY)?.find((each) => each.id === live.id)
+    return bot && (bot.status !== live.status || bot.health !== live.health)
   })
   if (!changed.length) return
   const byId = new Map(changed.map((live) => [live.id, live]))
-  client.setQueryData<Agent[]>(AGENTS_KEY, (list) => list?.map((each) => {
+  client.setQueryData<Bot[]>(BOTS_KEY, (list) => list?.map((each) => {
     const live = byId.get(each.id)
     return live ? { ...each, status: live.status, health: live.health } : each
   }))
-  for (const live of changed) void client.invalidateQueries({ queryKey: agentKey(live.id), exact: true })
+  for (const live of changed) void client.invalidateQueries({ queryKey: botKey(live.id), exact: true })
 }
 
 function parsed(line: string): unknown {

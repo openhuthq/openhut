@@ -1,4 +1,4 @@
-import { agentTools } from '../../helpers/agent-tools.ts'
+import { botTools } from '../../helpers/bot-tools.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { asks } from '../../../src/core/asks.ts'
@@ -6,7 +6,7 @@ import { connectionService } from '../../../src/plugins/connections/connection-s
 import { permissions } from '../../../src/server/permissions/permissions.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
-import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
+import { fakeAgentd, refresh, signIn } from '../bots/signed-in.ts'
 import { fakeDigitalOcean } from './fixtures/fake-digitalocean.ts'
 import { appCall } from '../../../src/server/threads/work.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
@@ -24,7 +24,7 @@ signIn({ email: owner.email })
 await refresh()
 appWakes()
 
-const client = await agentTools('ag_doagent')
+const client = await botTools('ag_doagent')
 const invoke = async (name: string, args: Record<string, unknown> = {}) => {
   const result = await client.callTool({ name: 'call_tool', arguments: { description: 'Check the cluster', name: 'mcp_mcp_invoke_tool', arguments: { name, arguments: args }, origin: { platform: 'api_server', chat_id: 'openhut-dosession' } } }) as { content: { text: string }[]; isError?: boolean }
   return { text: result.content[0].text, isError: result.isError === true }
@@ -53,7 +53,7 @@ test('each call through a catch-all tool follows the permission of the action it
   assert.deepEqual(fake.invoked, ['databases/db-cluster-list', 'databases/db-cluster-delete'])
   assert.equal(fake.lookups.filter((each) => each.endsWith('databases/db-cluster-delete')).length, 2)
 
-  const listed = await permissions.list({ agentId: 'ag_doagent', connectionId: 'cn_dofake0001', tools: await connectionService.specs({ actor: owner, connectionId: 'cn_dofake0001' }) })
+  const listed = await permissions.list({ botId: 'ag_doagent', connectionId: 'cn_dofake0001', tools: await connectionService.specs({ actor: owner, connectionId: 'cn_dofake0001' }) })
   assert.ok(!listed.some((each) => each.name === 'mcp_invoke_tool'))
   assert.deepEqual(listed.filter((each) => each.name.includes('/')).map((each) => [each.name, each.group, each.permission]), [
     ['databases/db-cluster-list', 'read', 'allow'],
@@ -63,7 +63,7 @@ test('each call through a catch-all tool follows the permission of the action it
 })
 
 test('the chat names a catch-all call by the action it ran, with that action\'s kind and outcome', { skip }, () => {
-  const calls = connectionService.callsSince({ agentId: 'ag_doagent', since: 0 }).map(appCall)
+  const calls = connectionService.callsSince({ botId: 'ag_doagent', since: 0 }).map(appCall)
   assert.deepEqual(calls.map((call) => [call.label, call.past, call.kind, call.status]), [
     ['Check the cluster', 'Check the cluster', 'read', 'done'],
     ['Check the cluster', 'Check the cluster', 'delete', 'asked'],
@@ -74,7 +74,7 @@ test('the chat names a catch-all call by the action it ran, with that action\'s 
   assert.equal(calls[0].output, '{"ran":"databases/db-cluster-list"}')
 })
 
-test('an unlabeled read runs with no ask, and a call that doesn\'t match the action\'s schema goes back to the agent instead of the owner', { skip }, async () => {
+test('an unlabeled read runs with no ask, and a call that doesn\'t match the action\'s schema goes back to the bot instead of the owner', { skip }, async () => {
   const fake = digitalocean!
   const open = async () => (await db.selectFrom('ask').select('id').where('agent_id', '=', 'ag_doagent').where('status', '=', 'open').execute()).length
   const before = await open()

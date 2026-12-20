@@ -1,8 +1,8 @@
-import type { Agent } from '@openhut/common/agents/agent.ts'
+import type { Bot } from '@openhut/common/bots/bot.ts'
 import { ArrowRight01Icon, Coins01Icon } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/react-query'
-import { Usage, type AgentUsage, type CreditSummary } from '@openhut/common/usage.ts'
-import { Face } from '@/components/agent-face'
+import { Usage, type BotUsage, type CreditSummary } from '@openhut/common/usage.ts'
+import { Face } from '@/components/bot-face'
 import { CreditActions } from '@/components/credit-alert'
 import { ErrorNote } from '@/components/error-note'
 import { I, Row, Rows, Section, SettingsSkeleton } from '@/components/kit'
@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { request } from '@/lib/api-client'
 import { useEnableCredits } from '@/lib/cloud'
 import { dollars, pace } from '@/lib/credits'
-import { useAgents } from '@/lib/queries/agents'
+import { useBots } from '@/lib/queries/bots'
 import { useIsOwner } from '@/lib/queries/people'
 import { useCloudUrl } from '@/lib/queries/setup'
 import { USAGE_KEY } from '@/lib/query-keys'
@@ -29,22 +29,22 @@ export function UsageReport({ phone = false }: { phone?: boolean }) {
       <Button variant="secondary" disabled={usage.isFetching} onClick={() => void usage.refetch()}>Try again</Button>
     </Row>
   </Rows>
-  const { agents, credits } = usage.data
-  const historical = cloud && agents.some((agent) => Math.abs(agent.lifetime - agent.used) >= 0.000001)
+  const { agents: bots, credits } = usage.data
+  const historical = cloud && bots.some((bot) => Math.abs(bot.lifetime - bot.used) >= 0.000001)
   return <>
     {cloud && (credits ? <Balance credits={credits} phone={phone} /> : <NoCredits />)}
-    <Section title={phone ? 'All time' : 'By agent, all time'} action={phone && agents.length > 0 && <span className="text-mute">{cloud ? 'Compute' : 'Est. AI cost'}</span>}>
-      <UsageTable phone={phone} agents={agents} cloud={cloud} out={credits?.left === 0} />
+    <Section title={phone ? 'All time' : 'By bot, all time'} action={phone && bots.length > 0 && <span className="text-mute">{cloud ? 'Compute' : 'Est. AI cost'}</span>}>
+      <UsageTable phone={phone} bots={bots} cloud={cloud} out={credits?.left === 0} />
       <div className="grid gap-1.5 px-2.5 text-[13px]/[18px] text-mute">
         {phone ? <details className="group">
           <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-action [&::-webkit-details-marker]:hidden">
             About usage <I icon={ArrowRight01Icon} size={14} className="transition-transform group-open:rotate-90 motion-reduce:transition-none" />
           </summary>
           <p className="m-0">OpenHut doesn’t charge for AI. Estimates use list prices. Your plan may cost less or more.</p>
-          {cloud && <p className="mt-1 mb-0">Compute updates when an agent finishes.</p>}
+          {cloud && <p className="mt-1 mb-0">Compute updates when a bot finishes.</p>}
         </details> : <p className="m-0">AI cost is estimated from list prices and isn’t charged by OpenHut. If you use a ChatGPT or Claude plan, you pay your plan’s price instead.</p>}
         {historical && <p className="m-0">Compute includes time before the switch to compute credits.</p>}
-        {!!credits && credits.other >= 0.01 && <p className="m-0">{dollars(credits.other)} of credit use comes from earlier charges or agents you can’t see.</p>}
+        {!!credits && credits.other >= 0.01 && <p className="m-0">{dollars(credits.other)} of credit use comes from earlier charges or bots you can’t see.</p>}
       </div>
     </Section>
   </>
@@ -52,7 +52,7 @@ export function UsageReport({ phone = false }: { phone?: boolean }) {
 
 function Balance({ credits: { granted, used, left, over, weekUsd }, phone }: { credits: CreditSummary; phone: boolean }) {
   const out = left === 0
-  const paused = useAgents().data?.filter((agent) => !agent.computer).map(({ name }) => name) ?? []
+  const paused = useBots().data?.filter((bot) => !bot.computer).map(({ name }) => name) ?? []
   const lasts = pace({ left, weekUsd })
   return <section aria-label="Compute credits" className="grid gap-2 px-2.5 text-sm text-body phone:rounded-2xl phone:bg-card phone:p-3.5 dark:phone:bg-raised/75">
     <div className="flex flex-wrap items-end justify-between gap-3">
@@ -71,12 +71,12 @@ function Balance({ credits: { granted, used, left, over, weekUsd }, phone }: { c
     </p>
     {phone ? <>
       {out && paused.length > 0 && <p className="m-0 text-[14px]/5 font-medium text-warning-foreground">
-        {paused.length === 1 ? '1 Cloud agent paused' : `${paused.length} Cloud agents paused`}. Agents on your computer keep running.
+        {paused.length === 1 ? '1 Cloud bot paused' : `${paused.length} Cloud bots paused`}. Bots on your computer keep running.
       </p>}
       <CreditActions move={out} />
     </> : out
-      ? paused.length > 0 && <p className="m-0 text-[13px]/[19px] text-mute"><strong className="font-medium text-ink">{names.format(paused)} {paused.length === 1 ? 'is' : 'are'} paused.</strong> Top up, or move them to your own computer. Agents there keep working.</p>
-      : <p className="m-0 text-[13px]/[19px] text-mute">Updates when an agent finishes.</p>}
+      ? paused.length > 0 && <p className="m-0 text-[13px]/[19px] text-mute"><strong className="font-medium text-ink">{names.format(paused)} {paused.length === 1 ? 'is' : 'are'} paused.</strong> Top up, or move them to your own computer. Bots there keep working.</p>
+      : <p className="m-0 text-[13px]/[19px] text-mute">Updates when a bot finishes.</p>}
   </section>
 }
 
@@ -86,52 +86,52 @@ function NoCredits() {
   return <>
     {enable.isError && <ErrorNote message="We couldn’t set up credits. Try again later." />}
     <Rows>
-      <Row wide icon={<I icon={Coins01Icon} size={20} className="text-hue-amber" />} title="Credits aren’t set up" note={owner ? 'Retry setup to use credits for your agents’ computers.' : 'Ask the team owner to retry setup.'}>
+      <Row wide icon={<I icon={Coins01Icon} size={20} className="text-hue-amber" />} title="Credits aren’t set up" note={owner ? 'Retry setup to use credits for your bots’ computers.' : 'Ask the team owner to retry setup.'}>
         {owner && <Button variant="secondary" disabled={enable.isPending} onClick={() => enable.mutate()}>{enable.isPending ? 'Setting up…' : 'Retry setup'}</Button>}
       </Row>
     </Rows>
   </>
 }
 
-function UsageTable({ agents, cloud, out, phone }: { agents: AgentUsage[]; cloud: boolean; out: boolean; phone: boolean }) {
-  const known = new Map(useAgents().data?.map((agent) => [agent.id, agent]))
-  if (!agents.length) return <p className="m-0 px-2.5 text-sm text-mute">No agents to show yet.</p>
-  const counted = agents.every((row) => row.tokens)
-  const tokens = agents.reduce((sum, row) => sum + (row.tokens?.total ?? 0), 0)
-  const priced = agents.filter((row) => row.aiCost !== null)
-  const compute = dollars(agents.reduce((sum, row) => sum + row.lifetime, 0))
+function UsageTable({ bots, cloud, out, phone }: { bots: BotUsage[]; cloud: boolean; out: boolean; phone: boolean }) {
+  const known = new Map(useBots().data?.map((bot) => [bot.id, bot]))
+  if (!bots.length) return <p className="m-0 px-2.5 text-sm text-mute">No bots to show yet.</p>
+  const counted = bots.every((row) => row.tokens)
+  const tokens = bots.reduce((sum, row) => sum + (row.tokens?.total ?? 0), 0)
+  const priced = bots.filter((row) => row.aiCost !== null)
+  const compute = dollars(bots.reduce((sum, row) => sum + row.lifetime, 0))
   const estimate = priced.length ? dollars(priced.reduce((sum, row) => sum + (row.aiCost ?? 0), 0)) : 'Unknown'
-  const partial = priced.length > 0 && priced.length < agents.length
+  const partial = priced.length > 0 && priced.length < bots.length
   if (phone) return <Rows>
-    {agents.map((row) => {
-      const agent = known.get(row.id)
-      return <PhoneAgent key={row.id} row={row} agent={agent} cloud={cloud} paused={out && !!agent && !agent.computer} />
+    {bots.map((row) => {
+      const bot = known.get(row.id)
+      return <PhoneBot key={row.id} row={row} bot={bot} cloud={cloud} paused={out && !!bot && !bot.computer} />
     })}
     <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-3 text-[15px] font-semibold wrap-anywhere text-ink tabular-nums">
       <span>Total</span>
       <span className="ml-auto text-right">
         <span className="mr-3 text-[14px] font-normal text-mute">{tokenLabel(counted ? tokens : null)}</span>
         {cloud ? compute : estimate}
-        {!cloud && partial && <small className="block text-[13px] font-normal text-mute">{priced.length} of {agents.length} agents</small>}
+        {!cloud && partial && <small className="block text-[13px] font-normal text-mute">{priced.length} of {bots.length} agents</small>}
       </span>
     </div>
   </Rows>
   const columns = cn('grid items-center gap-2 px-2.5 text-right tabular-nums', cloud ? 'grid-cols-[minmax(0,1fr)_72px_80px_96px]' : 'grid-cols-[minmax(0,1fr)_80px_96px]')
   return <div className="text-sm text-ink">
     <div className={cn(columns, 'border-b border-hair pb-2 text-[13px] text-mute')}>
-      <span className="text-left">Agent</span>{cloud && <span>Compute</span>}<span>AI tokens</span><span>Est. AI cost</span>
+      <span className="text-left">Bot</span>{cloud && <span>Compute</span>}<span>AI tokens</span><span>Est. AI cost</span>
     </div>
-    {agents.map(({ id, name, lifetime, runtimeSeconds, tokens: used, aiCost }) => {
-      const agent = known.get(id)
+    {bots.map(({ id, name, lifetime, runtimeSeconds, tokens: used, aiCost }) => {
+      const bot = known.get(id)
       const cost = aiCost === null ? 'Unknown' : dollars(aiCost)
       const facts: [string, string][] = [...cloud ? [['Cloud runtime', runtimeSeconds === null ? 'Unavailable' : runtime(runtimeSeconds)] as [string, string]] : [],
         ...used ? [['Input', count.format(used.input)], ['Output', count.format(used.output)], ['Cache', count.format(used.cached)]] as [string, string][] : [], ['Est. AI cost', cost]]
       return <details key={id} className="group border-b border-hair">
         <summary className={cn(columns, 'cursor-pointer list-none rounded-lg py-2.5 hover:bg-hover [&::-webkit-details-marker]:hidden')}>
           <span className="flex min-w-0 items-center gap-2.5 text-left font-medium">
-            {agent && <Face agent={agent} size={28} still />}
+            {bot && <Face bot={bot} size={28} still />}
             <span className="min-w-0 wrap-anywhere">{name}</span>
-            {out && agent && !agent.computer && <span className="shrink-0 rounded-md bg-hover px-1.5 py-px text-xs font-normal text-body">Paused</span>}
+            {out && bot && !bot.computer && <span className="shrink-0 rounded-md bg-hover px-1.5 py-px text-xs font-normal text-body">Paused</span>}
             <I icon={ArrowRight01Icon} size={13} className="shrink-0 text-mute group-open:rotate-90" />
           </span>
           {cloud && <span>{dollars(lifetime)}</span>}
@@ -147,7 +147,7 @@ function UsageTable({ agents, cloud, out, phone }: { agents: AgentUsage[]; cloud
       <span className="text-left">Total</span>{cloud && <span>{compute}</span>}
       <span title={counted ? count.format(tokens) : undefined}>{counted ? compact.format(tokens) : '—'}</span>
       <span>{estimate}
-        {partial && <small className="block text-xs font-normal text-mute">{priced.length} of {agents.length} agents</small>}</span>
+        {partial && <small className="block text-xs font-normal text-mute">{priced.length} of {bots.length} agents</small>}</span>
     </div>
   </div>
 }
@@ -164,7 +164,7 @@ function tokenLabel(total: number | null) {
   return total === 1 ? '1 token' : `${compact.format(total)} tokens`
 }
 
-function PhoneAgent({ row, agent, cloud, paused }: { row: AgentUsage; agent?: Agent; cloud: boolean; paused: boolean }) {
+function PhoneBot({ row, bot, cloud, paused }: { row: BotUsage; bot?: Bot; cloud: boolean; paused: boolean }) {
   const { name, tokens, aiCost, runtimeSeconds, lifetime } = row
   const cost = aiCost === null ? 'Unknown' : dollars(aiCost)
   const amount = cloud ? dollars(lifetime) : cost
@@ -174,7 +174,7 @@ function PhoneAgent({ row, agent, cloud, paused }: { row: AgentUsage; agent?: Ag
   ]
   return <details className="group text-ink tabular-nums">
     <summary className="flex min-h-16 cursor-pointer list-none items-center gap-2.5 px-3.5 py-2.5 active:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
-      <Face agent={agent ?? { id: row.id, instructions: '' }} size={34} still />
+      <Face bot={bot ?? { id: row.id, instructions: '' }} size={34} still />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[16px]/5 font-medium" title={name}>{name}</span>
         <span className="mt-0.5 block text-[14px]/5 text-mute">{tokenLabel(tokens?.total ?? null)}</span>

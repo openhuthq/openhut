@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Admin, CodexSignIn, SeatSignIn, SeatUsage } from '@openhut/common/admin/admin.ts'
 import { Provider, type ProviderId } from '@openhut/common/models/provider.ts'
 import { request } from '@/lib/api-client'
-import { ADMIN_KEY, AGENTS_KEY, codexSignInKey, PROVIDERS_KEY, SEAT_USAGE_KEY } from '@/lib/query-keys'
+import { ADMIN_KEY, BOTS_KEY, codexSignInKey, PROVIDERS_KEY, SEAT_USAGE_KEY } from '@/lib/query-keys'
 
 const pathOf = (id: ProviderId) => `/api/providers/${id}`
 
@@ -29,7 +29,7 @@ export function useDisconnectProvider(onDisconnected: (id: ProviderId) => void) 
     mutationFn: (id: ProviderId) => request({ schema: Provider, path: pathOf(id), method: 'DELETE' }),
     onSuccess: (_saved, id) => {
       onDisconnected(id)
-      return Promise.all([client.invalidateQueries({ queryKey: PROVIDERS_KEY }), client.invalidateQueries({ queryKey: AGENTS_KEY })])
+      return Promise.all([client.invalidateQueries({ queryKey: PROVIDERS_KEY }), client.invalidateQueries({ queryKey: BOTS_KEY })])
     },
   })
 }
@@ -90,7 +90,7 @@ export function useCompleteSeatSignIn() {
     mutationFn: ({ id, code }: { id: string; code: string }) => request({ schema: SeatSignIn, computer: 'local', path: `/api/admin/seat-sign-ins/${encodeURIComponent(id)}`, method: 'PATCH', body: { code } }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ADMIN_KEY })
-      void client.invalidateQueries({ queryKey: AGENTS_KEY })
+      void client.invalidateQueries({ queryKey: BOTS_KEY })
       return client.invalidateQueries({ queryKey: PROVIDERS_KEY })
     },
   })

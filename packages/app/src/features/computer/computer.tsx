@@ -1,7 +1,7 @@
 import { PhoneNav } from '@/components/phone-nav'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ComputerIcon, ComputerRemoveIcon, Cursor01Icon, FullScreenIcon, KeyboardIcon, MinimizeScreenIcon } from '@hugeicons/core-free-icons'
-import type { Agent } from '@openhut/common/agents/agent.ts'
+import type { Bot } from '@openhut/common/bots/bot.ts'
 import { CreditActions } from '@/components/credit-alert'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/error-note'
@@ -20,7 +20,7 @@ const SLOW_MS = 10_000
 const ACTION_WORDS: Record<string, string> = { navigate: 'Opened', click: 'Clicked', fill: 'Filled in', type: 'Typed', press: 'Pressed a key', scroll: 'Scrolled', snapshot: 'Read the page', gettext: 'Read the text', url: 'Checked the address', title: 'Checked the title', screenshot: 'Took a screenshot', back: 'Went back', forward: 'Went forward', reload: 'Reloaded' }
 
 // The computer tab: the screen, and its controls for the tab bar. Take over holds the computer in place; closing the tab hands it back.
-type ComputerProps = { agent: Agent; control: boolean; sheet?: boolean; onState: (state: ScreenState) => void; onBrowsing: (browsing: boolean) => void; children: (parts: { screen: ReactNode; headerActions: ReactNode; actions: ReactNode; full: boolean }) => ReactNode }
+type ComputerProps = { bot: Bot; control: boolean; sheet?: boolean; onState: (state: ScreenState) => void; onBrowsing: (browsing: boolean) => void; children: (parts: { screen: ReactNode; headerActions: ReactNode; actions: ReactNode; full: boolean }) => ReactNode }
 
 export function ComputerView(props: ComputerProps) {
   const out = useCredits().data?.left === 0
@@ -35,10 +35,10 @@ export function ComputerView(props: ComputerProps) {
   return <ConnectedComputer {...props} />
 }
 
-function ConnectedComputer({ agent, control, sheet, onState, onBrowsing, children }: ComputerProps) {
-  const live = useLive(agent.id)
+function ConnectedComputer({ bot, control, sheet, onState, onBrowsing, children }: ComputerProps) {
+  const live = useLive(bot.id)
   const [up, setUp] = useState(false)
-  const screen = useScreenState({ agent, up })
+  const screen = useScreenState({ bot, up })
   const keys = useRef<HTMLTextAreaElement>(null)
   const touch = useMedia(TOUCH)
   const [lastInput, setLastInput] = useState(0)
@@ -52,7 +52,7 @@ function ConnectedComputer({ agent, control, sheet, onState, onBrowsing, childre
     exitButton.current?.focus({ preventScroll: true })
     return () => fullButton.current?.focus({ preventScroll: true })
   }, [full, touch])
-  const name = agent.name
+  const name = bot.name
   useEffect(() => onBrowsing(live.busy), [live.busy, onBrowsing])
   useEffect(() => () => onBrowsing(false), [onBrowsing])
   useEffect(() => onState(screen.state), [screen.state, onState])
@@ -90,8 +90,8 @@ function ConnectedComputer({ agent, control, sheet, onState, onBrowsing, childre
     {live.error && <ErrorNote message={live.error} />}
     <div className={cn('mx-auto w-full overflow-hidden bg-[#0b0d10]', full ? 'max-w-[160cqh] landscape:min-w-0 landscape:flex-1' : cn('rounded-xl border', sheet ? 'max-w-[160cqh]' : 'max-w-[calc((100dvh-5.5rem)*1.6)]', mine ? 'border-ink' : 'border-hair'))}>
       <div className={cn('relative aspect-[16/10]', !up && 'min-h-[min(15rem,100cqh)]')}>
-        <Screen agentId={agent.id} control={mine} label={`${name}’s screen`} keys={keys} onInput={input} onUp={setUp} className={cn(!up && 'invisible')} />
-        {!up && <ScreenWaiting agent={agent} screen={screen} />}
+        <Screen botId={bot.id} control={mine} label={`${name}’s screen`} keys={keys} onInput={input} onUp={setUp} className={cn(!up && 'invisible')} />
+        {!up && <ScreenWaiting bot={bot} screen={screen} />}
       </div>
     </div>
     {live.busy && !mine && !full && <div className="flex min-w-0 items-center gap-2 px-1 text-xs text-body"><I icon={Cursor01Icon} size={13} className="text-mute" /><span className="truncate">{doing}</span></div>}
@@ -129,8 +129,8 @@ function useFull(sheet?: boolean) {
   return [on, setFull] as const
 }
 
-export function ComputerWatch({ agentId, onBrowsing }: { agentId: string; onBrowsing: (browsing: boolean) => void }) {
-  const live = useLive(agentId)
+export function ComputerWatch({ botId, onBrowsing }: { botId: string; onBrowsing: (browsing: boolean) => void }) {
+  const live = useLive(botId)
   useEffect(() => onBrowsing(live.busy), [live.busy, onBrowsing])
   useEffect(() => () => onBrowsing(false), [onBrowsing])
   return null
@@ -139,8 +139,8 @@ export function ComputerWatch({ agentId, onBrowsing }: { agentId: string; onBrow
 export type ScreenState = 'wake' | 'load' | 'live' | 'fail'
 type ScreenStatus = { state: ScreenState; asleep: boolean; retry: () => void }
 
-function useScreenState({ agent, up }: { agent: Agent; up: boolean }): ScreenStatus {
-  const [wasAsleep] = useState(agent.asleep)
+function useScreenState({ bot, up }: { bot: Bot; up: boolean }): ScreenStatus {
+  const [wasAsleep] = useState(bot.asleep)
   const [since, setSince] = useState(Date.now)
   const [failed, setFailed] = useState(false)
   const [slow, setSlow] = useState(false)
@@ -171,9 +171,9 @@ export function ScreenDot({ state, className }: { state: ScreenState; className?
   return <i role="img" aria-label={word} title={word} className={cn('size-[6px] shrink-0 rounded-full', dot, className)} />
 }
 
-function ScreenWaiting({ agent, screen }: { agent: Agent; screen: ScreenStatus }) {
+function ScreenWaiting({ bot, screen }: { bot: Bot; screen: ScreenStatus }) {
   if (screen.state === 'fail') return <LoadingState screen failed icon={ComputerRemoveIcon} line="Couldn’t load the screen" sub="The computer didn’t answer. Try again in a moment." onRetry={screen.retry} />
-  if (screen.state === 'wake') return <LoadingState screen asleep icon={ComputerIcon} line="Waking up the computer…" sub={screen.asleep ? `${agent.name}’s computer was asleep. This can take up to a minute.` : 'This can take up to a minute.'} />
+  if (screen.state === 'wake') return <LoadingState screen asleep icon={ComputerIcon} line="Waking up the computer…" sub={screen.asleep ? `${bot.name}’s computer was asleep. This can take up to a minute.` : 'This can take up to a minute.'} />
   return <LoadingState screen icon={ComputerIcon} line="Loading the screen…" />
 }
 

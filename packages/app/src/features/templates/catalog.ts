@@ -84,7 +84,7 @@ const DRAFTS: Draft[] = [
   {
     id: 'log-watcher', name: 'Log Watcher', category: 'Engineering', apps: ['betterstack'],
     summary: 'Catches production errors before customers do.',
-    description: 'Reads your production logs, groups new errors, and tags the person or agent who owns the code that throws them.',
+    description: 'Reads your production logs, groups new errors, and tags the person or bot who owns the code that throws them.',
     does: ['Groups new errors and ignores the noise you already know', 'Finds the code and the owner behind each one', 'Posts one short note per new error, not one per line'],
     examples: [
       { ask: 'Anything new in production today?', answer: 'One new error since 11:20: webhook retries fail with 413 on payloads over 1 MB. 37 customers hit it. Owner is the webhooks team.' },
@@ -214,7 +214,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'support', name: 'Support Agent', category: 'Support', apps: ['gmail'],
+    id: 'support', name: 'Support Bot', category: 'Support', apps: ['gmail'],
     summary: 'Customers answered fast. Hard cases go to your team.',
     description: 'Answers customer questions from your docs and past tickets, and hands anything it can’t answer to a person, with the context filled in.',
     does: ['Answers from your docs and past tickets', 'Hands the hard ones to a person, with the context filled in', 'Files a ticket when a customer finds a bug'],

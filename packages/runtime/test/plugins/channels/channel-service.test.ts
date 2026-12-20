@@ -25,8 +25,8 @@ await db.insertInto('channel').values([
   { id: 'ch_postdisco', agent_id: 'ag_postother', kind: 'discord', status: 'connected', account: '@ops', owner_address: '', open: false, allowed: '1234567890123456789', secrets: '' },
 ]).execute()
 
-test('an agent can post only in the chats its own connected channels answer in', async () => {
-  assert.deepEqual(await channelService.postTargets({ agentId: 'ag_postpulse' }), [
+test('a bot can post only in the chats its own connected channels answer in', async () => {
+  assert.deepEqual(await channelService.postTargets({ botId: 'ag_postpulse' }), [
     { channel: 'ch_postslack', chat: 'C0PULSE001', place: '#pulse', target: 'slack:C0PULSE001' },
     { channel: 'ch_postslack', chat: 'C0OTHER002', place: 'Slack channel C0OTHER002', target: 'slack:C0OTHER002' },
     { channel: 'ch_posttgram', chat: '123456789', place: 'your Telegram', target: 'telegram:123456789' },
@@ -34,21 +34,21 @@ test('an agent can post only in the chats its own connected channels answer in',
   ])
 })
 
-test('an agent can also post in a Discord channel through a team-shared agent\'s bot, never through a private one', async () => {
+test('a bot can also post in a Discord channel through a team-shared bot\'s bot, never through a private one', async () => {
   const discord = { channel: 'ch_postdisco', chat: '1234567890123456789', place: 'Discord channel 1234567890123456789', target: 'discord:1234567890123456789' }
   const place = { platform: 'discord', chat_id: '1234567890123456789', chat_name: '' }
-  assert.equal(await channelService.carrierOf({ agentId: 'ag_postpulse', place }), undefined)
+  assert.equal(await channelService.carrierOf({ botId: 'ag_postpulse', place }), undefined)
   await db.updateTable('agent').set({ shared: true }).where('id', '=', 'ag_postother').execute()
-  assert.deepEqual((await channelService.postTargets({ agentId: 'ag_postpulse' })).at(-1), { ...discord, via: 'ag_postother' })
-  assert.equal(await channelService.carrierOf({ agentId: 'ag_postpulse', place }), 'ag_postother')
-  assert.equal(await channelService.carrierOf({ agentId: 'ag_postother', place }), 'ag_postother', 'its own bot first')
+  assert.deepEqual((await channelService.postTargets({ botId: 'ag_postpulse' })).at(-1), { ...discord, via: 'ag_postother' })
+  assert.equal(await channelService.carrierOf({ botId: 'ag_postpulse', place }), 'ag_postother')
+  assert.equal(await channelService.carrierOf({ botId: 'ag_postother', place }), 'ag_postother', 'its own bot first')
   await db.updateTable('agent').set({ shared: false }).where('id', '=', 'ag_postother').execute()
 })
 
-test('an open Telegram channel posts only to its owner, and an agent with no channels has nowhere to post', async () => {
+test('an open Telegram channel posts only to its owner, and a bot with no channels has nowhere to post', async () => {
   await db.updateTable('channel').set({ open: true }).where('id', '=', 'ch_posttgram').execute()
-  assert.equal((await channelService.postTargets({ agentId: 'ag_postpulse' })).some((each) => each.chat === '987654321'), false)
+  assert.equal((await channelService.postTargets({ botId: 'ag_postpulse' })).some((each) => each.chat === '987654321'), false)
   await db.updateTable('channel').set({ open: false }).where('id', '=', 'ch_posttgram').execute()
   await db.deleteFrom('channel').where('id', '=', 'ch_postdisco').execute()
-  assert.deepEqual(await channelService.postTargets({ agentId: 'ag_postother' }), [])
+  assert.deepEqual(await channelService.postTargets({ botId: 'ag_postother' }), [])
 })

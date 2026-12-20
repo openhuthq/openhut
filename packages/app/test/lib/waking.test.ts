@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { throughWake, waking, wakingAgents, WAKING_HEADER } from '../../src/lib/waking.ts'
+import { throughWake, waking, wakingBots, WAKING_HEADER } from '../../src/lib/waking.ts'
 
 const asleep = (state: 'waking' | 'failed') => new Response(JSON.stringify({ error: { message: 'Waking up.' }, waking: { state, agents: [{ id: 'ag_eggchief', name: 'Chief of Staff', profile: 'egghead' }] } }), { status: 503, headers: { [WAKING_HEADER]: state, 'retry-after': '0.01' } })
 
@@ -28,8 +28,8 @@ test('a stopped send stops waiting', async () => {
   await assert.rejects(sent, /Stopped/)
 })
 
-test('the agents shown while waking are the ones last seen, else the ones Cloud knows, all waking up', () => {
-  const [egghead] = wakingAgents({ cloud: { state: 'waking', agents: [{ id: 'ag_eggchief', name: 'Chief of Staff', profile: 'egghead' }] }, base: '/acme' })
+test('the bots shown while waking are the ones last seen, else the ones Cloud knows, all waking up', () => {
+  const [egghead] = wakingBots({ cloud: { state: 'waking', agents: [{ id: 'ag_eggchief', name: 'Chief of Staff', profile: 'egghead' }] }, base: '/acme' })
   assert.equal(egghead?.name, 'Chief of Staff')
   assert.equal(egghead?.health, 'starting')
   assert.ok(egghead?.face)

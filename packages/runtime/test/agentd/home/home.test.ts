@@ -7,7 +7,7 @@ const skip = process.platform !== 'linux' && 'needs /proc (Linux)'
 const data = realpathSync(mkdtempSync(`${tmpdir()}/home-`))
 process.env.AGENTD_DATA = data
 process.env.OPENHUT_FAKE_SANDBOX = '1'
-const { agentHome, listSkills, skillsFound } = await import('../../../src/agentd/home/home.ts')
+const { botHome, listSkills, skillsFound } = await import('../../../src/agentd/home/home.ts')
 const { openInside, readInside } = await import('../../../src/agentd/home/safe-fs.ts')
 const id = 'ag_hometest'
 const root = `${data}/agents/${id}`
@@ -16,17 +16,17 @@ writeFileSync(`${root}/skills/invoices/SKILL.md`, '---\nname: invoices\n---\n')
 writeFileSync(`${data}/secret`, 'TOP SECRET')
 
 test('a path names one kind of thing in the home, and anything else is refused', () => {
-  assert.equal(agentHome.kindOf('skills/research/arxiv/SKILL.md'), 'skill')
-  assert.equal(agentHome.kindOf('skills/research/arxiv'), 'skill-folder')
-  assert.equal(agentHome.kindOf('home/uploads/notes.txt'), 'upload')
-  assert.equal(agentHome.kindOf('home/reports/q3.csv'), 'file')
-  for (const bad of ['config.yaml', '.env', 'memories/MEMORY.md', 'skills/.bundled_manifest', 'home/../config.yaml', 'home/', 'platforms/whatsapp/session', 'state.db', 42]) assert.equal(agentHome.kindOf(bad), undefined, String(bad))
+  assert.equal(botHome.kindOf('skills/research/arxiv/SKILL.md'), 'skill')
+  assert.equal(botHome.kindOf('skills/research/arxiv'), 'skill-folder')
+  assert.equal(botHome.kindOf('home/uploads/notes.txt'), 'upload')
+  assert.equal(botHome.kindOf('home/reports/q3.csv'), 'file')
+  for (const bad of ['config.yaml', '.env', 'memories/MEMORY.md', 'skills/.bundled_manifest', 'home/../config.yaml', 'home/', 'platforms/whatsapp/session', 'state.db', 42]) assert.equal(botHome.kindOf(bad), undefined, String(bad))
 })
 
 test('a synced upload replaces the file of that name in place and keeps the old copy in the trash', () => {
   mkdirSync(`${root}/home`, { recursive: true })
-  assert.equal(agentHome.write({ id, path: 'home/uploads/report.txt', body: Buffer.from('version one') }), 'home/uploads/report.txt')
-  assert.equal(agentHome.write({ id, path: 'home/uploads/report.txt', body: Buffer.from('version two') }), 'home/uploads/report.txt')
+  assert.equal(botHome.write({ id, path: 'home/uploads/report.txt', body: Buffer.from('version one') }), 'home/uploads/report.txt')
+  assert.equal(botHome.write({ id, path: 'home/uploads/report.txt', body: Buffer.from('version two') }), 'home/uploads/report.txt')
   assert.equal(readFileSync(`${root}/home/uploads/report.txt`, 'utf8'), 'version two')
   assert.deepEqual(readdirSync(`${root}/home/uploads`).sort(), ['report.txt'])
   const kept = readdirSync(`${data}/trash`).find((each) => each.endsWith(id))
@@ -34,17 +34,17 @@ test('a synced upload replaces the file of that name in place and keeps the old 
 })
 
 test('a skill is rewritten in place, and an empty body is refused', { skip }, () => {
-  agentHome.write({ id, path: 'skills/invoices/SKILL.md', body: Buffer.from('Chase late invoices.') })
-  assert.equal(agentHome.read({ id, path: 'skills/invoices/SKILL.md' })?.toString(), 'Chase late invoices.')
-  assert.throws(() => agentHome.write({ id, path: 'skills/invoices/SKILL.md', body: Buffer.alloc(0) }), /missing/)
-  assert.throws(() => agentHome.write({ id, path: 'skills/gone/SKILL.md', body: Buffer.from('x') }), /gone/)
+  botHome.write({ id, path: 'skills/invoices/SKILL.md', body: Buffer.from('Chase late invoices.') })
+  assert.equal(botHome.read({ id, path: 'skills/invoices/SKILL.md' })?.toString(), 'Chase late invoices.')
+  assert.throws(() => botHome.write({ id, path: 'skills/invoices/SKILL.md', body: Buffer.alloc(0) }), /missing/)
+  assert.throws(() => botHome.write({ id, path: 'skills/gone/SKILL.md', body: Buffer.from('x') }), /gone/)
 })
 
 test('a symlinked skill file is never read or written', { skip }, () => {
   mkdirSync(`${root}/skills/evil`, { recursive: true })
   symlinkSync(`${data}/secret`, `${root}/skills/evil/SKILL.md`)
-  assert.equal(agentHome.read({ id, path: 'skills/evil/SKILL.md' }), null)
-  assert.throws(() => agentHome.write({ id, path: 'skills/evil/SKILL.md', body: Buffer.from('pwned') }), /gone/)
+  assert.equal(botHome.read({ id, path: 'skills/evil/SKILL.md' }), null)
+  assert.throws(() => botHome.write({ id, path: 'skills/evil/SKILL.md', body: Buffer.from('pwned') }), /gone/)
   assert.equal(readFileSync(`${data}/secret`, 'utf8'), 'TOP SECRET')
 })
 
@@ -101,9 +101,9 @@ test('skills found in a Boat box: a skill hides the ones nested under it, odd na
 })
 
 test('a new skill is created in its own folders when asked to, and never without create', () => {
-  assert.throws(() => agentHome.write({ id, path: 'skills/ops/deploys/SKILL.md', body: Buffer.from('Ship it\n') }), /gone/)
-  assert.equal(agentHome.write({ id, path: 'skills/ops/deploys/SKILL.md', body: Buffer.from('Ship it\n'), create: true }), 'skills/ops/deploys/SKILL.md')
+  assert.throws(() => botHome.write({ id, path: 'skills/ops/deploys/SKILL.md', body: Buffer.from('Ship it\n') }), /gone/)
+  assert.equal(botHome.write({ id, path: 'skills/ops/deploys/SKILL.md', body: Buffer.from('Ship it\n'), create: true }), 'skills/ops/deploys/SKILL.md')
   assert.equal(readFileSync(`${root}/skills/ops/deploys/SKILL.md`, 'utf8'), 'Ship it\n')
-  assert.equal(agentHome.write({ id, path: 'skills/ops/deploys/SKILL.md', body: Buffer.from('Ship it twice\n'), create: true }), 'skills/ops/deploys/SKILL.md')
+  assert.equal(botHome.write({ id, path: 'skills/ops/deploys/SKILL.md', body: Buffer.from('Ship it twice\n'), create: true }), 'skills/ops/deploys/SKILL.md')
   assert.equal(readFileSync(`${root}/skills/ops/deploys/SKILL.md`, 'utf8'), 'Ship it twice\n')
 })

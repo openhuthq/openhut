@@ -9,7 +9,7 @@ import { inboxService } from '../../../src/plugins/inbox/inbox-service.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
-import { refresh, signIn } from '../../server/agents/signed-in.ts'
+import { refresh, signIn } from '../../server/bots/signed-in.ts'
 import { addPeople } from '../../server/people.ts'
 
 await migrate()
@@ -28,21 +28,21 @@ test.after(() => app.close())
 
 const setup = { title: 'Send DigitalOcean alerts here', steps: ['Open Monitoring', 'Add a webhook'] }
 const input = { webhookId: hook.id, ...setup }
-const show = ({ agentId, origin }: { agentId: string; origin: unknown }) => showWebhookSetup({ agentId, origin, webhookId: hook.id, setup })
+const show = ({ botId, origin }: { botId: string; origin: unknown }) => showWebhookSetup({ botId, origin, webhookId: hook.id, setup })
 
 test('in the app the setup is a card with the real webhook, fetched only by the owner with its secret', async () => {
   const since = new Date()
-  assert.match(String(await show({ agentId: 'ag_setupone', origin: { platform: 'api_server', chat_id: 'openhut-x' } })), /setup card is in the chat/)
-  assert.deepEqual(setupCard({ agentId: 'ag_setupone', since }), { type: 'data-webhook-setup', data: input })
+  assert.match(String(await show({ botId: 'ag_setupone', origin: { platform: 'api_server', chat_id: 'openhut-x' } })), /setup card is in the chat/)
+  assert.deepEqual(setupCard({ botId: 'ag_setupone', since }), { type: 'data-webhook-setup', data: input })
   const res = (await app.inject({ method: 'GET', url: `/api/webhooks/${hook.id}`, headers: as })).json()
   assert.deepEqual([res.url, res.secret], [hook.url, hook.secret])
   assert.equal((await app.inject({ method: 'GET', url: '/api/webhooks/wh_nothere1', headers: as })).statusCode, 404)
 })
 
-test('off the app it gives the real address and no secret, and another agent\'s webhook is refused', async () => {
-  const text = String(await show({ agentId: 'ag_setupone', origin: { platform: 'discord', chat_id: '1' } }))
+test('off the app it gives the real address and no secret, and another bot\'s webhook is refused', async () => {
+  const text = String(await show({ botId: 'ag_setupone', origin: { platform: 'discord', chat_id: '1' } }))
   assert.ok(text.includes(`Address: ${hook.url}`))
   assert.ok(text.includes('Secret: copy it from OpenHut'))
   assert.ok(!text.includes(hook.secret))
-  await assert.rejects(show({ agentId: 'ag_setuptwo', origin: {} }), /no webhook/)
+  await assert.rejects(show({ botId: 'ag_setuptwo', origin: {} }), /no webhook/)
 })

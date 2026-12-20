@@ -10,7 +10,7 @@ const XK_CONTROL_L = 0xffe3
 const XK_V = 0x76
 const KEYS: Record<string, [number, string]> = { Backspace: [0xff08, 'Backspace'], Enter: [0xff0d, 'Enter'], Tab: [0xff09, 'Tab'] }
 
-export function Screen({ agentId, control, label, className, keys, onInput, onUp }: { agentId: string; control: boolean; label: string; className?: string; keys?: RefObject<HTMLTextAreaElement | null>; onInput?: () => void; onUp?: (up: boolean) => void }) {
+export function Screen({ botId, control, label, className, keys, onInput, onUp }: { botId: string; control: boolean; label: string; className?: string; keys?: RefObject<HTMLTextAreaElement | null>; onInput?: () => void; onUp?: (up: boolean) => void }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<RFB>(undefined)
   const said = useRef({ control, onUp })
@@ -20,7 +20,7 @@ export function Screen({ agentId, control, label, className, keys, onInput, onUp
     if (!host.current) return
     let stopped = false
     let retry: ReturnType<typeof setTimeout> | undefined
-    const rfb = new RFB(host.current, `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${withBase(`/api/agents/${encodeURIComponent(agentId)}/computer/screen`)}`, { shared: true })
+    const rfb = new RFB(host.current, `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${withBase(`/api/bots/${encodeURIComponent(botId)}/computer/screen`)}`, { shared: true })
     Object.assign(rfb, { scaleViewport: true, background: 'transparent', viewOnly: !said.current.control })
     rfb.addEventListener('connect', () => said.current.onUp?.(true))
     rfb.addEventListener('disconnect', () => {
@@ -35,7 +35,7 @@ export function Screen({ agentId, control, label, className, keys, onInput, onUp
       view.current = undefined
       rfb.disconnect()
     }
-  }, [agentId, attempt])
+  }, [botId, attempt])
   useEffect(() => {
     if (!view.current) return
     view.current.viewOnly = !control

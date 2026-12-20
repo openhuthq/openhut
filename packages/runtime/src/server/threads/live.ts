@@ -1,19 +1,19 @@
-import { LIVE_TYPING_MS, type AgentLive, type LiveDown, type LivePerson, type LiveThreadBoard } from '@openhut/common/live.ts'
+import { LIVE_TYPING_MS, type BotLive, type LiveDown, type LivePerson, type LiveThreadBoard } from '@openhut/common/live.ts'
 
 export type Viewer = { person: Omit<LivePerson, 'state'>; send: (message: LiveDown) => void }
 export type LiveTurnHandle = { thinking: () => void; between: () => void; replying: () => void; step: (label: string) => void; end: () => void }
 
-const IDLE: AgentLive = { state: 'idle' }
+const IDLE: BotLive = { state: 'idle' }
 const rooms = new Map<string, Map<object, Viewer>>()
 const typists = new Map<string, Map<string, NodeJS.Timeout>>()
-const agents = new Map<string, Map<string, AgentLive>>()
+const bots = new Map<string, Map<string, BotLive>>()
 const turns = new Map<string, string>()
 const owners = new Map<string, string>()
 const watchers: (() => void)[] = []
 
 export const liveThreads = {
-  join({ thread, agentId, key, viewer }: { thread: string; agentId: string; key: object; viewer: Viewer }): void {
-    owners.set(thread, agentId)
+  join({ thread, botId, key, viewer }: { thread: string; botId: string; key: object; viewer: Viewer }): void {
+    owners.set(thread, botId)
     const room = rooms.get(thread) ?? new Map<object, Viewer>()
     rooms.set(thread, room)
     room.set(key, viewer)
@@ -57,32 +57,32 @@ export const liveThreads = {
     }
   },
 
-  turn({ thread, agentId, turnId, answering }: { thread: string; agentId: string; turnId: string; answering: string[] }): LiveTurnHandle {
-    const key = `${thread}\n${agentId}`
+  turn({ thread, botId, turnId, answering }: { thread: string; botId: string; turnId: string; answering: string[] }): LiveTurnHandle {
+    const key = `${thread}\n${botId}`
     turns.set(key, turnId)
     const mine = () => turns.get(key) === turnId
-    const setAgent = (agent: AgentLive) => {
-      const running = agents.get(thread) ?? new Map<string, AgentLive>()
-      const now = running.get(agentId)
-      if (!mine() || (now?.state === agent.state && now.step === agent.step)) return
-      running.delete(agentId)
-      running.set(agentId, agent)
-      agents.set(thread, running)
+    const setBot = (bot: BotLive) => {
+      const running = bots.get(thread) ?? new Map<string, BotLive>()
+      const now = running.get(botId)
+      if (!mine() || (now?.state === bot.state && now.step === bot.step)) return
+      running.delete(botId)
+      running.set(botId, bot)
+      bots.set(thread, running)
       presence(thread)
       changed()
     }
-    const base = { turnId, agentId, ...answering.length && { answering } }
-    setAgent({ state: 'starting', ...base })
+    const base = { turnId, agentId: botId, ...answering.length && { answering } }
+    setBot({ state: 'starting', ...base })
     return {
-      thinking: () => { if (agents.get(thread)?.get(agentId)?.state === 'starting') setAgent({ state: 'thinking', ...base }) },
-      replying: () => setAgent({ state: 'replying', ...base }),
-      step: (label) => setAgent({ state: 'working', step: label, ...base }),
-      between: () => setAgent({ state: 'thinking', ...base }),
+      thinking: () => { if (bots.get(thread)?.get(botId)?.state === 'starting') setBot({ state: 'thinking', ...base }) },
+      replying: () => setBot({ state: 'replying', ...base }),
+      step: (label) => setBot({ state: 'working', step: label, ...base }),
+      between: () => setBot({ state: 'thinking', ...base }),
       end: () => {
         if (!mine()) return
         turns.delete(key)
-        agents.get(thread)?.delete(agentId)
-        if (!agents.get(thread)?.size) agents.delete(thread)
+        bots.get(thread)?.delete(botId)
+        if (!bots.get(thread)?.size) bots.delete(thread)
         presence(thread)
         forget(thread)
         changed()
@@ -92,15 +92,15 @@ export const liveThreads = {
 
   board(): Map<string, { threads: LiveThreadBoard[] }> {
     const board = new Map<string, { threads: LiveThreadBoard[] }>()
-    const of = (agentId: string) => {
-      const found = board.get(agentId) ?? { threads: [] }
-      board.set(agentId, found)
+    const of = (botId: string) => {
+      const found = board.get(botId) ?? { threads: [] }
+      board.set(botId, found)
       return found
     }
-    for (const [thread, running] of agents) for (const [agentId, agent] of running) of(agentId).threads.push({ id: thread, agent, typing: agentId === owners.get(thread) ? typingPeople(thread) : [] })
-    for (const [thread, agentId] of owners) {
+    for (const [thread, running] of bots) for (const [botId, bot] of running) of(botId).threads.push({ id: thread, agent: bot, typing: botId === owners.get(thread) ? typingPeople(thread) : [] })
+    for (const [thread, botId] of owners) {
       const typing = typingPeople(thread)
-      if (typing.length && !agents.get(thread)?.has(agentId)) of(agentId).threads.push({ id: thread, agent: IDLE, typing })
+      if (typing.length && !bots.get(thread)?.has(botId)) of(botId).threads.push({ id: thread, agent: IDLE, typing })
     }
     return board
   },
@@ -120,7 +120,7 @@ function typingPeople(thread: string): Omit<LivePerson, 'state'>[] {
 }
 
 function forget(thread: string): void {
-  if (!rooms.has(thread) && !agents.has(thread)) owners.delete(thread)
+  if (!rooms.has(thread) && !bots.has(thread)) owners.delete(thread)
 }
 
 function changed(): void {
@@ -140,7 +140,7 @@ function presence(thread: string): void {
   const typing = typists.get(thread)
   const people = new Map<string, LivePerson>()
   for (const { person } of room.values()) people.set(person.id, { ...person, state: typing?.has(person.id) ? 'typing' : 'viewing' })
-  broadcast({ thread, message: { type: 'presence', thread, people: [...people.values()], agent: [...agents.get(thread)?.values() ?? []].at(-1) ?? IDLE } })
+  broadcast({ thread, message: { type: 'presence', thread, people: [...people.values()], agent: [...bots.get(thread)?.values() ?? []].at(-1) ?? IDLE } })
 }
 
 function broadcast({ thread, message }: { thread: string; message: LiveDown }): void {

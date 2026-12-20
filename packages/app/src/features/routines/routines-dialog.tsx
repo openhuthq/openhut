@@ -3,7 +3,7 @@ import { PhoneNav } from '@/components/phone-nav'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { afterPageChange, useEdgeBack } from '@/components/push-list'
 import { ArrowRight01Icon, CancelCircleIcon, CircleIcon, Loading02Icon } from '@hugeicons/core-free-icons'
-import type { Agent } from '@openhut/common/agents/agent.ts'
+import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Routine } from '@openhut/common/routines/routine.ts'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
@@ -11,8 +11,8 @@ import { useConfirming } from '@/components/confirm-button'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorNote } from '@/components/error-note'
 import { DialogCard, I, Loading, SPLIT_DIALOG } from '@/components/kit'
-import { agentPath } from '@/config/paths'
-import { Face } from '@/components/agent-face'
+import { botPath } from '@/config/paths'
+import { Face } from '@/components/bot-face'
 import { useRunRoutine, useStopRoutine, useUpdateRoutine } from '@/features/routines/api'
 import { useRoutines } from '@/lib/queries/routines'
 import { Switch } from '@/components/ui/switch'
@@ -24,33 +24,33 @@ import { cn } from '@/lib/utils'
 
 const DAY_MS = 86_400_000
 
-export function RoutinesDialog({ agent, open, onClose }: { agent: Agent; open: string | undefined; onClose: () => void }) {
-  const routines = useRoutines(agent.id, agent.canEdit)
-  if (useMedia(PHONE)) return <PhoneRoutines agent={agent} selected={open} items={routines.data} onClose={onClose}>
+export function RoutinesDialog({ bot, open, onClose }: { bot: Bot; open: string | undefined; onClose: () => void }) {
+  const routines = useRoutines(bot.id, bot.canEdit)
+  if (useMedia(PHONE)) return <PhoneRoutines bot={bot} selected={open} items={routines.data} onClose={onClose}>
     <ErrorNote className="mx-5 mt-3 w-auto" message={routines.error?.message} />
     {!routines.data && !routines.error && <Loading />}
-    {!open && routines.data?.length === 0 && <Empty agent={agent} />}
+    {!open && routines.data?.length === 0 && <Empty bot={bot} />}
   </PhoneRoutines>
   return <DialogCard onClose={onClose} className={cn(SPLIT_DIALOG, 'flex-col')}>
-    <PageHeader as={DialogTitle} trailing={<DesktopNav onClick={onClose} />} title={<><Face agent={agent} size={36} />Routines</>} className="mb-0 min-h-14 border-b border-hair" />
+    <PageHeader as={DialogTitle} trailing={<DesktopNav onClick={onClose} />} title={<><Face bot={bot} size={36} />Routines</>} className="mb-0 min-h-14 border-b border-hair" />
     <ErrorNote className="mx-5 mt-3 w-auto" message={routines.error?.message} />
     {!routines.data && !routines.error && <Loading />}
-    {routines.data && (routines.data.length ? <Split agent={agent} routines={routines.data} open={open} /> : <Empty agent={agent} />)}
+    {routines.data && (routines.data.length ? <Split bot={bot} routines={routines.data} open={open} /> : <Empty bot={bot} />)}
   </DialogCard>
 }
 
-function PhoneRoutines({ agent, selected, items, onClose, children }: {
-  agent: Agent
+function PhoneRoutines({ bot, selected, items, onClose, children }: {
+  bot: Bot
   selected?: string
   items?: Routine[]
   onClose: () => void
   children?: ReactNode
 }) {
   const now = new Date()
-  const agentId = agent.id
+  const botId = bot.id
   const path = usePath()
-  const standalone = path === agentPath({ agentId, dialog: 'routines', detail: selected })
-  const setup = path === agentPath({ agentId, dialog: 'setup', detail: 'routines' })
+  const standalone = path === botPath({ botId, dialog: 'routines', detail: selected })
+  const setup = path === botPath({ botId, dialog: 'setup', detail: 'routines' })
   const item = items?.find((each) => each.id === selected)
   const list = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -58,7 +58,7 @@ function PhoneRoutines({ agent, selected, items, onClose, children }: {
 
   // Replace only the current level so Close still has the original caller.
   function show(next?: string) {
-    if (standalone) navigate(agentPath({ agentId, dialog: 'routines', detail: next }), true)
+    if (standalone) navigate(botPath({ botId, dialog: 'routines', detail: next }), true)
     else showOverlay(next ? `routines:${next}` : 'routines')
   }
 
@@ -89,7 +89,7 @@ function PhoneRoutines({ agent, selected, items, onClose, children }: {
       <PageHeader as={DialogTitle} headingRef={heading} title="Routines"
         leading={<PhoneNav back={!!selected} onClick={selected ? back : onClose} />} />
       {children}
-      {selected ? item ? <Detail key={item.id} agent={agent} routine={item} now={now} onRemoved={back} /> : items && <p className="p-4">This routine is no longer available.</p> : <>
+      {selected ? item ? <Detail key={item.id} bot={bot} routine={item} now={now} onRemoved={back} /> : items && <p className="p-4">This routine is no longer available.</p> : <>
         {items && items.length > 0 && <nav ref={list} aria-label="Routines" className="min-h-0 flex-1 overflow-y-auto px-4">
           {items.map((each) => <Button key={each.id} data-item={each.id} type="button" variant="bare"
             className="flex min-h-14 w-full items-center gap-3 border-b border-hair py-3 hover:bg-hover"
@@ -106,11 +106,11 @@ function PhoneRoutines({ agent, selected, items, onClose, children }: {
   </Dialog>
 }
 
-function Split({ agent, routines, open }: { agent: Agent; routines: Routine[]; open: string | undefined }) {
+function Split({ bot, routines, open }: { bot: Bot; routines: Routine[]; open: string | undefined }) {
   const path = usePath()
-  const standalone = path === agentPath({ agentId: agent.id, dialog: 'routines', detail: open })
+  const standalone = path === botPath({ botId: bot.id, dialog: 'routines', detail: open })
   const href = (id: string) => standalone
-    ? agentPath({ agentId: agent.id, dialog: 'routines', detail: id })
+    ? botPath({ botId: bot.id, dialog: 'routines', detail: id })
     : `${path}?open=${encodeURIComponent(`routines:${id}`)}`
   const picked = routines.find((each) => each.id === open) ?? routines[0]
   const now = new Date()
@@ -125,16 +125,16 @@ function Split({ agent, routines, open }: { agent: Agent; routines: Routine[]; o
         </span>
       </a>)}
     </nav>
-    <Detail key={picked.id} agent={agent} routine={picked} now={now} onRemoved={standalone ? undefined : () => showOverlay('routines')} />
+    <Detail key={picked.id} bot={bot} routine={picked} now={now} onRemoved={standalone ? undefined : () => showOverlay('routines')} />
   </div>
 }
 
-function Detail({ agent, routine, now, onRemoved }: { agent: Agent; routine: Routine; now: Date; onRemoved?: () => void }) {
+function Detail({ bot, routine, now, onRemoved }: { bot: Bot; routine: Routine; now: Date; onRemoved?: () => void }) {
   const { confirming, setConfirming, box } = useConfirming()
-  const stop = useStopRoutine(agent.id)
-  const run = useRunRoutine(agent.id)
+  const stop = useStopRoutine(bot.id)
+  const run = useRunRoutine(bot.id)
   const running = run.isPending || routine.last?.status === 'open'
-  const removed = onRemoved ?? (() => navigate(agentPath({ agentId: agent.id, dialog: 'routines' }), true))
+  const removed = onRemoved ?? (() => navigate(botPath({ botId: bot.id, dialog: 'routines' }), true))
   const action = routine.stopped ? 'Clear' : 'Stop'
   return <section className="flex min-w-0 flex-1 flex-col phone:min-h-0 phone:wrap-anywhere">
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-7 pt-4 pb-8 phone:gap-3 phone:p-4 phone:pt-0">
@@ -150,11 +150,11 @@ function Detail({ agent, routine, now, onRemoved }: { agent: Agent; routine: Rou
             <span>{routine.stopped ?? whenOf(routine)}</span>
             {routine.until && !routine.stopped && <><span className="text-mute-2">·</span><span>until {dateOf(new Date(routine.until))}</span></>}
           </p>
-          {agent.canEdit && !routine.stopped && routine.cron && <Settings agent={agent} routine={routine} />}
+          {bot.canEdit && !routine.stopped && routine.cron && <Settings bot={bot} routine={routine} />}
         </div>
       </div>
       <div className="flex gap-3">
-        <Face agent={agent} size={28} className="mt-0.5 shrink-0" />
+        <Face bot={bot} size={28} className="mt-0.5 shrink-0" />
         <p className="m-0 max-w-[60ch] text-sm whitespace-pre-wrap text-ink">{routine.plan}</p>
       </div>
       {routine.last && <div className="ml-10 grid gap-1">
@@ -169,12 +169,12 @@ function Detail({ agent, routine, now, onRemoved }: { agent: Agent; routine: Rou
     <Feedback error={run.error} message="Couldn’t confirm the run. Check the last run before trying again." />
     <div ref={box} className="flex items-center gap-2 border-t border-hair px-5 py-3 phone:shrink-0 phone:flex-wrap phone:px-4">
       {confirming
-        ? <><span className="text-[13px]">{routine.stopped ? 'Takes it off the list.' : `${agent.name} won’t run it again.`}</span>
+        ? <><span className="text-[13px]">{routine.stopped ? 'Takes it off the list.' : `${bot.name} won’t run it again.`}</span>
           <span className="ml-auto flex gap-2"><Button type="button" variant="secondary" autoFocus onClick={() => setConfirming(false)}>Cancel</Button>
-            <Button type="button" variant="destructive" disabled={stop.isPending || !agent.canEdit} onClick={() => stop.mutate(routine.id, { onSuccess: removed })}>{action}</Button></span></>
+            <Button type="button" variant="destructive" disabled={stop.isPending || !bot.canEdit} onClick={() => stop.mutate(routine.id, { onSuccess: removed })}>{action}</Button></span></>
         : <>
-          <span className="text-[13px] text-body">{routine.stopped ? 'Want it running again?' : 'Want it different?'} <Button type="button" variant="link" onClick={() => navigate(agentPath({ agentId: agent.id }))}>Tell {agent.name}</Button>.</span>
-          {agent.canEdit && <span className="ml-auto flex gap-2">
+          <span className="text-[13px] text-body">{routine.stopped ? 'Want it running again?' : 'Want it different?'} <Button type="button" variant="link" onClick={() => navigate(botPath({ botId: bot.id }))}>Tell {bot.name}</Button>.</span>
+          {bot.canEdit && <span className="ml-auto flex gap-2">
             {!routine.stopped && <Button type="button" variant="secondary" disabled={running} aria-live="polite" onClick={() => run.mutate(routine.id)}>{running ? 'Running…' : 'Run now'}</Button>}
             <Button type="button" variant="destructive" onClick={() => setConfirming(true)}>{action}</Button>
           </span>}
@@ -184,7 +184,7 @@ function Detail({ agent, routine, now, onRemoved }: { agent: Agent; routine: Rou
 }
 
 function StatusCircle({ routine }: { routine: Routine }) {
-  if (routine.last?.status === 'open') return <I icon={Loading02Icon} size={15} className="mt-0.5 animate-spin text-hue-amber" />
+  if (routine.last?.status === 'open') return <I icon={Loading02Icon} size={15} className="mt-0.5 text-wait" />
   if (routine.stopped || routine.last?.status === 'failed') return <I icon={CancelCircleIcon} size={15} className="mt-0.5 text-fail" />
   return <I icon={CircleIcon} size={15} className="mt-0.5 text-mute-2" />
 }
@@ -207,12 +207,12 @@ function saidOf(last: NonNullable<Routine['last']>): string {
   return last.text ?? ''
 }
 
-function Empty({ agent }: { agent: Agent }) {
+function Empty({ bot }: { bot: Bot }) {
   return <EmptyState className="flex-1 justify-center" line="No routines yet" />
 }
 
-function Settings({ agent, routine }: { agent: Agent; routine: Routine }) {
-  const update = useUpdateRoutine(agent.id)
+function Settings({ bot, routine }: { bot: Bot; routine: Routine }) {
+  const update = useUpdateRoutine(bot.id)
   return <label className="flex min-h-8 items-center gap-3 text-[13px] phone:min-h-11"><span className="shrink-0 text-mute">No end date</span>
     <Switch checked={routine.until === null} aria-label="No end date" disabled={update.isPending}
       onCheckedChange={(on) => update.mutate({ id: routine.id, until: on ? null : new Date(Date.now() + 90 * DAY_MS).toISOString() })} />

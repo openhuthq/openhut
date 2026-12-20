@@ -41,17 +41,17 @@ export function KindTile({ kind, title, small, large }: { kind: ArtifactKind; ti
   return <span className={cn('grid shrink-0 place-items-center', small && 'size-[22px] rounded-md', large && 'size-10 rounded-[10px]', !small && !large && 'size-9 rounded-[9px]', KIND[kind].tone)}><I icon={icon} size={small ? 13 : 18} /></span>
 }
 
-export function ArtifactCardLink({ agentId, threadId, data }: { agentId: string; threadId: string; data: unknown }) {
+export function ArtifactCardLink({ botId, threadId, data }: { botId: string; threadId: string; data: unknown }) {
   const parsed = ArtifactCard.safeParse(data)
-  if (parsed.success) return <CardLink agentId={agentId} threadId={threadId} card={parsed.data} />
+  if (parsed.success) return <CardLink botId={botId} threadId={threadId} card={parsed.data} />
   const id = (data as { id?: unknown } | null)?.id
-  return typeof id === 'string' ? <LinkedCard agentId={agentId} threadId={threadId} id={id} /> : null
+  return typeof id === 'string' ? <LinkedCard botId={botId} threadId={threadId} id={id} /> : null
 }
 
 // An artifact a reply links to: its card, from what the artifact is now.
-function LinkedCard({ agentId, threadId, id }: { agentId: string; threadId: string; id: string }) {
+function LinkedCard({ botId, threadId, id }: { botId: string; threadId: string; id: string }) {
   const view = useQuery({ queryKey: artifactKey(id), queryFn: () => fetchArtifact(id), retry: retryUnlessGone }).data
-  return view ? <CardLink agentId={agentId} threadId={threadId} card={{ id: view.id, title: view.title, kind: view.kind, access: view.access, size: view.size }} /> : null
+  return view ? <CardLink botId={botId} threadId={threadId} card={{ id: view.id, title: view.title, kind: view.kind, access: view.access, size: view.size }} /> : null
 }
 
 // A link to an artifact reads as its title in the sentence; its card shows under the message.
@@ -60,13 +60,13 @@ export function ArtifactName({ id, href, fallback }: { id: string; href: string;
   return view ? <a href={href} className="text-ink underline decoration-mute-2 underline-offset-2">{view.title}</a> : fallback
 }
 
-function CardLink({ agentId, threadId, card }: { agentId: string; threadId: string; card: ArtifactCard }) {
+function CardLink({ botId, threadId, card }: { botId: string; threadId: string; card: ArtifactCard }) {
   const client = useQueryClient()
   const [failure, setFailure] = useState<string>()
   const known = useQuery({ queryKey: artifactKey(card.id), queryFn: () => fetchArtifact(card.id), enabled: false }).data
   const shown = { ...card, title: known?.title ?? card.title, access: known?.access ?? card.access }
   const { start, end } = titleParts(shown.title)
-  const href = artifactPath({ agentId, threadId, artifactId: card.id })
+  const href = artifactPath({ botId, threadId, artifactId: card.id })
   const open = usePath() === href
   const fetchSrc = () => client.fetchQuery({ queryKey: artifactKey(card.id), queryFn: () => fetchArtifact(card.id) }).then((view) => withBase(view.src))
   const download = async () => {

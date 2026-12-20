@@ -1,9 +1,9 @@
 import type { WebSocket } from '@fastify/websocket'
 import type { FastifyRequest } from 'fastify'
 import * as z from 'zod/mini'
-import { LIVE_BEAT_MS, LiveUp, type LiveAgentBoard, type LiveAgents, type LiveDown, type LiveEvent } from '@openhut/common/live.ts'
+import { LIVE_BEAT_MS, LiveUp, type LiveBotBoard, type LiveBots, type LiveDown, type LiveEvent } from '@openhut/common/live.ts'
 import { who, type Caller } from '../team/identity.ts'
-import { agentService } from '../agents/agent-service.ts'
+import { botService } from '../bots/bot-service.ts'
 import { asks } from '../../core/asks.ts'
 import { liveThreads, type Viewer } from '../threads/live.ts'
 import { threadService } from '../threads/thread-service.ts'
@@ -65,12 +65,12 @@ export const liveService = {
 async function onUp({ socket, caller, viewer, up }: { socket: WebSocket; caller: Caller; viewer: Viewer; up: LiveUp }): Promise<void> {
   if (up.type === 'leave') return liveThreads.leave({ thread: up.thread, key: socket })
   if (up.type === 'typing') return liveThreads.typing({ thread: up.thread, key: socket, on: up.on })
-  const agentId = await threadService.agentIdOf(up.thread).then(async (id) => {
-    await agentService.requireVisible({ actor: caller, id })
+  const botId = await threadService.botIdOf(up.thread).then(async (id) => {
+    await botService.requireVisible({ actor: caller, id })
     return id
   }).catch(() => undefined)
-  if (!agentId) return viewer.send({ type: 'error', thread: up.thread, message: CANT_SEE })
-  if (socket.readyState === socket.OPEN) liveThreads.join({ thread: up.thread, agentId, key: socket, viewer })
+  if (!botId) return viewer.send({ type: 'error', thread: up.thread, message: CANT_SEE })
+  if (socket.readyState === socket.OPEN) liveThreads.join({ thread: up.thread, botId, key: socket, viewer })
 }
 
 function boardSoon(): void {
@@ -85,7 +85,7 @@ function boardSoon(): void {
 
 async function pushBoards(sockets: WebSocket[]): Promise<void> {
   try {
-    const statuses = await agentService.statuses()
+    const statuses = await botService.statuses()
     const board = liveThreads.board()
     for (const run of await db.selectFrom('delegation').select(['thread_id', 'lead_id']).where('status', '=', 'working').execute()) {
       const found = board.get(run.lead_id) ?? { threads: [] }
@@ -97,27 +97,27 @@ async function pushBoards(sockets: WebSocket[]): Promise<void> {
     for (const socket of sockets) {
       const follower = followers.get(socket)
       if (!follower) continue
-      const seen = visible.get(follower.caller.id) ?? agentService.visibleIds({ actor: follower.caller })
+      const seen = visible.get(follower.caller.id) ?? botService.visibleIds({ actor: follower.caller })
       visible.set(follower.caller.id, seen)
-      const asked = answerable.get(follower.caller.id) ?? asks.waitingAgents({ actor: follower.caller })
+      const asked = answerable.get(follower.caller.id) ?? asks.waitingBots({ actor: follower.caller })
       answerable.set(follower.caller.id, asked)
       const waiting = await asked
-      const agents: LiveAgentBoard[] = [...await seen].filter((id) => statuses[id]).sort().map((id) => {
+      const bots: LiveBotBoard[] = [...await seen].filter((id) => statuses[id]).sort().map((id) => {
         const { threads = [] } = board.get(id) ?? {}
         const working = threads.some((thread) => thread.agent.state !== 'idle')
         return { id, activity: activityOf({ working, waiting: waiting.has(id) }), status: statuses[id].status, asleep: statuses[id].asleep, health: statuses[id].health, threads }
       })
-      const line = JSON.stringify({ type: 'agents', agents } satisfies LiveAgents)
+      const line = JSON.stringify({ type: 'agents', agents: bots } satisfies LiveBots)
       if (line === follower.board) continue
       follower.board = line
-      send({ socket, event: { type: 'agents', agents } })
+      send({ socket, event: { type: 'agents', agents: bots } })
     }
   } catch (error) {
     log.warn({ event: 'live.board_failed', error: messageOf(error) })
   }
 }
 
-function activityOf({ working, waiting }: { working: boolean; waiting: boolean }): LiveAgentBoard['activity'] {
+function activityOf({ working, waiting }: { working: boolean; waiting: boolean }): LiveBotBoard['activity'] {
   if (working) return 'working'
   return waiting ? 'waiting' : 'idle'
 }

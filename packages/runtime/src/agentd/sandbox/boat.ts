@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline'
 import { PassThrough, Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
 import { config } from '../config.ts'
-import { AGENT_API_PORT } from '../network/ports.ts'
+import { BOT_API_PORT } from '../network/ports.ts'
 import type { Exec, Sandboxes, SandboxSpec, SandboxState } from './sandbox.ts'
 
 const ROOT = '/opt/agent'
@@ -21,7 +21,7 @@ const AGENT_BROWSER = { version: '0.43.0', x64: '598f2fcb649a6b7a11b7a5c49b3e126
 const SNAPSHOT = `openhut-agent-${createHash('sha256').update(`${config.image} ${AGENT_BROWSER.version}`).digest('hex').slice(0, 12)}`
 const SMALL_FILE = 1_000_000
 const SCREEN_INSTALL = 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends tigervnc-standalone-server websockify openbox tint2 pcmanfm fonts-noto-cjk fonts-noto-color-emoji >/dev/null && rm -rf /var/lib/apt/lists/*'
-// Boxes made before the agent image had Google Chrome keep Chrome for Testing, which Google refuses for sign-in; amd64 only, as
+// Boxes made before the bot image had Google Chrome keep Chrome for Testing, which Google refuses for sign-in; amd64 only, as
 // in install/agent.Dockerfile.
 const CHROME_INSTALL = 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends curl ca-certificates >/dev/null && curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /tmp/chrome.deb >/dev/null && rm /tmp/chrome.deb && echo /opt/google/chrome/chrome > /etc/hermes/chromium-executable-path && ln -sf /opt/google/chrome/product_logo_48.png /usr/share/pixmaps/browser.png && rm -rf /var/lib/apt/lists/*'
 const SETTLE_SECONDS = 900
@@ -84,7 +84,7 @@ export const boat: Sandboxes = {
     const made = await call<{ sandbox: Box; hostedPorts?: { url: string }[] }>('POST', '/sandboxes', {
       from: await baked(), type: config.boatSize, ttlSeconds: null, name: nameOf(spec),
       labels: { [ENV]: KIND, 'openhut.agent': spec.id, ...spec.labels },
-      hostedPorts: [{ port: AGENT_API_PORT, public: true }],
+      hostedPorts: [{ port: BOT_API_PORT, public: true }],
     })
     save(spec.id, { spec, url: made.hostedPorts?.[0]?.url ?? urlOf(made.sandbox), box: made.sandbox.id })
   },
@@ -119,7 +119,7 @@ export const boat: Sandboxes = {
   },
 
   async exec({ id, command, stdin = false }): Promise<Exec> {
-    if (stdin) throw new Error('Boat agents take no input stream yet')
+    if (stdin) throw new Error('Boat bots take no input stream yet')
     const spec = (saved(id) ?? missing(id)).spec
     const abort = new AbortController()
     const stdout = new PassThrough()
@@ -246,7 +246,7 @@ async function finished(box: string, { processId }: { processId: string }, until
   for (;;) {
     const status = await call<Ran & { running: boolean }>('GET', `/sandboxes/${box}/commands/${processId}?tailBytes=4000`)
     if (!status.running) return status
-    if (Date.now() > until) throw new Error('the agent\'s box didn\'t finish starting')
+    if (Date.now() > until) throw new Error('the bot\'s box didn\'t finish starting')
     await pause(2000)
   }
 }
@@ -269,7 +269,7 @@ async function push({ id, box, spec, signal }: { id: string; box: string; spec: 
 
 async function write(box: string, writes: string[], signal?: AbortSignal) {
   const ran = await call<Ran>('POST', `/sandboxes/${box}/commands`, { command: described('update the agent\'s files', 'sh -se'), stdin: writes.join('\n'), user: 'root' }, { signal })
-  if (ran.exitCode !== 0) throw new Error(`couldn't update the agent's files: ${ran.stderr?.trim() || `exit ${ran.exitCode}`}`)
+  if (ran.exitCode !== 0) throw new Error(`couldn't update the bot's files: ${ran.stderr?.trim() || `exit ${ran.exitCode}`}`)
 }
 
 async function launch(box: string, spec: SandboxSpec) {
@@ -289,7 +289,7 @@ async function launch(box: string, spec: SandboxSpec) {
     ...spec.tmpfs.filter((each) => each.readOnly).map((each) => `mkdir -p ${quote(ROOT + each.guest)} && chmod 555 ${quote(ROOT + each.guest)}`),
   ].join('\n')
   const setup = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: described('write the agent\'s files', 'sh -se'), stdin: script, user: 'root', detached: true }), Date.now() + LAUNCH_MS)
-  if (setup.exitCode !== 0) throw new Error(`couldn't write the agent's files: ${setup.stderr?.trim() || `exit ${setup.exitCode}`}`)
+  if (setup.exitCode !== 0) throw new Error(`couldn't write the bot's files: ${setup.stderr?.trim() || `exit ${setup.exitCode}`}`)
   pushed.set(spec.id, writes.join('\n'))
   await call('POST', `/sandboxes/${box}/commands`, { command: described('run the agent', inside(spec, ['/bin/sh', '-c', 'while :; do "$@"; sleep 1; done', 'agent', spec.entrypoint, ...spec.command])), env: { ...spec.env, __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: '.on.boat.dev' }, user: 'root', detached: true })
 }
@@ -365,7 +365,7 @@ async function waitUp(box: string, until = Date.now() + WAKE_MS) {
 
 async function stateOf(box: string, until: number) {
   const { state } = (await call<{ sandbox: Box }>('GET', `/sandboxes/${box}`)).sandbox
-  if (!UP.includes(state) && Date.now() > until) throw new Error(`the agent's box didn't wake up (still ${state})`)
+  if (!UP.includes(state) && Date.now() > until) throw new Error(`the bot's box didn't wake up (still ${state})`)
   return state
 }
 
@@ -400,7 +400,7 @@ async function boxOf(id: string) {
 }
 
 function urlOf(box: Box): string | undefined {
-  return box.subdomain ? `https://${box.subdomain}-${AGENT_API_PORT}.on.boat.dev` : undefined
+  return box.subdomain ? `https://${box.subdomain}-${BOT_API_PORT}.on.boat.dev` : undefined
 }
 
 function tarOf(dir: string): string {

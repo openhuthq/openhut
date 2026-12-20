@@ -54,7 +54,7 @@ export function LinkLine({ link }: { link: Link }) {
 function Step({ progress, text, done, now }: { progress: Progress; text: string; done: boolean; now: boolean }) {
   const mark = done ? 'done' : now ? MARK[progress.state] : 'todo'
   return <li className={cn('flex min-h-8 items-center gap-2.5 px-3.5 py-1', done ? 'text-mute' : 'text-ink')}>
-    <StatusMark mark={mark} still size={14} />
+    <StatusMark mark={mark} size={14} />
     <span className="min-w-0 flex-1 wrap-anywhere">{text}{now && progress.waitingOn && <span className="mt-1 block text-xs text-mute">Waiting on {progress.waitingOn}</span>}</span>
   </li>
 }

@@ -55,7 +55,7 @@ test('an inner action takes its own setting, else its group\'s, else its default
   await db.insertInto('agent').values({ id: 'ag_permsunit', name: 'Unit', owner_id: 'usr_permsunit', instructions: '#', model: 'claude:sonnet', net: 75, channel_key: 'k', awake: false }).execute()
   await db.insertInto('connection').values({ id: 'cn_permsunit1', kind: 'mcp', name: 'DigitalOcean', owner_id: 'usr_permsunit', config: '{}' }).execute()
   const actor = { id: 'usr_permsunit', email: 'unit@example.com', role: 'owner' as const }
-  const at = { agentId: 'ag_permsunit', connectionId: 'cn_permsunit1' }
+  const at = { botId: 'ag_permsunit', connectionId: 'cn_permsunit1' }
   const read = spec({ name: 'databases/db-cluster-list', annotations: { readOnlyHint: true } })
   const remove = spec({ name: 'databases/db-cluster-delete', annotations: { destructiveHint: true } })
   const unknown = spec({ name: 'apps/app-mystery' })
@@ -64,11 +64,11 @@ test('an inner action takes its own setting, else its group\'s, else its default
   await permissions.set({ actor, ...at, tools: ['*delete'], state: 'allow' })
   await permissions.set({ actor, ...at, tools: ['*read'], state: 'ask' })
   assert.deepEqual([await decide(read), await decide(remove)], ['ask', 'allow'])
-  await db.updateTable('tool_rule').set({ state: 'deny' }).where('agent_id', '=', at.agentId).where('tool', '=', '*read').execute()
+  await db.updateTable('tool_rule').set({ state: 'deny' }).where('agent_id', '=', at.botId).where('tool', '=', '*read').execute()
   assert.equal(await decide(read), 'ask')
   await permissions.set({ actor, ...at, tools: [read.name], state: 'allow' })
   assert.equal(await decide(read), 'allow')
-  await db.deleteFrom('tool_rule').where('agent_id', '=', at.agentId).execute()
+  await db.deleteFrom('tool_rule').where('agent_id', '=', at.botId).execute()
 })
 
 test('an inner action with no labels is a read by its verb, and only then', () => {

@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { asks } from '../../../src/core/asks.ts'
-import { agentService } from '../../../src/server/agents/agent-service.ts'
+import { botService } from '../../../src/server/bots/bot-service.ts'
 import { inbox } from '../../../src/plugins/inbox/inbox.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
-import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
+import { fakeAgentd, refresh, signIn } from '../../server/bots/signed-in.ts'
 import { addPeople } from '../../server/people.ts'
 import { fakeLoop } from '../../helpers/fake-loop.ts'
 
@@ -29,21 +29,21 @@ fakeLoop(async ({ session }) => {
   return 'Asked.'
 })
 
-const ops = await agentService.create({ actor: mo, name: 'Ops', shared: true })
-const diary = await agentService.create({ actor: mo, name: 'Diary' })
+const ops = await botService.create({ actor: mo, name: 'Ops', shared: true })
+const diary = await botService.create({ actor: mo, name: 'Diary' })
 await refresh()
 const CARD = { title: 'Accept the offer?', text: 'It pays 100.', actions: [{ label: 'Yes', reply: 'Accept it.' }] }
-const send = async ({ agentId, origin }: { agentId: string; origin: object }) => /ask_[a-z0-9]+/.exec(await asks.create({ agentId, kind: 'send_card', input: CARD, description: 'Needed for the job', origin }))?.[0] ?? ''
+const send = async ({ botId, origin }: { botId: string; origin: object }) => /ask_[a-z0-9]+/.exec(await asks.create({ botId, kind: 'send_card', input: CARD, description: 'Needed for the job', origin }))?.[0] ?? ''
 
-async function told({ by, agentId = ops.id, origin = (session) => ({ platform: 'api_server', chat_id: session }) }: { by: (typeof mo)[]; agentId?: string; origin?: (session: string) => object }): Promise<{ id: string; threadId: string }> {
-  const threadId = await threadService.open({ agentId, title: 'Talk', origin: { platform: 'app', label: 'OpenHut' } })
+async function told({ by, botId = ops.id, origin = (session) => ({ platform: 'api_server', chat_id: session }) }: { by: (typeof mo)[]; botId?: string; origin?: (session: string) => object }): Promise<{ id: string; threadId: string }> {
+  const threadId = await threadService.open({ botId, title: 'Talk', origin: { platform: 'app', label: 'OpenHut' } })
   let id = ''
-  during = async (session) => { id = await send({ agentId, origin: origin(session) }) }
+  during = async (session) => { id = await send({ botId, origin: origin(session) }) }
   const answer = threadService.answer
   threadService.answer = async () => ({ text: '', saved: false })
   for (const actor of by) {
     const { said } = await threadService.chat({ actor, id: threadId, body: { trigger: 'submit-message', message: { id: `m${actor.id}`, role: 'user', parts: [{ type: 'text', text: 'Any offers?' }] } } })
-    await inbox.receive({ agentId, where: threadId, said: [said!] })
+    await inbox.receive({ botId, where: threadId, said: [said!] })
   }
   threadService.answer = answer
   await threadService.answer({ threadId })
@@ -51,11 +51,11 @@ async function told({ by, agentId = ops.id, origin = (session) => ({ platform: '
   return { id, threadId }
 }
 
-async function readers(id: string, agentId = ops.id): Promise<string[]> {
+async function readers(id: string, botId = ops.id): Promise<string[]> {
   const found: string[] = []
   for (const actor of [admin, mo, ana, bob]) {
     const waiting = (await asks.waiting({ actor })).some((each) => each.id === id)
-    const listed = (await asks.list({ actor, agentId })).some((each) => each.id === id)
+    const listed = (await asks.list({ actor, botId })).some((each) => each.id === id)
     const read = await asks.get({ actor, id }).then(() => true, () => false)
     assert.deepEqual([listed, read], [waiting, waiting], actor.email)
     if (waiting) found.push(actor.email)
@@ -65,7 +65,7 @@ async function readers(id: string, agentId = ops.id): Promise<string[]> {
 
 test.afterEach(async () => { await db.deleteFrom('ask').execute() })
 
-test('on a shared agent, a card is only for the person whose message it was answering', async () => {
+test('on a shared bot, a card is only for the person whose message it was answering', async () => {
   const { id, threadId } = await told({ by: [ana] })
   assert.deepEqual(await readers(id), [ana.email])
   for (const actor of [admin, mo, bob]) {
@@ -78,35 +78,35 @@ test('on a shared agent, a card is only for the person whose message it was answ
   assert.notEqual(other.id, id, 'the same question to Bob is his own card')
   assert.deepEqual(await readers(other.id), [bob.email])
 
-  during = async (session) => { other.id = await send({ agentId: ops.id, origin: { platform: 'api_server', chat_id: session } }) }
+  during = async (session) => { other.id = await send({ botId: ops.id, origin: { platform: 'api_server', chat_id: session } }) }
   await asks.approve({ actor: ana, id, answer: { reply: 'A secret number: 4417.' } })
   await threadService.answer({ threadId })
   assert.deepEqual(await readers(other.id), [ana.email], 'the next card after her answer is hers too')
   for (const actor of [admin, mo, bob]) {
-    assert.doesNotMatch(JSON.stringify(await asks.list({ actor, agentId: ops.id })), /4417/)
+    assert.doesNotMatch(JSON.stringify(await asks.list({ actor, botId: ops.id })), /4417/)
     assert.doesNotMatch(JSON.stringify(await threadService.get({ actor, id: threadId })), /4417|Accept the offer/)
   }
 })
 
-test('without one person the server saw, the card is for the agent\'s owner', async () => {
+test('without one person the server saw, the card is for the bot\'s owner', async () => {
   assert.deepEqual(await readers((await told({ by: [ana, bob] })).id), [mo.email], 'two people in one go')
   await db.deleteFrom('ask').execute()
-  assert.deepEqual(await readers(await send({ agentId: ops.id, origin: { platform: 'api_server', chat_id: ops.id } })), [mo.email], 'no turn running')
+  assert.deepEqual(await readers(await send({ botId: ops.id, origin: { platform: 'api_server', chat_id: ops.id } })), [mo.email], 'no turn running')
   await db.deleteFrom('ask').execute()
-  assert.deepEqual(await readers(await send({ agentId: ops.id, origin: { platform: 'slack', chat_id: 'C1', user_id: 'U1' } })), [mo.email], 'Slack')
+  assert.deepEqual(await readers(await send({ botId: ops.id, origin: { platform: 'slack', chat_id: 'C1', user_id: 'U1' } })), [mo.email], 'Slack')
 })
 
-test('an agent can\'t pick the person: neither an id nor another thread counts', async () => {
+test('a bot can\'t pick the person: neither an id nor another thread counts', async () => {
   const named = await told({ by: [ana], origin: (session) => ({ platform: 'api_server', chat_id: session, user_id: bob.id, personId: bob.id }) })
   assert.deepEqual(await readers(named.id), [ana.email])
   const elsewhere = await told({ by: [ana], origin: () => ({ platform: 'api_server', chat_id: named.threadId, user_id: bob.id }) })
   assert.deepEqual(await readers(elsewhere.id), [mo.email])
 })
 
-test('a private agent\'s asks are only in its owner\'s Inbox, though an admin may still answer an approval', async () => {
-  const id = await send({ agentId: diary.id, origin: { platform: 'api_server', chat_id: diary.id } })
+test('a private bot\'s asks are only in its owner\'s Inbox, though an admin may still answer an approval', async () => {
+  const id = await send({ botId: diary.id, origin: { platform: 'api_server', chat_id: diary.id } })
   assert.deepEqual(await readers(id, diary.id), [mo.email])
-  await asks.create({ agentId: diary.id, kind: 'add_webhook', input: { name: 'Alerts' }, description: 'Needed for the job', origin: { platform: 'api_server', chat_id: diary.id } })
+  await asks.create({ botId: diary.id, kind: 'add_webhook', input: { name: 'Alerts' }, description: 'Needed for the job', origin: { platform: 'api_server', chat_id: diary.id } })
   assert.deepEqual(await asks.waiting({ actor: admin }), [])
   const [webhook] = (await asks.waiting({ actor: mo })).filter((each) => each.kind === 'add_webhook')
   assert.equal((await asks.decline({ actor: admin, id: webhook!.id })).status, 'declined')

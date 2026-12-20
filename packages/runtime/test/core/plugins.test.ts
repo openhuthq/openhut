@@ -32,7 +32,7 @@ test('the plugins serve their own API routes', () => {
   const served = Object.fromEntries(plugins().filter((plugin) => plugin.routes).map((plugin) => [plugin.name, Object.keys(plugin.routes?.() ?? {})]))
   assert.deepEqual(served.inbox, ['/api/routines', '/api/webhooks', '/inbox'])
   assert.deepEqual(served.chat, ['/api/threads', '/api/chat-identities'])
-  assert.deepEqual(served.github, ['/api/agents', '/api/github-app'])
+  assert.deepEqual(served.github, ['/api/bots', '/api/github-app'])
   assert.deepEqual(served.artifacts, ['/api/artifacts', '/api/shared-artifacts', '/a'])
   assert.deepEqual(served.delegations, ['/api/delegations'])
   assert.equal(served.progress, undefined)

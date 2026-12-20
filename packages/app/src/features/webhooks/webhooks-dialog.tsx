@@ -2,7 +2,7 @@ import { PageHeader, DesktopNav } from '@/components/page-header'
 import { PhoneNav } from '@/components/phone-nav'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight01Icon, Delete02Icon, RefreshIcon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
-import type { Agent } from '@openhut/common/agents/agent.ts'
+import type { Bot } from '@openhut/common/bots/bot.ts'
 import { Button } from '@/components/ui/button'
 import { AlertDialog } from '@/components/ui/alert-dialog'
 import { Dialog, DialogFoot, DialogTitle } from '@/components/ui/dialog'
@@ -23,17 +23,17 @@ import { formValues } from '@/lib/form'
 import { Feedback } from '@/components/feedback'
 import { PHONE, useMedia } from '@/lib/media'
 import { afterPageChange, useEdgeBack } from '@/components/push-list'
-import { agentPath } from '@/config/paths'
+import { botPath } from '@/config/paths'
 import { navigate, open, useOpen, usePath } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
 
-export function WebhooksDialog({ agent, selected, onClose }: { selected?: string; agent: Agent; onClose: () => void }) {
+export function WebhooksDialog({ bot, selected, onClose }: { selected?: string; bot: Bot; onClose: () => void }) {
   const overlay = useOpen()
   // Earlier standalone links kept the webhook ID in the query.
   if (!selected && overlay?.startsWith('webhooks:')) selected = overlay.slice('webhooks:'.length)
-  const webhooks = useWebhooks(agent.id, agent.canEdit)
-  const create = useCreateWebhook(agent.id)
+  const webhooks = useWebhooks(bot.id, bot.canEdit)
+  const create = useCreateWebhook(bot.id)
   const footer = webhooks.data && <>
     <form className="flex items-center gap-2 border-t border-hair px-6 py-4 phone:shrink-0 phone:flex-wrap phone:px-4 phone:py-3" onSubmit={(event) => {
       event.preventDefault()
@@ -45,7 +45,7 @@ export function WebhooksDialog({ agent, selected, onClose }: { selected?: string
     </form>
     {create.error && <ErrorNote className="mx-6 mb-4 w-auto" message={create.error.message} />}
   </>
-  if (useMedia(PHONE)) return <PhoneWebhooks id={selected} agent={agent} items={webhooks.data} onClose={onClose} footer={footer}>
+  if (useMedia(PHONE)) return <PhoneWebhooks id={selected} bot={bot} items={webhooks.data} onClose={onClose} footer={footer}>
     <ErrorNote className="mx-5 mt-3 w-auto" message={webhooks.error?.message} />
     {!webhooks.data && !webhooks.error && <Loading />}
   </PhoneWebhooks>
@@ -56,23 +56,23 @@ export function WebhooksDialog({ agent, selected, onClose }: { selected?: string
       <ErrorNote message={webhooks.error?.message} />
       {!webhooks.data && !webhooks.error && <Loading />}
       {items && (items.length
-        ? items.map((webhook) => <WebhookItem key={webhook.id} agent={agent} webhook={webhook} onRemoved={selected ? onClose : undefined} />)
+        ? items.map((webhook) => <WebhookItem key={webhook.id} bot={bot} webhook={webhook} onRemoved={selected ? onClose : undefined} />)
         : selected ? <p>This webhook is no longer available.</p>
-        : <Quiet agent={agent} line={`No webhooks yet. Add one here, or ask ${agent.name} for one.`} />)}
+        : <Quiet bot={bot} line={`No webhooks yet. Add one here, or ask ${bot.name} for one.`} />)}
     </div>
     {!selected && footer}
   </DialogCard>
 }
 
-function PhoneWebhooks({ agent, id, items, onClose, footer, children }: {
+function PhoneWebhooks({ bot, id, items, onClose, footer, children }: {
   id?: string
-  agent: Agent; items?: Webhook[]; onClose: () => void; footer: ReactNode; children: ReactNode
+  bot: Bot; items?: Webhook[]; onClose: () => void; footer: ReactNode; children: ReactNode
 }) {
   const path = usePath()
-  const setup = path === agentPath({ agentId: agent.id, dialog: 'setup', detail: 'webhooks' })
-  const standalone = path === agentPath({ agentId: agent.id, dialog: 'webhooks' }) || path === agentPath({ agentId: agent.id, dialog: 'webhooks', detail: id })
+  const setup = path === botPath({ botId: bot.id, dialog: 'setup', detail: 'webhooks' })
+  const standalone = path === botPath({ botId: bot.id, dialog: 'webhooks' }) || path === botPath({ botId: bot.id, dialog: 'webhooks', detail: id })
   function show(next?: string) {
-    if (standalone) navigate(agentPath({ agentId: agent.id, dialog: 'webhooks', detail: next }), true)
+    if (standalone) navigate(botPath({ botId: bot.id, dialog: 'webhooks', detail: next }), true)
     else open(next ? `webhooks:${next}` : 'webhooks')
   }
   const item = items?.find((each) => each.id === id)
@@ -101,9 +101,9 @@ function PhoneWebhooks({ agent, id, items, onClose, footer, children }: {
       <PageHeader as={DialogTitle} headingRef={heading} title={setup && !id ? 'Add webhook' : 'Webhooks'}
         leading={<PhoneNav back={!!id} onClick={id ? back : onClose} />} />
       {children}
-      {id ? item ? <WebhookItem key={item.id} agent={agent} webhook={item} onRemoved={back} />
+      {id ? item ? <WebhookItem key={item.id} bot={bot} webhook={item} onRemoved={back} />
         : items && <p className="p-4">This webhook is no longer available.</p> : <>
-        {!setup && items?.length === 0 && <div className="min-h-0 flex-1 overflow-auto p-4"><Quiet agent={agent} line={`No webhooks yet. Add one here, or ask ${agent.name} for one.`} /></div>}
+        {!setup && items?.length === 0 && <div className="min-h-0 flex-1 overflow-auto p-4"><Quiet bot={bot} line={`No webhooks yet. Add one here, or ask ${bot.name} for one.`} /></div>}
         {!setup && items && items.length > 0 && <nav ref={list} aria-label="Webhooks" className="min-h-0 flex-1 overflow-y-auto px-4">
           {items.map((each) => <Button key={each.id} data-item={each.id} type="button" variant="bare"
             className="flex min-h-14 w-full items-center gap-3 border-b border-hair py-3 hover:bg-hover"
@@ -121,9 +121,9 @@ function PhoneWebhooks({ agent, id, items, onClose, footer, children }: {
   </Dialog>
 }
 
-function WebhookItem({ agent, webhook, onRemoved }: { agent: Agent; webhook: Webhook; onRemoved?: () => void }) {
-  const update = useUpdateWebhook(agent.id)
-  const remove = useDeleteWebhook(agent.id)
+function WebhookItem({ bot, webhook, onRemoved }: { bot: Bot; webhook: Webhook; onRemoved?: () => void }) {
+  const update = useUpdateWebhook(bot.id)
+  const remove = useDeleteWebhook(bot.id)
   const { confirming, setConfirming, box } = useConfirming()
   return <section ref={box} className="flex flex-col gap-3 rounded-xl bg-sidebar p-4 phone:bg-transparent phone:pt-0 phone:min-h-0 phone:flex-1 phone:overflow-y-auto phone:rounded-none phone:[&>*]:shrink-0">
     <div className="flex min-w-0 items-center gap-2">
@@ -134,7 +134,7 @@ function WebhookItem({ agent, webhook, onRemoved }: { agent: Agent; webhook: Web
       {!confirming && <Tooltip label="Delete webhook"><Button type="button" variant="bare" className={cn(TINY_ICON, 'text-fail phone:size-11')} aria-label={`Delete ${webhook.name}`} onClick={() => setConfirming(true)}><I icon={Delete02Icon} size={15} /></Button></Tooltip>}
     </div>
     <Field label="Address"><code className="min-w-0 flex-1 truncate font-mono text-xs text-ink phone:order-last phone:basis-full phone:whitespace-normal phone:overflow-visible" title={webhook.url}>{webhook.url}</code><CopyButton text={webhook.url} label="Copy" className="phone:ml-auto" variant="ghost" /></Field>
-    <WebhookSecret agentId={agent.id} webhook={webhook} />
+    <WebhookSecret botId={bot.id} webhook={webhook} />
     <Field label="Threads"><ThreadsPicker value={webhook.threads} disabled={update.isPending} onPick={(threads) => update.mutate({ id: webhook.id, threads })} /></Field>
     <Feedback error={update.error} message="Couldn’t save the Threads choice. Check it and try again." />
     {webhook.filter && <div className="flex min-w-0 items-start gap-2 text-[13px]"><span className="w-16 shrink-0 pt-1.5 text-mute">Wakes on</span>
@@ -146,7 +146,7 @@ function WebhookItem({ agent, webhook, onRemoved }: { agent: Agent; webhook: Web
       {webhook.preview && <PreviewCard card={webhook.preview} name={webhook.name} />}
     </div>}
     {confirming && <div className="flex items-center gap-2 text-[13px] phone:flex-wrap">
-      <span>Calls to this address stop reaching {agent.name}.</span>
+      <span>Calls to this address stop reaching {bot.name}.</span>
       <span className="ml-auto flex gap-2"><Button type="button" variant="secondary" size="sm" autoFocus onClick={() => setConfirming(false)}>Cancel</Button>
         <Button type="button" variant="destructive" size="sm" disabled={remove.isPending} onClick={() => remove.mutate(webhook.id, { onSuccess: onRemoved })}>Delete</Button></span>
     </div>}
@@ -154,8 +154,8 @@ function WebhookItem({ agent, webhook, onRemoved }: { agent: Agent; webhook: Web
   </section>
 }
 
-function WebhookSecret({ agentId, webhook }: { agentId: string; webhook: Webhook }) {
-  const rotate = useRotateWebhook(agentId, webhook.id)
+function WebhookSecret({ botId, webhook }: { botId: string; webhook: Webhook }) {
+  const rotate = useRotateWebhook(botId, webhook.id)
   const [asking, setAsking] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)

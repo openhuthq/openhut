@@ -3,8 +3,8 @@ import { Details } from '@/components/request-card'
 import { webhookOf, type AskExtra } from '@/lib/asks'
 import { useWebhooks } from '@/lib/queries/webhooks'
 
-const AddressAndSecret: AskExtra = ({ agent, ask }) => {
-  const webhooks = useWebhooks(agent.id, agent.canEdit && ask.status === 'done').data ?? []
+const AddressAndSecret: AskExtra = ({ bot, ask }) => {
+  const webhooks = useWebhooks(bot.id, bot.canEdit && ask.status === 'done').data ?? []
   const webhook = webhookOf({ ask, webhooks })
   if (!webhook || webhook.rotationUncertain) return null
   return <Details label="Get the address and secret">

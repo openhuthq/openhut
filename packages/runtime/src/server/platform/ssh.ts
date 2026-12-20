@@ -96,7 +96,7 @@ docker image inspect ${config.computerImage} >/dev/null 2>&1 || nohup docker pul
       case 'pause': await docker('stop -t 5'); return { paused: true }
       case 'stop': await docker('stop -t 5'); return { stopped: id }
       case 'rm': await docker('rm -f'); return { removed: id }
-      default: throw new HttpError(409, 'This needs OpenHut Cloud. The agent runs on your own computer.')
+      default: throw new HttpError(409, 'This needs OpenHut Cloud. The bot runs on your own computer.')
     }
   },
 }
@@ -134,7 +134,7 @@ u="$(id -u):$(id -g)"; case "$(docker info -f '{{.SecurityOptions}}' 2>/dev/null
 docker rm ${box} >/dev/null 2>&1
 docker run -d --name ${box} --hostname ${id} --label openhut.agent=${id} --init --restart no --user "$u" --read-only --tmpfs /tmp:rw,nosuid,size=256m \
   --cap-drop ALL --security-opt no-new-privileges --pids-limit 512 --log-driver none -e HOME="$d/home" -e USER=agent -v "$d:$d:Z" -w "$d" --entrypoint sleep ${config.computerImage} infinity 2>&1` })
-  if (code !== 0) throw new HttpError(502, `OpenHut couldn't start this agent's container on ${on}: ${output.trim().split('\n').at(-1) || 'Docker gave no reason'}`)
+  if (code !== 0) throw new HttpError(502, `OpenHut couldn't start this bot's container on ${on}: ${output.trim().split('\n').at(-1) || 'Docker gave no reason'}`)
 }
 
 async function keyFile(): Promise<string> {

@@ -1,12 +1,12 @@
 import { roles } from '@openhut/common/brand/catalog.ts'
-import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
+import { EGGHEAD } from '@openhut/common/bots/profiles.ts'
 import type { ChatMessage } from '@openhut/common/threads/thread.ts'
 import { acme } from '@openhut/scenario/acme.ts'
 import { timeOf, type Said, type World, type WorldThread } from '@openhut/scenario/world.ts'
 import { asks } from '../core/asks.ts'
 import { progressService } from '../plugins/progress/service.ts'
-import { agentService } from '../server/agents/agent-service.ts'
-import { seed } from '../server/agents/seed.ts'
+import { botService } from '../server/bots/bot-service.ts'
+import { seed } from '../server/bots/seed.ts'
 import { db } from '../server/platform/db.ts'
 import { log } from '../server/platform/events.ts'
 import { HttpError } from '../server/platform/http-error.ts'
@@ -36,9 +36,9 @@ async function loadWorld({ name, world }: { name: string; world: World }): Promi
   for (const each of world.agents) {
     const head = Object.hasOwn(roles, each.key) ? roles[each.key as keyof typeof roles] : undefined
     const face = head && JSON.stringify({ seed: each.key, head })
-    const agent = await agentService.create({ actor: owner, face, name: each.name, instructions: each.instructions, model: each.model, summary: each.summary, shared: true })
-    await agentService.update({ actor: owner, id: agent.id, patch: { wanted: each.running ? 'running' : 'stopped' } })
-    ids[each.key] = agent.id
+    const bot = await botService.create({ actor: owner, face, name: each.name, instructions: each.instructions, model: each.model, summary: each.summary, shared: true })
+    await botService.update({ actor: owner, id: bot.id, patch: { wanted: each.running ? 'running' : 'stopped' } })
+    ids[each.key] = bot.id
   }
   for (const thread of world.threads) await addThread({ thread, ids, now })
   log.info({ event: 'scenario.loaded', name, agents: world.agents.length, threads: world.threads.length })
@@ -63,37 +63,37 @@ async function addPeople(world: World): Promise<Caller> {
   return owner
 }
 
-async function addRun({ said, agentId, threadId, index, now }: { said: Said; agentId: string; threadId: string; index: number; now: number }): Promise<string | undefined> {
+async function addRun({ said, botId, threadId, index, now }: { said: Said; botId: string; threadId: string; index: number; now: number }): Promise<string | undefined> {
   if (!said.run) return undefined
   const { coder, title, status, plan, notes } = said.run
   const at = new Date(timeOf({ at: said.at, now }))
-  return seedRun({ agentId, parentId: threadId, key: `scenario:${threadId}:run${index}`, coder, title, status, session: 'demo', cwd: '~', plan, notes, startedAt: at, finishedAt: at })
+  return seedRun({ agentId: botId, parentId: threadId, key: `scenario:${threadId}:run${index}`, coder, title, status, session: 'demo', cwd: '~', plan, notes, startedAt: at, finishedAt: at })
 }
 
-async function addThread({ thread, ids: agentIds, now }: { thread: WorldThread; ids: Record<string, string>; now: number }): Promise<void> {
-  const agentId = agentIds[thread.agent]!
-  const threadId = thread.key === 'main' ? agentId : await threadService.open({ agentId, key: `scenario:${thread.key}`, title: thread.title ?? thread.key, origin: { platform: thread.origin ?? 'app', label: thread.label ?? 'OpenHut' } })
-  if (thread.assigned) await db.insertInto('delegation').values({ thread_id: threadId, parent_id: EGGHEAD.id, lead_id: agentId }).onConflict((conflict) => conflict.column('thread_id').doNothing()).execute()
+async function addThread({ thread, ids: botIds, now }: { thread: WorldThread; ids: Record<string, string>; now: number }): Promise<void> {
+  const botId = botIds[thread.agent]!
+  const threadId = thread.key === 'main' ? botId : await threadService.open({ botId, key: `scenario:${thread.key}`, title: thread.title ?? thread.key, origin: { platform: thread.origin ?? 'app', label: thread.label ?? 'OpenHut' } })
+  if (thread.assigned) await db.insertInto('delegation').values({ thread_id: threadId, parent_id: EGGHEAD.id, lead_id: botId }).onConflict((conflict) => conflict.column('thread_id').doNothing()).execute()
   let asked: string | undefined
   const runs: (string | undefined)[] = []
-  for (const [index, said] of thread.said.entries()) runs.push(await addRun({ said, agentId: agentIds[said.from] ?? agentId, threadId, index, now }))
+  for (const [index, said] of thread.said.entries()) runs.push(await addRun({ said, botId: botIds[said.from] ?? botId, threadId, index, now }))
   const ids = thread.said.map((said, index) => threadService.inboundId({ threadId, at: new Date(timeOf({ at: said.at, now }) + index), ref: `scenario${index}` }))
   const messages: ChatMessage[] = thread.said.map((said, index) => {
     const id = ids[index]!
-    const by = agentIds[said.from]
+    const by = botIds[said.from]
     if (!by) {
       asked = id
-      return { id, role: 'user', parts: [{ type: 'text', text: said.text }], metadata: { author: said.from, to: [agentId] } }
+      return { id, role: 'user', parts: [{ type: 'text', text: said.text }], metadata: { author: said.from, to: [botId] } }
     }
     const run = runs[index]
-    return { id, role: 'assistant', parts: [...said.parts ?? [], { type: 'text', text: said.text }, ...run && said.run ? [{ type: 'data-runs', data: [{ id: run, coder: said.run.coder, title: said.run.title }] }] : []], metadata: { ...by !== agentId && { agentId: by }, ...asked && { answered: asked } } }
+    return { id, role: 'assistant', parts: [...said.parts ?? [], { type: 'text', text: said.text }, ...run && said.run ? [{ type: 'data-runs', data: [{ id: run, coder: said.run.coder, title: said.run.title }] }] : []], metadata: { ...by !== botId && { agentId: by }, ...asked && { answered: asked } } }
   })
   await threadService.add({ threadId, messages })
   const origin = { platform: 'api_server', chat_id: threadId }
-  if (thread.card) await asks.create({ agentId, kind: 'send_card', input: thread.card, description: 'Needs your answer before it can go on.', origin })
+  if (thread.card) await asks.create({ botId, kind: 'send_card', input: thread.card, description: 'Needs your answer before it can go on.', origin })
   if (!thread.work) return
   const { state, waitingOn, owner, steps, pr, issue } = thread.work
-  await progressService.update({ agentId, origin, state, waiting_on: waitingOn, owner, steps: steps.map(([text, done]) => ({ text, done })), pr, issue })
+  await progressService.update({ botId, origin, state, waiting_on: waitingOn, owner, steps: steps.map(([text, done]) => ({ text, done })), pr, issue })
   const last = thread.said.at(-1)
   if (last) await db.updateTable('thread').set({ progress_at: new Date(timeOf({ at: last.at, now })) }).where('id', '=', threadId).execute()
 }

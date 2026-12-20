@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { I, ICON_BUTTON } from '@/components/kit'
 import { Settings02Icon, SidebarLeftIcon } from '@hugeicons/core-free-icons'
 import { Tooltip } from '@/components/ui/tooltip'
+import { PhoneHeader } from '@/components/push-list'
+import { usePhoneBack } from '@/lib/layout'
+import { SceneLoading } from '@/components/empty-art'
 import { PhonePage } from '@/app/layout/phone-page'
 import { registerPush, shown } from '@/lib/native'
 import { routeOf, type Route } from '@/app/routes'
@@ -9,16 +12,17 @@ import { BASE } from '@/lib/base'
 import { useOwner } from '@/lib/queries/people'
 import { useQueryClient } from '@tanstack/react-query'
 import { THREADS_KEY, LISTED_THREADS_KEY, WORK_KEY } from '@/lib/query-keys'
-import { agentPath, threadRoute } from '@/config/paths'
-import { useAgents, useShareLocalFaces } from '@/lib/queries/agents'
-import { AgentView } from '@/app/routes/agent'
+import { botPath, threadRoute } from '@/config/paths'
+import { useBots, useShareLocalFaces } from '@/lib/queries/bots'
+import { BotView } from '@/app/routes/bot'
+import { ErrorNote } from '@/components/error-note'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { Sidebar, type Contact } from '@/app/layout/sidebar'
 import { useThreads } from '@/features/threads/api/threads'
 import { sidebarOrder } from '@/app/layout/sidebar-order'
 import { memberOf } from '@/lib/places'
-import { byCreation, previewOf } from '@/features/agents/progress'
+import { byCreation, previewOf } from '@/features/bots/progress'
 import { PHONE, useMedia } from '@/lib/media'
 import { navigate, open, Redirect, useOpen, usePath, useSearch } from '@/lib/router'
 import { cn } from '@/lib/utils'
@@ -27,8 +31,8 @@ import { ErrorBoundary, lazyView } from '@/components/error-boundary'
 import { ASK_KINDS } from '@/app/asks'
 import { OneAsk } from '@/features/asks/card'
 
-const NewAgentDialog = lazyView(() => import('@/features/agents/components/new-agent').then((module) => module.NewAgentDialog))
-const NewAgentSteps = lazyView(() => import('@/features/models/models-settings').then((module) => module.NewAgentSteps))
+const NewBotDialog = lazyView(() => import('@/features/bots/components/new-bot').then((module) => module.NewBotDialog))
+const NewBotSteps = lazyView(() => import('@/features/models/models-settings').then((module) => module.NewBotSteps))
 const TemplatesDialog = lazyView(() => import('@/features/templates/templates-dialog').then((module) => module.TemplatesDialog))
 const Inbox = lazyView(() => import('@/features/inbox/inbox').then((module) => module.Inbox))
 const WorkBoard = lazyView(() => import('@/features/work/board').then((module) => module.WorkBoard))
@@ -36,12 +40,12 @@ const PhoneWork = lazyView(() => import('@/features/work/phone').then((module) =
 const NewThread = lazyView(() => import('@/features/threads/components/new-thread').then((module) => module.NewThread))
 const ThreadsDialog = lazyView(() => import('@/features/threads/components/threads-dialog').then((module) => module.ThreadsDialog))
 
-export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'agent' } | { page: 'inbox' } | { page: 'work' } | { page: 'new-thread' } | { page: 'missing' }>
+export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'bot' } | { page: 'inbox' } | { page: 'work' } | { page: 'new-thread' } | { page: 'missing' }>
 
 export function Shell({ route }: { route: ShellRoute }) {
-  const agents = useAgents()
-  useShareLocalFaces(agents.data)
-  const ready = !!agents.data || agents.isError
+  const bots = useBots()
+  useShareLocalFaces(bots.data)
+  const ready = !!bots.data || bots.isError
   useEffect(() => { if (ready) return shown() }, [ready])
   const push = usePushReady()
   useEffect(() => { if (ready && push) void registerPush() }, [ready, push])
@@ -65,9 +69,9 @@ export function Shell({ route }: { route: ShellRoute }) {
   const phone = useMedia(PHONE)
   const hidden = collapsed && !phone
   const order = useRef<string[]>([])
-  const activeId = route.page === 'agent' ? route.agentId : undefined
-  const threadId = route.page === 'agent' ? route.threadId : undefined
-  const remember = route.page === 'agent' && !route.dialog && !new URLSearchParams(search).has('new')
+  const activeId = route.page === 'bot' ? route.botId : undefined
+  const threadId = route.page === 'bot' ? route.threadId : undefined
+  const remember = route.page === 'bot' && !route.dialog && !new URLSearchParams(search).has('new')
   useEffect(() => {
     if (!owner || !activeId || !remember) return
     const key = chatKey(owner, activeId)
@@ -86,61 +90,70 @@ export function Shell({ route }: { route: ShellRoute }) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [])
-  const created: Contact[] = byCreation((agents.data ?? []).map((agent) => {
-    const main = threads.data?.find((thread) => thread.id === agent.id)
-    const list = threads.data?.filter((thread) => !thread.archived && !thread.snoozedUntil && memberOf({ thread, agentId: agent.id })) ?? []
+  const created: Contact[] = byCreation((bots.data ?? []).map((bot) => {
+    const main = threads.data?.find((thread) => thread.id === bot.id)
+    const list = threads.data?.filter((thread) => !thread.archived && !thread.snoozedUntil && memberOf({ thread, botId: bot.id })) ?? []
     let last: string | null = null
-    try { last = localStorage.getItem(chatKey(owner, agent.id)) } catch {}
-    const current = list.find((thread) => thread.agentId === agent.id && thread.id === last && !thread.readOnly) ?? main
-    const href = threadRoute({ agentId: agent.id, threadId: current?.id ?? agent.id })
-    return { agent, main, href, threads: list, preview: previewOf({ agent, threads: current ? [current] : [] }).text }
+    try { last = localStorage.getItem(chatKey(owner, bot.id)) } catch {}
+    const current = list.find((thread) => thread.agentId === bot.id && thread.id === last && !thread.readOnly) ?? main
+    const href = threadRoute({ botId: bot.id, threadId: current?.id ?? bot.id })
+    return { agent: bot, main, href, threads: list, preview: previewOf({ bot, threads: current ? [current] : [] }).text }
   }))
   const contacts = sidebarOrder(created)
-  const newAgent = () => navigate(activeId ? agentPath({ agentId: activeId, dialog: 'new' }) : '/new')
+  const newBot = () => navigate(activeId ? botPath({ botId: activeId, dialog: 'new' }) : '/new')
   order.current = contacts.map(({ href }) => href)
   const asked = new URLSearchParams(search).get('agent')
-  const lead = contacts.find(({ agent }) => agent.id === asked)?.agent ?? contacts[0]?.agent
+  const lead = contacts.find(({ agent: bot }) => bot.id === asked)?.agent ?? contacts[0]?.agent
+  if (route.page === 'new-thread' && bots.data && !lead) return <Redirect to="/" />
+  if (bots.error && !bots.data && route.page === 'home') return <div className="mx-auto flex h-dvh max-w-md flex-col items-center justify-center-safe gap-3 overflow-y-auto p-6">
+    <ErrorNote message={bots.error.message} />
+    <Button type="button" variant="secondary" disabled={bots.isFetching} onClick={() => void bots.refetch()}>Try again</Button>
+  </div>
+  const waiting = route.page === 'new-thread' && !lead && <WaitingForLead phone={phone} error={bots.error?.message} retry={() => void bots.refetch()} />
+  const retryRoster = bots.error ? () => void bots.refetch() : threads.error ? () => void threads.refetch() : undefined
   return <div data-collapsed={hidden || undefined} className="group/shell relative flex h-dvh overflow-hidden bg-sidebar pt-[calc(env(safe-area-inset-top)+var(--titlebar,0px))] phone:bg-canvas phone:pl-[env(safe-area-inset-left)] phone:pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] text-left">
     {!phone && <Tooltip label={hidden ? 'Show sidebar ⌘\\' : 'Hide sidebar ⌘\\'}><Button type="button" variant="bare" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} aria-expanded={!hidden} onClick={() => setCollapsed((on) => !on)} className={cn(ICON_BUTTON, 'absolute top-[calc(env(safe-area-inset-top)+var(--titlebar,0px)+12px)] left-3 z-30')}><I icon={SidebarLeftIcon} size={18} /></Button></Tooltip>}
-    <ErrorBoundary><Sidebar shortcuts={order} contacts={threads.isPending ? undefined : agents.data && contacts} activeId={activeId} collapsed={hidden} onNew={newAgent} /></ErrorBoundary>
+    <ErrorBoundary><Sidebar shortcuts={order} contacts={bots.data && contacts} retry={retryRoster} activeId={activeId} collapsed={hidden} onNew={newBot} /></ErrorBoundary>
     <div className="relative flex min-w-0 flex-1 overflow-hidden phone:contents min-[641px]:my-3 min-[641px]:mr-3 min-[641px]:rounded-xl min-[641px]:border min-[641px]:border-hair desktop:m-0 desktop:-mt-(--titlebar) desktop:rounded-none desktop:border-0 desktop:border-l">
     <ErrorBoundary page key={activeId ?? route.page}>
-      {route.page === 'agent' && (phone
-        ? <PhonePage key={route.agentId}><AgentView agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} /></PhonePage>
-        : <AgentView key={route.agentId} agentId={route.agentId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} />)}
-      {route.page === 'home' && agents.data && <Home first={contacts[0]} ready={!!threads.data || threads.isError} adding={route.adding} />}
+      {route.page === 'bot' && (phone
+        ? <PhonePage key={route.botId}><BotView botId={route.botId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} /></PhonePage>
+        : <BotView key={route.botId} botId={route.botId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} />)}
+      {route.page === 'home' && bots.data && <Home first={contacts[0]} ready={!!threads.data || threads.isError} adding={route.adding} />}
       {route.page === 'inbox' && (phone ? <PhonePage><Inbox kinds={ASK_KINDS} Body={OneAsk} /></PhonePage> : <Inbox kinds={ASK_KINDS} Body={OneAsk} />)}
       {route.page === 'work' && !phone && <WorkBoard />}
       {route.page === 'work' && phone && <PhonePage><PhoneWork /></PhonePage>}
-      {route.page === 'new-thread' && lead && (phone ? <PhonePage><NewThread key={lead.id} lead={lead} /></PhonePage> : <NewThread key={lead.id} lead={lead} />)}
+      {route.page === 'new-thread' && (phone
+        ? <PhonePage>{lead ? <NewThread key={lead.id} lead={lead} /> : waiting}</PhonePage>
+        : lead ? <NewThread key={lead.id} lead={lead} /> : waiting)}
       {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>
     </div>
-    {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} onScratch={newAgent} />}
-    {opened?.startsWith('threads') && <ThreadsDialog agentId={opened.split(':')[1]} title={threadsTitle(agents.data, opened.split(':')[1])} onClose={() => open()} />}
+    {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} onScratch={newBot} />}
+    {opened?.startsWith('threads') && <ThreadsDialog botId={opened.split(':')[1]} title={threadsTitle(bots.data, opened.split(':')[1])} onClose={() => open()} />}
   </div>
 }
 
-function threadsTitle(agents: { id: string; name: string }[] | undefined, agentId: string | undefined) {
-  const agent = agents?.find((each) => each.id === agentId)
-  return agent ? `${agent.name}\u2019s threads` : 'Threads'
+function threadsTitle(bots: { id: string; name: string }[] | undefined, botId: string | undefined) {
+  const bot = bots?.find((each) => each.id === botId)
+  return bot ? `${bot.name}\u2019s threads` : 'Threads'
 }
 
-function chatKey(owner: string, agentId: string) {
-  return `openhut.chat:${BASE}:${owner}:${agentId}`
+function chatKey(owner: string, botId: string) {
+  return `openhut.chat:${BASE}:${owner}:${botId}`
 }
 
 function Home({ first, ready, adding }: { first: Contact | undefined; ready: boolean; adding: boolean }) {
   const phone = useMedia(PHONE)
   const behind = routeOf(usePath()).page !== 'home'
   if (first && behind) return null
-  if (first && phone) return adding ? <NewAgentDialog onClose={() => navigate('/')} modelSteps={NewAgentSteps} /> : null
-  if (first && adding) return <Redirect to={agentPath({ agentId: first.agent.id, dialog: 'new' })} />
+  if (first && phone) return adding ? <NewBotDialog onClose={() => navigate('/')} modelSteps={NewBotSteps} /> : null
+  if (first && adding) return <Redirect to={botPath({ botId: first.agent.id, dialog: 'new' })} />
   if (first) return ready ? <Redirect to={first.href} /> : null
   return <section className="relative flex min-w-0 flex-1 flex-col bg-canvas">
     <PhoneTop />
-    <EmptyState mood="asleep" line="No agents yet" className="m-auto" action={<Button type="button" variant="link" onClick={() => open('templates')}>Start from a template</Button>} />
-    {adding && <NewAgentDialog onClose={() => navigate('/')} modelSteps={NewAgentSteps} />}
+    <EmptyState mood="asleep" line="No bots yet" className="m-auto" action={<Button type="button" variant="link" onClick={() => open('templates')}>Start from a template</Button>} />
+    {adding && <NewBotDialog onClose={() => navigate('/')} modelSteps={NewBotSteps} />}
   </section>
 }
 
@@ -158,4 +171,12 @@ function savedCollapsed() {
 
 function saveCollapsed(collapsed: boolean) {
   try { localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0') } catch { return }
+}
+
+function WaitingForLead({ phone, error, retry }: { phone: boolean; error?: string; retry: () => void }) {
+  const back = usePhoneBack()
+  return <section className="flex min-w-0 flex-1 flex-col bg-canvas">
+    {phone && <PhoneHeader back label="New thread" title="New thread" onClose={back} />}
+    {error ? <div className="m-auto"><ErrorNote message={error} /><Button type="button" variant="secondary" onClick={retry}>Try again</Button></div> : <SceneLoading />}
+  </section>
 }

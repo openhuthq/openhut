@@ -1,15 +1,15 @@
 import { createHash } from 'node:crypto'
 import { sql } from 'kysely'
 import { fileInHome, homePathsIn, MAX_FILE_BYTES } from '@openhut/common/threads/thread.ts'
-import { agent } from '../../core/agent.ts'
-import type { ContentRef } from '../../core/agent.ts'
+import { bot } from '../../core/bot.ts'
+import type { ContentRef } from '../../core/bot.ts'
 import { config } from '../platform/config.ts'
 import { db } from '../platform/db.ts'
 import { log } from '../platform/events.ts'
 import { dbStore, s3Store } from '../platform/file-store.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { orgScope } from '../platform/org-scope.ts'
-import { removal } from '../agents/removal.ts'
+import { removal } from '../bots/removal.ts'
 
 const MAX_COPIES = 100
 const MAX_NAME_BYTES = 255
@@ -26,63 +26,63 @@ const staging = new Map<string, Promise<number>>()
 const files = config.filesS3 ? s3Store(config.filesS3) : dbStore(db)
 
 export const chatFiles = {
-  async save({ agentId, threadId, name, mediaType, body }: { agentId: string; threadId: string; name: string; mediaType: string; body: Buffer }): Promise<string> {
+  async save({ botId, threadId, name, mediaType, body }: { botId: string; threadId: string; name: string; mediaType: string; body: Buffer }): Promise<string> {
     const names = Array.from({ length: MAX_COPIES }, (_, i) => (i === 0 ? name : numbered({ name, copy: i + 1 })))
-    const again = await unsent({ agentId, threadId, names, body })
+    const again = await unsent({ botId, threadId, names, body })
     if (again) return again
-    const taken = new Set((await db.selectFrom('chat_file').select('name').where('agent_id', '=', agentId).execute()).map((row) => row.name))
+    const taken = new Set((await db.selectFrom('chat_file').select('name').where('agent_id', '=', botId).execute()).map((row) => row.name))
     for (const free of names.filter((each) => !taken.has(each))) {
-      const made = await db.insertInto('chat_file').values({ agent_id: agentId, thread_id: threadId, name: free, media_type: mediaType, size: body.length, md5: md5Of(body) })
+      const made = await db.insertInto('chat_file').values({ agent_id: botId, thread_id: threadId, name: free, media_type: mediaType, size: body.length, md5: md5Of(body) })
         .onConflict((conflict) => conflict.columns(['agent_id', 'name']).doNothing()).returning('name').executeTakeFirst()
-      if (made) return await stored({ agentId, name: free, body })
+      if (made) return await stored({ botId, name: free, body })
     }
     throw new HttpError(409, `There are already ${MAX_COPIES} files called ${name} in this chat. Rename the file and try again.`)
   },
 
-  async read({ agentId, ref }: { agentId: string; ref: ContentRef }): Promise<Buffer | null> {
+  async read({ botId, ref }: { botId: string; ref: ContentRef }): Promise<Buffer | null> {
     const name = uploadOf(ref)
-    const row = name ? await uploadRow({ agentId, name }) : undefined
-    const body = row ? await bytesOf({ agentId, row }) : null
-    return body ?? agent.content.read(agentId, ref)
+    const row = name ? await uploadRow({ botId, name }) : undefined
+    const body = row ? await bytesOf({ botId, row }) : null
+    return body ?? bot.content.read(botId, ref)
   },
 
-  async view({ agentId, threadId, inside }: { agentId: string; threadId: string; inside: string }): Promise<Viewed> {
+  async view({ botId, threadId, inside }: { botId: string; threadId: string; inside: string }): Promise<Viewed> {
     const name = uploadOf({ kind: 'file', name: inside })
-    const row = name ? await uploadRow({ agentId, name }) : await keptRow({ agentId, threadId, inside })
-    const saved = row ? await bytesOf({ agentId, row }) : null
+    const row = name ? await uploadRow({ botId, name }) : await keptRow({ botId, threadId, inside })
+    const saved = row ? await bytesOf({ botId, row }) : null
     if (saved) return { body: saved }
-    if (!await awake(agentId)) return { asleep: true }
-    const body = await agent.content.read(agentId, { kind: 'file', name: inside })
+    if (!await awake(botId)) return { asleep: true }
+    const body = await bot.content.read(botId, { kind: 'file', name: inside })
     return body ? { body } : null
   },
 
-  async sizes({ agentId, threadId, insides }: { agentId: string; threadId: string; insides: string[] }): Promise<Map<string, number>> {
+  async sizes({ botId, threadId, insides }: { botId: string; threadId: string; insides: string[] }): Promise<Map<string, number>> {
     if (!insides.length) return new Map()
     const uploads = insides.flatMap((inside) => uploadOf({ kind: 'file', name: inside }) ?? [])
     const size = sql<number>`coalesce(size, octet_length(body))`.as('size')
-    const sent = uploads.length ? await db.selectFrom('chat_file').select(['name', size]).where('agent_id', '=', agentId).where('kind', '=', 'upload').where('name', 'in', uploads).execute() : []
-    const kept = await db.selectFrom('chat_file').select(['path', size]).where('agent_id', '=', agentId).where('thread_id', '=', threadId).where('kind', '=', 'file').where('path', 'in', insides).orderBy('created_at').execute()
+    const sent = uploads.length ? await db.selectFrom('chat_file').select(['name', size]).where('agent_id', '=', botId).where('kind', '=', 'upload').where('name', 'in', uploads).execute() : []
+    const kept = await db.selectFrom('chat_file').select(['path', size]).where('agent_id', '=', botId).where('thread_id', '=', threadId).where('kind', '=', 'file').where('path', 'in', insides).orderBy('created_at').execute()
     return new Map([...sent.map((row) => [`uploads/${row.name}`, Number(row.size)] as const), ...kept.map((row) => [row.path ?? '', Number(row.size)] as const)])
   },
 
   awake,
 
-  async remove({ agentId, names }: { agentId: string; names: string[] }): Promise<string[]> {
+  async remove({ botId, names }: { botId: string; names: string[] }): Promise<string[]> {
     if (!names.length) return []
-    const gone = await db.deleteFrom('chat_file').where('agent_id', '=', agentId).where('kind', '=', 'upload').where('name', 'in', names).returning('name').execute()
-    await forget({ agentId, names: gone.map((row) => row.name) })
-    const inHome = await agent.content.remove(agentId, names.map((name) => ({ kind: 'upload', name })))
-      .catch((err: unknown) => { log.warn({ event: 'thread.uploads_kept', agent: agentId, error: messageOf(err) }); return [] })
+    const gone = await db.deleteFrom('chat_file').where('agent_id', '=', botId).where('kind', '=', 'upload').where('name', 'in', names).returning('name').execute()
+    await forget({ botId, names: gone.map((row) => row.name) })
+    const inHome = await bot.content.remove(botId, names.map((name) => ({ kind: 'upload', name })))
+      .catch((err: unknown) => { log.warn({ event: 'thread.uploads_kept', agent: botId, error: messageOf(err) }); return [] })
     return [...new Set([...gone.map((row) => row.name), ...inHome.map((ref) => ref.name)])]
   },
 
-  async uploadsIn({ agentId, threadId }: { agentId: string; threadId: string }): Promise<string[]> {
-    return (await db.selectFrom('chat_file').select('name').where('agent_id', '=', agentId).where('thread_id', '=', threadId).where('kind', '=', 'upload').execute()).map((row) => row.name)
+  async uploadsIn({ botId, threadId }: { botId: string; threadId: string }): Promise<string[]> {
+    return (await db.selectFrom('chat_file').select('name').where('agent_id', '=', botId).where('thread_id', '=', threadId).where('kind', '=', 'upload').execute()).map((row) => row.name)
   },
 
-  async dropThread({ agentId, threadId }: { agentId: string; threadId: string }): Promise<void> {
-    const gone = await db.deleteFrom('chat_file').where('agent_id', '=', agentId).where('thread_id', '=', threadId).returning('name').execute()
-    await forget({ agentId, names: gone.map((row) => row.name) })
+  async dropThread({ botId, threadId }: { botId: string; threadId: string }): Promise<void> {
+    const gone = await db.deleteFrom('chat_file').where('agent_id', '=', botId).where('thread_id', '=', threadId).returning('name').execute()
+    await forget({ botId, names: gone.map((row) => row.name) })
   },
 
   async moveBodies(): Promise<number> {
@@ -91,79 +91,79 @@ export const chatFiles = {
       const row = await db.selectFrom('chat_file').select(['agent_id', 'name', 'body']).where('body', 'is not', null).limit(1).executeTakeFirst()
       if (!row?.body) return moved
       const body = bytes(row.body)
-      await files.put(keyOf({ agentId: row.agent_id, name: row.name }), body)
+      await files.put(keyOf({ botId: row.agent_id, name: row.name }), body)
       await db.updateTable('chat_file').set({ body: null, size: body.length, md5: md5Of(body) }).where('agent_id', '=', row.agent_id).where('name', '=', row.name).execute()
       moved++
     }
   },
 
-  async stage(agentId: string): Promise<number> {
-    let flight = staging.get(agentId)
+  async stage(botId: string): Promise<number> {
+    let flight = staging.get(botId)
     if (!flight) {
-      flight = copyIn(agentId).finally(() => staging.delete(agentId))
-      staging.set(agentId, flight)
+      flight = copyIn(botId).finally(() => staging.delete(botId))
+      staging.set(botId, flight)
     }
     return await within({ ms: STAGE_MS, work: flight }) ?? 1
   },
 
-  async keep({ agentId, threadId, messageId, text }: { agentId: string; threadId: string; messageId: string; text: string }): Promise<number> {
+  async keep({ botId, threadId, messageId, text }: { botId: string; threadId: string; messageId: string; text: string }): Promise<number> {
     const insides = namedIn(text).filter((inside) => !uploadOf({ kind: 'file', name: inside }))
-    if (!insides.length || !await awake(agentId)) return 0
-    const found = await within({ ms: KEEP_MS, work: agent.content.stat(agentId, insides.map((name) => ({ kind: 'file' as const, name }))) })
+    if (!insides.length || !await awake(botId)) return 0
+    const found = await within({ ms: KEEP_MS, work: bot.content.stat(botId, insides.map((name) => ({ kind: 'file' as const, name }))) })
     let total = 0
     let kept = 0
     for (const { ref, size } of found ?? []) {
       if (size > MAX_FILE_BYTES || total + size > MAX_KEPT_BYTES) continue
-      const body = await within({ ms: KEEP_MS, work: agent.content.read(agentId, ref) })
+      const body = await within({ ms: KEEP_MS, work: bot.content.read(botId, ref) })
       if (!body) continue
       total += body.length
-      const last = await db.selectFrom('chat_file').select(sql<string>`coalesce(md5, md5(body))`.as('md5')).where('agent_id', '=', agentId).where('thread_id', '=', threadId).where('kind', '=', 'file').where('path', '=', ref.name).orderBy('created_at', 'desc').executeTakeFirst()
+      const last = await db.selectFrom('chat_file').select(sql<string>`coalesce(md5, md5(body))`.as('md5')).where('agent_id', '=', botId).where('thread_id', '=', threadId).where('kind', '=', 'file').where('path', '=', ref.name).orderBy('created_at', 'desc').executeTakeFirst()
       if (last?.md5 === md5Of(body)) continue
       const name = `${messageId}/${ref.name}`
-      const made = await db.insertInto('chat_file').values({ agent_id: agentId, thread_id: threadId, kind: 'file', path: ref.name, message_id: messageId, name, media_type: MEDIA[extOf(ref.name)] ?? 'application/octet-stream', size: body.length, md5: md5Of(body), staged: true })
+      const made = await db.insertInto('chat_file').values({ agent_id: botId, thread_id: threadId, kind: 'file', path: ref.name, message_id: messageId, name, media_type: MEDIA[extOf(ref.name)] ?? 'application/octet-stream', size: body.length, md5: md5Of(body), staged: true })
         .onConflict((conflict) => conflict.columns(['agent_id', 'name']).doNothing()).returning('name').executeTakeFirst()
       if (!made) continue
-      await stored({ agentId, name, body })
+      await stored({ botId, name, body })
       kept++
     }
     return kept
   },
 }
 
-async function awake(agentId: string): Promise<boolean> {
-  return (await db.selectFrom('agent').select('awake').where('id', '=', agentId).executeTakeFirst())?.awake === true
+async function awake(botId: string): Promise<boolean> {
+  return (await db.selectFrom('agent').select('awake').where('id', '=', botId).executeTakeFirst())?.awake === true
 }
 
-function uploadRow({ agentId, name }: { agentId: string; name: string }) {
-  return db.selectFrom('chat_file').select(['name', 'body']).where('agent_id', '=', agentId).where('kind', '=', 'upload').where('name', '=', name).executeTakeFirst()
+function uploadRow({ botId, name }: { botId: string; name: string }) {
+  return db.selectFrom('chat_file').select(['name', 'body']).where('agent_id', '=', botId).where('kind', '=', 'upload').where('name', '=', name).executeTakeFirst()
 }
 
-function keptRow({ agentId, threadId, inside }: { agentId: string; threadId: string; inside: string }) {
-  return db.selectFrom('chat_file').select(['name', 'body']).where('agent_id', '=', agentId).where('thread_id', '=', threadId).where('kind', '=', 'file').where('path', '=', inside).orderBy('created_at', 'desc').executeTakeFirst()
+function keptRow({ botId, threadId, inside }: { botId: string; threadId: string; inside: string }) {
+  return db.selectFrom('chat_file').select(['name', 'body']).where('agent_id', '=', botId).where('thread_id', '=', threadId).where('kind', '=', 'file').where('path', '=', inside).orderBy('created_at', 'desc').executeTakeFirst()
 }
 
-async function unsent({ agentId, threadId, names, body }: { agentId: string; threadId: string; names: string[]; body: Buffer }): Promise<string | undefined> {
-  const same = await db.selectFrom('chat_file').select('name').where('agent_id', '=', agentId).where('kind', '=', 'upload').where('name', 'in', names)
+async function unsent({ botId, threadId, names, body }: { botId: string; threadId: string; names: string[]; body: Buffer }): Promise<string | undefined> {
+  const same = await db.selectFrom('chat_file').select('name').where('agent_id', '=', botId).where('kind', '=', 'upload').where('name', 'in', names)
     .where((row) => row.or([row('thread_id', '=', threadId), row('thread_id', 'is', null)])).where(sql<string>`coalesce(md5, md5(body))`, '=', md5Of(body)).orderBy('created_at').execute()
   for (const { name } of same) {
     const named = await db.selectFrom('message').select('id').where('thread_id', '=', threadId).where(sql<boolean>`position(${`/uploads/${name}"`} in body) > 0`).executeTakeFirst()
     if (named) continue
-    await db.updateTable('chat_file').set({ thread_id: threadId }).where('agent_id', '=', agentId).where('name', '=', name).execute()
+    await db.updateTable('chat_file').set({ thread_id: threadId }).where('agent_id', '=', botId).where('name', '=', name).execute()
     return name
   }
   return undefined
 }
 
-async function copyIn(agentId: string): Promise<number> {
-  const waiting = await db.selectFrom('chat_file').select('name').where('agent_id', '=', agentId).where('kind', '=', 'upload').where('staged', '=', false).orderBy('created_at').execute()
+async function copyIn(botId: string): Promise<number> {
+  const waiting = await db.selectFrom('chat_file').select('name').where('agent_id', '=', botId).where('kind', '=', 'upload').where('staged', '=', false).orderBy('created_at').execute()
   for (const [index, row] of waiting.entries()) {
-    const found = await uploadRow({ agentId, name: row.name })
-    const body = found ? await bytesOf({ agentId, row: found }) : null
+    const found = await uploadRow({ botId, name: row.name })
+    const body = found ? await bytesOf({ botId, row: found }) : null
     if (!body) continue
-    const copied = await agent.content.write({ id: agentId, ref: { kind: 'upload', name: row.name }, body })
-      .catch((err: unknown) => { log.info({ event: 'thread.upload_waits', agent: agentId, name: row.name, error: messageOf(err) }); return undefined })
+    const copied = await bot.content.write({ id: botId, ref: { kind: 'upload', name: row.name }, body })
+      .catch((err: unknown) => { log.info({ event: 'thread.upload_waits', agent: botId, name: row.name, error: messageOf(err) }); return undefined })
     if (!copied) return waiting.length - index
-    await db.updateTable('chat_file').set({ staged: true }).where('agent_id', '=', agentId).where('name', '=', row.name).execute()
+    await db.updateTable('chat_file').set({ staged: true }).where('agent_id', '=', botId).where('name', '=', row.name).execute()
   }
   return 0
 }
@@ -189,17 +189,17 @@ const bytes = (body: Uint8Array): Buffer => Buffer.from(body.buffer, body.byteOf
 
 const md5Of = (body: Buffer): string => createHash('md5').update(body).digest('hex')
 
-const keyOf = ({ agentId, name }: { agentId: string; name: string }): string => `${orgScope.current()}/${agentId}/${createHash('sha256').update(name).digest('hex')}`
+const keyOf = ({ botId, name }: { botId: string; name: string }): string => `${orgScope.current()}/${botId}/${createHash('sha256').update(name).digest('hex')}`
 
-async function bytesOf({ agentId, row }: { agentId: string; row: { name: string; body: Uint8Array | null } }): Promise<Buffer | null> {
-  return row.body ? bytes(row.body) : files.get(keyOf({ agentId, name: row.name }))
+async function bytesOf({ botId, row }: { botId: string; row: { name: string; body: Uint8Array | null } }): Promise<Buffer | null> {
+  return row.body ? bytes(row.body) : files.get(keyOf({ botId, name: row.name }))
 }
 
-async function stored({ agentId, name, body }: { agentId: string; name: string; body: Buffer }): Promise<string> {
+async function stored({ botId, name, body }: { botId: string; name: string; body: Buffer }): Promise<string> {
   try {
-    await files.put(keyOf({ agentId, name }), body)
+    await files.put(keyOf({ botId, name }), body)
   } catch (err) {
-    await db.deleteFrom('chat_file').where('agent_id', '=', agentId).where('name', '=', name).execute()
+    await db.deleteFrom('chat_file').where('agent_id', '=', botId).where('name', '=', name).execute()
     throw err
   }
   return name
@@ -219,13 +219,13 @@ async function blobsToBucket(): Promise<number> {
   }
 }
 
-removal.on(async (agentId) => {
-  const rows = await db.selectFrom('chat_file').select('name').where('agent_id', '=', agentId).execute()
-  await forget({ agentId, names: rows.map((row) => row.name) })
+removal.on(async (botId) => {
+  const rows = await db.selectFrom('chat_file').select('name').where('agent_id', '=', botId).execute()
+  await forget({ botId, names: rows.map((row) => row.name) })
 })
 
-async function forget({ agentId, names }: { agentId: string; names: string[] }): Promise<void> {
-  for (const name of names) await files.remove(keyOf({ agentId, name })).catch((err: unknown) => log.warn({ event: 'thread.file_kept_in_store', agent: agentId, name, error: messageOf(err) }))
+async function forget({ botId, names }: { botId: string; names: string[] }): Promise<void> {
+  for (const name of names) await files.remove(keyOf({ botId, name })).catch((err: unknown) => log.warn({ event: 'thread.file_kept_in_store', agent: botId, name, error: messageOf(err) }))
 }
 
 const extOf = (name: string): string => name.slice(name.lastIndexOf('.') + 1).toLowerCase()

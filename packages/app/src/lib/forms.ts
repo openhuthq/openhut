@@ -22,7 +22,7 @@ function hint(field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement)
   field.insertAdjacentElement('afterend', line)
   field.addEventListener('input', () => line.remove(), { once: true })
   const shown = field.closest('label') ?? field.parentElement ?? line
-  for (const wait of [350, 800]) setTimeout(() => { if (line.isConnected) shown.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, wait)
+  for (const wait of [350, 800]) setTimeout(() => { if (line.isConnected && document.activeElement === field) shown.scrollIntoView({ block: 'nearest' }) }, wait)
 }
 
 export function guardForms() {
@@ -52,7 +52,7 @@ export function guardForms() {
   document.addEventListener('focusin', (event) => {
     const field = event.target as HTMLElement
     if (!field.matches?.(FIELD) || !matchMedia('(pointer: coarse)').matches) return
-    setTimeout(() => field.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 300)
+    setTimeout(() => { if (document.activeElement === field) field.scrollIntoView({ block: 'nearest' }) }, 300)
   })
 }
 

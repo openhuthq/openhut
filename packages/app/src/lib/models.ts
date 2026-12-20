@@ -60,11 +60,11 @@ export function plural({ count: value, one, many }: { count: number; one: string
 
 type Using = { name: string; model: string }
 
-export function consequence({ agents, id }: { agents: Using[]; id: ProviderId }) {
+export function consequence({ bots, id }: { bots: Using[]; id: ProviderId }) {
   const uses = (key: string | null | undefined) => !!key && splitModelKey(key)?.provider === id
   const verb = (names: string[]) => names.length === 1 ? 'uses' : 'use'
-  const main = agents.filter((agent) => uses(agent.model)).map((agent) => agent.name)
-  if (!main.length) return 'No agent uses its models yet.'
+  const main = bots.filter((bot) => uses(bot.model)).map((bot) => bot.name)
+  if (!main.length) return 'No bot uses its models yet.'
   return `${LIST.format(main)} ${verb(main)} its models, and stop${main.length === 1 ? 's' : ''} answering until you pick others.`
 }
 
@@ -73,7 +73,7 @@ export function foundNotice({ provider }: { provider: Provider | undefined }) {
   const on = provider?.models.filter((model) => model.on).length ?? 0
   if (provider?.kind === 'subscription') return `Signed in. ${plural({ count: total, one: 'model', many: 'models' })} found.`
   const switched = on ? `${on} ${on === 1 ? 'is' : 'are'} on` : 'None are on yet'
-  return `Found ${plural({ count: total, one: 'model', many: 'models' })}. ${switched}. Turn on the ones your agents can use.`
+  return `Found ${plural({ count: total, one: 'model', many: 'models' })}. ${switched}. Turn on the ones your bots can use.`
 }
 
 export function updatedAgo(iso: string | null) {

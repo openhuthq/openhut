@@ -3,6 +3,7 @@ import Fastify from 'fastify'
 import websocket from '@fastify/websocket'
 import { config } from './platform/config.ts'
 import { orgScope } from './platform/org-scope.ts'
+import { oldPath } from './platform/old-paths.ts'
 import { db, migrate } from './platform/db.ts'
 import { emit, log } from './platform/events.ts'
 import { answerErrors, messageOf } from './platform/http-error.ts'
@@ -10,12 +11,12 @@ import { webApp } from './platform/web-app.ts'
 import { writeCaddyfile } from './platform/address.ts'
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod'
 import { adminController, backupController, healthController, updateController } from './admin/admin-controller.ts'
-import { agentController } from './agents/agent-controller.ts'
-import { memoryController } from './agents/memory-controller.ts'
+import { botController } from './bots/bot-controller.ts'
+import { memoryController } from './bots/memory-controller.ts'
 import { templateController } from './templates/template-controller.ts'
 import { eventsController } from './platform/events-controller.ts'
-import { skillController } from './agents/skill-controller.ts'
-import { agentService } from './agents/agent-service.ts'
+import { skillController } from './bots/skill-controller.ts'
+import { botService } from './bots/bot-service.ts'
 import { threadService } from './threads/thread-service.ts'
 import { gatewayServer } from './gateway/gateway-server.ts'
 import { authController } from './team/auth-controller.ts'
@@ -37,7 +38,7 @@ const app = Fastify({ serverFactory: (handler) => livePreviews.attach(createServ
   if (!gateway) return handler(req, res)
   req.url = gateway[1]
   gatewayServer.serve(req, res)
-})), rewriteUrl: orgScope.rewriteUrl, logger: false, bodyLimit: 1 << 20, trustProxy: (address: string, hop: number) => hop === 0 && (config.behindProxy || address === '127.0.0.1'), forceCloseConnections: true }).withTypeProvider<ZodTypeProvider>()
+})), rewriteUrl: (req) => oldPath(orgScope.rewriteUrl(req)), logger: false, bodyLimit: 1 << 20, trustProxy: (address: string, hop: number) => hop === 0 && (config.behindProxy || address === '127.0.0.1'), forceCloseConnections: true }).withTypeProvider<ZodTypeProvider>()
 answerErrors(app)
 orgScope.hooks(app)
 app.setValidatorCompiler(validatorCompiler)
@@ -63,9 +64,9 @@ await app.register(authController)
 await app.register(phoneSignInController, { prefix: '/api/phone-codes' })
 await app.register(phoneController, { prefix: '/api/sessions' })
 await app.register(installSettingsController, { prefix: '/api/settings' })
-await app.register(agentController, { prefix: '/api/agents' })
+await app.register(botController, { prefix: '/api/bots' })
 await app.register(skillController, { prefix: '/api/skills' })
-await app.register(memoryController, { prefix: '/api/agents' })
+await app.register(memoryController, { prefix: '/api/bots' })
 await app.register(templateController, { prefix: '/api/templates' })
 for (const plugin of plugins()) {
   for (const [prefix, routes] of Object.entries(plugin.routes?.() ?? {})) await app.register(routes, { prefix })
@@ -89,11 +90,11 @@ process.once('SIGTERM', async () => {
 emit({ name: 'app.started', properties: { at: config.installKind === 'server' ? config.port : config.socket, build: config.build, version: config.version, kind: config.installKind } })
 if (!config.cloud) await gatewayServer.start().catch(async (err: unknown) => {
   log.error({ event: 'gateway.bind_failed', port: config.gatewayPort, error: messageOf(err) })
-  await agentService.stopAll()
+  await botService.stopAll()
   process.exit(1)
 })
 await startDurable()
-await agentService.boot()
+await botService.boot()
 if (config.scenario) await (await import('../dev/scenario.ts')).scenario.load(config.scenario)
 threadService.startArchiving()
 startPlugins()

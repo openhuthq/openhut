@@ -1,7 +1,7 @@
 import { cli, errorText } from '../util.ts'
 
 export const hostIp = (net: number): string => `10.200.${net}.1`
-export const agentIp = (net: number): string => `10.200.${net}.2`
+export const botIp = (net: number): string => `10.200.${net}.2`
 
 export async function freshNetwork({ id, net }: { id: string; net: number }): Promise<void> {
   await cli('network', 'rm', `ag-${id}`).catch(() => undefined)

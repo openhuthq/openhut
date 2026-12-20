@@ -3,16 +3,16 @@ import { applySpecPatch, pipeJsonRender, SPEC_DATA_PART_TYPE, type JsonPatch } f
 import * as z from 'zod/mini'
 import { ChatMessage, fileInHome, MAX_FILES, ToolProgress, UPLOADS, uploadName, type ChatCall } from '@openhut/common/threads/thread.ts'
 import { STEP } from '@openhut/common/threads/reply.ts'
-import { agent as autonomous } from '../../core/agent.ts'
+import { bot as autonomous } from '../../core/bot.ts'
 import { log } from '../platform/events.ts'
 import { HttpError } from '../platform/http-error.ts'
 import { providers } from '../../plugins/models/providers/index.ts'
 import { type LiveTurnHandle } from './live.ts'
 import { statusChunk } from './turns.ts'
 import { chatFiles } from './chat-files.ts'
-import { toLive, TEXT_MS, CHAT_NOTE, MAX_IMAGE_BASE64, MAX_IMAGES_BASE64, MAX_NAME, MAX_NAME_BYTES, TURN_MS, IMAGE_TYPES, SpecPatch, FilePart, PNG, JPEG, type ImagePart, type OpenAiMessage, type AgentRow, type TurnWork } from './thread-service.ts'
+import { toLive, TEXT_MS, CHAT_NOTE, MAX_IMAGE_BASE64, MAX_IMAGES_BASE64, MAX_NAME, MAX_NAME_BYTES, TURN_MS, IMAGE_TYPES, SpecPatch, FilePart, PNG, JPEG, type ImagePart, type OpenAiMessage, type BotRow, type TurnWork } from './thread-service.ts'
 
-type AnswerInput = { agent: AgentRow; session: string; message: ChatMessage; signal: AbortSignal; work: TurnWork; onTokens?: (tokens: number) => void }
+type AnswerInput = { agent: BotRow; session: string; message: ChatMessage; signal: AbortSignal; work: TurnWork; onTokens?: (tokens: number) => void }
 
 export function answerStream({ live, ...input }: AnswerInput & { live: LiveTurnHandle }): ReadableStream<UIMessageChunk> {
   const tapped = pipeJsonRender(relayed(input)).pipeThrough(new TransformStream<UIMessageChunk, UIMessageChunk>({
@@ -78,8 +78,8 @@ export function foldCard(message: UIMessage): UIMessage {
   }) }
 }
 
-export async function relay({ agent, session, message, writer, signal, work, onTokens }: Omit<AnswerInput, 'work'> & { writer: { write: (chunk: UIMessageChunk) => void }; work?: TurnWork }): Promise<string | undefined> {
-  const asked = await openAiOf({ agentId: agent.id, message })
+export async function relay({ agent: bot, session, message, writer, signal, work, onTokens }: Omit<AnswerInput, 'work'> & { writer: { write: (chunk: UIMessageChunk) => void }; work?: TurnWork }): Promise<string | undefined> {
+  const asked = await openAiOf({ botId: bot.id, message })
   let text = 0
   let open = false
   let thought = 0
@@ -92,10 +92,10 @@ export async function relay({ agent, session, message, writer, signal, work, onT
     status = text
   }
   const timeout = AbortSignal.timeout(TURN_MS)
-  const events = autonomous.chat({ agent, session, message: asked, system: CHAT_NOTE, signal: AbortSignal.any([signal, timeout]), id: message.id, onTokens })
+  const events = autonomous.chat({ agent: bot, session, message: asked, system: CHAT_NOTE, signal: AbortSignal.any([signal, timeout]), id: message.id, onTokens })
   let since = Date.now()
-  for await (const event of timedOut({ events, timeout, name: agent.name })) {
-    if (event.type === 'error') throw new Error(modelFailure({ name: agent.name, message: event.message }))
+  for await (const event of timedOut({ events, timeout, name: bot.name })) {
+    if (event.type === 'error') throw new Error(modelFailure({ name: bot.name, message: event.message }))
     if (event.type === 'done') ({ finish, ended } = event)
     if (event.type === 'status') say(event.text)
     if (event.type === 'tool' || event.type === 'text' || event.type === 'reasoning') say('')
@@ -127,9 +127,9 @@ export async function relay({ agent, session, message, writer, signal, work, onT
   if (thinking) writer.write({ type: 'reasoning-end', id: `r${thought}`, providerMetadata: { openhut: { ms: Date.now() - thinking } } })
   if (open) writer.write({ type: 'text-end', id: `t${text}` })
   if (text || signal.aborted) return undefined
-  if (finish === 'cancelled') return `Stopped: ${agent.name} was interrupted before it answered. Ask again.`
-  if (!ended && !finish) return dropped(agent.name)
-  return `Stopped: ${agent.name} ended its turn without an answer. Ask again.`
+  if (finish === 'cancelled') return `Stopped: ${bot.name} was interrupted before it answered. Ask again.`
+  if (!ended && !finish) return dropped(bot.name)
+  return `Stopped: ${bot.name} ended its turn without an answer. Ask again.`
 }
 
 export async function* timedOut<T>({ events, timeout, name }: { events: AsyncIterable<T>; timeout: AbortSignal; name: string }): AsyncGenerator<T> {
@@ -174,20 +174,20 @@ export function filesOf(message: ChatMessage): FilePart[] {
   })
 }
 
-export async function openAiOf({ agentId, message }: { agentId: string; message: ChatMessage }): Promise<OpenAiMessage> {
+export async function openAiOf({ botId, message }: { botId: string; message: ChatMessage }): Promise<OpenAiMessage> {
   const text = message.parts.map((part) => part.type === 'text' && typeof part.text === 'string' ? part.text : '').join('').trim()
   const files = filesOf(message)
   if (!files.length) return { role: message.role, content: text }
   const listed = [text, `Attached files:\n${files.map((file) => `- ${file.url} (${file.mediaType})`).join('\n')}`].filter(Boolean).join('\n\n')
-  const images = await imagesOf({ agentId, files })
+  const images = await imagesOf({ botId, files })
   return { role: message.role, content: images.length ? [{ type: 'text', text: listed }, ...images] : listed }
 }
 
-export async function imagesOf({ agentId, files }: { agentId: string; files: FilePart[] }): Promise<ImagePart[]> {
+export async function imagesOf({ botId, files }: { botId: string; files: FilePart[] }): Promise<ImagePart[]> {
   const images: ImagePart[] = []
   let total = 0
   for (const file of files.filter((each) => IMAGE_TYPES.includes(each.mediaType))) {
-    const bytes = await chatFiles.read({ agentId, ref: { kind: 'file', name: fileInHome(file.url) ?? '' } }).catch(() => null)
+    const bytes = await chatFiles.read({ botId, ref: { kind: 'file', name: fileInHome(file.url) ?? '' } }).catch(() => null)
     const body = bytes?.toString('base64')
     const type = bytes && imageTypeOf(bytes.subarray(0, 12))
     if (!body || !type || body.length > MAX_IMAGE_BASE64 || total + body.length > MAX_IMAGES_BASE64) continue
@@ -215,7 +215,7 @@ export function safeFileName(name: string): string {
   return [...stem, ...ext].join('')
 }
 
-// The agent's own model calls (every model provider's upstream) aren't tool use.
+// The bot's own model calls (every model provider's upstream) aren't tool use.
 
 export const PLUMBING = [...Object.values(providers).map((provider) => provider.upstream.name)]
 

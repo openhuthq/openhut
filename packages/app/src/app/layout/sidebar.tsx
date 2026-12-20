@@ -1,8 +1,9 @@
+import { instantMotion } from '@/lib/motion'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Cancel01Icon, ArrowDataTransferHorizontalIcon, ArrowRight01Icon, Delete02Icon, InboxIcon, KanbanIcon, Logout01Icon, Message01Icon, PinIcon, PinOffIcon, PlusSignIcon, Settings02Icon, Share08Icon, ArrowDown02Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
-import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
-import type { Agent } from '@openhut/common/agents/agent.ts'
+import { EGGHEAD } from '@openhut/common/bots/profiles.ts'
+import type { Bot } from '@openhut/common/bots/bot.ts'
 import { Dialog, DialogHead } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -15,12 +16,12 @@ import { Glyph } from '@/components/glyph'
 import { ConvoRow, SIDEBAR_WIDTH, UnreadDot } from '@/components/sidebar-row'
 import { GLASS, HOVER, I, PICKED } from '@/components/kit'
 import { PersonFace } from '@/components/custom/person-face'
-import { agentPath, INBOX_PATH } from '@/config/paths'
+import { botPath, INBOX_PATH } from '@/config/paths'
 import type { SourcedThread } from '@/lib/places'
-import { useDeleteAgent } from '@/features/agents/api/agents'
-import { useUpdateAgent } from '@/lib/queries/agents'
-import { Face, photoOf } from '@/components/agent-face'
-import { troubleOf } from '@/components/agent-status'
+import { useDeleteBot } from '@/features/bots/api/bots'
+import { useUpdateBot } from '@/lib/queries/bots'
+import { Face, photoOf } from '@/components/bot-face'
+import { troubleOf } from '@/components/bot-status'
 import { useSignOut } from '@/features/auth/api'
 import { hereUrl, isPhone, rememberHut, savedHuts, type Hut as SavedHut } from '@/lib/native'
 import { PHONE, useMedia } from '@/lib/media'
@@ -34,13 +35,13 @@ import { useInboxCount } from '@/features/inbox/count'
 import { useShareAsTemplate } from '@/features/templates/api'
 import { cn } from '@/lib/utils'
 import { poseOf } from '@/lib/face'
-import { useAgentsLive, type LiveAgentBoard } from '@/lib/thread-live'
+import { useBotsLive, type LiveBotBoard } from '@/lib/thread-live'
 import { unread } from '@/features/threads/sidebar'
 import { accessOf, isPinned, replyOrder } from '@/app/layout/sidebar-order'
 import { SidebarAccess, AccessDetails, accessIcons } from '@/app/layout/sidebar-access'
 import { OrganizationsMenu } from '@/app/layout/organizations'
 
-export type Contact = { agent: Agent; href: string; threads: SourcedThread[]; main?: SourcedThread; preview: string }
+export type Contact = { agent: Bot; href: string; threads: SourcedThread[]; main?: SourcedThread; preview: string }
 
 const RAISED = 'border-[0.5px] border-solid border-hair bg-card text-ink no-underline shadow-lift hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]'
 const POPULAR = ['slack', 'github', 'linear', 'gmail'] as const
@@ -51,7 +52,7 @@ const RowFeedback = createContext<(id: string, note?: RowNote) => void>(() => {}
 
 function useCalmOrder(target: Contact[], box: HTMLElement | null) {
   const before = useRef(new Map<HTMLElement, number>())
-  const ids = target.map(({ agent }) => agent.id).join(',')
+  const ids = target.map(({ agent: bot }) => bot.id).join(',')
   const [shown, setShown] = useState(ids)
   if (!shown && ids) setShown(ids)
   useEffect(() => {
@@ -60,18 +61,22 @@ function useCalmOrder(target: Contact[], box: HTMLElement | null) {
     const schedule = () => {
       clearTimeout(timer)
       timer = setTimeout(() => {
-        if (box.scrollTop || box.matches(':has(:focus-visible), :active') || (matchMedia('(hover: hover)').matches && box.matches(':hover'))) return
-        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (box.closest('[inert]') || box.scrollTop || box.matches(':focus-within, :active') || (matchMedia('(hover: hover)').matches && box.matches(':hover'))) return
+        if (!instantMotion()) {
           for (const row of box.querySelectorAll<HTMLElement>('.row, :scope > a[data-avatar-hover]')) before.current.set(row, row.getBoundingClientRect().top)
         }
         setShown(ids)
       }, 300)
     }
     schedule()
-    const events = ['pointerleave', 'focusout', 'scroll']
+    const covered = new MutationObserver(schedule)
+    const sidebar = box.closest('aside')
+    if (sidebar) covered.observe(sidebar, { attributes: true, attributeFilter: ['inert'] })
+    const events = ['pointerleave', 'pointerup', 'pointercancel', 'focusout', 'scroll']
     for (const event of events) box.addEventListener(event, schedule)
     return () => {
       clearTimeout(timer)
+      covered.disconnect()
       for (const event of events) box.removeEventListener(event, schedule)
     }
   }, [box, ids, shown])
@@ -86,12 +91,13 @@ function useCalmOrder(target: Contact[], box: HTMLElement | null) {
   return [...target].sort((a, b) => (at.get(a.agent.id) ?? Infinity) - (at.get(b.agent.id) ?? Infinity))
 }
 
-export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew }: {
+export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry }: {
+  retry?: () => void
   shortcuts: { current: string[] }; contacts: Contact[] | undefined; activeId: string | undefined; collapsed: boolean; onNew: () => void
 }) {
   const [notes, setNotes] = useState<Record<string, RowNote | undefined>>({})
   const report = (id: string, note?: RowNote) => setNotes((rows) => ({ ...rows, [id]: note }))
-  const boards = useAgentsLive()
+  const boards = useBotsLive()
   const all = contacts ?? []
   const edges = useEdges()
   const ordered = useCalmOrder(replyOrder(all), edges.box)
@@ -99,41 +105,49 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew }: {
   const loose = ordered.filter((contact) => !isPinned(contact))
   useLayoutEffect(() => { shortcuts.current = ordered.map(({ href }) => href) })
   const phone = useMedia(PHONE)
-  if (collapsed) return <aside aria-label="Agents" data-moves className={cn('pushable relative flex w-14 shrink-0 flex-col items-center overflow-hidden border-r border-hair pt-[52px] pb-3 transition-[width] duration-[300ms] ease-[cubic-bezier(.32,.72,0,1)] motion-reduce:transition-none', GLASS)}>
-    <nav ref={edges.ref} aria-label="Agents" className="no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto py-2">
-      {ordered.map((contact) => <RailAgent key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
+  if (collapsed) return <aside aria-label="Bots" className={cn('pushable relative flex w-14 shrink-0 flex-col items-center overflow-hidden border-r border-hair pt-[52px] pb-3 transition-[width] duration-[300ms] ease-[cubic-bezier(.32,.72,0,1)] motion-reduce:transition-none', GLASS)}>
+    <nav ref={edges.ref} aria-label="Bots" className="no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto py-2">
+      {retry && <Button type="button" variant="link" className="text-xs" onClick={retry}>Retry</Button>}
+      {ordered.map((contact) => <RailBot key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
     </nav>
     <You />
   </aside>
-  return <aside data-moves className={cn('pushable relative shrink-0 overflow-hidden transition-[width] duration-[300ms] ease-[cubic-bezier(.32,.72,0,1)] motion-reduce:transition-none', SIDEBAR_WIDTH, contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
+  return <aside data-moves={phone || undefined} className={cn('pushable relative shrink-0 overflow-hidden transition-[width] duration-[300ms] ease-[cubic-bezier(.32,.72,0,1)] motion-reduce:transition-none', SIDEBAR_WIDTH, contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', GLASS)}>
     <div className={cn('flex h-full flex-col transition-opacity duration-300 starting:opacity-0 phone:w-full', SIDEBAR_WIDTH)}>
     <div className="flex h-[60px] shrink-0 items-start gap-2 pt-3 pr-3 pl-[52px] phone:items-center phone:pt-0 phone:pl-3">
-      <span className="ml-auto flex gap-2"><InboxButton /><HeadLink href="/work" label="Work" icon={KanbanIcon} /><Tooltip label="New agent"><Button type="button" variant="bare" aria-label="New agent" className={HEAD_BUTTON} onClick={all.length ? () => open('templates') : onNew}><I icon={PlusSignIcon} size={17} /></Button></Tooltip></span>
+      <span className="ml-auto flex gap-2"><InboxButton /><HeadLink href="/work" label="Work" icon={KanbanIcon} /><Tooltip label="New bot"><Button type="button" variant="bare" aria-label="New bot" className={HEAD_BUTTON} onClick={all.length ? () => open('templates') : onNew}><I icon={PlusSignIcon} size={17} /></Button></Tooltip></span>
     </div>
     <div className="max-h-[25%] overflow-y-auto">
-      {all.map(({ agent }) => {
-        const note = notes[agent.id]
+      {all.map(({ agent: bot }) => {
+        const note = notes[bot.id]
         if (!note) return null
-        return <div key={agent.id} className="flex items-start gap-1 px-4 pb-2">
+        return <div key={bot.id} className="flex items-start gap-1 px-4 pb-2">
           {'error' in note ? <Feedback error message={note.error} /> :
-            <Feedback message={<>Shared {agent.name}. <Button type="button" variant="link" onClick={() => { report(agent.id); open(`templates:${note.template}`) }}>View template</Button></>} />}
-          <Button type="button" size="icon-sm" variant="ghost" aria-label="Dismiss" onClick={() => report(agent.id)}><I icon={Cancel01Icon} size={14} /></Button>
+            <Feedback message={<>Shared {bot.name}. <Button type="button" variant="link" onClick={() => { report(bot.id); open(`templates:${note.template}`) }}>View template</Button></>} />}
+          <Button type="button" size="icon-sm" variant="ghost" aria-label="Dismiss" onClick={() => report(bot.id)}><I icon={Cancel01Icon} size={14} /></Button>
         </div>
       })}
     </div>
     <RowFeedback value={report}>
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <nav ref={edges.ref} aria-label="Agents" className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3 pointer-coarse:overscroll-y-contain pointer-coarse:select-none', edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px,#000_calc(100%-48px),transparent)]', edges.top && !edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px)]', !edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,#000_calc(100%-48px),transparent)]')}>
+      <nav ref={edges.ref} aria-label="Bots" className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3 pointer-coarse:overscroll-y-contain pointer-coarse:select-none', edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px,#000_calc(100%-48px),transparent)]', edges.top && !edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px)]', !edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,#000_calc(100%-48px),transparent)]')}>
         {/* A short list still needs a scroll range for native edge bounce. */}
         <div className="flex shrink-0 flex-col gap-1 pointer-coarse:min-h-[calc(100%+1px)]">
+          {retry && <div role="alert" className="px-3 py-2 text-sm">Couldn’t load the list. <Button type="button" variant="link" className="phone:min-h-11" onClick={retry}>Try again</Button></div>}
+          {!contacts && !retry && <div role="status" aria-label="Loading bots" className="flex flex-col gap-1">
+            <div className="flex justify-center pt-[13px] pb-4"><span className="size-14 rounded-full bg-soft" /></div>
+            {[0, 1, 2].map((row) => <div key={row} className="flex min-h-[50px] items-center gap-3 px-3 py-2 phone:min-h-[68px] phone:gap-3.5 phone:py-3">
+              <span className="size-8 rounded-full bg-soft phone:size-10" /><span className="h-3 w-1/2 rounded-md bg-soft" />
+            </div>)}
+          </div>}
           {pins.length > 0 && <div className="flex shrink-0 flex-wrap justify-center gap-2 pt-[13px] pb-4">
             {pins.map((contact) => <Tile key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
           </div>}
-          {loose.map((contact) => <AgentRow key={contact.agent.id} size={phone ? 40 : 32} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
+          {loose.map((contact) => <BotRow key={contact.agent.id} size={phone ? 40 : 32} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
         </div>
       </nav>
-      {edges.next && <Button type="button" variant="bare" onClick={() => edges.next?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-        className="absolute bottom-2 left-1/2 flex h-[30px] -translate-x-1/2 items-center gap-1.5 rounded-full bg-unread pr-3 pl-2.5 text-[13px]/[18px] font-medium text-white shadow-[0_2px_6px_-2px_#1680f359] hover:bg-unread">
+      {edges.next && <Button type="button" variant="bare" onClick={() => edges.next?.scrollIntoView({ block: 'center', behavior: instantMotion() ? 'instant' : 'smooth' })}
+        className="absolute bottom-2 left-1/2 flex h-[30px] phone:h-11 -translate-x-1/2 items-center gap-1.5 rounded-full bg-unread pr-3 pl-2.5 text-[13px]/[18px] font-medium text-white shadow-[0_2px_6px_-2px_#1680f359] hover:bg-unread">
         <I icon={ArrowDown02Icon} size={14} />More unreads
       </Button>}
     </div>
@@ -141,8 +155,8 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew }: {
     <footer className="flex shrink-0 flex-col gap-2 px-4 py-3 phone:pb-4">
       <div className="flex w-full items-center gap-2.5">
         <You />
-        <a href="/connections" className={cn(RAISED, 'flex h-9 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium phone:h-11')}>
-          <span aria-hidden className="flex shrink-0 -space-x-1">{POPULAR.map((name) => <span key={name} className="grid size-[18px] place-items-center rounded-full bg-raised ring-[1.5px] ring-(--raised)"><Glyph name={name} size={12} /></span>)}</span>
+        <a href="/connections" className={cn(RAISED, '@container flex min-h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-center text-sm font-medium phone:min-h-11')}>
+          <span aria-hidden className="hidden shrink-0 -space-x-1 @[10rem]:flex">{POPULAR.map((name) => <span key={name} className="grid size-[18px] place-items-center rounded-full bg-raised ring-[1.5px] ring-(--raised)"><Glyph name={name} size={12} /></span>)}</span>
           Connect apps
         </a>
       </div>
@@ -151,12 +165,12 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew }: {
   </aside>
 }
 
-function RailAgent({ contact, board, active }: { contact: Contact; board: LiveAgentBoard | undefined; active: boolean }) {
-  const { agent } = contact
+function RailBot({ contact, board, active }: { contact: Contact; board: LiveBotBoard | undefined; active: boolean }) {
+  const { agent: bot } = contact
   const { line, pose, unread } = stateOf({ contact, board })
-  return <HoverCard offset={8} card={<RailCard face={<Face agent={agent} state={pose} size={24} snug />} name={agent.name} access={accessOf(agent)} line={line} />}>
-    <a data-avatar-hover href={contact.href} aria-label={pose === 'idle' ? agent.name : agent.name + ' · ' + statusLabel(agent, pose)} aria-current={active ? 'page' : undefined}
-      className={cn('relative grid size-11 shrink-0 place-items-center rounded-[10px]', HOVER, active && PICKED)}><SidebarFace agent={agent} pose={pose} size={36} />
+  return <HoverCard offset={8} card={<RailCard face={<Face bot={bot} state={pose} size={24} snug />} name={bot.name} access={accessOf(bot)} line={line} />}>
+    <a data-avatar-hover href={contact.href} aria-label={pose === 'idle' ? bot.name : bot.name + ' · ' + statusLabel(bot, pose)} aria-current={active ? 'page' : undefined}
+      className={cn('relative grid size-11 shrink-0 place-items-center rounded-[10px]', HOVER, active && PICKED)}><SidebarFace bot={bot} pose={pose} size={36} />
       {unread && !active && <UnreadDot className="absolute right-0.5 bottom-0.5 ring-2 ring-sidebar" />}
     </a>
   </HoverCard>
@@ -210,95 +224,95 @@ function HeadLink({ href, label, icon, dot }: { href: string; label: string; ico
 const statusMarks = { idle: null, thinking: 'working', working: 'working', waiting: 'needs', sleep: 'stopped' } as const
 type SidebarPose = keyof typeof statusMarks
 
-function statusLabel(agent: Agent, pose: SidebarPose) {
-  if (pose === 'sleep') return { paused: 'Paused', stopped: 'Stopped', missing: 'Missing', running: 'Asleep' }[agent.status]
+function statusLabel(bot: Bot, pose: SidebarPose) {
+  if (pose === 'sleep') return { paused: 'Paused', stopped: 'Stopped', missing: 'Missing', running: 'Asleep' }[bot.status]
   return { idle: '', thinking: 'Thinking', working: 'Working', waiting: 'Your turn' }[pose]
 }
 
 const faceSlots = { 32: 'size-8', 36: 'size-9', 40: 'size-10', 56: 'size-14' }
 
-function SidebarFace({ agent, size, pose }: { agent: Agent; size: keyof typeof faceSlots; pose: SidebarPose }) {
+function SidebarFace({ bot, size, pose }: { bot: Bot; size: keyof typeof faceSlots; pose: SidebarPose }) {
   const mark = statusMarks[pose]
   const needs = mark === 'needs'
-  const photo = photoOf(agent.face)
+  const photo = photoOf(bot.face)
   // Pinned faces need space for the thought bubbles outside the avatar square.
   const enlarge = size !== 56 && !photo
   return <span className={cn('relative flex items-center justify-center', faceSlots[size])}>
-    <Face agent={agent} state={needs ? 'idle' : pose} size={enlarge ? Math.round(size * 1.12) : size} className="shrink-0" snug={enlarge} label={statusLabel(agent, pose) || undefined} />
-    {mark === 'working' ? <i aria-hidden data-moves className={cn(
+    <Face bot={bot} state={needs ? 'idle' : pose} size={enlarge ? Math.round(size * 1.12) : size} className="shrink-0" snug={enlarge} label={statusLabel(bot, pose) || undefined} />
+    {mark === 'working' ? <i aria-hidden className={cn(
       'absolute size-3 rounded-full border-2 border-mute border-t-transparent bg-sidebar ring-2 ring-sidebar phone:bg-canvas phone:ring-canvas motion-safe:animate-[spin_2s_linear_infinite]',
       size === 56 ? 'bottom-0 left-0' : '-bottom-0.5 -left-0.5',
     )} /> : mark && <span aria-hidden className={cn('absolute -top-1 -right-1 rounded-full bg-sidebar p-0.5 phone:bg-canvas', !photo && !needs && 'motion-safe:hidden')}>
-      <StatusMark mark={mark} size={13} still />
+      <StatusMark mark={mark} size={13} />
     </span>}
   </span>
 }
 
-function stateOf({ contact, board }: { contact: Contact; board: LiveAgentBoard | undefined }) {
+function stateOf({ contact, board }: { contact: Contact; board: LiveBotBoard | undefined }) {
   const waiting = board?.activity === 'waiting' || contact.threads.some((each) => each.waiting)
   const { pose, step } = poseOf({ status: contact.agent.status, board, waiting })
   const line = step || statusLabel(contact.agent, pose) || contact.preview
   return { pose, unread: waiting || (!!contact.main && unread(contact.main)), line }
 }
 
-function Tile({ contact, board, active }: { contact: Contact; board: LiveAgentBoard | undefined; active: boolean }) {
-  const { agent } = contact
+function Tile({ contact, board, active }: { contact: Contact; board: LiveBotBoard | undefined; active: boolean }) {
+  const { agent: bot } = contact
   const { pose, unread: news, line } = stateOf({ contact, board })
   const dot = news && !active
-  const trouble = troubleOf(agent)
-  return <div className={cn('row group/agent relative flex w-[calc((100%-1rem)/3)] min-w-0 items-end justify-center rounded-[10px] has-[[data-popup-open]]:bg-picked', HOVER, active && PICKED)}>
-    <RowMenu agent={agent} href={contact.href}><HoverCard offset={8} card={<>
+  const trouble = troubleOf(bot)
+  return <div className={cn('row group/bot relative flex w-[calc((100%-1rem)/3)] min-w-0 items-end justify-center rounded-[10px] has-[[data-popup-open]]:bg-picked', HOVER, active && PICKED)}>
+    <RowMenu bot={bot} href={contact.href}><HoverCard offset={8} card={<>
       <span className="flex min-w-0 items-center gap-2">
-        <span className="relative flex shrink-0"><Face agent={agent} state={pose} size={20} />{dot && <i aria-hidden className="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-unread shadow-[0_0_0_1.5px_var(--card)]" />}</span>
-        <span className="truncate text-sm text-ink">{agent.name}</span>
+        <span className="relative flex shrink-0"><Face bot={bot} state={pose} size={20} />{dot && <i aria-hidden className="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-unread shadow-[0_0_0_1.5px_var(--card)]" />}</span>
+        <span className="truncate text-sm text-ink">{bot.name}</span>
       </span>
       <p className="m-0 line-clamp-2 text-sm text-body [overflow-wrap:anywhere]">{line}</p>
     </>}>
       <a data-avatar-hover href={contact.href} aria-current={active ? 'page' : undefined} data-unread={dot || undefined} title={trouble}
         className="flex min-w-0 justify-center px-2 pt-18 text-ink no-underline after:absolute after:inset-0 phone:w-full">
         <span className="absolute top-3 left-1/2 grid size-14 -translate-x-1/2 place-items-center">
-          <SidebarFace agent={agent} pose={pose} size={56} />
+          <SidebarFace bot={bot} pose={pose} size={56} />
           {dot && <UnreadDot size={12} className="absolute right-0.5 bottom-0.5" />}
         </span>
-        <span className="block max-w-full truncate text-center text-[13px]/6 text-ink phone:py-1.5">{agent.name}</span>
+        <span className="block max-w-full truncate text-center text-[13px]/6 text-ink phone:py-1.5">{bot.name}</span>
       </a>
     </HoverCard></RowMenu>
-    {agent.profile !== EGGHEAD.profile && <SidebarAccess agent={agent} tile />}
+    {bot.profile !== EGGHEAD.profile && <SidebarAccess bot={bot} tile />}
   </div>
 }
 
-function AgentRow({ contact, board, active, size }: { size: 32 | 40; contact: Contact; board: LiveAgentBoard | undefined; active: boolean }) {
-  const { agent } = contact
+function BotRow({ contact, board, active, size }: { size: 32 | 40; contact: Contact; board: LiveBotBoard | undefined; active: boolean }) {
+  const { agent: bot } = contact
   const { pose, unread: news } = stateOf({ contact, board })
-  const trouble = troubleOf(agent)
-  return <div className={cn('row group/agent flex shrink-0 items-center rounded-[10px] has-[[data-popup-open]]:bg-picked', HOVER, active && PICKED)}>
-    <RowMenu agent={agent} href={contact.href}><ConvoRow data-avatar-hover href={contact.href} active={active} unread={news && !active} title={trouble}
-      face={<SidebarFace agent={agent} pose={pose} size={size} />}
-      name={agent.name} /></RowMenu>
-    <SidebarAccess agent={agent} />
+  const trouble = troubleOf(bot)
+  return <div className={cn('row group/bot flex shrink-0 items-center rounded-lg has-[[data-popup-open]]:bg-picked', HOVER, active && PICKED)}>
+    <RowMenu bot={bot} href={contact.href}><ConvoRow data-avatar-hover href={contact.href} active={active} unread={news && !active} title={trouble || bot.name}
+      face={<SidebarFace bot={bot} pose={pose} size={size} />}
+      name={bot.name} /></RowMenu>
+    <SidebarAccess bot={bot} />
   </div>
 }
 
-function RowMenu({ agent, href, children }: { agent: Agent; href: string; children: ReactElement }) {
-  const update = useUpdateAgent(agent.id)
-  const remove = useDeleteAgent(agent.id)
+function RowMenu({ bot, href, children }: { bot: Bot; href: string; children: ReactElement }) {
+  const update = useUpdateBot(bot.id)
+  const remove = useDeleteBot(bot.id)
   const share = useShareAsTemplate()
   const report = useContext(RowFeedback)
   const pin = async () => {
-    report(agent.id)
+    report(bot.id)
     try {
-      await update.mutateAsync({ featured: !agent.featured })
+      await update.mutateAsync({ featured: !bot.featured })
     } catch {
-      report(agent.id, { error: `Couldn’t change the pin for ${agent.name}. Try again.` })
+      report(bot.id, { error: `Couldn’t change the pin for ${bot.name}. Try again.` })
     }
   }
   const publish = async () => {
-    report(agent.id)
+    report(bot.id)
     try {
-      const template = await share.mutateAsync(agent)
-      report(agent.id, { template: template.id })
+      const template = await share.mutateAsync(bot)
+      report(bot.id, { template: template.id })
     } catch {
-      report(agent.id, { error: `Couldn’t share ${agent.name}. Check Templates and try again.` })
+      report(bot.id, { error: `Couldn’t share ${bot.name}. Check Templates and try again.` })
     }
   }
   const [deleting, setDeleting] = useState(false)
@@ -306,17 +320,17 @@ function RowMenu({ agent, href, children }: { agent: Agent; href: string; childr
   return <>
     <LongPressMenu cancelOnDrag menu={<>
       <DropdownMenuItem onClick={() => navigate(href)}><I icon={Message01Icon} size={16} />Open chat</DropdownMenuItem>
-      {agent.profile !== EGGHEAD.profile && <DropdownMenuItem className="pointer-fine:hidden" onClick={() => setAccess(true)}><I icon={accessIcons[accessOf(agent)]} size={16} />Who has access</DropdownMenuItem>}
-      {agent.canEdit && <DropdownMenuItem onClick={() => navigate(agentPath({ agentId: agent.id, dialog: 'setup' }))}><I icon={Settings02Icon} size={16} />Settings</DropdownMenuItem>}
-      {agent.canEdit && <DropdownMenuItem disabled={share.isPending} onClick={publish}><I icon={Share08Icon} size={16} />Share as template</DropdownMenuItem>}
-      {agent.canEdit && agent.profile !== EGGHEAD.profile && <DropdownMenuItem onClick={pin}><I icon={agent.featured ? PinOffIcon : PinIcon} size={16} />{agent.featured ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
-      {agent.canEdit && agent.canManage && agent.profile !== EGGHEAD.profile && <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}><I icon={Delete02Icon} size={16} />Delete…</DropdownMenuItem>}
+      {bot.profile !== EGGHEAD.profile && <DropdownMenuItem className="pointer-fine:hidden" onClick={() => setAccess(true)}><I icon={accessIcons[accessOf(bot)]} size={16} />Who has access</DropdownMenuItem>}
+      {bot.canEdit && <DropdownMenuItem onClick={() => navigate(botPath({ botId: bot.id, dialog: 'setup' }))}><I icon={Settings02Icon} size={16} />Settings</DropdownMenuItem>}
+      {bot.canEdit && <DropdownMenuItem disabled={share.isPending} onClick={publish}><I icon={Share08Icon} size={16} />Share as template</DropdownMenuItem>}
+      {bot.canEdit && bot.profile !== EGGHEAD.profile && <DropdownMenuItem onClick={pin}><I icon={bot.featured ? PinOffIcon : PinIcon} size={16} />{bot.featured ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
+      {bot.canEdit && bot.canManage && bot.profile !== EGGHEAD.profile && <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}><I icon={Delete02Icon} size={16} />Delete…</DropdownMenuItem>}
     </>}>{children}</LongPressMenu>
     {access && <Dialog size="confirm" onClose={() => setAccess(false)}>
-      <DialogHead title={agent.name} subtitle={accessOf(agent)} onClose={() => setAccess(false)} />
-      <div className="px-5 pb-4 text-sm"><AccessDetails agent={agent} /></div>
+      <DialogHead title={bot.name} subtitle={accessOf(bot)} onClose={() => setAccess(false)} />
+      <div className="px-5 pb-4 text-sm"><AccessDetails bot={bot} /></div>
     </Dialog>}
-    <ConfirmDialog open={deleting} onOpenChange={setDeleting} question={`Delete ${agent.name}?`} detail="Its chats, memory and skills go with it." action="Delete" failure="Couldn’t delete this agent. Check the agent list and try again." onConfirm={() => remove.mutateAsync()} />
+    <ConfirmDialog open={deleting} onOpenChange={setDeleting} question={`Delete ${bot.name}?`} detail="Its chats, memory and skills go with it." action="Delete" failure="Couldn’t delete this bot. Check the bot list and try again." onConfirm={() => remove.mutateAsync()} />
   </>
 }
 

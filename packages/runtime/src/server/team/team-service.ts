@@ -170,7 +170,7 @@ export const teamService = {
 export function returnPath(to: string): string {
   const base = basePath()
   const path = base && to.startsWith(`${base}/`) ? to.slice(base.length) : to
-  if (path.length > 500 || !/^\/(?![/\\])[^\s\\]*$/.test(path)) throw new HttpError(400, 'Send a path on this install to come back to, like /agents.', { param: 'to' })
+  if (path.length > 500 || !/^\/(?![/\\])[^\s\\]*$/.test(path)) throw new HttpError(400, 'Send a path on this install to come back to, like /bots.', { param: 'to' })
   return path
 }
 

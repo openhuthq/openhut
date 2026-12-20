@@ -10,7 +10,7 @@ export function PhoneNav({ back = false, label, onClick, className, ref, disable
 }) {
   return <Button ref={ref} type="button" variant="bare" disabled={disabled} data-phone-nav={back ? 'back' : 'close'} data-back={back || undefined}
     aria-label={label ?? (back ? 'Back' : 'Close')} onClick={onClick}
-    className={cn('float grid size-11 shrink-0 place-items-center self-start justify-self-start rounded-full bg-card text-ink hover:bg-hover focus-visible:ring-2 focus-visible:ring-action', className)}>
+    className={cn('float grid size-11 shrink-0 place-items-center self-start justify-self-start rounded-full bg-card text-ink hover:bg-hover focus-visible:bg-picked', className)}>
     <Icon icon={back ? ArrowLeft01Icon : Cancel01Icon} size={20} />
   </Button>
 }

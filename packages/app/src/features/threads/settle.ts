@@ -1,6 +1,10 @@
 import type { SourcedThread } from '@/lib/places'
 
 export type Target = Pick<SourcedThread, 'id' | 'agentId' | 'title'> & {
+  expires?: number
+  activeWork?: boolean
+  activeTurn?: string | null
+  turns?: readonly unknown[]
   waiting?: boolean
   progress?: { state: string } | null
   status?: string | null
@@ -13,17 +17,30 @@ export function needsWarning(thread: Target) {
   return thread.progress?.state === 'needs_you' || thread.status === 'needs' || thread.mark === 'needs' || !!thread.waiting
 }
 
-type ReadOrWrite = (thread: Target) => Promise<SourcedThread>
+export function running(thread: Target, busy = false) {
+  return busy || !!thread.activeWork || !!thread.activeTurn || !!thread.turns?.length || thread.status === 'working' || thread.mark === 'working' || thread.progress?.state === 'working'
+}
 
-const writing = new Map<string, { settled: boolean; saved: Promise<SourcedThread> }>()
+export function canSettle(threads: Target[], open: Target[] | undefined, busy: (id: string) => boolean) {
+  const byId = new Map(open?.map(row => [row.id, row]))
+  return threads.every(thread => {
+    const current = byId.get(thread.id)
+    return current && !running(current, busy(thread.id)) && (!needsWarning(current) || needsWarning(thread))
+  })
+}
 
-async function save({ thread, settled, read, write, checkOnly }: { thread: Target; settled: boolean; read: ReadOrWrite; write: ReadOrWrite; checkOnly?: boolean }) {
+export type ReadOrWrite = (thread: Target) => Promise<SourcedThread>
+
+export type Writes = Map<string, { settled: boolean; saved: Promise<SourcedThread> }>
+const standalone: Writes = new Map()
+
+async function save(writing: Writes, { thread, settled, read, write, checkOnly }: { thread: Target; settled: boolean; read: ReadOrWrite; write: ReadOrWrite; checkOnly?: boolean }) {
   const previous = writing.get(thread.id)
   if (previous?.settled === settled && !checkOnly) return previous.saved
   const send = async () => {
     if (previous || checkOnly) {
       const current = await read(thread)
-      if (checkOnly || current.archived === settled || (settled && needsWarning(current) && !needsWarning(thread))) return current
+      if (checkOnly || current.archived === settled || (settled && (running(current) || (needsWarning(current) && !needsWarning(thread))))) return current
     }
     try {
       return await write(thread)
@@ -40,9 +57,9 @@ async function save({ thread, settled, read, write, checkOnly }: { thread: Targe
   }
 }
 
-export async function changeThreads({ threads, settled = true, checkOnly, read, write }: Change & { read: ReadOrWrite; write: ReadOrWrite }): Promise<Outcome> {
+export async function changeThreads({ threads, settled = true, checkOnly, read, write, writing = standalone }: Change & { writing?: Writes; read: ReadOrWrite; write: ReadOrWrite }): Promise<Outcome> {
   const unique = [...new Map(threads.map((thread) => [thread.id, thread])).values()]
-  const results = await Promise.allSettled(unique.map((thread) => save({ thread, settled, read, write, checkOnly })))
+  const results = await Promise.allSettled(unique.map((thread) => save(writing, { thread, settled, read, write, checkOnly })))
   const outcome: Outcome = { confirmed: [], failed: [], unknown: [] }
   results.forEach((result, index) => {
     if (result.status === 'rejected' || result.value.id !== unique[index].id) outcome.unknown.push(unique[index])
@@ -56,12 +73,13 @@ function targetOf(thread: Target): Target {
   return { id: thread.id, title: thread.title, agentId: thread.agentId, waiting: needsWarning(thread) }
 }
 
-type Failure = { total: number; operation: number; thread: Target; settled: boolean; unknown: boolean; bulk: boolean }
+export type Failure = { scope?: string; absent?: boolean; total: number; operation: number; thread: Target; settled: boolean; unknown: boolean; bulk: boolean }
 
 export type Recovery = {
   sequence: number
   batchId?: number
   pending?: string
+  settling?: string[]
   recent: Target[]
   batch: Target[]
   failures: Failure[]
@@ -72,7 +90,7 @@ export const EMPTY: Recovery = { sequence: 0, recent: [], batch: [], failures: [
 export function failureGroups(failures: Failure[]) {
   const groups = new Map<string, Failure[]>()
   for (const item of failures) {
-    const key = `${item.operation}-${item.unknown}`
+    const key = `${item.operation}-${item.unknown}-${!!item.absent}`
     const group = groups.get(key)
     if (group) group.push(item)
     else groups.set(key, [item])
@@ -80,7 +98,7 @@ export function failureGroups(failures: Failure[]) {
   return [...groups.values()]
 }
 
-export function recover({ before, outcome, settled, bulk, retry, tracked }: {
+export function recover({ before, outcome, settled, bulk, retry }: {
   before: Recovery; outcome: Outcome; settled: boolean; bulk: boolean; retry?: number; tracked: boolean
 }): Recovery {
   const operation = retry ?? before.sequence + 1
@@ -89,12 +107,13 @@ export function recover({ before, outcome, settled, bulk, retry, tracked }: {
   const total = before.failures.find((entry) => entry.operation === operation)?.total ?? attempted.size
   const keep = (thread: Target) => !attempted.has(thread.id)
   const moved = new Set(confirmed.map((thread) => thread.id))
-  const recent = before.recent.filter((thread) => !moved.has(thread.id))
+  const now = Date.now()
+  const recent = before.recent.filter(thread => !moved.has(thread.id) && (thread.expires ?? Infinity) > now)
   const batch = before.batch.filter((thread) => !moved.has(thread.id))
   return {
     sequence: Math.max(operation, before.sequence),
     batchId: settled && bulk ? operation : before.batchId,
-    recent: settled && !bulk ? [...confirmed, ...(tracked ? recent : [])] : recent,
+    recent: settled && !bulk ? [...confirmed.map(thread => ({ ...thread, expires: now + SETTLED_MS })), ...recent] : recent,
     batch: settled && bulk ? [...confirmed, ...(operation === before.batchId ? batch : [])] : batch,
     failures: [
       ...outcome.failed.map((thread) => ({ total, operation, thread: targetOf(thread), settled, bulk, unknown: false })),
@@ -109,4 +128,30 @@ export function keepSettled<T>({ rows, idOf, last, settled }: { rows: T[]; idOf:
   const shown = [...rows]
   for (const { row, at } of [...last.values()].sort((a, b) => a.at - b.at)) if (settled.has(idOf(row)) && !live.has(idOf(row))) shown.splice(at, 0, row)
   return shown
+}
+
+// The list owns the undo window even while a group is folded or its popover is closed.
+export const SETTLED_MS = 2500
+
+// Only project a write after any required warning. Checking a lost response
+// must never imply that the server changed state.
+export function pendingChange(action: Change) {
+  const changing = [...new Set(action.threads.map(thread => thread.id))]
+  return { settling: action.settled !== false && !action.checkOnly ? changing : [] }
+}
+
+export function settlementAction(action: Change & { bulk?: boolean }, phoneList = false) {
+  if (action.checkOnly) return 'check'
+  // Individual phone actions clear shared waiting immediately, including Needs you.
+  if (phoneList && !action.bulk && action.threads.length === 1) return 'save'
+  return action.settled !== false && action.threads.some(needsWarning) ? 'confirm' : 'save'
+}
+
+// A missing row can be snoozed, filtered or archived. Only a read can
+// distinguish these cases. Keep it separate from directly retryable IDs.
+export function recoveryProblems({ failures, scope, visible, eligible }: {
+  failures: Failure[]; scope: string; visible: Set<string>; eligible: Set<string>
+}) {
+  return failures.filter(item => item.scope === scope || visible.has(item.thread.id))
+    .map(item => ({ ...item, absent: item.settled && !eligible.has(item.thread.id) }))
 }

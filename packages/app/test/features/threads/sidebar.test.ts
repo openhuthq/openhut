@@ -43,7 +43,7 @@ test('failed and stopped threads stay out of Settle all finished', () => {
   ])
 })
 
-test('several agents share one square: one face fills it, two sit on the diagonal, three or more pack into the corners', () => {
+test('several bots share one square: one face fills it, two sit on the diagonal, three or more pack into the corners', () => {
   const box = { box: 24 }
   assert.deepEqual(clusterSpots({ ...box, count: 1 }), [{ left: 0, top: 0, size: 24 }])
   assert.deepEqual(clusterSpots({ ...box, count: 2 }), [{ left: 0, top: 0, size: 19 }, { left: 12, top: 12, size: 12 }])
@@ -67,13 +67,13 @@ test('unread is news after you last looked, or anything that finished or waits o
   assert.equal(rowStatus({ thread: { waiting: false, status: 'stopped' }, working: false }), 'stopped')
 })
 
-test('a thread sorts by its newest agent reply, not by your own message', () => {
+test('a thread sorts by its newest bot reply, not by your own message', () => {
   const end = (at: string) => ({ agentId: 'ag_1', outcome: 'answered' as const, at, failedInARow: 0 })
   assert.equal(repliedAt({ createdAt: '2026-12-01T08:00:00Z', ends: [] }), '2026-12-01T08:00:00Z')
   assert.equal(repliedAt({ createdAt: '2026-12-01T08:00:00Z', ends: [end('2026-12-01T09:00:00Z'), end('2026-12-01T08:30:00Z')] }), '2026-12-01T09:00:00Z')
 })
 
-test('an agent row puts its unread dot at the right edge, clear of the working arc on the face', () => {
+test('a bot row puts its unread dot at the right edge, clear of the working arc on the face', () => {
   const row = readFileSync(new URL('../../../src/components/sidebar-row.tsx', import.meta.url), 'utf8')
   assert.match(row, /\{unread && <UnreadDot className="ml-auto" \/>\}/)
 })

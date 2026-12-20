@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { guardedFetch } from '../../../src/server/platform/network.ts'
 
-test('guarded fetches refuse loopback, link-local and agent addresses, by name, by literal and after a redirect', async () => {
+test('guarded fetches refuse loopback, link-local and bot addresses, by name, by literal and after a redirect', async () => {
   for (const url of ['http://127.0.0.1:8999/', 'http://[::1]:8999/', 'http://localhost:8999/', 'http://169.254.169.254/latest', 'http://10.200.3.2/', 'http://[::ffff:127.0.0.1]:8999/']) {
     await assert.rejects(guardedFetch(url), (err: Error) => /Refused address/.test(String((err.cause as Error | undefined)?.message ?? err.message)), url)
   }

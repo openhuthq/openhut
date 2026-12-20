@@ -1,7 +1,7 @@
 export const ME_KEY = ['me']
 export const USAGE_KEY = ['usage']
 export const COMPUTERS_KEY = ['computers']
-export const AGENTS_KEY = ['agents']
+export const BOTS_KEY = ['bots']
 export const CONNECTIONS_KEY = ['connections']
 export const GRANTS_KEY = ['grants']
 export const ACCESS_CHANGES_KEY = ['access-changes']
@@ -13,56 +13,56 @@ export function grantsKey(filter: { agentId: string } | { connectionId: string }
 }
 export const PROVIDERS_KEY = ['providers']
 
-export function startFailedKey(agentId: string) {
-  return ['start-failed', agentId]
+export function startFailedKey(botId: string) {
+  return ['start-failed', botId]
 }
 
-export function agentKey(agentId: string) {
-  return [...AGENTS_KEY, agentId]
+export function botKey(botId: string) {
+  return [...BOTS_KEY, botId]
 }
 
 export function connectionToolsKey(connectionId: string) {
   return ['connection-tools', connectionId]
 }
 
-export function agentToolsKey(agentId: string) {
-  return ['agent-tools', agentId]
+export function botToolsKey(botId: string) {
+  return ['bot-tools', botId]
 }
 
-export function agentConnectionToolsKey({ agentId, connectionId }: { agentId: string; connectionId: string }) {
-  return [...agentToolsKey(agentId), connectionId]
+export function botConnectionToolsKey({ agentId: botId, connectionId }: { agentId: string; connectionId: string }) {
+  return [...botToolsKey(botId), connectionId]
 }
 
-export function agentEventsKey(agentId: string) {
-  return ['agent-events', agentId]
+export function botEventsKey(botId: string) {
+  return ['bot-events', botId]
 }
 
 export const ROUTINES_KEY = ['routines']
 
-export function routinesKey(agentId: string) {
-  return [...ROUTINES_KEY, agentId]
+export function routinesKey(botId: string) {
+  return [...ROUTINES_KEY, botId]
 }
 
-export function webhooksKey(agentId: string) {
-  return ['webhooks', agentId]
+export function webhooksKey(botId: string) {
+  return ['webhooks', botId]
 }
 
 export const ASKS_KEY = ['asks']
 
 export const INBOX_KEY = [...ASKS_KEY, 'inbox']
 
-export function asksKey(agentId: string) {
-  return [...ASKS_KEY, agentId]
+export function asksKey(botId: string) {
+  return [...ASKS_KEY, botId]
 }
 
 export const INSTALL_SETTINGS_KEY = ['install-settings']
 
-export function agentSecretsKey(agentId: string) {
-  return ['agent-secrets', agentId]
+export function botSecretsKey(botId: string) {
+  return ['bot-secrets', botId]
 }
 
-export function agentFaceKey(agentId: string) {
-  return ['agent-face', agentId]
+export function botFaceKey(botId: string) {
+  return ['bot-face', botId]
 }
 
 export const GITHUB_APP_KEY = ['github-app']
@@ -77,8 +77,8 @@ export function githubPublicOrgsKey(login: string) {
 
 export const UPDATES_KEY = ['updates']
 
-export function webhookSetupKey({ agentId, webhookId }: { agentId: string; webhookId: string }) {
-  return [...webhooksKey(agentId), webhookId, 'setup']
+export function webhookSetupKey({ botId, webhookId }: { botId: string; webhookId: string }) {
+  return [...webhooksKey(botId), webhookId, 'setup']
 }
 
 export const THREAD_KEY = [...THREADS_KEY, 'thread']
@@ -99,8 +99,8 @@ export function threadKey(threadId: string) {
 
 export const CHANNELS_KEY = ['channels']
 
-export function channelsKey(agentId: string) {
-  return [...CHANNELS_KEY, agentId]
+export function channelsKey(botId: string) {
+  return [...CHANNELS_KEY, botId]
 }
 
 export function conversationsKey(channelId: string) {
@@ -110,8 +110,8 @@ export function conversationsKey(channelId: string) {
 export const SKILLS_KEY = ['skills']
 export const SKILL_KEY = ['skill']
 
-export function skillsKey(agentId: string) {
-  return [...SKILLS_KEY, agentId]
+export function skillsKey(botId: string) {
+  return [...SKILLS_KEY, botId]
 }
 
 export function skillKey(skillId: string) {
@@ -120,8 +120,8 @@ export function skillKey(skillId: string) {
 
 export const MEMORY_KEY = ['memory']
 
-export function memoryKey(agentId: string) {
-  return [...MEMORY_KEY, agentId]
+export function memoryKey(botId: string) {
+  return [...MEMORY_KEY, botId]
 }
 
 export const SETUP_KEY = ['setup']
@@ -147,16 +147,16 @@ export function homeFilesKey({ threadId, paths }: { threadId: string; paths: str
   return [...THREADS_KEY, 'files', threadId, paths]
 }
 
-export function homeFileKey({ agentId, path }: { agentId: string; path: string }) {
-  return ['home-file', agentId, path] as const
+export function homeFileKey({ botId, path }: { botId: string; path: string }) {
+  return ['home-file', botId, path] as const
 }
 
-export function fileSizeKey({ agentId, path }: { agentId: string; path: string }) {
-  return [...THREADS_KEY, 'size', agentId, path]
+export function fileSizeKey({ botId, path }: { botId: string; path: string }) {
+  return [...THREADS_KEY, 'size', botId, path]
 }
 
-export function thumbKey({ agentId, path }: { agentId: string; path: string }) {
-  return [...THREADS_KEY, 'thumb', agentId, path]
+export function thumbKey({ botId, path }: { botId: string; path: string }) {
+  return [...THREADS_KEY, 'thumb', botId, path]
 }
 
 export const WORK_KEY = ['work']

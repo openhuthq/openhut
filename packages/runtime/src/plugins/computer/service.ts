@@ -1,8 +1,8 @@
 import type { WebSocket as Socket } from '@fastify/websocket'
 import type { FastifyRequest } from 'fastify'
 import { SCREEN_PORT } from '../../agentd/network/ports.ts'
-import { sleep } from '../../server/agents/sleep.ts'
-import { agentService } from '../../server/agents/agent-service.ts'
+import { sleep } from '../../server/bots/sleep.ts'
+import { botService } from '../../server/bots/bot-service.ts'
 import { agentd, computerEvents, forgetPort, portOf, type Hop } from '../../server/platform/agentd.ts'
 import { emit, listen } from '../../server/platform/events.ts'
 import { HttpError, messageOf } from '../../server/platform/http-error.ts'
@@ -33,62 +33,62 @@ listen(({ name }) => {
 })
 
 export const computerService = {
-  async events({ socket, req, agentId }: { socket: Socket; req: FastifyRequest; agentId: string }): Promise<void> {
+  async events({ socket, req, botId }: { socket: Socket; req: FastifyRequest; botId: string }): Promise<void> {
     try {
-      const { actor, row } = await allowed({ req, agentId })
+      const { actor, row } = await allowed({ req, botId })
       const org = orgScope.current()
       const viewer: Viewer = { say: (message) => socket.send(JSON.stringify(message)) }
-      const others = viewers.get(agentId) ?? new Set()
-      viewers.set(agentId, others.add(viewer))
-      viewer.say(holdFor({ agentId, viewer }))
+      const others = viewers.get(botId) ?? new Set()
+      viewers.set(botId, others.add(viewer))
+      viewer.say(holdFor({ botId, viewer }))
       let open = true
       let reopen: NodeJS.Timeout | undefined
-      const start = () => computerEvents({ id: agentId, onLine: (line) => { if (open) socket.send(line) }, onEnd: () => { if (open) reopen = setTimeout(() => { stream = start() }, REOPEN_MS) } })
+      const start = () => computerEvents({ id: botId, onLine: (line) => { if (open) socket.send(line) }, onEnd: () => { if (open) reopen = setTimeout(() => { stream = start() }, REOPEN_MS) } })
       let stream = start()
       socket.on('message', (data) => {
         const line = String(data)
         if (line.length > MAX_LINE) return socket.close(1009, 'That message is too long.')
-        if (line === '{"type":"input"}') return idle({ agentId, viewer })
+        if (line === '{"type":"input"}') return idle({ botId, viewer })
         const held = /^\{"type":"hold","held":(true|false)\}$/.exec(line)?.[1]
-        if (held === 'true') void orgScope.run(org, () => take({ agentId, viewer, actor, name: row.name, org })).catch(() => socket.close(1011, 'Couldn\'t pause the agent.'))
-        if (held === 'false' && holds.get(agentId)?.viewer === viewer) void orgScope.run(org, () => letGo(agentId))
+        if (held === 'true') void orgScope.run(org, () => take({ botId, viewer, actor, name: row.name, org })).catch(() => socket.close(1011, 'Couldn\'t pause the bot.'))
+        if (held === 'false' && holds.get(botId)?.viewer === viewer) void orgScope.run(org, () => letGo(botId))
       })
       socket.on('close', () => {
         open = false
         clearTimeout(reopen)
         stream.close()
         others.delete(viewer)
-        if (!others.size && viewers.get(agentId) === others) viewers.delete(agentId)
-        if (holds.get(agentId)?.viewer === viewer) void orgScope.run(org, () => letGo(agentId))
+        if (!others.size && viewers.get(botId) === others) viewers.delete(botId)
+        if (holds.get(botId)?.viewer === viewer) void orgScope.run(org, () => letGo(botId))
       })
     } catch (error) {
       refuse({ socket, error })
     }
   },
 
-  async screen({ socket, req, agentId }: { socket: Socket; req: FastifyRequest; agentId: string }): Promise<void> {
+  async screen({ socket, req, botId }: { socket: Socket; req: FastifyRequest; botId: string }): Promise<void> {
     try {
-      const { row } = await allowed({ req, agentId })
+      const { row } = await allowed({ req, botId })
       const org = orgScope.current()
       if (socket.readyState !== socket.OPEN) return
       screens.set(socket, org)
       socket.once('close', () => screens.delete(socket))
-      await sleep.awake(agentId)
+      await sleep.awake(botId)
       if (socket.readyState !== socket.OPEN) return
-      await agentd.exec({ id: agentId, command: 'agent-browser --screen', timeoutMs: SCREEN_START_MS }).catch(() => undefined)
-      const hop = await portOf({ agentId, net: row.net, port: SCREEN_PORT })
+      await agentd.exec({ id: botId, command: 'agent-browser --screen', timeoutMs: SCREEN_START_MS }).catch(() => undefined)
+      const hop = await portOf({ botId, net: row.net, port: SCREEN_PORT })
       if (socket.readyState !== socket.OPEN) return
-      relay({ socket, hop, touch: () => void orgScope.run(org, () => sleep.touch(agentId)).catch(() => undefined) })
+      relay({ socket, hop, touch: () => void orgScope.run(org, () => sleep.touch(botId)).catch(() => undefined) })
     } catch (error) {
       refuse({ socket, error })
     }
   },
 }
 
-async function allowed({ req, agentId }: { req: FastifyRequest; agentId: string }) {
-  if (!sameOrigin(req)) throw new HttpError(403, 'Only the OpenHut app can open an agent\'s computer.')
+async function allowed({ req, botId }: { req: FastifyRequest; botId: string }) {
+  if (!sameOrigin(req)) throw new HttpError(403, 'Only the OpenHut app can open a bot\'s computer.')
   const actor = await who(req)
-  const row = await agentService.requireUse({ actor, id: agentId })
+  const row = await botService.requireUse({ actor, id: botId })
   if (row.computer_id) throw new HttpError(409, 'Browser access needs OpenHut Cloud.')
   if (!row.web_browser) throw new HttpError(409, `Turn on Browser for ${row.name} first.`)
   return { actor, row }
@@ -127,40 +127,40 @@ function relay({ socket, hop, touch }: { socket: Socket; hop: Hop; touch: () => 
   })
   box.addEventListener('error', () => {
     forgetPort(hop)
-    socket.close(4502, 'The agent\'s screen isn\'t up yet. It starts when the agent opens its browser.')
+    socket.close(4502, 'The bot\'s screen isn\'t up yet. It starts when the bot opens its browser.')
   })
   box.addEventListener('close', end)
 }
 
-async function take({ agentId, viewer, actor, name, org }: { agentId: string; viewer: Viewer; actor: Caller; name: string; org: string }): Promise<void> {
-  const known = holds.get(agentId)
+async function take({ botId, viewer, actor, name, org }: { botId: string; viewer: Viewer; actor: Caller; name: string; org: string }): Promise<void> {
+  const known = holds.get(botId)
   if (known) stop(known)
-  await agentd.computerPause({ id: agentId, on: true })
+  await agentd.computerPause({ id: botId, on: true })
   const renew = setInterval(() => void orgScope.run(org, async () => {
-    await agentd.computerPause({ id: agentId, on: true })
-    await sleep.touch(agentId)
+    await agentd.computerPause({ id: botId, on: true })
+    await sleep.touch(botId)
   }).catch(() => undefined), RENEW_MS)
-  holds.set(agentId, { viewer, actor, name, org, renew })
-  idle({ agentId, viewer })
-  if (!known) emit({ name: 'browser.held', actor, target: { type: 'agent', id: agentId, name } })
-  announce(agentId)
+  holds.set(botId, { viewer, actor, name, org, renew })
+  idle({ botId, viewer })
+  if (!known) emit({ name: 'browser.held', actor, target: { type: 'agent', id: botId, name } })
+  announce(botId)
 }
 
-async function letGo(agentId: string): Promise<void> {
-  const known = holds.get(agentId)
+async function letGo(botId: string): Promise<void> {
+  const known = holds.get(botId)
   if (!known) return
   stop(known)
-  holds.delete(agentId)
-  announce(agentId)
-  emit({ name: 'browser.released', actor: known.actor, target: { type: 'agent', id: agentId, name: known.name } })
-  await agentd.computerPause({ id: agentId, on: false }).catch(() => undefined)
+  holds.delete(botId)
+  announce(botId)
+  emit({ name: 'browser.released', actor: known.actor, target: { type: 'agent', id: botId, name: known.name } })
+  await agentd.computerPause({ id: botId, on: false }).catch(() => undefined)
 }
 
-function idle({ agentId, viewer }: { agentId: string; viewer: Viewer }): void {
-  const known = holds.get(agentId)
+function idle({ botId, viewer }: { botId: string; viewer: Viewer }): void {
+  const known = holds.get(botId)
   if (known?.viewer !== viewer) return
   clearTimeout(known.idle)
-  known.idle = setTimeout(() => void orgScope.run(known.org, () => letGo(agentId)), HOLD_IDLE_MS)
+  known.idle = setTimeout(() => void orgScope.run(known.org, () => letGo(botId)), HOLD_IDLE_MS)
 }
 
 function stop(hold: Hold): void {
@@ -168,12 +168,12 @@ function stop(hold: Hold): void {
   clearInterval(hold.renew)
 }
 
-function announce(agentId: string): void {
-  for (const viewer of viewers.get(agentId) ?? []) viewer.say(holdFor({ agentId, viewer }))
+function announce(botId: string): void {
+  for (const viewer of viewers.get(botId) ?? []) viewer.say(holdFor({ botId, viewer }))
 }
 
-function holdFor({ agentId, viewer }: { agentId: string; viewer: Viewer }) {
-  return { type: 'hold', held: holds.has(agentId), mine: holds.get(agentId)?.viewer === viewer }
+function holdFor({ botId, viewer }: { botId: string; viewer: Viewer }) {
+  return { type: 'hold', held: holds.has(botId), mine: holds.get(botId)?.viewer === viewer }
 }
 
 function refuse({ socket, error }: { socket: Socket; error: unknown }): void {

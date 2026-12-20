@@ -47,7 +47,7 @@ export type ConnectionTool = z.infer<typeof ConnectionTool>
 export const Permission = z.enum(['allow', 'ask'])
 export type Permission = z.infer<typeof Permission>
 
-export const AgentTool = z.object({
+export const BotTool = z.object({
   object: z.literal('agent_tool'),
   agentId: z.string(),
   connectionId: z.string(),
@@ -57,16 +57,16 @@ export const AgentTool = z.object({
   permission: Permission,
   isDefault: z.boolean(),
 })
-export type AgentTool = z.infer<typeof AgentTool>
+export type BotTool = z.infer<typeof BotTool>
 
-export const ListAgentTools = z.object({ agentId: z.string().check(z.maxLength(40)), connectionId: z.string().check(z.maxLength(40)) })
-export type ListAgentTools = z.infer<typeof ListAgentTools>
+export const ListBotTools = z.object({ agentId: z.string().check(z.maxLength(40)), connectionId: z.string().check(z.maxLength(40)) })
+export type ListBotTools = z.infer<typeof ListBotTools>
 
-export const UpdateAgentTools = z.extend(ListAgentTools, {
+export const UpdateBotTools = z.extend(ListBotTools, {
   tools: z.array(z.string().check(z.maxLength(200))).check(z.minLength(1), z.maxLength(500)),
   permission: Permission,
 })
-export type UpdateAgentTools = z.infer<typeof UpdateAgentTools>
+export type UpdateBotTools = z.infer<typeof UpdateBotTools>
 
 const HttpsUrl = z.url({ protocol: /^https$/ }).check(z.maxLength(500))
 

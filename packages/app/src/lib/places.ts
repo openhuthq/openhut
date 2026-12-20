@@ -42,18 +42,18 @@ export function startedIn(thread: SourcedThread): string {
   return source.platform === 'discord' ? `Discord ${source.label}` : source.label
 }
 
-export function threadsOf({ threads, agent }: { threads: SourcedThread[]; agent: { id: string; createdAt: string } }): SourcedThread[] {
-  const mine = threads.filter((thread) => memberOf({ thread, agentId: agent.id }))
-  const newest = mine.filter((thread) => thread.id !== agent.id).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-  const main = mine.find((thread) => thread.id === agent.id) ?? {
-    id: agent.id, object: 'thread', agentId: agent.id, members: [agent.id], lead: agent.id, title: '', origin: { platform: 'app', label: '' }, place: null, readOnly: false, continueUrl: null,
-    waiting: false, activeTurn: null, turns: [], ends: [], preview: '', archivedAt: null, archived: false, startedBy: null, status: null, seenAt: null, source: 'app', titleBy: 'auto', progress: null, createdAt: agent.createdAt, updatedAt: agent.createdAt,
+export function threadsOf({ threads, bot }: { threads: SourcedThread[]; bot: { id: string; createdAt: string } }): SourcedThread[] {
+  const mine = threads.filter((thread) => memberOf({ thread, botId: bot.id }))
+  const newest = mine.filter((thread) => thread.id !== bot.id).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+  const main = mine.find((thread) => thread.id === bot.id) ?? {
+    id: bot.id, object: 'thread', agentId: bot.id, members: [bot.id], lead: bot.id, title: '', origin: { platform: 'app', label: '' }, place: null, readOnly: false, continueUrl: null,
+    waiting: false, activeTurn: null, turns: [], ends: [], preview: '', archivedAt: null, archived: false, startedBy: null, status: null, seenAt: null, source: 'app', titleBy: 'auto', progress: null, createdAt: bot.createdAt, updatedAt: bot.createdAt,
   }
   return [main, ...newest]
 }
 
-export function memberOf({ thread, agentId }: { thread: Pick<SourcedThread, 'agentId' | 'members'>; agentId: string }): boolean {
-  return thread.agentId === agentId || thread.members.includes(agentId)
+export function memberOf({ thread, botId }: { thread: Pick<SourcedThread, 'agentId' | 'members'>; botId: string }): boolean {
+  return thread.agentId === botId || thread.members.includes(botId)
 }
 
 export function byDay({ threads, now = new Date() }: { threads: SourcedThread[]; now?: Date }): { today: SourcedThread[]; earlier: SourcedThread[] } {

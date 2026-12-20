@@ -28,7 +28,7 @@ function Waveform({ ref, started }: { ref: Ref<Meter>; started: number }) {
     <span ref={bars} className="flex h-8 min-w-0 flex-1 items-center justify-between overflow-hidden">
       {levels.slice(-count).map((level, i) => <i key={i} className="mic-level h-8 w-0.5 shrink-0 rounded-full bg-current" style={{ '--i': level } as CSSProperties} />)}
     </span>
-    <span className="text-xs text-mute tabular-nums">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
+    <span className="min-w-[5ch] text-right text-xs text-mute tabular-nums">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
   </>
 }
 
@@ -48,7 +48,7 @@ export function PhoneDictation({ voice, meter, empty, canSend }: { voice: Voice;
     return () => clearTimeout(timer)
   }, [idle, last.phase])
   const label = recording ? 'Recording' : phase === 'opening' ? 'Preparing' : 'Transcribing'
-  return <div data-moves data-moves-inside inert={idle} aria-hidden={idle} className="voice-side absolute inset-x-1 bottom-0.5 flex h-11 items-center text-ink">
+  return <div inert={idle} aria-hidden={idle} className="voice-side absolute inset-x-1 bottom-0.5 flex h-11 items-center text-ink">
     <Button type="button" variant="bare" className={ACTION} aria-label="Cancel recording" onMouseDown={(event) => event.preventDefault()} onClick={voice.cancel}><PhoneComposerIcon name="cancel" /></Button>
     <div role="status" aria-label={idle ? undefined : label} className="relative flex h-full min-w-0 flex-1 items-center justify-center">
       <div aria-hidden className="voice-fade absolute inset-0 flex items-center gap-2 px-1" data-hidden={!recording}>

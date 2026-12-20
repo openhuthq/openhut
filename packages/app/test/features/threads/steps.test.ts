@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ToolCall } from '@openhut/common/threads/thread.ts'
-import { workSummary, liveActivity, attachCalls, CUT_OFF, endedWork, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts, agentRowHeight, headingOf, stackOf, runsOf } from '../../../src/features/threads/steps.ts'
+import { workSummary, liveActivity, attachCalls, CUT_OFF, endedWork, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts, botRowHeight, headingOf, stackOf, runsOf } from '../../../src/features/threads/steps.ts'
 
 test('pairs Hermes start and finish events, merges repeats and names call_tool by its app tool', () => {
   const steps = stepsOf([
@@ -29,7 +29,7 @@ test('reads events without ids, as older replies stored them', () => {
   assert.deepEqual(stepsOf([{ tool: 'mcp__openhut__ask_to_connect', label: 'Cloudflare' }]).map((step) => [step.title, step.detail]), [['ask_to_connect', undefined]])
 })
 
-test('hides the agent\'s own list_tools, describe_tool and read_skill steps and their calls', () => {
+test('hides the bot\'s own list_tools, describe_tool and read_skill steps and their calls', () => {
   assert.deepEqual(stepsOf([
     { tool: 'mcp__openhut__read_skill', label: 'mcp__openhut__read_skill', toolCallId: 'a', status: 'running' },
     { tool: 'mcp__openhut__read_skill', toolCallId: 'a', status: 'completed' },
@@ -143,10 +143,10 @@ test('an error splits into its one-line head and the Retry hint under it', () =>
   assert.deepEqual(errorParts('Something broke.'), { head: 'Something broke.', hint: '' })
 })
 
-test('every unanswered agent row in a multi-agent thread has one fixed height, whatever it says', () => {
-  assert.match(agentRowHeight({ named: true, answered: false }), /^phone:h-\[\d+px\]$/)
-  assert.equal(agentRowHeight({ named: true, answered: true }), '')
-  assert.equal(agentRowHeight({ named: false, answered: false }), '')
+test('every unanswered bot row in a multi-bot thread has one fixed height, whatever it says', () => {
+  assert.match(botRowHeight({ named: true, answered: false }), /^phone:h-\[\d+px\]$/)
+  assert.equal(botRowHeight({ named: true, answered: true }), '')
+  assert.equal(botRowHeight({ named: false, answered: false }), '')
 })
 
 test('the status line shows the latest thinking step, without Markdown marks', () => {
@@ -182,18 +182,18 @@ test('a finished reply whose step was still running shows that step as failed an
 test('only the same running step and actor share one activity line', () => {
   const label = 'Compare the two schedules'
   const running = call('Compared schedules', { status: 'running', label })
-  const agentId = 'scout'
-  const presence = { agentId, state: 'working' as const, step: label }
-  assert.equal(liveActivity({ agentId, running, presence }).inline, true)
-  assert.equal(liveActivity({ agentId, running, step: '  Compare the\ntwo schedules ' }).inline, true)
-  assert.equal(liveActivity({ agentId, running, thought: label }).inline, true)
-  assert.equal(liveActivity({ agentId, presence }).inline, false)
-  assert.equal(liveActivity({ agentId: 'other', running, presence }).inline, false)
+  const botId = 'scout'
+  const presence = { agentId: botId, state: 'working' as const, step: label }
+  assert.equal(liveActivity({ botId, running, presence }).inline, true)
+  assert.equal(liveActivity({ botId, running, step: '  Compare the\ntwo schedules ' }).inline, true)
+  assert.equal(liveActivity({ botId, running, thought: label }).inline, true)
+  assert.equal(liveActivity({ botId, presence }).inline, false)
+  assert.equal(liveActivity({ botId: 'other', running, presence }).inline, false)
   for (const step of ['Stopping…', 'Waiting', label + ' for June']) {
-    assert.deepEqual(liveActivity({ agentId, running, presence, step }), { description: step, inline: false })
+    assert.deepEqual(liveActivity({ botId, running, presence, step }), { description: step, inline: false })
   }
-  assert.deepEqual(liveActivity({ agentId, running, thought: 'Checking dates', presence: { ...presence, state: 'thinking' } }), { description: 'Checking dates', inline: false })
-  assert.deepEqual(liveActivity({ agentId, running: { ...running, label: 'Thinking' } }), { description: 'Thinking', inline: false })
+  assert.deepEqual(liveActivity({ botId, running, thought: 'Checking dates', presence: { ...presence, state: 'thinking' } }), { description: 'Checking dates', inline: false })
+  assert.deepEqual(liveActivity({ botId, running: { ...running, label: 'Thinking' } }), { description: 'Thinking', inline: false })
 })
 
 test('the accessible work summary keeps the full title and metadata when space is limited', () => {

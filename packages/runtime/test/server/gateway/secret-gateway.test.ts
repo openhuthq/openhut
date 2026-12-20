@@ -1,10 +1,10 @@
-import { agentTools, type ToolCall } from '../../helpers/agent-tools.ts'
+import { botTools, type ToolCall } from '../../helpers/bot-tools.ts'
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, type IncomingHttpHeaders } from 'node:http'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
-import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
+import { fakeAgentd, refresh, signIn } from '../bots/signed-in.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
 import { addPeople } from '../people.ts'
 
@@ -23,11 +23,11 @@ const fake = createServer((req, res) => {
 await once(fake, 'listening')
 
 const { db, migrate } = await import('../../../src/server/platform/db.ts')
-const { agentToken, seal } = await import('../../../src/server/platform/secrets.ts')
+const { gatewayToken, seal } = await import('../../../src/server/platform/secrets.ts')
 const { gatewayServer } = await import('../../../src/server/gateway/gateway-server.ts')
 const { keyedRoute } = await import('../../../src/server/gateway/broker.ts')
 const { asks } = await import('../../../src/core/asks.ts')
-const { secretService } = await import('../../../src/server/agents/secret-service.ts')
+const { secretService } = await import('../../../src/server/bots/secret-service.ts')
 const { keys } = await import('../../../src/plugins/keys/index.ts')
 keyedRoute.origin = () => `http://127.0.0.1:${(fake.address() as AddressInfo).port}`
 
@@ -43,16 +43,16 @@ const { told, settled } = appWakes()
 const gateway = gatewayServer.create().listen(0, '127.0.0.1')
 await once(gateway, 'listening')
 const gw = `http://127.0.0.1:${(gateway.address() as AddressInfo).port}`
-const token = agentToken({ id: 'ag_secagent', epoch: 0 })
-const client = await agentTools('ag_secagent')
-const call = (path: string, headers: Record<string, string> = {}, agent = token) => fetch(`${gw}${path}`, { headers: { authorization: `Agent ${agent}`, ...headers } })
+const token = gatewayToken({ id: 'ag_secagent', epoch: 0 })
+const client = await botTools('ag_secagent')
+const call = (path: string, headers: Record<string, string> = {}, bot = token) => fetch(`${gw}${path}`, { headers: { authorization: `Agent ${bot}`, ...headers } })
 const textOf = (result: ToolCall) => (result.content as { text: string }[])[0].text
 after(() => {
   gateway.close()
   fake.close()
 })
 
-test('add_secret waits for the owner, who pastes the value; it is stored sealed and the agent hears only that it was saved', async () => {
+test('add_secret waits for the owner, who pastes the value; it is stored sealed and the bot hears only that it was saved', async () => {
   const asked = textOf(await client.callTool({ name: 'connect', arguments: { description: 'To check failed payments.', secret: { name: 'STRIPE_KEY', hosts: ['api.stripe.com'] }, origin: { platform: 'api_server', chat_id: 'openhut-sec' } } }))
   const id = /ask_[a-z0-9]+/.exec(asked)?.[0] ?? ''
   assert.match(asked, /Save a key, STRIPE_KEY, sent only to api\.stripe\.com/)
@@ -63,8 +63,8 @@ test('add_secret waits for the owner, who pastes the value; it is stored sealed 
   const row = await db.selectFrom('agent_key').selectAll().where('agent_id', '=', 'ag_secagent').executeTakeFirstOrThrow()
   assert.equal(row.name, 'STRIPE_KEY')
   assert.ok(!row.value.includes(VALUE))
-  assert.deepEqual((await secretService.held({ agentId: 'ag_secagent' }))[0].value, VALUE)
-  const listed = await secretService.list({ actor: owner, agentId: 'ag_secagent' })
+  assert.deepEqual((await secretService.held({ botId: 'ag_secagent' }))[0].value, VALUE)
+  const listed = await secretService.list({ actor: owner, botId: 'ag_secagent' })
   assert.deepEqual(listed.map(({ name, hosts }) => ({ name, hosts })), [{ name: 'STRIPE_KEY', hosts: ['api.stripe.com'] }])
   await settled()
   assert.match(told.map(({ text }: { text: string }) => text).join('\n'), /Approved and done: Save a key, STRIPE_KEY/)
@@ -72,8 +72,8 @@ test('add_secret waits for the owner, who pastes the value; it is stored sealed 
   assert.ok(!JSON.stringify([requests, listed, told]).includes(VALUE))
 })
 
-test('the agent gets a stand-in in its env and instructions, never the value', () => {
-  const part = keys.agent!({ secrets: [{ name: 'STRIPE_KEY', hosts: ['api.stripe.com'] }] } as never)
+test('the bot gets a stand-in in its env and instructions, never the value', () => {
+  const part = keys.bot!({ secrets: [{ name: 'STRIPE_KEY', hosts: ['api.stripe.com'] }] } as never)
   assert.deepEqual(part.secrets, { OPENHUT_SECRET_STRIPE_KEY: 'openhut-secret-STRIPE_KEY' })
   assert.match(part.instructions ?? '', /\$OPENHUT_GATEWAY\/x\/api\.stripe\.com\//)
   assert.ok(!JSON.stringify(part).includes(VALUE))
@@ -112,7 +112,7 @@ test('a stand-in for another host, an unknown key, or a host with no key is refu
   assert.equal((await call('/x/evil.example.com/collect', { 'x-k': 'openhut-secret-STRIPE_KEY' })).status, 403)
   assert.equal((await call('/x/api.stripe.com/v1', { 'x-k': 'openhut-secret-OTHER_KEY' })).status, 403)
   assert.equal((await call('/x/example.com/')).status, 403)
-  assert.equal((await call('/x/api.stripe.com/v1', {}, agentToken({ id: 'ag_secother', epoch: 0 }))).status, 403)
+  assert.equal((await call('/x/api.stripe.com/v1', {}, gatewayToken({ id: 'ag_secother', epoch: 0 }))).status, 403)
   assert.equal((await fetch(`${gw}/x/api.stripe.com/v1`)).status, 401)
   assert.equal(seen.length, before)
   const events = await db.selectFrom('tool_call').select(['tool', 'outcome', 'reason']).where('agent_id', '=', 'ag_secagent').execute()
@@ -121,12 +121,12 @@ test('a stand-in for another host, an unknown key, or a host with no key is refu
 })
 
 test('the owner replaces and removes a key; the value never reaches a log', async () => {
-  const [secret] = await secretService.list({ actor: owner, agentId: 'ag_secagent' })
+  const [secret] = await secretService.list({ actor: owner, botId: 'ag_secagent' })
   const replaced = await secretService.replace({ actor: owner, id: secret.id, value: 'sk_test_SECOND_FAKE' })
   assert.ok(!JSON.stringify(replaced).includes('sk_test_'))
-  assert.equal((await secretService.held({ agentId: 'ag_secagent' }))[0].value, 'sk_test_SECOND_FAKE')
+  assert.equal((await secretService.held({ botId: 'ag_secagent' }))[0].value, 'sk_test_SECOND_FAKE')
   assert.deepEqual(await secretService.delete({ actor: owner, id: secret.id }), { id: secret.id, object: 'agent_key', deleted: true })
-  assert.deepEqual(await secretService.list({ actor: owner, agentId: 'ag_secagent' }), [])
+  assert.deepEqual(await secretService.list({ actor: owner, botId: 'ag_secagent' }), [])
   assert.equal((await call('/x/api.stripe.com/v1')).status, 403)
   assert.ok(!written.join('').includes(VALUE) && !written.join('').includes('sk_test_SECOND_FAKE'))
 })

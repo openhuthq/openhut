@@ -1,5 +1,5 @@
 import { readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai'
-import { WAITING, type AgentTurn, type TurnStatus } from '@openhut/common/threads/thread.ts'
+import { WAITING, type BotTurn, type TurnStatus } from '@openhut/common/threads/thread.ts'
 import { db } from '../platform/db.ts'
 import { emit, log } from '../platform/events.ts'
 import { messageOf } from '../platform/http-error.ts'
@@ -28,22 +28,22 @@ const waiters = new Map<string, Set<(id: string) => void>>()
 const slots = { held: new Map<string, number>(), queue: [] as (() => void)[] }
 
 export const turns = {
-  start({ id, thread, agentId, run, save, deadlineMs = DEADLINE_MS, graceMs = GRACE_MS }: { id: string; thread: string; agentId: string; run: (turn: TurnRun) => Promise<void>; save: (end: TurnEnd) => Promise<void>; deadlineMs?: number; graceMs?: number }): Promise<void> {
-    const turn: Turn = { id, thread, agentId, chunks: [], saved: 0, saving: Promise.resolve(), ended: false, running: false, abort: new AbortController(), listeners: new Set(), startedAt: new Date().toISOString() }
+  start({ id, thread, botId, run, save, deadlineMs = DEADLINE_MS, graceMs = GRACE_MS }: { id: string; thread: string; botId: string; run: (turn: TurnRun) => Promise<void>; save: (end: TurnEnd) => Promise<void>; deadlineMs?: number; graceMs?: number }): Promise<void> {
+    const turn: Turn = { id, thread, agentId: botId, chunks: [], saved: 0, saving: Promise.resolve(), ended: false, running: false, abort: new AbortController(), listeners: new Set(), startedAt: new Date().toISOString() }
     active.set(thread, [...active.get(thread) ?? [], turn])
-    const key = `${agentId}:${thread}`
+    const key = `${botId}:${thread}`
     if (lanes.has(key)) send({ turn, chunk: statusChunk(WAITING) })
     changed(turn)
     for (const resolve of waiters.get(thread) ?? []) resolve(id)
     waiters.delete(thread)
-    const queued = db.insertInto('turn').values({ id, thread_id: thread, agent_id: agentId }).execute()
+    const queued = db.insertInto('turn').values({ id, thread_id: thread, agent_id: botId }).execute()
       .catch((err: unknown) => log.warn({ event: 'turn.queue_failed', thread, error: messageOf(err) }))
     const before = lanes.get(key)
     const stopped = new Promise<void>((resolve) => turn.abort.signal.addEventListener('abort', () => resolve(), { once: true }))
     const done = Promise.all([queued, Promise.race([before, stopped])]).then(async () => {
-      if (!free(agentId) && !turn.abort.signal.aborted) send({ turn, chunk: statusChunk(WAITING) })
-      await slot({ agentId, signal: turn.abort.signal })
-      return go({ turn, run, save, deadlineMs, graceMs }).finally(() => release(agentId))
+      if (!free(botId) && !turn.abort.signal.aborted) send({ turn, chunk: statusChunk(WAITING) })
+      await slot({ botId, signal: turn.abort.signal })
+      return go({ turn, run, save, deadlineMs, graceMs }).finally(() => release(botId))
     })
     const lane = Promise.all([before, done.catch(() => undefined)]).then(() => undefined)
     lanes.set(key, lane)
@@ -98,28 +98,28 @@ export const turns = {
     })
   },
 
-  busy: (agentId: string): boolean => [...active.values()].flat().some((turn) => turn.agentId === agentId),
+  busy: (botId: string): boolean => [...active.values()].flat().some((turn) => turn.agentId === botId),
 
   any: (): boolean => active.size > 0,
 
   current: (thread: string): string | null => active.get(thread)?.[0]?.id ?? null,
 
-  states: (thread: string): AgentTurn[] => (active.get(thread) ?? []).map((turn) => ({ agentId: turn.agentId, state: turn.running ? 'running' : 'queued', startedAt: turn.startedAt })),
+  states: (thread: string): BotTurn[] => (active.get(thread) ?? []).map((turn) => ({ agentId: turn.agentId, state: turn.running ? 'running' : 'queued', startedAt: turn.startedAt })),
 
-  stop(thread: string, agentId?: string): void {
-    for (const turn of active.get(thread) ?? []) if (!agentId || turn.agentId === agentId) turn.abort.abort()
+  stop(thread: string, botId?: string): void {
+    for (const turn of active.get(thread) ?? []) if (!botId || turn.agentId === botId) turn.abort.abort()
   },
 
-  stopAgent(agentId: string): void {
-    for (const turn of [...active.values()].flat()) if (turn.agentId === agentId && turn.running) turn.abort.abort()
+  stopBot(botId: string): void {
+    for (const turn of [...active.values()].flat()) if (turn.agentId === botId && turn.running) turn.abort.abort()
   },
 
-  async recover(save: (input: { thread: string; id: string; agentId: string | null; message: UIMessage }) => Promise<void>): Promise<void> {
+  async recover(save: (input: { thread: string; id: string; botId: string | null; message: UIMessage }) => Promise<void>): Promise<void> {
     const rows = await db.selectFrom('turn').select(['id', 'thread_id', 'agent_id']).orderBy('id').execute()
     const running = new Set([...active.values()].flat().map((turn) => turn.id))
     for (const row of rows.filter((each) => !running.has(each.id))) {
       const chunks = await db.selectFrom('turn_chunk').select('chunk').where('turn_id', '=', row.id).orderBy('seq').execute()
-      await save({ thread: row.thread_id, id: row.id, agentId: row.agent_id, message: await fold({ id: row.id, chunks: chunks.map((each) => each.chunk as UIMessageChunk) }) })
+      await save({ thread: row.thread_id, id: row.id, botId: row.agent_id, message: await fold({ id: row.id, chunks: chunks.map((each) => each.chunk as UIMessageChunk) }) })
         .catch((err: unknown) => log.warn({ event: 'turn.recover_failed', thread: row.thread_id, error: messageOf(err) }))
       await db.deleteFrom('turn').where('id', '=', row.id).execute()
     }
@@ -151,24 +151,24 @@ function arrival({ turn, signal }: { turn: Turn; signal?: AbortSignal }): Promis
   })
 }
 
-function free(agentId: string): boolean {
-  return slots.held.has(agentId) || slots.held.size < config.maxTurns
+function free(botId: string): boolean {
+  return slots.held.has(botId) || slots.held.size < config.maxTurns
 }
 
-async function slot({ agentId, signal }: { agentId: string; signal: AbortSignal }): Promise<void> {
-  while (!free(agentId) && !signal.aborted) {
+async function slot({ botId, signal }: { botId: string; signal: AbortSignal }): Promise<void> {
+  while (!free(botId) && !signal.aborted) {
     await new Promise<void>((resolve) => {
       slots.queue.push(resolve)
       signal.addEventListener('abort', () => resolve(), { once: true })
     })
   }
-  slots.held.set(agentId, (slots.held.get(agentId) ?? 0) + 1)
+  slots.held.set(botId, (slots.held.get(botId) ?? 0) + 1)
 }
 
-function release(agentId: string): void {
-  const left = (slots.held.get(agentId) ?? 1) - 1
-  if (left) return void slots.held.set(agentId, left)
-  slots.held.delete(agentId)
+function release(botId: string): void {
+  const left = (slots.held.get(botId) ?? 1) - 1
+  if (left) return void slots.held.set(botId, left)
+  slots.held.delete(botId)
   for (const wake of slots.queue.splice(0)) wake()
 }
 

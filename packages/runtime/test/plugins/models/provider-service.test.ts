@@ -1,6 +1,6 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { defaultModel } from '../../../src/server/agents/agent-service.ts'
+import { defaultModel } from '../../../src/server/bots/bot-service.ts'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
@@ -87,7 +87,7 @@ test('a refresh keeps the switches, adds new models switched off and drops the o
   assert.equal(refreshed.models.find((model) => model.id === 'gpt-11'), undefined)
 })
 
-test('an agent may be given only a model that is connected, listed and switched on', () => {
+test('a bot may be given only a model that is connected, listed and switched on', () => {
   providerService.requireUsable({ key: 'openai:gpt-0', param: 'model' })
   assert.throws(() => providerService.requireUsable({ key: 'openai:gpt-3', param: 'model' }), /switched off/)
   assert.throws(() => providerService.requireUsable({ key: 'openai:nope', param: 'model' }), /doesn't list nope/)
@@ -95,7 +95,7 @@ test('an agent may be given only a model that is connected, listed and switched 
   assert.throws(() => providerService.requireUsable({ key: 'nonsense', param: 'model' }), /provider:model/)
 })
 
-test('an admin picks the default model for new agents; it must be usable, and a switched-off one falls back', async () => {
+test('an admin picks the default model for new bots; it must be usable, and a switched-off one falls back', async () => {
   await assert.rejects(providerService.setDefault({ actor, model: 'openai:gpt-3' }), /switched off/)
   await providerService.setDefault({ actor, model: 'openai:gpt-0' })
   assert.equal(defaultModel(), 'openai:gpt-0')

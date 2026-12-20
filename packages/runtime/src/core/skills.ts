@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { describeIssues } from '../server/platform/http-error.ts'
-import type { GatewayAgent } from '../server/agents/agent-service.ts'
+import type { GatewayBot } from '../server/bots/bot-service.ts'
 import type { Plugin, Tool, ToolResult } from './plugin.ts'
 import { plugins } from './plugins.ts'
 
@@ -17,9 +17,14 @@ export function toolsOf({ plugin, list = plugins() }: { plugin: Plugin; list?: P
   return [...own, ...asks]
 }
 
+// Tools renamed in the 2026-12 agent-to-bot rename: a bot that still calls the old name reaches the new tool.
+const RENAMED: Record<string, string> = { agent: 'bot' }
+
 export function ownTools(list: Plugin[] = plugins()): Map<string, Owned> {
-  return new Map(list.filter((plugin) => plugin.name !== 'asks')
+  const own = new Map(list.filter((plugin) => plugin.name !== 'asks')
     .flatMap((plugin) => toolsOf({ plugin, list }).map(([name, tool]): [string, Owned] => [name, { name, tool, skill: `${SKILL_PREFIX}${plugin.name}` }])))
+  for (const [old, now] of Object.entries(RENAMED)) if (own.has(now) && !own.has(old)) own.set(old, own.get(now)!)
+  return own
 }
 
 function describe({ plugin, list }: { plugin: Plugin; list: Plugin[] }): string {
@@ -56,8 +61,8 @@ export function readSkill({ name, list = plugins() }: { name: string; list?: Plu
 
 export const schemaOf = (tool: Tool): unknown => z.toJSONSchema(z.object(tool.input), { io: 'input', unrepresentable: 'any' })
 
-export async function callOwn({ owned, args, agent, origin }: { owned: Owned; args: Record<string, unknown>; agent: GatewayAgent; origin: unknown }): Promise<ToolResult> {
+export async function callOwn({ owned, args, bot, origin }: { owned: Owned; args: Record<string, unknown>; bot: GatewayBot; origin: unknown }): Promise<ToolResult> {
   const parsed = z.object(owned.tool.input).safeParse(args)
   if (!parsed.success) return { text: `Invalid arguments for ${owned.name}: ${describeIssues(parsed.error.issues)}. Call describe_tool to see what it takes.`, isError: true }
-  return owned.tool.run(parsed.data, { agent, origin })
+  return owned.tool.run(parsed.data, { bot, origin })
 }

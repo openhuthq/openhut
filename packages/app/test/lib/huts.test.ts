@@ -34,7 +34,7 @@ test('the switcher names a cloud org Cloud and a self-hosted hut by its host', (
 })
 
 test('a scanned code signs in on a root install and on a cloud org, and nothing else counts', () => {
-  assert.ok(signInUrl('https://agents.example.com/api/phone-codes/ohp_abc'))
+  assert.ok(signInUrl('https://bots.example.com/api/phone-codes/ohp_abc'))
   assert.ok(signInUrl('https://cloud.openhut.dev/acme/api/phone-codes/ohp_abc'))
   assert.equal(signInUrl('https://cloud.openhut.dev/acme/api/sessions'), undefined)
   assert.equal(signInUrl('javascript:alert(1)'), undefined)

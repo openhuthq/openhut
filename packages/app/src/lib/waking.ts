@@ -1,12 +1,12 @@
 import { useSyncExternalStore } from 'react'
 import * as z from 'zod/mini'
-import { Agent } from '@openhut/common/agents/agent.ts'
-import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
+import { Bot } from '@openhut/common/bots/bot.ts'
+import { EGGHEAD } from '@openhut/common/bots/profiles.ts'
 
 export const WAKING_HEADER = 'x-openhut-waking'
 const RETRY_MS = 2000
-const CloudAgent = z.object({ id: z.string(), name: z.string(), profile: z._default(z.nullable(z.string()), null) })
-export const Waking = z.object({ state: z.enum(['waking', 'failed']), agents: z.array(CloudAgent) })
+const CloudBot = z.object({ id: z.string(), name: z.string(), profile: z._default(z.nullable(z.string()), null) })
+export const Waking = z.object({ state: z.enum(['waking', 'failed']), agents: z.array(CloudBot) })
 export type Waking = z.infer<typeof Waking>
 const WakingBody = z.object({ waking: Waking })
 
@@ -55,23 +55,23 @@ function pause({ ms, signal }: { ms: number; signal?: AbortSignal | null }): Pro
 
 const SAVED = 'openhut.agents'
 
-export function keepAgents({ agents, base }: { agents: Agent[]; base: string }): void {
-  try { localStorage.setItem(`${SAVED}:${base}`, JSON.stringify(agents)) } catch { return }
+export function keepBots({ bots, base }: { bots: Bot[]; base: string }): void {
+  try { localStorage.setItem(`${SAVED}:${base}`, JSON.stringify(bots)) } catch { return }
 }
 
-export function wakingAgents({ cloud, base }: { cloud: Waking; base: string }): Agent[] {
-  const kept = z.safeParse(z.array(Agent), savedOf(base)).data
-  const agents = kept?.length ? kept : cloud.agents.map(fromCloud)
-  return agents.map((agent) => ({ ...agent, status: 'running', health: 'starting', healthDetail: '' }))
+export function wakingBots({ cloud, base }: { cloud: Waking; base: string }): Bot[] {
+  const kept = z.safeParse(z.array(Bot), savedOf(base)).data
+  const bots = kept?.length ? kept : cloud.agents.map(fromCloud)
+  return bots.map((bot) => ({ ...bot, status: 'running', health: 'starting', healthDetail: '' }))
 }
 
 function savedOf(base: string): unknown {
   try { return JSON.parse(localStorage.getItem(`${SAVED}:${base}`) ?? 'null') } catch { return null }
 }
 
-function fromCloud({ id, name, profile }: z.infer<typeof CloudAgent>): Agent {
+function fromCloud({ id, name, profile }: z.infer<typeof CloudBot>): Bot {
   const egghead = profile === EGGHEAD.profile
-  return z.parse(Agent, {
+  return z.parse(Bot, {
     id, object: 'agent', name, profile, ownerId: '', ownerName: '', model: 'openrouter:auto', wanted: 'running', status: 'running', health: 'starting', healthDetail: '',
     summary: egghead ? EGGHEAD.summary : '', instructions: egghead ? EGGHEAD.instructions : '', face: egghead ? EGGHEAD.face : null,
     net: 0, codeExecution: false, browser: false, canEdit: false, canManage: false, shared: true, createdAt: new Date(0).toISOString(),

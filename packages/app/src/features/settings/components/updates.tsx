@@ -36,7 +36,7 @@ export function UpdatesSettings() {
       <Hut mood={ready ? undefined : 'happy'} className={cn('size-11 phone:self-start', running && '[&>svg]:animate-[hop_1.2s_ease-in-out_infinite]')} />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="text-sm font-medium">{titleOf({ server, running, failed: !!failed, to })}</span>
-        <span className="text-[13px]/[18px] text-mute">{running ? 'OpenHut restarts once. Agents pick up where they left off.' : <>OpenHut {server.build}{ready && to && ` → ${to}`}<span className="phone:hidden"> · </span><a href={WHATS_NEW} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-action no-underline hover:underline phone:-mb-2 phone:flex phone:min-h-11 phone:w-fit">What’s new<I icon={ArrowUpRight01Icon} size={12} /></a></>}</span>
+        <span className="text-[13px]/[18px] text-mute">{running ? 'OpenHut restarts once. Bots pick up where they left off.' : <>OpenHut {server.build}{ready && to && ` → ${to}`}<span className="phone:hidden"> · </span><a href={WHATS_NEW} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-action no-underline hover:underline phone:-mb-2 phone:flex phone:min-h-11 phone:w-fit">What’s new<I icon={ArrowUpRight01Icon} size={12} /></a></>}</span>
       </div>
       {running && <Spinner />}
       {!running && (failed || server.updateAvailable) && <Button type="button" onClick={() => run.mutate()}>{failed ? 'Try again' : 'Update now'}</Button>}

@@ -4,20 +4,20 @@ import { db, migrate } from '../../src/server/platform/db.ts'
 import { newId } from '../../src/server/platform/secrets.ts'
 import { scenario } from '../../src/dev/scenario.ts'
 import { threadService } from '../../src/server/threads/thread-service.ts'
-import { fakeAgentd } from '../server/agents/signed-in.ts'
+import { fakeAgentd } from '../server/bots/signed-in.ts'
 
 fakeAgentd()
 await migrate()
 
-test('acme loads its team (renaming the dev owner), agents, threads, an Inbox card and Work progress once, through the services', async () => {
+test('acme loads its team (renaming the dev owner), bots, threads, an Inbox card and Work progress once, through the services', async () => {
   const dev = await db.insertInto('account').values({ id: newId('acc'), email: 'dev@openhut.local' }).returning('id').executeTakeFirstOrThrow()
   await db.insertInto('member').values({ id: newId('usr'), account_id: dev.id, role: 'owner' }).execute()
   await scenario.load('acme')
   await scenario.load('acme')
   const owner = await db.selectFrom('member as m').innerJoin('account as a', 'a.id', 'm.account_id').select(['a.email', 'a.name']).where('m.role', '=', 'owner').execute()
   assert.deepEqual(owner, [{ email: 'maya@acme.example', name: 'Maya' }])
-  const agents = await db.selectFrom('agent').select(['id', 'name']).execute()
-  assert.deepEqual(agents.map((agent) => agent.name).filter((name) => name !== 'Hut').sort(), ['Growth', 'Ops', 'Sales', 'Support'])
+  const bots = await db.selectFrom('agent').select(['id', 'name']).execute()
+  assert.deepEqual(bots.map((bot) => bot.name).filter((name) => name !== 'Hut').sort(), ['Growth', 'Ops', 'Sales', 'Support'])
   const asks = await db.selectFrom('ask').select(['kind', 'title', 'status']).execute()
   assert.deepEqual(asks, [{ kind: 'send_card', title: 'Send the $260 refund for order #4471?', status: 'open' }])
   const states = await db.selectFrom('thread').select(['title', 'progress_state']).where('progress_state', 'is not', null).orderBy('title').execute()
@@ -35,8 +35,8 @@ test('acme loads its team (renaming the dev owner), agents, threads, an Inbox ca
     'Take the changelog screenshots': 'working',
   })
   assert.deepEqual((await db.selectFrom('delegation').select('coder').where('coder', 'is not', null).orderBy('coder').execute()).map((row) => row.coder), ['claude', 'claude', 'claude', 'codex'], 'each Claude Code and Codex run is a thread of its own')
-  for (const agent of agents) assert.deepEqual((await threadService.outstanding(agent.id)).agents, [], `${agent.name} has nothing left to answer`)
-  const ops = agents.find((agent) => agent.name === 'Ops')!
+  for (const bot of bots) assert.deepEqual((await threadService.outstanding(bot.id)).agents, [], `${bot.name} has nothing left to answer`)
+  const ops = bots.find((bot) => bot.name === 'Ops')!
   const said = (await threadService.get({ id: ops.id })).messages
   assert.equal(said.length, 5)
   assert.ok(said.every((message, index) => index === 0 || message.id > said[index - 1]!.id), 'messages keep their order')

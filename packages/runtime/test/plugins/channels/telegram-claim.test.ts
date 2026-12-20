@@ -8,7 +8,7 @@ import { seal } from '../../../src/server/platform/secrets.ts'
 import { channelService } from '../../../src/plugins/channels/channel-service.ts'
 import { inbound, telegramSecret } from '../../../src/plugins/channels/inbound.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
-import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
+import { fakeAgentd, refresh, signIn } from '../../server/bots/signed-in.ts'
 import { chat } from '../../../src/plugins/chat/flush.ts'
 import { addPeople } from '../../server/people.ts'
 
@@ -40,7 +40,7 @@ await refresh()
 const actor = { id: 'usr_tgowner1', email: 'tg@example.com', role: 'owner' as const }
 const token = '7381920465:AAHk2QxxxxxxxxxxxxxxxxxxxxxxxxxxXx9Lw'
 const message = (id: number, text: string, from: number, name: string) => ({ update_id: id, message: { message_id: id, date: 1_765_000_000 + id, text, chat: { id: from, type: 'private' }, from: { id: from, first_name: name } } })
-const hook = (agentId: string, body: unknown) => inbound.telegram({ agentId, headers: { 'x-telegram-bot-api-secret-token': telegramSecret(agentId) }, body })
+const hook = (botId: string, body: unknown) => inbound.telegram({ botId, headers: { 'x-telegram-bot-api-secret-token': telegramSecret(botId) }, body })
 
 async function until<T>(read: () => Promise<T>, ok: (value: T) => boolean): Promise<T> {
   for (let i = 0; i < 100; i++) {
@@ -78,31 +78,31 @@ test('an invite link lets one more person in, once', async () => {
   const code = /\?start=([\w-]{22})$/.exec(invite.url)?.[1] ?? ''
   assert.ok(code)
   const alex = { userId: '987654321', name: 'Alex', chatId: 987654321 }
-  assert.deepEqual(await channelService.telegramJoin({ agentId: 'ag_tgclaim1', code, person: alex }), { object: 'telegram_join', joined: true })
+  assert.deepEqual(await channelService.telegramJoin({ botId: 'ag_tgclaim1', code, person: alex }), { object: 'telegram_join', joined: true })
   const channel = await channelService.get({ actor, id: channelId })
   assert.deepEqual(channel.allowed, ['987654321'])
   assert.equal(channel.names?.['987654321'], 'Alex')
-  await assert.rejects(channelService.telegramJoin({ agentId: 'ag_tgclaim1', code, person: alex }), /expired or was already used/)
+  await assert.rejects(channelService.telegramJoin({ botId: 'ag_tgclaim1', code, person: alex }), /expired or was already used/)
   assert.equal(sent.at(-1)?.text, 'That invite link expired or was already used. Ask for a new one.')
-  await assert.rejects(channelService.telegramJoin({ agentId: 'ag_other00', code: 'x'.repeat(22), person: alex }), /expired/)
+  await assert.rejects(channelService.telegramJoin({ botId: 'ag_other00', code: 'x'.repeat(22), person: alex }), /expired/)
 })
 
-test('through the webhook, an invite lets a stranger in, strangers get one line back, and only members reach the agent', async () => {
+test('through the webhook, an invite lets a stranger in, strangers get one line back, and only members reach the bot', async () => {
   const invite = await channelService.telegramInvite({ actor, id: channelId })
   const code = /\?start=([\w-]{22})$/.exec(invite.url)?.[1] ?? ''
   const thread = (chat: number) => threadService.placed({ platform: 'telegram', chat_id: String(chat), chat_name: '' })
   await hook('ag_tgclaim1', message(10, 'hello there', 555000111, 'Robin'))
   assert.match(sent.at(-1)?.text ?? '', /only answers people its owner added/)
-  assert.equal(await thread(555000111), undefined, 'a stranger never reaches the agent')
+  assert.equal(await thread(555000111), undefined, 'a stranger never reaches the bot')
   await hook('ag_tgclaim1', message(11, `/start@juniper_test_bot ${code}`, 555000111, 'Robin'))
   assert.ok((await channelService.get({ actor, id: channelId })).allowed.includes('555000111'))
   assert.equal(sent.at(-1)?.text, 'Hi Robin, you\'re in. Ask me anything.')
-  assert.equal(await thread(555000111), undefined, 'the invite itself is kept from the agent')
+  assert.equal(await thread(555000111), undefined, 'the invite itself is kept from the bot')
   await hook('ag_tgclaim1', message(12, 'hello there', 555000111, 'Robin'))
   const id = await thread(555000111) ?? ''
   assert.deepEqual((await threadService.messages(id)).map((each) => each.message.metadata), [{ author: 'Robin', ref: '12', to: ['ag_tgclaim1'] }])
   assert.deepEqual(await hook('ag_tgclaim1', message(12, 'hello there', 555000111, 'Robin')), { duplicate: true }, 'Telegram retrying an update saves it once')
-  await assert.rejects(inbound.telegram({ agentId: 'ag_tgclaim1', headers: { 'x-telegram-bot-api-secret-token': 'wrong' }, body: message(13, 'hi', 555000111, 'Robin') }), { status: 401 })
+  await assert.rejects(inbound.telegram({ botId: 'ag_tgclaim1', headers: { 'x-telegram-bot-api-secret-token': 'wrong' }, body: message(13, 'hi', 555000111, 'Robin') }), { status: 401 })
 })
 
 test('codes live in the database, so a restarted runtime shows the same Start link and still honours an invite', async () => {
@@ -116,8 +116,8 @@ test('codes live in the database, so a restarted runtime shows the same Start li
   assert.equal(again, made.qr)
   const invite = await channelService.telegramInvite({ actor, id: channelId })
   const code = /\?start=([\w-]{22})$/.exec(invite.url)?.[1] ?? ''
-  assert.deepEqual(await restarted.telegramCodes.take({ code, agentId: 'ag_tgclaim1', kind: 'invite' }), { channelId })
-  assert.equal(await restarted.telegramCodes.take({ code, agentId: 'ag_tgclaim1', kind: 'invite' }), undefined)
+  assert.deepEqual(await restarted.telegramCodes.take({ code, botId: 'ag_tgclaim1', kind: 'invite' }), { channelId })
+  assert.equal(await restarted.telegramCodes.take({ code, botId: 'ag_tgclaim1', kind: 'invite' }), undefined)
   await restarted.telegramCodes.stop({ channelId: made.id })
 })
 
@@ -145,7 +145,7 @@ test('saving a Discord bot\'s channels picks up the name it has in Discord now, 
     const path = new URL(String(url)).pathname.replace('/api/v10', '')
     if (path === '/users/@me') return Response.json({ id: '1', username })
     if (path === '/applications/@me') return Response.json({ id: '1', flags: 1 << 18 })
-    if (path.startsWith('/channels/')) return Response.json({ id: '1', name: 'agents', guild_id: '9' })
+    if (path.startsWith('/channels/')) return Response.json({ id: '1', name: 'bots', guild_id: '9' })
     if (path === '/guilds/9') return Response.json({ id: '9', name: 'Acme' })
     return real(url, init)
   })
@@ -157,7 +157,7 @@ test('saving a Discord bot\'s channels picks up the name it has in Discord now, 
   assert.equal(saved.account, '@database')
   await until(() => db.selectFrom('channel').select('account').where('id', '=', made.id).executeTakeFirst(), (row) => row?.account === '@database')
   const listed = (await channelService.list({ agentId: 'ag_tgclaim3' })).find((each) => each.id === made.id)
-  assert.deepEqual(listed?.names, { '1234567890123456789': 'Acme › #agents' })
+  assert.deepEqual(listed?.names, { '1234567890123456789': 'Acme › #bots' })
 })
 
 async function codesOf(channelId: string): Promise<{ kind: string; sealed?: string }[]> {

@@ -8,7 +8,7 @@ import { chatFilesToThreads, db, migrate } from '../../../src/server/platform/db
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { chatFiles } from '../../../src/server/threads/chat-files.ts'
-import { removal } from '../../../src/server/agents/removal.ts'
+import { removal } from '../../../src/server/bots/removal.ts'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
 import { addPeople } from '../people.ts'
 import { fakeLoop } from '../../helpers/fake-loop.ts'
@@ -48,11 +48,11 @@ const upload = ({ threadId, name, body }: { threadId: string; name: string; body
 })
 const view = (threadId: string, path: string) => app.inject({ method: 'GET', url: `/api/threads/${threadId}/files?path=${encodeURIComponent(path)}`, headers: as() })
 const lookUp = async (threadId: string, paths: string[]) => (await app.inject({ method: 'POST', url: `/api/threads/${threadId}/files/lookups`, headers: as(), payload: { paths } })).json().data as { path: string; size: number }[]
-const newThread = async (agentId: string) => (await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: [agentId], text: 'Files please' } })).json() as { id: string }
+const newThread = async (botId: string) => (await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: [botId], text: 'Files please' } })).json() as { id: string }
 const sleepy = (awake: boolean) => db.updateTable('agent').set({ awake }).where('id', '=', 'ag_filesawk').execute()
 const rows = (threadId: string) => db.selectFrom('chat_file').select(['name', 'kind', 'path', 'message_id']).where('thread_id', '=', threadId).orderBy('created_at').execute()
 
-test('an upload answers as soon as it is saved, without touching the agent\'s computer even when that computer hangs', async () => {
+test('an upload answers as soon as it is saved, without touching the bot\'s computer even when that computer hangs', async () => {
   hang = true
   const before = writes.mock.callCount()
   try {
@@ -115,7 +115,7 @@ test('the same file attached again after a failed upload reuses its saved copy i
   assert.notEqual(other.name, first.name)
 })
 
-test('a reply that names files in the agent\'s home keeps a copy for that thread, which opens and sizes while the computer sleeps', async () => {
+test('a reply that names files in the bot\'s home keeps a copy for that thread, which opens and sizes while the computer sleeps', async () => {
   await sleepy(true)
   const thread = await newThread('ag_filesawk')
   home.set('ag_filesawk:out/chart.png', Buffer.from('chart v1'))
@@ -146,14 +146,14 @@ test('a file rewritten and named again in a later turn gets a new copy, so the t
   await sleepy(true)
   const thread = await newThread('ag_filesawk')
   home.set('ag_filesawk:out/plan.md', Buffer.from('v1'))
-  assert.equal(await chatFiles.keep({ agentId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_one', text: 'See ~/out/plan.md' }), 1)
-  assert.equal(await chatFiles.keep({ agentId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_two', text: 'Still ~/out/plan.md' }), 0)
+  assert.equal(await chatFiles.keep({ botId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_one', text: 'See ~/out/plan.md' }), 1)
+  assert.equal(await chatFiles.keep({ botId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_two', text: 'Still ~/out/plan.md' }), 0)
   home.set('ag_filesawk:out/plan.md', Buffer.from('v2'))
-  assert.equal(await chatFiles.keep({ agentId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_three', text: 'Updated ~/out/plan.md' }), 1)
+  assert.equal(await chatFiles.keep({ botId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_three', text: 'Updated ~/out/plan.md' }), 1)
   assert.deepEqual((await rows(thread.id)).filter((row) => row.kind === 'file').map((row) => row.message_id), ['msg_one', 'msg_three'])
   await sleepy(false)
   assert.equal((await view(thread.id, '~/out/plan.md')).body, 'v2')
-  assert.equal(await chatFiles.keep({ agentId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_four', text: 'Asleep ~/out/plan.md' }), 0)
+  assert.equal(await chatFiles.keep({ botId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_four', text: 'Asleep ~/out/plan.md' }), 0)
 })
 
 test('an awake computer still serves a file no reply named', async () => {
@@ -169,7 +169,7 @@ test('deleting a thread deletes its uploads and kept files, and leaves other thr
   await upload({ threadId: gone.id, name: 'gone.txt', body: Buffer.from('bye') })
   await upload({ threadId: stays.id, name: 'stays.txt', body: Buffer.from('hi') })
   home.set('ag_filesawk:report.csv', Buffer.from('a,b'))
-  await chatFiles.keep({ agentId: 'ag_filesawk', threadId: gone.id, messageId: 'msg_gone', text: '~/report.csv' })
+  await chatFiles.keep({ botId: 'ag_filesawk', threadId: gone.id, messageId: 'msg_gone', text: '~/report.csv' })
   await chatFiles.stage('ag_filesawk')
   assert.equal((await rows(gone.id)).length, 2)
   assert.equal((await app.inject({ method: 'DELETE', url: `/api/threads/${gone.id}`, headers: as() })).statusCode, 200)
@@ -197,12 +197,12 @@ test('bytes kept in chat_file move to the file store, and the chat still reads t
   assert.deepEqual({ body: row.body, size: row.size }, { body: null, size: 11 })
   assert.equal((await view('ag_filesslp', '/opt/data/home/uploads/legacy.txt')).body, 'from before')
   assert.equal(await chatFiles.moveBodies(), 0)
-  assert.deepEqual(await chatFiles.remove({ agentId: 'ag_filesslp', names: ['legacy.txt'] }), ['legacy.txt'])
+  assert.deepEqual(await chatFiles.remove({ botId: 'ag_filesslp', names: ['legacy.txt'] }), ['legacy.txt'])
   const blobs = (await sql<{ n: number }>`select count(*)::int as n from file_blob`.execute(db)).rows[0]?.n
   assert.equal(blobs, (await db.selectFrom('chat_file').select('name').execute()).length)
 })
 
-test("deleting an agent deletes its files' bytes from the store", async () => {
+test("deleting a bot deletes its files' bytes from the store", async () => {
   await db.insertInto('agent').values({ id: 'ag_filesgon', name: 'Gone', owner_id: 'usr_filesown', instructions: '# Gone', model: 'sonnet', net: 43, channel_key: seal('k'.repeat(48)) }).execute()
   assert.equal((await upload({ threadId: 'ag_filesgon', name: 'bye.txt', body: Buffer.from('bye') })).statusCode, 200)
   const theirs = async () => (await sql<{ n: number }>`select count(*)::int as n from file_blob where starts_with(key, 'org_home/ag_filesgon/')`.execute(db)).rows[0]?.n

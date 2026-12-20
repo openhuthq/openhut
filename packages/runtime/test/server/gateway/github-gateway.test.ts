@@ -24,7 +24,7 @@ fake.listen(0, '127.0.0.1')
 await once(fake, 'listening')
 
 const { db, migrate } = await import('../../../src/server/platform/db.ts')
-const { agentToken, seal } = await import('../../../src/server/platform/secrets.ts')
+const { gatewayToken, seal } = await import('../../../src/server/platform/secrets.ts')
 const { gatewayServer } = await import('../../../src/server/gateway/gateway-server.ts')
 const { upstreams } = await import('../../../src/server/gateway/broker.ts')
 const { github, GIT_SPECS } = await import('../../../src/plugins/github/broker.ts')
@@ -52,9 +52,9 @@ after(() => {
   gateway.close()
   fake.close()
 })
-const ask = (agent: string, path: string, method = 'GET') => realFetch(`${gw}/u/github${path}`, { method, headers: { authorization: `Agent ${agentToken({ id: agent, epoch: 0 })}` } })
+const ask = (bot: string, path: string, method = 'GET') => realFetch(`${gw}/u/github${path}`, { method, headers: { authorization: `Agent ${gatewayToken({ id: bot, epoch: 0 })}` } })
 const owner = { id: 'usr_gitowner', email: 'git@example.com', role: 'owner' as const }
-const gitPermission = (state: 'allow' | 'ask', tools = ['git_read', 'git_push']) => permissions.set({ actor: owner, agentId: 'ag_gitgrant', connectionId: 'cn_gitgithub', tools, state })
+const gitPermission = (state: 'allow' | 'ask', tools = ['git_read', 'git_push']) => permissions.set({ actor: owner, botId: 'ag_gitgrant', connectionId: 'cn_gitgithub', tools, state })
 const events = () => db.selectFrom('tool_call').select(['tool', 'outcome']).where('agent_id', '=', 'ag_gitgrant').orderBy('id').execute()
 
 test('git_read hands out config only: no GitHub token in the reply or in ~/.gitconfig, and plain git clones and pushes through the gateway', async () => {
@@ -62,7 +62,7 @@ test('git_read hands out config only: no GitHub token in the reply or in ~/.gitc
   const reply = await github.connector.call({ config: app, refresh: async () => ({}), tool: 'git_read', args: {} })
   assert.ok(!reply.text.includes('ghs_'))
   const home = mkdtempSync(join(tmpdir(), 'openhut-agent-home-'))
-  const env = { ...process.env, HOME: home, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', OPENHUT_GATEWAY: gw, OPENHUT_AGENT_TOKEN: agentToken({ id: 'ag_gitgrant', epoch: 0 }) }
+  const env = { ...process.env, HOME: home, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', OPENHUT_GATEWAY: gw, OPENHUT_AGENT_TOKEN: gatewayToken({ id: 'ag_gitgrant', epoch: 0 }) }
   for (const line of reply.text.split('\n').filter((each) => each.startsWith('git config'))) execFileSync('sh', ['-c', line], { env })
   const run = (cwd: string, ...args: string[]) => new Promise<string>((resolve, reject) => {
     const child = spawn('git', args, { cwd, env })
@@ -72,9 +72,9 @@ test('git_read hands out config only: no GitHub token in the reply or in ~/.gitc
     child.on('close', (code) => code === 0 ? resolve(output) : reject(new Error(`git ${args.join(' ')}: ${output}`)))
   })
   await run(home, 'clone', '-q', 'https://github.com/acme/api.git', 'api')
-  await run(join(home, 'api'), 'commit', '-q', '--allow-empty', '-m', 'from the agent')
+  await run(join(home, 'api'), 'commit', '-q', '--allow-empty', '-m', 'from the bot')
   await run(join(home, 'api'), 'push', '-q', 'origin', 'main')
-  assert.equal(git(join(root, 'acme/api.git'), 'log', '-1', '--format=%s %an', 'main').trim(), 'from the agent acme-hut[bot]')
+  assert.equal(git(join(root, 'acme/api.git'), 'log', '-1', '--format=%s %an', 'main').trim(), 'from the bot acme-hut[bot]')
   assert.ok(auths.length >= 4 && auths.every((auth) => auth === `Basic ${Buffer.from(`x-access-token:${GITHUB_TOKEN}`).toString('base64')}`))
   assert.ok(!readFileSync(join(home, '.gitconfig'), 'utf8').includes(GITHUB_TOKEN))
   assert.deepEqual(await events(), [{ tool: 'github fetch from acme/api', outcome: 'allowed' }, { tool: 'github push to acme/api', outcome: 'allowed' }])
@@ -87,14 +87,14 @@ test('git is two permissions: Read code and Push branches; Never refuses, Ask fi
   const pushRefs = () => ask('ag_gitgrant', '/acme/api.git/info/refs?service=git-receive-pack')
   const fetchRefs = () => ask('ag_gitgrant', '/acme/api.git/info/refs?service=git-upload-pack')
   await permissions.reset({ actor: owner, agentId: 'ag_gitgrant', connectionId: 'cn_gitgithub' })
-  const listed = await permissions.list({ agentId: 'ag_gitgrant', connectionId: 'cn_gitgithub', tools: GIT_SPECS })
+  const listed = await permissions.list({ botId: 'ag_gitgrant', connectionId: 'cn_gitgithub', tools: GIT_SPECS })
   assert.deepEqual(listed.map((each) => [each.name, each.description, each.group, each.permission]), [['git_read', 'Read code', 'read', 'allow'], ['git_push', 'Push branches', 'create', 'ask']])
   assert.equal((await fetchRefs()).status, 200)
   const refused = await pushRefs()
   assert.equal(refused.status, 403)
   assert.match(await refused.text(), /Pushing to acme\/api waits for your owner's OK\. Call call_tool github_git_push with repo acme\/api/)
   assert.equal((await push()).status, 403)
-  const asked = await connectionService.call({ agent: { id: 'ag_gitgrant', owner_id: 'usr_gitowner' }, name: 'github_git_push', args: { repo: 'acme/api', branch: 'fix-docs', files: [{ path: 'CHANGELOG.md', added: 3, removed: 1 }] }, reason: 'Fix the changelog', origin: { platform: 'api_server', chat_id: 'openhut-git' } })
+  const asked = await connectionService.call({ bot: { id: 'ag_gitgrant', owner_id: 'usr_gitowner' }, name: 'github_git_push', args: { repo: 'acme/api', branch: 'fix-docs', files: [{ path: 'CHANGELOG.md', added: 3, removed: 1 }] }, reason: 'Fix the changelog', origin: { platform: 'api_server', chat_id: 'openhut-git' } })
   assert.match(asked.text, /\): Push to GitHub · acme\/api \(fix-docs\)\./)
   const pushAsk = await db.selectFrom('ask').select('input').where('id', '=', /ask_[a-z0-9]+/.exec(asked.text)?.[0] ?? '').executeTakeFirstOrThrow()
   assert.deepEqual((JSON.parse(pushAsk.input) as { arguments: unknown }).arguments, { repo: 'acme/api', branch: 'fix-docs', files: [{ path: 'CHANGELOG.md', added: 3, removed: 1 }] }, 'the card can show the changed files')
@@ -107,7 +107,7 @@ test('git is two permissions: Read code and Push branches; Never refuses, Ask fi
   assert.equal((await pushRefs()).status, 200)
 })
 
-test('only git smart HTTP passes, and only for an agent granted GitHub', async () => {
+test('only git smart HTTP passes, and only for a bot granted GitHub', async () => {
   assert.equal((await ask('ag_gitgrant', '/acme/api/info/refs?service=git-upload-pack')).status, 200)
   for (const [path, method] of [
     ['/acme/api.git/info/refs', 'POST'], ['/acme/api.git/git-receive-pack', 'GET'], ['/acme/api/settings', 'GET'], ['/login', 'GET'],

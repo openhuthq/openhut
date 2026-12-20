@@ -48,7 +48,7 @@ export const discord = {
     const app = z.safeParse(App, (await call({ path: '/applications/@me', botToken })).body)
     if (!app.success || !((app.data.flags ?? 0) & MESSAGE_CONTENT)) throw new HttpError(400, 'Turn on Message Content Intent on the Bot page, then paste the token again.', { param: 'botToken' })
     if (app.data.bot_public) throw new HttpError(400, `Turn Public Bot off on the Bot page, so nobody else can add @${user.data.username} to their server. Then paste the token again.`, { param: 'botToken' })
-    await discord.enter({ botToken, ids: channels, bot: `@${user.data.username}` })
+    await discord.enter({ botToken, ids: channels, discordName: `@${user.data.username}` })
     return `@${user.data.username}`
   },
 
@@ -89,10 +89,10 @@ export const discord = {
     return Object.fromEntries(named.flat())
   },
 
-  async enter({ botToken, ids, bot }: { botToken: string; ids: string[]; bot: string }): Promise<void> {
+  async enter({ botToken, ids, discordName }: { botToken: string; ids: string[]; discordName: string }): Promise<void> {
     for (const id of ids) {
       const seen = await call({ path: `/channels/${id}`, botToken })
-      if (!seen.ok) throw new HttpError(400, `${bot} can't see channel ${id}. In Discord, open the channel's settings, then Permissions, and add ${bot}. Then try again.`, { param: 'allowed' })
+      if (!seen.ok) throw new HttpError(400, `${discordName} can't see channel ${id}. In Discord, open the channel's settings, then Permissions, and add ${discordName}. Then try again.`, { param: 'allowed' })
     }
   },
 
@@ -120,10 +120,10 @@ export const discord = {
     return all.flat()
   },
 
-  async greet({ botToken, ids, bot }: { botToken: string; ids: string[]; bot: string }): Promise<string[]> {
+  async greet({ botToken, ids, discordName }: { botToken: string; ids: string[]; discordName: string }): Promise<string[]> {
     const failed: string[] = []
     for (const id of ids) {
-      const res = await fetch(`${config.discordApi}/channels/${id}/messages`, { method: 'POST', headers: { authorization: `Bot ${botToken}`, 'content-type': 'application/json' }, body: JSON.stringify({ content: `Hi, I'm ${bot.replace(/^@/, '')}. Mention ${bot} and I'll answer in a thread.` }), signal: AbortSignal.timeout(10_000) }).catch(() => undefined)
+      const res = await fetch(`${config.discordApi}/channels/${id}/messages`, { method: 'POST', headers: { authorization: `Bot ${botToken}`, 'content-type': 'application/json' }, body: JSON.stringify({ content: `Hi, I'm ${discordName.replace(/^@/, '')}. Mention ${discordName} and I'll answer in a thread.` }), signal: AbortSignal.timeout(10_000) }).catch(() => undefined)
       if (!res?.ok) failed.push(id)
     }
     return failed
@@ -131,21 +131,21 @@ export const discord = {
 
 }
 
-export function mention({ text, bots }: { text: string; bots: { name: string; id: string }[] }): { text: string; users: string[] } {
+export function mention({ text, targets }: { text: string; targets: { name: string; id: string }[] }): { text: string; users: string[] } {
   const users = new Set<string>()
-  const tagged = [...bots].sort((a, b) => b.name.length - a.name.length).reduce((out, bot) => out.replace(tagOf(bot.name), () => {
-    users.add(bot.id)
-    return `<@${bot.id}>`
+  const tagged = [...targets].sort((a, b) => b.name.length - a.name.length).reduce((out, entry) => out.replace(tagOf(entry.name), () => {
+    users.add(entry.id)
+    return `<@${entry.id}>`
   }), text)
   return { text: tagged, users: [...users] }
 }
 
 const tagOf = (name: string): RegExp => new RegExp(`@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'gi')
 
-export async function tagsIn({ botToken, guildId, text, bots }: { botToken: string; guildId?: string; text: string; bots: { name: string; id: string }[] }): Promise<{ text: string; users: string[]; roles: string[] }> {
-  const agents = mention({ text, bots })
-  const people = mention({ text: agents.text, bots: text.includes('@') ? await linkedPeople() : [] })
-  const tagged = { text: people.text, users: [...agents.users, ...people.users] }
+export async function tagsIn({ botToken, guildId, text, targets }: { botToken: string; guildId?: string; text: string; targets: { name: string; id: string }[] }): Promise<{ text: string; users: string[]; roles: string[] }> {
+  const bots = mention({ text, targets })
+  const people = mention({ text: bots.text, targets: text.includes('@') ? await linkedPeople() : [] })
+  const tagged = { text: people.text, users: [...bots.users, ...people.users] }
   const users = new Set([...tagged.users, ...[...text.matchAll(/<@!?(\d+)>/g)].map((match) => match[1] ?? '')])
   const roles = new Set([...text.matchAll(/<@&(\d+)>/g)].map((match) => match[1] ?? ''))
   const nameOf = (raw: string) => raw.replace(/\.+$/, '')
@@ -174,14 +174,14 @@ async function linkedPeople(): Promise<{ name: string; id: string }[]> {
   return named.filter((each) => owners.get(each.name)?.size === 1)
 }
 
-export async function botsIn({ botToken, guildId, text }: { botToken: string; guildId?: string; text: string }): Promise<{ name: string; id: string }[]> {
+export async function discordBotsIn({ botToken, guildId, text }: { botToken: string; guildId?: string; text: string }): Promise<{ name: string; id: string }[]> {
   if (!guildId || !text.includes('@')) return []
   const rows = await db.selectFrom('channel').innerJoin('agent', 'agent.id', 'channel.agent_id').select(['agent.name', 'channel.secrets'])
     .where('channel.kind', '=', 'discord').where('channel.status', '=', 'connected').execute()
   const all = rows.map((row) => ({ name: row.name, token: DiscordSecrets.parse(JSON.parse(unseal(row.secrets))).botToken }))
-  const me = all.find((bot) => bot.token === botToken)
-  const named = all.filter((bot) => me && bot.token !== botToken && tagOf(bot.name).test(text)).map((bot) => ({ name: bot.name, id: discord.appIdOf(bot.token) }))
-  const here = await Promise.all(named.map((bot) => call({ path: `/guilds/${guildId}/members/${bot.id}`, botToken }).then((res) => res.ok, () => false)))
+  const me = all.find((entry) => entry.token === botToken)
+  const named = all.filter((entry) => me && entry.token !== botToken && tagOf(entry.name).test(text)).map((entry) => ({ name: entry.name, id: discord.appIdOf(entry.token) }))
+  const here = await Promise.all(named.map((entry) => call({ path: `/guilds/${guildId}/members/${entry.id}`, botToken }).then((res) => res.ok, () => false)))
   return named.filter((_, index) => here[index])
 }
 

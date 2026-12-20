@@ -70,9 +70,9 @@ test('a call through a catch-all tool takes its label and kind from the inner ac
   assert.deepEqual([call.tool, call.label, call.past, call.kind], ['databases/db-cluster-list', 'List databases in DigitalOcean', 'Listed databases in DigitalOcean', 'read'])
 })
 
-test('the agent\'s own description is the row\'s label when it gave one', async () => {
+test('the bot\'s own description is the row\'s label when it gave one', async () => {
   const { turnWork } = await import('../../../src/server/threads/work.ts')
-  const work = turnWork({ agent: { id: 'a-said', owner_id: 'o' }, started: Date.now() })
+  const work = turnWork({ bot: { id: 'a-said', owner_id: 'o' }, started: Date.now() })
   const bash = await work.tool({ tool: 'Bash', toolCallId: 'b1', status: 'pending', label: 'pnpm test', description: 'Run the runtime tests' })
   assert.equal(bash?.calls[0].past, 'Run the runtime tests')
   assert.equal(bash?.calls[0].input, 'pnpm test', 'the command still shows when opened')

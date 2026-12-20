@@ -1,5 +1,5 @@
 import { PROVIDERS } from '@openhut/common/models/provider.ts'
-import { removal } from '../agents/removal.ts'
+import { removal } from '../bots/removal.ts'
 import { listen, log, type AppEvent } from '../platform/events.ts'
 import { messageOf } from '../platform/http-error.ts'
 import { orgScope } from '../platform/org-scope.ts'
@@ -18,11 +18,11 @@ const HEARD: Record<string, (event: AppEvent) => Promise<void> | void> = {
   'run.finished': async ({ target, properties }) => {
     if (!target) return
     const compute = await metered()
-    const cost = await compute?.read({ agentId: String(target.agentId) })
+    const cost = await compute?.read({ botId: String(target.agentId) })
     await track.event({ name: 'run_finished', key: `run:${target.id}`, properties: { ...properties, ...cost !== undefined && { cost_usd: cost } } })
     await compute?.settle()
   },
-  'agent.paused': ({ target }) => target && stopped({ agentId: target.id }),
+  'agent.paused': ({ target }) => target && stopped({ botId: target.id }),
 }
 
 export const rawEvents = {
@@ -32,7 +32,7 @@ export const rawEvents = {
       const heard = HEARD[event.name]
       if (heard) void Promise.resolve(heard(event)).catch((err: unknown) => log.warn({ event: 'track.failed', name: event.name, error: messageOf(err) }))
     })
-    removal.on((agentId) => stopped({ agentId, deleted: true }))
+    removal.on((botId) => stopped({ botId, deleted: true }))
     void metered().then((compute) => compute?.boot())
   },
 }
@@ -43,9 +43,9 @@ async function firstModel(): Promise<void> {
   await track.event({ name: 'model_connected' })
 }
 
-async function stopped({ agentId, deleted = false }: { agentId: string; deleted?: boolean }): Promise<void> {
+async function stopped({ botId, deleted = false }: { botId: string; deleted?: boolean }): Promise<void> {
   const compute = await metered()
-  const cost = await compute?.read({ agentId })
+  const cost = await compute?.read({ botId })
   if (cost !== undefined && (cost > 0 || !deleted)) await track.event({ name: 'container_stopped', properties: { cost_usd: cost } })
   await compute?.settle()
 }

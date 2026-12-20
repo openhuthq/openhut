@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { WebhookThreads } from '@openhut/common/webhooks/webhook.ts'
 import { ask } from '../../core/asks.ts'
-import { AskDescription, defineAsk, definePlugin, defineTool, TargetAgent } from '../../core/plugin.ts'
+import { AskDescription, defineAsk, definePlugin, defineTool, TargetBot } from '../../core/plugin.ts'
 import { routineService } from './routines.ts'
 import { inboxService, urlOf } from './inbox-service.ts'
 import { inboxReceiver, routineController, webhookController } from './inbox-controller.ts'
@@ -22,7 +22,7 @@ export const inbox = definePlugin({
   afterTurn: async (input) => setupCard(input),
   tools: {
     routine: defineTool({
-      description: 'List your routines (no arguments), schedule one (name, plan, and at or cron), or pass an id to run it now, cancel it or move_to another agent.',
+      description: 'List your routines (no arguments), schedule one (name, plan, and at or cron), or pass an id to run it now, cancel it or move_to another bot.',
       input: {
         name: z.string().min(1).max(80).optional().describe('Starts with a verb, plain words: "Chase Acme on invoice #4471".'),
         plan: z.string().min(1).max(2000).optional().describe('Written to yourself: what to check, when to speak up, where to post, when to stop.'),
@@ -32,21 +32,21 @@ export const inbox = definePlugin({
         id: z.string().max(40).optional().describe('A routine\'s id, like rt_ab12cd34. With name and plan, it changes that routine in place.'),
         run: z.boolean().optional().describe('With id: run it now, once, to check it works. Its schedule stays the same.'),
         cancel: z.string().max(200).optional().describe('With id: cancel it, with a short past-tense reason for the log, like "Paid on Nov 26". Tell the chat first.'),
-        move_to: TargetAgent.optional().describe('With id: the agent that takes it over, keeping its schedule and plan. Needs approval.'),
+        move_to: TargetBot.optional().describe('With id: the bot that takes it over, keeping its schedule and plan. Needs approval.'),
         description: AskDescription.optional(),
       },
-      run: async ({ name, plan, at, cron, until, id, run, cancel, move_to, description }, { agent, origin }) => {
+      run: async ({ name, plan, at, cron, until, id, run, cancel, move_to, description }, { bot, origin }) => {
         if (name || plan) {
           if (!name || !plan) return 'Scheduling needs name and plan, plus at or cron.'
-          return routineService.schedule({ agentId: agent.id, input: { name, plan, at, cron, until, replaces: id, origin } })
+          return routineService.schedule({ botId: bot.id, input: { name, plan, at, cron, until, replaces: id, origin } })
         }
-        if (!id) return routineService.listForAgent({ agentId: agent.id })
+        if (!id) return routineService.listForBot({ botId: bot.id })
         if (run) {
-          await inboxService.runRoutine({ agentId: agent.id, id })
+          await inboxService.runRoutine({ botId: bot.id, id })
           return 'Started. Finish this reply; the run comes next.'
         }
-        if (cancel) return routineService.cancel({ agentId: agent.id, id, reason: cancel })
-        if (move_to) return ask({ kind: 'move_routine', input: { routine: id, to: move_to }, description, agent, origin })
+        if (cancel) return routineService.cancel({ botId: bot.id, id, reason: cancel })
+        if (move_to) return ask({ kind: 'move_routine', input: { routine: id, to: move_to }, description, bot, origin })
         return 'With id, send run: true, cancel (a reason) or move_to. To change it, send name and plan with the id.'
       },
     }),
@@ -63,13 +63,13 @@ export const inbox = definePlugin({
         card: FUNCTION.optional().describe('What a call shows as: p => ({ title, status, details, link, icon }). title also names a new thread; icon is a simple-icons slug like "github" or "digitalocean".'),
         description: AskDescription.optional(),
       },
-      run: async ({ name, threads, id, setup, description, ...rules }, { agent, origin }) => {
+      run: async ({ name, threads, id, setup, description, ...rules }, { bot, origin }) => {
         if (!id) {
           if (!name) return 'Send name to ask for a new webhook, or id to show or change one.'
-          return ask({ kind: 'add_webhook', input: { name, threads }, description, agent, origin })
+          return ask({ kind: 'add_webhook', input: { name, threads }, description, bot, origin })
         }
-        if (setup) return showWebhookSetup({ agentId: agent.id, origin, webhookId: id, setup })
-        return inboxService.setThreads({ agentId: agent.id, id, threads, ...rules })
+        if (setup) return showWebhookSetup({ botId: bot.id, origin, webhookId: id, setup })
+        return inboxService.setThreads({ botId: bot.id, id, threads, ...rules })
       },
     }),
   },
@@ -77,8 +77,8 @@ export const inbox = definePlugin({
     add_webhook: defineAsk({
       input: z.object({ name: z.string().trim().min(1).max(60).describe('What calls it, in a few words: "DigitalOcean Postgres alerts".'), threads: THREADS.optional() }),
       title: ({ input }) => `Add a webhook named ${input.name}`,
-      run: async ({ actor, ask: { agentId, input } }) => {
-        const { id } = await inboxService.createSource({ actor, agentId, name: input.name, threads: input.threads })
+      run: async ({ actor, ask: { agentId: botId, input } }) => {
+        const { id } = await inboxService.createSource({ actor, agentId: botId, name: input.name, threads: input.threads })
         return `Its address is ${urlOf(id)}. ${input.threads === 'each' ? 'Each call starts a new thread' : 'Related calls share a thread'} in OpenHut. Now call webhook with id ${id} and setup so the person gets the address and secret to paste into the sender (DigitalOcean: a webhook notification channel signed with that secret).`
       },
     }),

@@ -35,10 +35,10 @@ function fakeGithub(t: { mock: { method: typeof test.mock.method } }, pulls: Map
 }
 
 let n = 0
-async function thread(): Promise<{ id: string; ctx: { agent: { id: string }; origin: { platform: string; chat_id: string } } }> {
+async function thread(): Promise<{ id: string; ctx: { bot: { id: string }; origin: { platform: string; chat_id: string } } }> {
   const id = `th_progrs0${++n}`
   await db.insertInto('thread').values({ id, agent_id: 'ag_progone1', title: `Work ${n}`, origin: JSON.stringify({ platform: 'app', chat_id: id }) }).execute()
-  return { id, ctx: { agent: { id: 'ag_progone1' }, origin: { platform: 'api_server', chat_id: `${id}.1` } } }
+  return { id, ctx: { bot: { id: 'ag_progone1' }, origin: { platform: 'api_server', chat_id: `${id}.1` } } }
 }
 const update = (input: Record<string, unknown>, ctx: object) => progress.tools!.update_thread!.run(input as never, ctx as never)
 const stateOf = (id: string) => db.selectFrom('thread').select(['progress_state', 'waiting_on']).where('id', '=', id).executeTakeFirstOrThrow()
@@ -75,7 +75,7 @@ test('a thread gets state, steps and links, and shows them in its view', async (
   await db.insertInto('message').values({ id: `msg_${id}`, thread_id: id, body: JSON.stringify({ id: `msg_${id}`, role: 'user', parts: [{ type: 'text', text: 'Pick a date' }], metadata: { author: 'pr@example.com' } }) }).execute()
   threadService.reread()
   assert.deepEqual((await threadService.list({ actor: OWNER, progress: true })).map((each) => each.id), [id])
-  assert.match(await progress.tools!.list_work!.run({}, { agent: { id: 'ag_progone1' } } as never) as string, /yours · Needs you · Work 1 · waits on Mo to pick a date · AP-12/)
+  assert.match(await progress.tools!.list_work!.run({}, { bot: { id: 'ag_progone1' } } as never) as string, /yours · Needs you · Work 1 · waits on Mo to pick a date · AP-12/)
   await threadService.update({ actor: OWNER, id, progress: 'done' })
   assert.deepEqual(await stateOf(id), { progress_state: 'done', waiting_on: null })
   await threadService.archive({ actor: OWNER, id, archived: true })
@@ -98,7 +98,7 @@ test('a linked PR puts the thread in review; the watcher moves it to done once e
   assert.deepEqual(await stateOf(id), { progress_state: 'done', waiting_on: null })
 })
 
-test('a PR that disappears puts its thread in needs you and wakes the agent there; 403 stops checking at once', async (t) => {
+test('a PR that disappears puts its thread in needs you and wakes the bot there; 403 stops checking at once', async (t) => {
   const gone = await thread()
   const refused = await thread()
   await update({ pr: 'https://github.com/acme/app/pull/3' }, gone.ctx)
@@ -112,9 +112,9 @@ test('a PR that disappears puts its thread in needs you and wakes the agent ther
   assert.ok(told.some((each) => each.agentId === 'ag_progone1' && each.text.includes('#3 can\'t be found')))
 })
 
-test('an agent\'s main chat holds its own progress: the checklist shows in its view and on the Work board, never as a second chat, and the next work replaces finished work', async () => {
+test('a bot\'s main chat holds its own progress: the checklist shows in its view and on the Work board, never as a second chat, and the next work replaces finished work', async () => {
   await db.insertInto('agent').values({ id: 'ag_progmain', name: 'Builder', owner_id: 'usr_prown', shared: false, instructions: '#', model: 'sonnet', net: 151, channel_key: seal('m'.repeat(48)) }).execute()
-  const main = { agent: { id: 'ag_progmain' }, origin: { platform: 'api_server', chat_id: 'ag_progmain' } }
+  const main = { bot: { id: 'ag_progmain' }, origin: { platform: 'api_server', chat_id: 'ag_progmain' } }
   assert.equal(await update({ title: 'Ship the login fix', steps: [{ text: 'Find it', done: true }, { text: 'Fix it', done: false }] }, main), '"Ship the login fix" is Working.')
   assert.equal(await update({ issue: 'https://linear.app/acme/issue/ap-77' }, main), 'Linked AP-77. "Ship the login fix" is Working.')
   const view = await threadService.view({ actor: OWNER, id: 'ag_progmain' })
@@ -128,7 +128,7 @@ test('an agent\'s main chat holds its own progress: the checklist shows in its v
   assert.deepEqual(listed.map((each) => [each.id, each.progress?.state]), [['ag_progmain', 'working']])
   assert.equal((await threadService.all()).filter((id) => id === 'ag_progmain').length, 1)
   assert.ok(!(await threadService.archiveIdle({ now: Date.now() + 400 * 86_400_000 })).includes('ag_progmain'))
-  await assert.rejects(threadService.update({ actor: OWNER, id: 'ag_progmain', title: 'New name' }), /Rename the agent/)
+  await assert.rejects(threadService.update({ actor: OWNER, id: 'ag_progmain', title: 'New name' }), /Rename the bot/)
   await threadService.update({ actor: OWNER, id: 'ag_progmain', progress: 'done' })
   assert.equal((await threadService.view({ actor: OWNER, id: 'ag_progmain' })).progress?.state, 'done')
   assert.equal(await update({ steps: [{ text: 'Write the release notes', done: false }] }, main), '"Builder" is Working.')

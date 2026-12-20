@@ -51,4 +51,4 @@ export async function checkPassword({ password, stored }: { password: string; st
 const derive = ({ password, salt }: { password: string; salt: Buffer }): Promise<Buffer> =>
   new Promise((resolve, reject) => scrypt(password, salt, 32, { N: 1 << 15, maxmem: 64 << 20 }, (err, key) => (err ? reject(err) : resolve(key))))
 
-export const agentToken = ({ id, epoch }: { id: string; epoch: number }): string => `${id}.${createHmac('sha256', secret).update(epoch ? `${id}:${epoch}` : id).digest('hex')}`
+export const gatewayToken = ({ id, epoch }: { id: string; epoch: number }): string => `${id}.${createHmac('sha256', secret).update(epoch ? `${id}:${epoch}` : id).digest('hex')}`

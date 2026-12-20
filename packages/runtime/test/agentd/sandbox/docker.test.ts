@@ -22,7 +22,7 @@ const DIGEST = 'ghcr.io/openhut/agent@sha256:0123'
 const FILES = { 'box.json': '{}\n', 'env.sh': '' }
 const BARE = new Set(['--init', '--read-only'])
 
-test('docker create gets the agent box flags, mounts and limits', async () => {
+test('docker create gets the bot box flags, mounts and limits', async () => {
   const id = 'ag_abcd1234'
   const reply = await ask({ cmd: 'apply', id, net: 7, browser: false, running: false, files: FILES })
   assert.deepEqual(reply, { ok: true, applied: id, change: 'created' })
@@ -35,7 +35,7 @@ test('docker create gets the agent box flags, mounts and limits', async () => {
   assert.deepEqual(flags(plain), { ...gvisor, flags: gvisor.flags.filter((flag) => flag !== '--runtime runsc') })
 })
 
-test('apply recreates a sandbox made by an older spec, like a Large one, at the one size every agent has', async () => {
+test('apply recreates a sandbox made by an older spec, like a Large one, at the one size every bot has', async () => {
   const id = 'ag_efgh5678'
   const files = FILES
   await ask({ cmd: 'apply', id, net: 8, browser: false, running: false, files })

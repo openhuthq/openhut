@@ -88,7 +88,7 @@ function PersonRow({ person, you, admin, onRemoved }: { person: Person; you: boo
           <DropdownMenuItem variant="destructive" onClick={() => setAsking(true)}>Remove from team</DropdownMenuItem>
         </MenuCard>
       </DropdownMenu> : <span className="w-7 phone:hidden" />}
-      <ConfirmDialog open={asking} onOpenChange={setAsking} question={`Remove ${person.name}?`} detail={`${person.name} is signed out and can’t sign in again. Their agents stay.`} action="Remove"
+      <ConfirmDialog open={asking} onOpenChange={setAsking} question={`Remove ${person.name}?`} detail={`${person.name} is signed out and can’t sign in again. Their bots stay.`} action="Remove"
         onConfirm={() => remove.mutate({ id: person.id })} />
     </Row>
     <Feedback className="px-3 pb-2" error={setRole.error} message="Couldn’t change this person’s role. Check their role and try again." />
@@ -146,7 +146,7 @@ function InviteButton({ triggerRef, onSent }: { triggerRef: React.RefObject<HTML
       <ToggleGroupItem value="member" className="justify-center phone:min-h-11">Member</ToggleGroupItem>
       <ToggleGroupItem value="admin" className="justify-center phone:min-h-11">Admin</ToggleGroupItem>
     </ToggleGroup>
-    <span className="text-xs text-body phone:text-base">{role === 'admin' ? 'Also invites people and changes settings.' : 'Chats with the agents the team shares, and makes their own.'}</span>
+    <span className="text-xs text-body phone:text-base">{role === 'admin' ? 'Also invites people and changes settings.' : 'Chats with the bots the team shares, and makes their own.'}</span>
   </>
   const trigger = <Button ref={triggerRef} type="button" className={cn(PILL, 'gap-1', TINT)} onClick={phone ? () => open('invite') : undefined}><I icon={PlusSignIcon} size={14} />Invite</Button>
   if (phone) return <>

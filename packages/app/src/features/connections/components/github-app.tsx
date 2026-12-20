@@ -34,7 +34,7 @@ export function GitHubRow() {
   if (!info) return query.error ? <Row icon={<Glyph name="github" size={20} />} title="GitHub" note="Couldn’t load GitHub settings" onClick={() => void query.refetch()}>Try again</Row> : <SettingsSkeleton />
   const app = info.app
   const asked = info.askedBy.length ? ` · ${info.askedBy.join(', ')} asked for it` : ''
-  return <Row icon={<Glyph name="github" size={20} />} title="GitHub" note={app ? `${app.slug}[bot] · on ${app.owner}${repos(app.repositories, ' · ')}` : `Lets agents open pull requests as your team’s bot${asked}`}>
+  return <Row icon={<Glyph name="github" size={20} />} title="GitHub" note={app ? `${app.slug}[bot] · on ${app.owner}${repos(app.repositories, ' · ')}` : `Lets bots open pull requests as your team’s bot${asked}`}>
     <Button type="button" variant="ghost" className={PILL} data-admin-step="github" onClick={() => open('github')}>{app ? 'Manage' : 'Set up'}</Button>
   </Row>
 }
@@ -192,7 +192,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
     started,
     sheet: {
       title: 'Set up GitHub',
-      blurb: `Agents open pull requests as ${slugOf(name) || 'your bot'}[bot].`,
+      blurb: `Bots open pull requests as ${slugOf(name) || 'your bot'}[bot].`,
       error: formError(create.error, ['name', 'owner']),
       safe: isPhone() ? undefined : 'GitHub opens in a small window.',
       onSubmit: (event) => {
@@ -237,7 +237,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
       icon: <Avatar url={app.avatarUrl} name={app.slug} org size={28} />,
       title: `${app.slug.replaceAll('-', '\u2011')}[bot]`,
       blurb: `on ${app.owner}`,
-      safe: live ? (blocked && !lost ? 'Your browser blocked the window.' : undefined) : app.managed ? 'Run by OpenHut' : <ConfirmButton variant="destructive" size="sm" question="Remove GitHub?" detail="Agents lose access to GitHub." action="Remove"
+      safe: live ? (blocked && !lost ? 'Your browser blocked the window.' : undefined) : app.managed ? 'Run by OpenHut' : <ConfirmButton variant="destructive" size="sm" question="Remove GitHub?" detail="Bots lose access to GitHub." action="Remove"
         failure="Couldn’t remove GitHub. Check the app and try again." onConfirm={() => remove.mutateAsync(undefined).then(onClose)}>Remove</ConfirmButton>,
       foot: <>{!app.managed && <a href={app.settingsUrl} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center text-[13px] text-mute no-underline hover:text-ink hover:underline">Add an avatar on GitHub</a>}{action()}</>,
       children: line(),

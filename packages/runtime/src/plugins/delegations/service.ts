@@ -1,10 +1,10 @@
 import { sql, type Kysely } from 'kysely'
-import type { Coder } from '@openhut/common/agents/agent.ts'
+import type { Coder } from '@openhut/common/bots/bot.ts'
 import type { Delegation, StartedRun } from '@openhut/common/threads/delegation.ts'
 import type { Thread } from '@openhut/common/threads/thread.ts'
 import { inbox } from '../inbox/inbox.ts'
 import { runOf, runs } from '../coders/run.ts'
-import { agentService } from '../../server/agents/agent-service.ts'
+import { botService } from '../../server/bots/bot-service.ts'
 import { db } from '../../server/platform/db.ts'
 import type { Database } from '../../server/platform/db-schema.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
@@ -32,25 +32,25 @@ const stepsOf = (thread: Thread): Delegation['steps'] => {
 
 export const DELEGATED = '_From the parent chat. Call update_thread first with your steps, and tick each one off as you finish it. Screenshots, mocks and reports go in a page with publish_artifact, never only in a branch or a file path, so the person can see them. Your last reply is the result in at most five lines, with the page linked._'
 
-async function tell({ agentId, parentId, id, text }: { agentId: string; parentId: string; id: string; text: string }): Promise<void> {
+async function tell({ botId, parentId, id, text }: { botId: string; parentId: string; id: string; text: string }): Promise<void> {
   const [asker, row] = await Promise.all([
-    db.selectFrom('agent').select('name').where('id', '=', agentId).executeTakeFirst(),
+    db.selectFrom('agent').select('name').where('id', '=', botId).executeTakeFirst(),
     db.selectFrom('delegation').select('lead_id').where('thread_id', '=', id).executeTakeFirstOrThrow(),
   ])
-  await inbox.receive({ agentId: row.lead_id, where: id, said: [{ ref: `${parentId}:${Date.now()}`, at: new Date(), author: asker?.name ?? 'Your main agent', text, meta: { asked: { agentId, threadId: parentId } } }] })
+  await inbox.receive({ botId: row.lead_id, where: id, said: [{ ref: `${parentId}:${Date.now()}`, at: new Date(), author: asker?.name ?? 'Your main bot', text, meta: { asked: { agentId: botId, threadId: parentId } } }] })
 }
 
 export const delegations = {
-  async start({ agentId, parentId, leadId, brief, title = titleOf({ text: brief, names: [] }) }: { agentId: string; parentId: string; leadId: string; brief: string; title?: string }): Promise<{ id: string; title: string }> {
-    const id = await threadService.open({ agentId: leadId, key: `subagent:${parentId}:${Date.now()}`, title, origin: APP_ORIGIN })
+  async start({ botId, parentId, leadId, brief, title = titleOf({ text: brief, names: [] }) }: { botId: string; parentId: string; leadId: string; brief: string; title?: string }): Promise<{ id: string; title: string }> {
+    const id = await threadService.open({ botId: leadId, key: `subagent:${parentId}:${Date.now()}`, title, origin: APP_ORIGIN })
     await db.insertInto('delegation').values({ thread_id: id, parent_id: parentId, lead_id: leadId }).onConflict((conflict) => conflict.column('thread_id').doNothing()).execute()
-    await tell({ agentId, parentId, id, text: `${brief}\n\n${DELEGATED}` })
+    await tell({ botId, parentId, id, text: `${brief}\n\n${DELEGATED}` })
     return { id, title }
   },
 
-  async run({ agentId, parentId, coder, brief, title, cwd, flags }: { agentId: string; parentId: string; coder: Coder; brief: string; title: string; cwd: string; flags: string[] }): Promise<string> {
-    const id = await runs.start({ agentId, parentId, coder, brief, title, cwd, flags })
-    await tell({ agentId, parentId, id, text: brief })
+  async run({ botId, parentId, coder, brief, title, cwd, flags }: { botId: string; parentId: string; coder: Coder; brief: string; title: string; cwd: string; flags: string[] }): Promise<string> {
+    const id = await runs.start({ botId, parentId, coder, brief, title, cwd, flags })
+    await tell({ botId, parentId, id, text: brief })
     const row = await runOf({ threadId: id })
     if (row?.status === 'failed') return `It didn't start: ${(await threadService.whereOf(id)).title} (${id}) failed. Its thread says why.`
     return `It's working in thread ${id}, which shows as a card under your reply and updates by itself. You'll get a message here when it finishes. Don't wait, sleep or poll: tell the person it's started and end your turn.`
@@ -63,29 +63,29 @@ export const delegations = {
     return matches.map(({ id }) => id)
   },
 
-  async carryOn({ agentId, parentId, coder, brief }: { agentId: string; parentId: string; coder: Coder; brief: string }): Promise<string | undefined> {
+  async carryOn({ botId, parentId, coder, brief }: { botId: string; parentId: string; coder: Coder; brief: string }): Promise<string | undefined> {
     const last = await db.selectFrom('delegation').innerJoin('thread', 'thread.id', 'delegation.thread_id').select('delegation.thread_id')
       .where('delegation.parent_id', '=', parentId).where('delegation.coder', '=', coder).where('thread.archived_at', 'is', null)
       .orderBy('delegation.created_at', 'desc').executeTakeFirst()
-    return last && delegations.steer({ agentId, parentId, id: last.thread_id, message: brief })
+    return last && delegations.steer({ botId, parentId, id: last.thread_id, message: brief })
   },
 
-  async steer({ agentId, parentId, id, message }: { agentId: string; parentId: string; id: string; message?: string }): Promise<string> {
+  async steer({ botId, parentId, id, message }: { botId: string; parentId: string; id: string; message?: string }): Promise<string> {
     const row = await db.selectFrom('delegation').innerJoin('thread', 'thread.id', 'delegation.thread_id').select(['thread.title', 'thread.progress_state', 'thread.waiting_on', 'thread.steps'])
       .where('delegation.thread_id', '=', id).where('delegation.parent_id', '=', parentId).executeTakeFirst()
     if (!row) return `There's nothing ${id} you delegated from this chat.`
     if (message) {
-      await tell({ agentId, parentId, id, text: message })
+      await tell({ botId, parentId, id, text: message })
       return `Sent to "${row.title}". Its reply comes here. Don't wait or poll: end your turn.`
     }
     const steps = (row.steps as { text: string; done: boolean }[] | null) ?? []
     return [`"${row.title}": ${row.progress_state ?? 'no progress yet'}${row.waiting_on ? `, waiting on ${row.waiting_on}` : ''}`, ...steps.map((step) => `${step.done ? '[x]' : '[ ]'} ${step.text}`)].join('\n')
   },
 
-  async stop({ agentId, id }: { agentId: string; id: string }): Promise<string> {
-    const run = await runOf({ threadId: id, agentId })
+  async stop({ botId, id }: { botId: string; id: string }): Promise<string> {
+    const run = await runOf({ threadId: id, botId })
     if (run) return runs.stop(run)
-    await threadService.stop({ actor: await agentService.ownerOf({ id: agentId }), id })
+    await threadService.stop({ actor: await botService.ownerOf({ id: botId }), id })
     return 'Stopped it. Send it a message with id to carry on.'
   },
 
@@ -99,14 +99,14 @@ export const delegations = {
   },
 
   async list({ actor, parentId }: { actor: Caller; parentId: string }): Promise<Delegation[]> {
-    await agentService.get({ actor, id: (await threadService.whereOf(parentId)).agentId })
+    await botService.get({ actor, id: (await threadService.whereOf(parentId)).agentId })
     const rows = await db.selectFrom('delegation').select(['thread_id', 'coder']).where('parent_id', '=', parentId).execute()
     if (!rows.length) return []
     const byId = new Map(rows.map((row) => [row.thread_id, row]))
     return (await threadService.list({ actor, runs: true })).flatMap((thread): Delegation[] => {
       const row = byId.get(thread.id)
       if (!row) return []
-      return [{ id: thread.id, object: 'delegation', to: (row.coder as Coder | null) ?? 'thread', title: thread.title, lead: thread.lead, state: stateOf(thread), steps: stepsOf(thread), updatedAt: thread.updatedAt }]
+      return [{ id: thread.id, object: 'delegation', activeWork: thread.activeWork, to: (row.coder as Coder | null) ?? 'thread', title: thread.title, lead: thread.lead, state: stateOf(thread), steps: stepsOf(thread), updatedAt: thread.updatedAt }]
     })
   },
 }

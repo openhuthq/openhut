@@ -13,10 +13,10 @@ export function hueOf(email: string): string {
 
 export function PersonFace({ name, email, size = 36, className, title = name }: { name: string; email: string; size?: number; className?: string; title?: string }) {
   const picture = usePeople().data?.find((person) => person.email === email.toLowerCase())?.picture
-  const [broken, setBroken] = useState(false)
+  const [broken, setBroken] = useState<string>()
   const hue = `var(${hueOf(email)})`
   return <span role="img" aria-label={name} title={title || undefined} className={cn('grid shrink-0 place-items-center overflow-hidden rounded-full font-semibold select-none', className)}
     style={{ width: size, height: size, fontSize: Math.round(size * 0.4), color: hue, background: `color-mix(in oklch, ${hue} 18%, transparent)` }}>
-    {picture && !broken ? <img src={picture} alt="" referrerPolicy="no-referrer" className="size-full object-cover" onError={() => setBroken(true)} /> : initialsOf({ name, count: size < 24 ? 1 : 2 })}
+    {picture && picture !== broken ? <img src={picture} alt="" referrerPolicy="no-referrer" className="size-full object-cover" onError={() => setBroken(picture)} /> : initialsOf({ name, count: size < 24 ? 1 : 2 })}
   </span>
 }

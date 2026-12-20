@@ -1,4 +1,4 @@
-import type { Coder } from '@openhut/common/agents/agent.ts'
+import type { Coder } from '@openhut/common/bots/bot.ts'
 import type { ChatMessage } from '@openhut/common/threads/thread.ts'
 import type { RunNote } from '@openhut/scenario/world.ts'
 import type { Note } from '../plugins/coders/adapter.ts'
@@ -20,8 +20,8 @@ const noteOf = (old: RunNote): Note | undefined => {
 
 export async function seedRun(run: Kept): Promise<string> {
   const working = run.status === 'working'
-  const lead = (await db.selectFrom('agent').select('name').where('id', '=', run.agentId).executeTakeFirst())?.name ?? 'Your agent'
-  const threadId = await threadService.open({ agentId: run.agentId, key: run.key, title: run.title, origin: APP_ORIGIN })
+  const lead = (await db.selectFrom('agent').select('name').where('id', '=', run.agentId).executeTakeFirst())?.name ?? 'Your bot'
+  const threadId = await threadService.open({ botId: run.agentId, key: run.key, title: run.title, origin: APP_ORIGIN })
   let reply: ChatMessage | undefined
   for (const old of run.notes) {
     if (old.type === 'said') {

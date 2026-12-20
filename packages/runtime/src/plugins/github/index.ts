@@ -14,19 +14,19 @@ import { orgScope } from '../../server/platform/org-scope.ts'
 export const github = definePlugin({
   name: 'github',
   migrate: createTables,
-  routes: () => ({ '/api/agents': faceController, '/api/github-app': serverAppController }),
-  agent: ({ agent, connections }) => ({ instructions: connections.some(({ kind }) => kind === 'github') ? trailerNote(agent.name) : '' }),
-  connectorCall: async ({ agentId, kind, tool, args }) => {
+  routes: () => ({ '/api/bots': faceController, '/api/github-app': serverAppController }),
+  bot: ({ agent: bot, connections }) => ({ instructions: connections.some(({ kind }) => kind === 'github') ? trailerNote(bot.name) : '' }),
+  connectorCall: async ({ botId, kind, tool, args }) => {
     if (kind !== 'github' || !settings.githubFooter()) return args
     const signing = signingOf({ tool, args })
     if (signing === 'leave') return args
     if (signing === 'first_comment') {
-      const first = await db.insertInto('github_intro').values({ agent_id: agentId, thread: threadOf(args) }).onConflict((conflict) => conflict.doNothing()).returning('thread').executeTakeFirst()
+      const first = await db.insertInto('github_intro').values({ agent_id: botId, thread: threadOf(args) }).onConflict((conflict) => conflict.doNothing()).returning('thread').executeTakeFirst()
       if (!first) return args
     }
-    const agent = await db.selectFrom('agent').select('name').where('id', '=', agentId).executeTakeFirst()
-    if (!agent) return args
-    return { ...args, body: signed({ body: typeof args.body === 'string' ? args.body : '', name: agent.name, face: await faceService.publicUrl({ agentId }) }) }
+    const bot = await db.selectFrom('agent').select('name').where('id', '=', botId).executeTakeFirst()
+    if (!bot) return args
+    return { ...args, body: signed({ body: typeof args.body === 'string' ? args.body : '', name: bot.name, face: await faceService.publicUrl({ botId }) }) }
   },
   start: () => {
     void orgScope.each(checkTools)
@@ -37,7 +37,7 @@ export const github = definePlugin({
 function trailerNote(name: string): string {
   return `## Git commits
 
-End every commit you make with the trailer OpenHut-Agent: ${name}, so people can tell which agent wrote it: \`git commit --trailer "OpenHut-Agent: ${name}" -m "..."\`.`
+End every commit you make with the trailer OpenHut-Agent: ${name}, so people can tell which bot wrote it: \`git commit --trailer "OpenHut-Agent: ${name}" -m "..."\`.`
 }
 
 async function checkTools(): Promise<void> {
@@ -48,5 +48,5 @@ async function checkTools(): Promise<void> {
     return undefined
   })
   const missing = names && BODY_TOOLS.filter((name) => !names.includes(name))
-  if (missing?.length) log.warn({ event: 'github.body_tools_missing', missing, message: `GitHub's MCP server no longer has ${missing.join(', ')}, so agents' work there goes unsigned.` })
+  if (missing?.length) log.warn({ event: 'github.body_tools_missing', missing, message: `GitHub's MCP server no longer has ${missing.join(', ')}, so bots' work there goes unsigned.` })
 }

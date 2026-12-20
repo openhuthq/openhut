@@ -53,10 +53,9 @@
   --animate-spin: spin .8s linear infinite;
   --animate-spin-slow: spin 1.2s linear infinite;
   --animate-hop: hop .75s cubic-bezier(.3, 0, .3, 1);
-  --animate-settled-pop: pop .36s cubic-bezier(.2, .8, .2, 1);
-  --animate-settled-tick: settled-tick .28s .16s ease-out backwards;
-  --animate-settled-ring: settled-ring .6s .12s ease-out;
-  --animate-settled-away: settled-away .26s 2.24s ease-in forwards;
+  --animate-settled-pop: copy-pop .18s ease-out;
+  --animate-settled-tick: settled-tick .16s .04s ease-out backwards;
+  --animate-settled-away: settled-away .18s ease-out forwards;
 }
 
 @theme inline {
@@ -126,7 +125,7 @@
     --sidebar: #f5f5f5; --hover: #0000000a; --picked: #00000012; --canvas: #fcfcfc; --card: #ffffff; --raised: #ffffff; --soft: #0000000d; --mid: #e4e4e4;
     --hair: #ebebeb; --ink: #111111; --body: #363636; --mute: #6f6f6f; --mute-2: #a6a6a6;
     --tint: #00000005; --wait: #D9824A; --unread: #1680f3; --star: #f59312;
-    --primary: #4338ca; --primary-hover: #3730a3; --action: var(--primary); --on-primary: #fff; --breeze: var(--ink);
+    --primary: #1e3a8a; --primary-hover: #172f72; --action: var(--primary); --on-primary: #fff; --breeze: var(--ink);
     --night: #0b0b0c; --night-muted: #9a9aa2;
     --pass: oklch(61.7% .208 142.85); --fail: oklch(55% .185 27);
     --hue-slate: oklch(55% .03 255); --hue-sky: oklch(62% .11 230); --hue-blue: oklch(54% .17 275); --hue-violet: oklch(55% .15 295);
@@ -142,7 +141,7 @@
     --sidebar: #0e0e0e; --hover: #f5f5f50f; --picked: #f5f5f514; --canvas: #161616; --card: #1f1f1f; --raised: #2c2c2c; --soft: #f5f5f514; --mid: #f5f5f51f;
     --hair: #f5f5f512; --ink: #f5f5f5; --body: #f5f5f5d1; --mute: #f5f5f5ad; --mute-2: #f5f5f580;
     --tint: #f5f5f50d; --wait: #e0935f;
-    --primary: #4f46e5; --primary-hover: #4338ca; --action: #a5b4fc; --on-primary: #fff;
+    --primary: #2a4a9a; --primary-hover: #34559f; --action: var(--ink); --on-primary: #fff;
     --pass: oklch(72% .18 145); --fail: oklch(66% .19 25);
     --hue-slate: oklch(72% .03 255); --hue-sky: oklch(76% .1 230); --hue-blue: oklch(76% .12 275); --hue-violet: oklch(72% .13 295);
     --hue-teal: oklch(74% .08 190); --hue-green: oklch(74% .12 150); --hue-amber: oklch(78% .11 70); --hue-red: oklch(70% .13 25);
@@ -155,8 +154,6 @@
     --color-tone-red: #f08a8a; --color-tone-red-subtle: oklch(66% .19 25 / .16);
     --color-tone-amber: #e9b26a; --color-tone-amber-subtle: oklch(78% .12 70 / .14);
   }
-  :is([data-thread-view], .thread-surface) { --primary: #1e3a8a; --primary-hover: #172f72; --action: var(--primary) }
-  :root[data-theme='dark'] :is([data-thread-view], .thread-surface) { --primary: #2a4a9a; --primary-hover: #34559f; --action: var(--ink) }
 
   :root[data-theme='dark'] :is(.shadow-menu, .shadow-pop, .shadow-peek, .shadow-lift) { --tw-shadow-color: oklch(0% 0 0 / .5); --tw-ring-shadow: 0 0 0 1px oklch(100% 0 0 / .08) }
   :root[data-theme='dark'] :is(.shadow-dialog, .shadow-sheet) { --tw-shadow-color: oklch(0% 0 0 / .5) }
@@ -170,13 +167,13 @@
   button:disabled { cursor: not-allowed; opacity: .5 }
   :focus-visible { outline: none }
   ::placeholder { color: var(--mute) }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } .keep-motion { animation: spin 1.5s linear infinite !important } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important } }
 }
 
 @layer components {
   .logo-sprite { position: absolute; width: 0; height: 0; overflow: hidden }
 
-  .msg-t { --wash: color-mix(in oklch, var(--card), var(--ink) 2.5%); font-size: 16px; line-height: 1.625; color: var(--ink); overflow-wrap: anywhere }
+  .msg-t { --wash: color-mix(in oklch, var(--card), var(--ink) 2.5%); font-size: var(--text-base); line-height: 1.5; color: var(--ink); overflow-wrap: anywhere }
   .msg-t.compact { font-size: 14px; line-height: 1.55 }
   .msg-t.said { color: inherit; font-size: inherit; line-height: inherit }
   .msg-t.said :is(p, li) { white-space: pre-wrap }
@@ -217,18 +214,16 @@
   .msg-t .task-box svg { width: 12px; height: 12px }
   .msg-t :is(h1, h2, h3, h4, h5, h6) { margin: 24px 0 8px; font-weight: 600; line-height: 1.4 }
   .msg-t :is(h1, h2, h3, h4, h5, h6) + * { margin-top: 0 }
-  .msg-t h1 { font-size: 20px }
-  .msg-t h2 { font-size: 18px }
-  .msg-t :is(h3, h4, h5, h6) { font-size: 16px }
+  .msg-t :is(h1, h2, h3, h4, h5, h6) { font-size: var(--text-base) }
   .msg-t.compact :is(h1, h2, h3, h4, h5, h6) { margin: 12px 0 4px; font-size: 14px }
   .msg-t.doc { font-size: 15px; line-height: 1.55 }
   .msg-t.doc h1 { font-size: 20px }
   .msg-t.doc h2 { font-size: 17px }
   .msg-t.doc :is(h3, h4, h5, h6) { font-size: 15px }
   .msg-t a { color: inherit; text-decoration: underline; text-decoration-color: var(--mid); text-decoration-thickness: 1px; text-underline-offset: 3px }
-  .msg-t a:hover { text-decoration-color: currentColor }
+  @media (hover: hover) and (pointer: fine) { .msg-t a:hover { text-decoration-color: currentColor } }
   .msg-t a.link-chip { display: inline-flex; align-items: center; gap: 5px; vertical-align: -5px; max-width: 100%; padding: 2px 8px 2px 6px; border-radius: 6px; background: var(--soft); font-size: .875em; line-height: 1.6; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-  .msg-t a.link-chip:hover { background: var(--mid) }
+  @media (hover: hover) and (pointer: fine) { .msg-t a.link-chip:hover { background: var(--mid) } }
   .msg-t blockquote { border-left: 3px solid var(--mid); padding-left: 14px; color: var(--body) }
   .msg-t hr { border: 0; border-top: 1px solid var(--hair); margin: 24px 0 }
   .msg-t img { display: block; max-width: 100%; border-radius: 10px }
@@ -243,10 +238,10 @@
   .msg-t table { border-collapse: collapse; font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums }
   .msg-t :is(th, td) { border-bottom: 1px solid var(--hair); padding: 8px 12px; text-align: left; vertical-align: top; overflow-wrap: break-word }
   .msg-t tr:last-child > td { border-bottom: 0 }
-  @media (max-width: 640px) { .msg-t pre { white-space: pre-wrap; overflow-wrap: anywhere } }
+  @media (max-width: 640px), (pointer: coarse) and (max-height: 500px) { .msg-t pre { white-space: pre-wrap; overflow-wrap: anywhere } }
   .msg-t th { font-size: 13px; font-weight: 500; color: var(--mute) }
   .msg-t td code { white-space: nowrap }
-  @media (max-width: 640px) {
+  @media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
     .msg-t :is(th, td) { white-space: normal; padding: 8px 10px }
     .msg-t td:first-child { font-weight: 600 }
     .msg-t td code { white-space: normal }
@@ -258,7 +253,6 @@
 @keyframes hop { 0%, 100% { transform: none } 16% { transform: scale(1.1, .86) } 44% { transform: scale(.93, 1.1) translateY(-16%) } 62% { transform: scale(.97, 1.04) translateY(-4%) } 76% { transform: scale(1.08, .9) } }
 @keyframes pop { 0% { opacity: 0; scale: .4 } 60% { opacity: 1; scale: 1.1 } 100% { scale: 1 } }
 @keyframes settled-tick { from { stroke-dashoffset: 1 } }
-@keyframes settled-ring { from { opacity: .8 } to { opacity: 0; scale: 1.9 } }
 @keyframes settled-away { to { grid-template-rows: 0fr; opacity: 0 } }
 @keyframes copy-pop { from { transform: scale(.6); opacity: 0 } }
 @keyframes grow { from { opacity: 0; transform: scale(.94) translateY(8px) } }
@@ -300,7 +294,7 @@
 @layer base {
   * { scrollbar-width: thin; scrollbar-color: transparent transparent }
   @media (hover: hover) { *:hover { scrollbar-color: color-mix(in oklch, var(--ink) 20%, transparent) transparent } }
-  @media (max-width: 640px) {
+  @media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
     [data-slot=button], a[aria-label] { position: relative }
     [data-slot=button]::after, a[aria-label]::after { content: ''; position: absolute; inset: min(0px, calc(50% - 22px)) }
   }
@@ -348,8 +342,8 @@
   [data-model-picker]:has(input:focus) > :is(h3, [data-compact-effort]) { display: none }
 }
 
-@media (max-width: 640px) {
-  .rides-keyboard { transition: scale .4s var(--ease-spring), translate .4s var(--ease-spring), filter .4s var(--ease-spring), padding-bottom .32s cubic-bezier(.25, .9, .3, 1), margin-bottom .32s cubic-bezier(.25, .9, .3, 1), max-height .32s cubic-bezier(.25, .9, .3, 1), height .32s cubic-bezier(.25, .9, .3, 1) }
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
+  .rides-keyboard { transition: translate .42s var(--ease-spring) }
   html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none }
   body { font-size: 16px }
   [data-thread-view] { font-size: 14px }
@@ -371,7 +365,6 @@
   [data-sonner-toast] [data-icon] { margin: 0 !important }
   [data-sonner-toaster] { left: 0 !important; right: 0 !important; transform: none !important; width: 100% !important }
   html[data-keyboard] .composer-dock { padding-bottom: 4px }
-  html[data-keyboard-steady] .rides-keyboard { transition: scale .4s var(--ease-spring), translate .4s var(--ease-spring), filter .4s var(--ease-spring) }
   html[data-keyboard-steady] :is(.composer-dock, [data-thread-view] [aria-live]) { transition: none }
 }
 :root[data-theme='dark'] svg[data-art] { stroke: oklch(88% 0 0) }
@@ -389,12 +382,14 @@ html[data-native] :is(.msg-t, .msg-t *, [data-selectable], [data-selectable] *, 
   :root[data-theme='dark'] .float { background-color: oklch(100% 0 0 / .09); box-shadow: inset 0 0 0 .5px oklch(100% 0 0 / .12) }
 }
 @media (pointer: coarse) {
-  *:not([data-moves], [data-moves-inside] *), *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important }
+  *:not([data-moves]), *::before, *::after { animation: none !important; transition: none !important }
+  :is(input, textarea, select):not([type=checkbox], [type=radio], [type=range], [type=file]) { font-size: 16px }
+  :is(button, [role=button]) { touch-action: manipulation }
 }
 
 [data-answers] [data-slot=button]:not([data-tool]) { height: auto; min-height: 30px; max-width: 100%; justify-content: center; border-radius: 15px; padding: 4px 14px; white-space: normal }
-@media (max-width: 640px) {
-  [data-answers] [data-slot=button]:not([data-tool]) { min-height: 32px; border-radius: 16px }
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
+  [data-answers] [data-slot=button]:not([data-tool]) { min-height: 44px; border-radius: 12px }
 }
 
 @keyframes undo-in { from { translate: 0 120px } }

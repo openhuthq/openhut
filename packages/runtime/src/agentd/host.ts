@@ -7,10 +7,10 @@ import { memory } from './sandbox/memory.ts'
 import type { Mount, Sandboxes, SandboxSpec } from './sandbox/sandbox.ts'
 
 export const APP_GID = gidOf('openhut')
-export const AGENT_UID = 10000
-export const AGENT_USER = `${AGENT_UID}:${AGENT_UID}`
+export const BOT_UID = 10000
+export const BOT_USER = `${BOT_UID}:${BOT_UID}`
 export const AS_ROOT = process.getuid?.() === 0
-export const AGENT_OWNER = AS_ROOT ? { uid: AGENT_UID, gid: AGENT_UID } : undefined
+export const BOT_OWNER = AS_ROOT ? { uid: BOT_UID, gid: BOT_UID } : undefined
 export const TMP_MIB = 256
 export const box: Sandboxes = config.fakeSandbox ? memory : config.boatUrl ? boat : docker
 
@@ -18,7 +18,7 @@ export function home(id: string): string {
   return `${config.data}/agents/${id}`
 }
 
-export function agentIds(): string[] {
+export function botIds(): string[] {
   return readdirSync(`${config.data}/agents`).filter((name) => ID.test(name))
 }
 
@@ -31,13 +31,13 @@ export function conf(id: string): string {
 }
 
 export function scratchSpec({ id, mounts, tmpfs }: { id: string; mounts: Mount[]; tmpfs: SandboxSpec['tmpfs'] }): Omit<SandboxSpec, 'entrypoint' | 'command'> {
-  return { id, image: config.image, cpus: 1, memoryMib: TMP_MIB, user: AGENT_USER, env: {}, mounts, tmpfs, labels: {} }
+  return { id, image: config.image, cpus: 1, memoryMib: TMP_MIB, user: BOT_USER, env: {}, mounts, tmpfs, labels: {} }
 }
 
 export function writeIfChanged(path: string, body: string): boolean {
   const changed = !existsSync(path) || readFileSync(path, 'utf8') !== body
   if (changed) writeFileSync(path, body)
-  own({ path, uid: 0, gid: AGENT_UID, mode: 0o640 })
+  own({ path, uid: 0, gid: BOT_UID, mode: 0o640 })
   return changed
 }
 

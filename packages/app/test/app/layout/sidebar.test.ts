@@ -9,5 +9,5 @@ test('the sidebar shows no update card: updates live only in Settings › Admin'
 })
 
 test('Who has access puts the access icon first so the reversed touch row shows it on the right', () => {
-  assert.ok(source.includes('<I icon={accessIcons[accessOf(agent)]} size={16} />Who has access'))
+  assert.ok(source.includes('<I icon={accessIcons[accessOf(bot)]} size={16} />Who has access'))
 })

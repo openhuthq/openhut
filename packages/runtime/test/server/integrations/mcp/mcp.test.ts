@@ -30,7 +30,7 @@ test('an address nothing answers on says to check the address and that the serve
 })
 
 test('a local address says OpenHut never connects there', async () => {
-  await assert.rejects(mcp.probe({ url: 'http://localhost:45678/mcp', headers: undefined }), { message: 'Couldn’t connect to localhost:45678. OpenHut doesn’t connect to this computer, its agents or local addresses. Use the server’s public address.' })
+  await assert.rejects(mcp.probe({ url: 'http://localhost:45678/mcp', headers: undefined }), { message: 'Couldn’t connect to localhost:45678. OpenHut doesn’t connect to this computer, its bots or local addresses. Use the server’s public address.' })
 })
 
 test('only a 401 or 403 counts as asking for a sign-in', { skip: !lan }, async () => {

@@ -2,13 +2,13 @@ import { UsageDoc, type Conversation, type ConversationView, type LiveState, typ
 import { DEFAULT_EFFORT, Effort, reasons } from '@openhut/common/models/provider.ts'
 import type { Slots } from '../plugins/models/model-slots.ts'
 import { config } from '../server/platform/config.ts'
-import { gatewayOf, type AgentCtx, type ChatEvent, type Loop } from '../core/agent.ts'
+import { gatewayOf, type BotCtx, type ChatEvent, type Loop } from '../core/bot.ts'
 import { pluginsFor } from '../core/plugins.ts'
-import { agentContext } from '../server/agents/agent-service.ts'
+import { botContext } from '../server/bots/bot-service.ts'
 import { agentd, forgetStates } from '../server/platform/agentd.ts'
 import { db } from '../server/platform/db.ts'
-import { memoryService } from '../server/agents/memory-service.ts'
-import { skillService } from '../server/agents/skill-service.ts'
+import { memoryService } from '../server/bots/memory-service.ts'
+import { skillService } from '../server/bots/skill-service.ts'
 import { library } from './library.ts'
 import { sessions } from './sessions.ts'
 
@@ -36,14 +36,14 @@ export const loop: Loop = {
     return change
   },
 
-  async *chat({ agent, session, message, system, signal, id, onTokens }) {
-    const row = await db.selectFrom('agent').selectAll().where('id', '=', agent.id).executeTakeFirstOrThrow()
-    const full = { ...await agentContext(row), gateway: gatewayOf(row.net) }
-    const gatewayAgent = { id: row.id, owner_id: row.owner_id, net: row.net, profile: row.profile }
-    const known = await sessions.get({ agentId: agent.id, key: session })
-    const conversation = await library.conversation({ known, agent: gatewayAgent, session })
-    if (String(conversation.id) !== known) await sessions.set({ agentId: agent.id, key: session, session: String(conversation.id) })
-    const model = library.model({ agentId: agent.id, token: full.token, slots: full.agent.slots })
+  async *chat({ agent: bot, session, message, system, signal, id, onTokens }) {
+    const row = await db.selectFrom('agent').selectAll().where('id', '=', bot.id).executeTakeFirstOrThrow()
+    const full = { ...await botContext(row), gateway: gatewayOf(row.net) }
+    const gatewayBot = { id: row.id, owner_id: row.owner_id, net: row.net, profile: row.profile }
+    const known = await sessions.get({ botId: bot.id, key: session })
+    const conversation = await library.conversation({ known, bot: gatewayBot, session })
+    if (String(conversation.id) !== known) await sessions.set({ botId: bot.id, key: session, session: String(conversation.id) })
+    const model = library.model({ botId: bot.id, token: full.token, slots: full.agent.slots })
     await conversation.configure({ model, thinkingLevel: thinkingOf(full.agent), instructions: await promptOf({ ctx: full, system }) }, ctx)
 
     const queue: ChatEvent[] = []
@@ -99,8 +99,8 @@ export const loop: Loop = {
   },
 }
 
-function envOf(full: AgentCtx): Record<string, string> {
-  const parts = pluginsFor(full.agent).map((plugin) => plugin.agent?.(full) ?? {})
+function envOf(full: BotCtx): Record<string, string> {
+  const parts = pluginsFor(full.agent).map((plugin) => plugin.bot?.(full) ?? {})
   return Object.assign({ OPENHUT_GATEWAY: full.gateway, OPENHUT_AGENT_TOKEN: full.token }, ...parts.map((part) => part.secrets))
 }
 
@@ -108,8 +108,8 @@ function quoted(value: string): string {
   return `'${value.replaceAll('\'', '\'\\\'\'')}'`
 }
 
-async function promptOf({ ctx: full, system }: { ctx: Parameters<NonNullable<ReturnType<typeof pluginsFor>[number]['agent']>>[0]; system: string }): Promise<string> {
-  const prompts = pluginsFor(full.agent).flatMap((plugin) => plugin.agent?.(full).instructions?.trim() || [])
+async function promptOf({ ctx: full, system }: { ctx: Parameters<NonNullable<ReturnType<typeof pluginsFor>[number]['bot']>>[0]; system: string }): Promise<string> {
+  const prompts = pluginsFor(full.agent).flatMap((plugin) => plugin.bot?.(full).instructions?.trim() || [])
   const [remembered, learned] = await Promise.all([memoryService.entries(full.agent.id), skillService.learned(full.agent.id)])
   return [...prompts, DESCRIBE, ...remembered.length ? [`${MEMORY}\n${remembered.map((entry) => `- ${entry}`).join('\n')}`] : [], ...learned.length ? [`${SKILLS}\n${learned.join('\n')}`] : [], system.trim()].filter(Boolean).join('\n\n')
 }
@@ -186,8 +186,8 @@ export async function unstick({ conversation, submission, live }: { conversation
 
 function reasonOf(settled: { status: string; reason?: unknown }): string {
   const reason = settled.reason as { reason?: string; detail?: string } | string | undefined
-  if (typeof reason === 'string') return `The agent couldn't answer: ${reason}.`
-  return `The agent couldn't answer: ${[reason?.reason, reason?.detail].filter(Boolean).join(', ') || 'unknown error'}.`
+  if (typeof reason === 'string') return `The bot couldn't answer: ${reason}.`
+  return `The bot couldn't answer: ${[reason?.reason, reason?.detail].filter(Boolean).join(', ') || 'unknown error'}.`
 }
 
 export const thinkingOf = ({ slots, effort }: { slots: Slots; effort?: string }): Effort | 'off' => reasons(slots.primary.provider) ? Effort.safeParse(effort).data ?? DEFAULT_EFFORT : 'off'

@@ -14,7 +14,7 @@ import { config } from '../../../src/server/platform/config.ts'
 import { webApp } from '../../../src/server/platform/web-app.ts'
 import { seal, sha } from '../../../src/server/platform/secrets.ts'
 import { addPeople } from '../../server/people.ts'
-import { agentTools } from '../../helpers/agent-tools.ts'
+import { botTools } from '../../helpers/bot-tools.ts'
 
 await migrate()
 await addPeople([
@@ -53,7 +53,7 @@ test('paths are cleaned and .. is refused', () => {
   assert.equal(kindOf('data.csv'), 'file')
 })
 
-test('who can see: agent users manage, named people and the team view, a link needs the token', () => {
+test('who can see: bot users manage, named people and the team view, a link needs the token', () => {
   const base = { people: ['pal@example.com'] }
   for (const access of ['private', 'team', 'link'] as const) {
     assert.equal(roleOf({ uses: true, email: 'own@example.com', access, ...base }), 'manage')
@@ -81,27 +81,27 @@ test('a signature expires and can\'t be moved to another artifact or changed', (
 })
 
 test('publish needs an entry, keeps to the limits, and a stale ver saves nothing', async () => {
-  await assert.rejects(artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'a.css', text: '' }, { path: 'b.js', text: '' }] }), /index.html, or exactly one file/)
-  await assert.rejects(artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: '../x.html', text: '' }] }), /outside/)
-  await assert.rejects(artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'big.bin', base64: Buffer.alloc(10 * 1024 * 1024 + 1).toString('base64') }] }), /10 MB/)
+  await assert.rejects(artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'a.css', text: '' }, { path: 'b.js', text: '' }] }), /index.html, or exactly one file/)
+  await assert.rejects(artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: '../x.html', text: '' }] }), /outside/)
+  await assert.rejects(artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'big.bin', base64: Buffer.alloc(10 * 1024 * 1024 + 1).toString('base64') }] }), /10 MB/)
   const since = new Date()
-  const made = await artifactService.publish({ agentId: 'ag_artone', threadId: 'th_a', createdBy: 'usr_artown', files: [{ path: 'index.html', text: page }, { path: 'chart.js', text: 'draw()' }] })
+  const made = await artifactService.publish({ botId: 'ag_artone', threadId: 'th_a', createdBy: 'usr_artown', files: [{ path: 'index.html', text: page }, { path: 'chart.js', text: 'draw()' }] })
   assert.deepEqual({ title: made.title, ver: made.ver, entry: made.entry, kind: made.kind, access: made.access }, { title: 'Order sync failures', ver: 1, entry: 'index.html', kind: 'page', access: 'private' })
-  assert.equal(artifactService.card({ agentId: 'ag_artone', threadId: 'th_b', since }), undefined)
-  assert.deepEqual(artifactService.card({ agentId: 'ag_artone', threadId: 'th_a', since }), { type: 'data-artifact', data: { id: made.id, title: made.title, kind: 'page', access: 'private', size: Buffer.byteLength(page) } })
-  assert.equal(artifactService.card({ agentId: 'ag_artone', threadId: 'th_a', since }), undefined)
-  const next = await artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', artifact: made.id, ver: 1, files: [{ path: 'chart.js', text: 'drawMore()' }] })
+  assert.equal(artifactService.card({ botId: 'ag_artone', threadId: 'th_b', since }), undefined)
+  assert.deepEqual(artifactService.card({ botId: 'ag_artone', threadId: 'th_a', since }), { type: 'data-artifact', data: { id: made.id, title: made.title, kind: 'page', access: 'private', size: Buffer.byteLength(page) } })
+  assert.equal(artifactService.card({ botId: 'ag_artone', threadId: 'th_a', since }), undefined)
+  const next = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', artifact: made.id, ver: 1, files: [{ path: 'chart.js', text: 'drawMore()' }] })
   assert.equal(next.ver, 2)
-  await assert.rejects(artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', artifact: made.id, ver: 1, files: [{ path: 'chart.js', text: 'lost' }] }), /Changed since you read it \(now v2\)/)
-  assert.equal(await artifactService.read({ agentId: 'ag_artone', artifact: made.id, path: 'chart.js' }), 'drawMore()')
-  await assert.rejects(artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', artifact: made.id, remove: ['index.html'], files: [] }), /Keep index.html/)
-  await assert.rejects(artifactService.publish({ agentId: 'ag_arttwo', createdBy: 'usr_artown', artifact: made.id, files: [{ path: 'x.js', text: '' }] }), /no artifact/)
-  assert.equal(JSON.parse(await artifactService.read({ agentId: 'ag_artone', artifact: made.id })).files.length, 2)
-  assert.match(await artifacts.tools.read_artifact.run({}, { agent: { id: 'ag_artone', owner_id: 'usr_artown', net: 120 }, origin: {} }) as string, new RegExp(`${made.id} · Order sync failures · ver 2 · private`))
+  await assert.rejects(artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', artifact: made.id, ver: 1, files: [{ path: 'chart.js', text: 'lost' }] }), /Changed since you read it \(now v2\)/)
+  assert.equal(await artifactService.read({ botId: 'ag_artone', artifact: made.id, path: 'chart.js' }), 'drawMore()')
+  await assert.rejects(artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', artifact: made.id, remove: ['index.html'], files: [] }), /Keep index.html/)
+  await assert.rejects(artifactService.publish({ botId: 'ag_arttwo', createdBy: 'usr_artown', artifact: made.id, files: [{ path: 'x.js', text: '' }] }), /no artifact/)
+  assert.equal(JSON.parse(await artifactService.read({ botId: 'ag_artone', artifact: made.id })).files.length, 2)
+  assert.match(await artifacts.tools.read_artifact.run({}, { bot: { id: 'ag_artone', owner_id: 'usr_artown', net: 120 }, origin: {} }) as string, new RegExp(`${made.id} · Order sync failures · ver 2 · private`))
 })
 
 test('over HTTP: the owner opens and shares, others get 404 until it is shared, and files carry the sandbox', async () => {
-  const made = await artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'index.html', text: page }, { path: 'chart.js', text: 'draw()' }] })
+  const made = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'index.html', text: page }, { path: 'chart.js', text: 'draw()' }] })
   const view = (await app.inject({ url: `/api/artifacts/${made.id}`, headers: as('own') })).json()
   assert.equal(view.canManage, true)
   assert.equal((await app.inject({ url: `/api/artifacts/${made.id}`, headers: as('out') })).statusCode, 404)
@@ -137,10 +137,10 @@ test('over HTTP: the owner opens and shares, others get 404 until it is shared, 
   assert.equal((await app.inject({ url: `${base}missing.css` })).statusCode, 404)
   assert.equal((await app.inject({ url: `/a/${made.id}/${sign({ id: 'art_other' })}/index.html` })).statusCode, 404)
 
-  const pdf = await artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'q4.pdf', base64: Buffer.from('%PDF-1.4').toString('base64') }] })
+  const pdf = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'q4.pdf', base64: Buffer.from('%PDF-1.4').toString('base64') }] })
   const pdfRes = await app.inject({ url: `/a/${pdf.id}/${sign({ id: pdf.id })}/q4.pdf` })
   assert.deepEqual([pdfRes.headers['content-type'], pdfRes.headers['content-disposition'], pdfRes.headers['content-security-policy']], ['application/pdf', 'inline', 'frame-ancestors \'self\''])
-  const csv = await artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'failed orders.csv', text: 'a,b' }] })
+  const csv = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'failed orders.csv', text: 'a,b' }] })
   assert.equal((await app.inject({ url: `/a/${csv.id}/${sign({ id: csv.id })}/` })).headers['content-disposition'], 'attachment; filename="failed_orders.csv"')
 
   assert.equal((await app.inject({ method: 'DELETE', url: `/api/artifacts/${made.id}`, headers: as('own') })).statusCode, 204)
@@ -154,17 +154,17 @@ test('the public /share page is the app, served without sign-in', async () => {
   assert.match(String(res.headers['content-type']), /text\/html/)
 })
 
-test('a title the agent chose stays when it republishes, and a page without one follows its <title>', async () => {
-  const named = await artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', title: 'Weekly sync report', files: [{ path: 'index.html', text: page }] })
-  const again = await artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', artifact: named.id, files: [{ path: 'index.html', text: page.replace('Order sync failures', 'Something else') }] })
+test('a title the bot chose stays when it republishes, and a page without one follows its <title>', async () => {
+  const named = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', title: 'Weekly sync report', files: [{ path: 'index.html', text: page }] })
+  const again = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', artifact: named.id, files: [{ path: 'index.html', text: page.replace('Order sync failures', 'Something else') }] })
   assert.equal(again.title, 'Weekly sync report')
-  const plain = await artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'index.html', text: page }] })
-  const renamed = await artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', artifact: plain.id, files: [{ path: 'index.html', text: page.replace('Order sync failures', 'Order sync, fixed') }] })
+  const plain = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'index.html', text: page }] })
+  const renamed = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', artifact: plain.id, files: [{ path: 'index.html', text: page.replace('Order sync failures', 'Order sync, fixed') }] })
   assert.equal(renamed.title, 'Order sync, fixed')
 })
 
 test('a folder path opens its index.html before the entry, and an odd signature is a 404, not an error', async () => {
-  const site = await artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'index.html', text: page }, { path: 'docs/index.html', text: 'docs' }] })
+  const site = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'index.html', text: page }, { path: 'docs/index.html', text: 'docs' }] })
   const base = `/a/${site.id}/${sign({ id: site.id })}/`
   assert.equal((await app.inject({ url: `${base}docs` })).body, withNewTabs('docs'))
   assert.equal((await app.inject({ url: `${base}docs/` })).body, withNewTabs('docs'))
@@ -174,22 +174,22 @@ test('a folder path opens its index.html before the entry, and an odd signature 
   assert.equal((await app.inject({ url: `/a/${site.id}/${exp}.${encodeURIComponent('é'.repeat(mac!.length))}/index.html` })).statusCode, 404)
 })
 
-test('an agent publishes a PDF of several MB, and the card waits in the app thread it came from', async () => {
-  const client = await agentTools('ag_artone')
+test('a bot publishes a PDF of several MB, and the card waits in the app thread it came from', async () => {
+  const client = await botTools('ag_artone')
   const since = new Date()
   const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(3 * 1024 * 1024, 32)]).toString('base64')
   const text = (await client.callTool({ name: 'publish_artifact', arguments: { description: 'Publish the contract', files: [{ path: 'contract.pdf', base64: pdf }], origin: { platform: 'api_server', chat_id: 'th_gw.2' } } })).content[0]!.text
   assert.match(text, /^Published "contract.pdf"/)
-  assert.equal(artifactService.card({ agentId: 'ag_artone', threadId: 'th_other', since }), undefined)
-  assert.equal(artifactService.card({ agentId: 'ag_artone', threadId: 'th_gw', since })?.data.kind, 'pdf')
+  assert.equal(artifactService.card({ botId: 'ag_artone', threadId: 'th_other', since }), undefined)
+  assert.equal(artifactService.card({ botId: 'ag_artone', threadId: 'th_gw', since })?.data.kind, 'pdf')
   await client.callTool({ name: 'publish_artifact', arguments: { description: 'Publish a note', files: [{ path: 'n.md', text: '# n' }], origin: { platform: 'slack', chat_id: 'C1' } } })
-  assert.equal(artifactService.card({ agentId: 'ag_artone', threadId: 'C1', since }), undefined)
+  assert.equal(artifactService.card({ botId: 'ag_artone', threadId: 'C1', since }), undefined)
 })
 
 test('each publish keeps the earlier version: its files, its title and note, for managers only', async () => {
-  const one = await artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'index.html', text: '<title>CRM</title>one' }, { path: 'a.css', text: 'a1' }] })
-  await artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', artifact: one.id, note: 'New styles', files: [{ path: 'a.css', text: 'a2' }] })
-  const three = await artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', artifact: one.id, note: 'Dropped styles', files: [{ path: 'index.html', text: '<title>CRM</title>three' }], remove: ['a.css'] })
+  const one = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'index.html', text: '<title>CRM</title>one' }, { path: 'a.css', text: 'a1' }] })
+  await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', artifact: one.id, note: 'New styles', files: [{ path: 'a.css', text: 'a2' }] })
+  const three = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', artifact: one.id, note: 'Dropped styles', files: [{ path: 'index.html', text: '<title>CRM</title>three' }], remove: ['a.css'] })
   assert.equal(three.ver, 3)
   const view = (await app.inject({ url: `/api/artifacts/${one.id}`, headers: as('own') })).json()
   assert.deepEqual(view.versions.map((each: { ver: number; note: string }) => [each.ver, each.note]), [[3, 'Dropped styles'], [2, 'New styles'], [1, '']])
@@ -200,16 +200,16 @@ test('each publish keeps the earlier version: its files, its title and note, for
   assert.match((await at(2, 'index.html')).body, /one/)
   assert.equal((await at(3, 'a.css')).statusCode, 404)
   assert.match((await at(3, 'index.html')).body, /three/)
-  assert.equal(JSON.parse(await artifactService.read({ agentId: 'ag_artone', artifact: one.id, ver: 2 })).files.length, 2)
-  assert.equal(await artifactService.read({ agentId: 'ag_artone', artifact: one.id, ver: 1, path: 'a.css' }), 'a1')
-  await assert.rejects(artifactService.read({ agentId: 'ag_artone', artifact: one.id, ver: 9 }), /no version 9/)
+  assert.equal(JSON.parse(await artifactService.read({ botId: 'ag_artone', artifact: one.id, ver: 2 })).files.length, 2)
+  assert.equal(await artifactService.read({ botId: 'ag_artone', artifact: one.id, ver: 1, path: 'a.css' }), 'a1')
+  await assert.rejects(artifactService.read({ botId: 'ag_artone', artifact: one.id, ver: 9 }), /no version 9/)
   await app.inject({ method: 'PATCH', url: `/api/artifacts/${one.id}`, headers: as('own'), payload: { access: 'team' } })
   assert.equal((await app.inject({ url: `/api/artifacts/${one.id}`, headers: as('pal') })).json().versions, undefined)
 })
 
 test('only the last 20 versions are kept', async () => {
-  const made = await artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'index.html', text: 'v1' }] })
-  for (let ver = 2; ver <= 22; ver++) await artifactService.publish({ agentId: 'ag_artone', createdBy: 'usr_artown', artifact: made.id, files: [{ path: 'index.html', text: `v${ver}` }] })
+  const made = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'index.html', text: 'v1' }] })
+  for (let ver = 2; ver <= 22; ver++) await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', artifact: made.id, files: [{ path: 'index.html', text: `v${ver}` }] })
   const kept = await db.selectFrom('artifact_version').select('ver').where('artifact_id', '=', made.id).orderBy('ver').execute()
   assert.deepEqual([kept.at(0)?.ver, kept.length], [3, 20])
   assert.equal((await db.selectFrom('artifact_file').select('from_ver').where('artifact_id', '=', made.id).execute()).length, 20)

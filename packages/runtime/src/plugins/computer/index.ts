@@ -16,6 +16,6 @@ Never reach the browser another way while a person is using it: no second agent-
 
 export const computer = definePlugin({
   name: 'computer',
-  routes: () => ({ '/api/agents': computerRoutes }),
-  agent: ({ agent }) => ({ instructions: agent.web_browser ? BROWSER_NOTE : '' }),
+  routes: () => ({ '/api/bots': computerRoutes }),
+  bot: ({ agent: bot }) => ({ instructions: bot.web_browser ? BROWSER_NOTE : '' }),
 })

@@ -1,6 +1,10 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { backs } from './taps.ts'
-import { slide } from './media.ts'
+import { cancelSlide, slide } from './media.ts'
+
+export function overlayOpen() {
+  return !!document.querySelector(':is([role=dialog], [role=alertdialog], [role=menu], [role=listbox], [data-popup-open]):not([inert], [inert] *, [aria-hidden=true], [data-ending-style], [data-closed])')
+}
 
 const EDGE = 24
 const TOASTS = '[data-toasts]'
@@ -52,6 +56,7 @@ function move(event: TouchEvent) {
   swipe.speed = (touch.clientX - swipe.last.x) / Math.max(1, event.timeStamp - swipe.last.at)
   swipe.last = { x: touch.clientX, at: event.timeStamp }
   if (!swipe.element && (dx < 6 || Math.abs(touch.clientY - swipe.y) > dx)) { if (dx < 0) reset(); return }
+  if (!swipe.element) cancelSlide(element)
   swipe.element = element
   event.preventDefault()
   element.style.transition = 'none'
@@ -77,7 +82,7 @@ if (typeof document !== 'undefined') {
   // Dialogs handle Escape through Base UI. Only the frontmost route should pop.
   addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || !event.cancelable || event.defaultPrevented || event.isComposing || event.repeat) return
-    if (document.querySelector('[role=dialog], [role=alertdialog], [role=menu], [role=listbox], [data-popup-open]')) return
+    if (overlayOpen()) return
     const owner = top()
     if (!owner?.page.current?.querySelector('[data-phone-nav]')) return
     event.preventDefault()

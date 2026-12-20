@@ -25,8 +25,8 @@ export const apns = {
 }
 
 export function payloadOf(alert: Alert) {
-  const agent = { id: alert.group, name: alert.title, ...alert.face ? { face: alert.face } : {} }
-  return { aps: { alert: { title: alert.title, body: alert.body }, sound: 'default', 'thread-id': alert.group, 'mutable-content': 1 }, url: alert.url, agent, thread: alert.collapse }
+  const bot = { id: alert.group, name: alert.title, ...alert.face ? { face: alert.face } : {} }
+  return { aps: { alert: { title: alert.title, body: alert.body }, sound: 'default', 'thread-id': alert.group, 'mutable-content': 1 }, url: alert.url, agent: bot, thread: alert.collapse }
 }
 
 function post({ apple, path, payload, collapse }: { apple: NonNullable<typeof config.apns>; path: string; payload: string; collapse: string }): Promise<{ status: number; reason?: string }> {

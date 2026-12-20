@@ -3,7 +3,7 @@ import * as z from 'zod'
 import { sql, type Kysely, type Selectable } from 'kysely'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { ApproveAsk, DeclineAsk, ListAsks, type Ask } from '@openhut/common/asks/ask.ts'
-import { agentService } from '../server/agents/agent-service.ts'
+import { botService } from '../server/bots/bot-service.ts'
 import { Origin } from '../plugins/inbox/routines.ts'
 import { allowOnly, db } from '../server/platform/db.ts'
 import type { Database } from '../server/platform/db-schema.ts'
@@ -32,26 +32,26 @@ const answering = new Map<string, Promise<Ask>>()
 type Row = Selectable<Database['ask']>
 type Kind = AskKind<z.ZodObject, z.ZodObject | undefined>
 
-export function ask({ kind, input, description, agent, origin }: { kind: string; input: unknown; description?: string; agent: { id: string }; origin: unknown }): Promise<string> {
+export function ask({ kind, input, description, bot, origin }: { kind: string; input: unknown; description?: string; bot: { id: string }; origin: unknown }): Promise<string> {
   const run = kindOf(kind).auto ? asks.apply : asks.create
-  return run({ agentId: agent.id, kind, input, description: description ?? '', origin })
+  return run({ botId: bot.id, kind, input, description: description ?? '', origin })
 }
 
 export const isAsk = (text: string): boolean => text.endsWith(ANSWER_LATER)
 
 export const asks = {
-  async create({ agentId, kind, input, description, origin, unattended = false }: { agentId: string; kind: string; input: unknown; description: string; origin: unknown; unattended?: boolean }): Promise<string> {
+  async create({ botId, kind, input, description, origin, unattended = false }: { botId: string; kind: string; input: unknown; description: string; origin: unknown; unattended?: boolean }): Promise<string> {
     const { said, from, parsed } = checked({ kind, input, description, origin })
     const same = JSON.stringify(parsed)
     const now = Date.now()
-    const person = await personFor({ agentId, origin: from })
-    const open = await db.selectFrom('ask').selectAll().where('agent_id', '=', agentId).where('kind', '=', kind).where('status', '=', 'open').where('input', '=', same)
+    const person = await personFor({ botId, origin: from })
+    const open = await db.selectFrom('ask').selectAll().where('agent_id', '=', botId).where('kind', '=', kind).where('status', '=', 'open').where('input', '=', same)
       .$if(anyone({ kind, input: same }), (query) => query.where('member_id', 'is not distinct from', person)).executeTakeFirst()
     const asked = { origin: JSON.stringify(from), member_id: person, carry_on_at: unattended ? new Date(now + CARRY_ON_MS) : null, expires_at: unattended ? new Date(now + UNATTENDED_MS) : null }
     const row = open
       ? await db.updateTable('ask').set(asked).where('id', '=', open.id).returningAll().executeTakeFirstOrThrow()
-      : await db.insertInto('ask').values({ id: newId('ask'), agent_id: agentId, kind, input: same, title: await kindOf(kind).title({ agentId, input: parsed }), why: said, ...asked }).returningAll().executeTakeFirstOrThrow()
-    if (!open) emit({ name: 'ask.created', target: { type: 'ask', id: row.id, agentId, kind } })
+      : await db.insertInto('ask').values({ id: newId('ask'), agent_id: botId, kind, input: same, title: await kindOf(kind).title({ botId, input: parsed }), why: said, ...asked }).returningAll().executeTakeFirstOrThrow()
+    if (!open) emit({ name: 'ask.created', target: { type: 'ask', id: row.id, agentId: botId, kind } })
     const late = row.carry_on_at ? ' If nobody answers in 30 minutes, OpenHut tells you to carry on without it; they can still answer for 24 hours.' : ''
     const replies = kindOf(kind).replies
     const sent = replies ? `Sent "${row.title}" (${row.id}).` : `Asked for approval (${row.id}): ${row.title}. Nothing has changed yet.`
@@ -59,17 +59,17 @@ export const asks = {
     return `${sent}${late} Tell the person in one line that it waits for ${whose} ${replies ? 'answer' : 'approval'} on the card below or in OpenHut, then stop. ${ANSWER_LATER}`
   },
 
-  async apply({ agentId, kind, input, description, origin }: { agentId: string; kind: string; input: unknown; description: string; origin: unknown }): Promise<string> {
+  async apply({ botId, kind, input, description, origin }: { botId: string; kind: string; input: unknown; description: string; origin: unknown }): Promise<string> {
     const { said, from, parsed } = checked({ kind, input, description, origin })
     const found = kindOf(kind)
     if (!found.auto) throw new HttpError(500, `The ask ${kind} needs approval.`)
-    const actor = await agentService.ownerOf({ id: agentId })
-    const before = await found.auto.before({ agentId })
+    const actor = await botService.ownerOf({ id: botId })
+    const before = await found.auto.before({ botId })
     const id = newId('ask')
-    const title = await found.title({ agentId, input: parsed, applied: true })
-    const note = await found.run({ actor, ask: { id, agentId, input: parsed, description: said, origin: from }, answer: found.answer ? parsed : undefined })
-    await db.insertInto('ask').values({ id, agent_id: agentId, kind, input: JSON.stringify({ ...parsed, before }), title, why: said, origin: JSON.stringify(from), status: 'done', answered_at: new Date(), reply: `Done: ${title}.` }).execute()
-    emit({ name: 'ask.done', actor, target: { type: 'ask', id, agentId, kind }, properties: { auto: true } })
+    const title = await found.title({ botId, input: parsed, applied: true })
+    const note = await found.run({ actor, ask: { id, agentId: botId, input: parsed, description: said, origin: from }, answer: found.answer ? parsed : undefined })
+    await db.insertInto('ask').values({ id, agent_id: botId, kind, input: JSON.stringify({ ...parsed, before }), title, why: said, origin: JSON.stringify(from), status: 'done', answered_at: new Date(), reply: `Done: ${title}.` }).execute()
+    emit({ name: 'ask.done', actor, target: { type: 'ask', id, agentId: botId, kind }, properties: { auto: true } })
     return `Done: ${title}. It's in effect now; your owner can undo it in OpenHut.${note ? ` ${note}` : ''} Tell the chat in one line what you changed.`
   },
 
@@ -101,11 +101,11 @@ export const asks = {
     return askOf(await owned({ actor, id }))
   },
 
-  async list({ actor, agentId }: { actor: Caller; agentId: string }): Promise<Ask[]> {
+  async list({ actor, botId }: { actor: Caller; botId: string }): Promise<Ask[]> {
     await sweep()
-    const owner = (await agentService.find({ id: agentId })).owner === actor.email
+    const owner = (await botService.find({ id: botId })).owner === actor.email
     const cards = Object.entries(kinds()).flatMap(([name, kind]) => kind.replies ? [name] : [])
-    const rows = await db.selectFrom('ask').selectAll().where('agent_id', '=', agentId)
+    const rows = await db.selectFrom('ask').selectAll().where('agent_id', '=', botId)
       .where((eb) => eb.or([eb('kind', 'not in', ['', ...cards]), eb('member_id', '=', actor.id), ...owner ? [eb('member_id', 'is', null)] : []]))
       .orderBy('created_at', 'desc').orderBy('id', 'desc').limit(50).execute()
     return asksOf(rows)
@@ -116,12 +116,12 @@ export const asks = {
     return asksOf(await answerable({ actor }))
   },
 
-  async waitingAgents({ actor }: { actor: Caller }): Promise<Set<string>> {
+  async waitingBots({ actor }: { actor: Caller }): Promise<Set<string>> {
     return new Set((await answerable({ actor })).map((row) => row.agent_id))
   },
 
-  async inChat({ agentId, since }: { agentId: string; since: Date }): Promise<string[]> {
-    const rows = await db.selectFrom('ask').select(['id', 'origin']).where('agent_id', '=', agentId).where('created_at', '>=', since).orderBy('created_at').execute()
+  async inChat({ botId, since }: { botId: string; since: Date }): Promise<string[]> {
+    const rows = await db.selectFrom('ask').select(['id', 'origin']).where('agent_id', '=', botId).where('created_at', '>=', since).orderBy('created_at').execute()
     return rows.map((row) => row.id)
   },
 
@@ -221,8 +221,8 @@ export function asksPlugin(list: Plugin[]): Plugin {
     migrate: createTables,
     routes: () => ({ '/api/asks': controller }),
     tools,
-    afterTurn: async ({ agentId, since }) => {
-      const ids = await asks.inChat({ agentId, since })
+    afterTurn: async ({ botId, since }) => {
+      const ids = await asks.inChat({ botId, since })
       return ids.length ? { type: 'data-asks', data: ids } : undefined
     },
     start: () => {
@@ -261,12 +261,12 @@ function toolOf({ name, kind, description }: { name: string; kind: Kind; descrip
   if (kind.auto) return defineTool({
     description,
     input: { description: AskDescription, ...kind.input.shape },
-    run: async ({ description, ...input }, { agent, origin }) => asks.apply({ agentId: agent.id, kind: name, input, description: String(description), origin }),
+    run: async ({ description, ...input }, { bot, origin }) => asks.apply({ botId: bot.id, kind: name, input, description: String(description), origin }),
   })
   return defineTool({
     description: `${description} ${kind.replies ? 'They answer' : `${kind.anyone ? 'A person' : 'Your owner'} approves it`} in OpenHut first: the call returns at once, and the answer comes back to you as a message.`,
     input: { description: AskDescription, ...kind.input.shape },
-    run: async ({ description, ...input }, { agent, origin }) => asks.create({ agentId: agent.id, kind: name, input, description: String(description), origin }),
+    run: async ({ description, ...input }, { bot, origin }) => asks.create({ botId: bot.id, kind: name, input, description: String(description), origin }),
   })
 }
 
@@ -290,7 +290,7 @@ async function approving({ actor, id, answer }: { actor: Caller; id: string; ans
   if (given && !given.success) throw new HttpError(400, `That answer isn't valid. ${z.prettifyError(given.error)}`)
   const edits = given?.data ? pick({ from: given.data, keys: Object.keys(kind.input.shape) }) : {}
   const final = { ...input, ...edits }
-  const title = await Promise.resolve().then(() => kind.title({ agentId: row.agent_id, input: final, applied: true })).catch(() => row.title)
+  const title = await Promise.resolve().then(() => kind.title({ botId: row.agent_id, input: final, applied: true })).catch(() => row.title)
   const note = await kind.run({ actor, ask: { ...askFor(row), input: final }, answer: given?.data })
   const set = kind.replies ? { member_id: actor.id, note: note || null, reply: `${actor.email} answered "${title}":\n\n${note || ''}` } : { reply: `Approved and done: ${title}.${note ? ` ${note}` : ''}` }
   return answered({ actor, row, status: 'done', set: { input: JSON.stringify(final), title, ...set } })
@@ -337,7 +337,7 @@ async function tell(row: Row): Promise<void> {
   const origin = originOf(row)
   const open = await db.selectFrom('ask').select('title').where('agent_id', '=', row.agent_id).where('status', '=', 'open').where('origin', '=', row.origin).where('id', '!=', row.id).execute()
   const said = [{ ref: `${row.id}${row.status}`, at: new Date(row.answered_at ?? Date.now()), author: 'OpenHut', text: noteOf({ row, open }), meta: { wake: true, silent: true, ask: row.id, origin, ...row.member_id && { personId: row.member_id } } }]
-  await inbox.receive({ agentId: row.agent_id, where: await inbox.whereOf({ agentId: row.agent_id, origin }), said })
+  await inbox.receive({ botId: row.agent_id, where: await inbox.whereOf({ botId: row.agent_id, origin }), said })
     .catch((err: unknown) => log.warn({ event: 'ask.tell_failed', ask: row.id, error: messageOf(err) }))
 }
 
@@ -359,8 +359,8 @@ async function owned({ actor, id }: { actor: Caller; id: string }): Promise<Row>
 }
 
 async function requireAnswer({ actor, row }: { actor: Caller; row: Row }): Promise<void> {
-  if (anyone(row)) await agentService.requireUse({ actor, id: row.agent_id })
-  else await agentService.requireOwner({ actor, id: row.agent_id })
+  if (anyone(row)) await botService.requireUse({ actor, id: row.agent_id })
+  else await botService.requireOwner({ actor, id: row.agent_id })
   if (kinds()[row.kind]?.replies && !await isFor({ actor, row })) throw new HttpError(404, MISSING)
 }
 
@@ -372,22 +372,22 @@ async function answerable({ actor }: { actor: Caller }): Promise<Row[]> {
 
 async function isFor({ actor, row }: { actor: Caller; row: Row }): Promise<boolean> {
   if (row.member_id && anyone(row)) return row.member_id === actor.id
-  return (await agentService.find({ id: row.agent_id })).owner === actor.email
+  return (await botService.find({ id: row.agent_id })).owner === actor.email
 }
 
-async function personFor({ agentId, origin }: { agentId: string; origin: Origin }): Promise<string | null> {
-  const id = await threadService.talkingTo({ agentId, origin })
+async function personFor({ botId, origin }: { botId: string; origin: Origin }): Promise<string | null> {
+  const id = await threadService.talkingTo({ botId, origin })
   const person = id && await db.selectFrom(roster()).select(['id', 'email', 'role']).where('id', '=', id).where('removed_at', 'is', null).executeTakeFirst()
-  return person && (await agentService.visibleIds({ actor: person })).has(agentId) ? person.id : null
+  return person && (await botService.visibleIds({ actor: person })).has(botId) ? person.id : null
 }
 
 async function canAnswer({ actor, row }: { actor: Caller; row: Row }): Promise<boolean> {
   const input = JSON.parse(row.input) as Record<string, unknown>
-  const { agent } = input
+  const { agent: bot } = input
   if (kinds()[row.kind]?.possible?.({ actor, input }) === false) return false
   try {
     await requireAnswer({ actor, row })
-    if (typeof agent === 'string') await agentService.requireOwner({ actor, id: (await agentService.named({ from: row.agent_id, name: agent })).id })
+    if (typeof bot === 'string') await botService.requireOwner({ actor, id: (await botService.named({ from: row.agent_id, name: bot })).id })
     return true
   } catch (err) {
     if (err instanceof HttpError) return false
@@ -448,10 +448,10 @@ function shown(row: Row): Ask {
 const controller: FastifyPluginAsyncZod = async (app) => {
   app.get('/', { schema: { querystring: ListAsks } }, async (req) => {
     const actor = await who(req)
-    const { agentId } = req.query
-    if (!agentId) return listOf({ req, data: await asks.waiting({ actor }) })
-    await agentService.requireVisible({ actor, id: agentId })
-    return listOf({ req, data: await asks.list({ actor, agentId }) })
+    const { agentId: botId } = req.query
+    if (!botId) return listOf({ req, data: await asks.waiting({ actor }) })
+    await botService.requireVisible({ actor, id: botId })
+    return listOf({ req, data: await asks.list({ actor, botId }) })
   })
   app.post('/:id/approvals', { schema: { params: IdParams, body: ApproveAsk } }, async (req) => asks.approve({ actor: await who(req), id: req.params.id, answer: req.body?.answer }))
   app.post('/:id/undos', { schema: { params: IdParams } }, async (req) => asks.undo({ actor: await who(req), id: req.params.id }))

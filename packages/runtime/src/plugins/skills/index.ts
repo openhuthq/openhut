@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { definePlugin, defineTool } from '../../core/plugin.ts'
-import { LEARNED_LIMIT, skillService } from '../../server/agents/skill-service.ts'
+import { LEARNED_LIMIT, skillService } from '../../server/bots/skill-service.ts'
 
 export const skills = definePlugin({
   name: 'skills',
@@ -15,13 +15,13 @@ export const skills = definePlugin({
         path: z.string().min(1).max(200).describe('The skill\'s folder: one to three names, like late-invoices or research/arxiv.'),
         body: z.string().min(1).max(100_000).describe('The whole SKILL.md: front matter with name and description, then the steps.'),
       },
-      run: async ({ path, body }, { agent }) => `Saved your skill ${await skillService.learn({ agentId: agent.id, path, body })}.`,
+      run: async ({ path, body }, { bot }) => `Saved your skill ${await skillService.learn({ botId: bot.id, path, body })}.`,
     }),
     delete_skill: defineTool({
       description: 'Delete one of your saved skills by its path.',
       input: { path: z.string().min(1).max(200).describe('The skill\'s path, as listed in your instructions.') },
-      run: async ({ path }, { agent }) => {
-        await skillService.forget({ agentId: agent.id, path })
+      run: async ({ path }, { bot }) => {
+        await skillService.forget({ botId: bot.id, path })
         return `Deleted your skill ${path}.`
       },
     }),

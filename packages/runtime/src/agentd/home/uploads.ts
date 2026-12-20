@@ -144,7 +144,7 @@ function withCwd<T>({ dir, expected, work }: { dir: string; expected: string; wo
 }
 
 function moved(): Error {
-  return new Error('the agent\'s home folder isn\'t where it should be')
+  return new Error('the bot\'s home folder isn\'t where it should be')
 }
 
 function chownDir({ dir, owner }: { dir: string; owner: Owner }): void {

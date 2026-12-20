@@ -17,10 +17,10 @@ export type Webhook = z.infer<typeof Webhook> & { rotationUncertain?: boolean }
 
 const WEBHOOK_LIST = List(Webhook)
 
-export function useWebhooks(agentId: string, canEdit: boolean) {
+export function useWebhooks(botId: string, canEdit: boolean) {
   return useEditorList<Webhook>({
-    agentId, canEdit, name: 'webhooks',
-    queryKey: webhooksKey(agentId),
-    queryFn: () => request({ schema: WEBHOOK_LIST, of: agentId, path: `/api/webhooks?${new URLSearchParams({ agentId })}` }).then((page) => page.data),
+    botId: botId, canEdit, name: 'webhooks',
+    queryKey: webhooksKey(botId),
+    queryFn: () => request({ schema: WEBHOOK_LIST, of: botId, path: `/api/webhooks?${new URLSearchParams({ agentId: botId })}` }).then((page) => page.data),
   })
 }

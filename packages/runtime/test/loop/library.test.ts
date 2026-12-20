@@ -7,14 +7,14 @@ import { DatabaseSync } from 'node:sqlite'
 import { loop } from '../../src/loop/index.ts'
 import { codemode as described, library, longestSleep } from '../../src/loop/library.ts'
 import { createCodemodeExtension } from '@earendil-works/pi-durable/codemode'
-import { sleep } from '../../src/server/agents/sleep.ts'
+import { sleep } from '../../src/server/bots/sleep.ts'
 import { gatewayServer } from '../../src/server/gateway/gateway-server.ts'
 import { seal } from '../../src/server/platform/secrets.ts'
 import { fakeDigitalOcean } from '../server/gateway/fixtures/fake-digitalocean.ts'
-import { agentService } from '../../src/server/agents/agent-service.ts'
+import { botService } from '../../src/server/bots/bot-service.ts'
 import { config } from '../../src/server/platform/config.ts'
 import { db, migrate } from '../../src/server/platform/db.ts'
-import { removal } from '../../src/server/agents/removal.ts'
+import { removal } from '../../src/server/bots/removal.ts'
 
 test('the terminal finds the longest sleep anywhere in a command', () => {
   assert.equal(longestSleep('sleep 170'), 170)
@@ -30,7 +30,7 @@ test('the code mode tool asks for a description for the owner', () => {
   assert.match(tool.description, /one short sentence for your owner/)
 })
 
-test('wiping an org removes each agent\'s conversations and runs the other cleanups', async () => {
+test('wiping an org removes each bot\'s conversations and runs the other cleanups', async () => {
   await migrate()
   await db.insertInto('account').values({ id: 'acc_loop1', email: 'loop@acme.dev' }).execute()
   await db.insertInto('member').values({ id: 'usr_loop1', account_id: 'acc_loop1', role: 'admin' }).execute()
@@ -43,7 +43,7 @@ test('wiping an org removes each agent\'s conversations and runs the other clean
   const left: string[] = []
   removal.on(async (id) => { left.push(id) })
 
-  await agentService.wipe()
+  await botService.wipe()
 
   const count = (table: string, id: number) => file.prepare(`select count(*) as n from ${table} where ${table === 'conversations' ? 'id' : 'conversation_id'} = ?`).get(id)!.n
   assert.deepEqual([count('entries', Number(gone.id)), count('conversations', Number(gone.id))], [0, 0])
@@ -96,7 +96,7 @@ test('code mode', { skip }, async (t) => {
 
   const invoke = (name: string) => `tools.call_tool({ description: 'Work on the clusters', name: 'mcp_mcp_invoke_tool', arguments: { name: 'databases/${name}', arguments: {} } })`
 
-  await t.test('a script calls the agent\'s apps and only what it prints reaches the model', async () => {
+  await t.test('a script calls the bot\'s apps and only what it prints reaches the model', async () => {
     const said = await codemode(`const listed = JSON.parse(await ${invoke('db-cluster-list')}); text('ran ' + listed.ran)`)
     assert.match(said, /ran databases\/db-cluster-list/)
     assert.deepEqual(digitalocean!.invoked, ['databases/db-cluster-list'])

@@ -19,14 +19,14 @@ export function ComboboxChips({ className, children, ...props }: ComponentProps<
 }
 
 export function ComboboxChip({ className, children, removeLabel, ...props }: ComponentProps<typeof ComboboxPrimitive.Chip> & { removeLabel: string }) {
-  return <ComboboxPrimitive.Chip className={cn('inline-flex h-6 max-w-full items-center gap-1 rounded-md bg-soft pr-0.5 pl-[7px] text-sm font-medium whitespace-nowrap outline-0 focus-within:bg-mid data-highlighted:bg-mid [&>svg]:size-3 [&>svg]:shrink-0 [&>svg]:text-mute', className)} {...props}>
+  return <ComboboxPrimitive.Chip className={cn('inline-flex h-6 phone:h-11 max-w-full items-center gap-1 rounded-md bg-soft pr-0.5 pl-[7px] text-sm font-medium whitespace-nowrap outline-0 focus-within:bg-mid data-highlighted:bg-mid [&>svg]:size-3 [&>svg]:shrink-0 [&>svg]:text-mute', className)} {...props}>
     {children}
-    <ComboboxPrimitive.ChipRemove className="grid size-[18px] place-items-center rounded-[4px] border-0 bg-transparent p-0 text-mute hover:bg-mid hover:text-ink [&_svg]:size-3" aria-label={removeLabel}>{ICONS.x}</ComboboxPrimitive.ChipRemove>
+    <ComboboxPrimitive.ChipRemove className="grid size-[18px] shrink-0 phone:size-11 place-items-center rounded-[4px] border-0 bg-transparent p-0 text-mute hover:bg-mid hover:text-ink [&_svg]:size-3" aria-label={removeLabel}>{ICONS.x}</ComboboxPrimitive.ChipRemove>
   </ComboboxPrimitive.Chip>
 }
 
 export function ComboboxChipsInput({ className, ...props }: ComponentProps<typeof ComboboxPrimitive.Input>) {
-  return <ComboboxPrimitive.Input className={cn('h-6 w-auto min-w-24 flex-1 rounded-none border-0 bg-transparent px-1.5 py-0 text-sm text-ink focus:outline-none focus-visible:rounded-none', className)} {...props} />
+  return <ComboboxPrimitive.Input className={cn('h-6 phone:h-11 w-auto min-w-24 flex-1 rounded-none border-0 bg-transparent px-1.5 py-0 text-sm text-ink focus:outline-none focus-visible:rounded-none', className)} {...props} />
 }
 
 export function ComboboxContent({ className, side = 'bottom', ...props }: ComponentProps<typeof ComboboxPrimitive.Popup> & { side?: 'top' | 'bottom' }) {

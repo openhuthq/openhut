@@ -68,8 +68,8 @@ export const github = {
 
   async created(code: string): Promise<GithubApp> {
     const app = await call({ path: `/app-manifests/${encodeURIComponent(code)}/conversions`, method: 'POST', schema: z.object({ id: z.number(), slug: z.string(), name: z.string(), pem: z.string(), owner: Owner, client_id: z.string(), client_secret: z.string() }) })
-    const bot = await call({ path: `/users/${encodeURIComponent(`${app.slug}[bot]`)}`, schema: z.object({ id: z.number() }) })
-    return { id: app.id, slug: app.slug, name: app.name, owner: app.owner.login, ownerType: app.owner.type, ownerAvatar: app.owner.avatar_url, pem: app.pem, botId: bot.id, clientId: app.client_id, clientSecret: app.client_secret }
+    const appUser = await call({ path: `/users/${encodeURIComponent(`${app.slug}[bot]`)}`, schema: z.object({ id: z.number() }) })
+    return { id: app.id, slug: app.slug, name: app.name, owner: app.owner.login, ownerType: app.owner.type, ownerAvatar: app.owner.avatar_url, pem: app.pem, botId: appUser.id, clientId: app.client_id, clientSecret: app.client_secret }
   },
 
   avatarUrl: (app: GithubApp): string => `https://avatars.githubusercontent.com/in/${app.id}`,
@@ -147,13 +147,13 @@ export const github = {
   },
 
   connector: {
-    tools: async (ctx) => [...GIT_SPECS, ...await remote.tools(await asBot(ctx))],
+    tools: async (ctx) => [...GIT_SPECS, ...await remote.tools(await asGithubApp(ctx))],
     call: async (ctx) => {
       if (!GIT_TOOLS.includes(ctx.tool)) {
-        const result = await remote.call({ ...await asBot(ctx), tool: ctx.tool, args: ctx.args })
+        const result = await remote.call({ ...await asGithubApp(ctx), tool: ctx.tool, args: ctx.args })
         if (!result.isError || !NO_PERMISSION.test(result.text)) return result
         forget(configOf(ctx.config))
-        return remote.call({ ...await asBot(ctx), tool: ctx.tool, args: ctx.args })
+        return remote.call({ ...await asGithubApp(ctx), tool: ctx.tool, args: ctx.args })
       }
       configOf(ctx.config)
       if (ctx.tool === GIT_PUSH.name) return { text: `You can push${pushTarget(ctx.args)} now. If it is only allowed once, push within 10 minutes.`, isError: false }
@@ -168,14 +168,14 @@ export const github = {
     return ['Push to GitHub', repo && `${repo}${branch ? ` (${branch})` : ''}`].filter(Boolean).join(' · ')
   },
 
-  async gitToken({ agentId, push = false, repo }: { agentId: string; push?: boolean; repo?: string }): Promise<string> {
+  async gitToken({ botId, push = false, repo }: { botId: string; push?: boolean; repo?: string }): Promise<string> {
     const row = await db.selectFrom('connection as c').innerJoin('connection_access as g', 'g.connection_id', 'c.id').select(['c.id', 'c.name', 'c.config'])
-      .where('g.agent_id', '=', agentId).where('c.kind', '=', 'github').orderBy('c.created_at').executeTakeFirst()
-    if (!row) throw new HttpError(403, 'No GitHub connection is granted to this agent. Ask for one with connect.')
+      .where('g.agent_id', '=', botId).where('c.kind', '=', 'github').orderBy('c.created_at').executeTakeFirst()
+    if (!row) throw new HttpError(403, 'No GitHub connection is granted to this bot. Ask for one with connect.')
     const spec = push ? GIT_PUSH : GIT_READ
-    const state = await permissions.decide({ agentId, connectionId: row.id, spec })
+    const state = await permissions.decide({ botId, connectionId: row.id, spec })
     const what = push ? `Pushing${repo ? ` to ${repo}` : ''}` : 'Reading code'
-    if (state === 'ask' && !await approvedOnce({ agentId, connectionId: row.id, tool: spec.name, repo })) {
+    if (state === 'ask' && !await approvedOnce({ botId, connectionId: row.id, tool: spec.name, repo })) {
       throw new HttpError(403, `${what} waits for your owner's OK. Call call_tool github_${spec.name}${push ? ` with repo ${repo ?? 'OWNER/REPO'} and the branch` : ''} to ask, then try again once it is approved.`)
     }
     const config = configOf(JSON.parse(unseal(row.config)))
@@ -192,8 +192,8 @@ function pushTarget(args: Record<string, unknown>): string {
   return `${branch ? ` ${branch}` : ''}${repo ? ` to ${repo}` : ''}`
 }
 
-async function approvedOnce({ agentId, connectionId, tool, repo }: { agentId: string; connectionId: string; tool: string; repo?: string }): Promise<boolean> {
-  const rows = await db.selectFrom('ask').select('input').where('agent_id', '=', agentId).where('kind', '=', 'call_tool').where('status', '=', 'done').where('answered_at', '>', new Date(Date.now() - ONCE_MS)).execute()
+async function approvedOnce({ botId, connectionId, tool, repo }: { botId: string; connectionId: string; tool: string; repo?: string }): Promise<boolean> {
+  const rows = await db.selectFrom('ask').select('input').where('agent_id', '=', botId).where('kind', '=', 'call_tool').where('status', '=', 'done').where('answered_at', '>', new Date(Date.now() - ONCE_MS)).execute()
   return rows.some((row) => {
     const input = JSON.parse(row.input) as { connectionId?: string; tool?: string; arguments?: Record<string, unknown> }
     const asked = input.arguments?.repo
@@ -224,7 +224,7 @@ function configOf(stored: unknown): GithubConfig {
   return parsed.data
 }
 
-async function asBot(ctx: ConnectorContext): Promise<ConnectorContext> {
+async function asGithubApp(ctx: ConnectorContext): Promise<ConnectorContext> {
   return { ...ctx, config: { headers: { Authorization: `Bearer ${await fresh(configOf(ctx.config))}`, 'X-MCP-Toolsets': TOOLSETS } } }
 }
 
@@ -247,14 +247,14 @@ async function fresh(config: GithubConfig): Promise<string> {
 }
 
 function gitSetup(app: GithubApp): string {
-  const bot = `${app.slug}[bot]`
+  const appUser = `${app.slug}[bot]`
   return [
     'Run these in your terminal:',
     'git config --global --unset-all credential.https://github.com.helper; true',
     'git config --global url."$OPENHUT_GATEWAY/u/github/".insteadOf https://github.com/',
     'git config --global "http.$OPENHUT_GATEWAY/.extraHeader" "Authorization: Agent $OPENHUT_AGENT_TOKEN"',
-    `git config --global user.name '${bot}'`,
-    `git config --global user.email '${app.botId}+${bot}@users.noreply.github.com'`,
+    `git config --global user.name '${appUser}'`,
+    `git config --global user.email '${app.botId}+${appUser}@users.noreply.github.com'`,
     'Then git clone https://github.com/OWNER/REPO.git, commit and push as usual. It reaches only the repositories the bot is installed on.',
   ].join('\n')
 }

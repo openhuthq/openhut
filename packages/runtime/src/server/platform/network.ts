@@ -2,12 +2,12 @@ import { lookup as lookupAll, type LookupAddress, type LookupOptions } from 'nod
 import { lookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
 import { Agent, buildConnector } from 'undici'
-import { AGENT_API_PORT } from '../../agentd/network/ports.ts'
+import { BOT_API_PORT } from '../../agentd/network/ports.ts'
 import { config } from './config.ts'
 
-export const AGENTS_RANGE = '10.200.0.0'
-export const agentSubnet = (net: number): string => `10.200.${net}`
-export const agentApiUrl = (net: number): string => config.agentApi ?? `http://${agentSubnet(net)}.2:${AGENT_API_PORT}`
+export const BOTS_RANGE = '10.200.0.0'
+export const botSubnet = (net: number): string => `10.200.${net}`
+export const botApiUrl = (net: number): string => config.agentApi ?? `http://${botSubnet(net)}.2:${BOT_API_PORT}`
 
 const BLOCKED = blockList()
 const connector = buildConnector({ lookup: guardedLookup, timeout: 10_000 })
@@ -42,12 +42,12 @@ export function guardedLookup(hostname: string, options: LookupOptions, callback
 }
 
 function refusal(ip: string): Error {
-  return new Error(`Refused address ${ip}: OpenHut never connects to this server, its agents or link-local addresses. Use the service's own address.`)
+  return new Error(`Refused address ${ip}: OpenHut never connects to this server, its bots or link-local addresses. Use the service's own address.`)
 }
 
 function blockList(): BlockList {
   const list = new BlockList()
-  for (const [net, bits] of [['127.0.0.0', 8], ['0.0.0.0', 8], ['169.254.0.0', 16], [AGENTS_RANGE, 16]] as const) list.addSubnet(net, bits, 'ipv4')
+  for (const [net, bits] of [['127.0.0.0', 8], ['0.0.0.0', 8], ['169.254.0.0', 16], [BOTS_RANGE, 16]] as const) list.addSubnet(net, bits, 'ipv4')
   for (const [net, bits] of [['::1', 128], ['::', 128], ['fe80::', 10]] as const) list.addSubnet(net, bits, 'ipv6')
   return list
 }

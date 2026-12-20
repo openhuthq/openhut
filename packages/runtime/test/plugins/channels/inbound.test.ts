@@ -6,7 +6,7 @@ import { SlackAdapter } from '@chat-adapter/slack'
 import { Thread } from '@openhut/common/threads/thread.ts'
 import { config } from '../../../src/server/platform/config.ts'
 import { chat } from '../../../src/plugins/chat/flush.ts'
-import { slackTyping } from '../../../src/plugins/chat/slack-bot.ts'
+import { slackTyping } from '../../../src/plugins/chat/slack-app.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { workFeed } from '../../../src/server/threads/work.ts'
 import { fakeLoop } from '../../helpers/fake-loop.ts'
@@ -33,7 +33,7 @@ const sign = (body: string, ts: number) => `v0=${createHmac('sha256', SIGNING).u
 
 function request(body: object, { ts = now(), signature, extra = {} }: { ts?: number; signature?: string; extra?: Record<string, string> } = {}) {
   const raw = JSON.stringify(body)
-  return { agentId: 'ag_inbslack', body: Buffer.from(raw), headers: { 'x-slack-request-timestamp': String(ts), 'x-slack-signature': signature ?? sign(raw, ts), ...extra } }
+  return { botId: 'ag_inbslack', body: Buffer.from(raw), headers: { 'x-slack-request-timestamp': String(ts), 'x-slack-signature': signature ?? sign(raw, ts), ...extra } }
 }
 
 const mention = (eventId: string) => ({ type: 'event_callback', event_id: eventId, event: { type: 'app_mention', user: 'U0SARA', text: '<@U0WREN> check the deploy', ts: '1765000000.000100', channel: 'C0WREN0001' } })
@@ -50,7 +50,7 @@ test('a Slack signature is accepted only for the exact body and within five minu
 test('Slack\'s URL check is answered, and a request it didn\'t sign is refused', async () => {
   assert.deepEqual(await inbound.slack(request({ type: 'url_verification', challenge: 'abc123' })), { challenge: 'abc123' })
   await assert.rejects(inbound.slack(request(mention('Ev0BAD'), { signature: 'v0=' + '0'.repeat(64) })), (err: { status: number }) => err.status === 401)
-  await assert.rejects(inbound.slack({ ...request(mention('Ev0NONE')), agentId: 'ag_nobody00' }), (err: { status: number }) => err.status === 404)
+  await assert.rejects(inbound.slack({ ...request(mention('Ev0NONE')), botId: 'ag_nobody00' }), (err: { status: number }) => err.status === 404)
 })
 
 test('a mention becomes one message in its Slack thread, and a retry of the same event is dropped', async (t) => {
@@ -162,10 +162,10 @@ test('a turn cut off by a restart still ends in ✅', async (t) => {
   const { calls } = fakeSlack(t)
   const loop = fakeLoop(() => 'Back.')
   t.after(() => loop.mock.restore())
-  const threadId = await threadService.placeThread({ agentId: 'ag_inbslack', place: { ...place, thread_id: '1765000009.000001' } })
+  const threadId = await threadService.placeThread({ botId: 'ag_inbslack', place: { ...place, thread_id: '1765000009.000001' } })
   const ref = '1765000009.000001'
   await threadService.add({ threadId, messages: [{ id: threadService.inboundId({ threadId, at: new Date(), ref }), role: 'user', parts: [{ type: 'text', text: 'hi' }], metadata: { ref, to: ['ag_inbslack'] } }] })
-  await slackTyping({ threadId, agentId: 'ag_inbslack', place })
+  await slackTyping({ threadId, botId: 'ag_inbslack', place })
   await chat.flush(threadId)
   assert.deepEqual(calls.filter(([method]) => method.startsWith('reactions.')).map((each) => each.slice(2)), [[ref, 'eyes'], [ref, 'white_check_mark']])
 })
@@ -174,17 +174,17 @@ test('the status names the running step and is sent again before Slack drops it'
   t.mock.timers.enable({ apis: ['setInterval'] })
   const statuses: string[] = []
   t.mock.method(SlackAdapter.prototype, 'startTyping', async (_id: string, status: string) => { statuses.push(status) })
-  const threadId = await threadService.placeThread({ agentId: 'ag_inbslack', place })
-  const stop = await slackTyping({ threadId, agentId: 'ag_inbslack', place })
+  const threadId = await threadService.placeThread({ botId: 'ag_inbslack', place })
+  const stop = await slackTyping({ threadId, botId: 'ag_inbslack', place })
   const work = { calls: [{ id: '1', tool: 'Bash', kind: 'other' as const, app: null, label: 'Run the tests', past: 'Ran the tests', status: 'running' as const, ms: 0 }], ms: 0 }
-  workFeed.show({ threadId, agentId: 'ag_inbslack', work })
-  workFeed.show({ threadId, agentId: 'ag_inbslack', work: { ...work, ms: 9 } })
+  workFeed.show({ threadId, botId: 'ag_inbslack', work })
+  workFeed.show({ threadId, botId: 'ag_inbslack', work: { ...work, ms: 9 } })
   t.mock.timers.tick(180_000)
   await stop()
   assert.deepEqual(statuses, ['Thinking…', 'Run the tests…', 'Run the tests…', 'Run the tests…', 'Run the tests…', ''])
 })
 
-test('tagged into a thread that was already going, the agent reads what was said before, once', async (t) => {
+test('tagged into a thread that was already going, the bot reads what was said before, once', async (t) => {
   const { state } = fakeSlack(t)
   const heard: string[] = []
   const loop = fakeLoop(({ text }) => { heard.push(text); return 'Read it.' })
@@ -194,13 +194,13 @@ test('tagged into a thread that was already going, the agent reads what was said
   const start = at(0)
   const say = (n: number, user: string, text: string, extra = {}) => ({ type: 'message', user, text, ts: at(n), thread_ts: start, ...extra })
   const tag = (n: number, text: string) => inbound.slack(request({ ...mention(`EvH${n}`), event: { ...mention('').event, thread_ts: start, ts: at(n), text } }))
-  state.thread = [say(0, 'U0YAC', 'Deploy 412 broke login'), say(1, 'U0WREN', 'Posted by the agent itself', { bot_id: 'B0WREN' }), say(2, 'U0SARA', '<@U0WREN> can you read that?')]
+  state.thread = [say(0, 'U0YAC', 'Deploy 412 broke login'), say(1, 'U0WREN', 'Posted by the bot itself', { bot_id: 'B0WREN' }), say(2, 'U0SARA', '<@U0WREN> can you read that?')]
   await tag(2, '<@U0WREN> can you read that?')
-  assert.match(heard[0], /Deploy 412 broke login[\s\S]*Posted by the agent itself[\s\S]*Now:[\s\S]*can you read that\?/)
+  assert.match(heard[0], /Deploy 412 broke login[\s\S]*Posted by the bot itself[\s\S]*Now:[\s\S]*can you read that\?/)
   state.thread = [...state.thread, say(3, 'U0WREN', 'Read it.', { bot_id: 'B0WREN' }), say(64, 'U0YAC', 'Rolled back now'), say(65, 'U0SARA', '<@U0WREN> and now?')]
   await tag(65, '<@U0WREN> and now?')
   assert.match(heard[1], /Rolled back now[\s\S]*and now\?/)
   const threadId = await threadService.placed({ ...place, thread_id: start })
   const texts = (await threadService.messages(threadId!)).map(({ message }) => message.parts.map((part) => part.text ?? '').join(''))
-  assert.deepEqual(texts.sort(), ['@Wren and now?', '@Wren can you read that?', 'Deploy 412 broke login', 'Posted by the agent itself', 'Read it.', 'Read it.', 'Rolled back now'], 'each message is saved once')
+  assert.deepEqual(texts.sort(), ['@Wren and now?', '@Wren can you read that?', 'Deploy 412 broke login', 'Posted by the bot itself', 'Read it.', 'Read it.', 'Rolled back now'], 'each message is saved once')
 })

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { EGGHEAD } from '@openhut/common/agents/profiles.ts'
+import { EGGHEAD } from '@openhut/common/bots/profiles.ts'
 import { plugins, pluginsFor } from '../../src/core/plugins.ts'
 import { GENERIC, ownTools, readSkill, skillIndex, toolsOf } from '../../src/core/skills.ts'
 
@@ -38,13 +38,15 @@ test('every OpenHut tool but the generic ones runs through call_tool, and the in
   assert.match(skillIndex(), /Read one with read_skill/)
 })
 
-test('only Hut gets the hut skill: asking, creating and changing other agents', () => {
+test('only Hut gets the hut skill: asking, creating and changing other bots', () => {
   const mine = ownTools(pluginsFor({ profile: EGGHEAD.profile }))
   const others = ownTools(pluginsFor({ profile: null }))
-  for (const name of ['agent']) {
+  for (const name of ['bot', 'agent']) {
     assert.ok(mine.has(name), name)
     assert.ok(!others.has(name), name)
   }
+  assert.equal(mine.get('agent')?.tool, mine.get('bot')?.tool, 'a bot that calls the old bot tool reaches bot')
+  assert.doesNotMatch(readSkill({ name: 'openhut-hut', list: pluginsFor({ profile: EGGHEAD.profile }) }), /\bagent\b/)
   assert.match(skillIndex(pluginsFor({ profile: EGGHEAD.profile })), /\n- openhut-hut: /)
   assert.doesNotMatch(skillIndex(pluginsFor({ profile: null })), /openhut-hut/)
   assert.match(readSkill({ name: 'openhut-hut', list: pluginsFor({ profile: null }) }), /^No skill named openhut-hut/)

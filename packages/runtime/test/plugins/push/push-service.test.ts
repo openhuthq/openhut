@@ -31,12 +31,12 @@ test('who a reply is for', () => {
   assert.deepEqual(recipientOf({ said: [said('assistant', { wake: true }), said('user', { personId: 'p2' })], owner: 'o' }), { kind: 'work', personId: 'p2' })
 })
 
-test('settings and the agent override', () => {
-  assert.equal(wants({ settings: on, agentId: 'a', kind: 'routines' }), true)
-  assert.equal(wants({ settings: { ...on, on: false }, agentId: 'a', kind: 'mine' }), false)
-  assert.equal(wants({ settings: { ...on, agents: { a: 'mine' } }, agentId: 'a', kind: 'routines' }), false)
-  assert.equal(wants({ settings: { ...on, mine: false, agents: { a: 'mine' } }, agentId: 'a', kind: 'mine' }), true)
-  assert.equal(wants({ settings: { ...on, agents: { a: 'off' } }, agentId: 'a', kind: 'mine' }), false)
+test('settings and the bot override', () => {
+  assert.equal(wants({ settings: on, botId: 'a', kind: 'routines' }), true)
+  assert.equal(wants({ settings: { ...on, on: false }, botId: 'a', kind: 'mine' }), false)
+  assert.equal(wants({ settings: { ...on, agents: { a: 'mine' } }, botId: 'a', kind: 'routines' }), false)
+  assert.equal(wants({ settings: { ...on, mine: false, agents: { a: 'mine' } }, botId: 'a', kind: 'mine' }), true)
+  assert.equal(wants({ settings: { ...on, agents: { a: 'off' } }, botId: 'a', kind: 'mine' }), false)
 })
 
 test('phone previews show the first readable line of the final reply', () => {
@@ -181,7 +181,7 @@ test('a post into a Discord channel pushes the owner, a reply there does not', a
   sent.length = 0
   await pushService.unseen(id)
   assert.deepEqual(sent, [])
-  await threadService.post({ threadId: id, agentId: 'ag_pushone1', text: 'Deploy failed on main.' })
+  await threadService.post({ threadId: id, botId: 'ag_pushone1', text: 'Deploy failed on main.' })
   assert.deepEqual(await pushes({ threadId: id, email: OWNER.email }), { first: [OWN_DEVICE], afterSeen: [] })
 })
 
@@ -199,8 +199,8 @@ test('the same message is pushed once, a person\'s own or a notice never', async
   assert.deepEqual(sent, [])
 })
 
-test('the payload carries the agent for the phone to draw its face', () => {
-  const alert = { title: 'Ops', body: 'Done', group: 'ag_1', collapse: 'th_1', url: 'https://hut/agents/ag_1/threads/th_1' }
+test('the payload carries the bot for the phone to draw its face', () => {
+  const alert = { title: 'Ops', body: 'Done', group: 'ag_1', collapse: 'th_1', url: 'https://hut/bots/ag_1/threads/th_1' }
   const payload = payloadOf({ ...alert, face: 'https://openhut.dev/a/f.png' })
   assert.equal(payload.aps['mutable-content'], 1)
   assert.equal(payload.aps['thread-id'], 'ag_1')

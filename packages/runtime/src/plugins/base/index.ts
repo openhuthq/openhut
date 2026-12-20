@@ -1,4 +1,4 @@
-import { soulOf } from '@openhut/common/agents/soul.ts'
+import { soulOf } from '@openhut/common/bots/soul.ts'
 import { definePlugin } from '../../core/plugin.ts'
 
 export const HOUSE_RULES = `## House rules
@@ -9,7 +9,7 @@ export const HOUSE_RULES = `## House rules
 
 export const base = definePlugin({
   name: 'base',
-  agent: ({ agent }) => ({
-    instructions: `${soulOf(agent.soul)}\n\n${HOUSE_RULES}`,
+  bot: ({ agent: bot }) => ({
+    instructions: `${soulOf(bot.soul)}\n\n${HOUSE_RULES}`,
   }),
 })

@@ -3,7 +3,7 @@ import * as z from 'zod/mini'
 import { Computer } from '@openhut/common/computers.ts'
 import { request } from '@/lib/api-client'
 import { useCloudUrl } from '@/lib/queries/setup'
-import { AGENTS_KEY, COMPUTERS_KEY } from '@/lib/query-keys'
+import { BOTS_KEY, COMPUTERS_KEY } from '@/lib/query-keys'
 
 const path = (id: string): string => `/api/computers/${encodeURIComponent(id)}`
 
@@ -41,16 +41,16 @@ export function useRemoveComputer() {
   })
 }
 
-export function useMoveAgents() {
+export function useMoveBots() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: async (moves: { agentId: string; computerId: string | null }[]) => {
       const failed: string[] = []
-      for (const { agentId, computerId } of moves) {
-        await request({ schema: z.object({ id: z.string() }), path: `/api/agents/${encodeURIComponent(agentId)}`, method: 'PATCH', body: { computerId } }).catch((err: unknown) => failed.push(err instanceof Error ? err.message : String(err)))
+      for (const { agentId: botId, computerId } of moves) {
+        await request({ schema: z.object({ id: z.string() }), path: `/api/bots/${encodeURIComponent(botId)}`, method: 'PATCH', body: { computerId } }).catch((err: unknown) => failed.push(err instanceof Error ? err.message : String(err)))
       }
       if (failed.length) throw new Error([...new Set(failed)].join(' '))
     },
-    onSettled: () => client.invalidateQueries({ queryKey: AGENTS_KEY }),
+    onSettled: () => client.invalidateQueries({ queryKey: BOTS_KEY }),
   })
 }

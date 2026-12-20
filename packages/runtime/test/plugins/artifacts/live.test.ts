@@ -31,11 +31,11 @@ const devPort = (dev.address() as AddressInfo).port
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 test.after(() => { dev.close(); server.close() })
 
-const site = await artifactService.publish({ agentId: 'ag_liveone', createdBy: 'usr_liveown', files: [{ path: 'index.html', text: '<title>Site</title>' }] })
+const site = await artifactService.publish({ botId: 'ag_liveone', createdBy: 'usr_liveown', files: [{ path: 'index.html', text: '<title>Site</title>' }] })
 
 test('a live artifact proxies its dev server without the person\'s cookies, sandboxed, and ends when files are published', async () => {
-  await assert.rejects(artifactService.goLive({ agentId: 'ag_liveone', artifact: site.id, port: config.port }), /belongs to OpenHut/)
-  const { path } = await artifactService.goLive({ agentId: 'ag_liveone', artifact: site.id, port: devPort })
+  await assert.rejects(artifactService.goLive({ botId: 'ag_liveone', artifact: site.id, port: config.port }), /belongs to OpenHut/)
+  const { path } = await artifactService.goLive({ botId: 'ag_liveone', artifact: site.id, port: devPort })
   assert.match(path, /^\/live\/[\w-]{32}\/$/)
   assert.equal((await fetch(`${base}/elsewhere`)).status, 418)
   assert.equal((await fetch(`${base}/live/${'x'.repeat(32)}/`)).status, 404)
@@ -73,18 +73,18 @@ test('a live artifact proxies its dev server without the person\'s cookies, sand
   assert.equal((await fetch(`${base}${path}`)).status, 409)
   await db.updateTable('agent').set({ awake: true }).where('id', '=', 'ag_liveone').execute()
 
-  await artifactService.publish({ agentId: 'ag_liveone', createdBy: 'usr_liveown', artifact: site.id, files: [{ path: 'index.html', text: '<title>Built</title>' }] })
+  await artifactService.publish({ botId: 'ag_liveone', createdBy: 'usr_liveown', artifact: site.id, files: [{ path: 'index.html', text: '<title>Built</title>' }] })
   assert.equal((await fetch(`${base}${path}`)).status, 404)
-  const again = await artifactService.goLive({ agentId: 'ag_liveone', artifact: site.id, port: devPort })
+  const again = await artifactService.goLive({ botId: 'ag_liveone', artifact: site.id, port: devPort })
   assert.equal(again.path, path)
 })
 
-test('keeping awake for an hour moves the agent\'s last activity ahead, and a touch never pulls it back', async () => {
+test('keeping awake for an hour moves the bot\'s last activity ahead, and a touch never pulls it back', async () => {
   const owner = { id: 'usr_liveown', email: 'live@example.com', role: 'member' as const }
   const held = await artifactService.keepAwake({ actor: owner, id: site.id, awake: '1h' })
   const until = new Date(held.live!.heldUntil!).getTime()
   assert.ok(Math.abs(until - (Date.now() + 60 * 60_000)) < 5_000)
-  const { sleep } = await import('../../../src/server/agents/sleep.ts')
+  const { sleep } = await import('../../../src/server/bots/sleep.ts')
   await sleep.touch('ag_liveone')
   const after = await artifactService.view({ actor: owner, id: site.id })
   assert.equal(after.live?.heldUntil, held.live?.heldUntil)

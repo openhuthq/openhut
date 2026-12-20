@@ -1,4 +1,4 @@
-import { CODER_LOOK, type Coder } from '@openhut/common/agents/agent.ts'
+import { CODER_LOOK, type Coder } from '@openhut/common/bots/bot.ts'
 import type { Adapter } from './adapter.ts'
 import { claude } from './claude.ts'
 import { codex } from './codex.ts'

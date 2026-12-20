@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { agentPath } from '@/config/paths'
+import { botPath } from '@/config/paths'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Clock01Icon, RefreshIcon, StopCircleIcon } from '@hugeicons/core-free-icons'
 import type { KeepAwake } from '@openhut/common/artifacts.ts'
@@ -17,7 +17,7 @@ import { artifactKey } from '@/features/artifacts/artifact-card'
 
 export const awakeLive = (view: ArtifactView): LivePreview | undefined => view.live && !view.live.asleep ? view.live : undefined
 
-export function LiveBar({ view, agentName, onReload, children }: { view: ArtifactView; agentName: string; onReload: () => void; children?: ReactNode }) {
+export function LiveBar({ view, botName, onReload, children }: { view: ArtifactView; botName: string; onReload: () => void; children?: ReactNode }) {
   const client = useQueryClient()
   const [blocked, setBlocked] = useState(false)
   const hold = useMutation({
@@ -32,7 +32,7 @@ export function LiveBar({ view, agentName, onReload, children }: { view: Artifac
       <Button variant="secondary" size="sm" type="button" onClick={() => setBlocked(!chatSay.say(`Start the live preview of "${view.title}" (${view.id}) again.`))}>Edit live</Button>
       {children}
     </div>
-    <Feedback className="px-3 py-2" error={blocked} message={<>Couldn’t send the request. <a className="underline" href={agentPath({ agentId: view.agentId })}>Open chat</a> and ask for a live preview.</>} />
+    <Feedback className="px-3 py-2" error={blocked} message={<>Couldn’t send the request. <a className="underline" href={botPath({ botId: view.agentId })}>Open chat</a> and ask for a live preview.</>} />
   </>
   const until = view.live.heldUntil ? new Date(view.live.heldUntil) : undefined
   const awake = until ? `Awake until ${until.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Awake while open'
@@ -47,7 +47,7 @@ export function LiveBar({ view, agentName, onReload, children }: { view: Artifac
           <I icon={Clock01Icon} size={14} /><span className="phone:hidden">{awake}</span>
         </DropdownMenuTrigger>
         <MenuCard label="Keep awake" row>
-          <DropdownMenuLabel>Keep {agentName}’s computer awake</DropdownMenuLabel>
+          <DropdownMenuLabel>Keep {botName}’s computer awake</DropdownMenuLabel>
           <DropdownMenuItem onClick={() => hold.mutate('open')}>While this panel is open<MenuCheck on={!until} /></DropdownMenuItem>
           <DropdownMenuItem onClick={() => hold.mutate('1h')}>For 1 hour</DropdownMenuItem>
           <DropdownMenuItem onClick={() => hold.mutate('4h')}>For 4 hours</DropdownMenuItem>

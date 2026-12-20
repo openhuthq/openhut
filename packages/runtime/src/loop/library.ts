@@ -14,11 +14,11 @@ import { isAsk } from '../core/asks.ts'
 import { APP_PLATFORM } from '../core/plugin.ts'
 import { plugins } from '../core/plugins.ts'
 import { GENERIC } from '../core/skills.ts'
-import type { GatewayAgent } from '../server/agents/agent-service.ts'
+import type { GatewayBot } from '../server/bots/bot-service.ts'
 import { providers } from '../plugins/models/providers/index.ts'
 import type { Slots } from '../plugins/models/model-slots.ts'
-import { removal } from '../server/agents/removal.ts'
-import { sleep } from '../server/agents/sleep.ts'
+import { removal } from '../server/bots/removal.ts'
+import { sleep } from '../server/bots/sleep.ts'
 import { chatFiles } from '../server/threads/chat-files.ts'
 import { agentd } from '../server/platform/agentd.ts'
 import { config } from '../server/platform/config.ts'
@@ -44,7 +44,7 @@ const NOT_RUN = `Not run: an earlier call in this script waits for approval. ${R
 const DESCRIBE_SCRIPT = 'Give a description: one short sentence for your owner, starting with a verb.'
 const FULL = 'The server already runs as many scripts as it can. Try again in a minute.'
 
-type Origin = { agent: GatewayAgent; session: string; org: string }
+type Origin = { agent: GatewayBot; session: string; org: string }
 const origins = new Map<ConversationId, Origin>()
 let opened: Promise<{ harness: Harness; database: NodeSqliteDatabase }> | undefined
 const models = createModels()
@@ -54,16 +54,16 @@ export const library = {
 
   harness: async (): Promise<Harness> => (await (opened ??= open())).harness,
 
-  async conversation({ known, agent, session }: { known: string | null; agent: GatewayAgent; session: string }): Promise<Conversation> {
+  async conversation({ known, bot, session }: { known: string | null; bot: GatewayBot; session: string }): Promise<Conversation> {
     const harness = await library.harness()
     const found = known ? await harness.conversation(Number(known) as ConversationId, ctx) : undefined
     const conversation = found ?? await harness.createConversation({ ownership: { kind: 'ownerless' } }, ctx)
-    origins.set(conversation.id, { agent, session, org: orgScope.current() })
+    origins.set(conversation.id, { agent: bot, session, org: orgScope.current() })
     return conversation
   },
 
-  async forget(agentId: string): Promise<void> {
-    const rows = await db.selectFrom('loop_session').select('session').where('agent_id', '=', agentId).execute()
+  async forget(botId: string): Promise<void> {
+    const rows = await db.selectFrom('loop_session').select('session').where('agent_id', '=', botId).execute()
     if (!rows.length) return
     const { harness, database } = await (opened ??= open())
     for (const id of rows.map((row) => Number(row.session) as ConversationId)) {
@@ -79,9 +79,9 @@ export const library = {
     }
   },
 
-  model({ agentId, token, slots }: { agentId: string; token: string; slots: Slots }) {
+  model({ botId, token, slots }: { botId: string; token: string; slots: Slots }) {
     const slot = slots.primary
-    const id = `openhut-${agentId}`
+    const id = `openhut-${botId}`
     const gateway = config.cloud ? `http://${SERVER_HOST}:${config.port}/gateway` : `http://127.0.0.1:${config.gatewayPort}`
     const { api, baseUrl, model } = routeOf({ gateway, slot })
     const key = api === 'anthropic' ? `${CLAUDE_SEAT}${token}` : api === 'codex' ? CODEX_STAND_IN : token
@@ -92,13 +92,13 @@ export const library = {
     const streams = streamsOf({ api, token })
     models.setProvider(createProvider({
       id, baseUrl, models: [spec], api: streams,
-      auth: { apiKey: { name: 'OpenHut agent token', resolve: async () => ({ auth: { apiKey: key }, source: 'openhut' }) } },
+      auth: { apiKey: { name: 'OpenHut bot token', resolve: async () => ({ auth: { apiKey: key }, source: 'openhut' }) } },
     }))
     return { provider: id, modelId: model }
   },
 }
 
-removal.on((agentId) => library.forget(agentId))
+removal.on((botId) => library.forget(botId))
 
 async function open(): Promise<{ harness: Harness; database: NodeSqliteDatabase }> {
   mkdirSync(config.dataDir, { recursive: true })
@@ -163,7 +163,7 @@ async function originOf(id: ConversationId): Promise<Origin> {
   const row = await orgScope.everywhere(() => db.selectFrom('loop_session').innerJoin('agent', 'agent.id', 'loop_session.agent_id')
     .select(['agent.id', 'agent.owner_id', 'agent.net', 'agent.profile', 'loop_session.key', 'loop_session.org_id'])
     .where('loop_session.session', '=', String(id)).executeTakeFirst())
-  if (!row) throw new Error('This conversation has no agent any more.')
+  if (!row) throw new Error('This conversation has no bot any more.')
   const origin = { agent: { id: row.id, owner_id: row.owner_id, net: row.net, profile: row.profile }, session: row.key, org: row.org_id }
   origins.set(id, origin)
   return origin
@@ -177,8 +177,8 @@ function openhutTools() {
     execute: async (args, api) => {
       const script = api.callId.includes('/') ? api.callId.slice(0, api.callId.lastIndexOf('/')) : ''
       if (waiting.has(script)) throw new Error(NOT_RUN)
-      const { agent, session, org } = await originOf(api.conversationId)
-      const result = await orgScope.run(org, () => tool.run(args as never, { agent, origin: { platform: APP_PLATFORM, chat_id: session } }))
+      const { agent: bot, session, org } = await originOf(api.conversationId)
+      const result = await orgScope.run(org, () => tool.run(args as never, { bot, origin: { platform: APP_PLATFORM, chat_id: session } }))
       const { text, isError } = typeof result === 'string' ? { text: result, isError: false } : result
       if (isError) throw new Error(text)
       if (script && isAsk(text)) throw new Error(`${text}\n${stop(script)}`)
@@ -224,19 +224,19 @@ const terminal = defineTool({
     properties: { command: { type: 'string' }, description: { type: 'string' }, timeout_seconds: { type: 'number' }, background: { type: 'boolean', description: 'Run it detached and end your turn: its exit wakes you here with its exit code and last lines. To wait for something, run a command that exits once it is done.' } },
   },
   execute: async (args, api, context) => {
-    const { agent, org, session } = await originOf(api.conversationId)
+    const { agent: bot, org, session } = await originOf(api.conversationId)
     const { command, description = '', timeout_seconds: seconds, background } = args as { command: string; description?: string; timeout_seconds?: number; background?: boolean }
     if (BY_HAND.test(command)) throw new Error('Start Claude Code, Codex and Gemini with delegate (through call_tool), not the terminal: only delegate puts the run\'s card in the chat and follows it with no time limit.')
     if (!background && longestSleep(command) >= LONG_SLEEP_S) throw new Error(NO_SLEEP)
     if (background) {
       const { jobs } = await import('../plugins/coders/jobs.ts')
       const started = await orgScope.run(org, async () => {
-        await sleep.awake(agent.id)
-        return jobs.start({ agentId: agent.id, origin: { platform: APP_PLATFORM, chat_id: session }, command, description: description || command.slice(0, 80) })
+        await sleep.awake(bot.id)
+        return jobs.start({ botId: bot.id, origin: { platform: APP_PLATFORM, chat_id: session }, command, description: description || command.slice(0, 80) })
       })
       return { output: [{ type: 'text' as const, text: started }] }
     }
-    const ran = await awaitWithContext(shell({ org, agentId: agent.id, command, timeoutMs: seconds ? seconds * 1000 : undefined }), context)
+    const ran = await awaitWithContext(shell({ org, botId: bot.id, command, timeoutMs: seconds ? seconds * 1000 : undefined }), context)
     const text = `${ran.output}${ran.timedOut ? '\n[stopped: the command ran too long]' : ''}\n[exit code ${ran.code}]`
     if (ran.code !== 0) throw new Error(text)
     return { output: [{ type: 'text' as const, text }] }
@@ -248,21 +248,21 @@ const writeFile = defineTool({
   description: 'Write a whole text file in your computer, creating its folders. Paths are relative to your home folder.',
   parameters: { type: 'object', additionalProperties: false, required: ['path', 'content'], properties: { path: { type: 'string' }, content: { type: 'string', maxLength: WRITE_MAX } } },
   execute: async (args, api) => {
-    const { agent, org } = await originOf(api.conversationId)
+    const { agent: bot, org } = await originOf(api.conversationId)
     const { path, content } = args as { path: string; content: string }
     const quoted = `'${path.replaceAll('\'', '\'\\\'\'')}'`
     const command = `mkdir -p "$(dirname ${quoted})" && printf %s '${Buffer.from(content).toString('base64')}' | base64 -d > ${quoted}`
-    const ran = await shell({ org, agentId: agent.id, command })
+    const ran = await shell({ org, botId: bot.id, command })
     if (ran.code !== 0) throw new Error(ran.output || `Writing ${path} failed.`)
     return { output: [{ type: 'text' as const, text: `Wrote ${path}.` }] }
   },
 })
 
-export function shell({ org, agentId, command, timeoutMs }: { org: string; agentId: string; command: string; timeoutMs?: number }) {
+export function shell({ org, botId, command, timeoutMs }: { org: string; botId: string; command: string; timeoutMs?: number }) {
   return orgScope.run(org, async () => {
-    await sleep.awake(agentId)
-    const left = await chatFiles.stage(agentId).catch(() => 1)
-    const ran = await agentd.exec({ id: agentId, command, timeoutMs })
+    await sleep.awake(botId)
+    const left = await chatFiles.stage(botId).catch(() => 1)
+    const ran = await agentd.exec({ id: botId, command, timeoutMs })
     return left ? { ...ran, output: `[Some files people sent are still copying into ~/uploads. If one is missing, try again in a minute.]\n${ran.output}` } : ran
   })
 }

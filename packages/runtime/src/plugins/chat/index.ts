@@ -1,5 +1,5 @@
 import { definePlugin } from '../../core/plugin.ts'
-import { AGENT_API_PORT } from '../../agentd/network/ports.ts'
+import { BOT_API_PORT } from '../../agentd/network/ports.ts'
 import { chat as hub } from './flush.ts'
 import { threadController } from '../../server/threads/thread-controller.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
@@ -15,15 +15,15 @@ export const chat = definePlugin({
   name: 'chat',
   migrate: async (db) => { await createTables(db); await createIdentityTable(db) },
   routes: () => ({ '/api/threads': threadController, '/api/chat-identities': identityController }),
-  afterTurn: async ({ agentId, threadId }) => {
-    const asked = (await threadService.unanswered({ threadId, agentId })).flatMap((each) => { const answer = (each.message.metadata as { answer?: unknown } | undefined)?.answer; return answer ? [answer] : [] })
+  afterTurn: async ({ botId, threadId }) => {
+    const asked = (await threadService.unanswered({ threadId, botId })).flatMap((each) => { const answer = (each.message.metadata as { answer?: unknown } | undefined)?.answer; return answer ? [answer] : [] })
     return asked.length ? { type: 'data-asked', data: asked } : undefined
   },
-  agent: ({ agent, channelKey }) => ({
-    instructions: team.prompt(agent.id),
+  bot: ({ agent: bot, channelKey }) => ({
+    instructions: team.prompt(bot.id),
     secrets: {
       API_SERVER_KEY: channelKey,
-      API_SERVER_HOST: '0.0.0.0', API_SERVER_PORT: String(AGENT_API_PORT),
+      API_SERVER_HOST: '0.0.0.0', API_SERVER_PORT: String(BOT_API_PORT),
     },
   }),
   start: () => {

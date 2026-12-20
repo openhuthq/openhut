@@ -13,13 +13,13 @@ const UPLOAD_MS = 15 * 60_000
 
 type Attachment = { key: string; name: string; image: boolean; thumb?: string; file?: ChatFile; failure?: { source: File; timedOut: boolean } }
 
-export function useAttachments({ agentId, threadId }: { agentId: string; threadId: string }) {
+export function useAttachments({ botId, threadId }: { botId: string; threadId: string }) {
   const [items, setItems] = useState<Attachment[]>([])
   const [problem, setProblem] = useState('')
   const taken = useRef(new Set<string>())
   const current = useRef(items)
   current.current = items
-  const forget = (path: string) => void deleteUpload({ agentId, threadId, path }).catch(() => undefined)
+  const forget = (path: string) => void deleteUpload({ botId, threadId, path }).catch(() => undefined)
   const drop = (key: string) => {
     taken.current.delete(key)
     const item = current.current.find((each) => each.key === key)
@@ -28,7 +28,7 @@ export function useAttachments({ agentId, threadId }: { agentId: string; threadI
     return item
   }
   const upload = (key: string, file: File) => {
-    void uploadFile({ agentId, threadId, file, signal: AbortSignal.timeout(UPLOAD_MS) }).then(
+    void uploadFile({ botId, threadId, file, signal: AbortSignal.timeout(UPLOAD_MS) }).then(
       (saved) => {
         if (!taken.current.has(key)) return current.current.some((each) => each.file?.path === saved.path) ? undefined : forget(saved.path)
         setItems((list) => list.map((each) => each.key === key ? { ...each, file: saved } : each))
@@ -131,7 +131,7 @@ export function FileChip({ name, image, detail, busy, onOpen, onRemove, classNam
   </>
   const card = cn('flex h-12 w-[280px] max-w-full items-center gap-2.5 rounded-xl border-[0.5px] border-hair bg-card px-3 font-sans font-normal', className)
   if (onOpen) return <Button type="button" variant="bare" className={cn(card, 'cursor-pointer justify-start hover:bg-hover')} title={`Open ${name}`} onClick={onOpen}>{body}</Button>
-  return <span className={cn(card, 'group relative')} title={name}>{body}{onRemove && <Remove name={name} onRemove={onRemove} />}</span>
+  return <span className={cn(card, 'group relative', onRemove && 'pr-8 phone:pr-12')} title={name}>{body}{onRemove && <Remove name={name} onRemove={onRemove} />}</span>
 }
 
 export function FileTile({ name, thumb, busy, onRemove }: { name: string; thumb: string; busy?: boolean; onRemove?: () => void }) {
@@ -143,7 +143,7 @@ export function FileTile({ name, thumb, busy, onRemove }: { name: string; thumb:
 }
 
 function Remove({ name, onRemove }: { name: string; onRemove: () => void }) {
-  return <Button type="button" variant="bare" className="absolute top-1.5 right-1.5 grid size-5 cursor-pointer place-items-center rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove}><I icon={Cancel01Icon} size={10} /></Button>
+  return <Button type="button" variant="bare" className="absolute top-1.5 right-1.5 grid size-5 cursor-pointer place-items-center phone:top-0.5 phone:right-0.5 phone:size-11 focus-visible:brightness-75" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove}><span className="grid size-5 place-items-center rounded-full bg-black/60 text-white"><I icon={Cancel01Icon} size={10} /></span></Button>
 }
 
 export function fileDrop(onFiles?: (files: File[]) => void) {

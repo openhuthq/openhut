@@ -1,5 +1,5 @@
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
-import { CODER_LOOK } from '@openhut/common/agents/agent.ts'
+import { CODER_LOOK } from '@openhut/common/bots/bot.ts'
 import type { StartedRun } from '@openhut/common/threads/delegation.ts'
 import { CARD_SHELL } from '@/components/chat-card'
 import { CoderMark } from '@/components/coder-mark'
@@ -13,9 +13,9 @@ import { cn } from '@/lib/utils'
 
 const CARD = cn(CARD_SHELL, 'relative w-[440px] max-w-full flex-row items-center gap-3 px-3.5 py-3 text-left no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_2.5%)] aria-current:border-hue-blue aria-current:bg-tint')
 
-export function RunCard({ agentId, threadId, leadId, run }: { agentId: string; threadId: string; leadId: string; run: StartedRun }) {
+export function RunCard({ botId, threadId, leadId, run }: { botId: string; threadId: string; leadId: string; run: StartedRun }) {
   const live = useDelegations({ parentId: threadId, enabled: true }).data?.find((each) => each.id === run.id)
-  const href = artifactPath({ agentId, threadId, artifactId: `${THREAD_PREFIX}${live?.lead ?? leadId}/${run.id}` })
+  const href = artifactPath({ botId, threadId, artifactId: `${THREAD_PREFIX}${live?.lead ?? leadId}/${run.id}` })
   const mark = live?.state ?? 'done'
   const steps = live?.steps
   const line = [CODER_LOOK[run.coder].name, WORD[mark], steps && `${steps.done}/${steps.total}`, mark !== 'done' && steps?.now].filter(Boolean).join(' · ')

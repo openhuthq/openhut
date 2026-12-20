@@ -1,5 +1,5 @@
 import type { ToolCall, ToolProgress, Work } from '@openhut/common/threads/thread.ts'
-import { connectionService, type AgentTool, type AppCall } from '../../plugins/connections/connection-service.ts'
+import { connectionService, type BotTool, type AppCall } from '../../plugins/connections/connection-service.ts'
 import type { ToolSpec } from '../integrations/connector.ts'
 import { permissions } from '../permissions/permissions.ts'
 import { redactValues } from '../../plugins/connections/redact.ts'
@@ -9,12 +9,12 @@ const MAX_CALLS = 50
 const watching = new Map<string, (work: Work) => void>()
 
 export const workFeed = {
-  watch({ threadId, agentId, on }: { threadId: string; agentId: string; on: (work: Work) => void }): () => void {
-    const key = `${threadId}:${agentId}`
+  watch({ threadId, botId, on }: { threadId: string; botId: string; on: (work: Work) => void }): () => void {
+    const key = `${threadId}:${botId}`
     watching.set(key, on)
     return () => { if (watching.get(key) === on) watching.delete(key) }
   },
-  show: ({ threadId, agentId, work }: { threadId: string; agentId: string; work: Work }): void => watching.get(`${threadId}:${agentId}`)?.(work),
+  show: ({ threadId, botId, work }: { threadId: string; botId: string; work: Work }): void => watching.get(`${threadId}:${botId}`)?.(work),
 }
 const MAX_INPUT = 1000
 const MAX_OUTPUT = 2000
@@ -128,11 +128,11 @@ export function joinCalls({ chips, records }: { chips: Chip[]; records: AppCall[
   return [...calls, ...free.map((record, index) => ({ ...appCall(record), id: `call${index}` }))].slice(0, MAX_CALLS)
 }
 
-export function turnWork({ agent, started }: { agent: { id: string; owner_id: string }; started: number }) {
+export function turnWork({ bot, started }: { bot: { id: string; owner_id: string }; started: number }) {
   const chips: Chip[] = []
-  let tools: Promise<AgentTool[]> | undefined
+  let tools: Promise<BotTool[]> | undefined
   const view = (error?: string): Work => {
-    const calls = joinCalls({ chips, records: connectionService.callsSince({ agentId: agent.id, since: started }) })
+    const calls = joinCalls({ chips, records: connectionService.callsSince({ botId: bot.id, since: started }) })
     const settled = error === undefined ? calls : calls.map((call) => call.status === 'running' ? { ...call, status: 'failed' as const } : call)
     return { calls: settled, ms: Date.now() - started, ...error !== undefined && { error } }
   }
@@ -153,7 +153,7 @@ export function turnWork({ agent, started }: { agent: { id: string; owner_id: st
         return view()
       }
       if (short === 'call_tool' && label) {
-        tools ??= connectionService.tools({ agent }).catch(() => [])
+        tools ??= connectionService.tools({ bot }).catch(() => [])
         const found = (await tools).find((each) => each.name === label)
         const base = found ? { tool: found.spec.name, app: found.connection.name, connectionId: found.connection.id, kind: kindOf(found.spec), ...labelOf({ name: found.spec.name, app: found.connection.name, title: found.spec.annotations?.title }) } : builtIn({ name: label })
         chips.push({ start: Date.now(), name: label, app: true, call: { ...base, ...ownWords, id, ms: 0, status: done ? 'done' : 'running' } })
@@ -168,7 +168,7 @@ export function turnWork({ agent, started }: { agent: { id: string; owner_id: st
   }
 }
 
-// The agent's own one-line description of a call (call_tool's description, Claude Code's Bash and Task) beats the fixed label.
+// The bot's own one-line description of a call (call_tool's description, Claude Code's Bash and Task) beats the fixed label.
 function said(text: string | undefined): { label: string; past: string } | Record<string, never> {
   const line = text?.trim().split('\n')[0]
   return line && line.length >= 3 ? { label: clip(line, MAX_SAID), past: clip(line, MAX_SAID) } : {}

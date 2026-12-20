@@ -8,17 +8,17 @@ export type Tab = { slug: string; name: string; icon: IconSvgElement; hue: strin
 const YOU: Tab[] = [
   { slug: 'profile', name: 'Profile', icon: UserCircleIcon, hue: 'text-hue-slate', subtitle: 'Your name and how OpenHut looks', scope: 'you' },
   { slug: 'security', name: 'Security', icon: SecurityCheckIcon, hue: 'text-hue-green', subtitle: 'Two-factor authentication for your account', scope: 'you' },
-  { slug: 'notifications', name: 'Notifications', icon: Notification01Icon, hue: 'text-hue-blue', subtitle: 'Pushes to your phone when an agent messages you and you haven’t seen it', scope: 'you' },
-  { slug: 'phone', name: 'Phone', icon: DEVICE_ICONS.iphone, hue: DEVICE_HUE, subtitle: 'Chat with your agents on your iPhone', scope: 'you' },
+  { slug: 'notifications', name: 'Notifications', icon: Notification01Icon, hue: 'text-hue-blue', subtitle: 'Pushes to your phone when a bot messages you and you haven’t seen it', scope: 'you' },
+  { slug: 'phone', name: 'Phone', icon: DEVICE_ICONS.iphone, hue: DEVICE_HUE, subtitle: 'Chat with your bots on your iPhone', scope: 'you' },
 ]
 
 const ORG: Tab[] = [
   { slug: 'general', name: 'General', icon: Settings02Icon, hue: 'text-hue-slate', subtitle: 'Your team’s name, website and logo', scope: 'org' },
   { slug: 'people', name: 'People', icon: UserGroupIcon, hue: 'text-hue-amber', subtitle: 'Who’s on your team, and invite links', scope: 'org' },
-  { slug: 'models', name: 'Models', icon: AiMagicIcon, hue: 'text-hue-violet', subtitle: 'The plans and keys your agents think with', scope: 'org' },
-  { slug: 'usage', name: 'Usage', icon: Analytics01Icon, hue: 'text-hue-sky', subtitle: 'AI tokens your agents have used', scope: 'org' },
-  { slug: 'voice', name: 'Voice', icon: Mic01Icon, hue: 'text-hue-teal', subtitle: 'Talk to your agents instead of typing', scope: 'org' },
-  { slug: 'apps', name: 'Apps', icon: PlugSocketIcon, hue: 'text-hue-red', subtitle: 'What your agents can read and use', scope: 'org', href: '/connections' },
+  { slug: 'models', name: 'Models', icon: AiMagicIcon, hue: 'text-hue-violet', subtitle: 'The plans and keys your bots think with', scope: 'org' },
+  { slug: 'usage', name: 'Usage', icon: Analytics01Icon, hue: 'text-hue-sky', subtitle: 'AI tokens your bots have used', scope: 'org' },
+  { slug: 'voice', name: 'Voice', icon: Mic01Icon, hue: 'text-hue-teal', subtitle: 'Talk to your bots instead of typing', scope: 'org' },
+  { slug: 'apps', name: 'Apps', icon: PlugSocketIcon, hue: 'text-hue-red', subtitle: 'What your bots can read and use', scope: 'org', href: '/connections' },
 ]
 const ADMIN: Tab = { slug: 'admin', name: 'Admin', icon: ShieldUserIcon, hue: 'text-hue-green', subtitle: 'Updates and setup for the whole install', scope: 'org' }
 

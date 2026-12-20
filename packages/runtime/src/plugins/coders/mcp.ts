@@ -3,7 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { APP_PLATFORM, type Tool } from '../../core/plugin.ts'
 import { ownTools } from '../../core/skills.ts'
-import type { GatewayAgent } from '../../server/agents/agent-service.ts'
+import type { GatewayBot } from '../../server/bots/bot-service.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
 import { connections } from '../connections/index.ts'
 import { runOf } from './run.ts'
@@ -13,14 +13,14 @@ const INSTRUCTIONS = 'The apps your owner connected. Find a tool with list_tools
 const { list_tools, describe_tool, call_tool } = connections.tools
 const TOOLS: Record<string, Tool> = { list_tools, describe_tool, call_tool } as unknown as Record<string, Tool>
 
-export async function serveMcp({ agent, threadId, req, res, body }: { agent: GatewayAgent; threadId: string; req: IncomingMessage; res: ServerResponse; body: unknown }): Promise<void> {
-  if (!await runOf({ threadId, agentId: agent.id })) throw new HttpError(404, 'This agent has no such run.')
+export async function serveMcp({ bot, threadId, req, res, body }: { bot: GatewayBot; threadId: string; req: IncomingMessage; res: ServerResponse; body: unknown }): Promise<void> {
+  if (!await runOf({ threadId, botId: bot.id })) throw new HttpError(404, 'This bot has no such run.')
   const server = new McpServer({ name: 'openhut', version: '1' }, { instructions: INSTRUCTIONS })
   const origin = { platform: APP_PLATFORM, chat_id: threadId }
   for (const [name, tool] of Object.entries(TOOLS)) {
     server.registerTool(name, { description: tool.description, inputSchema: tool.input }, async (input: Record<string, unknown>) => {
-      if (name === 'call_tool' && ownTools().has(String(input.name))) return said({ text: `${String(input.name)} belongs to the agent that started you, not to a run. Ask for it in your last message.`, isError: true })
-      const result = await tool.run(input, { agent, origin })
+      if (name === 'call_tool' && ownTools().has(String(input.name))) return said({ text: `${String(input.name)} belongs to the bot that started you, not to a run. Ask for it in your last message.`, isError: true })
+      const result = await tool.run(input, { bot, origin })
       return said(typeof result === 'string' ? { text: result, isError: false } : result)
     })
   }

@@ -1,10 +1,11 @@
 import * as z from 'zod/mini'
 import { Timestamp } from '../api.ts'
-import { CODERS } from '../agents/agent.ts'
+import { CODERS } from '../bots/bot.ts'
 
 export const Delegation = z.object({
   id: z.string(),
   object: z.literal('delegation'),
+  activeWork: z.optional(z.boolean()),
   to: z.enum(['thread', ...CODERS]),
   title: z.string(),
   lead: z.string(),

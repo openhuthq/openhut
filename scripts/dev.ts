@@ -28,7 +28,7 @@ console.log([
   'OpenHut Dev',
   '  App      http://localhost:5173 (or the next free port Vite prints), with the dev key',
   `  Runtime  http://127.0.0.1:${PORT}, gateway on ${GATEWAY_PORT}, data in ${DATA}`,
-  FAKE === 'true' ? '  Agents   in memory (not Linux): the test model echoes replies. OPENHUT_FAKE_SANDBOX=false for Docker' : '  Agents   Docker containers (gVisor where runsc works); they start only where the agents firewall applies (Linux as root)',
+  FAKE === 'true' ? '  Bots     in memory (not Linux): the test model echoes replies. OPENHUT_FAKE_SANDBOX=false for Docker' : '  Bots     Docker containers (gVisor where runsc works); they start only where the bots firewall applies (Linux as root)',
   '  Reset    npm run reset wipes .data. Ctrl-C stops everything.',
   '',
 ].join('\n'))

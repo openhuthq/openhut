@@ -17,7 +17,7 @@ function browser(phone: boolean) {
   }
   Object.assign(globalThis, {
     history,
-    location: new URL('https://example.com/agents/research?thread=survey'),
+    location: new URL('https://example.com/bots/research?thread=survey'),
     matchMedia: () => ({ matches: phone }),
     dispatchEvent: () => true,
   })
@@ -28,19 +28,19 @@ test('phone connection opens above the thread and X goes back one entry', () => 
   const calls = browser(true)
   openConnection('ask_1')
   closeConnection()
-  assert.deepEqual(calls, ['push /agents/research?thread=survey&open=connect%3Aask_1', 'back'])
+  assert.deepEqual(calls, ['push /bots/research?thread=survey&open=connect%3Aask_1', 'back'])
 })
 
 test('X on a direct link stays in the app even with no previous entry', () => {
   const calls = browser(true)
   location.search = '?open=connect%3Aask_1'
   closeConnection()
-  assert.deepEqual(calls, ['replace /agents/research'])
+  assert.deepEqual(calls, ['replace /bots/research'])
 })
 
 test('desktop keeps the existing replace-only dialog navigation', () => {
   const calls = browser(false)
   openConnection('ask_1')
   closeConnection()
-  assert.deepEqual(calls, ['replace /agents/research?open=connect%3Aask_1', 'replace /agents/research'])
+  assert.deepEqual(calls, ['replace /bots/research?open=connect%3Aask_1', 'replace /bots/research'])
 })

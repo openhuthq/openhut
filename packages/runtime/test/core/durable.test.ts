@@ -41,7 +41,7 @@ await startDurable()
 test.after(() => stopDurable())
 
 test('latest: a burst for one key runs one at a time and collapses to the newest few, never all of them', async () => {
-  for (let n = 1; n <= 10; n++) await latest.send('agent-a', { n })
+  for (let n = 1; n <= 10; n++) await latest.send('bot-a', { n })
   await sleep(4000)
   assert.ok(latestRuns.length >= 1 && latestRuns.length <= 2, `ran ${latestRuns.length} times`)
   assert.equal(overlapped, false)
@@ -55,7 +55,7 @@ test('each: every job runs, in order for its key', async () => {
 })
 
 test('a task that throws is run again, and knows when it is on its last try', async () => {
-  await flaky.send('agent-f', { fail: 1 })
+  await flaky.send('bot-f', { fail: 1 })
   await until(() => tries.length === 2)
   assert.deepEqual(tries, [false, false])
 })

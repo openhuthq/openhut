@@ -1,4 +1,4 @@
-import { CODER_LOOK, type Coder } from '@openhut/common/agents/agent.ts'
+import { CODER_LOOK, type Coder } from '@openhut/common/bots/bot.ts'
 import { Glyph } from '@/components/glyph'
 
 export function CoderMark({ coder, size }: { coder: Coder; size: number }) {

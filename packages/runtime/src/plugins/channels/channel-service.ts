@@ -13,13 +13,13 @@ import { telegram, TelegramSecrets } from '../../server/integrations/telegram/te
 import { discord } from '../../server/integrations/discord/discord.ts'
 import type { FileUpload } from 'chat'
 import { fileInHome } from '@openhut/common/threads/thread.ts'
-import { type ContentRef } from '../../core/agent.ts'
+import { type ContentRef } from '../../core/bot.ts'
 import { chatFiles } from '../../server/threads/chat-files.ts'
 import { discordProfile } from '../../server/integrations/discord/profile.ts'
-import { bots, send as discordSend, postCard as discordPostCard, editCard as discordEditCard } from '../chat/bots.ts'
-import { agentService, mayEdit, type AgentFacts } from '../../server/agents/agent-service.ts'
-import { removal } from '../../server/agents/removal.ts'
-import { apply } from '../../server/agents/apply.ts'
+import { discordBots, send as discordSend, postCard as discordPostCard, editCard as discordEditCard } from '../chat/discord-bots.ts'
+import { botService, mayEdit, type BotFacts } from '../../server/bots/bot-service.ts'
+import { removal } from '../../server/bots/removal.ts'
+import { apply } from '../../server/bots/apply.ts'
 import type { Caller } from '../../server/team/identity.ts'
 import { audienceOf } from './audience.ts'
 import { EXPIRED, telegramCodes, welcome, type Person } from './telegram-codes.ts'
@@ -59,7 +59,7 @@ const MAX_UPLOAD = 10 << 20
 
 const CACHE = '/opt/data/cache/'
 
-// A MEDIA: path in the agent's home or its cache folder.
+// A MEDIA: path in the bot's home or its cache folder.
 function mediaRef(path: string): ContentRef | undefined {
   const name = fileInHome(path)
   if (name) return { kind: 'file', name }
@@ -68,12 +68,12 @@ function mediaRef(path: string): ContentRef | undefined {
   return rest.length < 1024 && segments.length <= 3 && segments.every((each) => each && each !== '.' && each !== '..' && !each.includes('\0')) ? { kind: 'cache', name: rest } : undefined
 }
 
-export async function mediaIn({ agentId, text }: { agentId: string; text: string }): Promise<{ text: string; files: FileUpload[] }> {
+export async function mediaIn({ botId, text }: { botId: string; text: string }): Promise<{ text: string; files: FileUpload[] }> {
   const files: FileUpload[] = []
   let out = text
   for (const [line, path = ''] of text.matchAll(MEDIA_LINE)) {
     const ref = mediaRef(path)
-    const data = ref ? await chatFiles.read({ agentId, ref }).catch(() => null) : null
+    const data = ref ? await chatFiles.read({ botId, ref }).catch(() => null) : null
     if (!ref || !data || data.length > MAX_UPLOAD) continue
     files.push({ filename: ref.name.slice(ref.name.lastIndexOf('/') + 1), data: Buffer.from(data) })
     out = out.replace(line, '')
@@ -81,23 +81,23 @@ export async function mediaIn({ agentId, text }: { agentId: string; text: string
   return { text: files.length ? out.replace(/\n{3,}/g, '\n\n').trim() : text, files }
 }
 
-async function botFor({ agentId, place, via }: { agentId: string; place: Place; via?: string }): Promise<{ botToken: string; own: boolean }> {
+async function channelBotFor({ botId, place, via }: { botId: string; place: Place; via?: string }): Promise<{ botToken: string; own: boolean }> {
   const key = `${place.platform}:${place.chat_id}`
-  const own = (await ownTargets(agentId)).find((each) => each.target === key)
-  const lead = via && via !== agentId ? (await ownTargets(via)).find((each) => each.target === key) : undefined
-  const target = own ?? lead ?? (await channelService.postTargets({ agentId })).find((each) => each.target === key)
-  if (!target) throw new HttpError(400, `Can't post in ${place.chat_name || 'that channel'}. Connect it to the agent first.`)
+  const own = (await ownTargets(botId)).find((each) => each.target === key)
+  const lead = via && via !== botId ? (await ownTargets(via)).find((each) => each.target === key) : undefined
+  const target = own ?? lead ?? (await channelService.postTargets({ botId })).find((each) => each.target === key)
+  if (!target) throw new HttpError(400, `Can't post in ${place.chat_name || 'that channel'}. Connect it to the bot first.`)
   const row = await db.selectFrom('channel').select('secrets').where('id', '=', target.channel).executeTakeFirstOrThrow()
   const botToken = ChannelSecrets.parse(JSON.parse(unseal(row.secrets))).botToken
-  if (!botToken) throw new HttpError(409, 'This channel has no bot token. Connect it again on the agent\'s page.')
+  if (!botToken) throw new HttpError(409, 'This channel has no bot token. Connect it again on the bot\'s page.')
   return { botToken, own: !!own }
 }
 
 export const channelService = {
-  async list({ agentId }: { agentId?: string }): Promise<Channel[]> {
-    if (agentId) {
-      await agentService.find({ id: agentId })
-      return named(await heldAll(db.selectFrom('channel').selectAll().where('agent_id', '=', agentId)))
+  async list({ agentId: botId }: { agentId?: string }): Promise<Channel[]> {
+    if (botId) {
+      await botService.find({ id: botId })
+      return named(await heldAll(db.selectFrom('channel').selectAll().where('agent_id', '=', botId)))
     }
     return named(await heldAll(db.selectFrom('channel').selectAll()))
   },
@@ -105,19 +105,19 @@ export const channelService = {
   async get({ actor, id }: { actor: Caller; id: string }): Promise<Channel> {
     const row = await db.selectFrom('channel').selectAll().where('id', '=', id).executeTakeFirst()
     if (!row) return channelOf({ held: await recordOf(id), qr: null })
-    if (row.kind === 'telegram' && row.status === 'linking') return channelOf({ held: await recordOf(id), qr: await owned({ actor, agentId: row.agent_id }).then(() => claimLink(row), () => null) })
+    if (row.kind === 'telegram' && row.status === 'linking') return channelOf({ held: await recordOf(id), qr: await owned({ actor, botId: row.agent_id }).then(() => claimLink(row), () => null) })
     return channelOf({ held: await recordOf(id), qr: null })
   },
 
   async create({ actor, ...body }: CreateChannel & { actor: Caller }): Promise<Channel> {
-    const facts = await owned({ actor, agentId: body.agentId })
+    const facts = await owned({ actor, botId: body.agentId })
     const name = facts.value.name
     const existing = channelsOf(await heldAll(db.selectFrom('channel').selectAll().where('agent_id', '=', facts.id)))
     if (existing.some((channel) => channel.kind === body.kind)) throw new HttpError(409, `${name} already has ${LABEL[body.kind]}. Disconnect it first.`)
     const audience = audienceOfBody(body)
     const { status, account, secret } = await setupOf({ body, facts })
     const id = newId('ch')
-    const held = await save({ id, agentId: facts.id, value: { kind: body.kind, status, account, ...audience, createdAt: new Date().toISOString() }, secret })
+    const held = await save({ id, botId: facts.id, value: { kind: body.kind, status, account, ...audience, createdAt: new Date().toISOString() }, secret })
     emit({ name: 'channel.created', actor, target: { type: 'channel', id, kind: body.kind, agentId: facts.id } })
     const row = await db.selectFrom('channel').selectAll().where('id', '=', id).executeTakeFirst()
     return channelOf({ held, qr: row?.kind === 'telegram' && row.status === 'linking' ? await claimLink(row) : null })
@@ -126,28 +126,28 @@ export const channelService = {
   async telegramInvite({ actor, id }: { actor: Caller; id: string }): Promise<TelegramInvite> {
     const held = await recordOf(id)
     const value = ChannelRecord.parse(held.value)
-    await owned({ actor, agentId: held.parent ?? '' })
+    await owned({ actor, botId: held.parent ?? '' })
     if (value.kind !== 'telegram' || value.status !== 'connected' || !value.account) throw new HttpError(409, 'Finish connecting Telegram first, then invite people.')
-    return { object: 'telegram_invite', ...await telegramCodes.invite({ channelId: id, agentId: held.parent ?? '', account: value.account }) }
+    return { object: 'telegram_invite', ...await telegramCodes.invite({ channelId: id, botId: held.parent ?? '', account: value.account }) }
   },
 
-  async telegramStart({ agentId, text, person }: { agentId: string; text: string; person: Person }): Promise<boolean> {
+  async telegramStart({ botId, text, person }: { botId: string; text: string; person: Person }): Promise<boolean> {
     const code = START.exec(text.trim())?.[1]
     if (!code) return false
-    const row = await db.selectFrom('channel').selectAll().where('agent_id', '=', agentId).where('kind', '=', 'telegram').executeTakeFirst()
+    const row = await db.selectFrom('channel').selectAll().where('agent_id', '=', botId).where('kind', '=', 'telegram').executeTakeFirst()
     if (row?.status === 'linking') {
       const botToken = TelegramSecrets.parse(JSON.parse(unseal(row.secrets))).botToken
-      if (await telegramCodes.take({ code, agentId, kind: 'claim' })) await claimed({ row, botToken, person })
+      if (await telegramCodes.take({ code, botId, kind: 'claim' })) await claimed({ row, botToken, person })
       else await telegram.send({ botToken, chatId: person.chatId, text: EXPIRED }).catch(() => undefined)
       return true
     }
-    await channelService.telegramJoin({ agentId, code, person }).catch(() => undefined)
+    await channelService.telegramJoin({ botId, code, person }).catch(() => undefined)
     return true
   },
 
-  async telegramJoin({ agentId, code, person }: { agentId: string; code: string; person: Person }): Promise<{ object: 'telegram_join'; joined: boolean }> {
-    const invite = await telegramCodes.take({ code, agentId, kind: 'invite' })
-    const row = await db.selectFrom('channel').selectAll().where('agent_id', '=', agentId).where('kind', '=', 'telegram').executeTakeFirst()
+  async telegramJoin({ botId, code, person }: { botId: string; code: string; person: Person }): Promise<{ object: 'telegram_join'; joined: boolean }> {
+    const invite = await telegramCodes.take({ code, botId, kind: 'invite' })
+    const row = await db.selectFrom('channel').selectAll().where('agent_id', '=', botId).where('kind', '=', 'telegram').executeTakeFirst()
     const botToken = row && TelegramSecrets.parse(JSON.parse(unseal(row.secrets))).botToken
     if (!invite || !row || !botToken || row.id !== invite.channelId) {
       if (botToken) await telegram.send({ botToken, chatId: person.chatId, text: 'That invite link expired or was already used. Ask for a new one.' }).catch(() => undefined)
@@ -157,8 +157,8 @@ export const channelService = {
     const current = ChannelRecord.parse(held.value)
     const known = current.ownerAddress === person.userId || current.allowed.includes(person.userId)
     if (!known) {
-      await save({ id: row.id, agentId, value: { ...current, allowed: [...new Set([...current.allowed, person.userId])], names: { ...current.names, [person.userId]: person.name } }, secret: held.secret })
-      emit({ name: 'channel.updated', target: { type: 'channel', id: row.id, kind: 'telegram', agentId } })
+      await save({ id: row.id, botId, value: { ...current, allowed: [...new Set([...current.allowed, person.userId])], names: { ...current.names, [person.userId]: person.name } }, secret: held.secret })
+      emit({ name: 'channel.updated', target: { type: 'channel', id: row.id, kind: 'telegram', agentId: botId } })
     }
     await telegram.send({ botToken, chatId: person.chatId, text: welcome(person.name) }).catch(() => undefined)
     return { object: 'telegram_join', joined: !known }
@@ -167,31 +167,31 @@ export const channelService = {
   async update({ actor, id, patch }: { actor: Caller; id: string; patch: UpdateChannel }): Promise<Channel> {
     const held = await recordOf(id)
     const current = ChannelRecord.parse(held.value)
-    const facts = await owned({ actor, agentId: held.parent ?? '' })
+    const facts = await owned({ actor, botId: held.parent ?? '' })
     const wrong = patch.allowed?.find((address) => !ADDRESS[current.kind].pattern.test(address))
     if (wrong) throw new HttpError(400, `${wrong} doesn't look right. ${ADDRESS[current.kind].message}`, { param: 'allowed' })
-    if (CHANNEL_KINDS.has(current.kind) && !patch.allowed) throw new HttpError(400, `A ${LABEL[current.kind]} agent answers everyone in the channels you pick. Send allowed with the channel IDs.`, { param: 'allowed' })
+    if (CHANNEL_KINDS.has(current.kind) && !patch.allowed) throw new HttpError(400, `A ${LABEL[current.kind]} bot answers everyone in the channels you pick. Send allowed with the channel IDs.`, { param: 'allowed' })
     if (current.kind === 'discord' && !patch.allowed?.length) throw new HttpError(400, 'Keep at least one Discord channel. Disconnect Discord to stop it answering.', { param: 'allowed' })
     const botToken = ChannelSecrets.safeParse(held.secret).data?.botToken
     const added = [...new Set(patch.allowed ?? [])].filter((address) => !current.allowed.includes(address))
     const account = current.kind === 'discord' && botToken ? await discord.name(botToken) ?? current.account : current.account
-    if (current.kind === 'discord' && botToken && added.length) await discord.enter({ botToken, ids: added, bot: account ?? 'The bot' })
+    if (current.kind === 'discord' && botToken && added.length) await discord.enter({ botToken, ids: added, discordName: account ?? 'The bot' })
     const live = current.kind === 'discord' && !!patch.allowed?.length ? { status: 'connected' as const } : {}
-    const saved = await save({ id, agentId: facts.id, value: { ...current, ...live, account, ...patch.allowed && { allowed: [...new Set(patch.allowed)] }, ...!CHANNEL_KINDS.has(current.kind) && patch.open !== undefined && { open: patch.open } }, secret: held.secret })
+    const saved = await save({ id, botId: facts.id, value: { ...current, ...live, account, ...patch.allowed && { allowed: [...new Set(patch.allowed)] }, ...!CHANNEL_KINDS.has(current.kind) && patch.open !== undefined && { open: patch.open } }, secret: held.secret })
     emit({ name: 'channel.updated', actor, target: { type: 'channel', id, kind: current.kind, agentId: facts.id } })
     if (current.kind === 'discord' && botToken && added.length) {
-      const failed = await discord.greet({ botToken, ids: added, bot: account ?? 'The bot' })
+      const failed = await discord.greet({ botToken, ids: added, discordName: account ?? 'The bot' })
       if (failed.length) log.warn({ event: 'channel.greet_failed', agent: facts.id, failed })
     }
     return channelOf({ held: saved, qr: null })
   },
 
-  async postTargets({ agentId }: { agentId: string }): Promise<PostTarget[]> {
-    const own = await ownTargets(agentId)
+  async postTargets({ botId }: { botId: string }): Promise<PostTarget[]> {
+    const own = await ownTargets(botId)
     const taken = new Set(own.map((each) => each.target))
     const rows = await db.selectFrom('agent').select(['id', 'shared']).execute()
     const borrowed: PostTarget[] = []
-    for (const carrier of rows.filter((row) => row.shared && row.id !== agentId).sort((a, b) => a.id.localeCompare(b.id))) {
+    for (const carrier of rows.filter((row) => row.shared && row.id !== botId).sort((a, b) => a.id.localeCompare(b.id))) {
       for (const each of await ownTargets(carrier.id)) {
         if (!each.target.startsWith('discord:') || taken.has(each.target)) continue
         taken.add(each.target)
@@ -201,39 +201,39 @@ export const channelService = {
     return [...own, ...borrowed]
   },
 
-  async carrierOf({ agentId, place }: { agentId: string; place: Place }): Promise<string | undefined> {
-    const found = (await channelService.postTargets({ agentId })).find((each) => each.target === `${place.platform}:${place.chat_id}`)
-    return found && (found.via ?? agentId)
+  async carrierOf({ botId, place }: { botId: string; place: Place }): Promise<string | undefined> {
+    const found = (await channelService.postTargets({ botId })).find((each) => each.target === `${place.platform}:${place.chat_id}`)
+    return found && (found.via ?? botId)
   },
 
-  async places({ agentId }: { agentId: string }): Promise<Place[]> {
-    const targets = await channelService.postTargets({ agentId })
+  async places({ botId }: { botId: string }): Promise<Place[]> {
+    const targets = await channelService.postTargets({ botId })
     return targets.map((each) => ({ platform: each.target.split(':')[0] ?? '', chat_id: each.chat, chat_name: each.place })).filter((place) => place.platform in SENDERS)
   },
 
-  async send({ agentId, place, text, card, via }: { agentId: string; place: Place; text: string; card?: CardSpec; via?: string }): Promise<Sent> {
+  async send({ botId, place, text, card, via }: { botId: string; place: Place; text: string; card?: CardSpec; via?: string }): Promise<Sent> {
     const sender = SENDERS[place.platform]
     if (!sender) throw new HttpError(400, `OpenHut can't post to ${place.platform}. Pick a Slack, Telegram or Discord channel.`)
-    const media = await mediaIn({ agentId, text })
+    const media = await mediaIn({ botId, text })
     if (!media.text.trim() && !card && !media.files.length) throw new HttpError(400, 'Send the text to post.')
-    const { botToken, own } = await botFor({ agentId, place, via })
-    return sender({ botToken, place, text: own || !media.text.trim() ? media.text : `${await signature({ agentId, platform: place.platform })} ${media.text}`, card, files: media.files })
+    const { botToken, own } = await channelBotFor({ botId, place, via })
+    return sender({ botToken, place, text: own || !media.text.trim() ? media.text : `${await signature({ botId, platform: place.platform })} ${media.text}`, card, files: media.files })
   },
 
-  async postCard({ agentId, place, card, via }: { agentId: string; place: Place; card: CardSpec; via?: string }): Promise<Sent> {
+  async postCard({ botId, place, card, via }: { botId: string; place: Place; card: CardSpec; via?: string }): Promise<Sent> {
     const cards = CARDS[place.platform]
     if (!cards) throw new HttpError(400, `OpenHut can't post to ${place.platform}.`)
-    return cards.post({ botToken: (await botFor({ agentId, place, via })).botToken, place, card })
+    return cards.post({ botToken: (await channelBotFor({ botId, place, via })).botToken, place, card })
   },
 
-  async editCard({ agentId, place, ref, card }: { agentId: string; place: Place; ref: string; card: CardSpec }): Promise<void> {
+  async editCard({ botId, place, ref, card }: { botId: string; place: Place; ref: string; card: CardSpec }): Promise<void> {
     const cards = CARDS[place.platform]
     if (!cards) return
-    await cards.edit({ botToken: (await botFor({ agentId, place })).botToken, place, ref, card })
+    await cards.edit({ botToken: (await channelBotFor({ botId, place })).botToken, place, ref, card })
   },
 
-  async botToken({ agentId, kind }: { agentId: string; kind: string }): Promise<string | undefined> {
-    const row = await db.selectFrom('channel').select('secrets').where('agent_id', '=', agentId).where('kind', '=', kind as ChannelKind).executeTakeFirst()
+  async botToken({ botId, kind }: { botId: string; kind: string }): Promise<string | undefined> {
+    const row = await db.selectFrom('channel').select('secrets').where('agent_id', '=', botId).where('kind', '=', kind as ChannelKind).executeTakeFirst()
     return row ? ChannelSecrets.safeParse(JSON.parse(unseal(row.secrets))).data?.botToken : undefined
   },
 
@@ -247,20 +247,20 @@ export const channelService = {
 
   async syncProfile({ actor, id }: { actor: Caller; id: string }): Promise<Channel> {
     const held = await recordOf(id)
-    if (ChannelRecord.parse(held.value).kind !== 'discord') throw new HttpError(404, 'Only Discord bots take the agent\'s name and picture.')
-    await discordProfile.sync((await owned({ actor, agentId: held.parent ?? '' })).id)
+    if (ChannelRecord.parse(held.value).kind !== 'discord') throw new HttpError(404, 'Only Discord bots take the bot\'s name and picture.')
+    await discordProfile.sync((await owned({ actor, botId: held.parent ?? '' })).id)
     return channelService.get({ actor, id })
   },
 
   async delete({ actor, id }: { actor: Caller; id: string }): Promise<Deleted<'channel'>> {
     const held = await recordOf(id)
-    const facts = await owned({ actor, agentId: held.parent ?? '' })
+    const facts = await owned({ actor, botId: held.parent ?? '' })
     await channelService.drop(id)
     emit({ name: 'channel.deleted', actor, target: { type: 'channel', id, kind: ChannelRecord.parse(held.value).kind, agentId: facts.id } })
     return deleted({ id, object: 'channel' })
   },
 
-  async agentOf({ id }: { id: string }): Promise<string | undefined> {
+  async botOf({ id }: { id: string }): Promise<string | undefined> {
     const row = await db.selectFrom('channel').select('agent_id').where('id', '=', id).executeTakeFirst()
     return row?.agent_id
   },
@@ -274,12 +274,12 @@ export const channelService = {
   }
 }
 
-removal.on(async (agentId) => {
-  for (const row of await db.selectFrom('channel').selectAll().where('agent_id', '=', agentId).execute()) await disconnect(row)
+removal.on(async (botId) => {
+  for (const row of await db.selectFrom('channel').selectAll().where('agent_id', '=', botId).execute()) await disconnect(row)
 })
 
-async function owned({ actor, agentId }: { actor: Caller; agentId: string }): Promise<AgentFacts> {
-  const facts = await agentService.find({ id: agentId })
+async function owned({ actor, botId }: { actor: Caller; botId: string }): Promise<BotFacts> {
+  const facts = await botService.find({ id: botId })
   if (!mayEdit({ facts, actor })) throw new HttpError(403, `Only ${facts.owner} or an admin can change where ${facts.value.name} talks.`)
   return facts
 }
@@ -293,20 +293,20 @@ const heldOf = (row: Row): Held => ({
 
 const heldAll = async (query: { execute: () => Promise<Row[]> }): Promise<Held[]> => (await query.execute()).map(heldOf)
 
-async function save({ id, agentId, value, secret }: { id: string; agentId: string; value: ChannelRecord; secret?: ChannelSecrets }): Promise<Held> {
+async function save({ id, botId, value, secret }: { id: string; botId: string; value: ChannelRecord; secret?: ChannelSecrets }): Promise<Held> {
   const before = await db.selectFrom('channel').selectAll().where('id', '=', id).executeTakeFirst()
   const fields = { kind: value.kind, status: value.status, account: value.account, owner_address: value.ownerAddress, open: value.open, allowed: value.allowed.join(','), names: JSON.stringify(value.names ?? {}), secrets: secret?.botToken ? seal(JSON.stringify(secret)) : '' }
-  await db.insertInto('channel').values({ id, agent_id: agentId, ...fields }).onConflict((oc) => oc.column('id').doUpdateSet(fields)).execute()
-  await apply.request(agentId).catch((err: unknown) => log.warn({ event: 'agent.reapply_failed', agent: agentId, error: messageOf(err) }))
+  await db.insertInto('channel').values({ id, agent_id: botId, ...fields }).onConflict((oc) => oc.column('id').doUpdateSet(fields)).execute()
+  await apply.request(botId).catch((err: unknown) => log.warn({ event: 'agent.reapply_failed', agent: botId, error: messageOf(err) }))
   const added = value.allowed.filter((address) => before && !audienceOf(before).allowed.includes(address))
-  if (value.kind === 'slack' && secret?.botToken && added.length) void greetSlack({ agentId, botToken: secret.botToken, ids: added })
+  if (value.kind === 'slack' && secret?.botToken && added.length) void greetSlack({ botId, botToken: secret.botToken, ids: added })
   return recordOf(id)
 }
 
-async function greetSlack({ agentId, botToken, ids }: { agentId: string; botToken: string; ids: string[] }): Promise<void> {
-  const agentName = (await db.selectFrom('agent').select('name').where('id', '=', agentId).executeTakeFirst())?.name ?? 'Your agent'
-  const failed = await slack.enter({ botToken, ids, agentName }).then(() => slack.greet({ botToken, ids, agentName })).catch((err: unknown) => [messageOf(err)])
-  if (failed.length) log.warn({ event: 'channel.greet_failed', agent: agentId, failed })
+async function greetSlack({ botId, botToken, ids }: { botId: string; botToken: string; ids: string[] }): Promise<void> {
+  const botName = (await db.selectFrom('agent').select('name').where('id', '=', botId).executeTakeFirst())?.name ?? 'Your bot'
+  const failed = await slack.enter({ botToken, ids, botName }).then(() => slack.greet({ botToken, ids, botName })).catch((err: unknown) => [messageOf(err)])
+  if (failed.length) log.warn({ event: 'channel.greet_failed', agent: botId, failed })
 }
 
 async function recordOf(id: string): Promise<Held> {
@@ -315,10 +315,10 @@ async function recordOf(id: string): Promise<Held> {
   throw new HttpError(404, 'That channel doesn\'t exist. It may have been disconnected.')
 }
 
-async function setupOf({ body, facts }: { body: CreateChannel; facts: AgentFacts }): Promise<{ status: 'connected' | 'linking'; account: string | null; secret?: ChannelSecrets }> {
+async function setupOf({ body, facts }: { body: CreateChannel; facts: BotFacts }): Promise<{ status: 'connected' | 'linking'; account: string | null; secret?: ChannelSecrets }> {
   switch (body.kind) {
     case 'slack': {
-      const account = await slack.verify({ botToken: body.botToken, configToken: body.configToken, icon: body.icon, agentName: facts.value.name })
+      const account = await slack.verify({ botToken: body.botToken, configToken: body.configToken, icon: body.icon, botName: facts.value.name })
       return { status: 'connected', account, secret: { botToken: body.botToken, signingSecret: body.signingSecret } }
     }
     case 'telegram': {
@@ -350,7 +350,7 @@ async function claimLink(row: Row): Promise<string | null> {
 
 async function claimed({ row, botToken, person }: { row: Row; botToken: string; person: Person }): Promise<void> {
   const held = await recordOf(row.id)
-  await save({ id: row.id, agentId: row.agent_id, value: { ...held.value, status: 'connected', ownerAddress: person.userId, names: { ...held.value.names, [person.userId]: person.name } }, secret: held.secret })
+  await save({ id: row.id, botId: row.agent_id, value: { ...held.value, status: 'connected', ownerAddress: person.userId, names: { ...held.value.names, [person.userId]: person.name } }, secret: held.secret })
   await telegramCodes.stop({ channelId: row.id, kind: 'claim' })
   await telegram.send({ botToken, chatId: person.chatId, text: welcome(person.name) }).catch(() => undefined)
   emit({ name: 'channel.linked', target: { type: 'channel', id: row.id, kind: 'telegram', agentId: row.agent_id } })
@@ -386,7 +386,7 @@ function named(records: Held[]): Promise<Channel[]> {
 function channelOf({ held, qr }: { held: Held; qr: string | null }): Channel {
   const value = ChannelRecord.parse(held.value)
   const botToken = value.kind === 'discord' ? ChannelSecrets.safeParse(held.secret).data?.botToken : undefined
-  const offline = value.kind === 'discord' ? bots.offline(held.parent ?? '') : undefined
+  const offline = value.kind === 'discord' ? discordBots.offline(held.parent ?? '') : undefined
   const outOfSync = value.kind === 'discord' ? discordProfile.problem(held.parent ?? '') : undefined
   return { id: held.id, object: 'channel', agentId: held.parent ?? '', kind: value.kind, status: value.status, account: value.account, ownerAddress: value.ownerAddress, open: value.open, allowed: value.allowed, names: value.names, qr, ...botToken && { link: discord.invite(botToken) }, ...offline && { offline }, ...outOfSync && { outOfSync }, createdAt: value.createdAt }
 }
@@ -394,8 +394,8 @@ function channelOf({ held, qr }: { held: Held; qr: string | null }): Channel {
 type Row = Selectable<Database['channel']>
 export type PostTarget = { channel: string; chat: string; place: string; target: string; via?: string }
 
-async function ownTargets(agentId: string): Promise<PostTarget[]> {
-  const rows = await db.selectFrom('channel').selectAll().where('agent_id', '=', agentId).where('status', '=', 'connected').orderBy('created_at').orderBy('id').execute()
+async function ownTargets(botId: string): Promise<PostTarget[]> {
+  const rows = await db.selectFrom('channel').selectAll().where('agent_id', '=', botId).where('status', '=', 'connected').orderBy('created_at').orderBy('id').execute()
   const targets: PostTarget[] = []
   for (const row of rows) {
     if (row.kind === 'slack' || row.kind === 'discord') {
@@ -414,8 +414,8 @@ async function ownTargets(agentId: string): Promise<PostTarget[]> {
   return targets
 }
 
-async function signature({ agentId, platform }: { agentId: string; platform: string }): Promise<string> {
-  const name = (await db.selectFrom('agent').select('name').where('id', '=', agentId).executeTakeFirst())?.name ?? 'Another agent'
+async function signature({ botId, platform }: { botId: string; platform: string }): Promise<string> {
+  const name = (await db.selectFrom('agent').select('name').where('id', '=', botId).executeTakeFirst())?.name ?? 'Another bot'
   return platform === 'discord' ? `**${name}:**` : `*${name}:*`
 }
 

@@ -16,7 +16,7 @@ export function withNewTabs(html: string): string {
 }
 
 export const artifactController: FastifyPluginAsyncZod = async (app) => {
-  app.get('/', ListRequest, async (req) => artifactService.list({ actor: await who(req), agentId: req.query.agent }))
+  app.get('/', ListRequest, async (req) => artifactService.list({ actor: await who(req), botId: req.query.agent }))
   app.get('/:id', { schema: { params: IdParams } }, async (req) => artifactService.view({ actor: await who(req), id: req.params.id }))
   app.patch('/:id', UpdateRequest, async (req) => artifactService.update({ actor: await who(req), id: req.params.id, patch: req.body }))
   app.patch('/:id/live', { schema: { params: IdParams, body: KeepAwake } }, async (req) => artifactService.keepAwake({ actor: await who(req), id: req.params.id, awake: req.body.awake }))

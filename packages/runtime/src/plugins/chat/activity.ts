@@ -15,13 +15,13 @@ const LINE_MAX = 200
 type Line = { at: number; text: string }
 type Said = { id: string; message: ChatMessage }
 
-export async function activity({ agentId, since, name }: { agentId: string; since?: string; name?: string }): Promise<string> {
+export async function activity({ botId, since, name }: { botId: string; since?: string; name?: string }): Promise<string> {
   const from = since ? new Date(since) : new Date(Date.now() - DAY_MS)
   if (Number.isNaN(from.getTime())) throw new HttpError(400, `${since} isn't a time. Use an ISO time like 2026-12-01T08:00:00+01:00.`)
   const rows = await db.selectFrom('agent').select(['id', 'name', 'shared']).orderBy('name').execute()
-  const team = rows.filter((row) => row.id === agentId || row.shared)
+  const team = rows.filter((row) => row.id === botId || row.shared)
   const picked = name ? team.filter((row) => row.name.toLowerCase() === name.replace(/^@/, '').trim().toLowerCase()) : team
-  if (!picked.length) throw new HttpError(404, `There's no agent named ${name} on your team. Pick one of: ${team.map((row) => row.name).join(', ')}.`)
+  if (!picked.length) throw new HttpError(404, `There's no bot named ${name} on your team. Pick one of: ${team.map((row) => row.name).join(', ')}.`)
   const names = new Map(picked.map((row) => [row.id, row.name]))
   const ids = [...names.keys()]
   const lines = [...await posts({ ids, from, names }), ...await routines({ ids, from, names }), ...await webhooks({ ids, from, names }), ...await moved({ ids, from, names })]
@@ -40,11 +40,11 @@ async function routines({ ids, from, names }: { ids: string[]; from: Date; names
   const rows = await db.selectFrom('routine').select(['id', 'agent_id', 'name', 'origin']).where('agent_id', 'in', ids).execute()
   const lines: Line[] = []
   for (const row of rows) {
-    const where = await inbox.whereOf({ agentId: row.agent_id, origin: JSON.parse(row.origin) as Origin }).catch(() => undefined)
+    const where = await inbox.whereOf({ botId: row.agent_id, origin: JSON.parse(row.origin) as Origin }).catch(() => undefined)
     if (typeof where !== 'string') continue
     const said = await threadService.messages(where).catch((): Said[] => [])
     for (const asked of said.filter((each) => each.message.role === 'user' && metaOf(each).routine === row.id && timeOfId(each.id) >= from.getTime())) {
-      const reply = replyTo({ said, asked, agentId: row.agent_id })
+      const reply = replyTo({ said, asked, botId: row.agent_id })
       if (reply) lines.push({ at: timeOfId(reply.id), text: `${names.get(row.agent_id)} ran routine "${row.name}": ${reply.text}` })
     }
   }
@@ -62,7 +62,7 @@ async function webhooks({ ids, from, names }: { ids: string[]; from: Date; names
     if (!threads.has(row.thread_id)) threads.set(row.thread_id, await threadService.messages(row.thread_id).catch((): Said[] => []))
     const said = threads.get(row.thread_id) ?? []
     const asked = said.find((each) => each.id === row.message_id)
-    const reply = asked && replyTo({ said, asked, agentId: row.agent_id })
+    const reply = asked && replyTo({ said, asked, botId: row.agent_id })
     if (reply) lines.push({ at: timeOfId(reply.id), text: `${names.get(row.agent_id)} answered webhook "${row.name}": ${reply.text}` })
   }
   return lines
@@ -74,8 +74,8 @@ async function moved({ ids, from, names }: { ids: string[]; from: Date; names: M
   return rows.map((row) => ({ at: new Date(row.progress_at ?? from).getTime(), text: `${names.get(row.agent_id)}'s thread "${row.title}": ${STATE_NAMES[row.progress_state ?? 'working']}${row.waiting_on ? ` (${row.waiting_on})` : ''}` }))
 }
 
-function replyTo({ said, asked, agentId }: { said: Said[]; asked: Said; agentId: string }): { id: string; text: string } | undefined {
-  const reply = said.find((each) => each.message.role === 'assistant' && (metaOf(each).agentId ?? agentId) === agentId && String(metaOf(each).answered ?? each.id) >= asked.id)
+function replyTo({ said, asked, botId }: { said: Said[]; asked: Said; botId: string }): { id: string; text: string } | undefined {
+  const reply = said.find((each) => each.message.role === 'assistant' && (metaOf(each).agentId ?? botId) === botId && String(metaOf(each).answered ?? each.id) >= asked.id)
   const text = reply && !metaOf(reply).silent ? replyText(reply.message.parts).trim() : ''
   return reply && text ? { id: reply.id, text } : undefined
 }

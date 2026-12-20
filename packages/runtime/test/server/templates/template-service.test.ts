@@ -6,7 +6,7 @@ import { templateController } from '../../../src/server/templates/template-contr
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { seal, sha } from '../../../src/server/platform/secrets.ts'
-import { fakeAgentd, refresh, signIn } from '../agents/signed-in.ts'
+import { fakeAgentd, refresh, signIn } from '../bots/signed-in.ts'
 import { addPeople } from '../people.ts'
 
 fakeAgentd()
@@ -35,7 +35,7 @@ app.setSerializerCompiler(serializerCompiler)
 await app.register(templateController, { prefix: '/api/templates' })
 test.after(() => app.close())
 
-test('sharing an agent saves its name, job, instructions and app kinds, never keys or channels, and the whole team lists it', async () => {
+test('sharing a bot saves its name, job, instructions and app kinds, never keys or channels, and the whole team lists it', async () => {
   const shared = await app.inject({ method: 'POST', url: '/api/templates', headers: as('own'), payload: { agent: 'ag_tplqaqa', face: '{"body":4}' } })
   assert.equal(shared.statusCode, 200)
   const template = shared.json()
@@ -51,7 +51,7 @@ test('sharing an agent saves its name, job, instructions and app kinds, never ke
   assert.deepEqual(page.data.map((each) => [each.id, each.canRemove]), [[template.id, false]])
 })
 
-test('sharing again updates the one template; only who can change the agent shares it', async () => {
+test('sharing again updates the one template; only who can change the bot shares it', async () => {
   const again = await app.inject({ method: 'POST', url: '/api/templates', headers: as('own'), payload: { agent: 'ag_tplqaqa' } })
   assert.equal(again.statusCode, 200)
   assert.equal((await db.selectFrom('template').select('id').execute()).length, 1)

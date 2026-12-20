@@ -13,7 +13,7 @@ const providers = PROVIDERS.filter(({ id }) => ['claude', 'codex', 'openai'].inc
 window.writes = []
 
 function Fixture() {
-  const agent = location.search !== '?default'
+  const bot = location.search !== '?default'
   const [value, setValue] = useState('codex:m0')
   const [effort, setEffort] = useState('medium')
   const commit = (key, next) => {
@@ -23,8 +23,8 @@ function Fixture() {
   }
   return <Dialog size="full" label="Settings" onClose={() => {}}>
     <form onSubmit={event => { event.preventDefault(); window.writes.push('submit') }}>
-      <ModelPicker label={agent ? 'Model' : 'Default model'} providers={providers} value={value} onPick={commit}
-        effort={agent ? effort : undefined} onEffort={agent ? next => commit(value, next) : undefined} />
+      <ModelPicker label={bot ? 'Model' : 'Default model'} providers={providers} value={value} onPick={commit}
+        effort={bot ? effort : undefined} onEffort={bot ? next => commit(value, next) : undefined} />
     </form>
   </Dialog>
 }

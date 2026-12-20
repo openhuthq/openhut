@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { ArrowDown01Icon, Cancel01Icon, Copy01Icon, Delete02Icon, LinkSquare02Icon, MoreHorizontalIcon, Share03Icon } from '@hugeicons/core-free-icons'
-import type { Agent } from '@openhut/common/agents/agent.ts'
+import type { Bot } from '@openhut/common/bots/bot.ts'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { PhoneHeader } from '@/components/push-list'
@@ -16,7 +16,7 @@ import { ConfirmPills, useConfirming } from '@/components/confirm-button'
 import { ErrorNote } from '@/components/error-note'
 import { PersonFace } from '@/components/custom/person-face'
 import { Choice, I, MenuCard, PaneBar, PaneHead } from '@/components/kit'
-import { Face } from '@/components/agent-face'
+import { Face } from '@/components/bot-face'
 import { usePeople } from '@/lib/queries/people'
 import { PHONE, useMedia } from '@/lib/media'
 import { request, RequestError } from '@/lib/api-client'
@@ -24,7 +24,6 @@ import { openhut } from '@/lib/openhut'
 import { ago, personName, sizeOf } from '@/lib/format'
 import { Feedback } from '@/components/feedback'
 import { cn } from '@/lib/utils'
-import { EASE_OUT, motionMs, reducedMotion } from '@/lib/motion'
 import { ACCESS_WORD, ArtifactView, DOCK_FROM, keptSrc, paneWidth, titleParts, type ArtifactAccess, type ShownSrc } from '@/features/artifacts/artifact'
 import { ACCESS_ICON, artifactKey, fetchArtifact, KindTile, kindIcon, retryUnlessGone } from '@/features/artifacts/artifact-card'
 import { withBase } from '@/lib/base'
@@ -44,56 +43,61 @@ const NOTE: Record<ArtifactAccess, string> = {
 export type PaneProps = { sheet?: boolean; still?: boolean; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }
 export type SplitTab = { id: string; icon?: ReactNode; label?: string; badge?: ReactNode }
 
-// pane: something other than an artifact shown in the same dock, like a file from the agent's home.
-export function ArtifactDock({ agent, artifactId, row, enlarged, closing = false, instant = false, tabs, pane, onEnlarge, onClose }: { agent: Agent; artifactId: string; row: HTMLElement | null; enlarged: boolean; closing?: boolean; instant?: boolean; tabs?: ReactNode; pane?: (props: PaneProps) => ReactNode; onEnlarge: (enlarged: boolean) => void; onClose: () => void }) {
+// pane: something other than an artifact shown in the same dock, like a file from the bot's home.
+export function ArtifactDock({ onSheet, bot, artifactId, row, enlarged, closing = false, instant = false, tabs, pane, onEnlarge, onClose }: { onSheet?: (sheet: boolean) => void; bot: Bot; artifactId: string; row: HTMLElement | null; enlarged: boolean; closing?: boolean; instant?: boolean; tabs?: ReactNode; pane?: (props: PaneProps) => ReactNode; onEnlarge: (enlarged: boolean) => void; onClose: () => void }) {
   const shown = (given: PaneProps) => {
     const props = given.sheet ? given : { ...given, tabs }
-    return pane ? pane(props) : <ArtifactPane key={artifactId} agent={agent} artifactId={artifactId} {...props} />
+    return pane ? pane(props) : <ArtifactPane key={artifactId} bot={bot} artifactId={artifactId} {...props} />
   }
-  const split = useSplit(row)
   const phone = useMedia(PHONE)
-  const sheet = split.total > 0 && (phone || split.total < DOCK_FROM)
+  const narrow = useMedia('(max-width: 900px)')
+  const split = useSplit(row, closing || enlarged || phone || narrow)
+  const sheet = split.total > 0 && (phone || narrow || split.total < DOCK_FROM)
+  useLayoutEffect(() => {
+    onSheet?.(sheet)
+    return () => onSheet?.(false)
+  }, [sheet, onSheet])
   useEffect(() => { if (sheet) onEnlarge(false) }, [sheet, onEnlarge])
-  const [shrunk, setShrunk] = useState(false)
-  useEffect(() => { if (enlarged) setShrunk(true) }, [enlarged])
   if (!split.total) return null
-  if (sheet) return <Dialog size="full" label="Artifact" onClose={onClose}>
+  if (sheet && closing) return null
+  if (sheet) return <Dialog size="full" className={narrow && !phone ? 'm-0 h-dvh max-h-dvh w-screen rounded-none' : undefined} label="Artifact" onClose={onClose}>
     {shown({ sheet: true, onClose })}
   </Dialog>
-  return <SplitPane split={split} label="Artifact" full={enlarged} closing={closing} instant={instant || shrunk}>{(still) => shown({ still, enlarged, onEnlarge, onClose })}</SplitPane>
+  return <SplitPane split={split} label="Artifact" full={enlarged} closing={closing} instant={instant}>{(still) => shown({ still, enlarged, onEnlarge, onClose })}</SplitPane>
 }
 
 // full: enlarged over the chat, the same tree so what's inside isn't remounted.
-function SplitPane({ split, label, full, closing, instant, children }: { split: ReturnType<typeof useSplit>; label: string; full: boolean; closing: boolean; instant: boolean; children: (still: boolean) => ReactNode }) {
+export function SplitPane({ split, label, full, closing, instant, children }: { split: ReturnType<typeof useSplit>; label: string; full: boolean; closing: boolean; instant: boolean; children: (still: boolean) => ReactNode }) {
   const width = paneWidth({ total: split.total, fraction: split.fraction })
-  const pane = useRef<HTMLElement>(null)
-  const opened = useRef(false)
-  useLayoutEffect(() => {
-    const node = pane.current
-    if (!node || (opened.current && !closing)) return
-    opened.current = true
-    const phase = closing ? 'close' : 'open'
-    const duration = motionMs({ phase, reduced: reducedMotion() })
-    if (!duration || (instant && !closing)) return
-    const full = `${node.getBoundingClientRect().width}px`
-    node.animate(closing ? [{ width: full }, { width: '0px' }] : [{ width: '0px' }, { width: full }], { duration, easing: EASE_OUT, fill: closing ? 'forwards' : 'none' })
-  }, [closing])
+  // The split keeps its final dimensions through close and reversal. Only the
+  // reveal changes per frame. CSS reverses from the current clip automatically.
+  const reveal = !split.dragging && (!instant || closing)
   return <>
-    <div role="separator" hidden={full} aria-orientation="vertical" aria-label="Resize" aria-valuenow={Math.round(width / split.total * 100)} tabIndex={0} data-dragging={split.dragging || undefined}
+    <div role="separator" inert={closing} hidden={full} aria-orientation="vertical" aria-label="Resize" aria-valuenow={Math.round(width / split.total * 100)} tabIndex={0} data-dragging={split.dragging || undefined}
       className="group/divider relative z-10 -mx-1 w-[9px] shrink-0 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1 after:w-px after:bg-hair after:transition-[background,width,left] hover:after:left-[3.5px] hover:after:w-0.5 hover:after:bg-mid focus-visible:after:left-[3.5px] focus-visible:after:w-0.5 focus-visible:after:bg-ink data-dragging:after:left-[3.5px] data-dragging:after:w-0.5 data-dragging:after:bg-ink"
       {...split.handlers(width)}>
       {split.dragging && <span className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-1/2 rounded-md bg-ink px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-card">{width} px</span>}
     </div>
-    <section ref={pane} aria-label={label} className={cn('flex overflow-hidden bg-card', full ? 'min-w-0 flex-1' : 'w-(--pw) shrink-0')} style={{ '--pw': `${width}px` } as CSSProperties}>
+    <section inert={closing} aria-label={label} className={cn('flex overflow-hidden bg-card',
+      reveal && 'transition-[clip-path] duration-200 ease-out motion-reduce:transition-none starting:[clip-path:inset(0_0_0_100%)]',
+      closing ? 'duration-150 [clip-path:inset(0_0_0_100%)]' : '[clip-path:inset(0)]',
+      full ? 'min-w-0 flex-1' : 'w-(--pw) shrink-0')} style={{ '--pw': `${width}px` } as CSSProperties}>
       <div className={cn('flex flex-col', full ? 'min-w-0 flex-1' : 'w-(--pw) shrink-0')}>{children(split.dragging)}</div>
     </section>
   </>
 }
 
-function useSplit(row: HTMLElement | null) {
+function useSplit(row: HTMLElement | null, suspended: boolean) {
   const [total, setTotal] = useState(0)
   const [fraction, setFraction] = useState(savedFraction)
   const [drag, setDrag] = useState<{ x: number; width: number }>()
+  const capture = useRef<{ element: HTMLElement; id: number }>(undefined)
+  const release = () => {
+    const held = capture.current
+    capture.current = undefined
+    if (held?.element.hasPointerCapture(held.id)) held.element.releasePointerCapture(held.id)
+  }
+  useLayoutEffect(() => release, [])
   useLayoutEffect(() => {
     if (!row) return
     setTotal(row.getBoundingClientRect().width)
@@ -101,7 +105,7 @@ function useSplit(row: HTMLElement | null) {
     observer.observe(row)
     return () => observer.disconnect()
   }, [row])
-  useEffect(() => { if (total < DOCK_FROM) setDrag(undefined) }, [total])
+  useLayoutEffect(() => { if (suspended || total < DOCK_FROM) { release(); setDrag(undefined) } }, [suspended, total])
   const set = (width: number, save = true) => {
     const next = paneWidth({ total, fraction: width / total }) / total
     setFraction(next)
@@ -110,7 +114,8 @@ function useSplit(row: HTMLElement | null) {
   }
   const handlers = (width: number) => ({
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
-      if (event.button) return
+      if (event.button || suspended || capture.current) return
+      capture.current = { element: event.currentTarget, id: event.pointerId }
       event.currentTarget.setPointerCapture(event.pointerId)
       setDrag({ x: event.clientX, width })
     },
@@ -119,7 +124,7 @@ function useSplit(row: HTMLElement | null) {
     },
     onPointerUp: () => { setDrag(undefined); saveFraction(fraction) },
     onPointerCancel: () => { setDrag(undefined); saveFraction(fraction) },
-    onLostPointerCapture: () => setDrag(undefined),
+    onLostPointerCapture: () => { capture.current = undefined; setDrag(undefined) },
     onDoubleClick: () => set(total / 2),
     onKeyDown: (event: KeyboardEvent) => {
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
@@ -141,7 +146,7 @@ function saveFraction(fraction: number) {
   try { localStorage.setItem(SPLIT_KEY, String(fraction)) } catch { return }
 }
 
-function ArtifactPane({ agent, artifactId, sheet, still, enlarged, tabs, onEnlarge, onClose }: { agent: Agent; artifactId: string } & PaneProps) {
+function ArtifactPane({ bot, artifactId, sheet, still, enlarged, tabs, onEnlarge, onClose }: { bot: Bot; artifactId: string } & PaneProps) {
   const view = useQuery({ queryKey: artifactKey(artifactId), queryFn: () => fetchArtifact(artifactId), retry: retryUnlessGone, refetchInterval: (query) => query.state.data?.canManage && query.state.data.kind === 'page' ? 15_000 : false })
   const [reloads, setReloads] = useState(0)
   const [picked, setPicked] = useState<number>()
@@ -163,7 +168,7 @@ function ArtifactPane({ agent, artifactId, sheet, still, enlarged, tabs, onEnlar
   const own = confirming
     ? <ConfirmPills box={box} question="Delete for everyone?" action="Delete" danger busy={remove.isPending} onCancel={() => setConfirming(false)} onConfirm={() => remove.mutate()} />
     : <>
-      {data?.canManage && <SharePopover key={`share:${data.id}`} agent={agent} view={data} icon />}
+      {data?.canManage && <SharePopover key={`share:${data.id}`} bot={bot} view={data} icon />}
       {data && <MoreMenu key={`more:${data.id}`} view={data} onCopy={copy} onDelete={() => setConfirming(true)} />}
     </>
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card phone:bg-canvas">
@@ -175,7 +180,7 @@ function ArtifactPane({ agent, artifactId, sheet, still, enlarged, tabs, onEnlar
       {compact && !confirming && <span className="float flex shrink-0 items-center rounded-full bg-card">{latest && <VersionMenu view={latest} shown={data.ver} onPick={setPicked} />}{own}</span>}
     </PaneHead>
     {confirmingInSheet && <div className="flex justify-center border-b border-hair px-2 py-2 [&_span]:whitespace-normal">{own}</div>}
-    {!confirmingInSheet && data?.live && <LiveBar view={data} agentName={agent.name} onReload={() => setReloads((count) => count + 1)}>{!compact && own}</LiveBar>}
+    {!confirmingInSheet && data?.live && <LiveBar view={data} botName={bot.name} onReload={() => setReloads((count) => count + 1)}>{!compact && own}</LiveBar>}
     {!compact && !confirmingInSheet && data && !data.live && <PaneBar>
       <Badge variant="secondary"><I icon={ACCESS_ICON[data.access]} size={11} />{ACCESS_WORD[data.access]}</Badge>
       {latest && <VersionMenu view={latest} shown={data.ver} onPick={setPicked} />}
@@ -247,7 +252,7 @@ function MoreMenu({ view, onDelete, onCopy }: { view: ArtifactView; onDelete: ()
   </DropdownMenu>
 }
 
-function SharePopover({ agent, view, icon }: { agent: Agent; view: ArtifactView; icon?: boolean }) {
+function SharePopover({ bot, view, icon }: { bot: Bot; view: ArtifactView; icon?: boolean }) {
   const client = useQueryClient()
   const people = usePeople().data ?? []
   const [missing, setMissing] = useState<string>()
@@ -278,8 +283,8 @@ function SharePopover({ agent, view, icon }: { agent: Agent; view: ArtifactView;
       {missing && <span role="alert" className="text-xs text-fail">{missing}</span>}
     </form>
     <div className="flex min-h-9 items-center gap-2.5">
-      <Face agent={agent} size={28} />
-      <span className="flex min-w-0 flex-1 flex-col leading-[1.3]"><span className="truncate">Everyone who can use {agent.name}</span><small className="text-xs text-mute">From the agent’s access</small></span>
+      <Face bot={bot} size={28} />
+      <span className="flex min-w-0 flex-1 flex-col leading-[1.3]"><span className="truncate">Everyone who can use {bot.name}</span><small className="text-xs text-mute">From the bot’s access</small></span>
       <span className="text-xs text-mute">Owners</span>
     </div>
     {view.people.map((email) => <div key={email} className="flex min-h-9 items-center gap-2.5">

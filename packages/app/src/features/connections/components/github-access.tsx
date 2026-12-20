@@ -2,7 +2,7 @@ import { ConnectionSetup } from '@/features/connections/components/connection-pa
 import { useContext, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { CheckmarkCircle02Icon } from '@hugeicons/core-free-icons'
-import type { Agent } from '@openhut/common/agents/agent.ts'
+import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
 import { Button } from '@/components/ui/button'
 import { RequestCard } from '@/components/request-card'
@@ -22,7 +22,7 @@ import { Feedback } from '@/components/feedback'
 import { askLine } from '@/lib/asks'
 import { cn } from '@/lib/utils'
 
-export function GitHubAskRow({ agent, ask, compact, connect }: { agent: Agent; ask: Ask; compact: boolean; connect: ReactNode }) {
+export function GitHubAskRow({ bot, ask, compact, connect }: { bot: Bot; ask: Ask; compact: boolean; connect: ReactNode }) {
   const info = useGithubApp().data
   const askAdmin = useAskForGithub()
   const { copy, feedback } = useCopy('Copied. Send it to the GitHub account owner.')
@@ -30,14 +30,14 @@ export function GitHubAskRow({ agent, ask, compact, connect }: { agent: Agent; a
   const phone = useMedia(PHONE)
   const opened = useOpen() === `connect:${ask.id}`
   const live = ask.status === 'open'
-  const may = agent.canEdit || ask.anyone
+  const may = bot.canEdit || ask.anyone
   const inbox = useContext(HoldAnswer)
   const waiting = useWaiting(ask.id, live && !!info?.app) > 0
   const client = useQueryClient()
   const [was, setWas] = useState(false)
   if (was !== waiting) {
     setWas(waiting)
-    if (was) void client.invalidateQueries({ queryKey: asksKey(agent.id) })
+    if (was) void client.invalidateQueries({ queryKey: asksKey(bot.id) })
   }
   const app = info?.app
   const note = !info || !live ? undefined : !app ? (info.asked ? 'Waiting for an admin to set up GitHub' : 'GitHub isn’t set up yet.') : waiting ? `Waiting for the owner to approve ${app.slug}` : undefined
@@ -47,9 +47,9 @@ export function GitHubAskRow({ agent, ask, compact, connect }: { agent: Agent; a
     <Feedback error={askAdmin.error && !app && !info?.asked} message="Couldn’t ask an admin to set up GitHub. Try again." />
     {waiting && feedback}
   </>
-  const action = live && info && <RowAction onCopy={copy} agent={agent} may={may} askId={ask.id} admin={admin} app={!!app} asked={info.asked} waiting={waiting} installUrl={app?.installUrl} asking={askAdmin.isPending} onAsk={() => askAdmin.mutate(undefined)} />
+  const action = live && info && <RowAction onCopy={copy} bot={bot} may={may} askId={ask.id} admin={admin} app={!!app} asked={info.asked} waiting={waiting} installUrl={app?.installUrl} asking={askAdmin.isPending} onAsk={() => askAdmin.mutate(undefined)} />
   if (inbox) return <>
-    <RequestCard agent={agent} change={ask} title={ask.title} description={note ?? ask.description} actions={action} />
+    <RequestCard bot={bot} change={ask} title={ask.title} description={note ?? ask.description} actions={action} />
     {result}
     {dialog}
   </>
@@ -86,12 +86,12 @@ export function GitHubAskRow({ agent, ask, compact, connect }: { agent: Agent; a
   </>
 }
 
-function RowAction({ agent, may, askId, admin, app, asked, waiting, installUrl, onAsk, onCopy, asking }: { asking: boolean; onCopy: (text: string) => Promise<boolean>; agent: Agent; may: boolean; askId: string; admin: boolean; app: boolean; asked: boolean; waiting: boolean; installUrl?: string; onAsk: () => void }) {
+function RowAction({ bot, may, askId, admin, app, asked, waiting, installUrl, onAsk, onCopy, asking }: { asking: boolean; onCopy: (text: string) => Promise<boolean>; bot: Bot; may: boolean; askId: string; admin: boolean; app: boolean; asked: boolean; waiting: boolean; installUrl?: string; onAsk: () => void }) {
   const quiet = useContext(HoldAnswer) ? { variant: 'default', size: 'sm' } as const : { variant: 'ghost', className: PILL } as const
   const main = useContext(HoldAnswer) ? quiet : { variant: 'secondary', className: PILL } as const
   if (!app && admin) return <Button type="button" {...main} onClick={() => openConnection(askId)}>Connect GitHub</Button>
   if (!app) return asked ? <Button type="button" variant="ghost" className={cn(PILL, 'text-mute')} disabled>Asked</Button> : <Button type="button" {...quiet} disabled={asking} onClick={onAsk}>Ask an admin</Button>
-  if (!may) return <span className="text-[13px] text-mute">Waiting for {agent.name}’s owner</span>
+  if (!may) return <span className="text-[13px] text-mute">Waiting for {bot.name}’s owner</span>
   if (waiting && installUrl) return <Button type="button" {...quiet} onClick={() => void onCopy(installUrl)}>Copy link</Button>
   return <Button type="button" {...main} onClick={() => openConnection(askId)}>Connect GitHub</Button>
 }

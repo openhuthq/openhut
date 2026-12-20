@@ -1,5 +1,5 @@
 import { ApiError, List } from '@openhut/common/api.ts'
-import { Agent, Grant } from '@openhut/common/agents/agent.ts'
+import { Bot, Grant } from '@openhut/common/bots/bot.ts'
 import { Me } from '@openhut/common/team/team.ts'
 import { toast as sonner } from 'sonner'
 import { isStale, noteBuild, STALE_MESSAGE } from '@/lib/build'
@@ -10,7 +10,7 @@ import { throughWake } from '@/lib/waking'
 export type Where = { computer?: string; of?: string }
 
 type Schema<T> = { safeParse: (data: unknown) => { success: true; data: T } | { success: false } }
-const AGENT_LIST = List(Agent)
+const BOT_LIST = List(Bot)
 
 export class RequestError extends Error {
   readonly status: number
@@ -46,10 +46,10 @@ export const openhut = {
   },
   cloud: ({ url, init }: { url: string; init?: RequestInit }): Promise<Response> => fetch(url, cloudInit(init)),
   agents: {
-    list: async (): Promise<Agent[]> => (await request({ schema: AGENT_LIST, path: '/api/agents' })).data,
+    list: async (): Promise<Bot[]> => (await request({ schema: BOT_LIST, path: '/api/bots' })).data,
   },
   connections: {
-    grant: ({ connection, agent }: { connection: string; agent: string }): Promise<Grant> => request({ schema: Grant, path: '/api/connection-access', method: 'POST', body: { agentId: agent, connectionId: connection } }),
+    grant: ({ connection, bot }: { connection: string; bot: string }): Promise<Grant> => request({ schema: Grant, path: '/api/connection-access', method: 'POST', body: { agentId: bot, connectionId: connection } }),
   },
   account: {
     me: (): Promise<Me> => request({ schema: Me, path: '/api/me' }),

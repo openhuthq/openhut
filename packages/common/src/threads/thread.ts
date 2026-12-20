@@ -28,11 +28,11 @@ export type ThreadStatus = z.infer<typeof ThreadStatus>
 
 export const THREAD_TITLE_MAX = 80
 
-export const AgentTurn = z.object({ agentId: z.string(), state: z.enum(['queued', 'running']), startedAt: Timestamp })
-export type AgentTurn = z.infer<typeof AgentTurn>
+export const BotTurn = z.object({ agentId: z.string(), state: z.enum(['queued', 'running']), startedAt: Timestamp })
+export type BotTurn = z.infer<typeof BotTurn>
 
-export const AgentEnd = z.object({ agentId: z.string(), outcome: z.enum(['answered', 'failed', 'stopped']), at: Timestamp, failedInARow: z.int() })
-export type AgentEnd = z.infer<typeof AgentEnd>
+export const BotEnd = z.object({ agentId: z.string(), outcome: z.enum(['answered', 'failed', 'stopped']), at: Timestamp, failedInARow: z.int() })
+export type BotEnd = z.infer<typeof BotEnd>
 
 export const RetryReply = z.object({ messageId: z.string() })
 export type RetryReply = z.infer<typeof RetryReply>
@@ -40,6 +40,7 @@ export type RetryReply = z.infer<typeof RetryReply>
 export const Thread = z.object({
   id: z.string(),
   object: z.literal('thread'),
+  activeWork: z.optional(z.boolean()),
   agentId: z.string(),
   lead: z.string(),
   members: z.array(z.string()),
@@ -50,8 +51,8 @@ export const Thread = z.object({
   continueUrl: z.nullable(z.string()),
   waiting: z.boolean(),
   activeTurn: z.nullable(z.string()),
-  turns: z.array(AgentTurn),
-  ends: z.array(AgentEnd),
+  turns: z.array(BotTurn),
+  ends: z.array(BotEnd),
   preview: z.string(),
   archivedAt: z.nullable(Timestamp),
   archived: z.boolean(),
@@ -116,8 +117,8 @@ export type TurnStatus = { text: string }
 export const ToolProgress = z.looseObject({ tool: z.optional(z.string()), name: z.optional(z.string()), label: z.optional(z.string()) })
 export type ToolProgress = z.infer<typeof ToolProgress>
 
-export const AGENT_HOME = '/opt/data/home'
-export const UPLOADS = `${AGENT_HOME}/uploads`
+export const BOT_HOME = '/opt/data/home'
+export const UPLOADS = `${BOT_HOME}/uploads`
 export const MAX_FILE_BYTES = 100 << 20
 export const PLAYABLE: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg', aac: 'audio/aac', flac: 'audio/flac' }
 export const MAX_FILES = 10
@@ -166,9 +167,9 @@ export function homePathsIn(text: string): string[] {
 }
 
 export function fileInHome(path: string): string | undefined {
-  const full = path.startsWith('~/') ? `${AGENT_HOME}${path.slice(1)}` : path
-  if (!full.startsWith(`${AGENT_HOME}/`) || full.length > 1024) return undefined
-  const segments = full.slice(AGENT_HOME.length + 1).split('/')
+  const full = path.startsWith('~/') ? `${BOT_HOME}${path.slice(1)}` : path
+  if (!full.startsWith(`${BOT_HOME}/`) || full.length > 1024) return undefined
+  const segments = full.slice(BOT_HOME.length + 1).split('/')
   return segments.length <= MAX_HOME_DEPTH && segments.every((segment) => segment && segment !== '.' && segment !== '..' && !segment.includes('\0')) ? segments.join('/') : undefined
 }
 

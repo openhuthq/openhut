@@ -30,19 +30,19 @@ test.after(() => app.close())
 const INDEX = '<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="/favicon.svg"><script type="module" src="/assets/index-abc.js"></script><link rel="stylesheet" href="//cdn.example.com/x.css"></head><body></body></html>'
 
 test('at the root nothing changes: same cookies, same paths, same links', async () => {
-  await settings.setAddress('https://agents.example.com')
+  await settings.setAddress('https://bots.example.com')
   assert.deepEqual([basePath(), sitePath('/login'), cookieName('openhut_session')], ['', '/login', 'openhut_session'])
   const res = await app.inject({ url: '/session' })
   assert.match(String(res.headers['set-cookie']), /^__Secure-openhut\.session_token=tok\.[^;]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=2592000; Secure$/)
   assert.equal((await app.inject({ url: '/api/phone-codes/ohp_nope' })).headers.location, '/login?error=phone')
-  assert.match((await teamService.createInvite({ actor: owner, role: 'member' })).link ?? '', /^https:\/\/agents\.example\.com\/invite\/ohi_/)
+  assert.match((await teamService.createInvite({ actor: owner, role: 'member' })).link ?? '', /^https:\/\/bots\.example\.com\/invite\/ohi_/)
 })
 
 test('under a path every cookie, redirect and link carries it, and two organizations never share a cookie', async () => {
   assert.equal(addressOf('https://cloud.openhut.dev/acme/'), 'https://cloud.openhut.dev/acme')
   await settings.setAddress(addressOf('https://cloud.openhut.dev/acme/'))
   assert.deepEqual([publicAddress(), basePath(), sitePath('/login')], ['https://cloud.openhut.dev/acme', '/acme', '/acme/login'])
-  assert.deepEqual([returnPath('/agents/ag_x'), returnPath('/acme/agents/ag_x')].map(sitePath), ['/acme/agents/ag_x', '/acme/agents/ag_x'])
+  assert.deepEqual([returnPath('/bots/ag_x'), returnPath('/acme/bots/ag_x')].map(sitePath), ['/acme/bots/ag_x', '/acme/bots/ag_x'])
   const res = await app.inject({ url: '/session' })
   assert.match(String(res.headers['set-cookie']), /^__Secure-openhut_acme\.session_token=tok\.[^;]+; Path=\/acme\/; HttpOnly; SameSite=Lax; Max-Age=2592000; Secure$/)
   assert.equal((await app.inject({ url: '/api/phone-codes/ohp_nope' })).headers.location, '/acme/login?error=phone')

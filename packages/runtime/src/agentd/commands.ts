@@ -1,10 +1,10 @@
 import type { Duplex } from 'node:stream'
-import { AGENT_HOME } from '@openhut/common/threads/thread.ts'
-import { agentBox, ENV_GUEST } from './agent-box.ts'
-import { agents } from './agents.ts'
+import { BOT_HOME } from '@openhut/common/threads/thread.ts'
+import { botBox, ENV_GUEST } from './bot-box.ts'
+import { bots } from './bots.ts'
 import { computer } from './computer.ts'
 import { config } from './config.ts'
-import { agentHome, skillsFound, type Kind } from './home/home.ts'
+import { botHome, skillsFound, type Kind } from './home/home.ts'
 import { MAX_FILE_BASE64 } from './home/uploads.ts'
 import { box, scratchSpec } from './host.ts'
 import { fenceLines, proveFence, type FenceReport } from './network/fence.ts'
@@ -30,97 +30,97 @@ export const commands = {
   },
   ps: {
     parse: () => ({}),
-    run: async () => ({ states: await agents.states() }),
+    run: async () => ({ states: await bots.states() }),
   },
   address: {
-    parse: (v: Fields) => ({ id: agentId(v.id) }),
+    parse: (v: Fields) => ({ id: botId(v.id) }),
     run: async ({ id }: { id: string }) => ({ url: await box.address?.(id) ?? null }),
   },
   expose: {
-    parse: (v: Fields) => ({ id: agentId(v.id), port: portOf(v.port) }),
+    parse: (v: Fields) => ({ id: botId(v.id), port: portOf(v.port) }),
     run: async ({ id, port }: { id: string; port: number }) => ({ url: await box.expose?.(id, port) ?? null }),
   },
   cost: {
-    parse: (v: Fields) => ({ id: agentId(v.id) }),
+    parse: (v: Fields) => ({ id: botId(v.id) }),
     run: async ({ id }: { id: string }) => await box.cost?.(id) ?? { usd: 0 },
   },
   apply: {
-    parse: (v: Fields) => ({ id: agentId(v.id), net: netOf(v.net), files: agentBox.validateFiles(v.files), browser: v.browser === true, running: v.running === true, force: v.force === true, restart: v.restart !== false }),
-    run: agents.apply,
+    parse: (v: Fields) => ({ id: botId(v.id), net: netOf(v.net), files: botBox.validateFiles(v.files), browser: v.browser === true, running: v.running === true, force: v.force === true, restart: v.restart !== false }),
+    run: bots.apply,
   },
   stop: {
-    parse: (v: Fields) => ({ id: agentId(v.id) }),
-    run: ({ id }: { id: string }) => agents.stop(id),
+    parse: (v: Fields) => ({ id: botId(v.id) }),
+    run: ({ id }: { id: string }) => bots.stop(id),
   },
   pause: {
-    parse: (v: Fields) => ({ id: agentId(v.id) }),
-    run: ({ id }: { id: string }) => agents.pause(id),
+    parse: (v: Fields) => ({ id: botId(v.id) }),
+    run: ({ id }: { id: string }) => bots.pause(id),
   },
   resume: {
-    parse: (v: Fields) => ({ id: agentId(v.id) }),
-    run: ({ id }: { id: string }) => agents.resume(id),
+    parse: (v: Fields) => ({ id: botId(v.id) }),
+    run: ({ id }: { id: string }) => bots.resume(id),
   },
   top: {
-    parse: (v: Fields) => ({ id: agentId(v.id) }),
-    run: ({ id }: { id: string }) => agents.processes(id),
+    parse: (v: Fields) => ({ id: botId(v.id) }),
+    run: ({ id }: { id: string }) => bots.processes(id),
   },
   rm: {
-    parse: (v: Fields) => ({ id: agentId(v.id), trash: v.trash === true }),
-    run: ({ id, trash }: { id: string; trash: boolean }) => agents.remove(id, trash),
+    parse: (v: Fields) => ({ id: botId(v.id), trash: v.trash === true }),
+    run: ({ id, trash }: { id: string; trash: boolean }) => bots.remove(id, trash),
   },
   skills: {
-    parse: (v: Fields) => ({ id: agentId(v.id) }),
-    run: async ({ id }: { id: string }) => config.boatUrl ? skillsFound(await agents.skillsInside(id)) : agentHome.skills(id),
+    parse: (v: Fields) => ({ id: botId(v.id) }),
+    run: async ({ id }: { id: string }) => config.boatUrl ? skillsFound(await bots.skillsInside(id)) : botHome.skills(id),
   },
   read: {
-    parse: (v: Fields) => ({ id: agentId(v.id), path: pathOf({ value: v.path, kinds: READABLE }) }),
-    run: async ({ id, path }: { id: string; path: string }) => ({ body: ((config.boatUrl ? await agents.readInside({ id, path, limit: agentHome.limitOf(path) }) : null) ?? agentHome.read({ id, path }))?.toString('base64') ?? null }),
+    parse: (v: Fields) => ({ id: botId(v.id), path: pathOf({ value: v.path, kinds: READABLE }) }),
+    run: async ({ id, path }: { id: string; path: string }) => ({ body: ((config.boatUrl ? await bots.readInside({ id, path, limit: botHome.limitOf(path) }) : null) ?? botHome.read({ id, path }))?.toString('base64') ?? null }),
   },
   write: {
     body: MAX_FILE_BASE64,
-    parse: (v: Fields) => ({ id: agentId(v.id), path: pathOf({ value: v.path, kinds: WRITABLE }), create: v.create === true }),
+    parse: (v: Fields) => ({ id: botId(v.id), path: pathOf({ value: v.path, kinds: WRITABLE }), create: v.create === true }),
     run: async ({ id, path, body, create }: { id: string; path: string; body: string; create: boolean }) => {
       const bytes = Buffer.from(body, 'base64')
-      if (!config.boatUrl) return { path: agentHome.write({ id, path, create, body: bytes }) }
-      if (!bytes.length || bytes.length > agentHome.limitOf(path)) throw new Error('missing or oversized file')
-      await agents.writeInside({ id, guest: path, body: bytes })
+      if (!config.boatUrl) return { path: botHome.write({ id, path, create, body: bytes }) }
+      if (!bytes.length || bytes.length > botHome.limitOf(path)) throw new Error('missing or oversized file')
+      await bots.writeInside({ id, guest: path, body: bytes })
       return { path }
     },
   },
   delete: {
-    parse: (v: Fields) => ({ id: agentId(v.id), paths: pathsOf({ value: v.paths, kinds: REMOVABLE }) }),
+    parse: (v: Fields) => ({ id: botId(v.id), paths: pathsOf({ value: v.paths, kinds: REMOVABLE }) }),
     run: async ({ id, paths }: { id: string; paths: string[] }) => {
-      const uploads = config.boatUrl ? [] : paths.filter((path) => agentHome.kindOf(path) === 'upload')
-      const removed = uploads.length ? agentHome.removeUploads({ id, paths: uploads }) : []
-      for (const guest of paths.filter((path) => !uploads.includes(path))) await agents.removeInside({ id, guest })
+      const uploads = config.boatUrl ? [] : paths.filter((path) => botHome.kindOf(path) === 'upload')
+      const removed = uploads.length ? botHome.removeUploads({ id, paths: uploads }) : []
+      for (const guest of paths.filter((path) => !uploads.includes(path))) await bots.removeInside({ id, guest })
       return { removed: [...removed, ...paths.filter((path) => !uploads.includes(path))] }
     },
   },
   stat: {
-    parse: (v: Fields) => ({ id: agentId(v.id), paths: pathsOf({ value: v.paths, kinds: ['file', 'upload'] }) }),
-    run: async ({ id, paths }: { id: string; paths: string[] }) => ({ files: config.boatUrl ? await statBoth({ id, paths }) : agentHome.stat({ id, paths }) }),
+    parse: (v: Fields) => ({ id: botId(v.id), paths: pathsOf({ value: v.paths, kinds: ['file', 'upload'] }) }),
+    run: async ({ id, paths }: { id: string; paths: string[] }) => ({ files: config.boatUrl ? await statBoth({ id, paths }) : botHome.stat({ id, paths }) }),
   },
   exec: {
-    parse: (v: Fields) => ({ id: agentId(v.id), command: commandOf(v.command), timeoutMs: timeoutOf(v.timeoutMs) }),
+    parse: (v: Fields) => ({ id: botId(v.id), command: commandOf(v.command), timeoutMs: timeoutOf(v.timeoutMs) }),
     run: async ({ id, command, timeoutMs }: { id: string; command: string; timeoutMs: number }) => {
-      if (!await agents.isRunning(id)) throw new Error('the agent is not running')
+      if (!await bots.isRunning(id)) throw new Error('the bot is not running')
       return shell({ id, command, timeoutMs })
     },
   },
   'computer-pause': {
     now: true,
-    parse: (v: Fields) => ({ id: agentId(v.id), on: v.on === true }),
+    parse: (v: Fields) => ({ id: botId(v.id), on: v.on === true }),
     run: ({ id, on }: { id: string; on: boolean }) => computer.pause({ id, on }),
   },
   'computer-events': {
     stream: true,
-    parse: (v: Fields) => ({ id: agentId(v.id) }),
-    run: async ({ id }: { id: string }, { sock }: Stream) => computer.events({ sock, id, running: await agents.isRunning(id) }),
+    parse: (v: Fields) => ({ id: botId(v.id) }),
+    run: async ({ id }: { id: string }, { sock }: Stream) => computer.events({ sock, id, running: await bots.isRunning(id) }),
   },
 } satisfies Record<string, Command>
 
 async function shell({ id, command, timeoutMs }: { id: string; command: string; timeoutMs: number }) {
-  const run = await box.exec({ id, command: ['sh', '-c', `. ${ENV_GUEST} 2>/dev/null; cd ${AGENT_HOME} 2>/dev/null; (${command}) 2>&1`] })
+  const run = await box.exec({ id, command: ['sh', '-c', `. ${ENV_GUEST} 2>/dev/null; cd ${BOT_HOME} 2>/dev/null; (${command}) 2>&1`] })
   let output = ''
   run.stdout.setEncoding('utf8')
   run.stdout.on('data', (chunk: string) => { output = (output + chunk).slice(-MAX_OUTPUT) })
@@ -142,8 +142,8 @@ function timeoutOf(value: unknown): number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? Math.min(value, MAX_EXEC_MS) : MAX_EXEC_MS
 }
 
-function agentId(value: unknown): string {
-  if (typeof value !== 'string' || !ID.test(value)) throw new Error('bad agent id')
+function botId(value: unknown): string {
+  if (typeof value !== 'string' || !ID.test(value)) throw new Error('bad bot id')
   return value
 }
 
@@ -158,7 +158,7 @@ function netOf(value: unknown): number {
 }
 
 function pathOf({ value, kinds }: { value: unknown; kinds: Kind[] }): string {
-  const kind = agentHome.kindOf(value)
+  const kind = botHome.kindOf(value)
   if (typeof value !== 'string' || !kind || !kinds.includes(kind)) throw new Error('bad path')
   return value
 }
@@ -186,9 +186,9 @@ export type Command = {
   now?: true
 }
 
-// Boat: the agent's files live in its box, a person's uploads on this disk, so look in both.
+// Boat: the bot's files live in its box, a person's uploads on this disk, so look in both.
 async function statBoth({ id, paths }: { id: string; paths: string[] }): Promise<{ path: string; size: number }[]> {
-  const inBox = await agents.statInside({ id, paths })
+  const inBox = await bots.statInside({ id, paths })
   const found = new Set(inBox.map((file) => file.path))
-  return [...inBox, ...agentHome.stat({ id, paths: paths.filter((path) => !found.has(path)) })]
+  return [...inBox, ...botHome.stat({ id, paths: paths.filter((path) => !found.has(path)) })]
 }

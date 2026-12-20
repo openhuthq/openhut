@@ -1,11 +1,11 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { asks, forgetSecrets } from '../../src/core/asks.ts'
-import { agentService } from '../../src/server/agents/agent-service.ts'
+import { botService } from '../../src/server/bots/bot-service.ts'
 import { channelService } from '../../src/plugins/channels/channel-service.ts'
 import { connectionService } from '../../src/plugins/connections/connection-service.ts'
 import { db, migrate } from '../../src/server/platform/db.ts'
-import { fakeAgentd, refresh, signIn } from '../server/agents/signed-in.ts'
+import { fakeAgentd, refresh, signIn } from '../server/bots/signed-in.ts'
 import { appWakes } from '../plugins/chat/app-wakes.ts'
 import { addPeople } from '../server/people.ts'
 
@@ -22,7 +22,7 @@ const admin = { id: 'usr_asadmin', email: 'admin@example.com', role: 'owner' as 
 const owner = { id: 'usr_asowner', email: 'owner@example.com', role: 'member' as const }
 const other = { id: 'usr_asother', email: 'other@example.com', role: 'member' as const }
 const { settled } = appWakes()
-const ops = await agentService.create({ actor: owner, name: 'Ops', shared: true })
+const ops = await botService.create({ actor: owner, name: 'Ops', shared: true })
 await refresh()
 await db.insertInto('connection').values({ id: 'con_asksecret', kind: 'mcp', name: 'Vault', owner_id: owner.id, config: '' }).execute()
 
@@ -30,7 +30,7 @@ const FAKE = 'fake-value'
 const CHANNEL = { kind: 'telegram', botToken: `123456789:${FAKE}-aaaaaaaaaaaaaaaaaaaaaaaaaaaa` }
 const CALL = { connectionId: 'con_asksecret', tool: 'save', name: 'save', arguments: { repo: 'acme/web', apiKey: FAKE, db: `postgres://app:${FAKE}@db.example.com/app`, sql: 'select 1;\npassword = 2; drop table users' } }
 const idIn = (text: string) => /ask_[a-z0-9]+/.exec(text)?.[0] ?? ''
-const send = async ({ kind, input }: { kind: string; input: object }) => idIn(await asks.create({ agentId: ops.id, kind, input, description: 'Needed for the job', origin: { platform: 'api_server', chat_id: ops.id } }))
+const send = async ({ kind, input }: { kind: string; input: object }) => idIn(await asks.create({ botId: ops.id, kind, input, description: 'Needed for the job', origin: { platform: 'api_server', chat_id: ops.id } }))
 const stored = async (id: string) => (await db.selectFrom('ask').select('input').where('id', '=', id).executeTakeFirstOrThrow()).input
 
 test.afterEach(async () => {
@@ -42,7 +42,7 @@ test.afterEach(async () => {
 test('a secret in an ask never leaves the server, for the owner, another person or an admin', async () => {
   const ids = [await send({ kind: 'add_channel', input: CHANNEL }), await send({ kind: 'call_tool', input: CALL })]
   for (const actor of [owner, other, admin]) {
-    const listed = await asks.list({ actor, agentId: ops.id })
+    const listed = await asks.list({ actor, botId: ops.id })
     assert.equal(listed.length, 2)
     assert.doesNotMatch(JSON.stringify([listed, await asks.waiting({ actor })]), new RegExp(FAKE))
   }

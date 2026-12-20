@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { ListRoutines, UpdateRoutine } from '@openhut/common/routines/routine.ts'
 import { CreateWebhook, ListWebhooks, UpdateWebhook } from '@openhut/common/webhooks/webhook.ts'
-import { agentService } from '../../server/agents/agent-service.ts'
+import { botService } from '../../server/bots/bot-service.ts'
 import { IdParams, listOf } from '../../server/platform/responses.ts'
 import { who } from '../../server/team/identity.ts'
 import { BODY_MAX, inboxService } from './inbox-service.ts'
@@ -9,8 +9,8 @@ import { BODY_MAX, inboxService } from './inbox-service.ts'
 export const routineController: FastifyPluginAsyncZod = async (app) => {
   app.get('/', ListRoutinesRequest, async (req) => {
     const actor = await who(req)
-    await agentService.requireVisible({ actor, id: req.query.agentId })
-    return listOf({ req, data: await inboxService.routines({ actor, agentId: req.query.agentId }) })
+    await botService.requireVisible({ actor, id: req.query.agentId })
+    return listOf({ req, data: await inboxService.routines({ actor, botId: req.query.agentId }) })
   })
 
   app.patch('/:id', UpdateRoutineRequest, async (req) => inboxService.updateRoutine({ actor: await who(req), id: req.params.id, ...req.body }))
@@ -21,7 +21,7 @@ export const routineController: FastifyPluginAsyncZod = async (app) => {
 }
 
 export const webhookController: FastifyPluginAsyncZod = async (app) => {
-  app.get('/', ListWebhooksRequest, async (req) => listOf({ req, data: await inboxService.webhooks({ actor: await who(req), agentId: req.query.agentId }) }))
+  app.get('/', ListWebhooksRequest, async (req) => listOf({ req, data: await inboxService.webhooks({ actor: await who(req), botId: req.query.agentId }) }))
 
   app.post('/', CreateWebhookRequest, async (req) => inboxService.createSource({ actor: await who(req), ...req.body }))
 

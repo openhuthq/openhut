@@ -85,7 +85,7 @@ test('the check on save names a wrong password plainly', async (t) => {
   assert.equal(await clickhouse.probe(DSN), '203.0.113.7/logs')
 })
 
-test('loopback, link-local and agent addresses are refused', async () => {
+test('loopback, link-local and bot addresses are refused', async () => {
   for (const host of ['127.0.0.1', '169.254.169.254', '10.200.4.1', 'localhost']) {
     await assert.rejects(clickhouse.query({ dsn: `http://${host}:8123`, sql: 'select 1' }), /^Error: Refused address/)
   }

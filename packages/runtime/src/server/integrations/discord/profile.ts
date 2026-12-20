@@ -23,12 +23,12 @@ const retries = new Map<string, NodeJS.Timeout>()
 export const discordProfile = {
   start(): void {
     listen(({ name, target }) => {
-      const agentId = target?.type === 'agent' ? target.id : target?.agentId
-      if (typeof agentId !== 'string') return
+      const botId = target?.type === 'agent' ? target.id : target?.agentId
+      if (typeof botId !== 'string') return
       const renamed = name === 'agent.updated' && Array.isArray(target?.fields) && (target.fields.includes('name') || target.fields.includes('face'))
       const connected = /^channel\.(created|updated|linked)$/.test(name) && target?.kind === 'discord'
-      if (renamed || connected || name === 'agent.face_saved') void discordProfile.sync(agentId)
-      if (name === 'channel.deleted' || name === 'agent.deleted') problems.delete(agentId)
+      if (renamed || connected || name === 'agent.face_saved') void discordProfile.sync(botId)
+      if (name === 'channel.deleted' || name === 'agent.deleted') problems.delete(botId)
     })
     void orgScope.each(async () => {
       const rows = await db.selectFrom('channel').select('agent_id').where('kind', '=', 'discord').where('status', '=', 'connected').execute()
@@ -37,32 +37,32 @@ export const discordProfile = {
       .catch((err: unknown) => log.warn({ event: 'discord.profile_boot_failed', error: messageOf(err) }))
   },
 
-  sync(agentId: string): Promise<void> {
-    const next = (queues.get(agentId) ?? Promise.resolve()).then(() => syncNow(agentId)).catch((err: unknown) => {
-      problems.set(agentId, `Can't reach Discord (${messageOf(err)}). Try again.`)
-      log.warn({ event: 'discord.profile_failed', agent: agentId, error: messageOf(err) })
+  sync(botId: string): Promise<void> {
+    const next = (queues.get(botId) ?? Promise.resolve()).then(() => syncNow(botId)).catch((err: unknown) => {
+      problems.set(botId, `Can't reach Discord (${messageOf(err)}). Try again.`)
+      log.warn({ event: 'discord.profile_failed', agent: botId, error: messageOf(err) })
     })
-    queues.set(agentId, next)
+    queues.set(botId, next)
     return next
   },
 
-  problem: (agentId: string): string | undefined => problems.get(agentId),
+  problem: (botId: string): string | undefined => problems.get(botId),
 }
 
-async function syncNow(agentId: string): Promise<void> {
-  clearTimeout(retries.get(agentId))
-  retries.delete(agentId)
+async function syncNow(botId: string): Promise<void> {
+  clearTimeout(retries.get(botId))
+  retries.delete(botId)
   const row = await db.selectFrom('channel').innerJoin('agent', 'agent.id', 'channel.agent_id')
     .leftJoin('avatar as github', (join) => join.onRef('github.agent_id', '=', 'channel.agent_id').on('github.platform', '=', 'github'))
     .leftJoin('avatar as discord', (join) => join.onRef('discord.agent_id', '=', 'channel.agent_id').on('discord.platform', '=', 'discord'))
     .select(['agent.name', 'agent.face as picture', 'channel.secrets', 'github.sha256', 'github.png', 'discord.sha256 as face', 'discord.nick'])
-    .where('channel.agent_id', '=', agentId).where('channel.kind', '=', 'discord').where('channel.status', '=', 'connected').executeTakeFirst()
-  problems.delete(agentId)
+    .where('channel.agent_id', '=', botId).where('channel.kind', '=', 'discord').where('channel.status', '=', 'connected').executeTakeFirst()
+  problems.delete(botId)
   if (!row) return
   const botToken = DiscordSecrets.parse(JSON.parse(unseal(row.secrets))).botToken
   const save = ({ face, nick }: { face?: string; nick?: boolean }) => {
     const values = { ...face !== undefined && { sha256: face }, ...nick !== undefined && { nick } }
-    return db.insertInto('avatar').values({ agent_id: agentId, platform: 'discord', ...values }).onConflict((conflict) => conflict.columns(['agent_id', 'platform']).doUpdateSet(values)).execute()
+    return db.insertInto('avatar').values({ agent_id: botId, platform: 'discord', ...values }).onConflict((conflict) => conflict.columns(['agent_id', 'platform']).doUpdateSet(values)).execute()
   }
   const found: string[] = []
   const avatar = avatarOf(row)
@@ -83,12 +83,12 @@ async function syncNow(agentId: string): Promise<void> {
     if (!res.ok) {
       found.push(...await nickEverywhere({ botToken, nick: row.name.slice(0, NICK_MAX) }))
       await save({ nick: true })
-      if (limited) retryLater({ agentId, ms: retryAfter(res.body) })
+      if (limited) retryLater({ botId, ms: retryAfter(res.body) })
       else found.push(`Discord doesn't allow "${row.name}" as a bot's name (${reasonOf(res.body, 'username')}), so its servers show it as a nickname.`)
-      log.info({ event: 'discord.username_refused', agent: agentId, limited, reason: reasonOf(res.body, 'username') })
+      log.info({ event: 'discord.username_refused', agent: botId, limited, reason: reasonOf(res.body, 'username') })
     }
   }
-  if (found.length) problems.set(agentId, found.join(' '))
+  if (found.length) problems.set(botId, found.join(' '))
 }
 
 function avatarOf(row: { picture: string | null; sha256: string | null; png: string | null }): { url: string; sha256: string } | undefined {
@@ -106,8 +106,8 @@ async function nickEverywhere({ botToken, nick }: { botToken: string; nick: stri
   return failed
 }
 
-function retryLater({ agentId, ms }: { agentId: string; ms: number }): void {
-  retries.set(agentId, setTimeout(() => void discordProfile.sync(agentId), Math.min(ms, MAX_WAIT_MS)).unref())
+function retryLater({ botId, ms }: { botId: string; ms: number }): void {
+  retries.set(botId, setTimeout(() => void discordProfile.sync(botId), Math.min(ms, MAX_WAIT_MS)).unref())
 }
 
 function retryAfter(body: unknown): number {

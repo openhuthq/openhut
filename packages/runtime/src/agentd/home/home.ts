@@ -2,7 +2,7 @@ import { closeSync, constants, ftruncateSync, readdirSync, writeSync } from 'nod
 import { config } from '../config.ts'
 import { openInside, readInside } from './safe-fs.ts'
 import { isHomePath, MAX_FILE_BYTES, isUploadName, readHomeFile, removeUploads, replaceUpload, saveNew, statHomeFiles } from './uploads.ts'
-import { AGENT_OWNER, realHome } from '../host.ts'
+import { BOT_OWNER, realHome } from '../host.ts'
 
 const SEGMENT = /^[A-Za-z0-9][\w.-]{0,63}$/
 const SKILL_FILE = 'SKILL.md'
@@ -13,7 +13,7 @@ const HEAD_BYTES = 4096
 const MANIFEST_BYTES = 64_000
 const MAX_SKILL_BYTES = 400_000
 
-export const agentHome = {
+export const botHome = {
   kindOf(path: unknown): Kind | undefined {
     if (typeof path !== 'string') return undefined
     const [top, ...rest] = path.split('/')
@@ -28,7 +28,7 @@ export const agentHome = {
   },
 
   limitOf(path: string): number {
-    const kind = agentHome.kindOf(path)
+    const kind = botHome.kindOf(path)
     if (kind === 'skill') return MAX_SKILL_BYTES
     if (kind === 'file' || kind === 'upload' || kind === 'cache') return MAX_FILE_BYTES
     throw new Error('that path can\'t be read')
@@ -40,7 +40,7 @@ export const agentHome = {
 
   read({ id, path }: { id: string; path: string }): Buffer | null {
     const root = realHome(id)
-    switch (agentHome.kindOf(path)) {
+    switch (botHome.kindOf(path)) {
       case 'skill': {
         const body = readInside({ root, file: path, limit: MAX_SKILL_BYTES + 1 })
         if (body !== undefined && Buffer.byteLength(body) > MAX_SKILL_BYTES) throw new Error('that skill is too large to open here')
@@ -58,14 +58,14 @@ export const agentHome = {
 
   write({ id, path, body, create = false }: { id: string; path: string; body: Buffer; create?: boolean }): string {
     const root = realHome(id)
-    switch (agentHome.kindOf(path)) {
+    switch (botHome.kindOf(path)) {
       case 'skill':
         if (!body.length || body.length > MAX_SKILL_BYTES) throw new Error('missing or oversized skill body')
-        if (create && saveNew({ root, dir: path.slice(0, -'/SKILL.md'.length), names: [SKILL_FILE], body, owner: AGENT_OWNER })) return path
+        if (create && saveNew({ root, dir: path.slice(0, -'/SKILL.md'.length), names: [SKILL_FILE], body, owner: BOT_OWNER })) return path
         overwrite({ root, path, body, gone: 'that skill is gone' })
         return path
       case 'upload':
-        return `home/${replaceUpload({ home: `${root}/home`, name: path.split('/').at(-1) ?? '', body, owner: AGENT_OWNER, trash: `${config.data}/trash/${Date.now()}-${id}/home/uploads` })}`
+        return `home/${replaceUpload({ home: `${root}/home`, name: path.split('/').at(-1) ?? '', body, owner: BOT_OWNER, trash: `${config.data}/trash/${Date.now()}-${id}/home/uploads` })}`
       default:
         throw new Error('that path can\'t be written')
     }

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Deleted, List } from '@openhut/common/api.ts'
-import { Grant } from '@openhut/common/agents/agent.ts'
+import { Grant } from '@openhut/common/bots/bot.ts'
 import { openhut } from '@/lib/openhut'
 import { request } from '@/lib/api-client'
 import { CONNECTIONS_KEY, grantsKey } from '@/lib/query-keys'
@@ -15,7 +15,7 @@ export function useGrants(filter: { agentId: string } | { connectionId: string }
 export function useCreateGrant() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (body: { agentId: string; connectionId: string }) => openhut.connections.grant({ agent: body.agentId, connection: body.connectionId }),
+    mutationFn: (body: { botId: string; connectionId: string }) => openhut.connections.grant({ bot: body.botId, connection: body.connectionId }),
     onSuccess: (grant) => writeGrant(client, grant, (grants) => [...grants.filter((each) => each.id !== grant.id), grant]),
   })
 }

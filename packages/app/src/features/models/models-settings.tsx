@@ -13,7 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CopyButton } from '@/components/copy-button'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
-import { useAgents } from '@/lib/queries/agents'
+import { useBots } from '@/lib/queries/bots'
 import { EmptyState } from '@/components/empty-state'
 import { afterPageChange, PhoneTitle } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
@@ -72,11 +72,11 @@ export function ModelsSettings() {
     {!providers && (providerQuery.error ? <ErrorNote message={providerQuery.error.message} /> : <SettingsSkeleton count={5} />)}
     {providers && <>
       <Section title="Your plans">
-        <ListNote>{!none ? 'Your plan only runs the turns you start.' : editable ? 'Connect a plan so your agents can think.' : 'An admin can connect a plan for your team.'}</ListNote>
+        <ListNote>{!none ? 'Your plan only runs the turns you start.' : editable ? 'Connect a plan so your bots can think.' : 'An admin can connect a plan for your team.'}</ListNote>
         <Rows>{SUBSCRIPTIONS.map((info) => row(info.id))}</Rows>
       </Section>
       <Section title="Team keys">
-        <ListNote>Everyone shares these keys, and agents never see them.</ListNote>
+        <ListNote>Everyone shares these keys, and bots never see them.</ListNote>
         <Rows>{KEYS.map((info) => row(info.id))}</Rows>
       </Section>
       {!none && <DefaultModel editable={!!editable} providers={providers} />}
@@ -94,8 +94,8 @@ function ClaudeStep() {
 function DefaultModel({ providers, editable }: { providers: Provider[]; editable: boolean }) {
   const set = useSetDefaultModel()
   const value = (set.isPending ? set.variables : undefined) ?? firstModel(providers)
-  return <Section title="New agents">
-    <ListNote>New agents start on this model. Each agent can switch in its own settings.</ListNote>
+  return <Section title="New bots">
+    <ListNote>New bots start on this model. Each bot can switch in its own settings.</ListNote>
     <Rows>
       <Row icon={<I icon={AiMagicIcon} size={20} className="text-hue-violet" />} title="Default model" wide>
         <ModelPicker key={editable ? 'edit' : 'view'} providers={providers} value={value} onPick={(key) => editable && key && !set.isPending && set.mutate(key)} disabled={!editable} className={FIELD_TRIGGER} label="Default model" row />
@@ -159,7 +159,7 @@ function ProviderStep({ id }: { id: ProviderId }) {
     const body = provider
       ? <Manage provider={provider} notice={connected === id ? foundNotice({ provider }) : ''} clearNotice={clearNotice} />
       : providers.isPending ? <SettingsSkeleton count={2} /> : <ErrorNote message={providers.error?.message ?? 'This model provider is unavailable.'} />
-    // A provider opened from an agent picker can already be connected by the time it loads.
+    // A provider opened from a bot picker can already be connected by the time it loads.
     if (!phone && !inWindow) return <DialogCard onClose={() => leave(id)} className="max-h-[calc(100vh-48px)] w-[640px] gap-0 overflow-hidden p-0">
       <PageHeader as={DialogTitle} title={title} className="mt-3" trailing={<DesktopNav onClick={() => leave(id)} />} />
       {body}
@@ -211,7 +211,7 @@ function ConnectKey({ provider, onConnected }: { provider: Provider; onConnected
     {provider.id === 'compatible' && <Field label="Base URL" strong hint="The address before /chat/completions." error={baseError}>
       {(control) => <Input {...control} mono type="url" name="baseUrl" required defaultValue={provider.baseUrl ?? ''} maxLength={300} autoComplete="off" spellCheck={false} placeholder="e.g. https://api.x.ai/v1" />}
     </Field>}
-    <Field label="API key" strong hint="Stays on this server. Agents never see it." error={problem ?? keyError}>
+    <Field label="API key" strong hint="Stays on this server. Bots never see it." error={problem ?? keyError}>
       {(control) => <Input {...control} ref={keyField} mono type="password" name="key" maxLength={MAX_KEY} autoComplete="off" spellCheck={false} placeholder={info.keyHint ?? undefined} onInput={() => { setProblem(undefined); connect.reset() }} />}
     </Field>
   </SetupSheet>
@@ -234,7 +234,7 @@ function CodexSignInStep({ onSignedIn }: { onSignedIn: () => void }) {
 function Manage({ provider, notice, clearNotice }: { provider: Provider; notice: string; clearNotice: () => void }) {
   const info = providerInfo(provider.id)
   const admin = useAdmin().data
-  const agents = useAgents().data ?? []
+  const bots = useBots().data ?? []
   const refresh = useRefreshProvider()
   const disconnect = useDisconnectProvider((id) => { if (new URLSearchParams(location.search).get('open') === id) leave(id) })
   const { confirming, setConfirming, box } = useConfirming()
@@ -271,7 +271,7 @@ function Manage({ provider, notice, clearNotice }: { provider: Provider; notice:
   const off = subscription ? 'Sign out' : 'Disconnect'
   const fixed = provider.id === 'claude'
   const keepsSignedIn = fixed && admin?.seat.mode === 'test'
-  const effect = consequence({ agents, id: provider.id })
+  const effect = consequence({ bots, id: provider.id })
   const shown = provider.models.filter((model) => (!only || model.on) && matches({ model, query }))
   const visible = query.trim() || all ? shown : shown.slice(0, FIRST_SHOWN)
   const updated = updatedAgo(provider.updatedAt)
@@ -311,7 +311,7 @@ function Manage({ provider, notice, clearNotice }: { provider: Provider; notice:
         </div>
         <ToggleGroup className="phone:[&>button]:min-h-11 phone:[&>button]:min-w-11 phone:[&>button]:justify-center" variant={phone ? 'segmented' : undefined} value={only ? 'on' : 'all'} onPick={(value) => setOnly(value === 'on')} aria-label="Filter"><ToggleGroupItem value="all">All</ToggleGroupItem><ToggleGroupItem value="on">On</ToggleGroupItem></ToggleGroup>
       </div>
-      <p className={cn(HINT, 'px-2.5 pt-2.5 pb-1')}>Models you turn off are hidden when you choose an agent’s model.</p>
+      <p className={cn(HINT, 'px-2.5 pt-2.5 pb-1')}>Models you turn off are hidden when you choose a bot’s model.</p>
       <Rows>
         {visible.map((model) => <ModelRow key={model.id} provider={provider} model={model} onSwitch={clearStatus} />)}
         {!shown.length && <p className="m-0 px-2.5 py-1 text-xs text-mute">No models match.</p>}
@@ -353,9 +353,9 @@ function usageLine(usage: SeatUsage | undefined) {
 
 const DOWNLOAD_POLL_MS = 1000
 
-type AgentStepsProps = { step: ProviderId | undefined; signing: boolean; prepare: boolean; onSigned: () => void }
+type BotStepsProps = { step: ProviderId | undefined; signing: boolean; prepare: boolean; onSigned: () => void }
 
-export function NewAgentSteps(props: AgentStepsProps) {
+export function NewBotSteps(props: BotStepsProps) {
   const admin = useModelAdmin()
   const { step, signing, onSigned } = props
   useEffect(() => {
@@ -363,10 +363,10 @@ export function NewAgentSteps(props: AgentStepsProps) {
     if (step) open()
     else if (signing) onSigned()
   }, [admin, step, signing, onSigned])
-  return admin ? <AgentSteps {...props} /> : null
+  return admin ? <BotSteps {...props} /> : null
 }
 
-function AgentSteps({ step, signing, prepare, onSigned }: AgentStepsProps) {
+function BotSteps({ step, signing, prepare, onSigned }: BotStepsProps) {
   const setup = useContext(ModelSetup)
   const seat = useStartSeatSignIn()
   const { mutate, isIdle } = seat

@@ -25,7 +25,7 @@ await until(() => started.includes('agentd on'))
 
 const FILES = { 'box.json': '{"env":{}}\n', 'env.sh': 'export A=1\n' }
 
-test('a pause outlasts the runtime re-applying the agent\'s files, and ends when it is lifted', { timeout: 10_000 }, async () => {
+test('a pause outlasts the runtime re-applying the bot\'s files, and ends when it is lifted', { timeout: 10_000 }, async () => {
   const id = 'ag_holdap01'
   await pausing(id)
   assert.equal(policy(id), 'deny')
@@ -35,7 +35,7 @@ test('a pause outlasts the runtime re-applying the agent\'s files, and ends when
   assert.equal(policy(id), 'allow')
 })
 
-test('removing a paused agent leaves agentd running', { timeout: 10_000 }, async () => {
+test('removing a paused bot leaves agentd running', { timeout: 10_000 }, async () => {
   const id = 'ag_holdrm01'
   await pausing(id)
   assert.equal((await call({ cmd: 'rm', id })).ok, true)
@@ -50,7 +50,7 @@ test('a write body over the limit is refused even when its newline arrives in th
   assert.match(reply.error ?? '', /too large/, JSON.stringify(reply))
 })
 
-test('a delete that came by sync keeps the agent in a 30-day trash; old trash is purged', async () => {
+test('a delete that came by sync keeps the bot in a 30-day trash; old trash is purged', async () => {
   const id = 'ag_trashme1'
   assert.equal((await call({ cmd: 'apply', id, net: 3, files: FILES, browser: false, running: false })).ok, true)
   mkdirSync(join(data, 'trash', `${Date.now() - 31 * 24 * 60 * 60_000}-ag_oldtrash`), { recursive: true })
@@ -93,7 +93,7 @@ test('pause and resume: resume unpauses, starts a stopped one, and says when the
   assert.equal((await call({ cmd: 'ps' })).states?.[id], 'running')
 })
 
-test('a running agent takes new files live, and a new box spec waits for a restart unless asked for one', async () => {
+test('a running bot takes new files live, and a new box spec waits for a restart unless asked for one', async () => {
   const id = 'ag_livekey1'
   const apply = (files: object, more: object = {}) => call({ cmd: 'apply', id, net: 5, browser: false, running: true, restart: false, files: { ...FILES, ...files }, ...more })
   assert.equal((await apply({})).change, 'created')

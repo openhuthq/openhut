@@ -6,7 +6,7 @@ import type { PushKind, PushSettings, UpdatePushSettings } from '@openhut/common
 import { StartedRun } from '@openhut/common/threads/delegation.ts'
 import { replyText } from '@openhut/common/threads/reply.ts'
 import { durable } from '../../core/durable.ts'
-import { agentService } from '../../server/agents/agent-service.ts'
+import { botService } from '../../server/bots/bot-service.ts'
 import { apns } from '../../server/integrations/apns/apns.ts'
 import { publicAddress } from '../../server/platform/address.ts'
 import { config } from '../../server/platform/config.ts'
@@ -47,12 +47,12 @@ export const pushService = {
 
   async update({ actor, patch }: { actor: Caller; patch: UpdatePushSettings }): Promise<PushSettings> {
     const now = await storedOf(actor.id)
-    const agents = { ...now.agents }
+    const bots = { ...now.agents }
     for (const [id, mode] of Object.entries(patch.agents ?? {})) {
-      if (mode) agents[id] = mode
-      else delete agents[id]
+      if (mode) bots[id] = mode
+      else delete bots[id]
     }
-    const value: Stored = { on: patch.on ?? now.on, mine: patch.mine ?? now.mine, routines: patch.routines ?? now.routines, work: patch.work ?? now.work, agents }
+    const value: Stored = { on: patch.on ?? now.on, mine: patch.mine ?? now.mine, routines: patch.routines ?? now.routines, work: patch.work ?? now.work, agents: bots }
     await db.insertInto('push_setting').values({ member_id: actor.id, value: JSON.stringify(value) })
       .onConflict((oc) => oc.column('member_id').doUpdateSet({ value: JSON.stringify(value) })).execute()
     return { object: 'push_settings', ...value }
@@ -78,13 +78,13 @@ export const pushService = {
     if (thread?.archived_at) return
     if (thread && thread.channel !== 'web' && meta.answered) return
     if ((await db.selectFrom('push_sent').select('message_id').where('thread_id', '=', threadId).executeTakeFirst())?.message_id === reply.id) return
-    const agentId = thread?.agent_id ?? threadId
-    const agent = await db.selectFrom('agent').select(['name', 'owner_id']).where('id', '=', agentId).executeTakeFirst()
-    if (!agent) return
-    const to = recipientOf({ said: said.map((each) => each.message), source: sourceOf(thread?.origin), owner: agent.owner_id })
+    const botId = thread?.agent_id ?? threadId
+    const bot = await db.selectFrom('agent').select(['name', 'owner_id']).where('id', '=', botId).executeTakeFirst()
+    if (!bot) return
+    const to = recipientOf({ said: said.map((each) => each.message), source: sourceOf(thread?.origin), owner: bot.owner_id })
     const person = await db.selectFrom(roster()).select(['id', 'email', 'role']).where('id', '=', to.personId).where('removed_at', 'is', null).executeTakeFirst()
-    if (!person || !(await agentService.visibleIds({ actor: person })).has(agentId)) return
-    if (!wants({ settings: await storedOf(person.id), agentId, kind: to.kind })) return
+    if (!person || !(await botService.visibleIds({ actor: person })).has(botId)) return
+    if (!wants({ settings: await storedOf(person.id), botId, kind: to.kind })) return
     const member = await db.selectFrom('thread_member').select(['seen_at', 'archived_at', 'snoozed_until']).where('thread_id', '=', threadId).where('email', '=', person.email).executeTakeFirst()
     if (member?.archived_at || (member?.snoozed_until && new Date(member.snoozed_until).getTime() > Date.now())) return
     if (member?.seen_at && new Date(member.seen_at) >= reply.at) return
@@ -92,8 +92,8 @@ export const pushService = {
       .onConflict((oc) => oc.column('thread_id').doUpdateSet({ message_id: reply.id })).execute()
     const devices = await db.selectFrom('push_device').leftJoin('session', 'session.id', 'push_device.session_id')
       .select(['push_device.token', 'push_device.session_id', 'session.expires_at']).where('push_device.member_id', '=', person.id).execute()
-    const path = threadId === agentId ? `/agents/${agentId}` : `/agents/${agentId}/threads/${threadId}`
-    const alert = { title: agent.name, body: bodyOf(reply.message), group: agentId, collapse: threadId, url: `${publicAddress()}${path}`, face: await faceService.publicUrl({ agentId }).catch(() => null) }
+    const path = threadId === botId ? `/bots/${botId}` : `/bots/${botId}/threads/${threadId}`
+    const alert = { title: bot.name, body: bodyOf(reply.message), group: botId, collapse: threadId, url: `${publicAddress()}${path}`, face: await faceService.publicUrl({ botId }).catch(() => null) }
     for (const device of devices) {
       const signedOut = device.session_id && (!device.expires_at || new Date(device.expires_at) < new Date())
       if (signedOut || await apns.send({ device: device.token, alert }) === 'gone') await db.deleteFrom('push_device').where('token', '=', device.token).execute()
@@ -124,8 +124,8 @@ export function recipientOf({ said, source, owner }: { said: Said[]; source?: st
   return typeof asker === 'string' ? { kind: 'work', personId: asker } : { kind: 'routines', personId: owner }
 }
 
-export function wants({ settings, agentId, kind }: { settings: Stored; agentId: string; kind: PushKind }): boolean {
-  const mode = settings.agents[agentId]
+export function wants({ settings, botId, kind }: { settings: Stored; botId: string; kind: PushKind }): boolean {
+  const mode = settings.agents[botId]
   if (!settings.on || mode === 'off') return false
   return mode === 'mine' ? kind === 'mine' : settings[kind]
 }

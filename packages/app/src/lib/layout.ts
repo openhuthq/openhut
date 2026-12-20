@@ -27,11 +27,23 @@ export function takeComposerFocus(): boolean {
 
 const STOP_KEEPS_KEYBOARD_DOWN_MS = 1000
 
-export function keepComposerDown() {
-  const composer = document.querySelector('textarea[name=text]')
-  if (composer && document.activeElement === composer) return
-  const away = (event: FocusEvent) => { if (event.target instanceof HTMLTextAreaElement && event.target.name === 'text') event.target.blur() }
-  document.addEventListener('focusin', away, true)
-  setTimeout(() => document.removeEventListener('focusin', away, true), STOP_KEEPS_KEYBOARD_DOWN_MS)
+const suppressed = new WeakMap<HTMLTextAreaElement, () => void>()
+
+export function releaseComposer(composer: HTMLTextAreaElement | null) {
+  if (composer) suppressed.get(composer)?.()
 }
 
+export function keepComposerDown(source: Element | null) {
+  const composer = source?.closest('[data-thread-view]')?.querySelector<HTMLTextAreaElement>('textarea[name=text]')
+  if (!composer) return
+  releaseComposer(composer)
+  if (document.activeElement === composer) return
+  const away = () => { releaseComposer(composer); composer.blur() }
+  const timer = setTimeout(() => releaseComposer(composer), STOP_KEEPS_KEYBOARD_DOWN_MS)
+  suppressed.set(composer, () => {
+    clearTimeout(timer)
+    composer.removeEventListener('focus', away)
+    suppressed.delete(composer)
+  })
+  composer.addEventListener('focus', away, { once: true })
+}

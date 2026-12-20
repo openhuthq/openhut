@@ -1,5 +1,5 @@
-import type { AgentLive, LiveAgentBoard } from '@openhut/common/live.ts'
-import type { AgentStatus } from '@openhut/common/agents/agent.ts'
+import type { BotLive, LiveBotBoard } from '@openhut/common/live.ts'
+import type { BotStatus } from '@openhut/common/bots/bot.ts'
 import { templateHeads } from '@openhut/common/brand/catalog.ts'
 import { COLORS, HEADS } from '@openhut/common/brand/avatars.js'
 import { hash } from './hash.ts'
@@ -40,13 +40,13 @@ export function parseLook(value: unknown): Look | null {
   return { ...base, color: COLORS.find((c) => c.name === name)?.value ?? base.color }
 }
 
-export function livePose(state: AgentLive['state']) {
+export function livePose(state: BotLive['state']) {
   if (state === 'starting' || state === 'thinking') return 'thinking'
   if (state === 'replying') return 'working'
   return state
 }
 
-export function poseOf({ status, board, waiting = board?.activity === 'waiting' }: { status: AgentStatus; board: LiveAgentBoard | undefined; waiting?: boolean }): { pose: 'idle' | 'thinking' | 'working' | 'waiting' | 'sleep'; step?: string } {
+export function poseOf({ status, board, waiting = board?.activity === 'waiting' }: { status: BotStatus; board: LiveBotBoard | undefined; waiting?: boolean }): { pose: 'idle' | 'thinking' | 'working' | 'waiting' | 'sleep'; step?: string } {
   const active = board?.threads.find((thread) => thread.agent.state !== 'idle')?.agent
   if (active) return { pose: livePose(active.state), step: active.step }
   if ((board?.status ?? status) !== 'running') return { pose: 'sleep' }

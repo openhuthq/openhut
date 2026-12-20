@@ -27,7 +27,7 @@ test('a late subscriber gets every chunk so far, then the rest live, and the str
   const go = gate()
   const saved: TurnEnd[] = []
   const done = turns.start({
-    id: 'msg_late', thread: 'th_late', agentId: 'ag_late',
+    id: 'msg_late', thread: 'th_late', botId: 'ag_late',
     run: async ({ write }: TurnRun) => {
       write({ type: 'start', messageId: 'msg_late' })
       for (const chunk of text('t1', 'Hello ')) write(chunk)
@@ -57,7 +57,7 @@ test('stop aborts the running turn, and what it said so far is still saved', asy
   const started = gate()
   const saved: TurnEnd[] = []
   const done = turns.start({
-    id: 'msg_stop', thread: 'th_stop', agentId: 'ag_stop',
+    id: 'msg_stop', thread: 'th_stop', botId: 'ag_stop',
     run: async ({ write, signal }) => {
       for (const chunk of text('t1', 'Half')) write(chunk)
       started.open()
@@ -71,15 +71,15 @@ test('stop aborts the running turn, and what it said so far is still saved', asy
   assert.deepEqual(saved[0].message.parts.flatMap((part) => part.type === 'text' ? [part.text] : []), ['Half'])
 })
 
-test('stopping one agent in a shared thread ends only that agent\'s turn', async () => {
+test('stopping one bot in a shared thread ends only that bot\'s turn', async () => {
   const both = [gate(), gate()]
   const ended: string[] = []
-  const run = (agentId: string, ready: ReturnType<typeof gate>) => turns.start({
-    id: `msg_${agentId}`, thread: 'th_pair', agentId,
+  const run = (botId: string, ready: ReturnType<typeof gate>) => turns.start({
+    id: `msg_${botId}`, thread: 'th_pair', botId,
     run: async ({ signal }) => {
       ready.open()
       await new Promise((resolve) => { signal.addEventListener('abort', resolve); setTimeout(resolve, 200) })
-      ended.push(`${agentId}:${signal.aborted ? 'stopped' : 'ran'}`)
+      ended.push(`${botId}:${signal.aborted ? 'stopped' : 'ran'}`)
     },
     save: async () => undefined,
   })
@@ -92,10 +92,10 @@ test('stopping one agent in a shared thread ends only that agent\'s turn', async
 
 test('stopping a turn still queued behind the thread\'s other turn ends it at once, without waiting for that turn', async () => {
   const first = gate()
-  const busy = turns.start({ id: 'msg_busy', thread: 'th_waits', agentId: 'ag_queued', run: async () => { first.open(); await new Promise((resolve) => setTimeout(resolve, 2000)) }, save: async () => undefined, graceMs: 10 })
+  const busy = turns.start({ id: 'msg_busy', thread: 'th_waits', botId: 'ag_queued', run: async () => { first.open(); await new Promise((resolve) => setTimeout(resolve, 2000)) }, save: async () => undefined, graceMs: 10 })
   await first.opened
   let ran = ''
-  const queued = turns.start({ id: 'msg_waits', thread: 'th_waits', agentId: 'ag_queued', run: async ({ signal }) => { ran = signal.aborted ? 'stopped' : 'ran' }, save: async () => undefined })
+  const queued = turns.start({ id: 'msg_waits', thread: 'th_waits', botId: 'ag_queued', run: async ({ signal }) => { ran = signal.aborted ? 'stopped' : 'ran' }, save: async () => undefined })
   const started = Date.now()
   turns.stop('th_waits', 'ag_queued')
   await queued
@@ -109,7 +109,7 @@ test('a reader resumes from its offset: it gets only what it missed, a long poll
   const half = gate()
   const go = gate()
   const done = turns.start({
-    id: 'msg_read', thread: 'th_read', agentId: 'ag_read',
+    id: 'msg_read', thread: 'th_read', botId: 'ag_read',
     run: async ({ write }: TurnRun) => {
       for (const chunk of text('t1', 'Hello ')) write(chunk)
       half.open()
@@ -133,7 +133,7 @@ test('a reader resumes from its offset: it gets only what it missed, a long poll
 
 test('a catch-up read sends only the newest copy of each data part, so a long turn\'s work list replays once, not once per change', async () => {
   const done = turns.start({
-    id: 'msg_work', thread: 'th_work', agentId: 'ag_work',
+    id: 'msg_work', thread: 'th_work', botId: 'ag_work',
     run: async ({ write }: TurnRun) => {
       for (const calls of [1, 2, 3]) write({ type: 'data-work', id: 'work', data: { calls } })
       for (const chunk of text('t1', 'Done.')) write(chunk)
@@ -146,11 +146,11 @@ test('a catch-up read sends only the newest copy of each data part, so a long tu
   assert.equal(read.next, 6)
 })
 
-test('a second turn for the same agent in the same thread waits for the first and says so in its stream', async () => {
+test('a second turn for the same bot in the same thread waits for the first and says so in its stream', async () => {
   const first = gate()
   const order: string[] = []
-  const one = turns.start({ id: 'msg_q1', thread: 'th_q', agentId: 'ag_q', run: async ({ write }) => { order.push('one'); write({ type: 'start', messageId: 'msg_q1' }); await first.opened; order.push('one done') }, save: async () => undefined })
-  const two = turns.start({ id: 'msg_q2', thread: 'th_q', agentId: 'ag_q', run: async ({ write }) => { order.push('two'); write({ type: 'start', messageId: 'msg_q2' }) }, save: async () => undefined })
+  const one = turns.start({ id: 'msg_q1', thread: 'th_q', botId: 'ag_q', run: async ({ write }) => { order.push('one'); write({ type: 'start', messageId: 'msg_q1' }); await first.opened; order.push('one done') }, save: async () => undefined })
+  const two = turns.start({ id: 'msg_q2', thread: 'th_q', botId: 'ag_q', run: async ({ write }) => { order.push('two'); write({ type: 'start', messageId: 'msg_q2' }) }, save: async () => undefined })
   assert.equal(turns.current('th_q'), 'msg_q1')
   const firstChunks = read(turns.subscribe({ thread: 'th_q', id: 'msg_q1' }))
   const second = read(turns.subscribe({ thread: 'th_q', id: 'msg_q2' }))
@@ -163,12 +163,12 @@ test('a second turn for the same agent in the same thread waits for the first an
   assert.deepEqual(await firstChunks, [{ type: 'start', messageId: 'msg_q1' }])
 })
 
-test('one agent\'s threads run side by side: a long turn in a sub-agent thread doesn\'t hold its main chat', async () => {
+test('one bot\'s threads run side by side: a long turn in a sub-bot thread doesn\'t hold its main chat', async () => {
   const long = gate()
   const order: string[] = []
-  const sub = turns.start({ id: 'msg_sub', thread: 'th_sub', agentId: 'ag_lanes', run: async () => { order.push('sub'); await long.opened; order.push('sub done') }, save: async () => undefined })
+  const sub = turns.start({ id: 'msg_sub', thread: 'th_sub', botId: 'ag_lanes', run: async () => { order.push('sub'); await long.opened; order.push('sub done') }, save: async () => undefined })
   await new Promise((resolve) => setTimeout(resolve, 10))
-  const main = turns.start({ id: 'msg_main', thread: 'ag_lanes', agentId: 'ag_lanes', run: async () => { order.push('main') }, save: async () => undefined })
+  const main = turns.start({ id: 'msg_main', thread: 'ag_lanes', botId: 'ag_lanes', run: async () => { order.push('main') }, save: async () => undefined })
   const heard = read(turns.subscribe({ thread: 'ag_lanes' }))
   await main
   assert.deepEqual(order, ['sub', 'main'])
@@ -179,7 +179,7 @@ test('one agent\'s threads run side by side: a long turn in a sub-agent thread d
 
 test('a failed turn ends its stream with the error and is saved as failed', async () => {
   const saved: TurnEnd[] = []
-  const done = turns.start({ id: 'msg_fail', thread: 'th_fail', agentId: 'ag_fail', run: async ({ write }) => { for (const chunk of text('t1', 'Hm')) write(chunk); throw new Error('The model failed.') }, save: async (end) => { saved.push(end) } })
+  const done = turns.start({ id: 'msg_fail', thread: 'th_fail', botId: 'ag_fail', run: async ({ write }) => { for (const chunk of text('t1', 'Hm')) write(chunk); throw new Error('The model failed.') }, save: async (end) => { saved.push(end) } })
   const heard = read(turns.subscribe({ thread: 'th_fail' }))
   await assert.rejects(done, /The model failed/)
   assert.deepEqual((await heard).at(-1), { type: 'error', errorText: 'The model failed.' })
@@ -195,22 +195,22 @@ test('after a restart, a turn that was cut off is folded from its saved chunks',
   assert.equal((await db.selectFrom('turn_chunk').select('seq').where('turn_id', '=', 'msg_crash').execute()).length, 0)
 })
 
-test('a hung turn can\'t hold the thread\'s queue: a stop, the agent stopping or its deadline ends it, and the next turn runs', async () => {
+test('a hung turn can\'t hold the thread\'s queue: a stop, the bot stopping or its deadline ends it, and the next turn runs', async () => {
   const saved: TurnEnd[] = []
   const hung = () => new Promise<void>(() => undefined)
-  const first = turns.start({ id: 'msg_hung1', thread: 'th_hung1', agentId: 'ag_hung', run: hung, save: async (end) => { saved.push(end) }, graceMs: 10 })
+  const first = turns.start({ id: 'msg_hung1', thread: 'th_hung1', botId: 'ag_hung', run: hung, save: async (end) => { saved.push(end) }, graceMs: 10 })
   const ran = gate()
-  const second = turns.start({ id: 'msg_hung2', thread: 'th_hung1', agentId: 'ag_hung', run: async ({ write }) => { for (const chunk of text('t1', 'Here')) write(chunk); ran.open() }, save: async () => undefined })
+  const second = turns.start({ id: 'msg_hung2', thread: 'th_hung1', botId: 'ag_hung', run: async ({ write }) => { for (const chunk of text('t1', 'Here')) write(chunk); ran.open() }, save: async () => undefined })
   const reader = turns.subscribe({ thread: 'th_hung1', id: 'msg_hung2' })?.getReader()
   assert.deepEqual((await reader?.read())?.value, statusChunk(WAITING), 'the queued turn says it waits')
   await reader?.cancel()
   await new Promise((resolve) => setTimeout(resolve, 20))
-  turns.stopAgent('ag_hung')
+  turns.stopBot('ag_hung')
   await assert.rejects(first, /stopped responding/)
   await ran.opened
   await second
   assert.equal(turns.current('th_hung1'), null)
-  const third = turns.start({ id: 'msg_hung3', thread: 'th_hung3', agentId: 'ag_hung', run: hung, save: async () => undefined, deadlineMs: 20, graceMs: 10 })
+  const third = turns.start({ id: 'msg_hung3', thread: 'th_hung3', botId: 'ag_hung', run: hung, save: async () => undefined, deadlineMs: 20, graceMs: 10 })
   await assert.rejects(third, /stopped responding/)
   assert.equal(turns.current('th_hung3'), null)
 })
@@ -219,7 +219,7 @@ test('each live turn says when it started, queued or running, so a timer reads t
   const ready = gate()
   const release = gate()
   const before = Date.now()
-  const start = (id: string) => turns.start({ id, thread: 'th_timed', agentId: 'ag_timed', run: async () => { ready.open(); await release.opened }, save: async () => undefined })
+  const start = (id: string) => turns.start({ id, thread: 'th_timed', botId: 'ag_timed', run: async () => { ready.open(); await release.opened }, save: async () => undefined })
   const done = [start('msg_timed1'), start('msg_timed2')]
   await ready.opened
   const states = turns.states('th_timed')
@@ -229,14 +229,14 @@ test('each live turn says when it started, queued or running, so a timer reads t
   await Promise.all(done)
 })
 
-test('at most maxTurns run at once across agents; the next waits with a status and starts when one ends', async () => {
+test('at most maxTurns run at once across bots; the next waits with a status and starts when one ends', async () => {
   const gates = [gate(), gate(), gate()]
   const started: string[] = []
   const runOf = (index: number) => async () => {
     started.push(`ag_cap${index}`)
     await gates[index]?.opened
   }
-  const done = [0, 1, 2, 3].map((index) => turns.start({ id: `msg_cap${index}`, thread: `th_cap${index}`, agentId: `ag_cap${index}`, run: runOf(index), save: async () => undefined }))
+  const done = [0, 1, 2, 3].map((index) => turns.start({ id: `msg_cap${index}`, thread: `th_cap${index}`, botId: `ag_cap${index}`, run: runOf(index), save: async () => undefined }))
   await new Promise((resolve) => setTimeout(resolve, 50))
   assert.deepEqual(started, ['ag_cap0', 'ag_cap1', 'ag_cap2'])
   assert.ok(turns.busy('ag_cap3'))
@@ -254,14 +254,14 @@ test('at most maxTurns run at once across agents; the next waits with a status a
   assert.ok(!turns.busy('ag_cap3'))
 })
 
-test('maxTurns counts agents, not threads: one agent\'s threads share its slot, so it can\'t crowd out other agents', async () => {
+test('maxTurns counts bots, not threads: one bot\'s threads share its slot, so it can\'t crowd out other bots', async () => {
   const hold = gate()
   const started: string[] = []
   const runOf = (name: string) => async () => {
     started.push(name)
     await hold.opened
   }
-  const start = (agentId: string, thread: string) => turns.start({ id: `msg_${thread}`, thread, agentId, run: runOf(thread), save: async () => undefined })
+  const start = (botId: string, thread: string) => turns.start({ id: `msg_${thread}`, thread, botId, run: runOf(thread), save: async () => undefined })
   const done = [start('ag_wide', 'th_wide1'), start('ag_wide', 'th_wide2'), start('ag_wide', 'th_wide3'), start('ag_wide', 'th_wide4'), start('ag_other1', 'th_other1'), start('ag_other2', 'th_other2'), start('ag_other3', 'th_other3')]
   await new Promise((resolve) => setTimeout(resolve, 50))
   assert.deepEqual(started, ['th_wide1', 'th_wide2', 'th_wide3', 'th_wide4', 'th_other1', 'th_other2'])

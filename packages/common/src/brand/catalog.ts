@@ -39,7 +39,7 @@ export const roles = {
 
 export const docHeads: Record<string, string> = {
   ...roles, recruiter: roles.recruit,
-  artifacts: 'pogo', browser: 'kiko', chat: 'mimo', 'first-agent': 'hut',
+  artifacts: 'pogo', browser: 'kiko', chat: 'mimo', 'first-bot': 'hut',
   harness: 'vesper', hermes: 'rolo', hut: 'hut', memory: 'nori',
   notifications: 'bloop', permissions: 'vesper', routines: 'rolo',
   'run-code': 'fig', security: 'vesper', skills: 'pip', 'sub-agents': 'fig',

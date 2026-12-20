@@ -28,7 +28,7 @@ let list: Plugin[] | undefined
 
 export const plugins = (): Plugin[] => list ??= ordered()
 
-export const pluginsFor = (agent: { profile?: string | null }): Plugin[] => plugins().filter((plugin) => !plugin.only || plugin.only(agent))
+export const pluginsFor = (bot: { profile?: string | null }): Plugin[] => plugins().filter((plugin) => !plugin.only || plugin.only(bot))
 
 export const startPlugins = (): void => { for (const plugin of plugins()) plugin.start?.() }
 

@@ -1,7 +1,7 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { asks } from '../../../src/core/asks.ts'
-import { connectionService, problemOf, statusOf, toolsShown, type AgentTool } from '../../../src/plugins/connections/connection-service.ts'
+import { connectionService, problemOf, statusOf, toolsShown, type BotTool } from '../../../src/plugins/connections/connection-service.ts'
 import { routineService } from '../../../src/plugins/inbox/routines.ts'
 import { permissions } from '../../../src/server/permissions/permissions.ts'
 import { postgres } from '../../../src/server/integrations/postgres/postgres.ts'
@@ -9,7 +9,7 @@ import { mcp } from '../../../src/server/integrations/mcp/mcp.ts'
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
-import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
+import { fakeAgentd, refresh, signIn } from '../../server/bots/signed-in.ts'
 import { appWakes } from '../chat/app-wakes.ts'
 import { addPeople } from '../../server/people.ts'
 
@@ -22,10 +22,10 @@ signIn({ email: 'perm@example.com' })
 await refresh()
 
 const owner = { id: 'usr_permowner', email: 'perm@example.com', role: 'owner' as const }
-const agent = { id: 'ag_permagent', owner_id: 'usr_permowner' }
+const bot = { id: 'ag_permagent', owner_id: 'usr_permowner' }
 const app = { platform: 'api_server', chat_id: 'openhut-permsession' }
 const connection = { id: 'cn_permdo0001', kind: 'mcp' as const, name: 'DigitalOcean' }
-const tool = (name: string, annotations: AgentTool['spec']['annotations']): AgentTool => ({ name: `mcp_${name}`, connection, spec: { name, description: name, schema: {}, annotations } })
+const tool = (name: string, annotations: BotTool['spec']['annotations']): BotTool => ({ name: `mcp_${name}`, connection, spec: { name, description: name, schema: {}, annotations } })
 const TOOLS = [tool('db-cluster-get', { readOnlyHint: true }), tool('db-cluster-resize', { destructiveHint: false }), tool('db-cluster-delete', { destructiveHint: true })]
 mock.method(connectionService, 'tools', async () => TOOLS)
 const ran: { tool: string; args: Record<string, unknown> }[] = []
@@ -37,18 +37,18 @@ const chat = appWakes()
 const told = { at: (index: number) => chat.told.at(index)?.text }
 const settle = () => chat.settled()
 const idIn = (text: string) => /ask_[a-z0-9]+/.exec(text)?.[0] ?? ''
-const events = () => db.selectFrom('tool_call').select(['tool', 'outcome', 'approved_by']).where('agent_id', '=', agent.id).orderBy('id').execute()
+const events = () => db.selectFrom('tool_call').select(['tool', 'outcome', 'approved_by']).where('agent_id', '=', bot.id).orderBy('id').execute()
 
 test('a read runs at once and its secrets are hidden', async () => {
-  const result = await connectionService.call({ agent, name: 'mcp_db-cluster-get', args: {}, reason: 'Check health', origin: app })
+  const result = await connectionService.call({ bot, name: 'mcp_db-cluster-get', args: {}, reason: 'Check health', origin: app })
   assert.equal(result.isError, false)
   assert.match(result.text, /"password":"\[hidden\]"/)
   assert.doesNotMatch(result.text, /hunter2/)
 })
 
-test('a write waits for the OK, runs on approval and the result reaches the agent', async () => {
+test('a write waits for the OK, runs on approval and the result reaches the bot', async () => {
   const before = ran.length
-  const asked = await connectionService.call({ agent, name: 'mcp_db-cluster-resize', args: { size: 'db-s-2vcpu' }, reason: 'Queries are waiting', origin: app })
+  const asked = await connectionService.call({ bot, name: 'mcp_db-cluster-resize', args: { size: 'db-s-2vcpu' }, reason: 'Queries are waiting', origin: app })
   assert.match(asked.text, /^Asked for approval \(ask_[a-z0-9]+\): Resize db cluster in DigitalOcean\./)
   assert.equal(ran.length, before)
   const approved = await asks.approve({ actor: owner, id: idIn(asked.text) })
@@ -63,36 +63,36 @@ test('a write waits for the OK, runs on approval and the result reaches the agen
 })
 
 test('Always allow saves the override, so the next call runs without asking', async () => {
-  const asked = await connectionService.call({ agent, name: 'mcp_db-cluster-resize', args: {}, reason: 'Again', origin: app })
+  const asked = await connectionService.call({ bot, name: 'mcp_db-cluster-resize', args: {}, reason: 'Again', origin: app })
   await asks.approve({ actor: owner, id: idIn(asked.text), answer: { always: true } })
-  const listed = await permissions.list({ agentId: agent.id, connectionId: connection.id, tools: TOOLS.map((each) => each.spec) })
+  const listed = await permissions.list({ botId: bot.id, connectionId: connection.id, tools: TOOLS.map((each) => each.spec) })
   assert.deepEqual(listed.map((each) => [each.name, each.permission, each.isDefault]), [['db-cluster-get', 'allow', true], ['db-cluster-resize', 'allow', false], ['db-cluster-delete', 'ask', true]])
-  const direct = await connectionService.call({ agent, name: 'mcp_db-cluster-resize', args: {}, reason: 'Third time', origin: app })
+  const direct = await connectionService.call({ bot, name: 'mcp_db-cluster-resize', args: {}, reason: 'Third time', origin: app })
   assert.match(direct.text, /"ran":"db-cluster-resize"/)
-  await permissions.reset({ actor: owner, agentId: agent.id, connectionId: connection.id })
-  assert.equal(await permissions.decide({ agentId: agent.id, connectionId: connection.id, spec: TOOLS[1].spec }), 'ask')
+  await permissions.reset({ actor: owner, agentId: bot.id, connectionId: connection.id })
+  assert.equal(await permissions.decide({ botId: bot.id, connectionId: connection.id, spec: TOOLS[1].spec }), 'ask')
 })
 
 test('Always allow works on an action that can\'t be undone, so its next call runs without asking', async () => {
-  const asked = await connectionService.call({ agent, name: 'mcp_db-cluster-delete', args: {}, reason: 'Drop it', origin: app })
+  const asked = await connectionService.call({ bot, name: 'mcp_db-cluster-delete', args: {}, reason: 'Drop it', origin: app })
   const id = idIn(asked.text)
   assert.equal((await asks.get({ actor: owner, id })).input.destructive, true)
   const [{ card }] = await asks.cards([id])
   assert.ok(Object.values(card.elements).some((element) => element.props.label === 'Always allow'))
   await asks.choose({ actor: owner, id, choice: 'always' })
   assert.equal(ran.at(-1)?.tool, 'db-cluster-delete')
-  const direct = await connectionService.call({ agent, name: 'mcp_db-cluster-delete', args: {}, reason: 'Again', origin: app })
+  const direct = await connectionService.call({ bot, name: 'mcp_db-cluster-delete', args: {}, reason: 'Again', origin: app })
   assert.match(direct.text, /"ran":"db-cluster-delete"/)
-  await permissions.reset({ actor: owner, agentId: agent.id, connectionId: connection.id })
+  await permissions.reset({ actor: owner, agentId: bot.id, connectionId: connection.id })
 })
 
-test('Don\'t allow tells the agent and nothing runs; a delete asks first by default', async () => {
+test('Don\'t allow tells the bot and nothing runs; a delete asks first by default', async () => {
   const before = ran.length
-  const asked = await connectionService.call({ agent, name: 'mcp_db-cluster-resize', args: {}, reason: 'Bigger', origin: app })
+  const asked = await connectionService.call({ bot, name: 'mcp_db-cluster-resize', args: {}, reason: 'Bigger', origin: app })
   await asks.decline({ actor: owner, id: idIn(asked.text) })
   await settle()
   assert.match(told.at(-1) ?? '', /Not approved: Resize db cluster in DigitalOcean\./)
-  const remove = await connectionService.call({ agent, name: 'mcp_db-cluster-delete', args: {}, reason: 'Clean up', origin: app })
+  const remove = await connectionService.call({ bot, name: 'mcp_db-cluster-delete', args: {}, reason: 'Clean up', origin: app })
   assert.equal(remove.isError, false)
   await asks.decline({ actor: owner, id: idIn(remove.text) })
   assert.equal(ran.length, before)
@@ -100,16 +100,16 @@ test('Don\'t allow tells the agent and nothing runs; a delete asks first by defa
 })
 
 test('two clicks on Allow once run the call once', async () => {
-  const asked = await connectionService.call({ agent, name: 'mcp_db-cluster-resize', args: {}, reason: 'Twice', origin: app })
+  const asked = await connectionService.call({ bot, name: 'mcp_db-cluster-resize', args: {}, reason: 'Twice', origin: app })
   const before = ran.length
   const results = await Promise.all([asks.approve({ actor: owner, id: idIn(asked.text) }), asks.approve({ actor: owner, id: idIn(asked.text) })])
   assert.deepEqual(results.map((each) => each.status), ['done', 'done'], 'the second click waits for the first and gets the same answer')
   assert.equal(ran.length, before + 1)
 })
 
-test('a routine\'s request: the agent carries on after 30 minutes, the person can still answer for a day', async () => {
+test('a routine\'s request: the bot carries on after 30 minutes, the person can still answer for a day', async () => {
   const inRun = mock.method(routineService, 'inRun', async () => true)
-  const asked = await connectionService.call({ agent, name: 'mcp_db-cluster-resize', args: {}, reason: 'Night run', origin: app })
+  const asked = await connectionService.call({ bot, name: 'mcp_db-cluster-resize', args: {}, reason: 'Night run', origin: app })
   inRun.mock.restore()
   assert.match(asked.text, /in 30 minutes, OpenHut tells you to carry on/)
   const id = idIn(asked.text)
@@ -130,7 +130,7 @@ test('an app shows a problem only when it needs you: a rejected sign-in or repea
   const add = (id: string, kind: 'linear' | 'postgres', name: string) => db.insertInto('connection').values({ id, kind, name, owner_id: 'usr_permowner', config: seal('{}'), sign_in: kind === 'linear' }).execute()
   await add('cn_permpg00001', 'postgres', 'postgres')
   await add('cn_permlin0001', 'linear', 'Linear')
-  const call = (connectionId: string, outcome: 'allowed' | 'failed', minutesAgo: number, problem: 'auth' | null = null) => db.insertInto('tool_call').values({ agent_id: agent.id, connection_id: connectionId, tool: 'x', reason: 'r', outcome, ms: 1, approved_by: null, problem, at: new Date(Date.now() - minutesAgo * 60_000) }).execute()
+  const call = (connectionId: string, outcome: 'allowed' | 'failed', minutesAgo: number, problem: 'auth' | null = null) => db.insertInto('tool_call').values({ agent_id: bot.id, connection_id: connectionId, tool: 'x', reason: 'r', outcome, ms: 1, approved_by: null, problem, at: new Date(Date.now() - minutesAgo * 60_000) }).execute()
   const status = async (id: string) => (await connectionService.get({ actor: owner, id })).status
   await call('cn_permpg00001', 'allowed', 10)
   await call('cn_permpg00001', 'failed', 4)
@@ -149,7 +149,7 @@ test('an app shows a problem only when it needs you: a rejected sign-in or repea
   assert.equal(await status('cn_permpg00001'), 'connected')
 })
 
-test('the status rule: one failed call is the agent\'s business, old failures fade', () => {
+test('the status rule: one failed call is the bot\'s business, old failures fade', () => {
   const now = Date.now()
   const at = (hoursAgo: number) => new Date(now - hoursAgo * 3_600_000)
   const failed = (hoursAgo: number, problem: string | null = null) => ({ at: at(hoursAgo), outcome: 'failed', problem })
@@ -170,8 +170,8 @@ test('the status rule: one failed call is the agent\'s business, old failures fa
 test('reconnect swaps the key in place: the same id, its grants and its tool permissions stay', async (t) => {
   t.mock.method(postgres, 'probe', async (dsn: string) => new URL(dsn).host.split(':')[0] + new URL(dsn).pathname)
   const made = await connectionService.create({ actor: owner, kind: 'postgres', name: 'Orders', dsn: 'postgres://reader:old@db-a:5432/orders' })
-  await db.insertInto('connection_access').values({ id: 'grt_recon01', connection_id: made.id, agent_id: agent.id, created_at: new Date().toISOString() }).execute()
-  await db.insertInto('tool_rule').values({ agent_id: agent.id, connection_id: made.id, tool: 'postgres_query', state: 'allow', changed_by: owner.id }).execute()
+  await db.insertInto('connection_access').values({ id: 'grt_recon01', connection_id: made.id, agent_id: bot.id, created_at: new Date().toISOString() }).execute()
+  await db.insertInto('tool_rule').values({ agent_id: bot.id, connection_id: made.id, tool: 'postgres_query', state: 'allow', changed_by: owner.id }).execute()
   const again = await connectionService.reconnect({ actor: owner, id: made.id, dsn: 'postgres://reader:new@db-b:5432/orders' })
   assert.deepEqual([again.id, again.account], [made.id, 'db-b/orders'])
   assert.equal(connectionService.unsealed((await connectionService.owned({ id: made.id })).config).dsn, 'postgres://reader:new@db-b:5432/orders')

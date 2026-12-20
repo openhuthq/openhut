@@ -9,25 +9,34 @@ export function useMedia(query: string) {
     const list = matchMedia(query)
     list.addEventListener('change', listener)
     return () => list.removeEventListener('change', listener)
-  }, () => matchMedia(query).matches)
+  }, () => matchMedia(query).matches, () => false)
 }
 
-const EASE = 'translate .42s var(--ease-spring), scale .4s cubic-bezier(.22, 1, .36, 1), filter .4s cubic-bezier(.22, 1, .36, 1), padding-bottom .32s cubic-bezier(.25, .9, .3, 1), margin-bottom .32s cubic-bezier(.25, .9, .3, 1), max-height .32s cubic-bezier(.25, .9, .3, 1), height .32s cubic-bezier(.25, .9, .3, 1)'
 const SLIDE_MS = 420
+const pending = new WeakMap<HTMLElement, () => void>()
 
-export function slide({ element, to, done }: { element: HTMLElement; to: string; done?: () => void }) {
+export function cancelSlide(element: HTMLElement) {
+  pending.get(element)?.()
+}
+
+export function slide({ element, to, done, onCancel }: { element: HTMLElement; to: string; done?: () => void; onCancel?: () => void }) {
+  cancelSlide(element)
   const still = reducedMotion()
-  element.style.transition = still ? 'none' : EASE
+  element.style.transition = still ? 'none' : `translate ${SLIDE_MS}ms var(--ease-spring)`
   element.style.translate = to
   if (!done) return
   if (still) return done()
-  let left = false
-  const finish = (event?: Event) => {
-    if (left || (event && event.target !== element)) return
-    left = true
+  const cancel = () => {
+    clearTimeout(timer)
     element.removeEventListener('transitionend', finish)
-    done()
+    pending.delete(element)
   }
+  const finish = (event?: TransitionEvent) => {
+    if (event && (event.target !== element || event.propertyName !== 'translate')) return
+    cancel()
+    if (element.isConnected) done()
+  }
+  const timer = setTimeout(finish, SLIDE_MS + 100)
+  pending.set(element, () => { cancel(); onCancel?.() })
   element.addEventListener('transitionend', finish)
-  setTimeout(finish, SLIDE_MS + 100)
 }

@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { ArrowDown01Icon, FilterHorizontalIcon } from '@hugeicons/core-free-icons'
 import type { ProgressState } from '@openhut/common/threads/progress.ts'
-import { Face } from '@/components/agent-face'
+import { Face } from '@/components/bot-face'
 import { EmptyState } from '@/components/empty-state'
+import { SceneLoading } from '@/components/empty-art'
 import { ErrorNote } from '@/components/error-note'
 import { I, MenuCard, Row, Rows } from '@/components/kit'
 import { PhoneHeader } from '@/components/push-list'
@@ -11,7 +12,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuTrigger } from '@/c
 import { threadRoute } from '@/config/paths'
 import { ago } from '@/lib/format'
 import { usePhoneBack } from '@/lib/layout'
-import { useAgents } from '@/lib/queries/agents'
+import { useBots } from '@/lib/queries/bots'
 import { navigate, useSearch } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { useWork } from '@/features/work/api'
@@ -22,29 +23,32 @@ const FILTER = 'grid size-11 place-items-center rounded-full border-0 bg-transpa
 
 export function PhoneWork() {
   const back = usePhoneBack()
-  const agents = useAgents().data ?? []
+  const roster = useBots()
+  const bots = roster.data ?? []
   const work = useWork()
   const filter = readFilter(useSearch())
   const columns = filterBoard({ threads: work.data ?? [], filter })
   const groups = phoneGroups(columns)
   const noMatches = work.data && unmatched({ filter, columns })
   const [open, setOpen] = useState<Partial<Record<ProgressState, boolean>>>({})
-  const pick = (agent: string[]) => navigate(`/work${filterSearch({ ...filter, agent })}`, true)
-  const byId = new Map(agents.map((agent) => [agent.id, agent]))
-  const people = agents.filter((agent) => (work.data ?? []).some((thread) => thread.agentId === agent.id)).sort((a, b) => a.name.localeCompare(b.name))
+  const pick = (bot: string[]) => navigate(`/work${filterSearch({ ...filter, agent: bot })}`, true)
+  const byId = new Map(bots.map((bot) => [bot.id, bot]))
+  const people = bots.filter((bot) => (work.data ?? []).some((thread) => thread.agentId === bot.id)).sort((a, b) => a.name.localeCompare(b.name))
   return <section aria-label="Work" className="flex min-w-0 flex-1 flex-col">
     <PhoneHeader back title="Work" label="Work" onClose={back} action={people.length > 1 && <DropdownMenu>
-        <DropdownMenuTrigger aria-label="Filter by agent" className={cn(FILTER, 'ml-auto', filter.agent.length > 0 && 'bg-[color-mix(in_oklch,var(--action)_14%,transparent)]')}>
+        <DropdownMenuTrigger aria-label="Filter by bot" className={cn(FILTER, 'ml-auto', filter.agent.length > 0 && 'bg-[color-mix(in_oklch,var(--action)_14%,transparent)]')}>
           <I icon={FilterHorizontalIcon} size={20} />
         </DropdownMenuTrigger>
-        <MenuCard label="Agents">{people.map((agent) => <DropdownMenuCheckboxItem key={agent.id} closeOnClick={false} checked={filter.agent.includes(agent.id)} onCheckedChange={() => pick(toggled({ list: filter.agent, value: agent.id }))}>
-          <Face agent={agent} size={20} still /><span className="min-w-0 truncate">{agent.name}</span>
+        <MenuCard label="Bots">{people.map((bot) => <DropdownMenuCheckboxItem key={bot.id} closeOnClick={false} checked={filter.agent.includes(bot.id)} onCheckedChange={() => pick(toggled({ list: filter.agent, value: bot.id }))}>
+          <Face bot={bot} size={20} still /><span className="min-w-0 truncate">{bot.name}</span>
         </DropdownMenuCheckboxItem>)}</MenuCard>
       </DropdownMenu>} />
-    <ErrorNote message={work.error?.message} />
+    <ErrorNote message={work.error?.message ?? roster.error?.message} />
+      {(work.error || roster.error) && <Button type="button" variant="link" className="self-center phone:min-h-11 phone:min-w-11" disabled={work.isFetching || roster.isFetching} onClick={() => { void work.refetch(); void roster.refetch() }}>Try again</Button>}
+    {(work.isPending || (groups.length > 0 && roster.isPending)) && <SceneLoading />}
     {noMatches && <NoMatches />}
-    {work.data && !groups.length && !noMatches && <EmptyState mood="asleep" line="Nothing in progress yet. When an agent takes on work in a thread, it shows up here." className="m-auto px-8 text-center" />}
-    {groups.length > 0 && <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-6">
+    {work.data && !groups.length && !noMatches && <EmptyState mood="asleep" line="Nothing in progress yet. When a bot takes on work in a thread, it shows up here." className="m-auto px-8 text-center" />}
+    {groups.length > 0 && !roster.isPending && <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-6">
         {groups.map(({ column, open: start }) => {
           const opened = open[column.state] ?? start
           return <section key={column.state} aria-label={column.label} className="flex flex-col">
@@ -53,12 +57,12 @@ export function PhoneWork() {
               <I icon={ArrowDown01Icon} size={16} className={cn('ml-auto text-mute transition-transform', !opened && '-rotate-90')} />
             </Button>
             {opened && <Rows>{column.threads.flatMap((thread) => {
-              const agent = byId.get(thread.agentId)
-              if (!agent) return []
+              const bot = byId.get(thread.agentId)
+              if (!bot) return [<p key={thread.id} className="m-0 px-4 py-3 text-sm text-mute">Bot unavailable</p>]
               const { waitingOn } = thread.progress
-              return [<Row key={thread.id} icon={<Badge state={column.state}><Face agent={agent} size={28} state={STATE_POSE[column.state]} snug still /></Badge>} title={<span className="line-clamp-2 whitespace-normal wrap-anywhere">{thread.title}</span>}
-                note={waitingOn ? `${agent.name}: ${waitingOn}` : <span className="flex items-baseline gap-1"><span className="min-w-0 truncate">{agent.name}</span><span className="shrink-0 whitespace-nowrap">· {ago(thread.updatedAt)}</span></span>}
-                onClick={() => navigate(threadRoute({ agentId: thread.agentId, threadId: thread.id }))} />]
+              return [<Row key={thread.id} icon={<Badge state={column.state}><Face bot={bot} size={28} state={STATE_POSE[column.state]} snug still /></Badge>} title={<span className="line-clamp-2 whitespace-normal wrap-anywhere">{thread.title}</span>}
+                note={waitingOn ? `${bot.name}: ${waitingOn}` : <span className="flex items-baseline gap-1"><span className="min-w-0 truncate">{bot.name}</span><span className="shrink-0 whitespace-nowrap">· {ago(thread.updatedAt)}</span></span>}
+                onClick={() => navigate(threadRoute({ botId: thread.agentId, threadId: thread.id }))} />]
             })}</Rows>}
           </section>
         })}

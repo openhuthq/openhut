@@ -9,7 +9,7 @@ import { sameSecret } from '../../platform/secrets.ts'
 const Failure = z.object({ ok: z.literal(false), error: z.string() })
 const Ok = z.object({ ok: z.literal(true) })
 const AuthTest = z.object({ ok: z.literal(true), team: z.string(), user: z.string(), bot_id: z.optional(z.string()) })
-const BotInfo = z.object({ ok: z.literal(true), bot: z.object({ app_id: z.string() }) })
+const SlackBotInfo = z.object({ ok: z.literal(true), bot: z.object({ app_id: z.string() }) })
 const RawConversation = z.object({
   id: z.string(), name: z.optional(z.string()), is_private: z.optional(z.boolean()), is_mpim: z.optional(z.boolean()), is_member: z.optional(z.boolean()),
   is_group: z.optional(z.boolean()), is_archived: z.optional(z.boolean()), is_im: z.optional(z.boolean()),
@@ -31,17 +31,17 @@ const UserInfo = z.object({ ok: z.literal(true), user: z.object({ name: z.string
 const MAX_AGE_S = 300
 
 export const slack = {
-  async verify({ botToken, configToken, icon, agentName }: { botToken: string; configToken?: string; icon?: string; agentName: string }): Promise<string> {
-    const bot = await checkBot(botToken)
-    if (!configToken || !icon) return `${bot.team} · @${bot.user}`
-    const info = await call({ method: 'bots.info', token: botToken, params: { bot: bot.bot_id ?? '' }, schema: BotInfo })
+  async verify({ botToken, configToken, icon, botName }: { botToken: string; configToken?: string; icon?: string; botName: string }): Promise<string> {
+    const auth = await slackAuth(botToken)
+    if (!configToken || !icon) return `${auth.team} · @${auth.user}`
+    const info = await call({ method: 'bots.info', token: botToken, params: { bot: auth.bot_id ?? '' }, schema: SlackBotInfo })
     if (!info.ok) throw new HttpError(400, `Slack didn't say which app the bot token belongs to (${info.error}). Copy it again from OAuth & Permissions.`, { param: 'botToken' })
     const form = new FormData()
     form.set('app_id', info.data.bot.app_id)
     form.set('file', new Blob([Buffer.from(icon, 'base64')], { type: 'image/png' }), 'icon.png')
     const set = await call({ method: 'apps.icon.set', token: configToken, form, schema: Ok })
-    if (!set.ok) throw new HttpError(400, `Slack didn't give ${agentName} its face (${set.error}). Generate a new configuration token and paste it again.`, { param: 'configToken' })
-    return `${bot.team} · @${bot.user}`
+    if (!set.ok) throw new HttpError(400, `Slack didn't give ${botName} its face (${set.error}). Generate a new configuration token and paste it again.`, { param: 'configToken' })
+    return `${auth.team} · @${auth.user}`
   },
 
   async conversations({ botToken }: { botToken: string }): Promise<Conversation[]> {
@@ -50,24 +50,24 @@ export const slack = {
     return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name))
   },
 
-  async enter({ botToken, ids, agentName }: { botToken: string; ids: string[]; agentName: string }): Promise<void> {
+  async enter({ botToken, ids, botName }: { botToken: string; ids: string[]; botName: string }): Promise<void> {
     if (!ids.length) return
-    const bot = await checkBot(botToken)
+    const auth = await slackAuth(botToken)
     for (const id of ids) {
       const info = await call({ method: 'conversations.info', token: botToken, params: { channel: id }, schema: ConversationInfo })
       if (!info.ok && info.error !== 'channel_not_found') throw new HttpError(502, 'Slack couldn’t check the channel. Try again.')
       const conversation = info.ok ? conversationOf(info.data.channel) : undefined
-      if (!conversation) throw new HttpError(400, `${agentName} can't see that channel in Slack. If it's private, type /invite @${bot.user} in it first.`, { param: 'allowed' })
+      if (!conversation) throw new HttpError(400, `${botName} can't see that channel in Slack. If it's private, type /invite @${auth.user} in it first.`, { param: 'allowed' })
       if (conversation.joined) continue
       const joined = await call({ method: 'conversations.join', token: botToken, params: { channel: id }, schema: Ok })
-      if (!joined.ok) throw new HttpError(400, `${agentName} couldn't join #${conversation.name} (${joined.error}). Type /invite @${bot.user} in it instead.`, { param: 'allowed' })
+      if (!joined.ok) throw new HttpError(400, `${botName} couldn't join #${conversation.name} (${joined.error}). Type /invite @${auth.user} in it instead.`, { param: 'allowed' })
     }
   },
 
-  async greet({ botToken, ids, agentName }: { botToken: string; ids: string[]; agentName: string }): Promise<string[]> {
+  async greet({ botToken, ids, botName }: { botToken: string; ids: string[]; botName: string }): Promise<string[]> {
     const failed: string[] = []
     for (const id of ids) {
-      const sent = await call({ method: 'chat.postMessage', token: botToken, params: { channel: id, text: `Hi, I'm ${agentName}. Mention me and I'll answer in a thread.` }, schema: Ok })
+      const sent = await call({ method: 'chat.postMessage', token: botToken, params: { channel: id, text: `Hi, I'm ${botName}. Mention me and I'll answer in a thread.` }, schema: Ok })
       if (!sent.ok) failed.push(`${id}: ${sent.error}`)
     }
     return failed
@@ -76,7 +76,7 @@ export const slack = {
   async post({ botToken, channel, threadTs, text, blocks }: { botToken: string; channel: string; threadTs?: string; text: string; blocks?: object[] }): Promise<Sent> {
     const body: Record<string, string> = blocks ? { text, blocks: JSON.stringify(blocks) } : { markdown_text: text }
     const sent = await call({ method: 'chat.postMessage', token: botToken, params: { channel, ...body, ...threadTs && { thread_ts: threadTs } }, schema: Posted })
-    if (!sent.ok) throw new HttpError(sent.error === 'ratelimited' ? 429 : 400, `Slack refused the message (${sent.error}). ${sent.error === 'not_in_channel' ? 'Add the agent to the channel in Slack.' : 'Try again.'}`)
+    if (!sent.ok) throw new HttpError(sent.error === 'ratelimited' ? 429 : 400, `Slack refused the message (${sent.error}). ${sent.error === 'not_in_channel' ? 'Add the bot to the channel in Slack.' : 'Try again.'}`)
     const link = await call({ method: 'chat.getPermalink', token: botToken, params: { channel, message_ts: sent.data.ts }, schema: Permalink }).catch(() => undefined)
     return { url: link?.ok ? link.data.permalink : '', messageId: sent.data.ts }
   },
@@ -163,13 +163,13 @@ function groupName(name: string): string {
   return name.replace(/^mpdm-/, '').replace(/-\d+$/, '').split('--').join(', ')
 }
 
-async function checkBot(botToken: string): Promise<z.infer<typeof AuthTest>> {
-  const bot = await call({ method: 'auth.test', token: botToken, schema: AuthTest })
-  if (!bot.ok) throw new HttpError(400, `Slack didn't accept the bot token (${bot.error}). Copy it again from OAuth & Permissions.`, { param: 'botToken' })
-  if (bot.scopes.some((scope) => DM_SCOPES.includes(scope))) {
-    throw new HttpError(400, `This Slack app takes direct messages, so anyone in ${bot.data.team} could talk to the agent. Disconnect Slack and set it up again: the new app answers only in the channels you pick.`, { param: 'botToken' })
+async function slackAuth(botToken: string): Promise<z.infer<typeof AuthTest>> {
+  const auth = await call({ method: 'auth.test', token: botToken, schema: AuthTest })
+  if (!auth.ok) throw new HttpError(400, `Slack didn't accept the bot token (${auth.error}). Copy it again from OAuth & Permissions.`, { param: 'botToken' })
+  if (auth.scopes.some((scope) => DM_SCOPES.includes(scope))) {
+    throw new HttpError(400, `This Slack app takes direct messages, so anyone in ${auth.data.team} could talk to the bot. Disconnect Slack and set it up again: the new app answers only in the channels you pick.`, { param: 'botToken' })
   }
-  return bot.data
+  return auth.data
 }
 
 async function call<T>({ method, token, params = {}, form, schema }: { method: string; token: string; params?: Record<string, string>; form?: FormData; schema: z.ZodMiniType<T> }): Promise<{ ok: true; data: T; scopes: string[] } | { ok: false; error: string; retryAfter?: number }> {

@@ -1,7 +1,7 @@
 import { lazyRetry, lazyView } from '@/components/error-boundary'
 import { Suspense, useEffect, useRef } from 'react'
 import { notice } from '@/lib/toast'
-import { routeOf } from '@/app/routes'
+import { linkToken, routeOf } from '@/app/routes'
 import { Gate } from '@/app/gate'
 import { Shell, type ShellRoute } from '@/app/layout/shell'
 import { useMe } from '@/lib/queries/people'
@@ -37,15 +37,18 @@ export function App() {
   if (path === '/login') return <SignInPage />
   if (path === '/two-factor') return <TwoFactorPage />
   if (path === '/reset') return <ResetPage />
-  if (path.startsWith('/share/')) return <SharePage token={decodeURIComponent(path.slice('/share/'.length))} />
-  if (path.startsWith('/invite/')) return <InvitePage token={decodeURIComponent(path.slice('/invite/'.length))} />
+  if (path.startsWith('/share/') || path.startsWith('/invite/')) {
+    const token = linkToken(path)
+    if (!token) return <Redirect to="/" />
+    return path.startsWith('/share/') ? <SharePage token={token} /> : <InvitePage token={token} />
+  }
   return <SignedIn path={path} />
 }
 
 function SignedIn({ path }: { path: string }) {
   const route = routeOf(path)
   const background = useRef<Background>({ path: '/', route: { page: 'home', adding: false } })
-  if (route.page === 'home' || route.page === 'agent' || route.page === 'inbox' || route.page === 'work' || route.page === 'new-thread') background.current = { path, route }
+  if (route.page === 'home' || route.page === 'bot' || route.page === 'inbox' || route.page === 'work' || route.page === 'new-thread') background.current = { path, route }
   const me = useMe()
   useLinkedNote()
   const close = () => navigate(background.current.path)

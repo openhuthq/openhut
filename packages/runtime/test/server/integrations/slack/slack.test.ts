@@ -14,7 +14,7 @@ const CHANNELS = [
 ]
 const GROUP_DMS = [{ id: 'G0MPIM', name: 'mpdm-mo--sara--gus-1', is_private: true, is_mpim: true, num_members: 3 }]
 
-const SETUP = { botToken: 'xoxb-1-x', configToken: 'xoxe.xoxp-1-x', icon: Buffer.from('png').toString('base64'), agentName: 'Gus' }
+const SETUP = { botToken: 'xoxb-1-x', configToken: 'xoxe.xoxp-1-x', icon: Buffer.from('png').toString('base64'), botName: 'Gus' }
 
 type ListPage = (params: URLSearchParams) => Response
 
@@ -99,15 +99,15 @@ test('a repeated cursor fails instead of looping or returning a partial list', a
 
 test('entering channels joins only the public ones the bot is not in yet', async (t) => {
   const calls = fakeSlack(t)
-  await slack.enter({ botToken: 'xoxb-1-x', ids: ['C0SUPPORT', 'C0DESIGN', 'G0OPS'], agentName: 'Gus' })
+  await slack.enter({ botToken: 'xoxb-1-x', ids: ['C0SUPPORT', 'C0DESIGN', 'G0OPS'], botName: 'Gus' })
   assert.ok(!calls.some((each) => each.method === 'conversations.list'))
   assert.deepEqual(calls.filter((each) => each.method === 'conversations.join').map((each) => each.params.get('channel')), ['C0DESIGN'])
 })
 
 test('a private channel the bot is not in asks for an invite instead of joining', async (t) => {
   const calls = fakeSlack(t)
-  await assert.rejects(slack.enter({ botToken: 'xoxb-1-x', ids: ['G0LEADERS'], agentName: 'Gus' }), /Gus can't see that channel in Slack\. If it's private, type \/invite @gus in it first/)
-  await slack.enter({ botToken: 'xoxb-1-x', ids: ['C0PARTNER', 'G0MPIM'], agentName: 'Gus' })
+  await assert.rejects(slack.enter({ botToken: 'xoxb-1-x', ids: ['G0LEADERS'], botName: 'Gus' }), /Gus can't see that channel in Slack\. If it's private, type \/invite @gus in it first/)
+  await slack.enter({ botToken: 'xoxb-1-x', ids: ['C0PARTNER', 'G0MPIM'], botName: 'Gus' })
   assert.equal(calls.filter((each) => each.method === 'conversations.join').length, 0)
 })
 
@@ -119,7 +119,7 @@ test('an app that can read group DMs is fine, since Hermes holds group DMs to th
 test('an app that takes direct messages is refused, since anyone in the workspace could DM it', async (t) => {
   fakeSlack(t, { scopes: 'channels:read,im:history,chat:write' })
   await assert.rejects(slack.verify(SETUP), /takes direct messages, so anyone in Acme/)
-  await assert.rejects(slack.enter({ botToken: 'xoxb-1-x', ids: ['C0DESIGN'], agentName: 'Gus' }), /takes direct messages/)
+  await assert.rejects(slack.enter({ botToken: 'xoxb-1-x', ids: ['C0DESIGN'], botName: 'Gus' }), /takes direct messages/)
 })
 
 test('connecting gives the app its face: the bot names its app, and the config token sets that app\'s icon', async (t) => {

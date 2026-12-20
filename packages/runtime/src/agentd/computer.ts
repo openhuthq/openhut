@@ -7,7 +7,7 @@ import { config } from './config.ts'
 import { box, conf, writeIfChanged } from './host.ts'
 import type { Exec, Mount } from './sandbox/sandbox.ts'
 import { isRecord, jsonOrUndefined } from './util.ts'
-import { AGENT_BOX } from '@openhut/common/agents/box.ts'
+import { BOT_BOX } from '@openhut/common/bots/box.ts'
 
 export const POLICY_FILE = 'browser-policy.json'
 export const FREE_POLICY = `${JSON.stringify({ default: 'allow' })}\n`
@@ -23,7 +23,7 @@ const paused = new Map<string, NodeJS.Timeout>()
 const streams = new Map<string, string>()
 
 export const computer = {
-  memoryMib: AGENT_BOX.computerMemoryMib,
+  memoryMib: BOT_BOX.computerMemoryMib,
   tmpMib: 1024,
 
   installed(): boolean {

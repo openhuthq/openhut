@@ -1,35 +1,35 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import * as z from 'zod/mini'
-import type { AgentLive, LiveAgentBoard, LivePerson, LiveThreadBoard } from '@openhut/common/live.ts'
-import { AgentHealth, AgentStatus } from '@openhut/common/agents/agent.ts'
+import type { BotLive, LiveBotBoard, LivePerson, LiveThreadBoard } from '@openhut/common/live.ts'
+import { BotHealth, BotStatus } from '@openhut/common/bots/bot.ts'
 import { poseOf } from './face.ts'
 
-export type { AgentLive, LiveAgentBoard, LivePerson }
+export type { BotLive, LiveBotBoard, LivePerson }
 
 const Person = z.object({ id: z.string(), name: z.string(), email: z.string(), state: z.enum(['viewing', 'typing']) })
-const AgentState = z.object({ agentId: z.optional(z.string()), state: z.enum(['idle', 'starting', 'thinking', 'working', 'replying']), step: z.optional(z.string()), turnId: z.optional(z.string()), answering: z.optional(z.array(z.string())) })
+const BotState = z.object({ agentId: z.optional(z.string()), state: z.enum(['idle', 'starting', 'thinking', 'working', 'replying']), step: z.optional(z.string()), turnId: z.optional(z.string()), answering: z.optional(z.array(z.string())) })
 export const ThreadEvent = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('presence'), thread: z.string(), people: z.array(Person), agent: AgentState }),
+  z.object({ type: z.literal('presence'), thread: z.string(), people: z.array(Person), agent: BotState }),
   z.object({ type: z.literal('agents'), agents: z.array(z.object({
     id: z.string(),
     activity: z.enum(['idle', 'working', 'waiting']),
-    status: AgentStatus,
-    health: z.nullable(AgentHealth),
-    threads: z.array(z.object({ id: z.string(), agent: AgentState, typing: z.array(z.object({ id: z.string(), name: z.string(), email: z.string() })) })),
+    status: BotStatus,
+    health: z.nullable(BotHealth),
+    threads: z.array(z.object({ id: z.string(), agent: BotState, typing: z.array(z.object({ id: z.string(), name: z.string(), email: z.string() })) })),
   })) }),
 ])
 export type ThreadEvent = z.infer<typeof ThreadEvent>
 
-export type ThreadLive = { people: LivePerson[]; agent: AgentLive }
+export type ThreadLive = { people: LivePerson[]; agent: BotLive }
 type Wire = { send: (message: object) => void; refetch: (thread: string) => Promise<unknown> }
 
-const IDLE: AgentLive = { state: 'idle' }
+const IDLE: BotLive = { state: 'idle' }
 const EMPTY: ThreadLive = { people: [], agent: IDLE }
 const TYPING_MS = 3000
 const TYPING_IDLE_MS = 5000
 
 const threads = new Map<string, ThreadLive>()
-let agents = new Map<string, LiveAgentBoard>()
+let bots = new Map<string, LiveBotBoard>()
 let boardThreads = new Map<string, LiveThreadBoard>()
 const joined = new Map<string, number>()
 const listeners = new Set<() => void>()
@@ -64,8 +64,8 @@ export const liveThreads = {
   },
   receive(event: ThreadEvent) {
     if (event.type === 'agents') {
-      agents = new Map(event.agents.map((agent) => [agent.id, agent]))
-      boardThreads = new Map(event.agents.flatMap((agent) => agent.threads.map((thread) => [thread.id, thread])))
+      bots = new Map(event.agents.map((bot) => [bot.id, bot]))
+      boardThreads = new Map(event.agents.flatMap((bot) => bot.threads.map((thread) => [thread.id, thread])))
       return notify()
     }
     put(event.thread, (live) => ({ ...live, people: event.people, agent: event.agent }))
@@ -95,8 +95,8 @@ export const liveThreads = {
   joined(thread: string): boolean {
     return joined.has(thread)
   },
-  agents(): Map<string, LiveAgentBoard> {
-    return agents
+  bots(): Map<string, LiveBotBoard> {
+    return bots
   },
   subscribe(listener: () => void) {
     listeners.add(listener)
@@ -105,7 +105,7 @@ export const liveThreads = {
   reset() {
     threads.clear()
     joined.clear()
-    agents = new Map()
+    bots = new Map()
     boardThreads = new Map()
     wire = undefined
   },
@@ -123,14 +123,15 @@ export function namesLine(names: string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 
-export function useJoinThread(thread: string): void {
+export function useJoinThread(thread: string | undefined): void {
   useEffect(() => {
+    if (!thread) return
     liveThreads.join(thread)
     return () => liveThreads.leave(thread)
   }, [thread])
 }
 
-export function presenceOf(live: ThreadLive | LiveThreadBoard | undefined): { people: LivePerson[]; typing: LivePerson[]; agent: AgentLive } {
+export function presenceOf(live: ThreadLive | LiveThreadBoard | undefined): { people: LivePerson[]; typing: LivePerson[]; agent: BotLive } {
   if (!live) return { people: [], typing: [], agent: IDLE }
   if ('typing' in live) {
     const typing = live.typing.map((person) => ({ ...person, state: 'typing' as const }))
@@ -141,7 +142,7 @@ export function presenceOf(live: ThreadLive | LiveThreadBoard | undefined): { pe
 
 const inactive = () => () => {}
 
-export function usePresence(thread: string | undefined): { people: LivePerson[]; typing: LivePerson[]; agent: AgentLive } {
+export function usePresence(thread: string | undefined): { people: LivePerson[]; typing: LivePerson[]; agent: BotLive } {
   return presenceOf(useSyncExternalStore(thread ? liveThreads.subscribe : inactive, () => !thread ? undefined : liveThreads.joined(thread) ? liveThreads.get(thread) : liveThreads.board(thread)))
 }
 
@@ -157,16 +158,16 @@ export function useLiveVersion(): number {
   return useSyncExternalStore(liveThreads.subscribe, () => version)
 }
 
-export function agentWorking(board: LiveAgentBoard | undefined): boolean {
+export function botWorking(board: LiveBotBoard | undefined): boolean {
   return !!board && (board.threads.some((thread) => thread.agent.state !== 'idle'))
 }
 
-export function useAgentsLive(): Map<string, LiveAgentBoard> {
-  return useSyncExternalStore(liveThreads.subscribe, liveThreads.agents)
+export function useBotsLive(): Map<string, LiveBotBoard> {
+  return useSyncExternalStore(liveThreads.subscribe, liveThreads.bots)
 }
 
-export function useAgentPose(agent: { id: string; status: AgentStatus }) {
-  return poseOf({ status: agent.status, board: useAgentsLive().get(agent.id) }).pose
+export function useBotPose(bot: { id: string; status: BotStatus }) {
+  return poseOf({ status: bot.status, board: useBotsLive().get(bot.id) }).pose
 }
 
 export function useTyping(thread: string): { ping: () => void; stop: () => void } {

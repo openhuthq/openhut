@@ -4,11 +4,28 @@ import { BASE, stripBase, withBase, withoutBase } from './base.ts'
 
 const MOVED = 'openhut:navigate'
 
-export function navigate(to: string, replace = false) {
+// Bots lived under /agents until 2026-12: old links, bookmarks and notifications land on the same /bots page.
+export const botsPath = (path: string): string => path.replace(/^\/agents(?=[/?#]|$)/, '/bots')
+
+export function navigate(next: string, replace = false) {
+  const to = botsPath(next)
   const at = withBase(to)
   if (isStale()) return location.assign(at)
-  if (replace) history.replaceState(history.state, '', at)
-  else history.pushState({ from: `${withoutBase(location.pathname)}${location.search}` }, '', at)
+  const path = withoutBase(location.pathname)
+  const params = new URLSearchParams(location.search)
+  const picker = params.get('open')?.split(':')[0] === 'threads'
+  if (picker && !replace) {
+    // Remove only the transient chooser before saving a browser history entry.
+    params.delete('open')
+    history.replaceState(history.state, '', withBase(path + (params.size ? '?' + params : '')))
+    const child = path.match(/^(\/bots\/[^/]+)\/threads\/[^/]+$/)
+    if (child && to.startsWith(child[1] + '/threads/')) replace = true
+    const from = history.state?.from
+    if (child && to === child[1] && typeof from === 'string' && from.split('?')[0] === to) return history.back()
+    if (child && to === child[1]) replace = true
+  }
+  if (replace || (picker && to === path)) history.replaceState(history.state, '', at)
+  else history.pushState({ from: path + location.search }, '', at)
   dispatchEvent(new Event(MOVED))
 }
 
@@ -76,6 +93,8 @@ function rebase(event: Event) {
 }
 
 if (typeof document !== 'undefined') {
+  const path = withoutBase(location.pathname)
+  if (botsPath(path) !== path) history.replaceState(history.state, '', withBase(botsPath(path)) + location.search + location.hash)
   document.addEventListener('click', follow)
   if (BASE) for (const name of ['pointerover', 'pointerdown', 'focusin', 'contextmenu']) document.addEventListener(name, rebase, true)
 }

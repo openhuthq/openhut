@@ -2,7 +2,7 @@ export type Role = 'owner' | 'admin' | 'member'
 
 export type Person = { name: string; email: string; role: Role }
 
-export type WorldAgent = { key: string; name: string; summary: string; instructions: string; model: string; running: boolean }
+export type WorldBot = { key: string; name: string; summary: string; instructions: string; model: string; running: boolean }
 
 export type Ago = `-${number}${'m' | 'h' | 'd'}`
 
@@ -28,7 +28,7 @@ export type WorldThread = {
   assigned?: boolean
 }
 
-export type World = { people: Person[]; agents: WorldAgent[]; threads: WorldThread[] }
+export type World = { people: Person[]; agents: WorldBot[]; threads: WorldThread[] }
 
 export const defineWorld = (world: World): World => world
 

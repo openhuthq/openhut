@@ -14,12 +14,12 @@ const { config } = await import('../../../src/server/platform/config.ts')
 Object.assign(config, { anthropicApi: fakeUrl, telegramApi: fakeUrl, openaiApi: fakeUrl, slackApi: `${fakeUrl}/api` })
 
 const { db, migrate } = await import('../../../src/server/platform/db.ts')
-const { agentToken, seal } = await import('../../../src/server/platform/secrets.ts')
+const { gatewayToken, seal } = await import('../../../src/server/platform/secrets.ts')
 const { settings } = await import('../../../src/server/platform/settings.ts')
 const { seatLimits } = await import('../../../src/server/admin/seat-limits.ts')
 const { gatewayServer } = await import('../../../src/server/gateway/gateway-server.ts')
 const { brokerService, upstreams } = await import('../../../src/server/gateway/broker.ts')
-const { agentService } = await import('../../../src/server/agents/agent-service.ts')
+const { botService } = await import('../../../src/server/bots/bot-service.ts')
 
 await migrate()
 await addPeople({ id: 'usr_brokerow', email: 'broker@example.com', role: 'owner', removed_at: null })
@@ -27,7 +27,7 @@ await db.insertInto('agent').values({ id: 'ag_brokertt', name: 'Dev', owner_id: 
 await db.insertInto('channel').values({ id: 'ch_brokertg', agent_id: 'ag_brokertt', kind: 'telegram', status: 'connected', owner_address: '111', open: false, allowed: '', secrets: seal(JSON.stringify({ botToken: '123456:REAL-bot-token' })) }).execute()
 await db.insertInto('channel').values({ id: 'ch_brokersl', agent_id: 'ag_brokertt', kind: 'slack', status: 'connected', owner_address: '', open: false, allowed: 'C012ABCDEF', secrets: seal(JSON.stringify({ botToken: 'xoxb-REAL-bot', signingSecret: 'a'.repeat(32) })) }).execute()
 await settings.setSeatToken('sk-ant-oat01-the-real-seat')
-const token = agentToken({ id: 'ag_brokertt', epoch: 0 })
+const token = gatewayToken({ id: 'ag_brokertt', epoch: 0 })
 const gateway = gatewayServer.create().listen(0, '127.0.0.1')
 await once(gateway, 'listening')
 const gw = `http://127.0.0.1:${(gateway.address() as AddressInfo).port}`
@@ -39,7 +39,7 @@ after(() => {
 const send = (path: string, init: RequestInit = {}) => fetch(`${gw}${path}`, { method: 'POST', ...init, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...init.headers } })
 const events = () => db.selectFrom('tool_call').select(['tool', 'reason', 'outcome']).where('agent_id', '=', 'ag_brokertt').orderBy('id').execute()
 
-test('the agent\'s own auth headers never reach the upstream; the seat does, with the rest of the request', async () => {
+test('the bot\'s own auth headers never reach the upstream; the seat does, with the rest of the request', async () => {
   const res = await send('/u/anthropic/v1/messages?beta=true', { headers: { 'x-api-key': 'sk-ant-api-leak', cookie: 'a=b', 'anthropic-beta': 'oauth-2025-04-20', 'cf-connecting-ip': '1.2.3.4', 'cf-ray': '8abc-FRA', 'x-forwarded-for': '1.2.3.4', 'cdn-loop': 'cloudflare' }, body: '{"model":"sonnet"}' })
   const seen = await echoed(res)
   assert.equal(res.status, 200)
@@ -66,15 +66,15 @@ test('a forged token gets 401, and so does the old token right after a revoke', 
   const forged = `${token.slice(0, -1)}${token.endsWith('0') ? '1' : '0'}`
   assert.equal((await fetch(`${gw}/u/anthropic/v1/messages`, { method: 'POST', headers: { authorization: `Bearer ${forged}` } })).status, 401)
   await db.insertInto('agent').values({ id: 'ag_brokerrv', name: 'Gone', owner_id: 'usr_brokerow', instructions: '# Gone', model: 'claude:sonnet', net: 10, channel_key: seal('k'.repeat(32)) }).execute()
-  const old = agentToken({ id: 'ag_brokerrv', epoch: 0 })
+  const old = gatewayToken({ id: 'ag_brokerrv', epoch: 0 })
   const ask = (bearer: string) => fetch(`${gw}/u/anthropic/v1/messages`, { method: 'POST', headers: { authorization: `Bearer ${bearer}` }, body: '{}' })
   assert.equal((await ask(old)).status, 200)
-  const { refresh, signIn } = await import('../agents/signed-in.ts')
+  const { refresh, signIn } = await import('../bots/signed-in.ts')
   signIn({ email: 'broker@example.com' })
   await refresh()
-  await agentService.revokeToken({ actor: { id: 'usr_brokerow', email: 'broker@example.com', role: 'owner' as const }, id: 'ag_brokerrv' })
+  await botService.revokeToken({ actor: { id: 'usr_brokerow', email: 'broker@example.com', role: 'owner' as const }, id: 'ag_brokerrv' })
   assert.equal((await ask(old)).status, 401)
-  assert.equal((await ask(agentToken({ id: 'ag_brokerrv', epoch: 1 }))).status, 200)
+  assert.equal((await ask(gatewayToken({ id: 'ag_brokerrv', epoch: 1 }))).status, 200)
 })
 
 test('a 5 MB reply streams through whole', async () => {

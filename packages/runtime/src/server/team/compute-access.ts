@@ -10,12 +10,12 @@ export async function computeBalance() {
   return { object: 'balance' as const, granted, used, left: Math.max(0, granted - used) }
 }
 
-export async function usesCloudComputer(agentId: string): Promise<boolean> {
-  const row = await db.selectFrom('agent').select('computer_id').where('id', '=', agentId).executeTakeFirst()
+export async function usesCloudComputer(botId: string): Promise<boolean> {
+  const row = await db.selectFrom('agent').select('computer_id').where('id', '=', botId).executeTakeFirst()
   return !row?.computer_id
 }
 
-export async function requireComputer(agentId?: string): Promise<void> {
-  if (agentId && !await usesCloudComputer(agentId)) return
+export async function requireComputer(botId?: string): Promise<void> {
+  if (botId && !await usesCloudComputer(botId)) return
   if ((await computeBalance()).left === 0) throw new HttpError(402, 'Out of compute credits. See Usage for hosting options.')
 }

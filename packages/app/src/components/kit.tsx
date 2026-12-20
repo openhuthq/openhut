@@ -12,7 +12,7 @@ import { Dialog, DialogTitle, type PhoneHeading } from '@/components/ui/dialog'
 import { DropdownMenuContent, DropdownMenuItem, FIELD_MENU, MenuCheck, ROW_MENU } from '@/components/ui/dropdown-menu'
 import { Spinner } from '@/components/ui/spinner'
 import { Glyph } from '@/components/glyph'
-import { Face } from '@/components/agent-face'
+import { Face } from '@/components/bot-face'
 import type { BrandName } from '@/components/brand-icons'
 import { PHONE, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
@@ -154,7 +154,7 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
     </div>}
     {!children && <div className="flex-1" />}
     {children && <div onScroll={(event) => setUnder(event.currentTarget.scrollTop > 0)} className={cn('flex min-h-0 flex-1 flex-col gap-5 overflow-auto border-t-[0.5px] border-transparent transition-[border-color] px-5 pt-1 pb-5', under && 'border-hair', ' phone:px-4 phone:[&_input]:h-11 phone:[&_input]:text-[16px] phone:pb-6 phone:in-data-keyboard:pb-3', inWindow && 'no-scrollbar fade-b px-8 pb-6 phone:px-4')}>{children}</div>}
-    {error && <p role="alert" className="m-0 border-t border-hair bg-[color-mix(in_oklch,var(--fail)_8%,transparent)] px-5 py-2.5 text-[13px] text-ink phone:max-h-24 phone:overflow-y-auto phone:wrap-anywhere">{error}</p>}
+    {error && <p role="alert" className="m-0 border-t border-hair bg-[color-mix(in_oklch,var(--fail)_8%,transparent)] max-h-24 overflow-y-auto px-5 py-2.5 text-[13px] text-ink wrap-anywhere">{error}</p>}
     <div className={cn('flex items-center gap-3 border-t-[0.5px] border-hair px-5 py-3 [&_button]:text-[13px] phone:shrink-0 phone:flex-col phone:items-stretch phone:px-4 phone:[&_button]:text-[16px]', inWindow && 'px-8 phone:px-4 phone:[&:not(:has(button:not([data-cancel]),a[href]))]:hidden')}>
       {safe && <span className="min-w-0 flex-1 text-xs text-mute phone:in-data-keyboard:hidden">{safe}</span>}
       <span className={cn('ml-auto flex shrink-0 gap-2 phone:ml-0 phone:flex-wrap phone:[&>*]:h-12 phone:[&>*]:grow phone:[&>*]:justify-center phone:[&>*]:rounded-xl', inWindow && 'phone:[&>[data-cancel]]:hidden')}>{foot}</span>
@@ -208,7 +208,7 @@ const TOP = 'flex shrink-0 items-center self-center'
 export function Row({ icon, title, note, href, onClick, disabled, wide, children }: { icon: ReactNode; title: ReactNode; note?: ReactNode; href?: string; onClick?: () => void; disabled?: boolean; wide?: boolean; children?: ReactNode }) {
   const body = <>
     <span className={cn(TOP, 'w-6 justify-center phone:w-6 phone:self-start phone:pt-0.5 phone:[&>svg]:size-5')}>{icon}</span>
-    <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-center"><span className="truncate text-sm font-medium">{title}</span>{note && <span className="text-[13px]/[18px] text-pretty wrap-anywhere text-mute phone:[text-wrap:wrap]">{note}</span>}</span>
+    <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-center"><span title={typeof title === 'string' ? title : undefined} className="truncate text-sm font-medium">{title}</span>{note && <span className="text-[13px]/[18px] text-pretty wrap-anywhere text-mute phone:[text-wrap:wrap]">{note}</span>}</span>
     {children && <span className={cn(TOP, 'min-w-0 gap-2 text-sm phone:-my-1.5', wide && 'max-[840px]:my-0 max-[840px]:basis-full max-[840px]:flex-wrap max-[840px]:[&>*]:flex-1 max-[840px]:[&>*]:min-w-0')}>{children}</span>}
   </>
   if (href) return <a href={href} {...href.startsWith('http') && { target: '_blank', rel: 'noreferrer' }} className={cn(SETTINGS_ROW, wide && 'max-[840px]:flex-wrap', 'cursor-pointer hover:bg-hover focus-visible:bg-hover')}>{body}</a>
@@ -237,9 +237,9 @@ export function Check({ checked, disabled, onChange, children }: { checked: bool
   </label>
 }
 
-export function AgentCheck({ agent, checked, disabled, onChange }: { agent: { id: string; name: string; instructions: string; about: string }; checked: boolean; disabled?: boolean; onChange: () => void }) {
+export function BotCheck({ bot, checked, disabled, onChange }: { bot: { id: string; name: string; instructions: string; about: string }; checked: boolean; disabled?: boolean; onChange: () => void }) {
   return <Check checked={checked} disabled={disabled} onChange={onChange}>
-    <Face agent={agent} size={28} />
-    <span className="grid min-w-0 leading-tight"><span className="text-[13px] font-medium phone:text-[16px] phone:font-normal">{agent.name}</span>{agent.about && <span className="truncate text-xs text-mute phone:text-[13px]">{agent.about}</span>}</span>
+    <Face bot={bot} size={28} />
+    <span className="grid min-w-0 leading-tight"><span className="text-[13px] font-medium phone:text-[16px] phone:font-normal">{bot.name}</span>{bot.about && <span className="truncate text-xs text-mute phone:text-[13px]">{bot.about}</span>}</span>
   </Check>
 }

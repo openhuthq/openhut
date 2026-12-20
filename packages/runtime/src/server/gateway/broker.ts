@@ -3,10 +3,10 @@ import { request as httpsRequest } from 'node:https'
 import { pipeline } from 'node:stream/promises'
 import { db } from '../platform/db.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
-import type { GatewayAgent } from '../agents/agent-service.ts'
+import type { GatewayBot } from '../bots/bot-service.ts'
 import { providers } from '../../plugins/models/providers/index.ts'
 import { github } from '../../plugins/github/broker.ts'
-import { secretService, type HeldSecret } from '../agents/secret-service.ts'
+import { secretService, type HeldSecret } from '../bots/secret-service.ts'
 import { guardedLookup } from '../platform/network.ts'
 
 const IDLE_MS = 120_000
@@ -27,7 +27,7 @@ export type Upstream = {
   name: string
   origin: string
   allow: (req: { method: string; path: string }) => boolean
-  credential: (agent: GatewayAgent, incoming: IncomingHttpHeaders, path: string) => Promise<string>
+  credential: (bot: GatewayBot, incoming: IncomingHttpHeaders, path: string) => Promise<string>
   apply: (req: { out: Outgoing; secret: string }) => void
   observe?: (headers: Headers) => void
   body?: (json: Record<string, unknown>) => Record<string, unknown>
@@ -47,9 +47,9 @@ export const upstreams = new Map<string, Upstream>([
       const match = GIT_PATH.exec(path)
       return !!match && method === (match[2] === 'info/refs' ? 'GET' : 'POST')
     },
-    credential: (agent, _incoming, path) => {
+    credential: (bot, _incoming, path) => {
       const repo = GIT_PATH.exec(path.split('?')[0])?.[1]
-      return github.gitToken({ agentId: agent.id, push: GIT_PUSH.test(path), repo })
+      return github.gitToken({ botId: bot.id, push: GIT_PUSH.test(path), repo })
     },
     apply: ({ out, secret }) => { out.headers.set('authorization', `Basic ${Buffer.from(`x-access-token:${secret}`).toString('base64')}`) },
     tool: (path) => {
@@ -61,33 +61,33 @@ export const upstreams = new Map<string, Upstream>([
 ])
 
 export const brokerService = {
-  async forward({ agent, upstream, path, req, res, idleMs = upstream.idleMs ?? IDLE_MS }: Forward): Promise<void> {
+  async forward({ agent: bot, upstream, path, req, res, idleMs = upstream.idleMs ?? IDLE_MS }: Forward): Promise<void> {
     const started = Date.now()
     const method = req.method ?? 'GET'
     const pathname = path.split('?')[0]
     const tool = upstream.tool?.(pathname) ?? `${upstream.name} ${method} ${pathname}`
     if (!upstream.allow({ method, path: pathname })) {
-      await audit({ agent, tool, reason: 'Not on the allowed list', outcome: 'denied', started })
+      await audit({ bot, tool, reason: 'Not on the allowed list', outcome: 'denied', started })
       throw new HttpError(403, `The gateway doesn't pass ${tool} through.`)
     }
     const out = { path, headers: forwardable(req.headers) }
-    upstream.apply({ out, secret: await upstream.credential(agent, req.headers, path) })
+    upstream.apply({ out, secret: await upstream.credential(bot, req.headers, path) })
     const body = upstream.body && method === 'POST' ? await rewritten({ req, headers: out.headers, change: upstream.body }) : req
     const status = await relay({ url: new URL(upstream.origin + out.path), method, headers: out.headers, body, res, idleMs, observe: upstream.observe, lookup: upstream.lookup })
       .catch(async (err: unknown) => {
-        await audit({ agent, tool, reason: messageOf(err).slice(0, 200), outcome: 'failed', started })
+        await audit({ bot, tool, reason: messageOf(err).slice(0, 200), outcome: 'failed', started })
         throw err
       })
-    await audit({ agent, tool, reason: `HTTP ${status}`, outcome: status < 400 ? 'allowed' : 'failed', started })
+    await audit({ bot, tool, reason: `HTTP ${status}`, outcome: status < 400 ? 'allowed' : 'failed', started })
   },
 
-  async withSecrets({ agent, host, path, req, res }: { agent: GatewayAgent; host: string; path: string; req: IncomingMessage; res: ServerResponse }): Promise<void> {
-    const secrets = await secretService.held({ agentId: agent.id })
+  async withSecrets({ bot, host, path, req, res }: { bot: GatewayBot; host: string; path: string; req: IncomingMessage; res: ServerResponse }): Promise<void> {
+    const secrets = await secretService.held({ botId: bot.id })
     const named = new Set([...Object.values(req.headers).flat(), path].flatMap((text) => [...String(text ?? '').matchAll(PLACEHOLDER)].map((match) => match[1])))
     const strays = [...named].filter((name) => !secrets.some((secret) => secret.name === name && secret.hosts.includes(host)))
     const tool = `${host} ${req.method ?? 'GET'} ${path.split('?')[0]}`
     if (strays.length) {
-      await audit({ agent, tool, reason: `Refused: ${strays.join(', ')} may not go to ${host}`, outcome: 'denied', started: Date.now() })
+      await audit({ bot, tool, reason: `Refused: ${strays.join(', ')} may not go to ${host}`, outcome: 'denied', started: Date.now() })
       throw new HttpError(403, `The gateway won't send ${strays.join(', ')} to ${host}: ${strays.map((name) => routeOf({ secrets, name })).join(' ')}`)
     }
     const misplaced = [...new Set([
@@ -95,13 +95,13 @@ export const brokerService = {
       ...Object.entries(req.headers).flatMap(([header, value]) => [...String(value ?? '').matchAll(PLACEHOLDER)].map((match) => match[1]).filter((name) => headerOf(secrets.find((secret) => secret.name === name)) !== header)),
     ])]
     if (misplaced.length) {
-      await audit({ agent, tool, reason: `Refused: ${misplaced.join(', ')} outside its header`, outcome: 'denied', started: Date.now() })
+      await audit({ bot, tool, reason: `Refused: ${misplaced.join(', ')} outside its header`, outcome: 'denied', started: Date.now() })
       throw new HttpError(403, `The gateway puts ${misplaced.join(', ')} only in the header your owner set for it, never in the URL or another header. Leave the stand-in out: OpenHut adds the key for you.`)
     }
     const sent = secrets.filter((secret) => secret.hosts.includes(host))
     if (!sent.length) throw new HttpError(403, `None of your keys go to ${host}. Call https://${host} directly, or ask for a key with connect and secret.`)
     await brokerService.forward({
-      agent, path, req, res,
+      agent: bot, path, req, res,
       upstream: {
         name: host, origin: keyedRoute.origin(host), allow: () => true, credential: async () => '', tool: () => tool, lookup: guardedLookup,
         apply: ({ out }) => {
@@ -172,15 +172,15 @@ function headersOf(incoming: IncomingHttpHeaders): Headers {
   return headers
 }
 
-async function audit({ agent, tool, reason, outcome, started }: { agent: GatewayAgent; tool: string; reason: string; outcome: 'allowed' | 'denied' | 'failed'; started: number }): Promise<void> {
+async function audit({ bot, tool, reason, outcome, started }: { bot: GatewayBot; tool: string; reason: string; outcome: 'allowed' | 'denied' | 'failed'; started: number }): Promise<void> {
   if (outcome === 'allowed' && tool.startsWith('github refs ')) return
   const quietMs = quietFor(tool)
   if (outcome === 'allowed' && quietMs) {
-    const key = `${agent.id} ${tool}`
+    const key = `${bot.id} ${tool}`
     if (started - (lastQuiet.get(key) ?? 0) < quietMs) return
     lastQuiet.set(key, started)
   }
-  await db.insertInto('tool_call').values({ agent_id: agent.id, connection_id: null, tool, reason, outcome, ms: Date.now() - started }).execute()
+  await db.insertInto('tool_call').values({ agent_id: bot.id, connection_id: null, tool, reason, outcome, ms: Date.now() - started }).execute()
 }
 
 function quietFor(tool: string): number {
@@ -188,4 +188,4 @@ function quietFor(tool: string): number {
   return 0
 }
 
-type Forward = { agent: GatewayAgent; upstream: Upstream; path: string; req: IncomingMessage; res: ServerResponse; idleMs?: number }
+type Forward = { agent: GatewayBot; upstream: Upstream; path: string; req: IncomingMessage; res: ServerResponse; idleMs?: number }

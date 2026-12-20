@@ -3,8 +3,8 @@ import type { IncomingHttpHeaders } from 'node:http'
 import * as z from 'zod/mini'
 import { runSlackAction } from '../../core/hooks.ts'
 import { emoji } from 'chat'
-import { earlierIn } from '../chat/bots.ts'
-import { slackBot } from '../chat/slack-bot.ts'
+import { earlierIn } from '../chat/discord-bots.ts'
+import { slackAppFor } from '../chat/slack-app.ts'
 import { inbox } from '../inbox/inbox.ts'
 import { slack, slackSigned, SlackSecrets } from '../../server/integrations/slack/slack.ts'
 import { parseUpdate, telegram, TelegramSecrets, type TelegramUpdate } from '../../server/integrations/telegram/telegram.ts'
@@ -47,53 +47,53 @@ export const inbound = {
     void inbound.listenTelegram()
   },
 
-  async slack({ agentId, headers, body }: { agentId: string; headers: IncomingHttpHeaders; body: Buffer }): Promise<unknown> {
+  async slack({ botId, headers, body }: { botId: string; headers: IncomingHttpHeaders; body: Buffer }): Promise<unknown> {
     const raw = body.toString('utf8')
     const form = new URLSearchParams(raw).get('payload')
     const parsed = form ? undefined : z.safeParse(SlackEvent, json(raw)).data
     if (parsed?.type === 'url_verification') return { challenge: parsed.challenge }
-    const row = await db.selectFrom('channel').select(['secrets', 'allowed']).where('agent_id', '=', agentId).where('kind', '=', 'slack').executeTakeFirst()
+    const row = await db.selectFrom('channel').select(['secrets', 'allowed']).where('agent_id', '=', botId).where('kind', '=', 'slack').executeTakeFirst()
     const secrets = row && SlackSecrets.safeParse(JSON.parse(unseal(row.secrets))).data
-    if (!row || !secrets) throw new HttpError(404, 'This agent has no Slack app. Connect one on its page first.')
+    if (!row || !secrets) throw new HttpError(404, 'This bot has no Slack app. Connect one on its page first.')
     const signature = header(headers, 'x-slack-signature')
     const receivedAt = Math.floor(Date.now() / 1000)
-    if (!slackSigned({ signingSecret: secrets.signingSecret, timestamp: header(headers, 'x-slack-request-timestamp'), signature, body: raw, receivedAt })) throw new HttpError(401, 'That request isn\'t signed by this agent\'s Slack app.')
-    if (form) return clicked({ agentId, botToken: secrets.botToken, payload: json(form) })
+    if (!slackSigned({ signingSecret: secrets.signingSecret, timestamp: header(headers, 'x-slack-request-timestamp'), signature, body: raw, receivedAt })) throw new HttpError(401, 'That request isn\'t signed by this bot\'s Slack app.')
+    if (form) return clicked({ botId, botToken: secrets.botToken, payload: json(form) })
     const event = parsed?.event
     if (parsed?.type !== 'event_callback' || !event || !parsed.event_id) return {}
     if (event.type !== 'app_mention' || event.subtype || event.bot_id || !event.user || !row.allowed.split(',').includes(event.channel)) return {}
     const { user, channel, ts, thread_ts: root = ts } = event
-    return once(`slack:${agentId}:${parsed.event_id}`, async () => {
-      const bot = await slackBot({ agentId, botToken: secrets.botToken })
-      const target = bot.encodeThreadId({ channel, threadTs: root })
-      void bot.addReaction(target, ts, emoji.eyes).catch(() => undefined)
+    return once(`slack:${botId}:${parsed.event_id}`, async () => {
+      const slackApp = await slackAppFor({ botId, botToken: secrets.botToken })
+      const target = slackApp.encodeThreadId({ channel, threadTs: root })
+      void slackApp.addReaction(target, ts, emoji.eyes).catch(() => undefined)
       const at: ThreadPlace = { platform: 'slack', chat_id: channel, thread_id: root, chat_name: '' }
       const [earlier, name, url] = await Promise.all([
-        root === ts ? [] : earlierIn({ adapter: bot, id: target, before: ts, place: at }),
-        bot.fetchThread(target).then((thread) => thread.channelName && `#${thread.channelName}`).catch(() => undefined),
-        bot.webClient.chat.getPermalink({ channel, message_ts: root }).then((link) => link.permalink).catch(() => undefined),
+        root === ts ? [] : earlierIn({ adapter: slackApp, id: target, before: ts, place: at }),
+        slackApp.fetchThread(target).then((thread) => thread.channelName && `#${thread.channelName}`).catch(() => undefined),
+        slackApp.webClient.chat.getPermalink({ channel, message_ts: root }).then((link) => link.permalink).catch(() => undefined),
       ])
       const text = await named({ text: event.text ?? '', lookUp: (userId) => slack.userName({ botToken: secrets.botToken, userId }) })
       const place = { ...at, chat_name: name ?? '', ...url && { url } }
       const sender = await slack.user({ botToken: secrets.botToken, userId: user })
       const asker = (await identity.memberOf({ platform: 'slack', id: user, email: sender?.email }))?.id
-      await inbox.receive({ agentId, where: place, title: titleOf(text), said: [...earlier, { ref: ts, at: new Date(Number(ts) * 1000), author: sender?.name ?? user, text, ...asker && { meta: { asker } } }] })
+      await inbox.receive({ botId, where: place, title: titleOf(text), said: [...earlier, { ref: ts, at: new Date(Number(ts) * 1000), author: sender?.name ?? user, text, ...asker && { meta: { asker } } }] })
     })
   },
 
-  async telegram({ agentId, headers, body }: { agentId: string; headers: IncomingHttpHeaders; body: unknown }): Promise<unknown> {
-    const row = await db.selectFrom('channel').selectAll().where('agent_id', '=', agentId).where('kind', '=', 'telegram').executeTakeFirst()
-    if (!row) throw new HttpError(404, 'This agent has no Telegram bot. Connect one on its page first.')
-    if (!sameSecret({ given: header(headers, 'x-telegram-bot-api-secret-token'), expected: telegramSecret(agentId) })) throw new HttpError(401, 'That request didn\'t come from this agent\'s Telegram bot.')
+  async telegram({ botId, headers, body }: { botId: string; headers: IncomingHttpHeaders; body: unknown }): Promise<unknown> {
+    const row = await db.selectFrom('channel').selectAll().where('agent_id', '=', botId).where('kind', '=', 'telegram').executeTakeFirst()
+    if (!row) throw new HttpError(404, 'This bot has no Telegram bot account. Connect one on its page first.')
+    if (!sameSecret({ given: header(headers, 'x-telegram-bot-api-secret-token'), expected: telegramSecret(botId) })) throw new HttpError(401, 'That request didn\'t come from this bot\'s Telegram bot account.')
     const update = parseUpdate(body)
-    if (update?.callback_query) return pressed({ agentId, row, update })
+    if (update?.callback_query) return pressed({ botId, row, update })
     const message = update?.message
     if (!update || !message?.text || !message.from || message.from.is_bot) return {}
     const { text, from, chat } = message
     const botToken = TelegramSecrets.parse(JSON.parse(unseal(row.secrets))).botToken
-    return once(`telegram:${agentId}:${update.update_id}`, async () => {
+    return once(`telegram:${botId}:${update.update_id}`, async () => {
       const person = { userId: String(from.id), name: [from.first_name, from.last_name].filter(Boolean).join(' ') || 'there', chatId: chat.id }
-      if (await channelService.telegramStart({ agentId, text, person })) return
+      if (await channelService.telegramStart({ botId, text, person })) return
       const audience = audienceOf(row)
       const member = audience.open || audience.ownerAddress === person.userId || audience.allowed.includes(person.userId)
       const direct = chat.type === 'private'
@@ -104,7 +104,7 @@ export const inbound = {
       }
       const place: ThreadPlace = { platform: 'telegram', chat_id: String(chat.id), chat_name: direct ? person.name : chat.title ?? '' }
       const asker = (await identity.memberOf({ platform: 'telegram', id: person.userId }))?.id
-      await inbox.receive({ agentId, where: place, title: titleOf(text), said: [{ ref: String(message.message_id), at: new Date(message.date * 1000), author: person.name, text, ...asker && { meta: { asker } } }] })
+      await inbox.receive({ botId, where: place, title: titleOf(text), said: [{ ref: String(message.message_id), at: new Date(message.date * 1000), author: person.name, text, ...asker && { meta: { asker } } }] })
     })
   },
 
@@ -138,37 +138,37 @@ export async function once(key: string, run: () => Promise<void>): Promise<{ dup
   return {}
 }
 
-async function clicked({ agentId, botToken, payload }: { agentId: string; botToken: string; payload: unknown }): Promise<unknown> {
+async function clicked({ botId, botToken, payload }: { botId: string; botToken: string; payload: unknown }): Promise<unknown> {
   const action = z.safeParse(SlackAction, payload).data
   if (!action) return {}
-  const agent = await db.selectFrom('agent').select(['id', 'owner_id', 'net']).where('id', '=', agentId).executeTakeFirstOrThrow()
+  const bot = await db.selectFrom('agent').select(['id', 'owner_id', 'net']).where('id', '=', botId).executeTakeFirstOrThrow()
   for (const each of action.actions) {
     if (ACTION.test(each.action_id)) {
       const userId = action.user?.id ?? ''
-      const said = await act({ user: { platform: 'slack', id: userId, email: (await slack.user({ botToken, userId }))?.email }, agentId, actionId: each.action_id })
+      const said = await act({ user: { platform: 'slack', id: userId, email: (await slack.user({ botToken, userId }))?.email }, botId, actionId: each.action_id })
       if (said && action.channel) await slack.ephemeral({ botToken, channel: action.channel.id, user: userId, threadTs: action.container?.thread_ts, text: said }).catch(() => undefined)
       continue
     }
-    const { inject } = await runSlackAction({ agent, body: { body: payload, action: each } })
+    const { inject } = await runSlackAction({ bot, body: { body: payload, action: each } })
     const origin = inject?.origin as { chat_id?: string; thread_id?: string } | undefined
     if (!inject || !origin?.chat_id) continue
     const author = action.user ? await slack.userName({ botToken, userId: action.user.id }) ?? action.user.id : 'Slack'
     const ref = each.action_ts ?? String(Date.now())
-    await inbox.receive({ agentId, where: { platform: 'slack', chat_id: origin.chat_id, ...origin.thread_id && { thread_id: origin.thread_id }, chat_name: '' }, said: [{ ref, at: new Date(Number(ref) * 1000 || Date.now()), author, text: inject.text }] })
+    await inbox.receive({ botId, where: { platform: 'slack', chat_id: origin.chat_id, ...origin.thread_id && { thread_id: origin.thread_id }, chat_name: '' }, said: [{ ref, at: new Date(Number(ref) * 1000 || Date.now()), author, text: inject.text }] })
   }
   return {}
 }
 
-async function pressed({ agentId, row, update }: { agentId: string; row: Parameters<typeof audienceOf>[0] & { secrets: string }; update: TelegramUpdate }): Promise<unknown> {
+async function pressed({ botId, row, update }: { botId: string; row: Parameters<typeof audienceOf>[0] & { secrets: string }; update: TelegramUpdate }): Promise<unknown> {
   const query = update.callback_query
   if (!query?.data) return {}
   const botToken = TelegramSecrets.parse(JSON.parse(unseal(row.secrets))).botToken
   const userId = String(query.from.id)
   const audience = audienceOf(row)
   let said: string | undefined
-  await once(`telegram:${agentId}:${update.update_id}`, async () => {
+  await once(`telegram:${botId}:${update.update_id}`, async () => {
     if (ACTION.test(query.data ?? '')) {
-      said = await act({ user: { platform: 'telegram', id: userId }, agentId, actionId: query.data ?? '', owner: audience.ownerAddress === userId })
+      said = await act({ user: { platform: 'telegram', id: userId }, botId, actionId: query.data ?? '', owner: audience.ownerAddress === userId })
       return
     }
     const label = query.message?.reply_markup?.inline_keyboard.flat().find((button) => button.callback_data === query.data)?.text
@@ -176,14 +176,14 @@ async function pressed({ agentId, row, update }: { agentId: string; row: Paramet
     if (!label || !chat || !(audience.open || audience.ownerAddress === userId || audience.allowed.includes(userId))) return
     const name = [query.from.first_name, query.from.last_name].filter(Boolean).join(' ') || 'there'
     const place: ThreadPlace = { platform: 'telegram', chat_id: String(chat.id), chat_name: chat.type === 'private' ? name : chat.title ?? '' }
-    await inbox.receive({ agentId, where: place, said: [{ ref: `cb:${query.id}`, at: new Date(), author: name, text: label }] })
+    await inbox.receive({ botId, where: place, said: [{ ref: `cb:${query.id}`, at: new Date(), author: name, text: label }] })
   })
   await telegram.answered({ botToken, callbackId: query.id, text: said })
   return {}
 }
 
-export function telegramSecret(agentId: string): string {
-  return createHmac('sha256', keyFor('telegram-webhook')).update(agentId).digest('hex')
+export function telegramSecret(botId: string): string {
+  return createHmac('sha256', keyFor('telegram-webhook')).update(botId).digest('hex')
 }
 
 function addressed({ message, account }: { message: NonNullable<TelegramUpdate['message']>; account: string }): boolean {

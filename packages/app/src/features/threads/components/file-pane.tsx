@@ -14,7 +14,7 @@ import { withBase } from '@/lib/base'
 import { saveFile, threadPath } from '@/features/threads/api/threads'
 import { FullTable } from '@/features/threads/components/table-pane'
 import { parseCsv } from '@/lib/csv'
-import { wakeAgent } from '@/lib/queries/agents'
+import { wakeBot } from '@/lib/queries/bots'
 import { mediaTypeOf, playable, unplayable } from '@/features/threads/files'
 import { AudioPlayer } from '@/features/threads/components/player'
 
@@ -30,7 +30,7 @@ export function opensInPane(path: string): boolean {
   return Boolean(mediaTypeOf(path)) || TEXT.has(extOf(path))
 }
 
-export function FilePane({ agentId, agentName, asleep, threadId, path, sheet, still, enlarged, tabs, onEnlarge, onClose }: { agentId: string; agentName: string; asleep: boolean; threadId: string; path: string; sheet?: boolean; still?: boolean; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
+export function FilePane({ botId, botName, asleep, threadId, path, sheet, still, enlarged, tabs, onEnlarge, onClose }: { botId: string; botName: string; asleep: boolean; threadId: string; path: string; sheet?: boolean; still?: boolean; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
   const phone = useMedia(PHONE)
   const ext = extOf(path)
   const type = mediaTypeOf(path)
@@ -40,12 +40,12 @@ export function FilePane({ agentId, agentName, asleep, threadId, path, sheet, st
   const [broken, setBroken] = useState(false)
   const url = `${threadPath(threadId)}/files?${new URLSearchParams({ path })}`
   const client = useQueryClient()
-  const thumb = image ? client.getQueryData<string>(thumbKey({ agentId, path })) : undefined
+  const thumb = image ? client.getQueryData<string>(thumbKey({ botId, path })) : undefined
   const file = useQuery({
-    queryKey: homeFileKey({ agentId, path }),
+    queryKey: homeFileKey({ botId, path }),
     queryFn: async ({ signal }) => {
       if (thumb) return { kind: 'image' as const, url: thumb }
-      const blob = await requestBlob({ of: agentId, path: url, signal })
+      const blob = await requestBlob({ of: botId, path: url, signal })
       if (image) return { kind: 'image' as const, url: URL.createObjectURL(new Blob([blob], { type: image })) }
       return { kind: 'text' as const, text: blob.size > MAX_TEXT ? `${await blob.slice(0, MAX_TEXT).text()}\n…` : await blob.text() }
     },
@@ -55,19 +55,19 @@ export function FilePane({ agentId, agentName, asleep, threadId, path, sheet, st
   })
   const name = path.slice(path.lastIndexOf('/') + 1)
   const data = file.data
-  const download = useMutation({ mutationFn: () => saveFile({ agentId, threadId, path }) })
-  const probe = useMutation({ mutationFn: () => requestBlob({ of: agentId, path: url, headers: { range: 'bytes=0-0' } }) })
-  const wake = useMutation({ mutationFn: () => wakeAgent({ agentId }) })
+  const download = useMutation({ mutationFn: () => saveFile({ botId, threadId, path }) })
+  const probe = useMutation({ mutationFn: () => requestBlob({ of: botId, path: url, headers: { range: 'bytes=0-0' } }) })
+  const wake = useMutation({ mutationFn: () => wakeBot({ botId }) })
   const { mutate: wakeUp } = wake
   useEffect(() => { if (asleep) wakeUp() }, [asleep, wakeUp])
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card phone:bg-canvas">
-    <PaneHead sheet={sheet} tabs={tabs} title={<span className="min-w-0 truncate font-medium">{name}</span>} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose}>
+    <PaneHead sheet={sheet} tabs={tabs} title={<span title={name} className="min-w-0 truncate font-medium">{name}</span>} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose}>
       <Button variant="ghost" type="button" size="icon" className={cn('shrink-0', phone && 'float rounded-full bg-card')} aria-label="Download" title="Download" disabled={download.isPending} onClick={() => download.mutate()}><I icon={Download01Icon} size={16} className="phone:size-5" /></Button>
     </PaneHead>
     <Feedback className="px-4" error={download.error} message="Couldn’t download the file. Try Download again." />
     <div className={cn('relative min-h-0 flex-1 overflow-auto', still && 'pointer-events-none')}>
-      {asleep && wake.error && <LoadingState failed icon={File01Icon} line={`Couldn’t wake ${agentName}’s computer`} sub={wake.error.message} onRetry={() => wake.mutate()} />}
-      {asleep && !wake.error && <LoadingState asleep icon={File01Icon} line={`Waking ${agentName}’s computer…`} sub={`${name} opens once it’s awake. This can take up to a minute.`} />}
+      {asleep && wake.error && <LoadingState failed icon={File01Icon} line={`Couldn’t wake ${botName}’s computer`} sub={wake.error.message} onRetry={() => wake.mutate()} />}
+      {asleep && !wake.error && <LoadingState asleep icon={File01Icon} line={`Waking ${botName}’s computer…`} sub={`${name} opens once it’s awake. This can take up to a minute.`} />}
       {media && !asleep && (broken
         ? <LoadingState failed icon={File01Icon} line={`Couldn’t play ${name}`} sub={probe.isSuccess || probe.isError ? unplayable({ name, error: probe.error }) : undefined} onRetry={() => { probe.reset(); setBroken(false) }} />
         : <div className="absolute inset-0 flex items-center justify-center p-6">{video

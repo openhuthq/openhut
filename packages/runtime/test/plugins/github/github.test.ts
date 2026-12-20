@@ -7,7 +7,7 @@ import { MARK } from '../../../src/plugins/github/sign.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
-import { refresh, signIn } from '../../server/agents/signed-in.ts'
+import { refresh, signIn } from '../../server/bots/signed-in.ts'
 import { addPeople } from '../../server/people.ts'
 
 await migrate()
@@ -16,7 +16,7 @@ await db.insertInto('agent').values({ id: 'ag_ghsignag', name: 'Database', owner
 signIn({ email: 'ghsign@example.com' })
 await refresh()
 const actor = { id: 'usr_ghsignow', email: 'ghsign@example.com', role: 'owner' as const }
-const call = (tool: string, args: Record<string, unknown>, kind = 'github') => github.connectorCall({ agentId: 'ag_ghsignag', kind, tool, args })
+const call = (tool: string, args: Record<string, unknown>, kind = 'github') => github.connectorCall({ botId: 'ag_ghsignag', kind, tool, args })
 
 function png(size: number): Buffer {
   const chunk = (type: string, data: Buffer) => Buffer.concat([Buffer.from([0, 0, 0, data.length]), Buffer.from(type), data, Buffer.alloc(4)])
@@ -26,20 +26,20 @@ function png(size: number): Buffer {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IEND', Buffer.alloc(0))])
 }
 
-test('a PR body gets the footer, text-only until the agent\'s face is saved', async () => {
+test('a PR body gets the footer, text-only until the bot\'s face is saved', async () => {
   const sent = await call('create_pull_request', { owner: 'acme', repo: 'app', title: 'Index', body: 'Adds an index.' })
   assert.equal(sent.title, 'Index')
-  assert.match(String(sent.body), /^Adds an index\.\n\n<!-- openhut -->\n---\n<sub>Opened by <b>Database<\/b>, an AI agent/)
+  assert.match(String(sent.body), /^Adds an index\.\n\n<!-- openhut -->\n---\n<sub>Opened by <b>Database<\/b>, an AI bot/)
   assert.deepEqual(await call('create_pull_request', { body: 'x' }, 'linear'), { body: 'x' })
   assert.deepEqual(await call('pull_request_read', { method: 'get' }), { method: 'get' })
 })
 
 test('the face is stored as a 64×64 PNG, uploaded once on first use, and only its hashed address reaches GitHub', async (t) => {
-  await assert.rejects(faceService.save({ actor, agentId: 'ag_ghsignag', png: png(128).toString('base64') }), /64×64 PNG/)
+  await assert.rejects(faceService.save({ actor, botId: 'ag_ghsignag', png: png(128).toString('base64') }), /64×64 PNG/)
   const face = png(64)
   const sha = createHash('sha256').update(face).digest('hex')
-  assert.equal((await faceService.save({ actor, agentId: 'ag_ghsignag', png: face.toString('base64') })).sha256, sha)
-  assert.equal((await faceService.get({ actor, agentId: 'ag_ghsignag' })).sha256, sha)
+  assert.equal((await faceService.save({ actor, botId: 'ag_ghsignag', png: face.toString('base64') })).sha256, sha)
+  assert.equal((await faceService.get({ actor, botId: 'ag_ghsignag' })).sha256, sha)
   const uploads: { url: string; body: Buffer; headers: Headers }[] = []
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     uploads.push({ url: String(url), body: Buffer.from(init.body as Uint8Array), headers: new Headers(init.headers) })
@@ -56,7 +56,7 @@ test('the face is stored as a 64×64 PNG, uploaded once on first use, and only i
   assert.deepEqual([...uploads[0].headers.keys()], ['content-type'])
 })
 
-test('only the agent\'s first comment in a thread is signed', async () => {
+test('only the bot\'s first comment in a thread is signed', async () => {
   const first = await call('add_issue_comment', { owner: 'acme', repo: 'app', issue_number: 12, body: 'Looking.' })
   const second = await call('add_issue_comment', { owner: 'acme', repo: 'app', issue_number: 12, body: 'Done.' })
   const other = await call('add_issue_comment', { owner: 'acme', repo: 'app', issue_number: 13, body: 'Hi.' })

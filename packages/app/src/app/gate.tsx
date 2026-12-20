@@ -17,7 +17,7 @@ export function Gate({ me, children }: { me: Me; children: ReactNode }) {
 }
 
 function Waiting() {
-  return <div className="grid h-dvh place-items-center bg-sidebar phone:bg-canvas"><span className="animate-[fadein_.3s_1s_both]"><Spinner className="size-5" /></span></div>
+  return <div className="grid h-dvh place-items-center bg-sidebar phone:bg-canvas"><Spinner className="size-5" /></div>
 }
 
 function Down({ error, retrying, onRetry }: { error: Error; retrying: boolean; onRetry: () => void }) {

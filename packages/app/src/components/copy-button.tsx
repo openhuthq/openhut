@@ -56,8 +56,7 @@ export function CopyButton({ text, label, plain = false, variant = 'secondary', 
   const { copy, feedback, copied } = useCopy()
   return <>
     <Button type="button" variant={variant} size={size} className={className} onClick={() => void copy(text)}>
-      {copied && <span className="inline-flex w-3 animate-[copy-pop_.2s_ease-out] justify-center">{ICONS.check}</span>}
-      {!copied && !plain && ICONS.copy}
+      <span aria-hidden className="inline-flex w-4 shrink-0 justify-center">{copied ? ICONS.check : !plain && ICONS.copy}</span>
       {label}
     </Button>
     {copied ? <span className="sr-only">{feedback}</span> : feedback}

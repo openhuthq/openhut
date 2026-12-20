@@ -1,6 +1,6 @@
 import { type ReactElement, type SyntheticEvent } from 'react'
 import { toast } from 'sonner'
-import { agentPath } from '@/config/paths'
+import { botPath } from '@/config/paths'
 import { navigate, useOpen, usePath } from '@/lib/router'
 import { useSnooze } from '@/features/threads/api/threads'
 import { AlarmClockOffIcon, Clock01Icon, Link01Icon, MoreHorizontalIcon, PencilEdit02Icon, Tick02Icon } from '@hugeicons/core-free-icons'
@@ -9,12 +9,12 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogFoot, DialogTitle } from '@/components/ui/dialog'
 import { PHONE, useMedia } from '@/lib/media'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
-import { Face, FaceStack } from '@/components/agent-face'
+import { Face, FaceStack } from '@/components/bot-face'
 import { I } from '@/components/kit'
 import { Feedback } from '@/components/feedback'
 import { clusterSpots, rowStatus, shownTitle, type Row, type RowStatus } from '@/features/threads/sidebar'
 import type { SourcedThread } from '@/lib/places'
-import { useAgents } from '@/lib/queries/agents'
+import { useBots } from '@/lib/queries/bots'
 import { busyNow, useLiveVersion } from '@/lib/thread-live'
 import { StatusMark } from '@/components/status-mark'
 import { cn } from '@/lib/utils'
@@ -25,7 +25,7 @@ export function useRows(threads: SourcedThread[]): Row[] {
 }
 
 export function openThreadId(path: string): string | undefined {
-  const match = /^\/agents\/[^/]+\/threads\/([^/]+)/.exec(path)
+  const match = /^\/bots\/[^/]+\/threads\/([^/]+)/.exec(path)
   return match ? decodeURIComponent(match[1]) : undefined
 }
 
@@ -37,23 +37,23 @@ export function StatusIcon({ status }: { status: RowStatus }) {
 }
 
 export function ThreadFaces({ ids, size = 24 }: { ids: string[]; size?: 24 | 32 | 36 | 40 }) {
-  const agents = useAgents().data ?? []
-  const faced = ids.flatMap((id) => agents.find((agent) => agent.id === id) ?? [])
+  const bots = useBots().data ?? []
+  const faced = ids.flatMap((id) => bots.find((bot) => bot.id === id) ?? [])
   const look = CLUSTER[size]
   const spots = clusterSpots({ count: faced.length, box: size })
   const shown = faced.length > 2 ? faced.slice(0, 1) : faced
   const more = faced.length > 2 && spots[1]
-  const names = faced.map((agent, index) => index === 0 && faced.length > 1 ? `${agent.name} (leads)` : agent.name).join(', ')
+  const names = faced.map((bot, index) => index === 0 && faced.length > 1 ? `${bot.name} (leads)` : bot.name).join(', ')
   return <span role="img" aria-label={names} title={names} className={cn('relative block shrink-0', look.box)}>
-    {shown.map((agent, index) => <span key={agent.id} className={cn('absolute flex', index > 0 && 'z-[1] rounded-full bg-card shadow-[0_0_0_1.5px_var(--card)]')} style={{ left: spots[index].left, top: spots[index].top }}><Face agent={agent} size={spots[index].size} snug /></span>)}
+    {shown.map((bot, index) => <span key={bot.id} className={cn('absolute flex', index > 0 && 'z-[1] rounded-full bg-card shadow-[0_0_0_1.5px_var(--card)]')} style={{ left: spots[index].left, top: spots[index].top }}><Face bot={bot} size={spots[index].size} snug /></span>)}
     {more && <span className={cn('absolute grid place-items-center rounded-full bg-mid font-medium text-ink tabular-nums shadow-[0_0_0_1.5px_var(--card)]', 'z-[2]', look.badge)} style={{ left: more.left, top: more.top }}>+{faced.length - 1}</span>}
   </span>
 }
 
 export function RowFaces({ ids }: { ids: string[] }) {
-  const agents = useAgents().data ?? []
-  const faced = ids.flatMap((id) => agents.find((agent) => agent.id === id) ?? [])
-  return <FaceStack overlap size={16} max={4} label={faced.map((agent) => agent.name).join(', ')} faces={faced.map((agent) => ({ key: agent.id, name: agent.name, face: <Face agent={agent} size={16} /> }))} />
+  const bots = useBots().data ?? []
+  const faced = ids.flatMap((id) => bots.find((bot) => bot.id === id) ?? [])
+  return <FaceStack overlap size={16} max={4} label={faced.map((bot) => bot.name).join(', ')} faces={faced.map((bot) => ({ key: bot.id, name: bot.name, face: <Face bot={bot} size={16} /> }))} />
 }
 
 export const LIFTED = 'pointer-coarse:transition-[scale,box-shadow,background-color] pointer-coarse:data-popup-open:scale-[.96] pointer-coarse:data-popup-open:bg-card pointer-coarse:data-popup-open:shadow-menu'
@@ -97,7 +97,7 @@ export function RenameField({ title, draft, error, onDone, className }: { title:
 export const THREAD_ICONS = {
   'Needs you': <StatusMark mark="needs" size={17} label="" className="text-wait" />,
   'In review': <StatusMark mark="review" size={17} label="" className="text-pass" />,
-  Working: <StatusMark mark="working" size={17} label="" still className="text-unread" />,
+  Working: <StatusMark mark="working" size={17} label="" className="text-unread" />,
   Finished: <StatusMark mark="done" size={17} label="" className="text-mute" />,
 }
 
@@ -121,7 +121,7 @@ export function SnoozeButton({ thread, disabled }: { thread: SourcedThread; disa
     onSuccess: () => {
       if (until && current) {
         const keep = dialog?.startsWith('threads') ? `?open=${encodeURIComponent(dialog)}` : ''
-        navigate(agentPath({ agentId: thread.agentId }) + keep, true)
+        navigate(botPath({ botId: thread.agentId }) + keep, true)
       }
       toast(until ? 'Snoozed · ' + snoozeLabel(until) : 'Back in Threads', { action: { label: 'Undo', onClick: () => change.mutate(thread.snoozedUntil ?? null, { onError: toastError }) } })
     },

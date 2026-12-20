@@ -1,7 +1,7 @@
 import { keepComposerDown } from '@/lib/layout'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
-import type { Agent } from '@openhut/common/agents/agent.ts'
+import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { ToolCall, Work } from '@openhut/common/threads/thread.ts'
 import { Button } from '@/components/ui/button'
 import { Orb } from '@/components/orb'
@@ -11,20 +11,20 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Glyph } from '@/components/glyph'
 import { STEP_ICONS } from '@/components/icons'
 import { HIT_44, I, PILL } from '@/components/kit'
-import { agentPath } from '@/config/paths'
+import { botPath } from '@/config/paths'
 import { navigate } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
 import { StatusMark } from '@/components/status-mark'
 import { cn } from '@/lib/utils'
 import { CARD_SHELL } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
-import { useAgentTools, useConnections, useSetToolPermission } from '@/lib/queries/connections'
+import { useBotTools, useConnections, useSetToolPermission } from '@/lib/queries/connections'
 import { connectionBrand } from '@/config/catalog'
 import { durationOf, hintOf, inputShown, kindOf, orbOf, splitLive, stackOf, workSummary, type StepKind } from '@/features/threads/steps'
 
 export const PauseFollow = createContext<(() => void) | undefined>(undefined)
 
-export function WorkLine({ agent, work, notes = [], live, answered, onRetry, activity }: { agent: Agent; work: Work; activity?: { from: number; stop: ReactNode }; notes?: string[]; live: boolean; answered: boolean; onRetry?: () => unknown }) {
+export function WorkLine({ bot, work, notes = [], live, answered, onRetry, activity }: { bot: Bot; work: Work; activity?: { from: number; stop: ReactNode }; notes?: string[]; live: boolean; answered: boolean; onRetry?: () => unknown }) {
   const pause = useContext(PauseFollow)
   const onExpand = live ? undefined : pause
   const [expanded, setExpanded] = useState<boolean>()
@@ -35,7 +35,7 @@ export function WorkLine({ agent, work, notes = [], live, answered, onRetry, act
   const only = work.calls.length === 1 && !notes.length && !now ? work.calls[0] : undefined
   if (only) return <>
     <ul className="m-0 -ml-1 list-none p-0 pl-1 text-sm text-body"><Row onExpand={onExpand} call={only} ms={work.ms} />{error}</ul>
-    {only.status === 'blocked' && <Blocked agent={agent} call={only} />}
+    {only.status === 'blocked' && <Blocked bot={bot} call={only} />}
   </>
   const { title, count, duration, trouble, label } = workSummary(work, now)
   const open = expanded ?? (work.error !== undefined)
@@ -45,7 +45,7 @@ export function WorkLine({ agent, work, notes = [], live, answered, onRetry, act
   return <>
     <Collapsible open={open} onOpenChange={(next) => { setExpanded(next); if (next) onExpand?.() }} className="@container/work text-sm text-body">
       <div className="flex min-w-0 items-center gap-2">
-        {activity && <span className="sr-only" role="status">{agent.name} is working · {title}</span>}
+        {activity && <span className="sr-only" role="status">{bot.name} is working · {title}</span>}
         <CollapsibleTrigger aria-label={elapsed ? undefined : label} title={label} className={cn(STEP_LINE, 'group/work', STEP_FOCUS)}>
           {activity && now && <Orb state={orbOf(now.tool)} size={20} />}
           <Stack live={live} calls={work.calls} max={5} className="hidden @min-[420px]/work:flex" />
@@ -71,7 +71,7 @@ export function WorkLine({ agent, work, notes = [], live, answered, onRetry, act
         {error}
       </ul></CollapsibleContent>
     </Collapsible>
-    {work.calls.filter((call) => call.status === 'blocked').map((call) => <Blocked key={call.id} agent={agent} call={call} />)}
+    {work.calls.filter((call) => call.status === 'blocked').map((call) => <Blocked key={call.id} bot={bot} call={call} />)}
   </>
 }
 
@@ -158,7 +158,7 @@ function Row({ call, ms, onExpand }: { call: ToolCall; ms?: number; onExpand?: (
 }
 
 export function StopButton({ name, onStop }: { name: string; onStop: () => void }) {
-  return <Button type="button" variant="bare" aria-label={`Stop ${name}`} title={`Stop ${name}`} className={cn(HIT_44, STEP_FOCUS, 'ml-auto grid size-7 shrink-0 place-items-center rounded-full bg-soft not-disabled:hover:bg-mid')} onClick={() => { keepComposerDown(); onStop() }}><span className="block size-2 rounded-[1.5px] bg-ink" /></Button>
+  return <Button type="button" variant="bare" aria-label={`Stop ${name}`} title={`Stop ${name}`} className={cn(HIT_44, STEP_FOCUS, 'ml-auto grid size-7 shrink-0 place-items-center rounded-full bg-soft not-disabled:hover:bg-mid')} onClick={(event) => { keepComposerDown(event.currentTarget); onStop() }}><span className="block size-2 rounded-[1.5px] bg-ink" /></Button>
 }
 
 export function RetryButton({ onRetry }: { onRetry: () => unknown }) {
@@ -183,29 +183,29 @@ function Detail({ title, text }: { title: string; text: string }) {
   </div>
 }
 
-function Blocked({ agent, call }: { agent: Agent; call: ToolCall }) {
+function Blocked({ bot, call }: { bot: Bot; call: ToolCall }) {
   const connectionId = call.connectionId
   if (!connectionId) return null
   return <div className={cn(CARD_SHELL, 'flex-row flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5')}>
     <Square call={call} />
-    <AppBlocked agent={agent} call={call} connectionId={connectionId} />
+    <AppBlocked bot={bot} call={call} connectionId={connectionId} />
   </div>
 }
 
 const NOW_SET = { allow: 'Always allow', ask: 'Ask first' }
 
-function AppBlocked({ agent, call, connectionId }: { agent: Agent; call: ToolCall; connectionId: string }) {
-  const tools = useAgentTools({ agentId: agent.id, connectionId })
+function AppBlocked({ bot, call, connectionId }: { bot: Bot; call: ToolCall; connectionId: string }) {
+  const tools = useBotTools({ agentId: bot.id, connectionId })
   const set = useSetToolPermission()
   const reads = tools.data?.filter((tool) => tool.group === 'read').map((tool) => tool.name) ?? []
-  const allow = () => set.mutate({ agentId: agent.id, connectionId, tools: reads, permission: 'allow' })
+  const allow = () => set.mutate({ agentId: bot.id, connectionId, tools: reads, permission: 'allow' })
   const now = tools.data?.find((tool) => tool.name === call.tool)?.permission
   if (now) return <span className="min-w-0 flex-1 text-[13px] text-mute">{call.label} was set to Never. It’s {NOW_SET[now]} now. {set.isSuccess && <span role="status">Ask again.</span>}</span>
   return <>
     <span className="min-w-0 flex-1 text-[13px] text-ink">{call.label} is set to Never</span>
     <span className="flex shrink-0 gap-1.5">
-      {call.kind === 'read' && agent.canEdit && <Button type="button" variant="secondary" className={PILL} disabled={!reads.length || set.isPending} onClick={allow}>Allow reads</Button>}
-      <Button type="button" variant="ghost" className={PILL} onClick={() => navigate(`${agentPath({ agentId: agent.id, dialog: 'apps', detail: connectionId })}#${encodeURIComponent(call.tool)}`)}>Change permission</Button>
+      {call.kind === 'read' && bot.canEdit && <Button type="button" variant="secondary" className={PILL} disabled={!reads.length || set.isPending} onClick={allow}>Allow reads</Button>}
+      <Button type="button" variant="ghost" className={PILL} onClick={() => navigate(`${botPath({ botId: bot.id, dialog: 'apps', detail: connectionId })}#${encodeURIComponent(call.tool)}`)}>Change permission</Button>
     </span>
     <Feedback className="basis-full" error={set.error} message="Couldn’t allow reads. Check permissions and try again." />
   </>

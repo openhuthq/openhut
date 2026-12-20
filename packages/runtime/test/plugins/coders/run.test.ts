@@ -11,7 +11,7 @@ import { applied, folder, runOf, runs } from '../../../src/plugins/coders/run.ts
 import { delegations } from '../../../src/plugins/delegations/service.ts'
 import { inbox } from '../../../src/plugins/inbox/inbox.ts'
 import { agentd } from '../../../src/server/platform/agentd.ts'
-import { sleep } from '../../../src/server/agents/sleep.ts'
+import { sleep } from '../../../src/server/bots/sleep.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
@@ -63,7 +63,7 @@ await db.insertInto('agent').values({ id: PARENT, name: 'Builder', owner_id: 'us
 
 const start = async (mode: string, brief = 'Fix the button') => {
   writeFileSync(join(home, 'mode'), mode)
-  const said = await delegations.run({ agentId: PARENT, parentId: PARENT, coder: 'claude', brief, title: brief, cwd: home, flags: [] })
+  const said = await delegations.run({ botId: PARENT, parentId: PARENT, coder: 'claude', brief, title: brief, cwd: home, flags: [] })
   return { said, id: said.match(/(th_\w+)/)![1]! }
 }
 const row = async (id: string) => (await runOf({ threadId: id }))!
@@ -80,7 +80,7 @@ async function settle(id: string): Promise<void> {
   assert.fail('the run never finished')
 }
 
-test('a run is a thread: the tool returns at once, the reply follows the run to the end, and the agent is woken with the result', async () => {
+test('a run is a thread: the tool returns at once, the reply follows the run to the end, and the bot is woken with the result', async () => {
   woken.length = 0
   const before = new Date(Date.now() - 1000)
   const { said, id } = await start('ok')
@@ -122,7 +122,7 @@ test('a long log is read in pieces from where the last read stopped', async () =
   assert.equal(workOf((await replies(id)).at(-1)!)?.calls.length, 3002, 'every call is kept although the log is far over one exec answer')
 })
 
-test('a run that never starts says so in its thread and to the agent, without a wake', async () => {
+test('a run that never starts says so in its thread and to the bot, without a wake', async () => {
   woken.length = 0
   const exec = agentd.exec
   agentd.exec = async () => ({ output: '', code: -1, timedOut: true })
@@ -133,7 +133,7 @@ test('a run that never starts says so in its thread and to the agent, without a 
   assert.equal(woken.length, 0)
 })
 
-test('a run cut off twice pauses and tells the agent how to carry on', async () => {
+test('a run cut off twice pauses and tells the bot how to carry on', async () => {
   woken.length = 0
   writeFileSync(join(home, 'mode'), 'crash')
   const { id } = await start('crash', 'Fix it')
@@ -162,10 +162,10 @@ test('a run whose CLI quits with an error fails with that error instead of resum
 test('stop pauses a run, and a message carries on in the same thread and session', async () => {
   woken.length = 0
   const { id } = await start('ok')
-  assert.match(await delegations.stop({ agentId: PARENT, id }), /Stopped Claude Code/)
+  assert.match(await delegations.stop({ botId: PARENT, id }), /Stopped Claude Code/)
   assert.equal((await row(id)).status, 'paused')
-  assert.equal(woken.length, 0, 'stopping is the agent\'s own doing, so no wake')
-  assert.match(await delegations.steer({ agentId: PARENT, parentId: PARENT, id, message: 'Go on' }), /Sent to/)
+  assert.equal(woken.length, 0, 'stopping is the bot\'s own doing, so no wake')
+  assert.match(await delegations.steer({ botId: PARENT, parentId: PARENT, id, message: 'Go on' }), /Sent to/)
   await settle(id)
   assert.equal(textOf((await replies(id)).at(-1)!), 'Picked up and fixed it.', 'resumed in its session')
   assert.deepEqual((await thread(id)).messages.filter((message) => message.role === 'user').map((message) => textOf(message)), ['Fix the button', 'Go on'])
@@ -177,7 +177,7 @@ test('stop ends the coder itself, not only the watcher, so its session is free t
   const { id } = await start('hang')
   for (let i = 0; i < 200 && !existsSync(pidFile); i++) await new Promise((resolve) => setTimeout(resolve, 25))
   const pid = Number(readFileSync(pidFile, 'utf8'))
-  await delegations.stop({ agentId: PARENT, id })
+  await delegations.stop({ botId: PARENT, id })
   const alive = () => { try { process.kill(pid, 0); return true } catch { return false } }
   for (let i = 0; i < 40 && alive(); i++) await new Promise((resolve) => setTimeout(resolve, 25))
   assert.equal(alive(), false)
@@ -193,7 +193,7 @@ test('a resume refused because the old process still holds the session says so p
 test('a message sent while it works is answered once it finishes, with one wake at the end', async () => {
   woken.length = 0
   const { id } = await start('later')
-  await delegations.steer({ agentId: PARENT, parentId: PARENT, id, message: 'Also check the footer' })
+  await delegations.steer({ botId: PARENT, parentId: PARENT, id, message: 'Also check the footer' })
   await settle(id)
   assert.equal(textOf((await replies(id)).at(-1)!), 'Picked up and fixed it.')
   assert.equal((await replies(id)).length, 2)
@@ -208,7 +208,7 @@ test('a run that ends with only a message with no words waiting reads as finishe
   await settle(id)
   assert.equal((await row(id)).status, 'done')
   assert.equal((await thread(id)).progress?.state, 'done', 'its thread no longer reads working')
-  assert.doesNotMatch(await delegations.steer({ agentId: PARENT, parentId: PARENT, id }), /working/)
+  assert.doesNotMatch(await delegations.steer({ botId: PARENT, parentId: PARENT, id }), /working/)
   const owner = { id: 'usr_coderown', email: 'coderown@example.com', role: 'owner' } as never
   assert.equal((await delegations.list({ actor: owner, parentId: PARENT })).find((each) => each.id === id)?.state, 'done')
   assert.equal(woken.length, 1, 'the chat that started it hears it finished')
@@ -219,16 +219,16 @@ test('a new brief from the same thread carries on its last run, in the same sess
   await settle(id)
   const later = new Date()
   assert.equal(await delegations.startedSince({ parentId: PARENT, since: later }), undefined)
-  await delegations.steer({ agentId: PARENT, parentId: PARENT, id })
+  await delegations.steer({ botId: PARENT, parentId: PARENT, id })
   assert.equal(await delegations.startedSince({ parentId: PARENT, since: later }), undefined, 'only checking it adds no card')
-  assert.match(await delegations.carryOn({ agentId: PARENT, parentId: PARENT, coder: 'claude', brief: 'Now the footer' }) ?? '', /Sent to/)
+  assert.match(await delegations.carryOn({ botId: PARENT, parentId: PARENT, coder: 'claude', brief: 'Now the footer' }) ?? '', /Sent to/)
   assert.deepEqual((await delegations.startedSince({ parentId: PARENT, since: later }))?.data, [{ id, coder: 'claude', title: 'Fix the button' }], 'the reply that carried it on carries its card')
   await settle(id)
   assert.deepEqual((await thread(id)).messages.filter((message) => message.role === 'user').map((message) => textOf(message)), ['Fix the button', 'Now the footer'])
   assert.equal(textOf((await replies(id)).at(-1)!), 'Picked up and fixed it.', 'resumed in its session')
   const runsHere = db.selectFrom('delegation').select('thread_id').where('parent_id', '=', PARENT)
   await db.updateTable('thread').set({ archived_at: new Date() }).where('id', 'in', runsHere).execute()
-  assert.equal(await delegations.carryOn({ agentId: PARENT, parentId: PARENT, coder: 'claude', brief: 'Something else' }), undefined, 'settled runs start fresh')
+  assert.equal(await delegations.carryOn({ botId: PARENT, parentId: PARENT, coder: 'claude', brief: 'Something else' }), undefined, 'settled runs start fresh')
 })
 
 test('a Claude Code call takes its time from the log', () => {
@@ -242,9 +242,9 @@ test('a Claude Code call takes its time from the log', () => {
 test('a page published for a run shows in its thread', async () => {
   const { id } = await start('ok')
   await settle(id)
-  assert.ok(await runs.made({ agentId: PARENT, threadId: id, card: { id: 'art_1', title: 'Report', kind: 'page', access: 'private', size: 10 } }))
+  assert.ok(await runs.made({ botId: PARENT, threadId: id, card: { id: 'art_1', title: 'Report', kind: 'page', access: 'private', size: 10 } }))
   assert.ok((await thread(id)).messages.some((message) => message.parts.some((part) => part.type === 'data-artifact')))
-  assert.equal(await runs.made({ agentId: 'ag_other', threadId: id, card: { id: 'art_1', title: 'Report', kind: 'page', access: 'private', size: 10 } }), false)
+  assert.equal(await runs.made({ botId: 'ag_other', threadId: id, card: { id: 'art_1', title: 'Report', kind: 'page', access: 'private', size: 10 } }), false)
 })
 
 test('a cwd under ~ is the home folder, and any other is taken as written', async () => {
@@ -262,14 +262,14 @@ test('a result is not the end while Claude Code is still running, as when a back
   assert.equal(woken.length, 1, 'one wake, at the real end')
 })
 
-test('nothing polls: the run\'s own ping when it exits brings the result to the agent', async () => {
+test('nothing polls: the run\'s own ping when it exits brings the result to the bot', async () => {
   const { createServer } = await import('node:http')
   woken.length = 0
   const pings: string[] = []
   const gateway = createServer((req, res) => {
     const [, , threadId, kind] = (req.url ?? '').split('/')
     pings.push(kind!)
-    void runs.ping({ agentId: PARENT, threadId: threadId! }).then((known) => res.writeHead(known ? 202 : 404).end())
+    void runs.ping({ botId: PARENT, threadId: threadId! }).then((known) => res.writeHead(known ? 202 : 404).end())
   })
   await new Promise<void>((ready) => gateway.listen(0, '127.0.0.1', ready))
   process.env.OPENHUT_GATEWAY = `http://127.0.0.1:${(gateway.address() as { port: number }).port}`
@@ -279,7 +279,7 @@ test('nothing polls: the run\'s own ping when it exits brings the result to the 
     assert.equal((await row(id)).status, 'done')
     assert.ok(pings.includes('ended'))
     assert.equal(woken.length, 1)
-    assert.equal(await runs.ping({ agentId: 'ag_someoneelse', threadId: id }), false, 'an agent can only ping its own runs')
+    assert.equal(await runs.ping({ botId: 'ag_someoneelse', threadId: id }), false, 'a bot can only ping its own runs')
   } finally {
     delete process.env.OPENHUT_GATEWAY
     gateway.close()
@@ -289,6 +289,6 @@ test('nothing polls: the run\'s own ping when it exits brings the result to the 
 test('one ping reads a long log to the end, not one capped piece per ping', async () => {
   const { id } = await start('big')
   for (let i = 0; i < 400 && !existsSync(join(home, '.openhut/coder', `${id}.jsonl.exit`)); i++) await new Promise((resolve) => setTimeout(resolve, 25))
-  await runs.ping({ agentId: PARENT, threadId: id })
+  await runs.ping({ botId: PARENT, threadId: id })
   assert.equal((await row(id)).status, 'done')
 })

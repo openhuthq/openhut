@@ -76,7 +76,7 @@ function DeleteOrgRow() {
     location.assign('/')
   }
   return <div className="mt-auto flex shrink-0 justify-center border-t border-hair pt-4">
-    <ConfirmButton variant="destructive-ghost" question={`Delete ${slug}?`} detail="Everyone will lose access to all agents, chats, memory, routines and apps. Export your data first if you want a copy. You can’t undo this." action="Delete organization" typed={slug} onConfirm={remove}>
+    <ConfirmButton variant="destructive-ghost" question={`Delete ${slug}?`} detail="Everyone will lose access to all bots, chats, memory, routines and apps. Export your data first if you want a copy. You can’t undo this." action="Delete organization" typed={slug} onConfirm={remove}>
       <I icon={Delete02Icon} />Delete organization
     </ConfirmButton>
   </div>
@@ -189,7 +189,7 @@ function WebsiteRow() {
   const update = useUpdateInstallSettings()
   const website = (admin ? settings.data?.website : me?.website) ?? ''
   if (!admin) return <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-blue" />} title="Website" note={website.replace(/^https?:\/\//, '') || 'Not set'} />
-  return <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-blue" />} title="Website" note={isPhone() ? 'Its logo shows at the top of the agent list' : 'Its logo shows at the top of the sidebar'} wide>
+  return <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-blue" />} title="Website" note={isPhone() ? 'Its logo shows at the top of the bot list' : 'Its logo shows at the top of the sidebar'} wide>
     <SaveField failed={update.isError} pending={update.isPending} reset={update.reset} key={website} name="website" label="Website" value={website.replace(/^https?:\/\//, '')} placeholder="example.com" onSave={(value) => update.mutate({ website: value })} />
   </Row>
 }

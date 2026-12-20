@@ -1,20 +1,20 @@
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { AgentView } from '@/app/routes/agent'
+import { BotView } from '@/app/routes/bot'
 import { emptyThread } from '@/features/threads/api/threads'
-import { AGENTS_KEY, agentKey, asksKey, delegationsKey, threadKey, THREADS_KEY } from '@/lib/query-keys'
+import { BOTS_KEY, botKey, asksKey, delegationsKey, threadKey, THREADS_KEY } from '@/lib/query-keys'
 import { usePath, navigate } from '@/lib/router'
 import '@/index.css'
 
 const client = new QueryClient({ defaultOptions: { queries: { enabled: false, staleTime: Infinity, retry: false } } })
-const agent = { id: 'ag_test', name: 'Atlas', model: 'test', instructions: '', status: 'running' }
-const agents = [agent, ...['Robin', 'Fern', 'Pip'].map((name, i) => ({ ...agent, id: 'ag_' + i, name }))]
-client.setQueryData(AGENTS_KEY, agents)
-for (const item of agents) {
-  client.setQueryData(agentKey(item.id), item)
+const bot = { id: 'ag_test', name: 'Atlas', model: 'test', instructions: '', status: 'running' }
+const bots = [bot, ...['Robin', 'Fern', 'Pip'].map((name, i) => ({ ...bot, id: 'ag_' + i, name }))]
+client.setQueryData(BOTS_KEY, bots)
+for (const item of bots) {
+  client.setQueryData(botKey(item.id), item)
   client.setQueryData(asksKey(item.id), [])
 }
-const thread = { ...emptyThread({ agentId: agent.id, threadId: 'th_parent' }), title: 'Plan the neighborhood picnic' }
+const thread = { ...emptyThread({ botId: bot.id, threadId: 'th_parent' }), title: 'Plan the neighborhood picnic' }
 const lines = [
   'Can you help me plan a picnic for the neighborhood?',
   'Saturday afternoon looks good. The park has shaded tables near the playground and a covered area by the lake.',
@@ -30,7 +30,7 @@ const lines = [
 thread.messages = lines.map((text, i) => ({ id: 'm' + i, role: i % 2 ? 'assistant' : 'user', parts: [{ type: 'text', text }] }))
 client.setQueryData(threadKey(thread.id), thread)
 client.setQueryData(threadKey('th_empty'), { ...thread, id: 'th_empty', title: 'Other chat' })
-const child = { ...emptyThread({ agentId: 'ag_0', threadId: 'th_test' }), title: 'Review notes', archived: true }
+const child = { ...emptyThread({ botId: 'ag_0', threadId: 'th_test' }), title: 'Review notes', archived: true }
 const archived = location.search === '?archived'
 window.settledThread = child
 window.isSettled = () => client.getQueryData(threadKey(child.id))?.archived
@@ -38,10 +38,10 @@ const created = Date.now() - 600_000
 window.show = (count = 3, mode = 'working', titles = [], reverse = false) => {
   const rows = Array.from({ length: count }, (_, i) => {
     const state = Array.isArray(mode) ? mode[i] : mode
-    const lead = agents[1 + i % 3].id
+    const lead = bots[1 + i % 3].id
     const title = titles[i] ?? ['Park permits', 'Lunch options', 'Outdoor games'][i] ?? 'Task ' + i
     const turns = state === 'working' ? [{ agentId: lead, state: 'running', startedAt: new Date(Date.now() - 47000 - i * 4000).toISOString() }] : []
-    const row = { ...emptyThread({ agentId: lead, threadId: 'th_' + i }), createdAt: new Date(created + i).toISOString(), title, turns, status: state === 'review' ? 'done' : state, waiting: state === 'needs' }
+    const row = { ...emptyThread({ botId: lead, threadId: 'th_' + i }), createdAt: new Date(created + i).toISOString(), title, turns, status: state === 'review' ? 'done' : state, waiting: state === 'needs' }
     client.setQueryData(threadKey(row.id), row)
     return row
   })
@@ -55,12 +55,12 @@ window.show = (count = 3, mode = 'working', titles = [], reverse = false) => {
 }
 window.show()
 if (archived) client.setQueryData(threadKey(child.id), child)
-window.switchChat = id => navigate('/agents/ag_test/threads/' + id)
+window.switchChat = id => navigate('/bots/ag_test/threads/' + id)
 window.switchChat(archived ? child.id : thread.id)
 function App() {
   const [, threadId, artifact] = usePath().match(/threads\/([^/]+)(?:\/a\/(.+))?/)
   return <div className="flex" style={{ height: 'calc(100dvh - var(--kb, 0px))' }}>
-    <AgentView agentId={agent.id} threadId={threadId} artifactId={artifact && decodeURIComponent(artifact)} />
+    <BotView botId={bot.id} threadId={threadId} artifactId={artifact && decodeURIComponent(artifact)} />
   </div>
 }
 createRoot(document.getElementById('root')).render(<QueryClientProvider client={client}><App /></QueryClientProvider>)

@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { joinsOf, matching, mentionAt, mentionAfter, mentionBefore, plainText, ROOM_AFTER, ROOM_BEFORE, taggedPeople, mentionParts, taggedAgents, withMentions } from '../../../src/features/threads/members.ts'
+import { joinsOf, matching, mentionAt, mentionAfter, mentionBefore, plainText, ROOM_AFTER, ROOM_BEFORE, taggedPeople, mentionParts, taggedBots, withMentions } from '../../../src/features/threads/members.ts'
 
-test('an agent joins once, where it is first tagged or first replies', () => {
+test('a bot joins once, where it is first tagged or first replies', () => {
   const joins = joinsOf({ lead: 'egg', messages: [
     { role: 'user', metadata: { author: 'mo@x.dev' } },
     { role: 'assistant', metadata: { answered: 'm1' } },
@@ -28,34 +28,34 @@ test('the @ picker opens on a word that starts with @ right before the caret', (
   assert.equal(mentionAt({ text: '@ci fixer', caret: 9 }), null)
 })
 
-test('agents match by name, names whose word starts with the query first', () => {
-  const agents = [{ name: 'Docs Writer' }, { name: 'CI Fixer' }, { name: 'Pipeline Report' }]
-  assert.deepEqual(matching({ agents, query: 'r' }).map((each) => each.name), ['Pipeline Report', 'Docs Writer', 'CI Fixer'])
-  assert.deepEqual(matching({ agents, query: 'ci' }).map((each) => each.name), ['CI Fixer'])
+test('bots match by name, names whose word starts with the query first', () => {
+  const bots = [{ name: 'Docs Writer' }, { name: 'CI Fixer' }, { name: 'Pipeline Report' }]
+  assert.deepEqual(matching({ bots, query: 'r' }).map((each) => each.name), ['Pipeline Report', 'Docs Writer', 'CI Fixer'])
+  assert.deepEqual(matching({ bots, query: 'ci' }).map((each) => each.name), ['CI Fixer'])
 })
 
-test('tags of known agents become chips with the whole name, the longest name first, any case', () => {
-  const agents = [{ id: 'ci', name: 'CI', discordUserId: null }, { id: 'cif', name: 'CI Fixer', discordUserId: null }, { id: 'log', name: 'Log Watcher', discordUserId: null }]
-  assert.equal(withMentions({ text: 'That’s yours. @CI Fixer can you take it? mo@CI', agents }), 'That’s yours. [@CI Fixer](#@cif) can you take it? mo@CI')
-  assert.equal(withMentions({ text: '@CI and @Nobody, (@log watcher), "@ci fixer" @CI Fixers', agents }), '[@CI](#@ci) and @Nobody, ([@Log Watcher](#@log)), "[@CI Fixer](#@cif)" [@CI](#@ci) Fixers')
+test('tags of known bots become chips with the whole name, the longest name first, any case', () => {
+  const bots = [{ id: 'ci', name: 'CI', discordUserId: null }, { id: 'cif', name: 'CI Fixer', discordUserId: null }, { id: 'log', name: 'Log Watcher', discordUserId: null }]
+  assert.equal(withMentions({ text: 'That’s yours. @CI Fixer can you take it? mo@CI', bots }), 'That’s yours. [@CI Fixer](#@cif) can you take it? mo@CI')
+  assert.equal(withMentions({ text: '@CI and @Nobody, (@log watcher), "@ci fixer" @CI Fixers', bots }), '[@CI](#@ci) and @Nobody, ([@Log Watcher](#@log)), "[@CI Fixer](#@cif)" [@CI](#@ci) Fixers')
 })
 
-test('Discord mentions never show raw: bots become their agent, people and the rest a plain chip', () => {
-  const agents = [{ id: 'cif', name: 'CI Fixer', discordUserId: '111' }]
-  assert.deepEqual(mentionParts({ text: '<@111> and <@!111>, ask <@222> in <#333> or ping <@&444>', agents }),
+test('Discord mentions never show raw: bots become their bot, people and the rest a plain chip', () => {
+  const bots = [{ id: 'cif', name: 'CI Fixer', discordUserId: '111' }]
+  assert.deepEqual(mentionParts({ text: '<@111> and <@!111>, ask <@222> in <#333> or ping <@&444>', bots }),
     [{ chip: '@CI Fixer', agentId: 'cif' }, ' and ', { chip: '@CI Fixer', agentId: 'cif' }, ', ask ', { chip: '@someone' }, ' in ', { chip: '#channel' }, ' or ping ', { chip: '@role' }])
 })
 
 test('mentions the server resolved chip whole: people, roles and channels', () => {
   const mentions = [{ id: '1', kind: 'person' as const, name: 'Mo Abu' }, { id: '2', kind: 'role' as const, name: 'on-call' }, { id: '3', kind: 'channel' as const, name: 'eng-ops' }]
-  assert.deepEqual(mentionParts({ text: '@Mo Abu pings <@&2> in <#3>, cc @Mo, mail mo@Mo Abu', agents: [], mentions }),
+  assert.deepEqual(mentionParts({ text: '@Mo Abu pings <@&2> in <#3>, cc @Mo, mail mo@Mo Abu', bots: [], mentions }),
     [{ chip: '@Mo Abu' }, ' pings ', { chip: '@on-call' }, ' in ', { chip: '#eng-ops' }, ', cc @Mo, mail mo@Mo Abu'])
 })
 
-test('a new thread gets the agents tagged in its first message, first tagged leads', () => {
-  const agents = [{ id: 'ag_ops', name: 'Ops', discordUserId: null }, { id: 'ag_growth', name: 'Growth', discordUserId: null }, { id: 'ag_cos', name: 'Chief of Staff', discordUserId: null }]
-  assert.deepEqual(taggedAgents({ text: '@Growth and @Chief of Staff, ask @Growth again', agents }), ['ag_growth', 'ag_cos'])
-  assert.deepEqual(taggedAgents({ text: 'mail me@Ops.com about @Sara', agents }), [])
+test('a new thread gets the bots tagged in its first message, first tagged leads', () => {
+  const bots = [{ id: 'ag_ops', name: 'Ops', discordUserId: null }, { id: 'ag_growth', name: 'Growth', discordUserId: null }, { id: 'ag_cos', name: 'Chief of Staff', discordUserId: null }]
+  assert.deepEqual(taggedBots({ text: '@Growth and @Chief of Staff, ask @Growth again', bots }), ['ag_growth', 'ag_cos'])
+  assert.deepEqual(taggedBots({ text: 'mail me@Ops.com about @Sara', bots }), [])
 })
 
 test('Backspace right after a whole @mention takes the whole mention, with the space after it', () => {
@@ -100,8 +100,8 @@ test('a picked mention keeps room for its badge, removes in one keystroke and se
   assert.equal(plainText(`hi ${ROOM_BEFORE}@Ops${ROOM_AFTER}`), 'hi @Ops')
 })
 
-test('a tag of an agent that was renamed shows its current name', () => {
-  const agents = [{ id: 'ag_docs', name: 'Content Warden', discordUserId: '157' }]
-  assert.equal(withMentions({ text: '@Docs Writer how about now', agents, mentions: [{ id: '157', kind: 'agent', name: 'Docs Writer' }] }), '[@Content Warden](#@ag_docs) how about now')
-  assert.equal(withMentions({ text: '@Docs Writer hi', agents, mentions: [{ id: 'ag_docs', kind: 'agent', name: 'Docs Writer' }] }), '[@Content Warden](#@ag_docs) hi')
+test('a tag of a bot that was renamed shows its current name', () => {
+  const bots = [{ id: 'ag_docs', name: 'Content Warden', discordUserId: '157' }]
+  assert.equal(withMentions({ text: '@Docs Writer how about now', bots, mentions: [{ id: '157', kind: 'agent', name: 'Docs Writer' }] }), '[@Content Warden](#@ag_docs) how about now')
+  assert.equal(withMentions({ text: '@Docs Writer hi', bots, mentions: [{ id: 'ag_docs', kind: 'agent', name: 'Docs Writer' }] }), '[@Content Warden](#@ag_docs) hi')
 })

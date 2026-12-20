@@ -8,7 +8,7 @@ import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { channelService } from '../../../src/plugins/channels/channel-service.ts'
 import { placeController } from '../../../src/plugins/channels/place-controller.ts'
 import { split } from '../../../src/server/integrations/discord/discord.ts'
-import { fakeAgentd, refresh, signIn } from '../../server/agents/signed-in.ts'
+import { fakeAgentd, refresh, signIn } from '../../server/bots/signed-in.ts'
 import { addPeople } from '../../server/people.ts'
 
 const TOKEN = 'fake-discord-token'
@@ -32,7 +32,7 @@ await refresh()
 const app = Fastify()
 app.setValidatorCompiler(validatorCompiler)
 answerErrors(app)
-await app.register(placeController, { prefix: '/api/agents/:id/places' })
+await app.register(placeController, { prefix: '/api/bots/:id/places' })
 await app.ready()
 
 function fakeDiscord(t: TestContext, { limited = 0 } = {}) {
@@ -53,29 +53,29 @@ function fakeDiscord(t: TestContext, { limited = 0 } = {}) {
   return calls
 }
 
-test('places are the Discord channels and Telegram chats the agent has connected, with readable names, and only for its owner\'s team', async (t) => {
+test('places are the Discord channels and Telegram chats the bot has connected, with readable names, and only for its owner\'s team', async (t) => {
   fakeDiscord(t)
-  const res = await app.inject({ url: '/api/agents/ag_placeops/places', headers: KEY })
+  const res = await app.inject({ url: '/api/bots/ag_placeops/places', headers: KEY })
   assert.equal(res.statusCode, 200)
-  assert.deepEqual(res.json(), { object: 'list', url: '/api/agents/ag_placeops/places', hasMore: false, data: [PLACE, { platform: 'telegram', chat_id: '123456789', chat_name: 'your Telegram' }] })
-  assert.equal((await app.inject({ url: '/api/agents/ag_nobody00/places', headers: KEY })).statusCode, 404)
+  assert.deepEqual(res.json(), { object: 'list', url: '/api/bots/ag_placeops/places', hasMore: false, data: [PLACE, { platform: 'telegram', chat_id: '123456789', chat_name: 'your Telegram' }] })
+  assert.equal((await app.inject({ url: '/api/bots/ag_nobody00/places', headers: KEY })).statusCode, 404)
 })
 
-test('send posts to the channel with the agent\'s bot, splits long text and waits out a rate limit', async (t) => {
+test('send posts to the channel with the bot\'s bot, splits long text and waits out a rate limit', async (t) => {
   const calls = fakeDiscord(t, { limited: 1 })
-  const sent = await channelService.send({ agentId: 'ag_placeops', place: PLACE, text: `${'a'.repeat(1500)}\n${'b'.repeat(1500)}` })
+  const sent = await channelService.send({ botId: 'ag_placeops', place: PLACE, text: `${'a'.repeat(1500)}\n${'b'.repeat(1500)}` })
   assert.deepEqual(sent, { url: `https://discord.com/channels/${GUILD}/${OPS}/100`, messageId: '100' })
   const posts = calls.filter((each) => each.method === 'POST')
   assert.deepEqual(posts.map((each) => each.path), [`/channels/${OPS}/messages`, `/channels/${OPS}/messages`, `/channels/${OPS}/messages`])
   assert.deepEqual(posts.slice(1).map((each) => each.body.content), ['a'.repeat(1500), 'b'.repeat(1500)])
 })
 
-test('send posts into a thread of a connected channel, and refuses another channel\'s thread or a channel the agent has not connected', async (t) => {
+test('send posts into a thread of a connected channel, and refuses another channel\'s thread or a channel the bot has not connected', async (t) => {
   const calls = fakeDiscord(t)
-  await channelService.send({ agentId: 'ag_placeops', place: { ...PLACE, thread_id: '8888888888888888888' }, text: 'done' })
+  await channelService.send({ botId: 'ag_placeops', place: { ...PLACE, thread_id: '8888888888888888888' }, text: 'done' })
   assert.ok(calls.some((each) => each.method === 'POST' && each.path === '/channels/8888888888888888888/messages'))
-  await assert.rejects(channelService.send({ agentId: 'ag_placeops', place: { ...PLACE, thread_id: '9999999999999999999' }, text: 'hi' }), /isn't in the channel/)
-  await assert.rejects(channelService.send({ agentId: 'ag_placeops', place: { ...PLACE, chat_id: RANDOM, chat_name: '#random' }, text: 'hi' }), /Can't post in #random/)
+  await assert.rejects(channelService.send({ botId: 'ag_placeops', place: { ...PLACE, thread_id: '9999999999999999999' }, text: 'hi' }), /isn't in the channel/)
+  await assert.rejects(channelService.send({ botId: 'ag_placeops', place: { ...PLACE, chat_id: RANDOM, chat_name: '#random' }, text: 'hi' }), /Can't post in #random/)
 })
 
 test('long text splits at line breaks, then spaces, under Discord\'s 2000 characters', () => {

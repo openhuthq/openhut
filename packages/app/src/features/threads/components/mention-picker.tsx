@@ -1,15 +1,15 @@
 import { useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Button } from '@/components/ui/button'
-import { Face } from '@/components/agent-face'
+import { Face } from '@/components/bot-face'
 import { PersonFace } from '@/components/custom/person-face'
-import type { Agent } from '@openhut/common/agents/agent.ts'
-import { useAgents } from '@/lib/queries/agents'
+import type { Bot } from '@openhut/common/bots/bot.ts'
+import { useBots } from '@/lib/queries/bots'
 import { useOwner, usePeople } from '@/lib/queries/people'
 import { matching, mentionAfter, mentionAt, mentionBefore, ROOM_AFTER, ROOM_BEFORE, taggedPeople } from '@/features/threads/members'
 import { cn } from '@/lib/utils'
 
 export type Choice =
-  | { kind: 'agent'; id: string; name: string; agent: Agent }
+  | { kind: 'agent'; id: string; name: string; agent: Bot }
   | { kind: 'person'; id: string; name: string; email: string }
 
 export type PickGroup = { label: string; picks: Choice[] }
@@ -26,16 +26,16 @@ export function limitGroups(groups: PickGroup[], limit = LIMIT): PickGroup[] {
 }
 
 export function useMentionGroups({ query, members, people = true, skip = [] }: { query: string | null; members: string[]; people?: boolean; skip?: string[] }): PickGroup[] {
-  const agents = useAgents().data ?? []
+  const bots = useBots().data ?? []
   const team = usePeople().data ?? []
   const me = useOwner()
   if (query === null) return []
-  const asPick = (agent: Agent): Choice => ({ kind: 'agent', id: agent.id, name: agent.name, agent })
-  const found = matching({ agents: agents.filter((agent) => !skip.includes(agent.id)), query })
-  const persons = people ? matching({ agents: team.filter((person) => person.email !== me && !skip.includes(person.email)), query }) : []
+  const asPick = (bot: Bot): Choice => ({ kind: 'agent', id: bot.id, name: bot.name, agent: bot })
+  const found = matching({ bots: bots.filter((bot) => !skip.includes(bot.id)), query })
+  const persons = people ? matching({ bots: team.filter((person) => person.email !== me && !skip.includes(person.email)), query }) : []
   return limitGroups([
-    { label: 'In this thread', picks: found.filter((agent) => members.includes(agent.id)).map(asPick) },
-    { label: members.length ? 'Add to this thread' : 'Agents', picks: found.filter((agent) => !members.includes(agent.id)).map(asPick) },
+    { label: 'In this thread', picks: found.filter((bot) => members.includes(bot.id)).map(asPick) },
+    { label: members.length ? 'Add to this thread' : 'Bots', picks: found.filter((bot) => !members.includes(bot.id)).map(asPick) },
     { label: 'People', picks: persons.map((person): Choice => ({ kind: 'person', id: person.email, name: person.name, email: person.email })) },
   ])
 }
@@ -52,7 +52,7 @@ export function PickList({ groups, at, label, onPick, onHover, className, style 
         return <Button key={`${pick.kind}:${pick.id}`} type="button" variant="bare" role="option" aria-selected={mine === at}
           className={cn('flex h-8 w-full phone:h-11 items-center justify-start gap-2 rounded-md px-2 text-left font-normal', mine === at && 'bg-tint')}
           onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => { if (matchMedia("(hover: hover)").matches) onHover(mine) }} onClick={() => onPick(pick)}>
-          {pick.kind === 'agent' ? <Face agent={pick.agent} size={24} className="-my-1" /> : <PersonFace name={pick.name} email={pick.email} size={20} className="mx-1" />}
+          {pick.kind === 'agent' ? <Face bot={pick.agent} size={24} className="-my-1" /> : <PersonFace name={pick.name} email={pick.email} size={20} className="mx-1" />}
           <span className="flex min-w-0 flex-1 items-baseline gap-1.5"><span className="shrink-0 font-book text-ink/85 phone:max-w-full phone:truncate">{pick.name}</span>{pick.kind === 'person' && <span className="min-w-0 truncate text-xs font-book text-mute">{pick.email}</span>}</span>
         </Button>
       })}
@@ -67,7 +67,7 @@ export function useMentions({ members, onPicked, below = false }: { members: str
   const [box, setBox] = useState<HTMLTextAreaElement | null>(null)
   const me = useOwner()
   const team = (usePeople().data ?? []).filter((person) => person.email !== me)
-  const everyone = [...(useAgents().data ?? []).map((agent) => ({ id: agent.id, name: agent.name })), ...team.map((person) => ({ id: person.email, name: person.name }))]
+  const everyone = [...(useBots().data ?? []).map((bot) => ({ id: bot.id, name: bot.name })), ...team.map((person) => ({ id: person.email, name: person.name }))]
   const names = everyone.map((each) => each.name)
   const text = box && open ? box.value.slice(0, open.start) + box.value.slice(box.selectionStart) : ''
   const groups = useMentionGroups({ query: open?.query ?? null, members, skip: everyone.filter((each) => text.includes(`@${each.name}`)).map((each) => each.id) })

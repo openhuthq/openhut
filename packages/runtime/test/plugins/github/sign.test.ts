@@ -4,14 +4,14 @@ import { BODY_TOOLS, MARK, signed, signingOf, threadOf } from '../../../src/plug
 
 const FACE = 'https://dl.openhut.dev/a/abc.png'
 
-test('the footer names the agent, shows its face and links only to openhut.dev', () => {
+test('the footer names the bot, shows its face and links only to openhut.dev', () => {
   const body = signed({ body: 'Adds an index.', name: 'Database', face: FACE })
-  assert.equal(body, `Adds an index.\n\n${MARK}\n---\n<sub><img src="${FACE}" width="16" height="16" align="top" alt=""> Opened by <b>Database</b>, an AI agent</sub>`)
+  assert.equal(body, `Adds an index.\n\n${MARK}\n---\n<sub><img src="${FACE}" width="16" height="16" align="top" alt=""> Opened by <b>Database</b>, an AI bot</sub>`)
   assert.equal(signed({ body: '', name: 'Database', face: null }).startsWith(`${MARK}\n---\n<sub>Opened by <b>Database</b>`), true)
   assert.match(signed({ body: '', name: '<script>', face: null }), /<b>&#60;script&#62;<\/b>/)
 })
 
-test('signing twice keeps one footer, the agent\'s template stays and the body fits GitHub\'s limit', () => {
+test('signing twice keeps one footer, the bot\'s template stays and the body fits GitHub\'s limit', () => {
   const template = '## What changed\n\n- [x] Tests\n\n<!-- keep -->'
   const once = signed({ body: template, name: 'Database', face: FACE })
   assert.equal(signed({ body: once, name: 'Database', face: FACE }), once)

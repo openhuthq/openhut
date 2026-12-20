@@ -1,5 +1,5 @@
 import * as z from 'zod/mini'
-import type { AgentHealth, AgentStatus } from './agents/agent.ts'
+import type { BotHealth, BotStatus } from './bots/bot.ts'
 
 export const LIVE_BEAT_MS = 60_000
 export const LiveEvent = z.object({ object: z.literal('event'), type: z.string(), data: z.object({ object: z.string(), id: z.string() }) })
@@ -15,10 +15,10 @@ export const LiveUp = z.union([
 export type LiveUp = z.infer<typeof LiveUp>
 
 export type LivePerson = { id: string; name: string; email: string; state: 'viewing' | 'typing' }
-export type AgentLive = { state: 'idle' | 'starting' | 'thinking' | 'working' | 'replying'; step?: string; turnId?: string; answering?: string[]; agentId?: string }
-export type LivePresence = { type: 'presence'; thread: string; people: LivePerson[]; agent: AgentLive }
+export type BotLive = { state: 'idle' | 'starting' | 'thinking' | 'working' | 'replying'; step?: string; turnId?: string; answering?: string[]; agentId?: string }
+export type LivePresence = { type: 'presence'; thread: string; people: LivePerson[]; agent: BotLive }
 export type LiveError = { type: 'error'; thread?: string; message: string }
-export type LiveThreadBoard = { id: string; agent: AgentLive; typing: Omit<LivePerson, 'state'>[] }
-export type LiveAgentBoard = { id: string; activity: 'idle' | 'working' | 'waiting'; status: AgentStatus; asleep?: boolean; health: AgentHealth | null; threads: LiveThreadBoard[] }
-export type LiveAgents = { type: 'agents'; agents: LiveAgentBoard[] }
-export type LiveDown = LivePresence | LiveError | LiveAgents
+export type LiveThreadBoard = { id: string; agent: BotLive; typing: Omit<LivePerson, 'state'>[] }
+export type LiveBotBoard = { id: string; activity: 'idle' | 'working' | 'waiting'; status: BotStatus; asleep?: boolean; health: BotHealth | null; threads: LiveThreadBoard[] }
+export type LiveBots = { type: 'agents'; agents: LiveBotBoard[] }
+export type LiveDown = LivePresence | LiveError | LiveBots

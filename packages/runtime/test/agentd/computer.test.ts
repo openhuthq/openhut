@@ -7,7 +7,7 @@ import { computer, downLine, FREE_POLICY, HELD_POLICY, PAUSE_LEASE_MS, policyOf,
 import type { Exec } from '../../src/agentd/sandbox/sandbox.ts'
 import { WebSocketServer } from 'ws'
 
-test('while a person uses the computer the agent may look but not act', () => {
+test('while a person uses the computer the bot may look but not act', () => {
   const held = JSON.parse(HELD_POLICY)
   assert.equal(held.default, 'deny')
   for (const look of ['snapshot', 'url', 'title', 'gettext', 'screenshot', 'stream_status']) assert.ok(held.allow.includes(look), look)
@@ -25,7 +25,7 @@ test('the viewer gets tabs and page changes as they are, commands without their 
   assert.equal(downLine('not json'), undefined)
 })
 
-test('a pause holds the agent until it is lifted, and lifts itself if the server stops renewing it', (t) => {
+test('a pause holds the bot until it is lifted, and lifts itself if the server stops renewing it', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   void computer.pause({ id: 'ag_pause001', on: true })
   assert.equal(policyOf('ag_pause001'), HELD_POLICY)

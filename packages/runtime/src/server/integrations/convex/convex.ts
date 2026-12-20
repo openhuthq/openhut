@@ -16,7 +16,7 @@ const connector = mcp.connector({
     const { deployKey } = z.parse(Config, config)
     return {
       command: process.execPath,
-      // The env tools would hand agents the deployment's secrets, so they stay off. A prod key is the person's explicit choice, so it gets full access like any other key.
+      // The env tools would hand bots the deployment's secrets, so they stay off. A prod key is the person's explicit choice, so it gets full access like any other key.
       args: [CLI, 'mcp', 'start', '--disable-tools', 'envList,envGet,envSet,envRemove,insights', ...(deployKey.startsWith('prod:') ? ['--dangerously-enable-production-deployments'] : [])],
       env: { CONVEX_DEPLOY_KEY: deployKey }, // on top of the SDK's safe default env (HOME, PATH, …), never the server's own secrets
       cwd: tmpdir(),

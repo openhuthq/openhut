@@ -1,16 +1,15 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
 import { CancelCircleIcon, CheckmarkCircle02Icon, Clock01Icon, Undo02Icon } from '@hugeicons/core-free-icons'
-import type { Agent } from '@openhut/common/agents/agent.ts'
+import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
 import { AskActions, type Words } from '@/components/ask-actions'
 import { ErrorNote } from '@/components/error-note'
 import { CARD_BUTTON, I } from '@/components/kit'
 import { askLine, type AskIcon } from '@/lib/asks'
-import { Face } from '@/components/agent-face'
+import { Face } from '@/components/bot-face'
 import { HoldAnswer } from '@/lib/queries/asks'
 import { Button } from '@/components/ui/button'
-import { Spinner } from '@/components/ui/spinner'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Md } from '@/components/markdown'
 import { cn } from '@/lib/utils'
@@ -28,8 +27,8 @@ const DEFAULT_DECIDED: Record<Ask['status'], Decided | undefined> & { expired: D
   undone: { label: 'Undone', tone: 'secondary' },
 }
 
-export function RequestCard({ agent, change, action, title, description = change.description, aside, decided = DEFAULT_DECIDED[change.status], error, actions, after, words, children }: {
-  agent: Agent; change: Ask; action?: Action; title: ReactNode; description?: ReactNode; aside?: ReactNode; decided?: Decided; error?: string; actions?: ReactNode; after?: ReactNode; words?: Words | false; children?: ReactNode
+export function RequestCard({ bot, change, action, title, description = change.description, aside, decided = DEFAULT_DECIDED[change.status], error, actions, after, words, children }: {
+  bot: Bot; change: Ask; action?: Action; title: ReactNode; description?: ReactNode; aside?: ReactNode; decided?: Decided; error?: string; actions?: ReactNode; after?: ReactNode; words?: Words | false; children?: ReactNode
 }) {
   const Icon = useContext(ChatAskIcon)
   const pending = change.status === 'open'
@@ -38,7 +37,7 @@ export function RequestCard({ agent, change, action, title, description = change
     {why && <span className="text-mute [overflow-wrap:anywhere]">{why}</span>}
     {children}
     <ErrorNote message={error} />
-    <div className="-mt-1.5 first:mt-4"><AskActions agent={agent} ask={change} words={words}>{actions}</AskActions></div>
+    <div className="-mt-1.5 first:mt-4"><AskActions bot={bot} ask={change} words={words}>{actions}</AskActions></div>
   </div>
   if (!pending && decided && !after) return <div data-ask className="flex max-w-[560px] min-w-0 flex-col gap-0.5 text-[13px] motion-safe:animate-[fold_.35s_cubic-bezier(.2,.8,.2,1)]">
     <span className="flex min-h-7 min-w-0 items-center gap-2">
@@ -53,7 +52,7 @@ export function RequestCard({ agent, change, action, title, description = change
   return <div data-ask className="flex max-w-[560px] motion-safe:animate-[grow_.3s_cubic-bezier(.2,.8,.2,1)] min-w-0 flex-col gap-2 overflow-hidden rounded-lg border border-hair bg-card px-3.5 py-3 text-sm">
     <div className="flex flex-col gap-0.5">
     <div className="flex min-w-0 items-start gap-2.5">
-      {Icon ? <span className="grid size-5 shrink-0 place-items-center">{contextual}</span> : <span className="relative shrink-0"><Face agent={agent} size={20} />
+      {Icon ? <span className="grid size-5 shrink-0 place-items-center">{contextual}</span> : <span className="relative shrink-0"><Face bot={bot} size={20} />
         {action && <span className="absolute -right-1 -bottom-1 grid size-[15px] place-items-center rounded-full bg-card"><I icon={action.icon} size={11} className={action.hue} /></span>}
       </span>}
       <span className="min-w-0 flex-1 text-sm/[20px] font-medium text-ink [overflow-wrap:anywhere] [&_b]:font-medium">{typeof title === 'string' ? <Md text={title} inline /> : title}</span>
@@ -64,7 +63,7 @@ export function RequestCard({ agent, change, action, title, description = change
     {children}
     {change.note && !pending && change.status !== 'done' && <span className="text-[13px] whitespace-pre-wrap text-mute [overflow-wrap:anywhere]">{askLine(change)}</span>}
     {!pending && decided && <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px]"><Outcome decided={change.status === 'done' && change.note ? { label: change.note, tone: 'success' } : decided} />{after}</div>}
-    {pending && (agent.canEdit || change.anyone ? <div><AskActions agent={agent} ask={change} words={words}>{actions}</AskActions></div> : <span className="text-[13px] text-mute">Waiting for {agent.name}’s owner.</span>)}
+    {pending && (bot.canEdit || change.anyone ? <div><AskActions bot={bot} ask={change} words={words}>{actions}</AskActions></div> : <span className="text-[13px] text-mute">Waiting for {bot.name}’s owner.</span>)}
     <ErrorNote message={error} />
   </div>
 }
@@ -75,8 +74,8 @@ export function Approve({ label = 'Approve', disabled, onClick, type = 'button',
 
 export function Option({ label, hint, recommended, danger, disabled, busy, onClick, type = 'button', form }: { label: ReactNode; hint?: ReactNode; recommended?: boolean; danger?: boolean; disabled?: boolean; busy?: boolean; onClick?: () => void; type?: 'button' | 'submit'; form?: string }) {
   return <Button data-option type={type} form={form} variant="bare" disabled={disabled || busy} aria-busy={busy} onClick={onClick}
-    className="flex min-h-10 w-full flex-col items-start gap-0.5 rounded-lg bg-[color-mix(in_oklch,var(--ink)_5%,transparent)] px-3 py-2 text-left text-ink transition-colors not-disabled:hover:bg-[color-mix(in_oklch,var(--ink)_9%,transparent)] focus-visible:bg-[color-mix(in_oklch,var(--ink)_9%,transparent)] disabled:opacity-50">
-    <OptionText label={busy ? <Spinner /> : label} hint={hint} recommended={recommended} danger={danger} />
+    className="flex min-h-10 w-full min-w-0 flex-col items-start wrap-anywhere phone:min-h-11 gap-0.5 rounded-lg bg-[color-mix(in_oklch,var(--ink)_5%,transparent)] px-3 py-2 text-left text-ink transition-colors not-disabled:hover:bg-[color-mix(in_oklch,var(--ink)_9%,transparent)] focus-visible:bg-[color-mix(in_oklch,var(--ink)_9%,transparent)] disabled:opacity-50">
+    <OptionText label={label} hint={hint} recommended={recommended} danger={danger} />
   </Button>
 }
 
@@ -105,6 +104,6 @@ export function Details({ label = 'Details', open, children }: { label?: string;
   </Collapsible>
 }
 
-export function Quiet({ agent, line }: { agent: Agent; line: string }) {
-  return <div className="flex flex-col items-center gap-3 py-8 text-center"><Face agent={agent} size={44} /><p className="m-0 max-w-[300px] text-sm text-balance text-body">{line}</p></div>
+export function Quiet({ bot, line }: { bot: Bot; line: string }) {
+  return <div className="flex flex-col items-center gap-3 py-8 text-center"><Face bot={bot} size={44} /><p className="m-0 max-w-[300px] text-sm text-balance text-body">{line}</p></div>
 }

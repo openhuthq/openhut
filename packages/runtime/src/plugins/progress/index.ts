@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { ProgressState } from '@openhut/common/threads/progress.ts'
-import { definePlugin, defineTool, TargetAgent } from '../../core/plugin.ts'
+import { definePlugin, defineTool, TargetBot } from '../../core/plugin.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
 import { activity } from '../chat/activity.ts'
 import { prWatch } from './prs.ts'
@@ -18,11 +18,11 @@ export const progress = definePlugin({
   name: 'progress',
   start: () => prWatch.start(),
   skill: { description: 'Use when you start, finish or get stuck on work in a thread: set its state and steps, link pull requests and issues, and see the team\'s work and what it did lately.', guide: PROGRESS_PROMPT },
-  connectorResult: async ({ agentId, threadId, kind, tool, args, text }) => {
-    if (kind === 'github' && /create_pull_request/.test(tool)) return progressService.opened({ agentId, threadId, text })
-    if (kind === 'github' && /merge_pull_request/.test(tool)) return progressService.merged({ agentId, args })
-    if (kind === 'github' && /pull_request/.test(tool)) return progressService.prRead({ agentId, text })
-    if (kind === 'linear' && /issue/.test(tool)) return progressService.issued({ agentId, threadId, tool, text })
+  connectorResult: async ({ botId, threadId, kind, tool, args, text }) => {
+    if (kind === 'github' && /create_pull_request/.test(tool)) return progressService.opened({ botId, threadId, text })
+    if (kind === 'github' && /merge_pull_request/.test(tool)) return progressService.merged({ botId, args })
+    if (kind === 'github' && /pull_request/.test(tool)) return progressService.prRead({ botId, text })
+    if (kind === 'linear' && /issue/.test(tool)) return progressService.issued({ botId, threadId, tool, text })
     return undefined
   },
   tools: {
@@ -37,19 +37,19 @@ export const progress = definePlugin({
         pr: z.string().max(300).optional().describe('The pull request\'s URL, like https://github.com/acme/app/pull/42.'),
         issue: z.string().max(300).optional().describe('A Linear issue\'s URL, like https://linear.app/acme/issue/AP-123.'),
       },
-      run: async (input, { agent, origin }) => {
-        if ((await threadService.turnOf({ agentId: agent.id, origin }))?.threadId === agent.id) return 'The main chat shows delegated work in Threads. Set progress inside a thread.'
-        return progressService.update({ agentId: agent.id, origin, ...input })
+      run: async (input, { bot, origin }) => {
+        if ((await threadService.turnOf({ botId: bot.id, origin }))?.threadId === bot.id) return 'The main chat shows delegated work in Threads. Set progress inside a thread.'
+        return progressService.update({ botId: bot.id, origin, ...input })
       },
     }),
     list_work: defineTool({
       description: 'List the team\'s open threads with whose they are and their state, or pass since to see what got done, posted or run lately.',
       input: {
         state: z.enum(ProgressState.options).optional(),
-        agent: TargetAgent.optional().describe('One agent\'s name, yours too, to see only its work.'),
-        since: z.string().max(40).optional().describe('ISO time, like 2026-12-01T08:00:00+01:00: what each agent posted, its finished routine and webhook runs, and where its threads moved since then, newest first.'),
+        agent: TargetBot.optional().describe('One bot\'s name, yours too, to see only its work.'),
+        since: z.string().max(40).optional().describe('ISO time, like 2026-12-01T08:00:00+01:00: what each bot posted, its finished routine and webhook runs, and where its threads moved since then, newest first.'),
       },
-      run: ({ since, ...input }, { agent }) => since ? activity({ agentId: agent.id, since, name: input.agent }) : progressService.list({ agentId: agent.id, ...input }),
+      run: ({ since, ...input }, { bot }) => since ? activity({ botId: bot.id, since, name: input.agent }) : progressService.list({ botId: bot.id, ...input }),
     }),
   },
 })

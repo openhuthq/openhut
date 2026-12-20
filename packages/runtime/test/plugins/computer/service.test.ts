@@ -44,20 +44,20 @@ await db.insertInto('agent').values({ id: 'ag_computof', name: 'Ops', owner_id: 
 const app = Fastify()
 app.setValidatorCompiler(validatorCompiler)
 await app.register(websocket)
-await app.register(computerRoutes, { prefix: '/api/agents' })
+await app.register(computerRoutes, { prefix: '/api/bots' })
 await app.listen({ port: 0, host: '127.0.0.1' })
-const base = `ws://127.0.0.1:${(app.server.address() as { port: number }).port}/api/agents`
+const base = `ws://127.0.0.1:${(app.server.address() as { port: number }).port}/api/bots`
 test.after(() => { vnc.close(); void app.close() })
 
-test('the computer is refused without the key, from another site, and while the agent\'s browser is off', async () => {
-  assert.deepEqual(await closed(await app.injectWS('/api/agents/ag_computon/computer')), { code: 4401, reason: 'Sign in first.' })
-  assert.equal((await closed(await app.injectWS('/api/agents/ag_computon/computer/screen', { headers: { ...KEY, origin: 'https://evil.example' } }))).code, 4403)
-  assert.deepEqual(await closed(await app.injectWS('/api/agents/ag_computof/computer/screen', { headers: KEY })), { code: 4409, reason: 'Turn on Browser for Ops first.' })
+test('the computer is refused without the key, from another site, and while the bot\'s browser is off', async () => {
+  assert.deepEqual(await closed(await app.injectWS('/api/bots/ag_computon/computer')), { code: 4401, reason: 'Sign in first.' })
+  assert.equal((await closed(await app.injectWS('/api/bots/ag_computon/computer/screen', { headers: { ...KEY, origin: 'https://evil.example' } }))).code, 4403)
+  assert.deepEqual(await closed(await app.injectWS('/api/bots/ag_computof/computer/screen', { headers: KEY })), { code: 4409, reason: 'Turn on Browser for Ops first.' })
 })
 
-test('events come down from agentd, and Take over pauses the agent until the viewer hands back', async () => {
+test('events come down from agentd, and Take over pauses the bot until the viewer hands back', async () => {
   const lines: Record<string, unknown>[] = []
-  const ws = await app.injectWS('/api/agents/ag_computon/computer', { headers: KEY }, { onInit: (open) => open.on('message', (data) => lines.push(JSON.parse(String(data)))) })
+  const ws = await app.injectWS('/api/bots/ag_computon/computer', { headers: KEY }, { onInit: (open) => open.on('message', (data) => lines.push(JSON.parse(String(data)))) })
   await until(() => lines.length >= 2, () => JSON.stringify({ lines, heard }))
   assert.deepEqual(lines.slice(0, 2), [{ type: 'hold', held: false, mine: false }, { type: 'url', url: 'https://a.test/' }])
   ws.send('{"type":"hold","held":true}')
@@ -72,7 +72,7 @@ test('events come down from agentd, and Take over pauses the agent until the vie
 test('when the box ends its event stream the server opens it again, and the person keeps control', async () => {
   const lines: Record<string, unknown>[] = []
   let closedWith: number | undefined
-  const ws = await app.injectWS('/api/agents/ag_compends/computer', { headers: KEY }, { onInit: (open) => open.on('message', (data) => lines.push(JSON.parse(String(data)))).on('close', (code) => { closedWith = code }) })
+  const ws = await app.injectWS('/api/bots/ag_compends/computer', { headers: KEY }, { onInit: (open) => open.on('message', (data) => lines.push(JSON.parse(String(data)))).on('close', (code) => { closedWith = code }) })
   await until(() => lines.length > 0)
   ws.send('{"type":"hold","held":true}')
   await until(() => lines.some((line) => line.held === true))

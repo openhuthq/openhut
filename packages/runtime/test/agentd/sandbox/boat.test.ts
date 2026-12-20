@@ -79,16 +79,16 @@ const spec = {
   tmpfs: [], labels: { 'openhut.spec': '5' },
 }
 
-test('the first agent box waits for the agent snapshot, which is baked once and its bake box deleted', async () => {
+test('the first bot box waits for the bot snapshot, which is baked once and its bake box deleted', async () => {
   await boat.create(spec)
   assert.equal(snapshot, 'ready')
   assert.ok(calls.includes('POST /saved-snapshots'))
-  assert.ok(commands.some((each) => each.stdin?.includes('docker export')), 'the bake unpacks the agent image')
-  assert.deepEqual([...boxes.values()].map((box) => box.labels['openhut.agent']), ['ag_boattest'], 'only the agent box is left')
+  assert.ok(commands.some((each) => each.stdin?.includes('docker export')), 'the bake unpacks the bot image')
+  assert.deepEqual([...boxes.values()].map((box) => box.labels['openhut.agent']), ['ag_boattest'], 'only the bot box is left')
   assert.equal(await boat.address?.('ag_boattest'), 'https://box-2-8642.on.boat.dev')
 })
 
-test('applying again keeps the same box, so the agent keeps its files', async () => {
+test('applying again keeps the same box, so the bot keeps its files', async () => {
   await boat.create(spec)
   assert.equal(boxes.size, 1)
   await boat.create({ ...spec, labels: { 'openhut.spec': '6' } })
@@ -96,13 +96,13 @@ test('applying again keeps the same box, so the agent keeps its files', async ()
   await boat.create(spec)
 })
 
-test('running writes the agent files and starts its health server in /opt/agent; pausing stops the box; waking resumes it', async () => {
+test('running writes the bot files and starts its health server in /opt/agent; pausing stops the box; waking resumes it', async () => {
   commands.length = 0
   await boat.set('ag_boattest', 'running')
   const [setup, start] = commands
   assert.match(setup!.stdin!, /base64 -d > '\/opt\/agent\/opt\/openhut\/box\.json'/)
   assert.match(setup!.stdin!, /chmod 755 '\/opt\/agent\/usr\/local\/bin\/agent-browser'/, 'an executable file stays runnable, like the agent-browser wrapper')
-  assert.match(setup!.stdin!, /chmod 644 '\/opt\/agent\/opt\/openhut\/box\.json'/, 'every other file is readable, so the agent can read its own box.json and env.sh, even one that is private on the server')
+  assert.match(setup!.stdin!, /chmod 644 '\/opt\/agent\/opt\/openhut\/box\.json'/, 'every other file is readable, so the bot can read its own box.json and env.sh, even one that is private on the server')
   assert.equal(setup!.detached, true, 'the setup may wait out a lazy restore, so it runs detached')
   assert.match(setup!.stdin!.split('\n')[0]!, /^n=0; while stat -f -c %T \/opt\/agent \| grep -q fuse/, 'it waits until \/opt\/agent is the real disk before mounting \/proc and \/dev')
   assert.match(setup!.stdin!, /tar -xz -C '\/opt\/agent\/opt\/data\/plugins'/)
@@ -117,20 +117,20 @@ test('running writes the agent files and starts its health server in /opt/agent;
   assert.ok(calls.includes('POST /sandboxes/bx_2/resume'))
 })
 
-test('starting again relaunches an agent whose process died, and leaves a live one alone', async () => {
+test('starting again relaunches a bot whose process died, and leaves a live one alone', async () => {
   commands.length = 0
   await boat.set('ag_boattest', 'running')
-  assert.ok(!commands.some((each) => each.command.includes('chroot')), 'a live agent is not started twice')
+  assert.ok(!commands.some((each) => each.command.includes('chroot')), 'a live bot is not started twice')
   running = ''
   await boat.set('ag_boattest', 'running')
   running = 'node\n'
-  assert.ok(commands.some((each) => each.command.includes('box-health')), 'a dead agent is launched again')
+  assert.ok(commands.some((each) => each.command.includes('box-health')), 'a dead bot is launched again')
 })
 
 test('a changed spec on a running box reads as the old one until it is relaunched with it', async () => {
   await boat.set('ag_boattest', 'running')
   await boat.create({ ...spec, labels: { ...spec.labels, 'openhut.computer': 'on' } })
-  assert.equal((await boat.list())[0]!.running, false, 'the new spec is not running yet, so the agent is due a start')
+  assert.equal((await boat.list())[0]!.running, false, 'the new spec is not running yet, so the bot is due a start')
   commands.length = 0
   await boat.set('ag_boattest', 'running')
   assert.ok(commands.some((each) => each.command.includes('chroot')), 'starting relaunches it with the new spec')
@@ -150,7 +150,7 @@ test('a sync pushes a changed file into the running box at once, and an unchange
   assert.ok(commands.some((each) => each.stdin?.includes(Buffer.from('{"env":{"API_SERVER_KEY":"k2"}}\n').toString('base64'))))
 })
 
-test('reads on a stopped box share one wake and stop it once, and the agent starts only after they finish', async () => {
+test('reads on a stopped box share one wake and stop it once, and the bot starts only after they finish', async () => {
   await boat.set('ag_boattest', 'paused')
   calls.length = 0
   const reads = Array.from({ length: 5 }, () => boat.run({ spec, command: ['-c', 'true'] }))
@@ -213,7 +213,7 @@ test('a file body goes to the box on stdin, never on the command line', async ()
   assert.ok(commands.at(-1)!.command.length < 1000)
 })
 
-test('costs are per agent; removing deletes the box', async () => {
+test('costs are per bot; removing deletes the box', async () => {
   const cost = async () => { const { box, ...meter } = await boat.cost!('ag_boattest'); assert.ok(box); return meter }
   assert.deepEqual(await cost(), { usd: 0.25, seconds: 600 })
   meter = { ...meter, billingMultiplier: 2 }

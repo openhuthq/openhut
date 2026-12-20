@@ -25,8 +25,7 @@ export async function record({ current, onLevel }: { current: () => boolean; onL
       stopped = true
       clearInterval(tick)
       clearTimeout(cap)
-      if (recorder.state !== 'inactive') recorder.stop()
-      release()
+      try { if (recorder.state !== 'inactive') recorder.stop() } finally { release() }
     }
     const cap = setTimeout(stop, CAP)
     const done = new Promise<Blob>((resolve) => {
@@ -42,5 +41,39 @@ export async function record({ current, onLevel }: { current: () => boolean; onL
     release()
     void context?.close()
     throw error
+  }
+}
+
+// A take belongs to one uninterrupted foreground session. A later return to
+// this chat must never make an old permission prompt or transcript valid.
+export class VoiceTake {
+  readonly controller = new AbortController()
+  private stop?: () => void
+  private send = false
+
+  attach(stop: () => void) {
+    if (this.controller.signal.aborted) { stop(); return false }
+    this.stop = stop
+    return true
+  }
+
+  finish(send: boolean) {
+    if (!this.stop) return
+    this.send = send
+    const stop = this.stop
+    this.stop = undefined
+    stop()
+  }
+
+  cancel() {
+    this.controller.abort()
+    this.finish(false)
+  }
+
+  async deliver(transcribe: (signal: AbortSignal) => Promise<string>, receive: (text: string, send: boolean) => void) {
+    const { signal } = this.controller
+    if (signal.aborted) return
+    const text = await transcribe(signal)
+    if (!signal.aborted) receive(text, this.send)
   }
 }

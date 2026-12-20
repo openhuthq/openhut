@@ -17,13 +17,13 @@ rt sh -c 'command -v script' >/dev/null || fail "no script(1) in the image, so t
 rt su-exec openhut sh -c 'set -- $(cat /opt/openhut/CLAUDE_HOST); mkdir -p /data/app/bin; curl -fsSL "$1" -o /data/app/bin/claude-$2 && echo "$2  /data/app/bin/claude-$2" | sha256sum -c - >/dev/null && chmod 755 /data/app/bin/claude-$2' || fail "couldn't download the Claude build the seat sign-in runs"
 link=$(rt sh -c 'c=/data/app/bin/claude-$(cut -d" " -f2 /opt/openhut/CLAUDE_HOST); d=$(mktemp -d); cd "$d"; HOME=$d CLAUDE_CONFIG_DIR=$d BROWSER=/bin/true TERM=xterm-256color timeout 30 script -qfec "stty cols 4000 rows 60; exec $c setup-token" /dev/null </dev/null | tr "\033\007" "\n\n" | grep -o "https://claude\.[a-z]*/[^ ]*oauth/authorize?[^ ]*" | head -n 1; rm -rf "$d"')
 case "$link" in https://claude.ai/*|https://claude.com/*) echo "smoke: the Claude sign-in starts at ${link%%\?*}" ;; *) fail "the Claude sign-in gave no claude.ai link: $link" ;; esac
-i=0; until agent=$(api -X POST http://127.0.0.1:8787/api/agents -d '{"name":"Smoke","instructions":"# Smoke\nYou echo."}' 2>/dev/null); do
-  i=$((i+1)); [ "$i" -gt 20 ] && fail "create an agent"; sleep 3
+i=0; until bot=$(api -X POST http://127.0.0.1:8787/api/bots -d '{"name":"Smoke","instructions":"# Smoke\nYou echo."}' 2>/dev/null); do
+  i=$((i+1)); [ "$i" -gt 20 ] && fail "create a bot"; sleep 3
 done
-id=$(printf '%s' "$agent" | sed -n 's/.*"id":"\(ag_[a-z0-9]*\)".*/\1/p')
-[ -n "$id" ] || fail "no agent id in $agent"
-echo "smoke: agent $id"
-api -X PATCH "http://127.0.0.1:8787/api/agents/$id" -d '{"wanted":"running"}' >/dev/null || fail "start the agent"
+id=$(printf '%s' "$bot" | sed -n 's/.*"id":"\(ag_[a-z0-9]*\)".*/\1/p')
+[ -n "$id" ] || fail "no bot id in $bot"
+echo "smoke: bot $id"
+api -X PATCH "http://127.0.0.1:8787/api/bots/$id" -d '{"wanted":"running"}' >/dev/null || fail "start the bot"
 wait_for 300 "[ \"\$(rt docker inspect -f '{{.State.Running}}' ag-$id)\" = true ]" || fail "ag-$id never ran"
 runtime=$(rt docker inspect -f '{{.HostConfig.Runtime}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.Config.User}}' "ag-$id")
 echo "smoke: ag-$id runs with runtime, read-only, cap-drop, user: $runtime"
@@ -33,7 +33,7 @@ rt docker exec "ag-$id" sh -c '[ ! -e /var/run/docker.sock ] && [ ! -e /run/agen
 ip=$(rt docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "ag-$id")
 token=$(rt sed -n 's/.*"API_SERVER_KEY":"\([^"]*\)".*/\1/p' "/data/agent-conf/$id/box.json")
 wait_for 100 "rt curl -fsS -H 'authorization: Bearer $token' http://$ip:8642/health" || fail "ag-$id's health server never answered"
-wait_for 40 "api http://127.0.0.1:8787/api/agents/$id | grep -q '\"health\":\"answering\"'" || fail "the server can't reach the agent"
-echo "smoke: the server reaches the agent"
-[ -n "${KEEP:-}" ] || rt curl -fsS -o /dev/null -H "cookie: $COOKIE" -X DELETE "http://127.0.0.1:8787/api/agents/$id" || fail "delete the agent"
+wait_for 40 "api http://127.0.0.1:8787/api/bots/$id | grep -q '\"health\":\"answering\"'" || fail "the server can't reach the bot"
+echo "smoke: the server reaches the bot"
+[ -n "${KEEP:-}" ] || rt curl -fsS -o /dev/null -H "cookie: $COOKIE" -X DELETE "http://127.0.0.1:8787/api/bots/$id" || fail "delete the bot"
 echo "smoke: ok"

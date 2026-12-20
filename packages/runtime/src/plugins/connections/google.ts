@@ -111,8 +111,8 @@ async function renew(latest: Record<string, unknown>): Promise<GoogleConfig> {
 }
 
 export function sharedGoogleClient(): { id: string; secret: string } | undefined {
-  const agent = config.googleAgentClient
-  return config.cloud && agent && agent.id !== config.googleSignInClient?.id ? agent : undefined
+  const bot = config.googleAgentClient
+  return config.cloud && bot && bot.id !== config.googleSignInClient?.id ? bot : undefined
 }
 
 function client(): { id: string; secret: string } {

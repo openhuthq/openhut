@@ -15,7 +15,7 @@ export function AlertDialog({ title, detail, open, onOpenChange, children }: { t
   return <AlertDialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
     <AlertDialogPrimitive.Portal>
       <AlertDialogPrimitive.Backdrop forceRender className={backdropClass('confirm')} />
-      <AlertDialogPrimitive.Popup ref={layout.ref} data-size="confirm" className={layout.className}>
+      <AlertDialogPrimitive.Popup ref={layout.ref} data-moves={layout.framed || undefined} data-size="confirm" className={layout.className}>
         {layout.framed ? <PhoneDialogBody phoneTitle={title} onClose={() => onOpenChange(false)}>
           {detail && <DialogDescription className="mt-0 px-5 pb-1.5">{detail}</DialogDescription>}
           {children}

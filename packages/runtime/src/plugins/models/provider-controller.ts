@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { DefaultModel, ProviderParams, UpdateProvider } from '@openhut/common/models/provider.ts'
 import { listOf } from '../../server/platform/responses.ts'
-import { agentService } from '../../server/agents/agent-service.ts'
+import { botService } from '../../server/bots/bot-service.ts'
 import { admin, who } from '../../server/team/identity.ts'
 import { providerService } from './provider-service.ts'
 
@@ -21,7 +21,7 @@ export const providerController: FastifyPluginAsyncZod = async (app) => {
   app.patch('/:id', UpdateRequest, async (req) => {
     const actor = await admin(req)
     const provider = await providerService.update({ actor, id: req.params.id, patch: req.body })
-    if (req.body.apiKey) await agentService.adoptPlan({ actor })
+    if (req.body.apiKey) await botService.adoptPlan({ actor })
     return provider
   })
 

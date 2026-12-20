@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { jobOf } from '../../../src/server/agents/agent-service.ts'
+import { jobOf } from '../../../src/server/bots/bot-service.ts'
 import { teamPrompt } from '../../../src/plugins/chat/team.ts'
 import { addPeople } from '../../server/people.ts'
 
-test('an agent without a written job shows the first sentence of its instructions, without "You are <name>", one line, at most 120 characters', () => {
+test('a bot without a written job shows the first sentence of its instructions, without "You are <name>", one line, at most 120 characters', () => {
   assert.equal(jobOf({ name: 'DB Keeper', instructions: '# DB Keeper\n\nYou are DB Keeper. You own the migrations. More.' }), 'You own the migrations.')
   assert.equal(jobOf({ name: 'DB Keeper', instructions: 'You are db keeper, the one who owns backups. Also more.' }), 'The one who owns backups.')
   assert.equal(jobOf({ name: 'C++ (CI)', instructions: 'You are C++ (CI). Builds it.' }), 'Builds it.')
@@ -18,16 +18,16 @@ test('an agent without a written job shows the first sentence of its instruction
   assert.doesNotMatch(teamPrompt([{ name: 'CI Fixer', summary: 'x' }]), /[Tt]ag/)
 })
 
-test('only Hut gets a team list, naming the shared agents only, never a private one, and never itself', async () => {
+test('only Hut gets a team list, naming the shared bots only, never a private one, and never itself', async () => {
   const { db, migrate } = await import('../../../src/server/platform/db.ts')
   const { seal } = await import('../../../src/server/platform/secrets.ts')
-  const { apply } = await import('../../../src/server/agents/apply.ts')
+  const { apply } = await import('../../../src/server/bots/apply.ts')
   const { team } = await import('../../../src/plugins/chat/team.ts')
   apply.use(async () => undefined)
   await migrate()
   await addPeople({ id: 'usr_teamown', email: 'team@example.com', role: 'owner', removed_at: null })
-  const agents = [['ag_teamshrd', 'CI Fixer', true], ['ag_teamprvt', 'Secret Diary', false], ['ag_teamaskr', 'Helper', false], ['ag_teamegg', 'Egghead', true]] as const
-  for (const [index, [id, name, shared]] of agents.entries()) {
+  const bots = [['ag_teamshrd', 'CI Fixer', true], ['ag_teamprvt', 'Secret Diary', false], ['ag_teamaskr', 'Helper', false], ['ag_teamegg', 'Egghead', true]] as const
+  for (const [index, [id, name, shared]] of bots.entries()) {
     await db.insertInto('agent').values({ id, name, owner_id: 'usr_teamown', shared, summary: `${name} job.`, profile: id === 'ag_teamegg' ? 'egghead' : null, instructions: '#', model: 'sonnet', net: 150 + index, channel_key: seal('k'.repeat(48)) }).execute()
   }
   await team.load()
@@ -38,24 +38,24 @@ test('only Hut gets a team list, naming the shared agents only, never a private 
   assert.equal(team.prompt('ag_teamaskr'), '')
   await db.updateTable('agent').set({ shared: false }).where('id', '=', 'ag_teamshrd').execute()
   await team.load()
-  assert.match(team.prompt('ag_teamegg'), /call agent with no arguments/)
+  assert.match(team.prompt('ag_teamegg'), /call bot with no arguments/)
   assert.doesNotMatch(team.prompt('ag_teamegg'), /No other/)
 })
 
-test('agent with no arguments shows Hut every agent the person asking can use, personal ones too; with nobody asking, shared ones only', async () => {
+test('bot with no arguments shows Hut every bot the person asking can use, personal ones too; with nobody asking, shared ones only', async () => {
   const { mock } = await import('node:test')
   const { db, migrate } = await import('../../../src/server/platform/db.ts')
   const { seal } = await import('../../../src/server/platform/secrets.ts')
   const { threadService } = await import('../../../src/server/threads/thread-service.ts')
-  const { listAgents } = await import('../../../src/plugins/hut/ask.ts')
+  const { listBots } = await import('../../../src/plugins/hut/ask.ts')
   await migrate()
   await addPeople([{ id: 'usr_lsta', email: 'lsta@example.com', role: 'member', removed_at: null }, { id: 'usr_lstb', email: 'lstb@example.com', role: 'member', removed_at: null }])
-  const agents = [['ag_lsthut', 'Hut', 'usr_lsta', true], ['ag_lstshr', 'Shared One', 'usr_lstb', true], ['ag_lstmine', 'Mine', 'usr_lsta', false], ['ag_lstbs', 'Bs Diary', 'usr_lstb', false]] as const
-  for (const [index, [id, name, owner_id, shared]] of agents.entries()) {
+  const bots = [['ag_lsthut', 'Hut', 'usr_lsta', true], ['ag_lstshr', 'Shared One', 'usr_lstb', true], ['ag_lstmine', 'Mine', 'usr_lsta', false], ['ag_lstbs', 'Bs Diary', 'usr_lstb', false]] as const
+  for (const [index, [id, name, owner_id, shared]] of bots.entries()) {
     await db.insertInto('agent').values({ id, name, owner_id, shared, summary: `${name} job.`, profile: id === 'ag_lsthut' ? 'egghead' : null, instructions: `You are ${name}.`, model: 'sonnet', net: 170 + index, channel_key: seal('k'.repeat(48)) }).execute()
   }
   await db.insertInto('routine').values({ id: 'rt_lstmine', agent_id: 'ag_lstmine', name: 'Morning digest', origin: '{}', plan: 'Sum up the night.', cron: '0 9 * * *' }).execute()
-  const run = () => listAgents({ me: { id: 'ag_lsthut' }, origin: undefined })
+  const run = () => listBots({ me: { id: 'ag_lsthut' }, origin: undefined })
   const turnOf = mock.method(threadService, 'turnOf', async () => ({ threadId: 'th_x' }))
   assert.match(await run(), /Shared One/)
   assert.doesNotMatch(await run(), /Mine|Bs Diary|"Hut"/)

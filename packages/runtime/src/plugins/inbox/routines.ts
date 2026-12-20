@@ -12,7 +12,7 @@ import { HttpError, messageOf } from '../../server/platform/http-error.ts'
 import { deleted } from '../../server/platform/responses.ts'
 import { newId } from '../../server/platform/secrets.ts'
 import { settings } from '../../server/platform/settings.ts'
-import { agentService, mayEdit, type AgentFacts } from '../../server/agents/agent-service.ts'
+import { botService, mayEdit, type BotFacts } from '../../server/bots/bot-service.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
 import { inbox } from './inbox.ts'
 import { APP_PLATFORM } from '../../core/plugin.ts'
@@ -47,29 +47,29 @@ type ScheduleInput = { name: string; plan: string; at?: string; cron?: string; u
 const ranToday = new Map<string, { day: string; count: number; capLogged: boolean }>()
 
 export const routineService = {
-  inRun: (agentId: string): Promise<boolean> => openRun(agentId),
+  inRun: (botId: string): Promise<boolean> => openRun(botId),
 
   ran: (row: RoutineRow): Promise<Routine> => routineOf(row),
 
   lastRun: (row: RoutineRow): Promise<Routine['last']> => lastRun(row),
 
-  async schedule({ agentId, input }: { agentId: string; input: ScheduleInput }): Promise<string> {
+  async schedule({ botId, input }: { botId: string; input: ScheduleInput }): Promise<string> {
     const name = input.name.trim().slice(0, ROUTINE_NAME_MAX)
     const plan = input.plan.trim().slice(0, ROUTINE_PLAN_MAX)
     if (!name || !plan) throw new HttpError(400, 'Give the routine a name and a plan.')
     if (!!input.at === !!input.cron) throw new HttpError(400, 'Send either at (one time) or cron (repeating), not both.')
-    const old = input.replaces ? await db.selectFrom('routine').selectAll().where('id', '=', input.replaces).where('agent_id', '=', agentId).executeTakeFirst() : undefined
+    const old = input.replaces ? await db.selectFrom('routine').selectAll().where('id', '=', input.replaces).where('agent_id', '=', botId).executeTakeFirst() : undefined
     if (input.replaces && !old) throw new HttpError(404, `No routine ${input.replaces}. Call routine with no arguments to see yours.`)
     const given = old ? { success: true as const, data: withoutPlace(originOf(old)) } : z.safeParse(Origin, input.origin)
     if (!given.success) throw new HttpError(400, 'You can only set up routines from a chat you\'re in.')
-    if (!old && await openRun(agentId)) throw new HttpError(409, 'A routine can\'t set up another routine. Tell the person instead.')
+    if (!old && await openRun(botId)) throw new HttpError(409, 'A routine can\'t set up another routine. Tell the person instead.')
     const id = old?.id ?? newId('rt')
     const here = !(await elsewhere(given.data))
-    const origin = here ? given.data : await ownThread({ agentId, id, name })
+    const origin = here ? given.data : await ownThread({ botId, id, name })
     const place = await placeOf(origin)
     const once = !!input.at
     const cap = once ? MAX_ONCE : MAX_ACTIVE
-    const active = await db.selectFrom('routine').select((eb) => eb.fn.countAll<number>().as('n')).where('agent_id', '=', agentId).where('cron', once ? 'is' : 'is not', null).executeTakeFirstOrThrow()
+    const active = await db.selectFrom('routine').select((eb) => eb.fn.countAll<number>().as('n')).where('agent_id', '=', botId).where('cron', once ? 'is' : 'is not', null).executeTakeFirstOrThrow()
     if (!old && Number(active.n) >= cap) throw new HttpError(409, `You already have ${cap} ${once ? 'one-time' : 'repeating'} routines. Cancel one with routine first.`)
     const now = new Date()
     const at = input.at ? timeOf({ value: input.at, field: 'at' }) : null
@@ -80,37 +80,37 @@ export const routineService = {
     const fields = { name, plan, at, cron: input.cron ?? null, until, origin: JSON.stringify({ ...origin, place }), next_run_at: nextRunAt }
     const row = old
       ? await db.updateTable('routine').set({ ...fields, failures: 0 }).where('id', '=', old.id).returningAll().executeTakeFirstOrThrow()
-      : await db.insertInto('routine').values({ id, agent_id: agentId, ...fields, created_by: await threadService.talkingTo({ agentId, origin: given.data }) ?? null }).returningAll().executeTakeFirstOrThrow()
-    changed({ name: old ? 'routine.updated' : 'routine.scheduled', agentId, routineId: row.id, properties: { cron: row.cron, at: at?.toISOString() } })
-    return `${old ? 'Changed' : 'Scheduled'} ${row.id}, next ${nextRunAt ? shortTime(nextRunAt) : 'never'}${row.cron ? ` (its cron runs in ${settings.timeZone()})` : ''}. Each run reaches you ${here ? 'in this chat' : 'in its own thread'} in the OpenHut app. If people should see the result somewhere, the plan says where, and you post it with post_message.${endless ? ' No end date, as the owner set it.' : ''}${row.cron && !endless ? ` It stops ${shortTime(new Date(row.until ?? now))} unless the owner turns on No end date at ${publicAddress()}/agents/${encodeURIComponent(agentId)}/routines/${row.id}.` : ''}`
+      : await db.insertInto('routine').values({ id, agent_id: botId, ...fields, created_by: await threadService.talkingTo({ botId, origin: given.data }) ?? null }).returningAll().executeTakeFirstOrThrow()
+    changed({ name: old ? 'routine.updated' : 'routine.scheduled', botId, routineId: row.id, properties: { cron: row.cron, at: at?.toISOString() } })
+    return `${old ? 'Changed' : 'Scheduled'} ${row.id}, next ${nextRunAt ? shortTime(nextRunAt) : 'never'}${row.cron ? ` (its cron runs in ${settings.timeZone()})` : ''}. Each run reaches you ${here ? 'in this chat' : 'in its own thread'} in the OpenHut app. If people should see the result somewhere, the plan says where, and you post it with post_message.${endless ? ' No end date, as the owner set it.' : ''}${row.cron && !endless ? ` It stops ${shortTime(new Date(row.until ?? now))} unless the owner turns on No end date at ${publicAddress()}/bots/${encodeURIComponent(botId)}/routines/${row.id}.` : ''}`
   },
 
-  async listForAgent({ agentId }: { agentId: string }): Promise<string> {
-    const rows = await db.selectFrom('routine').selectAll().where('agent_id', '=', agentId).orderBy('created_at').execute()
+  async listForBot({ botId }: { botId: string }): Promise<string> {
+    const rows = await db.selectFrom('routine').selectAll().where('agent_id', '=', botId).orderBy('created_at').execute()
     if (!rows.length) return 'No routines.'
     return [`Times are in ${settings.timeZone()}.`, ...rows.map((row) => `${row.id} ${row.name} · ${row.cron ?? 'once'} · ${row.next_run_at ? `next ${shortTime(new Date(row.next_run_at))}` : stoppedOf(row) ?? 'running now'}`)].join('\n')
   },
 
-  async cancel({ agentId, id, reason }: { agentId: string; id: string; reason: string }): Promise<string> {
-    const gone = await db.deleteFrom('routine').where('id', '=', id).where('agent_id', '=', agentId).returningAll().executeTakeFirst()
+  async cancel({ botId, id, reason }: { botId: string; id: string; reason: string }): Promise<string> {
+    const gone = await db.deleteFrom('routine').where('id', '=', id).where('agent_id', '=', botId).returningAll().executeTakeFirst()
     if (!gone) throw new HttpError(404, `No routine ${id}. Call routine with no arguments to see yours.`)
-    changed({ name: 'routine.ended', agentId, routineId: id, properties: { reason: reason.slice(0, 200) || 'cancelled' } })
+    changed({ name: 'routine.ended', botId, routineId: id, properties: { reason: reason.slice(0, 200) || 'cancelled' } })
     return 'Stopped.'
   },
 
-  async list({ actor, agentId }: { actor: Caller; agentId: string }): Promise<Routine[]> {
-    await editable({ actor, id: agentId })
-    const rows = await db.selectFrom('routine').selectAll().where('agent_id', '=', agentId).orderBy('next_run_at', (ob) => ob.asc().nullsLast()).execute()
+  async list({ actor, botId }: { actor: Caller; botId: string }): Promise<Routine[]> {
+    await editable({ actor, id: botId })
+    const rows = await db.selectFrom('routine').selectAll().where('agent_id', '=', botId).orderBy('next_run_at', (ob) => ob.asc().nullsLast()).execute()
     return Promise.all(rows.map(routineOf))
   },
 
   async stop({ actor, id }: { actor: Caller; id: string }): Promise<Deleted<'routine'>> {
     const row = await db.selectFrom('routine').select('agent_id').where('id', '=', id).executeTakeFirst()
-    const agentId = row?.agent_id
-    if (!agentId) throw new HttpError(404, `There's no routine ${id}.`)
-    await editable({ actor, id: agentId })
+    const botId = row?.agent_id
+    if (!botId) throw new HttpError(404, `There's no routine ${id}.`)
+    await editable({ actor, id: botId })
     await db.deleteFrom('routine').where('id', '=', id).execute()
-    changed({ name: 'routine.ended', agentId, routineId: id, properties: { reason: 'stopped by the owner' } })
+    changed({ name: 'routine.ended', botId, routineId: id, properties: { reason: 'stopped by the owner' } })
     return deleted({ id, object: 'routine' })
   },
 
@@ -128,29 +128,29 @@ export const routineService = {
 
   tick: (now: Date): Promise<void> => tickOnce(now),
 
-  // Hands a routine to another agent; it runs in a thread of its new agent.
+  // Hands a routine to another bot; it runs in a thread of its new bot.
   async move({ id, to }: { id: string; to: string }): Promise<void> {
     const row = await db.selectFrom('routine').select('name').where('id', '=', id).executeTakeFirstOrThrow()
-    const origin = await ownThread({ agentId: to, id, name: row.name })
+    const origin = await ownThread({ botId: to, id, name: row.name })
     await db.updateTable('routine').set({ agent_id: to, origin: JSON.stringify({ ...origin, place: await placeOf(origin) }) }).where('id', '=', id).execute()
   },
 
   async moveToApp({ row, line }: { row: RoutineRow; line: string }): Promise<void> {
-    const origin = await ownThread({ agentId: row.agent_id, id: row.id, name: row.name })
+    const origin = await ownThread({ botId: row.agent_id, id: row.id, name: row.name })
     const plan = row.plan.includes(line) ? row.plan : `${row.plan.trimEnd()}\n${line}`
     await db.updateTable('routine').set({ plan, origin: JSON.stringify({ ...origin, place: await placeOf(origin) }) }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
   },
 
-  async runNow({ actor, agentId, id }: { actor?: Caller; agentId?: string; id: string }): Promise<void> {
-    const row = await db.selectFrom('routine').selectAll().where('id', '=', id).$if(!!agentId, (qb) => qb.where('agent_id', '=', agentId ?? '')).executeTakeFirst()
-    if (!row) throw new HttpError(404, agentId ? `No routine ${id}. Call routine with no arguments to see yours.` : `There's no routine ${id}.`)
+  async runNow({ actor, botId, id }: { actor?: Caller; botId?: string; id: string }): Promise<void> {
+    const row = await db.selectFrom('routine').selectAll().where('id', '=', id).$if(!!botId, (qb) => qb.where('agent_id', '=', botId ?? '')).executeTakeFirst()
+    if (!row) throw new HttpError(404, botId ? `No routine ${id}. Call routine with no arguments to see yours.` : `There's no routine ${id}.`)
     if (actor) await editable({ actor, id: row.agent_id })
-    const agent = await db.selectFrom('agent').select(['name']).where('id', '=', row.agent_id).executeTakeFirstOrThrow()
+    const bot = await db.selectFrom('agent').select(['name']).where('id', '=', row.agent_id).executeTakeFirstOrThrow()
     if (running(await lastRun(row))) throw new HttpError(409, `${row.name} is running now. Wait for this run to finish.`)
     if (await fire({ row, now: new Date(), early: true })) return
     const after = await db.selectFrom('routine').select(['run_status', 'run_text']).where('id', '=', id).executeTakeFirst()
     if (after?.run_status === 'failed' && after.run_text) throw new HttpError(409, `${row.name} couldn't run: ${after.run_text}`)
-    throw new HttpError(409, `${agent.name} already ran ${MAX_RUNS_A_DAY} routines today. Try again tomorrow.`)
+    throw new HttpError(409, `${bot.name} already ran ${MAX_RUNS_A_DAY} routines today. Try again tomorrow.`)
   },
 
   async get({ id }: { id: string }): Promise<Routine> {
@@ -167,7 +167,7 @@ export const routineService = {
     const next = await db.updateTable('routine').set({
       ...until !== undefined && { until: until === null ? null : untilOf({ value: until, now: new Date(), most: null }) },
     }).where('id', '=', id).returningAll().executeTakeFirstOrThrow()
-    changed({ name: 'routine.updated', agentId: row.agent_id, routineId: id })
+    changed({ name: 'routine.updated', botId: row.agent_id, routineId: id })
     return routineOf(next)
   },
 
@@ -175,31 +175,31 @@ export const routineService = {
 
 async function tickOnce(now: Date): Promise<void> {
   const expired = await db.deleteFrom('routine').where('until', '<=', now).returningAll().execute()
-  for (const row of expired) changed({ name: 'routine.ended', agentId: row.agent_id, routineId: row.id, properties: { reason: 'until passed' } })
+  for (const row of expired) changed({ name: 'routine.ended', botId: row.agent_id, routineId: row.id, properties: { reason: 'until passed' } })
   const due = await db.selectFrom('routine').selectAll().where('next_run_at', '<=', now).orderBy('next_run_at').execute()
   for (const row of due) await fire({ row, now }).catch((err: unknown) => log.warn({ event: 'routine.fire_failed', routine: row.id, error: messageOf(err) }))
 }
 
 async function fire({ row, now, early = false }: { row: RoutineRow; now: Date; early?: boolean }): Promise<boolean> {
   if (!await db.selectFrom('agent').select('id').where('id', '=', row.agent_id).executeTakeFirst()) return false
-  if (!underCap({ agentId: row.agent_id, now })) return false
+  if (!underCap({ botId: row.agent_id, now })) return false
   const origin = withoutPlace(originOf(row))
   const refused = await placeOf(origin).then(() => null, (err: unknown) => messageOf(err))
   if (refused) {
     const failed = await db.updateTable('routine').set((eb) => ({ run_status: 'failed', run_text: refused, run_at: now, failures: eb('failures', '+', 1), next_run_at: nextRunOf({ row, now, early }) }))
       .where('id', '=', row.id).returningAll().executeTakeFirst()
-    changed({ name: 'routine.run', agentId: row.agent_id, routineId: row.id, properties: { status: 'failed', reason: refused } })
+    changed({ name: 'routine.run', botId: row.agent_id, routineId: row.id, properties: { status: 'failed', reason: refused } })
     if (failed && (!failed.cron || failed.failures >= MAX_FAILURES)) await db.updateTable('routine').set({ next_run_at: null }).where('id', '=', row.id).execute()
     return false
   }
   const at = early || !row.next_run_at ? now : new Date(row.next_run_at)
   const ref = `ru_${row.id}_${at.getTime().toString(36)}`
   const text = runText({ row, last: await lastRun(row) })
-  await inbox.receive({ agentId: row.agent_id, where: await inbox.whereOf({ agentId: row.agent_id, origin }), title: row.name, said: [{ ref, at, author: row.name, text, meta: { wake: true, routine: row.id, origin } }] })
-  changed({ name: 'routine.run', agentId: row.agent_id, routineId: row.id, properties: { run: ref, status: 'open' } })
+  await inbox.receive({ botId: row.agent_id, where: await inbox.whereOf({ botId: row.agent_id, origin }), title: row.name, said: [{ ref, at, author: row.name, text, meta: { wake: true, routine: row.id, origin } }] })
+  changed({ name: 'routine.run', botId: row.agent_id, routineId: row.id, properties: { run: ref, status: 'open' } })
   if (!row.cron) {
     await db.deleteFrom('routine').where('id', '=', row.id).execute()
-    changed({ name: 'routine.ended', agentId: row.agent_id, routineId: row.id, properties: { reason: 'ran once' } })
+    changed({ name: 'routine.ended', botId: row.agent_id, routineId: row.id, properties: { reason: 'ran once' } })
     return true
   }
   await db.updateTable('routine').set({ run_status: null, run_text: null, run_at: now, failures: 0, next_run_at: nextRunOf({ row, now, early }) }).where('id', '=', row.id).execute()
@@ -213,7 +213,7 @@ function nextRunOf({ row, now, early }: { row: RoutineRow; now: Date; early: boo
 
 async function lastRun(row: RoutineRow): Promise<Routine['last']> {
   if (row.run_status === 'failed' && row.run_at) return { status: 'failed', at: new Date(row.run_at).toISOString(), text: row.run_text }
-  const where = await inbox.whereOf({ agentId: row.agent_id, origin: withoutPlace(originOf(row)) }).catch(() => undefined)
+  const where = await inbox.whereOf({ botId: row.agent_id, origin: withoutPlace(originOf(row)) }).catch(() => undefined)
   const threadId = typeof where === 'string' ? where : where && await threadService.placed(where)
   if (!threadId) return null
   const said = await threadService.messages(threadId).catch(() => [])
@@ -233,21 +233,21 @@ const running = (last: Routine['last']): boolean => last?.status === 'open' && D
 
 export const timeOfId = (id: string): number => parseInt(id.slice(4, 13), 36) || 0
 
-function underCap({ agentId, now }: { agentId: string; now: Date }): boolean {
+function underCap({ botId, now }: { botId: string; now: Date }): boolean {
   const day = now.toISOString().slice(0, 10)
-  const today = ranToday.get(agentId)
+  const today = ranToday.get(botId)
   const count = today?.day === day ? today : { day, count: 0, capLogged: false }
   if (count.count >= MAX_RUNS_A_DAY) {
-    if (!count.capLogged) log.warn({ event: 'routine.run', agent: agentId, status: 'capped', limit: MAX_RUNS_A_DAY })
-    ranToday.set(agentId, { ...count, capLogged: true })
+    if (!count.capLogged) log.warn({ event: 'routine.run', agent: botId, status: 'capped', limit: MAX_RUNS_A_DAY })
+    ranToday.set(botId, { ...count, capLogged: true })
     return false
   }
-  ranToday.set(agentId, { ...count, count: count.count + 1 })
+  ranToday.set(botId, { ...count, count: count.count + 1 })
   return true
 }
 
-async function openRun(agentId: string): Promise<boolean> {
-  const rows = await db.selectFrom('routine').selectAll().where('agent_id', '=', agentId).execute()
+async function openRun(botId: string): Promise<boolean> {
+  const rows = await db.selectFrom('routine').selectAll().where('agent_id', '=', botId).execute()
   return (await Promise.all(rows.map(lastRun))).some(running)
 }
 
@@ -263,8 +263,8 @@ export async function elsewhere(origin: Origin): Promise<string | undefined> {
   return (row.place ? (JSON.parse(row.place) as { chat_name?: string }).chat_name : undefined) || 'the chat it was set up in'
 }
 
-async function ownThread({ agentId, id, name }: { agentId: string; id: string; name: string }): Promise<Origin> {
-  const threadId = await threadService.open({ agentId, key: `routine:${id}`, title: name, origin: { platform: 'routine', label: name } })
+async function ownThread({ botId, id, name }: { botId: string; id: string; name: string }): Promise<Origin> {
+  const threadId = await threadService.open({ botId, key: `routine:${id}`, title: name, origin: { platform: 'routine', label: name } })
   return { platform: APP_PLATFORM, chat_id: threadId }
 }
 
@@ -348,12 +348,12 @@ function shortTime(date: Date): string {
 
 const iso = (value: Date | string | null): string | null => value ? new Date(value).toISOString() : null
 
-function changed({ name, agentId, routineId, properties }: { name: string; agentId: string; routineId: string; properties?: Record<string, unknown> }): void {
-  emit({ name, target: { type: 'routine', id: routineId, agentId }, properties })
+function changed({ name, botId, routineId, properties }: { name: string; botId: string; routineId: string; properties?: Record<string, unknown> }): void {
+  emit({ name, target: { type: 'routine', id: routineId, agentId: botId }, properties })
 }
 
-async function editable({ actor, id }: { actor: Caller; id: string }): Promise<AgentFacts> {
-  const facts = await agentService.find({ id })
+async function editable({ actor, id }: { actor: Caller; id: string }): Promise<BotFacts> {
+  const facts = await botService.find({ id })
   if (!mayEdit({ facts, actor })) throw new HttpError(403, `Only ${facts.owner} or an admin can see and stop ${facts.value.name}'s routines.`)
   return facts
 }

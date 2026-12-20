@@ -1,7 +1,7 @@
 import * as z from 'zod'
-import type { Coder } from '@openhut/common/agents/agent.ts'
+import type { Coder } from '@openhut/common/bots/bot.ts'
 import { defineAsk, definePlugin, type AskKind } from '../../core/plugin.ts'
-import { agentService } from '../../server/agents/agent-service.ts'
+import { botService } from '../../server/bots/bot-service.ts'
 import { db } from '../../server/platform/db.ts'
 import { log } from '../../server/platform/events.ts'
 import { HttpError, messageOf } from '../../server/platform/http-error.ts'
@@ -14,10 +14,10 @@ export const askOf = (coder: Coder): string => `use_${nameOf(coder).toLowerCase(
 const turnOn = (coder: Coder): AskKind => defineAsk({
   input: z.object({}),
   title: () => `Turn on ${nameOf(coder)}`,
-  run: async ({ actor, ask: { agentId } }) => {
+  run: async ({ actor, ask: { agentId: botId } }) => {
     if (!adapters[coder].connected()) throw new HttpError(409, `Connect your ${adapters[coder].plan} in Settings › Models first.`)
-    const { coders } = await db.selectFrom('agent').select('coders').where('id', '=', agentId).executeTakeFirstOrThrow()
-    await agentService.update({ actor, id: agentId, patch: { coders: [...coders as Coder[], coder] } })
+    const { coders } = await db.selectFrom('agent').select('coders').where('id', '=', botId).executeTakeFirstOrThrow()
+    await botService.update({ actor, id: botId, patch: { coders: [...coders as Coder[], coder] } })
     return `${nameOf(coder)} is on. Hand it work with delegate; read openhut-delegate first.`
   },
 })
@@ -32,7 +32,7 @@ export const coders = definePlugin({
   name: 'coders',
   start: () => void orgScope.each(() => runs.boot()).catch((err: unknown) => log.warn({ event: 'coder.boot_failed', error: messageOf(err) })),
   asks: Object.fromEntries((Object.keys(adapters) as Coder[]).map((coder) => [askOf(coder), turnOn(coder)])),
-  agent: (ctx) => {
+  bot: (ctx) => {
     const on = ctx.agent.coders as Coder[]
     const lines = (Object.keys(adapters) as Coder[]).map((coder) => lineFor({ coder, on: on.includes(coder), preferred: on[0] === coder && on.length > 1 }))
     const secrets = Object.assign({}, ...on.filter((coder) => adapters[coder]).map((coder) => adapters[coder].env(ctx))) as Record<string, string>

@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { record } from '../../../src/features/threads/microphone.ts'
+import { record, VoiceTake } from '../../../src/features/threads/microphone.ts'
 
 function microphone(t: TestContext) {
   const events: string[] = []
@@ -66,4 +66,37 @@ test('a disconnected device releases the capture and cancels the recording timer
   finish()
   await session.done
   assert.deepEqual(events, ['start', 'release', 'close'])
+})
+
+test('cover stops attached and late recorders once, and invalidates a requested send across rapid return', async t => {
+  const { events, finish } = microphone(t)
+  for (const late of [false, true]) {
+    const take = new VoiceTake()
+    const session = await record({ current: () => true, onLevel() {} })
+    assert.ok(session)
+    if (late) take.cancel()
+    assert.equal(take.attach(session.stop), !late)
+    take.cancel()
+    take.cancel()
+    finish()
+    await session.done
+  }
+  assert.deepEqual(events, ['start', 'stop', 'release', 'close', 'start', 'stop', 'release', 'close'])
+  const said: string[] = []
+  const receive = (text: string, send: boolean) => said.push(text + ':' + send)
+  const old = new VoiceTake()
+  old.attach(() => {})
+  old.finish(true)
+  const late = Promise.withResolvers<string>()
+  const pending = old.deliver(() => late.promise, receive)
+  old.cancel()
+  assert.ok(old.controller.signal.aborted)
+  const current = new VoiceTake()
+  current.attach(() => {})
+  current.finish(true)
+  await current.deliver(async () => 'current', receive)
+  late.resolve('old')
+  await pending
+  await old.deliver(async () => 'late decode', receive)
+  assert.deepEqual(said, ['current:true'])
 })

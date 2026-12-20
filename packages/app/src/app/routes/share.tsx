@@ -1,6 +1,7 @@
 import { PageHeader } from '@/components/page-header'
 import { useQuery } from '@tanstack/react-query'
 import { Mark } from '@/components/hut'
+import { SceneLoading } from '@/components/empty-art'
 import { ErrorNote } from '@/components/error-note'
 import { KindTile, retryUnlessGone } from '@/features/artifacts/artifact-card'
 import { SharedArtifact } from '@/features/artifacts/artifact'
@@ -18,13 +19,13 @@ export function SharePage({ token }: { token: string }) {
       title={data ? <>
         <KindTile kind={data.kind} title={data.title} small />
         <span className="truncate font-medium">{data.title}</span>
-        <span className="shrink-0 text-[13px] font-normal text-mute phone:hidden">by {data.agentName}</span>
+        <span title={data.agentName} className="max-w-[40%] shrink-0 truncate text-[13px] font-normal text-mute phone:hidden">by {data.agentName}</span>
       </> : <span className="sr-only">OpenHut</span>}
       actions={<a href="https://openhut.dev" target="_blank" rel="noreferrer" className="ml-auto flex shrink-0 items-center gap-1.5 text-[13px] text-mute no-underline hover:text-ink phone:min-h-11 phone:min-w-11 phone:justify-center" title="Made with OpenHut"><Mark className="size-5" /><span className="max-[400px]:sr-only">Made with OpenHut</span></a>} />
     <div className="relative min-h-0 flex-1 overflow-hidden">
       {data
         ? <NotesMarkdown value={ChatMarkdown}><Viewer view={data} /></NotesMarkdown>
-        : <div className="grid size-full place-items-center p-6 text-center">{gone ? <p className="m-0 text-mute">This link doesn’t work anymore. Ask whoever sent it for a new one.</p> : <ErrorNote message={shared.error?.message} />}</div>}
+        : <div className="grid size-full place-items-center overflow-y-auto p-6 text-center">{shared.isPending && <SceneLoading />}{gone ? <p className="m-0 text-mute">This link doesn’t work anymore. Ask whoever sent it for a new one.</p> : <ErrorNote message={shared.error?.message} />}</div>}
     </div>
   </main>
 }

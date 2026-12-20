@@ -1,15 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { Agent } from '@openhut/common/agents/agent.ts'
+import type { Bot } from '@openhut/common/bots/bot.ts'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { PhoneHeader } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { PersonFace } from '@/components/custom/person-face'
-import { Face, FaceStack } from '@/components/agent-face'
+import { Face, FaceStack } from '@/components/bot-face'
 import { useOwner } from '@/lib/queries/people'
-import { useAgents } from '@/lib/queries/agents'
-import { namesLine, typingLine, usePresence, type AgentLive, type LivePerson } from '@/lib/thread-live'
+import { useBots } from '@/lib/queries/bots'
+import { namesLine, typingLine, usePresence, type BotLive, type LivePerson } from '@/lib/thread-live'
 import { personName } from '@/lib/format'
 import { livePose } from '@/lib/face'
 import { cn } from '@/lib/utils'
@@ -18,23 +18,23 @@ function nameOf(person: Pick<LivePerson, 'name' | 'email'>): string {
   return person.name && !person.name.includes('@') ? person.name : personName(person.email)
 }
 
-const AGENT_WORD: Record<AgentLive['state'], string> = { idle: 'Idle', starting: 'Thinking', thinking: 'Thinking', working: 'Working', replying: 'Replying' }
+const BOT_WORD: Record<BotLive['state'], string> = { idle: 'Idle', starting: 'Thinking', thinking: 'Thinking', working: 'Working', replying: 'Replying' }
 const PERSON_WORD: Record<LivePerson['state'], string> = { viewing: 'Viewing', typing: 'Typing' }
 
-export function useWorkingAgent({ threadId, fallback }: { threadId: string; fallback: Agent }): Agent {
+export function useWorkingBot({ threadId, fallback }: { threadId: string; fallback: Bot }): Bot {
   const id = usePresence(threadId).agent.agentId
-  return useAgents().data?.find((each) => each.id === id) ?? fallback
+  return useBots().data?.find((each) => each.id === id) ?? fallback
 }
 
-export function PresenceFaces({ agent: viewed, threadId, members }: { agent: Agent; threadId: string; members: string[] }) {
+export function PresenceFaces({ bot: viewed, threadId, members }: { bot: Bot; threadId: string; members: string[] }) {
   const { people, agent: live } = usePresence(threadId)
-  const agent = useWorkingAgent({ threadId, fallback: viewed })
-  const all = useAgents().data ?? []
+  const bot = useWorkingBot({ threadId, fallback: viewed })
+  const all = useBots().data ?? []
   const me = useOwner()
-  const agents = members.length > 1 ? members.flatMap((id) => all.find((each) => each.id === id) ?? []) : []
-  const pose = (each: Agent) => each.id === agent.id ? livePose(live.state) : 'idle'
+  const bots = members.length > 1 ? members.flatMap((id) => all.find((each) => each.id === id) ?? []) : []
+  const pose = (each: Bot) => each.id === bot.id ? livePose(live.state) : 'idle'
   const faces = [
-    ...agents.map((each) => ({ key: each.id, name: each.name, face: <Face agent={each} state={pose(each)} size={22} label={each.name} /> })),
+    ...bots.map((each) => ({ key: each.id, name: each.name, face: <Face bot={each} state={pose(each)} size={22} label={each.name} /> })),
     ...people.filter((person) => person.email !== me).map((person) => ({ key: person.id, name: nameOf(person), face: <PersonFace name={nameOf(person)} email={person.email} size={22} /> })),
   ]
   const phone = useMedia(PHONE)
@@ -44,7 +44,7 @@ export function PresenceFaces({ agent: viewed, threadId, members }: { agent: Age
   const trigger = { className: 'flex h-8 items-center rounded-full px-1 transition-opacity hover:opacity-75 phone:min-h-11 phone:min-w-11', 'aria-label': `Here: ${names}` }
   const stack = <FaceStack faces={faces} size={22} max={3} label={names} />
   const rows = <>
-    {(agents.length ? agents : [agent]).map((each) => <Row key={each.id} face={<Face agent={each} state={pose(each)} size={24} />} name={each.name} state={each.id === agent.id ? AGENT_WORD[live.state] : AGENT_WORD.idle} tone={each.id === agent.id && live.state === 'replying' ? 'text-success-foreground' : undefined} />)}
+    {(bots.length ? bots : [bot]).map((each) => <Row key={each.id} face={<Face bot={each} state={pose(each)} size={24} />} name={each.name} state={each.id === bot.id ? BOT_WORD[live.state] : BOT_WORD.idle} tone={each.id === bot.id && live.state === 'replying' ? 'text-success-foreground' : undefined} />)}
     {people.map((person) => <Row key={person.id} face={<PersonFace name={nameOf(person)} email={person.email} size={24} />} name={nameOf(person)} you={person.email === me} state={PERSON_WORD[person.state]} />)}
   </>
   const close = () => setOpen(false)

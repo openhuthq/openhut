@@ -49,7 +49,7 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
     <Row icon={<I icon={SquareLock02Icon} size={20} className="text-hue-violet" />} title="Sign-in" note={`${data.allowedDomains.length === 0 ? 'Any email domain' : data.allowedDomains.length === 1 ? data.allowedDomains[0] : `${data.allowedDomains.length} email domains`} · Passwords ${data.passwordSignIn ? 'on' : 'off'}`}>{edit('sign-in', 'Edit')}</Row>
     <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-slate" />} title="Address" note={data.address.url ? `${data.address.url} · ${data.address.proxy ? 'HTTPS by your proxy' : https}` : 'Not set'}>{edit('address', 'Edit')}</Row>
     <Row icon={<I icon={Mail01Icon} size={20} className="text-hue-blue" />} title="Email" note={data.smtp.set ? `${data.smtp.host}:${data.smtp.port} · from ${data.smtp.from}` : 'Not set up'}>{edit('email', data.smtp.set ? 'Edit' : 'Set up')}</Row>
-    <Row icon={<I icon={Analytics01Icon} size={20} className="text-hue-green" />} title="Share usage data" note={data.usageData ? 'Tells us when an agent finishes, someone joins or a model is connected' : 'Off'}>
+    <Row icon={<I icon={Analytics01Icon} size={20} className="text-hue-green" />} title="Share usage data" note={data.usageData ? 'Tells us when a bot finishes, someone joins or a model is connected' : 'Off'}>
       <Switch className={PHONE_SWITCH} disabled={update.isPending} checked={data.usageData} aria-label="Share usage data" onCheckedChange={(on) => on ? setAsking(true) : update.mutate({ usageData: false })} />
     </Row>
     {data.usageData && hostname && <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-slate" />} title="Include server hostname" note={`Send ${hostname} with usage events to openhut.dev`}>
@@ -62,8 +62,8 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
     {opened === 'google-sign-in' && <GoogleSignInSheet settings={data} />}
     {opened === 'email' && <SmtpSheet settings={data} />}
     {githubDialog(<label className="flex flex-wrap items-center gap-3 border-t border-hair pt-4">
-      <span className="grid min-w-0 flex-1 gap-0.5"><span className="text-[13px] text-ink">Sign agents’ work</span><span className="text-xs text-mute">{data.githubFooter ? 'Adds “Opened by <agent>, an AI agent” under their pull requests, issues and first comments' : 'Off · no footer'}</span></span>
-      <Switch className={PHONE_SWITCH} disabled={footer.isPending} checked={data.githubFooter} aria-label="Sign agents’ work on GitHub" onCheckedChange={(on) => footer.mutate({ githubFooter: on })} />
+      <span className="grid min-w-0 flex-1 gap-0.5"><span className="text-[13px] text-ink">Sign bots’ work</span><span className="text-xs text-mute">{data.githubFooter ? 'Adds “Opened by <bot>, an AI bot” under their pull requests, issues and first comments' : 'Off · no footer'}</span></span>
+      <Switch className={PHONE_SWITCH} disabled={footer.isPending} checked={data.githubFooter} aria-label="Sign bots’ work on GitHub" onCheckedChange={(on) => footer.mutate({ githubFooter: on })} />
       <Feedback className="basis-full" error={footer.error} message="Couldn’t change the GitHub signature. Check the switch and try again." />
     </label>)}
   </Rows>
@@ -74,7 +74,7 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
 function ShareDialog({ busy, onClose, onShare }: { busy: boolean; onClose: () => void; onShare: () => void }) {
   return <DialogCard phoneTitle="Share usage data?" onClose={onClose} className="w-[440px] gap-4 p-6 whitespace-normal phone:px-4">
     <DialogTitle className="text-base font-medium phone:hidden">Share usage data?</DialogTitle>
-    <p className="m-0 text-sm text-body">OpenHut would tell us when an agent finishes a run, someone joins your team, or you connect your first model. Each event has a random ID, the time and your version. We record the server’s country. A run adds how long it took, how many tokens it used, whether it worked, and whether a person or a schedule started it.</p>
+    <p className="m-0 text-sm text-body">OpenHut would tell us when a bot finishes a run, someone joins your team, or you connect your first model. Each event has a random ID, the time and your version. We record the server’s country. A run adds how long it took, how many tokens it used, whether it worked, and whether a person or a schedule started it.</p>
     <p className="m-0 text-sm text-ink">We never send names, emails, messages or files. Sharing your server hostname is a separate choice.</p>
     <div className="flex justify-end gap-2"><Button type="button" variant="secondary" disabled={busy} onClick={onClose}>Keep it off</Button><Button type="button" disabled={busy} onClick={onShare}>Share</Button></div>
   </DialogCard>
@@ -122,7 +122,7 @@ function AddressSheet({ settings }: { settings: InstallSettings }) {
       update.mutate({ address: origin }, { onSuccess: () => { if (URL.canParse(origin) && new URL(origin).origin !== location.origin) location.assign(`${new URL(origin).origin}/login`); else close() } })
     }}
     foot={<><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>{update.isPending ? <Busy label="Saving…" /> : <Button type="submit">Save</Button>}</>}>
-    <Field label="Address" error={fieldError(update.error, 'address')}><Input mono type="url" required value={address} onInput={(event) => setAddress(event.currentTarget.value)} placeholder="https://agents.example.com" autoComplete="off" /></Field>
+    <Field label="Address" error={fieldError(update.error, 'address')}><Input mono type="url" required value={address} onInput={(event) => setAddress(event.currentTarget.value)} placeholder="https://bots.example.com" autoComplete="off" /></Field>
   </SetupSheet>
 }
 

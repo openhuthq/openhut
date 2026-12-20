@@ -9,7 +9,7 @@ import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { I, Loading } from '@/components/kit'
 import { CardReply } from '@/features/threads/components/card'
-import { useAgent } from '@/lib/queries/agents'
+import { useBot } from '@/lib/queries/bots'
 import { webhookSetupQuery } from '@/features/threads/api/threads'
 import { CARD_BUTTON, CARD_SECONDARY, CARD_SHELL, CardBody, CardFoot, CardHead } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
@@ -25,12 +25,12 @@ export type WebhookSetup = z.infer<typeof WebhookSetup>
 
 export const doneText = (card: WebhookSetup) => `Done: ${card.title}`
 
-export function WebhookSetupCard({ agentId, card, done }: { agentId: string; card: WebhookSetup; done: boolean }) {
+export function WebhookSetupCard({ botId, card, done }: { botId: string; card: WebhookSetup; done: boolean }) {
   const reply = useContext(CardReply)
   const [sent, setSent] = useState(false)
-  const agent = useAgent(agentId)
-  const enabled = agent.isSuccess && !agent.isPlaceholderData && agent.fetchStatus === 'idle' && agent.data.canEdit
-  const values = useQuery({ ...webhookSetupQuery({ agentId, webhookId: card.webhookId }), enabled, staleTime: 0 })
+  const bot = useBot(botId)
+  const enabled = bot.isSuccess && !bot.isPlaceholderData && bot.fetchStatus === 'idle' && bot.data.canEdit
+  const values = useQuery({ ...webhookSetupQuery({ botId, webhookId: card.webhookId }), enabled, staleTime: 0 })
   if (!enabled) return null
   const credentials = values.isSuccess && values.fetchStatus === 'idle' ? values.data : undefined
   const brand = brandOf(card.openUrl)

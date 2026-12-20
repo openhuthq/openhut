@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { DEFAULT_SOUL } from '@openhut/common/agents/soul.ts'
+import { DEFAULT_SOUL } from '@openhut/common/bots/soul.ts'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { Kysely, PGliteDialect, PostgresDialect, sql, type Selectable } from 'kysely'
@@ -84,7 +84,7 @@ export async function migrate(): Promise<void> {
 export async function creditsOffModels(): Promise<void> {
   const managed = `org_id in (select org_id from setting where name = 'provider_label_openrouter')`
   const has = (name: string) => `exists (select 1 from setting where setting.org_id = agent.org_id and name = '${name}')`
-  const agents = await query(`update agent set model = case
+  const bots = await query(`update agent set model = case
     when ${has('seat_token')} then 'claude:sonnet'
     when ${has('codex_tokens')} then 'codex:gpt-6.3-astra'
     when not (${managed}) and ${has('provider_key_openrouter')} and exists (
@@ -97,8 +97,8 @@ export async function creditsOffModels(): Promise<void> {
     or (name = 'default_model' and value like 'credits:%') or (name = 'voice_provider' and value = 'credits')
     or (${managed} and (name in ('provider_key_openrouter', 'provider_models_openrouter', 'provider_label_openrouter')
       or (name = 'default_model' and value like 'openrouter:%') or (name = 'voice_provider' and value = 'openrouter')))`)
-  if (!agents.changed && !rows.changed) return
-  log.info({ event: 'db.credits_off_models', agents: agents.changed, settings: rows.changed })
+  if (!bots.changed && !rows.changed) return
+  log.info({ event: 'db.credits_off_models', agents: bots.changed, settings: rows.changed })
   const { settings } = await import('./settings.ts')
   await settings.reload()
 }
@@ -264,7 +264,7 @@ async function oneMemoryList(): Promise<void> {
     list.entries.push(...(row.body ?? '').split(/\n§\n/).map((entry) => entry.trim()).filter(Boolean))
     lists.set(row.agent_id, list)
   }
-  for (const [agentId, { org, entries }] of lists) await sql`insert into memory (org_id, agent_id, entries) values (${org}, ${agentId}, ${entries}) on conflict do nothing`.execute(db)
+  for (const [botId, { org, entries }] of lists) await sql`insert into memory (org_id, agent_id, entries) values (${org}, ${botId}, ${entries}) on conflict do nothing`.execute(db)
   await sql`drop table agent_memory`.execute(db)
 }
 

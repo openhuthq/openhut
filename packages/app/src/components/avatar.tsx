@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
+import { TOUCH, useMedia } from '@/lib/media'
 import { mount, type AvatarState } from '@openhut/common/brand/avatars.js'
 
 type Props = {
@@ -11,7 +12,9 @@ type Props = {
   fallback?: string
 }
 
-export function Avatar({ head, color, state = 'idle', still, size, className, fallback }: Props) {
+export function Avatar({ head, color, state = 'idle', still: fixed, size, className, fallback }: Props) {
+  const touch = useMedia(TOUCH)
+  const still = fixed || touch
   const host = useRef<HTMLSpanElement>(null)
   const avatar = useRef<ReturnType<typeof mount> | null>(null)
   useLayoutEffect(() => {

@@ -1,7 +1,7 @@
-import type { Coder } from '@openhut/common/agents/agent.ts'
+import type { Coder } from '@openhut/common/bots/bot.ts'
 import type { Step } from '@openhut/common/threads/progress.ts'
 import type { ToolCall } from '@openhut/common/threads/thread.ts'
-import type { AgentCtx } from '../../core/agent.ts'
+import type { BotCtx } from '../../core/bot.ts'
 
 export const NOTE_CHARS = 2000
 
@@ -24,7 +24,7 @@ export type Adapter = {
   resumeEnv?: string
   newSession?: () => string
   connected: () => boolean
-  env: (ctx: Pick<AgentCtx, 'gateway' | 'token'>) => Record<string, string>
+  env: (ctx: Pick<BotCtx, 'gateway' | 'token'>) => Record<string, string>
   line: (x: { args: string[]; session: string; resume: boolean; threadId: string }) => string
   read: (log: string) => Read
 }

@@ -47,7 +47,7 @@ export const codex: Adapter = {
   plan: 'ChatGPT plan',
   does: 'code work or images',
   npm: '@openai/codex',
-  tip: 'For images, ask it to save the file, then attach it with MEDIA:<path>. Good for a second opinion on a change the other coding agent made.',
+  tip: 'For images, ask it to save the file, then attach it with MEDIA:<path>. Good for a second opinion on a change the other coder made.',
   connected: () => !!settings.codexTokens(),
   env: ({ gateway, token }) => ({ CODEX_FLAGS: flagsOf(gateway), OPENAI_API_KEY: token, CODEX_API_KEY: token }),
   line: ({ args, session, resume, threadId }) => `codex $CODEX_FLAGS ${appsFor(threadId)} exec --json --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox ${resume ? `resume ${session} ` : ''}${args.filter((arg) => !DROP.has(arg)).map(quoted).join(' ')}`,
