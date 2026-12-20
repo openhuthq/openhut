@@ -1,6 +1,6 @@
 import type { WebSocket as Socket } from '@fastify/websocket'
 import type { FastifyRequest } from 'fastify'
-import { SCREEN_PORT } from '../../agentd/network/ports.ts'
+import { SCREEN_PORT } from '../../agentd/ports.ts'
 import { sleep } from '../../server/bots/sleep.ts'
 import { botService } from '../../server/bots/bot-service.ts'
 import { agentd, computerEvents, forgetPort, portOf, type Hop } from '../../server/platform/agentd.ts'

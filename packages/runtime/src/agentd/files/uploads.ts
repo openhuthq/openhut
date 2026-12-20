@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { closeSync, constants, existsSync, fchownSync, fstatSync, lstatSync, mkdirSync, openSync, readlinkSync, readSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { BOT_OWNER as owner } from '../host.ts'
 import { openInside } from './safe-fs.ts'
 
 export const MAX_FILE_BYTES = 100 << 20
@@ -10,8 +11,6 @@ const UPLOADS = 'uploads'
 const NAME = /^[\p{L}\p{N}_(+,=@][\p{L}\p{N}._ ()+,=@-]{0,127}$/u
 const MAX_DEPTH = 32
 const PROC = existsSync('/proc/self/fd')
-
-type Owner = { uid: number; gid: number }
 
 export function isUploadName(value: unknown): value is string {
   return typeof value === 'string' && NAME.test(value) && Buffer.byteLength(value) <= MAX_NAME_BYTES
@@ -23,9 +22,9 @@ export function isHomePath(value: unknown): value is string {
   return segments.length <= MAX_DEPTH && segments.every((segment) => segment && segment !== '.' && segment !== '..' && !segment.includes('\0'))
 }
 
-export function replaceUpload({ home, name, body, owner, trash }: { home: string; name: string; body: Buffer; owner?: Owner; trash: string }): string {
+export function replaceUpload({ home, name, body, trash }: { home: string; name: string; body: Buffer; trash: string }): string {
   const part = `.openhut-${randomBytes(8).toString('hex')}.part`
-  if (!saveNew({ root: home, dir: UPLOADS, names: [part], body, owner })) throw new Error('the new copy could not be written')
+  if (!saveNew({ root: home, dir: UPLOADS, name: part, body })) throw new Error('the new copy could not be written')
   within({ dir: home, expected: home, work: (here) => within({ dir: `${here}${UPLOADS}`, expected: `${home}/${UPLOADS}`, work: (uploads) => {
     try {
       lstatSync(`${uploads}${name}`)
@@ -39,7 +38,7 @@ export function replaceUpload({ home, name, body, owner, trash }: { home: string
   return `${UPLOADS}/${name}`
 }
 
-export function saveNew({ root, dir, names, body, owner }: { root: string; dir: string; names: string[]; body: Buffer; owner?: Owner }): string | undefined {
+export function saveNew({ root, dir, name, body }: { root: string; dir: string; name: string; body: Buffer }): boolean {
   const [first, ...rest] = dir.split('/')
   return within({ dir: root, expected: root, work: (here) => {
     try {
@@ -48,23 +47,20 @@ export function saveNew({ root, dir, names, body, owner }: { root: string; dir: 
       if (!isCode(e, 'EEXIST')) throw e
     }
     if (rest.length) {
-      if (owner) within({ dir: `${here}${first}`, expected: `${root}/${first}`, work: (inside) => chownDir({ dir: inside, owner }) })
-      return saveNew({ root: `${root}/${first}`, dir: rest.join('/'), names, body, owner })
+      if (owner) within({ dir: `${here}${first}`, expected: `${root}/${first}`, work: chownDir })
+      return saveNew({ root: `${root}/${first}`, dir: rest.join('/'), name, body })
     }
     return within({ dir: `${here}${dir}`, expected: `${root}/${dir}`, work: (inside) => {
-      if (owner) chownDir({ dir: inside, owner })
-      for (const name of names) {
-        const fd = createQuietly(`${inside}${name}`)
-        if (fd === undefined) continue
-        try {
-          writeFileSync(fd, body)
-          if (owner) fchownSync(fd, owner.uid, owner.gid)
-        } finally {
-          closeSync(fd)
-        }
-        return name
+      if (owner) chownDir(inside)
+      const fd = createQuietly(`${inside}${name}`)
+      if (fd === undefined) return false
+      try {
+        writeFileSync(fd, body)
+        if (owner) fchownSync(fd, owner.uid, owner.gid)
+      } finally {
+        closeSync(fd)
       }
-      return undefined
+      return true
     } })
   } })
 }
@@ -147,10 +143,10 @@ function moved(): Error {
   return new Error('the bot\'s home folder isn\'t where it should be')
 }
 
-function chownDir({ dir, owner }: { dir: string; owner: Owner }): void {
+function chownDir(dir: string): void {
   const fd = openSync(`${dir}.`, constants.O_RDONLY | constants.O_DIRECTORY)
   try {
-    fchownSync(fd, owner.uid, owner.gid)
+    if (owner) fchownSync(fd, owner.uid, owner.gid)
   } finally {
     closeSync(fd)
   }

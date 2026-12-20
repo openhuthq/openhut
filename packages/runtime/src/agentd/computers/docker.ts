@@ -1,16 +1,15 @@
-import { execFile, spawn } from 'node:child_process'
-import { promisify } from 'node:util'
-import { FIREWALL } from '../network/ports.ts'
-import { botIp, freshNetwork } from '../network/subnet.ts'
-import { cli, EXEC, errorText, isRecord } from '../util.ts'
-import type { Exec, Mount, Sandboxes, SandboxSpec, SandboxState } from './sandbox.ts'
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { config, installed } from '../config.ts'
+import { hostFiles } from '../files/files.ts'
+import { cli, EXEC, errorText, exec, isRecord } from '../util.ts'
+import type { Exec, Mount, Computers, ComputerSpec, ComputerState } from './computer.ts'
 
-const exec = promisify(execFile)
-
+const FIREWALL = installed('agents-firewall.sh')
 
 let runsc: Promise<boolean> | undefined
 
-export const docker: Sandboxes = {
+export const docker: Computers = {
   name: 'docker',
 
   async ready() {
@@ -27,7 +26,7 @@ export const docker: Sandboxes = {
     const name = `ag-${spec.id}`
     await cli('rm', '-f', name).catch(ignoreMissing)
     await freshNetwork({ id: spec.id, net: spec.net })
-    await cli(...createArgs({ spec: { ...spec, image: await digestOf(spec.image) }, gvisor: await gvisorOn(spec.image) }))
+    await cli(...createArgs({ spec, gvisor: await gvisorOn(spec.image) }))
   },
 
   async set(id, state, seconds = 10) {
@@ -64,7 +63,7 @@ export const docker: Sandboxes = {
       ...runtimeArgs(await gvisorOn(spec.image)), ...['--user', spec.user, '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges'],
       ...envArgs(spec.env), ...spec.mounts.flatMap(mountArgs), ...spec.tmpfs.flatMap(tmpfsArgs),
       ...['--entrypoint', spec.entrypoint],
-      ...[await digestOf(spec.image), ...command],
+      ...[spec.image, ...command],
     ]
     const running = exec('docker', args, EXEC)
     if (input !== undefined) running.child.stdin?.end(input)
@@ -87,10 +86,20 @@ export const docker: Sandboxes = {
     const rows: unknown = JSON.parse(out)
     return (Array.isArray(rows) ? rows : []).flatMap(stateOf)
   },
+
+  files: hostFiles((req) => docker.run(req)),
+
+  hasBrowser: () => existsSync(config.agentBrowser),
+
+  browserEvents: (id) => docker.exec({ id, command: ['node', '/opt/computer/bridge.mjs'], stdin: true }),
+
+  async restoreFirewall() {
+    await exec(FIREWALL, [], EXEC)
+  },
 }
 
-export function createArgs({ spec, gvisor }: { spec: SandboxSpec; gvisor: boolean }): string[] {
-  const labels = { 'openhut.agent': spec.id, 'agent.digest': spec.image, ...spec.labels }
+export function createArgs({ spec, gvisor }: { spec: ComputerSpec; gvisor: boolean }): string[] {
+  const labels = { 'openhut.agent': spec.id, ...spec.labels }
   return [
     'create',
     ...['--name', `ag-${spec.id}`, '--hostname', spec.id, '--restart', 'no'],
@@ -98,7 +107,7 @@ export function createArgs({ spec, gvisor }: { spec: SandboxSpec; gvisor: boolea
     ...runtimeArgs(gvisor),
     ...['--user', spec.user, '--init', '--entrypoint', spec.entrypoint],
     ...['--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges'],
-    ...['--pids-limit', '512', '--memory', sizeOf(spec.memoryMib), '--cpus', String(spec.cpus), '--log-opt', 'max-size=10m', '--log-opt', 'max-file=3'],
+    ...['--pids-limit', '512', '--memory', `${spec.memoryMib}m`, '--cpus', String(spec.cpus), '--log-opt', 'max-size=10m', '--log-opt', 'max-file=3'],
     ...['--network', `ag-${spec.id}`, '--ip', botIp(spec.net ?? 0)],
     ...envArgs(spec.env),
     ...spec.mounts.flatMap(mountArgs),
@@ -139,17 +148,11 @@ function mountArgs(mount: Mount) {
   return ['--mount', `type=bind,src=${mount.host},dst=${mount.guest}${mount.readOnly ? ',readonly' : ''}`]
 }
 
-function tmpfsArgs(tmpfs: SandboxSpec['tmpfs'][number]) {
-  return ['--tmpfs', `${tmpfs.guest}:${tmpfs.readOnly ? 'ro' : 'rw,nosuid'},size=${sizeOf(tmpfs.sizeMib)}`]
+function tmpfsArgs(tmpfs: ComputerSpec['tmpfs'][number]) {
+  return ['--tmpfs', `${tmpfs.guest}:rw,nosuid,size=${tmpfs.sizeMib}m`]
 }
 
-function sizeOf(mib: number) {
-  if (mib >= 1024 && mib % 1024 === 0) return `${mib / 1024}g`
-  if (Number.isInteger(mib)) return `${mib}m`
-  return `${Math.round(mib * 1024)}k`
-}
-
-function stateOf(row: unknown): SandboxState[] {
+function stateOf(row: unknown): ComputerState[] {
   const config = isRecord(row) ? row.Config : undefined
   const state = isRecord(row) ? row.State : undefined
   const raw = isRecord(config) && isRecord(config.Labels) ? config.Labels : {}
@@ -160,11 +163,31 @@ function stateOf(row: unknown): SandboxState[] {
   return [{ id, running: state.Running === true, paused: state.Paused === true, startedAt, labels }]
 }
 
-async function digestOf(image: string) {
-  return cli('image', 'inspect', '--format', '{{index .RepoDigests 0}}', image).catch(() => image)
-}
-
 function ignoreMissing(e: unknown) {
   if (!/No such (container|network)|not found/i.test(errorText(e))) throw e
   return ''
+}
+
+export const hostIp = (net: number): string => `10.200.${net}.1`
+const botIp = (net: number): string => `10.200.${net}.2`
+
+async function freshNetwork({ id, net }: { id: string; net: number }): Promise<void> {
+  await cli('network', 'rm', `ag-${id}`).catch(() => undefined)
+  const create = () => cli('network', 'create', '--subnet', subnetOf(net), '--gateway', hostIp(net), '--label', `openhut.agent=${id}`, `ag-${id}`)
+  await create().catch(async (err: unknown) => {
+    if (!/overlap/i.test(errorText(err))) throw err
+    await dropUnused(subnetOf(net))
+    return create()
+  })
+}
+
+function subnetOf(net: number): string {
+  return `10.200.${net}.0/24`
+}
+
+async function dropUnused(subnet: string): Promise<void> {
+  for (const name of (await cli('network', 'ls', '--filter', 'name=ag-', '--format', '{{.Name}}')).split('\n').filter(Boolean)) {
+    const used = await cli('network', 'inspect', '--format', '{{range .IPAM.Config}}{{.Subnet}}{{end}}', name).catch(() => '')
+    if (used === subnet) await cli('network', 'rm', name).catch(() => undefined)
+  }
 }

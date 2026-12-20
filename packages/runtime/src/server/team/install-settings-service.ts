@@ -9,6 +9,7 @@ import { emit } from '../platform/events.ts'
 import { HttpError } from '../platform/http-error.ts'
 import { settings } from '../platform/settings.ts'
 import { smtp } from '../integrations/smtp/smtp.ts'
+import { emails } from '../integrations/smtp/templates.ts'
 import { connectionService } from '../../plugins/connections/connection-service.ts'
 import { sharedGoogleClient } from '../../plugins/connections/google.ts'
 import { requireAdmin, type Caller } from './identity.ts'
@@ -89,7 +90,7 @@ export const installSettingsService = {
     requireAdmin(actor)
     const server = settings.smtp()
     if (!server) throw new HttpError(409, 'Set up email first.')
-    await smtp.send({ server, to: actor.email, subject: 'OpenHut test email', text: `Email from ${publicAddress()} works. Invites and password resets can go out now.` })
+    await smtp.send({ server, to: actor.email, ...emails.test(publicAddress()) })
     return { object: 'test_email', to: actor.email }
   },
 }

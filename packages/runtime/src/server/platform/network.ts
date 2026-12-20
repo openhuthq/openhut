@@ -2,7 +2,7 @@ import { lookup as lookupAll, type LookupAddress, type LookupOptions } from 'nod
 import { lookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
 import { Agent, buildConnector } from 'undici'
-import { BOT_API_PORT } from '../../agentd/network/ports.ts'
+import { BOT_API_PORT } from '../../agentd/ports.ts'
 import { config } from './config.ts'
 
 export const BOTS_RANGE = '10.200.0.0'

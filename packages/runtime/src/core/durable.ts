@@ -19,7 +19,8 @@ export function durable<T extends object>(name: string, mode: Mode, run: Run<T>,
     async send(key, data, { afterMs } = {}) {
       if (config.durableInline) return afterMs ? undefined : run(data, { last: true, attempt: 0 })
       if (!boss) throw new Error(`Durable tasks aren't started yet, so ${name} can't run.`)
-      await boss.send(name, { ...data, org_id: orgScope.current() }, { ...mode === 'latest' ? { singletonKey: key } : { group: { id: key } }, ...afterMs && { startAfter: Math.ceil(afterMs / 1000) } })
+      const sent = await boss.send(name, { ...data, org_id: orgScope.current() }, { ...mode === 'latest' ? { singletonKey: key } : { group: { id: key } }, ...afterMs && { startAfter: Math.ceil(afterMs / 1000) } })
+      if (!sent && mode === 'each') throw new Error(`Could not schedule ${name}.`)
     },
   }
 }

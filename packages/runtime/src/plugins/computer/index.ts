@@ -1,6 +1,8 @@
 import { definePlugin } from '../../core/plugin.ts'
 import { computerRoutes } from './routes.ts'
 
+const CLEANUP = 'Check free disk space before large installs or builds. When you finish a task, clean up temporary files, caches and reinstallable dependencies you created in disposable worktrees. Keep user files, uncommitted changes and anything another task may need.'
+
 const BROWSER_NOTE = `## Web browser
 
 You have a real web browser. Drive it from the terminal with \`agent-browser\`:
@@ -17,5 +19,5 @@ Never reach the browser another way while a person is using it: no second agent-
 export const computer = definePlugin({
   name: 'computer',
   routes: () => ({ '/api/bots': computerRoutes }),
-  bot: ({ agent: bot }) => ({ instructions: bot.web_browser ? BROWSER_NOTE : '' }),
+  bot: ({ agent: bot }) => ({ instructions: [bot.code_execution && CLEANUP, bot.web_browser && BROWSER_NOTE].filter(Boolean).join('\n\n') }),
 })

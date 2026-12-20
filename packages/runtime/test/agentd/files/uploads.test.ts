@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { isHomePath, isUploadName, MAX_FILE_BYTES, readHomeFile, removeUploads, replaceUpload, statHomeFiles } from '../../../src/agentd/home/uploads.ts'
+import { isHomePath, isUploadName, MAX_FILE_BYTES, readHomeFile, removeUploads, replaceUpload, statHomeFiles } from '../../../src/agentd/files/uploads.ts'
 
 const base = realpathSync(mkdtempSync(`${tmpdir()}/files-`))
 const home = `${base}/agent/home`
@@ -61,60 +61,27 @@ const RACES = {
 }
 
 for (const [race, arrange] of Object.entries(RACES)) {
-  test(`a bot atomically swapping ${race} mid-upload gets nothing out, and agentd's own folder never moves`, { skip: !python && 'needs python3 for an atomic swap' }, async () => {
+  test(`a bot atomically swapping ${race} gets no upload out and no file outside deleted`, { skip: !python && 'needs python3 for an atomic swap' }, async () => {
     const base = realpathSync(mkdtempSync(`${tmpdir()}/race-`))
     const raceHome = `${base}/agent/home`
     const outside = `${base}/outside`
     mkdirSync(`${raceHome}/uploads`, { recursive: true })
     mkdirSync(`${outside}/uploads`, { recursive: true })
-    const swapper = spawn('python3', ['-I', '-c', SWAP, ...arrange({ home: raceHome, outside })], { stdio: 'ignore' })
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    const cwd = process.cwd()
-    let saved = 0
-    let refused = 0
-    for (const end = Date.now() + 4000; Date.now() < end && !readdirSync(`${outside}/uploads`).length;) {
-      try {
-        saveUpload({ home: raceHome, name: `upload-${saved + refused}.txt`, body: Buffer.from('owner bytes') })
-        saved++
-      } catch {
-        refused++
-      }
-      assert.equal(process.cwd(), cwd)
-    }
-    swapper.kill()
-    assert.ok(saved > 0 && refused > 0, `saved ${saved}, refused ${refused}`)
-    assert.deepEqual(readdirSync(`${outside}/uploads`), [])
-    assert.deepEqual(readdirSync(outside), ['uploads'])
-  })
-}
-
-for (const [race, arrange] of Object.entries(RACES)) {
-  test(`a bot atomically swapping ${race} while its uploads are deleted never gets a file outside deleted`, { skip: !python && 'needs python3 for an atomic swap' }, async () => {
-    const base = realpathSync(mkdtempSync(`${tmpdir()}/race-rm-`))
-    const raceHome = `${base}/agent/home`
-    const outside = `${base}/outside`
-    mkdirSync(`${raceHome}/uploads`, { recursive: true })
-    mkdirSync(`${outside}/uploads`, { recursive: true })
-    const names = Array.from({ length: 20 }, (_, index) => `victim-${index}.txt`)
+    const names = Array.from({ length: 20 }, (_, index) => `victim-${index}.txt`).sort()
     for (const name of names) writeFileSync(`${outside}/uploads/${name}`, 'not yours')
     const swapper = spawn('python3', ['-I', '-c', SWAP, ...arrange({ home: raceHome, outside })], { stdio: 'ignore' })
     await new Promise((resolve) => setTimeout(resolve, 300))
     const cwd = process.cwd()
-    let rounds = 0
-    for (const end = Date.now() + 3000; Date.now() < end; rounds++) {
-      for (const name of names) {
-        try {
-          writeFileSync(`${raceHome}/uploads/${name}`, 'mine')
-        } catch {}
-      }
-      try {
-        removeUploads({ home: raceHome, names })
-      } catch {}
+    const tried = { saved: 0, notSaved: 0, removed: 0, notRemoved: 0 }
+    for (const end = Date.now() + 4000; Date.now() < end;) {
+      try { saveUpload({ home: raceHome, name: `upload-${tried.saved}.txt`, body: Buffer.from('owner bytes') }); tried.saved++ } catch { tried.notSaved++ }
+      try { removeUploads({ home: raceHome, names }); tried.removed++ } catch { tried.notRemoved++ }
       assert.equal(process.cwd(), cwd)
     }
     swapper.kill()
-    assert.ok(rounds > 10)
-    assert.deepEqual(readdirSync(`${outside}/uploads`).sort(), [...names].sort())
+    assert.ok(Object.values(tried).every((count) => count > 0), JSON.stringify(tried))
+    assert.deepEqual(readdirSync(`${outside}/uploads`).sort(), names)
+    assert.deepEqual(readdirSync(outside), ['uploads'])
   })
 }
 

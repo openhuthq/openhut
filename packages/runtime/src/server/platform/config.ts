@@ -46,7 +46,9 @@ function apnsOf(value: string | undefined): { host: string; team: string; keyId:
 function smtpOf(value: string | undefined): { host: string; port: number; user: string; password: string; from: string } | undefined {
   if (!value) return undefined
   const url = new URL(value)
-  return { host: url.hostname, port: Number(url.port) || 465, user: decodeURIComponent(url.username), password: decodeURIComponent(url.password), from: url.searchParams.get('from') ?? '' }
+  // Existing Cloud deployments still have the old sender in OPENHUT_SMTP.
+  const from = url.searchParams.get('from') ?? ''
+  return { host: url.hostname, port: Number(url.port) || 465, user: decodeURIComponent(url.username), password: decodeURIComponent(url.password), from: from === 'sign-in@openhut.dev' ? 'no-reply@openhut.dev' : from }
 }
 
 const unslashed = (url: string | undefined): string | undefined => url?.replace(/\/$/, '')
@@ -64,7 +66,7 @@ export const config = {
   databaseUrl: env.get('DATABASE_URL').asString(), // Cloud: postgres://user:password@host/database, used instead of the PGlite folder in dataDir
   googleSignInClient: googleClient('GOOGLE'), // Cloud login at /auth/google/callback
   googleAgentClient: googleClient('GOOGLE_AGENT'), // Workspace MCP connections at /oauth/callback
-  smtp: smtpOf(env.get('OPENHUT_SMTP').asString()), // Cloud: smtps://user:password@host:465?from=sign-in@example.com, for sign-in links and invites
+  smtp: smtpOf(env.get('OPENHUT_SMTP').asString()), // Cloud: smtps://user:password@host:465?from=no-reply@openhut.dev, for sign-in links and invites
   filesS3: s3Of(env.get('OPENHUT_FILES_S3').asString()), // https://<key id>:<secret>@<account>.r2.cloudflarestorage.com/<bucket>: chat files' bytes go to this bucket (R2 or any S3) instead of the database
   apns: apnsOf(env.get('OPENHUT_APNS').asString()), // Cloud: https://<team id>:<key id>@api.push.apple.com?key=<the .p8 file, base64url>, to push bot replies to the iPhone app (api.sandbox.push.apple.com for Xcode builds)
   port: env.get('PORT').default('8787').asPortNumber(), // the server's HTTP port

@@ -1,27 +1,20 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { once } from 'node:events'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { setTimeout as sleep } from 'node:timers/promises'
-import { fileURLToPath } from 'node:url'
-import { MAX_FILE_BASE64 } from '../../src/agentd/home/uploads.ts'
 
 const data = mkdtempSync(join(tmpdir(), 'agentd-'))
 const sock = join(data, 'agentd.sock')
-const agentd = spawn(process.execPath, [fileURLToPath(new URL('../../src/agentd/agentd.ts', import.meta.url))], {
-  env: { ...process.env, OPENHUT_FAKE_SANDBOX: '1', AGENTD_DATA: data, AGENTD_SOCK: sock },
-  stdio: ['ignore', 'pipe', 'inherit'],
-})
-after(() => {
-  agentd.kill()
-  rmSync(data, { recursive: true, force: true })
-})
-let started = ''
-agentd.stdout.on('data', (chunk) => { started += chunk })
-await until(() => started.includes('agentd on'))
+Object.assign(process.env, { OPENHUT_FAKE_SANDBOX: '1', AGENTD_DATA: data, AGENTD_SOCK: sock })
+const { server } = await import('../../src/agentd/agentd.ts')
+const { MAX_FILE_BASE64 } = await import('../../src/agentd/files/uploads.ts')
+const { createArgs } = await import('../../src/agentd/computers/docker.ts')
+const { inMemory } = await import('../../src/agentd/computers/memory.ts')
+if (!server.listening) await once(server, 'listening')
+after(() => server.close())
 
 const FILES = { 'box.json': '{"env":{}}\n', 'env.sh': 'export A=1\n' }
 
@@ -39,13 +32,11 @@ test('removing a paused bot leaves agentd running', { timeout: 10_000 }, async (
   const id = 'ag_holdrm01'
   await pausing(id)
   assert.equal((await call({ cmd: 'rm', id })).ok, true)
-  await sleep(500)
-  assert.equal(agentd.exitCode, null)
   assert.equal((await call({ cmd: 'ps' })).ok, true)
 })
 
-test('a write body over the limit is refused even when its newline arrives in the same chunk', async () => {
-  const reply = await call({ cmd: 'write', id: 'ag_bigwrite', path: 'home/uploads/big.txt' }, 'A'.repeat(MAX_FILE_BASE64 + 4))
+test('a write body over the limit is refused', async () => {
+  const reply = await call({ cmd: 'write', id: 'ag_bigwrite', path: 'home/uploads/big.txt', body: 'A'.repeat(MAX_FILE_BASE64 + 4) })
   assert.equal(reply.ok, false, JSON.stringify(reply))
   assert.match(reply.error ?? '', /too large/, JSON.stringify(reply))
 })
@@ -62,7 +53,7 @@ test('a delete that came by sync keeps the bot in a 30-day trash; old trash is p
   assert.equal((await call({ cmd: 'ps' })).states?.[id], undefined)
 })
 
-test('apply brings the sandbox to what was asked: created, started, left alone, restarted, paused and woken', async () => {
+test('apply brings the computer to what was asked: created, started, left alone, restarted, paused and woken', async () => {
   const id = 'ag_applyst1'
   const apply = (more: object) => call({ cmd: 'apply', id, net: 2, files: FILES, browser: false, ...more })
   assert.equal((await apply({ running: false })).change, 'created')
@@ -93,7 +84,7 @@ test('pause and resume: resume unpauses, starts a stopped one, and says when the
   assert.equal((await call({ cmd: 'ps' })).states?.[id], 'running')
 })
 
-test('a running bot takes new files live, and a new box spec waits for a restart unless asked for one', async () => {
+test('a running bot takes new files live, and a new computer spec waits for a restart unless asked for one', async () => {
   const id = 'ag_livekey1'
   const apply = (files: object, more: object = {}) => call({ cmd: 'apply', id, net: 5, browser: false, running: true, restart: false, files: { ...FILES, ...files }, ...more })
   assert.equal((await apply({})).change, 'created')
@@ -103,14 +94,34 @@ test('a running bot takes new files live, and a new box spec waits for a restart
   assert.equal((await apply({}, { browser: true, restart: true })).change, 'created')
 })
 
+test('docker create locks the computer down, limits it and mounts only its own files', async () => {
+  const id = 'ag_abcd1234'
+  await call({ cmd: 'apply', id, net: 7, files: FILES, browser: false, running: false })
+  const spec = inMemory.get(id)!.spec
+  const args = createArgs({ spec, gvisor: true }).join(' ')
+  for (const flag of ['--runtime runsc', '--user 10000:10000', '--read-only', '--cap-drop ALL', '--security-opt no-new-privileges', '--pids-limit 512', '--memory 1024m', '--cpus 1', `--network ag-${id} --ip 10.200.7.2`, '--tmpfs /tmp:rw,nosuid,size=256m']) assert.ok(args.includes(flag), flag)
+  assert.deepEqual(spec.mounts.filter((mount) => !mount.readOnly), [{ host: `${data}/agents/${id}`, guest: '/opt/data', readOnly: false }])
+  assert.ok(spec.mounts.every((mount) => args.includes(`src=${mount.host},dst=${mount.guest}${mount.readOnly ? ',readonly' : ''}`)))
+  assert.equal(createArgs({ spec, gvisor: false }).includes('runsc'), false)
+})
+
+test('apply recreates a computer made by an older spec', async () => {
+  const id = 'ag_efgh5678'
+  const apply = { cmd: 'apply', id, net: 8, files: FILES, browser: false, running: true }
+  await call(apply)
+  Object.assign(inMemory.get(id)!.spec, { memoryMib: 2048, labels: { 'openhut.spec': '3' } })
+  assert.equal((await call(apply)).change, 'created')
+  assert.equal(inMemory.get(id)!.spec.memoryMib, 1024)
+})
+
 async function pausing(id: string): Promise<void> {
   assert.equal((await call({ cmd: 'apply', id, net: 1, files: FILES, browser: true, running: true })).ok, true)
   assert.equal((await call({ cmd: 'computer-pause', id, on: true })).ok, true)
 }
 
-async function call(request: object, body?: string): Promise<{ ok: boolean; change?: string; error?: string; states?: Record<string, string>; body?: string | null; paused?: boolean; resumed?: boolean; processes?: string[] }> {
+async function call(request: object): Promise<{ ok: boolean; change?: string; error?: string; states?: Record<string, string>; body?: string | null; paused?: boolean; resumed?: boolean; processes?: string[] }> {
   const client = connect(sock)
-  client.end(`${JSON.stringify(request)}\n${body === undefined ? '' : `${body}\n`}`)
+  client.write(`${JSON.stringify(request)}\n`)
   let reply = ''
   for await (const chunk of client) reply += chunk
   return JSON.parse(reply)
@@ -121,13 +132,5 @@ function policy(id: string): string {
     return JSON.parse(readFileSync(join(data, 'agent-conf', id, 'browser-policy.json'), 'utf8')).default
   } catch {
     return ''
-  }
-}
-
-async function until(done: () => boolean, ms = 5000) {
-  const end = Date.now() + ms
-  while (!done()) {
-    if (Date.now() > end) throw new Error(`Still waiting after ${ms} ms.`)
-    await sleep(20)
   }
 }

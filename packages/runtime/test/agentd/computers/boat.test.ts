@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 
-type Box = { id: string; state: string; name?: string; subdomain: string; labels: Record<string, string> }
+type Box = { id: string; state: string; subdomain: string; labels: Record<string, string> }
 const boxes = new Map<string, Box>()
 const calls: string[] = []
 const commands: { box: string; command: string; detached: boolean; stdin?: string }[] = []
@@ -15,6 +15,7 @@ let running = 'node\n'
 let snapshot: 'missing' | 'saving' | 'ready' = 'missing'
 let made = 0
 let frozen = ''
+let refusal: { code: string; message: string } | undefined
 
 const read = async (req: IncomingMessage) => {
   let text = ''
@@ -35,7 +36,7 @@ const fake = createServer((req, res) => void (async () => {
   if (req.method === 'POST' && path === '/sandboxes') {
     const id = `bx_${++made}`
     const labels = body.labels as Record<string, string>
-    boxes.set(id, { id, state: 'ready', name: body.name as string | undefined, subdomain: `box-${made}`, labels })
+    boxes.set(id, { id, state: 'ready', subdomain: `box-${made}`, labels })
     return send(200, { sandbox: boxes.get(id), hostedPorts: labels['openhut.agent'] ? [{ url: `https://box-${made}-8642.on.boat.dev` }] : [] })
   }
   if (req.method === 'GET' && path === '/sandboxes') {
@@ -48,13 +49,13 @@ const fake = createServer((req, res) => void (async () => {
   if (req.method === 'GET' && path.includes('/commands/')) return send(200, { running: false, exitCode: 0, stdout: '' })
   if (req.method === 'GET') return send(200, { sandbox: box })
   if (req.method === 'POST' && path.endsWith('/stop')) return frozen = frozen === box.id ? '' : frozen, box.state = 'archived', send(200, {})
+  if (req.method === 'POST' && path.endsWith('/resume') && refusal) return send(409, { error: refusal })
   if (req.method === 'POST' && path.endsWith('/resume')) return box.state = 'ready', send(200, {})
   if (req.method === 'POST' && path.endsWith('/commands') && box.id === frozen) return
   if (req.method === 'POST' && path.endsWith('/commands')) {
     commands.push({ box: box.id, command: String(body.command), detached: body.detached === true, stdin: body.stdin as string | undefined })
     return send(200, { processId: 'p1', exitCode: 0, stdout: String(body.command).includes('ps -o') ? running : '' })
   }
-  if (req.method === 'PATCH') return box.name = body.name as string, send(200, { sandbox: box })
   if (req.method === 'DELETE') return boxes.delete(box.id), send(200, {})
   send(404, {})
 })())
@@ -66,7 +67,7 @@ process.env.AGENTD_DATA = data
 process.env.AGENTD_BOAT_URL = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`
 process.env.AGENTD_BOAT_TOKEN = 'test'
 process.env.AGENTD_BOAT_FROZEN_MS = '200'
-const { boat, FROZE } = await import('../../../src/agentd/sandbox/boat.ts')
+const { boat, FROZE } = await import('../../../src/agentd/computers/boat.ts')
 
 mkdirSync(join(data, 'agent-conf/ag_boattest'), { recursive: true })
 writeFileSync(join(data, 'agent-conf/ag_boattest/box.json'), '{"env":{"API_SERVER_KEY":"k"}}\n', { mode: 0o600 })
@@ -163,21 +164,6 @@ test('reads on a stopped box share one wake and stop it once, and the bot starts
   assert.ok(calls.lastIndexOf('POST /sandboxes/bx_2/resume') > calls.indexOf('POST /sandboxes/bx_2/stop'), 'the start waits for the reads, then wakes the box')
 })
 
-test('at startup, older boxes are renamed, and a stopped one stays stopped', async () => {
-  const old = (id: string, state: string) => {
-    boxes.set(`bx_${id}`, { id: `bx_${id}`, state, name: 'openhut-agent-old', subdomain: `box-${id}`, labels: { 'openhut-env': 'cloud', 'openhut.agent': `ag_${id}` } })
-    writeFileSync(join(data, 'boat', `ag_${id}.json`), JSON.stringify({ spec: { ...spec, id: `ag_${id}`, labels: {} } }))
-  }
-  old('run', 'ready')
-  old('zz', 'archived')
-  calls.length = 0
-  await boat.ready()
-  while (boxes.get('bx_zz')!.name === 'openhut-agent-old') await new Promise((done) => setTimeout(done, 20))
-  assert.equal(boxes.get('bx_run')!.name, 'OpenHut agent ag_run')
-  assert.ok(!calls.includes('POST /sandboxes/bx_zz/resume'), 'a stopped box waits for its next launch')
-  for (const id of ['run', 'zz']) boxes.delete(`bx_${id}`)
-})
-
 test('a conf file changed after launch reaches the running box before its next command', async () => {
   await boat.set('ag_boattest', 'running')
   writeFileSync(join(data, 'agent-conf/ag_boattest/box.json'), '{"env":{"API_SERVER_KEY":"k","ANTHROPIC_BASE_URL":"x"}}\n')
@@ -211,6 +197,21 @@ test('a file body goes to the box on stdin, never on the command line', async ()
   await boat.run({ spec, command: ['-c', 'cat > /x'], input: body })
   assert.equal(commands.at(-1)!.stdin, body)
   assert.ok(commands.at(-1)!.command.length < 1000)
+})
+
+test('an oversize disk is reported without a second start or stop, and unrelated failures pass through', async () => {
+  await boat.set(spec.id, 'paused')
+  calls.length = 0
+  for (const code of ['type_too_small', 'resume_failed']) {
+    refusal = { code, message: "This sandbox uses 78.7 GB of disk, which does not fit any available 'default' machine" }
+    await assert.rejects(boat.run({ spec, command: ['true'] }), (error: Error) => error.constructor.name === 'DiskTooSmall')
+  }
+  refusal = { code: 'resume_failed', message: 'Machine unavailable' }
+  await assert.rejects(boat.set(spec.id, 'running'), /Machine unavailable/)
+  refusal = undefined
+  assert.equal(calls.filter(call => call.endsWith('/resume')).length, 3)
+  assert.equal(calls.filter(call => call.endsWith('/stop')).length, 0)
+  await boat.set(spec.id, 'running')
 })
 
 test('costs are per bot; removing deletes the box', async () => {

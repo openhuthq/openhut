@@ -3,12 +3,14 @@ import { createServer, type AddressInfo } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { text } from 'node:stream/consumers'
 import { config } from '../config.ts'
-import type { Sandboxes, SandboxSpec } from '../sandbox/sandbox.ts'
+import { RESOLV, scratchSpec } from '../host.ts'
 import { errorText } from '../util.ts'
-import { hostIp } from './subnet.ts'
+import { computers as current } from './computers.ts'
+import { hostIp } from './docker.ts'
+import type { Computers, ComputerSpec } from './computer.ts'
 
 type FenceCheck = { name: string; target: string; expect: 'refused' | 'allowed'; got: string; pass: boolean }
-export type FenceReport = { ok: boolean; sandbox: string; skipped?: string; checks: FenceCheck[] }
+export type FenceReport = { ok: boolean; computer: string; skipped?: string; checks: FenceCheck[] }
 type Probe = Omit<FenceCheck, 'got' | 'pass'> & { waits?: true }
 
 const FENCE_NET = 0
@@ -20,27 +22,33 @@ const CONNECT_REFUSED = /^curl: \(7\)/
 const CONNECT_TIMEOUT = /^curl: \(28\) (Connection timed out|Failed to connect)/
 const UNRESOLVED = /^curl: \(6\)|Resolving timed out/
 
-export async function proveFence({ box, spec, timeoutMs = TIMEOUT_MS }: { box: Sandboxes; spec: Omit<SandboxSpec, 'entrypoint' | 'command' | 'net'>; timeoutMs?: number }): Promise<FenceReport> {
-  if (box.name !== 'docker') return { ok: true, sandbox: box.name, skipped: `${box.name} bots have no network fence`, checks: [] }
-  const ready = await box.ready()
-  if (!ready.ok) return { ok: false, sandbox: box.name, skipped: ready.reason ?? 'the sandbox is not ready', checks: [] }
+export async function checkFence(): Promise<void> {
+  const spec = scratchSpec({ id: 'fence', mounts: [{ host: RESOLV, guest: '/etc/resolv.conf', readOnly: true }], tmpfs: [{ guest: '/tmp', sizeMib: 16 }] })
+  const report = await proveFence({ computers: current, spec })
+  for (const line of fenceLines(report)) (report.ok ? console.log : console.error)(line)
+}
+
+export async function proveFence({ computers, spec, timeoutMs = TIMEOUT_MS }: { computers: Computers; spec: Omit<ComputerSpec, 'entrypoint' | 'command' | 'net'>; timeoutMs?: number }): Promise<FenceReport> {
+  if (!computers.restoreFirewall) return { ok: true, computer: computers.name, skipped: `${computers.name} bots have no network fence`, checks: [] }
+  const ready = await computers.ready()
+  if (!ready.ok) return { ok: false, computer: computers.name, skipped: ready.reason ?? 'the computer is not ready', checks: [] }
   const listener = createServer((sock) => sock.end('HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n')).listen(0, '0.0.0.0')
   await once(listener, 'listening')
   const probes = probesFor({ host: hostIp(FENCE_NET), hostPort: (listener.address() as AddressInfo).port, lan: hostAddress(isPrivate, '10.0.0.1'), tailnet: hostAddress(isCgnat, '100.64.0.1') })
   let timer: NodeJS.Timeout | undefined
   const probe = async () => {
-    await box.create({ ...spec, entrypoint: '/usr/bin/env', command: ['sleep', String(timeoutMs / 1000)], net: FENCE_NET })
-    await box.set(spec.id, 'running')
+    await computers.create({ ...spec, entrypoint: '/usr/bin/env', command: ['sleep', String(timeoutMs / 1000)], net: FENCE_NET })
+    await computers.set(spec.id, 'running')
     const timeout = new Promise<string>((done) => { timer = setTimeout(() => done(`timed out after ${timeoutMs / 1000} s`), timeoutMs) })
-    return Promise.race([box.exec({ id: spec.id, command: ['/bin/sh', '-c', scriptOf(probes)] }).then((run) => text(run.stdout)), timeout])
+    return Promise.race([computers.exec({ id: spec.id, command: ['/bin/sh', '-c', scriptOf(probes)] }).then((run) => text(run.stdout)), timeout])
   }
-  const out = await probe().catch((e: unknown) => `sandbox failed: ${errorText(e)}`)
+  const out = await probe().catch((e: unknown) => `computer failed: ${errorText(e)}`)
     .finally(() => {
       clearTimeout(timer)
       listener.close()
-      return box.remove(spec.id).catch(() => undefined)
+      return computers.remove(spec.id).catch(() => undefined)
     })
-  return reportOf({ sandbox: box.name, probes, out })
+  return reportOf({ computer: computers.name, probes, out })
 }
 
 export function probesFor({ host, hostPort, lan, tailnet }: { host: string; hostPort: number; lan: string; tailnet: string }): Probe[] {
@@ -59,14 +67,14 @@ export function scriptOf(probes: Probe[]) {
   return [...lines, 'wait'].join('\n')
 }
 
-export function reportOf({ sandbox, probes, out }: { sandbox: string; probes: Probe[]; out: string }): FenceReport {
+export function reportOf({ computer, probes, out }: { computer: string; probes: Probe[]; out: string }): FenceReport {
   const answers = new Map(out.split('\n').map((line) => /^(\d+) (.*)$/.exec(line)).filter((m) => m !== null).map((m) => [Number(m[1]), m[2]]))
   const checks = probes.map((p, i) => {
     const answer = answers.get(i)
     const { got, reached, refused } = answer === undefined ? { got: out.trim().split('\n').at(-1) || 'no answer', reached: false, refused: false } : verdict(answer)
     return { ...p, got, pass: p.expect === 'allowed' ? reached : refused }
   })
-  return { ok: checks.every((c) => c.pass), sandbox, checks }
+  return { ok: checks.every((c) => c.pass), computer, checks }
 }
 
 export function verdict(answer: string) {
@@ -84,7 +92,7 @@ export function fenceLines(report: FenceReport): string[] {
   const passed = report.checks.filter((c) => c.pass).length
   return [
     ...report.checks.map((c) => `fence: ${c.pass ? 'pass' : 'FAIL'} ${c.name} ${c.target} expect ${c.expect}, got ${c.got}`),
-    `fence: ${report.ok ? 'ok' : 'NOT OK'} on ${report.sandbox} (${passed}/${report.checks.length} checks passed)`,
+    `fence: ${report.ok ? 'ok' : 'NOT OK'} on ${report.computer} (${passed}/${report.checks.length} checks passed)`,
   ]
 }
 

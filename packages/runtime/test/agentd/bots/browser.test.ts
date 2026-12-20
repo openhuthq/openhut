@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { createServer, connect, type Socket } from 'node:net'
 import { once } from 'node:events'
 import { PassThrough } from 'node:stream'
-import { computer, downLine, FREE_POLICY, HELD_POLICY, PAUSE_LEASE_MS, policyOf, relay, socketExec } from '../../src/agentd/computer.ts'
-import type { Exec } from '../../src/agentd/sandbox/sandbox.ts'
+import { browserControl, downLine, FREE_POLICY, HELD_POLICY, PAUSE_LEASE_MS, policyOf, relay } from '../../../src/agentd/bots/browser.ts'
+import { socketExec } from '../../../src/agentd/computers/boat.ts'
+import type { Exec } from '../../../src/agentd/computers/computer.ts'
 import { WebSocketServer } from 'ws'
 
 test('while a person uses the computer the bot may look but not act', () => {
@@ -27,13 +28,13 @@ test('the viewer gets tabs and page changes as they are, commands without their 
 
 test('a pause holds the bot until it is lifted, and lifts itself if the server stops renewing it', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  void computer.pause({ id: 'ag_pause001', on: true })
+  void browserControl.pause({ id: 'ag_pause001', on: true })
   assert.equal(policyOf('ag_pause001'), HELD_POLICY)
-  void computer.pause({ id: 'ag_pause001', on: false })
+  void browserControl.pause({ id: 'ag_pause001', on: false })
   assert.equal(policyOf('ag_pause001'), FREE_POLICY)
-  void computer.pause({ id: 'ag_pause001', on: true })
+  void browserControl.pause({ id: 'ag_pause001', on: true })
   t.mock.timers.tick(PAUSE_LEASE_MS - 1)
-  void computer.pause({ id: 'ag_pause001', on: true })
+  void browserControl.pause({ id: 'ag_pause001', on: true })
   t.mock.timers.tick(PAUSE_LEASE_MS - 1)
   assert.equal(policyOf('ag_pause001'), HELD_POLICY)
   t.mock.timers.tick(1)

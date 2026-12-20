@@ -748,11 +748,14 @@ function startTurn({ chat, bot, final }: { chat: Chat; bot: BotRow; final: boole
     retryIn = failed && unavailable && waiting.every((each) => isWake(each.message)) ? laterRetry(`${chat.id}:${bot.id}`) : undefined
     if (!retryIn) unavailableTries.delete(`${chat.id}:${bot.id}`)
     if (skipped || !answered || retryIn || (failed && !web && !final && !noAnswer)) return
+    const answer = foldCard(message)
+    const words = textOf(answer)
+    // Before the reply is saved, so its file links never depend on the bot's computer.
+    if (!SILENT.test(words)) await chatFiles.keep({ botId: bot.id, threadId: chat.id, messageId: id, text: words }).catch((err: unknown) => log.warn({ event: 'thread.files_not_kept', agent: bot.id, thread: chat.id, error: messageOf(err) }))
     const said = await saidOf(chat)
     if (cutOf({ said, botId: bot.id, lead }) >= answered) return
     if (!web && !failed && unanswered({ said, botId: bot.id, lead }).at(-1)?.id !== answered) return
-    const answer = foldCard(message)
-    text = textOf(answer)
+    text = words
     const empty = !answer.parts.some((part) => part.type !== 'step-start')
     const silent = (empty && !aborted) || SILENT.test(text)
     const hops = Math.max(0, ...waiting.map((each) => hopsOf(each.message))) + 1
@@ -778,7 +781,6 @@ function startTurn({ chat, bot, final }: { chat: Chat; bot: BotRow; final: boole
     saved = true
     const ended = failed ? 'failed' : 'done'
     if (began) emit({ name: 'run.finished', target: { type: 'run', id, agentId: bot.id }, properties: { asked_by: scheduled({ waiting, said }) ? 'schedule' : 'person', outcome: aborted ? 'stopped' : ended, ms: Date.now() - began, tokens } })
-    if (!silent) void chatFiles.keep({ botId: bot.id, threadId: chat.id, messageId: id, text }).catch((err: unknown) => log.warn({ event: 'thread.files_not_kept', agent: bot.id, thread: chat.id, error: messageOf(err) }))
   }
   return { id, done: turns.start({ id, thread: chat.id, botId: bot.id, run, save }), text: () => text, saved: () => saved, retryIn: () => retryIn }
 }

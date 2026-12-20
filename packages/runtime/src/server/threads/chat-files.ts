@@ -6,7 +6,7 @@ import type { ContentRef } from '../../core/bot.ts'
 import { config } from '../platform/config.ts'
 import { db } from '../platform/db.ts'
 import { log } from '../platform/events.ts'
-import { dbStore, s3Store } from '../platform/file-store.ts'
+import { fileStore } from '../platform/file-store.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { orgScope } from '../platform/org-scope.ts'
 import { removal } from '../bots/removal.ts'
@@ -23,7 +23,6 @@ const MEDIA: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpe
 export type Viewed = { body: Buffer } | { asleep: true } | null
 
 const staging = new Map<string, Promise<number>>()
-const files = config.filesS3 ? s3Store(config.filesS3) : dbStore(db)
 
 export const chatFiles = {
   async save({ botId, threadId, name, mediaType, body }: { botId: string; threadId: string; name: string; mediaType: string; body: Buffer }): Promise<string> {
@@ -61,7 +60,7 @@ export const chatFiles = {
     const uploads = insides.flatMap((inside) => uploadOf({ kind: 'file', name: inside }) ?? [])
     const size = sql<number>`coalesce(size, octet_length(body))`.as('size')
     const sent = uploads.length ? await db.selectFrom('chat_file').select(['name', size]).where('agent_id', '=', botId).where('kind', '=', 'upload').where('name', 'in', uploads).execute() : []
-    const kept = await db.selectFrom('chat_file').select(['path', size]).where('agent_id', '=', botId).where('thread_id', '=', threadId).where('kind', '=', 'file').where('path', 'in', insides).orderBy('created_at').execute()
+    const kept = await db.selectFrom('chat_file').select(['path', size]).where('agent_id', '=', botId).where('kind', '=', 'file').where('path', 'in', insides).orderBy(here(threadId)).orderBy('created_at').execute()
     return new Map([...sent.map((row) => [`uploads/${row.name}`, Number(row.size)] as const), ...kept.map((row) => [row.path ?? '', Number(row.size)] as const)])
   },
 
@@ -91,7 +90,7 @@ export const chatFiles = {
       const row = await db.selectFrom('chat_file').select(['agent_id', 'name', 'body']).where('body', 'is not', null).limit(1).executeTakeFirst()
       if (!row?.body) return moved
       const body = bytes(row.body)
-      await files.put(keyOf({ botId: row.agent_id, name: row.name }), body)
+      await fileStore.put(keyOf({ botId: row.agent_id, name: row.name }), body)
       await db.updateTable('chat_file').set({ body: null, size: body.length, md5: md5Of(body) }).where('agent_id', '=', row.agent_id).where('name', '=', row.name).execute()
       moved++
     }
@@ -109,12 +108,13 @@ export const chatFiles = {
   async keep({ botId, threadId, messageId, text }: { botId: string; threadId: string; messageId: string; text: string }): Promise<number> {
     const insides = namedIn(text).filter((inside) => !uploadOf({ kind: 'file', name: inside }))
     if (!insides.length || !await awake(botId)) return 0
+    const until = Date.now() + KEEP_MS
     const found = await within({ ms: KEEP_MS, work: bot.content.stat(botId, insides.map((name) => ({ kind: 'file' as const, name }))) })
     let total = 0
     let kept = 0
     for (const { ref, size } of found ?? []) {
       if (size > MAX_FILE_BYTES || total + size > MAX_KEPT_BYTES) continue
-      const body = await within({ ms: KEEP_MS, work: bot.content.read(botId, ref) })
+      const body = await within({ ms: until - Date.now(), work: bot.content.read(botId, ref) })
       if (!body) continue
       total += body.length
       const last = await db.selectFrom('chat_file').select(sql<string>`coalesce(md5, md5(body))`.as('md5')).where('agent_id', '=', botId).where('thread_id', '=', threadId).where('kind', '=', 'file').where('path', '=', ref.name).orderBy('created_at', 'desc').executeTakeFirst()
@@ -138,8 +138,11 @@ function uploadRow({ botId, name }: { botId: string; name: string }) {
   return db.selectFrom('chat_file').select(['name', 'body']).where('agent_id', '=', botId).where('kind', '=', 'upload').where('name', '=', name).executeTakeFirst()
 }
 
+// A copy from this thread comes first, then one from the bot's other threads: the path names the same file in its home.
+const here = (threadId: string) => sql<boolean>`coalesce(thread_id = ${threadId}, false)`
+
 function keptRow({ botId, threadId, inside }: { botId: string; threadId: string; inside: string }) {
-  return db.selectFrom('chat_file').select(['name', 'body']).where('agent_id', '=', botId).where('thread_id', '=', threadId).where('kind', '=', 'file').where('path', '=', inside).orderBy('created_at', 'desc').executeTakeFirst()
+  return db.selectFrom('chat_file').select(['name', 'body']).where('agent_id', '=', botId).where('kind', '=', 'file').where('path', '=', inside).orderBy(here(threadId), 'desc').orderBy('created_at', 'desc').executeTakeFirst()
 }
 
 async function unsent({ botId, threadId, names, body }: { botId: string; threadId: string; names: string[]; body: Buffer }): Promise<string | undefined> {
@@ -192,12 +195,12 @@ const md5Of = (body: Buffer): string => createHash('md5').update(body).digest('h
 const keyOf = ({ botId, name }: { botId: string; name: string }): string => `${orgScope.current()}/${botId}/${createHash('sha256').update(name).digest('hex')}`
 
 async function bytesOf({ botId, row }: { botId: string; row: { name: string; body: Uint8Array | null } }): Promise<Buffer | null> {
-  return row.body ? bytes(row.body) : files.get(keyOf({ botId, name: row.name }))
+  return row.body ? bytes(row.body) : fileStore.get(keyOf({ botId, name: row.name }))
 }
 
 async function stored({ botId, name, body }: { botId: string; name: string; body: Buffer }): Promise<string> {
   try {
-    await files.put(keyOf({ botId, name }), body)
+    await fileStore.put(keyOf({ botId, name }), body)
   } catch (err) {
     await db.deleteFrom('chat_file').where('agent_id', '=', botId).where('name', '=', name).execute()
     throw err
@@ -213,7 +216,7 @@ async function blobsToBucket(): Promise<number> {
   for (;;) {
     const row = (await sql<{ key: string; body: Uint8Array }>`select key, body from file_blob where starts_with(key, ${prefix}) limit 1`.execute(db)).rows[0]
     if (!row) return moved
-    await files.put(row.key, bytes(row.body))
+    await fileStore.put(row.key, bytes(row.body))
     await sql`delete from file_blob where key = ${row.key}`.execute(db)
     moved++
   }
@@ -225,7 +228,7 @@ removal.on(async (botId) => {
 })
 
 async function forget({ botId, names }: { botId: string; names: string[] }): Promise<void> {
-  for (const name of names) await files.remove(keyOf({ botId, name })).catch((err: unknown) => log.warn({ event: 'thread.file_kept_in_store', agent: botId, name, error: messageOf(err) }))
+  for (const name of names) await fileStore.remove(keyOf({ botId, name })).catch((err: unknown) => log.warn({ event: 'thread.file_kept_in_store', agent: botId, name, error: messageOf(err) }))
 }
 
 const extOf = (name: string): string => name.slice(name.lastIndexOf('.') + 1).toLowerCase()

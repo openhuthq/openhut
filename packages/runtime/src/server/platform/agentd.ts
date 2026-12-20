@@ -14,7 +14,7 @@ const TIMEOUT_MS = 180_000
 const STATES_MS = 3_000
 const MAX_LIVE_LINE = 64 << 10
 const Features = z.object({ browser: z.boolean() })
-const Failure = z.object({ ok: z.literal(false), error: z.string() })
+const Failure = z.object({ ok: z.literal(false), error: z.string(), diskTooSmall: z.optional(z.boolean()) })
 const Change = z.enum(['created', 'started', 'restarted', 'stopped', 'paused', 'pending', 'none'])
 const SERVE = new URL(`../../agentd/serve.${import.meta.url.endsWith('.ts') ? 'ts' : 'mjs'}`, import.meta.url).href
 const local = config.agentdInProcess ? await import(SERVE) as typeof import('../../agentd/serve.ts') : undefined
@@ -142,6 +142,7 @@ async function ask<S extends z.ZodMiniType>({ request, body, doing, schema }: { 
   if (own && request.cmd === 'rm') await answerOver({ computer: own, request }).catch((err: unknown) => log.warn({ event: 'computer.box_left', agent: String(request.id), error: messageOf(err) }))
   const reply = own && request.cmd !== 'rm' ? await answerOver({ computer: own, request, body }) : await send({ request, body, doing })
   const failure = z.safeParse(Failure, reply)
+  if (failure.success && failure.data.diskTooSmall) throw new HttpError(409, 'The saved files no longer fit on this Cloud computer. Contact support to free up space.')
   if (failure.success) throw new HttpError(502, `OpenHut couldn't ${doing}: ${failure.data.error}. Restart OpenHut and try again.`)
   const parsed = z.safeParse(schema, reply)
   if (!parsed.success) throw new HttpError(502, `OpenHut couldn't ${doing}. Update OpenHut and try again.`)
@@ -162,7 +163,7 @@ function overSsh(): Promise<{ id: string }[]> {
   return config.cloud ? orgScope.everywhere(() => db.selectFrom('agent').select('id').where('computer_id', 'is not', null).execute()) : Promise.resolve([])
 }
 
-function send({ request, body = '', doing }: { request: Record<string, unknown>; body?: string; doing: string }): Promise<unknown> {
+function send({ request, body, doing }: { request: Record<string, unknown>; body?: string; doing: string }): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const socket = connectAgentd()
     let buffer = ''
@@ -186,7 +187,7 @@ function send({ request, body = '', doing }: { request: Record<string, unknown>;
       clearTimeout(timer)
       reject(new HttpError(503, 'Bots can\'t run right now. Restart OpenHut.'))
     })
-    socket.write(`${JSON.stringify(request)}\n${body && `${body}\n`}`)
+    socket.write(`${JSON.stringify({ ...request, body })}\n`)
   })
 }
 

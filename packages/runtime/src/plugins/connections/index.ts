@@ -94,8 +94,9 @@ export const connections = definePlugin({
         arguments: z.record(z.string(), z.unknown()).default({}),
         connectionId: z.string().max(100).optional(),
       },
-      run: ({ description, name, arguments: args, connectionId }, { bot, origin }) => {
+      run: async ({ description, name, arguments: args, connectionId }, { bot, origin }) => {
         const owned = ownTools(pluginsFor(bot)).get(name)
+        if (owned && !Object.keys(owned.tool.input).length && Object.keys(args).length) return { text: `${name} takes no arguments.`, isError: true }
         if (owned) return callOwn({ owned, args: { description, ...args }, bot, origin })
         return connectionService.call({ bot, name, args, connectionId, reason: description, origin })
       },

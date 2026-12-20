@@ -10,6 +10,7 @@ import { checkPassword, hashPassword, newId, newToken, sha } from '../platform/s
 import { settings } from '../platform/settings.ts'
 import { orgScope, updatable } from '../platform/org-scope.ts'
 import { smtp } from '../integrations/smtp/smtp.ts'
+import { emails } from '../integrations/smtp/templates.ts'
 import { accountOf, openSession, requireAdmin, SESSION_DAYS, type Caller } from './identity.ts'
 import { allowsEmail, DOMAIN_DENIED, mailServer } from './auth.ts'
 
@@ -105,7 +106,7 @@ export const teamService = {
     const expiresAt = new Date(Date.now() + INVITE_DAYS * DAY_MS)
     const link = `${publicAddress()}/invite/${token}`
     const data = JSON.stringify({ role, ...email && { email } })
-    if (server && email) await smtp.send({ server, to: email, subject: `${actor.email} invited you to OpenHut`, text: `${actor.email} invited you to join their team on OpenHut.\n\nOpen this link to join. It works once, for 7 days.\n\n${link}` })
+    if (server && email) await smtp.send({ server, to: email, ...emails.invite(actor.email, link) })
     await db.insertInto('code').values({ id, kind: 'invite', token_hash: sha(token), member_id: actor.id, data, expires_at: expiresAt }).execute()
     await db.deleteFrom('code').where('expires_at', '<', new Date()).execute()
     emit({ name: 'invite.created', actor, target: { type: 'invite', id, role } })
@@ -149,7 +150,7 @@ export const teamService = {
     if (member) {
       const token = newToken('ohr')
       await db.insertInto('code').values({ id: newId('rst'), kind: 'password_reset', token_hash: sha(token), member_id: member.id, expires_at: new Date(Date.now() + RESET_MS) }).execute()
-      await smtp.send({ server, to: email, subject: 'Reset your OpenHut password', text: `Open this link to pick a new password. It works once, for an hour.\n\n${publicAddress()}/reset?token=${token}\n\nIf you didn't ask for this, ignore this email.` })
+      await smtp.send({ server, to: email, ...emails.passwordReset(`${publicAddress()}/reset?token=${token}`) })
     }
     return { object: 'password_reset' }
   },

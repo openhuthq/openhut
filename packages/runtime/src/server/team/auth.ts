@@ -10,6 +10,7 @@ import { db } from '../platform/db.ts'
 import { checkPassword, hashPassword, keyFor, newId } from '../platform/secrets.ts'
 import { settings, type Smtp } from '../platform/settings.ts'
 import { smtp } from '../integrations/smtp/smtp.ts'
+import { emails } from '../integrations/smtp/templates.ts'
 
 const DAY_S = 86_400
 const PREFIX: Record<string, string> = { user: 'acc', session: 'ses', account: 'aac', verification: 'ver', twoFactor: 'tfa' }
@@ -83,14 +84,14 @@ function build(google: { id: string; secret: string } | undefined, password: boo
         expiresIn: 600, disableSignUp: !config.cloud, storeToken: 'hashed',
         sendMagicLink: async ({ email, url }) => {
           if (!allowsEmail(email)) throw new APIError('FORBIDDEN', { message: DOMAIN_DENIED })
-          await smtp.send({ server: mailServer() ?? server, to: email, subject: 'Sign in to OpenHut', text: `Open this link to sign in to OpenHut. It works once, for 10 minutes.\n\n${url}\n\nIf you didn't ask for this, ignore this email.` })
+          await smtp.send({ server: mailServer() ?? server, to: email, ...emails.signInLink(url) })
             .catch(() => { throw new APIError('BAD_GATEWAY', { message: NOT_SENT }) })
         },
       }), emailOTP({
         otpLength: 6, expiresIn: 300, allowedAttempts: 5, storeOTP: 'hashed', disableSignUp: !config.cloud,
         sendVerificationOTP: async ({ email, otp }) => {
           if (!allowsEmail(email)) throw new APIError('FORBIDDEN', { message: DOMAIN_DENIED })
-          await smtp.send({ server: mailServer() ?? server, to: email, subject: 'Your OpenHut code', text: `${otp} is your OpenHut sign-in code. It works once, for 5 minutes. If you didn't ask for it, ignore this email.` })
+          await smtp.send({ server: mailServer() ?? server, to: email, ...emails.signInCode(otp) })
             .catch(() => { throw new APIError('BAD_GATEWAY', { message: NOT_SENT }) })
         },
       })] : [],

@@ -30,7 +30,6 @@ COPY install /opt/openhut/install
 COPY packages/common /opt/openhut/packages/common
 COPY packages/runtime/package.json /opt/openhut/packages/runtime/
 COPY packages/runtime/src /opt/openhut/packages/runtime/src
-COPY packages/runtime/test/agentd /opt/openhut/packages/runtime/test/agentd
 COPY packages/app/package.json /opt/openhut/packages/app/
 COPY --from=web /src/packages/app/dist /opt/openhut/packages/app/dist
 RUN printf '%s\n' "$BUILD" > /opt/openhut/BUILD && chmod -R go-w /opt/openhut

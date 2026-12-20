@@ -21,7 +21,7 @@ export function errorText(e: unknown) {
 
 export const EXEC = { maxBuffer: 16 << 20, timeout: 60_000 }
 
-const exec = promisify(execFile)
+export const exec = promisify(execFile)
 
 export async function cli(...args: string[]): Promise<string> {
   return (await exec('docker', args, EXEC)).stdout.trim()

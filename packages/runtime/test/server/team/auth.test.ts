@@ -16,8 +16,9 @@ import { addPeople } from '../people.ts'
 
 await migrate()
 await settings.setSmtp({ host: 'smtp.example.com', port: 465, user: 'u', password: 'p', from: 'hut@example.com' })
-const mails: { to: string; text: string }[] = []
-mock.method(smtp, 'send', async ({ to, text }: { to: string; text: string }) => { mails.push({ to, text }) })
+type Mail = Parameters<typeof smtp.send>[0]
+const mails: Mail[] = []
+mock.method(smtp, 'send', async (mail: Mail) => { mails.push(mail) })
 const PASSWORD = 'correct horse battery'
 await addPeople([
   { id: 'usr_authown1', email: 'own@example.com', role: 'owner', pass: await hashPassword(PASSWORD) },
@@ -101,6 +102,7 @@ test('turning 2FA on asks for the password, then a code; the next sign-in needs 
 test('a magic link signs a team member in once, and still asks for the 2FA code; a stranger gets no session', async () => {
   mails.length = 0
   assert.equal((await call({ url: '/api/auth/sign-in/magic-link', body: { email: 'mem@example.com', callbackURL: '/' } })).status, 200)
+  assert.equal(mails[0].server.from, 'hut@example.com')
   const link = new URL(/https?:\/\/\S+/.exec(mails[0]?.text ?? '')![0])
   const opened = await call({ url: `${link.pathname}${link.search}` })
   assert.equal(opened.status, 302)

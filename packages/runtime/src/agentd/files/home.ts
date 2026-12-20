@@ -2,7 +2,7 @@ import { closeSync, constants, ftruncateSync, readdirSync, writeSync } from 'nod
 import { config } from '../config.ts'
 import { openInside, readInside } from './safe-fs.ts'
 import { isHomePath, MAX_FILE_BYTES, isUploadName, readHomeFile, removeUploads, replaceUpload, saveNew, statHomeFiles } from './uploads.ts'
-import { BOT_OWNER, realHome } from '../host.ts'
+import { realHome } from '../host.ts'
 
 const SEGMENT = /^[A-Za-z0-9][\w.-]{0,63}$/
 const SKILL_FILE = 'SKILL.md'
@@ -61,11 +61,11 @@ export const botHome = {
     switch (botHome.kindOf(path)) {
       case 'skill':
         if (!body.length || body.length > MAX_SKILL_BYTES) throw new Error('missing or oversized skill body')
-        if (create && saveNew({ root, dir: path.slice(0, -'/SKILL.md'.length), names: [SKILL_FILE], body, owner: BOT_OWNER })) return path
-        overwrite({ root, path, body, gone: 'that skill is gone' })
+        if (create && saveNew({ root, dir: path.slice(0, -'/SKILL.md'.length), name: SKILL_FILE, body })) return path
+        overwrite({ root, path, body })
         return path
       case 'upload':
-        return `home/${replaceUpload({ home: `${root}/home`, name: path.split('/').at(-1) ?? '', body, owner: BOT_OWNER, trash: `${config.data}/trash/${Date.now()}-${id}/home/uploads` })}`
+        return `home/${replaceUpload({ home: `${root}/home`, name: path.split('/').at(-1) ?? '', body, trash: `${config.data}/trash/${Date.now()}-${id}/home/uploads` })}`
       default:
         throw new Error('that path can\'t be written')
     }
@@ -84,9 +84,9 @@ function inHome(path: string): string {
   return path.slice('home/'.length)
 }
 
-function overwrite({ root, path, body, gone }: { root: string; path: string; body: Buffer; gone: string }): void {
+function overwrite({ root, path, body }: { root: string; path: string; body: Buffer }): void {
   const fd = openInside({ root, file: path, flags: constants.O_WRONLY })
-  if (fd === undefined) throw new Error(gone)
+  if (fd === undefined) throw new Error('that skill is gone')
   try {
     ftruncateSync(fd, 0)
     writeSync(fd, body, 0)
