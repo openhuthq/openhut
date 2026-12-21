@@ -167,8 +167,8 @@ const KeyAsk: AskExtra = ({ bot, ask }) => {
       <dl className="m-0 grid gap-1 text-sm">
         <dt className="text-mute">Sent only to</dt>
         <dd className="m-0">{secret.hosts.join(', ')}</dd>
-        <dt className="mt-2 text-mute">Header</dt>
-        <dd className="m-0 font-mono text-[14px]">{secret.header}</dd>
+        <dt className="mt-2 text-mute">{secret.placement === 'body' ? 'Sent in' : 'Header'}</dt>
+        <dd className="m-0 font-mono text-[14px]">{secret.placement === 'body' ? 'POST body (form or JSON)' : secret.header}</dd>
       </dl>
       <Field label="Key"><Input name="value" type="password" autoComplete="off" maxLength={4000} required /></Field>
     </ConnectionSetup>}

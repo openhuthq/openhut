@@ -99,7 +99,7 @@ export const orgScope = {
       const org = asked.get(req.raw)
       const others = [...orgScope.seen() ?? []].filter((each) => each !== org)
       if (!org || !others.length) return payload
-      log.error({ event: 'org.leak_blocked', org, others, path: req.url })
+      log.error({ event: 'org.leak_blocked', org, others, path: req.url.split('?')[0] })
       throw new HttpError(500, 'Something went wrong on our side. Try again.')
     })
   },

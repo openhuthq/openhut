@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto'
-import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import * as z from 'zod/mini'
 import { CreateGithubApp, CreateGithubConnection, type GithubAppInfo, type GithubInstallation } from '@openhut/common/connections/github-app.ts'
 import type { Connection } from '@openhut/common/connections/connection.ts'
@@ -13,7 +12,9 @@ import { HttpError, messageOf } from '../../server/platform/http-error.ts'
 import { page, posting } from '../../server/platform/page.ts'
 import { listOf } from '../../server/platform/responses.ts'
 import { settings } from '../../server/platform/settings.ts'
-import { isAdmin, requireAdmin, who, type Caller } from '../../server/team/identity.ts'
+import { defineController, RateLimits, securityAccess } from '../../server/platform/security-access.ts'
+import { botService } from '../../server/bots/bot-service.ts'
+import { isAdmin, requireAdmin, type Caller } from '../../server/team/identity.ts'
 import { roster } from '../../server/team/people.ts'
 
 const LAUNCH_MS = 15 * 60_000
@@ -88,26 +89,25 @@ export const serverAppService = {
   },
 }
 
-export const serverAppController: FastifyPluginAsyncZod = async (app) => {
-  app.get('/', async (req) => serverAppService.get({ actor: await who(req) }))
+export const serverAppController = defineController(async (app) => {
+  app.get('/', { config: { security: securityAccess.member() } }, async (req) => serverAppService.get({ actor: req.actor }))
 
-  app.post('/', CreateRequest, async (req) => serverAppService.create({ actor: await who(req), ...req.body }))
+  app.post('/', CreateRequest, async (req) => serverAppService.create({ actor: req.actor, ...req.body }))
 
-  app.delete('/', async (req) => serverAppService.remove({ actor: await who(req) }))
+  app.delete('/', { config: { security: securityAccess.admin() } }, async (req) => serverAppService.remove({ actor: req.actor }))
 
-  app.get('/installations', async (req) => {
-    await who(req)
-    return listOf({ req, data: await serverAppService.installations() })
-  })
+  app.get('/installations', { config: { security: securityAccess.member() } }, async (req) => listOf({ req, data: await serverAppService.installations() }))
 
   app.get('/waits', WaitsRequest, async (req) => {
-    await who(req)
-    return listOf({ req, data: await installWaits.waiting({ askIds: req.query.askId.split(',').slice(0, 50) }) })
+    const ids = req.query.askId.split(',').filter(Boolean).slice(0, 50)
+    const visible = await botService.visibleIds({ actor: req.actor })
+    const allowed = ids.length ? (await db.selectFrom('ask').select(['id', 'agent_id']).where('id', 'in', ids).execute()).filter((row) => visible.has(row.agent_id)).map((row) => row.id) : []
+    return listOf({ req, data: await installWaits.waiting({ askIds: allowed }) })
   })
 
-  app.post('/connections', ConnectRequest, async (req) => serverAppService.connect({ actor: await who(req), ...req.body }))
+  app.post('/connections', ConnectRequest, async (req) => serverAppService.connect({ actor: req.actor, ...req.body }))
 
-  app.post('/requests', async (req) => serverAppService.ask({ actor: await who(req) }))
+  app.post('/requests', { config: { security: securityAccess.member() } }, async (req) => serverAppService.ask({ actor: req.actor }))
 
   app.get('/launch', StateRequest, async (req, reply) => {
     const launch = serverAppService.launch(req.query.state ?? '')
@@ -121,10 +121,10 @@ export const serverAppController: FastifyPluginAsyncZod = async (app) => {
       return reply.type('text/html; charset=utf-8').send(page(`${messageOf(err)} Go back to OpenHut and try again.`, { title: 'GitHub isn\'t set up' }))
     }
   })
-}
+})
 
-const CreateRequest = { schema: { body: CreateGithubApp } }
-const WaitsRequest = { schema: { querystring: z.object({ askId: z.string().check(z.maxLength(2000)) }) } }
-const ConnectRequest = { schema: { body: CreateGithubConnection } }
-const StateRequest = { schema: { querystring: z.object({ state: z.optional(z.string()) }) } }
-const CallbackRequest = { schema: { querystring: z.object({ state: z.optional(z.string()), code: z.optional(z.string()) }) } }
+const CreateRequest = { config: { security: securityAccess.admin() }, schema: { body: CreateGithubApp } }
+const WaitsRequest = { config: { security: securityAccess.member() }, schema: { querystring: z.object({ askId: z.string().check(z.maxLength(2000)) }) } }
+const ConnectRequest = { config: { security: securityAccess.member() }, schema: { body: CreateGithubConnection } }
+const StateRequest = { config: { security: securityAccess.public(RateLimits.githubLaunch) }, schema: { querystring: z.object({ state: z.optional(z.string()) }) } }
+const CallbackRequest = { config: { security: securityAccess.public(RateLimits.oauthCallback) }, schema: { querystring: z.object({ state: z.optional(z.string()), code: z.optional(z.string()) }) } }

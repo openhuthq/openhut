@@ -1,20 +1,17 @@
-import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { ListSkills, UpdateSkill } from '@openhut/common/bots/skill.ts'
 import { IdParams, listOf } from '../platform/responses.ts'
-import { who } from '../team/identity.ts'
+import { defineController, securityAccess } from '../platform/security-access.ts'
 import { skillService } from './skill-service.ts'
 
-export const skillController: FastifyPluginAsyncZod = async (app) => {
-  app.get('/', ListRequest, async (req) => {
-    return listOf({ req, data: await skillService.list({ actor: await who(req), botId: req.query.agentId }) })
-  })
+export const skillController = defineController(async (app) => {
+  app.get('/', ListRequest, async (req) => listOf({ req, data: await skillService.list({ actor: req.actor, botId: req.query.agentId }) }))
 
-  app.get('/:id', { schema: { params: IdParams } }, async (req) => skillService.get({ actor: await who(req), id: req.params.id }))
+  app.get('/:id', { config: { security: securityAccess.member() }, schema: { params: IdParams } }, async (req) => skillService.get({ actor: req.actor, id: req.params.id }))
 
-  app.patch('/:id', UpdateRequest, async (req) => skillService.update({ actor: await who(req), id: req.params.id, patch: req.body }))
+  app.patch('/:id', UpdateRequest, async (req) => skillService.update({ actor: req.actor, id: req.params.id, patch: req.body }))
 
-  app.delete('/:id', { schema: { params: IdParams } }, async (req) => skillService.delete({ actor: await who(req), id: req.params.id }))
-}
+  app.delete('/:id', { config: { security: securityAccess.member() }, schema: { params: IdParams } }, async (req) => skillService.delete({ actor: req.actor, id: req.params.id }))
+})
 
-const ListRequest = { schema: { querystring: ListSkills } }
-const UpdateRequest = { schema: { params: IdParams, body: UpdateSkill } }
+const ListRequest = { config: { security: securityAccess.bot({ level: 'visible', source: { from: 'query' } }) }, schema: { querystring: ListSkills } }
+const UpdateRequest = { config: { security: securityAccess.member() }, schema: { params: IdParams, body: UpdateSkill } }

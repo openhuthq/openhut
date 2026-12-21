@@ -41,18 +41,20 @@ export const ssh = {
     const key = await keyFile()
     const child = spawn('ssh', ['-F', 'none', '-T', '-i', key, '-p', port, '-l', user, ...Object.entries(options).flatMap(([name, value]) => ['-o', `${name}=${value}`]), '--', ip,
       stdin === undefined ? `exec sh -c 'eval "$(cat)"'` : `exec sh -c ${quoted(script)}`])
+    const pidTag = newToken('pid')
+    const pidPattern = new RegExp(`^${pidTag} (\\d+)$`, 'm')
     let output = '', said = '', timedOut = false
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => { output = (output + chunk).slice(-max) })
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => { said = (said + chunk).slice(-500) })
-    child.stdin.on('error', () => undefined).end(stdin ?? `echo "pid $$" >&2\n${script}`)
+    child.stdin.on('error', () => undefined).end(stdin ?? `echo "${pidTag} $$" >&2\n${script}`)
     const timer = setTimeout(() => {
       timedOut = true
-      const pid = /^pid (\d+)$/m.exec(said)?.[1]
+      const pid = pidPattern.exec(said)?.[1]
       void (pid ? ssh.run({ on, script: `kill -TERM -${pid}`, timeoutMs: 15_000 }) : Promise.resolve()).catch(() => undefined).finally(() => child.kill())
     }, timeoutMs)
     const code = await new Promise<number>((resolve, reject) => child.on('error', reject).on('close', (exit) => resolve(exit ?? -1))).finally(() => clearTimeout(timer))
     if (code === 255 && said.includes('Permission denied')) throw new HttpError(409, `${on} doesn't have OpenHut's key yet. Run step 1 there as ${user}, then try again.`, { param: 'address' })
-    if (code === 255 && !/^pid /m.test(said)) throw new HttpError(503, `OpenHut can't reach ${on}: ${said.trim().split('\n').at(-1) || 'the connection closed'}`, { param: 'address' })
+    if (code === 255 && !pidPattern.test(said)) throw new HttpError(503, `OpenHut can't reach ${on}: ${said.trim().split('\n').at(-1) || 'the connection closed'}`, { param: 'address' })
     return { output, code, timedOut }
   },
 

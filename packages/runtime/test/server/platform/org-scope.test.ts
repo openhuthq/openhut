@@ -1,6 +1,7 @@
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { sql } from 'kysely'
+import { log } from 'evlog'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { orgScope } from '../../../src/server/platform/org-scope.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
@@ -86,6 +87,27 @@ test('in Cloud a request finds its org by slug, and an org API without one is a 
     await app.close()
   } finally {
     orgScope.forget('org_scopee')
+    orgScope.single = true
+  }
+})
+
+test('a refused response logs its path without the query, so a webhook secret stays out of the log', async () => {
+  const { default: Fastify } = await import('fastify')
+  const { answerErrors } = await import('../../../src/server/platform/http-error.ts')
+  orgScope.single = false
+  orgScope.remember({ id: 'org_scopef', slug: 'leaky' })
+  const logged = mock.method(log, 'error', () => {})
+  try {
+    const app = Fastify({ rewriteUrl: orgScope.rewriteUrl })
+    answerErrors(app)
+    orgScope.hooks(app)
+    app.post('/inbox/:id', async () => (await sql`select * from agent where id = 'ag_scopec1'`.execute(db)).rows)
+    assert.equal((await app.inject({ method: 'POST', url: '/leaky/inbox/wh_leaky?secret=whsec_hidden' })).statusCode, 500)
+    assert.deepEqual([...new Set(logged.mock.calls.map((call) => (call.arguments[0] as { path?: string }).path))], ['/inbox/wh_leaky'])
+    await app.close()
+  } finally {
+    logged.mock.restore()
+    orgScope.forget('org_scopef')
     orgScope.single = true
   }
 })

@@ -36,7 +36,7 @@ function KeyRow({ bot, secret }: { bot: Bot; secret: BotSecret }) {
       <I icon={Key01Icon} size={17} className="shrink-0 text-hue-amber" />
       <span className="grid min-w-0 flex-1">
         <span className="truncate font-mono text-xs text-ink">{secret.name}</span>
-        <span className="truncate text-xs text-mute">{secret.hosts.join(', ')} · {secret.usedAt ? `Used ${ago(secret.usedAt)} ago` : 'Not used yet'}</span>
+        <span className="truncate text-xs text-mute">{secret.hosts.join(', ')} · {secret.placement === 'body' ? 'POST body' : 'Header'} · {secret.usedAt ? `Used ${ago(secret.usedAt)} ago` : 'Not used yet'}</span>
       </span>
       {bot.canEdit && !replacing && <span className="flex shrink-0 gap-1">
         <Button variant="ghost" size="sm" onClick={() => setReplacing(true)}>Replace</Button>

@@ -11,7 +11,6 @@ import { config } from '../../../../src/server/platform/config.ts'
 import { settings } from '../../../../src/server/platform/settings.ts'
 import { providerService } from '../../../../src/plugins/models/provider-service.ts'
 import {
-  ANTIGRAVITY_FALLBACK_MODELS,
   antigravity,
   antigravityHost,
   antigravitySignIn,
@@ -83,22 +82,11 @@ test('antigravityHost resolves an installed binary on PATH', async (t) => {
   assert.equal(await antigravityHost(), bin)
 })
 
-test('antigravitySignIn, accessToken refresh and listModels work end to end with a CLI and fake API', async (t) => {
+test('antigravitySignIn and accessToken refresh work end to end with a CLI and fake API', async (t) => {
   let refreshCount = 0
   const server = createServer((req, res) => {
     if (req.url === '/v1internal:loadCodeAssist') {
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ cloudaicompanionProject: 'proj-ag-1' }))
-      return
-    }
-    if (req.url === '/v1internal:fetchAvailableModels') {
-      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
-        models: {
-          'gemini-3.1-pro': { displayName: 'Gemini 3.1 Pro', inputTokenLimit: 1_000_000, recommended: true },
-          'claude-sonnet-4-6': { displayName: 'Claude Sonnet 4.6', inputTokenLimit: 200_000 },
-          'internal-debug': { displayName: 'Internal', isInternal: true },
-          'gemini-3.1-flash-image': { displayName: 'Image', inputTokenLimit: 100_000 },
-        },
-      }))
       return
     }
     res.writeHead(404).end()
@@ -151,9 +139,8 @@ exit 1
   assert.equal(secret.email, 'dev@example.com')
 
   await providerService.signedIn({ id: 'antigravity', secret })
-  const listed = await antigravity.listModels()
-  assert.deepEqual(listed.map((m) => m.id), ['gemini-3.1-pro', 'claude-sonnet-4-6'])
-  assert.equal(listed[0]?.contextLength, 1_000_000)
+  const provider = providerService.get({ id: 'antigravity' })
+  assert.deepEqual(provider.models.map((m) => m.id), ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen'])
 
   await providerService.signedIn({
     id: 'antigravity',
@@ -164,5 +151,4 @@ exit 1
   refreshCount = readFileSync(countFile, 'utf8').trim().split('\n').length
   assert.equal(refreshCount, 1)
   assert.equal(settings.antigravityTokens()?.accessToken, 'ya29.refreshed')
-  assert.ok(ANTIGRAVITY_FALLBACK_MODELS.length > 0)
 })

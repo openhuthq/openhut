@@ -61,8 +61,11 @@ test('a bot token alone makes a linking channel with a one-time Start link, and 
   const code = /^https:\/\/t\.me\/juniper_test_bot\?start=([\w-]{22})$/.exec(made.qr ?? '')?.[1] ?? ''
   assert.ok(code, made.qr ?? 'no link')
   assert.equal((await channelService.get({ actor, id: made.id })).qr, made.qr)
-  const stranger = { ...actor, email: 'someone@example.com', role: 'member' as const }
+  const stranger = { ...actor, id: 'usr_tgstrang', email: 'someone@example.com', role: 'member' as const }
+  await assert.rejects(channelService.get({ actor: stranger, id: made.id }), { status: 404 })
+  await db.updateTable('agent').set({ shared: true }).where('id', '=', 'ag_tgclaim1').execute()
   assert.equal((await channelService.get({ actor: stranger, id: made.id })).qr, null)
+  await db.updateTable('agent').set({ shared: false }).where('id', '=', 'ag_tgclaim1').execute()
 
   await hook('ag_tgclaim1', message(1, '/start not-the-right-code-at-all', 555551111, 'Eve'))
   await hook('ag_tgclaim1', message(2, `/start ${code}`, 123456789, 'Sam'))

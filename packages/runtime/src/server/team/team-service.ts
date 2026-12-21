@@ -11,7 +11,7 @@ import { settings } from '../platform/settings.ts'
 import { orgScope, updatable } from '../platform/org-scope.ts'
 import { smtp } from '../integrations/smtp/smtp.ts'
 import { emails } from '../integrations/smtp/templates.ts'
-import { accountOf, openSession, requireAdmin, SESSION_DAYS, type Caller } from './identity.ts'
+import { accountOf, isAdmin, openSession, requireAdmin, SESSION_DAYS, type Caller } from './identity.ts'
 import { allowsEmail, DOMAIN_DENIED, mailServer } from './auth.ts'
 
 export { googleRedirectUri } from './auth.ts'
@@ -73,8 +73,9 @@ export const teamService = {
     return teamService.me({ caller })
   },
 
-  async listPeople(): Promise<Person[]> {
-    return (await peopleQuery().where('m.removed_at', 'is', null).orderBy('m.created_at').execute()).map(personOf)
+  async listPeople({ actor }: { actor?: Caller } = {}): Promise<Person[]> {
+    const showTwoFactor = (row: PersonRow) => !actor || isAdmin(actor) || row.id === actor.id
+    return (await peopleQuery().where('m.removed_at', 'is', null).orderBy('m.created_at').execute()).map((row) => personOf(row, { includeTwoFactor: showTwoFactor(row) }))
   },
 
   async updatePerson({ actor, id, role }: { actor: Caller; id: string; role: MemberRole }): Promise<Person> {
@@ -264,6 +265,6 @@ export function pictureOf(value: unknown): string | undefined {
 }
 
 
-function personOf(row: PersonRow): Person {
-  return { id: row.id, object: 'person', email: row.email, name: row.name || row.email.split('@')[0] || row.email, ...row.picture ? { picture: row.picture } : {}, ...row.two_factor_enabled && { twoFactor: true }, role: row.role, joinedAt: new Date(row.created_at).toISOString() }
+function personOf(row: PersonRow, { includeTwoFactor = true }: { includeTwoFactor?: boolean } = {}): Person {
+  return { id: row.id, object: 'person', email: row.email, name: row.name || row.email.split('@')[0] || row.email, ...row.picture ? { picture: row.picture } : {}, ...includeTwoFactor && row.two_factor_enabled && { twoFactor: true }, role: row.role, joinedAt: new Date(row.created_at).toISOString() }
 }

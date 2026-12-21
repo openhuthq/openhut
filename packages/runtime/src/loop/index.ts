@@ -9,6 +9,8 @@ import { agentd, forgetStates } from '../server/platform/agentd.ts'
 import { db } from '../server/platform/db.ts'
 import { memoryService } from '../server/bots/memory-service.ts'
 import { skillService } from '../server/bots/skill-service.ts'
+import { CA_GUEST } from '../agentd/bots/bot-computer.ts'
+import { vaultCa } from '../server/gateway/vault-ca.ts'
 import { library } from './library.ts'
 import { sessions } from './sessions.ts'
 
@@ -29,8 +31,17 @@ export const loop: Loop = {
       const { computeBalance, usesCloudComputer } = await import('../server/team/compute-access.ts')
       if (await usesCloudComputer(given.agent.id) && (await computeBalance()).left === 0) return 'none'
     }
-    const env = envOf({ ...given, gateway: gatewayOf(given.agent.net) })
-    const files = { 'box.json': `${JSON.stringify({ env: { ...env, API_SERVER_KEY: given.channelKey } })}\n`, 'env.sh': Object.entries(env).map(([name, value]) => `export ${name}=${quoted(value)}\n`).join('') }
+    const gateway = gatewayOf(given.agent.net)
+    const { env, caVars, proxyable } = envOf({ ...given, gateway })
+    const caPem = proxyable ? await vaultCa.bundlePem() : undefined
+    const envLines = Object.entries(env).map(([name, value]) => `export ${name}=${quoted(value)}\n`).join('')
+    const caBlock = caPem ? `if [ -f ${quoted(CA_GUEST)} ]; then\n${Object.entries(caVars).map(([name, value]) => `  export ${name}=${quoted(value)}\n`).join('')}fi\n` : ''
+    const boxEnv = caPem ? { ...env, ...caVars, API_SERVER_KEY: given.channelKey } : { ...env, API_SERVER_KEY: given.channelKey }
+    const files = {
+      'box.json': `${JSON.stringify({ env: boxEnv })}\n`,
+      'env.sh': `${envLines}${caBlock}`,
+      ...(caPem ? { 'vault-ca.pem': caPem } : {}),
+    }
     const { change } = await agentd.apply({ id: given.agent.id, net: given.agent.net, files, browser, running, restart })
     forgetStates()
     return change
@@ -99,9 +110,29 @@ export const loop: Loop = {
   },
 }
 
-function envOf(full: BotCtx): Record<string, string> {
+function envOf(full: BotCtx): { env: Record<string, string>; caVars: Record<string, string>; proxyable: boolean } {
   const parts = pluginsFor(full.agent).map((plugin) => plugin.bot?.(full) ?? {})
-  return Object.assign({ OPENHUT_GATEWAY: full.gateway, OPENHUT_AGENT_TOKEN: full.token }, ...parts.map((part) => part.secrets))
+  const gw = URL.canParse(full.gateway) ? new URL(full.gateway) : undefined
+  const proxyable = !!gw && gw.protocol === 'http:' && gw.pathname === '/'
+  const proxy = proxyable ? `http://agent:${full.token}@${gw.host}` : undefined
+  const proxyVars: Record<string, string> = proxy && gw
+    ? {
+        HTTP_PROXY: proxy,
+        HTTPS_PROXY: proxy,
+        NO_PROXY: `localhost,127.0.0.1,${gw.hostname}`,
+        NODE_USE_ENV_PROXY: '1',
+      }
+    : {}
+  const caVars: Record<string, string> = proxyable
+    ? {
+        SSL_CERT_FILE: CA_GUEST,
+        CURL_CA_BUNDLE: CA_GUEST,
+        NODE_EXTRA_CA_CERTS: CA_GUEST,
+        REQUESTS_CA_BUNDLE: CA_GUEST,
+      }
+    : {}
+  const env = Object.assign({ OPENHUT_GATEWAY: full.gateway, OPENHUT_AGENT_TOKEN: full.token }, proxyVars, ...parts.map((part) => part.secrets))
+  return { env, caVars, proxyable }
 }
 
 function quoted(value: string): string {

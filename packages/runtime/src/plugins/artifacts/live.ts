@@ -5,6 +5,7 @@ import type { Duplex } from 'node:stream'
 import { sleep } from '../../server/bots/sleep.ts'
 import { forgetPort, portOf, type Hop } from '../../server/platform/agentd.ts'
 import { HttpError, messageOf } from '../../server/platform/http-error.ts'
+import { rateLimit } from '../../server/platform/rate-limit.ts'
 import { HOME_ORG, orgScope } from '../../server/platform/org-scope.ts'
 import { SANDBOX } from './routes.ts'
 import { artifactService } from './service.ts'
@@ -28,6 +29,13 @@ export const livePreviews = {
   serve(req: IncomingMessage, res: ServerResponse): boolean {
     const at = atOf(req.url)
     if (!at) return false
+    try {
+      const ip = String(req.headers['cf-connecting-ip'] ?? req.socket.remoteAddress ?? 'unknown')
+      rateLimit({ keys: [`live:${ip}`], max: 300, windowMs: 60_000 })
+    } catch (err) {
+      page({ res, status: 429, text: messageOf(err) })
+      return true
+    }
     reach(at).then(({ target, hop }) => {
       const waiting = () => page({ res, status: 200, retry: true, text: `Waiting for the dev server on port ${target.port}. This page retries by itself. If the bot’s computer slept, ask the bot to start the dev server again.` })
       const up = send({ hop, method: req.method ?? 'GET', path: req.url ?? '/', headers: headersOf({ req, hop }) })
@@ -129,7 +137,11 @@ function lines(raw: string[]): string {
   return out.join('\r\n')
 }
 
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
+}
+
 function page({ res, status, text, retry = false }: { res: ServerResponse; status: number; text: string; retry?: boolean }): void {
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': SANDBOX, 'cache-control': 'no-store' })
-  res.end(`<!doctype html><meta charset="utf-8">${retry ? '<meta http-equiv="refresh" content="2">' : ''}<title>Live preview</title><body style="margin:0;height:100vh;display:grid;place-items:center;font:14px system-ui,sans-serif;color:#6b6b6b"><p>${text}</p>`)
+  res.end(`<!doctype html><meta charset="utf-8">${retry ? '<meta http-equiv="refresh" content="2">' : ''}<title>Live preview</title><body style="margin:0;height:100vh;display:grid;place-items:center;font:14px system-ui,sans-serif;color:#6b6b6b"><p>${escapeHtml(text)}</p>`)
 }

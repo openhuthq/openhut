@@ -1,15 +1,22 @@
-import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http'
 import { request as httpsRequest } from 'node:https'
+import { connect as netConnect } from 'node:net'
+import type { Duplex } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { TLSSocket } from 'node:tls'
+import { secretPlaceholder } from '@openhut/common/bots/secret.ts'
 import { db } from '../platform/db.ts'
-import { HttpError, messageOf } from '../platform/http-error.ts'
+import { errorBody, HttpError, messageOf } from '../platform/http-error.ts'
 import type { GatewayBot } from '../bots/bot-service.ts'
 import { providers } from '../../plugins/models/providers/index.ts'
 import { github } from '../../plugins/github/broker.ts'
 import { secretService, type HeldSecret } from '../bots/secret-service.ts'
-import { guardedLookup } from '../platform/network.ts'
+import { checkedAddress, guardedLookup } from '../platform/network.ts'
+import { vaultCa } from './vault-ca.ts'
 
 const IDLE_MS = 120_000
+const MAX_SECRET_BODY = 10 << 20
+const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH'])
 const PROXY = /^(cf-|x-forwarded-|x-real-ip$|true-client-ip$|forwarded$|cdn-loop$|via$)/
 const STRIPPED = new Set(['authorization', 'x-api-key', 'cookie', 'proxy-authorization', 'chatgpt-account-id', 'x-openai-actor-authorization', 'host', 'connection', 'keep-alive', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'proxy-connection'])
 const UNRELAYED = new Set(['connection', 'keep-alive', 'transfer-encoding', 'set-cookie', 'alt-svc', 'strict-transport-security'])
@@ -22,6 +29,7 @@ const PLACEHOLDER = /openhut-secret-([A-Z][A-Z0-9_]{1,39})/g
 const lastQuiet = new Map<string, number>()
 
 export const keyedRoute = { origin: (host: string): string => `https://${host}` }
+export const proxyRoute = { target: (host: string, port: number): { host: string; port: number; checkAddress: boolean } => ({ host, port, checkAddress: true }) }
 
 export type Upstream = {
   name: string
@@ -31,6 +39,7 @@ export type Upstream = {
   apply: (req: { out: Outgoing; secret: string }) => void
   observe?: (headers: Headers) => void
   body?: (json: Record<string, unknown>) => Record<string, unknown>
+  rawBody?: (body: Buffer, contentType: string) => Promise<Buffer> | Buffer
   tool?: (path: string) => string | undefined
   idleMs?: number
   lookup?: typeof guardedLookup
@@ -72,7 +81,12 @@ export const brokerService = {
     }
     const out = { path, headers: forwardable(req.headers) }
     upstream.apply({ out, secret: await upstream.credential(bot, req.headers, path) })
-    const body = upstream.body && method === 'POST' ? await rewritten({ req, headers: out.headers, change: upstream.body }) : req
+    let body: IncomingMessage | Buffer = req
+    if (upstream.body && method === 'POST') {
+      body = await rewritten({ req, headers: out.headers, change: upstream.body })
+    } else if (upstream.rawBody && BODY_METHODS.has(method)) {
+      body = await rewrittenRaw({ req, headers: out.headers, change: upstream.rawBody })
+    }
     const status = await relay({ url: new URL(upstream.origin + out.path), method, headers: out.headers, body, res, idleMs, observe: upstream.observe, lookup: upstream.lookup })
       .catch(async (err: unknown) => {
         await audit({ bot, tool, reason: messageOf(err).slice(0, 200), outcome: 'failed', started })
@@ -92,28 +106,163 @@ export const brokerService = {
     }
     const misplaced = [...new Set([
       ...[...path.matchAll(PLACEHOLDER)].map((match) => match[1]),
-      ...Object.entries(req.headers).flatMap(([header, value]) => [...String(value ?? '').matchAll(PLACEHOLDER)].map((match) => match[1]).filter((name) => headerOf(secrets.find((secret) => secret.name === name)) !== header)),
+      ...Object.entries(req.headers).flatMap(([header, value]) => [...String(value ?? '').matchAll(PLACEHOLDER)].map((match) => match[1]).filter((name) => {
+        const found = secrets.find((secret) => secret.name === name)
+        return !found || found.placement !== 'header' || headerOf(found) !== header
+      })),
     ])]
     if (misplaced.length) {
-      await audit({ bot, tool, reason: `Refused: ${misplaced.join(', ')} outside its header`, outcome: 'denied', started: Date.now() })
-      throw new HttpError(403, `The gateway puts ${misplaced.join(', ')} only in the header your owner set for it, never in the URL or another header. Leave the stand-in out: OpenHut adds the key for you.`)
+      const hasBody = misplaced.some((name) => secrets.find((secret) => secret.name === name)?.placement === 'body')
+      await audit({ bot, tool, reason: `Refused: ${misplaced.join(', ')} outside its slot`, outcome: 'denied', started: Date.now() })
+      throw new HttpError(403, hasBody
+        ? `The gateway puts ${misplaced.join(', ')} only in the POST body for ${host}, never in the URL or a header.`
+        : `The gateway puts ${misplaced.join(', ')} only in the header your owner set for it, never in the URL or another header. Leave the stand-in out: OpenHut adds the key for you.`)
     }
     const sent = secrets.filter((secret) => secret.hosts.includes(host))
     if (!sent.length) throw new HttpError(403, `None of your keys go to ${host}. Call https://${host} directly, or ask for a key with connect and secret.`)
+    const headerSecrets = sent.filter((secret) => secret.placement === 'header')
+    const bodySecrets = sent.filter((secret) => secret.placement === 'body')
     await brokerService.forward({
       agent: bot, path, req, res,
       upstream: {
         name: host, origin: keyedRoute.origin(host), allow: () => true, credential: async () => '', tool: () => tool, lookup: guardedLookup,
         apply: ({ out }) => {
-          for (const secret of sent) {
+          for (const secret of headerSecrets) {
             const [header, format] = splitHeader(secret.header)
             out.headers.set(header, format.replaceAll('{value}', secret.value))
           }
         },
+        rawBody: bodySecrets.length
+          ? async (raw, contentType) => substituteBody({ raw, contentType, bot, host, tool, secrets, bodySecrets })
+          : undefined,
       },
     })
     await secretService.used({ ids: sent.map((secret) => secret.id) })
   },
+
+  async mitmConnect({ bot, host, socket, head }: { bot: GatewayBot; host: string; socket: Duplex; head: Buffer }): Promise<void> {
+    const { key, cert } = await vaultCa.leafFor(host)
+    if (socket.destroyed) return
+    socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+    if (head.length) socket.unshift(head)
+
+    const tlsSocket = new TLSSocket(socket, { isServer: true, key, cert })
+    const inner = createServer((innerReq, innerRes) => {
+      void brokerService.withSecrets({ bot, host, path: innerReq.url ?? '/', req: innerReq, res: innerRes }).catch((err: unknown) => {
+        if (innerRes.headersSent) return innerRes.destroy()
+        const status = err instanceof HttpError ? err.status : 500
+        const body = JSON.stringify(errorBody({ status, message: err instanceof HttpError ? err.message : 'The gateway failed. Try again.' }))
+        innerRes.writeHead(status, { 'content-type': 'application/json', connection: 'close' }).end(body)
+      })
+    })
+
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        inner.close()
+        resolve()
+      }
+      tlsSocket.once('close', done)
+      tlsSocket.on('error', () => tlsSocket.destroy())
+      socket.on('error', () => tlsSocket.destroy())
+      inner.emit('connection', tlsSocket)
+    })
+  },
+
+  async tunnelPassthrough({ host, port, socket, head }: { host: string; port: number; socket: Duplex; head: Buffer }): Promise<void> {
+    const target = proxyRoute.target(host, port)
+    const connectHost = target.checkAddress ? await checkedAddress(target.host) : target.host
+    await new Promise<void>((resolve, reject) => {
+      let established = false
+      const upstream = netConnect({ host: connectHost, port: target.port })
+      upstream.setTimeout(IDLE_MS, () => upstream.destroy(new HttpError(504, `The upstream sent nothing for ${IDLE_MS / 1000} seconds.`)))
+      upstream.once('connect', () => {
+        established = true
+        if (socket.destroyed) {
+          upstream.destroy()
+          return resolve()
+        }
+        socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+        if (head.length) upstream.write(head)
+        upstream.pipe(socket)
+        socket.pipe(upstream)
+      })
+      const finish = () => {
+        upstream.destroy()
+        socket.destroy()
+        resolve()
+      }
+      upstream.once('close', finish)
+      socket.once('close', finish)
+      socket.on('error', finish)
+      upstream.on('error', (err) => {
+        if (!established) {
+          upstream.destroy()
+          return reject(err instanceof HttpError ? err : new HttpError(502, `The upstream didn't answer (${err.message}).`))
+        }
+        finish()
+      })
+    })
+  },
+}
+
+async function substituteBody({ raw, contentType, bot, host, tool, secrets, bodySecrets }: {
+  raw: Buffer
+  contentType: string
+  bot: GatewayBot
+  host: string
+  tool: string
+  secrets: HeldSecret[]
+  bodySecrets: HeldSecret[]
+}): Promise<Buffer> {
+  const text = raw.toString('utf8')
+  const allowedNames = new Set(bodySecrets.map((s) => s.name))
+  const found = [...new Set([...text.matchAll(PLACEHOLDER)].map((m) => m[1]))]
+  const forbidden = found.filter((name) => !allowedNames.has(name))
+  if (forbidden.length) {
+    await audit({ bot, tool, reason: `Refused: ${forbidden.join(', ')} in body to ${host}`, outcome: 'denied', started: Date.now() })
+    throw new HttpError(403, `The gateway won't put ${forbidden.join(', ')} in the request body for ${host}: ${forbidden.map((name) => routeOf({ secrets, name })).join(' ')}`)
+  }
+  if (!found.length) return raw
+
+  const lowerCt = contentType.toLowerCase()
+  if (lowerCt.includes('application/x-www-form-urlencoded')) {
+    const out = text.split('&').map((part) => {
+      const eq = part.indexOf('=')
+      if (eq < 0) return part
+      const k = part.slice(0, eq)
+      const rawVal = part.slice(eq + 1)
+      let decoded: string
+      try { decoded = decodeURIComponent(rawVal.replaceAll('+', ' ')) } catch { return part }
+      let changed = false
+      const looksJson = looksLikeJson(decoded)
+      let next = decoded
+      for (const secret of bodySecrets) {
+        const marker = secretPlaceholder(secret.name)
+        if (!next.includes(marker)) continue
+        const replacement = looksJson ? JSON.stringify(secret.value).slice(1, -1) : secret.value
+        next = next.replaceAll(marker, replacement)
+        changed = true
+      }
+      return changed ? `${k}=${encodeURIComponent(next)}` : part
+    }).join('&')
+    return Buffer.from(out, 'utf8')
+  }
+
+  let next = text
+  const isJson = lowerCt.includes('application/json')
+  for (const secret of bodySecrets) {
+    const marker = secretPlaceholder(secret.name)
+    if (!next.includes(marker)) continue
+    const replacement = isJson ? JSON.stringify(secret.value).slice(1, -1) : secret.value
+    next = next.replaceAll(marker, replacement)
+  }
+  return Buffer.from(next, 'utf8')
+}
+
+function looksLikeJson(value: string): boolean {
+  const trimmed = value.trim()
+  if (!((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']')))) return false
+  try { JSON.parse(trimmed); return true } catch { return false }
 }
 
 function headerOf(secret: HeldSecret | undefined): string | undefined {
@@ -130,13 +279,36 @@ function routeOf({ secrets, name }: { secrets: HeldSecret[]; name: string }): st
   return secret ? `${name} only goes to ${secret.hosts.join(', ')}.` : `You have no key named ${name}.`
 }
 
+const MAX_REWRITE_BYTES = 16 << 20
+
 async function rewritten({ req, headers, change }: { req: IncomingMessage; headers: Headers; change: (json: Record<string, unknown>) => Record<string, unknown> }): Promise<Buffer> {
   const chunks: Buffer[] = []
-  for await (const chunk of req) chunks.push(chunk as Buffer)
+  let size = 0
+  for await (const chunk of req) {
+    const buf = chunk as Buffer
+    size += buf.length
+    if (size > MAX_REWRITE_BYTES) throw new HttpError(413, `Requests to the gateway are limited to ${MAX_REWRITE_BYTES >> 20} MB.`)
+    chunks.push(buf)
+  }
   let json: unknown
   try { json = JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { throw new HttpError(400, 'The gateway needs a JSON body here.') }
   if (!json || typeof json !== 'object' || Array.isArray(json)) throw new HttpError(400, 'The gateway needs a JSON body here.')
   const out = Buffer.from(JSON.stringify(change(json as Record<string, unknown>)))
+  headers.set('content-length', String(out.length))
+  return out
+}
+
+async function rewrittenRaw({ req, headers, change }: { req: IncomingMessage; headers: Headers; change: (body: Buffer, contentType: string) => Promise<Buffer> | Buffer }): Promise<Buffer> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    const buf = chunk as Buffer
+    size += buf.length
+    if (size > MAX_SECRET_BODY) throw new HttpError(413, `Requests with Vault body keys are limited to ${MAX_SECRET_BODY >> 20} MB.`)
+    chunks.push(buf)
+  }
+  const out = await change(Buffer.concat(chunks), headers.get('content-type') ?? '')
+  headers.delete('transfer-encoding')
   headers.set('content-length', String(out.length))
   return out
 }

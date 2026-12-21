@@ -529,7 +529,7 @@ async function ctxOf(row: BotRow): Promise<Omit<BotCtx, 'gateway'>> {
   return {
     agent: { ...row, slots }, token: gatewayToken({ id: row.id, epoch: row.token_epoch }), channelKey: unseal(row.channel_key),
     connections: await connectionService.reachable({ bot: row }),
-    secrets: (await db.selectFrom('agent_key').select(['name', 'hosts']).where('agent_id', '=', row.id).orderBy('name').execute()).map(({ name, hosts }) => ({ name, hosts: JSON.parse(hosts) as string[] })),
+    secrets: (await db.selectFrom('agent_key').select(['name', 'hosts', 'placement']).where('agent_id', '=', row.id).orderBy('name').execute()).map(({ name, hosts, placement }) => ({ name, hosts: JSON.parse(hosts) as string[], placement: placement === 'body' ? 'body' as const : 'header' as const })),
   }
 }
 

@@ -16,10 +16,6 @@ export type Target = Pick<SourcedThread, 'id' | 'agentId' | 'title'> & {
 export type Change = { threads: Target[]; settled?: boolean; checkOnly?: boolean }
 export type Outcome = { confirmed: SourcedThread[]; failed: SourcedThread[]; unknown: Target[] }
 
-export function needsWarning(thread: Target) {
-  return thread.progress?.state === 'needs_you' || thread.status === 'needs' || thread.mark === 'needs' || !!thread.waiting
-}
-
 export function running(thread: Target, busy = false) {
   return busy || !!thread.activeWork || !!thread.activeTurn || !!thread.turns?.length || thread.status === 'working' || thread.mark === 'working' || thread.progress?.state === 'working'
 }
@@ -35,7 +31,7 @@ export function canSettle(threads: Target[], open: Target[] | undefined, busy: (
   return threads.every(thread => {
     const current = byId.get(thread.id)
     return current && current.agentId === thread.agentId && settlementTarget(current, botId) && settlementTarget(thread, botId)
-      && !running(current, busy(thread.id)) && (!needsWarning(current) || needsWarning(thread))
+      && !running(current, busy(thread.id))
   })
 }
 
@@ -50,7 +46,7 @@ async function save(writing: Writes, { thread, settled, read, write, checkOnly }
   const send = async () => {
     if (previous || checkOnly) {
       const current = await read(thread)
-      if (checkOnly || current.archived === settled || (settled && (running(current) || (needsWarning(current) && !needsWarning(thread))))) return current
+      if (checkOnly || current.archived === settled || (settled && running(current))) return current
     }
     try {
       return await write(thread)
@@ -80,7 +76,7 @@ export async function changeThreads({ threads, settled = true, checkOnly, read, 
 }
 
 function targetOf(thread: Target): Target {
-  return { id: thread.id, title: thread.title, agentId: thread.agentId, waiting: needsWarning(thread) }
+  return { id: thread.id, title: thread.title, agentId: thread.agentId }
 }
 
 export type Failure = { scope?: string; absent?: boolean; total: number; operation: number; thread: Target; settled: boolean; unknown: boolean; bulk: boolean }
@@ -145,10 +141,8 @@ export function pendingChange(action: Change) {
   return { settling: action.settled !== false && !action.checkOnly ? changing : [] }
 }
 
-export function settlementAction(action: Change & { bulk?: boolean }, phoneList = false) {
-  if (action.checkOnly) return 'check'
-  if (phoneList && !action.bulk && action.threads.length === 1) return 'save'
-  return action.settled !== false && action.threads.some(needsWarning) ? 'confirm' : 'save'
+export function settlementAction(action: Change & { bulk?: boolean }) {
+  return action.checkOnly ? 'check' : 'save'
 }
 export function recoveryProblems({ failures, scope, visible, eligible }: {
   failures: Failure[]; scope: string; visible: Set<string>; eligible: Set<string>

@@ -77,6 +77,22 @@ test('the generic HMAC header and a bearer secret are accepted too', async () =>
   assert.equal((await post({ id: hook.id, body: '{"hello":"bearer"}', headers: { authorization: `Bearer ${hook.secret}` } })).statusCode, 200)
 })
 
+test('the secret in the address is accepted, a wrong or missing one gets 401, and it never reaches the bot', async () => {
+  const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'URL only' })
+  const body = '{"hello":"query"}'
+  const before = told.length
+  assert.equal((await post({ id: `${hook.id}?secret=whsec_wrong`, body, headers: {} })).statusCode, 401)
+  assert.equal((await post({ id: hook.id, body, headers: {} })).statusCode, 401)
+  const res = await post({ id: `${hook.id}?secret=${encodeURIComponent(hook.secret)}`, body, headers: {} })
+  assert.equal(res.statusCode, 200)
+  assert.ok(res.json().id)
+  await settle()
+  assert.equal(told.length, before + 1)
+  const delivery = await db.selectFrom('delivery').selectAll().where('webhook_id', '=', hook.id).executeTakeFirstOrThrow()
+  assert.equal(delivery.text, body)
+  assert.ok(!JSON.stringify(told.slice(before)).includes(hook.secret))
+})
+
 test('a repeat of the same delivery is dropped', async () => {
   const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'Repeats' })
   const body = alert('evt-repeat')

@@ -51,13 +51,13 @@ export const inbound = {
     const raw = body.toString('utf8')
     const form = new URLSearchParams(raw).get('payload')
     const parsed = form ? undefined : z.safeParse(SlackEvent, json(raw)).data
-    if (parsed?.type === 'url_verification') return { challenge: parsed.challenge }
     const row = await db.selectFrom('channel').select(['secrets', 'allowed']).where('agent_id', '=', botId).where('kind', '=', 'slack').executeTakeFirst()
     const secrets = row && SlackSecrets.safeParse(JSON.parse(unseal(row.secrets))).data
     if (!row || !secrets) throw new HttpError(404, 'This bot has no Slack app. Connect one on its page first.')
     const signature = header(headers, 'x-slack-signature')
     const receivedAt = Math.floor(Date.now() / 1000)
     if (!slackSigned({ signingSecret: secrets.signingSecret, timestamp: header(headers, 'x-slack-request-timestamp'), signature, body: raw, receivedAt })) throw new HttpError(401, 'That request isn\'t signed by this bot\'s Slack app.')
+    if (parsed?.type === 'url_verification') return { challenge: parsed.challenge }
     if (form) return clicked({ botId, botToken: secrets.botToken, payload: json(form) })
     const event = parsed?.event
     if (parsed?.type !== 'event_callback' || !event || !parsed.event_id) return {}

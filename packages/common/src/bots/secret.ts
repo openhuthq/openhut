@@ -2,6 +2,8 @@ import * as z from 'zod/mini'
 import { Timestamp } from '../api.ts'
 
 export const SECRET_HEADER = 'Authorization: Bearer {value}'
+export const SecretPlacement = z.enum(['header', 'body'])
+export type SecretPlacement = z.infer<typeof SecretPlacement>
 export const secretPlaceholder = (name: string): string => `openhut-secret-${name}`
 const UNSETTABLE = /^(host|content-length|transfer-encoding|connection|te|upgrade|trailer|keep-alive|proxy-.*)$/i
 
@@ -17,6 +19,7 @@ export const SecretValue = z.string().check(z.minLength(1), z.maxLength(4000), z
 export const AddSecret = z.object({
   name: SecretName,
   hosts: z.array(SecretHost).check(z.minLength(1), z.maxLength(10)),
+  placement: z._default(SecretPlacement, 'header'),
   header: z._default(SecretHeader, SECRET_HEADER),
 })
 export type AddSecret = z.infer<typeof AddSecret>
@@ -27,6 +30,7 @@ export const BotSecret = z.object({
   agentId: z.string(),
   name: z.string(),
   hosts: z.array(z.string()),
+  placement: SecretPlacement,
   header: z.string(),
   createdAt: Timestamp,
   usedAt: z.nullable(Timestamp),

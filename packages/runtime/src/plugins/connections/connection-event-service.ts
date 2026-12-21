@@ -13,10 +13,13 @@ export const connectionEventService = {
   async list({ actor, query }: { actor: Caller; query: ListConnectionEvents }): Promise<{ data: ConnectionEvent[]; hasMore: boolean }> {
     if (!query.connectionId && !query.agentId) throw new HttpError(400, 'Pass a connectionId or an agentId to list its calls.', { param: 'connectionId' })
     if (query.agentId) await requireReadableBot({ actor, botId: query.agentId })
+    const visible = query.agentId ? undefined : [...await botService.visibleIds({ actor })]
+    if (visible && !visible.length) return { data: [], hasMore: false }
     const limit = query.limit ?? DEFAULT_LIMIT
     let select = db.selectFrom('tool_call as e').leftJoin('agent as a', 'a.id', 'e.agent_id').leftJoin(roster('p'), 'p.id', 'e.approved_by')
       .select(['e.id', 'e.at', 'e.connection_id', 'e.agent_id', 'a.name', 'e.tool', 'e.reason', 'e.outcome', 'e.ms', 'e.approved_by', 'p.name as approver', 'p.email as approver_email'])
       .orderBy('e.id', 'desc').limit(limit + 1)
+    if (visible) select = select.where('e.agent_id', 'in', visible)
     if (query.connectionId) select = select.where('e.connection_id', '=', query.connectionId)
     if (query.agentId) select = select.where('e.agent_id', '=', query.agentId)
     if (query.startingAfter) select = select.where('e.id', '<', query.startingAfter)

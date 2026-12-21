@@ -1,15 +1,14 @@
 import * as z from 'zod'
-import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { definePlugin } from '../../core/plugin.ts'
 import { listOf } from '../../server/platform/responses.ts'
-import { who } from '../../server/team/identity.ts'
+import { defineController, securityAccess } from '../../server/platform/security-access.ts'
 import { delegations, migrate } from './service.ts'
 
-const controller: FastifyPluginAsyncZod = async (app) => {
-  app.get('/', ListRequest, async (req) => listOf({ req, data: await delegations.list({ actor: await who(req), parentId: req.query.parent }) }))
-}
+const controller = defineController(async (app) => {
+  app.get('/', ListRequest, async (req) => listOf({ req, data: await delegations.list({ actor: req.actor, parentId: req.query.parent }) }))
+})
 
-const ListRequest = { schema: { querystring: z.object({ parent: z.string().max(60) }) } }
+const ListRequest = { config: { security: securityAccess.member() }, schema: { querystring: z.object({ parent: z.string().max(60) }) } }
 
 export const delegationsPlugin = definePlugin({
   name: 'delegations',

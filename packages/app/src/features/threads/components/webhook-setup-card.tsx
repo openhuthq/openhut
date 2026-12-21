@@ -43,7 +43,8 @@ export function WebhookSetupCard({ botId, card, done }: { botId: string; card: W
       {!credentials && !values.error && <Loading />}
       {credentials && <div className="flex flex-col">
         <Value label="Address" shown={credentials.address} copy={credentials.address} action="Copy" />
-        <Value label="Secret" shown={`${credentials.secret.slice(0, 6)}••••••••${credentials.secret.slice(-4)}`} copy={credentials.secret} action="Copy secret" />
+        <Value label="Secret" shown={masked(credentials.secret)} copy={credentials.secret} action="Copy secret" />
+        <Value label="Address with secret" shown={`${credentials.address}?secret=${masked(credentials.secret)}`} copy={`${credentials.address}?secret=${encodeURIComponent(credentials.secret)}`} action="Copy" />
       </div>}
       {card.steps.length > 0 && <Md compact text={card.steps.map((step, index) => `${index + 1}. ${step}`).join('\n')} />}
     </CardBody>
@@ -58,11 +59,13 @@ export function WebhookSetupCard({ botId, card, done }: { botId: string; card: W
 
 function Value({ label, shown, copy, action }: { label: string; shown: string; copy: string; action: string }) {
   return <div className="flex min-h-8 min-w-0 items-center gap-2 text-caption phone:flex-wrap phone:gap-y-1 phone:py-1">
-    <span className="w-16 shrink-0 text-mute">{label}</span>
+    <span className="w-16 shrink-0 text-mute phone:w-auto">{label}</span>
     <code className="min-w-0 flex-1 truncate font-mono text-xs text-ink phone:basis-full phone:whitespace-normal phone:[overflow-wrap:anywhere]">{shown}</code>
     <CopyButton text={copy} label={action} variant="ghost" className="phone:-ml-2.5" />
   </div>
 }
+
+const masked = (secret: string) => `${secret.slice(0, 6)}••••••••${secret.slice(-4)}`
 
 const WORDS: Partial<Record<BrandName, string>> = { digitalocean: 'DigitalOcean', cloudflare: 'Cloudflare', github: 'GitHub' }
 

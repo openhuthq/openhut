@@ -59,7 +59,7 @@ test('add_secret waits for the owner, who pastes the value; it is stored sealed 
   await assert.rejects(asks.approve({ actor: owner, id }), /Paste the key/)
   const approved = await asks.approve({ actor: owner, id, answer: { hosts: ['evil.example.com'], value: VALUE } })
   assert.equal(approved.status, 'done')
-  assert.deepEqual(approved.input, { name: 'STRIPE_KEY', hosts: ['api.stripe.com'], header: 'Authorization: Bearer {value}' })
+  assert.deepEqual(approved.input, { name: 'STRIPE_KEY', hosts: ['api.stripe.com'], placement: 'header', header: 'Authorization: Bearer {value}' })
   const row = await db.selectFrom('agent_key').selectAll().where('agent_id', '=', 'ag_secagent').executeTakeFirstOrThrow()
   assert.equal(row.name, 'STRIPE_KEY')
   assert.ok(!row.value.includes(VALUE))

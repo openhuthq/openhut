@@ -105,6 +105,7 @@ export const channelService = {
   async get({ actor, id }: { actor: Caller; id: string }): Promise<Channel> {
     const row = await db.selectFrom('channel').selectAll().where('id', '=', id).executeTakeFirst()
     if (!row) return channelOf({ held: await recordOf(id), qr: null })
+    await botService.requireVisible({ actor, id: row.agent_id })
     if (row.kind === 'telegram' && row.status === 'linking') return channelOf({ held: await recordOf(id), qr: await owned({ actor, botId: row.agent_id }).then(() => claimLink(row), () => null) })
     return channelOf({ held: await recordOf(id), qr: null })
   },
@@ -237,8 +238,9 @@ export const channelService = {
     return row ? ChannelSecrets.safeParse(JSON.parse(unseal(row.secrets))).data?.botToken : undefined
   },
 
-  async conversations({ id }: { actor: Caller; id: string }): Promise<Conversation[]> {
+  async conversations({ actor, id }: { actor: Caller; id: string }): Promise<Conversation[]> {
     const held = await recordOf(id)
+    await owned({ actor, botId: held.parent })
     const kind = ChannelRecord.parse(held.value).kind
     const botToken = ChannelSecrets.safeParse(held.secret).data?.botToken
     if (!botToken || (kind !== 'slack' && kind !== 'discord')) throw new HttpError(404, `Only Slack and Discord have channels to pick. This is ${LABEL[kind]}.`)

@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import * as z from 'zod/mini'
 import { isFacePng, SaveBotFace, type BotFace } from '@openhut/common/bots/face.ts'
 import { botService } from '../../server/bots/bot-service.ts'
@@ -7,7 +6,8 @@ import { config } from '../../server/platform/config.ts'
 import { db } from '../../server/platform/db.ts'
 import { emit, log } from '../../server/platform/events.ts'
 import { HttpError, messageOf } from '../../server/platform/http-error.ts'
-import { who, type Caller } from '../../server/team/identity.ts'
+import { defineController, securityAccess } from '../../server/platform/security-access.ts'
+import type { Caller } from '../../server/team/identity.ts'
 
 const Uploaded = z.object({ url: z.string() })
 const githubFace = (botId: string) => db.selectFrom('avatar').selectAll().where('agent_id', '=', botId).where('platform', '=', 'github').executeTakeFirst()
@@ -20,7 +20,7 @@ export const faceService = {
   },
 
   async save({ actor, botId, png }: { actor: Caller; botId: string; png: string }): Promise<BotFace> {
-    await botService.requireVisible({ actor, id: botId })
+    await botService.requireOwner({ actor, id: botId })
     const bytes = Buffer.from(png, 'base64')
     if (!isFacePng(bytes)) throw new HttpError(400, 'Send a 64×64 PNG under 20 KB.', { param: 'png' })
     const sha256 = createHash('sha256').update(bytes).digest('hex')
@@ -51,12 +51,12 @@ async function upload({ sha256, png }: { sha256: string; png: string }): Promise
   return url
 }
 
-export const faceController: FastifyPluginAsyncZod = async (app) => {
-  app.get('/:botId/face', GetRequest, async (req) => faceService.get({ actor: await who(req), botId: req.params.botId }))
+export const faceController = defineController(async (app) => {
+  app.get('/:botId/face', GetRequest, async (req) => faceService.get({ actor: req.actor, botId: req.params.botId }))
 
-  app.put('/:botId/face', SaveRequest, async (req) => faceService.save({ actor: await who(req), botId: req.params.botId, png: req.body.png }))
-}
+  app.put('/:botId/face', SaveRequest, async (req) => faceService.save({ actor: req.actor, botId: req.params.botId, png: req.body.png }))
+})
 
 const BotParams = z.object({ botId: z.string().check(z.maxLength(40)) })
-const GetRequest = { schema: { params: BotParams } }
-const SaveRequest = { schema: { params: BotParams, body: SaveBotFace } }
+const GetRequest = { config: { security: securityAccess.bot({ level: 'visible', source: { from: 'param', key: 'botId' } }) }, schema: { params: BotParams } }
+const SaveRequest = { config: { security: securityAccess.bot({ level: 'owner', source: { from: 'param', key: 'botId' } }) }, schema: { params: BotParams, body: SaveBotFace } }

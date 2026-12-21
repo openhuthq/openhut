@@ -1,6 +1,6 @@
 import type { Selectable } from 'kysely'
 import type { Deleted } from '@openhut/common/api.ts'
-import type { AddSecret, BotSecret } from '@openhut/common/bots/secret.ts'
+import type { AddSecret, BotSecret, SecretPlacement } from '@openhut/common/bots/secret.ts'
 import { db } from '../platform/db.ts'
 import type { Database } from '../platform/db-schema.ts'
 import { deleted } from '../platform/responses.ts'
@@ -12,7 +12,7 @@ import { apply } from './apply.ts'
 import { botService } from './bot-service.ts'
 
 type Row = Selectable<Database['agent_key']>
-export type HeldSecret = { id: string; name: string; hosts: string[]; header: string; value: string }
+export type HeldSecret = { id: string; name: string; hosts: string[]; placement: SecretPlacement; header: string; value: string }
 
 export const secretService = {
   async list({ actor, botId }: { actor: Caller; botId: string }): Promise<BotSecret[]> {
@@ -22,8 +22,9 @@ export const secretService = {
   },
 
   async save({ botId, input, value }: { botId: string; input: AddSecret; value: string }): Promise<void> {
-    await db.insertInto('agent_key').values({ id: newId('sec'), agent_id: botId, name: input.name, hosts: JSON.stringify(input.hosts), header: input.header, value: seal(value) })
-      .onConflict((conflict) => conflict.columns(['agent_id', 'name']).doUpdateSet({ hosts: JSON.stringify(input.hosts), header: input.header, value: seal(value) })).execute()
+    const placement = input.placement ?? 'header'
+    await db.insertInto('agent_key').values({ id: newId('sec'), agent_id: botId, name: input.name, hosts: JSON.stringify(input.hosts), placement, header: input.header, value: seal(value) })
+      .onConflict((conflict) => conflict.columns(['agent_id', 'name']).doUpdateSet({ hosts: JSON.stringify(input.hosts), placement, header: input.header, value: seal(value) })).execute()
     await reapply(botId)
   },
 
@@ -44,7 +45,7 @@ export const secretService = {
 
   async held({ botId }: { botId: string }): Promise<HeldSecret[]> {
     const rows = await db.selectFrom('agent_key').selectAll().where('agent_id', '=', botId).execute()
-    return rows.map((row) => ({ id: row.id, name: row.name, hosts: hostsOf(row), header: row.header, value: unseal(row.value) }))
+    return rows.map((row) => ({ id: row.id, name: row.name, hosts: hostsOf(row), placement: placementOf(row), header: row.header, value: unseal(row.value) }))
   },
 
   async used({ ids }: { ids: string[] }): Promise<void> {
@@ -64,10 +65,11 @@ async function reapply(botId: string): Promise<void> {
 }
 
 const hostsOf = (row: Pick<Row, 'hosts'>): string[] => JSON.parse(row.hosts) as string[]
+const placementOf = (row: Pick<Row, 'placement'>): SecretPlacement => row.placement === 'body' ? 'body' : 'header'
 
 function secretOf(row: Row): BotSecret {
   return {
-    id: row.id, object: 'agent_key', agentId: row.agent_id, name: row.name, hosts: hostsOf(row), header: row.header,
+    id: row.id, object: 'agent_key', agentId: row.agent_id, name: row.name, hosts: hostsOf(row), placement: placementOf(row), header: row.header,
     createdAt: row.created_at.toISOString(), usedAt: row.used_at ? new Date(row.used_at).toISOString() : null,
   }
 }

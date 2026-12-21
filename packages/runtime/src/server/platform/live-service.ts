@@ -2,7 +2,7 @@ import type { WebSocket } from '@fastify/websocket'
 import type { FastifyRequest } from 'fastify'
 import * as z from 'zod/mini'
 import { LIVE_BEAT_MS, LiveUp, type LiveBotBoard, type LiveBots, type LiveDown, type LiveEvent } from '@openhut/common/live.ts'
-import { who, type Caller } from '../team/identity.ts'
+import { isAdmin, who, type Caller } from '../team/identity.ts'
 import { botService } from '../bots/bot-service.ts'
 import { asks } from '../../core/asks.ts'
 import { liveThreads, type Viewer } from '../threads/live.ts'
@@ -14,6 +14,8 @@ import { HttpError, messageOf } from './http-error.ts'
 import { roster } from '../team/people.ts'
 
 const PUSHED = new Set(['credits', 'run', 'computer', 'agent', 'thread', 'channel', 'connection', 'grant', 'skill', 'memory', 'provider', 'admin', 'routine', 'ask', 'person', 'invite', 'webhook', 'template'])
+const ADMIN_EVENTS = new Set(['invite', 'admin', 'computer', 'provider', 'settings'])
+const BOT_EVENTS = new Set(['agent', 'thread', 'ask', 'channel', 'grant', 'skill', 'memory', 'routine', 'webhook', 'run'])
 const MAX_BUFFERED = 1 << 20
 const MAX_REASON = 120
 const CANT_SEE = 'That chat doesn\'t exist, or you can\'t see it.'
@@ -34,7 +36,7 @@ export const liveService = {
     }
     if (socket.readyState !== socket.OPEN) return
     const org = orgScope.current()
-    const follower: Follower = { answered: true, caller, inputAt: Date.now(), org }
+    const follower: Follower = { answered: true, caller, inputAt: Date.now(), org, visible: await botService.visibleIds({ actor: caller }) }
     followers.set(socket, follower)
     const viewer: Viewer = { person, send: (message) => send({ socket, event: message }) }
     socket.on('message', (data) => {
@@ -102,7 +104,9 @@ async function pushBoards(sockets: WebSocket[]): Promise<void> {
       const asked = answerable.get(follower.caller.id) ?? asks.waitingBots({ actor: follower.caller })
       answerable.set(follower.caller.id, asked)
       const waiting = await asked
-      const bots: LiveBotBoard[] = [...await seen].filter((id) => statuses[id]).sort().map((id) => {
+      const visibleSet = await seen
+      follower.visible = visibleSet
+      const bots: LiveBotBoard[] = [...visibleSet].filter((id) => statuses[id]).sort().map((id) => {
         const { threads = [] } = board.get(id) ?? {}
         const working = threads.some((thread) => thread.agent.state !== 'idle')
         return { id, activity: activityOf({ working, waiting: waiting.has(id) }), status: statuses[id].status, asleep: statuses[id].asleep, health: statuses[id].health, threads }
@@ -152,8 +156,20 @@ listen(({ name, target }: AppEvent) => {
   if (!target || !PUSHED.has(target.type) || !followers.size) return
   const event: LiveEvent = { object: 'event', type: name, data: { object: target.type, id: target.id } }
   const org = orgScope.maybe()
-  for (const [socket, follower] of followers) if (follower.org === org) send({ socket, event })
+  const botId = target.type === 'agent' ? target.id : typeof target.agentId === 'string' ? target.agentId : undefined
+  for (const [socket, follower] of followers) {
+    if (follower.org !== org) continue
+    if (!mayHear({ follower, type: target.type, botId })) continue
+    send({ socket, event })
+  }
 })
+
+function mayHear({ follower, type, botId }: { follower: Follower; type: string; botId?: string }): boolean {
+  if (isAdmin(follower.caller)) return true
+  if (ADMIN_EVENTS.has(type)) return false
+  if (BOT_EVENTS.has(type) && botId) return follower.visible.has(botId)
+  return true
+}
 
 setInterval(() => {
   for (const [socket, follower] of followers) {
@@ -176,4 +192,4 @@ function computerEvent(type: 'hello' | 'beat'): LiveEvent {
   return { object: 'event', type, data: { object: 'computer', id: 'this' } }
 }
 
-type Follower = { answered: boolean; caller: Caller; inputAt: number; org: string; board?: string }
+type Follower = { answered: boolean; caller: Caller; inputAt: number; org: string; visible: Set<string>; board?: string }

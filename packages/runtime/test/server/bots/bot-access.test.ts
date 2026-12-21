@@ -72,7 +72,7 @@ test('a picked member can chat, but only the owner or an admin changes its tools
   await assert.rejects(asks.approve({ actor: picked, id: 'chg_accesst1' }), { status: 403 })
   await assert.rejects(asks.decline({ actor: picked, id: 'chg_accesst1' }), { status: 403 })
   assert.equal((await asks.decline({ actor: owner, id: 'chg_accesst1' })).status, 'declined')
-  await secretService.save({ botId: ID, input: { name: 'STRIPE_KEY', hosts: ['api.stripe.com'], header: 'Authorization: Bearer {value}' }, value: 'sk_test_x' })
+  await secretService.save({ botId: ID, input: { name: 'STRIPE_KEY', hosts: ['api.stripe.com'], placement: 'header', header: 'Authorization: Bearer {value}' }, value: 'sk_test_x' })
   const [key] = await secretService.list({ actor: picked, botId: ID })
   await assert.rejects(secretService.replace({ actor: picked, id: key.id, value: 'sk_test_y' }), { status: 403 })
   await assert.rejects(secretService.delete({ actor: picked, id: key.id }), { status: 403 })

@@ -1,7 +1,6 @@
 import { orgScope } from '../server/platform/org-scope.ts'
 import * as z from 'zod'
 import { sql, type Kysely, type Selectable } from 'kysely'
-import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { ApproveAsk, DeclineAsk, ListAsks, type Ask } from '@openhut/common/asks/ask.ts'
 import { botService } from '../server/bots/bot-service.ts'
 import { Origin } from '../plugins/inbox/routines.ts'
@@ -11,6 +10,7 @@ import { emit, log } from '../server/platform/events.ts'
 import { redactValues } from '../plugins/connections/redact.ts'
 import { HttpError, messageOf } from '../server/platform/http-error.ts'
 import { IdParams, listOf } from '../server/platform/responses.ts'
+import { defineController, securityAccess } from '../server/platform/security-access.ts'
 import { newId } from '../server/platform/secrets.ts'
 import { who, type Caller } from '../server/team/identity.ts'
 import { APP_PLATFORM, AskDescription, defineTool, type AskKind, type Plugin, type Tool } from './plugin.ts'
@@ -455,19 +455,18 @@ function shown({ row, yours }: { row: Row; yours?: boolean }): Ask {
   }
 }
 
-const controller: FastifyPluginAsyncZod = async (app) => {
-  app.get('/', { schema: { querystring: ListAsks } }, async (req) => {
-    const actor = await who(req)
+const controller = defineController(async (app) => {
+  app.get('/', { config: { security: securityAccess.member() }, schema: { querystring: ListAsks } }, async (req) => {
     const { agentId: botId } = req.query
-    if (!botId) return listOf({ req, data: await asks.waiting({ actor }) })
-    await botService.requireVisible({ actor, id: botId })
-    return listOf({ req, data: await asks.list({ actor, botId }) })
+    if (!botId) return listOf({ req, data: await asks.waiting({ actor: req.actor }) })
+    await botService.requireVisible({ actor: req.actor, id: botId })
+    return listOf({ req, data: await asks.list({ actor: req.actor, botId }) })
   })
-  app.get('/:id', { schema: { params: IdParams } }, async (req) => asks.view({ actor: await who(req), id: req.params.id }))
-  app.post('/:id/approvals', { schema: { params: IdParams, body: ApproveAsk } }, async (req) => asks.approve({ actor: await who(req), id: req.params.id, answer: req.body?.answer }))
-  app.post('/:id/undos', { schema: { params: IdParams } }, async (req) => asks.undo({ actor: await who(req), id: req.params.id }))
-  app.post('/:id/declines', { schema: { params: IdParams, body: DeclineAsk } }, async (req) => asks.decline({ actor: await who(req), id: req.params.id, note: req.body?.note }))
-}
+  app.get('/:id', { config: { security: securityAccess.member() }, schema: { params: IdParams } }, async (req) => asks.view({ actor: req.actor, id: req.params.id }))
+  app.post('/:id/approvals', { config: { security: securityAccess.member() }, schema: { params: IdParams, body: ApproveAsk } }, async (req) => asks.approve({ actor: req.actor, id: req.params.id, answer: req.body?.answer }))
+  app.post('/:id/undos', { config: { security: securityAccess.member() }, schema: { params: IdParams } }, async (req) => asks.undo({ actor: req.actor, id: req.params.id }))
+  app.post('/:id/declines', { config: { security: securityAccess.member() }, schema: { params: IdParams, body: DeclineAsk } }, async (req) => asks.decline({ actor: req.actor, id: req.params.id, note: req.body?.note }))
+})
 
 async function createTables(database: Kysely<Database>): Promise<void> {
   await sql`create table if not exists ask (

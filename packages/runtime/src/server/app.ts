@@ -7,8 +7,9 @@ import { oldPath } from './platform/old-paths.ts'
 import { db, migrate } from './platform/db.ts'
 import { emit, log } from './platform/events.ts'
 import { answerErrors, messageOf } from './platform/http-error.ts'
+import { enforceSecurity } from './platform/security.ts'
 import { webApp } from './platform/web-app.ts'
-import { writeCaddyfile } from './platform/address.ts'
+import { publicAddress, writeCaddyfile } from './platform/address.ts'
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod'
 import { adminController, backupController, healthController, updateController } from './admin/admin-controller.ts'
 import { botController } from './bots/bot-controller.ts'
@@ -40,11 +41,13 @@ const app = Fastify({ serverFactory: (handler) => livePreviews.attach(createServ
   gatewayServer.serve(req, res)
 })), rewriteUrl: (req) => oldPath(orgScope.rewriteUrl(req)), logger: false, bodyLimit: 1 << 20, trustProxy: (address: string, hop: number) => hop === 0 && (config.behindProxy || address === '127.0.0.1'), forceCloseConnections: true }).withTypeProvider<ZodTypeProvider>()
 answerErrors(app)
+enforceSecurity(app)
 orgScope.hooks(app)
 app.setValidatorCompiler(validatorCompiler)
 app.setSerializerCompiler(serializerCompiler)
 app.addHook('onSend', async (_req, reply) => {
-  reply.header('referrer-policy', 'no-referrer').header('x-frame-options', 'DENY').header('x-openhut-build', config.build)
+  reply.header('referrer-policy', 'no-referrer').header('x-frame-options', 'DENY').header('x-content-type-options', 'nosniff').header('x-openhut-build', config.build)
+  if (config.cloud || publicAddress().startsWith('https://')) reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains')
 })
 
 await app.register(websocket, { options: { maxPayload: 1 << 20 } })

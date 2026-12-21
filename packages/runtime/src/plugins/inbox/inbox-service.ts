@@ -53,10 +53,10 @@ export const inboxService = {
     return { id: item.id, repeat: false }
   },
 
-  async receive({ id, headers, body, now = new Date() }: { id: string; headers: IncomingHttpHeaders; body: Buffer; now?: Date }): Promise<{ object: 'delivery'; id: string | null; repeat: boolean; skipped?: true }> {
+  async receive({ id, headers, secret, body, now = new Date() }: { id: string; headers: IncomingHttpHeaders; secret?: string; body: Buffer; now?: Date }): Promise<{ object: 'delivery'; id: string | null; repeat: boolean; skipped?: true }> {
     const source = await db.selectFrom('webhook').selectAll().where('id', '=', id).executeTakeFirst()
     if (!source?.secret) throw new HttpError(404, 'There\'s no webhook at this address.')
-    if (!signed({ headers, body, secret: unseal(source.secret), now })) throw new HttpError(401, 'The signature or secret doesn\'t match this webhook.')
+    if (!signed({ headers, query: secret, body, secret: unseal(source.secret), now })) throw new HttpError(401, 'The signature or secret doesn\'t match this webhook.')
     const text = body.toString('utf8')
     const payload = payloadOf(text)
     if (source.filter && !(await evaluate(source.filter, payload))) {
@@ -165,12 +165,12 @@ export const inboxService = {
 
 export const urlOf = (id: string): string => `${stableAddress()}/inbox/${id}`
 
-export function signed({ headers, body, secret, now }: { headers: IncomingHttpHeaders; body: Buffer; secret: string; now: Date }): boolean {
+export function signed({ headers, query, body, secret, now }: { headers: IncomingHttpHeaders; query?: string; body: Buffer; secret: string; now: Date }): boolean {
   const digitalOcean = header(headers, 'x-digitalocean-signature') ?? header(headers, 'do-signature')
   if (digitalOcean) return digitalOceanSigned({ value: digitalOcean, body, secret, now })
   const hub = header(headers, 'x-hub-signature-256')
   if (hub) return sameSecret({ given: hub, expected: `sha256=${hmac({ secret, body })}` })
-  const given = header(headers, 'authorization')?.replace(/^Bearer\s+/i, '') ?? header(headers, 'x-webhook-secret')
+  const given = header(headers, 'authorization')?.replace(/^Bearer\s+/i, '') ?? header(headers, 'x-webhook-secret') ?? query
   return !!given && sameSecret({ given, expected: secret })
 }
 

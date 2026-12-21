@@ -11,7 +11,7 @@ export type BotCtx = {
   token: string
   channelKey: string
   connections: { name: string; kind: string }[]
-  secrets: { name: string; hosts: string[] }[]
+  secrets: { name: string; hosts: string[]; placement?: 'header' | 'body' }[]
 }
 
 export type BotPart = {

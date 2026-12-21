@@ -18,7 +18,7 @@ import { github } from '../github/broker.ts'
 import { google } from './google.ts'
 import { MCP_SERVERS, mcp } from '../../server/integrations/mcp/mcp.ts'
 import { postgres } from '../../server/integrations/postgres/postgres.ts'
-import type { Caller } from '../../server/team/identity.ts'
+import { isAdmin, type Caller } from '../../server/team/identity.ts'
 import { PROVIDERS } from '@openhut/common/models/provider.ts'
 import { providers } from '../models/providers/index.ts'
 import { settings } from '../../server/platform/settings.ts'
@@ -101,7 +101,7 @@ export const connectionService = {
   },
 
   async reconnect({ actor, id, dsn, deployKey, token, repositories }: { actor: Caller; id: string } & ReconnectConnection): Promise<Connection> {
-    const row = await connectionService.owned({ id })
+    const row = await connectionService.owned({ actor, id })
     if (row.kind === 'github') {
       const { config, account } = await github.recheck(connectionService.unsealed(row.config), repositories)
       return connectionService.save({ actor, kind: row.kind, name: row.name, config, account, signIn: false, id })
@@ -123,7 +123,7 @@ export const connectionService = {
       return connectionService.get({ actor, id })
     }
     const made = newId('cn')
-    await connectionRecords.put({ id: made, value: { kind, name: name.trim().slice(0, 60) || kind, account, signIn, createdAt: new Date().toISOString() }, secret: config })
+    await connectionRecords.put({ id: made, ownerId: actor.id, value: { kind, name: name.trim().slice(0, 60) || kind, account, signIn, createdAt: new Date().toISOString() }, secret: config })
     emit({ name: 'connection.created', actor, target: { type: 'connection', id: made, kind } })
     return connectionService.get({ actor, id: made })
   },
@@ -133,12 +133,14 @@ export const connectionService = {
     return typeof config === 'object' && config !== null ? { ...config } : {}
   },
 
-  async owned({ id }: { id: string }): Promise<Row & { config: string }> {
-    return db.selectFrom('connection').select([...COLUMNS, 'config']).where('id', '=', (await rowOf(id)).id).executeTakeFirstOrThrow()
+  async owned({ actor, id }: { actor?: Caller; id: string }): Promise<Row & { config: string }> {
+    const row = await db.selectFrom('connection').select([...COLUMNS, 'config']).where('id', '=', (await rowOf(id)).id).executeTakeFirstOrThrow()
+    if (actor && !isAdmin(actor) && row.owner_id !== actor.id) throw new HttpError(403, 'Only the person who added this connection or an admin can change or delete it.')
+    return row
   },
 
   async delete({ actor, id }: { actor: Caller; id: string }): Promise<Deleted<'connection'>> {
-    const row = await rowOf(id)
+    const row = await connectionService.owned({ actor, id })
     await connectionRecords.remove(id)
     emit({ name: 'connection.deleted', actor, target: { type: 'connection', id, name: row.name } })
     return deleted({ id, object: 'connection' })

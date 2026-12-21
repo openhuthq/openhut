@@ -14,7 +14,6 @@ import { orgScope } from '../../platform/org-scope.ts'
 import { newToken } from '../../platform/secrets.ts'
 import { settings } from '../../platform/settings.ts'
 import { connectionRecords } from '../../../plugins/connections/connection-records.ts'
-import { listed, type ListedModel } from '../../../plugins/models/providers/shared.ts'
 
 const execFileAsync = promisify(execFile)
 
@@ -31,7 +30,6 @@ const MAX_URL_LEN = 4096
 const REDIRECT_URI = 'https://antigravity.google/oauth-callback'
 const URL_IN_TEXT = /https:\/\/accounts\.google\.com\/o\/oauth2\/auth\?[^\s"'<>]+/
 const CODE_ONLY = /^[\w./~-]{1,2048}$/
-const NON_CHAT = /\b(embed|embedding|imagen|veo|tts|whisper|audio-only|image-gen|flash-image)\b/i
 
 const TokenFields = z.looseObject({
   access_token: z.string(),
@@ -57,27 +55,6 @@ const Stored = z.object({
 const CodeAssist = z.looseObject({
   cloudaicompanionProject: z.optional(z.union([z.string(), z.object({ id: z.string() })])),
 })
-
-const AvailableModel = z.looseObject({
-  displayName: z.optional(z.string()),
-  maxTokens: z.optional(z.number()),
-  inputTokenLimit: z.optional(z.number()),
-  isInternal: z.optional(z.boolean()),
-  recommended: z.optional(z.boolean()),
-})
-
-const AvailableModels = z.looseObject({
-  models: z.optional(z.record(z.string(), AvailableModel)),
-})
-
-export const ANTIGRAVITY_FALLBACK_MODELS: ListedModel[] = [
-  listed('gemini-3.1-pro', { name: 'Gemini 3.1 Pro', note: 'Most capable', contextLength: 1_000_000 }),
-  listed('gemini-3-flash-preview', { name: 'Gemini 3 Flash', note: 'Fast and capable', contextLength: 1_000_000 }),
-  listed('gemini-2.5-pro', { name: 'Gemini 2.5 Pro', contextLength: 1_000_000 }),
-  listed('gemini-2.5-flash', { name: 'Gemini 2.5 Flash', contextLength: 1_000_000 }),
-  listed('claude-opus-4-6', { name: 'Claude Opus 4.6', contextLength: 200_000 }),
-  listed('claude-sonnet-4-6', { name: 'Claude Sonnet 4.6', contextLength: 200_000 }),
-]
 
 type PendingAuth = { authorizationUrl: string; redirectUri: string; state: string }
 type OpenSignIn = { id: string; org: string | undefined; proc: ChildProcessWithoutNullStreams; dir: string; out: string; pending: PendingAuth; completing: boolean }
@@ -255,31 +232,6 @@ export const antigravity = {
     const project = parsed.data.cloudaicompanionProject
     return typeof project === 'string' ? project : project.id
   },
-
-  async listModels(): Promise<ListedModel[]> {
-    const accessToken = await antigravity.accessToken()
-    const projectId = antigravity.projectId() ?? await antigravity.loadProject(accessToken).catch(() => undefined)
-    const res = await postApi({
-      path: '/v1internal:fetchAvailableModels',
-      accessToken,
-      body: projectId ? { project: projectId } : {},
-      event: 'antigravity.models_unreachable',
-    })
-    if (!res) return ANTIGRAVITY_FALLBACK_MODELS
-    if (res.status === 401 || res.status === 403) throw new HttpError(409, 'Google signed you out of Antigravity. Sign in again under Settings › Models.')
-    if (!res.ok) return ANTIGRAVITY_FALLBACK_MODELS
-    const body = await res.json().catch(() => undefined)
-    const parsed = z.safeParse(AvailableModels, body)
-    if (!parsed.success || !parsed.data.models) return ANTIGRAVITY_FALLBACK_MODELS
-    const models = Object.entries(parsed.data.models)
-      .filter(([id, info]) => !info.isInternal && !NON_CHAT.test(id))
-      .sort((a, b) => Number(Boolean(b[1].recommended)) - Number(Boolean(a[1].recommended)))
-      .map(([id, info]) => listed(id, {
-        name: info.displayName?.trim() || formatModelName(id),
-        contextLength: info.inputTokenLimit ?? info.maxTokens ?? null,
-      }))
-    return models.length ? models : ANTIGRAVITY_FALLBACK_MODELS
-  },
 }
 
 async function postApi({ path, accessToken, body, event }: { path: string; accessToken: string; body: object; event: string }): Promise<Response | undefined> {
@@ -396,10 +348,6 @@ function normalizeExpiry(value: string | number | undefined): string {
   }
   if (typeof value === 'string' && Number.isFinite(Date.parse(value))) return new Date(value).toISOString()
   return new Date(Date.now() + 55 * 60_000).toISOString()
-}
-
-function formatModelName(id: string): string {
-  return id.split('-').map((part) => part ? `${part[0]!.toUpperCase()}${part.slice(1)}` : '').join(' ')
 }
 
 async function readTokenFromDir(dir: string): Promise<string | undefined> {

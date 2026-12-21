@@ -42,8 +42,8 @@ export const connectionRecords = {
 
   providerId: (id: ProviderId): string => connectionRecords.idFor({ kind: 'provider', name: id, account: '' }),
 
-  async put({ id, value, secret }: { id: string; value: ConnectionValue; secret: Secret; overwrite?: boolean }): Promise<void> {
-    await apply({ id, value: z.parse(Value, value), secret })
+  async put({ id, ownerId: owner, value, secret }: { id: string; ownerId?: string; value: ConnectionValue; secret: Secret; overwrite?: boolean }): Promise<void> {
+    await apply({ id, owner, value: z.parse(Value, value), secret })
   },
 
   async edit({ id, change }: { id: string; change: (current: { value: ConnectionValue; secret: Secret }) => { value: ConnectionValue; secret: Secret } }): Promise<void> {
@@ -90,10 +90,10 @@ function providerSecret(id: ProviderId): Secret | null {
   return settings.providerKey(id) ? { key: settings.providerKey(id) } : null
 }
 
-async function apply({ id, value, secret }: { id: string; value: z.infer<typeof Value>; secret: Secret }): Promise<void> {
+async function apply({ id, owner, value, secret }: { id: string; owner?: string; value: z.infer<typeof Value>; secret: Secret }): Promise<void> {
   if (value.kind === 'provider') return applyProvider({ id: z.parse(ProviderId, value.name), secret, models: value.models })
   const fields = { kind: value.kind, name: value.name, account: value.account, sign_in: value.signIn, reconnected_at: value.reconnectedAt ?? null, config: seal(JSON.stringify(secret)) }
-  await db.insertInto('connection').values({ id, owner_id: await ownerId(), created_at: value.createdAt ?? new Date(), ...fields })
+  await db.insertInto('connection').values({ id, owner_id: owner ?? await ownerId(), created_at: value.createdAt ?? new Date(), ...fields })
     .onConflict((oc) => oc.column('id').doUpdateSet(fields)).execute()
   emit({ name: 'connection.synced', target: { type: 'connection', id } })
 }

@@ -54,7 +54,7 @@ export interface Database {
   push_setting: { org_id: Generated<string>; member_id: string; value: string }
   push_sent: { org_id: Generated<string>; thread_id: string; message_id: string }
   post: { org_id: Generated<string>; seq: Generated<number>; agent_id: string; platform: string; chat_id: string; place: string; text: string; incident: string | null; created_at: Generated<Date> }
-  agent_key: { org_id: Generated<string>; id: string; agent_id: string; name: string; hosts: string; header: string; value: string; created_at: Generated<Date>; used_at: Timestamp | null }
+  agent_key: { org_id: Generated<string>; id: string; agent_id: string; name: string; hosts: string; placement: Generated<'header' | 'body'>; header: string; value: string; created_at: Generated<Date>; used_at: Timestamp | null }
   received: { org_id: Generated<string>; key: string; at: Timestamp }
   routine: { org_id: Generated<string>;
     id: string; agent_id: string; name: string; origin: string; plan: Generated<string>; at: Timestamp | null; cron: string | null; until: Timestamp | null; next_run_at: Timestamp | null

@@ -1,32 +1,41 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
-import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import * as z from 'zod/mini'
 import { config } from '../platform/config.ts'
 import { HttpError } from '../platform/http-error.ts'
-import { clientOf, rateLimit, requireUnder } from '../platform/rate-limit.ts'
+import { clientOf, normalizeEmail, rateLimit, requireUnder, tokenKey } from '../platform/rate-limit.ts'
+import { defineController, RateLimits, securityAccess } from '../platform/security-access.ts'
 import { auth, authBase, authPath, DOMAIN_DENIED } from './auth.ts'
 import { headersOf } from './identity.ts'
 
 const SKIP = new Set(['content-length', 'content-encoding', 'transfer-encoding', 'connection', 'set-cookie'])
+const OTP_SEND_PATHS = new Set(['/api/auth/email-otp/send-verification-otp', '/api/auth/email-otp/forget-password', '/api/auth/forget-password/email-otp', '/api/auth/forget-password', '/api/auth/request-password-reset'])
+const OTP_VERIFY_PATHS = new Set(['/api/auth/sign-in/email-otp', '/api/auth/email-otp/verify-email', '/api/auth/email-otp/check-verification-otp', '/api/auth/email-otp/reset-password', '/api/auth/reset-password'])
+const TWO_FACTOR_MANAGE_PATHS = new Set(['/api/auth/two-factor/enable', '/api/auth/two-factor/disable', '/api/auth/two-factor/generate-backup-codes', '/api/auth/change-password'])
 
-export const authController: FastifyPluginAsyncZod = async (app) => {
-  app.all('/api/auth/*', async (req, reply) => {
+export const authController = defineController(async (app) => {
+  app.all('/api/auth/*', { config: { security: securityAccess.public(RateLimits.authSignIn) } }, async (req, reply) => {
     const path = req.url.replace(/^.*?\/api\/auth/, '/api/auth')
-    const email = String((req.body as { email?: unknown } | undefined)?.email ?? '').toLowerCase()
-    if (path.startsWith('/api/auth/sign-in/magic-link')) rateLimit({ keys: [`link:${clientOf(req)}`, `link:${email}`], max: 5 })
-    if (path.startsWith('/api/auth/email-otp/send-verification-otp')) rateLimit({ keys: [`code:${clientOf(req)}`, `code:${email}`], max: 5 })
-    if (path.startsWith('/api/auth/sign-in/email-otp')) rateLimit({ keys: [`otp:${clientOf(req)}`], max: 30 })
-    if (path.startsWith('/api/auth/two-factor/verify')) rateLimit({ keys: [`2fa:${clientOf(req)}`], max: 30 })
-    if (path.startsWith('/api/auth/magic-link/verify')) return sendOrLogin({ reply, res: await call({ req, path }) })
-    if (path.split('?')[0] !== '/api/auth/sign-in/email') return send({ reply, res: await call({ req, path }) })
-    const keys = [`login:${clientOf(req)}`, `login:${email}`]
+    const clean = path.split('?')[0]!.replace(/\/+$/, '').toLowerCase()
+    const email = normalizeEmail((req.body as { email?: unknown } | undefined)?.email)
+    const ip = clientOf(req)
+    const cookieTag = cookieBucket(req)
+    if (clean === '/api/auth/sign-in/magic-link') rateLimit({ keys: [`link:${ip}`, ...email ? [`link:${email}`] : []], max: 5 })
+    if (clean === '/api/auth/magic-link/verify') rateLimit({ keys: [`link-verify:${ip}`], max: 20 })
+    if (OTP_SEND_PATHS.has(clean)) rateLimit({ keys: [`code:${ip}`, ...email ? [`code:${email}`] : []], max: 5 })
+    if (OTP_VERIFY_PATHS.has(clean)) rateLimit({ keys: [`otp:${ip}`, ...email ? [`otp:email:${email}`] : []], max: 15 })
+    if (clean === '/api/auth/two-factor/send-otp') rateLimit({ keys: [`2fa-send:${ip}`, ...cookieTag ? [`2fa-send:${cookieTag}`] : []], max: 3 })
+    if (clean.startsWith('/api/auth/two-factor/verify')) rateLimit({ keys: [`2fa:${ip}`, ...cookieTag ? [`2fa:${cookieTag}`] : []], max: 15 })
+    if (TWO_FACTOR_MANAGE_PATHS.has(clean)) rateLimit({ keys: [`2fa-manage:${ip}`, ...cookieTag ? [`2fa-manage:${cookieTag}`] : []], max: 10 })
+    if (clean === '/api/auth/magic-link/verify') return sendOrLogin({ reply, res: await call({ req, path }) })
+    if (clean !== '/api/auth/sign-in/email') return send({ reply, res: await call({ req, path }) })
+    const keys = [`login:${ip}`, ...email ? [`login:${email}`] : []]
     requireUnder({ keys, max: 10 })
     const res = await call({ req, path })
     if (!res.ok) rateLimit({ keys, max: Infinity })
     return send({ reply, res })
   })
 
-  app.get(config.cloud ? '/auth/google' : '/api/google-sign-in', { schema: { querystring: z.object({ to: z.optional(z.string()) }) } }, async (req, reply) => {
+  app.get(config.cloud ? '/auth/google' : '/api/google-sign-in', { config: { security: securityAccess.public(RateLimits.oauthCallback) }, schema: { querystring: z.object({ to: z.optional(z.string()) }) } }, async (req, reply) => {
     const failed = config.cloud ? '/?error=google' : authPath('/login?error=google')
     const res = await call({ req, path: '/api/auth/sign-in/social', method: 'POST', body: { provider: 'google', callbackURL: authPath(safeReturn(req.query.to)), errorCallbackURL: failed, disableRedirect: true } })
     const started = await res.json().catch(() => ({})) as { url?: string }
@@ -35,8 +44,14 @@ export const authController: FastifyPluginAsyncZod = async (app) => {
     return reply.redirect(started.url)
   })
 
-  app.get(config.cloud ? '/auth/google/callback' : '/api/google-sign-in/callback', async (req, reply) =>
+  app.get(config.cloud ? '/auth/google/callback' : '/api/google-sign-in/callback', { config: { security: securityAccess.public(RateLimits.oauthCallback) } }, async (req, reply) =>
     sendOrLogin({ reply, res: await call({ req, path: `/api/auth/callback/google${req.url.slice(req.url.indexOf('?'))}` }) }))
+})
+
+function cookieBucket(req: FastifyRequest): string | undefined {
+  const raw = req.headers.cookie ?? ''
+  const match = /(?:two_factor|session_token)=([^;]+)/.exec(raw)
+  return match?.[1] ? tokenKey(match[1]) : undefined
 }
 
 async function call({ req, path, method = req.method, body = req.body }: { req: FastifyRequest; path: string; method?: string; body?: unknown }): Promise<Response> {

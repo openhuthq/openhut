@@ -22,7 +22,7 @@ export const INSTALL_REQUESTED = 'GitHub sent your install request to the accoun
 
 export const connectionAuthorizationService = {
   async create({ actor, kind: chosen, name, url: given, connectionId, askId, permissions }: { actor: Caller } & CreateConnectionAuthorization): Promise<ConnectionAuthorization> {
-    const existing = connectionId ? await connectionService.owned({ id: connectionId }) : undefined
+    const existing = connectionId ? await connectionService.owned({ actor, id: connectionId }) : undefined
     const asked = existing ? signInKind(existing.kind) : chosen
     if (!asked) throw new HttpError(400, 'Pass the kind to sign in to, or the connectionId to reconnect.', { param: 'kind' })
     const pasted = asked === 'mcp' ? serverUrl({ existing, given }) : undefined

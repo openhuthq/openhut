@@ -1,17 +1,16 @@
-import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { ListBotSecrets, ReplaceSecretValue } from '@openhut/common/bots/secret.ts'
 import { IdParams, listOf } from '../platform/responses.ts'
-import { who } from '../team/identity.ts'
+import { defineController, securityAccess } from '../platform/security-access.ts'
 import { secretService } from './secret-service.ts'
 
-export const secretController: FastifyPluginAsyncZod = async (app) => {
-  app.get('/', ListRequest, async (req) => listOf({ req, data: await secretService.list({ actor: await who(req), botId: req.query.agentId }) }))
+export const secretController = defineController(async (app) => {
+  app.get('/', ListRequest, async (req) => listOf({ req, data: await secretService.list({ actor: req.actor, botId: req.query.agentId }) }))
 
-  app.patch('/:id', ReplaceRequest, async (req) => secretService.replace({ actor: await who(req), id: req.params.id, value: req.body.value }))
+  app.patch('/:id', ReplaceRequest, async (req) => secretService.replace({ actor: req.actor, id: req.params.id, value: req.body.value }))
 
-  app.delete('/:id', DeleteRequest, async (req) => secretService.delete({ actor: await who(req), id: req.params.id }))
-}
+  app.delete('/:id', DeleteRequest, async (req) => secretService.delete({ actor: req.actor, id: req.params.id }))
+})
 
-const ListRequest = { schema: { querystring: ListBotSecrets } }
-const ReplaceRequest = { schema: { params: IdParams, body: ReplaceSecretValue } }
-const DeleteRequest = { schema: { params: IdParams } }
+const ListRequest = { config: { security: securityAccess.bot({ level: 'visible', source: { from: 'query' } }) }, schema: { querystring: ListBotSecrets } }
+const ReplaceRequest = { config: { security: securityAccess.bot({ level: 'owner', source: { from: 'table', table: 'agent_key' } }) }, schema: { params: IdParams, body: ReplaceSecretValue } }
+const DeleteRequest = { config: { security: securityAccess.bot({ level: 'owner', source: { from: 'table', table: 'agent_key' } }) }, schema: { params: IdParams } }

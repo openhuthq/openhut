@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canSettle, changeThreads, EMPTY, failureGroups, keepSettled, needsWarning, pendingChange, recover, recoveryProblems, settlementAction, type Outcome, type Target } from '../../src/db/settle.ts'
+import { canSettle, changeThreads, EMPTY, failureGroups, keepSettled, pendingChange, recover, recoveryProblems, settlementAction, type Outcome, type Target } from '../../src/db/settle.ts'
 import type { SourcedThread } from '../../src/lib/places.ts'
 
 const thread = (id: string, archived = false) => ({ id, agentId: 'agent', title: 'Release notes', archived } as SourcedThread)
@@ -77,11 +77,18 @@ test('a failed last sub-bot stays open, and a failed inverse retains recovery', 
   assert.equal(inverse.failures[0].settled, false)
 })
 
-test('waiting progress, a mixed selection and tracked needs all warn', () => {
-  assert.equal(needsWarning(thread('done')), false)
-  assert.equal([thread('done'), { ...thread('a'), progress: { state: 'needs_you' } }].some(needsWarning), true)
-  assert.equal(needsWarning({ ...thread('tracked'), mark: 'needs' }), true)
-  assert.equal(needsWarning({ ...thread('waiting'), waiting: true }), true)
+test('settling waiting or needs_you threads is one click on desktop, phone and bulk', async () => {
+  const needs = { ...thread('a'), waiting: true, progress: { state: 'needs_you' } }
+  assert.equal(settlementAction({ threads: [needs] }), 'save')
+  assert.equal(settlementAction({ threads: [thread('b'), needs], bulk: true }), 'save')
+  assert.equal(settlementAction({ threads: [needs], checkOnly: true }), 'check')
+  assert.equal(settlementAction({ threads: [needs], settled: false }), 'save')
+  assert.deepEqual(pendingChange({ threads: [needs], checkOnly: true }).settling, [])
+  assert.deepEqual(pendingChange({ threads: [needs, needs] }).settling, ['a'])
+  let writes = 0
+  const outcome = await changeThreads({ threads: [needs], read: failed, write: async () => { writes++; return thread('a', true) } })
+  assert.equal(writes, 1)
+  assert.deepEqual(ids(outcome.confirmed), ['a'])
 })
 
 test('simultaneous duplicate commands coalesce and the inverse checks after confirmation', async () => {
@@ -120,29 +127,6 @@ test('a settled row keeps its place in the list until it is removed', () => {
   assert.deepEqual(keepSettled({ rows: ['a', 'b', 'c', 'd'], idOf, last, settled: new Set(['b']) }), ['a', 'b', 'c', 'd'])
 })
 
-test('individual phone settlement is one tap, desktop and bulk warn on shared waiting', async () => {
-  const needs = { ...thread('a'), waiting: true }
-  let writes = 0
-  const send = async (confirmed: boolean, phone = false, bulk = false) => {
-    const action = { threads: [needs], bulk }
-    if (settlementAction(action, phone) === 'confirm' && !confirmed) return
-    await changeThreads({ ...action, read: failed, write: async () => { writes++; return thread('a', true) } })
-  }
-  assert.equal(settlementAction({ threads: [thread('b'), needs] }, true), 'confirm')
-  assert.equal(settlementAction({ threads: [needs], checkOnly: true }), 'check')
-  assert.equal(settlementAction({ threads: [needs], settled: false }), 'save')
-  assert.deepEqual(pendingChange({ threads: [needs], checkOnly: true }).settling, [])
-  assert.deepEqual(pendingChange({ threads: [needs, needs] }).settling, ['a'])
-  await send(false)
-  await send(false, true, true)
-  assert.equal(writes, 0)
-  await send(false, true)
-  assert.equal(writes, 1)
-  await send(true)
-  await send(true, true, true)
-  assert.equal(writes, 3)
-})
-
 test('ordinary confirmations overlap, rollback clears optimistic state, bulk recovery is disjoint', () => {
   const save = (before: typeof EMPTY, id: string, bulk = false) => recover({
     ...batch, bulk, before, outcome: { confirmed: [thread(id, true)], failed: [], unknown: [] },
@@ -166,13 +150,13 @@ test('missing and resumed IDs get a separate status check without blocking eligi
   assert.equal(failureGroups(problems).length, 2)
 })
 
-test('recheck selections, confirmations and retries when a waiting thread resumes', () => {
+test('recheck selections and retries when a waiting thread resumes', () => {
   const waiting = { ...thread('a'), waiting: true }
   const both = [waiting, thread('b')]
   assert.ok(canSettle(both, both, () => false))
   assert.ok(!canSettle(both, both, id => id === 'b'))
   assert.ok(!canSettle(both, [waiting], () => false))
-  assert.ok(!canSettle([thread('a')], both, () => false))
+  assert.ok(canSettle([thread('a')], both, () => false))
   for (const change of [{ activeWork: true }, { activeTurn: 'turn' }, { turns: [{ state: 'queued' }] }, { status: 'working' }, { mark: 'working' }, { progress: { state: 'working' } }]) {
     const open = [{ ...waiting, ...change }, thread('b')]
     assert.ok(!canSettle(both, open, () => false))

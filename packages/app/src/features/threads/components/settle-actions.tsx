@@ -1,13 +1,12 @@
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
-import { ConfirmDialog } from '@/components/confirm-button'
 import { Feedback } from '@/components/feedback'
 import { recoveryKey, type Action } from '@/db/settlement-cache'
 import { useSettle, useSettlementProblems } from '@/db/threads'
 import { shownTitle } from '@/features/threads/thread-row'
 import { busyNow } from '@/db/presence'
-import { canSettle, settlementTarget, running, EMPTY, failureGroups, keepSettled, needsWarning, pendingChange, recoveryProblems, settlementAction, SETTLED_MS, type Outcome, type Recovery, type Target } from '@/db/settle'
+import { canSettle, settlementTarget, running, EMPTY, failureGroups, keepSettled, pendingChange, recoveryProblems, SETTLED_MS, type Outcome, type Recovery, type Target } from '@/db/settle'
 import { cn } from '@/lib/utils'
 
 type Surface = { phoneList?: boolean; agentId?: string; parentId?: string; onChange?: (outcome: Outcome) => void; active?: Target[]; open?: Target[]; archived?: Target[] }
@@ -38,7 +37,6 @@ export function useSettleActions({ phoneList, agentId: botId, parentId, onChange
   const failures = useSettlementProblems()
   const { data: state } = useQuery({ queryKey: key, queryFn: () => EMPTY, initialData: EMPTY, enabled: false, gcTime: Infinity })
   const save = useSettle(scopeId)
-  const [warning, setWarning] = useState<Action>()
   const [announcement, announce] = useState<{ message: string; sequence: number }>()
   useEffect(() => {
     if (!announcement) return
@@ -105,21 +103,7 @@ export function useSettleActions({ phoneList, agentId: botId, parentId, onChange
   }
   const change = (action: Action) => {
     if (busy) return
-    if (settlementAction(action, phoneList) === 'confirm') setWarning(action)
-    else void run(action)
-  }
-  const closeWarning = (show: boolean) => {
-    if (show || !warning) return
-    setWarning(undefined)
-    if (client.getQueryData<Recovery>(key)?.pending) return
-    requestAnimationFrame(() => {
-      const scope = anchor.current?.closest('[data-thread-scope], [role="dialog"]')
-      if (!scope) return
-      const id = warning.threads.find(needsWarning)?.id
-      const pick = id && scope.querySelector<HTMLElement>(`[data-pick="${CSS.escape(id)}"]`)
-      if (pick && visibleControl(pick) && !warning.retry) pick.focus()
-      else restoreFocus({ scope, id, bulk: false, error: !!warning.retry })
-    })
+    void run(action)
   }
   const reopen = (threads: Target[]) => change({ threads, settled: false })
   const related = problems.filter((item) => item.operation === state.batchId)
@@ -128,10 +112,6 @@ export function useSettleActions({ phoneList, agentId: botId, parentId, onChange
   const count = unresolved ? `${batch.length} of ${batch.length + unresolved} settled` : `${batch.length} threads settled`
   const feedback = <>
     <span ref={anchor} role="status" className="sr-only">{state.pending ?? (announcement?.sequence === state.sequence && announcement.message)}</span>
-    {warning && <ConfirmDialog open onOpenChange={closeWarning} question={`Settle ${describe(warning.threads)}?`}
-      detail="Settling clears shared waiting progress for everyone. Reopening won’t restore it. Pending requests stay open."
-      list={warning.threads.length > 1 ? [...new Set(warning.threads.filter(needsWarning).map((thread) => shownTitle(thread.title)))] : undefined}
-      action="Settle" onConfirm={() => void run(warning)} />}
     {failureGroups(problems).map((group) => {
       const { operation, settled, unknown, bulk, total } = group[0]
       const threads = group.map(({ thread }) => (settled ? open : archived)?.find((item) => item.id === thread.id) ?? thread)

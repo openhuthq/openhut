@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Message01Icon, Robot02Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Delegation } from '@openhut/common/threads/delegation.ts'
@@ -15,10 +16,11 @@ import type { SourcedThread } from '@/lib/places'
 import { navigate } from '@/lib/router'
 import { PHONE, useMedia } from '@/lib/media'
 import { busyNow, useLiveVersion } from '@/db/presence'
-import { useDelegations, useThreads } from '@/db/threads'
+import { useDelegations, useSettlementProblems, useThreads } from '@/db/threads'
+import { recoveryKey } from '@/db/settlement-cache'
 import { rowStatus, shownTitle } from '@/features/threads/thread-row'
 import { SettledInPlace, useInPlace, useSettleActions } from '@/features/threads/components/settle-actions'
-import { running as isRunning, settlementTarget } from '@/db/settle'
+import { EMPTY, running as isRunning, settlementTarget } from '@/db/settle'
 import { ThreadViewport } from './thread-viewport'
 import { elapsedLabel } from '../bot-viewport'
 import { ThreadsList, useBotThreads, type BotThreads } from './threads-card'
@@ -74,10 +76,17 @@ export function TrackedThreads({ covered, agentId: botId, parentId, onShow }: Pa
   })
   const kept = useInPlace({ rows: live, idOf: row => row.id, settled: actions.settled, saving: actions.saving })
   const list = useBotThreads(botId, tracked)
+  const listScope = 'list:' + botId
+  const listState = useQuery({ queryKey: recoveryKey(listScope), queryFn: () => EMPTY, initialData: EMPTY, enabled: false, gcTime: Infinity }).data
+  const listProblems = useSettlementProblems().filter(item => item.scope === listScope && (!item.settled || settlementTarget(item.thread, botId)))
+  const listOpen = new Set(list.rows.filter(row => settlementTarget(row.thread, botId) && !isRunning(row.thread, busyNow(row.thread.id))).map(row => row.thread.id))
+  const listRecent = listState.recent.some(row => (row.expires ?? 0) > Date.now() && !list.rows.some(item => item.thread.id === row.id))
+  const listHasFeedback = !!listState.pending || listProblems.length > 0 || listRecent
+  const listIssue = listProblems.length ? (listProblems.some(item => item.unknown || (item.settled && !listOpen.has(item.thread.id))) ? 'Check status' : 'Retry') : undefined
   const inList = new Set(list.rows.map(row => row.thread.id))
   const rows = kept.rows.filter(row => !inList.has(row.id))
   // A fast replacement can remove and restore the pill between viewport resize notifications.
-  const visible = list.rows.length > 0 || rows.length > 0 || actions.hasFeedback
+  const visible = list.rows.length > 0 || rows.length > 0 || actions.hasFeedback || listHasFeedback
   useLayoutEffect(() => { if (visible) onShow() }, [visible, onShow])
   const expires = Math.min(...live.filter(row => row.mark === 'done').map(row => Date.parse(row.at) + RECENT))
   useEffect(() => {
@@ -85,10 +94,10 @@ export function TrackedThreads({ covered, agentId: botId, parentId, onShow }: Pa
     const timer = setTimeout(() => refresh(n => n + 1), Math.max(0, expires - Date.now()))
     return () => clearTimeout(timer)
   }, [expires])
-  return visible ? <BotsPill covered={covered} agentId={botId} parentId={parentId} rows={rows} list={list} actions={actions} kept={kept} /> : null
+  return visible ? <BotsPill covered={covered} agentId={botId} parentId={parentId} rows={rows} list={list} listBusy={!!listState.pending} listIssue={listIssue} actions={actions} kept={kept} /> : null
 }
 
-function BotsPill({ covered, agentId: botId, parentId, rows, list, actions, kept }: Parent & { rows: Item[]; list: BotThreads; actions: ReturnType<typeof useSettleActions>; kept: ReturnType<typeof useInPlace<Item>> }) {
+function BotsPill({ covered, agentId: botId, parentId, rows, list, listBusy, listIssue, actions, kept }: Parent & { rows: Item[]; list: BotThreads; listBusy: boolean; listIssue?: string; actions: ReturnType<typeof useSettleActions>; kept: ReturnType<typeof useInPlace<Item>> }) {
   const bots = useBots().data ?? []
   const [open, setOpen] = useState(false)
   const [focusInside, setFocusInside] = useState(false)
@@ -99,12 +108,14 @@ function BotsPill({ covered, agentId: botId, parentId, rows, list, actions, kept
   const pressed = useRef<HTMLButtonElement | null>(null)
   const id = 'bots-' + useId()
   const { busy, blocked, change, reopen, feedback } = actions
+  const issue = listIssue ?? actions.issue
+  const pillBusy = listBusy || busy
   useLayoutEffect(() => {
-    if (open && actions.issue && card.current) card.current.scrollTop = card.current.scrollHeight
+    if (open && issue && card.current) card.current.scrollTop = card.current.scrollHeight
   }, [open])
   const count = list.rows.length + rows.filter(row => !kept.settling(row)).length
   const needs = list.needs + rows.filter(row => row.mark === 'needs').length
-  const label = count ? count + (count === 1 ? ' thread' : ' threads') : busy ? 'Updating…' : actions.issue ?? 'Settled'
+  const label = count ? count + (count === 1 ? ' thread' : ' threads') : pillBusy ? 'Updating…' : issue ?? 'Settled'
   const close = () => {
     setOpen(false)
     trigger.current?.focus({ preventScroll: true })
@@ -123,7 +134,7 @@ function BotsPill({ covered, agentId: botId, parentId, rows, list, actions, kept
     if (covered || !open) return
     const outside = (event: Event) => {
       const target = event.target as Element
-      if (!trigger.current?.contains(target) && !card.current?.contains(target) && !target.closest('[role="dialog"], [role="alertdialog"]')) setOpen(false)
+      if (!trigger.current?.contains(target) && !card.current?.contains(target) && !target.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')) setOpen(false)
     }
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || (event.target as Element).closest?.('[role="alertdialog"]')) return
@@ -152,11 +163,11 @@ function BotsPill({ covered, agentId: botId, parentId, rows, list, actions, kept
         setFocusInside(false)
       }
     }}>
-    <span role="status" className="sr-only">{!open && actions.issue ? 'Threads. ' + actions.issue : ''}</span>
-    <Press ref={trigger} data-fallback aria-expanded={open} aria-controls={mounted ? id : undefined} aria-label={label + (needs ? `, ${needs} need${needs === 1 ? 's' : ''} you` : '') + (count > 0 && actions.issue ? ', ' + actions.issue : '')}
+    <span role="status" className="sr-only">{!open && issue ? 'Threads. ' + issue : ''}</span>
+    <Press ref={trigger} data-fallback aria-expanded={open} aria-controls={mounted ? id : undefined} aria-label={label + (needs ? `, ${needs} need${needs === 1 ? 's' : ''} you` : '') + (count > 0 && issue ? ', ' + issue : '')}
       onClick={() => { setLeft(false); setOpen(!open) }} className="group/pill pointer-events-auto grid h-11 shrink-0 place-items-center rounded-full focus-visible:underline">
       <span className={cn('flex h-[34px] min-w-28 items-center justify-center gap-1.5 tabular-nums rounded-full border border-ink/15 bg-raised px-3 text-xs font-medium text-body shadow-[0_3px_15px_#0000001a,0_1px_3px_#0000000a] transition-[color,opacity] duration-150 group-hover/pill:text-ink dark:shadow-[0_3px_16px_#0006] motion-reduce:transition-none', open && 'opacity-0')}>
-        <I icon={Message01Icon} size={18} />{label}{count > 0 && actions.issue && ' · ' + actions.issue}
+        <I icon={Message01Icon} size={18} />{label}{count > 0 && issue && ' · ' + issue}
         {needs > 0 && <span className="h-4 min-w-4 rounded-full bg-wait px-1 text-center text-[10px]/[16px] font-bold text-ink">{needs}</span>}
       </span>
     </Press>
@@ -168,10 +179,12 @@ function BotsPill({ covered, agentId: botId, parentId, rows, list, actions, kept
       }}>
       <div aria-hidden className={cn('absolute inset-0 rounded-xl shadow-[0_12px_32px_#0000002e] transition-opacity delay-150 duration-200 motion-reduce:transition-none starting:opacity-0 dark:shadow-[0_16px_40px_#00000080]', closing && 'opacity-0 delay-0 duration-75')} />
       <div ref={card}
-        onPointerDownCapture={event => { pressed.current = (event.target as Element).closest('button') }}
+        onPointerDownCapture={event => {
+          pressed.current = card.current?.contains(event.target as Node) ? (event.target as Element).closest('button') : null
+        }}
         onClickCapture={event => {
           // A timer can become Settle under a finger. Keyboard clicks have detail 0.
-          if (event.detail > 0 && (event.target as Element).closest('button') !== pressed.current) event.stopPropagation()
+          if (event.detail > 0 && card.current?.contains(event.target as Node) && (event.target as Element).closest('button') !== pressed.current) event.stopPropagation()
           pressed.current = null
         }}
         onPointerCancel={() => { pressed.current = null }}
