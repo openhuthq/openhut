@@ -1,4 +1,4 @@
-import { authoritative } from '@/lib/grant-list'
+import { authoritative, settled } from '@/lib/grant-list'
 import { overlayOpen } from '@/lib/edge'
 import { PhonePage } from '@/app/layout/phone-page'
 import { focusNextComposer, usePhoneBack } from '@/lib/layout'
@@ -136,7 +136,6 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
     <section className="grid flex-1 place-items-center bg-canvas">{bot.isPending && <SceneLoading />}{!gone && <ErrorNote message={bot.error?.message} />}</section>
   </div>
   const dialogs = dialog || !linked ? <Dialogs bot={bot.data} dialog={dialog} detail={detail} /> : <Dialogs bot={bot.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
-  const hasBrowser = bot.data.browser && bot.data.canEdit
   const pick = (id: string) => navigate(artifactPath({ botId, threadId: threadId ?? botId, artifactId: id }), !!artifactId)
   const closeTab = (id: string) => {
     const left = openTabs.filter((each) => each !== id)
@@ -149,12 +148,13 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const computerOpen = viewing && openTabs.includes(COMPUTER_PANE)
   const toggleComputer = () => computerOpen ? closeTab(COMPUTER_PANE) : pick(COMPUTER_PANE)
   const data = bot.data
-  const watched = data.browser && data.canEdit
+  // Keep the live computer session mounted across background refetches (like browser.held) while still rejecting placeholders and errors.
+  const watched = settled(fetched) && fetched.data?.id === botId && !!fetched.data.browser && !!fetched.data.canEdit
   const modal = !!dialog || !!overlay
   const coveredByPreview = viewing && (phone || narrow || sheet || enlarged)
   const paneOf = (id: string) => {
     if (id === COMPUTER_PANE) return (props: PaneProps) => watched
-      ? <ComputerView bot={data} control={!!hasBrowser} sheet={props.sheet} onState={setScreenState} onBrowsing={setBrowsing}>{({ screen, headerActions, actions, full }) => <ComputerPane preview={screen} headerActions={headerActions} actions={actions} sheet={props.sheet} bare={full} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onClose={props.onClose} />}</ComputerView>
+      ? <ComputerView bot={data} control={watched} sheet={props.sheet} onState={setScreenState} onBrowsing={setBrowsing}>{({ screen, headerActions, actions, full }) => <ComputerPane preview={screen} headerActions={headerActions} actions={actions} sheet={props.sheet} bare={full} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onClose={props.onClose} />}</ComputerView>
       : <ComputerPane sheet={props.sheet} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onClose={props.onClose} />
     if (id.startsWith(FILE_PREFIX)) return (props: PaneProps) => <FilePane key={id} botId={botId} botName={data.name} asleep={data.asleep} threadId={threadId ?? botId} path={id.slice(FILE_PREFIX.length)} {...props} />
     if (id.startsWith(TABLE_PREFIX)) return (props: PaneProps) => <TablePane key={id} id={id.slice(TABLE_PREFIX.length)} {...props} />
@@ -217,7 +217,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
     {artifactPane.mounted && shownArtifact && <SplitPanel onSheet={setSheet} row={row} enlarged={enlarged} closing={artifactPane.closing} tabs={tabBar} onEnlarge={setEnlarged} onClose={closeSplit}>
       {paneOf(shownArtifact)}
     </SplitPanel>}
-    {hasBrowser && !computerMounted && <ComputerWatch botId={data.id} onBrowsing={setBrowsing} />}
+    {watched && !computerMounted && <ComputerWatch botId={data.id} onBrowsing={setBrowsing} />}
     </div></ChatParts></NotesMarkdown>
     {dialogs}
   </>

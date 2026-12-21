@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { authoritative, grantList } from '../../../src/lib/grant-list.ts'
+import { authoritative, grantList, settled } from '../../../src/lib/grant-list.ts'
 
 test('Access requires both lists, handles a stale denial and never offers an existing grant', () => {
   const pending = { isFetching: true, isError: false }
@@ -29,5 +29,14 @@ test('nested access writes require fresh bot, grants and connection authority ev
   for (const change of [{ isError: true }, { isPaused: true }, { isPlaceholderData: true }, { isFetching: true }, { data: undefined }]) {
     const stale = { ...bot, ...change }
     assert.equal(authoritative(stale), false)
+  }
+})
+
+test('settled keeps confirmed bot access across background refetches while rejecting placeholders and errors', () => {
+  const bot = { data: { id: 'ag_1', browser: true, canEdit: true }, isError: false, isFetching: false }
+  assert.equal(settled(bot), true)
+  assert.equal(settled({ ...bot, isFetching: true }), true)
+  for (const change of [{ isError: true }, { isPaused: true }, { isPlaceholderData: true }, { data: undefined }]) {
+    assert.equal(settled({ ...bot, ...change }), false)
   }
 })

@@ -1,7 +1,11 @@
 type Authority = { data?: unknown; isError: boolean; isPaused?: boolean; isPlaceholderData?: boolean; isFetching: boolean }
 
+export function settled(query: Omit<Authority, 'isFetching'>) {
+  return query.data != null && !query.isError && !query.isPlaceholderData && !query.isPaused
+}
+
 export function authoritative(query: Authority) {
-  return query.data != null && !query.isError && !query.isPlaceholderData && !query.isFetching && !query.isPaused
+  return settled(query) && !query.isFetching
 }
 
 type Query<T> = Authority & { data?: T[] }
