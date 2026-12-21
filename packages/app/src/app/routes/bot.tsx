@@ -135,7 +135,9 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
     {phone && <PhoneHeader back label="Bot" title="Bot" onClose={back} />}
     <section className="grid flex-1 place-items-center bg-canvas">{bot.isPending && <SceneLoading />}{!gone && <ErrorNote message={bot.error?.message} />}</section>
   </div>
-  const dialogs = dialog || !linked ? <Dialogs bot={bot.data} dialog={dialog} detail={detail} /> : <Dialogs bot={bot.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
+  // Keep interactive bot dialogs and the live computer session mounted across background refetches while still rejecting placeholders and errors.
+  const canEdit = settled(fetched) && fetched.data?.id === botId && !!fetched.data.canEdit
+  const dialogs = dialog || !linked ? <Dialogs bot={bot.data} canEdit={canEdit} dialog={dialog} detail={detail} /> : <Dialogs bot={bot.data} canEdit={canEdit} dialog={linked} detail={linkedDetail} onClose={() => open()} />
   const pick = (id: string) => navigate(artifactPath({ botId, threadId: threadId ?? botId, artifactId: id }), !!artifactId)
   const closeTab = (id: string) => {
     const left = openTabs.filter((each) => each !== id)
@@ -148,8 +150,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const computerOpen = viewing && openTabs.includes(COMPUTER_PANE)
   const toggleComputer = () => computerOpen ? closeTab(COMPUTER_PANE) : pick(COMPUTER_PANE)
   const data = bot.data
-  // Keep the live computer session mounted across background refetches (like browser.held) while still rejecting placeholders and errors.
-  const watched = settled(fetched) && fetched.data?.id === botId && !!fetched.data.browser && !!fetched.data.canEdit
+  const watched = canEdit && !!fetched.data?.browser
   const modal = !!dialog || !!overlay
   const coveredByPreview = viewing && (phone || narrow || sheet || enlarged)
   const paneOf = (id: string) => {
@@ -223,15 +224,15 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   </>
 }
 
-function Dialogs({ bot, dialog, detail, onClose }: { bot: Bot; dialog: BotDialog | undefined; detail: string | undefined; onClose?: () => void }) {
+function Dialogs({ bot, canEdit, dialog, detail, onClose }: { bot: Bot; canEdit: boolean; dialog: BotDialog | undefined; detail: string | undefined; onClose?: () => void }) {
   const threadId = LAST_THREAD.get(bot.id) ?? bot.id
   const artifactId = LAST_ARTIFACT.get(bot.id)
   const close = onClose ?? (() => fromOtherPage() ? history.back() : navigate(artifactId ? artifactPath({ botId: bot.id, threadId, artifactId }) : threadRoute({ botId: bot.id, threadId })))
   switch (dialog) {
-    case 'setup': return <SetupDialog bot={bot} tab={detail} onClose={close}><SetupChild bot={bot} /></SetupDialog>
+    case 'setup': return <SetupDialog bot={bot} tab={detail} onClose={close}><SetupChild bot={bot} canEdit={canEdit} /></SetupDialog>
     case 'new': return <NewBotDialog onClose={close} modelSteps={NewBotSteps} />
     case 'does': return <DoesDialog bot={bot} tab={detail === 'soul' ? 'soul' : 'instructions'} onClose={close} />
-    case 'customize': return bot.canEdit ? <CustomizeDialog bot={bot} draft={detail === 'draft'} onClose={close} /> : null
+    case 'customize': return canEdit ? <CustomizeDialog bot={bot} draft={detail === 'draft'} onClose={close} /> : null
     case 'routines': return <RoutinesDialog bot={bot} open={detail} onClose={close} />
     case 'memory': return <SetupDialog bot={bot} tab="memory" onClose={close} />
     case 'skills': return <SetupDialog bot={bot} tab="skills" onClose={close} skill={{
@@ -240,22 +241,22 @@ function Dialogs({ bot, dialog, detail, onClose }: { bot: Bot; dialog: BotDialog
     }} />
     case 'slack':
     case 'telegram':
-    case 'discord': return <ChannelDialog bot={bot} kind={dialog} onClose={close} />
+    case 'discord': return <ChannelDialog bot={canEdit ? { ...bot, canEdit: true } : bot} kind={dialog} onClose={close} />
     case 'apps': return detail ? <ToolPermissionsDialog bot={bot} connectionId={detail} onClose={close} /> : null
     case 'activity':
-    case 'keys': return <SetupDialog bot={bot} tab={dialog} onClose={close}><SetupChild bot={bot} /></SetupDialog>
+    case 'keys': return <SetupDialog bot={bot} tab={dialog} onClose={close}><SetupChild bot={bot} canEdit={canEdit} /></SetupDialog>
     case 'webhooks': return <WebhooksDialog bot={bot} selected={detail} onClose={close} />
     case 'computer': return <Redirect to={artifactPath({ botId: bot.id, threadId, artifactId: COMPUTER_PANE })} />
     default: return null
   }
 }
 
-function SetupChild({ bot }: { bot: Bot }) {
+function SetupChild({ bot, canEdit }: { bot: Bot; canEdit: boolean }) {
   const [name = '', detail] = (useOpen() ?? '').split(':')
   const back = () => open()
   const step = stepOf(name)
   if (step) return <NewBotSteps step={step} signing={step === 'claude'} prepare={false} onSigned={back} />
   if (name === 'add-app') return <ForBot.Provider value={bot.id}><AddAppDialog onClose={back} /></ForBot.Provider>
   const dialog = BOT_DIALOGS.find((each) => each === name && each !== 'setup')
-  return dialog ? <Dialogs bot={bot} dialog={dialog} detail={detail} onClose={back} /> : null
+  return dialog ? <Dialogs bot={bot} canEdit={canEdit} dialog={dialog} detail={detail} onClose={back} /> : null
 }
