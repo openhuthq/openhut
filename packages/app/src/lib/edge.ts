@@ -1,6 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { backs, dismisses, forwardSwipe } from './taps.ts'
 import { cancelSlide, slide } from './media.ts'
+import { navOffset, recentSpeed, setNavPosition, type Sample } from './nav-spring.ts'
 import { haptic } from './haptics.ts'
 
 export function overlayOpen() {
@@ -10,6 +11,8 @@ export function overlayOpen() {
 export type SwipeAxis = 'x' | 'y' | 'both'
 
 const EDGE = 24
+const LOCK_DISTANCE = 8
+const HORIZONTAL_DOMINANCE = 1.2
 const TOASTS = '[data-toasts]'
 const BLOCKED = 'input[type=range], [data-no-swipe]'
 
@@ -18,10 +21,8 @@ type Swipe = {
   id: number
   x: number
   y: number
-  lastX: number
-  lastY: number
-  at: number
-  speed: number
+  startOffset: number
+  samples: Sample[]
   axis?: 'x' | 'y'
   size?: number
   element?: HTMLElement
@@ -30,7 +31,7 @@ type Swipe = {
   crossed: boolean
 }
 
-type Page = { page: RefObject<HTMLElement | null>; back: () => void; axis?: SwipeAxis }
+type Page = { page: RefObject<HTMLElement | null>; back: (velocity?: number) => void; axis?: SwipeAxis }
 
 let swipe: Swipe | null = null
 const stack: Page[] = []
@@ -48,16 +49,11 @@ function touchOf(event: TouchEvent): Touch | undefined {
   return swipe ? [...event.changedTouches].find((touch) => touch.identifier === swipe?.id) : undefined
 }
 
-function drag(share: number | null, vertical = false) {
-  const root = document.documentElement
-  if (share === null) {
-    delete root.dataset.dragging
-    root.style.removeProperty('--drag')
-    root.style.removeProperty('--sheet-drag')
-    return
-  }
-  root.dataset.dragging = ''
-  root.style.setProperty(vertical ? '--sheet-drag' : '--drag', String(share))
+function recordSample(samples: Sample[], pos: number, at: number) {
+  const prev = samples[samples.length - 1]
+  if (prev && at <= prev.at) return
+  samples.push({ pos, at })
+  while (samples.length > 2 && at - samples[0]!.at > 120) samples.shift()
 }
 
 function scrollsAlong({ target, stop, axis }: { target: Element | null; stop: HTMLElement; axis: 'x' | 'y' }): boolean {
@@ -76,21 +72,21 @@ function scrollsAlong({ target, stop, axis }: { target: Element | null; stop: HT
 function reset() {
   document.removeEventListener('touchmove', move)
   const element = swipe?.element
+  const axis = swipe?.axis
   swipe = null
   if (!element) return
-  drag(null)
-  slide({ element, to: '0 0' })
+  slide({ element, to: '0 0', axis })
 }
 
 function move(event: TouchEvent) {
   const touch = touchOf(event)
   if (!swipe || !touch) return
-  const dt = Math.max(1, event.timeStamp - swipe.at)
   const dx = touch.clientX - swipe.x
   const dy = touch.clientY - swipe.y
   if (!swipe.element) {
-    if (Math.hypot(dx, dy) < 6) return
+    if (Math.hypot(dx, dy) < LOCK_DISTANCE) return
     const want: 'x' | 'y' = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y'
+    if (want === 'x' && !swipe.fromEdge && Math.abs(dx) < Math.abs(dy) * HORIZONTAL_DOMINANCE) return reset()
     const candidate = top(want)
     const element = candidate?.page.current
     const delta = want === 'x' ? dx : dy
@@ -101,25 +97,22 @@ function move(event: TouchEvent) {
     swipe.owner = candidate
     swipe.axis = want
     swipe.element = element
-    swipe.size = (want === 'x' ? element.offsetWidth : element.offsetHeight) || 1
+    swipe.startOffset = navOffset(element)
+    swipe.size = (want === 'x' ? element.offsetWidth : element.offsetHeight) || 390
     cancelSlide(element)
-    element.style.animation = 'none'
-    element.style.transition = 'none'
+    swipe.samples = [{ pos: swipe.startOffset, at: event.timeStamp }]
   }
   const current = top(swipe.axis)
   const element = swipe.element
   if (current !== swipe.owner || !element || !swipe.axis) return reset()
   const vertical = swipe.axis === 'y'
-  const dist = Math.max(0, vertical ? dy : dx)
-  swipe.speed = (vertical ? touch.clientY - swipe.lastY : touch.clientX - swipe.lastX) / dt
-  swipe.lastX = touch.clientX
-  swipe.lastY = touch.clientY
-  swipe.at = event.timeStamp
+  const dist = Math.max(0, swipe.startOffset + (vertical ? dy : dx))
+  recordSample(swipe.samples, dist, event.timeStamp)
+  const speed = recentSpeed(swipe.samples)
   event.preventDefault()
-  element.style.translate = vertical ? `0 ${dist}px` : `${dist}px 0`
-  const size = swipe.size || 1
-  drag(Math.min(1, dist / size), vertical)
-  const hit = vertical ? dismisses({ dy: dist, height: size, speed: swipe.speed }) : backs({ dx: dist, width: size, speed: swipe.speed })
+  const size = swipe.size || 390
+  setNavPosition({ element, offset: dist, size, axis: swipe.axis })
+  const hit = vertical ? dismisses({ dy: dist, height: size, speed }) : backs({ dx: dist, width: size, speed })
   if (hit && !swipe.crossed) { swipe.crossed = true; haptic.selection() }
   else if (!hit) swipe.crossed = false
 }
@@ -129,22 +122,22 @@ function end(event: TouchEvent) {
   if (!swipe) return document.removeEventListener('touchmove', move)
   if (!touch) return
   document.removeEventListener('touchmove', move)
-  const { element, x, y, speed, axis } = swipe
+  const { element, x, y, startOffset, samples, axis, size } = swipe
   swipe = null
   const current = top(axis)
-  if (!element) return
+  if (!element || !axis) return
+  const dist = Math.max(0, startOffset + (axis === 'y' ? touch.clientY - y : touch.clientX - x))
+  const last = samples[samples.length - 1]
+  if (!last || dist !== last.pos) recordSample(samples, dist, event.timeStamp)
+  const speed = recentSpeed(samples)
+  const extent = size || (axis === 'y' ? element.offsetHeight : element.offsetWidth) || 390
   const committed = current?.page.current === element && (
     axis === 'y'
-      ? dismisses({ dy: touch.clientY - y, height: element.offsetHeight || 1, speed })
-      : backs({ dx: touch.clientX - x, width: element.offsetWidth || 1, speed })
+      ? dismisses({ dy: dist, height: extent, speed })
+      : backs({ dx: dist, width: extent, speed })
   )
-  if (committed) {
-    current.back()
-    drag(null)
-  } else {
-    drag(null)
-    slide({ element, to: '0 0' })
-  }
+  if (committed) current.back(speed * 1000)
+  else slide({ element, to: '0 0', velocity: speed * 1000, axis })
 }
 
 export function handleBack(): boolean {
@@ -156,7 +149,7 @@ export function handleBack(): boolean {
   }
   const owner = top()
   if (!owner) return false
-  owner.back()
+  owner.back(0)
   return true
 }
 
@@ -167,7 +160,7 @@ if (typeof document !== 'undefined') {
     const owner = top()
     if (!owner?.page.current?.querySelector('[data-phone-nav]')) return
     event.preventDefault()
-    owner.back()
+    owner.back(0)
   })
   document.addEventListener('touchstart', (event) => {
     if (swipe) reset()
@@ -177,7 +170,7 @@ if (typeof document !== 'undefined') {
     const fromEdge = !!touch && touch.clientX < EDGE
     const inside = !owner?.page.current || !target || !owner.page.current.contains || owner.page.current.contains(target) || fromEdge
     swipe = touch && owner && inside
-      ? { owner, id: touch.identifier, x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastY: touch.clientY, at: event.timeStamp, speed: 0, target, fromEdge, crossed: false }
+      ? { owner, id: touch.identifier, x: touch.clientX, y: touch.clientY, startOffset: 0, samples: [], target, fromEdge, crossed: false }
       : null
     if (swipe) document.addEventListener('touchmove', move, { passive: false })
   }, { capture: true, passive: true })
@@ -220,10 +213,10 @@ export function edgePage(entry: Page): () => void {
   }
 }
 
-export function useEdgeSwipe({ page, onBack, axis = 'x' }: { page: RefObject<HTMLElement | null>; onBack: () => void; axis?: SwipeAxis }) {
+export function useEdgeSwipe({ page, onBack, axis = 'x' }: { page: RefObject<HTMLElement | null>; onBack: (velocity?: number) => void; axis?: SwipeAxis }) {
   const latest = useRef(onBack)
   latest.current = onBack
-  useEffect(() => edgePage({ page, axis, back: () => latest.current() }), [page, axis])
+  useEffect(() => edgePage({ page, axis, back: (velocity) => latest.current(velocity) }), [page, axis])
 }
 
 export function useSwipeForward({ element, enabled, onForward }: { element: RefObject<HTMLElement | null>; enabled: boolean; onForward: () => void }) {
@@ -232,11 +225,11 @@ export function useSwipeForward({ element, enabled, onForward }: { element: RefO
   useEffect(() => {
     const node = element.current
     if (!enabled || !node) return
-    let drag: { id: number; x: number; y: number; lastX: number; at: number; speed: number; locked: boolean } | null = null
+    let drag: { id: number; x: number; y: number; samples: Sample[]; locked: boolean } | null = null
     const find = (event: TouchEvent) => [...event.changedTouches].find((each) => each.identifier === drag?.id)
     const onStart = (event: TouchEvent) => {
       const touch = event.touches.length === 1 && !overlayOpen() ? event.touches[0] : undefined
-      drag = touch ? { id: touch.identifier, x: touch.clientX, y: touch.clientY, lastX: touch.clientX, at: event.timeStamp, speed: 0, locked: false } : null
+      drag = touch ? { id: touch.identifier, x: touch.clientX, y: touch.clientY, samples: [{ pos: touch.clientX, at: event.timeStamp }], locked: false } : null
     }
     const onMove = (event: TouchEvent) => {
       const touch = drag && find(event)
@@ -247,16 +240,14 @@ export function useSwipeForward({ element, enabled, onForward }: { element: RefO
         if (dx >= 0 || Math.abs(touch.clientY - drag.y) > Math.abs(dx)) { drag = null; return }
         drag.locked = true
       }
-      drag.speed = (touch.clientX - drag.lastX) / Math.max(1, event.timeStamp - drag.at)
-      drag.lastX = touch.clientX
-      drag.at = event.timeStamp
+      recordSample(drag.samples, touch.clientX, event.timeStamp)
     }
     const onEnd = (event: TouchEvent) => {
       const touch = drag?.locked ? find(event) : undefined
       const current = drag
       drag = null
       if (!touch || !current) return
-      if (forwardSwipe({ dx: touch.clientX - current.x, width: node.offsetWidth || 390, speed: current.speed })) {
+      if (forwardSwipe({ dx: touch.clientX - current.x, width: node.offsetWidth || 390, speed: recentSpeed(current.samples) })) {
         haptic.selection()
         latest.current()
       }

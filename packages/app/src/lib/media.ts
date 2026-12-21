@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import { reducedMotion } from './motion.ts'
+import { animateNav, cancelNav, navOffset, type NavAxis } from './nav-spring.ts'
 
 export const PHONE = '(max-width: 640px), (pointer: coarse) and (max-height: 500px)'
 export const TOUCH = '(pointer: coarse)'
@@ -16,35 +16,23 @@ export function useMedia(query: string) {
   return useSyncExternalStore(subscribe, () => listOf(query).matches, () => false)
 }
 
-const SLIDE_MS = 280
-const pending = new WeakMap<HTMLElement, () => void>()
-
 export function dragged(element: HTMLElement): boolean {
-  return element.style.translate.split(' ').some((part) => parseFloat(part) > 0)
+  return navOffset(element) > 0
 }
 
 export function cancelSlide(element: HTMLElement) {
-  pending.get(element)?.()
+  cancelNav(element)
 }
 
-export function slide({ element, to, done, onCancel }: { element: HTMLElement; to: string; done?: () => void; onCancel?: () => void }) {
-  cancelSlide(element)
-  const still = reducedMotion() || (to === '0 0' && !dragged(element))
-  element.style.transition = still ? 'none' : `translate ${SLIDE_MS}ms var(--ease-nav)`
-  element.style.translate = to
-  if (!done) return
-  if (still) return done()
-  const cancel = () => {
-    clearTimeout(timer)
-    element.removeEventListener('transitionend', finish)
-    pending.delete(element)
-  }
-  const finish = (event?: TransitionEvent) => {
-    if (event && (event.target !== element || event.propertyName !== 'translate')) return
-    cancel()
-    if (element.isConnected) done()
-  }
-  const timer = setTimeout(finish, SLIDE_MS + 100)
-  pending.set(element, () => { cancel(); onCancel?.() })
-  element.addEventListener('transitionend', finish)
+export function slide({ element, to, velocity = 0, axis, done, onCancel }: {
+  element: HTMLElement; to: string; velocity?: number; axis?: NavAxis; done?: () => void; onCancel?: () => void
+}) {
+  const parts = to.trim().split(/\s+/)
+  const vertical = axis === 'y' || (axis === undefined && parts[0] === '0' && parseFloat(parts[1] ?? '0') > 0)
+  const resolvedAxis: NavAxis = vertical ? 'y' : 'x'
+  const fallback = typeof innerWidth !== 'undefined' ? (vertical ? innerHeight : innerWidth) : 390
+  const size = (vertical ? element.offsetHeight : element.offsetWidth) || fallback
+  const raw = vertical ? (parts[1] ?? '0') : (parts[0] ?? '0')
+  const target = raw.endsWith('%') ? (parseFloat(raw) / 100) * size : parseFloat(raw) || 0
+  animateNav({ element, to: target, velocity, size, axis: resolvedAxis, done, onCancel })
 }

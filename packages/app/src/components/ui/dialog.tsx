@@ -6,6 +6,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { PHONE, TOUCH, dragged, slide, useMedia } from '@/lib/media'
 import { sharing } from '@/lib/share'
 import { coverBelow, useEdgeSwipe } from '@/lib/edge'
+import { clearNavUnder, enterNav } from '@/lib/nav-spring'
 import { reducedMotion } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
@@ -138,12 +139,11 @@ export function Dialog({ size = 'default', dismissable = true, nested = false, p
   } })
   useEffect(() => {
     if (!push || !sheet || !matchMedia(PHONE).matches) return
-    const root = document.documentElement
-    root.dataset.pushed = ''
     const uncover = coverBelow(sheet)
+    enterNav(sheet)
     return () => {
       uncover()
-      if (!document.querySelector('[data-slide]')) delete root.dataset.pushed
+      clearNavUnder(sheet)
     }
   }, [push, sheet])
   let content = children
@@ -157,7 +157,7 @@ export function Dialog({ size = 'default', dismissable = true, nested = false, p
   }}>
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop ref={backdrop} forceRender className={cn(backdropClass(size, nested), push && 'phone:bg-transparent')} />
-      <DialogPrimitive.Popup ref={layout.ref} initialFocus={() => size === 'window' || size === 'full' || layout.framed || layout.detent || matchMedia(TOUCH).matches ? popup.current ?? true : firstFocusable(popup.current)} data-size={size} data-moves={layout.phone || undefined} aria-label={label} className={cn(layout.className, push && 'phone:animate-push')} onMouseDown={keepField}>
+      <DialogPrimitive.Popup ref={layout.ref} initialFocus={() => size === 'window' || size === 'full' || layout.framed || layout.detent || matchMedia(TOUCH).matches ? popup.current ?? true : firstFocusable(popup.current)} data-size={size} data-slide={push && layout.phone ? '' : undefined} data-moves={layout.phone || undefined} aria-label={label} className={cn(layout.className, push && 'phone:animate-none')} onMouseDown={keepField}>
         {layout.phone && dismissable && !push && <SheetHandle />}
         {content}
       </DialogPrimitive.Popup>

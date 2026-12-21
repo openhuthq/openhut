@@ -4,7 +4,7 @@ import { isPhone } from '@/lib/native'
 import { PHONE, useMedia } from '@/lib/media'
 import { PhonePage } from '@/app/layout/phone-page'
 import { usePhoneBack } from '@/lib/layout'
-import { afterPageChange, PhoneHeader, PushList, PushPage, SheetClose } from '@/components/push-list'
+import { afterPageChange, PhoneHeader, PushList, SheetClose } from '@/components/push-list'
 import { stepOf } from '@/lib/models'
 import { useMe } from '@/db/people'
 import { useSetup } from '@/db/setup'
@@ -99,20 +99,6 @@ export function SettingsView({ tab: asked, inline = false, onClose }: { tab: str
   if (phone && section === 'connections' && !sheet) return <AppWindow label="Apps" onClose={onClose}>
     <PhoneHeader label="Apps" title="Apps" />
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-5"><Tab tab="apps" opened={opened} /></div>
-  </AppWindow>
-  if (phone && !step && !apps) return <AppWindow label="Settings" onClose={onClose}>
-    <PushList label="Settings" head="Settings" items={tabs} group={(item) => item.scope === 'you' ? 'You' : 'Organization'} onPick={(slug) => { const picked = tabs.find((each) => each.slug === slug); if (picked?.external && picked.href) window.open(picked.href, '_blank', 'noreferrer'); else navigate(`/settings/${slug}`) }} />
-    {current && <PushPage key={tab} back="Settings" label={current.name} onBack={() => history.state?.from === '/settings' ? history.back() : navigate('/settings', true)}>
-      <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-5"
-        onFocusCapture={({ target, currentTarget }) => {
-          // A restored button can be inside the scrollport but under the home indicator.
-          if (currentTarget.contains(target) && target.matches('button, a')) {
-            requestAnimationFrame(() => { if (document.activeElement === target) target.scrollIntoView({ block: 'nearest' }) })
-          }
-        }}>
-        <div className="flex grow flex-col gap-6"><Tab phone tab={tab} opened={opened} /></div>
-      </div>
-    </PushPage>}
   </AppWindow>
   return <AppWindow label="Settings" back={step ? current?.name ?? 'Models' : new URLSearchParams(location.search).has('for') ? 'Add an app' : 'Apps'} nav={phone ? undefined : nav} onClose={onClose}>
     {step && <ModelsStep key={step} id={step} />}

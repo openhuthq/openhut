@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'rea
 import { flushSync } from 'react-dom'
 import { instantMotion } from '@/lib/motion'
 import { I } from '@/components/ui/icon'
-import { Settings02Icon, SidebarLeftIcon } from '@hugeicons/core-free-icons'
+import { SidebarLeftIcon } from '@hugeicons/core-free-icons'
 import { Tooltip } from '@/components/ui/tooltip'
 import { PhoneHeader } from '@/components/push-list'
 import { usePhoneBack } from '@/lib/layout'
@@ -192,16 +192,9 @@ function Home({ first, ready, adding }: { first: Contact | undefined; ready: boo
   if (first && adding) return <Redirect to={botPath({ botId: first.agent.id, dialog: 'new' })} />
   if (first) return ready ? <Redirect to={first.href} /> : null
   return <section className="relative flex min-w-0 flex-1 flex-col bg-canvas">
-    <PhoneTop />
     <EmptyState mood="asleep" line="No bots yet" className="m-auto" action={<Button variant="link" onClick={() => open('templates')}>Start from a template</Button>} />
     {adding && <NewBotDialog onClose={() => navigate('/')} modelSteps={NewBotSteps} />}
   </section>
-}
-
-function PhoneTop() {
-  return <span className="absolute top-3 left-4 hidden items-center gap-1.5 phone:flex">
-    <Button variant="float" size="icon" round href="/settings/general" aria-label="Settings"><I icon={Settings02Icon} size={20} /></Button>
-  </span>
 }
 
 const COLLAPSED_KEY = 'openhut.sidebar.collapsed'

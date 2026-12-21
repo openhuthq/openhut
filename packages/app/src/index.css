@@ -58,7 +58,6 @@
   --animate-pop: pop .16s ease-out;
   --animate-bubble: bubblein .22s ease-out;
   --animate-level: none;
-  --animate-push: none;
   --animate-thread-entry: pushin .28s var(--ease-nav);
   --animate-rise: none;
   --animate-undo: undo-in .2s cubic-bezier(.2, .85, .25, 1);
@@ -187,13 +186,13 @@
   @media (prefers-reduced-motion: reduce) {
     :root {
       --animate-grow: fadein .15s ease-out; --animate-slide: fadein .15s ease-out; --animate-pop: fadein .15s ease-out; --animate-fold: fadein .15s ease-out;
-      --animate-bubble: fadein .15s ease-out; --animate-push: fadein .15s ease-out; --animate-rise: fadein .15s ease-out; --animate-undo: fadein .15s ease-out; --animate-settled-pop: fadein .15s ease-out;
+      --animate-bubble: fadein .15s ease-out; --animate-rise: fadein .15s ease-out; --animate-undo: fadein .15s ease-out; --animate-settled-pop: fadein .15s ease-out;
       --animate-level: none; --animate-countdown: none; --animate-spin: none; --animate-spin-slow: none; --animate-hop: none; --animate-blink: none; --animate-shimmer: none; --animate-settled-tick: none; --animate-settled-away: none;
     }
     *, *::before, *::after { transition-property: opacity, color, background-color, border-color !important; scroll-behavior: auto !important }
   }
   :root[data-loading] {
-    --animate-grow: none; --animate-slide: none; --animate-pop: none; --animate-fold: none; --animate-fade: none; --animate-bubble: none; --animate-level: none; --animate-push: none; --animate-rise: none;
+    --animate-grow: none; --animate-slide: none; --animate-pop: none; --animate-fold: none; --animate-fade: none; --animate-bubble: none; --animate-level: none; --animate-rise: none;
     & *, & *::before, & *::after { transition: none !important }
   }
 }
@@ -356,12 +355,11 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     :root {
-      --animate-push: pushin .28s var(--ease-nav);
       --animate-rise: sheetup .3s var(--ease-nav);
       --animate-level: levelin .22s ease-out;
     }
   }
-  [data-slide], [data-push] { translate: 0 0; will-change: translate }
+  [data-slide], [data-push] { will-change: transform }
   html[data-keyboard], .rides-keyboard[data-keyboard] { --safe-bottom: 0px }
 }
 
@@ -382,27 +380,13 @@
 @utility rides-keyboard { @variant phone { transition: padding-bottom .25s cubic-bezier(.38, .7, .125, 1) } }
 @utility row { @variant phone { &:active { background-color: var(--picked); scale: 1 } } }
 @utility pushable {
-  @variant phone {
-    translate: 0 0;
-    transition: translate .28s var(--ease-nav);
-    will-change: translate;
-    html[data-pushed] & { translate: calc(-30% * (1 - var(--drag, 0))) 0 }
-    html[data-dragging] & { transition: none }
-  }
+  @variant phone { will-change: transform }
 }
 @utility push-under {
-  @variant phone {
-    translate: 0 0;
-    transition: translate .28s var(--ease-nav);
-    will-change: translate;
-    &:has(~ [data-push]) { translate: calc(-30% * (1 - var(--drag, 0))) 0 }
-    html[data-dragging] & { transition: none }
-  }
+  @variant phone { will-change: transform }
 }
 @utility sheet-backdrop {
-  @variant phone {
-    html[data-dragging] & { transition: none; opacity: calc(1 - var(--sheet-drag, 0)) }
-  }
+  @variant phone { will-change: opacity }
 }
 :root[data-theme='dark'] svg[data-art] { stroke: oklch(88% 0 0) }
 html[data-native] { -webkit-touch-callout: none }

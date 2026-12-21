@@ -24,7 +24,7 @@ Object.assign(globalThis, { HTMLElement: Node, document: doc, addEventListener: 
 
 const { coverBelow, edgePage, handleBack } = await import('../../src/lib/edge.ts')
 
-const page = { style: { translate: '', transition: '' }, offsetWidth: 390, offsetHeight: 844, closest: () => null, contains: () => false }
+const page = { style: { transform: '', translate: '', transition: '', animation: '' }, offsetWidth: 390, offsetHeight: 844, closest: () => null, contains: () => false, hasAttribute: () => false, previousElementSibling: null }
 const leave = edgePage({ page: { current: page as unknown as HTMLElement }, back: () => assert.fail('a lost swipe never goes back') })
 let at = 0
 const touch = (x: number, id = 1, y = 420) => ({ identifier: id, clientX: x, clientY: y })
@@ -33,13 +33,13 @@ const event = (x: number, id = 1, y = 420) => ({ touches: [touch(x, id, y)], cha
 function halfSwipe() {
   fire('touchstart', event(4))
   for (const x of [14, 28, 44, 58, 69]) fire('touchmove', event(x))
-  assert.equal(page.style.translate, '65px 0')
-  assert.equal(root.dataset.dragging, '')
-  assert.equal(props.get('--drag'), String(65 / 390))
+  assert.equal(page.style.transform, 'translate3d(65.00px, 0, 0)')
+  assert.equal('dragging' in root.dataset, false)
+  assert.equal(props.has('--drag'), false)
 }
 
 function settled() {
-  assert.equal(page.style.translate, '0 0')
+  assert.equal(page.style.transform, '')
   assert.equal('dragging' in root.dataset, false)
   assert.equal(props.has('--drag'), false)
 }
@@ -69,37 +69,36 @@ test('a half swipe whose end never came slides back on the next touch', () => {
   fire('touchstart', event(200, 7))
   settled()
   fire('touchmove', event(140, 7))
-  assert.equal(page.style.translate, '0 0')
+  assert.equal(page.style.transform, '')
   leave()
 })
 
-test('full-width swipe-back works from anywhere in the page body', () => {
+test('full-width swipe-back works from anywhere in the page body and passes release velocity', () => {
   let popped = 0
-  let draggingDuringBack = false
-  const bodyPage = { style: { translate: '', transition: '', animation: '' }, offsetWidth: 390, offsetHeight: 844, closest: () => null, contains: () => true }
-  const pop = edgePage({ page: { current: bodyPage as unknown as HTMLElement }, back: () => { popped += 1; draggingDuringBack = 'dragging' in root.dataset } })
+  let releaseVelocity = 0
+  const bodyPage = { style: { transform: '', translate: '', transition: '', animation: '' }, offsetWidth: 390, offsetHeight: 844, closest: () => null, contains: () => true, hasAttribute: () => false, previousElementSibling: null }
+  const pop = edgePage({ page: { current: bodyPage as unknown as HTMLElement }, back: (velocity = 0) => { popped += 1; releaseVelocity = velocity } })
   fire('touchstart', event(180, 9))
   for (const x of [210, 260, 320]) fire('touchmove', event(x, 9))
-  assert.equal(bodyPage.style.translate, '140px 0')
+  assert.equal(bodyPage.style.transform, 'translate3d(140.00px, 0, 0)')
   fire('touchend', event(320, 9))
   assert.equal(popped, 1)
-  assert.equal(draggingDuringBack, true)
+  assert.ok(releaseVelocity > 1000, `expected px/s velocity > 1000, got ${releaseVelocity}`)
   assert.equal('dragging' in root.dataset, false)
   assert.equal(props.has('--drag'), false)
   pop()
 })
 
-test('a vertical sheet dismisses on downward swipe and tracks --sheet-drag', () => {
+test('a vertical sheet dismisses on downward swipe without mutating html custom properties', () => {
   let dismissed = 0
-  const sheet = { style: { translate: '', transition: '' }, offsetWidth: 390, offsetHeight: 600, closest: () => null, contains: () => true }
+  const sheet = { style: { transform: '', translate: '', transition: '', animation: '' }, offsetWidth: 390, offsetHeight: 600, closest: () => null, contains: () => true, hasAttribute: () => false, previousElementSibling: null }
   const pop = edgePage({ page: { current: sheet as unknown as HTMLElement }, axis: 'y', back: () => { dismissed += 1 } })
   fire('touchstart', event(195, 11, 100))
   for (const y of [130, 200, 290]) fire('touchmove', event(195, 11, y))
-  assert.equal(sheet.style.translate, '0 190px')
-  assert.equal(props.get('--sheet-drag'), String(190 / 600))
+  assert.equal(sheet.style.transform, 'translate3d(0, 190.00px, 0)')
+  assert.equal(props.has('--sheet-drag'), false)
   fire('touchend', event(195, 11, 290))
   assert.equal(dismissed, 1)
-  assert.equal(props.has('--sheet-drag'), false)
   pop()
 })
 

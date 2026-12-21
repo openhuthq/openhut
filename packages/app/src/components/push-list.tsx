@@ -1,13 +1,16 @@
 import { PageHeader } from '@/components/ui/page-header'
 import { PhoneNav } from '@/components/phone-nav'
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { Press } from '@/components/ui/button'
 import { I } from '@/components/ui/icon'
 import { coverBelow, useEdgeSwipe } from '@/lib/edge'
 import { PHONE, slide } from '@/lib/media'
+import { clearNavUnder, enterNav } from '@/lib/nav-spring'
 import { useScrollMemory } from '@/lib/scroll-memory'
+
+const useSyncEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
 export const SheetClose = createContext<(() => void) | undefined>(undefined)
 
@@ -53,7 +56,7 @@ export function PhoneTitle({ back, title, onBack }: { back: string; title: strin
   return <PhoneHeader back label={back} title={title} onClose={onBack} />
 }
 
-export function useEdgeBack({ page, onBack }: { page: RefObject<HTMLElement | null>; onBack: () => void }) {
+export function useEdgeBack({ page, onBack }: { page: RefObject<HTMLElement | null>; onBack: (velocity?: number) => void }) {
   useEdgeSwipe({ page, onBack })
 }
 
@@ -74,24 +77,29 @@ export const PushBack = createContext<(() => void) | undefined>(undefined)
 export function PushPage({ back, label, onBack, customHeader, children }: { customHeader?: boolean; back: string; label: string; onBack: () => void; children: ReactNode }) {
   const page = useRef<HTMLElement>(null)
   const key = `${back}›${label}`
-  const leave = () => {
+  const leave = (velocity = 0) => {
     scrolled.delete(key)
     const element = page.current
     if (!element || !matchMedia(PHONE).matches) return onBack()
+    if (element.style.pointerEvents === 'none') return
     element.style.pointerEvents = 'none'
-    element.removeAttribute('data-push')
-    slide({ element, to: '100% 0', done: onBack, onCancel: () => {
+    slide({ element, to: '100% 0', velocity, done: onBack, onCancel: () => {
       element.style.pointerEvents = ''
-      element.dataset.push = ''
     } })
   }
-  useEdgeBack({ page, onBack: () => {
+  useEdgeBack({ page, onBack: (velocity) => {
     const element = page.current
     const inner = element?.querySelector<HTMLButtonElement>('[data-subpage] [data-back]')
-    if (!element || !inner) return leave()
+    if (!element || !inner) return leave(velocity)
     slide({ element, to: '0 0' })
     inner.click()
   } })
+  useSyncEffect(() => {
+    const element = page.current
+    if (!element || !matchMedia(PHONE).matches) return
+    enterNav(element)
+    return () => clearNavUnder(element)
+  }, [])
   useEffect(() => {
     const element = page.current
     if (!element || !matchMedia(PHONE).matches) return
@@ -126,8 +134,11 @@ export function PushPage({ back, label, onBack, customHeader, children }: { cust
     const quit = setTimeout(() => watch.disconnect(), 1500)
     return () => { watch.disconnect(); clearTimeout(quit) }
   }, [key])
-  return <section ref={page} role="region" aria-label={label} data-push data-moves className="flex min-h-0 flex-1 animate-level flex-col phone:absolute phone:inset-0 phone:z-10 phone:[&:has([data-subpage])>header]:hidden phone:animate-push phone:bg-canvas phone:shadow-[-8px_0_24px_oklch(0%_0_0/.08)] dark:phone:shadow-[-8px_0_28px_oklch(0%_0_0/.35)]" onScrollCapture={(event) => { if (event.target instanceof HTMLElement && event.target !== page.current) scrolled.set(key, event.target.scrollTop) }}>
-    {!customHeader && <PhoneTitle back={back} title={label} onBack={leave} />}
-    <PushBack value={leave}>{children}</PushBack>
-  </section>
+  return <>
+    <div data-nav-scrim aria-hidden className="pointer-events-none hidden phone:block phone:absolute phone:inset-0 phone:z-10 phone:bg-black phone:opacity-0" />
+    <section ref={page} role="region" aria-label={label} data-push data-moves className="flex min-h-0 flex-1 animate-level flex-col phone:absolute phone:inset-0 phone:z-10 phone:[&:has([data-subpage])>header]:hidden phone:bg-canvas phone:shadow-[-8px_0_24px_oklch(0%_0_0/.08)] dark:phone:shadow-[-8px_0_28px_oklch(0%_0_0/.35)]" onScrollCapture={(event) => { if (event.target instanceof HTMLElement && event.target !== page.current) scrolled.set(key, event.target.scrollTop) }}>
+      {!customHeader && <PhoneTitle back={back} title={label} onBack={() => leave(0)} />}
+      <PushBack value={() => leave(0)}>{children}</PushBack>
+    </section>
+  </>
 }
