@@ -11,23 +11,23 @@ const useSyncEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffec
 
 export function PhonePage({ to = '/', nested = to !== '/', enter = false, onBack, children }: { to?: string; nested?: boolean; enter?: boolean; onBack?: () => void; children: ReactNode }) {
   const page = useRef<HTMLDivElement>(null)
+  const enterOnMount = useRef(enter)
   useSyncEffect(() => {
     const element = page.current
     if (!element) return
     const uncover = coverBelow(element)
-    if (nested || enter) enterNav(element)
+    if (nested || enterOnMount.current) enterNav(element)
     else setNavRest(element)
     return () => {
       uncover()
       clearNavUnder(element)
     }
-  }, [nested, enter])
+  }, [nested])
   // The thread owns entry motion. Its bot can mount in the same commit or before data arrives.
   useEffect(() => {
     const element = page.current
     if (!element) return
-    const prev = element.previousElementSibling
-    const parent = prev?.hasAttribute('data-nav-scrim') ? prev.previousElementSibling : prev
+    const parent = element.previousElementSibling
     return () => {
       cancelSlide(element)
       if (nested) requestAnimationFrame(() => {
@@ -58,12 +58,9 @@ export function PhonePage({ to = '/', nested = to !== '/', enter = false, onBack
   }
   useEdgeSwipe({ page, onBack: back })
   const frameClass = nested
-    ? 'absolute inset-0 z-10 flex motion-safe:animate-thread-entry bg-canvas shadow-[-8px_0_24px_oklch(0%_0_0/.08)] dark:shadow-[-8px_0_28px_oklch(0%_0_0/.35)]'
-    : 'rides-keyboard fixed inset-0 z-10 flex bg-canvas pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] pb-[calc(var(--safe-bottom)+var(--kb))] shadow-[-8px_0_24px_oklch(0%_0_0/.08)] dark:shadow-[-8px_0_28px_oklch(0%_0_0/.35)]'
+    ? 'absolute inset-0 z-10 flex overflow-hidden motion-safe:animate-thread-entry bg-canvas shadow-[-10px_0_28px_oklch(0%_0_0/.08)] dark:shadow-[-12px_0_32px_oklch(0%_0_0/.4)]'
+    : 'rides-keyboard fixed inset-0 z-10 flex overflow-hidden bg-canvas pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] pb-[calc(var(--safe-bottom)+var(--kb))] shadow-[-10px_0_28px_oklch(0%_0_0/.08)] dark:shadow-[-12px_0_32px_oklch(0%_0_0/.4)]'
   return <PhoneBack value={() => back(0)}>
-    <div data-nav-scrim aria-hidden className={nested
-      ? 'pointer-events-none absolute inset-0 z-10 bg-black opacity-0'
-      : 'pointer-events-none fixed inset-0 z-10 bg-black opacity-0'} />
     <div ref={page} data-slide data-moves data-push={nested || undefined} className={frameClass}>
       {children}
     </div>

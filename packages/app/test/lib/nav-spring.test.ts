@@ -76,7 +76,7 @@ test('recentSpeed smooths over trailing 80ms so iOS 120Hz zero-delta tail frames
   assert.ok(speed > 1.5, `expected preserved flick speed > 1.5 px/ms, got ${speed}`)
 })
 
-test('animateNav locks page, under parallax, and scrim opacity in the same frame and supports mid-flight catch', () => {
+test('animateNav locks page and under parallax in the same frame and supports mid-flight catch', () => {
   const frames: Array<(now: number) => void> = []
   let now = 0
   const origRaf = globalThis.requestAnimationFrame
@@ -84,8 +84,7 @@ test('animateNav locks page, under parallax, and scrim opacity in the same frame
   const origPerf = globalThis.performance
   const origDoc = globalThis.document
   const under = fakeNode({ classes: ['push-under'] })
-  const scrim = fakeNode({ attrs: ['data-nav-scrim'], prev: under })
-  const page = fakeNode({ attrs: ['data-slide', 'data-push'], prev: scrim })
+  const page = fakeNode({ attrs: ['data-slide', 'data-push'], prev: under })
   Object.assign(globalThis, {
     HTMLElement: Object,
     requestAnimationFrame: (cb: (t: number) => void) => { frames.push(cb); return frames.length },
@@ -103,7 +102,6 @@ test('animateNav locks page, under parallax, and scrim opacity in the same frame
     assert.ok(mid > 15 && mid < 390, `page should advance mid-flight (got ${mid})`)
     const expectedUnder = -PARALLAX_RATIO * (1 - mid / 390) * 390
     assert.equal(under.style.transform, `translate3d(${expectedUnder.toFixed(2)}px, 0, 0)`)
-    assert.ok(parseFloat(scrim.style.opacity) > 0 && parseFloat(scrim.style.opacity) < 0.14)
 
     // Catch mid-flight with finger drag
     setNavPosition({ element: page as unknown as HTMLElement, offset: mid + 20, size: 390, axis: 'x' })
@@ -119,7 +117,6 @@ test('animateNav locks page, under parallax, and scrim opacity in the same frame
     }
     assert.equal(completed, 1)
     assert.equal(under.style.transform, '')
-    assert.equal(scrim.style.opacity, '0')
     cancelNav(page as unknown as HTMLElement)
   } finally {
     Object.assign(globalThis, { requestAnimationFrame: origRaf, cancelAnimationFrame: origCancel, performance: origPerf, document: origDoc })

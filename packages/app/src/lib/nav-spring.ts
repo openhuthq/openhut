@@ -19,7 +19,6 @@ type State = {
   frame: number | null
   cancel?: () => void
   under: HTMLElement | null
-  scrim: HTMLElement | null
   backdrop: HTMLElement | null
 }
 
@@ -77,13 +76,6 @@ function findUnder(element: HTMLElement): HTMLElement | null {
   return document.querySelector<HTMLElement>('.pushable')
 }
 
-function findScrim(element: HTMLElement): HTMLElement | null {
-  if (typeof HTMLElement === 'undefined') return null
-  const prev = element.previousElementSibling
-  if (prev instanceof HTMLElement && typeof prev.hasAttribute === 'function' && prev.hasAttribute('data-nav-scrim')) return prev
-  return null
-}
-
 function findBackdrop(element: HTMLElement, axis: NavAxis): HTMLElement | null {
   if (axis !== 'y' || typeof document === 'undefined') return null
   if (isSlide(element)) return null
@@ -91,13 +83,8 @@ function findBackdrop(element: HTMLElement, axis: NavAxis): HTMLElement | null {
   return list && list.length ? list[list.length - 1] ?? null : null
 }
 
-function scrimMax(): number {
-  if (typeof document === 'undefined') return 0.06
-  return document.documentElement?.dataset?.theme === 'dark' ? 0.14 : 0.06
-}
-
-function applyFrame({ element, offset, size, axis, under, scrim, backdrop, resting }: {
-  element: HTMLElement; offset: number; size: number; axis: NavAxis; under: HTMLElement | null; scrim: HTMLElement | null; backdrop: HTMLElement | null; resting: boolean
+function applyFrame({ element, offset, size, axis, under, backdrop, resting }: {
+  element: HTMLElement; offset: number; size: number; axis: NavAxis; under: HTMLElement | null; backdrop: HTMLElement | null; resting: boolean
 }) {
   const progress = size > 0 ? Math.max(0, Math.min(1, offset / size)) : 0
   if (axis === 'y') {
@@ -110,10 +97,6 @@ function applyFrame({ element, offset, size, axis, under, scrim, backdrop, resti
     const shift = -PARALLAX_RATIO * (1 - progress) * size
     under.style.transform = resting && progress >= 1 ? '' : `translate3d(${shift.toFixed(2)}px, 0, 0)`
   }
-  if (scrim) {
-    const alpha = resting ? 0 : (1 - progress) * scrimMax()
-    scrim.style.opacity = alpha <= 0.001 ? '0' : alpha.toFixed(4)
-  }
 }
 
 function ensureState(element: HTMLElement, axis: NavAxis, size?: number): State {
@@ -123,7 +106,6 @@ function ensureState(element: HTMLElement, axis: NavAxis, size?: number): State 
     existing.axis = axis
     existing.size = measured
     existing.under ??= findUnder(element)
-    existing.scrim ??= findScrim(element)
     existing.backdrop ??= findBackdrop(element, axis)
     return existing
   }
@@ -133,7 +115,6 @@ function ensureState(element: HTMLElement, axis: NavAxis, size?: number): State 
     size: measured,
     frame: null,
     under: findUnder(element),
-    scrim: findScrim(element),
     backdrop: findBackdrop(element, axis),
   }
   states.set(element, fresh)
@@ -164,13 +145,13 @@ export function setNavPosition({ element, offset, size, axis }: { element: HTMLE
   element.style.animation = 'none'
   const clamped = Math.max(0, offset)
   state.offset = clamped
-  applyFrame({ element, offset: clamped, size: state.size, axis, under: state.under, scrim: state.scrim, backdrop: state.backdrop, resting: false })
+  applyFrame({ element, offset: clamped, size: state.size, axis, under: state.under, backdrop: state.backdrop, resting: false })
 }
 
 export function setNavRest(element: HTMLElement) {
   const state = ensureState(element, 'x')
   state.offset = 0
-  applyFrame({ element, offset: 0, size: state.size, axis: 'x', under: state.under, scrim: state.scrim, backdrop: null, resting: true })
+  applyFrame({ element, offset: 0, size: state.size, axis: 'x', under: state.under, backdrop: null, resting: true })
 }
 
 export function clearNavUnder(element: HTMLElement) {
@@ -193,7 +174,7 @@ export function animateNav({ element, from, to, velocity = 0, size, axis = 'x', 
   const still = reducedMotion() || (target === start && Math.abs(velocity) < STOP_VELOCITY) || typeof requestAnimationFrame !== 'function'
   if (still) {
     state.offset = target
-    applyFrame({ element, offset: target, size: state.size, axis, under: state.under, scrim: state.scrim, backdrop: state.backdrop, resting: true })
+    applyFrame({ element, offset: target, size: state.size, axis, under: state.under, backdrop: state.backdrop, resting: true })
     done?.()
     return
   }
@@ -202,7 +183,7 @@ export function animateNav({ element, from, to, velocity = 0, size, axis = 'x', 
   let lastAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
   state.offset = pos
   state.cancel = onCancel
-  applyFrame({ element, offset: pos, size: state.size, axis, under: state.under, scrim: state.scrim, backdrop: state.backdrop, resting: false })
+  applyFrame({ element, offset: pos, size: state.size, axis, under: state.under, backdrop: state.backdrop, resting: false })
 
   const tick = (now: number) => {
     const dt = Math.max(0.001, (now - lastAt) / 1000)
@@ -214,11 +195,11 @@ export function animateNav({ element, from, to, velocity = 0, size, axis = 'x', 
     if (next.settled) {
       state.frame = null
       state.cancel = undefined
-      applyFrame({ element, offset: target, size: state.size, axis, under: state.under, scrim: state.scrim, backdrop: state.backdrop, resting: true })
+      applyFrame({ element, offset: target, size: state.size, axis, under: state.under, backdrop: state.backdrop, resting: true })
       if (element.isConnected !== false) done?.()
       return
     }
-    applyFrame({ element, offset: pos, size: state.size, axis, under: state.under, scrim: state.scrim, backdrop: state.backdrop, resting: false })
+    applyFrame({ element, offset: pos, size: state.size, axis, under: state.under, backdrop: state.backdrop, resting: false })
     state.frame = requestAnimationFrame(tick)
   }
   state.frame = requestAnimationFrame(tick)

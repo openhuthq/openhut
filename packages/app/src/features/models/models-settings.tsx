@@ -15,7 +15,7 @@ import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { useBots } from '@/db/bots'
 import { EmptyState } from '@/components/empty-state'
-import { afterPageChange, PhoneTitle } from '@/components/push-list'
+import { afterPageChange, PhoneTitle, SheetClose } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
 import { SettingsSkeleton, Section, ListNote, Row, Rows, Hint } from '@/components/rows'
 import { Busy, Status } from '@/components/status'
@@ -189,13 +189,26 @@ function backOf(id: ProviderId): string {
   return 'Models'
 }
 
+function useStepBack(id: ProviderId) {
+  const phone = useMedia(PHONE)
+  const inWindow = useContext(InWindow)
+  const close = useContext(SheetClose)
+  return () => {
+    if (location.pathname.endsWith('/settings/models')) returningTo = id
+    if (phone && inWindow && close) close()
+    else open()
+  }
+}
+
 function StepTitle({ id, children }: { id: ProviderId; children: string }) {
-  if (useMedia(PHONE)) return <PhoneTitle back={backOf(id)} title={children} onBack={() => leave(id)} />
+  const back = useStepBack(id)
+  if (useMedia(PHONE)) return <PhoneTitle back={backOf(id)} title={children} onBack={back} />
   return <PageHeader title={children} className="mt-[26px] min-h-8 pr-14 pl-[26px]"
-    leading={<DesktopNav back label={`Back to ${backOf(id)}`} onClick={() => leave(id)} />} />
+    leading={<DesktopNav back label={`Back to ${backOf(id)}`} onClick={back} />} />
 }
 
 function ConnectKey({ provider, onConnected }: { provider: Provider; onConnected: () => void }) {
+  const back = useStepBack(provider.id)
   const info = providerInfo(provider.id)
   const connect = useConnectProvider()
   const [problem, setProblem] = useState<string>()
@@ -203,7 +216,7 @@ function ConnectKey({ provider, onConnected }: { provider: Provider; onConnected
   const baseError = fieldError(connect.error, 'baseUrl')
   const keyError = baseError === undefined ? connect.error?.message : undefined
   useEffect(() => { if (!matchMedia(PHONE).matches) keyField.current?.focus() }, [])
-  return <SetupSheet brand={provider.id} title={`Connect ${info.short}`} blurb={info.keysAt ? `Paste an API key from ${info.keysAt}. OpenHut finds the models you can use.` : 'Any API that speaks OpenAI’s chat completions, like xAI, Groq, Mistral or your own server. OpenHut finds the models.'} safe="Takes a few seconds." onClose={() => leave(provider.id)}
+  return <SetupSheet brand={provider.id} title={`Connect ${info.short}`} blurb={info.keysAt ? `Paste an API key from ${info.keysAt}. OpenHut finds the models you can use.` : 'Any API that speaks OpenAI’s chat completions, like xAI, Groq, Mistral or your own server. OpenHut finds the models.'} safe="Takes a few seconds." onClose={back}
     onSubmit={(event) => {
       const field = formValues(event)
       const apiKey = field('key').trim()
@@ -212,7 +225,7 @@ function ConnectKey({ provider, onConnected }: { provider: Provider; onConnected
       if (apiKey.length >= MIN_KEY) connect.mutate({ id: provider.id, apiKey, baseUrl }, { onSuccess: onConnected })
     }}
     foot={<>
-      <Button data-cancel variant="secondary" onClick={() => leave(provider.id)}>Cancel</Button>
+      <Button data-cancel variant="secondary" onClick={back}>Cancel</Button>
       {connect.isPending ? <Busy label="Connecting…" /> : <Button type="submit">Connect</Button>}
     </>}>
     {provider.id === 'compatible' && <Field label="Base URL" strong hint="The address before /chat/completions." error={baseError}>
@@ -225,7 +238,7 @@ function ConnectKey({ provider, onConnected }: { provider: Provider; onConnected
 }
 
 function CodexSignInStep({ onSignedIn }: { onSignedIn: () => void }) {
-  const cancel = () => leave('codex')
+  const cancel = useStepBack('codex')
   const { signIn, error, restart } = useCodexSignIn(onSignedIn)
   return <SetupSheet brand="codex" title="ChatGPT" blurb="Sign in with your ChatGPT plan. One for this whole install." error={error?.message} onClose={cancel}
     foot={<><Button variant="ghost" onClick={cancel}>Cancel</Button>{error && <Button onClick={restart}>Start again</Button>}</>}>
@@ -239,7 +252,7 @@ function CodexSignInStep({ onSignedIn }: { onSignedIn: () => void }) {
 }
 
 function AntigravitySignInStep({ onSignedIn }: { onSignedIn: () => void }) {
-  const cancel = () => leave('antigravity')
+  const cancel = useStepBack('antigravity')
   const phone = useMedia(PHONE)
   const start = useStartAntigravitySignIn()
   const complete = useCompleteAntigravitySignIn()

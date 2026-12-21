@@ -5,7 +5,7 @@ import { focusNextComposer, usePhoneBack } from '@/lib/layout'
 import { SceneLoading } from '@/components/empty-art'
 import { PhoneHeader } from '@/components/push-list'
 import { stepOf } from '@/lib/models'
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ComputerIcon, File01Icon, GridTableIcon, Message01Icon, PencilEdit02Icon } from '@hugeicons/core-free-icons'
 import { I } from '@/components/ui/icon'
 import { SplitPanel, SplitTabs, type PaneProps, type SplitTab } from '@/components/split-panel'
@@ -66,6 +66,11 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const back = usePhoneBack()
   const search = useSearch()
   const starting = !routeThread && new URLSearchParams(search).has('new')
+  const directKey = threadId ? `${botId}/${threadId}` : undefined
+  const [directFor, setDirectFor] = useState<string | undefined>(() => phone && directKey && fromOtherPage() ? directKey : undefined)
+  if (phone && directKey && directKey !== directFor && fromOtherPage()) setDirectFor(directKey)
+  if (!directKey && directFor) setDirectFor(undefined)
+  const direct = phone && !!directKey && !starting && directFor === directKey
   const overlay = useOpen()
   const [opened = '', linkedDetail] = (overlay ?? '').split(':')
   const linked = BOT_DIALOGS.find((each) => each === opened)
@@ -118,7 +123,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
     return () => window.removeEventListener('keydown', escape)
   }, [phone, row, viewing])
   useEffect(() => { if (artifactId) setTabs((list) => list.includes(artifactId) ? list : [...list, artifactId]) }, [artifactId])
-  const openTabs = artifactId && !tabs.includes(artifactId) ? [...tabs, artifactId] : tabs
+  const openTabs = useMemo(() => artifactId && !tabs.includes(artifactId) ? [...tabs, artifactId] : tabs, [artifactId, tabs])
   const shownTabs = useLast(openTabs.length ? openTabs : undefined) ?? []
   const computerMounted = artifactPane.mounted && shownArtifact === COMPUTER_PANE
   const threadTabs = openTabs.filter((id) => id.startsWith(THREAD_PREFIX)).map((id) => id.slice(THREAD_PREFIX.length).split('/'))
@@ -192,14 +197,22 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
     }} />}
     <HeadIcon icon={ComputerIcon} label="Computer" active={!phone && computerOpen} onClick={toggleComputer} badge={<ComputerDot bot={bot.data} browsing={browsing} />} />
   </>
+  let body: ReactNode
+  if (phone) {
+    if (direct && threadId) body = chat(threadId)
+    else body = <>
+      <div data-moves inert={!!threadId || starting} className="push-under flex min-w-0 flex-1">{chat(botId, !!threadId || starting)}</div>
+      {starting && <PhonePage key="new" to={botPath({ botId })}><NewChat covered={modal || coveredByPreview} key={botId} bot={bot.data} tools={actions} /></PhonePage>}
+      {!starting && threadId && <PhonePage key={threadId} to={botPath({ botId })}>{chat(threadId)}</PhonePage>}
+    </>
+  } else {
+    body = starting ? <NewChat covered={modal || coveredByPreview} key={botId} bot={bot.data} tools={actions} panel={head} /> : chat(threadId ?? botId)
+  }
   return <>
     <SyncFace bot={bot.data} />
     <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={phone && !artifactPane.mounted ? undefined : setRow} className="relative flex min-w-0 flex-1">
-    <div hidden={!!artifactId && enlarged} className="group/chat relative flex min-w-0 flex-1">
-      {starting ? <NewChat covered={modal || coveredByPreview} key={botId} bot={bot.data} tools={actions} panel={phone ? undefined : head} /> : phone ? <>
-        <div data-moves inert={!!threadId} className="push-under flex min-w-0 flex-1">{chat(botId, !!threadId)}</div>
-        {threadId && <PhonePage key={threadId} to={botPath({ botId })}>{chat(threadId)}</PhonePage>}
-      </> : chat(threadId ?? botId)}
+    <div hidden={!!artifactId && enlarged} className="group/chat relative flex min-w-0 flex-1 overflow-hidden">
+      {body}
     </div>
     {artifactPane.mounted && shownArtifact && <SplitPanel onSheet={setSheet} row={row} enlarged={enlarged} closing={artifactPane.closing} tabs={tabBar} onEnlarge={setEnlarged} onClose={closeSplit}>
       {paneOf(shownArtifact)}

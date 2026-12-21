@@ -134,11 +134,8 @@ export function PushPage({ back, label, onBack, customHeader, children }: { cust
     const quit = setTimeout(() => watch.disconnect(), 1500)
     return () => { watch.disconnect(); clearTimeout(quit) }
   }, [key])
-  return <>
-    <div data-nav-scrim aria-hidden className="pointer-events-none hidden phone:block phone:absolute phone:inset-0 phone:z-10 phone:bg-black phone:opacity-0" />
-    <section ref={page} role="region" aria-label={label} data-push data-moves className="flex min-h-0 flex-1 animate-level flex-col phone:absolute phone:inset-0 phone:z-10 phone:[&:has([data-subpage])>header]:hidden phone:bg-canvas phone:shadow-[-8px_0_24px_oklch(0%_0_0/.08)] dark:phone:shadow-[-8px_0_28px_oklch(0%_0_0/.35)]" onScrollCapture={(event) => { if (event.target instanceof HTMLElement && event.target !== page.current) scrolled.set(key, event.target.scrollTop) }}>
-      {!customHeader && <PhoneTitle back={back} title={label} onBack={() => leave(0)} />}
-      <PushBack value={() => leave(0)}>{children}</PushBack>
-    </section>
-  </>
+  return <section ref={page} role="region" aria-label={label} data-push data-moves className="flex min-h-0 flex-1 animate-level flex-col phone:absolute phone:inset-0 phone:z-10 phone:[&:has([data-subpage])>header]:hidden phone:bg-canvas phone:shadow-[-10px_0_28px_oklch(0%_0_0/.08)] dark:phone:shadow-[-12px_0_32px_oklch(0%_0_0/.4)]" onScrollCapture={(event) => { if (event.target instanceof HTMLElement && event.target !== page.current) scrolled.set(key, event.target.scrollTop) }}>
+    {!customHeader && <PhoneTitle back={back} title={label} onBack={() => leave(0)} />}
+    <PushBack value={() => leave(0)}>{children}</PushBack>
+  </section>
 }

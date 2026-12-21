@@ -7,7 +7,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { PhoneHeader } from '@/components/push-list'
 import { usePhoneBack } from '@/lib/layout'
 import { SceneLoading } from '@/components/empty-art'
-import { PhonePage, rememberPhoneChat } from '@/app/layout/phone-page'
+import { fromOtherPage, PhonePage, rememberPhoneChat } from '@/app/layout/phone-page'
 import { PhoneTabs } from '@/app/layout/phone-tabs'
 import { NetworkBanner } from '@/components/network-banner'
 import { registerPush, shown, syncBadge } from '@/lib/native'
@@ -132,9 +132,9 @@ export function Shell({ route, settings }: { route: ShellRoute; settings?: React
     {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} onScratch={newBot} />}
     {opened?.startsWith('threads') && <ThreadsDialog botId={opened.split(':')[1]} title={threadsTitle(bots.data, opened.split(':')[1])} onClose={() => open()} />}
   </>
-  if (phone) return <div className="group/shell relative flex h-dvh flex-col overflow-hidden bg-canvas pt-[calc(env(safe-area-inset-top)+var(--titlebar,0px))] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-left">
+  if (phone) return <div className="group/shell relative flex h-dvh flex-col overflow-hidden bg-canvas text-left">
     <NetworkBanner />
-    <div data-moves className="pushable relative flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas">
+    <div data-moves className="pushable relative flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas pt-[calc(env(safe-area-inset-top)+var(--titlebar,0px))] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', activeTab !== 'home' && 'hidden')}>
           <ErrorBoundary><Sidebar shortcuts={order} contacts={bots.data && contacts} retry={retryRoster} activeId={activeId} collapsed={false} onNew={newBot} onRefresh={() => Promise.all([bots.refetch(), threads.refetch()])} /></ErrorBoundary>
@@ -146,7 +146,7 @@ export function Shell({ route, settings }: { route: ShellRoute; settings?: React
       </div>
       <PhoneTabs active={activeTab} />
     </div>
-    {route.page === 'bot' && <ErrorBoundary page key={route.botId}><PhonePage key={route.botId} enter={!route.threadId}><BotView botId={route.botId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} /></PhonePage></ErrorBoundary>}
+    {route.page === 'bot' && <ErrorBoundary page key={route.botId}><PhonePage key={route.botId} enter={!route.threadId || fromOtherPage()}><BotView botId={route.botId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} /></PhonePage></ErrorBoundary>}
     {route.page === 'new-thread' && <ErrorBoundary page key="new-thread"><PhonePage enter>{lead ? <NewThread key={lead.id} lead={lead} /> : waiting}</PhonePage></ErrorBoundary>}
     {route.page === 'missing' && <Redirect to="/" />}
     {dialogs}
