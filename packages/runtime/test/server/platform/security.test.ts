@@ -9,6 +9,7 @@ import { emit } from '../../../src/server/platform/events.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { clearLimits } from '../../../src/server/platform/rate-limit.ts'
 import { enforceSecurity } from '../../../src/server/platform/security.ts'
+import { webApp } from '../../../src/server/platform/web-app.ts'
 import { seal, sha } from '../../../src/server/platform/secrets.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { adminController, backupController, healthController, updateController } from '../../../src/server/admin/admin-controller.ts'
@@ -274,5 +275,20 @@ test('WebSocket /api/events does not leak private bot or admin events to unautho
   assert.deepEqual(memEvents.slice(1), [])
   memWs.terminate()
   ownWs.terminate()
+  await app.close()
+})
+
+test('enforceSecurity allows unmatched routes to reach setNotFoundHandler (webApp and 404s)', async () => {
+  const app = Fastify()
+  answerErrors(app)
+  enforceSecurity(app)
+  app.setNotFoundHandler(webApp)
+  await app.ready()
+
+  const apiMissing = await app.inject({ method: 'GET', url: '/api/does-not-exist' })
+  assert.equal(apiMissing.statusCode, 404)
+
+  const spa = await app.inject({ method: 'GET', url: '/settings/models?open=antigravity' })
+  assert.notEqual(spa.statusCode, 500)
   await app.close()
 })

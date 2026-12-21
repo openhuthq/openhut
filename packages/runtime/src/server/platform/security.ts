@@ -24,6 +24,7 @@ export function enforceSecurity(app: FastifyInstance): void {
     const marked = req as FastifyRequest & { [CHECKED]?: true }
     if (marked[CHECKED]) return
     marked[CHECKED] = true
+    if (req.is404) return
     const security = (req.routeOptions.config as { security?: FastifyRouteSecurity } | undefined)?.security
     if (!security) throw new HttpError(500, 'This route has no security rule configured.')
     await applySecurity({ req, security })
